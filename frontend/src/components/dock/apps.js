@@ -164,6 +164,14 @@ export const KNOWN_APPS = {
       }
     },
   },
+  myapps: {
+    id: 'myapps',
+    icon: '#i-chip',
+    getTitle: () => t('myapps.title', 'My apps'),
+    // the apps shared with this person (ADR 0010); its module loads on first use
+    launch: () =>
+      import('../my-apps.js').then((m) => m.openMyApps()).catch((err) => console.error('Could not open My apps:', err)),
+  },
   kib: {
     id: 'kib',
     icon: '#i-kib',
@@ -180,6 +188,17 @@ export const KNOWN_APPS = {
     },
   },
 };
+
+// Someone who doesn't manage every app gets My apps in their dock once an app is shared with them
+KibotoEventBus.on?.('session:user', (user) => {
+  const scopes = user?.scopes || [];
+  if (
+    !user ||
+    scopes.some((s) => ['*', '*:read', 'system:view', 'system:config'].includes(s) || s.startsWith('containers:'))
+  )
+    return;
+  import('../my-apps.js').then((m) => m.offerMyApps()).catch(() => {});
+});
 
 export function toggleFmWindowSwitcher(anchorEl, fmWindows = []) {
   let popover = document.getElementById('dock-fm-switcher');

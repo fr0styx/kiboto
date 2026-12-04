@@ -30,3 +30,9 @@
 .aa-pick-search { font-size: var(--kb-fs-xs); background: var(--kb-shade-25); color: var(--kb-text-strong); border: 1px solid var(--kb-line-10); border-radius: 8px; padding: 8px 10px; min-height: 36px; box-sizing: border-box; width: 100%; }
 .aa-pick-add { min-height: 32px; padding: 4px 10px; border: 1px dashed var(--kb-line-10); border-radius: 999px; background: transparent; color: var(--kb-text-strong); cursor: pointer; font-size: var(--kb-fs-xs); }
 .aa-pick-add:hover, .aa-pick-add:focus-visible { background: var(--kb-shade-25); }
+/* who can open and look after an app, and "Only through Kiboto's sign-in" (ADR 0010) */
+.aa-who-line { flex-basis: 100%; }
+.aa-only { border: 1px solid var(--kb-line-10); border-radius: 10px; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; }
+.aa-only-row { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
+.aa-only-row.is-off { cursor: default; }
+.aa-warn { font-size: var(--kb-fs-xs); line-height: 1.45; margin: 0; color: var(--kb-text-strong); }

@@ -9,6 +9,12 @@ home network on 100.64.0.0/10 or a public range is not shut out. A port Docker p
 app is forwarded to its container, not received by the machine, so the input rules never see it:
 a second chain drops such a connection when it comes from outside, unless "apps" is ticked.
 
+An app set to "Only through Kiboto's sign-in" (ADR 0010, kept in APPS_HOME_FILE by app_access.py)
+is closed to every network: a connection to its web port is sent to Kiboto's sign-in for it (a
+gate at home on a port of its own) before Docker's own forwarding sees it, and any connection that
+still reaches its published ports is dropped, so the app is never reachable around the sign-in.
+Apps in other containers still reach it (their bridges are left alone).
+
 Kiboto manages the firewall on a machine it runs (Kiboto OS), through the host door, and on a
 system that says so with KIBOTO_OWNS_FIREWALL=1. In a container on Unraid or TrueNAS the host's
 own firewall applies; the page says so and the switch stays off."""
@@ -35,7 +41,8 @@ FROM_IMAGE = "/etc/kiboto/from-install-image"
 # line; written by root, read by the web process too
 HOME_FILE = "/etc/kiboto/home-networks"
 # The host ports of apps set to "Home only" (backend/services/app_access.py keeps it): devices in the
-# private network (Tailscale, NetBird) may not reach them; every other app's ports they may
+# private network (Tailscale, NetBird) may not reach them; every other app's ports they may. Also
+# "sign_in_only": [{name, web, gate, ports}] for the apps only Kiboto's sign-in lets people into
 APPS_HOME_FILE = os.path.join(DATA_DIR, "firewall_apps_home.json")
 TABLE = "kiboto"
 LAN4 = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
@@ -268,6 +275,50 @@ def home_only_app_ports() -> tuple[int, ...]:
     return tuple(sorted({p for p in ports or [] if isinstance(p, int) and 0 < p < 65536}))
 
 
+def _port(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and 0 < value < 65536 else None
+
+
+def sign_in_only_apps() -> list[dict[str, Any]]:
+    """The apps in APPS_HOME_FILE that only Kiboto's sign-in lets in, checked (read at call time)."""
+    data = read_json(APPS_HOME_FILE, {})
+    rows = data.get("sign_in_only") if isinstance(data, dict) else None
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        if not isinstance(r, dict):
+            continue
+        web, gate = _port(r.get("web")), _port(r.get("gate"))
+        ports = tuple(sorted({p for p in (r.get("ports") or []) if _port(p)}))
+        if web and gate and ports:
+            out.append({"web": web, "gate": gate, "ports": ports})
+    return out
+
+
+def _sign_in_only_nat() -> list[str]:
+    """A connection to such an app's web port, from anywhere but another app, goes to its gate."""
+    apps = sign_in_only_apps()
+    if not apps:
+        return []
+    lines = ["  chain prerouting {", "    type nat hook prerouting priority -101; policy accept;"]
+    for a in apps:
+        lines.append(
+            f'    iifname != {{ "docker0", "br-*" }} fib daddr type local tcp dport {a["web"]} '
+            f"redirect to :{a['gate']}  # only through Kiboto's sign-in"
+        )
+    lines.append("  }")
+    return lines
+
+
+def _sign_in_only_drop() -> list[str]:
+    ports = sorted({p for a in sign_in_only_apps() for p in a["ports"]})
+    if not ports:
+        return []
+    return [
+        f'    ct status dnat iifname != {{ "docker0", "br-*" }} meta l4proto {{ tcp, udp }} '
+        f"ct original proto-dst {_set(tuple(ports))} drop  # only through Kiboto's sign-in"
+    ]
+
+
 def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
     """The nftables script for these settings. Replaces Kiboto's own table only."""
     v4, v6 = home(onlink)
@@ -297,23 +348,38 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
         for proto, ports in (("tcp", tcp), ("udp", udp)):
             if ports:
                 lines.append(f"    {proto} dport {_set(ports)} accept  # {sid}, from outside")
+    gates = tuple(sorted({a["gate"] for a in sign_in_only_apps()}))
+    if outside.get("apps") is True and gates:
+        lines.append(f"    tcp dport {_set(gates)} accept  # apps, from outside: through Kiboto's sign-in")
     lines.append("  }")
+    lines += _forward(outside, v4, v6)
+    lines += _sign_in_only_nat()
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def _forward(outside: dict[str, Any], v4: tuple[str, ...], v6: tuple[str, ...]) -> list[str]:
+    """What Docker publishes for an app reaches its container through the forward hook, after its
+    address was rewritten (dnat): those connections end here when they come from outside (unless
+    "apps" is ticked), and from anywhere for an app only Kiboto's sign-in lets in."""
+    closed = _sign_in_only_drop()
+    if outside.get("apps") is True and not closed:
+        return []
+    lines = [
+        "  chain forward {",
+        "    type filter hook forward priority -1; policy accept;",
+        "    ct state established,related accept",
+        *closed,
+    ]
     if outside.get("apps") is not True:
-        # what Docker publishes for an app reaches its container through the forward hook, after its
-        # address was rewritten (dnat): only those connections, and only from outside, end here
         lines += [
-            "  chain forward {",
-            "    type filter hook forward priority -1; policy accept;",
-            "    ct state established,related accept",
             "    # mesh VPN peers to apps, except those set to home only",
             *_home_only_rule(),
             f"    ct status dnat iifname {_set(MESH_IFACES)} ip saddr {MESH_V4} accept",
             f"    ct status dnat ip saddr != {_set(v4)} drop  # an app's published port, from outside",
             f"    ct status dnat ip6 saddr != {_set(v6)} drop  # an app's published port, from outside",
-            "  }",
         ]
-    lines.append("}")
-    return "\n".join(lines) + "\n"
+    return [*lines, "  }"]
 
 
 def _home_only_rule() -> list[str]:

@@ -1,0 +1,452 @@
+"""Who can see, open and look after each app (ADR 0010).
+
+A new app is for administrators only until shared; each person's list holds only their apps; every
+per-person route checks the level itself; "Only through Kiboto's sign-in" is off until turned on,
+closes the app's ports with the firewall and sends its address to a gate at home; Kiboto's own
+containers are never anyone's app and never closed off."""
+
+from __future__ import annotations
+
+import pytest
+
+from backend.services import app_access as aa
+from backend.services import app_access_store as store
+from backend.services import app_gate, app_use, firewall, remote_access
+from tests.app_access_fakes import Gates, gated, row
+
+KID = {"id": "u-kid", "username": "kid", "scopes": ["files:read"], "groups": []}
+PARTNER = {"id": "u-partner", "username": "partner", "scopes": ["files:read"], "groups": ["family"]}
+ADMIN = {"id": "u-admin", "username": "admin", "scopes": ["*"], "groups": []}
+OPERATOR = {"id": "u-op", "username": "op", "scopes": ["containers:*"], "groups": []}
+
+
+@pytest.fixture
+def box(tmp_path, monkeypatch):
+    calls: list = []
+    rows = [
+        row("jellyfin", 8096),
+        row("paperless", 8000),
+        {**row("immich-server", 2283), "stack": "immich"},
+        {**row("immich-db", 5432), "stack": "immich", "primary_port": None, "webui_url": ""},
+        {**row("kiboto-id", 1411), "kiboto_own": True},
+    ]
+    gates = gated(monkeypatch, tmp_path, rows, calls)
+    home = Gates(calls)
+    home.ports = lambda: sorted(home.on)  # type: ignore[attr-defined]
+    monkeypatch.setattr(app_gate, "HOME_GATES", home)
+    monkeypatch.setattr(aa, "firewall_enforcing", lambda: True)
+    monkeypatch.setattr(firewall, "keep_current", lambda: calls.append(["firewall_reload"]) or True)
+    monkeypatch.setattr("backend.users_db.list_users", lambda: [{"id": u["id"]} for u in (KID, PARTNER)])
+    monkeypatch.setattr("backend.services.people_groups.list_groups", lambda: {"family": ["partner"]})
+    return {"rows": rows, "calls": calls, "gates": gates, "home": home}
+
+
+def _share(name, who=None, look_after=None):
+    store.share(name, who or {"mode": "admins"}, look_after or {}, False, None, "admin")
+
+
+def _names(user, box):
+    return [a["name"] for a in app_use.mine(user, box["rows"])]
+
+
+# --- levels ----------------------------------------------------------------------------------------
+
+
+def test_a_new_app_is_for_administrators_only_until_shared(box):
+    assert _names(KID, box) == [] and _names(PARTNER, box) == []
+    assert _names(ADMIN, box) == ["immich-server", "jellyfin", "paperless"]  # web pages, never Kiboto's own
+    assert _names(OPERATOR, box) == _names(ADMIN, box)
+    assert app_use.level(KID, store.record("jellyfin")) == "hidden"
+    assert app_use.mine(ADMIN, box["rows"])[0]["can"] == ["open", "restart", "logs", "update"]
+
+
+def test_open_shows_the_app_and_nothing_more(box):
+    _share("jellyfin", {"mode": "some", "groups": ["family"]})
+    mine = app_use.mine(PARTNER, box["rows"])
+    assert [(a["name"], a["level"], a["can"]) for a in mine] == [("jellyfin", "open", ["open"])]
+    assert mine[0]["url"] == "http://[HOST]:8096/" and "image" not in mine[0]
+    assert _names(KID, box) == []
+    for act in (lambda: app_use.restart(PARTNER, "jellyfin"), lambda: app_use.logs(PARTNER, "jellyfin")):
+        with pytest.raises(app_use.NotYours):
+            act()
+
+
+def test_everyone_with_an_account_means_kids_too(box):
+    _share("jellyfin", {"mode": "everyone"})
+    assert _names(KID, box) == ["jellyfin"]
+
+
+def test_a_public_link_is_offered_from_anywhere(box, monkeypatch):
+    store.put("jellyfin", "public", {"mode": "everyone"}, "admin", funnel_port=10000)
+    monkeypatch.setattr("backend.services.public_links.dns_name", lambda: "nas.example-tailnet.ts.net")
+    entry = app_use.mine(KID, box["rows"])[0]
+    assert entry["public_url"] == "https://nas.example-tailnet.ts.net:10000/" and entry["sign_in"] is True
+
+
+def test_look_after_restarts_reads_logs_and_updates_only_that_app(box, monkeypatch):
+    _share("immich-server", look_after={"people": ["u-kid"]})
+    acted, started = [], []
+    monkeypatch.setattr(
+        "backend.hardware.docker_stats.container_action",
+        lambda name, action: acted.append((name, action)) or {"success": name != "immich-db"},
+    )
+    monkeypatch.setattr(
+        "backend.services.compose_synthesizer.get_container_logs_chunk",
+        lambda name, tail: {"lines": [f"{name} {tail}"]},
+    )
+    monkeypatch.setattr(
+        "backend.services.update_runs.start_update_all",
+        lambda owner, only=None, kind="manual": started.append((owner, only)) or {"status": "started", "job_id": "j1"},
+    )
+    assert app_use.mine(KID, box["rows"])[0]["can"] == ["open", "restart", "logs", "update"]
+    res = app_use.restart(KID, "immich-server")
+    assert acted == [("immich-db", "restart"), ("immich-server", "restart")]
+    assert res["restarted"] == ["immich-server"] and res["failed"] == ["immich-db"]
+    assert app_use.logs(KID, "immich-server", tail=99999)["lines"] == [f"immich-server {app_use.LOG_LINES_MAX}"]
+    assert app_use.update(KID, "immich-server")["job_id"] == "j1" and started == [("kid", ["immich"])]
+    with pytest.raises(app_use.NotYours):
+        app_use.restart(KID, "paperless")
+
+
+def test_an_update_report_is_only_for_that_app(box, monkeypatch):
+    _share("jellyfin", look_after={"people": ["u-kid"]})
+    reports = {"j1": {"apps": [{"app": "jellyfin"}]}, "j2": {"apps": [{"app": "paperless"}]}}
+    monkeypatch.setattr("backend.services.update_runs.report", reports.get)
+    assert app_use.update_report(KID, "jellyfin", "j1") == reports["j1"]
+    for job in ("j2", "gone"):
+        with pytest.raises(app_use.NotYours):
+            app_use.update_report(KID, "jellyfin", job)
+
+
+def test_kibotos_own_containers_are_never_anyones_app(box):
+    store.share("kiboto-id", {"mode": "everyone"}, {"people": ["u-kid"]}, False, None, "x")  # even a hand-made record
+    assert "kiboto-id" not in _names(KID, box) and "kiboto-id" not in _names(ADMIN, box)
+    with pytest.raises(app_use.NotYours):
+        app_use.restart(KID, "kiboto-id")
+    with pytest.raises(aa.AccessError) as e:
+        aa.change("kiboto-id", "home", look_after={"people": ["u-kid"]})
+    assert e.value.code == "kiboto_itself"
+    assert aa.sign_in_only_refusal(box["rows"][-1], store.record("kiboto-id")).code == "kiboto_closed"
+    store.share("kiboto-id", {"mode": "admins"}, {}, True, 47150, "x")
+    assert [r["name"] for r in aa.sign_in_only_rules(box["rows"])] == []
+
+
+def test_the_gate_lets_in_who_may_open_or_look_after(box):
+    _share("jellyfin", {"mode": "some", "groups": ["family"]}, {"people": ["u-kid"]})
+    who = aa.who("jellyfin")
+    assert aa.may_open(PARTNER, who) and aa.may_open(KID, who) and aa.may_open(OPERATOR, who)
+    assert not aa.may_open({"id": "u-other", "scopes": [], "groups": []}, who)
+
+
+# --- changing it -----------------------------------------------------------------------------------
+
+
+def test_sharing_is_kept_through_a_change_of_reach_and_logged(box):
+    who = {"mode": "some", "groups": ["family"]}
+    v = aa.change("jellyfin", "home", who, "admin", look_after={"people": ["u-kid"]})
+    logged = [c for c in box["calls"] if isinstance(c, list) and c[:2] == ["audit", "app_access.share"]]
+    assert v["look_after"] == {"people": ["u-kid"], "groups": []} and v["sign_in_only"] is False
+    assert len(logged) == 1 and "u-kid" in logged[0][2] and logged[0][3] == "admin"
+    aa.change("jellyfin", "private")
+    rec = store.record("jellyfin")
+    assert rec["who"]["groups"] == ["family"] and rec["look_after"]["people"] == ["u-kid"]
+
+
+def test_only_people_and_groups_that_exist_can_look_after(box):
+    for bad, code in (
+        ({"people": ["u-gone"]}, "unknown_person"),
+        ({"groups": ["office"]}, "unknown_group"),
+        ("everyone", "bad_who"),
+    ):
+        with pytest.raises(aa.AccessError) as e:
+            aa.change("jellyfin", "home", look_after=bad)
+        assert e.value.code == code
+
+
+def test_a_person_or_group_removed_leaves_every_list(box):
+    _share("jellyfin", {"mode": "some", "people": ["u-kid"], "groups": ["family"]}, {"people": ["u-kid"]})
+    _share("paperless", {"mode": "everyone"})
+    assert store.without(person="u-kid") == 1
+    assert store.without(group="family") == 1
+    assert store.without(group="family") == 0
+    rec = store.record("jellyfin")
+    assert rec["who"]["people"] == [] and rec["who"]["groups"] == [] and rec["look_after"]["people"] == []
+    with pytest.raises(ValueError):
+        store.share("../x", {}, {}, False, None)
+
+
+# --- "Only through Kiboto's sign-in" ------------------------------------------------------------------
+
+
+def test_sign_in_only_is_off_and_needs_kibotos_firewall(box, monkeypatch):
+    v = aa.view("jellyfin")
+    assert v["sign_in_only"] is False and v["choices"]["sign_in_only"] == {"ok": True, "why": ""}
+    monkeypatch.setattr(aa, "firewall_enforcing", lambda: False)
+    assert aa.view("jellyfin")["choices"]["sign_in_only"] == {"ok": False, "why": "no_firewall"}
+    with pytest.raises(aa.AccessError) as e:
+        aa.change("jellyfin", "home", sign_in_only=True)
+    assert e.value.code == "no_firewall" and box["home"].on == {}
+    assert not store.record("jellyfin")["sign_in_only"]
+
+
+@pytest.mark.parametrize(
+    "setup, code",
+    [
+        (lambda b, m: m.setattr(aa, "on_host_network", lambda: False), "not_host_network"),
+        (lambda b, m: b["rows"].__setitem__(0, {**b["rows"][0], "state": "exited"}), "not_running"),
+        (lambda b, m: b["rows"].__setitem__(0, {**b["rows"][0], "ports": [], "primary_port": None}), "no_web_page"),
+        (lambda b, m: m.setattr(aa, "probe", lambda port: None), "not_http"),
+    ],
+)
+def test_sign_in_only_is_refused_where_it_cant_stand_in_front(box, monkeypatch, setup, code):
+    setup(box, monkeypatch)
+    with pytest.raises(aa.AccessError) as e:
+        aa.change("jellyfin", "home", sign_in_only=True)
+    assert e.value.code == code and box["home"].on == {}
+
+
+def test_a_gate_that_cant_start_leaves_it_off(box, monkeypatch):
+    def fail(gate):
+        raise OSError("port in use")
+
+    monkeypatch.setattr(box["home"], "ensure", fail)
+    with pytest.raises(aa.AccessError) as e:
+        aa.change("jellyfin", "home", sign_in_only=True)
+    assert e.value.code == "gate_failed" and not store.record("jellyfin")["sign_in_only"]
+    assert firewall.sign_in_only_apps() == []
+
+
+def test_sign_in_only_starts_the_gate_then_closes_the_ports(box):
+    v = aa.change("jellyfin", "home", sign_in_only=True)
+    port = app_gate.HOME_GATE_PORTS[0]
+    assert v["sign_in_only"] is True and v["gate_port"] == port and box["home"].on == {port: "jellyfin"}
+    assert firewall.sign_in_only_apps() == [{"web": 8096, "gate": port, "ports": (8096,)}]
+    rules = firewall.ruleset({"enabled": True, "outside": {}}, onlink=())
+    assert f"tcp dport 8096 redirect to :{port}" in rules and "priority -101" in rules
+    assert "ct original proto-dst { 8096 } drop  # only through Kiboto's sign-in" in rules
+    ticked = firewall.ruleset({"enabled": True, "outside": {"apps": True}}, onlink=())
+    assert f"tcp dport {{ {port} }} accept" in ticked and "proto-dst { 8096 } drop" in ticked
+    assert "from outside\n" not in ticked.split("chain forward")[1]  # the outside rules stay off with apps ticked
+    # a second app gets the next port; the first keeps its own
+    assert aa.change("paperless", "home", sign_in_only=True)["gate_port"] == port + 1
+    assert aa.change("jellyfin", "home", sign_in_only=True)["gate_port"] == port
+
+
+def test_every_gate_port_in_use_is_said(box, monkeypatch):
+    monkeypatch.setattr(app_gate, "HOME_GATE_PORTS", range(47120, 47121))
+    aa.change("jellyfin", "home", sign_in_only=True)
+    with pytest.raises(aa.AccessError) as e:
+        aa.change("paperless", "home", sign_in_only=True)
+    assert e.value.code == "no_free_gate_port"
+
+
+def test_a_stopped_app_stays_closed(box):
+    aa.change("jellyfin", "home", sign_in_only=True)
+    box["rows"][0] = {**box["rows"][0], "state": "exited", "ports": []}  # Docker lists no ports for it now
+    aa.sync_firewall()
+    assert [a["ports"] for a in firewall.sign_in_only_apps()] == [(8096,)]
+
+
+def test_the_firewall_reads_only_sound_rows(box, tmp_path):
+    import json
+
+    with open(firewall.APPS_HOME_FILE, "w") as f:
+        json.dump({"ports": [], "sign_in_only": [{"web": 8096}, "x", {"web": 1, "gate": 2, "ports": [0, True, 3]}]}, f)
+    assert firewall.sign_in_only_apps() == [{"web": 1, "gate": 2, "ports": (3,)}]
+
+
+def test_turning_it_off_opens_the_address_before_the_gate_stops(box):
+    port = aa.change("jellyfin", "home", sign_in_only=True)["gate_port"]
+    box["calls"].clear()
+    v = aa.change("jellyfin", "home", sign_in_only=False)
+    assert v["sign_in_only"] is False and v["gate_port"] is None
+    assert firewall.sign_in_only_apps() == []
+    order = [c[0] for c in box["calls"] if c and c[0] in ("firewall_reload", "gate_stop")]
+    assert order[:2] == ["firewall_reload", "gate_stop"] and ("gate_stop", port) in box["calls"]
+
+
+def test_after_a_restart_the_gate_at_home_starts_again_and_a_gone_app_lets_it_go(box):
+    port = aa.change("jellyfin", "home", sign_in_only=True)["gate_port"]
+    box["home"].on.clear()
+    aa.reconcile()
+    assert box["home"].on == {port: "jellyfin"}
+    box["rows"].pop(0)
+    aa.reconcile(now=1000.0)
+    aa.reconcile(now=1000.0 + aa.MISSING_DROP_SECS + 1)
+    assert box["home"].on == {} and not store.record("jellyfin")["sign_in_only"]
+
+
+def test_a_gate_that_wont_start_again_is_logged_not_raised(box, monkeypatch):
+    aa.change("jellyfin", "home", sign_in_only=True)
+
+    def fail(gate):
+        raise OSError("port in use")
+
+    monkeypatch.setattr(box["home"], "ensure", fail)
+    box["home"].on.clear()  # as after a restart of Kiboto
+    aa.reconcile()  # no exception: the page says the gate is down
+    assert "home_gate_down" in [p["code"] for p in aa.view("jellyfin")["problems"]]
+
+
+def test_the_page_says_when_it_is_not_enforced(box, monkeypatch):
+    aa.change("jellyfin", "home", sign_in_only=True)
+    monkeypatch.setattr(aa, "firewall_enforcing", lambda: False)
+    monkeypatch.setattr(aa, "_firewall_view", lambda: {"enforcing": False, "apps_open": False})
+    box["home"].on.clear()
+    codes = [p["code"] for p in aa.view("jellyfin")["problems"]]
+    assert "sign_in_only_not_enforced" in codes and "home_gate_down" in codes
+
+
+def test_the_tailnet_goes_through_the_gate_too(box, monkeypatch):
+    port = aa.change("jellyfin", "home", sign_in_only=True)["gate_port"]
+    aa.change("jellyfin", "private")
+    monkeypatch.setattr("backend.hardware.docker_stats.read_docker_containers", lambda: box["rows"])
+    monkeypatch.setattr(remote_access, "_app_port", lambda: 8082)
+    monkeypatch.setattr(remote_access, "immich_port", lambda: None)
+    assert {"name": "jellyfin", "port": 8096, "local": port} in remote_access.web_apps()
+
+
+def test_the_gate_at_home_keeps_its_cookie_plain_at_home_and_secure_through_https():
+    class Req:
+        def __init__(self, peer, proto=""):
+            self.client = type("C", (), {"host": peer})()
+            self.headers = {"x-forwarded-proto": proto} if proto else {}
+
+    gate = app_gate.GateApp("jf", 47120, target=lambda: None, who=lambda: {}, hooks=None, home=True)  # type: ignore[arg-type]
+    assert gate.scheme(Req("192.168.1.20")) == "http"
+    assert gate.scheme(Req("192.168.1.20", "https")) == "http"  # only Tailscale on this machine may say so
+    assert gate.scheme(Req("127.0.0.1", "https")) == "https"
+    funnel = app_gate.GateApp("jf", 10000, target=lambda: None, who=lambda: {}, hooks=None)  # type: ignore[arg-type]
+    assert funnel.scheme(Req("192.168.1.20")) == "https"
+
+
+def test_a_home_gates_sign_in_cookie_is_not_secure_over_plain_http():
+    hooks = app_gate.Hooks(
+        sign_in=lambda f: {},
+        session=lambda t: None,
+        revoke=lambda t: None,
+        may_open=lambda u, w: True,
+        text=lambda k, d, p, lang: d,
+    )
+    gate = app_gate.GateApp("jf", 47120, target=lambda: None, who=lambda: {}, hooks=hooks, home=True)
+    form = {"ip": "192.168.1.20", "mfa_token": "", "scheme": "http"}
+    out = gate.after_sign_in({"status": "ok", "token": "t", "user": {"username": "kid"}}, "en", "/", form)
+    cookie = out.headers["set-cookie"].lower()
+    assert "kiboto_gate_47120=" in cookie and "secure" not in cookie
+    out = gate.after_sign_in({"status": "ok", "token": "t", "user": {}}, "en", "/", {**form, "scheme": "https"})
+    assert "secure" in out.headers["set-cookie"].lower()
+    assert gate.upstream_headers({"host": "nas"}, "192.168.1.20", "http")[-2] == ("x-forwarded-proto", "http")
+
+
+def test_home_gates_listen_on_every_address_on_their_own_port():
+    assert app_gate.HOME_GATES.host == "0.0.0.0" and app_gate.HOME_GATES.port_of(47123) == 47123
+    assert app_gate.GATES.host == "127.0.0.1" and app_gate.GATES.port_of(10000) == 47110
+    assert app_gate.Gates().ports() == []
+
+
+# --- the routes ------------------------------------------------------------------------------------
+
+
+def _login(client, username, role_id):
+    from backend.users_db import create_user
+
+    user = create_user(username, username, "GoodPass123!", role_id=role_id)
+    res = client.post("/api/auth/login", json={"username": username, "password": "GoodPass123!"})
+    assert res.status_code == 200, res.text
+    return str(user["id"]), {"Authorization": f"Bearer {res.json()['token']}"}
+
+
+def test_a_kid_sees_only_what_was_shared_and_the_routes_check_the_level(client, box):
+    kid_id, kid = _login(client, "appuse_kid", "kid")
+    assert client.get("/api/apps/mine", headers=kid).json() == {"apps": []}
+    _share("jellyfin", {"mode": "some", "people": [kid_id]})
+    got = client.get("/api/apps/mine", headers=kid)
+    assert got.status_code == 200 and [a["name"] for a in got.json()["apps"]] == ["jellyfin"]
+    for method, path in (("post", "restart"), ("get", "logs"), ("post", "update"), ("get", "update/j1")):
+        res = getattr(client, method)(f"/api/apps/jellyfin/{path}", headers=kid)
+        assert res.status_code == 404 and res.json()["error"] == "app_use_not_found", path
+    assert client.post("/api/apps/paperless/restart", headers=kid).status_code == 404
+    assert client.post("/api/apps/..bad/restart", headers=kid).status_code == 400
+    assert client.get("/api/apps/jellyfin/update/bad!id", headers=kid).status_code == 400
+    assert client.get("/api/docker/containers", headers=kid).status_code == 403  # the Apps window stays closed
+    assert client.put("/api/docker/apps/jellyfin/access", json={"mode": "home"}, headers=kid).status_code == 403
+
+
+def test_a_person_who_looks_after_it_uses_the_routes(client, box, monkeypatch):
+    kid_id, kid = _login(client, "appuse_carer", "kid")
+    _share("jellyfin", look_after={"people": [kid_id]})
+    monkeypatch.setattr("backend.hardware.docker_stats.container_action", lambda n, a: {"success": True})
+    monkeypatch.setattr("backend.services.compose_synthesizer.get_container_logs_chunk", lambda n, t: {"lines": ["up"]})
+    monkeypatch.setattr(
+        "backend.services.update_runs.start_update_all",
+        lambda owner, only=None, kind="manual": {"status": "started", "job_id": "j9"},
+    )
+    monkeypatch.setattr(
+        "backend.services.update_runs.report", lambda j: {"finished": True, "apps": [{"app": "jellyfin"}]}
+    )
+    res = client.post("/api/apps/jellyfin/restart", headers=kid)
+    assert res.status_code == 200 and res.json()["restarted"] == ["jellyfin"]
+    assert client.get("/api/apps/jellyfin/logs", headers=kid).json()["lines"] == ["up"]
+    assert client.post("/api/apps/jellyfin/update", headers=kid).json()["job_id"] == "j9"
+    assert client.get("/api/apps/jellyfin/update/j9", headers=kid).json()["finished"] is True
+
+
+def test_an_api_token_without_app_rights_has_no_apps_of_its_own():
+    from backend.api import app_use as route
+    from backend.auth import AuthenticatedPrincipal
+    from backend.errors import ApiError
+
+    token = AuthenticatedPrincipal(user_id="u", username="u", scopes=["files:read"], is_api_token=True)
+    with pytest.raises(ApiError) as e:
+        route._person(token)
+    assert e.value.status_code == 403
+    admin_token = AuthenticatedPrincipal(user_id="u", username="u", scopes=["containers:manage"], is_api_token=True)
+    assert route._person(admin_token)["username"] == "u"
+
+
+def test_the_access_route_sets_who_looks_after_it(client, auth_headers, box):
+    res = client.put(
+        "/api/docker/apps/jellyfin/access",
+        json={"mode": "home", "who": {"mode": "everyone"}, "look_after": {"people": ["u-kid"]}},
+        headers=auth_headers,
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["who"]["mode"] == "everyone" and body["look_after"]["people"] == ["u-kid"]
+    assert body["sign_in_only"] is False
+
+
+def test_removing_a_group_takes_it_off_the_apps(box, monkeypatch):
+    from backend.services import share_access
+
+    _share("jellyfin", {"mode": "some", "groups": ["family"]})
+    monkeypatch.setattr("backend.services.people_groups.delete_group", lambda name: True)
+    monkeypatch.setattr(share_access, "load_config", lambda: {"shares": {}})
+    assert share_access.remove_group("family") is True
+    assert store.record("jellyfin")["who"]["groups"] == []
+
+
+def test_a_change_of_sharing_reaches_family_sign_in(client, auth_headers, box, monkeypatch):
+    from backend.services import family_signin
+
+    followed = []
+    monkeypatch.setattr(family_signin, "follow_shared_app", followed.append)
+    put = lambda body: client.put("/api/docker/apps/jellyfin/access", json=body, headers=auth_headers)  # noqa: E731
+    assert put({"mode": "home", "who": {"mode": "everyone"}}).status_code == 200
+    assert put({"mode": "home"}).status_code == 200  # only its reach: nothing to follow
+    assert followed == ["jellyfin"]
+
+
+def test_allowed_people_are_administrators_and_those_it_is_shared_with(box, monkeypatch):
+    users = [
+        {"id": "u-kid", "username": "kid", "role_id": "kid", "status": "active"},
+        {"id": "u-partner", "username": "partner", "role_id": "user", "status": "active"},
+        {"id": "u-admin", "username": "admin", "role_id": "admin", "status": "active"},
+        {"id": "u-gone", "username": "gone", "role_id": "user", "status": "disabled"},
+    ]
+    monkeypatch.setattr("backend.users_db.list_users", lambda: users)
+    monkeypatch.setattr("backend.users_db.get_user_by_id", lambda uid: None)
+    assert app_use.allowed_people("jellyfin") == ["u-admin"]
+    _share("jellyfin", {"mode": "some", "groups": ["family"]}, {"people": ["u-kid"]})
+    assert app_use.allowed_people("jellyfin") == ["u-admin", "u-kid", "u-partner"]
+    assert app_use.allowed_people("") == ["u-admin"]  # an app Kiboto can't find: administrators only

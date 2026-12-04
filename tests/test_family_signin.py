@@ -229,7 +229,11 @@ def test_connecting_apps(env):
         f"https://{NAME}:8443/user-settings",
         "app.immich:///oauth-callback",
     ]
-    assert client["isGroupRestricted"] is True and client["groups"] == [fs.config()["group"]]
+    # connected from now on: its own group, administrators only until the app is shared (ADR 0010)
+    app_group = fs.config()["app_groups"]["immich"]
+    assert client["isGroupRestricted"] is True and client["groups"] == [app_group]
+    assert env["pid"].groups[app_group]["name"] == "kiboto-app-immich"
+    assert env["pid"].groups[app_group]["members"] == [fs.config()["users"]["u2"]]  # the administrator
     assert r["client_secret"] == "s3cr3t-from-pocket-id" and r["issuer"] == f"https://{NAME}:11411"
     assert r["discovery"].endswith("/.well-known/openid-configuration") and "Immich" in r["where"]
     assert "s3cr3t" not in Path(fs.CONFIG_FILE).read_text()  # the secret is shown once, never kept
@@ -286,3 +290,84 @@ def test_the_routes(client, auth_headers, env):
 def test_turning_on_and_connecting_are_confirmed(client, auth_headers, env):
     assert client.put("/api/family-signin", json={"enabled": True}, headers=auth_headers).status_code == 428
     assert client.post("/api/family-signin/apps/immich", headers=auth_headers).status_code == 428
+
+
+# --- who may sign in to a connected app (ADR 0010) -----------------------------------------------
+
+
+@pytest.fixture
+def apps(env, tmp_path, monkeypatch):
+    """Immich installed as a Compose project; per-app access kept in this test's folder."""
+    from backend.services import app_access, app_access_store
+
+    rows = [
+        {"name": "immich-server", "stack": "immich", "state": "running", "ports": [], "primary_port": 2283},
+        {"name": "kiboto-id", "stack": None, "state": "running", "ports": [], "kiboto_own": True},
+    ]
+    monkeypatch.setattr(app_access_store, "STATE_FILE", str(tmp_path / "app_access.json"))
+    monkeypatch.setattr(app_access, "_containers", lambda: rows)
+    monkeypatch.setattr("backend.services.people_groups.list_groups", lambda: {"family": ["gran"]})
+    return env
+
+
+def _members(env, key="immich"):
+    gid = fs.config()["app_groups"][key]
+    return sorted(env["pid"].groups[gid]["members"])
+
+
+def test_apps_connected_before_keep_letting_the_family_in(apps):
+    fs.enable()
+    cid = fs.connect_app("immich")["client_id"]
+    data = fs.config()  # as an install connected it before this version: no record of who it lets in
+    for k in ("modes", "modes_marked", "app_groups"):
+        data.pop(k, None)
+    fs._save(data)
+    apps["pid"].clients[cid]["groups"] = [data["group"]]
+    assert fs.mark_connected_apps() == ["immich"] and fs.config()["modes"] == {"immich": "family"}
+    assert fs.mark_connected_apps() == ["immich"]  # once
+    again = fs.connect_app("immich")  # a new secret keeps who it lets in
+    assert apps["pid"].clients[again["client_id"]]["groups"] == [fs.config()["group"]]
+    fs.sync()
+    assert apps["pid"].clients[again["client_id"]]["groups"] == [fs.config()["group"]]
+    assert {a["key"]: a["lets_in"] for a in fs.status()["apps"]}["immich"] == "family"
+
+
+def test_nothing_connected_writes_nothing(apps):
+    import os
+
+    assert fs.mark_connected_apps() == [] and not os.path.exists(fs.CONFIG_FILE)
+
+
+def test_apps_connected_now_follow_who_can_open_them(apps):
+    from backend.services import app_access_store
+
+    fs.enable()
+    fs.connect_app("immich")
+    pids = fs.config()["users"]
+    assert fs.app_name("immich") == "immich-server" and fs.app_name("nextcloud") == ""
+    assert _members(apps) == [pids["u2"]]
+    app_access_store.share("immich-server", {"mode": "some", "groups": ["family"]}, {}, False, None)
+    assert fs.follow_shared_app("immich-server") == ["immich"]
+    assert _members(apps) == sorted([pids["u1"], pids["u2"]])
+    assert fs.follow_shared_app("paperless") == []
+    app_access_store.share("immich-server", {"mode": "admins"}, {"people": ["u1"]}, False, None)
+    fs.sync()  # "Update people now" keeps them in step too
+    assert _members(apps) == sorted([pids["u1"], pids["u2"]])  # looking after it lets them in as well
+    app_access_store.share("immich-server", {"mode": "admins"}, {}, False, None)
+    fs.sync()
+    assert _members(apps) == [pids["u2"]]
+    assert {a["key"]: a["lets_in"] for a in fs.status()["apps"]}["immich"] == "shared"
+    fs.disconnect_app("immich")
+    assert "immich" not in fs.config()["modes"]
+
+
+def test_following_is_quiet_when_off_or_when_pocket_id_does_not_answer(apps, monkeypatch):
+    assert fs.follow_shared_app("immich-server") == []  # family sign-in is off
+    fs.enable()
+    fs.connect_app("immich")
+
+    def down(*a, **k):
+        raise fs.SignInError("Pocket ID isn't answering yet")
+
+    monkeypatch.setattr(fs, "api", down)
+    assert fs.follow_shared_app("immich-server") == ["immich"]  # logged, not raised

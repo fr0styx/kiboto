@@ -31,6 +31,10 @@ ANY_SIGNED_IN = {
     "/api/v1/calendar/export": "their own calendars",
     "/api/v1/calendar/feeds": "their own calendar feeds",
     "/api/v1/setup/checklist": "Getting started for them",
+    # their own apps (ADR 0010): each route checks their level for that app
+    "/api/v1/apps/mine": "the apps shared with them",
+    "/api/v1/apps/{name}/logs": "the logs of an app they look after, checked in the route",
+    "/api/v1/apps/{name}/update/{job_id}": "the update of an app they look after, checked in the route",
     # files: every path is checked against what they may open (share access)
     "/api/v1/browse": "folders they may open",
     "/api/v1/fs/transfers/stream": "their own transfers",

@@ -9,9 +9,15 @@ Kiboto updates or recreates it, so its choice survives both.
     private  also devices in your Tailscale or NetBird network
     public   also anyone on the internet, through Kiboto's sign-in (Tailscale Funnel)
 
-Who may open a public app after Kiboto's sign-in is {"mode": "admins" | "everyone" | "some",
-"people": [user ids], "groups": [group names]}; administrators always may. An older record that
+Who may open an app ("who") is {"mode": "admins" | "everyone" | "some", "people": [user ids],
+"groups": [group names]}; administrators always may. It decides who sees the app in their own
+Apps list and who gets past Kiboto's sign-in in front of it (a public link, or "Only through
+Kiboto's sign-in"), ADR 0010. An app never shared is for administrators only. An older record that
 kept a plain "admins" or "everyone" reads as that mode with nobody picked.
+
+Who may look after an app ("look_after": {"people", "groups"}) may also restart it, read its logs
+and update it. "sign_in_only": the app's own ports are closed to every network by the firewall and
+Kiboto's sign-in on "gate_port" is the only way in (app_access.py).
 
 On the first start of this version an install whose private network is already connected keeps
 what works: every app that publishes a port is recorded as "private" then (migrate), because those
@@ -34,6 +40,8 @@ WHO = ("admins", "everyone", "some")  # who may open a public app after Kiboto's
 DEFAULT_MODE = "home"
 DEFAULT_WHO = "admins"
 MAX_PICKED = 200
+# what an app's record keeps when its reach (mode) changes: who may use it is not about its reach
+KEPT = ("look_after", "sign_in_only", "gate_port", "closed_ports", "web_port", "scheme")
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 
 
@@ -63,10 +71,30 @@ def clean_who(value: Any) -> dict[str, Any]:
     return {"mode": mode, "people": ids("people"), "groups": ids("groups")}
 
 
+def clean_team(value: Any) -> dict[str, list[str]]:
+    """Who may look after an app: the people (user ids) and groups picked; nobody by default."""
+    value = value if isinstance(value, dict) else {}
+
+    def ids(key: str) -> list[str]:
+        raw = value.get(key)
+        raw = raw if isinstance(raw, list) else []
+        return sorted({str(i) for i in raw if isinstance(i, (str, int)) and str(i).strip()})[:MAX_PICKED]
+
+    return {"people": ids("people"), "groups": ids("groups")}
+
+
 def _clean(entry: Any) -> dict[str, Any]:
     entry = entry if isinstance(entry, dict) else {}
     mode = entry.get("mode") if entry.get("mode") in MODES else DEFAULT_MODE
-    return {**entry, "mode": mode, "who": clean_who(entry.get("who"))}
+    port = entry.get("gate_port")
+    return {
+        **entry,
+        "mode": mode,
+        "who": clean_who(entry.get("who")),
+        "look_after": clean_team(entry.get("look_after")),
+        "sign_in_only": entry.get("sign_in_only") is True,
+        "gate_port": port if isinstance(port, int) and not isinstance(port, bool) else None,
+    }
 
 
 def records() -> dict[str, dict[str, Any]]:
@@ -103,6 +131,7 @@ def put(name: str, mode: str, who: Any = None, actor: str = "", **extra: Any) ->
         old = _clean(data["apps"].get(name))
         kept = clean_who(who) if who is not None else old["who"]
         entry = {"mode": mode, "who": kept, "since": time.time(), "actor": actor}
+        entry.update({k: old[k] for k in KEPT if old.get(k)})
         entry.update({k: v for k, v in extra.items() if v is not None})
         data["apps"][name] = entry
         atomic_write_json(_path(), data)
@@ -124,6 +153,47 @@ def note(name: str, **fields: Any) -> None:
                 entry[k] = v
         data["apps"][name] = entry
         atomic_write_json(_path(), data)
+
+
+def share(name: str, who: Any, look_after: Any, sign_in_only: bool, gate_port: int | None, actor: str = "") -> None:
+    """Keeps who may open and look after an app, and whether only Kiboto's sign-in lets people in,
+    without changing its reach (an app never set stays "home")."""
+    if not NAME.match(name or ""):
+        raise ValueError("That is not an app name.")
+    with locked_json(_path()):
+        data = _read()
+        entry: dict[str, Any] = dict(data["apps"].get(name) or {"mode": DEFAULT_MODE, "since": time.time()})
+        entry.update(who=clean_who(who), look_after=clean_team(look_after), shared_by=actor, shared_at=time.time())
+        entry["sign_in_only"] = bool(sign_in_only)
+        if sign_in_only and gate_port:
+            entry["gate_port"] = int(gate_port)
+        else:
+            entry.pop("gate_port", None)
+        data["apps"][name] = entry
+        atomic_write_json(_path(), data)
+
+
+def without(person: str = "", group: str = "") -> int:
+    """Takes a person (user id) who left, or a group that was removed, off every app's lists, so a
+    new account or group of the same name gets nothing. Returns how many apps changed."""
+    changed = 0
+    with locked_json(_path()):
+        data = _read()
+        for name, raw in data["apps"].items():
+            if not isinstance(raw, dict):
+                continue
+            entry = _clean(raw)
+            lists = [entry["who"], entry["look_after"]]
+            before = repr(lists)
+            for part in lists:
+                part["people"] = [p for p in part["people"] if p != person]
+                part["groups"] = [g for g in part["groups"] if g != group]
+            if repr(lists) != before:
+                data["apps"][name] = {**raw, "who": entry["who"], "look_after": entry["look_after"]}
+                changed += 1
+        if changed:
+            atomic_write_json(_path(), data)
+    return changed
 
 
 def drop(name: str) -> None:

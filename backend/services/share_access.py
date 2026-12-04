@@ -124,11 +124,14 @@ def group_level(entry: dict[str, Any], username: str, groups: dict[str, list[str
 
 
 def remove_group(name: str) -> bool:
-    """Removes a group of people (E6) and takes it out of every share's access."""
+    """Removes a group of people (E6) and takes it out of every share's access and every app's."""
     from backend.services.people_groups import delete_group
 
     if not delete_group(name):
         return False
+    from backend.services import app_access_store
+
+    app_access_store.without(group=name)  # and off every app's lists (ADR 0010)
     cfg = load_config()
     touched = False
     for entry in cfg["shares"].values():

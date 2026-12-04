@@ -96,6 +96,8 @@ def web_apps() -> list[dict[str, Any]]:
     Kiboto itself and Immich have their own HTTPS ports; an app that already speaks https,
     or whose port would land past 65535 once moved up, is left out, and so is an app set to
     "Home only" (per-app access, app_access_store), apart from family sign-in (ALWAYS_IN_TAILNET).
+    An app set to "Only through Kiboto's sign-in" is served through its gate at home ("local"), so
+    the tailnet does not go around the sign-in either.
     """
     from backend.hardware.docker_stats import read_docker_containers
 
@@ -105,6 +107,7 @@ def web_apps() -> list[dict[str, Any]]:
         return []
     skip = {_app_port(), immich_port()}
     found: dict[int, str] = {}
+    gates: dict[int, int] = {}
     for c in containers:
         port = c.get("primary_port")
         if c.get("state") != "running" or not str(c.get("webui_url") or "").startswith("http://"):
@@ -114,7 +117,13 @@ def web_apps() -> list[dict[str, Any]]:
             continue
         if isinstance(port, int) and port not in skip and port + APP_HTTPS_OFFSET <= 65535:
             found.setdefault(port, str(c.get("name") or port))
-    return [{"name": name, "port": port} for port, name in sorted(found.items())]
+            rec = app_access_store.record(name)
+            if rec["sign_in_only"] and rec["gate_port"] and name not in ALWAYS_IN_TAILNET:
+                gates[port] = int(rec["gate_port"])
+    return [
+        {"name": name, "port": port, **({"local": gates[port]} if port in gates else {})}
+        for port, name in sorted(found.items())
+    ]
 
 
 def _app_addresses(name: str, host: str, https: bool, served: set[int]) -> list[dict[str, str]]:
@@ -214,7 +223,7 @@ def publish(app_port: int | None = None) -> dict[str, Any]:
     port = immich_port()
     if port:
         targets.append((immich_https_port(), port))
-    targets += [(app["port"] + APP_HTTPS_OFFSET, app["port"]) for app in web_apps()]
+    targets += [(app["port"] + APP_HTTPS_OFFSET, app.get("local", app["port"])) for app in web_apps()]
     _drop_gone_apps({public for public, _local in targets})
     approval = ""
     on_internet = _public_ports()

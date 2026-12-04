@@ -26,6 +26,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "app_use_per_person": {
+   "beside": "partly",
+   "linux": "partly",
+   "os": "yes"
+  },
   "apps_in_backups": {
    "beside": "partly",
    "linux": "check",

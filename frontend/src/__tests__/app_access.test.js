@@ -175,4 +175,81 @@ describe('per-app access', () => {
     expect(box.textContent).toContain("You can't see the list of people here.");
     expect(box.querySelector('[data-aa-search]')).toBeNull();
   });
+
+  it('with per-person apps: who can open it and look after it show for every reach, and both are saved', async () => {
+    const { openAppAccess } = await import('../components/app-access.js');
+    answer = view({
+      look_after: { people: [], groups: ['family'] },
+      sign_in_only: false,
+      choices: { ...view().choices, sign_in_only: { ok: true, why: '' } },
+      people: [{ id: 'u-ben', username: 'ben', name: 'Ben', admin: false }],
+      groups: [{ id: 'family', name: 'family', members: 3 }],
+    });
+    const dlg = await openAppAccess('jellyfin');
+    const sets = [...dlg.querySelectorAll('.aa-who')];
+    expect(sets.map((f) => /** @type {HTMLElement} */ (f).hidden)).toEqual([false, false]);
+    expect(sets.map((f) => f.querySelector('legend')?.textContent)).toEqual([
+      'Who can open it',
+      'Who can look after it',
+    ]);
+    expect(sets[1].querySelector('input[value="everyone"]')).toBeNull(); // looking after is never for everyone
+    expect([...sets[1].querySelectorAll('.aa-chip span')].map((n) => n.textContent)).toEqual([
+      'family (group, 3 people)',
+    ]);
+    /** @type {HTMLElement} */ (sets[1].querySelector('[data-aa-add="p:u-ben"]')).click();
+    const pub = /** @type {HTMLInputElement} */ (dlg.querySelector('input[value="private"]'));
+    pub.checked = true;
+    pub.dispatchEvent(new Event('change'));
+    expect(/** @type {HTMLElement} */ (sets[0]).hidden).toBe(false); // stays shown for every reach
+    expect(dlg.textContent).toContain('TV apps, phone apps or DLNA players');
+    /** @type {HTMLInputElement} */ (dlg.querySelector('#aa-only')).checked = true;
+    dlg.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(calls.at(-1)).toEqual([
+      'PUT',
+      '/api/docker/apps/jellyfin/access',
+      {
+        mode: 'private',
+        who: { mode: 'admins', people: [], groups: [] },
+        look_after: { people: ['u-ben'], groups: ['family'] },
+        sign_in_only: true,
+      },
+    ]);
+  });
+
+  it('nobody picked to look after it says so, and choosing administrators drops the picks', async () => {
+    const { openAppAccess } = await import('../components/app-access.js');
+    answer = view({ look_after: { people: ['u-ben'], groups: [] }, sign_in_only: true, people: [], groups: [] });
+    const dlg = await openAppAccess('jellyfin');
+    const team = /** @type {HTMLElement} */ (dlg.querySelector('.aa-who[data-aa-kind="team"]'));
+    /** @type {HTMLElement} */ (team.querySelector('[data-aa-drop="p:u-ben"]')).click();
+    expect(team.textContent).toContain('Nobody picked yet: only administrators can look after it.');
+    const only = /** @type {HTMLInputElement} */ (dlg.querySelector('#aa-only'));
+    expect(only.checked).toBe(true);
+    expect(only.disabled).toBe(false); // on already: it can always be turned off
+    /** @type {HTMLInputElement} */ (team.querySelector('input[value="admins"]')).checked = true;
+    only.checked = false;
+    dlg.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(calls.at(-1)?.[2]).toMatchObject({ look_after: { people: [], groups: [] }, sign_in_only: false });
+  });
+
+  it("only through Kiboto's sign-in is off, and refused with the reason where the firewall is not Kiboto's", async () => {
+    const { bodyHtml } = await import('../components/app-access.js');
+    const box = document.createElement('div');
+    box.innerHTML = bodyHtml(
+      view({
+        look_after: { people: [], groups: [] },
+        sign_in_only: false,
+        choices: { ...view().choices, sign_in_only: { ok: false, why: 'no_firewall' } },
+        problems: [{ code: 'sign_in_only_not_enforced' }, { code: 'home_gate_down' }],
+      })
+    );
+    const only = /** @type {HTMLInputElement} */ (box.querySelector('#aa-only'));
+    expect(only.checked).toBe(false);
+    expect(only.disabled).toBe(true);
+    expect(box.textContent).toContain("This needs Kiboto's firewall turned on, under Security.");
+    expect(box.textContent).toContain("so the app's own address still lets everyone at home in");
+    expect(box.textContent).toContain("Kiboto's sign-in at home is not running for this app.");
+  });
 });

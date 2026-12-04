@@ -1,8 +1,10 @@
 /**
- * "Who can open it" for a public link (per-app access): only administrators, everyone with a
- * Kiboto account, or administrators and the people and groups picked here. Administrators can
- * always open it. The people and groups come with the access answer, for someone who may read the
- * people list; the server checks every pick again.
+ * "Who can open it" (per-app access, ADR 0010): only administrators, everyone with a Kiboto
+ * account, or administrators and the people and groups picked here. They see the app in their own
+ * Apps and get past Kiboto's sign-in in front of it. "Who can look after it" (kind "team") is the
+ * same picker without "everyone": those people may also restart it, read its logs and update it.
+ * Administrators can always do both. The people and groups come with the access answer, for
+ * someone who may read the people list; the server checks every pick again.
  */
 import { html } from '../html.js';
 import { t } from '../i18n.js';
@@ -14,6 +16,13 @@ export function whoOf(view) {
   const w = view?.who;
   if (typeof w === 'string') return { mode: w, people: [], groups: [] };
   return { mode: w?.mode || 'admins', people: [...(w?.people || [])], groups: [...(w?.groups || [])] };
+}
+
+/** Who may look after it, as the server keeps it ({people, groups}), in the picker's shape. */
+export function teamOf(view) {
+  const people = [...(view?.look_after?.people || [])];
+  const groups = [...(view?.look_after?.groups || [])];
+  return { mode: people.length || groups.length ? 'some' : 'admins', people, groups };
 }
 
 /** The sentence under a public link. */
@@ -52,9 +61,15 @@ export function matches(choices, picked, query) {
   return choices.filter((c) => !picked.has(c.key) && (!q || c.find.toLowerCase().includes(q))).slice(0, MAX_SHOWN);
 }
 
-function pickedHtml(choices, picked) {
+function pickedHtml(choices, picked, kind = 'who') {
   if (!picked.size)
-    return html`<p class="aa-help">${t('appaccess.picked_none', 'Nobody picked yet: only administrators can open it.')}</p>`;
+    return html`<p class="aa-help">
+      ${
+        kind === 'team'
+          ? t('appaccess.team_none', 'Nobody picked yet: only administrators can look after it.')
+          : t('appaccess.picked_none', 'Nobody picked yet: only administrators can open it.')
+      }
+    </p>`;
   const label = (key) => choices.find((c) => c.key === key)?.label || key.slice(2);
   return html`<ul class="aa-chips" role="list">
     ${[...picked].map(
@@ -84,20 +99,51 @@ function resultsHtml(choices, picked, query) {
   </ul>`;
 }
 
-/** The fieldset; shown only while "Public link" is chosen. */
-export function whoFieldHtml(view, visible) {
-  const who = whoOf(view);
+/** The legend and the line under it, by kind; `use`: the newer dialog, where the list also decides
+ *  who sees the app in their own Apps. */
+function headText(kind, use) {
+  if (kind === 'team')
+    return [
+      t('appaccess.team', 'Who can look after it'),
+      t(
+        'appaccess.team_d',
+        'They can also restart it, read its logs and update it. Never its settings, folders or ports.'
+      ),
+    ];
+  if (use)
+    return [
+      t('appaccess.who_use', 'Who can open it'),
+      t('appaccess.who_use_d', "They see it in their own Apps, and get past Kiboto's sign-in when it has one."),
+    ];
+  return [t('appaccess.who', 'Who can open it after signing in'), ''];
+}
+
+/**
+ * The fieldset; `visible` false hides it. kind "who" (who can open it) or "team" (who can look
+ * after it); `use`: the server knows who sees the app in their Apps (ADR 0010).
+ */
+export function whoFieldHtml(view, visible, kind = 'who', use = false) {
+  const who = kind === 'team' ? teamOf(view) : whoOf(view);
+  const name = kind === 'team' ? 'aa-team' : 'aa-who';
+  const [legend, line] = headText(kind, use);
   const opt = (value, text) =>
     html`<label class="aa-who-opt"
-      ><input type="radio" name="aa-who" value="${value}" ${who.mode === value ? 'checked' : ''} /> ${text}</label
+      ><input type="radio" name="${name}" value="${value}" ${who.mode === value ? 'checked' : ''} /> ${text}</label
     >`;
-  return html`<fieldset class="aa-who" ${visible ? '' : 'hidden'}>
-    <legend>${t('appaccess.who', 'Who can open it after signing in')}</legend>
+  return html`<fieldset class="aa-who" data-aa-kind="${kind}" ${visible ? '' : 'hidden'}>
+    <legend>${legend}</legend>
+    ${line ? html`<p class="aa-help aa-who-line">${line}</p>` : ''}
     ${opt('admins', t('appaccess.who_admins', 'Only administrators'))}
-    ${opt('everyone', t('appaccess.who_everyone', 'Everyone with a Kiboto account'))}
+    ${kind === 'team' ? '' : opt('everyone', t('appaccess.who_everyone', 'Everyone with a Kiboto account'))}
     ${opt('some', t('appaccess.who_some', 'Administrators and the people or groups I pick'))}
     <div class="aa-pick" data-aa-pick ${who.mode === 'some' ? '' : 'hidden'}>
-      <p class="aa-help">${t('appaccess.admins_always', 'Administrators can always open it.')}</p>
+      <p class="aa-help">
+        ${
+          kind === 'team'
+            ? t('appaccess.team_admins', 'Administrators can always look after it.')
+            : t('appaccess.admins_always', 'Administrators can always open it.')
+        }
+      </p>
       <div data-aa-picked></div>
       ${
         view.people
@@ -120,27 +166,32 @@ export function whoFieldHtml(view, visible) {
 }
 
 /**
- * Wires the fieldset inside `root`; returns a function that reads the choice as the server wants it.
+ * Wires the fieldset of that kind inside `root`; returns a function that reads the choice as the
+ * server wants it: who {mode, people, groups}, or for "team" {people, groups}.
  * @param {ParentNode} root
  * @param {any} view
+ * @param {'who' | 'team'} [kind]
  */
-export function wireWho(root, view) {
-  const who = whoOf(view);
+export function wireWho(root, view, kind = 'who') {
+  const box = root.querySelector(`.aa-who[data-aa-kind="${kind}"]`) || root.querySelector('.aa-who');
+  const scope = /** @type {ParentNode} */ (box || root);
+  const who = kind === 'team' ? teamOf(view) : whoOf(view);
+  const name = kind === 'team' ? 'aa-team' : 'aa-who';
   const choices = choicesOf(view);
   const picked = new Set([...who.people.map((id) => `p:${id}`), ...who.groups.map((g) => `g:${g}`)]);
-  const q = (sel) => /** @type {any} */ (root.querySelector(sel));
+  const q = (sel) => /** @type {any} */ (scope.querySelector(sel));
   const search = q('[data-aa-search]');
   const redraw = () => {
-    q('[data-aa-picked]').innerHTML = pickedHtml(choices, picked);
+    q('[data-aa-picked]').innerHTML = pickedHtml(choices, picked, kind);
     if (q('[data-aa-results]')) q('[data-aa-results]').innerHTML = resultsHtml(choices, picked, search?.value);
   };
-  root.querySelectorAll('input[name="aa-who"]').forEach((r) =>
+  scope.querySelectorAll(`input[name="${name}"]`).forEach((r) =>
     r.addEventListener('change', () => {
       q('[data-aa-pick]').hidden = /** @type {HTMLInputElement} */ (r).value !== 'some';
     })
   );
   search?.addEventListener('input', redraw);
-  q('.aa-who')?.addEventListener('click', (e) => {
+  box?.addEventListener('click', (e) => {
     const target = /** @type {Element} */ (e.target);
     const add = target.closest('[data-aa-add]');
     const drop = target.closest('[data-aa-drop]');
@@ -152,13 +203,10 @@ export function wireWho(root, view) {
   });
   redraw();
   return () => {
-    const mode = q('input[name="aa-who"]:checked')?.value || who.mode;
-    if (mode !== 'some') return { mode, people: [], groups: [] };
-    const keys = [...picked];
-    return {
-      mode,
-      people: keys.filter((k) => k.startsWith('p:')).map((k) => k.slice(2)),
-      groups: keys.filter((k) => k.startsWith('g:')).map((k) => k.slice(2)),
-    };
+    const mode = q(`input[name="${name}"]:checked`)?.value || who.mode;
+    const keys = mode === 'some' ? [...picked] : [];
+    const people = keys.filter((k) => k.startsWith('p:')).map((k) => k.slice(2));
+    const groups = keys.filter((k) => k.startsWith('g:')).map((k) => k.slice(2));
+    return kind === 'team' ? { people, groups } : { mode, people, groups };
   };
 }

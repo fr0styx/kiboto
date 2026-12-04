@@ -126,6 +126,10 @@
    "id": "personalization",
    "icon": "#i-screen"
   },
+  "myapps": {
+   "id": "myapps",
+   "icon": "#i-chip"
+  },
   "kib": {
    "id": "kib",
    "icon": "#i-kib"

@@ -4,6 +4,10 @@
  * through window.openAppAccess(name); app-access-loader.js defines that global before this module
  * loads, and this module replaces it with the real function. The server decides what is possible
  * (GET/PUT /api/docker/apps/{name}/access); this dialog only words it.
+ *
+ * With a server that has per-person apps (ADR 0010; its answer carries look_after), the dialog
+ * also sets who can open the app (they see it in their own Apps), who can look after it, and
+ * "Only through Kiboto's sign-in" (off until turned on, with its warning about app clients).
  */
 import '../styles/app-access-lazy.css';
 import { api } from '../api.js';
@@ -59,6 +63,8 @@ export function whyText(code, params = {}) {
     ),
     not_running: t('appaccess.why.not_running', 'Start the app first.'),
     not_http: t('appaccess.why.not_http', 'Port {port} does not answer like a web page.', { port: params.port ?? '' }),
+    no_firewall: t('appaccess.why.no_firewall', "This needs Kiboto's firewall turned on, under Security."),
+    kiboto_closed: t('appaccess.why.kiboto_closed', "Kiboto's own parts are never closed off."),
   };
   return texts[code] || '';
 }
@@ -89,6 +95,11 @@ export function problemText(p) {
       "Kiboto's sign-in for this app is not running, so the link doesn't open."
     ),
     funnel_off: t('appaccess.problem.funnel_off', 'Tailscale does not publish the link right now.'),
+    sign_in_only_not_enforced: t(
+      'appaccess.problem.sign_in_only_not_enforced',
+      "Kiboto's firewall is off, so the app's own address still lets everyone at home in."
+    ),
+    home_gate_down: t('appaccess.problem.home_gate_down', "Kiboto's sign-in at home is not running for this app."),
   };
   return texts[p?.code] || String(p?.detail || '');
 }
@@ -145,11 +156,39 @@ function problemsHtml(view) {
   return list.length ? `<ul class="aa-problems" role="list">${list.join('')}</ul>` : '';
 }
 
+/** Whether the server keeps who uses the app (ADR 0010): then the lists show for every reach. */
+export const hasUse = (view) => Boolean(view && 'look_after' in view);
+
+/** "Only through Kiboto's sign-in": the switch, what it does, and its warning. */
+export function signInOnlyHtml(view) {
+  const choice = view.choices?.sign_in_only || { ok: false, why: '' };
+  const usable = choice.ok || view.sign_in_only;
+  const why = usable ? '' : whyText(choice.why);
+  return `<div class="aa-only"><label class="aa-only-row${usable ? '' : ' is-off'}"><input type="checkbox" id="aa-only"${
+    view.sign_in_only ? ' checked' : ''
+  }${usable ? '' : ' disabled'}><span class="aa-choice-name">${escapeHtml(
+    t('appaccess.only', "Only through Kiboto's sign-in")
+  )}</span></label><p class="aa-help">${escapeHtml(
+    t(
+      'appaccess.only_d',
+      'Its address asks for a Kiboto account first, at home too, and its other ports close. Only the people who can open it get in.'
+    )
+  )}</p><p class="aa-warn">${escapeHtml(
+    t(
+      'appaccess.only_warn',
+      "Apps with their own clients, like TV apps, phone apps or DLNA players, can stop working: they can't sign in to Kiboto."
+    )
+  )}</p>${why ? `<p class="aa-help"><span class="aa-why">${escapeHtml(why)}</span></p>` : ''}</div>`;
+}
+
 /** The dialog's inside for a view from the server. */
 export function bodyHtml(view, picked = view.mode) {
+  const use = hasUse(view);
   return `<h2 id="aa-title" class="aa-title">${escapeHtml(t('appaccess.title', 'Who can reach {app}', { app: view.name }))}</h2>
     <div class="aa-choices" role="radiogroup" aria-labelledby="aa-title">${MODES.map((m) => choiceHtml(m, view, picked)).join('')}</div>
-    ${whoFieldHtml(view, picked === 'public')}
+    ${whoFieldHtml(view, use || picked === 'public', 'who', use)}
+    ${use ? whoFieldHtml(view, true, 'team', true) : ''}
+    ${use ? signInOnlyHtml(view) : ''}
     ${urlHtml(view)}
     ${problemsHtml(view)}
     <p class="aa-msg" id="aa-msg" role="status" aria-live="polite"></p>
@@ -190,9 +229,10 @@ export async function openAppAccess(appName) {
     const q = (sel) => /** @type {any} */ (form.querySelector(sel));
     q('#aa-close').addEventListener('click', shut);
     const readWho = wireWho(form, view);
+    const readTeam = hasUse(view) ? wireWho(form, view, 'team') : null;
     form.querySelectorAll('input[name="aa-mode"]').forEach((r) =>
       r.addEventListener('change', () => {
-        q('.aa-who').hidden = /** @type {HTMLInputElement} */ (r).value !== 'public';
+        if (!hasUse(view)) q('.aa-who').hidden = /** @type {HTMLInputElement} */ (r).value !== 'public';
       })
     );
     q('#aa-copy')?.addEventListener('click', async () => {
@@ -206,11 +246,14 @@ export async function openAppAccess(appName) {
     form.onsubmit = async (e) => {
       e.preventDefault();
       const mode = q('input[name="aa-mode"]:checked')?.value || view.mode;
-      const who = readWho();
+      /** @type {any} */
+      const body = { mode, who: readWho() };
+      if (readTeam) body.look_after = readTeam();
+      if (hasUse(view)) body.sign_in_only = Boolean(q('#aa-only')?.checked);
       q('#aa-save').disabled = true;
       q('#aa-msg').textContent = t('appaccess.saving', 'Saving…');
       try {
-        draw(await api.put(accessUrl(view.name), { mode, who }));
+        draw(await api.put(accessUrl(view.name), body));
         showToast(t('appaccess.saved', 'Saved'), 'success');
       } catch (err) {
         const e2 = /** @type {any} */ (err);

@@ -14,6 +14,12 @@ session (Settings, sessions) or turning the account off closes the app too, with
 Nothing under /.kiboto/ ever reaches the app, and Kiboto's own cookies never do either (the browser
 sends cookies for every port of the name, Kiboto's remote access address included).
 
+The same gate also stands at home in front of an app set to "Only through Kiboto's sign-in"
+(ADR 0010): then it listens on a port of the home network (HOME_GATE_PORTS) and the firewall sends
+the app's own address there, so the sign-in is the only way in from any network:
+
+    browser --http--> the app's address --firewall--> gate on <home gate port> --> 127.0.0.1:<its port>
+
 This module imports nothing from the rest of Kiboto: what it asks goes through Hooks
 (backend/services/app_access.py hands them over), so it is tested on its own.
 """
@@ -48,6 +54,7 @@ SIGN_IN = f"{PREFIX}/sign-in"
 SIGN_OUT = f"{PREFIX}/sign-out"
 COOKIE_PREFIX = "kiboto_gate_"
 GATE_PORTS = {10000: 47110, 443: 47111}  # Funnel port -> the gate's loopback port
+HOME_GATE_PORTS = range(47120, 47200)  # the gates at home, one per app set to "Only through Kiboto's sign-in"
 CHECK_EVERY = 30.0  # seconds a gate session trusts its Kiboto session before asking again
 SESSION_SECS = 12 * 3600
 MAX_FORM = 8192
@@ -251,7 +258,17 @@ class GateApp:
     who: Callable[[], Any]
     hooks: Hooks
     sessions: Sessions = field(default_factory=lambda: SESSIONS)
+    home: bool = False  # the gate at home: plain http there, https when Tailscale serves it
     _client: httpx.AsyncClient | None = None
+
+    def scheme(self, request: Any) -> str:
+        """How the visitor reached the gate. Through Funnel always https; at home the address's own
+        scheme, or https when Tailscale serves the gate from this machine and says so."""
+        if not self.home:
+            return "https"
+        peer = request.client.host if request.client else ""
+        forwarded = (request.headers.get("x-forwarded-proto") or "").lower()
+        return "https" if peer in ("127.0.0.1", "::1") and forwarded == "https" else "http"
 
     def t(self, lang: str, key: str, default: str, **params: Any) -> str:
         return self.hooks.text(f"gate.{key}", default, {"app": self.app, **params}, lang)
@@ -325,6 +342,7 @@ class GateApp:
             "agent": request.headers.get("user-agent", ""),
         }
         res = await asyncio.to_thread(self.hooks.sign_in, form)
+        form["scheme"] = self.scheme(request)
         return self.after_sign_in(res, lang, nxt, form)
 
     def after_sign_in(self, res: dict[str, Any], lang: str, nxt: str, form: dict[str, str]) -> Response:
@@ -345,8 +363,9 @@ class GateApp:
         token = self.sessions.new(self.app, str(res.get("token") or ""), user)
         self.hooks.audit("app_gate.sign_in", f"{self.app} from {form['ip']}", str(user.get("username") or ""))
         out = RedirectResponse(nxt, status_code=303)
+        secure = form.get("scheme", "https") == "https"
         out.set_cookie(
-            cookie_name(self.funnel_port), token, max_age=SESSION_SECS, httponly=True, secure=True, samesite="lax"
+            cookie_name(self.funnel_port), token, max_age=SESSION_SECS, httponly=True, secure=secure, samesite="lax"
         )
         return out
 
@@ -357,7 +376,8 @@ class GateApp:
                 return PlainTextResponse("Refused.", status_code=403)
             self.sessions.end(request.cookies.get(cookie_name(self.funnel_port), ""), self.hooks)
             out = self.sign_in_page(lang, "/", self.t(lang, "signed_out", "You are signed out."))
-            out.delete_cookie(cookie_name(self.funnel_port), secure=True, httponly=True, samesite="lax")
+            secure = self.scheme(request) == "https"
+            out.delete_cookie(cookie_name(self.funnel_port), secure=secure, httponly=True, samesite="lax")
             return out
         title = self.t(lang, "sign_out", "Sign out")
         body = (
@@ -395,7 +415,7 @@ class GateApp:
             return _page(msg, f"<h1>{html.escape(msg)}</h1>", status=502)
         return await self.forward(request, target)
 
-    def upstream_headers(self, headers: Any, peer: str) -> list[tuple[str, str]]:
+    def upstream_headers(self, headers: Any, peer: str, scheme: str = "https") -> list[tuple[str, str]]:
         out = []
         for k, v in headers.items():
             low = k.lower()
@@ -408,7 +428,7 @@ class GateApp:
         out += [
             ("host", headers.get("host", "")),
             ("x-forwarded-for", client_ip(headers, peer)),
-            ("x-forwarded-proto", "https"),
+            ("x-forwarded-proto", scheme),
             ("x-forwarded-host", headers.get("host", "")),
         ]
         return out
@@ -444,7 +464,7 @@ class GateApp:
         req = client.build_request(
             request.method,
             url,
-            headers=self.upstream_headers(request.headers, peer),
+            headers=self.upstream_headers(request.headers, peer, self.scheme(request)),
             content=request.stream() if has_body else None,
         )
         try:
@@ -473,7 +493,8 @@ class GateApp:
         if target is None:
             await ws.close(code=1013)
             return
-        await bridge(ws, target, self.upstream_headers(ws.headers, ws.client.host if ws.client else ""))
+        peer = ws.client.host if ws.client else ""
+        await bridge(ws, target, self.upstream_headers(ws.headers, peer, self.scheme(ws)))
 
     def starlette(self) -> Starlette:
         return Starlette(
@@ -555,11 +576,13 @@ async def _pump(ws: WebSocket, upstream: Any) -> None:
 
 
 class Server:
-    """Runs one gate on its loopback port in a thread of its own (like the WebDAV front)."""
+    """Runs one gate on its port in a thread of its own (like the WebDAV front): on loopback for
+    Funnel, on every address of the machine for a gate at home."""
 
-    def __init__(self, gate: GateApp, port: int) -> None:
+    def __init__(self, gate: GateApp, port: int, host: str = "127.0.0.1") -> None:
         self.gate = gate
         self.port = port
+        self.host = host
         self._server: Any = None
         self._thread: threading.Thread | None = None
 
@@ -567,13 +590,13 @@ class Server:
         return bool(self._thread and self._thread.is_alive())
 
     def start(self) -> None:
-        """Binds first, so a port in use is an error here, not in the thread. Loopback only."""
+        """Binds first, so a port in use is an error here, not in the thread."""
         import uvicorn
 
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
-            sock.bind(("127.0.0.1", self.port))
+            sock.bind((self.host, self.port))
         except OSError:
             sock.close()
             raise
@@ -594,7 +617,7 @@ class Server:
         deadline = time.time() + 5
         while not self._server.started and self._thread.is_alive() and time.time() < deadline:
             time.sleep(0.02)
-        logger.info("[AppGate] %s behind the sign-in on 127.0.0.1:%s", self.gate.app, self.port)
+        logger.info("[AppGate] %s behind the sign-in on %s:%s", self.gate.app, self.host, self.port)
 
     def stop(self) -> None:
         if self._server is not None:
@@ -606,11 +629,13 @@ class Server:
 
 
 class Gates:
-    """The running gates, by Funnel port."""
+    """The running gates, by Funnel port (or, at home, by the gate's own port)."""
 
-    def __init__(self) -> None:
+    def __init__(self, host: str = "127.0.0.1", port_of: Callable[[int], int] = GATE_PORTS.__getitem__) -> None:
         self._lock = threading.Lock()
         self._by_port: dict[int, Server] = {}
+        self.host = host
+        self.port_of = port_of
 
     def running(self, funnel_port: int) -> str:
         """The app whose gate runs for this Funnel port ("" when none)."""
@@ -626,7 +651,7 @@ class Gates:
                 return
             if old:
                 old.stop()
-            server = Server(gate, GATE_PORTS[gate.funnel_port])
+            server = Server(gate, self.port_of(gate.funnel_port), self.host)
             server.start()
             self._by_port[gate.funnel_port] = server
 
@@ -637,5 +662,10 @@ class Gates:
             s.stop()
             s.gate.sessions.end_app(s.gate.app, s.gate.hooks)
 
+    def ports(self) -> list[int]:
+        with self._lock:
+            return sorted(self._by_port)
+
 
 GATES = Gates()
+HOME_GATES = Gates(host="0.0.0.0", port_of=lambda port: port)  # noqa: S104 (the home network's way in)

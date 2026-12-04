@@ -1,6 +1,10 @@
 # ADR 0010: Who can see, open and manage each app
 
-- **Status:** Proposed (Apps phase 3, design only; nothing here is built)
+- **Status:** Accepted, built. The owner's answers, 3 Dec 2026: a new app is seen by administrators
+  only until it is shared with people or groups; the levels are hidden / Open / Look after
+  (restart, logs, update); "Only through Kiboto's sign-in" is offered per app, off, with a warning
+  about app clients; apps already connected to family sign-in keep letting the family group in,
+  apps connected from now on follow the app's lists.
 - **Date:** 2026-12-03
 - **Decides:** a per-app list of people and groups who may see an app, open it, or look after it,
   and where that list is enforced
@@ -118,8 +122,59 @@ exists, Pocket ID groups M, the port switch M, UI M).
 - "Only through Kiboto's sign-in": the LAN port is closed (a port scan from another VM), the app
   still opens through the gate.
 
-## Open questions for the owner
+## As built (3 Dec 2026)
 
-1. Default for a new app: admins only (proposed) or the family group?
-2. Is "Look after" wanted in phase 3, or Open only at first?
+- **One record, one gate.** The lists live in the per-app access record that public links already
+  use (`data/app_access.json`, `services/app_access_store.py`), by container name like the rest of
+  that record (a stack name finds its container with the web page). "Who can open it" is the same
+  list the public link's sign-in already checked (`who`: administrators / everyone with an account
+  / the people and groups picked); "Who can look after it" (`look_after`: people and groups) is
+  new. The gate (`services/app_gate.py`) lets in both lists; there is no second mechanism.
+  Administrators and those who manage every app (`containers:manage`) count as administrators.
+- **Levels** (`services/app_use.py`): hidden (default), open, look after, admin. Look after means
+  restart (every container of the app; a stopped one starts), logs and the safe update as a job;
+  an update that needs an administrator's password or moves a database to a new major version is
+  skipped and said so. Nothing else: the Apps window and every `/api/docker/*` route keep their
+  scopes.
+- **Routes**, each checking the level itself and answering 404 for an app that is not theirs:
+  `GET /api/apps/mine`, `POST /api/apps/{name}/restart`, `GET /api/apps/{name}/logs`,
+  `POST /api/apps/{name}/update`, `GET /api/apps/{name}/update/{job_id}`. An API token counts only
+  when it manages every app. The lists are set with `PUT /api/docker/apps/{name}/access`
+  (`who`, `look_after`, `sign_in_only`; what is not sent stays) and written to the security log
+  (`app_access.share`). Removing a person or a group takes them off every app's lists.
+- **"Only through Kiboto's sign-in"** (`sign_in_only`, off for every app): offered only where
+  Kiboto runs the firewall and it is on (Kiboto OS), Kiboto runs on the host's network, and the app
+  has a web page and runs. Turning it on starts a gate at home for the app on a port of its own
+  (47120-47199, every address of the machine), then the firewall (`services/firewall.py`) sends a
+  connection to the app's web port there before Docker's own forwarding sees it (a nat chain at
+  priority -101) and drops any connection that still reaches the app's published ports, from
+  every network; apps in other containers still reach it. The ports seen when it was turned on are
+  kept, so a stopped app is closed the moment it starts. The app keeps its address; in the private
+  network Tailscale serves the gate, not the app. Turning it off opens the address first, then
+  stops the gate. The page shows when the firewall is off ("not enforced") or the gate is down.
+- **Pages.** The access dialog has "Who can open it" for every reach, "Who can look after it" and
+  the switch with its warning. "My apps" is a window of its own (`components/my-apps.js`): the
+  person's apps with Open (and "Open from anywhere" for a public link), plus Restart, Logs and
+  Update for those they look after. It is put in the dock once an app is shared with someone who
+  doesn't manage every app, and opening Apps sends such a person there.
+- **Kiboto's own containers** (`kiboto*`, family sign-in `kiboto-id`) are never in anyone's list,
+  can't be shared, and are never closed off or put in the firewall's lists.
+- **Pocket ID (point 3)** (`services/family_signin.py`): apps already connected to family sign-in
+  keep letting the whole family group in, so nobody is locked out: the first look of this version
+  (`mark_connected_apps`, run by `reconcile()` and before any connect or sync) records them as
+  "family", and reconnecting such an app keeps that. An app connected from now on is "shared": it
+  gets a Pocket ID group of its own (`kiboto-app-<key>`) holding the administrators and the people
+  who can open or look after it (`app_use.allowed_people`), and its client is limited to that
+  group; the group follows each change of the app's sharing and every "Update people now". The
+  app is found by its preset key (its container or Compose project). The family sign-in status
+  says per app which way it lets people in (`lets_in`).
+- **Not built yet:** Users → a person → Apps, a "Share with…" step right after an install, and the
+  Security advisor line about shared apps that still publish a LAN port.
+
+## Open questions for the owner (answered 3 Dec 2026)
+
+1. Default for a new app: admins only (proposed) or the family group? **Admins only until shared.**
+2. Is "Look after" wanted in phase 3, or Open only at first? **Yes: hidden / Open / Look after
+   (restart, logs, update).**
 3. Should "Only through Kiboto's sign-in" be offered, given it can break apps' own clients?
+   **Offered per app, off, with a warning about app clients.**

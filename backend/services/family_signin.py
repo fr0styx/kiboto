@@ -10,8 +10,15 @@ in Kiboto is turned off there. Pocket ID has no passwords: "Send a sign-in link"
 one person that signs them in once (24 hours) so they can add a passkey.
 
 Connecting an app (Immich, Nextcloud, Paperless, Audiobookshelf, Jellyfin) makes it an OIDC client in
-Pocket ID, limited to the family group, with the app's own callback addresses, and shows the issuer,
-client ID and secret to paste into the app's sign-in settings, with where to put them.
+Pocket ID with the app's own callback addresses, and shows the issuer, client ID and secret to paste
+into the app's sign-in settings, with where to put them.
+
+Who may sign in to a connected app (ADR 0010): an app connected from now on follows "who can open it"
+and "who can look after it" in Kiboto (administrators, and the people and groups it is shared with,
+app_use.allowed_people): it gets a Pocket ID group of its own (APP_GROUP + its key), kept in step
+when its sharing changes and when people are brought up to date. Apps that were connected before
+this keep letting the whole family group in, so nobody is locked out: the first look of this version
+records them as "family" (mark_connected_apps), and reconnecting such an app keeps that.
 """
 
 from __future__ import annotations
@@ -39,6 +46,8 @@ PORT = 1411
 HTTPS_PORT = PORT + tailnet_ports.APP_OFFSET
 CONFIG_FILE = os.path.join(DATA_DIR, "family_signin.json")
 GROUP = "kiboto-family"
+APP_GROUP = "kiboto-app-"  # + the app's key: the people an app connected after ADR 0010 lets in
+FAMILY, SHARED = "family", "shared"  # who may sign in to a connected app (modes)
 LINK_SECONDS = 24 * 3600
 NO_DOCKER = "Docker didn't answer, so the sign-in service can't be started."
 _lock = threading.Lock()
@@ -94,6 +103,28 @@ def config() -> dict[str, Any]:
 
 def _save(data: dict[str, Any]) -> None:
     atomic_write_json(CONFIG_FILE, data)
+
+
+def _mark(data: dict[str, Any]) -> bool:
+    """Once: every app connected before ADR 0010 keeps letting the family group in. True when changed."""
+    modes = data.get("modes")
+    modes = dict(modes) if isinstance(modes, dict) else {}
+    if data.get("modes_marked"):
+        data["modes"] = modes
+        return False
+    for key in data["clients"]:
+        modes.setdefault(key, FAMILY)
+    data["modes"], data["modes_marked"] = modes, True
+    return True
+
+
+def mark_connected_apps() -> list[str]:
+    """The one-time step at the first start of this version; returns the apps that let the family in."""
+    with _lock:
+        data = config()
+        if _mark(data) and data["clients"]:  # nothing connected yet: nothing to keep, no file written
+            _save(data)
+    return sorted(k for k, m in data["modes"].items() if m == FAMILY and k in data["clients"])
 
 
 def _docker(method: str, path: str, body: dict | None = None) -> tuple[int, Any]:
@@ -348,6 +379,9 @@ def sync(actor: str = "") -> dict[str, Any]:
             api("PUT", f"/api/user-groups/{group}/users", {"userIds": members})
         data["users"] = mapping
         data["group"] = group
+        _mark(data)
+        for key in list(data["clients"]):
+            _follow_quietly(data, key)
         _save(data)
     audit("family_signin.sync", f"{len(mapping)} people", actor)
     return status()
@@ -401,6 +435,7 @@ def connect_app(key: str, actor: str = "") -> dict[str, Any]:
         raise SignInError(f"{APPS[key]['name']} needs its HTTPS address first: Use from anywhere → Turn on HTTPS.")
     preset = APPS[key]
     callbacks = [c if "://" in c else url + c for c in preset["callbacks"]]
+    mark_connected_apps()  # an app connected before this keeps letting the family in
     data = config()
     old = data["clients"].get(key)
     if old:
@@ -426,12 +461,17 @@ def connect_app(key: str, actor: str = "") -> dict[str, Any]:
     cid = str(client.get("id") or "")
     if not cid:
         raise SignInError("Pocket ID didn't make the client.")
-    if data.get("group"):
-        api("PUT", f"/api/oidc/clients/{cid}/allowed-user-groups", {"userGroupIds": [data["group"]]})
     secret = str((api("POST", f"/api/oidc/clients/{cid}/secrets", {}) or {}).get("secret") or "")
     with _lock:
         data = config()
+        _mark(data)
+        mode = data["modes"].get(key, SHARED) if old else SHARED  # reconnecting keeps who it let in
         data["clients"][key] = cid
+        data["modes"][key] = mode
+        if mode == FAMILY and data.get("group"):
+            api("PUT", f"/api/oidc/clients/{cid}/allowed-user-groups", {"userGroupIds": [data["group"]]})
+        elif mode == SHARED:
+            _follow(data, key)
         _save(data)
     issuer = data.get("app_url") or app_url()
     audit("family_signin.connect", preset["name"], actor)
@@ -453,6 +493,8 @@ def disconnect_app(key: str, actor: str = "") -> dict[str, Any]:
         cid = data["clients"].pop(key, None)
         if not cid:
             raise KeyError(key)
+        _mark(data)
+        data["modes"].pop(key, None)
         _save(data)
     try:
         api("DELETE", f"/api/oidc/clients/{cid}")
@@ -460,6 +502,76 @@ def disconnect_app(key: str, actor: str = "") -> dict[str, Any]:
         logger.info("[FamilySignIn] Client for %s not removed in Pocket ID: %s", key, e)
     audit("family_signin.disconnect", key, actor)
     return status()
+
+
+# --- who may sign in to an app connected after ADR 0010 ------------------------------------------------
+
+
+def app_name(key: str) -> str:
+    """The app's name in Kiboto (its container, as per-app access keeps it) for a preset key: the
+    container or Compose project of that name, else the first app whose name holds the key."""
+    from backend.services import app_access
+
+    rows = app_access._containers()
+    c = app_access.resolve(key, rows)
+    if not c:
+        c = next((r for r in rows if key in str(r.get("name") or "").lower() and not app_access.is_kiboto(r)), None)
+    return str(c["name"]) if c and not app_access.is_kiboto(c) else ""
+
+
+def _app_group(key: str) -> str:
+    name = f"{APP_GROUP}{key}"
+    for g in _all("/api/user-groups"):
+        if g.get("name") == name:
+            return str(g["id"])
+    made = api("POST", "/api/user-groups", {"name": name, "friendlyName": f"Kiboto: {APPS[key]['name']}"})
+    return str((made or {}).get("id") or "")
+
+
+def _follow(data: dict[str, Any], key: str) -> None:
+    """An app connected after ADR 0010 lets in only administrators and those it is shared with (an app
+    Kiboto can't find any more: administrators only)."""
+    from backend.services import app_use
+
+    cid = data["clients"].get(key)
+    if not cid or (data.get("modes") or {}).get(key) != SHARED:
+        return
+    name = app_name(key)
+    people = app_use.allowed_people(name)
+    members = sorted({data["users"][i] for i in people if i in data["users"]})
+    groups = data.setdefault("app_groups", {})
+    gid = groups.get(key) or _app_group(key)
+    if not gid:
+        raise SignInError("Pocket ID didn't make the app's group.")
+    groups[key] = gid
+    api("PUT", f"/api/user-groups/{gid}/users", {"userIds": members})
+    api("PUT", f"/api/oidc/clients/{cid}/allowed-user-groups", {"userGroupIds": [gid]})
+
+
+def _follow_quietly(data: dict[str, Any], key: str) -> None:
+    try:
+        _follow(data, key)
+    except SignInError as e:
+        logger.warning("[FamilySignIn] who may sign in to %s was not brought up to date: %s", key, e)
+
+
+def follow_shared_app(name: str) -> list[str]:
+    """After the sharing of an app changed in Kiboto: the Pocket ID group of each connected app that is
+    this app follows its lists again. Best effort: Pocket ID not answering is logged, and the next
+    "Update people now" (sync) tries again. Returns the preset keys brought up to date."""
+    data = config()
+    if not data.get("enabled") or not data.get("api_key"):
+        return []
+    done = []
+    with _lock:
+        data = config()
+        _mark(data)
+        for key in list(data["clients"]):
+            if data["modes"].get(key) == SHARED and app_name(key) == name:
+                _follow_quietly(data, key)
+                done.append(key)
+        _save(data)
+    return done
 
 
 def status() -> dict[str, Any]:
@@ -477,7 +589,14 @@ def status() -> dict[str, Any]:
         "https_ready": bool(app_url(remote)),
         "people": len(data["users"]),
         "apps": [
-            {"key": k, "name": APPS[k]["name"], "connected": k in data["clients"], "url": apps.get(k, "")}
+            {
+                "key": k,
+                "name": APPS[k]["name"],
+                "connected": k in data["clients"],
+                "url": apps.get(k, ""),
+                # who may sign in: the whole family (connected before ADR 0010), or whom it is shared with
+                "lets_in": (data.get("modes") or {}).get(k, FAMILY) if k in data["clients"] else "",
+            }
             for k in APPS
             if k in apps or k in data["clients"]
         ],

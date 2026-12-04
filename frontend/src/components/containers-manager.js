@@ -129,6 +129,14 @@ let _cwCatalogApps = [];
 let _cwCatalogCategory = 'all';
 let _cwCatalogSearch = '';
 
+/** Whether the account manages every app (the Apps window); true while the account isn't known. */
+export function managesApps(user) {
+  if (!user) return true;
+  return (user.scopes || []).some(
+    (s) => ['*', '*:read', 'system:view', 'system:config'].includes(s) || s.startsWith('containers:')
+  );
+}
+
 export function initContainersManager() {
   if (window._containersManagerInitialized) return;
   window._containersManagerInitialized = true;
@@ -772,6 +780,10 @@ export function _resetCwAutoRefreshForTesting() {
 }
 
 export function openContainersManager(opts = {}) {
+  if (!managesApps(/** @type {any} */ (globalThis).kibotoUser)) {
+    import('./my-apps.js').then((m) => m.openMyApps()).catch(() => {}); // only their own apps (ADR 0010)
+    return;
+  }
   if (!containersWindow) {
     containersWindow = document.getElementById('containers-manager-window');
   }

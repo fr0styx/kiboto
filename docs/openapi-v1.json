@@ -464,6 +464,16 @@
    },
    "AppAccessIn": {
     "properties": {
+     "look_after": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AppTeamIn"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "mode": {
       "enum": [
        "home",
@@ -472,6 +482,18 @@
       ],
       "title": "Mode",
       "type": "string"
+     },
+     "sign_in_only": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "only Kiboto's sign-in lets people in, from every network (ADR 0010)",
+      "title": "Sign In Only"
      },
      "who": {
       "anyOf": [
@@ -489,6 +511,7 @@
         "type": "null"
        }
       ],
+      "description": "who may open it: in their Apps list, and past Kiboto's sign-in",
       "title": "Who"
      }
     },
@@ -872,6 +895,31 @@
      "enabled"
     ],
     "title": "AppSourceToggleRequest",
+    "type": "object"
+   },
+   "AppTeamIn": {
+    "description": "Who may look after an app (restart it, read its logs, update it): people and groups picked.",
+    "properties": {
+     "groups": {
+      "description": "group names",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Groups",
+      "type": "array"
+     },
+     "people": {
+      "description": "user ids",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "title": "People",
+      "type": "array"
+     }
+    },
+    "title": "AppTeamIn",
     "type": "object"
    },
    "ApplyFanPresetResponse": {
@@ -49087,6 +49135,243 @@
     ]
    }
   },
+  "/api/v1/apps/mine": {
+   "get": {
+    "description": "The apps shared with the signed-in person (every app for an administrator): name, state,\nthe address to open, their level (\"open\", \"look_after\", \"admin\") and what they may do.",
+    "operationId": "get_my_apps_api_v1_apps_mine_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get My Apps Api V1 Apps Mine Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get My Apps",
+    "tags": [
+     "Docker Containers & Stacks"
+    ]
+   }
+  },
+  "/api/v1/apps/{name}/logs": {
+   "get": {
+    "description": "The last log lines of an app the person looks after.",
+    "operationId": "get_my_app_logs_api_v1_apps__name__logs_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tail",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "title": "Tail",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get My App Logs Api V1 Apps  Name  Logs Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get My App Logs",
+    "tags": [
+     "Docker Containers & Stacks"
+    ]
+   }
+  },
+  "/api/v1/apps/{name}/restart": {
+   "post": {
+    "description": "Restarts an app the person looks after (all its containers).",
+    "operationId": "post_my_app_restart_api_v1_apps__name__restart_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post My App Restart Api V1 Apps  Name  Restart Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post My App Restart",
+    "tags": [
+     "Docker Containers & Stacks"
+    ]
+   }
+  },
+  "/api/v1/apps/{name}/update": {
+   "post": {
+    "description": "Starts the safe update of an app the person looks after: {\"status\": \"started\" | \"up_to_date\"\n| \"already_updating\", \"job_id\"}.",
+    "operationId": "post_my_app_update_api_v1_apps__name__update_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post My App Update Api V1 Apps  Name  Update Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post My App Update",
+    "tags": [
+     "Docker Containers & Stacks"
+    ]
+   }
+  },
+  "/api/v1/apps/{name}/update/{job_id}": {
+   "get": {
+    "description": "How that update goes: the job's line for this app.",
+    "operationId": "get_my_app_update_api_v1_apps__name__update__job_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get My App Update Api V1 Apps  Name  Update  Job Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get My App Update",
+    "tags": [
+     "Docker Containers & Stacks"
+    ]
+   }
+  },
   "/api/v1/auth/audit": {
    "get": {
     "operationId": "get_security_audit_logs_api_v1_auth_audit_get",
@@ -53216,7 +53501,7 @@
     ]
    },
    "put": {
-    "description": "Sets who can reach the app. A public link is confirmed first (428 until then), and only ever\nputs Kiboto's sign-in on the internet, never the app's own port.",
+    "description": "Sets who can reach the app, who may open it and look after it, and whether only Kiboto's\nsign-in lets people in. A public link is confirmed first (428 until then), and only ever puts\nKiboto's sign-in on the internet, never the app's own port.",
     "operationId": "put_app_access_api_v1_docker_apps__name__access_put",
     "parameters": [
      {

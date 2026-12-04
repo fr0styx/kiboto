@@ -1645,6 +1645,9 @@ def delete_user_endpoint(
             from backend.services.people_groups import without_person
 
             without_person(target["username"])  # E6: and out of their groups
+            from backend.services.app_access_store import without
+
+            without(person=str(user_id))  # and off every app's lists (ADR 0010)
             files_done = _retire_files(target, files, recipient["username"] if recipient else "", home)
         log_security_event(
             "user.deleted",

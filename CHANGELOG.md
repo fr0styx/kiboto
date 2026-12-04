@@ -220,6 +220,8 @@ Once a month a plan test-starts a machine's newest copy hidden and without netwo
 
 New virtual machines on Kiboto OS get a dataset of their own, and existing ones move into one on a press while off.
 
+Apps connected to family sign-in from now on let in only administrators and the people they are shared with; apps connected before keep letting the whole family in.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
@@ -269,6 +271,10 @@ Apps can be checked for known weaknesses with Trivy (Settings → Security, off 
 An app's Compose file can follow a branch or tag of a Git repository: Kiboto shows the change and applies it on Apply; looking on a timer, applying by itself when safe, and a home-network webhook are each off until chosen.
 
 One start order for apps and virtual machines: each starts after the ones above it are healthy or after a delay.
+
+Each person sees only the apps shared with them in a new My apps window; a new app is for administrators only until shared, and chosen people can look after an app (restart, logs, update).
+
+"Only through Kiboto's sign-in" per app, off by default: the app's address asks for a Kiboto account at home too.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

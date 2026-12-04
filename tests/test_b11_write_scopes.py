@@ -50,6 +50,8 @@ OWN_OR_SIGN_IN = {
     "/api/v1/push/subscribe": "their own phone",
     "/api/v1/push/unsubscribe": "their own phone",
     "/api/v1/push/devices/{device_id}": "their own devices (a lost phone)",
+    "/api/v1/apps/{name}/restart": "an app they look after (ADR 0010), checked in the route",
+    "/api/v1/apps/{name}/update": "an app they look after (ADR 0010), checked in the route",
     "/api/v1/{unmatched_path:path}": "answers 404",
 }
 

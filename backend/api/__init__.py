@@ -11,6 +11,7 @@ from backend.api.ai_pack import router as ai_pack_router
 from backend.api.app_access import router as app_access_router
 from backend.api.app_git import router as app_git_router
 from backend.api.app_scan import router as app_scan_router
+from backend.api.app_use import router as app_use_router
 from backend.api.auth import router as auth_router
 from backend.api.backup import router as backup_router
 from backend.api.calendar import router as calendar_router
@@ -113,6 +114,7 @@ api_router.include_router(docker_router)
 api_router.include_router(app_access_router)  # per-app access: home, private network, public link
 api_router.include_router(app_git_router)  # apps that follow a Git repository (ADR 0011)
 api_router.include_router(start_order_router)  # one start order for apps and machines (ADR 0012)
+api_router.include_router(app_use_router)  # each person's own apps (ADR 0010)
 api_router.include_router(catalog_router)
 api_router.include_router(fs_router)
 api_router.include_router(photos_router)  # the picture viewer
@@ -170,6 +172,7 @@ __all__ = [
     "docker_router",
     "app_access_router",
     "app_git_router",
+    "app_use_router",
     "catalog_router",
     "fs_router",
     "diagnostics_router",

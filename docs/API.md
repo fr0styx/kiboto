@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1074 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1079 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -218,6 +218,11 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/apps/mine` | signed in | The apps shared with the signed-in person (every app for an administrator): name, state, the address to open, their level ("open", "look_… |
+| `GET` | `/api/v1/apps/{name}/logs` | signed in | The last log lines of an app the person looks after |
+| `POST` | `/api/v1/apps/{name}/restart` | signed in | Restarts an app the person looks after (all its containers) |
+| `POST` | `/api/v1/apps/{name}/update` | signed in | Starts the safe update of an app the person looks after: {"status": "started" \| "up_to_date" \| "already_updating", "job_id"} |
+| `GET` | `/api/v1/apps/{name}/update/{job_id}` | signed in | How that update goes: the job's line for this app |
 | `GET` | `/api/v1/docker/apps/layout` | any of `containers:read`, `containers:manage`, `system:view` | How this person arranges the Apps page: {folders: [{name, apps}], pinned, order} |
 | `PUT` | `/api/v1/docker/apps/layout` | any of `containers:read`, `containers:manage`, `system:view` | Put Apps Layout |
 | `GET` | `/api/v1/docker/apps/space` | any of `containers:read`, `containers:manage`, `system:view` | How much space each app uses: Docker's own numbers, and with `folders` the app's folders on the NAS, measured now (never on a sleeping dr… |
@@ -233,7 +238,7 @@ request and response schemas.
 | `POST` | `/api/v1/docker/apps/{app}/git/apply` | `containers:manage` | Applies the commit the person saw, as a job (followed like other applies) |
 | `POST` | `/api/v1/docker/apps/{app}/git/check` | `containers:manage` | Looks whether the branch or tag moved; when it did: the commit, the difference and the plan |
 | `GET` | `/api/v1/docker/apps/{name}/access` | any of `containers:read`, `containers:manage` | Who can reach the app now (home, private, public), its address for that, whether Kiboto's sign-in stands in front of it, who may open it… |
-| `PUT` | `/api/v1/docker/apps/{name}/access` | `system:config` | Sets who can reach the app |
+| `PUT` | `/api/v1/docker/apps/{name}/access` | `system:config` | Sets who can reach the app, who may open it and look after it, and whether only Kiboto's sign-in lets people in |
 | `POST` | `/api/v1/docker/catalog/{app_id}/precheck` | `containers:manage` | What would stop the install, before anything is pulled: {ok, problems: [{kind, text_key, params}]} with kind port_in_use, arch, disk, mem… |
 | `GET` | `/api/v1/docker/check_port` | any of `containers:read`, `containers:manage`, `system:view` | Get Check Port |
 | `GET` | `/api/v1/docker/containers` | any of `containers:read`, `containers:manage`, `system:view` | Get Docker Containers |

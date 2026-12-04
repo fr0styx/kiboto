@@ -14,6 +14,14 @@ Built on what Kiboto already has, nothing new runs until someone picks "Public l
              the app, and refused for Kiboto itself, for apps without a web page and for apps that
              publish only ports that don't speak HTTP.
 
+Who may open an app, and who may look after it (ADR 0010), is kept with the same choice: the gate
+lets in only those people, and backend/services/app_use.py shows each person only their apps.
+"Only through Kiboto's sign-in" (off for every app until an admin turns it on) closes the app's own
+ports to every network with Kiboto's firewall and sends its address to a gate at home
+(app_gate.HOME_GATES), so the sign-in stands in front of it at home too. Offered only where Kiboto
+runs the firewall and it is on; apps with clients of their own (TV and phone apps, DLNA) stop
+working then, and the page says so. Kiboto's own containers are never restricted.
+
 The choice is kept by container name (app_access_store.py), and the app's ports are read again from
 the running container every time, so an update or a recreate keeps it. An app that stays gone for
 an hour loses its choice (and its public address); until then its gate answers "not running" behind
@@ -233,14 +241,28 @@ def is_admin(scopes: list[str]) -> bool:
     return has_scope(list(scopes or []), "system:config")
 
 
+def runs_apps(scopes: list[str]) -> bool:
+    """Administrators, and those who manage every app (the Apps window): all apps are theirs."""
+    from backend.auth import has_scope
+
+    return is_admin(scopes) or has_scope(list(scopes or []), "containers:manage")
+
+
+def picked(user: dict[str, Any], team: dict[str, Any]) -> bool:
+    """Whether the person is among the people or in one of the groups picked."""
+    people, groups = team.get("people") or [], team.get("groups") or []
+    return str(user.get("id") or "") in people or bool(set(user.get("groups") or []) & set(groups))
+
+
 def may_open(user: dict[str, Any], who: Any) -> bool:
-    """Administrators always; then everyone with an account, or only the people and groups picked."""
+    """Administrators always; then everyone with an account, or only the people and groups picked
+    to open it or to look after it (who["look_after"], ADR 0010)."""
     w = store.clean_who(who)
-    if is_admin(user.get("scopes") or []) or w["mode"] == "everyone":
+    if runs_apps(user.get("scopes") or []) or w["mode"] == "everyone":
         return True
-    if w["mode"] != "some":
-        return False
-    return str(user.get("id") or "") in w["people"] or bool(set(user.get("groups") or []) & set(w["groups"]))
+    if isinstance(who, dict) and picked(user, store.clean_team(who.get("look_after"))):
+        return True
+    return w["mode"] == "some" and picked(user, w)
 
 
 def _text(key: str, default: str, params: dict[str, Any], lang: str) -> str:
@@ -301,18 +323,21 @@ def who(name: str) -> dict[str, Any]:
     hit = _WHO.get(name)
     if hit and time.time() - hit[0] < CACHE_SECS / 2:
         return hit[1]
-    value = store.record(name)["who"]
+    rec = store.record(name)
+    value = {**rec["who"], "look_after": rec["look_after"]}
     _WHO[name] = (time.time(), value)
     return value
 
 
-def gate_for(name: str, funnel_port: int) -> app_gate.GateApp:
+def gate_for(name: str, funnel_port: int, home: bool = False) -> app_gate.GateApp:
+    """The gate of an app: on a Funnel port, or (home) on its own port at home."""
     return app_gate.GateApp(
         app=name,
         funnel_port=funnel_port,
         target=lambda: target(name),
         who=lambda: who(name),
         hooks=hooks(),
+        home=home,
     )
 
 
@@ -440,20 +465,49 @@ def home_only_ports(containers: list[dict[str, Any]]) -> list[int]:
     return sorted(ports)
 
 
+def sign_in_only_rules(containers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """For each app set to "Only through Kiboto's sign-in": its web port, the gate at home that its
+    address goes to, and every host port it publishes, which the firewall closes to every network.
+    The ports kept when it was turned on count too, so a stopped app (Docker lists no ports for it)
+    is still closed the moment it starts. Kiboto's own containers never."""
+    out = []
+    for name, rec in sorted(store.records().items()):
+        if not rec["sign_in_only"] or not rec["gate_port"]:
+            continue
+        c = resolve(name, containers)
+        if c and is_kiboto(c):
+            continue
+        kept = [p for p in rec.get("closed_ports") or [] if isinstance(p, int) and 0 < p < 65536]
+        web = (app_port(c, rec) if c else None) or rec.get("web_port")
+        ports = sorted(set(kept) | set(host_ports(c) if c else []))
+        if isinstance(web, int) and ports:
+            out.append({"name": name, "web": web, "gate": int(rec["gate_port"]), "ports": ports})
+    return out
+
+
 def sync_firewall(containers: list[dict[str, Any]] | None = None) -> bool:
     """Keeps firewall.APPS_HOME_FILE current and loads the rules again when it changed (only where
     Kiboto manages the firewall and it is on). True when the list changed."""
-    ports = home_only_ports(_containers() if containers is None else containers)
+    rows = _containers() if containers is None else containers
+    want: dict[str, Any] = {"ports": home_only_ports(rows)}
+    gated = sign_in_only_rules(rows)
+    if gated:
+        want["sign_in_only"] = gated
     with locked_json(firewall.APPS_HOME_FILE):
         old = read_json(firewall.APPS_HOME_FILE, {})
-        if isinstance(old, dict) and old.get("ports") == ports:
+        if isinstance(old, dict) and {k: old.get(k) for k in ("ports", "sign_in_only") if k in old} == want:
             return False
-        atomic_write_json(firewall.APPS_HOME_FILE, {"ports": ports})
+        atomic_write_json(firewall.APPS_HOME_FILE, want)
     try:
         firewall.keep_current()
     except (OSError, RuntimeError, ValueError) as e:
         logger.warning("[AppAccess] the firewall rules were not loaded again: %s", e)
     return True
+
+
+def firewall_enforcing() -> bool:
+    """Whether Kiboto runs the firewall here and it is on: only then can it close an app's ports."""
+    return _firewall_view()["enforcing"]
 
 
 def _firewall_view() -> dict[str, bool]:
@@ -560,6 +614,22 @@ def _problems(name: str, c: dict[str, Any], rec: dict[str, Any], remote: dict[st
         )
     if mode == "public":
         out += _public_problems(name, c, rec)
+    return out + _sign_in_only_problems(name, rec, fw)
+
+
+def _sign_in_only_problems(name: str, rec: dict[str, Any], fw: dict[str, bool]) -> list[dict[str, Any]]:
+    if not rec["sign_in_only"]:
+        return []
+    out: list[dict[str, Any]] = []
+    if not fw["enforcing"]:
+        out.append(
+            {
+                "code": "sign_in_only_not_enforced",
+                "detail": "Kiboto's firewall is off, so the app's own address still lets everyone at home in.",
+            }
+        )
+    if rec["gate_port"] and app_gate.HOME_GATES.running(int(rec["gate_port"])) != name:
+        out.append({"code": "home_gate_down", "detail": "Kiboto's sign-in at home is not running for this app."})
     return out
 
 
@@ -628,10 +698,14 @@ def view(name: str, with_people: bool = False) -> dict[str, Any]:
     }
     refused, _scheme = public_refusal(key, c, remote) if rec["mode"] != "public" else (None, "")
     mesh = remote.get("state") == "Running" or nb.get("state") == "Connected"
+    closed = None if rec["sign_in_only"] else sign_in_only_refusal(c, rec)
     return {
         "name": key,
         "mode": rec["mode"],
         "who": rec["who"],
+        "look_after": rec["look_after"],
+        "sign_in_only": rec["sign_in_only"],
+        "gate_port": rec["gate_port"] if rec["sign_in_only"] else None,
         "url": urls[rec["mode"]],
         "urls": urls,
         "sign_in_required": rec["mode"] == "public" and not _direct_ports(key),
@@ -644,6 +718,7 @@ def view(name: str, with_people: bool = False) -> dict[str, Any]:
                 "why": refused.code if refused else "",
                 **(refused.params if refused else {}),
             },
+            "sign_in_only": {"ok": closed is None, "why": closed.code if closed else ""},
         },
         "web_port": port,
         **(candidates() if with_people else {}),
@@ -707,6 +782,111 @@ def _go_public(name: str, c: dict[str, Any], who: Any, actor: str, port: int | N
     store.note(name, approval_url=approval or None)
 
 
+# --- "Only through Kiboto's sign-in" ---------------------------------------------------------------
+
+
+def sign_in_only_refusal(c: dict[str, Any], rec: dict[str, Any]) -> AccessError | None:
+    """Why the app can't be closed off behind Kiboto's sign-in now (None when it can)."""
+    if is_kiboto(c):
+        return AccessError("Kiboto's own parts are never closed off.", "kiboto_closed")
+    if not app_port(c, rec):
+        return AccessError("This app has no web page Kiboto can put a sign-in in front of.", "no_web_page")
+    if not firewall_enforcing():
+        return AccessError("This needs Kiboto's firewall turned on, under Security.", "no_firewall")
+    if not on_host_network():
+        return AccessError("Kiboto must run on the host's network to stand in front of an app.", "not_host_network")
+    if c.get("state") != "running":
+        return AccessError("Start the app first.", "not_running")
+    return None
+
+
+def free_gate_port(name: str) -> int:
+    """The port for the app's sign-in at home: the one it had, else the first no other app uses."""
+    own = store.record(name)["gate_port"]
+    if own:
+        return int(own)
+    used = {int(r["gate_port"]) for n, r in store.records().items() if n != name and r["gate_port"]}
+    used |= set(app_gate.HOME_GATES.ports())
+    for port in app_gate.HOME_GATE_PORTS:
+        if port not in used:
+            return port
+    raise AccessError("Every port for Kiboto's sign-in at home is in use.", "no_free_gate_port")
+
+
+def _close_off(name: str, c: dict[str, Any]) -> int:
+    """Turns "Only through Kiboto's sign-in" on: the gate at home first, then (sync_firewall, by
+    the caller) the firewall sends the app's address there and closes its own ports. Returns the
+    gate's port."""
+    rec = store.record(name)
+    refused = sign_in_only_refusal(c, rec)
+    if refused:
+        raise refused
+    web = int(app_port(c, rec) or 0)
+    scheme = probe(web)
+    if not scheme:
+        raise AccessError(f"Port {web} does not answer like a web page.", "not_http", port=web)
+    port = free_gate_port(name)
+    store.note(name, closed_ports=host_ports(c), web_port=web, scheme=scheme)
+    _forget_cache(name)
+    try:
+        app_gate.HOME_GATES.ensure(gate_for(name, port, home=True))
+    except OSError as e:
+        raise AccessError("Kiboto could not open its sign-in for this app.", "gate_failed") from e
+    return port
+
+
+def _open_up(name: str, rec: dict[str, Any]) -> None:
+    """Turns it off again: the firewall lets the app's own address in first, then the gate stops."""
+    sync_firewall()
+    if rec["gate_port"]:
+        app_gate.HOME_GATES.stop(int(rec["gate_port"]))
+    store.note(name, closed_ports=None, web_port=None)
+
+
+def _share(key: str, c: dict[str, Any], use: dict[str, Any], actor: str, before: dict[str, Any]) -> None:
+    """Who may open and look after the app, and "Only through Kiboto's sign-in"; what was not
+    sent stays as it was. `before`: the record before this change, for the security log."""
+    rec = store.record(key)
+    on = rec["sign_in_only"] if use.get("sign_in_only") is None else bool(use["sign_in_only"])
+    port = rec["gate_port"] if rec["sign_in_only"] else None
+    if on and not port:
+        store.share(key, rec["who"], rec["look_after"], False, None, actor)  # a record to note the ports on
+        port = _close_off(key, c)
+    who = use.get("who") if use.get("who") is not None else rec["who"]
+    team = use.get("look_after") if use.get("look_after") is not None else rec["look_after"]
+    store.share(key, who, team, on, port, actor)
+    if rec["sign_in_only"] and not on:
+        _open_up(key, rec)
+    w, t = store.clean_who(who), store.clean_team(team)
+    if (w, t, on) != (before["who"], before["look_after"], before["sign_in_only"]):
+        detail = (
+            f"{key}: open {w['mode']} people={w['people']} groups={w['groups']}; "
+            f"look after people={t['people']} groups={t['groups']}; sign-in only {'on' if on else 'off'}"
+        )
+        _audit("app_access.share", detail, actor)
+
+
+def checked_team(team: Any) -> dict[str, list[str]] | None:
+    """Who may look after it, as sent: the people picked must have an account and the groups exist."""
+    if team is None:
+        return None
+    if not isinstance(team, dict):
+        raise AccessError("Pick who can look after it.", "bad_who")
+    return _known(store.clean_team(team))
+
+
+def _known(team: dict[str, Any]) -> dict[str, Any]:
+    from backend.services import people_groups
+    from backend.users_db import list_users
+
+    known = {str(u.get("id")) for u in list_users()}
+    if set(team["people"]) - known:
+        raise AccessError("Someone picked has no account here any more.", "unknown_person")
+    if set(team["groups"]) - set(people_groups.list_groups()):
+        raise AccessError("A group picked does not exist any more.", "unknown_group")
+    return team
+
+
 def checked_who(who: Any) -> dict[str, Any] | None:
     """Who may open it, as sent: the people picked must have an account and the groups exist."""
     if who is None:
@@ -714,16 +894,7 @@ def checked_who(who: Any) -> dict[str, Any] | None:
     mode = who if isinstance(who, str) else (who.get("mode") if isinstance(who, dict) else None)
     if mode not in store.WHO:
         raise AccessError("Pick who can open it.", "bad_who")
-    w = store.clean_who(who)
-    from backend.services import people_groups
-    from backend.users_db import list_users
-
-    known = {str(u.get("id")) for u in list_users()}
-    if set(w["people"]) - known:
-        raise AccessError("Someone picked has no account here any more.", "unknown_person")
-    if set(w["groups"]) - set(people_groups.list_groups()):
-        raise AccessError("A group picked does not exist any more.", "unknown_group")
-    return w
+    return _known(store.clean_who(who))
 
 
 def change(
@@ -734,11 +905,15 @@ def change(
     port: int | None = None,
     funnel_port: int | None = None,
     with_people: bool = False,
+    look_after: Any = None,
+    sign_in_only: bool | None = None,
 ) -> dict[str, Any]:
-    """PUT /api/docker/apps/{name}/access (and the "Apps from anywhere" card, with its ports)."""
+    """PUT /api/docker/apps/{name}/access (and the "Apps from anywhere" card, with its ports).
+    look_after and sign_in_only: None keeps them as they are."""
     if mode not in store.MODES:
         raise AccessError("Pick home, private or public.", "bad_mode")
     who = checked_who(who)
+    look_after = checked_team(look_after)
     c = resolve(name)
     if not c:
         raise AccessError("There is no app of that name here.", "not_found", 404)
@@ -754,6 +929,8 @@ def change(
             funnel_off(key, int(old["funnel_port"]))
         _take_direct_off(key, actor)
         store.put(key, mode, who, actor)
+    if who is not None or look_after is not None or sign_in_only is not None:
+        _share(key, c, {"who": who, "look_after": look_after, "sign_in_only": sign_in_only}, actor, old)
     _forget_cache(key)
     sync_tailnet()
     sync_firewall()
@@ -782,9 +959,18 @@ def _keep_public(name: str, fp: int, published: bool) -> None:
             logger.warning("[AppAccess] %s could not be put back on the internet: %s", name, e)
 
 
+def _keep_home_gate(name: str, port: int) -> None:
+    try:
+        app_gate.HOME_GATES.ensure(gate_for(name, port, home=True))
+    except OSError as e:
+        logger.warning("[AppAccess] the sign-in at home for %s could not start: %s", name, e)
+
+
 def _forget(name: str, rec: dict[str, Any]) -> None:
     if rec["mode"] == "public" and rec.get("funnel_port"):
         funnel_off(name, int(rec["funnel_port"]))
+    if rec["gate_port"]:
+        app_gate.HOME_GATES.stop(int(rec["gate_port"]))
     store.drop(name)
     _forget_cache(name)
     _audit("app_access.forgotten", f"{name} is gone: its choice ({rec['mode']}) is forgotten", "")
@@ -815,5 +1001,7 @@ def reconcile(now: float | None = None) -> None:
         if rec["mode"] == "public" and rec.get("funnel_port"):
             fp = int(rec["funnel_port"])
             _keep_public(name, fp, not dns or bool(allow.get(f"{dns}:{fp}") and f"{dns}:{fp}" in web))
+        if rec["sign_in_only"] and rec["gate_port"]:
+            _keep_home_gate(name, int(rec["gate_port"]))
     if containers:
         sync_firewall(containers)

@@ -349,6 +349,12 @@ def watch_daemon(stop: threading.Event | None = None, tick: float = WATCH_TICK_S
         except (OSError, RuntimeError, ValueError, KeyError):
             logger.warning("[Protection] per-app access check failed", exc_info=True)
         try:
+            from backend.services import family_signin
+
+            family_signin.mark_connected_apps()  # once: apps connected before ADR 0010 keep the family
+        except (OSError, RuntimeError, ValueError, KeyError):
+            logger.warning("[Protection] family sign-in check failed", exc_info=True)
+        try:
             alert_stalled(now)  # a stuck scheduler stops snapshots and backups at once (NREL-18)
         except (OSError, RuntimeError, ValueError):
             logger.warning("[Protection] stalled-service check failed", exc_info=True)

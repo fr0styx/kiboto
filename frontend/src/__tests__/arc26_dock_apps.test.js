@@ -74,6 +74,7 @@ describe('known apps', () => {
       'Notification Center',
       'Cloud Remotes',
       'Desktop & Personalization',
+      'My apps',
       'Ask Kib',
     ]);
     await setLanguage('de');
