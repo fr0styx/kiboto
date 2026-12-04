@@ -9,7 +9,7 @@ from typing import Annotated, Any, Optional
 import aiofiles
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from backend.auth import require_scope
 from backend.config import CLIENT_PREFS_FILE, DATA_DIR, logger
@@ -418,10 +418,12 @@ class AppBackupRequest(BaseModel):
 
 
 class AppRestoreRequest(BaseModel):
+    """An app's folders go back only where the app had them, inside the apps' folders: a request
+    naming other places is refused (storage re-audit ST-1)."""
+
+    model_config = ConfigDict(extra="forbid")
+
     recreate_container: bool = Field(True, description="Whether to recreate the container after restoring appdata")
-    target_mount_overrides: dict[str, str] | None = Field(
-        None, description="Optional mapping of source -> new destination path"
-    )
 
 
 @router.post(
@@ -495,14 +497,8 @@ async def restore_app_backup_endpoint(backup_id: str, req: AppRestoreRequest | N
     from backend.services.app_backup import restore_app_backup
 
     recreate = req.recreate_container if req else True
-    overrides = req.target_mount_overrides if req else None
     try:
-        res = await asyncio.to_thread(
-            restore_app_backup,
-            backup_id,
-            recreate_container=recreate,
-            target_mount_overrides=overrides,
-        )
+        res = await asyncio.to_thread(restore_app_backup, backup_id, recreate_container=recreate)
         return {"status": "ok", "result": res}
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve)) from ve

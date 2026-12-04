@@ -5,8 +5,20 @@
  */
 import { t } from '../../i18n.js';
 
-/** [text, kind] for the result of POST /api/backup/apps/{id}/restore. */
+/** [text, kind] for the result of POST /api/backup/apps/{id}/restore; folders outside the apps'
+ *  folders, which a restore never replaces, are named and make it a warning (storage re-audit ST-1). */
 export function restoredSaid(result, app) {
+  const [text, kind] = outcomeSaid(result, app);
+  const refused = Array.isArray(result?.refused_mounts) ? result.refused_mounts : [];
+  if (!refused.length) return [text, kind];
+  const folders = refused.map((m) => (m && m.source) || '?').join(', ');
+  return [
+    `${text} ${t('apprest.refused', "Not put back, because they are outside the apps' folders: {folders}.", { folders })}`,
+    'warn',
+  ];
+}
+
+function outcomeSaid(result, app) {
   const r = result || {};
   const count = Array.isArray(r.restored_mounts) ? r.restored_mounts.length : 0;
   const values = { app, count, path: r.compose_path || '' };

@@ -77,6 +77,8 @@
  "alert.heat_warn.title": "过热：NAS 可能会关机",
  "alert.heat_warn_apps.msg": "{drives}。如果持续这么热 {minutes} 分钟，Kiboto 会停止应用和虚拟机。",
  "alert.heat_warn_apps.title": "过热：应用可能会被停止",
+ "alert.kept_copies.msg": "恢复和回滚保留了文件夹之前的样子。请在“存储 > 存储池 > 保留的副本”中检查，并删除你不再需要的副本。Kiboto 从不自行删除它们。",
+ "alert.kept_copies.title": "{n} 个保留的副本占用了 {size}",
  "alert.new_device.msg": "{device}，来自 {ip}。如果不是你本人，请更改密码并退出其他设备。",
  "alert.new_device.title": "你的账户有新的登录",
  "alert.nfs_made_safe.msg": "NFS 客户端曾可以 root 身份操作：{names}。现在它们使用 root_squash 和文件服务器的用户。",

@@ -77,6 +77,8 @@
  "alert.heat_warn.title": "Too hot: the NAS may switch off",
  "alert.heat_warn_apps.msg": "{drives}. If it stays this hot for {minutes} minutes, Kiboto stops the apps and virtual machines.",
  "alert.heat_warn_apps.title": "Too hot: the apps may be stopped",
+ "alert.kept_copies.msg": "Restores and rollbacks kept the folders as they were before. Check them and delete those you no longer need in Storage, Pools, Kept copies. Kiboto never deletes them by itself.",
+ "alert.kept_copies.title": "{n, plural, one {# kept copy takes} other {# kept copies take}} up {size}",
  "alert.new_device.msg": "{device}, from {ip}. If this wasn't you, change your password and sign out the other devices.",
  "alert.new_device.title": "New sign-in to your account",
  "alert.nfs_made_safe.msg": "NFS clients could act as root on: {names}. They now use root_squash and the file server's user.",

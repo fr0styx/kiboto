@@ -1,6 +1,7 @@
 """Apps decision 2: a whole app of several containers is backed up, restored, updated and removed as one."""
 
 import json
+import os
 import tarfile
 import threading
 
@@ -75,6 +76,7 @@ def app(monkeypatch, tmp_path):
     monkeypatch.setattr(app_backup, "_mark_paused", lambda kind, ident: True)
     monkeypatch.setattr(app_backup, "_unpause_container", lambda cid: state["calls"].append(("UNPAUSE", cid)))
     monkeypatch.setattr("backend.config.DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(app_backup, "restore_roots", lambda: [os.path.realpath(tmp_path)])  # the apps' folder (ST-1)
     return state
 
 

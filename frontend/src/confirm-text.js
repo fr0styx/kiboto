@@ -95,6 +95,7 @@ const ACTIONS = {
     true,
   ],
   'backup.delete': ['Delete the backup', 'Delete the backup {target}?', true],
+  'storage.kept_copy.delete': ['Delete the copy', "Delete this kept copy for good? It can't be brought back.", true],
   'system.restore': [
     'Restore settings',
     'Restore the system settings from a backup? They replace the current ones.',

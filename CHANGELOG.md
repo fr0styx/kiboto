@@ -120,6 +120,12 @@ Virtual machines: a machine can't start, be backed up or moved while it is resto
 
 Virtual machines: a live backup cut off by a restart no longer leaves a snapshot in the machine's disks or a half-written backup folder; both are removed at the next start or backup.
 
+App backups leave out shared folders an app reads (Media, Photos); they are backed up with the shares, and a restore no longer puts a share back to an old state.
+
+A whole-box restore replaces the apps' folders instead of laying the backup over them: an app that started too early is stopped first and what it wrote is kept aside, so its stray database files no longer corrupt the restored ones.
+
+Backup-job snapshots and off-site versions from before a ransomware freeze stay kept for 14 days after the freeze is lifted, as share snapshots and replicas already did.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -171,6 +177,8 @@ The list of people an album can be shared with is no longer given to guests and 
 Disc images: at most two images are read at a time and each image only once, and a person with too many waiting requests is told "busy", so many browse requests can no longer fill the NAS's memory.
 
 Disc images: an image whose files claim far more than the image holds is refused, and copying out is refused when it is larger than the folder's free space or the person's own space, and stops on the way when that runs out.
+
+An app restore no longer accepts other places to put an app's folders, and puts a folder back only inside the apps' folders: never into Kiboto's own data, a person's folder or a share. App and backup operators could use it to replace Kiboto's data.
 
 #### Changed
 
@@ -293,6 +301,8 @@ The image ships pyatv (MIT) with aiohttp and zeroconf for AirPlay 2, about 6 MB 
 Settings backups leave out the downloaded face model folder (models/faces), which is fetched again when wanted.
 
 Each person's own wallpapers go into settings backups and come back with a restore; each person may keep up to 50 MB of them together.
+
+Storage, Pools lists the kept copies that restores and rollbacks set aside, with their size, and deletes one after a confirmation. Administrators are reminded after a week, then monthly; Kiboto never deletes them by itself.
 
 #### Kiboto OS
 

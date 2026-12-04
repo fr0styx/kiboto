@@ -961,6 +961,7 @@ export function initManagement() {
     } else if (paneId === 'mgmt-pane-storage-topo') {
       const mount = document.getElementById('mgmt-storage-topo-mount');
       if (mount) fetchAndRenderStorageTopology(mount);
+      import('./kept-copies.js').then((m) => m.renderKeptCopies()).catch(() => {}); // storage re-audit ST-11
     } else if (paneId === 'mgmt-pane-storage-shares') {
       const mount = document.getElementById('mgmt-storage-shares-mount');
       if (mount) fetchAndRenderNetworkShares(mount);

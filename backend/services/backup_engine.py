@@ -766,10 +766,23 @@ def _job_snapshot_age(snap: dict[str, Any]) -> str:
     return m.group(1) + m.group(2) if m else ""
 
 
+def _job_snapshot_time(name: str) -> float | None:
+    """When a job's snapshot was made, from its name (local time, as job_snapshot_name writes it)."""
+    m = _JOB_STAMP.search(name)
+    if not m:
+        return None
+    try:
+        return time.mktime(time.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S"))
+    except ValueError:
+        return None
+
+
 def prune_job_snapshots(pool_id: str, subvol_name: str, retention_count: int) -> list[str]:
     """Enforces rotation policy by deleting oldest snapshots exceeding retention_count."""
     if retention_count <= 0 or not subvol_name:
         return []
+    from backend.services import restore_pins
+
     pal = get_storage_platform()
     pruned: list[str] = []
     try:
@@ -780,8 +793,14 @@ def prune_job_snapshots(pool_id: str, subvol_name: str, retention_count: int) ->
 
         if len(matching) > retention_count:
             excess = len(matching) - retention_count
+            # the newest copy from before a suspected attack stays kept a while after the freeze
+            # is lifted, as it does for shares and replicas (restore_pins, storage re-audit ST-8)
+            pinned = restore_pins.kept_before([str(s.get("name") or "") for s in matching], _job_snapshot_time)
             for to_delete in matching[:excess]:
                 snap_name = to_delete.get("name")
+                if snap_name in pinned:
+                    logger.info("[HYPER-BACKUP] Keeping %s: the newest from before a freeze", snap_name)
+                    continue
                 if snap_name:
                     logger.info("[HYPER-BACKUP] Pruning excess snapshot: %s", snap_name)
                     res = pal.delete_snapshot(pool_id, snap_name)

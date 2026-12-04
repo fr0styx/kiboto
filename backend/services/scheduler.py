@@ -612,6 +612,25 @@ def _run_watchers(now: float) -> None:
     _maybe_check_app_updates(now)
     _maybe_watch_door(now)
     _maybe_cover_new_drives(now)
+    _maybe_remind_kept_copies(now)
+
+
+KEPT_COPIES_EVERY_SECS = 86400
+_KEPT_COPIES = {"at": 0.0}
+
+
+def _maybe_remind_kept_copies(now: float) -> None:
+    """Once a day: administrators hear about kept copies a week old, then monthly (kept_copies.remind;
+    it reads only Kiboto's own list, no drive is woken, and nothing is deleted)."""
+    if now - _KEPT_COPIES["at"] < KEPT_COPIES_EVERY_SECS:
+        return
+    _KEPT_COPIES["at"] = now
+    try:
+        from backend.services import kept_copies
+
+        kept_copies.remind(now)
+    except (OSError, ValueError, RuntimeError):
+        logger.debug("[Scheduler] kept copies reminder failed", exc_info=True)
 
 
 BIN_SWEEP_EVERY_SECS = 86400

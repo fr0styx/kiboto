@@ -763,8 +763,18 @@ def _rollback_job(
         job_manager.finish(job_id, "error", str(e))
         return
     logger.warning("[Snapshots] %s rolled back to %s", share, name)
+    _list_kept(res.get("kept"), "rollback", share)
     job_manager.update(job_id, percent=100.0, detail=res["detail"])
     job_manager.finish(job_id)
+
+
+def _list_kept(kept: Any, origin: str, share: str) -> None:
+    """A folder kept by a rollback or a conversion, listed in Storage's kept copies (ST-11). Done by
+    the web process, also for the root service's work (from its answer): root never writes the list."""
+    if kept and isinstance(kept, str):
+        from backend.services import kept_copies
+
+        kept_copies.note(kept, origin, share)
 
 
 def _take_safety(pal: Any, pool_id: str, share: str, safety: str) -> None:
@@ -888,6 +898,8 @@ def _in_a_job(kind: str, name: str, owner: str | None, work: Callable[[], Any]) 
             return
         if isinstance(res, dict) and res.get("detail"):
             job_manager.update(job.id, detail=str(res["detail"]))  # where the old folder is kept
+        if isinstance(res, dict):
+            _list_kept(res.get("kept"), "rollback" if kind == "rollback" else "subvolume", share)
         logger.warning("[Snapshots] %s of %s done by the root service", kind, name)
         job_manager.finish(job.id)
 
@@ -955,6 +967,7 @@ def _convert_job(job_id: str, share: str, root: str, pal: Any) -> None:
         logger.error("[Snapshots] making %s a subvolume stopped: %s", share, e)
         job_manager.finish(job_id, "error", str(e))
         return
+    _list_kept(old, "subvolume", share)
     job_manager.update(job_id, percent=100.0, detail=_kept_note(share, old))
     job_manager.finish(job_id)
 

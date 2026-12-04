@@ -30,11 +30,9 @@ PART_SUFFIX = ".root.tar"
 
 
 def _apps_roots() -> list[str]:
-    from backend.config import POOL_PATH
     from backend.services import apps_place
 
-    roots = {apps_place.recorded(), apps_place.root()[0], os.path.join(POOL_PATH, "appdata")}
-    return sorted({os.path.realpath(r) for r in roots if r})
+    return apps_place.roots()
 
 
 def _inside(path: str, roots: list[str]) -> bool:

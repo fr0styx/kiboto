@@ -1,0 +1,143 @@
+"""The apps' folders of a whole-box restore, replaced rather than overlaid (storage re-audit ST-5).
+
+restic's `--overwrite always` replaces the files a snapshot holds but leaves every other file where
+it is. An app that started too early (installed again from the catalog, or brought up by its restart
+policy) has written fresh files by then: a database's `-wal` and `-shm` beside the restored
+`app.db`, which SQLite replays onto it at the next open. So such a folder is restored whole into a
+hidden stage inside it first; then every container that works in it is stopped, and the stage's
+entries take the place of what the folder holds (folder_swap), what was there kept beside it and
+listed in Storage's kept copies. Nothing is deleted. A folder already replaced is noted in the
+restore's flag, so a files step that stopped half way and runs again does not replace it twice.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import uuid
+from collections.abc import Callable
+from typing import Any
+
+from backend.config import logger
+from backend.services import box_restore_flag as flag
+
+STAGE_PREFIX = ".kiboto-box-restore-"
+KEPT_INFIX = ".before-restore-"
+COMPOSE_DIR_LABEL = "com.docker.compose.project.working_dir"
+
+
+def _inside(path: str, folder: str) -> bool:
+    p, f = os.path.normpath(path or ""), os.path.normpath(folder).rstrip("/")
+    return bool(path) and (p == f or p.startswith(f + "/"))
+
+
+def replaced() -> list[str]:
+    """The apps' folders this restore has already replaced."""
+    return [str(p) for p in flag.read().get("apps_replaced") or []]
+
+
+def _note_replaced(path: str) -> None:
+    data = flag.read()
+    if data:
+        flag.write({**data, "apps_replaced": sorted({*replaced(), path})})
+
+
+def _containers() -> list[dict[str, Any]]:
+    """The running containers, from Docker; none when Docker does not answer (nothing runs then)."""
+    from backend import docker_client
+
+    try:
+        status, listed = docker_client.request("GET", "/containers/json")
+    except docker_client.DockerUnavailable:
+        return []
+    return [c for c in listed if isinstance(c, dict)] if status == 200 and isinstance(listed, list) else []
+
+
+def stop_apps_in(path: str) -> list[str]:
+    """Stops every running container whose Compose folder or a bound folder is inside `path`, but
+    Kiboto's own. Returns their names. They stay stopped: the restore's apps step starts them."""
+    from backend import docker_client
+    from backend.services.docker_cleanup import is_self_container
+
+    stopped = []
+    for c in _containers():
+        cid = str(c.get("Id") or "")
+        name = str((c.get("Names") or [""])[0]).lstrip("/")
+        if not cid or is_self_container(cid, name):
+            continue
+        places = [str((c.get("Labels") or {}).get(COMPOSE_DIR_LABEL) or "")]
+        places += [str(m.get("Source") or "") for m in c.get("Mounts") or [] if isinstance(m, dict)]
+        if not any(_inside(p, path) for p in places if p):
+            continue
+        try:
+            status, _ = docker_client.request("POST", f"/containers/{cid}/stop?t=30", timeout=60)
+        except docker_client.DockerUnavailable:
+            continue
+        if status in (204, 304):
+            stopped.append(name or cid[:12])
+        elif status != 404:  # 404: it went away by itself
+            raise RuntimeError(f"The app {name or cid[:12]} could not be stopped ({status}); nothing was replaced.")
+    if stopped:
+        logger.warning("[Restore] Stopped before replacing %s: %s", path, ", ".join(stopped))
+    return stopped
+
+
+def _drop_old_stages(path: str) -> None:
+    """Stages a restore that stopped half way left in the folder: never swapped in, so only ever an
+    unfinished copy of the backup."""
+    for name in os.listdir(path):
+        full = os.path.join(path, name)
+        if name.startswith(STAGE_PREFIX) and os.path.isdir(full) and not os.path.islink(full):
+            shutil.rmtree(full, ignore_errors=True)
+
+
+def kiboto_entries(path: str) -> tuple[str, ...]:
+    """The entries of `path` that are or hold Kiboto's own data or install folder (Companion keeps
+    them in the apps' folder): never swapped, whatever the backup holds for them. RuntimeError when
+    `path` itself is inside them."""
+    from backend import config
+    from backend.fsutil import protected_dirs
+
+    real = os.path.realpath(path).rstrip("/")
+    out = set()
+    for g in {os.path.realpath(config.DATA_DIR), *protected_dirs()}:
+        if real == g or real.startswith(g.rstrip("/") + "/"):
+            raise RuntimeError(f"{path} holds Kiboto's own data; it is not replaced by a restore.")
+        if g.startswith(real + "/"):
+            out.add(g[len(real) + 1 :].split("/")[0])
+    return tuple(sorted(out))
+
+
+def replace_folder(path: str, restore_into: Callable[[str], Any]) -> dict[str, Any]:
+    """`restore_into(stage)` puts the backup's copy of `path` into a hidden stage inside it; then
+    the apps working in it stop and the stage takes the folder's place (by renames, what was there
+    kept). Kiboto's own folders in it stay as they are. A failure before the swap leaves the folder
+    as it was. {kept, stopped}."""
+    from backend.services import folder_swap, kept_copies
+
+    os.makedirs(path, exist_ok=True)
+    own = kiboto_entries(path)
+    _drop_old_stages(path)
+    stage = os.path.join(path, STAGE_PREFIX + uuid.uuid4().hex[:12])
+    os.mkdir(stage, 0o700)
+    try:
+        restore_into(stage)
+        for name in own:  # the backup's copy of Kiboto's own data: the settings restore's to bring back
+            if os.path.lexists(os.path.join(stage, name)):
+                shutil.rmtree(os.path.join(stage, name), ignore_errors=True)
+        stopped = stop_apps_in(path)
+        kept = folder_swap.swap_entries(stage, path, KEPT_INFIX, skip=own)
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)  # empty once swapped in; an unfinished copy otherwise
+    _note_replaced(path)
+    if kept:
+        logger.warning("[Restore] What %s held before the restore is kept in %s", path, kept)
+        kept_copies.note(kept, "box_restore", os.path.basename(path.rstrip("/")) or path)
+    return {"kept": kept, "stopped": stopped}
+
+
+def with_target(args: list[str], target: str) -> list[str]:
+    """restic restore's arguments with another --target (the stage)."""
+    out = list(args)
+    out[out.index("--target") + 1] = target
+    return out

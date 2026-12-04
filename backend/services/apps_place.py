@@ -45,3 +45,11 @@ def root() -> tuple[str, bool]:
     atomic_write_json(_file(), {"root": chosen})
     logger.info("[Apps] Apps keep their data in %s from now on", chosen)
     return chosen, True
+
+
+def roots() -> list[str]:
+    """Every folder apps keep their data in, resolved: the one written down, the one chosen now and
+    the main storage folder's `appdata`. The root service's rule for an app's own folder
+    (app_folders_root) and the app restore's (app_backup.restore_roots) both start from it."""
+    found = {recorded(), root()[0], os.path.join(config.POOL_PATH, FOLDER)}
+    return sorted({os.path.realpath(r) for r in found if r})

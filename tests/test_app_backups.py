@@ -30,7 +30,11 @@ from backend.services.docker_cleanup import destroy_container
 
 
 @pytest.fixture
-def mock_container_inspect():
+def mock_container_inspect(tmp_path, monkeypatch):
+    # the test's folder stands for the apps' folder: a restore puts files back only inside one (ST-1)
+    from backend.services import app_backup
+
+    monkeypatch.setattr(app_backup, "restore_roots", lambda: [os.path.realpath(tmp_path)])
     return {
         "Id": "193158e06cff1234567890abcdef",
         "Name": "/test-app",

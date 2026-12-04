@@ -159,6 +159,63 @@ def is_safe_restore_target_path(target_path: str) -> bool:
     return True
 
 
+def restore_roots() -> list[str]:
+    """The folders an app restore may put files back into, resolved: the apps' folders (the same
+    rule the root service applies, app_folders_root), the folder apps are made in here
+    (default_storage_root) and each storage folder's "appdata". Everything else, a share, a
+    person's folder, Kiboto's own data, is never replaced by an app restore (storage re-audit ST-1)."""
+    from backend import config
+    from backend.services import apps_place
+    from backend.services.app_catalog import default_storage_root
+
+    roots = set(apps_place.roots())
+    try:
+        roots.add(os.path.realpath(default_storage_root()))
+    except (OSError, RuntimeError, ValueError):
+        logger.debug("[App Backup] the apps' folder here is not known", exc_info=True)
+    for r in getattr(config, "ALLOWED_BROWSE_ROOTS", None) or []:
+        if os.path.isdir(os.path.join(r, "appdata")):
+            roots.add(os.path.realpath(os.path.join(r, "appdata")))
+    return sorted(r for r in roots if r and r != os.sep)
+
+
+def _holds(outer: str, inner: str) -> bool:
+    return inner == outer or inner.startswith(outer.rstrip(os.sep) + os.sep)
+
+
+def is_shared_folder(src: str) -> bool:
+    """A folder of the storage (a share) outside every apps' folder: an app reads it, but it is
+    not the app's own (ST-6)."""
+    from backend import config
+    from backend.fsutil import resolve_within
+
+    real = os.path.realpath(src)
+    if any(_holds(r, real) for r in restore_roots()):
+        return False
+    return resolve_within(real, getattr(config, "ALLOWED_BROWSE_ROOTS", None) or []) is not None
+
+
+def restore_target(src: str) -> tuple[str, str]:
+    """(the resolved folder, "") when an app restore may replace what `src` holds, else ("", why).
+    Only a folder inside an apps' folder, never that folder itself, never Kiboto's own data or a
+    folder that holds it, never the app backups' folder (storage re-audit ST-1)."""
+    from backend import config
+    from backend.fsutil import protected_dirs, resolve_within
+
+    if not src or not os.path.isabs(src) or not is_safe_restore_target_path(src):
+        return "", "system_folder"
+    data = os.path.realpath(getattr(config, "DATA_DIR", "") or os.sep)
+    guarded = [data, *protected_dirs(), os.path.realpath(get_app_backup_base_dir())]
+    real = os.path.realpath(src)
+    if any(_holds(real, g) or _holds(g, real) for g in guarded if g and g != os.sep):
+        return "", "kiboto_data"
+    roots = restore_roots()
+    inside = resolve_within(real, roots)
+    if not inside or inside in roots:
+        return "", "shared_folder" if is_shared_folder(real) else "outside_apps_folder"
+    return inside, ""
+
+
 def is_safe_tar_member(member: tarfile.TarInfo, target_dir: str) -> bool:
     """Guards against Tar-Slip directory traversal vulnerabilities."""
     target_abs = os.path.abspath(target_dir)
@@ -279,6 +336,10 @@ def _sort_mounts(
                 continue
             if any(src == p or src.startswith(p + "/") for p in BULK_STORAGE_PREFIXES):
                 skipped_mounts.append({"source": src, "destination": dst, "reason": "bulk_media_excluded"})
+            elif is_shared_folder(src):
+                # a share (Media, Photos) the app reads: backed up with the shares, never swapped
+                # back by an app restore over what the family added since (storage re-audit ST-6)
+                skipped_mounts.append({"source": src, "destination": dst, "reason": "shared_folder"})
             elif os.path.exists(src) and not _readable(src):
                 # Kiboto OS: a database's folder (uid 999, 0700) is not the web user's to read. The
                 # root service archives it, owners kept (B3-8); without one it is named as left out,
@@ -816,11 +877,48 @@ def _bring_back(app_name: str, compose_yaml: str, base: str) -> tuple[str, str]:
     return "bring_back_failed", str(res.get("error") or "")
 
 
-def restore_app_backup(
-    backup_id: str,
-    recreate_container: bool = True,
-    target_mount_overrides: dict[str, str] | None = None,
-) -> dict[str, Any]:
+def _app_name(manifest: dict[str, Any]) -> str:
+    """The app's name from the archive, as one folder name (its Compose file is kept under it)."""
+    name = str(manifest.get("app_name") or "app").strip()
+    return name if name and "/" not in name and "\x00" not in name and name not in (".", "..") else "app"
+
+
+def _put_back(
+    tar: tarfile.TarFile, mounts: Any, filepath: str, restored: list[str], kept_before: list[str], refused: list[dict]
+) -> None:
+    """Each folder of the archive put back where the app had it, adding to the folders restored,
+    where what they held before is kept, and the folders refused with why (as it goes, so a stop
+    half-way still names what is kept). A folder outside the apps' folders is refused, whatever
+    the archive's manifest says (restore_target, ST-1)."""
+    for m in mounts if isinstance(mounts, list) else []:
+        if not isinstance(m, dict) or not m.get("source") or not m.get("archive_prefix"):
+            continue
+        arc_prefix = str(m["archive_prefix"])
+        src, why = restore_target(str(m["source"]))
+        if why:
+            logger.warning("[App Backup] Not restoring into %s: %s", m["source"], why)
+            refused.append({"source": str(m["source"]), "reason": why})
+            continue
+        os.makedirs(src, exist_ok=True)
+        kept = (
+            _restore_root_part(tar, arc_prefix.rstrip("/"), src, os.path.dirname(filepath)) if m.get("root") else None
+        )  # unpacked by the root service, owners kept (B3-8)
+        if kept is None:
+            kept = _restore_mount(tar, arc_prefix, src)
+        restored.append(src)
+        if kept:
+            kept_before.append(kept)
+
+
+def _note_kept(paths: list[str], app_name: str) -> None:
+    """Each folder's contents from before the restore, listed in Storage's kept copies (ST-11)."""
+    from backend.services import kept_copies
+
+    for path in paths:
+        kept_copies.note(path, "app_restore", app_name)
+
+
+def restore_app_backup(backup_id: str, recreate_container: bool = True) -> dict[str, Any]:
     """
     Restores application data and configuration from a .tar.gz archive.
     1. Validates archive integrity and Tar-Slip safety.
@@ -832,10 +930,11 @@ def restore_app_backup(
     if not filepath:
         raise ValueError(f"Backup archive with ID '{backup_id}' not found.")
 
-    manifest = None
+    manifest: dict[str, Any] = {}
     compose_yaml = None
     extracted_mounts: list[str] = []
     kept_before: list[str] = []  # what each folder held before, kept (never deleted by a restore)
+    refused: list[dict] = []
     held: dict[str, dict[str, Any]] = {}
     released: list[str] = []
 
@@ -856,37 +955,13 @@ def restore_app_backup(
             if compose_file:
                 compose_yaml = compose_file.read().decode("utf-8")
 
-        if not manifest:
+        if not manifest or not isinstance(manifest, dict):
             raise ValueError("Corrupt backup archive: Missing manifest.json.")
         names = [str(n) for n in (manifest.get("containers") or [manifest.get("container_name") or ""]) if n]
         for n in names:  # always stopped first, also when the containers are not recreated after
             held[n] = _hold_app(n)
 
-        mounts = manifest.get("mounts", [])
-        for m in mounts:
-            src = m.get("source")
-            arc_prefix = m.get("archive_prefix")
-            if target_mount_overrides and src in target_mount_overrides:
-                src = target_mount_overrides[src]
-
-            if not src or not arc_prefix:
-                continue
-
-            if not is_safe_restore_target_path(src):
-                logger.warning(f"[App Backup] Refusing to restore into unsafe system path: {src}")
-                continue
-
-            os.makedirs(src, exist_ok=True)
-            kept = (
-                _restore_root_part(tar, arc_prefix.rstrip("/"), src, os.path.dirname(filepath))
-                if m.get("root")
-                else None
-            )  # unpacked by the root service, owners kept (B3-8)
-            if kept is None:
-                kept = _restore_mount(tar, arc_prefix, src)
-            extracted_mounts.append(src)
-            if kept:
-                kept_before.append(kept)
+        _put_back(tar, manifest.get("mounts"), filepath, extracted_mounts, kept_before, refused)
     finally:
         tar.close()
         if held:  # the app runs again whatever happened above
@@ -895,8 +970,9 @@ def restore_app_backup(
             logger.warning(
                 "[App Backup] what the folders held before the restore is kept in %s", ", ".join(kept_before)
             )
+            _note_kept(kept_before, _app_name(manifest))
 
-    app_name = manifest.get("app_name", "app")
+    app_name = _app_name(manifest)
     logger.info("[App Backup] Restored data for '%s' from backup '%s'.", app_name, backup_id)
 
     # A removed app comes back from its saved Compose file through the safe apply (Apps 7); the
@@ -922,6 +998,7 @@ def restore_app_backup(
         "app_name": app_name,
         "restored_mounts": extracted_mounts,
         "kept_before": kept_before,
+        "refused_mounts": refused,  # folders outside the apps' folders, not put back (ST-1)
         "has_compose": bool(compose_yaml),
         "recreate_requested": recreate_container,
         "recreated": outcome == "brought_back",
@@ -930,7 +1007,8 @@ def restore_app_backup(
         "detail": detail,
         "compose_path": compose_path,
         "message": f"Restored {len(extracted_mounts)} folder(s) for '{app_name}' ({outcome})."
-        + (f" What they held before is kept in {', '.join(kept_before)}." if kept_before else ""),
+        + (f" What they held before is kept in {', '.join(kept_before)}." if kept_before else "")
+        + (f" Not put back (outside the apps' folders): {', '.join(r['source'] for r in refused)}." if refused else ""),
     }
 
 

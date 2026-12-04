@@ -77,6 +77,8 @@
  "alert.heat_warn.title": "Zu heiß: Das NAS schaltet sich womöglich aus",
  "alert.heat_warn_apps.msg": "{drives}. Bleibt es {minutes} Minuten so heiß, beendet Kiboto die Apps und virtuellen Maschinen.",
  "alert.heat_warn_apps.title": "Zu heiß: Die Apps werden womöglich beendet",
+ "alert.kept_copies.msg": "Wiederherstellungen und Zurücksetzungen haben die Ordner so aufbewahrt, wie sie vorher waren. Prüfen Sie sie und löschen Sie unter Speicher, Pools, Aufbewahrte Kopien die, die Sie nicht mehr brauchen. Kiboto löscht sie nie von selbst.",
+ "alert.kept_copies.title": "{n, plural, one {# aufbewahrte Kopie belegt} other {# aufbewahrte Kopien belegen}} {size}",
  "alert.new_device.msg": "{device}, von {ip}. Wenn Sie das nicht waren, ändern Sie Ihr Passwort und melden Sie die anderen Geräte ab.",
  "alert.new_device.title": "Neue Anmeldung bei Ihrem Konto",
  "alert.nfs_made_safe.msg": "NFS-Clients konnten als root handeln auf: {names}. Diese nutzen jetzt root_squash und den Benutzer des Dateiservers.",

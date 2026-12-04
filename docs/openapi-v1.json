@@ -771,27 +771,14 @@
     "type": "object"
    },
    "AppRestoreRequest": {
+    "additionalProperties": false,
+    "description": "An app's folders go back only where the app had them, inside the apps' folders: a request\nnaming other places is refused (storage re-audit ST-1).",
     "properties": {
      "recreate_container": {
       "default": true,
       "description": "Whether to recreate the container after restoring appdata",
       "title": "Recreate Container",
       "type": "boolean"
-     },
-     "target_mount_overrides": {
-      "anyOf": [
-       {
-        "additionalProperties": {
-         "type": "string"
-        },
-        "type": "object"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Optional mapping of source -> new destination path",
-      "title": "Target Mount Overrides"
      }
     },
     "title": "AppRestoreRequest",
@@ -69608,6 +69595,83 @@
     "summary": "Cancel Job",
     "tags": [
      "Jobs"
+    ]
+   }
+  },
+  "/api/v1/kept-copies": {
+   "get": {
+    "description": "Lists the folders restores, rollbacks and conversions kept aside, with their size and age.",
+    "operationId": "kept_copies_list_api_v1_kept_copies_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Kept Copies List",
+    "tags": [
+     "Snapshots"
+    ],
+    "x-required-scopes": [
+     "backup:read",
+     "storage:read"
+    ]
+   }
+  },
+  "/api/v1/kept-copies/{copy_id}": {
+   "delete": {
+    "description": "Deletes one kept copy for good, as a job; only a folder with a kept copy's name on the storage.",
+    "operationId": "kept_copy_delete_api_v1_kept_copies__copy_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "copy_id",
+      "required": true,
+      "schema": {
+       "title": "Copy Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Kept Copy Delete",
+    "tags": [
+     "Snapshots"
+    ],
+    "x-required-scopes": [
+     "backup:manage",
+     "storage:admin"
     ]
    }
   },

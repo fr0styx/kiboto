@@ -302,6 +302,14 @@
           "linux": "yes",
           "os": "yes",
           "note": "On Kiboto OS a copy to another machine signs in with a key of its own, shown when you make the job. When that machine is reinstalled, the job offers to forget its old identity. Bring back… returns one of the replica's copies as a new folder beside the original. An encrypted ZFS pool is copied still encrypted, and the job says when a copy is not. A scheduled run waits while the drives of its pools sleep and starts once they are awake, unless the last good copy is older than three runs (at least a day)."
+        },
+        {
+          "id": "kept_copies",
+          "name": "Kept copies after restores and rollbacks",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "partly",
+          "note": "An app restore, a rollback by copy, making a share snapshot-ready and a whole-box restore keep the folders as they were, on the same pool. Storage, Pools lists them with their size and age; Delete asks first and runs as a job. Administrators are reminded after a week, then monthly; nothing is deleted by itself. On Kiboto OS a copy holding files of other accounts may not be removed whole: the list says how many items are left. Tried in tests, not yet on a virtual machine."
         }
       ]
     },
@@ -657,7 +665,7 @@
           "beside": "partly",
           "linux": "check",
           "os": "check",
-          "note": "\"Apps and their data\" is one entry of an off-site backup, ticked for a new one when apps are installed; a backup made before is offered it once and never widened by itself. Databases are dumped before each copy; an app can be marked to stop while it is backed up (off for every app). Each run stores a list of the apps with the settings copy: their folders, the image digest each ran, and data folders outside the copy, which the Backup page names. A whole-box restore holds the apps back until their files are back, puts the apps' folders back first, then starts the ticked apps at the image they ran; when that image is gone from its registry it asks before using the tag's current one. Beside another NAS system only the apps Kiboto made are in it; the host's own apps are the host's to back up. Tried in tests, not yet on a virtual machine."
+          "note": "\"Apps and their data\" is one entry of an off-site backup, ticked for a new one when apps are installed; a backup made before is offered it once and never widened by itself. Databases are dumped before each copy; an app can be marked to stop while it is backed up (off for every app). Each run stores a list of the apps with the settings copy: their folders, the image digest each ran, and data folders outside the copy, which the Backup page names. A whole-box restore holds the apps back until their files are back, puts the apps' folders back first (an app that started too early is stopped and what it wrote is kept aside, listed in Kept copies, never mixed with the restored files), then starts the ticked apps at the image they ran; when that image is gone from its registry it asks before using the tag's current one. Beside another NAS system only the apps Kiboto made are in it; the host's own apps are the host's to back up. Tried in tests, not yet on a virtual machine."
         },
         {
           "id": "sftp",

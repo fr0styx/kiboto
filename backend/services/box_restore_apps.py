@@ -143,6 +143,8 @@ def overwrite_modes(paths: list[str], answer: bool | None = None) -> dict[str, s
         decided = "always"
     mark(str(data["state"]), apps_overwrite=decided)
     modes.update(dict.fromkeys(apps, decided))
+    for p in set(apps) & set(data.get("apps_replaced") or []):  # replaced once already (box_restore_swap)
+        modes[p] = "never"
     return modes
 
 

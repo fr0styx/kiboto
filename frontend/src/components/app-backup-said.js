@@ -9,6 +9,7 @@ const WHY = {
   bulk_media_excluded: ['apv.skip_media', 'a large media folder; a backup task covers it'],
   not_readable_here: ['apv.skip_unreadable', 'Kiboto may not read it'],
   host_path_not_found: ['apv.skip_missing', 'the folder is not there'],
+  shared_folder: ['apv.skip_shared', 'a shared folder; it is backed up with the shares'],
 };
 
 /** The folders a backup left out, in one sentence, or '' when it has them all. */

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1174 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1176 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1034,6 +1034,8 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/kept-copies` | any of `backup:read`, `storage:read` | Lists the folders restores, rollbacks and conversions kept aside, with their size and age |
+| `DELETE` | `/api/v1/kept-copies/{copy_id}` | any of `backup:manage`, `storage:admin` | Deletes one kept copy for good, as a job; only a folder with a kept copy's name on the storage |
 | `GET` | `/api/v1/snapshots/mine` | signed in | Mine |
 | `GET` | `/api/v1/snapshots/mine/{name}/browse` | signed in | Mine Browse |
 | `POST` | `/api/v1/snapshots/mine/{name}/restore` | signed in | Mine Restore |

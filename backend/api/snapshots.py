@@ -145,3 +145,32 @@ def mine_restore(name: str, req: RestoreIn, principal: AuthenticatedPrincipal = 
         raise HTTPException(status_code=404, detail=str(e)) from None
     except PermissionError as e:
         raise HTTPException(status_code=403, detail=str(e)) from None
+
+
+# ST-11: what restores, rollbacks and conversions kept aside, listed in Storage; deleted only by a
+# person, after a confirmation (backend/services/kept_copies.py)
+@router.get("/kept-copies", dependencies=[Depends(require_scope("backup:read", "storage:read"))])
+def kept_copies_list():
+    """Lists the folders restores, rollbacks and conversions kept aside, with their size and age."""
+    from backend.services import kept_copies
+
+    return kept_copies.listing()
+
+
+@router.delete(
+    "/kept-copies/{copy_id}",
+    dependencies=[
+        Depends(require_scope("backup:manage", "storage:admin")),
+        Depends(require_confirmation("storage.kept_copy.delete")),
+    ],
+)
+def kept_copy_delete(copy_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Deletes one kept copy for good, as a job; only a folder with a kept copy's name on the storage."""
+    from backend.services import kept_copies
+
+    try:
+        return kept_copies.delete(copy_id, owner=principal.username or None)
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail=str(e).strip("'\"")) from None
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None

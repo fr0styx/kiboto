@@ -262,8 +262,9 @@ def start_files_restore(
 ) -> dict[str, Any]:
     """Puts every folder of a backup version back where it was, as a job. Files that are already
     there are left as they are (restic --overwrite never), so a half-done restore can run again;
-    only the apps' folders of a whole-box restore are put back over what is there (ADR 0008)."""
-    from backend.services import box_restore_apps
+    only the apps' folders of a whole-box restore replace what is there, which is kept (ADR 0008,
+    box_restore_swap)."""
+    from backend.services import box_restore_apps, box_restore_swap
     from backend.services.jobs import job_manager
 
     repo, runs, paths = _files_plan(repo_id, snapshot_id, apps_overwrite)
@@ -278,17 +279,22 @@ def start_files_restore(
     )
 
     def restore_all(_repo: dict[str, Any]) -> None:
+        def run(args: list[str]) -> None:
+            ob._run(
+                repo, args, track=True, on_line=lambda text: ob._progress(job.id, ob._message(text), "files_restored")
+            )
+
         try:
             for path, args in zip(paths, runs, strict=True):
                 job_manager.update(job.id, detail=path)
                 os.makedirs(path, exist_ok=True)
-                ob._run(
-                    repo,
-                    args,
-                    track=True,
-                    on_line=lambda text: ob._progress(job.id, ob._message(text), "files_restored"),
-                )
-        except (ob.ResticError, OSError) as e:
+                if args[-1] == "always":  # an apps' folder: replaced whole, never overlaid (ST-5)
+                    box_restore_swap.replace_folder(
+                        path, lambda stage, a=args: run(box_restore_swap.with_target(a, stage))
+                    )
+                else:
+                    run(args)
+        except (ob.ResticError, OSError, RuntimeError) as e:
             job_manager.finish(job.id, "error", error=str(e))
             raise
         box_restore_apps.files_done()  # the apps step is next

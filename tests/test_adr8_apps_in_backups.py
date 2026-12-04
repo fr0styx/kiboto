@@ -348,6 +348,9 @@ def test_the_files_restore_puts_the_apps_folder_back_first(box, monkeypatch):
     ran = []
     monkeypatch.setattr(ob, "_start", lambda rid, fn, *a, **k: fn(*a, **k))
     monkeypatch.setattr(ob, "_run", lambda repo_, args, **kw: ran.append(args[2]) or (0, ""))
+    from backend.services import box_restore_swap
+
+    monkeypatch.setattr(box_restore_swap, "stop_apps_in", lambda path: [])  # no Docker in tests
     box_restore.start_files_restore("usb")
     assert ran == [f"abcd1234:{apps}", f"abcd1234:{family}"]
     assert box_restore_apps.state()["state"] == "apps_pending"

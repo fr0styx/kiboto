@@ -673,10 +673,8 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         if code == WARN_EXIT and not count[0]:
             count[0] = 1
         k = repo["keep"]
-        from backend.services.ransomware_guard import get_guard
-
-        if get_guard().frozen:  # REL-9: during an attack no good version is pruned away
-            logger.warning("[Offsite] %s: writes are frozen, old versions are kept", repo["name"])
+        if _pruning_held():  # REL-9: during an attack, and a while after, no good version is pruned away
+            logger.warning("[Offsite] %s: writes are or were frozen, old versions are kept", repo["name"])
         else:
             _forget(repo, k)
         job_manager.update(job.id, detail="Storing a copy of the settings")
@@ -742,6 +740,16 @@ def read_here(repo_id: str, run: Callable[..., tuple[int, str]] | None = None) -
 
     repo = get_repo(repo_id)  # an unknown backup raises KeyError
     return offsite_reader.read_with(repo_id, repo, _env(repo), _key_file(repo_id), (host_id(), FILE_TAG), run=run)
+
+
+def _pruning_held() -> bool:
+    """While writes are frozen, and for restore_pins.PIN_DAYS after the freeze is lifted, old
+    versions are not forgotten: the copies from before a suspected attack stay, as they do for
+    shares, replicas and backup jobs (storage re-audit ST-8)."""
+    from backend.services import restore_pins
+    from backend.services.ransomware_guard import get_guard
+
+    return bool(get_guard().frozen or restore_pins.freeze_times())
 
 
 def _forget(repo: dict[str, Any], k: dict[str, int]) -> None:
@@ -1258,9 +1266,7 @@ def _dated(at: float | None) -> list[str]:
 
 
 def _forget_settings(repo: dict[str, Any]) -> None:
-    from backend.services.ransomware_guard import get_guard
-
-    if repo.get("append_only") or get_guard().frozen:  # during an attack nothing is pruned (REL-9)
+    if repo.get("append_only") or _pruning_held():  # during an attack and a while after, nothing is pruned (REL-9)
         return
     lock = int(repo.get("lock_days") or 0)
     within = ["--keep-within", f"{lock}d"] if lock else []
