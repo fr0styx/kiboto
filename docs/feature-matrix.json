@@ -543,11 +543,11 @@
         },
         {
           "id": "consumer_bundles",
-          "name": "App catalog outcome bundles (Photos, Cinema, Drive, Home PC Backups)",
+          "name": "App Center catalog outcome bundles (Photos, Cinema, Drive, Home PC Backups)",
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Curated multi-app starter packs in the App Catalog (Replace Google Photos, Home Cinema, Private Drive, Protect Every Home PC) that auto-create recommended folders, and queue every app cleanly in sequence; family sign-in for the apps is set up on the Family sign-in page."
+          "note": "Curated multi-app starter packs in App Center's catalog (Replace Google Photos, Home Cinema, Private Drive, Protect Every Home PC) that auto-create recommended folders, and queue every app cleanly in sequence; family sign-in for the apps is set up on the Family sign-in page."
         },
         {
           "id": "community_catalog",
@@ -583,11 +583,11 @@
         },
         {
           "id": "apps_page_arrangement",
-          "name": "The Apps page: a list or cards, \"Needs a look\", folders, pins and notes",
+          "name": "App Center: a list or cards, \"Needs a look\", folders, pins and notes",
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Each app is one line at any width (its state and why in words, Open, one main button and a menu), or a card with a live CPU line; the choice is kept in the browser. The sentence about stopped apps opens the apps that need a look, the list sorts by state, and the details window says why an app stopped. Folders, pins and an own order (drag, or Alt and the arrow keys) are kept for each person; notes on an app for everyone who manages apps. Restore an app from its backups from the Apps page. The stack editor asks before unsaved changes are lost and checks the file before saving."
+          "note": "Each app is one line at any width (its state and why in words, Open, one main button and a menu), or a card with a live CPU line; the choice is kept in the browser. The sentence about stopped apps opens the apps that need a look, the list sorts by state, and the details window says why an app stopped. Folders, pins and an own order (drag, or Alt and the arrow keys) are kept for each person; notes on an app for everyone who manages apps. Restore an app from its backups in App Center. The stack editor asks before unsaved changes are lost and checks the file before saving."
         },
         {
           "name": "Virtual machines",

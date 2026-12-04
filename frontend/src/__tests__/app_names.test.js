@@ -1,0 +1,129 @@
+/**
+ * One name per app in every launcher (Start menu stage 1d): the desktop icon, the dock, the phone
+ * tile and Spotlight all say the registry's name. The containers window and the catalog are App
+ * Center; Settings' old "Activity" page is Performance (the Activity app keeps its name); the phone's
+ * General tile and the installed app's Settings shortcut open what they say.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+
+vi.mock('../components/dock/console-window.js', () => ({ openConsoleWindow: vi.fn() }));
+vi.mock('../components/dock/window-drag.js', () => ({ bringToFront: vi.fn() }));
+vi.mock('../components/dock/dock-manager.js', () => ({
+  DockManager: { windows: {}, register: vi.fn(), restore: vi.fn(), pinApp: vi.fn(), togglePin: vi.fn() },
+}));
+
+const { APPS, appById } = await import('../app-registry.js');
+const { KNOWN_APPS } = await import('../components/dock/apps.js');
+const { ROUTES } = await import('../router.js');
+const { ROUTE_SCOPES } = await import('../route-access.js');
+const { TILES } = await import('../components/phone-shell.js');
+const { PAGES } = await import('../components/spotlight-pages.js');
+const { SYSTEM_SHORTCUTS, createShortcutElement } = await import('../components/desktop-shortcuts.js');
+const { t, setLanguage } = await import('../i18n.js');
+
+const SRC = path.resolve(__dirname, '..');
+const INDEX = fs.readFileSync(path.resolve(SRC, '../index.html'), 'utf8');
+const SETTINGS = fs.readFileSync(path.join(SRC, 'windows/management-window.html'), 'utf8');
+const MANIFEST = JSON.parse(fs.readFileSync(path.resolve(SRC, '../public/manifest.json'), 'utf8'));
+
+/** The translation key of a desktop icon's label. */
+function desktopLabelKey(iconId) {
+  const at = INDEX.indexOf(`id="${iconId}"`);
+  return /<span class="icon-text" data-i18n="([a-z_.]+)">/.exec(INDEX.slice(at))?.[1] || '';
+}
+
+afterEach(async () => {
+  await setLanguage('en');
+});
+
+describe('one name per app', () => {
+  it.each(['en', 'de'])('the desktop, the dock, the phone and the registry agree (%s)', async (lang) => {
+    await setLanguage(lang);
+    for (const app of APPS) {
+      const name = app.title();
+      if (app.desktopIconId) expect(t(desktopLabelKey(app.desktopIconId)), app.id).toBe(name);
+      if (KNOWN_APPS[app.id]) expect(KNOWN_APPS[app.id].getTitle(), app.id).toBe(name);
+      const tile = TILES().find(([route]) => route === app.route);
+      if (tile) expect(tile[1], app.id).toBe(name);
+    }
+  });
+
+  it('the containers window and the catalog are one app: App Center', async () => {
+    expect(appById('containers')?.title()).toBe('App Center');
+    expect(appById('catalog')).toBeNull();
+    expect(appById('containers')?.keywords).toEqual(expect.arrayContaining(['catalog', 'store', 'install']));
+    expect(SETTINGS).toContain('data-i18n="dock.containers">App Center<');
+    expect(t('apv.title', 'App Center')).toBe('App Center');
+    await setLanguage('de');
+    expect(t('dock.containers', 'App Center')).toBe('App-Center');
+    expect(appById('containers')?.subtitle?.()).toBe('Ihre Apps und der Katalog mit Apps zum Installieren');
+  });
+
+  it('the front screen is called that, and Kib is "Ask Kib" (German without the du form)', async () => {
+    expect(appById('console')?.title()).toBe('Front screen');
+    expect(appById('kib')?.title()).toBe('Ask Kib');
+    await setLanguage('de');
+    expect(appById('kib')?.title()).toBe('Kib fragen');
+    expect(appById('console')?.title()).toBe('Frontdisplay');
+  });
+});
+
+describe('Performance (the old Activity page) and Activity (the app)', () => {
+  it('Settings, the phone and Spotlight call the page Performance; the app stays Activity', async () => {
+    expect(SETTINGS).toContain('data-i18n="mgmt.sidebar_activity">Performance<');
+    expect(t('mgmt.activity_title', 'Performance')).toBe('Performance'); // the window's heading on that page
+    expect(TILES().find(([route]) => route === 'activity')?.[1]).toBe('Performance');
+    const page = PAGES.find(([route]) => route === 'activity');
+    expect(page?.[2]).toBe('Performance');
+    expect(page?.[4]).toMatch(/\bactivity\b.*\bslow\b/); // the old name and the household's word still find it
+    expect(appById('activity')?.title()).toBe('Activity');
+    await setLanguage('fr');
+    expect(t('mgmt.sidebar_activity', 'Performance')).toBe('Performances');
+    expect(appById('activity')?.title()).toBe('Activité');
+  });
+
+  it('#/activity keeps working and #/performance opens the same page for the same people', () => {
+    const w = /** @type {any} */ (window);
+    w.openManagementSection = vi.fn();
+    ROUTES.activity();
+    ROUTES.performance();
+    expect(w.openManagementSection.mock.calls).toEqual([['mgmt-sec-activity'], ['mgmt-sec-activity']]);
+    expect(ROUTE_SCOPES.performance).toEqual(ROUTE_SCOPES.activity);
+    delete w.openManagementSection;
+  });
+
+  it("a desktop shortcut saved under an older name shows the place's name today", () => {
+    const saved = { ...SYSTEM_SHORTCUTS.find((s) => s.id === 'activity-desktop-icon'), name: 'Activity Monitor' };
+    const el = createShortcutElement(saved);
+    expect(el.querySelector('.icon-text')?.textContent).toBe('Performance');
+    expect(el.title).toBe('Performance');
+    const own = createShortcutElement({ id: 'my-link', type: 'url', name: 'Recipes', url: 'https://example.com' });
+    expect(own.querySelector('.icon-text')?.textContent).toBe('Recipes'); // a person's own shortcut keeps theirs
+  });
+});
+
+describe('what the General tile and the Settings shortcut open', () => {
+  it("the phone's General tile opens General, not Security", () => {
+    const tile = TILES().find(([, name]) => name === 'General');
+    expect(tile?.[0]).toBe('general');
+    const w = /** @type {any} */ (window);
+    w.openManagementSection = vi.fn();
+    ROUTES[tile?.[0] || '']();
+    expect(w.openManagementSection).toHaveBeenCalledWith('mgmt-pane-about');
+    delete w.openManagementSection;
+  });
+
+  it("the installed app's shortcuts each open a place everyone may open; Settings opens Settings' home", () => {
+    for (const s of MANIFEST.shortcuts) {
+      const route = /^\/#\/(.+)$/.exec(s.url)?.[1] || '';
+      expect(ROUTES, s.url).toHaveProperty([route]);
+      if (route !== 'drives') expect(ROUTE_SCOPES[route], s.url).toBeUndefined();
+      // and says the app's one name (the manifest is English only)
+      const app = APPS.find((a) => a.route === route);
+      if (app) expect(s.name, s.url).toBe(app.title());
+    }
+    expect(MANIFEST.shortcuts.find((s) => s.name === 'Settings')?.url).toBe('/#/overview');
+  });
+});

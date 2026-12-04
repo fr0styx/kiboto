@@ -14,10 +14,10 @@ describe('small panels (NUX-20)', () => {
   it('titles every system shortcut', () => {
     const titles = SYSTEM_SHORTCUTS.map((s) => s.title);
     for (const w of [
-      'Apps & containers',
+      'App Center',
       'Storage & chassis',
       'Network & virtual switch',
-      'Activity & telemetry',
+      'Performance',
       'Hardware & acoustic profiles',
       'Power',
       'System & security',

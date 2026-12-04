@@ -154,8 +154,6 @@ export default {
   "dlna.videos": "{count, plural, one {# video} other {# videos}}",
   "dock.active_windows": "{count, plural, one {# active window} other {# active windows}}",
   "dock.alerts_total": "{count, plural, one {# in all} other {# in all}}",
-  "dock.containers": "Apps",
-  "dock.kiboto": "Kiboto",
   "dock.management": "Settings",
   "dock.vm_manager": "Virtual Machines",
   "docker.bulk_delete_done": "{count, plural, one {# app removed.} other {# apps removed.}}",

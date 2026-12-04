@@ -21,7 +21,7 @@ const LOOKS = {
 const PLACE_NAMES = {
   ai: ['mgmt.sidebar_ai', 'AI'],
   alerts: ['events.place.alerts', 'Notifications'],
-  apps: ['dock.containers', 'Apps'],
+  apps: ['dock.containers', 'App Center'],
   backup: ['mgmt.sidebar_backup', 'Backup'],
   cards: ['mgmt.sidebar_copy', 'Card copies'],
   drives: ['dh.title', 'Drive Health'],
@@ -34,7 +34,7 @@ const PLACE_NAMES = {
   shares: ['mgmt.sidebar_shares', 'Shares'],
   storage: ['mgmt.sidebar_storage', 'Storage'],
   users: ['mgmt.sidebar_users', 'Users'],
-  vms: ['mgmt.sidebar_vms', 'Virtual machines'],
+  vms: ['dock.vm_manager', 'Virtual Machines'], // the VM window (#/vms)
 };
 
 /** When an entry was last reported: a repeat moves it up. */

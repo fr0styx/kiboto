@@ -152,7 +152,7 @@ export async function openKibWindow(pane = 'mgmt-pane-ai-chat') {
   adoptPanes(win);
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
-    if (!dm.windows?.kib) dm.register('kib', win, '#i-kib', t('kibw.title', 'Kib'));
+    if (!dm.windows?.kib) dm.register('kib', win, '#i-kib', t('dock.kib', 'Ask Kib')); // its one name in the dock
     dm.restore('kib');
   }
   win.classList.remove('window-minimized');

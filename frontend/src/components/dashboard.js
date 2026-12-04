@@ -1057,7 +1057,7 @@ export function updateHardwareTelemetry(s) {
 
       const res = hardware.lcd_resolution || { width: 640, height: 172, spec: '640 × 172 IPS' };
       const specText = res.spec || `${res.width} × ${res.height} IPS`;
-      chassisDesktopIcon.setAttribute('title', `${t('dock.kiboto', 'Kiboto')} (${specText})`);
+      chassisDesktopIcon.setAttribute('title', `${t('dock.kiboto', 'Front screen')} (${specText})`);
     } else {
       chassisDesktopIcon.style.display = 'none';
       chassisDesktopIcon.classList.add('hidden');

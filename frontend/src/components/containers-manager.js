@@ -171,7 +171,7 @@ export function initContainersManager() {
         <div class="os-window-header">
           <div class="os-window-title">
             <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
-            <span data-i18n="apv.title">${t('apv.title', 'Apps')}</span>
+            <span data-i18n="apv.title">${t('apv.title', 'App Center')}</span>
           </div>
           <div class="os-window-controls">
             <button class="win-btn min-btn" id="containers-min" title="${t('window.minimize', 'Minimize')}" data-i18n-title="window.minimize" aria-label="${t('window.minimize', 'Minimize')}" data-i18n-aria-label="window.minimize"></button>
@@ -797,7 +797,7 @@ export function openContainersManager(opts = {}) {
 
   if (window.DockManager) {
     if (!window.DockManager.windows['containers']) {
-      window.DockManager.register('containers', containersWindow, '#i-chip', t('apv.title', 'Apps'));
+      window.DockManager.register('containers', containersWindow, '#i-chip', t('apv.title', 'App Center'));
     }
     window.DockManager.restore('containers');
   }

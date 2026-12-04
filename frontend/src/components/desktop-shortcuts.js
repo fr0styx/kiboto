@@ -17,9 +17,11 @@ export const POSITIONS_STORAGE_KEY = 'kiboto_desktop_icon_positions_v3'; // gitl
 export const SYSTEM_SHORTCUTS = [
   {
     id: 'containers-desktop-icon',
-    name: 'Containers',
+    get name() {
+      return t('dock.containers', 'App Center');
+    },
     get title() {
-      return t('dsc.containers', 'Apps & containers');
+      return t('dsc.containers', 'App Center');
     },
     desc: 'Manage Docker containers, Compose stacks, app catalog, and live container terminal.',
     icon: '#i-chip',
@@ -59,9 +61,12 @@ export const SYSTEM_SHORTCUTS = [
   },
   {
     id: 'activity-desktop-icon',
-    name: 'Activity Monitor',
+    // Settings' Performance page (live load and history); Activity is the app below
+    get name() {
+      return t('mgmt.sidebar_activity', 'Performance');
+    },
     get title() {
-      return t('dsc.activity', 'Activity & telemetry');
+      return t('dsc.activity', 'Performance');
     },
     desc: 'Real-time CPU, RAM, disk thermals, and system telemetry historical trends.',
     icon: '#i-bolt',
@@ -272,7 +277,11 @@ export function createShortcutElement(shortcut) {
   el.id = shortcut.id;
   el.setAttribute('role', 'button');
   el.setAttribute('tabindex', '0');
-  el.title = shortcut.title || shortcut.name;
+  // a shortcut to one of the places above shows that place's name today, in the reader's language
+  // (it kept the name it was saved with: "Activity Monitor" for what is now Performance)
+  const current = SYSTEM_SHORTCUTS.find((s) => s.id === shortcut.id);
+  const name = current ? current.name : shortcut.name;
+  el.title = (current ? current.title : shortcut.title) || name;
   el.dataset.shortcutId = shortcut.id;
   if (shortcut.targetSection) {
     el.dataset.advancedSection = shortcut.targetSection; // hidden while Advanced is off (UX-23)
@@ -291,7 +300,7 @@ export function createShortcutElement(shortcut) {
     </div>
     <div class="desktop-icon-label">
       <span class="icon-dot-status" style="${dotStyle}"></span>
-      <span class="icon-text">${escapeHtml(shortcut.name)}</span>
+      <span class="icon-text">${escapeHtml(name)}</span>
     </div>
   `;
 

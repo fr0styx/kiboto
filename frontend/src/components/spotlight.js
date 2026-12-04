@@ -149,26 +149,17 @@ export async function loadSpotlightPages() {
 
 // Spotlight's apps, in this order. Their data comes from the app registry; the ids they had stay, so
 // the rights and Advanced tables keyed by them (route-access.js, advanced.js) keep working.
-const SPOTLIGHT_APPS = ['management', 'fm', 'console', 'drive-health', 'catalog', 'recycle', 'kib', 'activity'];
+const SPOTLIGHT_APPS = ['management', 'fm', 'console', 'drive-health', 'containers', 'recycle', 'kib', 'activity'];
 const SPOTLIGHT_ID = { management: 'app-mc', console: 'app-screen', 'drive-health': 'app-smart' };
 const GLYPH = {
   management: '🖥️',
   fm: '📁',
   console: '📟',
   'drive-health': '💽',
-  catalog: '📦',
+  containers: '📦',
   recycle: '🗑️',
   kib: '🧠',
   activity: '🕘',
-};
-// until every launcher shows one name per app (Start menu stage 1d), two keep Spotlight's own name,
-// and Kib's entry still opens its search page
-const OWN_TITLE = {
-  console: () => t('sp.lcd', 'Front screen'),
-  kib: () => t('sp.ai', 'Ask Kib and photo search'),
-};
-const OWN_RUN = {
-  kib: () => window.openManagementWindow?.('mgmt-sec-ai', 'mgmt-pane-ai-rag'),
 };
 
 /** A registry app as a Spotlight entry: it opens as the dock opens it (app:open, dock/apps.js), and
@@ -177,13 +168,13 @@ export function spotlightAppItem(id) {
   const entry = appById(id);
   return {
     id: SPOTLIGHT_ID[id] || `app-${id}`,
-    title: (OWN_TITLE[id] || entry.title)(),
+    title: entry.title(), // the one name every launcher shows
     subtitle: entry.subtitle ? entry.subtitle() : '',
     icon: GLYPH[id] || '',
     category: 'app',
     keywords: entry.keywords || [],
     route: entry.route,
-    run: OWN_RUN[id] || (() => KibotoEventBus.emit('app:open', { id })),
+    run: () => KibotoEventBus.emit('app:open', { id }),
   };
 }
 

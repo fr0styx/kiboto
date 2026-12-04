@@ -40,7 +40,7 @@
   },
   "shortcuts": [
     {
-      "name": "Files",
+      "name": "File Explorer",
       "url": "/#/files",
       "icons": [
         {
@@ -62,7 +62,7 @@
       ]
     },
     {
-      "name": "Drive health",
+      "name": "Drive Health",
       "url": "/#/drives",
       "icons": [
         {
@@ -74,7 +74,7 @@
     },
     {
       "name": "Settings",
-      "url": "/#/settings",
+      "url": "/#/overview",
       "icons": [
         {
           "src": "/img/icon-192.png",

@@ -34,12 +34,13 @@ const PAGE_SELECTOR =
 const CLOSING = /\b(window-closing|closing|window-minimized|is-closing|minimized)\b/;
 
 export const TILES = () => [
-  ['files', t('mgmt.sidebar_files', 'Files'), '#i-storage', 'mgmt.sidebar_files'],
+  // the apps by their one name (app-registry.js); the tab bar below keeps the short "Files"
+  ['files', t('dock.file_manager', 'File Explorer'), '#i-storage', 'dock.file_manager'],
   // the Photos and Videos apps, as their desktop icons (for the roles that may open them: route-access.js)
   ['photos', t('photos.title', 'Photos'), '#i-camera', 'photos.title'],
   ['videos', t('vapp.title', 'Videos'), '#i-video', 'vapp.title'],
-  ['apps', t('dock.containers', 'Apps'), '#i-chip', 'dock.containers'],
-  ['ask', t('ai.tab_chat', 'Ask Kib'), '#i-kib', 'ai.tab_chat'], // the Kib window, for every role that may use Kib (AI 5)
+  ['apps', t('dock.containers', 'App Center'), '#i-chip', 'dock.containers'],
+  ['ask', t('dock.kib', 'Ask Kib'), '#i-kib', 'dock.kib'], // the Kib window, for every role that may use Kib (AI 5)
   ['storage', t('mgmt.sidebar_storage', 'Storage'), '#i-disk', 'mgmt.sidebar_storage'],
   ['shares', t('mgmt.sidebar_shared_folders', 'Shared folders'), '#i-net', 'mgmt.sidebar_shared_folders'],
   ['backup', t('mgmt.sidebar_backup', 'Backup'), '#i-save', 'mgmt.sidebar_backup'],
@@ -51,15 +52,16 @@ export const TILES = () => [
   ['power', t('mgmt.sidebar_ups', 'Power'), '#i-bolt', 'mgmt.sidebar_ups'],
   ['network', t('mgmt.sidebar_network', 'Network'), '#i-net', 'mgmt.sidebar_network'],
   ['hardware', t('mgmt.sidebar_hardware', 'Hardware'), '#i-fan', 'mgmt.sidebar_hardware'],
-  ['vms', t('mgmt.sidebar_vms', 'Virtual machines'), '#i-vm', 'mgmt.sidebar_vms'],
-  ['activity', t('mgmt.sidebar_activity', 'Activity'), '#i-clock', 'mgmt.sidebar_activity'],
-  ['settings', t('mgmt.sidebar_general', 'General'), '#i-shield', 'mgmt.sidebar_general'],
+  ['vms', t('dock.vm_manager', 'Virtual Machines'), '#i-vm', 'dock.vm_manager'], // the VM window
+  ['activity', t('mgmt.sidebar_activity', 'Performance'), '#i-cpu', 'mgmt.sidebar_activity'],
+  // General opens General (it opened Security through #/settings)
+  ['general', t('mgmt.sidebar_general', 'General'), '#i-sliders', 'mgmt.sidebar_general'],
 ];
 
 const TABS = () => [
   ['home', t('phone.home', 'Home'), '#i-grid', 'phone.home'],
   ['files', t('mgmt.sidebar_files', 'Files'), '#i-storage', 'mgmt.sidebar_files'],
-  ['apps', t('dock.containers', 'Apps'), '#i-chip', 'dock.containers'],
+  ['apps', t('dock.containers', 'App Center'), '#i-chip', 'dock.containers'],
   ['alerts', t('phone.alerts', 'Alerts'), '#i-bell', 'phone.alerts'],
   ['settings', t('mgmt.sidebar_system', 'Settings'), '#i-shield', 'mgmt.sidebar_system'],
 ];

@@ -65,10 +65,10 @@ describe('known apps', () => {
     expect(Object.values(KNOWN_APPS).map((a) => a.getTitle())).toEqual([
       'File Explorer',
       'Settings',
-      'Kiboto',
+      'Front screen',
       'Drive Health',
       'Container Inspector',
-      'Apps',
+      'App Center',
       'Virtual Machines',
       'App Deployment',
       'Notification Center',

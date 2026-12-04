@@ -26,7 +26,9 @@ const ASKED = [
   ['fans', 'Hardware'],
   ['update', 'General'],
   ['samba', 'Shared folders'],
-  ['what happened', 'Activity'],
+  ['what happened', 'Performance'],
+  ['activity', 'Performance'], // the page's old name still finds it (Activity is the app now)
+  ['slow', 'Performance'],
   ['sign out', 'My account'],
   ['time zone', 'Time, language and region'],
   ['fan curve', 'Fans'],

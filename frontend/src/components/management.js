@@ -1335,7 +1335,7 @@ export function initManagement() {
     } else if (targetId === 'mgmt-sec-calendar') {
       sectionName = t('mgmt.sidebar_calendar', 'Calendar');
     } else if (targetId === 'mgmt-sec-activity') {
-      sectionName = t('mgmt.activity_title', 'Activity');
+      sectionName = t('mgmt.activity_title', 'Performance');
     } else if (targetId === 'mgmt-sec-network') {
       sectionName = t('mgmt.network_sec_title', 'Network & Sharing');
       fetchAndRenderNetworkTopology();

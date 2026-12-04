@@ -22,6 +22,7 @@ export const ROUTE_SCOPES = {
   ai: ['ai:manage'],
   vms: ['vms:manage', 'vms:read'],
   activity: ['logs:read'],
+  performance: ['logs:read'], // the same page, by its name since stage 1d (Activity is the app)
   hardware: ['hardware:read'],
   // the sidebar's new entries (X2): the household's set-up is for those who may change settings
   people: ['users:read'],
@@ -49,7 +50,6 @@ export function hasScope(scopes, need) {
 // Spotlight commands -> any of these scopes runs them (NUX-5); others are open to everyone
 export const SPOTLIGHT_SCOPES = {
   'app-smart': ['storage:read', 'hardware:read'],
-  'app-catalog': ['containers:manage'],
   'act-quiet-fans': ['hardware:fans'],
   'act-perf-fans': ['hardware:fans'],
   'act-fan-pct': ['hardware:fans'],

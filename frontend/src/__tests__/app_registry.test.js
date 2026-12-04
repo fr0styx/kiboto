@@ -49,7 +49,7 @@ function targetOf(route) {
   const keep = { s: w.openManagementSection, k: w.openKibWindow, c: w.openContainersManager };
   w.openManagementSection = (id) => (target = `section:${id}`);
   w.openKibWindow = () => (target = 'kib');
-  w.openContainersManager = (o) => (target = `apps:${o?.view || ''}`);
+  w.openContainersManager = () => (target = 'apps'); // App Center, on its catalog or not: one place
   const emit = vi.spyOn(KibotoEventBus, 'emit').mockImplementation((ev, d) => {
     if (ev === 'app:open') target = `app:${d?.id}`;
   });
@@ -178,20 +178,19 @@ describe('every launcher maps to one registry entry', () => {
       expect(n, route).toBeLessThanOrEqual(1);
       if (n === 0 && !inSpotlightPages(route)) gaps.push(route);
     }
-    // the General tile opens Security (#/settings): stage 1d points it at #/general
-    expect(gaps).toEqual(['settings']);
+    expect(gaps).toEqual([]);
   });
 
   it('the routes: each leads to a registry entry or a Settings page or tab Spotlight finds', () => {
     // links that are not places of their own (the clock dialog, the card slots, a pane of General),
-    // the General tile's #/settings (stage 1d), and Connections, which Spotlight does not list yet
+    // #/settings (Security's group, for older alert links), and Connections, which Spotlight does not list yet
     const notPlaces = ['time', 'cards', 'machine', 'settings', 'connections'];
     const gaps = Object.keys(ROUTES).filter((r) => !entriesFor(r).length && !inSpotlightPages(r));
     expect(gaps.sort().join(' ')).toEqual([...notPlaces].sort().join(' '));
     for (const r of Object.keys(ROUTES)) expect(entriesFor(r).length, r).toBeLessThanOrEqual(1);
   });
 
-  it("Spotlight's apps are the registry's: same names (two keep their own until 1d), keywords and gates", () => {
+  it("Spotlight's apps are the registry's: the same one name, keywords and gates", () => {
     document.body.innerHTML = '';
     spotlight.initSpotlight();
     spotlight.openSpotlight();
@@ -201,8 +200,11 @@ describe('every launcher maps to one registry entry', () => {
     );
     const names = rows.map((r) => r.querySelector('.spotlight-item-label')?.textContent);
     const registryNames = APPS.map((a) => a.title());
-    const own = ['Front screen', 'Ask Kib and photo search'];
-    for (const n of names) expect([...registryNames, ...own], n || '').toContain(n);
+    for (const n of names) expect(registryNames, n || '').toContain(n);
+    expect(names).toContain('App Center'); // the installed apps and the catalog, one entry
+    expect(names).not.toContain('App catalog');
+    expect(names).toContain('Front screen');
+    expect(names).toContain('Ask Kib');
     expect(names).toContain('File Explorer');
     expect(names).toContain('Drive Health');
     const fm = spotlight.spotlightAppItem('fm');
@@ -210,10 +212,11 @@ describe('every launcher maps to one registry entry', () => {
     expect(spotlight.spotlightAppItem('management').id).toBe('app-mc');
     expect(spotlight.spotlightAppItem('drive-health')).toMatchObject({ id: 'app-smart', route: 'drives' }); // gated as before
     const w = /** @type {any} */ (window);
-    w.openManagementWindow = vi.fn();
-    spotlight.spotlightAppItem('kib').run(); // Kib's search page, as before (one target per app: stage 1d)
-    expect(w.openManagementWindow).toHaveBeenCalledWith('mgmt-sec-ai', 'mgmt-pane-ai-rag');
-    delete w.openManagementWindow;
+    w.openKibWindow = vi.fn();
+    spotlight.spotlightAppItem('kib').run(); // Kib's window, as from the dock and the phone (one target per app)
+    expect(w.openKibWindow).toHaveBeenCalledWith('mgmt-pane-ai-chat');
+    delete w.openKibWindow;
+    expect(spotlight.spotlightAppItem('containers')).toMatchObject({ id: 'app-containers', route: 'apps' });
     spotlight.closeSpotlight();
   });
 });

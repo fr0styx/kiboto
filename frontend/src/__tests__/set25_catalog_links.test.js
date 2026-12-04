@@ -13,7 +13,7 @@ describe('the catalog opens in the Apps window (SET-25, Apps finding 14)', () =>
     );
   });
 
-  it("Spotlight's App Catalog opens the Apps window on its catalog", async () => {
+  it('Spotlight finds the catalog as App Center, the one window for installed apps and the catalog', async () => {
     const { initSpotlight, openSpotlight, filterSpotlightResults } = await import('../components/spotlight.js');
     await import('../components/dock/apps.js'); // Spotlight's apps open as the dock opens them (app:open)
     const open = vi.fn();
@@ -21,13 +21,13 @@ describe('the catalog opens in the Apps window (SET-25, Apps finding 14)', () =>
     document.body.innerHTML = '';
     initSpotlight();
     openSpotlight();
-    filterSpotlightResults('App catalog');
+    filterSpotlightResults('catalog');
     const item = [...document.querySelectorAll('.spotlight-result-item')].find((e) =>
-      e.textContent?.includes('App catalog')
+      e.textContent?.includes('App Center')
     );
     expect(item).toBeTruthy();
     /** @type {HTMLElement} */ (item).click();
-    await vi.waitFor(() => expect(open).toHaveBeenCalledWith({ view: 'catalog' }));
+    await vi.waitFor(() => expect(open).toHaveBeenCalled()); // its Get apps button shows the catalog
   });
 
   it("the HTTPS guide's apps button types its search into the catalog", async () => {

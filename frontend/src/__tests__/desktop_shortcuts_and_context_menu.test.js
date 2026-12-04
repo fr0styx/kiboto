@@ -166,13 +166,13 @@ describe('Desktop Shortcuts & Unified Context Menu Integration', () => {
       const iconEl = document.getElementById('containers-desktop-icon');
       expect(iconEl).not.toBeNull();
       expect(iconEl.classList.contains('custom-desktop-shortcut')).toBe(true);
-      expect(iconEl.querySelector('.icon-text').textContent).toBe('Containers');
+      expect(iconEl.querySelector('.icon-text').textContent).toBe('App Center');
 
       // Verify localStorage persistence
       const saved = getCustomShortcuts();
       expect(saved.length).toBe(1);
       expect(saved[0].id).toBe('containers-desktop-icon');
-      expect(saved[0].name).toBe('Containers');
+      expect(saved[0].name).toBe('App Center');
     });
 
     it('custom shortcut right-click displays "Remove from Desktop" action', () => {

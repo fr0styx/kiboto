@@ -176,7 +176,7 @@ describe('detail windows (modals.js)', () => {
     const open = vi.fn();
     KibotoEventBus.on('app:open', open);
     modals.openEventDetailModal({ title: 'VM stopped', link: 'vms' });
-    expect(byId('event-detail-subsystem').textContent).toBe('Virtual machines');
+    expect(byId('event-detail-subsystem').textContent).toBe('Virtual Machines');
     byId('event-detail-context-btn').click();
     expect(open.mock.calls[0][0]).toEqual({ id: 'vm' });
   });

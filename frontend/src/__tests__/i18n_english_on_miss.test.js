@@ -26,7 +26,7 @@ describe('English only for missing keys (PERF-9)', () => {
     const m = await import('../i18n.js');
     await m.setLanguage('en');
     expect(m.TRANSLATIONS.en).toBeUndefined();
-    expect(m.t('dock.containers', 'Containers')).toBe('Apps');
+    expect(m.t('dsc.ups', 'UPS & Power Integrity')).toBe('Power'); // a fallback older than its en.js text
     expect(m.t('fm.search_results', 'Found {count} item(s)', { count: 2 })).toBe('Found 2 items');
     // A fallback-less unknown key triggers full en.js on demand
     expect(m.t('no.such.key')).toBe('no.such.key');

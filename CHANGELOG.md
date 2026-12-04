@@ -396,6 +396,8 @@ Virtual machines open the same window from the phone, search and alert links as 
 
 Dock pins that opened nothing are gone: Personalization and single-item windows can no longer be pinned, and Jobs reopens from its pin.
 
+The phone's General tile opens General instead of Security, and the installed app's Settings shortcut opens Settings.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -701,6 +703,10 @@ The security log and the File activity list are now part of Activity. History's 
 Sign-ins and changes are kept a year, file activity and system events 90 days. If the record gets close to its size limit, an alert comes before old entries are removed early.
 
 The menu shown while the machine starts, where you can choose to start from before an update, is now called the boot menu in Settings and in messages.
+
+Each app has one name everywhere: the apps window and the catalog are now App Center, and the front screen preview is Front screen.
+
+The Settings page with the system graphs is now called Performance, so it is not confused with the Activity app; searching for activity or slow still finds it.
 
 #### Kiboto OS
 

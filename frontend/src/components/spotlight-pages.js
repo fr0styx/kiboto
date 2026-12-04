@@ -10,7 +10,13 @@ import { openRoute } from '../router.js';
 // [route, name key, name, words key, words (comma-separated)]
 export const PAGES = [
   ['overview', 'mgmt.sidebar_overview', 'Overview', 'sp.kw_overview', 'status, home, summary, health, everything fine'],
-  ['activity', 'mgmt.sidebar_activity', 'Activity', 'sp.kw_activity', 'history, events, log, what happened'],
+  [
+    'activity',
+    'mgmt.sidebar_activity',
+    'Performance',
+    'sp.kw_activity',
+    'activity, slow, load, cpu, memory, history, events, log, what happened',
+  ],
   ['calendar', 'mgmt.sidebar_calendar', 'Calendar', 'sp.kw_calendar', 'dates, agenda, appointments'],
   ['storage', 'mgmt.sidebar_storage', 'Storage', 'sp.kw_storage', 'disks, drives, pools, space, full, raid, parity'],
   [
@@ -68,7 +74,7 @@ export const PAGES = [
     'sp.kw_hardware',
     'fans, temperature, cpu, front screen, lcd, light',
   ],
-  ['vms', 'mgmt.sidebar_vms', 'Virtual machines', 'sp.kw_vms', 'vm, windows, linux, virtual machine'],
+  ['vms', 'dock.vm_manager', 'Virtual Machines', 'sp.kw_vms', 'vm, windows, linux, virtual machine'],
 ];
 
 // tabs inside a page: [the page whose rights it needs, pane, name key, name, words key, words]

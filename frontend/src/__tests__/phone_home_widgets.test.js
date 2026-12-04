@@ -39,7 +39,7 @@ describe('phone Home is a home screen with widgets; Settings has the tiles', () 
     expect(tabForPage(null)).toBe('settings');
     expect(document.querySelector('[data-phone-tab="settings"]')?.classList.contains('is-current')).toBe(true);
     expect(launcher.querySelector('.phone-settings [data-phone-open="storage"]')).not.toBeNull();
-    expect(launcher.querySelector('[data-phone-open="settings"] span')?.textContent).toBe('General');
+    expect(launcher.querySelector('[data-phone-open="general"] span')?.textContent).toBe('General'); // it opens General
     /** @type {HTMLElement} */ (document.querySelector('[data-phone-tab="home"]')).click();
     await tick();
     expect(launcher.dataset.view).toBe('home');
