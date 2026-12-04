@@ -141,6 +141,16 @@
    "linux": "yes",
    "os": "yes"
   },
+  "fm_live_folders": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
+  "fm_text_search": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "front_screen": {
    "beside": "yes",
    "linux": "yes",

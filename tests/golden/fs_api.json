@@ -577,6 +577,7 @@
    ],
    "params": [
     "limit",
+    "match",
     "modified_after",
     "offset",
     "path",
@@ -1437,6 +1438,101 @@
    "path": "/fs/image/extract",
    "response_model": null,
    "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_live_watch",
+   "methods": [
+    "POST"
+   ],
+   "params": [
+    "principal",
+    "req"
+   ],
+   "path": "/fs/live/watch",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_live_unwatch",
+   "methods": [
+    "POST"
+   ],
+   "params": [
+    "principal",
+    "req"
+   ],
+   "path": "/fs/live/unwatch",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_live_status",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "principal"
+   ],
+   "path": "/fs/live",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_content_index",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "path",
+    "principal"
+   ],
+   "path": "/fs/content-index",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_content_index_add",
+   "methods": [
+    "POST"
+   ],
+   "params": [
+    "principal",
+    "req"
+   ],
+   "path": "/fs/content-index",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_content_index_settings",
+   "methods": [
+    "PUT"
+   ],
+   "params": [
+    "principal",
+    "req"
+   ],
+   "path": "/fs/content-index/settings",
+   "response_model": null,
+   "status": null
   }
  ],
  "session": [
@@ -2190,6 +2286,7 @@
      }
     ],
     "limit": 50,
+    "match": "names",
     "more": false,
     "offset": 0,
     "partial": null,
@@ -2221,6 +2318,7 @@
    "body": {
     "items": [],
     "limit": 50,
+    "match": "names",
     "more": false,
     "offset": 0,
     "partial": null,
@@ -3059,7 +3157,7 @@
    "async": "(principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
   },
   "fs_search": {
-   "async": "(q: str = '', path: str | None = None, limit: int = 50, offset: int = 0, recursive: bool = True, type: Optional[Literal['photo', 'video', 'audio', 'document', 'archive', 'folder']] = None, modified_after: str | None = None, size_min: int | None = Query(None), size_max: int | None = Query(None), scope: Literal['here', 'everywhere'] = 'here', principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
+   "async": "(q: str = '', path: str | None = None, limit: int = 50, offset: int = 0, recursive: bool = True, type: Optional[Literal['photo', 'video', 'audio', 'document', 'archive', 'folder']] = None, modified_after: str | None = None, size_min: int | None = Query(None), size_max: int | None = Query(None), scope: Literal['here', 'everywhere'] = 'here', match: Literal['names', 'content'] = 'names', principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
   },
   "fs_stream": {
    "function": "(path: str, request: starlette.requests.Request, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"

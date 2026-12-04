@@ -30,7 +30,7 @@ describe('Files 3 toolbar, design B', () => {
     expect(w.querySelector('.fm-new-folder-btn')?.classList.contains('fm-moved')).toBe(false);
     expect(installToolbarMenus(w)).toBeNull(); // once
     expect(installToolbarMenus(null)).toBeNull();
-    expect(menuItems('view').length).toBe(5);
+    expect(menuItems('view').length).toBe(6); // column view (ADR 0022) and Live folders (ADR 0019)
   });
 
   it('View shows the current choices and presses the original button', () => {

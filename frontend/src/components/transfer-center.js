@@ -338,6 +338,15 @@ class TransferCenter {
           // as above
         }
       });
+      // a folder a window follows changed (live folders, ADR 0019): fm-live.js reloads it or offers Refresh
+      this.source.addEventListener('dir_changed', (e) => {
+        try {
+          const data = JSON.parse(e.data);
+          if (data && Array.isArray(data.dirs)) KibotoEventBus.emit('fm:live', data);
+        } catch (_) {
+          // as above
+        }
+      });
     } catch (_) {
       this.source = null;
     }

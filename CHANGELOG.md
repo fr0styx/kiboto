@@ -316,6 +316,10 @@ Large uploads carry on after the phone sleeps, the page is closed or Kiboto rest
 
 "Upload a folder…" in the File Explorer on desktops.
 
+Live folders: a File Explorer window now shows files added, removed or changed in its folder from anywhere (another computer, an app, a backup) by itself; when the folder's disk is asleep it says "This folder changed." with a Refresh button instead of waking it. On by default, each person turns it off under View → Live folders; on Unraid the mover's moves still need Refresh.
+
+File Explorer search can look inside files: choose "Names and text inside" to find files by the words in them, highlighted, from Kib's index of the folders it reads, without waking a disk. Everyone but guests may use it and finds only files they may open; encrypted folders are never searched and the results say so. Administrators add folders to the index from File Explorer and may turn on indexing everyone's home folder (off by default).
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 

@@ -22,6 +22,7 @@ import { imagePath, isImageName, isImagePath, openImageFile } from './fm-disc-im
 import { favorites, loadFavorites, removeFavorite, isFavorite, toggleFavorite } from './fm-favorites.js';
 import { loadLabels, labelsInUse, labelName, openLabelPicker, openLabelList } from './fm-labels.js';
 import { continueGroupHtml, loadContinue, openContinueItem } from './fm-continue.js';
+import { offerTextIndex } from './fm-content-search.js';
 /** Where this server keeps its files: the main pool it reported (/api/fs/roots), else the first
  *  folder Files may show, else Unraid's /mnt/user. Files used /mnt/user everywhere, which does not
  *  exist on Kiboto's own OS images (Files finding 28). */
@@ -1425,6 +1426,7 @@ export class FmContextMenu {
       });
     });
     if (one && !isDir && !inBin) this.offerVersions(fileItem);
+    if (!inBin && (one ? isDir : !fileItem)) offerTextIndex(this, one ? fileItem.path : this.fm.currentPath); // ADR 0020
   }
 
   /** "Previous versions…" joins the open menu once the server says the file has some. */

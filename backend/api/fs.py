@@ -13,10 +13,12 @@ from backend.api.files import (
     activity,
     batch,
     common,
+    content_index,
     details,
     disc_image,
     favorites,
     labels,
+    live,
     media_player,
     operations,
     preview,
@@ -185,6 +187,8 @@ for _area in (
     batch,  # FM-1: batch rename, new files
     recent,  # FM-1: a person's recent files
     disc_image,  # ADR 0022: a disc image opened as a read-only folder
+    live,  # ADR 0019: live folders
+    content_index,  # ADR 0020: the folders text search covers
 ):
     router.include_router(_area.router)
 

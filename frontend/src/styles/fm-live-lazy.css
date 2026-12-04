@@ -1,0 +1,6 @@
+/* File Explorer: live folders and text inside files (ADR 0019, ADR 0020). Loads with that code. */
+.fm-search-match { flex: none; max-width: 11rem; height: 28px; margin-left: 4px; padding: 0 6px; border: 1px solid var(--kb-line); border-radius: 6px; background: transparent; color: inherit; font-size: var(--kb-fs-xs); }
+.fm-row-snippet { display: block; overflow: hidden; color: var(--kb-text-soft); font-size: var(--kb-fs-xs); font-weight: 400; white-space: nowrap; text-overflow: ellipsis; }
+.fm-row-snippet mark { padding: 0 1px; border-radius: 2px; background: var(--kb-glaze-3); color: var(--kb-text-strong); font-weight: 600; }
+.fm-cs-actions { display: inline-flex; flex: none; gap: var(--kb-space-2); }
+.fm-menu-note { display: block; max-width: 260px; color: var(--kb-text-soft); font-size: var(--kb-fs-xs); white-space: normal; }

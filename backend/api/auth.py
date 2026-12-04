@@ -1056,6 +1056,8 @@ class MyPreferences(BaseModel):
     advanced: bool | None = None
     files: FilesView | None = None
     uploads: UploadPrefs | None = None
+    # File Explorer windows follow the folder they show (live folders, ADR 0019); on unless turned off
+    files_live: bool | None = None
     # the Apps window's "Show Docker details" (SET-25, Apps decision 1)
     apps_details: bool | None = None
     look: LookPreference | None = None

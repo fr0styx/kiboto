@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1118 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1124 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -329,6 +329,9 @@ request and response schemas.
 | `POST` | `/api/v1/fs/archive/extract` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` ⏱ | Fs Archive Extract |
 | `POST` | `/api/v1/fs/checksum` | any of `shares:read`, `storage:read`, `system:view` | Fs Checksum |
 | `POST` | `/api/v1/fs/conflict-check` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Conflict Check |
+| `GET` | `/api/v1/fs/content-index` | any of `shares:read`, `storage:read`, `system:view` | Whether text search covers `path` (no path: whether it covers any folder), whether this person may add folders, and the "index everyone's… |
+| `POST` | `/api/v1/fs/content-index` | `ai:manage` | Adds a folder to the text index (Kib's folders) |
+| `PUT` | `/api/v1/fs/content-index/settings` | `ai:manage` | The option "index everyone's home folder": adds the folder that holds every person's home to the text index, or takes it off |
 | `POST` | `/api/v1/fs/delete` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Delete |
 | `GET` | `/api/v1/fs/download` | any of `shares:read`, `storage:read`, `system:view` | Fs Download |
 | `GET` | `/api/v1/fs/download-zip` | any of `shares:read`, `storage:read`, `system:view` ⏱ | Streams a zip archive containing multiple selected files or folders without staging on disk |
@@ -356,6 +359,9 @@ request and response schemas.
 | `GET` | `/api/v1/fs/labels` | any of `shares:read`, `storage:read`, `system:view` | The signed-in person's labels: the colours, the names they gave them, and path -> colour |
 | `PUT` | `/api/v1/fs/labels` | any of `shares:read`, `storage:read`, `system:view` | Puts a colour on a file or folder; no colour takes the label off |
 | `PUT` | `/api/v1/fs/labels/names` | any of `shares:read`, `storage:read`, `system:view` | Gives a colour a name of the person's own; an empty name goes back to the colour's own word |
+| `GET` | `/api/v1/fs/live` | any of `shares:read`, `storage:read`, `system:view` | Whether this machine can follow folders, how many it follows and the caps |
+| `POST` | `/api/v1/fs/live/unwatch` | any of `shares:read`, `storage:read`, `system:view` | The window closed, or the person turned live folders off |
+| `POST` | `/api/v1/fs/live/watch` | any of `shares:read`, `storage:read`, `system:view` | Follows a folder for one window, in place of the one it followed; ask again within `lease` seconds to keep it |
 | `GET` | `/api/v1/fs/media/art` | any of `shares:read`, `storage:read`, `system:view` | A video's or song's poster or backdrop as WebP: a picture next to it, the cover inside it, TMDb's when the person turned that on, else (p… |
 | `GET` | `/api/v1/fs/media/info` | any of `shares:read`, `storage:read`, `system:view` | Duration, resolution, codecs, frame rate and rotation of a video or audio file; every audio and subtitle track, subtitle files next to it… |
 | `POST` | `/api/v1/fs/new-file` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | An empty file in a folder (FM-1), refused when the name is taken |

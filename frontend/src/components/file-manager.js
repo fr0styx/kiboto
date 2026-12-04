@@ -67,6 +67,8 @@ import {
   isImagePath,
   openImageFile,
 } from './fm-disc-image.js';
+import { followFolder, installLiveToggle, trackWindow, untrackWindow } from './fm-live.js';
+import { contentBar, installMatchControl, matchParam, snippetCell } from './fm-content-search.js';
 import {
   prefetchThumbs,
   formatBytes,
@@ -466,6 +468,9 @@ export class FileManagerWindow {
     this.btnInspectorToggle = q('.fm-btn-inspector-toggle');
     this.marqueeBox = q('.fm-marquee-box');
     installToolbarMenus(this.windowEl, () => this.hiddenCount); // Files 3, design B: View and More menus
+    installLiveToggle(this); // ADR 0019: "Live folders" in the View menu
+    trackWindow(this);
+    installMatchControl(this, () => this.searchAgain()); // ADR 0020: "Names / Names and text inside"
 
     const treeContainer = q('.fm-sidebar-tree');
     if (treeContainer) {
@@ -1386,6 +1391,7 @@ export class FileManagerWindow {
     this._life = null;
     this._onResize = null;
     this.sidebarTree?.destroy();
+    untrackWindow(this); // the server gives this window's watch back
     this.marqueeController?.destroy?.();
     if (this.contextMenu?.fm === this) this.contextMenu.hide();
     closeCrumbMenu();
@@ -1444,6 +1450,7 @@ export class FileManagerWindow {
     this.searchQuery = (val || '').trim();
     this.lastSearch = this.searchQuery;
     this._serverSearch = null; // typing narrows this folder's list again
+    contentBar(this, null);
     narrowBySearch(this);
     this.renderViewport();
   }
@@ -1481,6 +1488,7 @@ export class FileManagerWindow {
           ai_file_id: r.file_id,
         }));
         this._serverSearch = { q: cleanQ, items, total: items.length };
+        contentBar(this, null);
         this.fileList = items;
         this.isSearching = true;
         this.renderViewport(); // the list itself shows the results, or that nothing matched
@@ -1502,6 +1510,7 @@ export class FileManagerWindow {
         this.fileList = items;
         this.isSearching = true;
         this.renderViewport(); // the list itself shows the results, or that nothing matched
+        contentBar(this, res); // ADR 0020: what text search covered
         // PERF-25: a sleeping disk is searched through the AI index only, and a huge walk stops early
         if (res.partial === 'asleep') {
           showToast(
@@ -1525,9 +1534,15 @@ export class FileManagerWindow {
     }
   }
 
+  /** The search in the box again, after its "Names / Names and text inside" choice changed. */
+  searchAgain() {
+    const q = /** @type {HTMLInputElement | null} */ (this.searchInput)?.value?.trim();
+    if (q) this.executeBackendSearch(q);
+  }
+
   /** One page of a search of this folder and the folders inside it. */
   fetchSearch(q, offset) {
-    const url = `/api/fs/search?path=${encodeURIComponent(this.currentPath)}&q=${encodeURIComponent(q)}&limit=${SEARCH_PAGE}&offset=${offset}`;
+    const url = `/api/fs/search?path=${encodeURIComponent(this.currentPath)}&q=${encodeURIComponent(q)}&limit=${SEARCH_PAGE}&offset=${offset}${matchParam(this)}`;
     return api.get(url, { signal: this.searchAbortController?.signal });
   }
 
@@ -2000,6 +2015,7 @@ export class FileManagerWindow {
         this.searchQuery = '';
         this.isSearching = false;
         this._serverSearch = null;
+        contentBar(this, null);
       }
       // One sort for a click on a header and for every refresh (SET-05)
       this.applyHidden(); // hidden files only when the person asked for them (Files decision 8)
@@ -2017,6 +2033,7 @@ export class FileManagerWindow {
         this.inspector.update();
       }
       this.renderViewport();
+      followFolder(this); // ADR 0019: the window hears when this folder changes
     } catch (err) {
       if (err?.name === 'AbortError' || background) return; // a refresh in the background stays quiet
       if (err?.error === 'cancelled' && err?.status === 428) {
@@ -2423,6 +2440,7 @@ export class FileManagerWindow {
       this._inBin ? 1 : 0,
       compact ? 1 : 0,
       file._found ? 1 : 0,
+      file.found_by || '',
     ].join('|');
     if (row.dataset.key !== key) {
       row.dataset.key = key;
@@ -2494,7 +2512,7 @@ export class FileManagerWindow {
         : '';
     return html`
       <div class="fm-col fm-col-check">${up ? '' : html`<input type="checkbox" class="fm-checkbox fm-row-checkbox" data-path="${file.path}" aria-label="${t('fmw.select_named', 'Select {name}', { name: file.name })}" title="${t('ui.select_item', 'Select item')}" data-i18n-title="ui.select_item" />`}</div>
-      <div class="fm-col fm-col-name">${leading} <span class="fm-name-stack"><span class="fm-name-text">${file.name}</span>${goes}<span class="fm-row-sub">${sub}</span></span></div>
+      <div class="fm-col fm-col-name">${leading} <span class="fm-name-stack"><span class="fm-name-text">${file.name}</span>${goes}${raw(snippetCell(file))}<span class="fm-row-sub">${sub}</span></span></div>
       <div class="fm-col fm-col-type" title="${kindTitle}">${kind}</div>
       <div class="fm-col fm-col-size"${raw(size?.title ? ` title="${escapeHtml(size.title)}"` : '')}>${sizeText}</div>
       <div class="fm-col fm-col-mtime">${mtimeStr}</div>

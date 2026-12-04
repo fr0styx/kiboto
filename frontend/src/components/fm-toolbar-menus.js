@@ -21,6 +21,7 @@ export function menuItems(kind) {
       { sel: '.fm-btn-view-icon', role: 'menuitemradio', label: t('fm.v_icons', 'Icons') },
       { sel: '.fm-btn-view-column', role: 'menuitemradio', label: t('fmcol.menu', 'Columns') }, // ADR 0022, desktop only
       { sel: '.fm-btn-hidden', role: 'menuitemcheckbox', label: t('fm.show_hidden', 'Show hidden items') },
+      { sel: '.fm-btn-live', role: 'menuitemcheckbox', label: t('fmlive.menu', 'Live folders') }, // ADR 0019
     ];
   }
   return [
@@ -107,6 +108,13 @@ export function openMenu(bar, btn, kind, hiddenCount = null) {
     }
     if (it.role !== 'menuitem') item.setAttribute('aria-checked', isOn(orig) ? 'true' : 'false');
     item.innerHTML = `<span class="fm-menu-check" aria-hidden="true">${it.role !== 'menuitem' && isOn(orig) ? '✓' : ''}</span><span>${escapeHtml(text)}</span>`;
+    if (orig.dataset.note) {
+      // a word about the entry (live folders on Unraid, a sleeping disk), read out with it
+      const note = document.createElement('small');
+      note.className = 'fm-menu-note';
+      note.textContent = orig.dataset.note;
+      item.lastElementChild?.append(note);
+    }
     item.addEventListener('click', (e) => {
       e.stopPropagation();
       closeMenus(bar);

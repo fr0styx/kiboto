@@ -1130,6 +1130,10 @@ class TransferTaskManager:
         """Tells the person's File Explorer windows which folders a change touched (FM-1)."""
         self._send({"event": "fs_change", "dirs": list(dirs), "owner": owner})
 
+    def notify_live(self, dirs: list[str], people: list[str], asleep: bool) -> None:
+        """A folder that windows follow changed (live folders, ADR 0019): only those people hear it."""
+        self._send({"event": "dir_changed", "dirs": list(dirs), "asleep": bool(asleep), "to": list(people)})
+
     def _send(self, payload: dict[str, Any]) -> None:
         with self._lock:
             listeners = list(self._listeners)

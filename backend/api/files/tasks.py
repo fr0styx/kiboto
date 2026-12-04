@@ -24,6 +24,18 @@ def fs_list_transfers(principal: AuthenticatedPrincipal = Depends(get_current_pr
     return {"status": "ok", "tasks": transfer_manager.list_tasks(owner=_task_owner_filter(principal))}
 
 
+def _for_me(payload: dict, owner: str | None, me: str) -> dict | None:
+    """The event as this person may see it, or None. A followed folder's change (dir_changed,
+    ADR 0019) goes to its followers only, without the list of who they are; a task, or whose
+    change it was (fs_change: the folders to load again, FM-1), to its owner (everyone's, for
+    an administrator)."""
+    if "to" in payload:
+        return {k: v for k, v in payload.items() if k != "to"} if me in payload["to"] else None
+    if owner is not None and (payload.get("task") or payload).get("owner") != owner:
+        return None
+    return payload
+
+
 @router.get("/fs/transfers/stream")
 async def fs_transfers_stream(
     request: Request,
@@ -38,6 +50,7 @@ async def fs_transfers_stream(
     async def event_generator():
         try:
             owner = _task_owner_filter(principal)
+            me = ((principal.username or "").lower() or "-") if principal else ""
             initial_data = json.dumps({"event": "snapshot", "tasks": transfer_manager.list_tasks(owner=owner)})
             yield f"event: snapshot\ndata: {initial_data}\n\n"
 
@@ -46,8 +59,8 @@ async def fs_transfers_stream(
                     break
                 try:
                     payload = await asyncio.wait_for(queue.get(), timeout=15.0)
-                    # a task's owner, or whose change it was (fs_change: the folders to load again, FM-1)
-                    if owner is not None and (payload.get("task") or payload).get("owner") != owner:
+                    payload = _for_me(payload, owner, me)
+                    if payload is None:
                         continue
                     evt_type = payload.get("event", "update")
                     data_str = json.dumps(payload)

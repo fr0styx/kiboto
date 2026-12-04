@@ -64,6 +64,8 @@ READ_LIKE = {
     "/api/v1/fs/folder-sizes": "reads folders' sizes (never wakes a drive)",
     "/api/v1/fs/download-zip": "a zip of what they may read, for a selection too long for an address",
     "/api/v1/fs/recent": "notes a file they opened in their own recent list (in memory)",
+    "/api/v1/fs/live/watch": "follows a folder they may list for their own window (an inotify watch; no file changes)",
+    "/api/v1/fs/live/unwatch": "stops following a folder for their own window",
     "/api/v1/fs/thumbs/prefetch": "makes previews of a folder it may read; changes no file",
     "/api/v1/fs/favorites": "their own favourites",
     "/api/v1/fs/labels": "their own coloured labels (kept with the account; no file changes)",

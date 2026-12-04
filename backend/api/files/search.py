@@ -11,8 +11,10 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from backend import places
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.fsutil import is_protected, resolve_within
+from backend.services import content_search
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access, user_can_access_path
 
 router = APIRouter()
@@ -22,13 +24,13 @@ router = APIRouter()
 # the next page doesn't walk again.
 MAX_SCANNED = 10000
 SEARCH_CACHE_SECS = 60.0
-_SEARCH_CACHE: dict[tuple, tuple[float, list[dict], str | None]] = {}
+_SEARCH_CACHE: dict[tuple, tuple[float, list[dict], str | None, dict]] = {}
 
 
-def _remember(key: tuple, matched: list[dict], partial: str | None) -> None:
+def _remember(key: tuple, matched: list[dict], partial: str | None, extra: dict | None = None) -> None:
     if len(_SEARCH_CACHE) >= 32:
         _SEARCH_CACHE.pop(next(iter(_SEARCH_CACHE)))
-    _SEARCH_CACHE[key] = (time.monotonic(), matched, partial)
+    _SEARCH_CACHE[key] = (time.monotonic(), matched, partial, extra or {})
 
 
 def _asleep(root: str) -> bool:
@@ -196,6 +198,7 @@ async def fs_search(
     size_min: int | None = Query(None, ge=0),
     size_max: int | None = Query(None, ge=0),
     scope: Literal["here", "everywhere"] = "here",
+    match: Literal["names", "content"] = "names",
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """
@@ -205,8 +208,15 @@ async def fs_search(
     (`dir`); filters `type`, `modified_after`, `size_min`/`size_max` (bytes, files only) and
     `scope` (here: below `path`; everywhere: every storage folder). With a filter, `q` may be
     empty. The results are under `results`, and under `items` as before.
+
+    ADR 0020: `match=content` ("Names and text inside") puts files whose text holds every word
+    first, from Kib's index (no disk read), each with `snippet` and `snippet_parts` (the words
+    marked), then the name matches; `text_index` says whether the index covers the folder and
+    whether an encrypted folder (never indexed) was left out. Guests search names only.
     """
     query = (q or "").strip().lower()
+    if match == "content" and not content_search.allowed(principal):
+        raise HTTPException(status_code=403, detail="Guests can search names only.")
     after = _when(modified_after)
     filtered = bool(type or after is not None or size_min is not None or size_max is not None)
     if not query and not filtered:
@@ -217,13 +227,16 @@ async def fs_search(
     search_roots = await asyncio.to_thread(_roots, path, scope, principal)
 
     def _execute_search():
-        key = (principal.username if principal else "", tuple(search_roots), query, recursive)
+        key = (principal.username if principal else "", tuple(search_roots), query, recursive, match)
         hit = _SEARCH_CACHE.get(key) if offset > 0 else None  # a first page is always fresh
         if hit and time.monotonic() - hit[0] < SEARCH_CACHE_SECS:
-            matched, partial = hit[1], hit[2]  # a later page of the same search: no new walk
+            matched, partial, extra = hit[1], hit[2], hit[3]  # a later page of the same search: no new walk
         else:
             matched, partial = _search(search_roots, query, recursive, principal)
-            _remember(key, matched, partial)
+            extra = {}
+            if match == "content":
+                matched, extra = _with_text(search_roots, query, matched, principal, path if scope == "here" else None)
+            _remember(key, matched, partial, extra)
         if filtered:
             matched = [m for m in matched if _matches(m, type, after, size_min, size_max)]
         page = [{**m, "dir": os.path.dirname(m["path"])} for m in matched[offset : offset + limit]]
@@ -238,6 +251,25 @@ async def fs_search(
             # "asleep": a folder's disk was in standby, so only what the index knows of it is
             # here; "capped": the walk stopped at its entry limit (PERF-25)
             "partial": partial,
+            "match": match,
+            **extra,
         }
 
     return await asyncio.to_thread(_execute_search)
+
+
+def _with_text(roots: list[str], query: str, by_name: list[dict], principal, here: str | None) -> tuple[list, dict]:
+    """Text hits first (ADR 0020), then the name matches not already among them."""
+    hits, state = content_search.search(roots, query, principal) if query else ([], "none")
+    seen = {h["path"] for h in hits}
+    merged = hits + [{**m, "found_by": "name"} for m in by_name if m["path"] not in seen]
+    watched, excluded = content_search.watched_folders()
+    info = {
+        "state": state,
+        "covered": content_search.covered(roots[0] if here and roots else None, watched, excluded),
+        "encrypted_skipped": content_search.encrypted_in(roots, principal),
+        "text_hits": len(hits),
+        "index_all_homes": content_search.homes_in_index(watched),
+        "homes": places.homes_root(),
+    }
+    return merged, {"text_index": info}

@@ -3179,6 +3179,34 @@
     "title": "ContainerExecRequest",
     "type": "object"
    },
+   "ContentIndexAdd": {
+    "properties": {
+     "path": {
+      "maxLength": 512,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "ContentIndexAdd",
+    "type": "object"
+   },
+   "ContentIndexSettings": {
+    "properties": {
+     "index_all_homes": {
+      "title": "Index All Homes",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "index_all_homes"
+    ],
+    "title": "ContentIndexSettings",
+    "type": "object"
+   },
    "ConversationCreateRequest": {
     "properties": {
      "id": {
@@ -27550,6 +27578,45 @@
     "title": "ListWallpapersResponse",
     "type": "object"
    },
+   "LiveUnwatchRequest": {
+    "properties": {
+     "window": {
+      "maxLength": 80,
+      "minLength": 8,
+      "pattern": "^[A-Za-z0-9_.:-]+$",
+      "title": "Window",
+      "type": "string"
+     }
+    },
+    "required": [
+     "window"
+    ],
+    "title": "LiveUnwatchRequest",
+    "type": "object"
+   },
+   "LiveWatchRequest": {
+    "properties": {
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     },
+     "window": {
+      "maxLength": 80,
+      "minLength": 8,
+      "pattern": "^[A-Za-z0-9_.:-]+$",
+      "title": "Window",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "window"
+    ],
+    "title": "LiveWatchRequest",
+    "type": "object"
+   },
    "LockCheckResponse": {
     "additionalProperties": true,
     "description": "POST /offsite/repos/{repo_id}/lock-check",
@@ -30377,6 +30444,17 @@
         "type": "null"
        }
       ]
+     },
+     "files_live": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Files Live"
      },
      "look": {
       "anyOf": [
@@ -60810,6 +60888,140 @@
     ]
    }
   },
+  "/api/v1/fs/content-index": {
+   "get": {
+    "description": "Whether text search covers `path` (no path: whether it covers any folder), whether this person\nmay add folders, and the \"index everyone's home folder\" option.",
+    "operationId": "fs_content_index_api_v1_fs_content_index_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Path"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Content Index",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "Adds a folder to the text index (Kib's folders). Encrypted folders stay out. A folder on a\nsleeping disk waits until the disk is awake anyway (`queued`).",
+    "operationId": "fs_content_index_add_api_v1_fs_content_index_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ContentIndexAdd"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Content Index Add",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "ai:manage"
+    ]
+   }
+  },
+  "/api/v1/fs/content-index/settings": {
+   "put": {
+    "description": "The option \"index everyone's home folder\": adds the folder that holds every person's home to\nthe text index, or takes it off. Each person still finds only their own home's files (an administrator,\nwho may open every home, finds them all).",
+    "operationId": "fs_content_index_settings_api_v1_fs_content_index_settings_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ContentIndexSettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Content Index Settings",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "ai:manage"
+    ]
+   }
+  },
   "/api/v1/fs/delete": {
    "post": {
     "operationId": "fs_delete_api_v1_fs_delete_post",
@@ -62148,6 +62360,125 @@
     ]
    }
   },
+  "/api/v1/fs/live": {
+   "get": {
+    "description": "Whether this machine can follow folders, how many it follows and the caps.",
+    "operationId": "fs_live_status_api_v1_fs_live_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Fs Live Status",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/live/unwatch": {
+   "post": {
+    "description": "The window closed, or the person turned live folders off.",
+    "operationId": "fs_live_unwatch_api_v1_fs_live_unwatch_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LiveUnwatchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Live Unwatch",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/live/watch": {
+   "post": {
+    "description": "Follows a folder for one window, in place of the one it followed; ask again within `lease`\nseconds to keep it. `live` false says why: `asleep` (its disk sleeps), `person_cap`,\n`machine_cap`, `unsupported` (no inotify here) or `failed`. `note` `unraid_mover`: on Unraid's\nshared folders, what the mover moves is not seen.",
+    "operationId": "fs_live_watch_api_v1_fs_live_watch_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LiveWatchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Live Watch",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/fs/media/art": {
    "get": {
     "description": "A video's or song's poster or backdrop as WebP: a picture next to it, the cover inside it,\nTMDb's when the person turned that on, else (posters of videos) a frame from about 10% in.",
@@ -63311,7 +63642,7 @@
   },
   "/api/v1/fs/search": {
    "get": {
-    "description": "Streaming bounded filesystem search using os.scandir with path containment.\n\nFM-1: pages with `offset` (`more` says whether there is another), each result with its folder\n(`dir`); filters `type`, `modified_after`, `size_min`/`size_max` (bytes, files only) and\n`scope` (here: below `path`; everywhere: every storage folder). With a filter, `q` may be\nempty. The results are under `results`, and under `items` as before.",
+    "description": "Streaming bounded filesystem search using os.scandir with path containment.\n\nFM-1: pages with `offset` (`more` says whether there is another), each result with its folder\n(`dir`); filters `type`, `modified_after`, `size_min`/`size_max` (bytes, files only) and\n`scope` (here: below `path`; everywhere: every storage folder). With a filter, `q` may be\nempty. The results are under `results`, and under `items` as before.\n\nADR 0020: `match=content` (\"Names and text inside\") puts files whose text holds every word\nfirst, from Kib's index (no disk read), each with `snippet` and `snippet_parts` (the words\nmarked), then the name matches; `text_index` says whether the index covers the folder and\nwhether an encrypted folder (never indexed) was left out. Guests search names only.",
     "operationId": "fs_search_api_v1_fs_search_get",
     "parameters": [
      {
@@ -63455,6 +63786,20 @@
         "everywhere"
        ],
        "title": "Scope",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "match",
+      "required": false,
+      "schema": {
+       "default": "names",
+       "enum": [
+        "names",
+        "content"
+       ],
+       "title": "Match",
        "type": "string"
       }
      }
