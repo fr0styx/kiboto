@@ -1790,6 +1790,9 @@ function buildShareCardInner(s, canManageShares) {
       <button class="btn-share-reveal" data-path="${escapeHtml(s.mountpoint || '')}" title="${t('ui.open_share_in_file_explorer', 'Open share in File Explorer')}" data-i18n-title="ui.open_share_in_file_explorer">
         ${ico('📂')} ${t('ui.open_in_file_explorer', 'Open in File Explorer')}
       </button>
+      <button class="btn-share-activity btn-pill-toggle is-small" data-share-name="${escapeHtml(s.name)}" title="${t('sact.button_title', 'Record changes made to this share over the network')}" data-i18n-title="sact.button_title">
+        ${t('sact.button', 'Activity')}
+      </button>
       ${
         canManageShares
           ? `
@@ -1860,6 +1863,13 @@ function bindSharesGridEvents(grid, container) {
     if (limitBtn) {
       e.stopPropagation();
       import('./share-limit.js').then((m) => m.askShareLimit(limitBtn.dataset.shareName)); // B14
+      return;
+    }
+
+    const activityBtn = e.target.closest('.btn-share-activity');
+    if (activityBtn) {
+      e.stopPropagation();
+      import('./share-activity.js').then((m) => m.openShareActivity(activityBtn.dataset.shareName)); // Activity, part B
       return;
     }
 

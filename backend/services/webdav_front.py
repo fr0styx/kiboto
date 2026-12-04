@@ -11,14 +11,16 @@ through a Gate the WebDAV engine hands it (backend.services.webdav_engine.gate).
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 import socket
+import sqlite3
 import threading
 import time
 import urllib.parse
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
@@ -56,15 +58,22 @@ HOP_BY_HOP = {
 }
 
 
+def _nothing(*_a: Any, **_k: Any) -> None:
+    return None
+
+
 @dataclass
 class Gate:
     """What the front asks Kiboto: the client's address, whether it is blocked; and what it
-    tells it: a failed sign-in, a write for the ransomware guard."""
+    tells it: a failed sign-in, a write for the ransomware guard, a change that succeeded for the
+    activity log (`changed`, with what `before` found out before a DELETE was passed on)."""
 
     client_ip: Callable[[Request], str]
     blocked: Callable[[str], bool]
     failed: Callable[[str], Any]
     observe: Callable[..., Any]
+    changed: Callable[..., Any] = field(default=_nothing)
+    before: Callable[..., Any] = field(default=_nothing)
 
 
 def internal_port(public: int) -> int:
@@ -94,17 +103,46 @@ def _basic_user(request: Request) -> str:
         return ""
 
 
+def _new_path(request: Request, prefix: str) -> str:
+    """Where a MOVE or COPY goes, as a path below the served root."""
+    dest = request.headers.get("destination", "")
+    if prefix:
+        return urllib.parse.unquote(dest.split(f"{prefix}/", 1)[1]) if f"{prefix}/" in dest else ""
+    return urllib.parse.unquote(urllib.parse.urlsplit(dest).path).lstrip("/") if dest else ""
+
+
 def observe_write(request: Request, path: str, prefix: str, gate: Gate) -> None:
     """Feeds WebDAV renames, deletes and writes to the ransomware guard (M4)."""
     kind = {"MOVE": "rename", "DELETE": "delete", "PUT": "write"}.get(request.method)
     if not kind:
         return
-    dest = request.headers.get("destination", "")
-    if prefix:
-        new_path = urllib.parse.unquote(dest.split(f"{prefix}/", 1)[1]) if f"{prefix}/" in dest else ""
-    else:
-        new_path = urllib.parse.unquote(urllib.parse.urlsplit(dest).path).lstrip("/") if dest else ""
-    gate.observe(kind, path, user=_basic_user(request), ip=gate.client_ip(request), new_path=new_path)
+    gate.observe(kind, path, user=_basic_user(request), ip=gate.client_ip(request), new_path=_new_path(request, prefix))
+
+
+ACTIVITY_METHODS = {"PUT", "DELETE", "MKCOL", "MOVE", "COPY", "GET"}
+# what recording a change may run into (a database, a file, a lookup): never the request's problem
+_LOG_ERRORS = (OSError, ValueError, RuntimeError, LookupError, TypeError, AttributeError, sqlite3.Error)
+
+
+def tell_changed(request: Request, path: str, prefix: str, gate: Gate, status: int, info: Any) -> None:
+    """A change that succeeded, for the activity log; never fails the request."""
+    if request.method not in ACTIVITY_METHODS or not 200 <= status < 300:
+        return
+    try:
+        gate.changed(
+            method=request.method,
+            user=_basic_user(request),
+            ip=gate.client_ip(request),
+            path=path,
+            new_path=_new_path(request, prefix),
+            status=status,
+            agent=request.headers.get("user-agent", ""),
+            info=info,
+        )
+    except _LOG_ERRORS:  # the change happened; the log must never turn it into an error
+        from backend.ignored_errors import ignored
+
+        ignored("backend.services.webdav_front.tell_changed")
 
 
 async def forward(request: Request, path: str, port: int, gate: Gate, prefix: str = "") -> Response:
@@ -114,6 +152,14 @@ async def forward(request: Request, path: str, port: int, gate: Gate, prefix: st
     MOVE are moved to the root rclone serves; on the WebDAV port they reach rclone as sent,
     with the client's Host, which rclone compares the Destination with."""
     observe_write(request, path, prefix, gate)
+    info = None
+    if request.method == "DELETE":  # what a folder held, before it is gone
+        try:
+            info = await asyncio.to_thread(gate.before, request.method, _basic_user(request), path)
+        except _LOG_ERRORS:  # only a count for the activity log: the delete goes on
+            from backend.ignored_errors import ignored
+
+            ignored("backend.services.webdav_front.forward")
     target = f"http://127.0.0.1:{port}/{path.lstrip('/')}"
     if request.url.query:
         target = f"{target}?{request.url.query}"
@@ -133,6 +179,7 @@ async def forward(request: Request, path: str, port: int, gate: Gate, prefix: st
         return PlainTextResponse("The WebDAV server is not running.", status_code=502)
     if resp.status_code == 401 and _basic_user(request):
         gate.failed(gate.client_ip(request))
+    tell_changed(request, path, prefix, gate, resp.status_code, info)
 
     async def body():
         try:

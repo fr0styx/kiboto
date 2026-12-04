@@ -21,7 +21,7 @@ from backend.config import logger
 from backend.services.samba_host import AUTH_LOG
 
 EVERY_SECS = 10
-_at: dict[str, Any] = {"ino": None, "off": None}  # where reading stopped; off None: not started
+_at: dict[str, Any] = {"ino": None, "off": None, "said": ""}  # where reading stopped; off None: not started
 
 
 def ip_of(remote: str) -> str:
@@ -48,14 +48,30 @@ def _failure(line: str) -> dict[str, str] | None:
     return {"ip": ip, "user": str(auth.get("clientAccount") or "")[:64], "status": status[:64]}
 
 
+def _cannot_read(said: str) -> None:
+    """A file that is there but can't be read is said once in the server log (2.1.2 and before had
+    it in Samba's own folder, which the web process can't enter, and no failure was ever counted)."""
+    if said and said != _at["said"]:
+        logger.warning("[Samba] Failed sign-ins can't be read, so they are not counted: %s", said)
+    _at["said"] = said
+
+
 def new_failures(path: str = AUTH_LOG) -> list[dict[str, str]]:
     """The failures written since the last call. The first call only notes where the file ends; a
     file that was replaced or became shorter (the server started a new one) is read from its start."""
     try:
-        st = os.stat(path)
-    except OSError:
+        return _read_new(path)
+    except FileNotFoundError:  # a file made later holds only new failures: read from its start
+        _cannot_read("")
         _at.update(ino=None, off=0)
-        return []
+    except OSError as e:  # once it can be read, from its end: what it held is not news
+        _cannot_read(str(e))
+        _at.update(ino=None, off=None)
+    return []
+
+
+def _read_new(path: str) -> list[dict[str, str]]:
+    st = os.stat(path)
     if _at["off"] is None:
         _at.update(ino=st.st_ino, off=st.st_size)
         return []
@@ -71,6 +87,7 @@ def new_failures(path: str = AUTH_LOG) -> list[dict[str, str]]:
             if found:
                 out.append(found)
         _at["off"] += len(chunk[:done].encode("utf-8", errors="replace"))
+    _cannot_read("")
     return out
 
 
@@ -102,4 +119,4 @@ def keep_watching(rounds: int | None = None) -> None:
 
 
 def _reset_for_tests() -> None:
-    _at.update(ino=None, off=None)
+    _at.update(ino=None, off=None, said="")

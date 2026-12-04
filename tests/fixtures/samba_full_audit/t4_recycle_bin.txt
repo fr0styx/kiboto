@@ -1,0 +1,22 @@
+[2026/12/04 13:53:12.677685,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x81|dir|open|/srv/kbabtest
+[2026/12/04 13:53:12.678306,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/keep.txt
+[2026/12/04 13:53:12.678639,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|unlinkat|ok|/srv/kbabtest/keep.txt
+[2026/12/04 13:53:12.679106,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x81|dir|open|/srv/kbabtest/sub
+[2026/12/04 13:53:12.679531,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/sub/inner.txt
+[2026/12/04 13:53:12.679767,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|unlinkat|ok|/srv/kbabtest/sub/inner.txt
+[2026/12/04 13:53:12.680164,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|dir|open|/srv/kbabtest/sub
+[2026/12/04 13:53:12.680484,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|unlinkat|ok|/srv/kbabtest/sub
+[2026/12/04 13:53:12.680688,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x81|dir|open|/srv/kbabtest
+[2026/12/04 13:53:12.681043,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/scratch.tmp
+[2026/12/04 13:53:12.681201,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|unlinkat|ok|/srv/kbabtest/scratch.tmp

@@ -602,6 +602,8 @@ def session_cookie(cookies) -> str:
 
 
 CLIENT_IP_CTX: contextvars.ContextVar[str] = contextvars.ContextVar("kiboto_client_ip", default="")
+# the request's User-Agent, for the device a file change came from (services/file_activity.py)
+CLIENT_UA_CTX: contextvars.ContextVar[str] = contextvars.ContextVar("kiboto_client_ua", default="")
 
 
 def _is_file_write(path: str, method: str) -> bool:
@@ -718,6 +720,7 @@ async def auth_middleware(request: Request, call_next):
     # Blocked addresses (M5) and the ransomware write freeze (M4) come first
     ip = client_ip(request)
     CLIENT_IP_CTX.set(ip)
+    CLIENT_UA_CTX.set(request.headers.get("user-agent", "")[:400])
     from backend import ip_block
 
     if ip_block.is_blocked(ip):

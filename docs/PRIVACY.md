@@ -32,7 +32,8 @@ If something here is wrong, please open an issue.
   that the link's maker may open, without the photos' details (camera, place); it expires and is
   listed under **Links I shared**.
 - Hardware readings, logs and settings, and the file activity log (who changed which file,
-  kept 90 days).
+  kept 90 days). Changes made over SMB and WebDAV are in it only for the shared folders an
+  administrator turned that on for. What happens inside the private home folders is never in it.
 - Where each person stopped in videos and songs (`media_progress.db`, for Continue watching), the
   seek previews and converted copies of videos, and subtitles read from videos: all in Kiboto's
   data folder on the NAS.

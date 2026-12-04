@@ -571,6 +571,10 @@ service() {
   src=$1
   mkdir -p "$DATA" "$ETC" /mnt/storage /mnt/disks
   chmod 700 "$DATA"
+  # what smbd logs for Kiboto (failed sign-ins, recorded changes): root's, entered by the web
+  # process's group; the door hands it to that group at its start once the user kiboto exists
+  install -d -m 750 /var/log/kiboto
+  if getent group kiboto >/dev/null; then chgrp kiboto /var/log/kiboto; fi
   [ -f "$ETC/kiboto.env" ] || printf '# Settings for Kiboto as a service, one NAME=value per line. Kept across updates.\n' > "$ETC/kiboto.env"
   date -u +%Y-%m-%dT%H:%M:%SZ > "$ETC/managed"
   printf 'enabled\n' > "$ETC/require-elevation-ticket"

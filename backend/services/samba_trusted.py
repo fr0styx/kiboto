@@ -81,9 +81,32 @@ SHARE_KEYS = frozenset(
         "recycle:exclude_dir",
         "fruit:time machine",
         "fruit:time machine max size",
+        "full_audit:prefix",
+        "full_audit:success",
+        "full_audit:failure",
+        "full_audit:syslog",
     }
 )
-MODULES = frozenset({"catia", "fruit", "streams_xattr", "shadow_copy2", "recycle"})
+MODULES = frozenset({"catia", "fruit", "streams_xattr", "shadow_copy2", "recycle", "full_audit"})
+# full_audit on a share whose changes are recorded (services/smb_audit.py): only these values. Its
+# lines go where the door's own log level sends them (samba_host.global_lines), never elsewhere.
+AUDIT_PREFIX = "kbaudit|%U|%I|%m|%S"
+AUDIT_OPS = (
+    "create_file",
+    "mkdirat",
+    "renameat",
+    "unlinkat",
+    "pwrite",
+    "pwrite_send",
+    "fchmod",
+    "fchown",
+    "fset_nt_acl",
+)
+# the Recycle Bin's names it never keeps and its own folder (samba_engine.RECYCLE_LINES); a delete
+# of such a file is for good, which the activity log says (smb_audit.bin_skips)
+RECYCLE_EXCLUDE = ("*.tmp", "~$*", ".~lock.*")
+RECYCLE_EXCLUDE_DIR = (".RecycleBin",)
+_AUDIT_FIXED = {"full_audit:prefix": AUDIT_PREFIX, "full_audit:failure": "none", "full_audit:syslog": "false"}
 _SECTION = re.compile(r"^\[([A-Za-z0-9 _.$'-]{1,80})\]$")
 _LINE = re.compile(r"^([A-Za-z][A-Za-z0-9 :_]*?)\s*=\s*(.*)$")
 _NAME = re.compile(r"^[A-Za-z0-9_.@-]{1,64}$")
@@ -126,6 +149,12 @@ def _relative(value: str) -> bool:
 
 
 def _value_ok(section: str, key: str, value: str, inside: Callable[[str], str], homes: str) -> bool:
+    if key.startswith("full_audit:"):  # never in the private folders' section
+        if section == "homes":
+            return False
+        if key == "full_audit:success":
+            return bool(value.split()) and set(value.split()) <= set(AUDIT_OPS)
+        return _AUDIT_FIXED.get(key) == value
     if "%" in value and not (section == "homes" and key in ("path", "valid users")):
         return False  # Samba's substitutions only where Kiboto writes them
     if key == "path":
@@ -143,7 +172,7 @@ def _value_ok(section: str, key: str, value: str, inside: Callable[[str], str], 
     if key in ("create mask", "directory mask", "recycle:directory_mode"):
         return bool(_MASK.match(value))
     if key == "vfs objects":
-        return set(value.split()) <= MODULES
+        return set(value.split()) <= MODULES and not (section == "homes" and "full_audit" in value.split())
     if key in ("valid users", "read list", "write list"):
         return bool(_PEOPLE.match(value)) and "@" not in value  # people by name; no group lists
     if key == "hosts deny":

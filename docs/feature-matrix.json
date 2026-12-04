@@ -159,6 +159,14 @@
           "note": "Shows connected SMB clients, protocol & encryption status, open shares, and open file locks via smbstatus --json, with verified per-session disconnect through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
         },
         {
+          "id": "share_file_activity",
+          "name": "Who changed what over SMB and WebDAV, per shared folder",
+          "beside": "partly",
+          "linux": "check",
+          "os": "check",
+          "note": "Off for every shared folder until an administrator turns it on in the folder's Activity settings. Then new files, saves, renames, moves, deletes, new folders and permission changes made over SMB (Samba's own audit module) and WebDAV go to the file activity log with the person, the address and the device; opened files are a tick of their own, at most one entry per file, person and minute; chosen people can be left out. Private folders are never recorded, also not from the File Explorer. Kept 90 days on the app-data disk, written in batches, never on a storage drive. Beside Unraid and other NAS systems their own file server serves SMB and Kiboto leaves its settings alone, so only WebDAV is recorded there. SFTP and NFS are not recorded. Not yet tried on a real file server."
+        },
+        {
           "id": "nfs",
           "name": "NFS shares",
           "beside": "host",

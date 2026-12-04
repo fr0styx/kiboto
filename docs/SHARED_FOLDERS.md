@@ -64,6 +64,33 @@ for it. The page shows the steps on the Mac.
 Under **Other ways to connect**: WebDAV (for apps and phones that speak it) and SFTP (for
 FileZilla, Cyberduck or a terminal), each with its own address and what it may open.
 
+## Who changed what
+
+Changes made in the File Explorer are always in the file activity log (Settings → Security).
+Changes made over the network are recorded only for the folders you choose: **Activity** on a
+folder's card. With it on, new files, saves, renames, moves, deletes, new folders and permission
+changes made over SMB and WebDAV are recorded with the person, the address and the computer's
+name; opened files are a tick of their own (at most one entry per file, person and minute; it
+costs some speed on a busy folder), and chosen people can be left out. Nobody is disconnected
+when you turn it on, so computers already connected over SMB are recorded only after they connect
+again: an idle one is disconnected after 15 minutes and recorded from its next connection, one
+that keeps a file open stays unrecorded until it reconnects.
+
+- Private folders are never recorded, by any way in.
+- SMB is recorded where Kiboto runs the file server (Kiboto OS, and Kiboto on plain Linux with its
+  Samba container). Beside Unraid and other NAS systems their own file server shares the folders
+  and Kiboto leaves its settings alone, so only WebDAV is recorded there. It needs Samba 4.14 or
+  later (Kiboto OS has it): with an older Samba, or one whose version Kiboto can't tell, SMB is
+  not recorded, because a Samba that does not know the names Kiboto records by refuses every
+  connection to the folder. The Activity dialog says so.
+- A save through a temporary file (Word, Excel, LibreOffice, a Mac app) is one entry for the file
+  saved. A delete says "to the Recycle Bin" only when the bin keeps it: never for a folder or for
+  the names the bin leaves out (`*.tmp`, `~$*`, `.~lock.*`).
+- SFTP and NFS are not recorded: Kiboto's SFTP server does not say who changed which file, and NFS
+  does not say which person made a change.
+- Entries are kept 90 days on the disk with Kiboto's own data, never on a storage drive, and are
+  written in batches, so recording never makes a file operation wait or wakes a sleeping drive.
+
 ## Bring your files over from another NAS or a PC
 
 Settings → Shared folders → **Copy from another NAS or PC**.

@@ -386,6 +386,8 @@ Encrypted pools: after a failing drive was copied to a spare, the pool's record 
 
 Cloud drives: deleting a remote now also removes who it was shared with, so a new remote with the same name is not shared with those people again. Sharing left behind by remotes deleted before is removed when Kiboto starts.
 
+Failed SMB sign-ins on Kiboto OS are counted towards blocking an address again: Samba wrote them into a folder Kiboto's web process can't read. Samba's files for Kiboto are now in Kiboto's own log folder; machines from before are moved over once, without disconnecting anyone.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -684,6 +686,8 @@ Watch together: guests watch and chat, and only the host plays, pauses and seeks
 
 A whole-box restore starts the apps it brings back in the household's one start order for apps and machines; apps not in that list follow by name.
 
+Private home folders are never recorded in Activity, by any route. File Explorer no longer writes entries for changes inside private folders; entries already stored are kept until they age out. Your own Recent list in File Explorer still shows your own changes.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
@@ -861,6 +865,12 @@ Videos can show online details: an administrator sets one TMDb key for the house
 Age limits for each person in Videos: an administrator picks a country's rating and the highest age, and chooses whether videos without a rating may show. A person with a limit sees and plays only what fits it, everywhere in Videos and in the player. Home videos always show; folder permissions still decide who can open them. Nobody has a limit until you set one.
 
 "Find subtitles online" on a film's page searches OpenSubtitles with your own account or the household's. Subtitles you keep are stored in Kiboto's own data folder for everyone who may watch the video, never next to it, and the player lists them.
+
+Shared folders: a new Activity button per shared folder. An administrator can turn on recording of changes made over the network (SMB and WebDAV): new files, saves, renames, moves, deletes, new folders and permission changes, kept 90 days and shown in Activity under Security. Opened files can be recorded too (at most one entry per file, person and minute; this costs some speed on busy folders). Chosen people can be left out. Off by default for every folder. Computers already connected over SMB are recorded once they connect again; nobody is disconnected.
+
+The dialog says per protocol whether changes are recorded on this machine and why not: SMB is recorded on Kiboto OS and on Linux with Kiboto's file server (Samba 4.14 or later), not on Unraid (Unraid writes its own share settings); SFTP and NFS are not recorded.
+
+File activity entries now say how a change was made (File Explorer, file API, SMB, WebDAV) and from which device.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

@@ -260,25 +260,32 @@ def init_db():
                     updated_at REAL NOT NULL
                 )
             """)
-            # Who did what to which file, kept 90 days (FEAT-12, backend/services/file_activity.py)
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS file_activity (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    ts REAL NOT NULL,
-                    username TEXT NOT NULL DEFAULT '',
-                    ip TEXT NOT NULL DEFAULT '',
-                    action TEXT NOT NULL,
-                    path TEXT NOT NULL,
-                    target TEXT NOT NULL DEFAULT '',
-                    detail TEXT NOT NULL DEFAULT '',
-                    via TEXT NOT NULL DEFAULT ''
-                )
-            """)
-            conn.execute("CREATE INDEX IF NOT EXISTS idx_file_activity_ts ON file_activity(ts)")
-            conn.execute("CREATE INDEX IF NOT EXISTS idx_file_activity_user ON file_activity(username, id)")
+            _create_file_activity(conn)
             create_events_table(conn)
     except Exception as e:
         logger.error(f"Failed to initialize database: {e}")
+
+
+def _create_file_activity(conn: sqlite3.Connection) -> None:
+    """Who did what to which file, kept 90 days (FEAT-12, backend/services/file_activity.py)."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS file_activity (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts REAL NOT NULL,
+            username TEXT NOT NULL DEFAULT '',
+            ip TEXT NOT NULL DEFAULT '',
+            action TEXT NOT NULL,
+            path TEXT NOT NULL,
+            target TEXT NOT NULL DEFAULT '',
+            detail TEXT NOT NULL DEFAULT '',
+            via TEXT NOT NULL DEFAULT '',
+            protocol TEXT NOT NULL DEFAULT '',
+            device TEXT NOT NULL DEFAULT '',
+            items INTEGER DEFAULT NULL
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_file_activity_ts ON file_activity(ts)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_file_activity_user ON file_activity(username, id)")
 
 
 def get_app_config_value(key: str, default: Any = None) -> Any:

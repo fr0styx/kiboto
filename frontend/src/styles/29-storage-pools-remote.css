@@ -424,6 +424,41 @@
   padding-top: 4px;
 }
 
+/* a shared folder's activity recording (share-activity.js) */
+.share-activity form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.share-activity-tick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.share-activity-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  border: 1px solid var(--kb-line-8);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.share-activity-cover {
+  margin: 4px 0;
+  padding-left: 18px;
+  color: var(--kb-text-soft);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.share-activity form > button[type='submit'] {
+  align-self: flex-start;
+}
+
 .btn-share-reveal {
   background: var(--kb-glaze-5);
   border: 1px solid var(--kb-line-10);

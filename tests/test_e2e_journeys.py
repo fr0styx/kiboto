@@ -706,6 +706,24 @@ GERMAN_SCREENS = [
 ]
 
 
+FOLDER_NAMES = """async () => {
+  const r = await fetch('/api/storage/shares', { credentials: 'same-origin' });
+  if (!r.ok) return [];
+  const body = await r.json();
+  return (body.shares || []).map((s) => String(s.name || '')).filter(Boolean);
+}"""
+
+
+def _folder_names(page):
+    """The test machine's shared folders (e.g. one called "storage"): a name the household chose is
+    shown as it is in every language, so it is not English left on a German screen (run 48: a new
+    English value "storage" matched the test machine's folder of that name)."""
+    try:
+        return set(page.evaluate(FOLDER_NAMES))
+    except Exception:
+        return set()
+
+
 @pytest.mark.parametrize("width,height", [(820, 1180), (390, 844)])
 def test_german_shows_no_english(width, height):
     from playwright.sync_api import sync_playwright
@@ -714,6 +732,7 @@ def test_german_shows_no_english(width, height):
     # English of keys whose German differs: seeing one of these on a German screen is a leftover
     english = {v.strip() for k, v in en.items() if "{" not in v and len(v.strip()) > 3 and de.get(k, v) != v}
     found = {}
+    data_names = set()  # the machine's own folder names are the household's words, not Kiboto's
     with sync_playwright() as p:
         browser = _browser(p)
         context = browser.new_context(viewport={"width": width, "height": height})
@@ -734,7 +753,9 @@ def test_german_shows_no_english(width, height):
                     continue
                 page.wait_for_timeout(1500)
             texts = page.evaluate(VISIBLE_TEXT, page.query_selector(root))
-            left = sorted({t for t in texts if t in english})
+            if pane and not data_names:
+                data_names = _folder_names(page)
+            left = sorted({t for t in texts if t in english and t not in data_names})
             if left:
                 found[name] = left
         browser.close()

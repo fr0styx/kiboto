@@ -93,4 +93,5 @@ def test_the_loop_says_what_went_wrong_and_goes_on(monkeypatch):
 
 def test_the_file_server_writes_the_failures_where_they_are_read():
     lines = samba_host.global_lines("/var/lib/kiboto/samba")
-    assert f"   log level = 0 auth_json_audit:2@{smb_signins.AUTH_LOG}" in lines
+    level = next(line for line in lines if line.startswith("   log level = 0 "))
+    assert f" auth_json_audit:2@{smb_signins.AUTH_LOG}" in level

@@ -8,8 +8,11 @@ reloading, closing the shared folders that changed and ending blocked addresses'
 
 `run` is the command runner; tests hand in their own."""
 
+import contextlib
+import grp
 import os
 import re
+import stat
 import subprocess
 from collections.abc import Callable
 from typing import Any
@@ -19,7 +22,16 @@ from backend.config import logger
 from backend.settings import test_mode
 
 ETC_CONF = "/etc/samba/smb.conf"
-AUTH_LOG = "/var/log/samba/kiboto-auth.json"  # failed sign-ins, read by services/smb_signins.py
+# Kiboto's own folder for the logs smbd writes for it: root's, entered by the web process's group
+# (on Kiboto OS the web process runs as the user kiboto, and Samba's own folder is root:adm 0750).
+# smbd makes its files there itself, 0644, again each time it starts a new one at "max log size".
+LOG_DIR = "/var/log/kiboto"
+LOG_GROUP = "kiboto"  # web_user.USER
+AUTH_LOG = f"{LOG_DIR}/samba-auth.json"  # failed sign-ins, read by services/smb_signins.py
+# changes on the shares whose changes are recorded (full_audit), read by services/smb_audit.py
+FILES_LOG = f"{LOG_DIR}/samba-files.log"
+# where 2.1.2 and before had smbd write them: Samba's own folder, which the web process can't enter
+OLD_LOGS = ("/var/log/samba/kiboto-auth.json", "/var/log/samba/kiboto-files.log")
 # "include", not "config file": with the latter Samba's own tools kept the default "private dir"
 # while smbd took Kiboto's, so a password was stored where the server did not look.
 # The include is root's own copy (samba_trusted), rebuilt from Kiboto's settings at each reload: the
@@ -90,9 +102,56 @@ def global_lines(samba_dir: str) -> list[str]:
     return [
         f"   private dir = {os.path.join(samba_dir, 'private')}",
         "   passdb backend = tdbsam",
-        # failed sign-ins (level 2: failures only) as JSON lines, read by services/smb_signins.py
-        f"   log level = 0 auth_json_audit:2@{AUTH_LOG}",
+        # failed sign-ins (level 2: failures only) as JSON lines, read by services/smb_signins.py;
+        # full_audit's lines (only shares with the module write any) to their own file, smb_audit.py
+        f"   log level = 0 auth_json_audit:2@{AUTH_LOG} full_audit:1@{FILES_LOG}",
     ]
+
+
+def ensure_log_dir(path: str = LOG_DIR) -> bool:
+    """Kiboto's log folder, root's and entered by the web process's group (0750), before smbd is
+    told to write there: smbd does not make a log file's folder. Root only (the door, or a machine
+    without one); a link or a file in its place is taken away, never followed. True when the
+    folder is as it should be."""
+    if path == LOG_DIR and test_mode():
+        return False  # the test suite does not change this machine's folders
+    try:
+        with contextlib.suppress(FileNotFoundError):  # nothing there yet: made below
+            if not stat.S_ISDIR(os.lstat(path).st_mode):
+                os.unlink(path)
+        os.makedirs(path, mode=0o750, exist_ok=True)
+        try:
+            gid = grp.getgrnam(LOG_GROUP).gr_gid
+        except KeyError:  # no web user yet: root's alone, which the web process then still is
+            gid = 0
+        os.lchown(path, 0, gid)
+        os.chmod(path, 0o750)
+        return True
+    except OSError as e:
+        logger.warning("[Samba] Kiboto's log folder %s could not be made: %s", path, e)
+        return False
+
+
+def move_logs_once(conf: str, etc_conf: str = ETC_CONF, do: "Run | None" = None, log_dir: str = LOG_DIR) -> bool:
+    """The door, at its start: Kiboto's log folder; and where smbd still writes failed sign-ins and
+    recorded changes into Samba's own folder (2.1.2 and before), its settings are written again and
+    it is told to read them (nobody is disconnected), so the web process can read both files. True
+    when the settings were moved."""
+    ensure_log_dir(log_dir)
+    from backend.services import samba_trusted
+
+    trusted = os.path.join(os.path.dirname(etc_conf), os.path.basename(samba_trusted.TRUSTED_CONF))
+    try:
+        with open(trusted, encoding="utf-8") as f:
+            have = f.read()
+    except FileNotFoundError:
+        return False
+    if not any(old in have for old in OLD_LOGS):
+        return False
+    point_samba_here(conf, etc_conf, door_ok=False)
+    told = _runner(do)(["smbcontrol", "all", "reload-config"])[0] == 0
+    logger.warning("[Samba] The file server writes its logs for Kiboto to %s from now on", log_dir)
+    return told
 
 
 def point_samba_here(conf: str, etc_conf: str = ETC_CONF, door_ok: bool = True) -> bool:
@@ -103,6 +162,8 @@ def point_samba_here(conf: str, etc_conf: str = ETC_CONF, door_ok: bool = True) 
     from backend.services import samba_trusted
 
     trusted = os.path.join(os.path.dirname(etc_conf), os.path.basename(samba_trusted.TRUSTED_CONF))
+    if etc_conf == ETC_CONF:
+        ensure_log_dir()
     samba_trusted.write(conf, trusted, global_lines(os.path.dirname(conf)))
     want = POINTER.format(conf=trusted)
     try:
@@ -187,6 +248,7 @@ def reload(changed: dict[str, Any] | None, numbers: dict[str, int], do: Run | No
         from backend.services import samba_trusted
 
         samba_dir = os.path.join(DATA_DIR, "samba")  # samba_engine.SAMBA_DIR, which imports this module
+        ensure_log_dir()
         samba_trusted.write(os.path.join(samba_dir, "smb.conf"), global_lines=global_lines(samba_dir))
     do = _runner(do)
     ensure_accounts(numbers, do)

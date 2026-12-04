@@ -652,6 +652,9 @@ def _start_the_order() -> None:
     from backend.services import git_stacks
 
     supervise("GitApps", git_stacks.keep_polling)  # apps that follow a repository and asked to be looked after
+    from backend.services import share_activity_loop
+
+    supervise("ShareActivity", share_activity_loop.keep_reading, beat_every=share_activity_loop.EVERY_SECS)
 
 
 def _start_home_assistant() -> None:

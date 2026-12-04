@@ -39,7 +39,7 @@ def gate() -> Any:
     """How the WebDAV front reaches the rest of Kiboto (backend.services.webdav_front.Gate):
     looked up on each call, so a test can stand in for any of them."""
     from backend import auth
-    from backend.services import ip_block, ransomware_guard
+    from backend.services import ip_block, ransomware_guard, webdav_activity
     from backend.services.webdav_front import Gate
 
     return Gate(
@@ -47,6 +47,8 @@ def gate() -> Any:
         blocked=lambda ip: ip_block.is_blocked(ip),
         failed=lambda ip: ip_block.record_auth_failure(ip, "WebDAV"),
         observe=lambda *a, **k: ransomware_guard.get_guard().observe(*a, **k),
+        changed=lambda **k: webdav_activity.changed(**k),  # the activity log (share_activity)
+        before=lambda *a: webdav_activity.before(*a),
     )
 
 

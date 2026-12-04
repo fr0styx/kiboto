@@ -83,6 +83,11 @@ COLUMN_UPGRADES: dict[str, list[tuple[str, str, str]]] = {
         ("smart_history", "reported_uncorrectable", "INTEGER DEFAULT NULL"),
         ("smart_history", "nvme_err_entries", "INTEGER DEFAULT NULL"),
         ("smart_history", "nonmedium_errors", "INTEGER DEFAULT NULL"),
+        # file activity: which way a change came (SMB, WebDAV, ...), from which device, and how
+        # many things a deleted folder held where the protocol tells (services/share_activity.py)
+        ("file_activity", "protocol", "TEXT NOT NULL DEFAULT ''"),
+        ("file_activity", "device", "TEXT NOT NULL DEFAULT ''"),
+        ("file_activity", "items", "INTEGER DEFAULT NULL"),
     ],
     "rag_index.db": [
         ("document_chunks", "parent_chunk_id", "INTEGER DEFAULT NULL"),

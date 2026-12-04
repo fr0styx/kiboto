@@ -1,0 +1,46 @@
+[2026/12/04 13:53:18.716941,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x12019f|file|overwrite_if|/srv/kbabtest/new.txt
+[2026/12/04 13:53:18.717179,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|pwrite_send|ok|/srv/kbabtest/new.txt
+[2026/12/04 13:53:18.717770,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x12019f|file|overwrite_if|/srv/kbabtest/big.bin
+[2026/12/04 13:53:18.724772,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|pwrite_send|ok|/srv/kbabtest/big.bin
+[2026/12/04 13:53:18.725368,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|pwrite_send|ok|/srv/kbabtest/big.bin
+[2026/12/04 13:53:18.732406,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|mkdirat|ok|/srv/kbabtest/.::TMPNAME:D:25913%602554302862793545:Docs
+[2026/12/04 13:53:18.732446,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|renameat|ok|/srv/kbabtest/.::TMPNAME:D:25913%602554302862793545:Docs|/srv/kbabtest/Docs
+[2026/12/04 13:53:18.732486,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x80|dir|create|/srv/kbabtest/Docs
+[2026/12/04 13:53:18.732942,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/new.txt
+[2026/12/04 13:53:18.733187,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|renameat|ok|/srv/kbabtest/new.txt|/srv/kbabtest/renamed.txt
+[2026/12/04 13:53:18.733584,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/renamed.txt
+[2026/12/04 13:53:18.733779,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|renameat|ok|/srv/kbabtest/renamed.txt|/srv/kbabtest/Docs/renamed.txt
+[2026/12/04 13:53:18.734146,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/Docs/renamed.txt
+[2026/12/04 13:53:18.734348,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|renameat|ok|/srv/kbabtest/Docs/renamed.txt|/srv/kbabtest/moved-and-renamed.txt
+[2026/12/04 13:53:18.734664,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x120089|file|open|/srv/kbabtest/big.bin
+[2026/12/04 13:53:18.738535,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x81|dir|open|/srv/kbabtest
+[2026/12/04 13:53:18.738964,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/moved-and-renamed.txt
+[2026/12/04 13:53:18.739224,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|unlinkat|ok|/srv/kbabtest/moved-and-renamed.txt
+[2026/12/04 13:53:18.894520,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x20000|file|open|/srv/kbabtest/big.bin
+[2026/12/04 13:53:18.924596,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x20000|file|open|/srv/kbabtest/big.bin
+[2026/12/04 13:53:18.964544,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x12019f|file|overwrite_if|/srv/kbabtest/big.bin
+[2026/12/04 13:53:18.969260,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|pwrite_send|ok|/srv/kbabtest/big.bin
+[2026/12/04 13:53:18.969641,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|pwrite_send|ok|/srv/kbabtest/big.bin

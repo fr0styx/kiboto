@@ -1,0 +1,122 @@
+[2026/12/04 13:54:28.761354,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x12019f|file|overwrite_if|/srv/kbabtest/~$Report.docx
+[2026/12/04 13:54:28.761575,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|pwrite_send|ok|/srv/kbabtest/~$Report.docx
+[2026/12/04 13:54:28.762189,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x12019f|file|overwrite_if|/srv/kbabtest/~WRD0001.tmp
+[2026/12/04 13:54:28.767047,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|pwrite_send|ok|/srv/kbabtest/~WRD0001.tmp
+[2026/12/04 13:54:28.767957,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|pwrite_send|ok|/srv/kbabtest/~WRD0001.tmp
+[2026/12/04 13:54:28.770946,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/Report.docx
+[2026/12/04 13:54:28.771313,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|renameat|ok|/srv/kbabtest/Report.docx|/srv/kbabtest/~WRL0001.tmp
+[2026/12/04 13:54:28.771903,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/~WRD0001.tmp
+[2026/12/04 13:54:28.772236,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|renameat|ok|/srv/kbabtest/~WRD0001.tmp|/srv/kbabtest/Report.docx
+[2026/12/04 13:54:28.772611,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x81|dir|open|/srv/kbabtest
+[2026/12/04 13:54:28.773017,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/~WRL0001.tmp
+[2026/12/04 13:54:28.773276,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|unlinkat|ok|/srv/kbabtest/~WRL0001.tmp
+[2026/12/04 13:54:28.773776,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x81|dir|open|/srv/kbabtest
+[2026/12/04 13:54:28.774171,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/~$Report.docx
+[2026/12/04 13:54:28.774424,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|unlinkat|ok|/srv/kbabtest/~$Report.docx
+[2026/12/04 13:54:28.774937,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|mkdirat|ok|/srv/kbabtest/.::TMPNAME:D:26300%5042044326659830293:.TemporaryItems
+[2026/12/04 13:54:28.774969,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|renameat|ok|/srv/kbabtest/.::TMPNAME:D:26300%5042044326659830293:.TemporaryItems|/srv/kbabtest/.TemporaryItems
+[2026/12/04 13:54:28.775016,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x80|dir|create|/srv/kbabtest/.TemporaryItems
+[2026/12/04 13:54:28.775432,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|mkdirat|ok|/srv/kbabtest/.TemporaryItems/.::TMPNAME:D:26300%5042044326659830293:folders.501
+[2026/12/04 13:54:28.775466,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|renameat|ok|/srv/kbabtest/.TemporaryItems/.::TMPNAME:D:26300%5042044326659830293:folders.501|/srv/kbabtest/.TemporaryItems/folders.501
+[2026/12/04 13:54:28.775506,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x80|dir|create|/srv/kbabtest/.TemporaryItems/folders.501
+[2026/12/04 13:54:28.775907,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|mkdirat|ok|/srv/kbabtest/.TemporaryItems/folders.501/.::TMPNAME:D:26300%5042044326659830293:TemporaryItems
+[2026/12/04 13:54:28.775937,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|renameat|ok|/srv/kbabtest/.TemporaryItems/folders.501/.::TMPNAME:D:26300%5042044326659830293:TemporaryItems|/srv/kbabtest/.TemporaryItems/folders.501/TemporaryItems
+[2026/12/04 13:54:28.775990,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x80|dir|create|/srv/kbabtest/.TemporaryItems/folders.501/TemporaryItems
+[2026/12/04 13:54:28.776280,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|mkdirat|ok|/srv/kbabtest/.TemporaryItems/folders.501/TemporaryItems/.::TMPNAME:D:26300%5042044326659830293:(A Document Being Saved By TextEdit)
+[2026/12/04 13:54:28.776310,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|renameat|ok|/srv/kbabtest/.TemporaryItems/folders.501/TemporaryItems/.::TMPNAME:D:26300%5042044326659830293:(A Document Being Saved By TextEdit)|/srv/kbabtest/.TemporaryItems/folders.501/TemporaryItems/(A Document Being Saved By TextEdit)
+[2026/12/04 13:54:28.776355,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x80|dir|create|/srv/kbabtest/.TemporaryItems/folders.501/TemporaryItems/(A Document Being Saved By TextEdit)
+[2026/12/04 13:54:28.776812,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x12019f|file|overwrite_if|/srv/kbabtest/.TemporaryItems/folders.501/TemporaryItems/(A Document Being Saved By TextEdit)/Notes.txt
+[2026/12/04 13:54:28.776971,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|pwrite_send|ok|/srv/kbabtest/.TemporaryItems/folders.501/TemporaryItems/(A Document Being Saved By TextEdit)/Notes.txt
+[2026/12/04 13:54:28.777363,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/.TemporaryItems/folders.501/TemporaryItems/(A Document Being Saved By TextEdit)/Notes.txt
+[2026/12/04 13:54:28.777535,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x80|file|open|/srv/kbabtest/Notes.txt
+[2026/12/04 13:54:28.777679,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|renameat|ok|/srv/kbabtest/.TemporaryItems/folders.501/TemporaryItems/(A Document Being Saved By TextEdit)/Notes.txt|/srv/kbabtest/Notes.txt
+[2026/12/04 13:54:28.778166,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|dir|open|/srv/kbabtest/.TemporaryItems/folders.501/TemporaryItems/(A Document Being Saved By TextEdit)
+[2026/12/04 13:54:28.778483,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|unlinkat|ok|/srv/kbabtest/.TemporaryItems/folders.501/TemporaryItems/(A Document Being Saved By TextEdit)
+[2026/12/04 13:54:28.778781,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x12019f|file|overwrite_if|/srv/kbabtest/Draft.txt.sb-1f2e3d4c-Ab12Cd
+[2026/12/04 13:54:28.778957,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|pwrite_send|ok|/srv/kbabtest/Draft.txt.sb-1f2e3d4c-Ab12Cd
+[2026/12/04 13:54:28.779355,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/Draft.txt.sb-1f2e3d4c-Ab12Cd
+[2026/12/04 13:54:28.779480,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x80|file|open|/srv/kbabtest/Draft.txt
+[2026/12/04 13:54:28.779679,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|renameat|ok|/srv/kbabtest/Draft.txt.sb-1f2e3d4c-Ab12Cd|/srv/kbabtest/Draft.txt
+[2026/12/04 13:54:28.780153,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x12019f|file|overwrite_if|/srv/kbabtest/.~lock.Sheet.odt#
+[2026/12/04 13:54:28.780269,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|pwrite_send|ok|/srv/kbabtest/.~lock.Sheet.odt#
+[2026/12/04 13:54:28.780660,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x12019f|file|overwrite_if|/srv/kbabtest/lu1234abcd.tmp
+[2026/12/04 13:54:28.784516,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|pwrite_send|ok|/srv/kbabtest/lu1234abcd.tmp
+[2026/12/04 13:54:28.784857,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|pwrite_send|ok|/srv/kbabtest/lu1234abcd.tmp
+[2026/12/04 13:54:28.787960,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/lu1234abcd.tmp
+[2026/12/04 13:54:28.788163,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x80|file|open|/srv/kbabtest/Sheet.odt
+[2026/12/04 13:54:28.788828,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|renameat|ok|/srv/kbabtest/lu1234abcd.tmp|/srv/kbabtest/Sheet.odt
+[2026/12/04 13:54:28.789836,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x81|dir|open|/srv/kbabtest
+[2026/12/04 13:54:28.790525,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/.~lock.Sheet.odt#
+[2026/12/04 13:54:28.790838,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|unlinkat|ok|/srv/kbabtest/.~lock.Sheet.odt#
+[2026/12/04 13:54:28.791579,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x12019f|file|overwrite_if|/srv/kbabtest/3A1F5C20
+[2026/12/04 13:54:28.795706,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|pwrite_send|ok|/srv/kbabtest/3A1F5C20
+[2026/12/04 13:54:28.795929,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|pwrite_send|ok|/srv/kbabtest/3A1F5C20
+[2026/12/04 13:54:28.799206,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/Book.xlsx
+[2026/12/04 13:54:28.799587,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|renameat|ok|/srv/kbabtest/Book.xlsx|/srv/kbabtest/9B8C7D6E.tmp
+[2026/12/04 13:54:28.800169,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/3A1F5C20
+[2026/12/04 13:54:28.800489,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|renameat|ok|/srv/kbabtest/3A1F5C20|/srv/kbabtest/Book.xlsx
+[2026/12/04 13:54:28.800937,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x81|dir|open|/srv/kbabtest
+[2026/12/04 13:54:28.801430,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/9B8C7D6E.tmp
+[2026/12/04 13:54:28.801613,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|unlinkat|ok|/srv/kbabtest/9B8C7D6E.tmp
+[2026/12/04 13:54:28.986484,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|robin|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x20000|file|open|/srv/kbabtest/Notes.txt

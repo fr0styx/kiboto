@@ -40172,6 +40172,35 @@
     "title": "ShareAccessUpdate",
     "type": "object"
    },
+   "ShareActivityRequest": {
+    "properties": {
+     "ignore": {
+      "description": "Account names whose changes are left out",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Ignore",
+      "type": "array"
+     },
+     "on": {
+      "description": "Record changes made to this shared folder over SMB and WebDAV",
+      "title": "On",
+      "type": "boolean"
+     },
+     "reads": {
+      "default": false,
+      "description": "Also record opened files, at most one entry per file, person and minute",
+      "title": "Reads",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "ShareActivityRequest",
+    "type": "object"
+   },
    "ShareCompressionRequest": {
     "properties": {
      "value": {
@@ -88027,6 +88056,114 @@
     "summary": "Delete Storage Share",
     "tags": [
      "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/storage/shares/{name}/activity": {
+   "get": {
+    "description": "Whether this shared folder's changes are recorded, and over which protocols they can be here.",
+    "operationId": "get_share_activity_api_v1_storage_shares__name__activity_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Share Activity Api V1 Storage Shares  Name  Activity Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Share Activity",
+    "tags": [
+     "Storage"
+    ],
+    "x-required-scopes": [
+     "shares:manage"
+    ]
+   },
+   "put": {
+    "description": "Turns recording on or off for this shared folder, with the reads tick and the people left out.",
+    "operationId": "put_share_activity_api_v1_storage_shares__name__activity_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ShareActivityRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Share Activity Api V1 Storage Shares  Name  Activity Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Share Activity",
+    "tags": [
+     "Storage"
     ],
     "x-required-scopes": [
      "shares:manage"

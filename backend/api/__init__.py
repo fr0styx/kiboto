@@ -254,3 +254,6 @@ api_router.include_router(vms_devices_router)  # VMs: PCI and graphics cards, US
 from backend.api.watch_together import router as watch_together_router  # noqa: E402
 
 api_router.include_router(watch_together_router)  # watch a film together from the player
+from backend.api.share_activity import router as share_activity_router  # noqa: E402
+
+api_router.include_router(share_activity_router)  # a shared folder's changes over SMB and WebDAV, off for each

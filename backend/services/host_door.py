@@ -1831,6 +1831,22 @@ def settle_at_start() -> list[str]:
     return done
 
 
+def samba_logs_at_start() -> bool:
+    """Kiboto OS: Kiboto's log folder for what smbd writes for it, and smbd's settings moved there
+    once from Samba's own folder, which the web process can't read (samba_host.move_logs_once).
+    Before the door serves, so the web process never tells smbd to write into a missing folder."""
+    from backend.services import samba_host
+    from backend.services.samba_engine import SAMBA_CONF_FILE
+
+    if not samba_host.active():
+        return False
+    try:
+        return samba_host.move_logs_once(SAMBA_CONF_FILE)
+    except (OSError, RuntimeError, ValueError) as e:
+        logger.warning("[Door] The file server's logs were not moved to Kiboto's folder: %s", e)
+        return False
+
+
 def watch_unfinished_updates(every: float = 60.0, rounds: int = 0) -> None:
     """A switch whose helper was killed (SIGKILL, the OOM killer) left Kiboto stopped until the
     door's next start: the lock free and switching.json still there. after_cut_off refuses while a
@@ -1859,6 +1875,7 @@ def main() -> int:
         logger.debug("[Door] ptrace_scope setup skipped", exc_info=True)
     _admin_verifiers_at_start()
     settle_at_start()
+    samba_logs_at_start()
     threading.Thread(target=firewall_at_start, name="Firewall", daemon=True).start()
     from backend.config import RAW_DOCKER_SOCK
 

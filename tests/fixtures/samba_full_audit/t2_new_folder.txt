@@ -1,0 +1,28 @@
+[2026/12/04 13:52:32.691544,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x12019f|file|overwrite_if|/srv/kbabtest/t2.txt
+[2026/12/04 13:52:32.691987,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|pwrite_send|ok|/srv/kbabtest/t2.txt
+[2026/12/04 13:52:32.692892,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|mkdirat|ok|/srv/kbabtest/.::TMPNAME:D:25469%6591823122370224732:t2d
+[2026/12/04 13:52:32.692965,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|renameat|ok|/srv/kbabtest/.::TMPNAME:D:25469%6591823122370224732:t2d|/srv/kbabtest/t2d
+[2026/12/04 13:52:32.693056,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x80|dir|create|/srv/kbabtest/t2d
+[2026/12/04 13:52:32.693807,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/t2.txt
+[2026/12/04 13:52:32.694252,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|renameat|ok|/srv/kbabtest/t2.txt|/srv/kbabtest/t2d/t2.txt
+[2026/12/04 13:52:32.694928,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x81|dir|open|/srv/kbabtest/t2d
+[2026/12/04 13:52:32.695783,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|file|open|/srv/kbabtest/t2d/t2.txt
+[2026/12/04 13:52:32.696350,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|unlinkat|ok|/srv/kbabtest/t2d/t2.txt
+[2026/12/04 13:52:32.697178,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|create_file|ok|0x10000|dir|open|/srv/kbabtest/t2d
+[2026/12/04 13:52:32.697794,  1] source3/modules/vfs_full_audit.c:637(do_log)
+  kbaudit|sam|192.0.2.10|DEN-PC|kbabtest|unlinkat|ok|/srv/kbabtest/t2d
+[2026/12/04 13:52:32.758028,  0] source3/modules/vfs_full_audit.c:560(init_bitmap)
+  init_bitmap: Could not find opname notanop
+[2026/12/04 13:52:32.758121,  0] source3/modules/vfs_full_audit.c:749(smb_full_audit_connect)
+  smb_full_audit_connect: Invalid success operations list. Failing connect

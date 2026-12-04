@@ -25,6 +25,7 @@ from backend.errors import SaidError
 from backend.fsutil import atomic_write_json, atomic_write_text, json_locked, read_json
 from backend.ignored_errors import ignored
 from backend.services import samba_host
+from backend.services.samba_trusted import RECYCLE_EXCLUDE, RECYCLE_EXCLUDE_DIR
 from backend.settings import test_mode
 
 SAMBA_DIR = os.path.join(DATA_DIR, "samba")
@@ -75,8 +76,8 @@ RECYCLE_LINES = [
     "   recycle:versions = yes",
     "   recycle:touch_mtime = yes",
     "   recycle:directory_mode = 0770",
-    "   recycle:exclude = *.tmp,~$*,.~lock.*",
-    "   recycle:exclude_dir = .RecycleBin",
+    f"   recycle:exclude = {','.join(RECYCLE_EXCLUDE)}",
+    f"   recycle:exclude_dir = {','.join(RECYCLE_EXCLUDE_DIR)}",
 ]
 
 
@@ -280,6 +281,21 @@ def _people(section: str) -> tuple[set[str] | None, set[str], list[str]]:
     return valid, readers, rest
 
 
+def _without_audit(section: str) -> str:
+    """A share's section without full_audit (its own lines, its place among the modules)."""
+    out = []
+    for line in section.splitlines():
+        if line.startswith("full_audit:"):
+            continue
+        if line.startswith("vfs objects = "):
+            mods = [m for m in line.split("=", 1)[1].split() if m != "full_audit"]
+            if mods == ["catia", "fruit", "streams_xattr"]:
+                continue  # what the share has without a line of its own
+            line = "vfs objects = " + " ".join(mods)
+        out.append(line)
+    return "\n".join(out)
+
+
 def only_lets_more_in(was: str, now: str) -> bool:
     """Whether a share's new section takes nothing from anyone: it differs only in people added
     to those who may open it (a new person), or in someone who may now write. The connections
@@ -297,6 +313,9 @@ def what_changed(old: str, new: str) -> dict[str, Any]:
     blocked now and not before ("ips"), and whether the private folders' section changed
     ("homes": they are shares named after each person, so they cannot be closed by name)."""
     was, now = conf_sections(old), conf_sections(new)
+    # recording a share's changes on or off (full_audit) takes nothing from anyone: connected
+    # computers keep their connection and are recorded from their next one
+    was, now = {n: _without_audit(t) for n, t in was.items()}, {n: _without_audit(t) for n, t in now.items()}
     special = ("global", "homes")
     shares = sorted(
         n
@@ -587,8 +606,13 @@ class SambaEngine:
         if not any(getattr(s, "guest_ok", False) for s in self._shares.values()):
             # B11 (SEC-22): no guest share, so a wrong password is refused, never mapped to guest
             glob = glob.replace("map to guest = Bad User", "map to guest = Never")
+        audit = _audited()
         if samba_host.active():  # the machine's own smbd: told what the container's image sets
             glob += "\n" + "\n".join(samba_host.global_lines(SAMBA_DIR))
+        elif audit:  # the Samba container: the audit lines of recorded shares to its output
+            from backend.services.smb_audit import SIDECAR_GLOBAL
+
+            glob += "\n" + SIDECAR_GLOBAL
         conf_lines = [glob]
         from backend.services import ip_block
         from backend.services.ransomware_guard import get_guard
@@ -675,23 +699,7 @@ class SambaEngine:
                 logger.error("[SambaEngine] Share access for '%s' unreadable, share switched off: %s", share.name, e)
                 conf_lines.append("   available = no")
 
-            vfs = ["catia", "fruit", "streams_xattr"]
-            if share.previous_versions:
-                # Windows "Previous Versions" from the scheduled snapshots (shadow_settings)
-                shadow = shadow_settings(share.name, share.path)
-                if shadow:
-                    vfs.append("shadow_copy2")
-                    conf_lines.append(f"   shadow:snapdir = {shadow[0]}")
-                    conf_lines.append(f"   shadow:basedir = {share.path}")
-                    conf_lines.append(f"   shadow:format = {shadow[1]}")
-                    conf_lines.append("   shadow:sort = desc")
-                    conf_lines.append("   shadow:localtime = no")  # snapshot names are UTC (NREL-15)
-
-            if share.recycle_bin:
-                vfs.append("recycle")
-                conf_lines += RECYCLE_LINES
-            if len(vfs) > 3:
-                conf_lines.append("   vfs objects = " + " ".join(vfs))
+            conf_lines += module_lines(share, audit)
 
             if share.timemachine:
                 conf_lines.append("   fruit:time machine = yes")
@@ -1080,6 +1088,48 @@ _SAMBA_ENGINE_INSTANCE: SambaEngine | None = None
 
 
 SMB_NAME = re.compile(r"^[a-zA-Z0-9_\-\.]{1,32}$")
+
+
+def module_lines(share: "SambaShareConfig", audited: "set[str] | None" = None) -> list[str]:
+    """A share's Samba modules and their lines: Windows "Previous Versions" from the scheduled
+    snapshots (shadow_settings), the Recycle Bin (REL-15), and full_audit for a share whose changes
+    are recorded (services/smb_audit.py). full_audit sits above the Recycle Bin, so it sees the
+    person's delete and not the Recycle Bin's own move."""
+    lines: list[str] = []
+    vfs = ["catia", "fruit", "streams_xattr"]
+    if share.name in (audited or set()):
+        from backend.services import smb_audit
+
+        vfs.append("full_audit")
+        lines += smb_audit.share_lines()
+    if share.previous_versions:
+        shadow = shadow_settings(share.name, share.path)
+        if shadow:
+            vfs.append("shadow_copy2")
+            lines.append(f"   shadow:snapdir = {shadow[0]}")
+            lines.append(f"   shadow:basedir = {share.path}")
+            lines.append(f"   shadow:format = {shadow[1]}")
+            lines.append("   shadow:sort = desc")
+            lines.append("   shadow:localtime = no")  # snapshot names are UTC (NREL-15)
+    if share.recycle_bin:
+        vfs.append("recycle")
+        lines += RECYCLE_LINES
+    if len(vfs) > 3:
+        lines.append("   vfs objects = " + " ".join(vfs))
+    return lines
+
+
+def _audited() -> set[str]:
+    """The shares whose changes over SMB are recorded, where Kiboto's Samba can record them; never
+    one in the private folders."""
+    try:
+        from backend.services import share_activity, smb_audit
+
+        names = {n for n in share_activity.on_names() if not share_activity.private(share_activity.get(n)["path"])}
+        return names if names and smb_audit.support()[0] else set()
+    except (OSError, ValueError, RuntimeError):
+        ignored("backend.services.samba_engine._audited")
+        return set()
 
 
 def access_lines(share: "SambaShareConfig") -> list[str]:

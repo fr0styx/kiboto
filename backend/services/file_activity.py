@@ -1,15 +1,25 @@
 """Who did what to which file (FEAT-12).
 
 The File Explorer and the file API record deletes, renames, moves, copies, restores, uploads,
-new folders and archives here, in history.db. Administrators (audit:read) can search it in
-Settings → Security; entries older than 90 days are removed. Recording never fails a file
-operation: a database error is logged and the operation goes on.
+new folders and archives here, in history.db. Changes made over SMB and WebDAV come here too,
+for the shared folders an administrator turned that on for (services/share_activity.py), in
+batches. Each entry says which way it came (`protocol`) and from which device. Administrators
+(audit:read) can search it in Settings → Security; entries older than 90 days are removed.
+Recording never fails a file operation: a database error is logged and the operation goes on.
+
+What happens inside the private home folders is never written here. A move between a shared
+folder and a private one keeps the shared folder's side; the private side is only whose folder
+it is. A person's own changes in their home stay in memory for their Recent list only.
 """
 
 from __future__ import annotations
 
+import collections
+import os
 import sqlite3
+import threading
 import time
+from collections.abc import Iterable
 from typing import Any
 
 from backend.ignored_errors import ignored
@@ -29,7 +39,20 @@ ACTIONS = (
     "new_file",  # an empty file made in the File Explorer (FM-1)
     "archive",
     "extract",
+    # from the file-sharing protocols (services/share_activity.py)
+    "create",  # a new file
+    "write",  # a file saved: new or changed
+    "permissions",
+    "read",  # only for shared folders whose administrator ticked reads too
 )
+# which way a change came; older entries have none and read as explorer or api
+PROTOCOLS = ("explorer", "api", "smb", "webdav", "sftp", "nfs")
+COLUMNS = ("id", "ts", "username", "ip", "action", "path", "target", "detail", "via", "protocol", "device", "items")
+PRIVATE_PER_PERSON = 200
+PRIVATE_PEOPLE = 500
+# a person's own changes inside private folders, in memory only (their Recent list, FM-1)
+_PRIVATE: collections.OrderedDict[str, collections.deque[dict[str, Any]]] = collections.OrderedDict()
+_PRIVATE_LOCK = threading.Lock()
 _PRUNE_EVERY = 3600.0
 _last_prune = [0.0]
 
@@ -56,30 +79,123 @@ def _outside_encryption(path: str, target: str, detail: str) -> tuple[str, str, 
     return path, target, detail
 
 
+def _homes() -> str:
+    from backend import places
+
+    return os.path.normpath(places.homes_root())
+
+
+def in_private(path: str, homes: str | None = None) -> bool:
+    """Whether a path is inside the private home folders (the folder that holds them counts too:
+    each name in it is someone's home). By its words only: nothing on a disk is looked at."""
+    if not path:
+        return False
+    homes = homes if homes is not None else _homes()
+    norm = os.path.normpath(path)
+    return norm == homes or norm.startswith(homes.rstrip("/") + "/")
+
+
+def private_parts(path: str, target: str = "", homes: str | None = None) -> tuple[str, str] | None:
+    """(path, target) as they may be written down, or None when the change is inside the private
+    folders only. A move between a shared folder and a private one keeps the shared side; the
+    private side becomes whose folder it is (mask_home)."""
+    homes = homes if homes is not None else _homes()
+    in_path, in_target = in_private(path, homes), in_private(target, homes)
+    if in_path and (in_target or not target):
+        return None
+    path = mask_home(os.path.normpath(path), homes) if in_path else path
+    return path, (mask_home(os.path.normpath(target), homes) if in_target else target)
+
+
+def _keep_private(username: str, row: dict[str, Any]) -> None:
+    if not username:
+        return
+    with _PRIVATE_LOCK:
+        mine = _PRIVATE.pop(username, None) or collections.deque(maxlen=PRIVATE_PER_PERSON)
+        mine.append(row)
+        _PRIVATE[username] = mine
+        while len(_PRIVATE) > PRIVATE_PEOPLE:
+            _PRIVATE.popitem(last=False)
+
+
+def _device() -> str:
+    from backend.auth import CLIENT_UA_CTX
+    from backend.services.known_devices import describe
+
+    return describe(CLIENT_UA_CTX.get())[:80]
+
+
 def record(action: str, path: str, principal: Any = None, target: str = "", detail: str = "") -> bool:
-    """Adds one entry; returns whether it was written."""
+    """Adds one entry from the File Explorer or the file API; returns whether it was written."""
     if action not in ACTIONS:
         raise ValueError(f"unknown file action {action!r}")
     from backend.auth import CLIENT_IP_CTX
-    from backend.db import db_session
 
     username, via = _who(principal)
-    path, target, detail = _outside_encryption(path, target, detail)
+    row = {
+        "ts": time.time(),
+        "username": username,
+        "ip": CLIENT_IP_CTX.get()[:64],
+        "action": action,
+        "path": path,
+        "target": target,
+        "detail": detail,
+        "via": via,
+        "protocol": "api" if via else "explorer",
+        "device": _device(),
+    }
+    if private_parts(path, target) is None:
+        _keep_private(username.lower(), row)  # their Recent list only, never the log
+        return False
+    return add_rows([row]) == 1
+
+
+def add_rows(rows: Iterable[dict[str, Any]]) -> int:
+    """Writes entries in one go (keys as COLUMNS; ts, action and path needed); returns how many.
+    Entries inside the private folders are left out; names inside an encrypted folder are not
+    kept (NSEC-3). Never raises for the database: the change it records has happened already."""
+    values = []
+    homes = _homes()
+    for r in rows:
+        kept = private_parts(str(r.get("path") or ""), str(r.get("target") or ""), homes)
+        if kept is None:
+            continue
+        path, target, detail = _outside_encryption(kept[0], kept[1], str(r.get("detail") or ""))
+        items = r.get("items")
+        values.append(
+            (
+                float(r.get("ts") or time.time()),
+                str(r.get("username") or "")[:64],
+                str(r.get("ip") or "")[:64],
+                str(r["action"]),
+                path[:4096],
+                target[:4096],
+                detail[:300],
+                str(r.get("via") or "")[:40],
+                str(r.get("protocol") or "")[:10],
+                str(r.get("device") or "")[:80],
+                int(items) if isinstance(items, int) and not isinstance(items, bool) else None,
+            )
+        )
+    if not values:
+        return 0
+    from backend.db import db_session
+
     now = time.time()
     try:
         with db_session() as conn:
-            conn.execute(
-                "INSERT INTO file_activity (ts, username, ip, action, path, target, detail, via)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (now, username, CLIENT_IP_CTX.get()[:64], action, path[:4096], target[:4096], detail[:300], via),
+            conn.executemany(
+                "INSERT INTO file_activity (ts, username, ip, action, path, target, detail, via, protocol, device, items)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                values,
             )
             if now - _last_prune[0] > _PRUNE_EVERY:
                 _last_prune[0] = now
                 conn.execute("DELETE FROM file_activity WHERE ts < ?", (now - RETENTION_DAYS * 86400,))
     except sqlite3.Error:
         ignored("backend.services.file_activity.record")
-        return False
-    return True
+        return 0
+    return len(values)
 
 
 def _like(text: str) -> str:
@@ -94,10 +210,12 @@ def search(
     limit: int = 100,
     before_id: int | None = None,
     hide_under: str = "",
+    protocol: str = "",
 ) -> list[dict[str, Any]]:
-    """Newest first. `q` matches the path or the new path; `before_id` pages back. With
-    `hide_under` (the homes folder), what is inside it shows only whose home it is, and `q`
-    doesn't look inside it (NSEC-13)."""
+    """Newest first. `q` matches the path or the new path; `before_id` pages back; `protocol`
+    keeps one way in (PROTOCOLS). With `hide_under` (the homes folder), what is inside it shows
+    only whose home it is, and `q` doesn't look inside it (NSEC-13). Each entry has the keys of
+    COLUMNS; `items` is how many things a deleted folder held where that is known, else None."""
     from backend.db import db_read_session
 
     where: list[str] = ["ts >= ?"]
@@ -119,21 +237,33 @@ def search(
             raise ValueError(f"unknown file action {action!r}")
         where.append("action = ?")
         args.append(action)
+    if protocol:
+        if protocol not in PROTOCOLS:
+            raise ValueError(f"unknown protocol {protocol!r}")
+        where.append(_PROTOCOL_SQL)
+        args.append(protocol)
     if before_id is not None:
         where.append("id < ?")
         args.append(int(before_id))
-    sql = (
-        "SELECT id, ts, username, ip, action, path, target, detail, via FROM file_activity"
-        f" WHERE {' AND '.join(where)} ORDER BY id DESC LIMIT ?"
-    )
+    sql = f"SELECT {', '.join(COLUMNS)} FROM file_activity WHERE {' AND '.join(where)} ORDER BY id DESC LIMIT ?"
     args.append(max(1, min(int(limit), MAX_LIMIT)))
-    cols = ("id", "ts", "username", "ip", "action", "path", "target", "detail", "via")
     with db_read_session() as conn:
-        rows: list[dict[str, Any]] = [dict(zip(cols, row, strict=True)) for row in conn.execute(sql, args).fetchall()]
+        rows = [_row(dict(zip(COLUMNS, row, strict=True))) for row in conn.execute(sql, args).fetchall()]
     if hide_under:
         for r in rows:
             r["path"], r["target"] = mask_home(r["path"], hide_under), mask_home(r["target"] or "", hide_under)
     return rows
+
+
+# entries from before protocols were kept read as the File Explorer, or the API for a token
+_PROTOCOL_SQL = "(CASE WHEN protocol != '' THEN protocol WHEN via = 'api token' THEN 'api' ELSE 'explorer' END) = ?"
+
+
+def _row(r: dict[str, Any]) -> dict[str, Any]:
+    if not r.get("protocol"):
+        r["protocol"] = "api" if r.get("via") == "api token" else "explorer"
+    r["device"] = r.get("device") or ""
+    return r
 
 
 def mask_home(path: str, homes: str) -> str:
@@ -146,17 +276,22 @@ def mask_home(path: str, homes: str) -> str:
 
 
 def for_user(username: str, limit: int = 5000) -> list[dict[str, Any]]:
-    """Their own entries, newest first (export, SEC-32)."""
+    """Their own entries, newest first (export, SEC-32; their Recent list, FM-1), with their own
+    changes inside private folders that are kept in memory only."""
     from backend.db import db_read_session
 
-    cols = ("ts", "ip", "action", "path", "target", "detail", "via")
+    cols = ("ts", "ip", "action", "path", "target", "detail", "via", "protocol", "device")
     with db_read_session() as conn:
         rows = conn.execute(
-            "SELECT ts, ip, action, path, target, detail, via FROM file_activity"
-            " WHERE lower(username) = lower(?) ORDER BY id DESC LIMIT ?",
+            f"SELECT {', '.join(cols)} FROM file_activity WHERE lower(username) = lower(?) ORDER BY id DESC LIMIT ?",
             (username, limit),
         ).fetchall()
-    return [dict(zip(cols, r, strict=True)) for r in rows]
+    out = [_row(dict(zip(cols, r, strict=True))) for r in rows]
+    with _PRIVATE_LOCK:
+        mine = list(_PRIVATE.get((username or "").lower()) or [])
+    out += [{k: r.get(k, "") for k in cols} for r in mine]
+    out.sort(key=lambda r: float(r.get("ts") or 0), reverse=True)
+    return out[:limit]
 
 
 def forget_user(username: str, alias: str, home: str = "") -> int:
@@ -166,9 +301,12 @@ def forget_user(username: str, alias: str, home: str = "") -> int:
 
     if not username:
         return 0
+    with _PRIVATE_LOCK:
+        _PRIVATE.pop(username.lower(), None)
     with db_session() as conn:
         cur = conn.execute(
-            "UPDATE file_activity SET username = ?, ip = '' WHERE lower(username) = lower(?)", (alias, username)
+            "UPDATE file_activity SET username = ?, ip = '', device = '' WHERE lower(username) = lower(?)",
+            (alias, username),
         )
         changed = max(0, cur.rowcount or 0)
         prefix = home.rstrip("/") + "/" if home and home not in (".", "/") else ""

@@ -347,6 +347,33 @@ def _a_pool_record_of_its_own(monkeypatch, tmp_path):
     monkeypatch.setattr(pool_registry, "_file", lambda: str(tmp_path / "kb-pools" / "pools.json"))
 
 
+# Process-wide stores of the activity log: each lives as long as the process, so one test's entries
+# would show up in another test (run 48: test_export_and_erase counted a home-folder change kept in
+# memory by the multi-user tests). Every new one is listed here (builder rule 31).
+_PROCESS_STORES = (
+    ("file_activity", "_PRIVATE"),
+    ("share_activity", "_queue"),
+    ("share_activity", "_seen"),
+    ("smb_audit", "_version"),
+    ("smb_audit", "_folders"),
+    ("webdav_activity", "_roots"),
+)
+
+
+@pytest.fixture(autouse=True)
+def _no_entries_from_other_tests(monkeypatch):
+    """Each test starts with the activity log's in-memory stores empty."""
+    import copy
+    import importlib
+
+    for module, name in _PROCESS_STORES:
+        mod = importlib.import_module(f"backend.services.{module}")
+        old = getattr(mod, name)
+        fresh = copy.copy(old)
+        fresh.clear()
+        monkeypatch.setattr(mod, name, fresh)
+
+
 @pytest.fixture(autouse=True)
 def _an_nfs_server_everywhere(monkeypatch):
     """Tests see an NFS server on every machine (the test image has no exportfs, a developer's

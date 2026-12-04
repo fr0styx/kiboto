@@ -466,6 +466,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "share_file_activity": {
+   "beside": "partly",
+   "linux": "check",
+   "os": "check"
+  },
   "smb_sessions": {
    "beside": "host",
    "linux": "partly",
