@@ -44,6 +44,9 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(ob, "KEY_DIR", str(tmp_path / "keys"))
     monkeypatch.setattr(ob, "DATA_DIR", str(tmp_path))
     monkeypatch.setattr(ob, "SETTINGS_DIR", str(tmp_path / "offsite-settings"))
+    from backend.services import start_order
+
+    monkeypatch.setattr(start_order, "order_file", lambda: str(tmp_path / "start_order.json"))  # empty: name order
     calls = []
     rows = [
         {
@@ -516,6 +519,28 @@ def test_the_apps_step_runs_as_a_job_and_leaves_one_summary(box, monkeypatch):
     assert not box_restore_apps.holds_apps()
     with pytest.raises(ValueError, match="at least one app"):
         box_restore_apps.start_apps("usb", "latest", ["nothing"])
+
+
+def test_the_apps_step_starts_apps_in_the_shared_start_order(box, monkeypatch, tmp_path):
+    """A15: one start order for apps and machines; a box restore follows it, name order after."""
+    from backend.services import start_order
+
+    names = ["zeta", "Alpha", "wiki", "notes", "db"]
+    _version(monkeypatch, {"apps": [{"name": n, "folder": f"/a/{n}"} for n in names]})
+    monkeypatch.setattr(box_restore_apps, "_run_later", lambda fn: fn())
+    seen = []
+    monkeypatch.setattr(
+        box_restore_apps, "restore_one", lambda app, use_tag: seen.append(app["name"]) or {"status": "started"}
+    )
+    order = [{"kind": "vm", "name": "db"}, {"kind": "app", "name": "db"}, {"kind": "app", "name": "wiki"}]
+    with open(tmp_path / "start_order.json", "w", encoding="utf-8") as f:
+        json.dump({"entries": [{**e, "wait": "healthy", "seconds": 0, "limit": 180} for e in order]}, f)
+    box_restore_apps.begin("/l", "s1")
+    out = box_restore_apps.start_apps("usb", "latest", names)
+    assert seen == ["db", "wiki", "Alpha", "notes", "zeta"] and out["apps"] == seen
+    assert start_order.apps_in_order(["b", "A", "c"]) == ["A", "b", "c"]
+    os.remove(tmp_path / "start_order.json")
+    assert start_order.apps_in_order(["wiki", "db"]) == ["db", "wiki"]  # no list: name order
 
 
 # ---- the API ----

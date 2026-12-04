@@ -56,7 +56,7 @@ def _join(client, token, name="Ana", headers=SAME):
 
 def test_a_session_link_lets_a_guest_watch_that_one_film(client, auth_headers, film, _clean):
     s = _start(client, auth_headers, film)
-    assert s["link"].startswith("/watch/#zwt_") and s["outside"] is False and s["shared"] is False
+    assert s["link"].startswith("/watch/#zwt_") and s["outside"] is False and "shared" not in s
     assert [x["label"] for x in s["subs"]][:1] and any(x["language"] == "de" for x in s["subs"])
     client.cookies.clear()
     r = _join(client, s["token"])
@@ -188,7 +188,7 @@ def test_the_outside_switch_is_confirmed(client, auth_headers, film):
     s = _start(client, auth_headers, film)
     r = client.put(f"/api/watch/sessions/{s['id']}", json={"outside": True}, headers=auth_headers)
     assert r.status_code == 428
-    assert client.put(f"/api/watch/sessions/{s['id']}", json={"shared": True}, headers=auth_headers).status_code == 200
+    assert client.put(f"/api/watch/sessions/{s['id']}", json={"shared": False}, headers=auth_headers).status_code == 200
 
 
 def test_the_link_ends_with_the_session_and_after_24_hours(client, auth_headers, film, _clean):
@@ -217,7 +217,7 @@ def test_a_session_whose_host_left_ends(client, auth_headers, film, monkeypatch)
     assert wt.sweep(check_host=True) == [s["id"]]
 
 
-def test_only_the_host_pauses_and_seeks_unless_control_is_shared(client, auth_headers, film):
+def test_only_the_host_pauses_and_seeks_and_guests_watch_only(client, auth_headers, film, _clean):
     s = _start(client, auth_headers, film)
     client.cookies.clear()
     _join(client, s["token"])
@@ -227,12 +227,35 @@ def test_only_the_host_pauses_and_seeks_unless_control_is_shared(client, auth_he
         f"/api/watch/sessions/{s['id']}/control", json={"action": "play", "position": 1}, headers=auth_headers
     )
     assert r.json()["state"]["playing"] is True and r.json()["state"]["position"] == 1
-    client.put(f"/api/watch/sessions/{s['id']}", json={"shared": True}, headers=auth_headers)
-    r = client.post("/watch/api/control", json={"action": "pause", "position": 1.5}, headers=SAME)
-    assert r.status_code == 200 and r.json()["state"]["playing"] is False
-    assert client.post("/watch/api/control", json={"action": "tick", "position": 1}, headers=SAME).status_code == 403
-    assert client.get("/watch/api/state").json()["can_control"] is True
+    # an older page that still asks to share control is refused, and nothing changes for guests
+    r = client.put(f"/api/watch/sessions/{s['id']}", json={"shared": True}, headers=auth_headers)
+    assert r.status_code == 400 and r.json()["error"] == "control_not_shared"
+    for action in ("play", "pause", "seek", "tick"):
+        r = client.post("/watch/api/control", json={"action": action, "position": 1.5}, headers=SAME)
+        assert r.status_code == 403 and r.json()["why"] == "not_allowed"
+    assert wt.get(s["id"]).state["playing"] is True  # the guest's pause did nothing
+    assert client.get("/watch/api/state").json()["can_control"] is False
+    assert "shared" not in client.get("/watch/api/state").json()
     assert client.post("/watch/api/control", json={"action": "play"}, headers={}).json()["why"] == "cross_site"
+    assert not [e for e, _st, _d in _clean if e == "watch.control"]
+
+
+def test_a_guest_never_controls_even_if_a_session_said_so(film):
+    """The service refuses a guest whatever the session holds (no flag can hand them control)."""
+    from types import SimpleNamespace
+
+    host = SimpleNamespace(user_id="u1", username="mo")
+    session = wt.start(film, {"name": "Film.mkv", "duration": 100}, host)
+    try:
+        guest = wt.Person(id="g12345678", name="Ana")
+        session.shared = True  # what an older build kept: no longer read
+        with pytest.raises(wt.Refused) as e:
+            wt.control(session, guest, "pause", 3.0)
+        assert e.value.why == "not_allowed"
+        assert wt.view(session, guest)["can_control"] is False
+        assert wt.control(session, session.people["host"], "pause", 3.0)["position"] == 3.0
+    finally:
+        wt.end(session.id)
 
 
 def test_the_play_state_moves_with_the_clock():

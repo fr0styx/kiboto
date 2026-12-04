@@ -12961,7 +12961,6 @@ export default {
   "wtg.people": "Schauen zu",
   "wtg.remove": "Entfernen",
   "wtg.send": "Senden",
-  "wtg.shared": "Alle dürfen pausieren und spulen",
   "wtg.start": "Gemeinsam ansehen starten",
   "cast.button": "Auf einem Fernseher oder Lautsprecher abspielen",
   "cast.menu_title": "Abspielen auf",

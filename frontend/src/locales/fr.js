@@ -12961,7 +12961,6 @@ export default {
   "wtg.people": "Regardent",
   "wtg.remove": "Retirer",
   "wtg.send": "Envoyer",
-  "wtg.shared": "Tout le monde peut mettre en pause et se déplacer",
   "wtg.start": "Commencer à regarder ensemble",
   "cast.button": "Lire sur une TV ou une enceinte",
   "cast.menu_title": "Lire sur",

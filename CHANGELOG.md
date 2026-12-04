@@ -680,6 +680,10 @@ Captions for films are made only with a speech server on this NAS (on the machin
 
 Kib's speech server card explains where film captions come from and warns when the server set there is not on this NAS. Voice memo transcripts still use it.
 
+Watch together: guests watch and chat, and only the host plays, pauses and seeks. The "Everyone may pause and seek" switch is gone, and the NAS refuses play, pause or seek from a guest even if an older page asks.
+
+A whole-box restore starts the apps it brings back in the household's one start order for apps and machines; apps not in that list follow by name.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.

@@ -12961,7 +12961,6 @@ export default {
   "wtg.people": "Watching",
   "wtg.remove": "Remove",
   "wtg.send": "Send",
-  "wtg.shared": "Everyone may pause and seek",
   "wtg.start": "Start watching together",
   "cast.button": "Play on a TV or speaker",
   "cast.menu_title": "Play on",

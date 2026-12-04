@@ -492,7 +492,7 @@ request and response schemas.
 | `POST` | `/api/v1/watch/sessions` | any of `files:write`, `shares:user_write`, `storage:admin` | Starts watching a film together: the answer has the link to send (`link`, `/watch/#zwt_…`) |
 | `DELETE` | `/api/v1/watch/sessions/{sid}` | any of `files:write`, `shares:user_write`, `storage:admin` | Ends the session for everyone; its link stops working |
 | `GET` | `/api/v1/watch/sessions/{sid}` | any of `shares:read`, `storage:read`, `system:view` | One session the person hosts: people, chat, play state, the link and the outside switch |
-| `PUT` | `/api/v1/watch/sessions/{sid}` | any of `files:write`, `shares:user_write`, `storage:admin` | Shares control (everyone may pause and seek) or lets people outside join, through Tailscale Funnel (admins only, confirmed first: 428 unt… |
+| `PUT` | `/api/v1/watch/sessions/{sid}` | any of `files:write`, `shares:user_write`, `storage:admin` | Lets people outside join, through Tailscale Funnel (admins only, confirmed first: 428 until then) |
 | `POST` | `/api/v1/watch/sessions/{sid}/chat` | any of `files:write`, `shares:user_write`, `storage:admin` | Says something in the session's chat (kept in memory while the session runs) |
 | `POST` | `/api/v1/watch/sessions/{sid}/control` | any of `files:write`, `shares:user_write`, `storage:admin` | The host's play, pause and seek, and `tick` (where the host's player is) every few seconds |
 | `GET` | `/api/v1/watch/sessions/{sid}/events` | any of `shares:read`, `storage:read`, `system:view` | The session's channel (Server-Sent Events): play state, people, chat, settings, the end |

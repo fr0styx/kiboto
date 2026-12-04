@@ -12961,7 +12961,6 @@ export default {
   "wtg.people": "正在观看",
   "wtg.remove": "移除",
   "wtg.send": "发送",
-  "wtg.shared": "所有人都可以暂停和跳转",
   "wtg.start": "开始一起看",
   "cast.button": "在电视或音箱上播放",
   "cast.menu_title": "播放到",

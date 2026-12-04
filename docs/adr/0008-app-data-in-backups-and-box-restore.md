@@ -183,7 +183,10 @@ editions).
   `{snapshot, apps, use_tag}` (admin, a job), `GET` and `DELETE /offsite/restore-state`,
   `POST /offsite/repos/{repo}/apps` `{apps}` (the offer), `PUT /offsite/apps/{name}/stop` `{stop}`,
   `apps` on `PUT /offsite/repos` and `apps_overwrite` on `restore-all`.
-- **Not built here.** The apps start in the order of the list (by name): the start order of
-  ADR 0012 is built separately and can order this list once it is on main. A catalog app whose files
+- **Start order (A15, 4 Dec 2026).** The apps step starts the ticked apps in the household's one
+  start order for apps and machines (ADR 0012, `start_order.apps_in_order`), which came back with
+  the settings in step 1; apps not in that list follow by name, and name is the tie-break. The walk
+  of ADR 0012 then waits and restarts as it does after any start.
+- **Not built here.** A catalog app whose files
   are missing is named, not reinstalled by itself. The recovery kit's "Folders in it" line still names
   the shared folders only; the apps' folder rides in each version's paths.

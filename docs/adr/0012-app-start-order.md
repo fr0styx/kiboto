@@ -150,3 +150,6 @@ record links them.
   `vms:manage`. APIs: `GET /api/start-order` (the list, the apps and machines that can be added),
   `PUT /api/start-order {entries}`. The per-app routes of the proposal became the one list.
 - Menu: an app's "···" menu → "Start order".
+- **Whole-box restore** (4 Dec 2026): the apps a box restore brings back start in this list's order
+  (`start_order.apps_in_order`; apps not in it after, by name), so a restore and a boot follow the
+  same one order (ADR 0008).

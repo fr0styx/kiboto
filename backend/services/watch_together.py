@@ -16,8 +16,9 @@ disk but the security log and whether Funnel publishes the guests' path). It has
   home network or the tailnet (console_shares.from_home);
 - an end: when the host ends it, after MAX_SECS (24 hours) at most, or when the host's player has not
   been seen for HOST_IDLE_SECS;
-- the play state: only the host plays, pauses and seeks, unless the host shares control. The state is
-  {playing, position, rate, at}: where the film was at server time `at`. Each player works out where it
+- the play state: only the host plays, pauses and seeks. Guests watch only: a guest's play, pause or
+  seek is refused here whatever an older page asks for (there is no "share control"); guests may
+  chat. The state is {playing, position, rate, at}: where the film was at server time `at`. Each player works out where it
   should be from it and corrects its own drift (frontend/src/components/player/watch-sync.js);
 - people (the host removes anyone; a removed browser can't join again with the link) and a chat that
   lives only as long as the session.
@@ -98,7 +99,6 @@ class Session:
     expires: float
     host_seen: float
     outside: bool = False
-    shared: bool = False
     state: dict[str, Any] = field(default_factory=dict)
     people: dict[str, Person] = field(default_factory=dict)
     chat: collections.deque = field(default_factory=lambda: collections.deque(maxlen=CHAT_KEEP))
@@ -359,11 +359,11 @@ def expected(state: dict[str, Any], now: float) -> float:
 
 
 def control(session: Session, who: Person, action: str, position: float | None, now: float | None = None) -> dict:
-    """play, pause or seek by the host (or by anyone while the host shares control); tick is the host's
-    player saying where it really is, every few seconds while it plays."""
+    """play, pause or seek by the host; tick is the host's player saying where it really is, every few
+    seconds while it plays. Guests watch only: anything from a guest is refused."""
     if action not in ACTIONS:
         raise Refused("bad_action", "Unknown action.", 400)
-    if not (who.host or (session.shared and action != "tick")):
+    if not who.host:
         raise Refused("not_allowed", "Only the host pauses and seeks.")
     now = time.time() if now is None else now
     limit = session.duration or 7 * 24 * 3600.0
@@ -376,12 +376,6 @@ def control(session: Session, who: Person, action: str, position: float | None, 
         state = dict(session.state, seq=session.seq, action=action)
     _send(session, {"type": "state", "state": state})
     return state
-
-
-def set_shared(session: Session, on: bool, actor: str) -> None:
-    session.shared = bool(on)
-    audit("watch.control", actor=actor, session=session.id, shared=session.shared)
-    _send(session, {"type": "settings", "shared": session.shared})
 
 
 def chat(session: Session, who: Person, text: str) -> dict[str, Any]:
@@ -434,8 +428,7 @@ def view(session: Session, me: Person) -> dict[str, Any]:
         "people": people(session),
         "chat": chat_log,
         "state": state,
-        "shared": session.shared,
-        "can_control": me.host or session.shared,
+        "can_control": me.host,
         "expires_at": session.expires,
         "me": me.id,
         "now": time.time(),

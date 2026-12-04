@@ -1,10 +1,11 @@
 /**
  * Watch together, the host's side: a panel over the player to start a session for this film, copy
- * its link, share control, let people outside join, see who watches, remove someone, chat, and end
- * it. Removing someone asks nothing: their row says "Removed" with Undo for UNDO_MS, and only then
- * is the removal sent (final: their browser can't join again with the link); until then nothing has
- * changed for them, so Undo simply keeps them in. While a session runs the player stays in step with it (./watch-sync.js): the host leads, and
- * follows anyone's pause or seek while control is shared. The session ends when the player closes.
+ * its link, let people outside join, see who watches, remove someone, chat, and end it. Guests
+ * watch only: nothing here hands them play, pause or seek. Removing someone asks nothing: their
+ * row says "Removed" with Undo for UNDO_MS, and only then is the removal sent (final: their browser
+ * can't join again with the link); until then nothing has changed for them, so Undo simply keeps
+ * them in. While a session runs the player stays in step with it (./watch-sync.js): the host leads.
+ * The session ends when the player closes.
  */
 import '../../styles/watch-together-lazy.css';
 import { api } from '../../api.js';
@@ -109,7 +110,6 @@ function sessionView(s, pending = new Set()) {
     <div class="kbt-row"><input id="kbt-link" class="kbt-input" readonly value="${s.outside ? s.outside_url : new URL(s.link, window.location.origin).href}">
       <button type="button" class="btn-pill-toggle" data-act="copy">${t('wtg.copy', 'Copy')}</button></div>
     <p class="kbt-note">${timeLeft(s.expires_at)}</p>
-    <label class="kbt-switch"><input type="checkbox" data-act="shared" ${s.shared ? 'checked' : ''}> ${t('wtg.shared', 'Everyone may pause and seek')}</label>
     <label class="kbt-switch"><input type="checkbox" data-act="outside" ${s.outside ? 'checked' : ''}> ${t('wtg.outside', 'Let people outside join')}</label>
     <p class="kbt-note" data-outside-note>${outsideNote(s)}</p>
     <h3 class="kbt-h">${t('wtg.people', 'Watching')}</h3>
@@ -275,7 +275,7 @@ export function createTogether(root, host, button, deps = {}) {
         await copy(/** @type {HTMLInputElement} */ (panel.querySelector('#kbt-link')).value);
         return showToast(t('wtg.copied', 'Link copied'), 'success');
       }
-      if (name === 'shared' || name === 'outside') return await setSwitch(name, el.checked);
+      if (name === 'outside') return await setSwitch(name, el.checked);
       if (name === 'new_link') {
         session = { ...session, ...(await net.post(`${base()}/link`, {})) };
         return draw();

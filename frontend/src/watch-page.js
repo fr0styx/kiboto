@@ -412,10 +412,7 @@ export function startSession(view, deps = {}) {
       drawPeople();
     },
     chat: (d) => $('wt-chat').appendChild(chatLine(d.message)),
-    settings: (d) => {
-      if ('shared' in d) session.can_control = Boolean(d.shared);
-      drawControls();
-    },
+    settings: () => drawControls(), // guests watch only: no setting hands them control
     ended: (d) => stop(d.why || 'ended'),
     removed: () => stop('removed'),
   };

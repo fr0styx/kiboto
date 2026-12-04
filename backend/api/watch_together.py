@@ -42,7 +42,7 @@ class WatchStart(BaseModel):
 
 
 class WatchSettings(BaseModel):
-    shared: bool | None = None
+    shared: bool | None = None  # an older page's "share control": only false is accepted (guests watch only)
     outside: bool | None = None
 
 
@@ -157,12 +157,13 @@ def put_watch_session(
     request: Request,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
-    """Shares control (everyone may pause and seek) or lets people outside join, through Tailscale Funnel
-    (admins only, confirmed first: 428 until then). Funnel's missing steps come back in `funnel`."""
+    """Lets people outside join, through Tailscale Funnel (admins only, confirmed first: 428 until
+    then). Funnel's missing steps come back in `funnel`. Guests watch only: control is never shared
+    (`shared: true` from an older page is refused with 400 control_not_shared)."""
     session = _mine(sid, principal)
     out: dict[str, Any] = {}
-    if req.shared is not None:
-        wt.set_shared(session, req.shared, principal.username)
+    if req.shared:
+        raise ApiError(400, "Guests watch only: only the host pauses and seeks.", "control_not_shared")
     if req.outside is not None and req.outside != session.outside:
         if req.outside:
             if not principal.has_scope("system:config"):
@@ -384,7 +385,7 @@ async def watch_guest_events(request: Request) -> Response:
 
 @public_router.post("/api/control")
 def watch_guest_control(req: WatchControl, request: Request) -> JSONResponse:
-    """Play, pause and seek, while the host shares control."""
+    """Always refused (403 not_allowed): guests watch only. Kept so an older page hears why."""
     try:
         session, person = _guest(request, write=True)
         _slow_down(f"watch-control:{person.id}", CONTROLS)

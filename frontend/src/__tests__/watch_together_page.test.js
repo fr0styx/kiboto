@@ -221,8 +221,8 @@ describe('a session on the page', () => {
       state: { playing: true, position: 600, rate: 1, at: Date.now() / 1000, action: 'seek', who: 'host' },
     });
     expect(document.getElementById('wt-video').currentTime).toBeGreaterThanOrEqual(600);
-    es.emit('settings', { shared: true });
-    expect(document.getElementById('wt-play').hidden).toBe(false);
+    es.emit('settings', { shared: true }); // an older NAS: guests still watch only
+    expect(document.getElementById('wt-play').hidden).toBe(true);
     es.emit('people', { people: [{ id: 'host', name: 'Mo', host: true, online: false }] });
     expect(document.getElementById('wt-people').textContent).not.toContain('Ana');
     es.emit('chat', { message: { id: 2, name: 'Mo', host: true, text: 'snacks?' } });
@@ -234,7 +234,7 @@ describe('a session on the page', () => {
     expect(es.closed).toBe(true);
   });
 
-  it('says on the page that another guest has the conversion, also after the host shares control', () => {
+  it('says on the page that another guest has the conversion, also after a settings message', () => {
     let opts = null;
     const player = {
       play: vi.fn(),

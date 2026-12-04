@@ -285,14 +285,18 @@ def _run_later(fn: Callable[[], Any]) -> None:
 def start_apps(
     repo_id: str, snapshot_id: str, names: list[str], use_tag: list[str] | None = None, owner: str | None = None
 ) -> dict[str, Any]:
-    """Step 4 as a job: the ticked apps of a backup version start again, one after the other."""
+    """Step 4 as a job: the ticked apps of a backup version start again, one after the other, in the
+    household's one start order for apps and machines (start_order, restored with the settings in
+    step 1); apps not in it come after, by name."""
     from backend.services import offsite_backup as ob
+    from backend.services import start_order
     from backend.services.jobs import job_manager
 
     listing = version_apps(repo_id, snapshot_id)
     if not listing["found"]:
         raise ValueError("This backup version holds no list of apps: it was made before Kiboto kept one.")
-    chosen = [a for a in listing["apps"] if a["name"] in set(names)]
+    by_name = {a["name"]: a for a in listing["apps"] if a["name"] in set(names)}
+    chosen = [by_name[n] for n in start_order.apps_in_order(list(by_name))]
     if not chosen:
         raise ValueError("Pick at least one app.")
     job = job_manager.register(

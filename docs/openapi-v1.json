@@ -100206,7 +100206,7 @@
     ]
    },
    "put": {
-    "description": "Shares control (everyone may pause and seek) or lets people outside join, through Tailscale Funnel\n(admins only, confirmed first: 428 until then). Funnel's missing steps come back in `funnel`.",
+    "description": "Lets people outside join, through Tailscale Funnel (admins only, confirmed first: 428 until\nthen). Funnel's missing steps come back in `funnel`. Guests watch only: control is never shared\n(`shared: true` from an older page is refused with 400 control_not_shared).",
     "operationId": "put_watch_session_api_v1_watch_sessions__sid__put",
     "parameters": [
      {

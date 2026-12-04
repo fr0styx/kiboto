@@ -4,9 +4,8 @@
  * The NAS keeps one play state per session: {playing, position, rate, at}, where the film was at the
  * server's time `at` (seconds). Each player works out where it should be now from it, using how far
  * its own clock is off the server's, and corrects its drift: a small difference is caught up by
- * playing a little faster or slower, a big one by jumping. The host (and, while the host shares
- * control, everyone) sends play, pause and seek; the host's player also says where it really is every
- * few seconds while it plays (a "tick"), so a host that stalls to load pulls the others back with it.
+ * playing a little faster or slower, a big one by jumping. Only the host sends play, pause and seek
+ * (guests watch only); the host's player also says where it really is every few seconds while it plays (a "tick"), so a host that stalls to load pulls the others back with it.
  *
  * Pure functions plus one small engine with injected clock, timers and player, so it is tested
  * without a browser (frontend/src/__tests__/watch_together_sync.test.js).

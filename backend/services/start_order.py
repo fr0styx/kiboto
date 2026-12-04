@@ -115,6 +115,15 @@ def vm_ids() -> set[str]:
     return {str(e["name"]) for e in load() if e["kind"] == "vm"}
 
 
+def apps_in_order(names: list[str]) -> list[str]:
+    """App names in the household's one start order (A15): those in the list at their place in it,
+    then the others by name (name is also the tie-break). Reads the list only: no Docker, no pool.
+    A whole-box restore starts the apps it brings back in this order."""
+    listed = [str(e["name"]) for e in load() if e["kind"] == "app"]
+    place = {name: i for i, name in enumerate(listed)}
+    return sorted(names, key=lambda n: (place.get(n, len(place)), str(n).lower(), str(n)))
+
+
 def entry_of(kind: str, name: str) -> dict[str, Any] | None:
     return next((e for e in load() if e["kind"] == kind and e["name"] == name), None)
 

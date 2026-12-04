@@ -62,7 +62,6 @@ const SESSION = {
   link: `/watch/#zwt_${'a'.repeat(43)}`,
   outside: false,
   outside_url: '',
-  shared: false,
   expires_at: Date.now() / 1000 + 24 * 3600,
   people: [{ id: 'host', name: 'admin', host: true, online: true }],
   chat: [{ id: 1, name: 'admin', host: true, text: 'hi' }],
@@ -72,7 +71,7 @@ const SESSION = {
 function fakeApi() {
   return {
     post: vi.fn(async (url) => (url === '/api/watch/sessions' ? { ...SESSION, chat: [...SESSION.chat] } : {})),
-    put: vi.fn(async () => ({ ...SESSION, shared: true, result: {} })),
+    put: vi.fn(async () => ({ ...SESSION, result: {} })),
     delete: vi.fn(async () => ({ status: 'ok' })),
   };
 }
@@ -180,7 +179,7 @@ describe('the panel', () => {
     p.destroy();
   });
 
-  it('copies the link, shares control and lists who joins and what they say', async () => {
+  it('copies the link, offers no shared control and lists who joins and what they say', async () => {
     const copy = vi.fn(async () => {});
     // the undo time is over at once here (dec4_watch_undo.test.js has the undo itself)
     const now = { setTimeout: (fn) => (queueMicrotask(fn), 1), clearTimeout: () => {} };
@@ -191,11 +190,8 @@ describe('the panel', () => {
     p.panel.querySelector('[data-act="copy"]').click();
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Link copied', 'success'));
     expect(copy).toHaveBeenCalledWith(expect.stringContaining('/watch/#zwt_'));
-    const shared = p.panel.querySelector('input[data-act="shared"]');
-    shared.checked = true;
-    shared.dispatchEvent(new Event('change', { bubbles: true }));
-    await vi.waitFor(() => expect(net.put).toHaveBeenCalled());
-    expect(net.put).toHaveBeenCalledWith(`/api/watch/sessions/${SESSION.id}`, { shared: true });
+    expect(p.panel.querySelector('input[data-act="shared"]')).toBeNull(); // guests watch only
+    expect(p.panel.textContent).not.toContain('Everyone may pause and seek');
     const es = FakeES.last;
     es.emit('people', {
       now: Date.now() / 1000,

@@ -12961,7 +12961,6 @@ export default {
   "wtg.people": "Viendo",
   "wtg.remove": "Quitar",
   "wtg.send": "Enviar",
-  "wtg.shared": "Todos pueden pausar y avanzar",
   "wtg.start": "Empezar a ver juntos",
   "cast.button": "Reproducir en una tele o un altavoz",
   "cast.menu_title": "Reproducir en",

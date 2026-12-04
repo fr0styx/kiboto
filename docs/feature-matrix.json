@@ -408,7 +408,7 @@
           "beside": "check",
           "linux": "check",
           "os": "check",
-          "note": "From the video player, Watch together (not for kids or guests) makes a link that anyone it is sent to can open without an account, with a name of their choice: they see that one film, its subtitles and the chat, nothing else of Kiboto. Play, pause and seek stay in step on every screen (each player corrects its own drift); only the host pauses and seeks unless the host shares control. The host and the guests whose browser can't play the film share one conversion per session (the host's comes first), so the household keeps the other one. The host sees who watches, removes someone (with Undo for about five seconds, after which the removal is final), makes a new link or ends the session; it also ends when the player closes and after 24 hours at most. Off until the host lets people outside join (an admin, confirmed): then the page is published through Tailscale Funnel on the share links' port, beside the share links, and taken off again when no session needs it; otherwise the link works only at home and in the tailnet. Every join, refusal and removal goes to the security log. Tried in tests, not yet on a real machine."
+          "note": "From the video player, Watch together (not for kids or guests) makes a link that anyone it is sent to can open without an account, with a name of their choice: they see that one film, its subtitles and the chat, nothing else of Kiboto. Play, pause and seek stay in step on every screen (each player corrects its own drift); only the host pauses and seeks: guests watch and chat, and the NAS refuses play, pause or seek from a guest. The host and the guests whose browser can't play the film share one conversion per session (the host's comes first), so the household keeps the other one. The host sees who watches, removes someone (with Undo for about five seconds, after which the removal is final), makes a new link or ends the session; it also ends when the player closes and after 24 hours at most. Off until the host lets people outside join (an admin, confirmed): then the page is published through Tailscale Funnel on the share links' port, beside the share links, and taken off again when no session needs it; otherwise the link works only at home and in the tailnet. Every join, refusal and removal goes to the security log. Tried in tests, not yet on a real machine."
         },
         {
           "name": "Casting films and songs to TVs and speakers (Chromecast, Google TV, DLNA, AirPlay)",
@@ -531,7 +531,7 @@
           "beside": "check",
           "linux": "check",
           "os": "check",
-          "note": "Empty until set. Each app or machine starts after the ones above it, once they are healthy or after a number of seconds; Docker still starts every app, and one that started too early is restarted once, in turn. A Compose file's depends_on conditions (healthy, finished) are waited for when it is applied. Tried in tests, not yet on a virtual machine."
+          "note": "Empty until set. Each app or machine starts after the ones above it, once they are healthy or after a number of seconds; Docker still starts every app, and one that started too early is restarted once, in turn. A Compose file's depends_on conditions (healthy, finished) are waited for when it is applied. A whole-box restore starts the apps it brings back in the same order. Tried in tests, not yet on a virtual machine."
         },
         {
           "id": "consumer_bundles",
