@@ -141,6 +141,7 @@ export function attachCast(opts) {
   function end(position) {
     stopPolling();
     S.session = null;
+    S.hold = false;
     draw();
     if (position != null) opts.resumeAt(position);
   }
@@ -228,14 +229,21 @@ export function attachCast(opts) {
     else if (what === 'vol') control('volume', Number(el.value));
   };
   const onKey = (e) => e.stopPropagation(); // Space and the arrows act on the panel, not the player here
-  const onHold = () => {
-    S.hold = true;
+  // only a slider being dragged holds the redraw; a button press must not freeze the panel
+  const onHold = (e) => {
+    S.hold = /** @type {HTMLElement} */ (e.target)?.matches?.('input[type="range"]') || false;
+  };
+  const onLetGo = () => {
+    S.hold = false;
   };
   button.addEventListener('click', onButton);
   panel.addEventListener('click', onPanel);
   panel.addEventListener('change', onChange);
   panel.addEventListener('keydown', onKey);
   panel.addEventListener('pointerdown', onHold);
+  // a mouse let go outside the panel ends the drag too
+  window.addEventListener('pointerup', onLetGo, true);
+  window.addEventListener('pointercancel', onLetGo, true);
 
   // the button shows while casting is on; a cast of this film that is still running comes back
   api
@@ -254,6 +262,8 @@ export function attachCast(opts) {
     destroy() {
       S.destroyed = true;
       stopPolling();
+      window.removeEventListener('pointerup', onLetGo, true);
+      window.removeEventListener('pointercancel', onLetGo, true);
       button.removeEventListener('click', onButton);
       panel.remove();
     },

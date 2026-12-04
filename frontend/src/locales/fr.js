@@ -12994,4 +12994,5 @@ export default {
   "confirm.ha_take_back_anyway.msg": "Reprendre le nom alors que le second NAS ne répond pas ? Il peut encore répondre à ce nom jusqu’à ce qu’il soit éteint ou dissocié.",
   "confirm.ha_app_add.title": "Ajouter l’app",
   "confirm.ha_app_add.msg": "Installer {target} sur ce NAS et la démarrer ? Elle utilise la copie de ses dossiers sur ce NAS, telle qu’à la dernière récupération. Si une partie ne démarre pas, tout est annulé.",
+  "wtg.g_cant_convert": "Le NAS n’a pas pu convertir ce film pour votre navigateur.",
 };

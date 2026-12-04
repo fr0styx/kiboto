@@ -106,15 +106,18 @@ async function openForm(/** @type {any} */ ctx, /** @type {HTMLElement} */ slot,
 
 /** Draws the list of albums into ctx.main. */
 export async function renderShared(/** @type {any} */ ctx) {
+  const my = ctx.turn?.();
+  const current = () => !ctx.isCurrent || ctx.isCurrent(my);
   const box = /** @type {HTMLElement} */ (ctx.main);
   box.innerHTML = html`<p class="pa-note">${t('photos.loading', 'Reading…')}</p>`;
   /** @type {any[]} */ let albums;
   try {
     albums = (await photosApi.shared()).albums || [];
   } catch (err) {
-    box.innerHTML = html`<p class="pa-note" role="alert">${errorText(err)}</p>`;
+    if (current()) box.innerHTML = html`<p class="pa-note" role="alert">${errorText(err)}</p>`;
     return [];
   }
+  if (!current()) return []; // another view was picked while the list loaded
   const guest = ctx.overview?.can_album === false;
   box.innerHTML = html`<div class="pa-head">
       <h2 class="pa-title">${t('photos.nav_shared', 'Shared albums')}</h2>
@@ -172,14 +175,17 @@ function albumActions(/** @type {any} */ a, /** @type {any} */ ctx) {
 
 /** Draws one album: who it is shared with, what you can do, its photos by day. */
 export async function renderAlbum(/** @type {any} */ ctx, /** @type {string} */ id) {
+  const my = ctx.turn?.();
+  const current = () => !ctx.isCurrent || ctx.isCurrent(my);
   const box = /** @type {HTMLElement} */ (ctx.main);
   let a;
   try {
     a = await photosApi.sharedOne(id);
   } catch (err) {
-    box.innerHTML = html`<p class="pa-note" role="alert">${errorText(err)}</p>`;
+    if (current()) box.innerHTML = html`<p class="pa-note" role="alert">${errorText(err)}</p>`;
     return null;
   }
+  if (!current()) return null; // another view was picked while the album loaded
   const items = flatten(a.days || []);
   box.innerHTML = html`<div class="pa-head">
       <button type="button" class="btn-pill-toggle is-ghost is-small" data-sa-back>${t('photos.back', 'Back')}</button>

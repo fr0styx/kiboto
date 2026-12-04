@@ -117,14 +117,14 @@ export function stateText(/** @type {any} */ st) {
   return st.running ? t('photos.faces_running', 'Reading faces in photos…') : '';
 }
 
-function bindSettings(/** @type {HTMLElement} */ box, /** @type {any} */ ctx) {
+function bindSettings(/** @type {HTMLElement} */ box, /** @type {any} */ ctx, /** @type {() => any} */ again) {
   const save = async (/** @type {any} */ body) => {
     try {
       await photosApi.setFaces(body);
     } catch (err) {
       showToast(errorText(err), 'error');
     }
-    renderPeople(ctx);
+    again();
   };
   box.querySelector('[data-faces-on]')?.addEventListener('change', (e) => {
     const input = /** @type {HTMLInputElement} */ (e.target);
@@ -140,7 +140,7 @@ function bindSettings(/** @type {HTMLElement} */ box, /** @type {any} */ ctx) {
           .setFaces({ enabled: true })
           .catch((/** @type {any} */ err) => showToast(errorText(err), 'error'));
         await startDownload();
-        renderPeople(ctx);
+        again();
       },
       () => {
         input.checked = false;
@@ -170,13 +170,13 @@ function bindSettings(/** @type {HTMLElement} */ box, /** @type {any} */ ctx) {
         } catch (err) {
           showToast(errorText(err), 'error');
         }
-        renderPeople(ctx);
+        again();
       }
     )
   );
 }
 
-async function namePerson(/** @type {any} */ ctx, /** @type {number} */ pid, /** @type {HTMLElement} */ btn) {
+async function namePerson(/** @type {() => any} */ again, /** @type {number} */ pid, /** @type {HTMLElement} */ btn) {
   const li = btn.closest('.pa-person');
   if (!li || li.querySelector('form')) return;
   li.insertAdjacentHTML(
@@ -198,12 +198,16 @@ async function namePerson(/** @type {any} */ ctx, /** @type {number} */ pid, /**
     } catch (err) {
       showToast(errorText(err), 'error');
     }
-    renderPeople(ctx);
+    again();
   });
 }
 
 /** Draws People into ctx.main. */
 export async function renderPeople(/** @type {any} */ ctx) {
+  const my = ctx.turn?.();
+  const current = () => !ctx.isCurrent || ctx.isCurrent(my);
+  // a redraw after a change made here, unless another view was picked meanwhile
+  const again = () => (current() ? renderPeople(ctx) : null);
   const box = /** @type {HTMLElement} */ (ctx.main);
   box.innerHTML = html`<p class="pa-note">${t('photos.loading', 'Reading…')}</p>`;
   const st = await photosApi.faces().catch(() => ({ enabled: false }));
@@ -211,6 +215,7 @@ export async function renderPeople(/** @type {any} */ ctx) {
   const line = stateText(st);
   let people = [];
   if (st.enabled) people = (await photosApi.people().catch(() => ({ people: [] }))).people || [];
+  if (!current()) return null; // another view was picked while these loaded
   box.innerHTML = html`<div class="pa-head"><h2 class="pa-title">${t('photos.nav_people', 'People')}</h2></div>
     ${line ? html`<p class="pa-note" role="status">${line}</p>` : ''}
     ${st.enabled ? peopleHtml(people, ctx.overview?.can_name !== false) : ''}
@@ -218,9 +223,9 @@ export async function renderPeople(/** @type {any} */ ctx) {
   paintFaces(box, people);
   ctx.faces = st;
   if (admin) {
-    bindSettings(box, ctx);
-    bindModel(box, () => renderPeople(ctx));
-    followDownload(box, st, () => renderPeople(ctx));
+    bindSettings(box, ctx, again);
+    bindModel(box, again);
+    followDownload(box, st, again);
   }
   box.querySelectorAll('[data-pid]').forEach((el) =>
     el.addEventListener('click', () => {
@@ -235,7 +240,7 @@ export async function renderPeople(/** @type {any} */ ctx) {
     .querySelectorAll('[data-name-pid]')
     .forEach((el) =>
       el.addEventListener('click', () =>
-        namePerson(ctx, Number(/** @type {HTMLElement} */ (el).dataset.namePid), /** @type {HTMLElement} */ (el))
+        namePerson(again, Number(/** @type {HTMLElement} */ (el).dataset.namePid), /** @type {HTMLElement} */ (el))
       )
     );
   return { st, people };

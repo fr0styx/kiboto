@@ -67,7 +67,8 @@ export function localChange(last, cur) {
 
 /**
  * The engine for one player.
- * player: {now(), playing(), play(), pause(), seek(s), setRate?(r), settled?()}
+ * player: {now(), playing(), play(), pause(), seek(s), setRate?(r), settled?()}; playing() says whether
+ *   the film really plays (a system pause counts), not only whether play was asked for
  * send(action, position): tells the NAS (a promise; its answer may carry the new state)
  * host: true for the host's own player (it leads, never corrected)
  * canControl(): whether this person may play, pause and seek now
@@ -86,6 +87,7 @@ export function createSync(o) {
   let lastTick = 0;
   let rate = 1;
   let timer = null;
+  let playTried = -Infinity; // when follow() last asked a paused player to play again
   const serverNow = () => clock() + offset;
 
   function look() {
@@ -106,8 +108,13 @@ export function createSync(o) {
   function follow(cur) {
     if (!remote || (typeof player.settled === 'function' && !player.settled())) return;
     if (remote.playing !== cur.playing) {
-      if (remote.playing) player.play();
-      else player.pause();
+      // A player the system paused (a locked phone, a call, iOS full screen) is asked again, but not
+      // more than once per settle time: a refusal shows "Start watching" instead (watch-page.js).
+      if (!remote.playing) player.pause();
+      else if (clock() - playTried >= SETTLE_S) {
+        playTried = clock();
+        player.play();
+      }
     }
     if (clock() < quietUntil) return;
     const c = correction(cur.position, expectedAt(remote, serverNow()), remote.playing);
@@ -116,7 +123,10 @@ export function createSync(o) {
   }
 
   function lead(cur) {
-    const change = clock() >= quietUntil ? localChange(last, cur) : null;
+    // right after a jump only seek detection waits (the jump itself is not someone's seek); a play
+    // or pause made meanwhile is still sent
+    const found = localChange(last, cur);
+    const change = found && (found.action !== 'seek' || clock() >= quietUntil) ? found : null;
     if (change) {
       remote = { playing: cur.playing, position: cur.position, rate: 1, at: serverNow() };
       send(change.action, change.position);
@@ -153,8 +163,10 @@ export function createSync(o) {
       const cur = look();
       const want = expectedAt(state, serverNow());
       if (Boolean(state.playing) !== cur.playing) {
-        if (state.playing) player.play();
-        else player.pause();
+        if (state.playing) {
+          playTried = clock();
+          player.play();
+        } else player.pause();
       }
       if (Math.abs(cur.position - want) > HARD_S) jump(want);
       else quietUntil = Math.max(quietUntil, clock() + 0.6);

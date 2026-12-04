@@ -12994,4 +12994,5 @@ export default {
   "confirm.ha_take_back_anyway.msg": "第二台 NAS 没有响应，仍然要取回名称吗？在它关闭或取消配对之前，它可能仍在响应该名称。",
   "confirm.ha_app_add.title": "添加应用",
   "confirm.ha_app_add.msg": "要在此 NAS 上设置并启动 {target} 吗？它使用此 NAS 保存的其文件夹副本（上次获取时的状态）。如果有一部分没有启动，一切都会撤销。",
+  "wtg.g_cant_convert": "NAS 无法为你的浏览器转换这部影片。",
 };

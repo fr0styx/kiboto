@@ -127,6 +127,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     lastPointer: 'mouse',
     directChecked: false,
     nextTimer: null,
+    ends: 0, // counts ends, plays and seeks: a late "next" answer after one of them is dropped
     thumbs: null,
     shownIntro: null,
     hls: /** @type {string | null} */ (null), // the NAS's HLS session while one plays
@@ -651,8 +652,12 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
       if (i !== null) ctx.openIndex(i);
       return;
     }
+    // during Watch together the next film would close this one, and the session with it
+    if (root.dataset.together) return;
+    const ends = ++S.ends;
     const next = await nextItem(ctx.path, ctx.gallery, ctx.index, isVideoName, (u) => api.get(u));
-    if (!next || S.destroyed) return;
+    if (!next || S.destroyed || ends !== S.ends) return; // played or dragged back meanwhile
+    cancelNext(false);
     let left = NEXT_COUNTDOWN;
     const card = $('.kbp-next');
     const draw = () => {
@@ -680,12 +685,18 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
       e.stopPropagation();
       const act = /** @type {HTMLElement} */ (e.target).closest('[data-act]')?.dataset.act;
       if (act === 'now') go();
-      if (act === 'cancel') {
-        clearInterval(S.nextTimer);
-        card.hidden = true;
-        announce(t('player.next_cancelled', 'Autoplay cancelled'));
-      }
+      if (act === 'cancel') cancelNext();
     };
+  }
+
+  /** Stops the "Up next" countdown (Cancel, a play, a seek, or a second end); says so when it was showing. */
+  function cancelNext(say = true) {
+    S.ends++;
+    if (!S.nextTimer) return;
+    clearInterval(S.nextTimer);
+    S.nextTimer = null;
+    $('.kbp-next').hidden = true;
+    if (say) announce(t('player.next_cancelled', 'Autoplay cancelled'));
   }
 
   /** Index of the next/previous file of a kind in the folder, or null. */
@@ -745,7 +756,12 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
 
   // ---- media element events
   media.addEventListener('error', onError);
-  media.addEventListener('play', () => updatePlayState(true));
+  media.addEventListener('play', () => {
+    S.wantPlay = true; // also a play from the lock screen, a headset or picture-in-picture
+    cancelNext();
+    updatePlayState(true);
+  });
+  media.addEventListener('seeking', () => cancelNext()); // dragged back to watch again: no next film
   media.addEventListener('playing', () => {
     S.restarting = false;
     status('');
@@ -753,6 +769,8 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
   });
   media.addEventListener('pause', () => {
     if (S.restarting || S.destroyed) return;
+    // the system paused it (a call, a locked phone): Watch together sees the film stop, not "wants to play"
+    if (media.getAttribute('src') && !media.ended) S.wantPlay = false;
     updatePlayState(false);
     saver.flush();
   });

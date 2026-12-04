@@ -12994,4 +12994,5 @@ export default {
   "confirm.ha_take_back_anyway.msg": "Take the name back although the second NAS does not answer? It may still answer to the name until it is turned off or unpaired.",
   "confirm.ha_app_add.title": "Add the app",
   "confirm.ha_app_add.msg": "Set {target} up on this NAS and start it? It uses this NAS's copy of its folders, as they were at the last fetch. If a part of it does not come up, everything is taken back.",
+  "wtg.g_cant_convert": "The NAS couldn't convert this film for your browser.",
 };

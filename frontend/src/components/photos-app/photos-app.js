@@ -25,7 +25,13 @@ export const S = {
   /** @type {any} */ albums: null,
   /** @type {{title: string, chosen: Set<string>, done: (paths: string[]) => void, items?: any[]}|null} */ pick: null,
   folder: '',
+  seq: 0, // the view drawn last: a slower, older one that answers after it is dropped
 };
+
+/** A new view starts drawing: anything still loading for an older one is dropped when it answers. */
+export const turn = () => ++S.seq;
+/** Whether the view that took turn `n` is still the one shown. */
+export const isCurrent = (/** @type {number} */ n) => n === S.seq;
 
 function navLabel(/** @type {string} */ view) {
   const words = {
@@ -147,6 +153,7 @@ export function emptyText(/** @type {any} */ ov) {
  * @param {string} title @param {(offset: number) => Promise<any>} load @param {{back?: string, asleepAll?: boolean}} [opts]
  */
 export async function showList(title, load, opts = {}) {
+  const my = turn();
   const box = viewEl();
   box.innerHTML = note(t('photos.loading', 'Reading…'));
   /** @type {any[]} */ let days = [];
@@ -166,9 +173,10 @@ export async function showList(title, load, opts = {}) {
   try {
     await more();
   } catch (err) {
-    box.innerHTML = note(errorText(err), 'alert');
+    if (isCurrent(my)) box.innerHTML = note(errorText(err), 'alert');
     return null;
   }
+  if (!isCurrent(my)) return null;
   const draw = () => {
     const items = flatten(days);
     box.innerHTML = html`<div class="pa-head">
@@ -186,7 +194,7 @@ export async function showList(title, load, opts = {}) {
       } catch (err) {
         showToast(errorText(err), 'error');
       }
-      draw();
+      if (isCurrent(my)) draw();
     });
     bindTiles(box, items);
   };
@@ -256,6 +264,7 @@ export function pickFrom(
 ) {
   S.pick = { title, chosen: new Set(), done, items };
   drawPickBar();
+  turn();
   const box = viewEl();
   box.innerHTML = html`<div class="pa-grid">${items.map((p, i) => tileHtml(p, i, /** @type {any} */ (S.pick).chosen))}</div>`;
   paintTiles(box, items);
@@ -288,14 +297,16 @@ export function albumCardsHtml(/** @type {any[]} */ list) {
 }
 
 async function showSmart(/** @type {'places'|'things'} */ which) {
+  const my = turn();
   const box = viewEl();
   box.innerHTML = note(t('photos.loading', 'Reading…'));
   try {
     S.albums = S.albums || (await photosApi.albums());
   } catch (err) {
-    box.innerHTML = note(errorText(err), 'alert');
+    if (isCurrent(my)) box.innerHTML = note(errorText(err), 'alert');
     return;
   }
+  if (!isCurrent(my)) return;
   const list = S.albums?.[which] || [];
   const kind = which === 'places' ? 'place' : 'thing';
   const empty =
@@ -313,15 +324,17 @@ async function showSmart(/** @type {'places'|'things'} */ which) {
 }
 
 async function showMap() {
+  const my = turn();
   const box = viewEl();
   box.innerHTML = note(t('photos.loading', 'Reading…'));
   let res;
   try {
     res = await photosApi.map();
   } catch (err) {
-    box.innerHTML = note(errorText(err), 'alert');
+    if (isCurrent(my)) box.innerHTML = note(errorText(err), 'alert');
     return;
   }
+  if (!isCurrent(my)) return;
   const points = res.points || [];
   const open = (/** @type {any} */ p) =>
     showList(p.place || t('photos.map_here', 'Here'), (o) => photosApi.album('cell', p.key, o), { back: 'map' });
@@ -358,15 +371,17 @@ async function showMap() {
 }
 
 async function showOnThisDay() {
+  const my = turn();
   const box = viewEl();
   box.innerHTML = note(t('photos.loading', 'Reading…'));
   let res;
   try {
     res = await photosApi.onThisDay();
   } catch (err) {
-    box.innerHTML = note(errorText(err), 'alert');
+    if (isCurrent(my)) box.innerHTML = note(errorText(err), 'alert');
     return;
   }
+  if (!isCurrent(my)) return;
   const years = res.years || [];
   const days = years.map((/** @type {any} */ y) => ({ date: '', count: y.count, items: y.items, y }));
   const items = flatten(days);
@@ -390,6 +405,7 @@ async function showOnThisDay() {
 }
 
 function showFolder() {
+  turn();
   const box = viewEl();
   const start = S.folder || /** @type {any} */ (window).getActiveFmInstance?.()?.currentPath || '';
   box.innerHTML = html`<div class="pa-head"><h2 class="pa-title">${navLabel('folder')}</h2></div>
@@ -418,6 +434,8 @@ const ctx = {
   showList,
   pick,
   pickFrom,
+  turn,
+  isCurrent,
   setView: (/** @type {string} */ v, /** @type {(() => void)|undefined} */ then) => setView(v, then),
 };
 
@@ -425,6 +443,7 @@ const ctx = {
 export function setView(/** @type {string} */ view, /** @type {(() => void)|undefined} */ then = undefined) {
   S.view = view;
   markNav(view);
+  turn(); // whatever an older view still loads is dropped, also when `then` draws without a turn
   if (then) return then();
   if (view !== 'timeline' && S.pick && !S.pick.items) {
     S.pick = null;
@@ -468,13 +487,15 @@ export async function openPhotos(/** @type {{view?: string, folder?: string}} */
   bringToFront(win);
   KibotoEventBus.emit('window:open', { id: WIN_ID });
   S.albums = null;
+  const my = turn();
   try {
     S.overview = await photosApi.overview();
   } catch (err) {
     S.overview = null;
-    viewEl().innerHTML = note(errorText(err), 'alert');
+    if (isCurrent(my)) viewEl().innerHTML = note(errorText(err), 'alert');
     return win;
   }
+  if (!isCurrent(my)) return win; // a view was picked while the overview loaded
   if (opts.folder) S.folder = opts.folder;
   const first = opts.view && VIEWS.includes(opts.view) ? opts.view : opts.folder ? 'folder' : S.view;
   await setView(VIEWS.includes(first) ? first : 'timeline');

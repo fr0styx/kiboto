@@ -207,6 +207,7 @@ export function createTogether(root, host, button, deps = {}) {
     sync.start();
     source = openChannel(ES, `${base()}/events`, onEvent);
     button.classList.add('is-active');
+    root.dataset.together = 'on'; // the player skips "Up next" at the end while people watch with it
     draw();
   }
 
@@ -217,6 +218,7 @@ export function createTogether(root, host, button, deps = {}) {
     source = null;
     session = null;
     button.classList.remove('is-active');
+    delete root.dataset.together;
     if (message) showToast(message, 'info');
     if (!gone) draw();
   }

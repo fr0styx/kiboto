@@ -94,6 +94,7 @@ export function createGuestPlayer(video, o = {}) {
         if (kind === 'loading') ready = false;
         if (kind === 'loading' || kind === 'offset') o.onRestart?.(); // subtitles follow the stream's clock
         if (kind === 'failed' && detail?.status === 409) o.onNoRoom?.(); // another guest has the session's conversion
+        else if (kind === 'busy' || kind === 'busy_stop' || kind === 'failed') o.onTrouble?.(kind, detail || {});
       },
     });
     live.start(at, wantPlay);
@@ -109,6 +110,14 @@ export function createGuestPlayer(video, o = {}) {
   });
   video.addEventListener('playing', () => {
     ready = true;
+  });
+  // what the element really does: the system pauses it on a locked phone, a call or in iOS full
+  // screen, and the sync must see that (a src being swapped or the film's end is not a pause)
+  video.addEventListener('pause', () => {
+    if (video.getAttribute('src') && !video.ended) wantPlay = false;
+  });
+  video.addEventListener('play', () => {
+    wantPlay = true;
   });
   video.addEventListener('canplay', () => {
     ready = true;
@@ -144,6 +153,11 @@ export function createGuestPlayer(video, o = {}) {
     },
     setRate(r) {
       video.playbackRate = r;
+    },
+    /** The NAS was busy or the conversion failed: ask again now. */
+    retry() {
+      if (live) live.retry();
+      else video.load();
     },
     destroy() {
       live?.destroy();
@@ -218,8 +232,13 @@ export function startSession(view, deps = {}) {
   const fetchImpl = deps.fetch || globalThis.fetch;
   const ES = deps.EventSource || globalThis.EventSource;
   const video = $('wt-video');
+  const timers = deps.timers || globalThis;
   let refreshSubs = () => {};
   let noRoom = false;
+  let over = false;
+  let passing = ''; // a note that playing takes away again: 'tap' or 'trouble'
+  let pinger = null;
+  let recheck = null;
   const player = (deps.createGuestPlayer || createGuestPlayer)(video, {
     onBlocked: () => showTapToPlay(),
     onRestart: () => refreshSubs(),
@@ -227,6 +246,7 @@ export function startSession(view, deps = {}) {
       noRoom = true;
       drawControls();
     },
+    onTrouble: (kind, d) => showTrouble(kind, d),
   });
   let session = view;
   let source = null;
@@ -255,21 +275,69 @@ export function startSession(view, deps = {}) {
         ? ''
         : t('wtg.g_host_controls', 'The host pauses and seeks');
   }
-  function showTapToPlay() {
+  /** A note with one button; it goes away by itself once the film plays. */
+  function passingNote(kind, lines, words, act) {
     const go = document.createElement('button');
     go.type = 'button';
-    go.textContent = t('wtg.g_tap', 'Start watching');
+    go.textContent = words;
     go.addEventListener('click', () => {
+      passing = '';
       $('wt-note').hidden = true;
-      player.play();
+      act();
     });
-    note([t('wtg.g_blocked', 'Your browser waits for a tap before it plays the film.')], go);
+    passing = kind;
+    note(lines, go);
   }
+  function showTapToPlay() {
+    if (over || passing === 'tap') return; // already asked: a second refusal does not redraw under the finger
+    passingNote(
+      'tap',
+      [t('wtg.g_blocked', 'Your browser waits for a tap before it plays the film.')],
+      t('wtg.g_tap', 'Start watching'),
+      () => player.play()
+    );
+  }
+  /** The NAS is busy converting other videos, or couldn't convert this film: say so, with Try again. */
+  function showTrouble(kind, d) {
+    if (over) return;
+    let lines;
+    if (kind === 'busy')
+      lines = [t('player.busy_retry', 'The NAS is busy with other videos. Trying again in {n} s…', { n: d.inS })];
+    else if (kind === 'busy_stop')
+      lines = [
+        t('player.busy_title', 'The NAS is busy converting other videos'),
+        t('player.busy_text', 'This video plays as soon as a conversion slot is free.'),
+      ];
+    else lines = [t('wtg.g_cant_convert', "The NAS couldn't convert this film for your browser.")];
+    passingNote('trouble', lines, t('player.try_again', 'Try again'), () => player.retry?.());
+  }
+  video.addEventListener('playing', () => {
+    if (over || !passing) return;
+    passing = '';
+    $('wt-note').hidden = true;
+  });
   function stop(why) {
+    if (over) return;
+    over = true;
+    passing = '';
+    timers.clearInterval(pinger);
+    globalThis.clearTimeout(recheck);
     sync.stop();
     source?.close();
     player.destroy();
     note([refusalWords(why)]);
+  }
+  /**
+   * The channel closed for good (the session ended or this guest was removed while the phone slept):
+   * ask the NAS why and say it; while the NAS can't be reached, ask again later.
+   */
+  async function lost() {
+    if (over) return;
+    const r = await call('/state', undefined, fetchImpl);
+    if (over) return;
+    if (r.ok) recheck = globalThis.setTimeout(connect, 3000);
+    else if (r.status === 0 || r.status >= 500) recheck = globalThis.setTimeout(lost, 10000);
+    else stop(r.data?.why || 'ended');
   }
 
   async function ping() {
@@ -304,11 +372,16 @@ export function startSession(view, deps = {}) {
   };
 
   function connect() {
-    if (!ES) return;
-    source = new ES(`${API}/events`);
+    if (!ES || over) return;
+    const es = new ES(`${API}/events`);
+    source = es;
     for (const [type, fn] of Object.entries(handlers)) {
-      source.addEventListener(type, (e) => fn(JSON.parse(e.data)));
+      es.addEventListener(type, (e) => fn(JSON.parse(e.data)));
     }
+    // a dropped connection reconnects by itself (CONNECTING); CLOSED means the NAS refused it
+    es.addEventListener('error', () => {
+      if (es === source && es.readyState === 2) lost();
+    });
   }
 
   $('wt-title').textContent = view.film || 'Kiboto';
@@ -331,13 +404,12 @@ export function startSession(view, deps = {}) {
   sync.start();
   connect();
   ping().then(ping).then(ping);
-  const pinger = (deps.timers || globalThis).setInterval(ping, 60000);
+  pinger = timers.setInterval(ping, 60000);
   return {
     sync,
     player,
     handlers,
     stop() {
-      (deps.timers || globalThis).clearInterval(pinger);
       stop('left');
     },
   };

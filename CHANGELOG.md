@@ -180,6 +180,18 @@ Copy to the spare: the pool's record keeps naming the failing drive until the sp
 
 Copy to the spare on an encrypted pool: a copy whose start was cut off (a timeout, a restart) is now taken up after 15 minutes and finished or rolled back, instead of blocking key changes and later copies until cleaned by hand.
 
+Watch together: a guest whose phone locked or paused in full screen plays on with the host again, and a host who takes a call no longer pulls every guest back every 5 seconds.
+
+Watch together: a play or pause made right after someone else's seek is sent to everyone instead of being dropped.
+
+Casting: the panel keeps showing what the TV does after you press Pause, Play or Seek, instead of freezing after the first click or tap.
+
+Watch together guest page: it says when the session ended while the phone slept, and when the NAS is busy or can't convert the film, with a Try again button.
+
+Photos: a slow view no longer draws over the one you picked after it.
+
+Video player: rewinding or pressing play after a film ends cancels "Up next", and during Watch together the next film no longer starts by itself and ends the session.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

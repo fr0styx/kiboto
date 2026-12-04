@@ -12994,4 +12994,5 @@ export default {
   "confirm.ha_take_back_anyway.msg": "Den Namen zurückholen, obwohl das zweite NAS nicht antwortet? Es antwortet vielleicht noch auf den Namen, bis es ausgeschaltet oder entkoppelt ist.",
   "confirm.ha_app_add.title": "App hinzufügen",
   "confirm.ha_app_add.msg": "{target} auf diesem NAS einrichten und starten? Die App nutzt die Kopie ihrer Ordner auf diesem NAS, wie sie beim letzten Abholen waren. Wenn ein Teil davon nicht startet, wird alles zurückgenommen.",
+  "wtg.g_cant_convert": "Das NAS konnte diesen Film nicht für Ihren Browser umwandeln.",
 };
