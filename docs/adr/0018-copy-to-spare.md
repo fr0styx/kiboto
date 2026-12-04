@@ -1,7 +1,8 @@
 # ADR 0018: Copying a failing drive to a spare before it dies
 
 - **Status:** Accepted, built (3 Dec 2026), with the optional setting that lets Kiboto start the copy
-  by itself (off by default; see "Built" at the end). Not yet tried on a virtual machine
+  by itself (off by default; see "Built" at the end), and for pools on LUKS-encrypted drives (see
+  the last section). Not yet tried on a virtual machine
 - **Date:** 2026-12-03
 - **Decides:** how Kiboto could move a pool's data off a drive that Drive Health says is failing,
   onto an empty drive that is already in the machine, while the failing drive still reads, and
@@ -97,7 +98,8 @@ All of it reuses `drive_replace.start` (it already chooses `zpool replace`, `btr
 - One copy per pool at a time, and none while that pool scrubs, balances or rebuilds.
 - Nothing is copied to a drive in another pool, the system disk, or a drive smaller than the
   failing one (the pool's own tool also refuses).
-- An encrypted pool: the spare is encrypted with the pool's key first (`_luks_target`), as today.
+- An encrypted pool on LUKS drives: the spare is encrypted with the pool's key first and opened
+  beside the failing drive (see the last section).
 - Kiboto never powers anything off or detaches the failing drive itself before the pool's tool
   has finished; a copy interrupted by a restart is resumed by the pool's own tool (ZFS and mdadm
   resume a resilver; btrfs resumes a replace on mount).
@@ -155,9 +157,63 @@ On the Kiboto OS test machine, with loop or virtual disks, and failures injected
   on: confirmation `storage.drive.copy_to_spare_auto`). The replacement guide carries the same offer
   (`copy_offer`), Storage's replace plan the running copy (`spare_copy`), and the drives' timelines
   the copies.
-- Not built as written: **pools on LUKS-encrypted drives** (btrfs and ext4 on LUKS). `_luks_target`
-  formats and opens a new drive only in the place of one that is gone; copying while the failing
-  drive is still open needs a second mapping and a change of the pool's record after the copy,
-  which wants its own decision and a VM trial first. Such a pool is not offered the copy
-  (`encrypted`); its drives are replaced once they are gone, as before. ZFS native encryption needs
-  no key for `zpool replace` and is offered like any ZFS pool.
+- Pools on LUKS-encrypted drives were first left out (`encrypted`): `_luks_target` formats and
+  opens a new drive only in the place of one that is gone. Built since, as decided below.
+
+## Pools on LUKS-encrypted drives (decided and built 3 Dec 2026)
+
+A btrfs pool on LUKS2 drives (B16) keeps, in its record (`storage/pools.json`), the LUKS UUID of
+each drive in a list; drive *n* of the list is opened as `/dev/mapper/kb-<pool>-<n>`, at start
+(with the key sealed to the machine) or at Unlock. There is no crypttab: the record is what the
+next start opens. An ext4 pool on LUKS is one drive, so it keeps no second copy and is not offered
+(`one_drive` / `no_copy`, as an unencrypted ext4 pool); there is no ext4 copy to reuse.
+
+**The copy.** All in the host door, inside the existing `storage.copy_to_spare` and
+`storage.finish_spare_copy` operations (no new operation: the web process never sees the key).
+
+1. Every refusal of the unencrypted copy is checked first, with the same words (`not_empty`,
+   `no_spare` for a smaller drive, `busy_*`, `gone`, ...). Besides: the machine must keep the pool's
+   key (automatic unlock on), else the copy is not offered (`needs_key`): Kiboto never asks for
+   the key here. A new recovery key that waits to be confirmed refuses it (`busy_key`), and a key
+   change is refused while a copy is recorded, so every drive always opens with the same key.
+2. The failing drive's place *n* is found by its LUKS UUID (the drive with the failing serial),
+   and its open mapping must be the device btrfs names for that member.
+3. A fresh UUID is chosen and written into the record first, beside the list, as
+   `luks_copy: {slot, uuid, old, spare}`; the old entry stays where it is. The record is written
+   atomically (temporary file and rename), so a start finds either the old record or the new one.
+4. The spare is made a LUKS2 container with that UUID and the pool's key (`luksFormat --uuid`,
+   key on stdin only, as `_luks_target` does), and opened as a second mapping beside the failing
+   drive, `/dev/mapper/kb-<pool>-<n>-copy`. The machine's key box (A1) is written onto it when the
+   pool has one.
+5. `btrfs replace start -r <devid> /dev/mapper/kb-<pool>-<n>-copy <mount>`: the same copy as an
+   unencrypted btrfs pool. If btrfs refuses, the spare is closed and wiped, and `luks_copy` removed.
+
+**A restart in the middle.** The record names both drives, so the start (and Unlock) open the old
+drive in its place and the spare as its `-copy` mapping before the pool is mounted (`open_all`;
+the pool counts as unlocked only when both are open). btrfs then resumes the replace on mount by
+itself. Nothing else changes: the copy is followed as before and its end is told once.
+
+**The end** (`finish`, from the scheduler through the door, every five minutes):
+
+- The replace has finished, the spare is a member of the pool and the failing drive is not: the
+  record is switched in one atomic write (`luks[n]` becomes the spare's UUID, `luks_copy` goes),
+  then the old drive's mapping is closed. The next start opens the spare as `kb-<pool>-<n>` and
+  never the old drive. The spare's mapping keeps its `-copy` name until then (renaming a mapping
+  btrfs holds open is avoided); the pool counts a place as open under either name. The old drive
+  is left for removal, as on an unencrypted pool; its container is no pool's any more, so Storage
+  offers to erase it.
+- The replace stopped (cancelled, refused by the kernel, or never started after a restart before
+  it) and the spare is no member: roll back: the spare's mapping is closed, the container Kiboto
+  made on it is wiped (only the drive with that UUID and the spare's serial), and `luks_copy` is
+  removed. The pool keeps opening from the old drive. Told once as "stopped".
+- The order keeps the pool able to open at every moment: before the switch, the record still has
+  the old drive (which still opens and still holds the pool until btrfs lets go of it); after it,
+  the spare. Both steps are idempotent, so a stop between them is finished at the next look.
+
+**The key** is unsealed in the door, fed to cryptsetup on stdin, and never logged, put in an
+argument, written to a file or sent to the web process.
+
+**What needs testing on a virtual machine:** a LUKS btrfs RAID1 of two virtual disks and a third
+empty one: copy, restart in the middle (the copy resumes, the pool mounts read-write), restart after
+the end (the pool opens from the spare, the old disk stays closed), and a copy cancelled with
+`btrfs replace cancel` (rolled back, offered again).

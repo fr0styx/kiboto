@@ -238,7 +238,7 @@ def test_each_refusal_runs_nothing(pool, machine, failing, spare, key):  # fmt: 
     assert not changed
 
 
-def test_a_read_only_locked_or_encrypted_pool_is_refused(monkeypatch):
+def test_a_read_only_or_locked_pool_is_refused(monkeypatch):
     for attr, key in (("read_only", "read_only"), ("locked", "locked")):
         pool = SimpleNamespace(**{**vars(ZFS_POOL), attr: True})
         with pytest.raises(dr.ReplaceError) as e:
@@ -246,13 +246,14 @@ def test_a_read_only_locked_or_encrypted_pool_is_refused(monkeypatch):
         assert e.value.key == key
     from backend.hardware.pal import pool_registry
 
+    # an encrypted pool whose key the machine does not keep: not copied (tests/test_spare_copy_luks.py)
     monkeypatch.setattr(pool_registry, "on_luks", lambda pool_id: True)
-    monkeypatch.setattr("backend.hardware.pal.pool_encryption.has_saved_key", lambda pool_id: True)
+    monkeypatch.setattr("backend.hardware.pal.pool_encryption.has_saved_key", lambda pool_id: False)
     m = Machine()
-    assert sc.plan(BTRFS_POOL, m)["why"] == "encrypted"
+    assert sc.plan(BTRFS_POOL, m)["why"] == "needs_key"
     with pytest.raises(dr.ReplaceError) as e:
         sc.start(BTRFS_POOL, "OLD1", "SPARE3", m)
-    assert e.value.key == "encrypted" and not m.ran("btrfs", "replace", "start") and not m.ran("cryptsetup")
+    assert e.value.key == "needs_key" and not m.ran("btrfs", "replace", "start") and not m.ran("cryptsetup")
 
 
 def test_after_the_copy_zfs_says_the_spare_joined_and_the_old_drive_left():

@@ -52,10 +52,16 @@ const WHY = {
     ),
   busy_rebuild: (pool) => t('spc.why_busy_rebuild', 'A drive of pool {pool} is being rebuilt or copied now.', { pool }),
   hot: (pool) => t('spc.why_hot', 'This drive is too hot to be copied now. Let it cool down first.', { pool }),
-  encrypted: (pool) =>
+  needs_key: (pool) =>
     t(
-      'spc.why_encrypted',
-      'The drives of pool {pool} are encrypted: this drive is replaced once it is gone, with Replace this drive.',
+      'spc.why_needs_key',
+      'Pool {pool} asks for its recovery key at every start, so Kiboto keeps no key to encrypt a spare with. Turn on automatic unlock for the pool, or replace this drive once it is gone.',
+      { pool }
+    ),
+  busy_key: (pool) =>
+    t(
+      'spc.why_busy_key',
+      'A new recovery key for pool {pool} waits to be confirmed. Confirm or cancel it, then copy this drive.',
       { pool }
     ),
   incomplete: (pool) => t('spc.why_incomplete', 'Pool {pool} is missing a drive: rebuild that one first.', { pool }),

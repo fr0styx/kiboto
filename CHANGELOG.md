@@ -300,6 +300,8 @@ People in photos: faces grouped by person on the NAS only, off until an administ
 
 Shared family albums in Photos: invite people and groups, everyone invited adds photos, and the maker can make an expiring link for outsiders that shows screen-size copies without the photos' details (listed under Links I shared).
 
+Drive Health's "Copy to the spare now" works on btrfs pools of LUKS-encrypted drives: the spare is encrypted with the pool's key and opened beside the failing drive, a restart in the middle goes on copying, and the next start opens the spare once the copy is verified (a copy that stops is rolled back). It needs automatic unlock on for the pool.
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 

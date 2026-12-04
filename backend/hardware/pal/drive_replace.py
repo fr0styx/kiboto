@@ -676,6 +676,19 @@ def start(pool: Any, old: str, new: str, run: Run, key: str = "", read_others: b
     return {"started": True, "pool": pool.id, "old": member["label"], "new": target}
 
 
+def btrfs_replace(mount: str, devid: str, label: str, target: str, run: Run) -> None:
+    """`btrfs replace start -r`: drive `devid` (now at `label`) copied onto `target`, read only where
+    no other copy exists, checked that it runs and followed to its end (mirror_again). For an
+    encrypted pool's spare opened beside the failing drive (spare_copy_luks). ReplaceError when
+    btrfs refuses."""
+    code, out, err = run(["btrfs", "replace", "start", "-f", "-r", devid, target, mount])
+    if code != 0:
+        lines = (err or out or "").strip().splitlines()
+        raise ReplaceError("failed", lines[-1][:300] if lines else "The pool's tool refused the replacement.")
+    _btrfs_started(mount, devid, label, run)
+    _watch_rebuild(mount, run)
+
+
 REBUILD_POLL = 15.0  # seconds between looks at a running btrfs replacement
 REBUILD_LIMIT = 14 * 24 * 3600  # a rebuild that runs longer than this is left to the plan's own look
 

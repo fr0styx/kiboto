@@ -446,8 +446,10 @@ def rotate_key_here(pool_id: str, do: Run | None = None, current_key: str = "") 
         raise ValueError(f"Unlock pool {pool_id} before rotating its recovery key.")
     if _settle_new_key(pool_id, do) is not None:
         raise ValueError("A new recovery key is waiting to be confirmed. Confirm it or cancel it first.")
-    new_key = machine_key.new_recovery_key()
     row = _luks_row(pool_id)
+    if row is not None and row.get("luks_copy") is not None:  # the spare would keep only the old key
+        raise ValueError("A drive of this pool is being copied to a spare. Change its key once that has finished.")
+    new_key = machine_key.new_recovery_key()
     rec = rot.new_note(pool_id, new_key, "luks" if row is not None else "zfs")
     if row is not None:
         rec["slots"] = rot.add_luks_key(row, _old_luks_key(pool_id, current_key, do), new_key, do)

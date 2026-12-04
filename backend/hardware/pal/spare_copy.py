@@ -7,10 +7,14 @@ attached: `zpool replace`, `btrfs replace start -r` (the failing drive is read o
 copy exists), `mdadm --replace --with`. The pool keeps every copy while it runs.
 
 Everything is checked again here, just before the start, whatever the page showed: the pool keeps
-a second copy, is not encrypted on LUKS drives, nothing else runs on it (scrub, balance, rebuild),
+a second copy, nothing else runs on it (scrub, balance, rebuild),
 an mdadm array is complete, the failing drive still reads, and the spare is empty: probed on the
 drive itself, so one that got a partition table or a file system since is refused. Drives are
 named by serial number, so a /dev name that moved to another drive after a restart is never used.
+
+A btrfs pool on LUKS drives is copied by spare_copy_luks: the spare is encrypted with the pool's key
+(the one the machine keeps for it) and opened beside the failing drive, and the pool's record is
+switched to it once the copy is verified.
 
 Deciding only reads (plan): no balance is started and no drive is probed.
 
@@ -28,7 +32,8 @@ WHY = {  # refusal key -> English sentence (the page words them as srv.spare_<ke
     "no_copy": "This pool keeps no second copy, so its drives are not copied to a spare.",
     "one_drive": "This pool is on one drive, so it is not copied to a spare.",
     "no_status": "Kiboto cannot read this pool's drives right now.",
-    "encrypted": "On a pool of encrypted drives a drive is replaced once it is gone, not copied while it runs.",
+    "needs_key": "Kiboto keeps no key for this encrypted pool, so it cannot encrypt the spare. Turn on automatic unlock for the pool first.",
+    "busy_key": "A new recovery key for this pool waits to be confirmed. Confirm or cancel it first.",
     "busy_rebuild": "A drive of this pool is being rebuilt or copied already.",
     "busy_scrub": "This pool is being checked (scrub). Copy the drive once the check has finished.",
     "busy_balance": "This pool is being rebalanced. Copy the drive once that has finished.",
@@ -128,15 +133,19 @@ def plan(pool: Any, run: Run) -> dict[str, Any]:
     """The replace plan (drive_replace.plan, only read) with what the copy to a spare needs
     besides: the spares (empty drives, then the pool's hot spares), what runs on the pool now, and
     whether all its drives are there."""
+    from backend.hardware.pal import spare_copy_luks
+
     p = drive_replace.plan(pool, run, tidy=False)
     spares = [{**d, "kind": "free", "id": d.get("path", "")} for d in p.get("drives") or []]
     if p.get("fs") == "zfs" and p.get("can"):
         spares += hot_spares(pool, run)
+    luks_why = spare_copy_luks.refusal(pool) if p.get("luks") and p.get("can") else ""
     return {
         "pool": p["pool"],
         "fs": p["fs"],
-        "can": bool(p["can"]) and not p.get("luks"),
-        "why": "encrypted" if p.get("luks") else p.get("why", ""),
+        "luks": bool(p.get("luks")),
+        "can": bool(p["can"]) and not luks_why,
+        "why": luks_why or p.get("why", ""),
         "members": p.get("members") or [],
         "spares": spares,
         "progress": p.get("progress") or {"running": False, "percent": None},
@@ -194,15 +203,27 @@ def start(pool: Any, failing: str, spare: str, run: Run) -> dict[str, Any]:
     else:
         if not blank(drive["path"], run):
             raise refuse("not_empty")
-        done = drive_replace.start(pool, member["id"], drive["path"], run, read_others=True)
+        if p["luks"]:  # encrypted with the pool's key and opened beside the failing drive
+            from backend.hardware.pal import spare_copy_luks
+
+            done = spare_copy_luks.start(pool, member, drive, run, refuse)
+        else:
+            done = drive_replace.start(pool, member["id"], drive["path"], run, read_others=True)
     return {**done, "kind": drive["kind"], "failing": member["serial"], "spare": drive["serial"]}
 
 
 def finish(pool: Any, failing: str, spare: str, run: Run) -> dict[str, Any]:
     """After the copy ended: whether the spare is a working drive of the pool now and the failing
     one is out. An mdadm array leaves the copied drive as faulty: it is taken out of the array here
-    (`mdadm --remove`), the one with the failing drive's serial and no slot, nothing else."""
+    (`mdadm --remove`), the one with the failing drive's serial and no slot, nothing else. An
+    encrypted pool's record is switched to the spare, or the copy rolled back (spare_copy_luks)."""
     p = drive_replace.plan(pool, run, tidy=False)
+    if p.get("luks"):
+        from backend.hardware.pal import spare_copy_luks
+
+        settled = spare_copy_luks.finish(pool, p, failing, spare, run)
+        if settled is not None:
+            return settled
     if p["progress"].get("running"):
         return {"ended": False, "joined": False, "old_out": False}
     by_serial = {str(m.get("serial") or "").upper(): m for m in p.get("members") or [] if m.get("serial")}

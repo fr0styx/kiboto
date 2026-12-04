@@ -3,11 +3,11 @@ already in the machine while it still reads, so the pool keeps its copies the wh
 
 When it is offered, from records only (no drive is woken to decide): the drive's verdict says
 "now" or "soon", or its score is 30 or less, or its risk is very high; it belongs to a pool Kiboto
-runs whose own tool replaces a drive in place, that is not read-only, not locked, not encrypted on
-LUKS drives and on which nothing else runs (scrub, balance, rebuild, another copy); the failing
-drive still reads, is not too hot, and an empty drive at least as large is there. Spares that
-passed the full new-drive check (a `ready` certificate) come first; an unchecked one is used only
-after a plain warning that the person confirms.
+runs whose own tool replaces a drive in place, that is not read-only, not locked (on LUKS drives:
+only when the machine keeps its key) and on which nothing else runs (scrub, balance, rebuild,
+another copy); the failing drive still reads, is not too hot, and an empty drive at least as large
+is there. Spares that passed the full new-drive check (a `ready` certificate) come first; an
+unchecked one is used only after a plain warning that the person confirms.
 
 A copy is started by a person who can change storage, with the server's confirmation, or, only
 when an administrator turned it on (off by default, its own confirmation), by Kiboto itself for a

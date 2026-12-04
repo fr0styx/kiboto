@@ -19,7 +19,7 @@ from typing import Any
 
 from backend import config
 from backend.config import DATA_DIR, logger
-from backend.fsutil import atomic_write_json
+from backend.fsutil import atomic_write_json, locked_json
 
 Runner = Callable[[list[str]], tuple[int, str, str]]
 KINDS = ("zfs", "btrfs", "ext4", "xfs")  # xfs: only ever imported, never made
@@ -73,6 +73,13 @@ def unsafe(row: dict[str, Any]) -> str:
         not isinstance(luks, list) or not all(isinstance(u, str) and _UUID.fullmatch(u) for u in luks)
     ):
         return "its encrypted drives are not named as Kiboto names them"
+    if row.get("luks_copy") is not None:
+        from backend.hardware.pal import pool_luks
+
+        try:
+            pool_luks.copy_of(row)
+        except (ValueError, TypeError, AttributeError):
+            return "the drive it copies is not named as Kiboto names it"
     return ""
 
 
@@ -165,7 +172,9 @@ def on_luks(pool_id: str) -> bool:
 
 def luks_uuids() -> set[str]:
     """The LUKS UUIDs of every recorded pool: a closed container of one is not an unused drive."""
-    return {u for r in load() for u in (r.get("luks") or []) if isinstance(u, str)}
+    found = {u for r in load() for u in (r.get("luks") or []) if isinstance(u, str)}
+    copies = (r.get("luks_copy") for r in load())  # a spare being filled is the pool's too (ADR 0018)
+    return found | {c["uuid"] for c in copies if isinstance(c, dict) and isinstance(c.get("uuid"), str)}
 
 
 def pool_uuids() -> set[str]:
@@ -214,6 +223,44 @@ def set_luks(name: str, luks: list[str]) -> None:
             r["luks"] = list(luks)
             _save(rows)
             return
+
+
+def set_luks_copy(name: str, copy: dict[str, Any] | None) -> bool:
+    """Names the spare a failing drive of an encrypted pool is copied onto (ADR 0018), beside the
+    list of its drives, which keeps the old drive until the copy is verified; None takes it away.
+    One atomic write. False when there is no such pool."""
+    with locked_json(_file()):
+        rows = load()
+        for r in rows:
+            if r["name"] == name:
+                if copy is None:
+                    r.pop("luks_copy", None)
+                else:
+                    r["luks_copy"] = dict(copy)
+                _save(rows)
+                return True
+    return False
+
+
+def switch_luks_copy(name: str) -> bool:
+    """After a verified copy: the spare takes the failing drive's place in the list and the note of
+    the copy goes, in one atomic write, so the next start opens the spare and never the old drive.
+    Only when the place still holds the drive the copy was started from. True when it switched."""
+    with locked_json(_file()):
+        rows = load()
+        for r in rows:
+            copy, ids = r.get("luks_copy"), list(r.get("luks") or [])
+            if r["name"] != name or not isinstance(copy, dict):
+                continue
+            slot = copy.get("slot")
+            if not isinstance(slot, int) or not 0 <= slot < len(ids) or ids[slot] != copy.get("old"):
+                return False
+            ids[slot] = copy["uuid"]
+            r["luks"] = ids
+            del r["luks_copy"]
+            _save(rows)
+            return True
+    return False
 
 
 def rename(old: str, new: str) -> None:
