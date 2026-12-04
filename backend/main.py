@@ -720,6 +720,9 @@ def _machine_at_start() -> None:
         native_update.add_missing_tools_now()
     except (OSError, native_update.UpdateFailed) as e:
         logger.warning("[Main] The machine's tools were not checked: %s", e)
+    from backend.services import host_basics
+
+    host_basics.keys_only_when_pending()  # password sign-in over SSH off, when that is still to do
     try:
         rows = drive_sleep.at_start()
     except (OSError, ValueError) as e:

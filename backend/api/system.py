@@ -1819,8 +1819,22 @@ async def _apply_natively(target_img: str, version: str, channel: str, signature
     # units run on through it (A15). Going back (start_back) still shuts them down: a version from
     # before A15 would not find them again.
     await asyncio.to_thread(machines_first, True, True)
+    since = time.time()
     try:
         await asyncio.to_thread(native_update.start, target_img, version, config.DATA_DIR, config.PORT)
+    except native_update.StillGettingReady:
+        # the root service goes on making it ready: the page watches for the restart or the result
+        return {
+            "status": "preparing",
+            "since": since,
+            "channel": channel,
+            "target_image": target_img,
+            "auto_restarting": True,
+            "signature": signature,
+            "message": "Kiboto is still getting the update ready; it restarts by itself once it is.",
+        }
+    except native_update.UpdateBusy as e:
+        raise HTTPException(status_code=409, detail=f"The update was not started: {e}") from e
     except native_update.UpdateFailed as e:
         raise HTTPException(status_code=502, detail=f"The update was not applied: {e}") from e
     return {
@@ -2076,6 +2090,8 @@ async def post_revert_system_update(
         await asyncio.to_thread(machines_first)
         try:
             await asyncio.to_thread(native_update.start_back, match["id"], config.DATA_DIR, config.PORT)
+        except native_update.UpdateBusy as e:
+            raise HTTPException(status_code=409, detail=f"Could not go back: {e}") from e
         except native_update.UpdateFailed as e:
             raise HTTPException(status_code=502, detail=f"Could not go back: {e}") from e
         add_event(

@@ -13020,4 +13020,11 @@ export default {
   "outside.photos_title": "Fotos",
   "outside.photos_count": "{n, plural, one {# Foto} other {# Fotos}}",
   "srv.cast_pair_first_receiver": "Dieser AirPlay-Empfänger muss einmal gekoppelt werden. Ein Administrator kann ihn unter Einstellungen, Netzwerk koppeln.",
+  "fw.trial_keep_here": "Die Firewall ist zur Probe eingeschaltet. Wenn diese Seite noch funktioniert, lassen Sie sie eingeschaltet. Andernfalls schaltet sie sich in {seconds} Sekunden von selbst wieder aus.",
+  "fw.trial_over": "Niemand hat die Firewall eingeschaltet gelassen, daher hat sie sich von selbst wieder ausgeschaltet.",
+  "fw.trial_keep": "Firewall eingeschaltet lassen",
+  "fw.trial_back": "Wieder ausschalten",
+  "dr.why_luks_working": "In einem verschlüsselten Pool wird ein Laufwerk erst ersetzt, wenn es nicht mehr da ist: Nehmen Sie es heraus (oder starten Sie ohne es neu) und ersetzen Sie es dann.",
+  "sysu.still_preparing": "Kiboto bereitet das Update noch vor. Diese Seite beobachtet weiter und verbindet sich neu, wenn Kiboto neu startet.",
+  "sysu.not_ready": "es konnte nicht vorbereitet werden",
 };

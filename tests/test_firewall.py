@@ -26,6 +26,10 @@ def _state(tmp_path, monkeypatch):
     monkeypatch.setattr(firewall, "_nft", lambda: "nft")
     monkeypatch.setattr(firewall, "IF_INET6", str(tmp_path / "no-if_inet6"))
     monkeypatch.setitem(firewall._loaded, "text", "")
+    # the way back is a pretend one too: the real one runs systemd-run, which a test machine may have
+    # without a running systemd, and then turning the firewall on refuses before the case under test
+    monkeypatch.setattr(firewall, "_arm", lambda timeout, run, later: True)
+    monkeypatch.setattr(firewall, "_timer", lambda action, run: "")
 
 
 class Run:
@@ -126,7 +130,7 @@ def test_the_public_ipv6_network_this_machine_is_on_is_home(tmp_path, monkeypatc
     [
         ("192.168.1.20", True),
         ("10.0.2.2", True),
-        ("100.101.102.103", True),  # Tailscale
+        ("100.101.102.103", True),  # Tailscale, reached through its port (stubbed below)
         ("127.0.0.1", True),
         ("::1", True),
         ("fe80::1%enp1s0", True),
@@ -138,7 +142,8 @@ def test_the_public_ipv6_network_this_machine_is_on_is_home(tmp_path, monkeypatc
         ("testclient", True),  # not an address: never a reason to refuse
     ],
 )
-def test_which_addresses_are_home(address, at_home):
+def test_which_addresses_are_home(address, at_home, monkeypatch):
+    monkeypatch.setattr(firewall, "_via_mesh", lambda ip: True)
     assert firewall.is_home(address) is at_home
 
 

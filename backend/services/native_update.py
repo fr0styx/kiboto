@@ -12,6 +12,8 @@ version's code). It stops Kiboto, snapshots the data folder, switches, starts, a
 new version reports "ok" and keeps doing so. If it does not, the helper puts the data and the old
 version back and starts that again. `current` and `previous` under /opt/kiboto are the two versions."""
 
+import contextlib
+import fcntl
 import hashlib
 import io
 import json
@@ -35,7 +37,8 @@ PARTS = ("backend", "static", "app.py", "requirements.lock", "packaging")  # /ap
 NEEDED = ("backend", "static", "requirements.lock")
 BUILD_ENV = ("BUILD_COMMIT", "BUILD_DATE", "KIBOTO_IMAGE_VARIANT", "KIBOTO_CHANNEL")
 SERVICE = "kiboto.service"
-UNITS = ("kiboto.service", "kiboto-pools.service", "kiboto-door.service")  # packaging/, installed by install.sh
+# packaging/, installed by install.sh; kiboto-firewall.service loads the firewall before the network
+UNITS = ("kiboto.service", "kiboto-pools.service", "kiboto-door.service", "kiboto-firewall.service")
 UNIT_DIR = "/etc/systemd/system"
 HEALTH_TIMEOUT_SECS = 240
 OK_DWELL_SECS = 20
@@ -48,6 +51,128 @@ class UpdateFailed(RuntimeError):
 
 class Damaged(UpdateFailed):
     """The download is there but its files are empty: a power cut while Docker saved it."""
+
+
+class UpdateBusy(UpdateFailed):
+    """An update or a going back is already running: a second one would build over its files and
+    stop and start Kiboto in the middle of its work."""
+
+
+class StillGettingReady(UpdateFailed):
+    """The root service had the request and did not answer in time: it goes on making the new
+    version ready, and the result is recorded (update_result.json) as with any update."""
+
+
+# --- one update at a time -------------------------------------------------------------------------
+# A lock in /opt/kiboto (root's folder; the web user cannot write there). The door holds it while it
+# makes the version ready and hands it to the helper; the helper takes it over and holds it for its
+# whole run, so it holds also when the door's answer timed out. Between the two, the door leaves a
+# note that the helper is on its way, for HANDOVER_SECS.
+LOCK = "update.lock"
+SWITCHING = "switching.json"  # an update or going back between stopping Kiboto and its result
+HANDOVER_SECS = 120
+BUSY = "an update or going back is already running; try again when it has finished"
+FINISH_UNIT = "kiboto-update-finish"
+FINISH_WAIT_SECS = 900  # at a machine's start Kiboto comes after the network and the door
+
+
+def _open_lock(prefix: str) -> int:
+    try:
+        return os.open(os.path.join(prefix, LOCK), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    except OSError as e:
+        raise UpdateFailed(f"the update lock could not be opened: {e}") from e
+
+
+def _try_lock(fd: int) -> bool:
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
+
+
+def _note(fd: int) -> str:
+    os.lseek(fd, 0, os.SEEK_SET)
+    return os.read(fd, 200).decode("utf-8", "replace")
+
+
+def _set_note(fd: int, text: str) -> None:
+    os.ftruncate(fd, 0)
+    os.lseek(fd, 0, os.SEEK_SET)
+    os.write(fd, text.encode())
+
+
+def _handed(note: str, now: float) -> bool:
+    """Whether the note says a helper was started a moment ago and has not taken the lock yet."""
+    word, _, when = note.strip().partition(" ")
+    try:
+        return word == "handed" and now - float(when) < HANDOVER_SECS
+    except ValueError:
+        return False
+
+
+@contextlib.contextmanager
+def _update_lock(prefix: str) -> Any:
+    """Held while a version is made ready and handed over; UpdateBusy when another one runs."""
+    fd = _open_lock(prefix)
+    try:
+        if not _try_lock(fd) or _handed(_note(fd), time.time()):
+            raise UpdateBusy(BUSY)
+        yield fd
+    finally:
+        os.close(fd)  # and with it the lock
+
+
+def _hand_over(fd: int) -> None:
+    _set_note(fd, f"handed {time.time():.0f}\n")
+
+
+def _take_over(prefix: str, wait: float = HANDOVER_SECS, sleep: Any = time.sleep) -> int | None:
+    """The helper's hold for its whole run, taken once the door has let go. None when another
+    helper holds it all that time."""
+    fd = _open_lock(prefix)
+    end = time.monotonic() + wait
+    while not _try_lock(fd):
+        if time.monotonic() >= end:
+            os.close(fd)
+            return None
+        sleep(0.2)
+    _set_note(fd, f"helper {os.getpid()}\n")
+    return fd
+
+
+def _let_go(fd: int) -> None:
+    try:
+        _set_note(fd, "")
+    finally:
+        os.close(fd)
+
+
+def _mark(prefix: str, m: dict[str, Any]) -> None:
+    """Where the switch is, for the door to finish or undo when the helper never got to its end."""
+    from backend.fsutil import atomic_write_json
+
+    atomic_write_json(os.path.join(prefix, SWITCHING), m)  # whole or not at all, root's only (0600)
+
+
+def _unmark(prefix: str) -> None:
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(os.path.join(prefix, SWITCHING))
+
+
+def _marked(prefix: str) -> dict[str, Any] | None:
+    try:
+        with open(os.path.join(prefix, SWITCHING), encoding="utf-8") as f:
+            m = json.load(f)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        logger.error("[Update] The record of an unfinished update could not be read: %s", e)
+        return None
+    keys = ("to", "from", "restore", "data_dir", "image")
+    if not isinstance(m, dict) or m.get("kind") not in ("update", "back") or type(m.get("port")) is not int:
+        return None
+    return m if all(isinstance(m.get(k), str) for k in keys) else None
 
 
 def _run(
@@ -749,47 +874,195 @@ def apply(rel: str, data_dir: str, port: int, image: str = "", prefix: str = PRE
     """The helper's work, run outside the service: switch to `rel`, and back if it does not hold.
     Returns "updated", "rolled_back" or "not_applied"."""
     run = run or _run
+    held = _take_over(prefix)
+    if held is None:
+        if os.path.realpath(rel) != os.path.realpath(os.path.join(prefix, "current")):
+            shutil.rmtree(rel, ignore_errors=True)
+        _record(data_dir, "not_applied", BUSY, to_image=image)
+        return "not_applied"
+    try:
+        current = os.path.join(prefix, "current")
+        m = {
+            "kind": "update",
+            "to": rel,
+            "from": os.path.realpath(current) if os.path.islink(current) else "",
+            "earlier": _previous(prefix),
+            "restore": "",
+            "data_dir": data_dir,
+            "port": int(port),
+            "image": image,
+        }
+        return _stopped_for(m, prefix, run, _switch)
+    finally:
+        _let_go(held)
+
+
+def _stopped_for(m: dict[str, Any], prefix: str, run: Any, work: Any) -> str:
+    """Kiboto stopped for `work`, and never left stopped: whatever ends `work` early, the version
+    before is put back and started, and the result is recorded. The record of where the switch
+    is (SWITCHING) lets the door do the same at its next start after a power cut."""
+    _mark(prefix, m)
     run(["systemctl", "stop", SERVICE], timeout=180)
-    running = os.path.realpath(os.path.join(prefix, "current"))
+    finished = False
+    try:
+        result = work(m, prefix, run)
+        finished = True
+        return result
+    finally:
+        if not finished:
+            _never_left_stopped(m, prefix, run)
+
+
+def _never_left_stopped(m: dict[str, Any], prefix: str, run: Any) -> None:
+    err = sys.exc_info()[1]
+    why = f"it stopped part way ({err.__class__.__name__}: {err})" if err else "it stopped part way"
+    logger.error("[Update] %s: putting the version before back", why)
+    try:
+        _undo(m, why, prefix, run)
+    finally:
+        if _marked(prefix) is not None:  # the way back stopped too: Kiboto runs, and it is said
+            run(["systemctl", "start", SERVICE], timeout=120)
+            _record(m["data_dir"], "not_applied" if m["kind"] == "update" else "not_reverted", why)
+            _unmark(prefix)
+
+
+def _switch(m: dict[str, Any], prefix: str, run: Any) -> str:
+    rel, data_dir, image = m["to"], m["data_dir"], m["image"]
     try:
         # the version this data belongs to: going back takes both together
-        extra = {"kind": "update", "to": os.path.basename(rel), "from_release": os.path.basename(running)}
+        extra = {"kind": "update", "to": os.path.basename(rel), "from_release": os.path.basename(m["from"])}
         snapshot = _in_the_owners_name(data_dir, ["take", data_dir, "before-update", json.dumps(extra)])
     except OSError as e:
         _hand_back(data_dir)
         run(["systemctl", "start", SERVICE], timeout=120)
         _record(data_dir, "not_applied", f"could not snapshot the data folder: {e}", to_image=image)
+        _unmark(prefix)
         return "not_applied"
     _keep_a_copy(rel, data_dir)
-    earlier = _previous(prefix)
-    before = point_at(rel, prefix)
+    m["restore"] = snapshot
+    _mark(prefix, m)
+    point_at(rel, prefix)
     _door_follows(rel, run)
     _hand_back(data_dir)
-    ok, why = _start_and_check(port, run)
+    ok, why = _start_and_check(m["port"], run)
     if ok:
         ok, door_why = door_runs(rel)
         why = why if ok else door_why
     if ok:
-        _record(data_dir, "updated", why, to_image=image)
-        prune(prefix)
-        forget_images()
-        return "updated"
+        return _kept(m, why, prefix)
     logger.error("[Update] The new version did not hold (%s): going back", why)
-    run(["systemctl", "stop", SERVICE], timeout=180)
-    try:
-        _in_the_owners_name(data_dir, ["restore", snapshot, data_dir])
-    except (OSError, ValueError) as e:
-        why = f"{why}; the earlier data could not be put back: {e}"
-    if before:
-        point_at(before, prefix)
-        _door_follows(before, run)
-        _set_previous(prefix, earlier)  # the version that failed is nobody's "previous"
-        shutil.rmtree(rel, ignore_errors=True)
+    return _undo(m, why, prefix, run)
+
+
+def _kept(m: dict[str, Any], why: str, prefix: str) -> str:
+    if m["kind"] == "back":
+        _record(m["data_dir"], "reverted", why)
+        _unmark(prefix)
+        return "reverted"
+    _record(m["data_dir"], "updated", why, to_image=m["image"])
+    _unmark(prefix)
+    prune(prefix)
+    forget_images()
+    return "updated"
+
+
+def _undo(m: dict[str, Any], why: str, prefix: str, run: Any) -> str:
+    """Back to the version the switch started from, with its data where the data was changed: the
+    new version ran on it (switched), or going back had begun to put older data in."""
+    data_dir, update = m["data_dir"], m["kind"] == "update"
+    switched = bool(m["from"]) and os.path.realpath(os.path.join(prefix, "current")) == os.path.realpath(m["to"])
+    restore = m["restore"] if (switched or m.get("data_changed")) else ""
+    if switched or restore:
+        run(["systemctl", "stop", SERVICE], timeout=180)
+    if restore:
+        try:
+            _in_the_owners_name(data_dir, ["restore", restore, data_dir])
+        except (OSError, ValueError) as e:
+            what = "the earlier data" if update else "the data of before"
+            why = f"{why}; {what} could not be put back: {e}"
+    if switched:
+        point_at(m["from"], prefix)
+        _door_follows(m["from"], run)
+        if update:
+            _set_previous(prefix, m.get("earlier") or "")  # the version that failed is nobody's "previous"
+            shutil.rmtree(m["to"], ignore_errors=True)
     run(["systemctl", "reset-failed", SERVICE], timeout=30)  # a crash loop may have used up its starts
     _hand_back(data_dir)
     run(["systemctl", "start", SERVICE], timeout=120)
-    _record(data_dir, "rolled_back", why, to_image=image)
-    return "rolled_back"
+    if update:
+        result = "rolled_back" if switched else "not_applied"
+        _record(data_dir, result, why, to_image=m["image"])
+    else:
+        result = "not_reverted"
+        _record(data_dir, result, f"{why}; the version before going back runs again" if switched else why)
+    _unmark(prefix)
+    return result
+
+
+def after_cut_off(prefix: str = PREFIX, run: Any = None) -> bool:
+    """At the root service's start: an update or going back the machine stopped in the middle of
+    (a power cut, a helper that was killed) goes to a helper that finishes it or goes back. Not
+    while a helper runs: the helper itself starts the door again on the new version. True when
+    one was handed over."""
+    m = _marked(prefix)
+    if m is None:
+        return False
+    run = run or _run
+    fd = _open_lock(prefix)
+    try:
+        if not _try_lock(fd) or _handed(_note(fd), time.time()):
+            return False
+        current = os.path.realpath(os.path.join(prefix, "current"))
+        code, said = run(
+            [
+                "systemd-run",
+                "--no-block",  # the door is starting: never wait for the machine's start here
+                "--unit",
+                FINISH_UNIT,
+                "--collect",
+                "--quiet",
+                f"--working-directory={current}",
+                f"--setenv=DATA_DIR={m['data_dir']}",
+                os.path.join(current, "venv", "bin", "python"),
+                "-m",
+                "backend.services.native_update",
+                "finish",
+            ],
+            timeout=30,
+        )
+        if code != 0:
+            logger.error("[Update] An unfinished update could not be handed to a helper: %s", said)
+            return False
+        _hand_over(fd)
+        logger.warning("[Update] An update the machine stopped in the middle of is being finished")
+        return True
+    finally:
+        os.close(fd)
+
+
+def finish(prefix: str = PREFIX, run: Any = None) -> str:
+    """The helper after_cut_off starts: the version switched to stays when it holds now, else the
+    one before comes back with its data. "" when there was nothing left to do."""
+    run = run or _run
+    held = _take_over(prefix)
+    if held is None:
+        return ""
+    try:
+        m = _marked(prefix)
+        if m is None:
+            return ""
+        if os.path.realpath(os.path.join(prefix, "current")) != os.path.realpath(m["to"]):
+            return _undo(m, "the machine stopped before the switch", prefix, run)
+        run(["systemctl", "start", "--no-block", SERVICE], timeout=30)
+        ok, why = healthy(m["port"], timeout=FINISH_WAIT_SECS, stopped=lambda: restarts(run))
+        if ok and m["kind"] == "update":
+            ok, door_why = door_runs(m["to"])
+            why = why if ok else door_why
+        if ok:
+            return _kept(m, why, prefix)
+        return _undo(m, f"the machine stopped during the switch, and then {why}", prefix, run)
+    finally:
+        _let_go(held)
 
 
 # --- going back to the version before ---------------------------------------------------------------
@@ -811,7 +1084,7 @@ def versions_to_go_back_to(data_dir: str, prefix: str = PREFIX) -> list[dict[str
                 "version": _shown(name),
                 "image": "",
                 "tag": name,
-                "image_available": os.path.isdir(os.path.join(prefix, "releases", name)),
+                "image_available": bool(_release_named(name, prefix)),
             }
         )
     return out
@@ -825,51 +1098,76 @@ def _shown(name: str) -> str:
     return parts[0]
 
 
+_RELEASE_NAME = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,99}$")
+
+
+def _release_named(name: str, prefix: str = PREFIX) -> str:
+    """The folder of a kept release by its name, "" when the name is not one: never ".", "..", a
+    path, or a link leading out of releases/."""
+    root = os.path.join(prefix, "releases")
+    rel = os.path.join(root, name)
+    if not _RELEASE_NAME.match(name or "") or os.path.dirname(os.path.realpath(rel)) != os.path.realpath(root):
+        return ""
+    return rel if os.path.isdir(rel) else ""
+
+
 def back(snapshot: str, data_dir: str, port: int, prefix: str = PREFIX, run: Any = None) -> str:
     """The helper's work for going back: the release the snapshot belongs to and the data as it
     was, together. The data of now is saved first. Returns "reverted" or "not_reverted"."""
     run = run or _run
     with open(os.path.join(snapshot, "manifest.json"), encoding="utf-8") as f:
         name = str(json.load(f).get("from_release") or "")
-    rel = os.path.join(prefix, "releases", name)
-    if not name or "/" in name or not os.path.isdir(rel):
+    rel = _release_named(name, prefix)
+    if not rel:
         _record(data_dir, "not_reverted", "the version to go back to is no longer here")
         return "not_reverted"
-    run(["systemctl", "stop", SERVICE], timeout=180)
-    now_data = ""
+    held = _take_over(prefix)
+    if held is None:
+        _record(data_dir, "not_reverted", BUSY)
+        return "not_reverted"
     try:
-        now_data = _in_the_owners_name(data_dir, ["take", data_dir, "before-revert", json.dumps({"kind": "revert"})])
-        _in_the_owners_name(data_dir, ["restore", snapshot, data_dir])
+        current = os.path.join(prefix, "current")
+        m = {
+            "kind": "back",
+            "to": rel,
+            "from": os.path.realpath(current) if os.path.islink(current) else "",
+            "restore": "",
+            "data_dir": data_dir,
+            "port": int(port),
+            "image": "",
+            "snapshot": snapshot,
+        }
+        return _stopped_for(m, prefix, run, _go_back)
+    finally:
+        _let_go(held)
+
+
+def _go_back(m: dict[str, Any], prefix: str, run: Any) -> str:
+    rel, data_dir = m["to"], m["data_dir"]
+    try:
+        m["restore"] = _in_the_owners_name(
+            data_dir, ["take", data_dir, "before-revert", json.dumps({"kind": "revert"})]
+        )
+        m["data_changed"] = True  # from here on the data of now is what a way back puts in
+        _mark(prefix, m)
+        _in_the_owners_name(data_dir, ["restore", m["snapshot"], data_dir])
     except (OSError, ValueError) as e:
         _hand_back(data_dir)
         run(["systemctl", "start", SERVICE], timeout=120)
         _record(data_dir, "not_reverted", f"the earlier data could not be put back: {e}")
+        _unmark(prefix)
         return "not_reverted"
-    came_from = point_at(rel, prefix)
+    point_at(rel, prefix)
     _door_follows(rel, run)
     run(["systemctl", "reset-failed", SERVICE], timeout=30)
     _hand_back(data_dir)
-    ok, why = _start_and_check(port, run)
+    ok, why = _start_and_check(m["port"], run)
     if ok:
-        _record(data_dir, "reverted", why)
-        return "reverted"
+        return _kept(m, why, prefix)
     # the older version does not start: back to the one it came from, with its data (A3), as an
     # update that does not hold goes back; else the machine was left on a version that does not run
     logger.error("[Update] The version gone back to did not start (%s): returning", why)
-    run(["systemctl", "stop", SERVICE], timeout=180)
-    if now_data:
-        try:
-            _in_the_owners_name(data_dir, ["restore", now_data, data_dir])
-        except (OSError, ValueError) as e:
-            why = f"{why}; the data of before could not be put back: {e}"
-    if came_from:
-        point_at(came_from, prefix)
-        _door_follows(came_from, run)
-    run(["systemctl", "reset-failed", SERVICE], timeout=30)
-    _hand_back(data_dir)
-    run(["systemctl", "start", SERVICE], timeout=120)
-    _record(data_dir, "not_reverted", f"{why}; the version before going back runs again")
-    return "not_reverted"
+    return _undo(m, why, prefix, run)
 
 
 def _door(op: str, here: Any, **args: Any) -> Any:
@@ -880,6 +1178,8 @@ def _door(op: str, here: Any, **args: Any) -> Any:
         return door.via(op, here, **args)
     except UpdateFailed:
         raise
+    except door.DoorLost as e:  # it may still be running there: never "not applied"
+        raise StillGettingReady(str(e)) from None
     except (RuntimeError, ValueError) as e:  # the door's refusal or failure, said as it was
         raise UpdateFailed(str(e)) from None
 
@@ -907,27 +1207,29 @@ def _start_back_here(snapshot_id: str, data_dir: str, port: int, prefix: str = P
     if not snap:
         raise UpdateFailed("that earlier version is not available")
     current = os.path.realpath(os.path.join(prefix, "current"))
-    code, said = run(
-        [
-            "systemd-run",
-            "--unit",
-            f"kiboto-revert-{int(time.time())}",
-            "--collect",
-            "--quiet",
-            f"--working-directory={current}",
-            f"--setenv=DATA_DIR={data_dir}",
-            os.path.join(current, "venv", "bin", "python"),
-            "-m",
-            "backend.services.native_update",
-            "back",
-            snap["path"],
-            data_dir,
-            str(port),
-        ],
-        timeout=30,
-    )
-    if code != 0:
-        raise UpdateFailed(f"going back could not be handed over: {said}")
+    with _update_lock(prefix) as lock:
+        code, said = run(
+            [
+                "systemd-run",
+                "--unit",
+                f"kiboto-revert-{int(time.time())}",
+                "--collect",
+                "--quiet",
+                f"--working-directory={current}",
+                f"--setenv=DATA_DIR={data_dir}",
+                os.path.join(current, "venv", "bin", "python"),
+                "-m",
+                "backend.services.native_update",
+                "back",
+                snap["path"],
+                data_dir,
+                str(port),
+            ],
+            timeout=30,
+        )
+        if code != 0:
+            raise UpdateFailed(f"going back could not be handed over: {said}")
+        _hand_over(lock)
 
 
 def start(
@@ -951,6 +1253,19 @@ def _start_here(
     image: str, version: str, data_dir: str, port: int, prefix: str = PREFIX, run: Any = None, unpack: str = ""
 ) -> str:
     run = run or _run
+    with _update_lock(prefix) as lock:  # UpdateBusy, before anything is made or recorded
+        try:
+            rel = _ready_and_handed(image, version, data_dir, port, prefix, run, unpack)
+        except UpdateFailed as e:
+            # recorded too: whoever asked may no longer wait for the answer (the door's timed out)
+            # and watches update_result.json instead
+            _record(data_dir, "not_applied", str(e), to_image=image)
+            raise
+        _hand_over(lock)
+    return rel
+
+
+def _ready_and_handed(image: str, version: str, data_dir: str, port: int, prefix: str, run: Any, unpack: str) -> str:
     rel = prepare(unpack or image, version, prefix, run)
     python = os.path.join(os.path.realpath(os.path.join(prefix, "current")), "venv", "bin", "python")
     unit = f"kiboto-update-{int(time.time())}"
@@ -993,6 +1308,10 @@ def main(argv: list[str]) -> int:
         return 0 if result == "reverted" else 1
     if len(argv) == 3 and argv[1] == "back-latest":  # `kiboto revert` at the console, as root (A5)
         return back_latest(argv[2])
+    if argv[1:] == ["finish"]:  # started by the door after a power cut in the middle of a switch
+        result = finish()
+        print(result or "nothing to finish")
+        return 0 if result in ("", "updated", "reverted") else 1
     print("usage: python -m backend.services.native_update apply <release> <data dir> <port> [image]")
     return 2
 

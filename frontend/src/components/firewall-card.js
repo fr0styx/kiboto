@@ -43,6 +43,78 @@ export function firewallStatus(st) {
     : t('fw.off_all', 'Off: anything that can reach this NAS can reach every service on it.');
 }
 
+let _trialTick = null;
+
+/** The trial's sentence while `left` seconds remain, and after the machine turned it off again. */
+export function trialLine(left) {
+  if (left <= 0) return t('fw.trial_over', 'Nobody kept the firewall on, so it turned off again by itself.');
+  return t(
+    'fw.trial_keep_here',
+    'The firewall is on for a trial. If this page still works, keep it on. Otherwise it turns off again by itself in {seconds} seconds.',
+    { seconds: left }
+  );
+}
+
+function pill(id, text, cls) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.id = id;
+  b.className = cls;
+  b.textContent = text;
+  return b;
+}
+
+/** Turning the firewall on is a trial (like new network settings): kept from this page, or the
+ *  machine turns it off again by itself. Returns the box, or null when nothing is being tried. */
+export function drawTrial(mount, trial) {
+  if (_trialTick) clearInterval(_trialTick);
+  _trialTick = null;
+  if (!trial) return null;
+  const box = document.createElement('div');
+  box.className = 'fw-trial';
+  box.id = 'fw-trial';
+  box.setAttribute('role', 'alert');
+  const text = document.createElement('p');
+  text.id = 'fw-trial-text';
+  const keep = pill('fw-trial-keep', t('fw.trial_keep', 'Keep the firewall on'), 'btn-pill-toggle active is-primary');
+  const back = pill('fw-trial-back', t('fw.trial_back', 'Turn it off again'), 'btn-pill-toggle');
+  box.append(text, keep, back);
+  (mount.querySelector('.fw-head') || mount.firstChild)?.after(box);
+  const toggle = /** @type {HTMLButtonElement | null} */ (mount.querySelector('#fw-toggle'));
+  if (toggle) toggle.disabled = true; // one change at a time: keep it or turn it off first
+  const ends = Date.now() + (Number(trial.seconds_left) || 0) * 1000;
+  const draw = () => {
+    const left = Math.ceil((ends - Date.now()) / 1000);
+    text.textContent = trialLine(left);
+    if (left > 0) return;
+    if (_trialTick) clearInterval(_trialTick);
+    _trialTick = null;
+    keep.hidden = true;
+    back.textContent = t('diagnostics.close_btn', 'Close');
+    back.onclick = () => renderFirewallCard(mount);
+  };
+  const decide = async (path, focus) => {
+    let refused = '';
+    try {
+      await api.post(path, {});
+    } catch (e) {
+      refused = serverSaid(e?.body, e instanceof Error ? e.message : String(e));
+    }
+    await renderFirewallCard(mount);
+    const err = /** @type {HTMLElement | null} */ (mount.querySelector('#fw-error'));
+    if (refused && err) {
+      err.textContent = refused;
+      err.hidden = false;
+    }
+    /** @type {HTMLElement | null} */ (mount.querySelector(focus))?.focus();
+  };
+  keep.onclick = () => decide('/api/security/firewall/keep', '#fw-toggle');
+  back.onclick = () => decide('/api/security/firewall/back', '#fw-toggle');
+  draw();
+  _trialTick = setInterval(draw, 1000);
+  return box;
+}
+
 function html(st) {
   const names = NAMES();
   const lock = !st.possible;
@@ -83,6 +155,7 @@ export async function renderFirewallCard(mount = document.getElementById('firewa
   }
   mount.innerHTML = html(st);
   mount.hidden = false;
+  drawTrial(mount, st.trial);
   // U10: the card is drawn again from what the server holds after every change, refused or not, so a
   // refused tick does not stay ticked; focus goes back to the control that was used, not to the page.
   const send = async (enabled, focus) => {

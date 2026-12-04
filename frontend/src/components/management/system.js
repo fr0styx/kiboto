@@ -2,7 +2,7 @@
  * Mission Control: System info, updates, revert, diagnostics bundle.
  * Split out of management.js (ARCH-1); management.js re-exports everything here.
  */
-import { checkFailed, checkFailedText, keepRevertReachable } from './update-status.js';
+import { checkFailed, checkFailedText, keepRevertReachable, notReadyReason } from './update-status.js';
 import { bringToFront } from '../dock.js';
 import { api } from '../../api.js';
 import { showToast, showConfirmToast, showPromptToast } from '../../toast.js';
@@ -493,18 +493,37 @@ export async function applySystemUpdate() {
           return;
         }
 
-        if (progressDesc) progressDesc.textContent = t('sysu.restarting', 'Restarting container and reconnecting…');
+        // the root service is still making the new version ready (its answer took too long): it
+        // goes on there, so this keeps watching for the restart, or for the result saying it was not
+        const preparing = res?.status === 'preparing';
+        if (progressDesc)
+          progressDesc.textContent = preparing
+            ? t(
+                'sysu.still_preparing',
+                'Kiboto is still getting the update ready. This page keeps watching and reconnects when Kiboto restarts.'
+              )
+            : t('sysu.restarting', 'Restarting container and reconnecting…');
 
         // Poll health endpoint until back online
         let attempts = 0;
         let hasGoneDown = false;
-        const maxAttempts = 60;
+        const maxAttempts = preparing ? 1600 : 60; // making a version ready can take 20 minutes or more
         const interval = setInterval(async () => {
           attempts++;
+          if (preparing && !hasGoneDown && attempts % 4 === 0) {
+            const why = notReadyReason(await api.get('/api/system/updates/last-result').catch(() => null), res.since);
+            if (why) {
+              clearInterval(interval);
+              showToast(t('toast.update_failed', 'Update failed: {error}', { error: why }), 'error');
+              if (progressOverlay) progressOverlay.style.display = 'none';
+              if (applyBtn) applyBtn.disabled = false;
+              return;
+            }
+          }
           try {
             const h = await fetch('/api/health', { cache: 'no-store' });
             // Only declare update complete after the old container has dropped offline, or after grace period
-            if (h.ok && (hasGoneDown || attempts >= 8)) {
+            if (h.ok && (hasGoneDown || (!preparing && attempts >= 8))) {
               clearInterval(interval);
               setIconLabel(progressTitle, '🎉', t('ui.update_complete', 'Update Complete!'));
               if (progressDesc) progressDesc.textContent = t('ui.reloading_kiboto_workbench', 'Reloading Kiboto…');

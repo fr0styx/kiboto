@@ -298,6 +298,22 @@ Hardware panel: the keyboard's Tab key works in pop-ups opened over the panel.
 
 Wallpapers and Kept copies: better keyboard and screen reader support (a real button per wallpaper, "Delete copy" names its folder, focus stays in the list).
 
+Kiboto OS updates: an update or going back can no longer run twice at once. A second one is refused until the first has finished, and a slow update is no longer reported as "not applied" while it goes ahead: the page says Kiboto is still getting the update ready and keeps watching.
+
+Kiboto OS updates: Kiboto is never left stopped by an update that ends early, and an update cut off by a power cut is finished, or the version before is put back, when the machine starts again.
+
+Kiboto OS: a network change on trial is put back right at start-up if the machine restarted during it, not only once Kiboto had started.
+
+Kiboto OS: "Delete and erase drives" works again (it was refused for every pool), and its messages no longer show a tool's raw error.
+
+Encrypted pools: "Replace a drive" no longer offers a drive that is still there; it says a drive is replaced once it is gone.
+
+Start-up: a locked encrypted pool is no longer logged as an error, and the summary shows pools opened with their key as there.
+
+HTTPS: a new Let's Encrypt certificate and its key are put in place together, so a full disk can't leave a key that matches no certificate.
+
+Kiboto OS: NFS folders from another NAS get the tools they need (nfs-common).
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -409,6 +425,16 @@ Notification addresses for Apprise (json://, form://, xml://, mailto:// and othe
 Sign-in hours now also apply to the WebDAV page and to sign-in through a reverse proxy.
 
 Someone who manages accounts can no longer change the e-mail address or settings of a person with more rights.
+
+Firewall: turning it on from the page is a trial. If the page can't keep it on within a minute (you shut yourself out), the machine turns it off again by itself.
+
+Kiboto OS: the firewall's rules load before the network comes up at each start, also when Kiboto's root service doesn't start.
+
+Firewall: the warning about turning it on from outside your home now judges Tailscale addresses the way the rules do (only through Tailscale or NetBird).
+
+Kiboto OS: password sign-in over SSH goes off after the first sign-in even when the first try failed; it is tried again at each start until done, unless you chose on the page.
+
+Going back to an earlier version accepts only a version kept on the machine.
 
 #### Changed
 
@@ -561,6 +587,8 @@ An unfinished cloud sign-in ends after 3 minutes; an admin can start one while a
 The Links window shows when a link's maker was deleted and that the link no longer works.
 
 Casting: TVs that play video over AirPlay 2 only are now listed (to be paired once by an administrator) instead of being left out.
+
+Network: settings read from the machine for a bridge, bond, VLAN or packet size are checked like values typed on the page.
 
 #### Kiboto OS
 

@@ -21,11 +21,14 @@ own firewall applies; the page says so and the switch stays off."""
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import json
 import os
 import shutil
 import subprocess
+import sys
+import threading
 import time
 from typing import Any
 
@@ -220,8 +223,8 @@ def home(onlink: tuple[str, ...] | None = None) -> tuple[tuple[str, ...], tuple[
 
 
 def is_home(address: str, onlink: tuple[str, ...] | None = None) -> bool:
-    """Whether a connection from this address is let in whatever is ticked. An address that cannot
-    be read counts as home: it is used to warn, never to open anything."""
+    """Whether a connection from this address is let in whatever is ticked, as the rules judge it.
+    An address that cannot be read counts as home: it is used to warn, never to open anything."""
     try:
         ip = ipaddress.ip_address(str(address).split("%")[0])
     except ValueError:
@@ -231,8 +234,21 @@ def is_home(address: str, onlink: tuple[str, ...] | None = None) -> bool:
     if ip.is_loopback:
         return True
     v4, v6 = home(onlink)
-    nets = (*v4, MESH_V4) if ip.version == 4 else v6
-    return any(ip in ipaddress.ip_network(net) for net in nets)
+    if any(ip in ipaddress.ip_network(net) for net in (v4 if ip.version == 4 else v6)):
+        return True
+    # the rules let 100.64.0.0/10 in only through a mesh VPN's port, not on any port
+    return ip.version == 4 and ip in ipaddress.ip_network(MESH_V4) and _via_mesh(str(ip))
+
+
+def _via_mesh(address: str, run=subprocess.run) -> bool:
+    """Whether this machine reaches the address through a mesh VPN's port (Tailscale, NetBird)."""
+    try:
+        res = run(["ip", "-j", "route", "get", address], capture_output=True, text=True, timeout=5)
+        rows = json.loads(res.stdout or "[]") if res.returncode == 0 else []
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return False
+    dev = str(rows[0].get("dev") or "") if isinstance(rows, list) and rows and isinstance(rows[0], dict) else ""
+    return dev.startswith(tuple(m.strip('"*') for m in MESH_IFACES))
 
 
 def _owns() -> bool:
@@ -420,9 +436,13 @@ def _load(st: dict[str, Any], run=subprocess.run) -> None:
         raise RuntimeError("The firewall rules could not be loaded: " + (res.stderr or "").strip()[:300])
 
 
-def save(enabled: bool, outside: dict[str, bool], run=subprocess.run, asked_from: str = "") -> dict[str, Any]:
+def save(
+    enabled: bool, outside: dict[str, bool], run=subprocess.run, asked_from: str = "", trial: bool = False
+) -> dict[str, Any]:
     """Keeps the settings and loads them. `asked_from` is the address the request came from: turning
-    the firewall on from outside the home network without this page ticked would shut the asker out."""
+    the firewall on from outside the home network without this page ticked would shut the asker out.
+    With `trial` (the page) turning it on is tried first: the settings are kept only once the person
+    keeps them (keep), and the machine turns it off again by itself when nobody does in time."""
     from backend.errors import SaidError
 
     possible, _why = capability()
@@ -436,6 +456,9 @@ def save(enabled: bool, outside: dict[str, bool], run=subprocess.run, asked_from
             "or you would shut yourself out.",
             "fw_outside_self",
         )
+    if possible and trial and st["enabled"] and not state()["enabled"]:
+        _through("firewall.try_on", try_on, run, st=st)
+        return state()  # still off: what is tried is root's until it is kept
     if possible:
         apply(st, run=run)
     atomic_write_json(STATE_FILE, st)
@@ -472,3 +495,213 @@ def watch(sleep=time.sleep, rounds: int | None = None) -> None:
                 logger.info("[Firewall] The home network changed: the rules were loaded again")
         except (OSError, RuntimeError, ValueError) as e:
             logger.warning("[Firewall] The rules could not be loaded again: %s", e)
+
+
+# --- turning it on is a trial, as a change of the network is (hardware/net/managed.py) -------------
+# Rules that shut the person out of this page would otherwise stay. The machine's own timer, not
+# Kiboto, turns them off again when nobody keeps them from the page in time. What is tried is kept
+# by root (TRIAL_FILE in root's folder on a machine Kiboto runs); firewall.json says "on" only once
+# it is kept, so a restart in the middle of a trial starts with the firewall as it was before.
+TRIAL_SECS = 60  # as long as a change of the network is tried (managed.DEFAULT_TRIAL)
+TRIAL_FILE = os.path.join(DATA_DIR, "firewall_trial.json")
+ROOT_TRIAL = "/var/lib/kiboto-door/firewall_trial.json"
+TRIAL_UNIT = "kiboto-firewall-back"
+TRIAL_GRACE = 20  # the timer may run a little late
+TRIAL_BUSY = "Turning the firewall on is still being tried. Keep it on or turn it off again first."
+_trial_lock = threading.Lock()
+
+
+def _through(op: str, here: Any, run: Any, **args: Any) -> Any:
+    """`op` through the host door where it runs (ADR 0006); `here` with the given runner in tests."""
+    return door.via(op, here, **args) if run is subprocess.run else here(run=run, **args)
+
+
+def _trial_file() -> str:
+    from backend import runtime
+
+    return ROOT_TRIAL if os.geteuid() == 0 and runtime.managed_host() else TRIAL_FILE
+
+
+def _trial() -> dict[str, Any] | None:
+    data = read_json(_trial_file(), None)
+    if not isinstance(data, dict) or not isinstance(data.get("st"), dict):
+        return None
+    if not isinstance(data.get("started"), (int, float)) or type(data.get("timeout")) is not int:
+        return None
+    return data
+
+
+def _forget_trial() -> None:
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(_trial_file())
+
+
+def _after(seconds: float, what: Any) -> None:
+    timer = threading.Timer(seconds, what)
+    timer.daemon = True
+    timer.start()
+
+
+def _arm(timeout: int, run: Any, later: Any) -> bool:
+    """The machine's timer that turns the rules off again; this process's own where there is no
+    systemd (a container that owns its firewall)."""
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+    cmd = [
+        "systemd-run",
+        "--quiet",
+        "--collect",
+        "--unit",
+        TRIAL_UNIT,
+        f"--on-active={timeout}",
+        "--description",
+        "Kiboto: the firewall off again after a trial nobody kept",
+        "-p",
+        f"WorkingDirectory={root}",
+        "--setenv",
+        f"DATA_DIR={DATA_DIR}",
+        sys.executable,
+        "-m",
+        "backend.services.firewall",
+        "back",
+    ]
+    try:
+        res = run(cmd, input=None, capture_output=True, text=True, timeout=20)
+    except FileNotFoundError:
+        (later or _after)(timeout, lambda: back_from_trial(stop_timer=False))
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return res.returncode == 0
+
+
+def _timer(action: str, run: Any) -> str:
+    """systemctl `action` on the trial's timer; what it said, "" when there is no systemctl."""
+    try:
+        res = run(["systemctl", action, f"{TRIAL_UNIT}.timer"], input=None, capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return str(getattr(res, "stdout", "") or "").strip()
+
+
+def try_on(st: dict[str, Any], run=subprocess.run, later: Any = None, timeout: int = TRIAL_SECS) -> dict[str, Any]:
+    """Root: the rules of `st` loaded as a trial, off again unless kept within `timeout` seconds."""
+    st = cleaned({**st, "enabled": True})
+    settle_trial(run)
+    with _trial_lock:
+        if _trial():
+            raise ValueError(TRIAL_BUSY)
+        path = _trial_file()
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        atomic_write_json(path, {"started": time.time(), "timeout": int(timeout), "st": st})
+        os.chmod(path, 0o600)
+        if not _arm(int(timeout), run, later):
+            _forget_trial()
+            raise RuntimeError("The way back could not be set up, so the firewall was not turned on.")
+        try:
+            _load(st, run)
+        except RuntimeError:
+            _timer("stop", run)
+            _forget_trial()
+            raise
+    return trial_status() or {}
+
+
+def trial_status() -> dict[str, Any] | None:
+    """{seconds_left, timeout_sec} while turning the firewall on is tried, else None."""
+    t = _trial()
+    if not t:
+        return None
+    left = int(t["started"] + t["timeout"] - time.time())
+    return {"seconds_left": max(0, left), "timeout_sec": t["timeout"]}
+
+
+def keep_trial(run=subprocess.run) -> dict[str, Any]:
+    """Root: the rules tried stay; returns them, for the page to keep as its settings."""
+    with _trial_lock:
+        t = _trial()
+        if not t:
+            return {"kept": False}
+        _timer("stop", run)
+        _forget_trial()
+    return {"kept": True, "st": cleaned(t["st"])}
+
+
+def back_from_trial(run=subprocess.run, stop_timer: bool = True) -> dict[str, Any]:
+    """Root: the firewall off again, as it was before the trial."""
+    with _trial_lock:
+        if not _trial():
+            return {"back": False}
+        _load({"enabled": False}, run)
+        if stop_timer:
+            _timer("stop", run)
+        _forget_trial()
+    _loaded["text"] = ""
+    return {"back": True}
+
+
+def settle_trial(run=subprocess.run) -> bool:
+    """A trial nobody kept in its time goes back: the machine's timer does that, but a restart in the
+    middle of a trial loses the timer. At the door's start and before the next trial."""
+    t = _trial()
+    if not t:
+        return False
+    overdue = time.time() > t["started"] + t["timeout"] + TRIAL_GRACE
+    said = _timer("is-active", run)
+    if not overdue and said in ("active", ""):  # "" no systemctl: this process's timer holds
+        return False
+    back_from_trial(run)
+    return True
+
+
+def keep(run=subprocess.run) -> dict[str, Any]:
+    """The page keeps the firewall on: root stops the way back, and the settings tried are kept."""
+    got = _through("firewall.keep", keep_trial, run) or {}
+    if got.get("kept") and isinstance(got.get("st"), dict):
+        st = cleaned({**got["st"], "enabled": True})
+        atomic_write_json(STATE_FILE, st)
+        _loaded["text"] = ruleset(st)
+    return state()
+
+
+def back(run=subprocess.run) -> dict[str, Any]:
+    """The page turns it off again before the timer does."""
+    _through("firewall.back", back_from_trial, run)
+    _loaded["text"] = ""
+    return state()
+
+
+def trial(run=subprocess.run) -> dict[str, Any] | None:
+    """What the page shows of a trial running now (root keeps its record)."""
+    if not capability()[0]:
+        return None
+    return door.via("firewall.trial", trial_status) if run is subprocess.run else trial_status()
+
+
+def load_at_boot(run=subprocess.run) -> bool:
+    """kiboto-firewall.service, before the network comes up: the rules kept as on are loaded before
+    any port is reachable, whether or not the host door starts. Only the page's own settings."""
+    st = state()
+    if not st["enabled"] or not _nft():
+        return False
+    _load(st, run)
+    return True
+
+
+def main(argv: list[str]) -> int:
+    from backend.config import logger
+
+    try:
+        if argv[1:] == ["back"]:  # the trial's timer: nobody kept it
+            back_from_trial(stop_timer=False)  # the timer is this very run
+            return 0
+        if argv[1:] == ["load"]:
+            load_at_boot()
+            return 0
+    except (OSError, RuntimeError, ValueError) as e:
+        logger.error("[Firewall] %s did not finish: %s", " ".join(argv[1:]), e)
+        return 1
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

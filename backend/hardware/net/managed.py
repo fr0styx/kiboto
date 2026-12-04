@@ -328,13 +328,22 @@ def checked(changes: dict[str, Any]) -> dict[str, Any]:
     mode = str(changes.get("mode") or "static").strip().lower()
     if mode not in ("dhcp", "static"):
         raise ValueError("Choose a fixed address or an address from the router.")
+    want: dict[str, Any] = {"iface": iface, "mode": mode, **_address_of(changes, mode)}
+    _ipv6_and_routes(changes, want)
+    seconds = changes.get("timeout_sec")
+    want["timeout"] = min(LONGEST, max(SHORTEST, int(seconds))) if seconds else DEFAULT_TRIAL
+    return want
+
+
+def _address_of(changes: dict[str, Any], mode: str) -> dict[str, Any]:
+    """The address, router and DNS servers asked for, checked: {address, prefix, gateway, dns}."""
     dns = []
     for name, label in (("dns1", "The first DNS server"), ("dns2", "The second DNS server")):
         if str(changes.get(name) or "").strip():
             server = dns_server(changes[name], label)
             if server not in dns:
                 dns.append(server)
-    want: dict[str, Any] = {"iface": iface, "mode": mode, "address": "", "prefix": 0, "gateway": "", "dns": dns}
+    out: dict[str, Any] = {"address": "", "prefix": 0, "gateway": "", "dns": dns}
     if mode == "static":
         address = ipv4.validate_ipv4(changes.get("ip_address") or "", "The address")
         mask = ipv4.validate_netmask(changes.get("netmask") or "")
@@ -350,11 +359,30 @@ def checked(changes: dict[str, Any]) -> dict[str, Any]:
                 raise ValueError("The router's address is the same as this machine's.")
             if ipaddress.IPv4Address(gateway) not in net:
                 raise ValueError(f"The router {gateway} is not in the same network as {address}/{net.prefixlen}.")
-        want.update(address=address, prefix=net.prefixlen, gateway=gateway)
-    _ipv6_and_routes(changes, want)
-    seconds = changes.get("timeout_sec")
-    want["timeout"] = min(LONGEST, max(SHORTEST, int(seconds))) if seconds else DEFAULT_TRIAL
-    return want
+        out.update(address=address, prefix=net.prefixlen, gateway=gateway)
+    return out
+
+
+def _now_as_file(iface: str, mode: str, now: dict[str, Any]) -> str:
+    """A file for `iface` from what the machine shows now (`now`: host_ip's answer), each value
+    checked as one typed on the page: a line break or a stray word in what was read would else go
+    into networkd's file as a setting of its own."""
+    asked = {
+        "ip_address": str(now.get("ip_address") or ""),
+        "netmask": str(now.get("cidr") or 24),
+        "gateway": str(now.get("gateway") or ""),
+    }
+    servers = [d for d in (now.get("dns1"), now.get("dns2")) if d and _a_dns_server(str(d))]
+    asked.update({f"dns{i}": d for i, d in enumerate(servers, 1)})  # one that is not a server is left out
+    return network_file({"iface": iface, "mode": mode, **_address_of(asked, mode)})
+
+
+def _a_dns_server(value: str) -> bool:
+    try:
+        dns_server(value, "DNS")
+    except ValueError:
+        return False
+    return True
 
 
 def _text(path: str) -> str | None:
@@ -748,13 +776,10 @@ def _address_settings_of(port: str, now: dict[str, Any], to: str = BRIDGE) -> st
     own = _text(file_for(port))
     if own and "Bridge=" not in own and "Bond=" not in own:
         return re.sub(r"^Name=\S+$", f"Name={to}", own, count=1, flags=re.M)
-    want = {"iface": to, "mode": mode_of(port), "address": "", "prefix": 0, "gateway": "", "dns": []}
-    if want["mode"] == "static":
-        if not now.get("ip_address"):
-            raise ValueError("The address of this machine could not be read, so it cannot be moved to a bridge.")
-        want.update(address=now["ip_address"], prefix=int(now.get("cidr") or 24), gateway=now.get("gateway") or "")
-        want["dns"] = [d for d in (now.get("dns1"), now.get("dns2")) if d]
-    return network_file(want)
+    mode = mode_of(port)
+    if mode == "static" and not now.get("ip_address"):
+        raise ValueError("The address of this machine could not be read, so it cannot be moved to a bridge.")
+    return _now_as_file(to, mode, now)
 
 
 def _let_qemu_use(bridge: str) -> None:
@@ -857,14 +882,10 @@ def _port_settings(port: str, now: dict[str, Any] | None = None) -> str:
     own = _text(file_for(port))
     if own is not None:
         return own
-    want = {"iface": port, "mode": mode_of(port), "address": "", "prefix": 0, "gateway": "", "dns": []}
-    if want["mode"] == "static":
-        now = now or {}
-        if not now.get("ip_address"):
-            raise ValueError(f"The address of {port} could not be read; set it on this page first.")
-        want.update(address=now["ip_address"], prefix=int(now.get("cidr") or 24), gateway=now.get("gateway") or "")
-        want["dns"] = [d for d in (now.get("dns1"), now.get("dns2")) if d]
-    return network_file(want)
+    mode, now = mode_of(port), now or {}
+    if mode == "static" and not now.get("ip_address"):
+        raise ValueError(f"The address of {port} could not be read; set it on this page first.")
+    return _now_as_file(port, mode, now)
 
 
 def _section_lines(text: str, section: str, key: str, values: list[str]) -> str:

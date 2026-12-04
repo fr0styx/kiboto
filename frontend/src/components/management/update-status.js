@@ -4,6 +4,7 @@
 // update it could not be reached.
 
 import { t } from '../../i18n.js';
+import { resolveParams } from '../../server-text.js';
 
 /**
  * Whether the answer of the update check is a failed check.
@@ -41,4 +42,18 @@ export function keepRevertReachable(button, hiddenBox) {
   if (!button || !hiddenBox || !hiddenBox.contains(button)) return false;
   hiddenBox.insertAdjacentElement('afterend', button);
   return true;
+}
+
+/**
+ * Why an update that Kiboto was still getting ready was not applied after all, from
+ * GET /api/system/updates/last-result; '' while there is no such result yet.
+ * @param {any} r the last result
+ * @param {number} since the server's time when the update was asked for
+ */
+export function notReadyReason(r, since) {
+  if (!r || r.result !== 'not_applied' || !(Number(r.at) >= Number(since))) return '';
+  return (
+    resolveParams({ reason: r.reason_text || r.reason || '' }).reason ||
+    t('sysu.not_ready', 'it could not be made ready')
+  );
 }

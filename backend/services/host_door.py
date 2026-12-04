@@ -1030,6 +1030,18 @@ def _firewall_apply(st: dict[str, Any]) -> None:
     firewall.apply(firewall.cleaned(st))  # only the settings the page offers, whatever was sent
 
 
+def _firewall(name: str) -> Callable[..., Any]:
+    """Turning the firewall on as a trial (firewall.try_on cleans what was sent), keeping it,
+    turning it off again, and how long is left."""
+
+    def run(**kw: Any) -> Any:
+        from backend.services import firewall
+
+        return getattr(firewall, name)(**kw)
+
+    return run
+
+
 LOADED = door.version()  # the code this door started with; Kiboto compares the files of now with it
 TEXT, ON, MAYBE_TEXT, MAP, NUMBER, LIST = (str,), (bool,), (str, type(None)), (dict,), (int,), (list,)
 LAST_UID = 60000  # Kiboto's account numbers: smb_accounts.FIRST_UID up to here
@@ -1163,6 +1175,10 @@ OPERATIONS: dict[str, Operation] = {
     "network.ensure_fallback": Operation(_net("ensure_fallback"), {}),
     "network.listening_ports": Operation(_network_listening_ports, {}, max_len=64),
     "firewall.apply": Operation(_firewall_apply, {"st": MAP}),
+    "firewall.try_on": Operation(_firewall("try_on"), {"st": MAP}),
+    "firewall.keep": Operation(_firewall("keep_trial"), {}),
+    "firewall.back": Operation(_firewall("back_from_trial"), {}),
+    "firewall.trial": Operation(_firewall("trial_status"), {}),
     # accounts and file servers (samba_host checks the names; the door checks the numbers)
     "samba.point_here": Operation(_samba_point_here, {}),
     "samba.reload": Operation(_samba("reload"), {"changed": (dict, type(None)), "numbers": MAP}),
@@ -1294,6 +1310,8 @@ OPERATIONS: dict[str, Operation] = {
     "storage.erase_pool": Operation(_storage("erase_pool"), {"pool_id": TEXT}, max_len=128),
     "storage.allow_changes": Operation(_storage("allow_changes"), {"pool_id": TEXT}, max_len=128),
     "storage.replace_plan": Operation(_storage("replace_plan"), {"pool_id": TEXT}, max_len=128),
+    # which drives "Delete and erase drives" would erase: their labels are root's to read
+    "storage.erase_plan": Operation(_storage("erase_plan"), {"pool_id": TEXT}, max_len=128),
     "storage.scrub_result": Operation(_storage("scrub_result_of"), {"pool_id": TEXT}, max_len=128),
     "storage.discover_pools": Operation(_storage("discover_external_pools"), {}),
     "diagnostics.dmesg": Operation(_dmesg, {"max_lines": NUMBER}),
@@ -1787,6 +1805,28 @@ def firewall_at_start(sleep=time.sleep, settle: float = 60.0) -> bool:
         return False
 
 
+def settle_at_start() -> list[str]:
+    """What a restart cut short, before the door serves: an update or going back the machine
+    stopped in the middle of (handed to a helper that finishes it or goes back), and a trial of
+    network settings or of the firewall whose timer the restart lost. The web process settled the
+    network trial only once it had started, late or never. Returns what was settled."""
+    from backend.hardware.net import managed
+    from backend.services import firewall, native_update
+
+    done = []
+    for name, step in (
+        ("update", native_update.after_cut_off),
+        ("network trial", managed.settle),
+        ("firewall trial", firewall.settle_trial),
+    ):
+        try:
+            if step():
+                done.append(name)
+        except (OSError, RuntimeError, ValueError) as e:  # UpdateFailed is a RuntimeError
+            logger.warning("[Door] The %s was not settled at start: %s", name, e)
+    return done
+
+
 def main() -> int:
     os.environ[door.IN_DOOR] = "1"  # an operation run here does not ask the door again
     try:
@@ -1797,6 +1837,7 @@ def main() -> int:
     except (OSError, ImportError):
         logger.debug("[Door] ptrace_scope setup skipped", exc_info=True)
     _admin_verifiers_at_start()
+    settle_at_start()
     threading.Thread(target=firewall_at_start, name="Firewall", daemon=True).start()
     from backend.config import RAW_DOCKER_SOCK
 

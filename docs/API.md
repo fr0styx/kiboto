@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1178 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1180 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -906,6 +906,8 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/security/firewall` | `system:view` | Get Firewall |
 | `PUT` | `/api/v1/security/firewall` | `system:config` | Put Firewall |
+| `POST` | `/api/v1/security/firewall/back` | `system:config` | Turns the firewall off again before the trial's time is up |
+| `POST` | `/api/v1/security/firewall/keep` | `system:config` | Keeps the firewall on after the trial of turning it on: this page still reaches the NAS |
 | `GET` | `/api/v1/security/ip-blocks` | `system:config` | List Ip Blocks |
 | `POST` | `/api/v1/security/ip-blocks` | `system:config` | Add Ip Block |
 | `DELETE` | `/api/v1/security/ip-blocks/{ip}` | `system:config` | Remove Ip Block |

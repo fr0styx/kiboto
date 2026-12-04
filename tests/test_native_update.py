@@ -333,6 +333,9 @@ def test_the_switch_is_handed_to_a_helper_that_outlives_the_restart(tmp_path, mo
     ]
     assert "--collect" in cmd and any(a.startswith("--unit") or a == "--unit" for a in cmd)
     assert os.path.realpath(tmp_path / "current").endswith("/a")  # nothing switched yet: the helper does that
+    with pytest.raises(nu.UpdateBusy):  # the helper is on its way: a second update waits for it
+        nu.start("img", "9.9.11", "/var/lib/kiboto", 8082, str(tmp_path), run)
+    nu._let_go(nu._take_over(str(tmp_path)))  # the helper took the lock and finished
     run.fail = "systemd-run"
     with pytest.raises(nu.UpdateFailed, match="could not be handed over"):
         nu.start("img", "9.9.10", "/var/lib/kiboto", 8082, str(tmp_path), run)
@@ -445,6 +448,11 @@ def test_going_back_is_handed_to_a_helper(machine, tmp_path, monkeypatch):
     assert seen[0][0] == "systemd-run" and seen[0][-4:] == ["back", snap, machine["data"], "8082"]
     with pytest.raises(nu.UpdateFailed, match="not available"):
         nu.start_back("nope", machine["data"], 8082, machine["prefix"], lambda cmd, timeout=60: (0, ""))
+    with pytest.raises(nu.UpdateBusy):  # its helper is on its way
+        nu.start_back(
+            "20261122-171952-before-update", machine["data"], 8082, machine["prefix"], lambda c, timeout=60: (0, "")
+        )
+    nu._let_go(nu._take_over(machine["prefix"]))
     with pytest.raises(nu.UpdateFailed, match="could not be handed over"):
         nu.start_back(
             "20261122-171952-before-update", machine["data"], 8082, machine["prefix"], lambda cmd, timeout=60: (1, "no")

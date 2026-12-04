@@ -51,6 +51,14 @@ def adopt_zfs_marks() -> int:
     return legacy_names.adopt_zfs_marks(_run, ZFS_NAME_PROP, ZFS_HOLD_TAG)
 
 
+def _said(why: str, opened: str | None) -> str:
+    if not why:
+        return "there"
+    if why == pool_registry.LUKS_LOCKED:
+        return "there (opened with its key)" if opened == "" else f"{why}: waits for its key"
+    return "NOT there: " + why
+
+
 def main() -> int:
     from backend.services import secure_boot
 
@@ -59,7 +67,7 @@ def main() -> int:
     done = pool_registry.bring_back_all(_run)
     from backend.hardware.pal import pool_encryption
 
-    pool_encryption.unlock_all_at_boot()
+    opened = pool_encryption.unlock_all_at_boot() or {}
     adopt_zfs_marks()
     from backend.services import web_user
 
@@ -69,8 +77,8 @@ def main() -> int:
         print(web_user.ensure_sandbox_users(pools_up=True))
     except (OSError, ValueError) as e:  # never keeps the pools' step from ending well
         print(f"VM and script users: not set up ({e})")
-    for name, why in done.items():
-        print(f"{name}: {'there' if not why else 'NOT there: ' + why}")
+    for name, why in done.items():  # after the unlock: a locked pool it opened is there
+        print(f"{name}: {_said(why, opened.get(name))}")
     # a pool on LUKS drives waiting for its key is not a failure (unlock_all_at_boot opened those it could)
     return 1 if any(why and why != pool_registry.LUKS_LOCKED for why in done.values()) else 0
 

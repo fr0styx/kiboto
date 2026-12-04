@@ -212,7 +212,7 @@ def test_the_copy_step_comes_after_the_data_snapshot_and_before_the_switch():
 
     from backend.services import native_update
 
-    src = inspect.getsource(native_update.apply)
+    src = inspect.getsource(native_update._switch)  # apply's steps, one update at a time
     assert src.index('"before-update"') < src.index("_keep_a_copy(rel, data_dir)") < src.index("point_at(rel, prefix)")
 
 

@@ -6,6 +6,7 @@ the time zone chosen in Kiboto is the machine's, so its logs, its console and Ki
 
 `run` is the command runner; tests hand in their own."""
 
+import contextlib
 import os
 import re
 import socket
@@ -247,6 +248,37 @@ def keys_only_after_first_sign_in(do: Run | None = None) -> bool:
     return set_ssh_passwords(False, do)
 
 
+def _pending() -> str:
+    from backend.config import DATA_DIR
+
+    return os.path.join(DATA_DIR, "ssh_keys_only_pending")
+
+
+def choose_ssh_passwords(on: bool) -> bool:
+    """The owner's own choice on the page: it stands, and the step after the first sign-in is not
+    tried again over it."""
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(_pending())
+    return set_ssh_passwords(on)
+
+
+def keys_only_when_pending(do: Run | None = None) -> bool:
+    """The step after the first sign-in, until it has been done: it was tried once, and a root
+    service that was not there yet or refused left the install's root password signing in over SSH
+    for good. Tried at each start of Kiboto while it is pending; the owner's own choice ends it."""
+    if not os.path.exists(_pending()):
+        return False
+    try:
+        done = keys_only_after_first_sign_in(do)
+    except (OSError, RuntimeError, ValueError) as e:  # the door's refusal or failure comes as one of these
+        logger.warning("[Machine] Password sign-in over SSH was not turned off yet: %s", e)
+        return False
+    if done or ssh_passwords() is not True:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(_pending())
+    return done
+
+
 def status(do: Run | None = None) -> dict[str, Any]:
     """What the page shows. A guest says only that these belong to its host."""
     if not runtime.managed_host():
@@ -301,7 +333,15 @@ def restart_here(delay: int = 2, do: Run | None = None) -> bool:
 
 
 def _after_first_sign_in() -> None:
-    keys_only_after_first_sign_in()
+    """Pending until it is done (keys_only_when_pending), so a failure now is tried again."""
+    if ssh_passwords() is not True:
+        return
+    path = _pending()
+    with contextlib.suppress(OSError):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("passwords over SSH go off once this is done\n")
+    keys_only_when_pending()
 
 
 users_db.FIRST_SIGN_IN_LISTENERS.append(_after_first_sign_in)

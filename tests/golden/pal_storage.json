@@ -245,6 +245,7 @@
     "_destroy_pool_here": "(self, pool_id: str) -> dict[str, typing.Any]",
     "_discover_here": "(self) -> list[dict[str, typing.Any]]",
     "_erase_drive_here": "(self, path: str, confirm: str) -> dict[str, typing.Any]",
+    "_erase_plan_here": "(self, pool_id: str) -> dict[str, typing.Any]",
     "_erase_pool_here": "(self, pool_id: str) -> dict[str, typing.Any]",
     "_export_pool_here": "(self, pool_id: str, force: bool = False) -> dict[str, typing.Any]",
     "_export_when_free": "(self, name: str, tries: int = 5) -> tuple[int, str, str]",

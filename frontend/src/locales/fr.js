@@ -13020,4 +13020,11 @@ export default {
   "outside.photos_title": "Photos",
   "outside.photos_count": "{n, plural, one {# photo} other {# photos}}",
   "srv.cast_pair_first_receiver": "Ce récepteur AirPlay doit être appairé une fois. Un administrateur peut l'appairer dans Réglages, Réseau.",
+  "fw.trial_keep_here": "Le pare-feu est activé à l'essai. Si cette page fonctionne encore, gardez-le activé. Sinon, il se désactive de lui-même dans {seconds} secondes.",
+  "fw.trial_over": "Personne n'a gardé le pare-feu activé : il s'est désactivé de lui-même.",
+  "fw.trial_keep": "Garder le pare-feu activé",
+  "fw.trial_back": "Le désactiver à nouveau",
+  "dr.why_luks_working": "Dans un pool chiffré, un disque est remplacé une fois qu'il n'est plus là : retirez-le (ou redémarrez sans lui), puis remplacez-le.",
+  "sysu.still_preparing": "Kiboto prépare encore la mise à jour. Cette page continue de surveiller et se reconnecte quand Kiboto redémarre.",
+  "sysu.not_ready": "elle n'a pas pu être préparée",
 };

@@ -1,0 +1,27 @@
+# Loads the firewall Kiboto keeps as on before any network port comes up, so a restart never leaves
+# the machine open while Kiboto and its host door start (or when the door does not). The door loads
+# the rules again once it runs, to follow a change of the home network. Off: it does nothing.
+[Unit]
+Description=Kiboto: firewall before the network
+DefaultDependencies=no
+After=local-fs.target
+Wants=network-pre.target
+Before=network-pre.target shutdown.target
+Conflicts=shutdown.target
+# the firewall was set on this machine, or it was installed from Kiboto's image (on by default)
+ConditionPathExists=|/var/lib/kiboto/firewall.json
+ConditionPathExists=|/etc/kiboto/from-install-image
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=DATA_DIR=/var/lib/kiboto
+Environment=PORT=8082
+EnvironmentFile=-/etc/kiboto/kiboto.env
+WorkingDirectory=/opt/kiboto/current
+# never holds up the machine's start: a failure leaves it to the door, as before
+ExecStart=-/opt/kiboto/current/venv/bin/python -m backend.services.firewall load
+TimeoutStartSec=60
+
+[Install]
+WantedBy=sysinit.target

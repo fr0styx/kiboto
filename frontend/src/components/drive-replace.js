@@ -20,6 +20,11 @@ export function whyNot(why) {
     );
   if (why === 'one_drive')
     return t('dr.why_one_drive', 'This pool is on one drive. Its files come back from a backup onto a new pool.');
+  if (why === 'luks_working')
+    return t(
+      'dr.why_luks_working',
+      'On an encrypted pool a drive is replaced once it is gone: take it out (or restart without it), then replace it.'
+    );
   return t('dr.why_other', "Kiboto cannot read this pool's drives right now.");
 }
 

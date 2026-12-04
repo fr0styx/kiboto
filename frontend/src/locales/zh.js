@@ -13020,4 +13020,11 @@ export default {
   "outside.photos_title": "照片",
   "outside.photos_count": "{n} 张照片",
   "srv.cast_pair_first_receiver": "此 AirPlay 接收器需要先配对一次。管理员可以在“设置 > 网络”中配对。",
+  "fw.trial_keep_here": "防火墙正在试用开启。如果此页面仍可使用，请保持开启。否则它会在 {seconds} 秒后自动关闭。",
+  "fw.trial_over": "没有人保持防火墙开启，因此它已自动关闭。",
+  "fw.trial_keep": "保持防火墙开启",
+  "fw.trial_back": "重新关闭",
+  "dr.why_luks_working": "在加密存储池中，硬盘要在它不在之后才能更换：请先取出它（或在没有它的情况下重新启动），然后再更换。",
+  "sysu.still_preparing": "Kiboto 仍在准备更新。此页面会继续关注，并在 Kiboto 重新启动后重新连接。",
+  "sysu.not_ready": "无法准备好",
 };

@@ -75,6 +75,17 @@ class DoorError(RuntimeError):
         return self
 
 
+class DoorLost(DoorError):
+    """The door had the request and the answer did not come (a timeout, a door that stopped): the
+    operation may still be running there, so the caller must not read it as "not done"."""
+
+    def __init__(self, message: str):
+        super().__init__(message, "runtime")
+
+    def as_error(self) -> Exception:
+        return self  # a RuntimeError already, and the caller can still tell it apart
+
+
 def inside() -> bool:
     return os.environ.get(IN_DOOR) == "1"
 
@@ -94,7 +105,7 @@ def call(op: str, *, timeout: float | None = None, sock: str | None = None, **ar
         try:
             data = _exchange(s, json.dumps({"op": op, "args": args}).encode() + b"\n")
         except OSError as e:
-            raise DoorError(f"the door did not finish answering ({e.__class__.__name__})", "runtime") from e
+            raise DoorLost(f"the door did not finish answering ({e.__class__.__name__})") from e
     try:
         reply = json.loads(data or b"{}")
     except ValueError as e:

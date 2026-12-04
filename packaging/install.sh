@@ -34,7 +34,7 @@ FOLLOWS="docker.io"
 KERNEL="linux-image-amd64 linux-headers-amd64"
 # what Kiboto drives: disks and SMART, the three kinds of pool, sharing, apps, virtual machines
 TOOLS="mokutil smartmontools hdparm nvme-cli sg3-utils usbutils btrfs-progs e2fsprogs parted gdisk cryptsetup-bin fuse3 gocryptfs mergerfs \
-rclone restic samba nfs-kernel-server docker.io docker-cli qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf swtpm \
+rclone restic samba nfs-kernel-server nfs-common docker.io docker-cli qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf swtpm \
 systemd-timesyncd tgt nftables libtss2-esys-3.0.2-0t64 libtss2-rc0t64 libtss2-mu-4.0.1-0t64 \
 python3-venv ca-certificates curl acl sudo unattended-upgrades pciutils"
 
@@ -571,10 +571,17 @@ service() {
   date -u +%Y-%m-%dT%H:%M:%SZ > "$ETC/managed"
   printf 'enabled\n' > "$ETC/require-elevation-ticket"
   install -m 644 "$src/packaging/kiboto.service" "$src/packaging/kiboto-pools.service" "$src/packaging/kiboto-door.service" /etc/systemd/system/
+  # the firewall before the network (versions from before it have no such file)
+  early=""
+  if [ -f "$src/packaging/kiboto-firewall.service" ]; then
+    install -m 644 "$src/packaging/kiboto-firewall.service" /etc/systemd/system/
+    early=kiboto-firewall.service
+  fi
   # the console commands (kiboto reset-admin), root only
   install -m 755 "$src/packaging/kiboto-cli.sh" /usr/local/sbin/kiboto
   systemctl daemon-reload
-  systemctl enable -q kiboto-pools.service kiboto-door.service kiboto.service
+  # shellcheck disable=SC2086
+  systemctl enable -q $early kiboto-pools.service kiboto-door.service kiboto.service
   # Kiboto stopped while the door starts: the door's unit hands the data folder to the user
   # kiboto then (web_user default), which it skips while Kiboto runs
   systemctl stop kiboto.service 2>/dev/null || true
@@ -762,8 +769,9 @@ BACK
 
 uninstall() {
   must_be_this_machine
-  systemctl disable -q --now kiboto.service kiboto-pools.service kiboto-door.service 2>/dev/null || true
-  rm -f /etc/systemd/system/kiboto.service /etc/systemd/system/kiboto-pools.service /etc/systemd/system/kiboto-door.service
+  systemctl disable -q --now kiboto.service kiboto-pools.service kiboto-door.service kiboto-firewall.service 2>/dev/null || true
+  rm -f /etc/systemd/system/kiboto.service /etc/systemd/system/kiboto-pools.service /etc/systemd/system/kiboto-door.service \
+    /etc/systemd/system/kiboto-firewall.service
   rm -f /usr/local/sbin/kiboto
   systemctl daemon-reload
   rm -rf "$PREFIX" "$ETC/managed"

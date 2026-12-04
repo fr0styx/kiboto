@@ -81490,6 +81490,72 @@
     ]
    }
   },
+  "/api/v1/security/firewall/back": {
+   "post": {
+    "description": "Turns the firewall off again before the trial's time is up.",
+    "operationId": "back_firewall_api_v1_security_firewall_back_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Back Firewall Api V1 Security Firewall Back Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Back Firewall",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/security/firewall/keep": {
+   "post": {
+    "description": "Keeps the firewall on after the trial of turning it on: this page still reaches the NAS.",
+    "operationId": "keep_firewall_api_v1_security_firewall_keep_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Keep Firewall Api V1 Security Firewall Keep Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Keep Firewall",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/security/ip-blocks": {
    "get": {
     "operationId": "list_ip_blocks_api_v1_security_ip_blocks_get",

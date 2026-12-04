@@ -220,12 +220,16 @@ def test_docker_proxy_single_use_tickets_and_builtin_profile():
     assert ok5 is False
 
 
-def test_firewall_scopes_cgnat_to_mesh_interfaces():
+def test_firewall_scopes_cgnat_to_mesh_interfaces(monkeypatch):
     rules = firewall.ruleset({"enabled": True, "outside": {}}, onlink=())
     assert "100.64.0.0/10" not in firewall.LAN4
     assert 'iifname { "tailscale*", "wt*" } ip saddr 100.64.0.0/10 accept  # mesh VPN peers' in rules
     assert 'ct status dnat iifname { "tailscale*", "wt*" } ip saddr 100.64.0.0/10 accept' in rules
+    # the shared range counts as home only when it arrives through a mesh VPN's port, as the rules say
+    monkeypatch.setattr(firewall, "_via_mesh", lambda address: True)
     assert firewall.is_home("100.64.1.5") is True
+    monkeypatch.setattr(firewall, "_via_mesh", lambda address: False)
+    assert firewall.is_home("100.64.1.5") is False
 
 
 def test_pool_encryption_per_pool_mount_and_luks_rollback(tmp_path, monkeypatch):

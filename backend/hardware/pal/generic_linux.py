@@ -298,6 +298,13 @@ def _through_door(op: str, here: Any, **args: Any) -> Any:
         raise
 
 
+def _said_plainly(e: Any, pool_id: str) -> str:
+    """An erase refusal's sentence for the person; what the tool said goes to the log only."""
+    if getattr(e, "detail", ""):
+        logger.warning("[Storage] Erasing %s was refused: %s (the tool said: %s)", pool_id, e, e.detail)
+    return str(e)
+
+
 def _md_mounts(md_dev: str, mounts: list[dict[str, str]]) -> tuple[set[str], list[str]]:
     """The names an md array goes by (itself and what stands on it: bcache, dm) and the mounts of
     those. The host's mounts are listed too (/proc/1/mounts), with paths this container may not
@@ -1487,7 +1494,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
     def _replace_plan_here(self, pool_id: str) -> dict[str, Any]:
         from backend.hardware.pal import drive_replace
 
-        return drive_replace.plan(self.resolve_pool(pool_id), self._run_cmd)
+        return drive_replace.for_the_page(drive_replace.plan(self.resolve_pool(pool_id), self._run_cmd))
 
     def replace_drive(self, pool_id: str, old: str, new: str, key: str = "") -> dict[str, Any]:
         """Starts rebuilding `old` onto the empty drive `new`. Through the host door where it runs.
@@ -1600,13 +1607,17 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             return {"started": False, "why": e.key, "message": str(e)}
 
     def erase_plan(self, pool_id: str) -> dict[str, Any]:
-        """The drives a pool's own tool lists, each confirmed by its on-disk label (S29)."""
+        """The drives a pool's own tool lists, each confirmed by its on-disk label (S29). Through the
+        host door where it runs: reading drives' labels and a btrfs pool's devices is root's."""
+        return _through_door("storage.erase_plan", self._erase_plan_here, pool_id=pool_id)
+
+    def _erase_plan_here(self, pool_id: str) -> dict[str, Any]:
         from backend.hardware.pal import pool_erase
 
         try:
             return pool_erase.plan(self.resolve_pool(pool_id), self._run_cmd)
         except pool_erase.EraseRefused as e:
-            raise RuntimeError(str(e)) from e
+            raise RuntimeError(_said_plainly(e, pool_id)) from e
 
     def erase_pool(self, pool_id: str) -> dict[str, Any]:
         """Deletes the pool and erases exactly the drives the plan confirmed (S29).
@@ -1622,7 +1633,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             p = pool_erase.plan(self.resolve_pool(pool_id), self._run_cmd)
             erased = pool_erase.execute(p, self._run_cmd)
         except pool_erase.EraseRefused as e:
-            raise RuntimeError(str(e)) from e
+            raise RuntimeError(_said_plainly(e, pool_id)) from e
         logger.warning("[Storage] pool %s deleted, drives erased: %s", p["pool"], erased)
         pool_registry.forget(p["pool"])
         from backend.hardware.pal import pool_encryption

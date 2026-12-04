@@ -13020,4 +13020,11 @@ export default {
   "outside.photos_title": "Photos",
   "outside.photos_count": "{n, plural, one {# photo} other {# photos}}",
   "srv.cast_pair_first_receiver": "This AirPlay receiver needs to be paired once. An administrator can pair it in Settings, Network.",
+  "fw.trial_keep_here": "The firewall is on for a trial. If this page still works, keep it on. Otherwise it turns off again by itself in {seconds} seconds.",
+  "fw.trial_over": "Nobody kept the firewall on, so it turned off again by itself.",
+  "fw.trial_keep": "Keep the firewall on",
+  "fw.trial_back": "Turn it off again",
+  "dr.why_luks_working": "On an encrypted pool a drive is replaced once it is gone: take it out (or restart without it), then replace it.",
+  "sysu.still_preparing": "Kiboto is still getting the update ready. This page keeps watching and reconnects when Kiboto restarts.",
+  "sysu.not_ready": "it could not be made ready",
 };

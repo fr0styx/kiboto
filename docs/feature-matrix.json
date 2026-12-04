@@ -838,7 +838,7 @@
           "beside": "host",
           "linux": "host",
           "os": "yes",
-          "note": "On after an install from Kiboto's USB image; on other installs off until you turn it on. Your home network reaches everything (after a USB-image install, also the networks the machine was on at its first start), unsolicited Docker bridge input is dropped, and the outside reaches only what you tick (including iSCSI, configured WebDAV port, and published app ports)."
+          "note": "On after an install from Kiboto's USB image; on other installs off until you turn it on. Your home network reaches everything (after a USB-image install, also the networks the machine was on at its first start), unsolicited Docker bridge input is dropped, and the outside reaches only what you tick (including iSCSI, configured WebDAV port, and published app ports). Turning it on from the page is a trial: it turns off again by itself unless kept on from the page within a minute. On Kiboto OS the rules load before the network at each start."
         },
         {
           "name": "Restart and shut down",

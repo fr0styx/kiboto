@@ -47,7 +47,7 @@ async def put_machine(
     if req.ssh is not None:
         done = await asyncio.to_thread(host_basics.set_ssh, req.ssh) and done
     if req.ssh_passwords is not None:
-        done = await asyncio.to_thread(host_basics.set_ssh_passwords, req.ssh_passwords) and done
+        done = await asyncio.to_thread(host_basics.choose_ssh_passwords, req.ssh_passwords) and done
     if req.clock_automatic is not None:
         done = await asyncio.to_thread(host_basics.set_clock_automatic, req.clock_automatic) and done
     if not done:

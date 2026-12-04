@@ -28,7 +28,12 @@ ZFS_RESERVED = "6a945a3b-1dd2-11b2-99a6-080020736631"
 
 
 class EraseRefused(Exception):
-    """The erase would not be certain; nothing was changed."""
+    """The erase would not be certain; nothing was changed. The message is for the person; what the
+    tool itself said is `detail`, for the log (never in the message: it reads as a fault of theirs)."""
+
+    def __init__(self, message: str, detail: str = ""):
+        super().__init__(message)
+        self.detail = (detail or "").strip()[:400]
 
 
 def kind_of(pool: Any) -> str:
@@ -56,7 +61,7 @@ def pool_id_and_devices(pool: Any, kind: str, run: Run) -> tuple[str, list[str]]
     if kind == "zfs":
         code, out, err = run(["zpool", "get", "-H", "-o", "value", "guid", name])
         if code != 0 or not out.strip():
-            raise EraseRefused(f"ZFS did not give the id of {name}: {(err or out).strip()[:200]}")
+            raise EraseRefused(f"ZFS did not give the id of {name}, so nothing is erased.", err or out)
         guid = out.strip()
         code, out, err = run(["zpool", "status", "-P", "-L", name])
         devs = re.findall(r"^\s+(/dev/\S+)\s", out, re.M) if code == 0 else []
@@ -66,14 +71,14 @@ def pool_id_and_devices(pool: Any, kind: str, run: Run) -> tuple[str, list[str]]
         code, out, err = run(["btrfs", "filesystem", "show", where])
         m = re.search(r"uuid:\s*([0-9a-f-]{36})", out or "")
         if code != 0 or not m:
-            raise EraseRefused(f"Btrfs did not give the id of {name}: {(err or out).strip()[:200]}")
+            raise EraseRefused(f"Btrfs did not give the id of {name}, so nothing is erased.", err or out)
         return m.group(1), re.findall(r"\spath\s+(\S+)", out)
     if kind == "md":
         dev = name if name.startswith("/dev/") else f"/dev/{name}"
         code, out, err = run(["mdadm", "--detail", "--export", dev])
         info = _kv(out) if code == 0 else {}
         if not info.get("MD_UUID"):
-            raise EraseRefused(f"mdadm did not give the id of {name}: {(err or out).strip()[:200]}")
+            raise EraseRefused(f"mdadm did not give the id of {name}, so nothing is erased.", err or out)
         devs = [v for k, v in info.items() if re.fullmatch(r"MD_DEVICE_\w+_DEV", k)]
         return info["MD_UUID"], devs
     if kind == "ext4":
@@ -186,12 +191,12 @@ def execute(p: dict[str, Any], run: Run) -> list[str]:
     if kind == "zfs":
         code, out, err = run(["zpool", "destroy", "-f", name])
         if code != 0:
-            raise EraseRefused(f"ZFS did not delete {name}: {(err or out).strip()[:200]}")
+            raise EraseRefused(f"ZFS did not delete {name}.", err or out)
     else:
         if p.get("mountpoint"):
             code, out, err = run(["umount", p["mountpoint"]])
             if code != 0:
-                raise EraseRefused(f"{p['name']} is in use and was not unmounted: {(err or out).strip()[:200]}")
+                raise EraseRefused(f"{p['name']} is in use and was not unmounted.", err or out)
         if kind == "md":
             run(["mdadm", "--stop", name if name.startswith("/dev/") else f"/dev/{name}"])
     erased = []
@@ -202,7 +207,7 @@ def execute(p: dict[str, Any], run: Run) -> list[str]:
             run(["mdadm", "--zero-superblock", dev])
         code, out, err = run(["wipefs", "-a", dev])
         if code != 0:
-            raise EraseRefused(f"{dev} was not erased: {(err or out).strip()[:200]}; the drives before it were.")
+            raise EraseRefused(f"{dev} was not erased; the drives before it were.", err or out)
         erased.append(dev)
     for disk in p.get("whole_disks") or []:  # after its partitions: the table that named them
         run(["wipefs", "-a", disk])
@@ -215,6 +220,6 @@ def execute(p: dict[str, Any], run: Run) -> list[str]:
             run(["cryptsetup", "erase", "--batch-mode", disk])
             code, out, err = run(["wipefs", "-a", disk])
             if code != 0:
-                raise EraseRefused(f"{disk} was not erased: {(err or out).strip()[:200]}")
+                raise EraseRefused(f"{disk} was not erased.", err or out)
             erased.append(disk)
     return erased

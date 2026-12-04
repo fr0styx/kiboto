@@ -13020,4 +13020,11 @@ export default {
   "outside.photos_title": "Fotos",
   "outside.photos_count": "{n, plural, one {# foto} other {# fotos}}",
   "srv.cast_pair_first_receiver": "Este receptor AirPlay necesita emparejarse una vez. Un administrador puede emparejarlo en Ajustes, Red.",
+  "fw.trial_keep_here": "El cortafuegos está activado a prueba. Si esta página sigue funcionando, manténgalo activado. Si no, se desactiva solo en {seconds} segundos.",
+  "fw.trial_over": "Nadie mantuvo activado el cortafuegos, así que se desactivó solo.",
+  "fw.trial_keep": "Mantener el cortafuegos activado",
+  "fw.trial_back": "Volver a desactivarlo",
+  "dr.why_luks_working": "En un grupo cifrado, una unidad se sustituye cuando ya no está: retírela (o reinicie sin ella) y luego sustitúyala.",
+  "sysu.still_preparing": "Kiboto todavía está preparando la actualización. Esta página sigue observando y se vuelve a conectar cuando Kiboto se reinicie.",
+  "sysu.not_ready": "no se pudo preparar",
 };

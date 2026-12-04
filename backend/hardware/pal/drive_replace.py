@@ -335,6 +335,22 @@ def btrfs_progress(said: str) -> dict[str, Any]:
     return {"running": False, "percent": 100.0 if "finished" in said.lower() else None}
 
 
+LUKS_WORKING = (
+    "On an encrypted pool a drive is replaced once it is gone: take it out (or restart without it), then replace it."
+)
+
+
+def for_the_page(p: dict[str, Any]) -> dict[str, Any]:
+    """The plan as "Replace a drive" offers it: an encrypted pool rebuilds only in the place of a
+    drive that is gone (_luks_target), so while every drive is there nothing is offered, with the
+    reason the start would give. The copy to a spare reads plan() itself: it copies a drive that is
+    still there."""
+    members = p.get("members") or []
+    if p.get("luks") and p.get("can") and not any(m.get("state") == "MISSING" for m in members):
+        return {**p, "can": False, "why": "luks_working", "message": LUKS_WORKING}
+    return p
+
+
 def plan(pool: Any, run: Run, tidy: bool = True) -> dict[str, Any]:
     """What the screen offers for a pool: whether it can rebuild onto a new drive, its drives with
     their state, the empty drives that would fit, and a replacement that is running now. `tidy`
@@ -575,10 +591,7 @@ def _luks_target(pool: Any, member: dict[str, Any], disk: str, key: str, run: Ru
     from backend.hardware.pal import pool_encryption, pool_keybox, pool_luks, pool_registry
 
     if member["state"] != "MISSING":
-        raise ReplaceError(
-            "luks_working",
-            "On an encrypted pool a drive is replaced once it is gone: take it out (or restart without it), then replace it.",
-        )
+        raise ReplaceError("luks_working", LUKS_WORKING)
     row = pool_registry.find(pool.id) or {}
     before = pool_luks.uuids(row)
     gone = [n for n, u in enumerate(before) if not os.path.exists(os.path.join(pool_luks.BY_UUID, u))]

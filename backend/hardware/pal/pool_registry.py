@@ -454,7 +454,9 @@ def bring_back_all(run: Runner) -> dict[str, str]:
             continue
         why = bring_back(row, run, force=adopting)
         done[row["name"]] = why
-        if why:
+        if why == LUKS_LOCKED:  # opened with its key a moment later (unlock_all_at_boot), or waits for it
+            logger.info("[Storage] Pool %s is locked (encrypted): it opens with its key", row["name"])
+        elif why:
             logger.error("[Storage] Pool %s is not there and could not be brought back: %s", row["name"], why)
         else:
             logger.info("[Storage] Pool %s is there", row["name"])

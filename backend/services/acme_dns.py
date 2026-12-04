@@ -286,16 +286,10 @@ def issue(now: float | None = None, http3=_http3, http: Http = ddns._http, sleep
         if not isinstance(pem, str) or "BEGIN CERTIFICATE" not in pem:
             raise RuntimeError("Let's Encrypt sent no certificate.")
         cert = x509.load_pem_x509_certificate(pem.encode())
-        cert_path, key_path = cert_paths()
-        fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "wb") as f:
-            f.write(
-                cert_key.private_bytes(
-                    serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
-                )
-            )
-        with open(cert_path, "w", encoding="ascii") as f:
-            f.write(pem)
+        key_pem = cert_key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+        )
+        write_pair(*cert_paths(), pem.encode("ascii"), key_pem)
         st.update(
             {
                 "hostname": hostname,
@@ -312,6 +306,30 @@ def issue(now: float | None = None, http3=_http3, http: Http = ddns._http, sleep
                 remove()
     _save(st)
     return public_state()
+
+
+def write_pair(cert_path: str, key_path: str, cert: bytes, key: bytes) -> None:
+    """The new certificate and its key, both written in full beside the ones in use and only then
+    put in their place: a key written over the old one, then a certificate that failed to write
+    (a full disk), left a key that matched no certificate, and HTTPS stopped at the next start."""
+    parts = []
+    try:
+        for path, data in ((key_path, key), (cert_path, cert)):
+            part = path + ".new"
+            fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            parts.append(part)
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+        os.chmod(cert_path + ".new", 0o644)
+    except OSError:
+        for part in parts:
+            with contextlib.suppress(OSError):
+                os.remove(part)
+        raise
+    os.replace(key_path + ".new", key_path)
+    os.replace(cert_path + ".new", cert_path)
 
 
 def renew_due(now: float) -> bool:
