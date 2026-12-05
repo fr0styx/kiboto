@@ -6,6 +6,7 @@ No real socket, multicast, Docker or system command is reached: each is stubbed 
 
 import os
 import threading
+import time
 
 import pytest
 
@@ -92,6 +93,16 @@ def host_network(monkeypatch):
     monkeypatch.setattr(dlna_server, "Server", FakeServer)
     monkeypatch.setattr(dlna, "on_host_network", lambda: True)
     return links
+
+
+def _soon(check, within: float = 5.0) -> bool:
+    """True as soon as check() is, False if it is not within `within` seconds."""
+    end = time.monotonic() + within
+    while not check():
+        if time.monotonic() > end:
+            return False
+        threading.Event().wait(0.01)
+    return True
 
 
 @pytest.fixture
@@ -261,9 +272,10 @@ def test_it_serves_and_announces_on_each_home_address_and_says_goodbye(storage, 
     assert [s.server_address for s in FakeServer.made] == [("192.168.1.10", 8202)]
     link = host_network[0]
     assert link.ip == "192.168.1.10"
-    assert any(b"NTS: ssdp:alive" in d for d in link.sent)
+    # the announcements go out from the SSDP thread: wait for them instead of looking at once
+    assert _soon(lambda: any(b"NTS: ssdp:alive" in d for d in link.sent))
     dlna.save(enabled=False)
-    assert any(b"NTS: ssdp:byebye" in d for d in link.sent) and link.closed
+    assert _soon(lambda: any(b"NTS: ssdp:byebye" in d for d in link.sent) and link.closed)
     assert FakeServer.made[0].closed and dlna.status()["running"] is False
 
 
