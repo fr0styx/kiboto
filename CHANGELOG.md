@@ -412,6 +412,8 @@ My activity has room between its text and buttons, says that Viewers see it too,
 
 Phones in German: the Settings tab is labelled "System", so all five tabs have the same width and none is squeezed.
 
+Typed search commands such as ">snap" are shown only to people who may run them.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -923,6 +925,10 @@ A copy of the activity on a syslog server (UDP, TCP or TLS), with a test button.
 Alerts for chosen kinds of activity: a failed sign-in from outside the home network, settings changed by someone who is not an administrator, an address blocked, a change made with an API token. Off by default.
 
 Activity is now an app of its own: open it from Spotlight or Settings → Security to see your own sign-ins and changes, and, for administrators and Viewers, the whole household's. It is not on the desktop or dock by default; add it there yourself from the desktop's shortcut menu or Pin to Dock.
+
+#### Improvements
+
+Search (Ctrl/Cmd+K) ranks results better: whole names first, then name starts, word starts and initials; accents, ß and umlauts typed as ae/oe/ue match; one typo is forgiven from four letters; typing in Chinese or Japanese no longer searches half-composed words.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

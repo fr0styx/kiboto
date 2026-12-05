@@ -6,6 +6,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import axe from 'axe-core';
 
+const searchFiles = vi.hoisted(() => vi.fn());
+vi.mock('../components/file-manager.js', () => ({ searchFiles })); // Start's files row loads it when used
 vi.mock('../components/auth.js', () => ({ lockDesktop: vi.fn(), switchUser: vi.fn(), logout: vi.fn() }));
 vi.mock('../api.js', () => {
   const api = { get: vi.fn(async () => ({})), post: vi.fn(async () => ({})), put: vi.fn(async () => ({})) };
@@ -176,7 +178,7 @@ describe('search', () => {
     expect(input.getAttribute('aria-expanded')).toBe('true');
     const opts = $$('#kb-start-results [role="option"]');
     expect(opts[0].textContent).toContain('Photos');
-    expect(opts.at(-1).textContent).toContain('Search files, settings and more for “phot”');
+    expect(opts.at(-1).textContent).toContain('Search files for “phot”');
     expect(input.getAttribute('aria-activedescendant')).toBe('kb-start-opt-0');
     expect(opts[0].getAttribute('aria-selected')).toBe('true');
     expect($('.kb-start-home').hidden).toBe(true);
@@ -185,8 +187,8 @@ describe('search', () => {
     expect(panel.isOpen()).toBe(false);
   });
 
-  it('arrow keys move the active result; the last one hands the words to Spotlight', () => {
-    window.openSpotlight = vi.fn();
+  it('arrow keys move the active result; the last one searches the files for the words', async () => {
+    searchFiles.mockClear();
     panel.toggleStart(ctx(), { opener: button });
     const input = $('#kb-start-search');
     type('photos');
@@ -198,7 +200,7 @@ describe('search', () => {
     expect(input.getAttribute('aria-activedescendant')).toBe('kb-start-opt-0');
     key(input, 'PageDown');
     key(input, 'Enter');
-    expect(window.openSpotlight).toHaveBeenCalledWith('photos');
+    await vi.waitFor(() => expect(searchFiles).toHaveBeenCalledWith('photos'));
   });
 
   it('a click on a result opens it', () => {
@@ -233,12 +235,12 @@ describe('search', () => {
     expect($('#kb-start-results').hidden).toBe(false);
   });
 
-  it('says how many apps match, and when none do', async () => {
+  it('says how many results match, and when none do', async () => {
     panel.toggleStart(ctx(), { opener: button });
     type('calendar');
-    await vi.waitFor(() => expect($('.kb-start-status').textContent).toBe('1 app'));
+    await vi.waitFor(() => expect($('.kb-start-status').textContent).toBe('1 result'));
     type('qqqqzz');
-    await vi.waitFor(() => expect($('.kb-start-status').textContent).toContain('No apps match'));
+    await vi.waitFor(() => expect($('.kb-start-status').textContent).toContain('Nothing matches'));
   });
 
   it('Shift+F10 in the box opens the active result’s menu', async () => {

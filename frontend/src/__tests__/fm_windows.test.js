@@ -8,7 +8,9 @@ import {
   getActiveFmInstance,
   closeAllFileManagerWindows,
   handleFmKeydown,
+  searchFiles,
 } from '../components/file-manager.js';
+import { api } from '../api.js';
 import { DockManager } from '../components/dock/dock-manager.js';
 import { showDockItemContextMenu } from '../components/dock/apps.js';
 import { saveOpenWindowsState, restoreOpenWindowsState, OPEN_WINDOWS_KEY } from '../components/dock/window-state.js';
@@ -327,5 +329,24 @@ describe('the bookkeeping', () => {
     expect(two.inspector.container.querySelector('[data-sid="fm-btn-calc-sha"]').id).toBe('fm-2-btn-calc-sha');
     const ids = [...document.querySelectorAll('[id]')].map((el) => el.id);
     expect(ids.length).toBe(new Set(ids).size);
+  });
+});
+
+describe('Start\'s "Search files for …"', () => {
+  it('opens File Explorer at the home folder and searches names and the text inside files', async () => {
+    await searchFiles('  tax letter ');
+    const fm = getActiveFmInstance();
+    expect(fm.currentPath).toBe('/mnt/user');
+    expect(fm.searchInput.value).toBe('tax letter');
+    expect(fm._match).toBe('content');
+    const urls = vi.mocked(api.get).mock.calls.map(([u]) => String(u));
+    expect(urls.some((u) => u.includes('tax') && u.includes('match=content'))).toBe(true);
+  });
+
+  it('with no words it only opens File Explorer', async () => {
+    vi.mocked(api.get).mockClear();
+    await searchFiles('');
+    expect(getActiveFmInstance()).toBeTruthy();
+    expect(vi.mocked(api.get).mock.calls.some(([u]) => String(u).includes('match=content'))).toBe(false);
   });
 });

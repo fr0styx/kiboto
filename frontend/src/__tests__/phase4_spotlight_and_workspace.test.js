@@ -6,6 +6,7 @@ import {
   toggleSpotlight,
   filterSpotlightResults,
   registerSpotlightItem,
+  loadSpotlightPages,
 } from '../components/spotlight.js';
 import { initDesktopLasso, initDraggableDesktopIcons } from '../components/dock.js';
 
@@ -40,9 +41,10 @@ describe('Phase 4: Spotlight Universal Command Palette & Desktop Workspace', () 
     closeSpotlight();
   });
 
-  it('filters spotlight items by keyword, title, and prefix syntax', () => {
+  it('filters spotlight items by keyword, title, and prefix syntax', async () => {
     initSpotlight();
     openSpotlight();
+    await loadSpotlightPages(); // the matcher Start's search shares loads on first use
 
     filterSpotlightResults('health');
     const results = document.getElementById('spotlight-results');
@@ -59,7 +61,7 @@ describe('Phase 4: Spotlight Universal Command Palette & Desktop Workspace', () 
     expect(document.getElementById('spotlight-input').placeholder).not.toContain('>reboot');
   });
 
-  it('registers custom spotlight items and executes them', () => {
+  it('registers custom spotlight items and executes them', async () => {
     initSpotlight();
     const customFn = vi.fn();
     registerSpotlightItem({
@@ -72,6 +74,7 @@ describe('Phase 4: Spotlight Universal Command Palette & Desktop Workspace', () 
     });
 
     openSpotlight();
+    await loadSpotlightPages();
     filterSpotlightResults('Cloud Backup');
     const itemEl = document.querySelector('.spotlight-result-item[data-idx="0"]');
     expect(itemEl).toBeTruthy();

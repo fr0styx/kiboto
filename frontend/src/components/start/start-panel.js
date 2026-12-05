@@ -9,7 +9,9 @@
  * itself on Escape (window-focus.js leaves that Escape to it). Focus goes back to where it was.
  *
  * Search is a combobox with a listbox of results (focus stays in the box, aria-activedescendant
- * marks the result); Pinned and All apps are lists of buttons with one tab stop each (roving
+ * marks the result). It is the one search: apps first, then Spotlight's Settings pages, its actions
+ * and typed commands (handed over as ctx.searchIndex, gated as in Spotlight), a row that searches
+ * the files, then anything else Spotlight finds; each kind under its heading. Pinned and All apps are lists of buttons with one tab stop each (roving
  * tabindex, arrow keys). An app's menu (right-click, Shift+F10, the Menu key or a long press) is
  * the shared app menu (app-menu.js, role=menu).
  *
@@ -26,6 +28,8 @@ import {
   PINS_STORE,
   VIEW_STORE,
   byName,
+  fold,
+  imeSafe,
   isPinned,
   nextIndex,
   pinsFor,
@@ -52,9 +56,10 @@ let _query = '';
 let _active = 0;
 /** @type {any[]} */
 let _items = [];
-/** @type {any[]} */
-let _results = [];
-let _composing = false;
+/** The result rows in the order they are shown (the groups one after another). @type {any[]} */
+let _rows = [];
+/** @type {{busy: (e: KeyboardEvent) => boolean} | null} */
+let _ime = null;
 let _userId = null;
 let _statusTimer = 0;
 let _swallowClick = false;
@@ -108,6 +113,7 @@ function collect(user) {
     kind: 'app',
     name: e.title(),
     keys: e.keywords || [],
+    sub: e.subtitle ? e.subtitle() : '',
     icon: e.icon,
     group: e.group,
     entry: e,
@@ -275,7 +281,7 @@ function ensurePanel() {
   panel.setAttribute('aria-label', t('stm.button', 'Start'));
   panel.hidden = true;
   panel.innerHTML = html`<div class="kb-start-top">
-      <label class="sr-only" for="kb-start-search">${t('stm.search', 'Search apps')}</label>
+      <label class="sr-only" for="kb-start-search">${t('stm.search', 'Search apps, settings and files')}</label>
       <svg class="ic kb-start-search-ico" aria-hidden="true"><use href="#i-search" /></svg>
       <input
         id="kb-start-search"
@@ -289,11 +295,12 @@ function ensurePanel() {
         autocapitalize="none"
         spellcheck="false"
         enterkeyhint="go"
-        placeholder="${t('stm.search', 'Search apps')}"
+        placeholder="${t('stm.search', 'Search apps, settings and files')}"
       />
     </div>
     <div class="kb-start-body">
       <div id="kb-start-results" class="kb-start-results" role="listbox" aria-label="${t('stm.results_label', 'Results')}" data-i18n-aria-label="stm.results_label" hidden></div>
+      <p class="kb-start-empty" hidden></p>
       <div class="kb-start-home"></div>
     </div>
     <div class="kb-start-status sr-only" role="status" aria-live="polite"></div>
@@ -378,6 +385,21 @@ export function toggleStart(ctx, opts = {}) {
   return open(opts);
 }
 
+/**
+ * Opens Start, or keeps it open, with these words searched: openSpotlight(words) while Start is on.
+ * @param {any} ctx
+ * @param {{query?: string, opener?: Element | null}} [opts]
+ */
+export function openStart(ctx, opts = {}) {
+  _ctx = ctx;
+  if (!isOpen() && !open({ opener: opts.opener })) return false;
+  const input = /** @type {HTMLInputElement} */ (_panel?.querySelector('#kb-start-search'));
+  input.value = String(opts.query || '');
+  setQuery(input.value);
+  input.focus();
+  return true;
+}
+
 function open(opts = {}) {
   const user = _ctx.user();
   if (!user || !mayOpen()) return false;
@@ -392,6 +414,11 @@ function open(opts = {}) {
   hideResults();
   render();
   refreshSources(user);
+  _ctx
+    .searchIndex?.()
+    ?.load?.()
+    .then(() => isOpen() && _query && showResults()) // Settings pages arrive with Spotlight's index
+    .catch(() => {});
   panel.hidden = false;
   panel.classList.add('open');
   place();
@@ -449,12 +476,6 @@ function activate(item) {
   item.open();
 }
 
-function searchEverything() {
-  const q = _query;
-  close({ focus: false });
-  /** @type {any} */ (window).openSpotlight?.(q);
-}
-
 /* ---------- search ---------- */
 
 function hideResults() {
@@ -463,48 +484,133 @@ function hideResults() {
   box.hidden = true;
   box.innerHTML = '';
   /** @type {HTMLElement} */ (_panel.querySelector('.kb-start-home')).hidden = false;
+  /** @type {HTMLElement} */ (_panel.querySelector('.kb-start-empty')).hidden = true;
   const input = _panel.querySelector('#kb-start-search');
   input?.setAttribute('aria-expanded', 'false');
   input?.removeAttribute('aria-activedescendant');
 }
 
 function optionHtml(item, i) {
+  const line = item.extraHtml ? item.extraHtml() : item.sub ? html`<span class="kb-start-line">${item.sub}</span>` : '';
   return html`<div role="option" class="kb-start-opt" id="kb-start-opt-${i}" data-i="${i}" aria-selected="${i === _active ? 'true' : 'false'}">
-    ${iconHtml(item)}<span class="kb-start-name">${item.name}</span>${item.extraHtml ? item.extraHtml() : ''}
+    ${iconHtml(item)}<span class="kb-start-opt-text"><span class="kb-start-name">${item.name}</span>${line}</span>
   </div>`;
+}
+
+const HEADINGS = {
+  apps: () => t('stm.h_apps', 'Apps'),
+  settings: () => t('stm.h_settings', 'Settings'),
+  actions: () => t('stm.h_actions', 'Actions'),
+  files: () => t('stm.h_files', 'Files'),
+  more: () => t('stm.h_more', 'Folders and more'),
+};
+// Spotlight's kinds of entry, as Start's groups of results
+const KIND = {
+  app: 'apps',
+  setting: 'settings',
+  settings: 'settings',
+  action: 'actions',
+  ai: 'actions',
+};
+const GLYPH = { apps: '#i-grid', settings: '#i-management', actions: '#i-bolt', more: '#i-storage' };
+
+/** A Spotlight entry as a result: it runs as in Spotlight, and has no menu (it cannot be pinned). */
+function spotRow(item) {
+  const group = KIND[item.category] || 'more';
+  return {
+    key: `sp:${item.id}`,
+    group,
+    name: item.title,
+    sub: item.subtitle || '',
+    icon: GLYPH[group],
+    noMenu: true,
+    open: () => item.run?.(),
+  };
+}
+
+/** The row that searches the files' names and the text inside them, in File Explorer. */
+function filesRow(words) {
+  return {
+    key: '__files',
+    name: t('stm.files_for', 'Search files for “{q}”', { q: words }),
+    icon: '#i-search',
+    noMenu: true,
+    // File Explorer's own code, loaded when asked (no window global: the ratchet keeps those few)
+    open: () =>
+      import('../file-manager.js')
+        .then((m) => m.searchFiles(words))
+        .catch((err) => console.warn('Could not search files:', err)),
+  };
+}
+
+/**
+ * The results, grouped and in order: apps (Kiboto's, the household's, machines), Settings pages,
+ * actions and typed commands, searching the files, then anything else Spotlight finds. A typed
+ * command (">snap pool", "? words") shows only what Spotlight shows for it.
+ * @returns {[string, any[]][]}
+ */
+function resultGroups(query) {
+  const index = _ctx.searchIndex?.();
+  const command = Boolean(index?.isCommand(query));
+  // a Settings place that is one of Start's entries too (Storage, Backup, People) is listed once, as the entry
+  const routes = new Set(_items.map((i) => i.entry?.route).filter(Boolean));
+  const names = new Set(_items.map((i) => fold(i.name)));
+  const twin = (/** @type {any} */ s) => s.id?.startsWith('page-') && (routes.has(s.route) || names.has(fold(s.title)));
+  const spot = index
+    ? index
+        .matches(query, { search })
+        .filter((/** @type {any} */ s) => !twin(s))
+        .map(spotRow)
+    : [];
+  const of = (/** @type {string} */ g) => spot.filter((r) => r.group === g);
+  /** @type {[string, any[]][]} */
+  const groups = [
+    ['apps', [...(command ? [] : search(query, _items, getLanguage())), ...of('apps')]],
+    ['settings', of('settings')],
+    ['actions', of('actions')],
+    ['files', command ? [] : [filesRow(query.trim())]],
+    ['more', of('more')],
+  ];
+  return groups.filter(([, rows]) => rows.length);
 }
 
 function showResults() {
   if (!_panel) return;
-  const was = rowAt(_active)?.key;
-  _results = search(_query, _items, getLanguage());
-  if (was)
-    _active = Math.max(
-      0,
-      _results.findIndex((r) => r.key === was)
-    ); // a late list moves nothing
-  const all = {
-    key: '__everything',
-    name: t('stm.everything', 'Search files, settings and more for “{q}”', { q: _query }),
-    icon: '#i-search',
-  };
-  const rows = [..._results, all];
-  _active = Math.min(_active, rows.length - 1);
+  const was = _rows[_active]?.key;
+  const groups = resultGroups(_query);
+  _rows = groups.flatMap(([, rows]) => rows);
+  _active = was
+    ? Math.max(
+        0,
+        _rows.findIndex((r) => r.key === was)
+      )
+    : 0; // a late list moves nothing
+  let i = 0;
   const box = /** @type {HTMLElement} */ (_panel.querySelector('#kb-start-results'));
-  box.innerHTML = html`${rows.map(optionHtml)}`;
-  box.hidden = false;
+  box.innerHTML = html`${groups.map(
+    ([g, rows]) => html`<div role="group" class="kb-start-rgroup" aria-labelledby="kb-start-rg-${g}">
+      <div class="kb-start-rh" id="kb-start-rg-${g}">${HEADINGS[g]()}</div>
+      ${rows.map((row) => optionHtml(row, i++))}
+    </div>`
+  )}`;
+  box.hidden = !_rows.length;
   /** @type {HTMLElement} */ (_panel.querySelector('.kb-start-home')).hidden = true;
+  const empty = /** @type {HTMLElement} */ (_panel.querySelector('.kb-start-empty'));
+  empty.hidden = Boolean(_rows.length); // a typed command that matches nothing
+  empty.textContent = t('stm.none', 'Nothing matches. Try other words.');
   const input = /** @type {HTMLElement} */ (_panel.querySelector('#kb-start-search'));
-  input.setAttribute('aria-expanded', 'true');
-  input.setAttribute('aria-activedescendant', `kb-start-opt-${_active}`);
+  input.setAttribute('aria-expanded', String(Boolean(_rows.length)));
+  if (_rows.length) input.setAttribute('aria-activedescendant', `kb-start-opt-${_active}`);
+  else input.removeAttribute('aria-activedescendant');
+  const found = _rows.filter((r) => r.key !== '__files').length;
   clearTimeout(_statusTimer);
   _statusTimer = /** @type {any} */ (
     setTimeout(() => {
       const status = _panel?.querySelector('.kb-start-status');
       if (status)
-        status.textContent = _results.length
-          ? t('stm.found', '{count, plural, one {# app} other {# apps}}', { count: _results.length })
-          : t('stm.none', 'No apps match. Try other words, or search everything.');
+        status.textContent = found
+          ? t('stm.found', '{count, plural, one {# result} other {# results}}', { count: found })
+          : t('stm.none', 'Nothing matches. Try other words.');
     }, 400)
   );
 }
@@ -512,16 +618,18 @@ function showResults() {
 function setQuery(value) {
   _query = String(value || '').trim() ? String(value) : '';
   _active = 0;
+  _rows = [];
   if (_query) showResults();
   else hideResults();
 }
 
 function rowAt(i) {
-  return i < _results.length ? _results[i] : null;
+  return _rows[i] || null;
 }
 
 function moveActive(delta) {
-  const count = _results.length + 1;
+  const count = _rows.length;
+  if (!count) return;
   _active = Math.max(0, Math.min(count - 1, _active + delta));
   const box = _panel?.querySelector('#kb-start-results');
   box?.querySelectorAll('[role="option"]').forEach((o, i) => o.setAttribute('aria-selected', String(i === _active)));
@@ -530,13 +638,11 @@ function moveActive(delta) {
 }
 
 function openActive() {
-  const item = rowAt(_active);
-  if (item) activate(item);
-  else searchEverything();
+  activate(rowAt(_active));
 }
 
 function onInputKey(e) {
-  const composing = e.isComposing || e.keyCode === 229 || _composing;
+  const composing = Boolean(_ime?.busy(e));
   if (e.key === 'Enter') {
     if (composing || !_query) return; // the Enter that confirms a Chinese word opens nothing
     e.preventDefault();
@@ -548,7 +654,7 @@ function onInputKey(e) {
       /** @type {HTMLElement | null} */ (_panel?.querySelector('.kb-start-tile[tabindex="0"]'))?.focus();
   } else if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
     const item = _query && rowAt(_active);
-    if (!item) return;
+    if (!item || item.noMenu) return;
     e.preventDefault();
     const opt = /** @type {HTMLElement} */ (_panel?.querySelector(`#kb-start-opt-${_active}`));
     showMenu(item, opt, /** @type {HTMLElement} */ (e.target));
@@ -718,7 +824,7 @@ function onContextMenu(e) {
   if (!tile) return;
   e.preventDefault();
   const item = tile.classList.contains('kb-start-opt') ? rowAt(Number(tile.dataset.i)) : itemByKey(tile.dataset.key);
-  if (item) showMenu(item, tile);
+  if (item && !item.noMenu) showMenu(item, tile);
 }
 
 /** A long press on a touch screen opens the menu (iOS never sends contextmenu). */
@@ -747,15 +853,7 @@ function onPointerDown(e) {
 
 function wire(panel) {
   const input = /** @type {HTMLInputElement} */ (panel.querySelector('#kb-start-search'));
-  input.addEventListener('input', (e) => {
-    if (/** @type {InputEvent} */ (e).isComposing || _composing) return;
-    setQuery(input.value);
-  });
-  input.addEventListener('compositionstart', () => (_composing = true));
-  input.addEventListener('compositionend', () => {
-    _composing = false;
-    setQuery(input.value);
-  });
+  _ime = imeSafe(input, setQuery); // a word still being composed (Chinese, Japanese) is not searched
   panel.addEventListener('keydown', onPanelKey);
   panel.addEventListener('click', onPanelClick);
   panel.addEventListener('contextmenu', onContextMenu);

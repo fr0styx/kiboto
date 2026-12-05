@@ -87,7 +87,7 @@ import {
   openImageFile,
 } from './fm-disc-image.js';
 import { followFolder, installLiveToggle, trackWindow, untrackWindow } from './fm-live.js';
-import { contentBar, installMatchControl, matchParam, snippetCell } from './fm-content-search.js';
+import { contentBar, installMatchControl, isGuest, matchParam, snippetCell } from './fm-content-search.js';
 import {
   prefetchThumbs,
   formatBytes,
@@ -228,6 +228,8 @@ export class FileManagerWindow {
     this.upBtn = null;
     this.refreshBtn = null;
     this.searchInput = null;
+    /** @type {Promise<void> | null} the folder open() is listing */
+    this._opening = null;
     this.newFolderBtn = null;
     this.uploadBtn = null;
     this.newWinBtn = null;
@@ -1411,7 +1413,7 @@ export class FileManagerWindow {
     this.windowEl.style.removeProperty('display');
     this.windowEl.style.setProperty('display', 'flex', 'important');
     this.placeIfUnplaced();
-    this.loadPath(targetPath || this.currentPath);
+    this._opening = this.loadPath(targetPath || this.currentPath); // searchFiles waits for the folder
     if (this.sidebarTree) {
       this.sidebarTree.refresh();
     }
@@ -4577,8 +4579,27 @@ export function openFileManager(path = null) {
   target.open(path || (target.isAlive() && open.includes(target) ? target.currentPath : lastFolder()));
   // others hear that it opened; it is not opened a second time (that read the folder and the roots twice: Files 5)
   KibotoEventBus.emit('window:open', { id: 'file-manager-window', path: path || undefined, opened: true });
+  return target;
 }
 window.openFileManager = openFileManager;
+
+/**
+ * "Search files for …" in Start's search: File Explorer from the home folder, searching the names
+ * and the text inside files (names only for guests, who have no text search).
+ * @param {string} words
+ */
+export async function searchFiles(words) {
+  const q = String(words || '').trim();
+  const fm = openFileManager(fmHome());
+  if (!q || !fm) return;
+  await fm._opening;
+  if (!isGuest()) {
+    fm._match = 'content';
+    if (fm.matchSelect) fm.matchSelect.value = 'content';
+  }
+  if (fm.searchInput) fm.searchInput.value = q;
+  await fm.executeBackendSearch(q);
+}
 
 window.navigateToPath = (path = null) => {
   if (typeof window.openFileManager === 'function') {

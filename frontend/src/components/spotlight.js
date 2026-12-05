@@ -9,12 +9,12 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { showToast, showConfirmToast } from '../toast.js';
 
-import { t } from '../i18n.js';
+import { getLanguage, t } from '../i18n.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { ADVANCED_SPOTLIGHT, advancedOn } from '../advanced.js';
 import { canOpen, canRun, currentUser } from '../route-access.js';
 import { appById } from '../app-registry.js';
-import { startEnabled, toggleStart } from './start/start-button.js';
+import { openStart, setSearchIndex, startEnabled, toggleStart } from './start/start-button.js';
 // Destructive actions always ask first (FE-07).
 function confirmThen(title, msg, action) {
   return new Promise((resolve, reject) => {
@@ -88,7 +88,6 @@ export function initSpotlight() {
   document.body.insertAdjacentHTML('beforeend', overlayHtml);
 
   const overlay = document.getElementById('spotlight-palette-overlay');
-  const input = document.getElementById('spotlight-input');
 
   // Backdrop click to close
   overlay.addEventListener('click', (e) => {
@@ -120,14 +119,11 @@ export function initSpotlight() {
       moveSpotlightSelection(-1);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      executeSelectedSpotlightItem();
+      if (!_ime?.busy(e)) executeSelectedSpotlightItem(); // the Enter that confirms a Chinese word runs nothing
     }
   });
 
-  input.addEventListener('input', (e) => {
-    filterSpotlightResults(/** @type {HTMLInputElement} */ (e.target).value);
-  });
-
+  wireInput();
   _buildDefaultSpotlightItems();
   window.addEventListener('kiboto:lang-changed', relabelSpotlight);
 }
@@ -145,10 +141,33 @@ export function relabelSpotlight() {
 }
 
 let _pages = null;
-/** The Settings pages as entries (SET-20), loaded the first time Spotlight opens. */
+/** The Settings pages as entries (SET-20) and the shared matcher, loaded the first time Spotlight
+ *  (or Start's search) opens. */
 export async function loadSpotlightPages() {
+  await loadMatcher();
   if (!_pages) _pages = await import('./spotlight-pages.js');
   [..._pages.pageItems(), ..._pages.tabItems(), ..._pages.taskItems()].forEach(registerSpotlightItem);
+}
+
+/** @type {typeof import('./search-match.js') | null} */
+let _match = null;
+/** @type {{busy: (e: KeyboardEvent) => boolean} | null} */
+let _ime = null;
+let _lastQuery = '';
+
+/** The matcher Start's search uses too (search-match.js); not in the first load. */
+async function loadMatcher() {
+  _match = _match || (await import('./search-match.js'));
+  wireInput();
+  return _match;
+}
+
+/** The search box searches once the matcher is here, and not while a word is being composed. */
+function wireInput() {
+  const input = /** @type {HTMLInputElement | null} */ (document.getElementById('spotlight-input'));
+  if (!_match || !input || input.dataset.wired) return;
+  input.dataset.wired = '1';
+  _ime = _match.imeSafe(input, filterSpotlightResults);
 }
 
 // Spotlight's apps, in this order. Their data comes from the app registry; the ids they had stay, so
@@ -178,6 +197,7 @@ export function spotlightAppItem(id) {
     category: 'app',
     keywords: entry.keywords || [],
     route: entry.route,
+    registry: true, // Start's search lists the registry's apps itself
     run: () => KibotoEventBus.emit('app:open', { id }),
   };
 }
@@ -366,6 +386,12 @@ export function categoryWord(category) {
 }
 
 export function openSpotlight(initialQuery = '') {
+  if (startEnabled()) {
+    // with Start, its search is the one search: the words go there, Spotlight's overlay stays hidden
+    closeSpotlight();
+    openStart({ query: initialQuery, opener: document.activeElement });
+    return;
+  }
   initSpotlight();
   const overlay = document.getElementById('spotlight-palette-overlay');
   const input = /** @type {HTMLInputElement} */ (document.getElementById('spotlight-input'));
@@ -394,81 +420,114 @@ export function toggleSpotlight() {
   else openSpotlight();
 }
 
-export function filterSpotlightResults(query = '') {
-  const q = query.trim().toLowerCase();
+/** Whether this person may see an entry (UX-23, NUX-5): Advanced, the command's rights, the page's. */
+function allowed(item) {
+  if (ADVANCED_SPOTLIGHT.includes(item.id) && !advancedOn()) return false;
+  if (!canRun(item.id, currentUser())) return false;
+  return !item.route || canOpen(item.route, currentUser());
+}
 
-  let matched = _spotlightItems.filter((item) => {
-    if (ADVANCED_SPOTLIGHT.includes(item.id) && !advancedOn()) return false; // UX-23
-    if (!canRun(item.id, currentUser())) return false; // only what this account may do (NUX-5)
-    if (item.route && !canOpen(item.route, currentUser())) return false; // a page this account can't open
-    if (!q) return true;
-    if (q.startsWith('>') && item.category === 'action') {
-      const subq = q.slice(1).trim();
-      return !subq || item.title.toLowerCase().includes(subq) || item.keywords.some((k) => k.includes(subq));
-    }
-    if (q.startsWith('@') && item.category === 'container') {
-      const subq = q.slice(1).trim();
-      return !subq || item.title.toLowerCase().includes(subq);
-    }
-    if (q.startsWith(':') && item.category === 'setting') {
-      const subq = q.slice(1).trim();
-      return !subq || item.title.toLowerCase().includes(subq);
-    }
+// a typed command is allowed as the entry that teaches it (">snap pool tank" as "Snapshot a pool")
+const TYPED_AS = { 'dyn-snap': 'act-snap-pool', 'dyn-locate': 'act-locate-drive', 'dyn-trash': 'dyn-trash-empty' };
+const ASK = /^(\?|ask:|photo:|img:|doc:)/i;
+const PREFIX = { '>': 'action', '@': 'container', ':': 'setting' };
 
-    if (item.title.toLowerCase().includes(q)) return true;
-    if (item.subtitle && item.subtitle.toLowerCase().includes(q)) return true;
-    if (item.keywords && item.keywords.some((k) => k.toLowerCase().includes(q))) return true;
-    return false;
-  });
+/** Whether the words are a typed command (">", "@", ":", "?", "ask:", "photo:" …), not a name. */
+export function isCommand(query) {
+  const q = String(query || '').trim();
+  return Boolean(PREFIX[q[0]]) || ASK.test(q);
+}
 
-  if (q.startsWith('>')) {
-    const dynamicAction = parseNaturalLanguageAction(query);
-    if (dynamicAction) {
-      matched = [dynamicAction, ...matched.filter((i) => i.id !== dynamicAction.id)];
-    }
-  } else if (/^(\?|ask:|photo:|img:|doc:)/i.test(q)) {
-    const isPhoto = /^(photo:|img:)/i.test(q);
-    const cleanPrompt = query.replace(/^(\?|ask:|photo:|img:|doc:)\s*/i, '').trim();
-    if (cleanPrompt) {
-      const aiDynamicItem = {
-        id: `dyn-kib-${isPhoto ? 'photo' : 'ask'}`,
-        title: isPhoto
-          ? t('sp.photo_dyn', 'Photo search: “{q}”', { q: cleanPrompt })
-          : t('sp.ask_dyn', 'Ask Kib: “{q}”', { q: cleanPrompt }),
-        subtitle: isPhoto
-          ? t('sp.photo_dyn_sub', 'Find photos by scene, object or colour, without waking drives')
-          : t('sp.ask_dyn_sub', 'An answer from your files, with its sources'),
-        icon: isPhoto ? '🖼️' : '✨',
-        category: 'ai',
-        keywords: ['ai', 'rag', cleanPrompt],
-        run: () => {
-          if (typeof window.openManagementWindow === 'function') {
-            window.openManagementWindow('mgmt-sec-ai', isPhoto ? 'mgmt-pane-ai-visual' : 'mgmt-pane-ai-rag');
-            setTimeout(() => {
-              if (isPhoto) {
-                const visIn =
-                  /** @type {HTMLInputElement | null} */ (document.getElementById('ai-visual-search-input')) ||
-                  /** @type {HTMLInputElement | null} */ (document.getElementById('ai-visual-query-input'));
-                const ragIn = /** @type {HTMLInputElement | null} */ (document.getElementById('ai-rag-query-input'));
-                const visBtn = document.getElementById('btn-ai-visual-search');
-                if (visIn) visIn.value = cleanPrompt;
-                if (ragIn) ragIn.value = cleanPrompt;
-                if (visBtn) visBtn.click();
-              } else {
-                const askIn = /** @type {HTMLInputElement} */ (document.getElementById('ai-rag-query-input'));
-                const askBtn = document.getElementById('btn-ai-rag-ask');
-                if (askIn) askIn.value = cleanPrompt;
-                if (askBtn) askBtn.click();
-              }
-            }, 80);
+/** "? words" or "photo: words" as the entry that asks Kib, or finds photos, with those words. */
+function askKibItem(query) {
+  const q = query.trim();
+  const isPhoto = /^(photo:|img:)/i.test(q);
+  const cleanPrompt = q.replace(ASK, '').trim();
+  if (!cleanPrompt) return null;
+  return {
+    id: `dyn-kib-${isPhoto ? 'photo' : 'ask'}`,
+    title: isPhoto
+      ? t('sp.photo_dyn', 'Photo search: “{q}”', { q: cleanPrompt })
+      : t('sp.ask_dyn', 'Ask Kib: “{q}”', { q: cleanPrompt }),
+    subtitle: isPhoto
+      ? t('sp.photo_dyn_sub', 'Find photos by scene, object or colour, without waking drives')
+      : t('sp.ask_dyn_sub', 'An answer from your files, with its sources'),
+    icon: isPhoto ? '🖼️' : '✨',
+    category: 'ai',
+    keywords: ['ai', 'rag', cleanPrompt],
+    run: () => {
+      if (typeof window.openManagementWindow === 'function') {
+        window.openManagementWindow('mgmt-sec-ai', isPhoto ? 'mgmt-pane-ai-visual' : 'mgmt-pane-ai-rag');
+        setTimeout(() => {
+          if (isPhoto) {
+            const visIn =
+              /** @type {HTMLInputElement | null} */ (document.getElementById('ai-visual-search-input')) ||
+              /** @type {HTMLInputElement | null} */ (document.getElementById('ai-visual-query-input'));
+            const ragIn = /** @type {HTMLInputElement | null} */ (document.getElementById('ai-rag-query-input'));
+            const visBtn = document.getElementById('btn-ai-visual-search');
+            if (visIn) visIn.value = cleanPrompt;
+            if (ragIn) ragIn.value = cleanPrompt;
+            if (visBtn) visBtn.click();
+          } else {
+            const askIn = /** @type {HTMLInputElement} */ (document.getElementById('ai-rag-query-input'));
+            const askBtn = document.getElementById('btn-ai-rag-ask');
+            if (askIn) askIn.value = cleanPrompt;
+            if (askBtn) askBtn.click();
           }
-        },
-      };
-      matched = [aiDynamicItem, ...matched];
-    }
-  }
+        }, 80);
+      }
+    },
+  };
+}
 
-  _filteredItems = matched;
+/** The entry a typed command makes (a snapshot of a named pool, Ask Kib …), or null. */
+function commandItem(query) {
+  const q = query.trim();
+  const item = q.startsWith('>') ? parseNaturalLanguageAction(q) : ASK.test(q) ? askKibItem(q) : null;
+  if (!item) return null;
+  const as = Object.keys(TYPED_AS).find((p) => item.id.startsWith(p));
+  return !as || allowed({ id: TYPED_AS[as] }) ? item : null;
+}
+
+const VIEW = (/** @type {any} */ i) => ({ name: i.title, keys: i.keywords, sub: i.subtitle });
+
+/**
+ * Spotlight's entries for the words, best first, with a typed command's entry before them: only
+ * those this person may see. Start's search uses it too (without the registry's apps, which Start
+ * lists itself).
+ * @param {string} query
+ * @param {{skipApps?: boolean, match?: {search: typeof import('./search-match.js').search} | null}} [o]
+ */
+export function spotlightMatches(query, { skipApps = false, match = _match } = {}) {
+  const q = String(query || '').trim();
+  const pool = _spotlightItems.filter((i) => allowed(i) && !(skipApps && i.registry));
+  let matched = [];
+  const kind = PREFIX[q[0]];
+  if (!q) matched = pool;
+  else if (kind) {
+    const sub = q.slice(1).trim();
+    const inKind = pool.filter((i) => i.category === kind);
+    matched = !sub ? inKind : match ? match.search(sub, inKind, getLanguage(), VIEW) : [];
+  } else if (!ASK.test(q) && match) matched = match.search(q, pool, getLanguage(), VIEW);
+  const dyn = commandItem(q);
+  return dyn ? [dyn, ...matched.filter((i) => i.id !== dyn.id)] : matched;
+}
+
+/** What Start's search finds beyond apps (start-panel.js): handed over, so Start imports nothing here. */
+export const spotlightIndex = {
+  matches: (/** @type {string} */ q, /** @type {any} */ match) => spotlightMatches(q, { skipApps: true, match }),
+  isCommand,
+  load: () => loadSpotlightPages(),
+};
+setSearchIndex(spotlightIndex);
+
+export function filterSpotlightResults(query = '') {
+  _lastQuery = query;
+  if (query.trim() && !_match)
+    loadMatcher()
+      .then(() => filterSpotlightResults(_lastQuery)) // the words typed before the matcher arrived
+      .catch(() => {});
+  _filteredItems = spotlightMatches(query);
   _selectedIndex = 0;
   renderSpotlightResults();
 }

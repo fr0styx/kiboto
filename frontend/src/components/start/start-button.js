@@ -37,6 +37,13 @@ let _btn = null;
 let _dock = {};
 /** @type {Promise<any> | null} */
 let _panel = null;
+/** @type {any} */
+let _index = null;
+
+/** Spotlight's index (its Settings pages, actions and typed commands), for Start's search. */
+export function setSearchIndex(index) {
+  _index = index;
+}
 
 function loadPanel() {
   if (!_panel) {
@@ -81,6 +88,7 @@ function context() {
     canPinDock: (/** @type {string} */ id) => Boolean(_dock.canPinDock?.(id)),
     addToDesktop,
     toast: showToast,
+    searchIndex: () => _index,
   };
 }
 
@@ -89,13 +97,27 @@ function context() {
  * @param {{search?: boolean, opener?: Element | null}} [opts]
  */
 export function toggleStart(opts = {}) {
+  return withPanel((m) => m.toggleStart(context(), opts));
+}
+
+/** Runs `fn` with the panel's module; nothing until the account is known, or while the switch is off. */
+function withPanel(fn) {
   if (!startEnabled() || !currentUser()) return Promise.resolve(false);
   return loadPanel()
-    .then((m) => m.toggleStart(context(), opts))
+    .then(fn)
     .catch((err) => {
       console.error('Could not open Start:', err);
       return false;
     });
+}
+
+/**
+ * Opens Start (or keeps it open) with these words in its search: what openSpotlight(words) does
+ * while Start is switched on.
+ * @param {{query?: string, opener?: Element | null}} [opts]
+ */
+export function openStart(opts = {}) {
+  return withPanel((m) => m.openStart(context(), opts));
 }
 
 /**
