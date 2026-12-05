@@ -35,6 +35,7 @@ def close_notification_client() -> None:
         _http_client = None
 
 
+from backend import secret_box
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, json_locked, read_json
 
@@ -156,7 +157,12 @@ def load_notification_config() -> dict[str, Any]:
     loaded = read_json(NOTIFICATIONS_FILE, {})
     if isinstance(loaded, dict):
         cfg.update(loaded)
-    return cfg
+    return secret_box.unseal_fields(cfg, SECRET_FIELDS)  # sealed in the file (OS9-SECURITY-11)
+
+
+def seal_stored() -> int:
+    """Once: channel secrets saved in plain text before they were sealed are sealed now."""
+    return secret_box.seal_file_fields(NOTIFICATIONS_FILE, SECRET_FIELDS)
 
 
 def mask_notification_config(cfg: dict[str, Any]) -> dict[str, Any]:
@@ -193,7 +199,7 @@ def save_notification_config(cfg: dict[str, Any]) -> None:
     # keys the caller did not send keep their saved value (a field the form doesn't know about
     # is not reset to its default)
     merged = {**existing, **unmask_notification_config(cfg, existing)}
-    atomic_write_json(NOTIFICATIONS_FILE, merged)
+    atomic_write_json(NOTIFICATIONS_FILE, secret_box.seal_fields(merged, SECRET_FIELDS))
 
 
 def build_apprise_urls(cfg: dict[str, Any]) -> list[str]:

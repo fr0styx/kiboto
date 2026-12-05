@@ -68,6 +68,10 @@ Trusted reverse proxies are now checked against the address that really connecte
 
 A container bridge address, which every visitor behind a tunnel app shares, is no longer blocked or locked out; the Cloudflare Tunnel app's visitors are counted one by one.
 
+Share-link and album-link passwords: wrong tries now count IPv6 addresses per /64, and 50 wrong passwords within an hour lock that link for 15 minutes and tell the person who made it.
+
+The directory sign-in password, the single sign-on client secret and the alert channels' passwords, tokens and webhook addresses are now stored encrypted with the install's key; settings saved before are encrypted at the next start.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

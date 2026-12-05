@@ -80,8 +80,13 @@ class CreateShareLinkRequest(BaseModel):
     max_upload_mb: int | None = Field(default=None, ge=1, le=1024 * 1024)
 
 
-# Sliding-window rate limiter for shared link password attempts: IP -> list of timestamps
+# Sliding-window rate limiter for shared link password attempts: IP (IPv6 per /64) -> list of timestamps
 _SHARE_PWD_ATTEMPTS: dict[str, list[float]] = {}
+# Wrong passwords per link, from any address (OS9-SECURITY-8): token -> {"fails": [times], "until": locked until}
+_LINK_PWD_TRIES: dict[str, dict[str, Any]] = {}
+LINK_FAIL_LIMIT = 50
+LINK_FAIL_WINDOW_S = 3600
+LINK_LOCK_S = 15 * 60
 
 
 _SHARE_PWD_LOCK = asyncio.Lock()
@@ -94,11 +99,54 @@ def _get_client_ip(request: Request) -> str:
 
 
 def _pw_key(ip: str) -> str:
-    """The key wrong passwords are counted under; "" (not counted) for a container bridge's
+    """The key wrong passwords are counted under: the address, IPv6 per /64 (one home or one
+    attacker owns the whole block, OS9-SECURITY-8); "" (not counted) for a container bridge's
     address, which every visitor behind a tunnel app shares (OS9-SECURITY-7)."""
     from backend import bridge_peers
+    from backend.api.auth import ip_key
 
-    return "" if bridge_peers.on_bridge(ip) else ip
+    return "" if bridge_peers.on_bridge(ip) else ip_key(ip)
+
+
+def _link_locked(token: str, now: float) -> bool:
+    entry = _LINK_PWD_TRIES.get(token)
+    return bool(entry and entry.get("until", 0.0) > now)
+
+
+def _link_failed(token: str, now: float) -> bool:
+    """Counts a wrong password for the link; True when this one locks it."""
+    entry = _LINK_PWD_TRIES.setdefault(token, {"fails": [], "until": 0.0})
+    entry["fails"] = [t for t in entry["fails"] if now - t < LINK_FAIL_WINDOW_S] + [now]
+    if len(entry["fails"]) < LINK_FAIL_LIMIT:
+        return False
+    entry.update(fails=[], until=now + LINK_LOCK_S)
+    return True
+
+
+def _tell_link_maker(item: dict[str, Any]) -> None:
+    from backend.services.notifications import notify_person
+
+    label = item.get("label") or os.path.basename(str(item.get("path") or "")) or "a share link"
+    logger.warning("[ShareLink] %s locked after %s wrong passwords", label, LINK_FAIL_LIMIT)
+    notify_person(
+        str(item.get("created_by") or ""),
+        "A share link was locked",
+        f"Your share link for {label} got {LINK_FAIL_LIMIT} wrong passwords within an hour, so it is locked "
+        f"for {LINK_LOCK_S // 60} minutes. If you did not expect this, delete the link or give it a longer password.",
+    )
+
+
+def _refuse_if_link_locked(token: str) -> None:
+    if _link_locked(token, time.time()):
+        raise HTTPException(
+            status_code=429,
+            detail="This link is locked for a while after too many wrong passwords. Try again later.",
+        )
+
+
+async def _count_link_failure(token: str, item: dict[str, Any]) -> None:
+    if _link_failed(token, time.time()):
+        await asyncio.to_thread(_tell_link_maker, item)
 
 
 async def _check_share_rate_limit(ip: str):
@@ -647,6 +695,7 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
     client_ip = _get_client_ip(request)
 
     if item.get("has_password"):
+        _refuse_if_link_locked(token)
         await _check_share_rate_limit(client_ip)
         if not provided_pwd:
             if page:
@@ -658,6 +707,7 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
             )
         expected_hash = item.get("password_hash") or ""
         if not await asyncio.to_thread(verify_password, provided_pwd.strip(), expected_hash):
+            await _count_link_failure(token, item)
             await _record_failed_share_attempt(client_ip)
             if page:  # the form again, saying the password was wrong
                 return outside_page.password_form(request.headers, wrong=True)
@@ -741,9 +791,7 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
             headers={"Content-Disposition": f'attachment; filename="{base_name}.zip"'},
         )
     else:
-        media_type, _ = mimetypes.guess_type(real_target)
-        if not media_type:
-            media_type = "application/octet-stream"
+        media_type = mimetypes.guess_type(real_target)[0] or "application/octet-stream"
         fname = os.path.basename(real_target)
         return FileResponse(
             real_target,
@@ -774,9 +822,11 @@ async def upload_to_shared_folder(token: str, request: Request):
     if await asyncio.to_thread(_maker_deleted, item):
         raise HTTPException(status_code=410, detail="This link is no longer available.")
     if item.get("has_password"):
+        _refuse_if_link_locked(token)
         await _check_share_rate_limit(ip)
         given = (request.headers.get("X-Share-Password") or "").strip()
         if not given or not await asyncio.to_thread(verify_password, given, item.get("password_hash") or ""):
+            await _count_link_failure(token, item)
             await _record_failed_share_attempt(ip)
             raise HTTPException(status_code=401, detail="The password is missing or wrong.")
         await _reset_share_rate_limit(ip)

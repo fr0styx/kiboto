@@ -274,6 +274,14 @@ def _no_container_bridges(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_share_link_tries(monkeypatch):
+    """No share link stays locked by the wrong passwords one test sent (share_links._LINK_PWD_TRIES)."""
+    from backend.api.files import share_links
+
+    monkeypatch.setattr(share_links, "_LINK_PWD_TRIES", {})
+
+
+@pytest.fixture(autouse=True)
 def _fresh_docker_proxy_grants(monkeypatch):
     """No container one test created through the Docker proxy is known to the next (_GRANTED)."""
     from backend import docker_proxy

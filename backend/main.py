@@ -190,6 +190,18 @@ def _warn_default_password() -> None:
     )
 
 
+def _seal_plain_settings() -> None:
+    """Once: the directory bind password, the sign-in provider's client secret and the alert channels'
+    secrets saved in plain text before they were sealed are sealed now (OS9-SECURITY-11)."""
+    from backend.services import ldap_auth, notifications, oidc
+
+    for kind in (ldap_auth, oidc, notifications):
+        try:
+            kind.seal_stored()
+        except (OSError, ValueError, RuntimeError) as e:
+            logger.error("[Main] Could not encrypt the secrets in %s: %s", kind.__name__, e)
+
+
 def _startup_databases(_data_key_problem: Any) -> Any:
     """startup_system: the databases created or migrated, once the checks before them have run."""
     # check, the snapshot, the repair and the encryption check above (ARC-17)
@@ -289,6 +301,7 @@ def _startup_databases(_data_key_problem: Any) -> Any:
         migrate_plaintext_mfa_secrets()
     except Exception as e:
         logger.error(f"[Main] Could not encrypt stored two-factor secrets: {e}")
+    _seal_plain_settings()
     try:
         from backend.services.data_permissions import harden_data_permissions
 

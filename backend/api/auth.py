@@ -224,6 +224,7 @@ def _rate_limited(remaining: int):
 
 # shared with the other routes that ask for the password again (machine.py: SSH keys, A9)
 lockout_remaining = _lockout_remaining
+ip_key = _ip_key  # share-link passwords count IPv6 per /64 too (files/share_links.py)
 register_failure = _register_failure
 rate_limited = _rate_limited
 clear_failures = _clear_failures

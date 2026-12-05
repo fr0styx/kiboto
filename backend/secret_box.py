@@ -12,7 +12,8 @@ import base64
 import hashlib
 import logging
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from typing import Any
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -122,3 +123,65 @@ def migrate_plaintext_mfa_secrets(db_path: str = "") -> int:
     if sealed:
         logger.info("[Security] Encrypted %s stored two-factor secret(s)", sealed)
     return sealed
+
+
+# --- secrets in settings files (OS9-SECURITY-11) -------------------------------------------------
+def seal_fields(cfg: dict[str, Any], fields: Iterable[str]) -> dict[str, Any]:
+    """A copy of a settings dict with the named fields sealed: a string, or each string of a list.
+    Empty and already sealed values stay as they are."""
+    out = dict(cfg)
+    for field in fields:
+        value = out.get(field)
+        if isinstance(value, str):
+            out[field] = value if is_sealed(value) else seal(value)
+        elif isinstance(value, list):
+            out[field] = [v if not isinstance(v, str) or is_sealed(v) else seal(v) for v in value]
+    return out
+
+
+def _opened(value: str, field: str) -> str:
+    try:
+        return unseal(value)
+    except SecretBoxError:
+        logger.warning("[Security] the stored %s could not be opened (was the secret key changed?)", field)
+        return ""
+
+
+def unseal_fields(cfg: dict[str, Any], fields: Iterable[str]) -> dict[str, Any]:
+    """A copy of a settings dict with the named fields opened. A plain value, saved before these
+    were sealed, passes as it is; one that cannot be opened reads as empty."""
+    out = dict(cfg)
+    for field in fields:
+        value = out.get(field)
+        if isinstance(value, str):
+            out[field] = _opened(value, field)
+        elif isinstance(value, list):
+            out[field] = [_opened(v, field) if isinstance(v, str) else v for v in value]
+    return out
+
+
+def _plain_count(cfg: dict[str, Any], fields: Iterable[str]) -> int:
+    count = 0
+    for field in fields:
+        value = cfg.get(field)
+        values = value if isinstance(value, list) else [value]
+        count += sum(1 for v in values if isinstance(v, str) and v and not is_sealed(v))
+    return count
+
+
+def seal_file_fields(path: str, fields: Iterable[str]) -> int:
+    """Once, for a settings file saved before its secrets were sealed: seals the named fields still in
+    plain text and writes the file again. How many values were sealed."""
+    from backend.fsutil import atomic_write_json, locked_json, read_json
+
+    fields = list(fields)
+    if not os.path.exists(path):
+        return 0
+    with locked_json(path):
+        data = read_json(path, None)
+        count = _plain_count(data, fields) if isinstance(data, dict) else 0
+        if count and isinstance(data, dict):
+            atomic_write_json(path, seal_fields(data, fields), indent=1)
+    if count:
+        logger.info("[Security] Encrypted %s stored secret(s) in %s", count, os.path.basename(path))
+    return count

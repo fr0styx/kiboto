@@ -19,6 +19,7 @@ import os
 import secrets
 from typing import Any
 
+from backend import secret_box
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, json_locked
 
@@ -40,6 +41,7 @@ DEFAULTS: dict[str, Any] = {
     "sync_roles": True,
     "timeout": 8,
 }
+SEALED = ("bind_password",)  # sealed with the install's key in the file, opened on load (OS9-SECURITY-11)
 _SERVER_FACTORY = None  # tests replace this with an ldap3 MOCK server
 
 
@@ -56,7 +58,12 @@ def load_config() -> dict[str, Any]:
             cfg.update({k: v for k, v in saved.items() if k in DEFAULTS})
     except (OSError, ValueError):
         logger.debug("ldap: no saved config", exc_info=False)
-    return cfg
+    return secret_box.unseal_fields(cfg, SEALED)
+
+
+def seal_stored() -> int:
+    """Once: a bind password saved in plain text before it was sealed is sealed now."""
+    return secret_box.seal_file_fields(CONFIG_FILE, SEALED)
 
 
 def enabled() -> bool:
@@ -94,7 +101,7 @@ def save_config(changes: dict[str, Any]) -> dict[str, Any]:
     cfg["server_url"] = url
     cfg["admin_groups"] = [str(g) for g in cfg.get("admin_groups") or []]
     cfg["role_map"] = {str(k): str(v) for k, v in (cfg.get("role_map") or {}).items()}
-    atomic_write_json(CONFIG_FILE, cfg, indent=1)  # owner-only (0600)
+    atomic_write_json(CONFIG_FILE, secret_box.seal_fields(cfg, SEALED), indent=1)  # owner-only (0600)
     return masked_config()
 
 
