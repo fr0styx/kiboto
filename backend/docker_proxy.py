@@ -33,6 +33,7 @@ import secrets
 import stat
 import time
 import urllib.parse
+from collections.abc import Callable
 from typing import Any
 
 from backend import legacy_names
@@ -179,6 +180,108 @@ def ticket_target(target: str) -> str:
 def endpoint_allowed(method: str, path: str) -> bool:
     rx = _ALLOW_RE.get(method.upper())
     return bool(rx and rx.match(path))
+
+
+# Docker reads a body's keys the way Go does: a key names a field whatever its case, and two
+# Unicode letters fold to s and k. The proxy reads only Docker's own spelling, so before a body is
+# judged every key it reads is renamed to that spelling, an object naming one field twice (in any
+# case) is refused, and what is forwarded is the body that was judged, written out again (OS9-1).
+class BodyRefused(ValueError):
+    """A request body the proxy will not judge, so never forwards."""
+
+
+_FOLD = str.maketrans({"ſ": "s", "K": "k"})
+_DRIVER_OPTS: dict[str, Any] = {"type": None, "o": None, "device": None, "size": None}
+_DEVICE: dict[str, Any] = {"PathOnHost": None, "PathInContainer": None, "CgroupPermissions": None}
+_MOUNT: dict[str, Any] = {
+    "Type": None,
+    "Source": None,
+    "Target": None,
+    "VolumeOptions": {"DriverConfig": {"Name": None, "Options": _DRIVER_OPTS}},
+}
+_HOST_CONFIG: dict[str, Any] = {
+    **dict.fromkeys(("Privileged", "PidMode", "IpcMode", "UsernsMode", "UTSMode", "NetworkMode", "CgroupnsMode")),
+    **dict.fromkeys(("VolumesFrom", "CapAdd", "SecurityOpt", "Binds", "DeviceCgroupRules")),
+    "Mounts": [_MOUNT],
+    "Devices": [_DEVICE],
+}
+_CREATE: dict[str, Any] = {"Image": None, "Entrypoint": None, "Cmd": None, "User": None, "HostConfig": _HOST_CONFIG}
+_BODY_SCHEMAS: tuple[tuple[re.Pattern[str], dict[str, Any]], ...] = (
+    (re.compile(r"^/containers/create$"), _CREATE),
+    (re.compile(rf"^/containers/{_ID}/exec$"), {"Privileged": None, "User": None, "Cmd": None}),
+    (re.compile(rf"^/containers/{_ID}/update$"), {"Devices": [_DEVICE], "DeviceCgroupRules": None}),
+    (re.compile(r"^/volumes/create$"), {"Name": None, "Driver": None, "DriverOpts": _DRIVER_OPTS}),
+)
+
+
+def _fold(key: str) -> str:
+    return key.translate(_FOLD).lower()
+
+
+def body_schema(path: str) -> dict[str, Any] | None:
+    """The fields the proxy judges in this request's body; None for a request it forwards unread."""
+    return next((schema for rx, schema in _BODY_SCHEMAS if rx.match(path)), None)
+
+
+def _once_each(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in out:
+            raise BodyRefused("the request body names one setting twice")
+        out[key] = value
+    return out
+
+
+def _not_a_number(_word: str) -> Any:
+    raise BodyRefused("request body is not JSON")
+
+
+def _canon_value(value: Any, child: Any, where: str) -> Any:
+    if child is None or value is None:
+        return value
+    if isinstance(child, list):
+        if not isinstance(value, list):
+            raise BodyRefused(f"{where} must be a list")
+        return [_canon(v, child[0], where) if isinstance(v, dict) else v for v in value]
+    if not isinstance(value, dict):
+        raise BodyRefused(f"{where} must be an object")
+    return _canon(value, child, where)
+
+
+def _canon(obj: dict[str, Any], schema: dict[str, Any], where: str) -> dict[str, Any]:
+    names = {_fold(n): n for n in schema}
+    seen: set[str] = set()
+    out: dict[str, Any] = {}
+    for key, value in obj.items():
+        folded = _fold(key)
+        if folded in seen:
+            raise BodyRefused(f"{where or 'the request body'} names one setting twice")
+        seen.add(folded)
+        name = names.get(folded, key)
+        out[name] = _canon_value(value, schema.get(name), f"{where}.{name}" if where else name)
+    return out
+
+
+def canonical_body(path: str, body: bytes | None) -> tuple[dict[str, Any], bytes]:
+    """(the body as Docker will read it, the bytes to forward). Raises BodyRefused for a body that
+    isn't one JSON object, names a setting twice, or puts container settings outside HostConfig
+    (older Docker reads those there too)."""
+    schema = body_schema(path) or {}
+    try:
+        parsed = json.loads(body or b"{}", object_pairs_hook=_once_each, parse_constant=_not_a_number)
+        if not isinstance(parsed, dict):
+            raise BodyRefused("request body is not a JSON object")
+        out = _canon(parsed, schema, "")
+        if schema is _CREATE and any(_fold(k) in {_fold(n) for n in _HOST_CONFIG} for k in out):
+            raise BodyRefused("container settings belong in HostConfig")
+        forward = json.dumps(out, separators=(",", ":")).encode() if body and body.strip() else b""
+    except RecursionError:
+        raise BodyRefused("request body is nested too deeply") from None
+    except BodyRefused:
+        raise
+    except ValueError:
+        raise BodyRefused("request body is not JSON") from None
+    return out, forward
 
 
 def _bind_source(bind: str) -> str:
@@ -541,11 +644,9 @@ def judge_elevation(method: str, target: str, body: bytes | None = None) -> tupl
     if body is None or not body.strip():
         return False, "the request itself is needed to judge it", []
     try:
-        parsed = json.loads(body)
-    except ValueError:
-        return False, "request body is not JSON", []
-    if not isinstance(parsed, dict):
-        return False, "request body is not a JSON object", []
+        parsed, _ = canonical_body(path, body)  # judged as Docker reads it (OS9-1)
+    except BodyRefused as e:
+        return False, str(e), []
     return True, "", password_reasons(path, parsed)
 
 
@@ -597,47 +698,64 @@ def check_request(
     require_ticket: bool | None = None,
 ) -> tuple[bool, str, list[str]]:
     """Returns (allowed, refusal message, elevated reasons)."""
+    ok, msg, reasons, _forward = judge_request(method, target, headers, body, require_ticket=require_ticket)
+    return ok, msg, reasons
+
+
+def _body_reasons(path: str, parsed: dict[str, Any], enforce: bool) -> list[str]:
+    if path == "/volumes/create":
+        return volume_reasons(parsed)
+    if path.endswith("/update"):  # an update's devices are a create's (Docker leaves them today)
+        hc = {k: parsed.get(k) for k in ("Devices", "DeviceCgroupRules")}
+        return elevated_reasons("/containers/create", {"HostConfig": hc})
+    return os_reasons(path, parsed) if enforce else elevated_reasons(path, parsed)
+
+
+def judge_request(
+    method: str,
+    target: str,
+    headers: dict[str, str],
+    body: bytes | None,
+    *,
+    require_ticket: bool | None = None,
+) -> tuple[bool, str, list[str], bytes | None]:
+    """(allowed, refusal message, elevated reasons, the body to forward). A body the proxy judges is
+    read as Docker reads it and forwarded as judged; any other body (None) is passed through."""
     norm = normalize_path(target)
     if norm is None:
-        return False, "path not allowed", []
+        return False, "path not allowed", [], None
     path, query = norm
     bound = ticket_target(target)  # what a ticket for this request was minted on, its ?name= included
     if not endpoint_allowed(method, path):
-        return False, f"{method} {path} is not allowed by the Kiboto Docker proxy", []
+        return False, f"{method} {path} is not allowed by the Kiboto Docker proxy", [], None
     if method.upper() == "POST" and path.startswith("/images/") and path.endswith("/tag"):
         repos = urllib.parse.parse_qs(query).get("repo") or []
         if any(_is_builtin_image_name(r) for r in repos):
-            return False, "re-tagging an image onto a built-in system repository is not allowed", ["builtin image tag"]
-    if method.upper() == "POST" and (path == "/containers/create" or path.endswith("/exec")):
+            return (
+                False,
+                "re-tagging an image onto a built-in system repository is not allowed",
+                ["builtin image tag"],
+                None,
+            )
+    if method.upper() == "POST" and body_schema(path) is not None:
         try:
-            parsed = json.loads(body or b"{}")
-        except ValueError:
-            return False, "request body is not JSON", []
-        if not isinstance(parsed, dict):
-            return False, "request body is not a JSON object", []
-        reasons = os_reasons(path, parsed) if _enforced(require_ticket) else elevated_reasons(path, parsed)
+            parsed, forward = canonical_body(path, body)
+        except BodyRefused as e:
+            return False, str(e), [], None
+        reasons = _body_reasons(path, parsed, _enforced(require_ticket))
+        # a ticket is minted on the bytes the root service judged; the same bytes are judged here
         if reasons and not _elevation_authorized(
             method, path, headers, body, parsed=parsed, reasons=reasons, require_ticket=require_ticket, bound=bound
         ):
-            return False, "elevated container settings need confirmation: " + ", ".join(reasons), reasons
-        return True, "", reasons
+            what = "volume" if path == "/volumes/create" else "container"
+            return False, f"elevated {what} settings need confirmation: " + ", ".join(reasons), reasons, None
+        return True, "", reasons, forward
     if method.upper() == "PUT" and path.startswith("/containers/") and path.endswith("/archive"):
         # SEC-25: writing files into a container (Kiboto's own included) is never needed by the app
         if not _elevation_authorized(method, path, headers, body, require_ticket=require_ticket, bound=bound):
-            return False, "writing files into a container needs confirmation", ["archive write"]
-        return True, "", ["archive write"]
-    if method.upper() == "POST" and path == "/volumes/create":
-        try:
-            parsed = json.loads(body or b"{}")
-        except ValueError:
-            return False, "request body is not JSON", []
-        reasons = volume_reasons(parsed if isinstance(parsed, dict) else {})
-        if reasons and not _elevation_authorized(
-            method, path, headers, body, require_ticket=require_ticket, bound=bound
-        ):
-            return False, "elevated volume settings need confirmation: " + ", ".join(reasons), reasons
-        return True, "", reasons
-    return True, "", []
+            return False, "writing files into a container needs confirmation", ["archive write"], None
+        return True, "", ["archive write"], None
+    return True, "", [], None
 
 
 def _audit(method: str, target: str, reasons: list[str], body: bytes | None) -> None:
@@ -734,12 +852,16 @@ def _refusal(status: int, message: str) -> bytes:
     ).encode() + body
 
 
-async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+async def _pipe(
+    reader: asyncio.StreamReader, writer: asyncio.StreamWriter, seen: Callable[[bytes], None] | None = None
+) -> None:
     try:
         while True:
             chunk = await reader.read(65536)
             if not chunk:
                 break
+            if seen is not None:
+                seen(chunk)  # before the client has it: its next request may depend on it
             writer.write(chunk)
             await writer.drain()
     except (ConnectionError, OSError):
@@ -753,19 +875,58 @@ async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
 
 
 _HIJACK_RE = re.compile(rf"^/(containers/{_ID}/attach|exec/{_ID}/start)$")
-_START_RE = re.compile(rf"^/containers/({_ID})/start$")
+_START_RE = re.compile(rf"^/containers/({_ID})/(?:start|restart)$")
+_CREATED_ID = re.compile(rb'"Id"\s*:\s*"([0-9a-f]{64})"')
+# What each container this proxy created was allowed at its create (its id -> the reasons judged
+# then). Its start is judged again on what Docker really holds, and refused when that needs more.
+_GRANTED: dict[str, frozenset[str]] = {}
+_GRANTED_MAX = 4096
+# Docker fills these in by itself (cgroup v1's default namespace; SELinux labels off for a privileged
+# container): never asked for, so never held against a start
+_DOCKER_FILLS = ("CgroupnsMode=host", "security-opt label=disable")
 
 
-async def _inspect_host_config(upstream: str, ref: str) -> dict[str, Any]:
-    """The container's HostConfig as Docker has it (HTTP/1.0: no chunked answer); {} when unknown."""
+def _reason_kind(reason: str) -> str:
+    """A reason as both sides spell it: Docker may store another container by its id, not its name."""
+    key, sep, value = reason.partition("=")
+    return f"{key}=container" if sep and value.startswith("container:") else reason
+
+
+def _grant(container_id: str, reasons: list[str]) -> None:
+    _GRANTED.pop(container_id, None)
+    _GRANTED[container_id] = frozenset(_reason_kind(r) for r in reasons)
+    while len(_GRANTED) > _GRANTED_MAX:
+        _GRANTED.pop(next(iter(_GRANTED)))
+
+
+def ungranted_reasons(info: dict[str, Any]) -> list[str]:
+    """At a start: what the container's real settings (Docker's inspect answer) need that its create
+    was not allowed. Empty for a container this proxy did not create (it was judged before)."""
+    granted = _GRANTED.get(str(info.get("Id") or ""))
+    hc = info.get("HostConfig")
+    if granted is None or not isinstance(hc, dict):
+        return []
+    image = (info.get("Config") or {}).get("Image") if isinstance(info.get("Config"), dict) else None
+    body = {"Image": image, "HostConfig": hc}
+    real = os_reasons("/containers/create", body) if _enforced(None) else elevated_reasons("/containers/create", body)
+    return [r for r in real if r not in _DOCKER_FILLS and _reason_kind(r) not in granted]
+
+
+async def _inspect(upstream: str, ref: str) -> dict[str, Any]:
+    """Docker's inspect answer for a container (HTTP/1.0: no chunked answer); {} when unknown."""
     try:
         r, w = await asyncio.open_unix_connection(upstream)
     except OSError:
         return {}
+    raw = b""
     try:
         w.write(f"GET /containers/{ref}/json HTTP/1.0\r\nHost: docker\r\n\r\n".encode("latin-1"))
         await w.drain()
-        raw = await asyncio.wait_for(r.read(4 * 1024 * 1024), timeout=10)
+        while len(raw) < 4 * 1024 * 1024:
+            chunk = await asyncio.wait_for(r.read(65536), timeout=10)
+            if not chunk:
+                break
+            raw += chunk
     except (TimeoutError, OSError):
         return {}
     finally:
@@ -776,9 +937,13 @@ async def _inspect_host_config(upstream: str, ref: str) -> dict[str, Any]:
         data = json.loads(payload or b"{}")
     except ValueError:
         return {}
-    hc = data.get("HostConfig") if isinstance(data, dict) else None
+    return data if isinstance(data, dict) else {}
+
+
+def _host_config_of(data: dict[str, Any]) -> dict[str, Any]:
+    hc = data.get("HostConfig")
     out = dict(hc) if isinstance(hc, dict) else {}
-    if isinstance(data, dict) and isinstance(data.get("Mounts"), list):
+    if isinstance(data.get("Mounts"), list):
         out.setdefault(
             "Mounts",
             [{"Type": m.get("Type"), "Source": m.get("Source")} for m in data["Mounts"] if isinstance(m, dict)],
@@ -786,8 +951,47 @@ async def _inspect_host_config(upstream: str, ref: str) -> dict[str, Any]:
     return out
 
 
-def _policy_body_path(path: str) -> bool:
-    return path == "/containers/create" or path.endswith("/exec")
+async def _inspect_host_config(upstream: str, ref: str) -> dict[str, Any]:
+    """The container's HostConfig as Docker has it, its mounts included; {} when unknown."""
+    return _host_config_of(await _inspect(upstream, ref))
+
+
+async def _start_refusal(upstream: str, ref: str) -> str:
+    """Why a container may not be started now ("" when it may)."""
+    info = await _inspect(upstream, ref)
+    swapped = swapped_bind_reasons(_host_config_of(info))
+    if swapped:
+        return "a bind of this container now leads to the host's files: " + ", ".join(swapped)
+    extra = ungranted_reasons(info)
+    if extra:
+        return "this container holds elevated settings it was never allowed: " + ", ".join(extra)
+    return ""
+
+
+def _grant_seen(reasons: list[str]) -> Callable[[bytes], None]:
+    """Reads a create's answer as it passes: the new container's id, kept with what it was allowed."""
+    head = bytearray()
+
+    def seen(chunk: bytes) -> None:
+        if len(head) < 65536:
+            head.extend(chunk)
+            m = _CREATED_ID.search(head)
+            if m:
+                _grant(m.group(1).decode("ascii"), reasons)
+
+    return seen
+
+
+def _forward_head(out_lines: list[str], forward: bytes | None) -> list[str]:
+    """The request's head with its length set to the body that is forwarded."""
+    if forward is None:
+        return out_lines
+    kept = [
+        ln
+        for ln in out_lines[1:]
+        if ln.partition(":")[0].strip().lower() not in ("content-length", "transfer-encoding")
+    ]
+    return [out_lines[0], *kept, f"Content-Length: {len(forward)}"]
 
 
 async def handle(client_r: asyncio.StreamReader, client_w: asyncio.StreamWriter, upstream: str = UPSTREAM) -> None:
@@ -820,7 +1024,7 @@ async def handle(client_r: asyncio.StreamReader, client_w: asyncio.StreamWriter,
             return
         path, query = norm
         body = b""
-        needs_body = method == "POST" and _policy_body_path(path)
+        needs_body = method == "POST" and body_schema(path) is not None  # create, exec, update, volume
         if needs_body:
             if "chunked" in headers.get("transfer-encoding", "").lower():
                 client_w.write(_refusal(411, "send a Content-Length body"))
@@ -830,12 +1034,11 @@ async def handle(client_r: asyncio.StreamReader, client_w: asyncio.StreamWriter,
                 client_w.write(_refusal(413, "body too large"))
                 return
             body = await client_r.readexactly(n) if n else b""
-        ok, msg, reasons = check_request(method, target, headers, body if needs_body else None)
+        ok, msg, reasons, forward = judge_request(method, target, headers, body if needs_body else None)
         start = _START_RE.match(path) if method == "POST" else None
         if ok and start:
-            swapped = swapped_bind_reasons(await _inspect_host_config(upstream, start.group(1)))
-            if swapped:
-                ok, msg = False, "a bind of this container now leads to the host's files: " + ", ".join(swapped)
+            msg = await _start_refusal(upstream, start.group(1))
+            ok = not msg
         if ok and path == "/images/create" and "fromSrc" in urllib.parse.parse_qs(query):
             ok, msg = False, "importing images from a request body is not allowed"
         if not ok:
@@ -848,7 +1051,7 @@ async def handle(client_r: asyncio.StreamReader, client_w: asyncio.StreamWriter,
                 client_w.write(_refusal(507, why))
                 return
         if reasons:
-            _audit(method, target, reasons, body)
+            _audit(method, target, reasons, forward)
         # One request per connection, so every request passes the check above. Only
         # attach and exec start may switch the connection to a raw stream.
         upgrade = "upgrade" in headers.get("connection", "").lower() and bool(_HIJACK_RE.match(path))
@@ -858,13 +1061,15 @@ async def handle(client_r: asyncio.StreamReader, client_w: asyncio.StreamWriter,
         except OSError as e:
             client_w.write(_refusal(502, f"docker daemon unreachable: {e}"))
             return
-        up_w.write(("\r\n".join(out_lines) + "\r\n\r\n").encode("latin-1") + body)
+        # what Docker reads is the body that was judged, never the bytes as they came (OS9-1)
+        out_lines = _forward_head(out_lines, forward)
+        up_w.write(("\r\n".join(out_lines) + "\r\n\r\n").encode("latin-1") + (body if forward is None else forward))
         await up_w.drain()
         to_upstream = asyncio.ensure_future(_pipe(client_r, up_w))
         from backend import runtime
 
         watcher = asyncio.ensure_future(watch_room(up_w)) if pull and runtime.managed_host() else None
-        await _pipe(up_r, client_w)
+        await _pipe(up_r, client_w, _grant_seen(reasons) if path == "/containers/create" else None)
         to_upstream.cancel()
         if watcher is not None:
             watcher.cancel()

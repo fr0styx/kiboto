@@ -2,6 +2,12 @@
 
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
+## Unreleased
+
+#### Security
+
+Kiboto OS and the Companion: the Docker proxy now reads app settings the way Docker does, whatever their letter case, refuses a request that names a setting twice, and checks folder-binding volumes before they are made; a container whose real settings were never allowed is not started.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

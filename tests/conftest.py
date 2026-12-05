@@ -255,6 +255,14 @@ def _fresh_cast_reservations(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_docker_proxy_grants(monkeypatch):
+    """No container one test created through the Docker proxy is known to the next (_GRANTED)."""
+    from backend import docker_proxy
+
+    monkeypatch.setattr(docker_proxy, "_GRANTED", {})
+
+
+@pytest.fixture(autouse=True)
 def _no_host_storage_tools(request, monkeypatch):
     """Tests see the same storage tools everywhere: none. The Docker test image has no btrfs, ZFS
     or mdadm while GitHub's runner has some, and results must not depend on the machine.
