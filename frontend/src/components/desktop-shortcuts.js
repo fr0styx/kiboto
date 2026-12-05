@@ -11,12 +11,15 @@ import { KibotoEventBus } from '../event-bus.js';
 
 import { t } from '../i18n.js';
 import { advancedOn, isAdvancedSection } from '../advanced.js';
+import { canOpen, currentUser } from '../route-access.js';
+import { NO_ACCESS, mark } from '../hide-marks.js';
 export const SHORTCUTS_STORAGE_KEY = 'kiboto_custom_desktop_shortcuts_v1'; // gitleaks:allow (a storage key name)
 export const POSITIONS_STORAGE_KEY = 'kiboto_desktop_icon_positions_v3'; // gitleaks:allow (a storage key name)
 
 export const SYSTEM_SHORTCUTS = [
   {
     id: 'containers-desktop-icon',
+    route: 'apps', // route-access.js: who may open the page it leads to
     get name() {
       return t('dock.containers', 'App Center');
     },
@@ -33,6 +36,7 @@ export const SYSTEM_SHORTCUTS = [
   },
   {
     id: 'storage-desktop-icon',
+    route: 'storage',
     get name() {
       return t('mgmt.sidebar_storage', 'Storage'); // the page's name in Settings, like every launcher
     },
@@ -49,6 +53,7 @@ export const SYSTEM_SHORTCUTS = [
   },
   {
     id: 'network-desktop-icon',
+    route: 'network',
     get name() {
       return t('mgmt.sidebar_network', 'Network');
     },
@@ -65,6 +70,7 @@ export const SYSTEM_SHORTCUTS = [
   },
   {
     id: 'activity-desktop-icon',
+    route: 'performance',
     // Settings' Performance page (live load and history); Activity is the app below
     get name() {
       return t('mgmt.sidebar_activity', 'Performance');
@@ -99,6 +105,7 @@ export const SYSTEM_SHORTCUTS = [
   },
   {
     id: 'hardware-desktop-icon',
+    route: 'hardware',
     get name() {
       return t('mgmt.sidebar_hardware', 'Hardware');
     },
@@ -114,6 +121,7 @@ export const SYSTEM_SHORTCUTS = [
   },
   {
     id: 'ups-desktop-icon',
+    route: 'power',
     get name() {
       return t('mgmt.sidebar_ups', 'Power');
     },
@@ -129,6 +137,7 @@ export const SYSTEM_SHORTCUTS = [
   },
   {
     id: 'settings-desktop-icon',
+    route: 'security',
     // it opens Security (mgmt-sec-system-group's first page)
     get name() {
       return t('mgmt.sidebar_security', 'Security');
@@ -145,6 +154,7 @@ export const SYSTEM_SHORTCUTS = [
   },
   {
     id: 'notifications-desktop-icon',
+    route: 'notifications',
     get name() {
       return t('mgmt.sidebar_notifications', 'Notifications');
     },
@@ -160,6 +170,12 @@ export const SYSTEM_SHORTCUTS = [
     badge: 'Alerts',
   },
 ];
+
+/** The shortcuts this account may add: only places it can open, by the same gate the pages and
+ *  Spotlight use (route-access.js); every one while the account isn't known yet. */
+export function offeredShortcuts(user = currentUser()) {
+  return SYSTEM_SHORTCUTS.filter((s) => !s.route || canOpen(s.route, user));
+}
 
 export function getCustomShortcuts() {
   try {
@@ -296,6 +312,12 @@ export function createShortcutElement(shortcut) {
   const name = current ? current.name : shortcut.name;
   el.title = (current ? current.title : shortcut.title) || name;
   el.dataset.shortcutId = shortcut.id;
+  if (current?.route) {
+    // one added before (or on another account of this browser) hides for an account that cannot open
+    // its page; hideUnusable() marks it again when the account is known (data-route)
+    el.dataset.route = current.route;
+    mark(el, NO_ACCESS, !canOpen(current.route, currentUser()));
+  }
   if (shortcut.targetSection) {
     el.dataset.advancedSection = shortcut.targetSection; // hidden while Advanced is off (UX-23)
     if (isAdvancedSection(shortcut.targetSection) && !advancedOn()) el.style.display = 'none';
@@ -649,9 +671,10 @@ function renderSystemShortcutsList(overlay) {
   const currentShortcuts = getCustomShortcuts();
   const activeIds = new Set(currentShortcuts.map((s) => s.id));
 
-  container.innerHTML = SYSTEM_SHORTCUTS.map((s) => {
-    const isActive = activeIds.has(s.id);
-    return `
+  container.innerHTML = offeredShortcuts()
+    .map((s) => {
+      const isActive = activeIds.has(s.id);
+      return `
       <div class="shortcut-system-card asd-card">
         <div class="asd-card-main">
           <div style="width:40px; height:40px; border-radius:8px; display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg, var(--lt-b-33cdb81f, rgba(51,205,184,0.12)) 0%, rgba(51,205,184,0.08) 100%); border:1px solid var(--lt-r-33cdb84c, rgba(51,205,184,0.3)); color:${s.color}; flex-shrink:0;">
@@ -671,7 +694,8 @@ function renderSystemShortcutsList(overlay) {
         </button>
       </div>
     `;
-  }).join('');
+    })
+    .join('');
 
   // Wire toggle buttons
   container.querySelectorAll('.shortcut-toggle-btn').forEach((btn) => {

@@ -400,6 +400,16 @@ The phone's General tile opens General instead of Security, and the installed ap
 
 The Hardware page's front screen button opens the Front screen tab.
 
+Activity shows the device ("Chrome on Linux") in your language.
+
+The desktop's right-click menu calls the Performance page by its name, and hides it for people who cannot open it.
+
+Signing in as an administrator no longer adds a "Changed system settings" line to Activity; the one time the NAS takes its time zone from your browser is recorded in its own words.
+
+Children and family members are only offered desktop shortcuts to pages they can open.
+
+My activity has room between its text and buttons, says that Viewers see it too, and its tags read "Sign-ins" like the filter.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

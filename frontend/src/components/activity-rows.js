@@ -7,6 +7,7 @@ import { t } from '../i18n.js';
 import { formatDateTime, formatTime } from '../format.js';
 import { html } from '../html.js';
 import { signinSentence } from './history-signins.js';
+import { deviceLabel } from '../device-name.js';
 import { actionLabel } from './file-activity.js';
 import { eventView } from '../event-view.js';
 import '../styles/activity-lazy.css'; // the timeline's own sheet loads with the first activity screen
@@ -131,7 +132,7 @@ export function whoLine(row, { mine = false } = {}) {
   const parts = [];
   if (!mine) parts.push(row.person || triggerLabel(row.trigger));
   if (row.via) parts.push(row.via);
-  if (row.device) parts.push(row.device);
+  if (row.device) parts.push(deviceLabel(row.device));
   if (row.address) parts.push(row.address);
   // a schedule or an app with a name of its own says what it is; without one the first part already did
   if (row.person && (row.trigger === 'schedule' || row.trigger === 'app')) parts.push(triggerLabel(row.trigger));
@@ -165,7 +166,7 @@ export function entryRow(row, { mine = false, actions = true, admin = false } = 
         <dt>${t('actlog.when', 'When')}</dt><dd>${formatDateTime(row.ts)}</dd>
         ${mine ? '' : html`<dt>${t('actlog.who', 'Who')}</dt><dd>${row.person || '—'}</dd>`}
         <dt>${t('actlog.trigger', 'Triggered by')}</dt><dd>${triggerLabel(row.trigger)}${row.via ? ` (${row.via})` : ''}</dd>
-        <dt>${t('actlog.device', 'Device')}</dt><dd>${row.device || '—'}</dd>
+        <dt>${t('actlog.device', 'Device')}</dt><dd>${row.device ? deviceLabel(row.device) : '—'}</dd>
         <dt>${t('actlog.address', 'Address')}</dt><dd>${row.address || '—'}</dd>
         <dt>${t('actlog.result', 'Result')}</dt><dd>${resultLabel(row.result)}</dd>
       </dl>

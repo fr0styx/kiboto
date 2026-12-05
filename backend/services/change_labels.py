@@ -6,6 +6,8 @@ their key (actlog.l.<key>, actlog.area.<area>); the English here goes into expor
 
 The routes Kiboto calls without anyone changing anything (a heartbeat, a search sent as POST, the
 point a video stopped at) are left out by SKIP: each one names a real route (a test checks that).
+A route that changes something only sometimes (the desktop offering the server its time zone at
+sign-in) has a label and says so itself when it changed nothing (change_record.unchanged()).
 """
 
 from __future__ import annotations
@@ -162,6 +164,9 @@ LABELS: dict[tuple[str, str], tuple[str, str]] = {
     ("POST", "/api/system/updates/apply"): ("update", "Updated Kiboto"),
     ("POST", "/api/system/updates/revert"): ("update_revert", "Went back to the previous Kiboto"),
     ("POST", "/api/system/restore/apply"): ("restore_settings", "Restored settings from a backup"),
+    # sent by an administrator's desktop at sign-in; recorded only the once it sets the zone
+    # (the route says change_record.unchanged() otherwise): a server with none takes the browser's
+    ("POST", "/api/system/identity/detected-timezone"): ("tz_detected", "Set the time zone from the browser"),
     ("POST", "/api/notifications/config"): ("notifications", "Changed notifications"),
     ("POST", "/api/docker/catalog/{app_id}/deploy"): ("app_install", "Installed an app"),
     ("DELETE", "/api/docker/containers/{container_id}"): ("app_remove", "Removed an app"),

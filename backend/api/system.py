@@ -1221,13 +1221,20 @@ class DetectedZoneIn(BaseModel):
 
 @router.post("/system/identity/detected-timezone", dependencies=[Depends(require_scope("system:config"))])
 def post_detected_timezone(req: DetectedZoneIn):
-    """An administrator's browser zone, used only while the server has none."""
-    from backend.services.identity import detect_timezone
+    """An administrator's browser zone, used only while the server has none. The desktop sends it
+    by itself at sign-in: the Activity record has it only the once it sets the zone."""
+    from backend.services import change_record
+    from backend.services.identity import detect_timezone, get_identity
 
+    before = get_identity()
     try:
-        return detect_timezone(req.timezone)
+        after = detect_timezone(req.timezone)
     except ValueError as e:
+        change_record.unchanged()
         raise HTTPException(status_code=400, detail=str(e)) from None
+    if after == before:
+        change_record.unchanged()
+    return after
 
 
 @router.put("/system/identity", dependencies=[Depends(require_scope("system:config"))])

@@ -3,6 +3,7 @@
  * and History's Sign-ins chip, which shows that timeline; for people who may read it (audit:read).
  */
 import { t } from '../i18n.js';
+import { deviceLabel } from '../device-name.js';
 
 /** Whether this account may read the security log. */
 export function maySeeSignins(user = /** @type {any} */ (globalThis).kibotoUser) {
@@ -42,7 +43,7 @@ export function signinSentence(row) {
   const params = {
     user: row.actor_username || t('signin.someone', 'Someone'),
     ip: row.actor_ip || '?',
-    device: row.details?.device || '?',
+    device: deviceLabel(row.details?.device) || '?',
     count: Number(row.details?.count) || 1,
   };
   return words ? t(words[0], words[1], params) : `${row.event_type} (${params.user})`;

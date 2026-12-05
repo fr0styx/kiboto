@@ -15,6 +15,8 @@
 .actlog-more, .actlog-sub { font-size: var(--kb-fs-xs); color: var(--muted); overflow-wrap: anywhere; }
 .actlog-more { font-family: var(--kb-font-mono, monospace); }
 .actlog-tags { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+/* the tags are written in sentence case ("Sign-ins"), like the chips: the plain tag's capitals stay off */
+.actlog .kb-tag--plain { text-transform: none; }
 .actlog-row.is-refused .actlog-what, .actlog-row.is-failed .actlog-what { color: var(--kb-text-crit); }
 .actlog-details { padding: 4px 4px 12px 62px; }
 .actlog-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 8px; font-size: var(--kb-fs-sm); }
@@ -49,4 +51,5 @@
 .actapp-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 0; }
 .actapp-tabs[hidden], .actapp-tabs [hidden], .actapp-view[hidden] { display: none; }
 .actapp-body { flex: 1 1 auto; overflow: auto; padding: 12px 16px 16px; }
-.actapp-view > .kb-sub { margin: 0 0 10px; }
+/* an intro line keeps the app's space from what follows (My activity's chips, "This wasn't me"'s buttons) */
+.actapp-view > .kb-sub, .actlog--mine > .kb-sub, .actlog-notme > .kb-sub { margin: 0 0 10px; }

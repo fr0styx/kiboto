@@ -90585,7 +90585,7 @@
   },
   "/api/v1/system/identity/detected-timezone": {
    "post": {
-    "description": "An administrator's browser zone, used only while the server has none.",
+    "description": "An administrator's browser zone, used only while the server has none. The desktop sends it\nby itself at sign-in: the Activity record has it only the once it sets the zone.",
     "operationId": "post_detected_timezone_api_v1_system_identity_detected_timezone_post",
     "requestBody": {
      "content": {

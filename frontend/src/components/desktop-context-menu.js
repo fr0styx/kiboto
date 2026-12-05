@@ -214,7 +214,7 @@ export function hideWidgetContextMenu() {
 function navigateMenuItems(menu, direction) {
   if (!menu) return;
 
-  const items = Array.from(menu.querySelectorAll('.context-menu-item'));
+  const items = Array.from(menu.querySelectorAll('.context-menu-item:not([hidden])')); // not one this account can't use
   if (!items.length) return;
 
   const currentIdx = items.indexOf(document.activeElement);

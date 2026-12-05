@@ -60,7 +60,7 @@ export async function renderMyActivity(host = document.getElementById('my-activi
   let cursor = null;
   host.classList.add('actlog', 'actlog--mine');
   host.innerHTML = html`
-    <p class="kb-sub">${t('actlog.mine_intro', 'Your own sign-ins, with the device and the address, and the changes you made. Only you and the administrators see this.')}</p>
+    <p class="kb-sub">${t('actlog.mine_intro', 'Your own sign-ins, with the device and the address, and the changes you made. Only you, the administrators and Viewers see this.')}</p>
     <div class="actlog-chips" role="group" data-i18n-aria-label="actlog.category" aria-label="${t('actlog.category', 'Category')}">
       ${CHIPS.map(
         ([value, key, en]) =>

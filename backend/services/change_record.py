@@ -76,6 +76,18 @@ _state: dict[str, Any] = {
 _REQUEST_EVENTS: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar("kiboto_change_events", default=None)
 
 
+# what a route says when this request changed nothing after all (unchanged()): no record
+_UNCHANGED = "~unchanged"
+
+
+def unchanged() -> None:
+    """Called by a route that the desktop sends by itself and that found nothing to do (the server
+    already has a time zone): the request is not recorded as anyone's change."""
+    seen = _REQUEST_EVENTS.get()
+    if seen is not None and _UNCHANGED not in seen:
+        seen.append(_UNCHANGED)
+
+
 def retention_days() -> int:
     return int(getattr(config, "AUDIT_RETENTION_DAYS", 365) or 0)
 
@@ -123,7 +135,7 @@ def note(scope: dict[str, Any], status: int, events: list[str] | None = None) ->
     """Queues one change after its response went out. Returns whether it was queued; never raises."""
     try:
         method = scope.get("method", "")
-        if method not in METHODS:
+        if method not in METHODS or _UNCHANGED in (events or []):
             return False
         path = str(scope.get("path") or "")
         if not path.startswith(("/api/", "/redfish")):

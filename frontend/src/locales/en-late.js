@@ -79,6 +79,7 @@ export default {
   "actlog.l.syslog_test": "Sent a test entry to the syslog server",
   "actlog.l.token_add": "Made an API token",
   "actlog.l.token_remove": "Removed an API token",
+  "actlog.l.tz_detected": "Set the time zone from the browser",
   "actlog.l.unfreeze": "Lifted the write freeze",
   "actlog.l.update": "Updated Kiboto",
   "actlog.l.update_revert": "Went back to the previous Kiboto",
