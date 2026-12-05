@@ -21,7 +21,7 @@ from typing import Any, Optional
 
 from fastapi import Depends, Request
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal
+from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal
 from backend.ignored_errors import ignored
 
 logger = logging.getLogger("Kiboto")
@@ -221,7 +221,7 @@ def confirm_or_raise(request: Request, principal: Any, action: str, target: str 
             "success",
             actor_id=getattr(principal, "user_id", None),
             actor_username=getattr(principal, "username", None),
-            actor_ip=request.client.host if request.client else "",
+            actor_ip=client_ip(request),
             details={"target": target, "path": request.url.path},
         )
     except Exception:

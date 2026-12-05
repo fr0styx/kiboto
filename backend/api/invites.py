@@ -9,7 +9,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from backend.auth import AuthenticatedPrincipal, require_scope
+from backend.auth import AuthenticatedPrincipal, client_ip, require_scope
 from backend.config import logger
 from backend.errors import ApiError
 from backend.users_db import (
@@ -45,7 +45,7 @@ class AcceptIn(BaseModel):
 
 
 def _limit(request: Request) -> None:
-    ip = request.client.host if request.client else "?"
+    ip = client_ip(request)
     now = time.time()
     _ATTEMPTS[ip] = [t for t in _ATTEMPTS[ip] if now - t < 3600]
     if len(_ATTEMPTS[ip]) >= 20:

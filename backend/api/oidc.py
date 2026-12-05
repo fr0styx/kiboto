@@ -7,7 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import (
+    AuthenticatedPrincipal,
+    get_current_principal,
+    request_base_url,
+    request_is_https,
+    require_scope,
+)
 from backend.config import logger
 from backend.services import oidc
 
@@ -33,7 +39,7 @@ class OidcSettings(BaseModel):
 
 
 def _base(request: Request) -> str:
-    return str(request.base_url).rstrip("/")
+    return request_base_url(request)
 
 
 def _fail(message: str) -> RedirectResponse:
@@ -63,7 +69,7 @@ def sso_login(request: Request):
             max_age=oidc.STATE_TTL_S,
             httponly=True,
             samesite="lax",
-            secure=request.url.scheme == "https",
+            secure=request_is_https(request),
             path="/api",
         )
         return resp

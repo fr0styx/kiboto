@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, require_scope
 from backend.confirmations import require_confirmation
 from backend.errors import SaidError
 from backend.hardware.pal_storage import (
@@ -173,7 +173,7 @@ def disconnect_samba_session(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={"pid": pid},
     )
     return res

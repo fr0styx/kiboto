@@ -264,6 +264,16 @@ def _fresh_cast_reservations(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_container_bridges(monkeypatch):
+    """No test reads this machine's container bridges or tunnel containers for the per-address
+    counters (bridge_peers._cache): a CI runner's Docker bridges held addresses tests lock out.
+    Tests that need a bridge give their own."""
+    from backend import bridge_peers
+
+    monkeypatch.setattr(bridge_peers, "_cache", {"at": float("inf"), "nets": (), "tunnels": frozenset()})
+
+
+@pytest.fixture(autouse=True)
 def _fresh_docker_proxy_grants(monkeypatch):
     """No container one test created through the Docker proxy is known to the next (_GRANTED)."""
     from backend import docker_proxy

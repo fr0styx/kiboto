@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope, session_cookie
+from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, require_scope, session_cookie
 from backend.config import docker_sock, logger
 from backend.confirmations import confirm_or_raise, require_confirmation
 from backend.errors import ApiError, said
@@ -1085,7 +1085,7 @@ async def websocket_docker_terminal(websocket: WebSocket, container_id: str):
         "success",
         actor_id=principal.user_id,
         actor_username=principal.username,
-        actor_ip=websocket.client.host if websocket.client else "",
+        actor_ip=client_ip(websocket),
         details={"container": container_id},
     )
 

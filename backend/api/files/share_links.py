@@ -88,13 +88,24 @@ _SHARE_PWD_LOCK = asyncio.Lock()
 
 
 def _get_client_ip(request: Request) -> str:
-    from backend.auth import client_ip
+    from backend.auth import counter_ip
 
-    return client_ip(request)
+    return counter_ip(request)
+
+
+def _pw_key(ip: str) -> str:
+    """The key wrong passwords are counted under; "" (not counted) for a container bridge's
+    address, which every visitor behind a tunnel app shares (OS9-SECURITY-7)."""
+    from backend import bridge_peers
+
+    return "" if bridge_peers.on_bridge(ip) else ip
 
 
 async def _check_share_rate_limit(ip: str):
     now = time.time()
+    ip = _pw_key(ip)
+    if not ip:
+        return
     async with _SHARE_PWD_LOCK:
         attempts = _SHARE_PWD_ATTEMPTS.get(ip, [])
         attempts = [t for t in attempts if now - t < 600]
@@ -108,6 +119,9 @@ async def _check_share_rate_limit(ip: str):
 
 async def _record_failed_share_attempt(ip: str):
     now = time.time()
+    ip = _pw_key(ip)
+    if not ip:
+        return
     async with _SHARE_PWD_LOCK:
         attempts = _SHARE_PWD_ATTEMPTS.get(ip, [])
         attempts = [t for t in attempts if now - t < 600]
@@ -117,7 +131,7 @@ async def _record_failed_share_attempt(ip: str):
 
 async def _reset_share_rate_limit(ip: str):
     async with _SHARE_PWD_LOCK:
-        _SHARE_PWD_ATTEMPTS.pop(ip, None)
+        _SHARE_PWD_ATTEMPTS.pop(_pw_key(ip), None)
 
 
 @router.post(

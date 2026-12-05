@@ -11,6 +11,7 @@ from typing import Any, Optional
 from urllib.parse import parse_qs, urlparse
 
 from fastapi import Depends, HTTPException, Request
+from starlette.requests import HTTPConnection
 
 from backend import config
 from backend.config import SESSION_TTL, SESSIONS_FILE, logger
@@ -384,8 +385,6 @@ class SessionLockGuard:
 
 
 def _websocket_token(scope: dict) -> str:
-    from starlette.requests import HTTPConnection
-
     conn = HTTPConnection(scope)
     return session_cookie(conn.cookies) or conn.cookies.get("session_token") or ""
 
@@ -453,7 +452,7 @@ class _SocketWatch:
         await self._send(message)
 
 
-def client_ip(request: Request) -> str:
+def client_ip(request: HTTPConnection) -> str:
     """Address of the real client (SEC-20).
 
     X-Forwarded-For is only read when the connection comes from a trusted proxy, and
@@ -470,12 +469,30 @@ def client_ip(request: Request) -> str:
     return hops[0] if hops else peer
 
 
+def counter_ip(request: HTTPConnection) -> str:
+    """The address per-address counters and blocks key on: client_ip, except that behind the
+    catalog's tunnel container its visitor header names the visitor (OS9-SECURITY-7)."""
+    from backend import bridge_peers
+
+    peer = request.client.host if request.client else ""
+    return bridge_peers.tunnel_visitor(peer, request.headers) or client_ip(request)
+
+
 def request_is_https(request: Request) -> bool:
     """True for HTTPS, trusting X-Forwarded-Proto only from configured reverse proxies (SEC-17)."""
     if request.url.scheme == "https":
         return True
     client = request.client.host if request.client else ""
     return request.headers.get("x-forwarded-proto", "").lower() == "https" and is_ip_in_trusted_proxies(client)
+
+
+def request_base_url(request: Request) -> str:
+    """This server's address as the browser used it, without the trailing slash: https when the
+    request came over HTTPS, also through a trusted reverse proxy (request_is_https)."""
+    base = str(request.base_url).rstrip("/")
+    if request_is_https(request) and base.startswith("http://"):
+        return "https://" + base[len("http://") :]
+    return base
 
 
 def _allowed_origins(conn: Any) -> set[str]:
@@ -817,7 +834,7 @@ async def auth_middleware(request: Request, call_next):
     path = request.url.path
 
     # Blocked addresses (M5) and the ransomware write freeze (M4) come first
-    ip = client_ip(request)
+    ip = counter_ip(request)
     CLIENT_IP_CTX.set(ip)
     CLIENT_UA_CTX.set(request.headers.get("user-agent", "")[:400])
     from backend import ip_block

@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Path, Request
 from pydantic import BaseModel, Field
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, require_scope
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError, said
 from backend.services import spare_copy
@@ -38,7 +38,7 @@ def _note(principal: AuthenticatedPrincipal, request: Request, what: str, **deta
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details=details,
     )
 

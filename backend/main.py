@@ -1069,6 +1069,10 @@ from backend import ip_block as _ip_block_mod  # noqa: E402
 
 _auth_mod.register_write_freeze_check(_check_ransomware_write_freeze)
 _ip_block_mod.on_block_change(_sync_samba_ip_blocks)
+from backend import bridge_peers as _bridge_peers_mod  # noqa: E402
+from backend.services import ssrf_guard as _ssrf_guard_mod  # noqa: E402
+
+_bridge_peers_mod.read_networks_with(_ssrf_guard_mod.container_networks)
 from backend.services import change_record as _change_record_wire  # noqa: E402, F401
 from backend.services import drive_alerts as _drive_alerts_wire  # noqa: E402, F401
 from backend.services import nfs_engine as _nfs_engine_wire  # noqa: E402, F401
@@ -1290,12 +1294,10 @@ class ZettServer(uvicorn.Server):
         self.started = True
 
 
-def main():
-    port = int(os.environ.get("PORT", "8082"))
-    trusted_proxies = os.environ.get("TRUSTED_PROXIES", "127.0.0.1")
-    logger.info("Kiboto dashboard starting on :%s (version %s)", port, __version__)
-    server_config = uvicorn.Config(
-        app,
+def server_config(asgi_app: Any, port: int) -> uvicorn.Config:
+    """How the web app is served."""
+    return uvicorn.Config(
+        asgi_app,
         host="0.0.0.0",
         port=port,
         log_level="warning",
@@ -1303,12 +1305,18 @@ def main():
         ws_max_size=16777216,
         timeout_keep_alive=15,
         timeout_graceful_shutdown=3,
-        proxy_headers=True,
-        forwarded_allow_ips=trusted_proxies,
+        # off: Kiboto reads X-Forwarded-For / -Proto itself (auth.client_ip, auth.request_is_https), so
+        # request.client stays the address that connected, which the trusted-proxy checks need
+        proxy_headers=False,
         server_header=False,
         limit_concurrency=256,
     )
-    ZettServer(server_config).run()
+
+
+def main():
+    port = int(os.environ.get("PORT", "8082"))
+    logger.info("Kiboto dashboard starting on :%s (version %s)", port, __version__)
+    ZettServer(server_config(app, port)).run()
     if _MACHINES_ON_EXIT is not None:
         _MACHINES_ON_EXIT.join()  # ends when the machines are off, or after the wait they are given
 

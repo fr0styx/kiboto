@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from backend.auth import KIB_MANAGE, AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import KIB_MANAGE, AuthenticatedPrincipal, get_current_principal, request_base_url, require_scope
 from backend.config import logger
 from backend.services import ai_access, ai_apps
 
@@ -143,7 +143,7 @@ class AppKeyRequest(BaseModel):
 
 
 def _base_url(request: Request) -> str:
-    return f"{str(request.base_url).rstrip('/')}/api/v1/ai/openai"
+    return f"{request_base_url(request)}/api/v1/ai/openai"
 
 
 @router.get("/ai/apps", dependencies=[Depends(require_scope(KIB_MANAGE))])

@@ -64,6 +64,10 @@ Subtitles: a kid's or guest's download is no longer added to the household's lis
 
 Files: resuming or undoing a transfer stopped by a restart is refused when the person lost access in the meantime.
 
+Trusted reverse proxies are now checked against the address that really connected: Remote access devices count as home for console share links again, and proxy single sign-on works behind a proxy that adds X-Forwarded-For.
+
+A container bridge address, which every visitor behind a tunnel app shares, is no longer blocked or locked out; the Cloudflare Tunnel app's visitors are counted one by one.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

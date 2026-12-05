@@ -6,7 +6,8 @@ or at once when the ransomware guard sees an attack from it. Blocked addresses g
 403 on the web app and WebDAV, and are listed under `hosts deny` in Kiboto's own
 Samba config, and the WebDAV and SFTP ports refuse them (SEC-34). Loopback and the
 addresses in KIBOTO_TRUSTED_IPS are never blocked,
-so the admin can't lock themselves out of the console.
+so the admin can't lock themselves out of the console; nor is a container bridge's address,
+which every visitor behind a tunnel app shares (OS9-SECURITY-7).
 """
 
 import ipaddress
@@ -85,9 +86,17 @@ def _save(blocks: dict[str, dict[str, Any]]) -> None:
         logger.warning("[IPBlock] Could not save the block-list", exc_info=True)
 
 
+def _bridge(ip: str) -> bool:
+    """A container bridge's address: behind a tunnel app every visitor has it (OS9-SECURITY-7)."""
+    from backend import bridge_peers
+
+    return bridge_peers.on_bridge(ip)
+
+
 def block(ip: str, reason: str, seconds: int | None = FAIL_BLOCK_S) -> bool:
-    """Blocks ip for `seconds` (None: until unblocked). Returns False for trusted addresses."""
-    if not ip or _trusted(ip):
+    """Blocks ip for `seconds` (None: until unblocked). Returns False for trusted addresses and
+    container bridge addresses."""
+    if not ip or _trusted(ip) or _bridge(ip):
         return False
     with _lock:
         blocks = _load()
@@ -174,7 +183,7 @@ def _relay(ip: str) -> bool:
 
 def record_auth_failure(ip: str, service: str = "web") -> bool:
     """Counts a failed sign-in; blocks the address after FAIL_LIMIT in FAIL_WINDOW_S. True if it was blocked now."""
-    if not ip or _trusted(ip) or _relay(ip):
+    if not ip or _trusted(ip) or _relay(ip) or _bridge(ip):
         return False
     now = time.time()
     with _lock:

@@ -90,9 +90,9 @@ _failures_lock = threading.Lock()
 
 
 def _client_ip(request: Request) -> str:
-    from backend.auth import client_ip
+    from backend.auth import counter_ip
 
-    return client_ip(request)
+    return counter_ip(request)
 
 
 def _failures_file() -> str:
@@ -149,7 +149,17 @@ def _norm_key(key: str) -> str:
     return _ip_key(key)
 
 
+def _on_bridge(key: str) -> bool:
+    """A per-address key (`ip` or `who@ip`) of a container bridge's address: every visitor behind a
+    tunnel app has it, so it is never counted; the account's own lockout still holds (OS9-SECURITY-7)."""
+    from backend import bridge_peers
+
+    return bridge_peers.on_bridge(key.rpartition("@")[2])
+
+
 def _lockout_remaining(key: str) -> int:
+    if _on_bridge(key):
+        return 0
     key = _norm_key(key)
     with _failures_lock:
         entry = _failures.get(key)
@@ -159,6 +169,8 @@ def _lockout_remaining(key: str) -> int:
 
 
 def _register_failure(key: str, is_ip: bool = False) -> None:
+    if _on_bridge(key):
+        return
     now = time.time()
     try:
         ipaddress.ip_address(key)

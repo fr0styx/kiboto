@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from backend import machine_key
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, require_scope
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError, said
 from backend.services import host_basics
@@ -353,7 +353,7 @@ async def put_machine_ntp(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={"servers": res.get("servers", [])},
     )
     return _ntp_payload(res)
@@ -444,7 +444,7 @@ async def restart_machine_service(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={"service": service_id},
     )
     return {"status": "restarted", "service_id": str(res.get("service_id") or service_id), **_services_payload(res)}
@@ -506,7 +506,7 @@ async def put_machine_power_profile(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={"profile": res.get("profile", req.profile)},
     )
     return _power_profile_payload(res)

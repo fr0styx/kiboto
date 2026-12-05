@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BaseModel, Field
 
 from backend import config
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, require_scope
 from backend.confirmations import require_confirmation
 from backend.errors import ApiError, error_response, said
 from backend.fsutil import single_name
@@ -895,7 +895,7 @@ def replace_pool_drive(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={"pool": pool_id, "old": res.get("old", ""), "new": res.get("new", "")},
     )
     return res
@@ -948,7 +948,7 @@ def erase_drive(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={"path": req.path},
     )
     return res
@@ -998,7 +998,7 @@ def grow_pool(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={"pool": pool_id, "way": res.get("way", ""), "added": res.get("added", [])},
     )
     return res
@@ -1663,7 +1663,7 @@ def add_zfs_aux_vdev(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={"pool": pool_id, "role": req.role, "drives": res.get("drives", [])},
     )
     return res
@@ -1697,7 +1697,7 @@ def remove_zfs_aux_vdev(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={"pool": pool_id, "role": res.get("role", ""), "device": res.get("device", "")},
     )
     return res
@@ -1743,7 +1743,7 @@ def update_zfs_arc(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={"max_bytes": req.max_bytes},
     )
     return res
@@ -1811,7 +1811,7 @@ def update_zfs_pool_properties(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={
             "pool": pool_id,
             "autotrim": res.get("autotrim"),
@@ -1850,7 +1850,7 @@ def trim_zfs_pool(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={"pool": pool_id, "action": req.action},
     )
     return res
@@ -1953,7 +1953,7 @@ def start_btrfs_balance(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={"pool": pool_id, "dusage": req.dusage, "musage": req.musage, "full": req.full},
     )
     return res
@@ -1984,7 +1984,7 @@ def cancel_btrfs_balance(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={"pool": pool_id},
     )
     return res
@@ -2041,7 +2041,7 @@ def set_zfs_dataset_quota(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={"pool": pool_id, "dataset": req.dataset, "quota_bytes": req.quota_bytes},
     )
     return res
@@ -2236,7 +2236,7 @@ def set_zfs_snapshot_hold(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={"pool": pool_id, "snapshot": req.snapshot, "hold": req.hold},
     )
     return _zfs_snaps_payload(res, True)
@@ -2268,7 +2268,7 @@ def delete_zfs_pool_snapshot(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={"pool": pool_id, "snapshot": req.snapshot},
     )
     return _zfs_snaps_payload(res, True)

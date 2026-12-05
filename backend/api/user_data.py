@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person
+from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, refuse_unless_person
 from backend.confirmations import confirm_or_raise, require_confirmation
 from backend.services import user_data
 
@@ -52,7 +52,7 @@ def _log(event: str, principal: AuthenticatedPrincipal, request: Request, detail
         "success",
         actor_id=principal.user_id,
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details=details,
     )
 

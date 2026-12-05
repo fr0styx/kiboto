@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
 
 from backend import __version__
-from backend.auth import AuthenticatedPrincipal, get_current_principal
+from backend.auth import AuthenticatedPrincipal, get_current_principal, request_base_url
 
 router = APIRouter(tags=["MCP"])
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -188,7 +188,7 @@ async def mcp_endpoint(request: Request, principal: AuthenticatedPrincipal = Dep
         body = await request.json()
     except ValueError:
         return JSONResponse(_error(None, -32700, "Parse error"), status_code=400)
-    base = str(request.base_url).rstrip("/")
+    base = request_base_url(request)
     if isinstance(body, list):
         if len(body) > 20:
             return JSONResponse(_error(None, -32600, "Batch size exceeds maximum of 20 requests"), status_code=400)
