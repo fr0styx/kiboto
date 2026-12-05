@@ -39,12 +39,16 @@ def count_of(username: str) -> int:
 
 
 def _drop(keep_maker: Callable[[str], bool]) -> int:
+    return _drop_where(lambda link: keep_maker(_maker(link)))
+
+
+def _drop_where(keep: Callable[[Any], bool]) -> int:
     path = links_file()
     with locked_json(path):
         links = read_json(path, {}) or {}
         if not isinstance(links, dict):
             return 0
-        kept = {token: link for token, link in links.items() if keep_maker(_maker(link))}
+        kept = {token: link for token, link in links.items() if keep(link)}
         gone = len(links) - len(kept)
         if gone:
             atomic_write_json(path, kept)
@@ -57,6 +61,16 @@ def delete_links_of(username: str) -> int:
     if not name:
         return 0
     return _drop(lambda maker: maker != name)
+
+
+def delete_album_links(album_ids: list[str]) -> int:
+    """Deletes every link to these Photos albums (whoever made it), as deleting an album does."""
+    ids = {str(i) for i in album_ids if i}
+    if not ids:
+        return 0
+    return _drop_where(
+        lambda link: not (isinstance(link, dict) and link.get("kind") == "album" and link.get("album_id") in ids)
+    )
 
 
 def forget_orphans(known: set[str]) -> int:

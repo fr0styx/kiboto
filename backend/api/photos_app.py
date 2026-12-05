@@ -411,11 +411,16 @@ def _album_link_photo(token: str, n: int, key: str, thumb: bool) -> tuple[bytes,
         raise HTTPException(status_code=410, detail="Share link has expired")
     if not photo_albums.view_key_ok(token, key):
         raise HTTPException(status_code=403, detail="Open the album's page again.")
+    if thumb:  # the grid: the index's small picture, so the page wakes no drive
+        small = photo_albums.link_thumb(link, n)
+        if small is None:
+            raise HTTPException(status_code=404, detail="This photo can't be shown.")
+        return small, "image/webp" if small[:4] == b"RIFF" else "image/jpeg"
     real = photo_albums.link_photo(link, n)
     if real is None:
         raise HTTPException(status_code=404, detail="This photo is no longer in the album.")
     try:
-        found = photo_screen.copy(real, 1024 if thumb else photo_screen.SCREEN)
+        found = photo_screen.copy(real, photo_screen.SCREEN)
     except (OSError, photo_screen.TooLarge):
         found = None
     if found is None:
@@ -426,8 +431,8 @@ def _album_link_photo(token: str, n: int, key: str, thumb: bool) -> tuple[bytes,
 @router.get("/fs/shared/{token}/photo/{n}")
 @router.get("/shared/{token}/photo/{n}")
 async def album_link_photo(token: str, n: int, request: Request, k: str = "", thumb: bool = False):
-    """One photo of an album's share link (no account needed): a screen-size copy, or a small one
-    for the page's grid. `k` is the key from the album's page."""
+    """One photo of an album's share link (no account needed): a screen-size copy, or the index's
+    small one for the page's grid. `k` is the key from the album's page."""
     from backend.rate_limit import hit as _rl_hit
 
     wait = _rl_hit(f"share.photo:{share_links._get_client_ip(request)}", 600, 60)

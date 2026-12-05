@@ -67797,7 +67797,7 @@
   },
   "/api/v1/fs/shared/{token}/photo/{n}": {
    "get": {
-    "description": "One photo of an album's share link (no account needed): a screen-size copy, or a small one\nfor the page's grid. `k` is the key from the album's page.",
+    "description": "One photo of an album's share link (no account needed): a screen-size copy, or the index's\nsmall one for the page's grid. `k` is the key from the album's page.",
     "operationId": "album_link_photo_api_v1_fs_shared__token__photo__n__get",
     "parameters": [
      {
@@ -84575,7 +84575,7 @@
   },
   "/api/v1/shared/{token}/photo/{n}": {
    "get": {
-    "description": "One photo of an album's share link (no account needed): a screen-size copy, or a small one\nfor the page's grid. `k` is the key from the album's page.",
+    "description": "One photo of an album's share link (no account needed): a screen-size copy, or the index's\nsmall one for the page's grid. `k` is the key from the album's page.",
     "operationId": "album_link_photo_api_v1_shared__token__photo__n__get",
     "parameters": [
      {

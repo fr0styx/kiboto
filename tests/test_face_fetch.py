@@ -512,6 +512,8 @@ def test_forget_everything_deletes_the_model_only_when_asked(served, monkeypatch
 def test_the_worker_loads_a_downloaded_model_itself(served, monkeypatch):
     _download(served)
     monkeypatch.setattr(photo_faces, "settings", lambda: {"enabled": True, "kids_allowed": []})
+    asked = []
+    monkeypatch.setattr(photo_faces, "pending", lambda name: asked.append(name) or True)  # a photo waits
     loaded = []
 
     def fake_load():
@@ -523,7 +525,7 @@ def test_the_worker_loads_a_downloaded_model_itself(served, monkeypatch):
     assert photo_faces.start()
     for t in list(photo_faces._RUN.values()):
         t.join(10)
-    assert loaded == [1]
+    assert loaded == [1] and set(asked) == {face_fetch.model_name()}
 
 
 def test_fetch_model_starts_reading_when_the_files_are_here(served, monkeypatch):

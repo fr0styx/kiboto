@@ -28,6 +28,7 @@ def on(lib, monkeypatch):  # noqa: F811
     monkeypatch.setattr(photo_faces, "start", lambda: False)
     monkeypatch.setattr(photo_faces, "kids", lambda: [])
     monkeypatch.setattr(photo_faces, "PAUSE", 0)
+    monkeypatch.setattr(face_fetch, "model_name", lambda: ColourModel.name)  # as if downloaded
     photo_faces._STRIKES.clear()
     photo_faces.save_settings(True, None)
     return lib

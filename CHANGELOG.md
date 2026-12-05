@@ -438,6 +438,12 @@ Activity: the copy sent to a syslog server no longer misses the entries written 
 
 My activity: choosing a category or "Sign out everywhere else" no longer runs several times after My account was opened more than once.
 
+Photos: "Forget every face" and taking a kid's allowance back now stick even when faces are being read at that moment.
+
+Photos: opening People no longer checks the face model's files and starts its reader when every photo has been read.
+
+Photos: opening an album's share link no longer wakes sleeping drives; the grid uses the small pictures Kib's index keeps.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -569,6 +575,8 @@ Age limits now also apply to downloading and previewing videos in File Explorer,
 Activity: file names in a private home folder are now hidden in full on the Activity screen, in its exports and in the syslog copy, even when they contain spaces, commas or quotes; a search no longer finds words that appear only inside a home folder.
 
 Activity: home folders outside the current homes folder (after the homes moved, or a home kept elsewhere) are now kept private in File activity and hidden in the Activity screen, its exports and the syslog copy.
+
+Photos: a new account that takes a deleted person's name no longer inherits their shared albums or album invitations.
 
 #### Changed
 

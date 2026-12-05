@@ -15,8 +15,13 @@ no copies: a photo stays where it is.
   invitees added were shared with the invitees, not with everyone holding the link.
 
 Checks are made without touching a drive (the index's path rule), so a sleeping drive stays asleep.
-The one exception is the photo a link's visitor opens: it is followed to its real file and checked
-with the normal file-access rules first (a link never leads elsewhere, nor into an encrypted folder).
+The grid of a link's page shows the index's own small pictures (link_thumb), so opening the page
+wakes nothing. The one exception is the photo a link's visitor opens: it is followed to its real
+file and checked with the normal file-access rules first (a link never leads elsewhere, nor into an
+encrypted folder).
+
+When an account is deleted (forget_person) its albums go, its name leaves every invitation and the
+photos it added elsewhere keep no name, so a new account with the same name inherits nothing.
 """
 
 from __future__ import annotations
@@ -388,6 +393,49 @@ def link_photo(link: dict[str, Any], n: int) -> str | None:
     except HTTPException:
         return None
     return real
+
+
+def link_thumb(link: dict[str, Any], n: int) -> bytes | None:
+    """The small picture of photo `n` of an album link, for the page's grid: the one Kib's index
+    keeps (no metadata), so a page of them wakes no drive. The photo must be one link_paths()
+    gives (the index's read and write rules for the maker), never in an encrypted folder nor in
+    another person's own cloud; None when the index has no picture of it."""
+    from backend.fsutil import ENCRYPTED_ROOT
+    from backend.services.remote_meta import others_personal
+
+    paths = link_paths(link)
+    if not 0 <= n < len(paths):
+        return None
+    path = paths[n]
+    if path.startswith(ENCRYPTED_ROOT + "/") or others_personal(path, str(link.get("created_by") or "")):
+        return None
+    return photo_index.thumb_of(path)
+
+
+@json_locked(lambda *a, **k: _file())
+def forget_person(username: str) -> list[str]:
+    """A deleted account: the albums it made are deleted (the caller deletes their links), its name
+    leaves every album's invitations and the photos it added to other albums keep no name, so a new
+    account with the same name gets none of it. Returns the ids of the albums deleted."""
+    name = str(username or "").strip().lower()
+    if not name:
+        return []
+    albums = _load()
+    gone = [aid for aid, a in albums.items() if a.get("owner") == name]
+    changed = bool(gone)
+    for aid in gone:
+        del albums[aid]
+    for album in albums.values():
+        if name in album.get("users", []):
+            album["users"] = [u for u in album["users"] if u != name]
+            changed = True
+        for it in album.get("items", []):
+            if it.get("added_by") == name:
+                it["added_by"] = ""
+                changed = True
+    if changed:
+        _save(albums)
+    return gone
 
 
 def mint_view_key(token: str) -> str:

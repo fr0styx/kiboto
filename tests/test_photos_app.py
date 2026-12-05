@@ -709,3 +709,244 @@ def test_a_page_opened_earlier_keeps_its_photos_after_someone_else_opens_the_lin
         photo_albums.mint_view_key("tok")
     assert len(photo_albums._VIEW_KEYS["tok"]) <= photo_albums.MAX_VIEW_KEYS
     photo_albums._VIEW_KEYS.clear()
+
+
+# ---------- 5 Dec audit: forgetting mid-batch, nothing loaded for nothing, link thumbnails, deleted accounts ----------
+
+
+def _faces_in(engine, folder=None):
+    conn = engine._get_conn()
+    try:
+        if folder is None:
+            return conn.execute("SELECT COUNT(*) FROM photo_faces").fetchone()[0]
+        return conn.execute(
+            "SELECT COUNT(*) FROM photo_faces pf JOIN indexed_files f ON f.file_id = pf.file_id "
+            "WHERE f.canonical_path LIKE ?",
+            (str(folder) + "/%",),
+        ).fetchone()[0]
+    finally:
+        conn.close()
+
+
+def test_forget_everything_during_a_batch_keeps_no_face(lib, monkeypatch):
+    engine, _root = lib
+    monkeypatch.setattr(photo_faces, "start", lambda: False)
+    photo_faces.save_settings(True, None)
+
+    class Racy(ColourModel):
+        def faces(self, image):
+            if self.read == 1:
+                photo_faces.forget_all()  # an administrator presses Forget everything meanwhile
+            return super().faces(image)
+
+    assert photo_faces.run_batch(Racy(), limit=16) == 5  # read, but nothing kept
+    assert photo_faces.settings()["enabled"] is False and photo_faces.generation() == 1
+    assert photo_faces._counts() == {"scanned": 0, "faces": 0, "people": 0}
+    assert _faces_in(engine) == 0
+
+
+def test_a_kid_taken_back_during_a_batch_keeps_no_kid_face(lib, a_kid, monkeypatch):
+    engine, root = lib
+    monkeypatch.setattr(photo_faces, "start", lambda: False)
+    photo_faces.save_settings(True, ["kiddo"])
+
+    class Racy(ColourModel):
+        def faces(self, image):
+            if self.read == 1:
+                photo_faces.save_settings(None, [])  # the allowance is taken back meanwhile
+            return super().faces(image)
+
+    photo_faces.run_batch(Racy(), limit=16)
+    assert _faces_in(engine, root / "kid") == 0
+    assert photo_faces.settings() == {"enabled": True, "kids_allowed": []}
+    _run_all(ColourModel())  # the next batches read the others again, never the kid's
+    assert _faces_in(engine, root / "kid") == 0 and _faces_in(engine) == 4
+
+
+def test_a_stopped_reader_after_forgetting_counts_nothing_kept(lib, monkeypatch):
+    monkeypatch.setattr(photo_faces, "start", lambda: False)
+    photo_faces.save_settings(True, None)
+
+    class Stops(ColourModel):
+        def faces(self, image):
+            if self.read == 1:
+                photo_faces.forget_all()
+                self.read += 1
+                raise face_model.ReaderGone("stopped")
+            return super().faces(image)
+
+    with pytest.raises(face_model.ReaderGone) as e:
+        photo_faces.run_batch(Stops(), limit=16)
+    assert e.value.stored == 0
+
+
+def test_nothing_is_loaded_when_no_photo_waits(lib, model, monkeypatch):
+    from backend.services import face_fetch
+
+    real_start = photo_faces.start
+    monkeypatch.setattr(photo_faces, "start", lambda: False)
+    photo_faces.save_settings(True, None)
+    monkeypatch.setattr(photo_faces, "start", real_start)
+    assert photo_faces.pending(model.name)  # nothing was read yet
+    assert not photo_faces.pending(None)
+    _run_all(model)
+    assert not photo_faces.pending(model.name)
+    face_model.register(None)
+    loads = []
+
+    def fake_load():
+        loads.append(1)
+        m = ColourModel()
+        face_model.register(m)
+        return m
+
+    monkeypatch.setattr(face_fetch, "model_name", lambda: ColourModel.name)
+    monkeypatch.setattr(face_fetch, "load", fake_load)
+    monkeypatch.setattr(face_fetch, "unload", lambda: face_model.register(None))
+    photo_faces._worker("faces")
+    photo_faces._worker("faces")
+    assert loads == []  # no file hashed, no reader started
+    assert photo_faces.start() is False and not photo_faces.running()  # no thread either
+
+    engine, root = lib
+    _photo(root / "new.jpg", taken="2024:01:01 10:00:00", gps=False, color=(30, 200, 30))
+    engine.index_directory(str(root), respect_standby=False, max_files=0)
+    assert photo_faces.pending(ColourModel.name)
+    photo_faces._worker("faces")
+    assert loads == [1]  # one photo waited: loaded once, then nothing waits
+    assert not photo_faces.pending(ColourModel.name)
+
+
+def test_pending_before_any_face_was_read_and_with_an_unreadable_index(lib, a_kid, monkeypatch):
+    import sqlite3
+
+    assert photo_faces.pending("never-ran")  # no face tables yet: every photo waits
+    photo_faces.save_settings(None, [])
+    assert photo_faces.pending("never-ran")  # the kid's photo is left out, the others wait
+
+    class Broken:
+        def execute(self, *a):
+            raise sqlite3.OperationalError("busy")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(photo_index, "_conn", lambda engine: Broken())
+    assert photo_faces.pending("never-ran") is False
+    assert photo_index.thumb_of("/x.jpg") is None
+    monkeypatch.setattr(photo_index, "_conn", lambda engine: None)
+    assert photo_faces.pending("never-ran") is False
+    assert photo_index.thumb_of("/x.jpg") is None
+
+
+def test_an_album_links_grid_comes_from_the_index_and_wakes_no_drive(linked, monkeypatch):
+    """The page's small pictures are the index's: no real file is resolved, stat'ed or decoded."""
+    from backend import fsutil
+    from backend.services import photo_screen
+
+    root, aid, link, checked = linked
+    rome = str(root / "rome.jpg")
+    photo_albums.add(aid, _person("ann"), [rome, str(root / "secret" / "x.jpg")])
+
+    def no_disk(*a, **k):
+        raise AssertionError("a drive was touched")
+
+    monkeypatch.setattr(photo_screen, "copy", no_disk)
+    monkeypatch.setattr(fsutil, "resolve_within", no_disk)
+    small = photo_albums.link_thumb(link, 0)
+    assert small and small[:4] == b"RIFF" and checked == []
+    assert photo_albums.link_thumb(link, 1) is None and photo_albums.link_thumb(link, -1) is None
+    monkeypatch.setattr(photo_index, "thumb_of", lambda path: None)
+    assert photo_albums.link_thumb(link, 0) is None  # the index has no picture of it
+
+
+def test_an_album_links_grid_leaves_out_encrypted_folders_and_others_clouds(linked, monkeypatch):
+    from backend import fsutil
+    from backend.services import remote_meta
+
+    root, aid, link, _checked = linked
+    photo_albums.add(aid, _person("ann"), [str(root / "rome.jpg")])
+    monkeypatch.setattr(fsutil, "ENCRYPTED_ROOT", str(root))
+    assert photo_albums.link_thumb(link, 0) is None
+    monkeypatch.setattr(fsutil, "ENCRYPTED_ROOT", "/nowhere")
+    monkeypatch.setattr(remote_meta, "others_personal", lambda path, user: True)
+    assert photo_albums.link_thumb(link, 0) is None
+
+
+def test_the_link_photo_route_serves_the_index_thumbnail(client, auth_headers, lib, monkeypatch):
+    from backend import config
+    from backend.services import photo_screen
+
+    _engine, root = lib
+    monkeypatch.setattr(config, "ALLOWED_BROWSE_ROOTS", [os.path.realpath(root)])
+    aid = client.post("/api/photos/shared-albums", json={"title": "Trip"}, headers=auth_headers).json()["id"]
+    client.post(
+        f"/api/photos/shared-albums/{aid}/photos", json={"paths": [str(root / "rome.jpg")]}, headers=auth_headers
+    )
+    token = client.post(f"/api/photos/shared-albums/{aid}/link", json={}, headers=auth_headers).json()["token"]
+    outsider = client.__class__(client.app)
+    page = outsider.get(f"/api/fs/shared/{token}")
+    key = page.text.split("?k=")[1].split('"')[0].split("&")[0]
+    decoded = []
+    monkeypatch.setattr(photo_screen, "copy", lambda *a, **k: decoded.append(a) or None)
+    thumb = outsider.get(f"/api/fs/shared/{token}/photo/0", params={"k": key, "thumb": True})
+    assert thumb.status_code == 200 and thumb.headers["content-type"] == "image/webp" and decoded == []
+    monkeypatch.setattr(photo_index, "thumb_of", lambda path: None)
+    assert outsider.get(f"/api/fs/shared/{token}/photo/0", params={"k": key, "thumb": True}).status_code == 404
+    monkeypatch.setattr(photo_index, "thumb_of", lambda path: b"\xff\xd8jpeg")
+    old = outsider.get(f"/api/fs/shared/{token}/photo/0", params={"k": key, "thumb": True})
+    assert old.status_code == 200 and old.headers["content-type"] == "image/jpeg"
+
+
+def test_a_deleted_persons_albums_go_and_a_new_account_with_the_name_inherits_none(
+    family, private_is_hidden, monkeypatch
+):
+    from backend.services import share_link_owners
+
+    _engine, root = family
+    ann, ben = _person("ann"), _person("ben")
+    christmas = photo_albums.create(ben, "Christmas", ["ann"], [])["id"]
+    summer = photo_albums.create(ann, "Summer", ["ben", "cat"], [])["id"]
+    rome, beach = str(root / "rome.jpg"), str(root / "beach.jpg")
+    photo_albums.add(christmas, ann, [rome])
+    photo_albums.add(summer, ben, [beach])
+    photo_albums.add(summer, ann, [rome])
+    dropped = []
+    monkeypatch.setattr(share_link_owners, "delete_album_links", lambda ids: dropped.append(list(ids)) or 0)
+    from backend.api import auth as auth_api
+
+    auth_api._forget_name_grants("Ben")
+    assert dropped == [[christmas]]
+    assert photo_albums.mine(ben) == []  # a new "ben" sees neither album
+    with pytest.raises(photo_albums.Refused):
+        photo_albums.view(christmas, ann)
+    kept = photo_albums._load()[summer]
+    assert kept["users"] == ["cat"]
+    assert {i["path"]: i["added_by"] for i in kept["items"]} == {beach: "", rome: "ann"}
+    with pytest.raises(photo_albums.Refused):
+        photo_albums.remove(summer, ben, [beach])  # the new ben is not invited
+    photo_albums.update(summer, ann, None, ["ben"], None)  # invited again by name: still not his photo
+    assert photo_albums.remove(summer, ben, [beach])["removed"] == []
+    assert photo_albums.link_paths({"created_by": "ben", "album_id": summer}) == []
+    assert photo_albums.forget_person("ben") == [] and photo_albums.forget_person("") == []
+
+
+def test_deleting_album_links_by_album(tmp_path, monkeypatch):
+    import json
+
+    from backend.services import share_link_owners
+
+    path = tmp_path / "shared_links.json"
+    path.write_text(
+        json.dumps(
+            {
+                "a": {"kind": "album", "album_id": "x1", "created_by": "root"},
+                "b": {"kind": "album", "album_id": "x2", "created_by": "root"},
+                "c": {"kind": "download", "album_id": "x1", "path": "/tmp/f"},
+            }
+        )
+    )
+    monkeypatch.setattr(share_link_owners, "links_file", lambda: str(path))
+    assert share_link_owners.delete_album_links([]) == 0
+    assert share_link_owners.delete_album_links(["x1"]) == 1
+    assert set(json.loads(path.read_text())) == {"b", "c"}

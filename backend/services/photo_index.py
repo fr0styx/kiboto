@@ -56,6 +56,26 @@ def _query(sql: str, params: list[Any], principal: Any) -> list[sqlite3.Row]:
     return [r for r in rows if readable(r["canonical_path"])]
 
 
+def thumb_of(path: str) -> bytes | None:
+    """The small picture (at most 224 px, WebP, no metadata) the index keeps of the photo at
+    `path`, or None; read from the index alone, so no drive wakes. The caller checks access."""
+    conn = _conn(_engine())
+    if conn is None:
+        return None
+    try:
+        row = conn.execute(
+            "SELECT p.thumb_webp FROM photo_assets p JOIN indexed_files f ON f.file_id = p.file_id "
+            "WHERE f.canonical_path = ? AND f.parse_status = 'ok'",
+            (path,),
+        ).fetchone()
+    except (sqlite3.Error, ValueError):  # an index opened with SQLCipher raises its own kinds too
+        logger.debug("[Photos] photo index thumbnail lookup failed", exc_info=True)
+        return None
+    finally:
+        conn.close()
+    return bytes(row["thumb_webp"]) if row is not None and row["thumb_webp"] else None
+
+
 def readable(principal: Any) -> Callable[[str], bool]:
     """Whether the person may open a path, decided without touching the disk (the index's rule)."""
     return _engine()._post_rbac_checker(principal)

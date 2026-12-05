@@ -780,7 +780,7 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/fs/shared/{token}/photo/{n}` | public ⏱ | One photo of an album's share link (no account needed): a screen-size copy, or a small one for the page's grid |
+| `GET` | `/api/v1/fs/shared/{token}/photo/{n}` | public ⏱ | One photo of an album's share link (no account needed): a screen-size copy, or the index's small one for the page's grid |
 | `GET` | `/api/v1/photos/album` | any of `shares:read`, `storage:read`, `system:view` | The photos of one smart album: kind place, thing, cell (a map square) or year |
 | `GET` | `/api/v1/photos/albums` | any of `shares:read`, `storage:read`, `system:view` | Smart albums: the places and the things the person's photos show (from Kib's index) |
 | `GET` | `/api/v1/photos/faces` | any of `shares:read`, `storage:read`, `system:view` | Whether people grouping is on and which face model reads faces; for an administrator also the kids allowed and how far it got |
@@ -806,7 +806,7 @@ request and response schemas.
 | `POST` | `/api/v1/photos/shared-albums/{album_id}/photos` | any of `shares:user_write`, `files:write`, `storage:admin` | Adds photos the person may open; `skipped` says why the others were not added |
 | `POST` | `/api/v1/photos/shared-albums/{album_id}/photos/remove` | any of `shares:user_write`, `files:write`, `storage:admin` | Takes photos out of the album (the files stay): your own, or any in an album you made |
 | `GET` | `/api/v1/photos/timeline` | any of `shares:read`, `storage:read`, `system:view` | Every photo of the person's by the day it was taken, newest first, a page at a time |
-| `GET` | `/api/v1/shared/{token}/photo/{n}` | public ⏱ | One photo of an album's share link (no account needed): a screen-size copy, or a small one for the page's grid |
+| `GET` | `/api/v1/shared/{token}/photo/{n}` | public ⏱ | One photo of an album's share link (no account needed): a screen-size copy, or the index's small one for the page's grid |
 
 ### Push notifications
 

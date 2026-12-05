@@ -13,7 +13,10 @@ with it when the install has a data key) and faces close enough are put together
   with a name another person has puts the two together.
 - A person sees only people in photos they may open, counted over those photos.
 - Forget everything deletes every face, person and name and turns the feature off; asked, it also
-  deletes the downloaded model. Turning the feature off keeps the model.
+  deletes the downloaded model. Turning the feature off keeps the model. Forgetting (everything, or
+  a kid's faces) moves a generation number on first: a batch read before it stores nothing.
+- Nothing is loaded while no photo waits: a cheap look at the index comes first, so opening People
+  with everything read never checks the model's files or starts its reader.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import sqlite3
 import struct
 import threading
 import time
@@ -29,7 +33,7 @@ from typing import Any
 
 from backend import config
 from backend.config import logger
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, locked_json, read_json
 from backend.services import face_fetch, face_model, photo_index, rag_schema
 
 BATCH = 16
@@ -45,13 +49,33 @@ def _file() -> str:
     return os.path.join(config.DATA_DIR, "photo_faces.json")
 
 
-def settings() -> dict[str, Any]:
+def _raw() -> dict[str, Any]:
     data = read_json(_file(), {}) or {}
-    kids = data.get("kids_allowed") if isinstance(data, dict) else None
+    return data if isinstance(data, dict) else {}
+
+
+def settings(data: dict[str, Any] | None = None) -> dict[str, Any]:
+    data = _raw() if data is None else data
+    kids = data.get("kids_allowed")
     return {
-        "enabled": bool(isinstance(data, dict) and data.get("enabled")),
+        "enabled": bool(data.get("enabled")),
         "kids_allowed": sorted({str(k).lower() for k in kids if k}) if isinstance(kids, list) else [],
     }
+
+
+def generation(data: dict[str, Any] | None = None) -> int:
+    """Moves on each time faces are forgotten, so a batch read before that stores nothing."""
+    gen = (_raw() if data is None else data).get("gen")
+    return gen if isinstance(gen, int) else 0
+
+
+def _save(cfg: dict[str, Any], forgets: bool = False) -> None:
+    """Writes the settings, keeping the generation (moved on when `forgets`)."""
+    with locked_json(_file()):
+        gen = generation() + int(forgets)
+        atomic_write_json(
+            _file(), {"enabled": bool(cfg["enabled"]), "kids_allowed": list(cfg["kids_allowed"]), "gen": gen}
+        )
 
 
 def kids() -> list[dict[str, str]]:
@@ -104,6 +128,8 @@ def _kid_clause(blocked: list[dict[str, str]]) -> tuple[str, list[Any]]:
 _PENDING = """FROM photo_assets p JOIN indexed_files f ON f.file_id = p.file_id
 LEFT JOIN photo_face_scans s ON s.file_id = p.file_id AND s.model = ?
 WHERE s.file_id IS NULL AND f.parse_status = 'ok' AND p.thumb_webp IS NOT NULL AND {kids}"""
+_NEVER_READ = """SELECT 1 FROM photo_assets p JOIN indexed_files f ON f.file_id = p.file_id
+WHERE f.parse_status = 'ok' AND p.thumb_webp IS NOT NULL AND {kids} LIMIT 1"""
 
 
 def pack(vec: list[float]) -> bytes:
@@ -156,7 +182,8 @@ def _read_rows(model: Any, rows: list[Any], strikes: dict[int, int]) -> tuple[li
 def run_batch(model: Any, limit: int = BATCH) -> int:
     """Reads faces from up to `limit` photos not read yet; returns how many photos were read. When
     the model's reader stops, what was read is kept and face_model.ReaderGone is raised."""
-    cfg = settings()
+    data = _raw()
+    cfg, gen = settings(data), generation(data)
     if not cfg["enabled"] or model is None:
         return 0
     kid_sql, kid_params = _kid_clause(blocked_kids(cfg))
@@ -166,7 +193,10 @@ def run_batch(model: Any, limit: int = BATCH) -> int:
         return 0
     found, gone = _read_rows(model, rows, _STRIKES)
 
-    def store(conn: Any) -> None:
+    def store(conn: Any) -> int:
+        now_data = _raw()  # read again under the write lock: forgetting meanwhile drops this batch
+        if not settings(now_data)["enabled"] or generation(now_data) != gen:
+            return 0
         now = time.time()
         for fid, faces in found:
             conn.execute(
@@ -179,11 +209,11 @@ def run_batch(model: Any, limit: int = BATCH) -> int:
                     (fid, model.name, json.dumps([round(float(x), 4) for x in f.box]), float(f.score), pack(f.vector)),
                 )
         group(conn, model)
+        return len(found)
 
-    if found:
-        _write(store)
+    stored = _write(store) if found else 0
     if gone is not None:
-        gone.stored = len(found)
+        gone.stored = stored
         raise gone
     return len(found)
 
@@ -220,11 +250,41 @@ def group(conn: Any, model: Any) -> int:
     return placed
 
 
+def pending(name: str | None, cfg: dict[str, Any] | None = None) -> bool:
+    """Whether any photo waits for model `name` to read its faces: one cheap read of the index,
+    so nothing is loaded or checked when everything is read (and no drive is touched)."""
+    if not name:
+        return False
+    conn = photo_index._conn(_engine())
+    if conn is None:
+        return False
+    kid_sql, kid_params = _kid_clause(blocked_kids(cfg))
+    sql, params = "SELECT 1 " + _PENDING.format(kids=kid_sql) + " LIMIT 1", [name, *kid_params]
+    try:
+        if not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'photo_face_scans'"
+        ).fetchone():
+            sql, params = _NEVER_READ.format(kids=kid_sql), kid_params  # no face was ever read here
+        return conn.execute(sql, params).fetchone() is not None
+    except (sqlite3.Error, ValueError):  # an index opened with SQLCipher raises its own kinds too
+        logger.debug("[Photos] could not ask the index for photos to read", exc_info=True)
+        return False
+    finally:
+        conn.close()
+
+
+def _reader_name() -> str | None:
+    current = face_model.current()
+    return current.name if current is not None else face_fetch.model_name()
+
+
 def _worker(key: str) -> None:
     _STRIKES.clear()
     stops = 0
     try:
         while settings()["enabled"]:
+            if not pending(_reader_name()):
+                break  # everything is read: the model is not loaded (its files hashed, OpenCV started) for nothing
             model = face_model.current() or face_fetch.load()
             if model is None:
                 break
@@ -254,9 +314,9 @@ def _worker(key: str) -> None:
 
 
 def start() -> bool:
-    """Reads the photos not read yet, in the background, when it is on and a model is here (one
-    downloaded is loaded by the worker, never here)."""
-    if not settings()["enabled"] or (face_model.current() is None and not face_fetch.ready()):
+    """Reads the photos not read yet, in the background, when it is on, a model is here (one
+    downloaded is loaded by the worker, never here) and a photo waits."""
+    if not settings()["enabled"] or not pending(_reader_name()):
         return False
     with _RUN_LOCK:
         if "faces" in _RUN:
@@ -276,21 +336,25 @@ def save_settings(enabled: bool | None, kids_allowed: list[str] | None) -> dict[
     """An administrator's change; a kid taken off the allowed list has their faces forgotten."""
     cfg = settings()
     known = {k["username"] for k in kids()}
+    dropped: list[dict[str, str]] = []
     if kids_allowed is not None:
         wanted = sorted({str(k).lower() for k in kids_allowed if str(k).lower() in known})
         dropped = [k for k in kids() if k["username"] in set(cfg["kids_allowed"]) - set(wanted)]
         cfg["kids_allowed"] = wanted
-        if dropped:
-            forget_kids(dropped)
     if enabled is not None:
         cfg["enabled"] = bool(enabled)
-    atomic_write_json(_file(), cfg)
+    _save(cfg)
+    if dropped:
+        forget_kids(dropped)
     if cfg["enabled"]:
         start()
     return cfg
 
 
 def forget_kids(dropped: list[dict[str, str]]) -> None:
+    """These kids' faces are forgotten; the generation moves on first, so a batch being read now
+    stores none of them."""
+    _save(settings(), forgets=True)
     sql, params = _kid_clause(dropped)
     where = f"file_id IN (SELECT f.file_id FROM indexed_files f WHERE NOT ({sql}))"
 
@@ -327,9 +391,9 @@ def forget_all(delete_model: bool = False) -> None:
         for table in ("photo_faces", "photo_face_scans", "photo_face_people"):
             conn.execute(f"DELETE FROM {table}")
 
+    _save({**settings(), "enabled": False}, forgets=True)  # first: a batch being read now stores nothing
     if os.path.exists(_engine().db_path):
         _write(drop)
-    atomic_write_json(_file(), {**settings(), "enabled": False})
     if delete_model:
         face_fetch.delete_files()
 
