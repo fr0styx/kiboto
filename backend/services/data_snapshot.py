@@ -242,6 +242,36 @@ def list_snapshots(data_dir: str) -> list[dict[str, Any]]:
     return out
 
 
+def _not_ours(path: str) -> bool:
+    return os.path.lexists(path) and not os.path.islink(path) and _unreadable(path)
+
+
+def _clear_but_roots(folder: str) -> None:
+    """Empties a folder a snapshot puts back, but for what isn't Kiboto's (Samba's private folder,
+    root's): it was left out of the snapshot, and the web user could not remove it anyway."""
+    for name in os.listdir(folder):
+        path = os.path.join(folder, name)
+        if _not_ours(path):
+            continue
+        if os.path.isdir(path) and not os.path.islink(path):
+            _clear_but_roots(path)
+            if not os.listdir(path):
+                os.rmdir(path)
+        else:
+            os.remove(path)
+
+
+def _roots_at(src_top: str, dst_top: str) -> Any:
+    """copytree's ignore: nothing is copied onto, or out of, what isn't Kiboto's (an older snapshot
+    taken as root holds Samba's private folder, which stays root's)."""
+
+    def ignore(src_dir: str, names: list[str]) -> list[str]:
+        dst_dir = os.path.join(dst_top, os.path.relpath(src_dir, src_top))
+        return [n for n in names if _not_ours(os.path.join(src_dir, n)) or _not_ours(os.path.join(dst_dir, n))]
+
+    return ignore
+
+
 def restore_snapshot(snapshot_dir: str, data_dir: str) -> list[str]:
     """Copies a snapshot back over data_dir. Run only while Kiboto is stopped."""
     with open(os.path.join(snapshot_dir, MANIFEST), encoding="utf-8") as f:
@@ -256,9 +286,11 @@ def restore_snapshot(snapshot_dir: str, data_dir: str) -> list[str]:
         src = os.path.join(snapshot_dir, item.rstrip("/"))
         dst = os.path.join(data_dir, item.rstrip("/"))
         if item.endswith("/"):
-            if os.path.isdir(dst) and not os.path.islink(dst):
-                shutil.rmtree(dst)
-            shutil.copytree(src, dst, symlinks=True)
+            if os.path.islink(dst):
+                os.remove(dst)
+            elif os.path.isdir(dst):
+                _clear_but_roots(dst)
+            shutil.copytree(src, dst, symlinks=True, dirs_exist_ok=True, ignore=_roots_at(src, dst))
         else:
             for suffix in ("-wal", "-shm"):
                 if os.path.exists(dst + suffix):

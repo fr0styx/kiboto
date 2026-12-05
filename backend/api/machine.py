@@ -239,7 +239,11 @@ async def apply_host_set(
     if not machine_key.active():
         raise HTTPException(status_code=404, detail="Not found")
     confirm_or_raise(request, principal, "system.host_set", host_basics.host_name())
-    if not await asyncio.to_thread(host_set.start):
+    try:
+        started = await asyncio.to_thread(host_set.start)
+    except ValueError as e:  # a Kiboto update runs: one at a time (package_work)
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    if not started:
         raise HTTPException(status_code=409, detail="There is nothing to bring up to date, or it is already running.")
     return await asyncio.to_thread(host_set.status)
 
@@ -259,7 +263,11 @@ async def install_debian_updates(
     if running_from_copy():  # installed into the copy, it is gone at the next start (A8)
         raise ApiError(409, FROM_COPY_SAID[0], "from_copy", text=said(FROM_COPY_SAID[1]))
     confirm_or_raise(request, principal, "system.debian_updates", host_basics.host_name())
-    if not await asyncio.to_thread(debian_updates.start):
+    try:
+        started = await asyncio.to_thread(debian_updates.start)
+    except ValueError as e:  # a Kiboto update runs: one at a time (package_work)
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    if not started:
         raise ApiError(
             409,
             "There is nothing to install, or it is already running.",
@@ -957,6 +965,25 @@ async def cancel_start_from_copy_once():
     if not machine_key.active():
         raise HTTPException(status_code=404, detail="Not found")
     await asyncio.to_thread(door.via, "boot.cancel_once", boot_environments.cancel_once)
+    return await asyncio.to_thread(boot_environments.boot_environment_status)
+
+
+@router.post("/system/machine/boot-environments/delete", dependencies=[Depends(require_scope("system:config"))])
+async def delete_boot_environment(
+    req: StartOnceRequest, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Deletes a copy of the system kept before an update: on a full system disk, what it holds on to
+    comes free. Confirmed first."""
+    from backend import door
+    from backend.services import boot_environments
+
+    if not machine_key.active():
+        raise HTTPException(status_code=404, detail="Not found")
+    confirm_or_raise(request, principal, "system.boot_delete", req.name)
+    try:
+        await asyncio.to_thread(door.via, "boot.delete_copy", boot_environments.delete_copy, name=req.name)
+    except ValueError as e:
+        raise ApiError(409, str(e), "boot_delete", text=getattr(e, "text", None)) from e
     return await asyncio.to_thread(boot_environments.boot_environment_status)
 
 

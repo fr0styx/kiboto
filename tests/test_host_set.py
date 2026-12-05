@@ -57,12 +57,15 @@ class Machine:
         if cmd[0] == "systemd-run":
             self.unit = True
         if cmd[:2] == ["apt-get", "install"]:
-            for want in cmd[5:]:
+            for want in [w for w in cmd[5:] if "=" in w and "::" not in w]:  # not apt's -o options
                 p, v = want.split("=", 1)
                 self.installed[p] = v
         if cmd[:2] == ["dkms", "status"]:
             return 0, "\n".join(f"zfs/2.4.4, {k}, x86_64: installed" for k in self.kernels)
         return 0, ""
+
+
+WAITS = ["-o", "DPkg::Lock::Timeout=600"]
 
 
 @pytest.fixture
@@ -126,10 +129,13 @@ def test_an_older_docker_moves_to_the_tested_build(managed):
     result = host_set.apply(m)
     assert result["result"] == "moved" and result["moved"] == ["docker.io"]
     assert ["apt-mark", "unhold", "docker.io"] in m.seen
-    assert ["apt-get", "install", "-y", "-qq", "--no-install-recommends", f"docker.io={TESTED['docker.io']}"] in m.seen
-    assert m.seen.index(["apt-mark", "hold", *host_set.PACKAGES]) > m.seen.index(
-        ["apt-get", "install", "-y", "-qq", "--no-install-recommends", f"docker.io={TESTED['docker.io']}"]
-    )
+    install = [
+        *["apt-get", "install", "-y", "-qq", "--no-install-recommends"],
+        *WAITS,
+        f"docker.io={TESTED['docker.io']}",
+    ]
+    assert install in m.seen  # waits for Debian's daily security fixes, if they install just then
+    assert m.seen.index(["apt-mark", "hold", *host_set.PACKAGES]) > m.seen.index(install)
     assert m.installed["docker.io"] == TESTED["docker.io"]
 
 

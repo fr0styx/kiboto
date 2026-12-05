@@ -105,6 +105,14 @@ export function renderBootEnvironmentsBox(env) {
           </button>`
         );
       }
+      // a full system disk frees what a copy holds on to only when the copy goes (the low-space alert says so)
+      if (raw === 'btrfs' && !env.started_from && !pending && !chosen) {
+        buttons.push(
+          html`<button type="button" class="btn-pill-toggle is-small" data-hbe-delete="${s.name}">
+            ${t('hbe.delete_btn', 'Delete')}
+          </button>`
+        );
+      }
       return html`<div class="cpool-box hbe-copy">
         <p><strong>${copyTitle(s)}</strong> · ${when(s.made_at, s.created)}</p>
         ${chosen ? html`<p class="hbe-once-chosen">${t('hbe.once_chosen', 'Chosen for the next start')}</p>` : null}
@@ -257,6 +265,26 @@ export async function openBootEnvironmentsDialog() {
           }
         }
       );
+      return;
+    }
+    const del = target?.closest('[data-hbe-delete]');
+    if (del) {
+      // the server asks for the confirmation itself (428), in the person's language
+      api
+        .post('/api/system/machine/boot-environments/delete', { name: del.getAttribute('data-hbe-delete') || '' })
+        .then((env) => {
+          show(env);
+          showToast(t('hbe.deleted', 'The copy was deleted.'), 'success');
+        })
+        .catch((err) => {
+          if (err?.error === 'cancelled') return;
+          showToast(
+            t('hbe.delete_failed', "Couldn't delete the copy: {why}", {
+              why: serverSaid(err?.body, err?.message || ''),
+            }),
+            'error'
+          );
+        });
       return;
     }
     if (target?.closest('[data-hbe-cancel-once]')) {

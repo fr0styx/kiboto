@@ -248,6 +248,11 @@ const ACTIONS = {
     'Bring the kernel, ZFS and Docker of {target} to the versions this Kiboto was tested with? Apps keep running; a new kernel takes effect at the next restart.',
     false,
   ],
+  'system.boot_delete': [
+    'Delete the copy',
+    'Delete this copy of the system ({target})? You can no longer start from it; the space it holds on to comes free.',
+    true,
+  ],
   'system.debian_updates': [
     'Install',
     "Install Debian's waiting updates on {target}? A copy of the system is kept first, ZFS stays at its tested version, and Kiboto does not restart the machine.",

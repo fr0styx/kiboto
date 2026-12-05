@@ -34,6 +34,7 @@ BOOT_ENV_PREFIX = "kiboto-pre-"
 _COPY_NAME = re.compile(r"^@" + re.escape(BOOT_ENV_PREFIX) + r"[A-Za-z0-9._+-]{1,80}$")
 MAX_BOOT_ENVS = 5
 APT_GAP_S = 12 * 3600  # apt's hook keeps at most one copy in this time
+COPY_ROOM_BYTES = 2 * 10**9  # below this free on the system disk no new copy is kept: it holds on to what changes
 TOP = "/run/kiboto-boot-envs"  # the btrfs top level, mounted only while root works on it
 TOP_LOCK = "/run/kiboto-boot-envs.lock"
 GRUB_DEFAULT_FILE = "/etc/default/grub"
@@ -475,6 +476,9 @@ def _btrfs_copy(
                 newest = next(iter(_copies(top)), None)
                 if newest and made - newest["made_at"] < APT_GAP_S:
                     return {"ok": False, "skipped": True, "reason": "recent_copy", "name": newest["name"]}
+            if shutil.disk_usage(top).free < COPY_ROOM_BYTES:
+                logger.warning("[Boot envs] no copy of the system was kept: the system disk is almost full")
+                return {"ok": False, "skipped": True, "reason": "low_space"}
             runner([btrfs, "subvolume", "snapshot", os.path.join(top, root_subvol), os.path.join(top, name)])
             copy = os.path.join(top, name)
             fstab = os.path.join(copy, "etc", "fstab")
@@ -906,6 +910,64 @@ def start_once(
         raise SaidError(f"The choice could not be saved: {why}", "boot_once_not_saved", why=why)
     save_list(data_dir, copies, once={"name": name, "at": time.time()})
     return {"ok": True, "once": name}
+
+
+def delete_copy(
+    name: str,
+    *,
+    layout: dict[str, Any] | None = None,
+    run_fn: Run | None = None,
+    esp: str = ESP,
+    top: str = TOP,
+    grub_script_path: str = GRUB_SCRIPT,
+    data_dir: str = "",
+) -> dict[str, Any]:
+    """Root: deletes a copy of the system the person chose (it frees what the copy holds on to on a
+    full system disk). Never the copy chosen for the next start, nor while a copy is to become the
+    main system or this start is from a copy. The name is looked for on the disk itself."""
+    info = detect_root_layout() if layout is None else layout
+    runner = run_fn or _default_run
+    if info.get("root_fs") != "btrfs" or not info.get("root_source"):
+        raise SaidError("There is no such copy.", "boot_once_unknown")
+    if info.get("started_from_copy"):
+        raise SaidError(
+            "This start is from a copy already. Restart to return to the current system first.", "boot_once_in_copy"
+        )
+    if not _COPY_NAME.fullmatch(name or ""):
+        raise SaidError("There is no such copy.", "boot_once_unknown")
+    if noted_promote(data_dir):
+        raise SaidError(
+            "A copy is chosen to become the main system at the next start. Cancel that first.", "boot_once_promoting"
+        )
+    if once_choice(runner, esp) == name:
+        raise SaidError("This copy is chosen for the next start. Cancel that first.", "boot_delete_chosen")
+    btrfs = shutil.which("btrfs") or "/usr/bin/btrfs"
+    root = str(info["root_source"])
+    with _acquire_top_lock():
+        os.makedirs(top, mode=0o700, exist_ok=True)
+        runner(["mount", "-o", "subvolid=5", root, top])
+        try:
+            if name not in [c["name"] for c in _copies(top)]:
+                raise SaidError("There is no such copy.", "boot_once_unknown")
+            try:
+                runner([btrfs, "subvolume", "delete", os.path.join(top, name)])
+            except subprocess.CalledProcessError as e:
+                why = str(e.stderr or e.output or e.returncode).strip()[:200]
+                raise SaidError(f"The copy could not be deleted: {why}", "boot_delete_failed", why=why) from e
+            kept = _copies(top)
+            if info.get("menu_entries"):
+                disk = (runner(["blkid", "-s", "UUID", "-o", "value", root]).stdout or "").strip()
+                _write(grub_script_path, grub_script(top, disk, kept, esp_uuid(runner, esp)), 0o755)
+        finally:
+            runner(["umount", top])
+    if info.get("menu_entries"):
+        try:
+            runner(["update-grub"])
+        except (OSError, subprocess.SubprocessError):
+            logger.warning("[Boot envs] update-grub failed; the menu lists the copies at its next run")
+    save_list(data_dir, kept)
+    logger.warning("[Boot envs] deleted the copy %s", name)
+    return {"ok": True, "deleted": name}
 
 
 def cancel_once(run_fn: Run | None = None, esp: str = ESP, data_dir: str = "") -> dict[str, Any]:

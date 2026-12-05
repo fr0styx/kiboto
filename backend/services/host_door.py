@@ -1088,6 +1088,12 @@ def _boot_cancel_once() -> dict[str, Any]:
     return boot_environments.cancel_once(data_dir=DATA_DIR)
 
 
+def _boot_delete_copy(name: str) -> dict[str, Any]:
+    from backend.services import boot_environments
+
+    return boot_environments.delete_copy(name, data_dir=DATA_DIR)
+
+
 def _boot_promote_copy(name: str) -> dict[str, Any]:
     from backend.services import boot_environments
 
@@ -1578,6 +1584,7 @@ OPERATIONS: dict[str, Operation] = {
     "boot.start_once": Operation(_boot_start_once, {"name": TEXT}, max_len=96),
     "boot.cancel_once": Operation(_boot_cancel_once, {}),
     "boot.promote_copy": Operation(_boot_promote_copy, {"name": TEXT}, max_len=96),
+    "boot.delete_copy": Operation(_boot_delete_copy, {"name": TEXT}, max_len=96),
 }
 
 
@@ -1881,6 +1888,18 @@ def settle_at_start() -> list[str]:
     return done
 
 
+def roots_own_at_start() -> list[str]:
+    """Samba's private folder (root's, 0700, or smbd does not start) and root's logs, given back to
+    root before the door serves: updates before this handed them to the web user (web_user.keep_roots_own)."""
+    from backend.services import web_user
+
+    try:
+        return web_user.keep_roots_own(DATA_DIR)
+    except OSError as e:
+        logger.warning("[Door] Root's files in the data folder were not checked: %s", e)
+        return []
+
+
 def samba_logs_at_start() -> bool:
     """Kiboto OS: Kiboto's log folder for what smbd writes for it, and smbd's settings moved there
     once from Samba's own folder, which the web process can't read (samba_host.move_logs_once).
@@ -1923,6 +1942,7 @@ def main() -> int:
         web_user.ensure_elevation_marker()  # machines updated in place from before 2.1.2 too
     except (OSError, ImportError):
         logger.debug("[Door] ptrace_scope setup skipped", exc_info=True)
+    roots_own_at_start()
     _admin_verifiers_at_start()
     settle_at_start()
     samba_logs_at_start()

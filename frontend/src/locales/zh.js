@@ -13602,4 +13602,11 @@ export default {
   "vmx.net_no_tun": "Kiboto 在这里无法把机器接到网桥上：它运行时无法访问网卡（/dev/net/tun）。设为该网桥的机器会在私有网络上启动。",
   "vmx.net_not_here": "{bridge} 是主机的网桥，不在 Kiboto 自己的网络里，因此设为它的机器会在私有网络上启动。",
   "vmrdp.err_no_nla": "这台机器不提供“为这台机器记住”所需的登录检查（NLA）。请取消勾选“记住”再连接，并且每次都输入密码。",
+  "hbe.delete_btn": "删除",
+  "hbe.deleted": "副本已删除。",
+  "hbe.delete_failed": "无法删除副本：{why}",
+  "confirm.system_boot_delete.title": "删除副本",
+  "confirm.system_boot_delete.msg": "要删除系统的这个副本（{target}）吗？你将无法再从它启动；它占用的空间会被释放。",
+  "srv.boot_delete_chosen": "这个副本已被选为下次启动使用。请先取消。",
+  "srv.boot_delete_failed": "无法删除副本：{why}",
 };

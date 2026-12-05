@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1219 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1220 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1214,6 +1214,7 @@ request and response schemas.
 | `PUT` | `/api/v1/system/machine` | `system:config` | Turns SSH or setting the clock from the internet on or off |
 | `GET` | `/api/v1/system/machine/acpi-wakeup` | any of `system:view`, `system:config` | Returns supported kernel sleep states and armed `/proc/acpi/wakeup` devices |
 | `GET` | `/api/v1/system/machine/boot-environments` | any of `system:view`, `system:config` | Return OS root resilience status (mirror/LUKS/filesystem) and pre-upgrade boot snapshots |
+| `POST` | `/api/v1/system/machine/boot-environments/delete` | `system:config` | Deletes a copy of the system kept before an update: on a full system disk, what it holds on to comes free |
 | `POST` | `/api/v1/system/machine/boot-environments/promote` | `system:config` | This copy becomes the main system at the next start; the current system is kept as a copy |
 | `DELETE` | `/api/v1/system/machine/boot-environments/start-once` | `system:config` | The next start is the usual system after all (A4) |
 | `POST` | `/api/v1/system/machine/boot-environments/start-once` | `system:config` | The next start runs this copy kept before an update, the one after it the usual system (A4) |

@@ -23,6 +23,7 @@ from typing import Any
 from backend import runtime
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, read_json
+from backend.services import package_work
 
 UNIT = "kiboto-debian-updates"
 REBOOT_FLAG = "/run/reboot-required"
@@ -152,6 +153,7 @@ def _start_here(do: Run | None = None) -> bool:
     do = do or run
     if not runtime.managed_host() or busy(do):
         return False
+    package_work.refuse_while_updating()  # one at a time with a Kiboto update (ValueError, said)
     sim = simulate(do)
     if not sim["packages"] or sim["removes"]:
         return False

@@ -25,7 +25,20 @@ cd "$CODE"
 if [ "$cmd" = revert ]; then
   # the service's own settings (its port above all, which the restart is checked on)
   if [ -f "$ETC_ENV" ]; then set -a; . "$ETC_ENV"; set +a; fi
-  exec env DATA_DIR="$DATA" POOL_PATH=/mnt/storage "$CODE/venv/bin/python" -m backend.services.native_update back-latest "$DATA"
+  # run by the version before the last update, which ran here before: the version being left may be
+  # the broken one (an error in its way back, a damaged venv); itself only where the other cannot
+  back=$CODE
+  prev=$(cat /opt/kiboto/previous 2>/dev/null || true)
+  case "$prev" in
+    *..*) ;;
+    /opt/kiboto/releases/*)
+      if [ -x "$prev/venv/bin/python" ] && grep -q '"back-latest"' "$prev/backend/services/native_update.py" 2>/dev/null; then
+        back=$prev
+      fi
+      ;;
+  esac
+  cd "$back"
+  exec env DATA_DIR="$DATA" POOL_PATH=/mnt/storage "$back/venv/bin/python" -m backend.services.native_update back-latest "$DATA"
 fi
 if [ "$cmd" = update-status ]; then
   cat "$DATA/update_result.json" 2>/dev/null || echo "No update or revert has run yet."

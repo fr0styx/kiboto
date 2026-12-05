@@ -445,7 +445,8 @@ def test_going_back_is_handed_to_a_helper(machine, tmp_path, monkeypatch):
         machine["prefix"],
         lambda cmd, timeout=60: seen.append(cmd) or (0, ""),
     )
-    assert seen[0][0] == "systemd-run" and seen[0][-4:] == ["back", snap, machine["data"], "8082"]
+    handed = [c for c in seen if c[0] == "systemd-run"]
+    assert handed[0][-4:] == ["back", snap, machine["data"], "8082"]
     with pytest.raises(nu.UpdateFailed, match="not available"):
         nu.start_back("nope", machine["data"], 8082, machine["prefix"], lambda cmd, timeout=60: (0, ""))
     with pytest.raises(nu.UpdateBusy):  # its helper is on its way
@@ -530,7 +531,9 @@ def test_a_tool_the_new_version_needs_is_installed_before_the_switch(tmp_path):
     rel = _with_install_sh(tmp_path)
     run = Dpkg({"smartmontools", "nvme-cli", "samba", "python3-venv"})
     assert nu.add_missing_tools(rel, run) == ["hdparm"]
-    assert run.did("apt-get install") == [["apt-get", "install", "-y", "-qq", "--no-install-recommends", "hdparm"]]
+    assert run.did("apt-get install") == [
+        ["apt-get", "install", "-y", "-qq", "--no-install-recommends", "-o", "DPkg::Lock::Timeout=600", "hdparm"]
+    ]
     assert nu.add_missing_tools(rel, run) == [] and len(run.did("apt-get install")) == 1  # nothing missing now
 
 
@@ -568,11 +571,20 @@ def test_door_follows_puts_the_units_in_place_and_restarts_the_door(monkeypatch)
     nu._door_follows("/opt/kiboto/releases/x", None)  # said in the log; the update goes on
 
 
-def test_the_helper_hands_the_data_folder_back_to_its_owner(tmp_path, monkeypatch):
+def test_the_helper_hands_back_only_the_snapshots_it_made(tmp_path, monkeypatch):
+    """OS9-OSIMAGE-1/-12: never the whole data folder. Samba's private folder (password databases,
+    msg.sock), root's logs and their rotated copies stay root's, also inside a snapshot root took."""
     data = tmp_path / "data"
-    (data / "backups" / "pre-update").mkdir(parents=True)
+    snap = data / "backups" / "pre-update" / "20261205-101010-before-update"
+    (snap / "samba" / "private").mkdir(parents=True)
+    (snap / "samba" / "private" / "passdb.tdb").write_text("x")
+    (snap / "samba" / "smb.conf").write_text("x")
+    (snap / "users.db").write_text("x")
+    (snap / "door-audit.log").write_text("")
+    (data / "samba" / "private" / "msg.sock").mkdir(parents=True)
+    (data / "samba" / "private" / "passdb.tdb").write_text("x")
     (data / "secret.key").write_text("x")
-    (data / "door-audit.log").write_text("")
+    (data / "door-audit.log.1").write_text("")
     given = []
     monkeypatch.setattr(nu.os, "lchown", lambda p, u, g: given.append((os.path.relpath(p, data), u, g)))
     real_stat = os.stat
@@ -585,8 +597,14 @@ def test_the_helper_hands_the_data_folder_back_to_its_owner(tmp_path, monkeypatc
     )
     nu._hand_back(str(data))
     names = {g[0] for g in given}
-    assert {"secret.key", "backups", os.path.join("backups", "pre-update")} <= names
-    assert "door-audit.log" not in names  # root's log stays root's
+    inside = os.path.join("backups", "pre-update", snap.name)
+    assert names == {
+        os.path.join("backups", "pre-update"),
+        inside,
+        os.path.join(inside, "samba"),
+        os.path.join(inside, "samba", "smb.conf"),
+        os.path.join(inside, "users.db"),
+    }
     assert all(g[1:] == (999, 987) for g in given)
     given.clear()
     monkeypatch.setattr(nu.os, "stat", lambda p, *a, **k: os.stat_result((0o40700, 0, 0, 1, 0, 0, 0, 0, 0, 0)))
@@ -902,6 +920,8 @@ def test_zfs_event_daemon_comes_at_the_zfs_tools_version_and_is_held():
             "-y",
             "-qq",
             "--no-install-recommends",
+            "-o",
+            "DPkg::Lock::Timeout=600",
             "--allow-change-held-packages",
             "zfs-zed=2.3.9-0+deb13u1",
         ]

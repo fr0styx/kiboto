@@ -13602,4 +13602,11 @@ export default {
   "vmx.net_no_tun": "Kiboto no puede poner una máquina en un puente aquí: funciona sin acceso a tarjetas de red (/dev/net/tun). Una máquina configurada en él arranca en la red privada.",
   "vmx.net_not_here": "{bridge} es el puente del anfitrión, fuera de la red propia de Kiboto aquí, así que una máquina configurada en él arranca en la red privada.",
   "vmrdp.err_no_nla": "Esta máquina no ofrece la comprobación de inicio de sesión (NLA) que necesita «Recordar para esta máquina». Desmarque «Recordar» para conectarse y escriba la contraseña cada vez.",
+  "hbe.delete_btn": "Eliminar",
+  "hbe.deleted": "La copia se eliminó.",
+  "hbe.delete_failed": "No se pudo eliminar la copia: {why}",
+  "confirm.system_boot_delete.title": "Eliminar la copia",
+  "confirm.system_boot_delete.msg": "¿Eliminar esta copia del sistema ({target})? Ya no podrás arrancar desde ella; el espacio que ocupa queda libre.",
+  "srv.boot_delete_chosen": "Esta copia está elegida para el próximo arranque. Cancélalo primero.",
+  "srv.boot_delete_failed": "No se pudo eliminar la copia: {why}",
 };

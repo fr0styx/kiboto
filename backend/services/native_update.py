@@ -31,7 +31,7 @@ import urllib.request
 from typing import Any
 
 from backend.config import logger
-from backend.services import docker_client
+from backend.services import docker_client, package_work
 
 PREFIX = "/opt/kiboto"
 PARTS = ("backend", "static", "app.py", "requirements.lock", "packaging")  # /app/<part> in the image
@@ -76,6 +76,7 @@ LOCK = "update.lock"
 SWITCHING = "switching.json"  # an update or going back between stopping Kiboto and its result
 HANDOVER_SECS = 120
 BUSY = "an update or going back is already running; try again when it has finished"
+UPDATE_ROOM_BYTES = 4 * 10**9  # free on the system disk before an update: ~1.9 GB image, 1 GB release, venv, copies
 FINISH_UNIT = "kiboto-update-finish"
 FINISH_WAIT_SECS = 900  # at a machine's start Kiboto comes after the network and the door
 
@@ -307,6 +308,9 @@ def tools_of(rel: str) -> list[str]:
     return [p for p in _shell_list(text, "TOOLS") if p not in held]
 
 
+APT_WAITS = ("-o", "DPkg::Lock::Timeout=600")  # waits for package work running just then, not fails at once
+
+
 def add_missing_tools(rel: str, run: Any = None) -> list[str]:
     """A newer version can need a package an install made by an older one does not have (hdparm, for
     drive sleep, came with 2.0.6; ZFS's event daemon, add_zfs_events, with 2.1.2). What is missing is
@@ -321,7 +325,7 @@ def add_missing_tools(rel: str, run: Any = None) -> list[str]:
             missing.append(pkg)
     if not missing:
         return []
-    apt = ["apt-get", "install", "-y", "-qq", "--no-install-recommends", *missing]
+    apt = ["apt-get", "install", "-y", "-qq", "--no-install-recommends", *APT_WAITS, *missing]
     env = {**os.environ, "DEBIAN_FRONTEND": "noninteractive"}
     code, said = run(apt, timeout=900, env=env)
     if code != 0:  # the package lists may be out of date: once more after reading them again
@@ -353,7 +357,7 @@ def add_zfs_events(run: Any = None) -> bool:
         return False
     env = {**os.environ, "DEBIAN_FRONTEND": "noninteractive"}
     # exactly the tools' version, so passing a hold (a host-set move may have held it unborn) is safe
-    apt = ["apt-get", "install", "-y", "-qq", "--no-install-recommends", "--allow-change-held-packages"]
+    apt = ["apt-get", "install", "-y", "-qq", "--no-install-recommends", *APT_WAITS, "--allow-change-held-packages"]
     code, said = run([*apt, f"{ZED}={version}"], timeout=600, env=env)
     if code != 0:
         # Debian's archive keeps only the newest point release: an older held ZFS then waits for
@@ -596,9 +600,6 @@ def _named_by_its_build(rel: str) -> str:
     return named
 
 
-ROOTS_LOGS = ("door-audit.log", "docker-proxy-audit.log")  # written by root: they stay root's
-
-
 DOOR_START_SECS = 1800  # kiboto-door.service's TimeoutStartSec: its first hand-over chowns the data folder
 
 
@@ -656,23 +657,37 @@ def _record(data_dir: str, result: str, why: str = "", **extra: Any) -> None:
 
 
 def _hand_back(data_dir: str) -> None:
-    """What the helper (root) made or put back in the data folder (snapshots, restored files)
-    goes to the folder's owner before Kiboto starts: the user kiboto when Kiboto is not root
-    (ADR 0006), which could not open them otherwise. Nothing changes where the folder is root's."""
+    """What the helper (root) made in the data folder goes to the folder's owner before Kiboto
+    starts: the user kiboto when Kiboto is not root (ADR 0006), which could not open it otherwise.
+    That is the before-update snapshots alone (an earlier helper took them as root; this one takes
+    and puts them back as the owner, _in_the_owners_name). Never the rest of the data folder: what
+    root's services keep there, Samba's private folder (password databases, its msg.sock) and root's
+    logs, stays root's, also inside a snapshot. Nothing changes where the folder is root's."""
     try:
         st = os.stat(data_dir)
     except OSError:
         return
-    if st.st_uid == 0:
+    from backend.services import data_snapshot
+
+    top = data_snapshot.snapshot_root(data_dir)
+    if st.st_uid == 0 or os.path.islink(top) or not os.path.isdir(top):
         return
-    for folder, dirs, files in os.walk(data_dir):
-        for name in [*dirs, *files]:
-            if folder == data_dir and name in ROOTS_LOGS:
+    for folder, dirs, files in os.walk(top):
+        dirs[:] = [d for d in dirs if not _roots_own(folder, d)]  # never walked into
+        for name in [*dirs, *files, *([""] if folder == top else [])]:
+            if name and _roots_own(folder, name):
                 continue
             try:
                 os.lchown(os.path.join(folder, name), st.st_uid, st.st_gid)
             except OSError as e:
-                logger.warning("[Update] %s stays root's: %s", name, e)
+                logger.warning("[Update] %s stays root's: %s", name or folder, e)
+
+
+def _roots_own(folder: str, name: str) -> bool:
+    """Samba's private folder (in a snapshot taken as root) or a log root writes: root's for good."""
+    from backend.services import web_user
+
+    return (name == "private" and os.path.basename(folder) == "samba") or web_user.is_roots_log(name)
 
 
 WEB_USER_DROP_IN = "/etc/systemd/system/kiboto.service.d/web-user.conf"  # services/web_user.DROP_IN
@@ -875,10 +890,15 @@ def prune_venvs(prefix: str = PREFIX) -> list[str]:
 
 
 def _keep_a_copy(rel: str, data_dir: str) -> None:
-    """A copy of the whole system to start from (btrfs system disk); never stops the update."""
+    """A copy of the whole system to start from (btrfs system disk); never stops the update. Taken
+    holding dpkg's lock, so no package work is half way through in it (package_work)."""
     from backend.services import boot_environments
 
-    boot_environments.before_update(_shown_version(rel), data_dir)
+    with package_work.dpkg_quiet() as quiet:
+        if not quiet:
+            logger.warning("[Update] no copy of the system was kept: Debian's packages were changing")
+            return
+        boot_environments.before_update(_shown_version(rel), data_dir)
 
 
 def _shown_version(rel: str) -> str:
@@ -1220,8 +1240,8 @@ def _door(op: str, here: Any, **args: Any) -> Any:
     except door.DoorLost as e:  # it may still be running there: never "not applied"
         raise StillGettingReady(str(e)) from None
     except (RuntimeError, ValueError) as e:  # the door's refusal or failure, said as it was
-        if str(e) == BUSY:  # the class does not cross the door: said as busy (409), not as failed (502)
-            raise UpdateBusy(BUSY) from None
+        if str(e) == BUSY or str(e).endswith(package_work.LATER):  # the class does not cross the door:
+            raise UpdateBusy(str(e)) from None  # said as busy (409), not as failed (502)
         raise UpdateFailed(str(e)) from None
 
 
@@ -1247,8 +1267,9 @@ def _start_back_here(snapshot_id: str, data_dir: str, port: int, prefix: str = P
     snap = next((s for s in list_snapshots(data_dir) if s["id"] == snapshot_id), None)
     if not snap:
         raise UpdateFailed("that earlier version is not available")
-    current = os.path.realpath(os.path.join(prefix, "current"))
+    code_dir = _code_for_going_back(snap, prefix)
     with _update_lock(prefix) as lock:
+        _one_at_a_time(run)
         code, said = run(
             [
                 "systemd-run",
@@ -1256,9 +1277,9 @@ def _start_back_here(snapshot_id: str, data_dir: str, port: int, prefix: str = P
                 f"kiboto-revert-{int(time.time())}",
                 "--collect",
                 "--quiet",
-                f"--working-directory={current}",
+                f"--working-directory={code_dir}",
                 f"--setenv=DATA_DIR={data_dir}",
-                os.path.join(current, "venv", "bin", "python"),
+                os.path.join(code_dir, "venv", "bin", "python"),
                 "-m",
                 "backend.services.native_update",
                 "back",
@@ -1271,6 +1292,47 @@ def _start_back_here(snapshot_id: str, data_dir: str, port: int, prefix: str = P
         if code != 0:
             raise UpdateFailed(f"going back could not be handed over: {said}")
         _hand_over(lock)
+
+
+def _code_for_going_back(snap: dict[str, Any], prefix: str = PREFIX) -> str:
+    """Whose code runs the way back: the release gone back to, which ran here before, not the one
+    being left, which may be the broken one (an error in its `back`, a damaged venv). The release
+    being left only where the one gone back to has no venv, or is too old to go back the way this
+    one does (before Kiboto without root and the console's revert)."""
+    current = os.path.realpath(os.path.join(prefix, "current"))
+    rel = _release_named(str(snap.get("from_release") or ""), prefix)
+    if not rel or not os.access(os.path.join(rel, "venv", "bin", "python"), os.X_OK):
+        return current
+    try:
+        with open(os.path.join(rel, "backend", "services", "native_update.py"), encoding="utf-8") as f:
+            code = f.read()
+    except OSError:
+        return current
+    return os.path.realpath(rel) if "def _root_for_older" in code and '"back-latest"' in code else current
+
+
+def _one_at_a_time(run: Any) -> None:
+    """No update or going back while Debian's packages change (package_work), nor the other way round:
+    the copy of the system would hold half-configured packages."""
+    said = package_work.debian_at_work(run)
+    if said:
+        raise UpdateBusy(said)
+
+
+def _room_for_an_update(prefix: str = PREFIX, docker: str = "/var/lib/docker") -> None:
+    """An update needs room on the system disk (the download, the release, a new venv, a copy of the
+    data folder and of the system): refused in plain words before anything is downloaded."""
+    for place in (prefix, docker):
+        try:
+            free = shutil.disk_usage(place).free
+        except OSError:
+            continue
+        if free < UPDATE_ROOM_BYTES:
+            raise UpdateFailed(
+                f"there is not enough free space on the system disk ({free / 1e9:.1f} GB free, about "
+                f"{UPDATE_ROOM_BYTES / 1e9:.0f} GB needed). Delete copies of the system you no longer need "
+                "(Updates, Starting from before an update) or app images you no longer use, then try again"
+            )
 
 
 def start(
@@ -1295,6 +1357,7 @@ def _start_here(
 ) -> str:
     run = run or _run
     with _update_lock(prefix) as lock:  # UpdateBusy, before anything is made or recorded
+        _one_at_a_time(run)
         try:
             rel = _ready_and_handed(image, version, data_dir, port, prefix, run, unpack)
         except UpdateFailed as e:
@@ -1307,6 +1370,7 @@ def _start_here(
 
 
 def _ready_and_handed(image: str, version: str, data_dir: str, port: int, prefix: str, run: Any, unpack: str) -> str:
+    _room_for_an_update(prefix)
     rel = prepare(unpack or image, version, prefix, run)
     python = os.path.join(os.path.realpath(os.path.join(prefix, "current")), "venv", "bin", "python")
     unit = f"kiboto-update-{int(time.time())}"

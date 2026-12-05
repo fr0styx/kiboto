@@ -603,6 +603,8 @@ export default {
   "srv.backup_settings_where": "A settings backup goes to a folder in the pool or to an rclone remote.",
   "srv.backup_source_outside": "Choose a folder inside the storage pool to back up.",
   "srv.backup_wrong_passphrase": "Wrong passphrase, or the backup file is damaged.",
+  "srv.boot_delete_chosen": "This copy is chosen for the next start. Cancel that first.",
+  "srv.boot_delete_failed": "The copy could not be deleted: {why}",
   "srv.boot_once_in_copy": "This start is from a copy already. Restart to return to the current system first.",
   "srv.boot_once_no_esp": "This machine has no EFI partition to keep the choice on.",
   "srv.boot_once_no_menu": "This system disk keeps no copies the boot menu can start.",

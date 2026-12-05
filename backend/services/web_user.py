@@ -9,7 +9,8 @@ Kiboto starts at boot, after an install and after an update. Root's `off` is kep
 - makes the system user `kiboto`, in the file server's group `users` (shared folders),
   `dialout` (the front screen's serial port) and `kvm` (virtual machines);
 - gives it Kiboto's data folder, except the logs the door and the Docker proxy write, which stay
-  root's so the web process cannot change what they recorded;
+  root's so the web process cannot change what they recorded, and Samba's private folder (its
+  password databases), which smbd needs root's;
 - lets it into the private homes with an access list, the others still out, and into each
   pool's own folder (what it makes there, a Recycle Bin, stays open to it when it goes to the
   folder's owner) and the Recycle Bins already there;
@@ -85,7 +86,110 @@ def ensure_ptrace_scope(path: str = YAMA_SYSCTL, do: Run | None = None, proc: st
         return False
 
 
-ROOTS_LOGS = ("door-audit.log", "docker-proxy-audit.log")  # written by root, read by people
+ROOTS_LOGS = ("door-audit.log", "docker-proxy-audit.log")  # written by root, read by people (also .1, .2)
+SAMBA_PRIVATE = ("samba", "private")  # smbd's accounts and secrets, and its msg.sock (samba_host: private dir)
+
+
+def is_roots_log(name: str) -> bool:
+    """A log root writes in the data folder, or one of its rotated copies (door-audit.log.1)."""
+    return any(name == log or name.startswith(log + ".") for log in ROOTS_LOGS)
+
+
+def _open_below(top_fd: int, parts: tuple[str, ...]) -> int:
+    """A folder below an open one, never through a link at any step (the web user owns the way there)."""
+    fd = top_fd
+    try:
+        for part in parts:
+            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+            if fd != top_fd:
+                os.close(fd)
+            fd = nxt
+    except OSError:
+        if fd != top_fd:
+            os.close(fd)
+        raise
+    return fd
+
+
+def _web_gid() -> int:
+    import grp
+
+    try:
+        return grp.getgrnam(USER).gr_gid
+    except KeyError:
+        return 0
+
+
+def keep_roots_own(data_dir: str) -> list[str]:
+    """What root keeps in the data folder goes back to root, at every start of the door and after the
+    first hand-over: Samba's private folder (password databases, machine secrets) and its msg.sock,
+    root's with mode 0700, which smbd's start insists on; root's logs and their rotated copies, root's
+    and read by the web user's group. Earlier updates handed them to the web user. Through open
+    folders, never through a link. Returns what was put right."""
+    try:
+        top = os.open(data_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    except OSError:
+        return []
+    try:
+        done = _samba_private_to_root(top) + _logs_to_root(top)
+    finally:
+        os.close(top)
+    if done:
+        logger.warning("[WebUser] Given back to root: %s", ", ".join(done[:10]))
+    return done
+
+
+def _logs_to_root(top: int) -> list[str]:
+    done = []
+    gid = _web_gid()
+    for name in sorted(n for n in os.listdir(top) if is_roots_log(n)):
+        try:
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=top)
+        except OSError:
+            continue  # a link or gone: the door begins a new log rather than write through one
+        try:
+            st = os.fstat(fd)
+            if st.st_uid != 0 or st.st_gid != gid or st.st_mode & 0o7777 != 0o640:
+                os.fchown(fd, 0, gid)
+                os.fchmod(fd, 0o640)
+                done.append(name)
+        except OSError as e:
+            logger.warning("[WebUser] %s stays as it is: %s", name, e)
+        finally:
+            os.close(fd)
+    return done
+
+
+def _samba_private_to_root(top: int) -> list[str]:
+    try:
+        fd = _open_below(top, SAMBA_PRIVATE)
+    except OSError:
+        return []  # no file server here yet, or a link in its place (smbd makes its folder itself)
+    done = []
+    try:
+        st = os.fstat(fd)
+        if st.st_uid != 0 or st.st_mode & 0o7777 != 0o700:
+            os.fchown(fd, 0, 0)
+            os.fchmod(fd, 0o700)
+            done.append("/".join(SAMBA_PRIVATE))
+        for folder, dirs, files, dfd in os.fwalk(".", dir_fd=fd, follow_symlinks=False):
+            for name in [*dirs, *files]:
+                if os.stat(name, dir_fd=dfd, follow_symlinks=False).st_uid != 0:
+                    os.chown(name, 0, 0, dir_fd=dfd, follow_symlinks=False)
+                    done.append(os.path.normpath(os.path.join(*SAMBA_PRIVATE, folder, name)))
+            if folder == "." and "msg.sock" in dirs:
+                sock = _open_below(dfd, ("msg.sock",))
+                try:
+                    os.fchmod(sock, 0o700)
+                finally:
+                    os.close(sock)
+    except OSError as e:
+        logger.warning("[WebUser] Samba's private folder stays as it is: %s", e)
+    finally:
+        os.close(fd)
+    return done
+
+
 ACL = f"u:{USER}:rwX"
 BIN = ".RecycleBin"  # services/recycle_bin.BIN
 POOL_COPY = ".kiboto"  # services/pool_copy.FOLDER: the settings copy on each pool
@@ -253,11 +357,7 @@ def turn_on(do: Run | None = None, drop_in: str = DROP_IN, data_dir: str = "", m
             problems.append(f"{USER} is not in {group}")
     if do(["chown", "-R", f"{USER}:{USER}", data_dir])[0] != 0:
         problems.append(f"{data_dir} was not given to {USER}")
-    for name in ROOTS_LOGS:
-        path = os.path.join(data_dir, name)
-        if os.path.exists(path):
-            do(["chown", f"root:{USER}", path])  # root's, read by the web process's group only
-            do(["chmod", "640", path])
+    keep_roots_own(data_dir)  # Samba's private folder, root's logs and their rotated copies stay root's
     homes = _homes()
     if homes and os.path.isdir(homes) and not _let_in(do, homes, recursive=True):
         problems.append(f"{USER} could not be let into {homes} (setfacl)")

@@ -13602,4 +13602,11 @@ export default {
   "vmx.net_no_tun": "Kiboto can't put a machine on a bridge here: it runs without access to network cards (/dev/net/tun). A machine set to it starts on the private network.",
   "vmx.net_not_here": "{bridge} is the host's bridge, outside Kiboto's own network here, so a machine set to it starts on the private network.",
   "vmrdp.err_no_nla": "This machine doesn't offer the sign-in check (NLA) that Remember for this machine needs. Untick Remember to connect, and type the password each time.",
+  "hbe.delete_btn": "Delete",
+  "hbe.deleted": "The copy was deleted.",
+  "hbe.delete_failed": "Couldn't delete the copy: {why}",
+  "confirm.system_boot_delete.title": "Delete the copy",
+  "confirm.system_boot_delete.msg": "Delete this copy of the system ({target})? You can no longer start from it; the space it holds on to comes free.",
+  "srv.boot_delete_chosen": "This copy is chosen for the next start. Cancel that first.",
+  "srv.boot_delete_failed": "The copy could not be deleted: {why}",
 };

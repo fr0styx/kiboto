@@ -13602,4 +13602,11 @@ export default {
   "vmx.net_no_tun": "Kiboto ne peut pas mettre une machine sur un pont ici : il fonctionne sans accès aux cartes réseau (/dev/net/tun). Une machine réglée dessus démarre sur le réseau privé.",
   "vmx.net_not_here": "{bridge} est le pont de l’hôte, en dehors du réseau propre de Kiboto ici : une machine réglée dessus démarre donc sur le réseau privé.",
   "vmrdp.err_no_nla": "Cette machine ne propose pas la vérification de connexion (NLA) dont « Mémoriser pour cette machine » a besoin. Décochez « Mémoriser » pour vous connecter, et saisissez le mot de passe à chaque fois.",
+  "hbe.delete_btn": "Supprimer",
+  "hbe.deleted": "La copie a été supprimée.",
+  "hbe.delete_failed": "Impossible de supprimer la copie : {why}",
+  "confirm.system_boot_delete.title": "Supprimer la copie",
+  "confirm.system_boot_delete.msg": "Supprimer cette copie du système ({target}) ? Vous ne pourrez plus démarrer depuis elle ; l’espace qu’elle retient est libéré.",
+  "srv.boot_delete_chosen": "Cette copie est choisie pour le prochain démarrage. Annulez cela d’abord.",
+  "srv.boot_delete_failed": "La copie n’a pas pu être supprimée : {why}",
 };

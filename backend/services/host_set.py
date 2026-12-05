@@ -27,6 +27,7 @@ from typing import Any
 from backend import runtime
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, read_json
+from backend.services import package_work
 
 # zfs-zed (ZFS's event daemon, which starts hot spares) depends on zfsutils-linux at exactly its own
 # version, so it moves and is held with it
@@ -212,6 +213,7 @@ def start(do: Run | None = None) -> bool:
 
 def _start_here(do: Run | None = None) -> bool:
     do = do or run
+    package_work.refuse_while_updating()  # one at a time with a Kiboto update (ValueError, said)
     st = status(do)
     if not st.get("managed") or st["running"] or not st["move"]:
         return False
@@ -262,7 +264,11 @@ def apply(do: Run | None = None) -> dict[str, Any]:
     if moving:
         do(["apt-mark", "unhold", *moving])
         code, said = do(
-            ["apt-get", "install", "-y", "-qq", "--no-install-recommends", *[f"{p}={tested[p]}" for p in moving]],
+            [
+                *["apt-get", "install", "-y", "-qq", "--no-install-recommends"],
+                *["-o", "DPkg::Lock::Timeout=600"],  # Debian's daily security fixes may be installing just then
+                *[f"{p}={tested[p]}" for p in moving],
+            ],
             timeout=3600,
         )
         there = {p for p, v in found.items() if v["installed"]} | set(moving)

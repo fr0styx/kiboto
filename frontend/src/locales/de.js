@@ -13602,4 +13602,11 @@ export default {
   "vmx.net_no_tun": "Kiboto kann hier keine Maschine an eine Bridge anschließen: Es läuft ohne Zugriff auf Netzwerkkarten (/dev/net/tun). Eine darauf eingestellte Maschine startet im privaten Netzwerk.",
   "vmx.net_not_here": "{bridge} ist die Bridge des Hosts, außerhalb von Kibotos eigenem Netzwerk hier, daher startet eine darauf eingestellte Maschine im privaten Netzwerk.",
   "vmrdp.err_no_nla": "Diese Maschine bietet die Anmeldeprüfung (NLA) nicht an, die „Für diese Maschine merken“ braucht. Entfernen Sie das Häkchen bei „Merken“, um sich zu verbinden, und geben Sie das Passwort jedes Mal ein.",
+  "hbe.delete_btn": "Löschen",
+  "hbe.deleted": "Die Kopie wurde gelöscht.",
+  "hbe.delete_failed": "Die Kopie konnte nicht gelöscht werden: {why}",
+  "confirm.system_boot_delete.title": "Kopie löschen",
+  "confirm.system_boot_delete.msg": "Diese Kopie des Systems ({target}) löschen? Sie können dann nicht mehr von ihr starten; der Platz, den sie belegt, wird frei.",
+  "srv.boot_delete_chosen": "Diese Kopie ist für den nächsten Start ausgewählt. Brechen Sie das zuerst ab.",
+  "srv.boot_delete_failed": "Die Kopie konnte nicht gelöscht werden: {why}",
 };

@@ -205,6 +205,15 @@ def _fresh_health_check():
 
 
 @pytest.fixture(autouse=True)
+def _no_real_dpkg_lock(monkeypatch, tmp_path):
+    """dpkg's lock on the machine running the tests is never opened: on the NAS test image it is
+    there and not openable by the test user, on the Mac it is missing (rule 2)."""
+    from backend.services import package_work
+
+    monkeypatch.setattr(package_work, "DPKG_FRONTEND", str(tmp_path / "no-dpkg-lock"))
+
+
+@pytest.fixture(autouse=True)
 def _web_off():
     """A chat turn sets "web allowed" for its context; each test starts with it off (ARC-13)."""
     from backend.services.chat_web_tools import _WEB_ALLOWED

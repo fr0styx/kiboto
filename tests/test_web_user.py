@@ -36,6 +36,7 @@ def test_turning_it_on_makes_the_user_and_the_drop_in(tmp_path, monkeypatch):
     monkeypatch.setattr(web_user, "_vm_folders", lambda data_dir: [str(vms), str(tmp_path / "no-isos")])
     drop_in = tmp_path / "kiboto.service.d" / "web-user.conf"
     ran, do = _runner({"id": (1, "no such user")})
+    monkeypatch.setattr(web_user, "keep_roots_own", lambda d: ran.append(["keep roots own", d]) or [])
     assert web_user.turn_on(do, str(drop_in), str(data)) == []
     text = drop_in.read_text()
     assert "User=kiboto" in text and "NoNewPrivileges=yes" in text
@@ -45,8 +46,8 @@ def test_turning_it_on_makes_the_user_and_the_drop_in(tmp_path, monkeypatch):
     names = [c[0] for c in ran]
     assert names.index("useradd") < names.index("chown") < names.index("setfacl")
     assert ["usermod", "--home", str(data), "kiboto"] in ran  # also when the user was made before
-    assert ["chown", "root:kiboto", str(data / "door-audit.log")] in ran  # what root wrote stays root's
-    assert ["chmod", "640", str(data / "door-audit.log")] in ran  # and nobody else reads it
+    # what root wrote (its logs, Samba's private folder) goes back to root right after the hand-over
+    assert ran.index(["keep roots own", str(data)]) == ran.index(["chown", "-R", "kiboto:kiboto", str(data)]) + 1
     assert ["setfacl", "-R", "-P", "-m", "u:kiboto:rwX", str(homes)] in ran
     assert ["setfacl", "-R", "-P", "-d", "-m", "u:kiboto:rwX", str(homes)] in ran
     assert ["setfacl", "-d", "-m", "u:kiboto:rwX", str(pool)] in ran  # the pool's own folder, not all of it

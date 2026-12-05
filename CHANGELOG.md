@@ -28,6 +28,8 @@ Machine key: replacing the machine's data key or making a new recovery key now c
 
 Pool encryption: unlocking a pool tied to Secure Boot (PCR 7) with "Remember" now keeps that lock and no longer lets the machine's recovery key open the pool.
 
+Kiboto OS: an update or going back no longer gives Samba's password databases or root's older audit logs to Kiboto's own user, and the root service gives them back at its start, so the file server starts again after an update.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -75,6 +77,12 @@ Previous versions on btrfs find a file's snapshots on any pool, and open much fa
 A restore can no longer run while a scheduled off-site backup is still pruning the same repository.
 
 The Linux install file now includes the fan watchdog.
+
+Kiboto OS: a Kiboto update waits for Debian's package work to finish (and the other way round), so the copy of the system kept before it never holds half-installed packages.
+
+Kiboto OS: an update is refused in plain words when the system disk is almost full, and a copy of the system can be deleted from the copies list to free its space.
+
+Kiboto OS: going back to the version before an update, also with `kiboto revert` at the console, runs that version's own code, so a broken new version can still be reverted.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
