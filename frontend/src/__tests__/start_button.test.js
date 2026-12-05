@@ -1,6 +1,6 @@
-// The Start button in the dock (stage 2) and its switch: off (the default), nothing changes — no
-// button, the magnifier stays and Ctrl/Cmd+K opens Spotlight. On, Start is the dock's first item, one
-// node kept across renders, the magnifier leaves, and Ctrl/Cmd+K opens Start with its search focused.
+// The Start button in the dock, on for everyone: Start is the dock's first item, one node kept across
+// renders, there is no magnifier (Start's search is the one search), and Ctrl/Cmd+K opens Start with
+// its search focused. A switch left in a browser from the trial changes nothing.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 vi.mock('../api.js', () => {
@@ -24,38 +24,32 @@ const ctrlK = () =>
 
 beforeEach(() => {
   panel.close();
-  spotlight.closeSpotlight();
   localStorage.clear();
-  const keep = document.getElementById('spotlight-palette-overlay'); // made once, as on the page
   document.body.innerHTML = dockHtml;
-  if (keep) document.body.appendChild(keep);
   document.getElementById('kb-start')?.remove();
   DockManager.windows = {};
 });
 afterEach(() => panel.close());
 
-describe('switched off (the default)', () => {
-  it('draws the dock as before: no Start button, the magnifier stays, Ctrl+K opens Spotlight', () => {
+describe('on for everyone', () => {
+  it('a switch left in the browser from the trial changes nothing: the button is there, no magnifier', () => {
+    localStorage.setItem('kiboto_start_v1', '0');
     KibotoEventBus.emit('session:user', OWNER);
-    expect(start.startEnabled()).toBe(false);
-    expect(start.startDockButton()).toBeNull();
     DockManager.render();
-    expect(document.getElementById('kb-start-btn')).toBeNull();
-    expect(document.querySelector('.dock-item-spotlight')).not.toBeNull();
-    expect(items()[0].getAttribute('aria-label')).toBe('Dashboard Home');
-    ctrlK();
-    expect(document.getElementById('spotlight-palette-overlay').style.display).toBe('flex');
-    expect(document.getElementById('kb-start')).toBeNull();
+    expect(items()[0].id).toBe('kb-start-btn');
+    expect(document.querySelector('.dock-item-spotlight')).toBeNull();
+    expect(document.getElementById('spotlight-palette-overlay')).toBeNull();
   });
 
-  it('toggleStart does nothing', async () => {
-    expect(await start.toggleStart()).toBe(false);
+  it('openSpotlight(words) opens Start with them', async () => {
+    KibotoEventBus.emit('session:user', OWNER);
+    spotlight.openSpotlight('backup');
+    await vi.waitFor(() => expect(panel.isOpen()).toBe(true));
+    expect(/** @type {HTMLInputElement} */ (document.getElementById('kb-start-search')).value).toBe('backup');
   });
 });
 
-describe('switched on', () => {
-  beforeEach(() => localStorage.setItem(start.START_FLAG, '1'));
-
+describe('the button', () => {
   it('shows nothing until the account is known, then draws the dock again with the button', () => {
     KibotoEventBus.emit('session:user', null);
     expect(start.startDockButton()).toBeNull();
@@ -65,7 +59,7 @@ describe('switched on', () => {
     render.mockRestore();
   });
 
-  it('is the first dock item and its one tab stop; the magnifier leaves; the same node after each render', () => {
+  it('is the first dock item and its one tab stop; no magnifier; the same node after each render', () => {
     KibotoEventBus.emit('session:user', OWNER);
     DockManager.render();
     const btn = document.getElementById('kb-start-btn');
@@ -92,14 +86,13 @@ describe('switched on', () => {
     await vi.waitFor(() => expect(panel.isOpen()).toBe(false));
   });
 
-  it('Ctrl+K opens Start with the search focused, not Spotlight; again closes it with focus back', async () => {
+  it('Ctrl+K opens Start with the search focused; again closes it with focus back', async () => {
     KibotoEventBus.emit('session:user', OWNER);
     DockManager.render();
     document.body.insertAdjacentHTML('beforeend', '<button id="here">here</button>');
     document.getElementById('here').focus();
     ctrlK();
     await vi.waitFor(() => expect(document.activeElement?.id).toBe('kb-start-search'));
-    expect(document.getElementById('spotlight-palette-overlay').style.display).not.toBe('flex');
     ctrlK();
     await vi.waitFor(() => expect(panel.isOpen()).toBe(false));
     expect(document.activeElement.id).toBe('here');

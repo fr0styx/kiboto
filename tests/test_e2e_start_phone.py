@@ -1,6 +1,6 @@
-"""The phone's All apps tab in a real browser (Start menu stage 4, behind its switch).
+"""The phone's All apps tab in a real browser (the Start menu on a phone).
 
-A 390x844 touch phone with the Start switch on: the Apps tab is All apps, a row opens its app as a
+A 390x844 touch phone: the Apps tab is All apps for everyone, a row opens its app as a
 page with the tab still current, Back comes back to the list, a long press opens the row's menu,
 a letter heading opens the letter picker, and the ⋯ buttons are at least 44 px. Needs the live test
 server, like test_e2e_a11y.py.
@@ -42,7 +42,6 @@ def test_all_apps_on_a_phone():
     with sync_playwright() as p:
         browser = _browser(p)
         context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
-        context.add_init_script("localStorage.setItem('kiboto_start_v1', '1')")
         page = context.new_page()
         _sign_in(page)
         _close_wizard(page)

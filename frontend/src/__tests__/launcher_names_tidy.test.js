@@ -97,13 +97,9 @@ describe("the phone's tab bar", () => {
     async (lang) => {
       await setLanguage(lang);
       const labels = tabLabels();
-      for (const [tab, route] of [
-        ['files', 'files'],
-        ['apps', 'apps'],
-      ]) {
-        const app = APPS.find((a) => a.route === route);
-        expect(labels[tab], tab).toBe((app?.shortTitle || app?.title)?.());
-      }
+      const app = APPS.find((a) => a.route === 'files');
+      expect(labels.files).toBe((app?.shortTitle || app?.title)?.());
+      expect(labels.all).toBe(t('stm.ph_tab', 'All apps')); // the Start menu's list, App Center one of its entries
       expect(TILES().find(([route]) => route === 'files')?.[1]).toBe(appById('fm')?.title());
     }
   );

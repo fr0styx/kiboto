@@ -26,7 +26,7 @@ again once an hour.
 
 ## Getting a file back
 
-**Restore** on the Backup page (or **Get a file back** in Spotlight) leads to the earlier
+**Restore** on the Backup page (or **Get a file back** in the Start menu's search) leads to the earlier
 versions of a file or folder. **Restore a copy** puts the old version next to the current
 one; nothing is overwritten.
 

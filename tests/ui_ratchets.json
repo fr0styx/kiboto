@@ -117,7 +117,7 @@
   "buttons": 0,
   "globals": 0,
   "styles": 2,
-  "templates": 12
+  "templates": 10
  },
  "frontend/src/components/dock/notifications.js": {
   "buttons": 0,
@@ -448,12 +448,6 @@
   "globals": 0,
   "styles": 0,
   "templates": 2
- },
- "frontend/src/components/spotlight.js": {
-  "buttons": 0,
-  "globals": 0,
-  "styles": 3,
-  "templates": 0
  },
  "frontend/src/components/stack-modal.js": {
   "buttons": 0,

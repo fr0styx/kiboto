@@ -358,18 +358,14 @@ describe('Settings asks for the editor', () => {
     await settle();
     await settle();
   };
-  it('for an administrator with Start switched on, once per pane', async () => {
-    localStorage.setItem('kiboto_start_v1', '1');
+  it('for an administrator, once per pane', async () => {
     setCurrentUser(OWNER);
     await ask();
     await vi.waitFor(() => expect($('#stdef-card')).not.toBeNull());
     await ask();
     expect($$('#stdef-card').length).toBe(1);
   });
-  it('never with the switch off, nor for a member', async () => {
-    setCurrentUser(OWNER);
-    await ask();
-    localStorage.setItem('kiboto_start_v1', '1');
+  it('never for a member', async () => {
     setCurrentUser(MEMBER);
     await ask();
     await settle();

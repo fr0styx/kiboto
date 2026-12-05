@@ -1,5 +1,5 @@
-// The phone's All apps tab (Start menu stage 4, behind its switch): with the switch off the phone is
-// as before; on, the Apps tab is All apps for everyone with the entries Start shows that person,
+// The phone's All apps tab (the Start menu on a phone): the Apps tab is All apps for everyone, with
+// the entries Start shows that person,
 // Pinned on top, A–Z by letter (per language, Chinese by pinyin) or in groups, a search field, a ⋯
 // menu beside every row and a long press for the same menu, a letter picker, compact mode for few
 // entries; a tablet held upright gets the desktop panel as a bottom sheet; axe finds nothing.
@@ -196,30 +196,10 @@ describe('letters per language', () => {
   });
 });
 
-describe('the phone with the switch off', () => {
-  it('keeps its five tabs, the Apps tab included, and App Center stays an admin tab', () => {
-    document.body.innerHTML = shell.tabsHtml();
-    expect($$('[data-phone-tab]').map((b) => b.dataset.phoneTab)).toEqual([
-      'home',
-      'files',
-      'apps',
-      'alerts',
-      'settings',
-    ]);
-    expect($$('[data-phone-tab]').map((b) => b.textContent.trim())).toEqual([
-      'Home',
-      'Files',
-      'App Center',
-      'Alerts',
-      'Settings',
-    ]);
-    expect(shell.tabForPage(Object.assign(document.createElement('div'), { id: 'containers-manager-window' }))).toBe(
-      'apps'
-    );
-  });
-
-  it('openPhoneApps does nothing', async () => {
+describe('before the account is known', () => {
+  it('openPhoneApps draws nothing', async () => {
     const { openPhoneApps } = await import('../components/start/start-button.js');
+    KibotoEventBus.emit('session:user', null);
     expect(await openPhoneApps(/** @type {any} */ ($('#phone-launcher')))).toBe(false);
     expect($('.phone-all')).toBeNull();
   });
@@ -234,8 +214,7 @@ describe('the tab bar', () => {
     expect(APPS.find((a) => a.id === 'management')?.title()).toBe('Einstellungen');
   });
 
-  it('with the switch on, All apps replaces the Apps tab and is shown to a guest', () => {
-    localStorage.setItem('kiboto_start_v1', '1');
+  it('All apps replaces the Apps tab and is shown to a guest', () => {
     document.body.innerHTML = '';
     shell.enablePhoneShell(true);
     try {
@@ -259,7 +238,6 @@ describe('the tab bar', () => {
   });
 
   it('tapping All apps shows the list in the launcher and marks the tab', async () => {
-    localStorage.setItem('kiboto_start_v1', '1');
     document.body.innerHTML = '';
     KibotoEventBus.emit('session:user', MEMBER);
     user = MEMBER;

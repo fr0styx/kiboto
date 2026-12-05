@@ -52,15 +52,10 @@ describe('Batch 2.1 (r559): #machine-card relocated under System -> This machine
       openRoute('#/machine');
       expect(openSection).toHaveBeenCalledWith('mgmt-pane-machine');
 
-      const { initSpotlight, openSpotlight, filterSpotlightResults, closeSpotlight, loadSpotlightPages } =
-        await import('../components/spotlight.js');
+      const { initSpotlight, spotlightMatches, loadSpotlightPages } = await import('../components/spotlight.js');
       initSpotlight();
-      openSpotlight();
       await loadSpotlightPages(); // the matcher Start's search shares loads on first use
-      filterSpotlightResults('This machine');
-      const first = document.querySelector('#spotlight-results .spotlight-result-item');
-      if (first) /** @type {HTMLElement} */ (first).click();
-      closeSpotlight();
+      spotlightMatches('This machine')[0].run(); // the top result, as Enter in Start's search runs it
       expect(openWindow).toHaveBeenCalledWith('mgmt-sec-system-group', 'mgmt-pane-machine');
     } finally {
       delete window.openManagementSection;

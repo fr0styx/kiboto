@@ -3,9 +3,6 @@
  * first load. The panel itself (start-panel.js and its sheet) loads on the first hover, focus or
  * press of the button, or on Ctrl/Cmd+K.
  *
- * Behind a switch while the menu is being built: localStorage 'kiboto_start_v1' set to '1' in this
- * browser turns it on. Off (the default), the dock, the magnifier and Ctrl/Cmd+K are as before.
- *
  * The dock draws all its buttons again on every change (DockManager.render); this button is made
  * once and put back each time, so the panel keeps its anchor, its aria-expanded and focus.
  * The panel gets the registry and the gates from here (it must not import first-load modules of the
@@ -19,17 +16,6 @@ import { advancedOn } from '../../advanced.js';
 import { state } from '../../state.js';
 import { SYSTEM_SHORTCUTS, addDesktopShortcut, getCustomShortcuts } from '../desktop-shortcuts.js';
 import { showToast } from '../../toast.js';
-
-export const START_FLAG = 'kiboto_start_v1'; // gitleaks:allow (a storage key name)
-
-/** Whether the Start menu is switched on in this browser. */
-export function startEnabled() {
-  try {
-    return globalThis.localStorage?.getItem(START_FLAG) === '1';
-  } catch {
-    return false;
-  }
-}
 
 /** @type {HTMLButtonElement | null} */
 let _btn = null;
@@ -93,9 +79,9 @@ export const RECENT_STORE = 'kiboto_start_recent_v1'; // gitleaks:allow (a stora
 const RECENT_MAX = 6;
 
 /** Notes an app the person opened, newest first (start-model.js reads the list). Nothing is
- *  recorded while Start or their Recent is off (the default). */
+ *  recorded while their Recent is off (the default). */
 export function noteRecent(key) {
-  if (!key || !startEnabled()) return;
+  if (!key) return;
   try {
     const was = JSON.parse(localStorage.getItem(RECENT_STORE) || 'null');
     if (was?.on !== true) return;
@@ -153,16 +139,16 @@ function context() {
 }
 
 /**
- * Opens or closes Start. Nothing happens until the account is known, or while the switch is off.
+ * Opens or closes Start. Nothing happens until the account is known.
  * @param {{search?: boolean, opener?: Element | null}} [opts]
  */
 export function toggleStart(opts = {}) {
   return withPanel((m) => m.toggleStart(context(), opts));
 }
 
-/** Runs `fn` with the panel's module; nothing until the account is known, or while the switch is off. */
+/** Runs `fn` with the panel's module; nothing until the account is known. */
 function withPanel(fn) {
-  if (!startEnabled() || !currentUser()) return Promise.resolve(false);
+  if (!currentUser()) return Promise.resolve(false);
   return loadPanel()
     .then(fn)
     .catch((err) => {
@@ -172,8 +158,7 @@ function withPanel(fn) {
 }
 
 /**
- * Opens Start (or keeps it open) with these words in its search: what openSpotlight(words) does
- * while Start is switched on.
+ * Opens Start (or keeps it open) with these words in its search: what openSpotlight(words) does.
  * @param {{query?: string, opener?: Element | null}} [opts]
  */
 export function openStart(opts = {}) {
@@ -181,11 +166,11 @@ export function openStart(opts = {}) {
 }
 
 /**
- * The Start button for the dock, or null while the switch is off or the account is not known yet.
+ * The Start button for the dock, or null while the account is not known yet.
  * @param {typeof _dock} [dock] what the dock lets Start do (pin an app to it)
  */
 export function startDockButton(dock) {
-  if (!startEnabled() || !currentUser()) return null;
+  if (!currentUser()) return null;
   if (dock) _dock = dock;
   if (!_btn) {
     const btn = document.createElement('button');
@@ -212,7 +197,7 @@ export function startDockButton(dock) {
 
 // The dock was drawn before the account was known: draw it again once it is, with the button
 KibotoEventBus.on?.('session:user', (user) => {
-  if (user && startEnabled() && !_btn?.isConnected) /** @type {any} */ (window).DockManager?.render?.();
+  if (user && !_btn?.isConnected) /** @type {any} */ (window).DockManager?.render?.();
 });
 
 /* ---------- phones (stage 4): the All apps tab (start-phone.js) ---------- */
@@ -232,17 +217,17 @@ function loadPhone() {
 
 /** Loads the phone's All apps while the finger is still on its tab. */
 export function warmPhoneApps() {
-  if (startEnabled()) loadPhone().catch(() => {});
+  loadPhone().catch(() => {});
 }
 
 /**
- * Draws All apps into the phone's launcher. False while the switch is off, the account is not
- * known yet, or the code did not load.
+ * Draws All apps into the phone's launcher. False while the account is not known yet, or the
+ * code did not load.
  * @param {HTMLElement} launcher
  * @returns {Promise<boolean>}
  */
 export function openPhoneApps(launcher) {
-  if (!startEnabled() || !currentUser()) return Promise.resolve(false);
+  if (!currentUser()) return Promise.resolve(false);
   return loadPhone()
     .then((m) => m.showPhoneApps(launcher, context()))
     .catch((err) => {
@@ -256,7 +241,7 @@ export function openPhoneApps(launcher) {
 // Settings → Appearance → Desktop asks for the editor each time its Dock pane opens (management.js)
 KibotoEventBus.on?.('settings:start-defaults', (/** @type {HTMLElement | null} */ pane) => {
   const user = currentUser();
-  if (!pane || !startEnabled() || !user || !hasScope(user.scopes || [], 'system:config')) return;
+  if (!pane || !user || !hasScope(user.scopes || [], 'system:config')) return;
   import('./start-defaults.js')
     .then((m) => m.mountStartDefaults(pane, context()))
     .catch((err) => console.error('Could not show the Start pins per role:', err));

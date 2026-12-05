@@ -13,13 +13,7 @@ import {
   NAVBAR_OFFSET,
   DOCK_MARGIN,
 } from '../components/dock.js';
-import {
-  initSpotlight,
-  openSpotlight,
-  closeSpotlight,
-  filterSpotlightResults,
-  parseNaturalLanguageAction,
-} from '../components/spotlight.js';
+import { initSpotlight, spotlightMatches, parseNaturalLanguageAction } from '../components/spotlight.js';
 import { applyWidgetConfig, syncWidgetSettingsUI, initWidgets, loadWidgetConfig } from '../components/widgets.js';
 import { KibotoEventBus } from '../event-bus.js';
 
@@ -292,13 +286,9 @@ describe('Tier 2: Aero Snap 2.0, Single Desktop Invariant, Spotlight Actions & M
       expect(trashAction.title).toBe('Empty the Recycle Bin');
     });
 
-    it('integrates dynamic actions into filterSpotlightResults', () => {
+    it('integrates dynamic actions into the search results', () => {
       initSpotlight();
-      openSpotlight();
-
-      filterSpotlightResults('>locate sdb');
-      const results = document.getElementById('spotlight-results');
-      expect(results.textContent).toContain('Find drive: sdb');
+      expect(spotlightMatches('>locate sdb').map((i) => i.title)).toContain('Find drive: sdb');
     });
   });
 

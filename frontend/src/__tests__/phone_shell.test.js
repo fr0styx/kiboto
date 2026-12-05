@@ -17,7 +17,7 @@ describe('phone mode (UX-13)', () => {
     expect([...document.querySelectorAll('[data-phone-tab]')].map((b) => b.dataset.phoneTab)).toEqual([
       'home',
       'files',
-      'apps',
+      'all',
       'alerts',
       'settings',
     ]);
@@ -51,7 +51,7 @@ describe('phone mode: pages, tabs and status (UX-13)', () => {
     document.body.innerHTML = `<div class="file-manager-window" id="fm"></div><div id="containers-manager-window"></div><div id="management-window"></div>`;
     expect(tabForPage(null)).toBe('home');
     expect(tabForPage(document.getElementById('fm'))).toBe('files');
-    expect(tabForPage(document.getElementById('containers-manager-window'))).toBe('apps');
+    expect(tabForPage(document.getElementById('containers-manager-window'))).toBe('all');
     expect(tabForPage(document.getElementById('management-window'))).toBe('home');
   });
 

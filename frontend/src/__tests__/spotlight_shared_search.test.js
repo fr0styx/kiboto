@@ -1,6 +1,6 @@
-// Spotlight, while it still exists (the Start switch off), finds with the matcher Start's search uses:
-// ranked by tier, accents and ß folded, a composed word not searched and its confirming Enter running
-// nothing. A typed command is offered only to those who may run the entry it stands for.
+// Spotlight's index finds with the matcher Start's search uses: ranked by tier, accents and ß folded
+// (a composed word waiting is Start's search box: start_search.test.js). A typed command is offered
+// only to those who may run the entry it stands for.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 
 vi.mock('../api.js', () => {
@@ -13,9 +13,7 @@ const spotlight = await import('../components/spotlight.js');
 const matcher = await import('../components/search-match.js');
 
 const KID = { id: 'u3', role_id: 'kid', scopes: ['shares:read'] };
-const titles = () =>
-  Array.from(document.querySelectorAll('#spotlight-results .spotlight-item-label'), (e) => e.textContent);
-const input = () => /** @type {HTMLInputElement} */ (document.getElementById('spotlight-input'));
+const titles = (q) => spotlight.spotlightMatches(q).map((i) => i.title);
 
 beforeAll(async () => {
   document.body.innerHTML = '';
@@ -23,15 +21,12 @@ beforeAll(async () => {
   await spotlight.loadSpotlightPages();
 });
 afterEach(() => {
-  spotlight.closeSpotlight();
   KibotoEventBus.emit('session:user', null);
 });
 
 describe('Spotlight ranks with the shared matcher', () => {
   it('the name before a word inside it, before a search word; ties A–Z', () => {
-    spotlight.openSpotlight();
-    spotlight.filterSpotlightResults('drive');
-    const list = titles();
+    const list = titles('drive');
     expect(list[0]).toBe('Drive Health');
     expect(list.indexOf('Drives')).toBeGreaterThan(0);
     expect(list.findIndex((t) => t.startsWith('Find a drive'))).toBeGreaterThan(list.indexOf('Drives'));
@@ -39,30 +34,8 @@ describe('Spotlight ranks with the shared matcher', () => {
 
   it('folds accents and ß, and forgives one typo in a longer word', () => {
     spotlight.registerSpotlightItem({ id: 'x-strasse', title: 'Straßenkarte', category: 'setting', keywords: [] });
-    spotlight.openSpotlight();
-    spotlight.filterSpotlightResults('strassen');
-    expect(titles()).toContain('Straßenkarte');
-    spotlight.filterSpotlightResults('snapshto');
-    expect(titles().some((t) => t.startsWith('Snapshot a pool'))).toBe(true);
-  });
-
-  it('typing searches; a composed word waits, and its confirming Enter runs nothing', () => {
-    const run = vi.fn();
-    spotlight.registerSpotlightItem({ id: 'x-zh', title: '照片备份', category: 'setting', keywords: [], run });
-    spotlight.openSpotlight();
-    input().value = 'refresh';
-    input().dispatchEvent(new Event('input'));
-    expect(titles()[0]).toBe('Refresh system readings');
-    input().dispatchEvent(new CompositionEvent('compositionstart'));
-    input().value = '照';
-    input().dispatchEvent(new InputEvent('input', { isComposing: true }));
-    expect(titles()[0]).toBe('Refresh system readings'); // not searched yet
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, cancelable: true }));
-    expect(document.getElementById('spotlight-palette-overlay').style.display).toBe('flex'); // nothing ran
-    input().dispatchEvent(new CompositionEvent('compositionend'));
-    expect(titles()).toEqual(['照片备份']);
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
-    expect(run).toHaveBeenCalled();
+    expect(titles('strassen')).toContain('Straßenkarte');
+    expect(titles('snapshto').some((t) => t.startsWith('Snapshot a pool'))).toBe(true);
   });
 });
 

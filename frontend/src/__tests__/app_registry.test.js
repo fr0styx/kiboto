@@ -194,12 +194,10 @@ describe('every launcher maps to one registry entry', () => {
   it("Spotlight's apps are the registry's: the same one name, keywords and gates", () => {
     document.body.innerHTML = '';
     spotlight.initSpotlight();
-    spotlight.openSpotlight();
-    spotlight.filterSpotlightResults('');
-    const rows = [...document.querySelectorAll('.spotlight-result-item')].filter((r) =>
-      r.querySelector('.spotlight-badge-app')
-    );
-    const names = rows.map((r) => r.querySelector('.spotlight-item-label')?.textContent);
+    const names = spotlight
+      .spotlightMatches('')
+      .filter((i) => i.category === 'app')
+      .map((i) => i.title);
     const registryNames = APPS.map((a) => a.title());
     for (const n of names) expect(registryNames, n || '').toContain(n);
     expect(names).toContain('App Center'); // the installed apps and the catalog, one entry
@@ -218,7 +216,6 @@ describe('every launcher maps to one registry entry', () => {
     expect(w.openKibWindow).toHaveBeenCalledWith('mgmt-pane-ai-chat');
     delete w.openKibWindow;
     expect(spotlight.spotlightAppItem('containers')).toMatchObject({ id: 'app-containers', route: 'apps' });
-    spotlight.closeSpotlight();
   });
 });
 

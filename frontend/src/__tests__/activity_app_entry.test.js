@@ -23,8 +23,7 @@ const { KibotoEventBus } = await import('../event-bus.js');
 const { ROUTES } = await import('../router.js');
 const { renderActivityLink } = await import('../components/activity-log.js');
 const shortcuts = await import('../components/desktop-shortcuts.js');
-const { initSpotlight, openSpotlight, filterSpotlightResults, loadSpotlightPages } =
-  await import('../components/spotlight.js');
+const { initSpotlight, spotlightMatches, loadSpotlightPages } = await import('../components/spotlight.js');
 
 const SRC = path.resolve(__dirname, '..');
 
@@ -116,14 +115,10 @@ describe('Activity as a desktop shortcut the person adds', () => {
 describe('Activity in Spotlight and links', () => {
   it('Spotlight finds it and opens it', async () => {
     initSpotlight();
-    openSpotlight();
     await loadSpotlightPages(); // the matcher Start's search shares loads on first use
-    filterSpotlightResults('activity');
-    const hit = [...document.querySelectorAll('#spotlight-results .spotlight-result-item')].find((el) =>
-      el.textContent.includes('Your sign-ins and changes')
-    );
+    const hit = spotlightMatches('activity').find((i) => i.subtitle?.includes('Your sign-ins and changes'));
     expect(hit).toBeTruthy();
-    /** @type {HTMLElement} */ (hit).click();
+    hit.run();
     await vi.waitFor(() => expect(openActivityApp).toHaveBeenCalled());
   });
 

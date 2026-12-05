@@ -1,6 +1,6 @@
 /**
- * The one search matcher: Start's search, and Spotlight while it still exists (the Start switch
- * off), find and rank with the same rules.
+ * The one search matcher: Start's search finds and ranks apps, and Spotlight's index (Settings
+ * pages, actions), with the same rules.
  *
  * - Folding: accents, width and case do not count ("Ｃafé" is "cafe"), ß is ss, ı is i, and a German
  *   name with ä, ö or ü is also found typed with ae, oe or ue ("Muell" finds "Müll").
@@ -8,7 +8,7 @@
  * - A word still being composed with an input method (Chinese, Japanese) is not searched, and the
  *   Enter that confirms it opens nothing.
  *
- * Loaded with the Start panel, or when Spotlight first opens: never in the first load.
+ * Loaded with the Start panel, or with Spotlight's index: never in the first load.
  */
 
 const EXTRA = { ß: 'ss', ı: 'i', ø: 'o', æ: 'ae', œ: 'oe', đ: 'd', ł: 'l', þ: 'th' };

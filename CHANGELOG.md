@@ -926,6 +926,18 @@ Alerts for chosen kinds of activity: a failed sign-in from outside the home netw
 
 Activity is now an app of its own: open it from Spotlight or Settings → Security to see your own sign-ins and changes, and, for administrators and Viewers, the whole household's. It is not on the desktop or dock by default; add it there yourself from the desktop's shortcut menu or Pin to Dock.
 
+The Start menu is on for everyone: the Start button at the start of the dock (or Ctrl+K, Cmd+K on a Mac) shows every app you may open in one place, Kiboto's own apps, the household's installed apps and your virtual machines, A to Z or in groups, as you prefer.
+
+Pin your favourite apps to the top of Start and put them in the order you like by dragging or from an app’s menu; the same menu adds an app to the desktop or the dock.
+
+Start's search is the one search: it finds apps, Settings pages and actions, and can search your files; the magnifier has left the dock.
+
+On phones the Apps tab is now All apps, the same list as Start with a search field; App Center is one of its entries.
+
+Start can show the apps you opened recently. It stays off until you turn it on in Start's options, and Clear empties it.
+
+Administrators choose the apps Start pins for each role (Settings → Appearance → Desktop), and can move a household app to another group; anyone's own pins still come first.
+
 #### Improvements
 
 Search (Ctrl/Cmd+K) ranks results better: whole names first, then name starts, word starts and initials; accents, ß and umlauts typed as ae/oe/ue match; one typo is forgiven from four letters; typing in Chinese or Japanese no longer searches half-composed words.

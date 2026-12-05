@@ -1,16 +1,13 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   initSpotlight,
   openSpotlight,
-  closeSpotlight,
-  toggleSpotlight,
-  filterSpotlightResults,
+  spotlightMatches,
   registerSpotlightItem,
   loadSpotlightPages,
 } from '../components/spotlight.js';
 import { initDesktopLasso, initDraggableDesktopIcons } from '../components/dock.js';
 
-describe('Phase 4: Spotlight Universal Command Palette & Desktop Workspace', () => {
+describe('Phase 4: Spotlight index & Desktop Workspace', () => {
   beforeEach(() => {
     document.body.innerHTML = `
       <div id="os-dock-container"><div id="os-dock"></div></div>
@@ -23,45 +20,30 @@ describe('Phase 4: Spotlight Universal Command Palette & Desktop Workspace', () 
     vi.restoreAllMocks();
   });
 
-  it('initializes and toggles Spotlight command palette', () => {
+  it('has no window of its own: openSpotlight goes to Start, window.openSpotlight is set', () => {
     initSpotlight();
-    const overlay = document.getElementById('spotlight-palette-overlay');
-    const input = document.getElementById('spotlight-input');
-    expect(overlay).toBeTruthy();
-    expect(input).toBeTruthy();
-
-    openSpotlight();
-    expect(overlay.style.display).toBe('flex');
-
-    closeSpotlight();
-    expect(overlay.style.display).toBe('none');
-
-    toggleSpotlight();
-    expect(overlay.style.display).toBe('flex');
-    closeSpotlight();
+    expect(document.getElementById('spotlight-palette-overlay')).toBeNull();
+    expect(document.getElementById('spotlight-input')).toBeNull();
+    expect(/** @type {any} */ (window).openSpotlight).toBe(openSpotlight);
+    expect(() => openSpotlight('words')).not.toThrow(); // nothing opens before the account is known
+    expect(document.getElementById('spotlight-palette-overlay')).toBeNull();
   });
 
-  it('filters spotlight items by keyword, title, and prefix syntax', async () => {
+  it('finds items by keyword, title, and prefix syntax', async () => {
     initSpotlight();
-    openSpotlight();
     await loadSpotlightPages(); // the matcher Start's search shares loads on first use
+    const found = (q) => spotlightMatches(q).map((i) => i.title);
 
-    filterSpotlightResults('health');
-    const results = document.getElementById('spotlight-results');
-    expect(results.textContent).toContain('Drive Health');
-
-    filterSpotlightResults('>refresh');
-    expect(results.textContent).toContain('Refresh system readings');
+    expect(found('health')).toContain('Drive Health');
+    expect(found('>refresh')).toContain('Refresh system readings');
 
     // SET-00: commands that called nothing, or an address the server never had, are gone
     for (const gone of ['quiet', '>turbo', 'oled', 'spindown', 'isolate']) {
-      filterSpotlightResults(gone);
-      expect(results.textContent, gone).not.toMatch(/Fan mode|Theme:|Spin down|Isolate/);
+      expect(found(gone).join(' '), gone).not.toMatch(/Fan mode|Theme:|Spin down|Isolate/);
     }
-    expect(document.getElementById('spotlight-input').placeholder).not.toContain('>reboot');
   });
 
-  it('registers custom spotlight items and executes them', async () => {
+  it('registers custom spotlight items and runs them', async () => {
     initSpotlight();
     const customFn = vi.fn();
     registerSpotlightItem({
@@ -73,12 +55,10 @@ describe('Phase 4: Spotlight Universal Command Palette & Desktop Workspace', () 
       run: customFn,
     });
 
-    openSpotlight();
     await loadSpotlightPages();
-    filterSpotlightResults('Cloud Backup');
-    const itemEl = document.querySelector('.spotlight-result-item[data-idx="0"]');
-    expect(itemEl).toBeTruthy();
-    itemEl.click();
+    const [top] = spotlightMatches('Cloud Backup');
+    expect(top.id).toBe('custom-backup-run');
+    top.run();
     expect(customFn).toHaveBeenCalled();
   });
 
@@ -111,7 +91,7 @@ describe('Phase 4: Spotlight Universal Command Palette & Desktop Workspace', () 
     expect(document.getElementById('desktop-lasso-rect')).toBeNull();
   });
 
-  it('desktop context menu contains Command Palette, Mission Control, and Refresh', () => {
+  it('desktop context menu contains Search, Mission Control, and Refresh', () => {
     initDraggableDesktopIcons();
     const evt = new MouseEvent('contextmenu', {
       bubbles: true,

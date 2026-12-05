@@ -1,4 +1,4 @@
-// Recent in Start (stage 6a, behind its switch): off until each person turns it on in the footer's
+// Recent in Start (stage 6a): off until each person turns it on in the footer's
 // options; nothing is recorded or shown before. On, the apps the person opens from any launcher (Start,
 // the dock, Spotlight, the desktop) are listed newest first, at most six, never files; an app they can
 // no longer open or hid is left out; Clear empties it; off clears it and stops recording. The list is
@@ -49,7 +49,6 @@ window.openFileManager = vi.fn();
 beforeEach(() => {
   panel.close();
   localStorage.clear();
-  localStorage.setItem(start.START_FLAG, '1');
   document.body.innerHTML =
     '<div id="os-dock-container" class="os-dock-container dock-pos-bottom"><div id="os-dock" class="os-dock"></div></div>';
   document.getElementById('kb-start')?.remove();
@@ -67,13 +66,6 @@ describe('off (the default)', () => {
     expect($('[data-nav="recent"]')).toBeNull();
     expect($('#kb-start-recent-h')).toBeNull();
     expect(opts().getAttribute('aria-checked')).toBe('false');
-  });
-
-  it('nothing is recorded while Start itself is switched off, even with Recent on', () => {
-    localStorage.setItem(model.RECENT_STORE, JSON.stringify({ on: true, apps: [] }));
-    localStorage.removeItem(start.START_FLAG);
-    KibotoEventBus.emit('app:open', { id: 'photos' });
-    expect(stored().apps).toEqual([]);
   });
 
   it('the list is a desktop setting kept with the account', () => {

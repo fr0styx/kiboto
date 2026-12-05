@@ -1,5 +1,5 @@
 /**
- * The phone's All apps tab (Start menu stage 4, behind the switch in start-button.js): the same
+ * The phone's All apps tab (the Start menu on a phone, loaded by start-button.js): the same
  * entries Start shows that person on a desktop, as a page of rows under the launcher's tabs. Kiboto's
  * own apps they may open, the household's apps and the virtual machines (start-sources.js), Pinned on
  * top, then A–Z (the default) or in groups (the same stored choice as on the desktop), and a search

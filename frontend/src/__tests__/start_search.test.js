@@ -1,8 +1,8 @@
-// Start's search is the one search (stage 5, behind the Start switch): it finds what Spotlight finds,
+// Start's search is the one search: it finds what Spotlight's index holds,
 // in groups under headings — apps (Kiboto's, the household's), Settings pages, actions and typed
 // commands, a row that searches the files, then anything else — each only for those Spotlight shows
-// it to. Enter opens the top result; Escape clears, then closes. With the switch on, openSpotlight(words)
-// opens Start with those words and Spotlight's overlay stays hidden; off, Spotlight is as before.
+// it to. Enter opens the top result; Escape clears, then closes. openSpotlight(words) opens Start
+// with those words (Spotlight's own window is gone).
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import axe from 'axe-core';
 
@@ -56,12 +56,8 @@ window.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, r
 
 beforeEach(() => {
   panel.close();
-  spotlight.closeSpotlight();
   localStorage.clear();
-  localStorage.setItem(start.START_FLAG, '1');
-  const keep = document.getElementById('spotlight-palette-overlay'); // made once, as on the page
   document.body.innerHTML = '<button id="elsewhere">x</button>';
-  if (keep) document.body.appendChild(keep);
   document.getElementById('kb-start')?.remove();
   vi.mocked(api.get).mockImplementation(async () => ({}));
   vi.mocked(api.post).mockClear();
@@ -250,6 +246,13 @@ describe('Escape, composed words and axe', () => {
     expect(run).toHaveBeenCalled();
   });
 
+  it('nothing opens before the account is known', async () => {
+    KibotoEventBus.emit('session:user', null);
+    expect(await start.openStart({ query: 'x' })).toBe(false);
+    spotlight.openSpotlight('backup');
+    expect(panel.isOpen()).toBe(false);
+  });
+
   it('axe finds nothing in the grouped results', async () => {
     await openAs(OWNER);
     type('drive');
@@ -258,21 +261,21 @@ describe('Escape, composed words and axe', () => {
   });
 });
 
-describe('openSpotlight with the switch on and off', () => {
-  it('on: opens Start with the words, never Spotlight’s overlay; while open it searches again', async () => {
+describe('openSpotlight opens Start', () => {
+  it('opens Start with the words; while open it searches again', async () => {
     KibotoEventBus.emit('session:user', OWNER);
     spotlight.openSpotlight('>snap pool ');
     await vi.waitFor(() => expect(panel.isOpen()).toBe(true));
     expect(input().value).toBe('>snap pool ');
     expect(document.activeElement).toBe(input());
-    expect($('#spotlight-palette-overlay').style.display).not.toBe('flex');
+    expect(document.getElementById('spotlight-palette-overlay')).toBeNull(); // Spotlight's own window is gone
     window.openSpotlight('backup'); // the desktop menu and Settings' "Search settings" call it so
     await vi.waitFor(() => expect(input().value).toBe('backup'));
     expect(panel.isOpen()).toBe(true);
     expect(rowsOf('Apps')).toContain('Backup');
   });
 
-  it('on: an action that asks for its words (Snapshot a pool) opens Start with them', async () => {
+  it('an action that asks for its words (Snapshot a pool) opens Start with them', async () => {
     await openAs(OWNER);
     type('snapshot a pool');
     $$('#kb-start-results [role="option"]')
@@ -280,16 +283,5 @@ describe('openSpotlight with the switch on and off', () => {
       .click();
     await vi.waitFor(() => expect(input()?.value).toBe('>snap pool '));
     expect(rowsOf('Actions')[0]).toMatch(/^Snapshot pool: /);
-  });
-
-  it('off: Spotlight opens as before and Start stays closed', async () => {
-    localStorage.removeItem(start.START_FLAG);
-    KibotoEventBus.emit('session:user', OWNER);
-    spotlight.openSpotlight('backup');
-    expect($('#spotlight-palette-overlay').style.display).toBe('flex');
-    expect(/** @type {HTMLInputElement} */ ($('#spotlight-input')).value).toBe('backup');
-    expect(panel.isOpen()).toBe(false);
-    expect(await start.openStart({ query: 'x' })).toBe(false);
-    spotlight.closeSpotlight();
   });
 });

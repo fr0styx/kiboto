@@ -7,7 +7,7 @@ vi.mock('../api.js', () => ({
   },
 }));
 
-import { filterSpotlightResults, initSpotlight, openSpotlight } from '../components/spotlight.js';
+import { initSpotlight, spotlightMatches } from '../components/spotlight.js';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -31,12 +31,9 @@ describe('spotlight photo & ask routing (r546)', () => {
     document.getElementById('btn-ai-visual-search').addEventListener('click', visClicked);
 
     initSpotlight();
-    openSpotlight();
-    filterSpotlightResults('photo: sunset over beach');
-
-    const firstResult = document.querySelector('#spotlight-results .spotlight-result-item');
-    expect(firstResult).not.toBeNull();
-    /** @type {HTMLElement} */ (firstResult).click();
+    const [first] = spotlightMatches('photo: sunset over beach');
+    expect(first?.id).toBe('dyn-kib-photo');
+    first.run(); // Start's search runs the top result on Enter
     vi.advanceTimersByTime(100);
 
     expect(openMgmt).toHaveBeenCalledWith('mgmt-sec-ai', 'mgmt-pane-ai-visual');
@@ -60,9 +57,7 @@ describe('spotlight photo & ask routing (r546)', () => {
     document.getElementById('btn-ai-visual-search').addEventListener('click', visClicked);
 
     initSpotlight();
-    openSpotlight();
-    filterSpotlightResults('img: red car');
-    /** @type {HTMLElement} */ (document.querySelector('#spotlight-results .spotlight-result-item')).click();
+    spotlightMatches('img: red car')[0].run();
     vi.advanceTimersByTime(100);
 
     expect(/** @type {HTMLInputElement} */ (document.getElementById('ai-visual-query-input')).value).toBe('red car');

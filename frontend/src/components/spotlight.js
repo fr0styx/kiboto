@@ -1,10 +1,10 @@
 /**
- * Kiboto - Universal Command Palette (Spotlight / Raycast)
- * Global shortcut Cmd+K / Ctrl+K with fuzzy search across applications,
- * containers, file paths, and hardware quick-actions.
+ * Spotlight's index: what the one search finds beyond the apps (the Settings pages, actions and
+ * typed commands), handed to the Start menu as its search index (start-button.js setSearchIndex).
+ * Ctrl/Cmd+K opens Start with its search focused, and openSpotlight(words) opens Start with those
+ * words searched: Spotlight's own window is gone, Start's search is the one search.
  */
 
-import { escapeHtml } from '../utils.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { showToast, showConfirmToast } from '../toast.js';
@@ -14,7 +14,7 @@ import { KibotoEventBus } from '../event-bus.js';
 import { ADVANCED_SPOTLIGHT, advancedOn } from '../advanced.js';
 import { canOpen, canRun, currentUser } from '../route-access.js';
 import { appById } from '../app-registry.js';
-import { openStart, setSearchIndex, startEnabled, toggleStart } from './start/start-button.js';
+import { openStart, setSearchIndex, toggleStart } from './start/start-button.js';
 // Destructive actions always ask first (FE-07).
 function confirmThen(title, msg, action) {
   return new Promise((resolve, reject) => {
@@ -56,74 +56,20 @@ function emptyTrash() {
 }
 
 let _spotlightItems = [];
-let _filteredItems = [];
-let _selectedIndex = 0;
-let _isOpen = false;
+let _ready = false;
 
+/** Ctrl/Cmd+K and window.openSpotlight open Start; the entries are built in the current language. */
 export function initSpotlight() {
   // the desktop's right-click menu and Settings' "Search settings" open it without loading this file
   /** @type {any} */ (window).openSpotlight = openSpotlight;
-  if (document.getElementById('spotlight-palette-overlay')) return;
-
-  const overlayHtml = `
-    <div id="spotlight-palette-overlay" style="display:none;">
-      <div id="spotlight-palette-window" role="dialog" aria-modal="true" data-i18n-aria-label="ui.command_palette" aria-label="${t('ui.command_palette', 'Command palette')}">
-        <div class="spotlight-search-bar">
-          <span class="spotlight-search-icon" aria-hidden="true">🔍</span>
-          <input type="text" id="spotlight-input" role="combobox" aria-expanded="false" aria-controls="spotlight-results" aria-autocomplete="list" aria-label="${t('spotlight.label', 'Search apps, folders and actions')}" data-i18n-aria-label="spotlight.label" data-i18n-placeholder="spotlight.label" placeholder="${t('spotlight.label', 'Search apps, folders and actions')}" autocomplete="off" spellcheck="false">
-          <span class="spotlight-kbd-badge">ESC</span>
-        </div>
-        <div id="spotlight-results" role="listbox" data-i18n-aria-label="spotlight.results" aria-label="${t('spotlight.results', 'Results')}"></div>
-        <div class="spotlight-footer">
-          <div style="display:flex; gap:10px;">
-            <span><kbd class="spotlight-kbd-badge">↑</kbd> <kbd class="spotlight-kbd-badge">↓</kbd> <span data-i18n="sp.nav">${t('sp.nav', 'Navigate')}</span></span>
-            <span><kbd class="spotlight-kbd-badge">↵</kbd> <span data-i18n="sp.select">${t('sp.select', 'Select')}</span></span>
-          </div>
-          <span data-i18n="sp.brand">Kiboto spotlight</span>
-        </div>
-      </div>
-    </div>
-  `;
-
-  document.body.insertAdjacentHTML('beforeend', overlayHtml);
-
-  const overlay = document.getElementById('spotlight-palette-overlay');
-
-  // Backdrop click to close
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) closeSpotlight();
-  });
-
-  // Global Keyboard Shortcuts
+  if (_ready) return;
+  _ready = true;
   window.addEventListener('keydown', (e) => {
-    // Cmd+K or Ctrl+K to toggle
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
-      if (startEnabled()) {
-        if (_isOpen) closeSpotlight();
-        toggleStart({ search: true, opener: document.activeElement }); // Start's search is the one search
-      } else toggleSpotlight();
-      return;
-    }
-
-    if (!_isOpen) return;
-
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      closeSpotlight();
-    } else if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      moveSpotlightSelection(1);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      moveSpotlightSelection(-1);
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      if (!_ime?.busy(e)) executeSelectedSpotlightItem(); // the Enter that confirms a Chinese word runs nothing
+      toggleStart({ search: true, opener: document.activeElement }); // Start's search is the one search
     }
   });
-
-  wireInput();
   _buildDefaultSpotlightItems();
   window.addEventListener('kiboto:lang-changed', relabelSpotlight);
 }
@@ -151,23 +97,11 @@ export async function loadSpotlightPages() {
 
 /** @type {typeof import('./search-match.js') | null} */
 let _match = null;
-/** @type {{busy: (e: KeyboardEvent) => boolean} | null} */
-let _ime = null;
-let _lastQuery = '';
 
 /** The matcher Start's search uses too (search-match.js); not in the first load. */
 async function loadMatcher() {
   _match = _match || (await import('./search-match.js'));
-  wireInput();
   return _match;
-}
-
-/** The search box searches once the matcher is here, and not while a word is being composed. */
-function wireInput() {
-  const input = /** @type {HTMLInputElement | null} */ (document.getElementById('spotlight-input'));
-  if (!_match || !input || input.dataset.wired) return;
-  input.dataset.wired = '1';
-  _ime = _match.imeSafe(input, filterSpotlightResults);
 }
 
 // Spotlight's apps, in this order. Their data comes from the app registry; the ids they had stay, so
@@ -369,55 +303,10 @@ export function parseNaturalLanguageAction(rawQuery) {
   return null;
 }
 
-const CATEGORIES = {
-  app: ['sp.cat_app', 'app'],
-  action: ['sp.cat_action', 'action'],
-  setting: ['sp.cat_setting', 'setting'],
-  ai: ['sp.cat_ai', 'Kib'],
-  container: ['sp.cat_container', 'app'],
-  folder: ['sp.cat_folder', 'folder'],
-  file: ['sp.cat_file', 'file'],
-};
-
-/** A result's kind on its badge, in the reader's language (it showed the code word). */
-export function categoryWord(category) {
-  const known = CATEGORIES[category || 'action'];
-  return known ? t(known[0], known[1]) : category;
-}
-
+/** Opens Start with these words in its search (the old Spotlight callers: the desktop's menu,
+ *  "Search settings", the typed-command entries). */
 export function openSpotlight(initialQuery = '') {
-  if (startEnabled()) {
-    // with Start, its search is the one search: the words go there, Spotlight's overlay stays hidden
-    closeSpotlight();
-    openStart({ query: initialQuery, opener: document.activeElement });
-    return;
-  }
-  initSpotlight();
-  const overlay = document.getElementById('spotlight-palette-overlay');
-  const input = /** @type {HTMLInputElement} */ (document.getElementById('spotlight-input'));
-  if (!overlay || !input) return;
-
-  _isOpen = true;
-  overlay.style.display = 'flex';
-  input.value = initialQuery;
-  filterSpotlightResults(initialQuery);
-  setTimeout(() => input.focus(), 30);
-  loadSpotlightPages()
-    .then(() => {
-      if (_isOpen) filterSpotlightResults(/** @type {HTMLInputElement} */ (input).value);
-    })
-    .catch(() => {});
-}
-
-export function closeSpotlight() {
-  const overlay = document.getElementById('spotlight-palette-overlay');
-  if (overlay) overlay.style.display = 'none';
-  _isOpen = false;
-}
-
-export function toggleSpotlight() {
-  if (_isOpen) closeSpotlight();
-  else openSpotlight();
+  openStart({ query: initialQuery, opener: document.activeElement });
 }
 
 /** Whether this person may see an entry (UX-23, NUX-5): Advanced, the command's rights, the page's. */
@@ -520,82 +409,6 @@ export const spotlightIndex = {
   load: () => loadSpotlightPages(),
 };
 setSearchIndex(spotlightIndex);
-
-export function filterSpotlightResults(query = '') {
-  _lastQuery = query;
-  if (query.trim() && !_match)
-    loadMatcher()
-      .then(() => filterSpotlightResults(_lastQuery)) // the words typed before the matcher arrived
-      .catch(() => {});
-  _filteredItems = spotlightMatches(query);
-  _selectedIndex = 0;
-  renderSpotlightResults();
-}
-
-function renderSpotlightResults() {
-  const resultsContainer = document.getElementById('spotlight-results');
-  if (!resultsContainer) return;
-  // the search box tells assistive technology which result is chosen (UX-29)
-  const input = document.getElementById('spotlight-input');
-  if (input) {
-    input.setAttribute('aria-expanded', String(_filteredItems.length > 0));
-    if (_filteredItems.length) input.setAttribute('aria-activedescendant', `spotlight-opt-${_selectedIndex}`);
-    else input.removeAttribute('aria-activedescendant');
-  }
-
-  if (_filteredItems.length === 0) {
-    resultsContainer.innerHTML =
-      '<div style="padding:24px; text-align:center; color:var(--muted); font-size:var(--kb-fs-xs);">' +
-      t('sp.no_results', 'Nothing found.') +
-      '</div>';
-    return;
-  }
-
-  resultsContainer.innerHTML = _filteredItems
-    .map((item, idx) => {
-      const isSelected = idx === _selectedIndex;
-      const badgeClass = `spotlight-badge-${item.category || 'app'}`;
-      return `
-      <div class="spotlight-result-item ${isSelected ? 'active' : ''}" data-idx="${idx}" id="spotlight-opt-${idx}" role="option" aria-selected="${isSelected}">
-        <div class="spotlight-item-left">
-          <span class="spotlight-item-icon" aria-hidden="true">${item.icon || '⚡'}</span>
-          <div>
-            <span class="spotlight-item-label">${escapeHtml(item.title)}</span>
-            <span class="spotlight-item-sub">${escapeHtml(item.subtitle || '')}</span>
-          </div>
-        </div>
-        <span class="spotlight-badge ${badgeClass}">${escapeHtml(categoryWord(item.category))}</span>
-      </div>
-    `;
-    })
-    .join('');
-
-  resultsContainer.querySelectorAll('.spotlight-result-item').forEach((el) => {
-    el.addEventListener('click', () => {
-      const idx = parseInt(el.dataset.idx, 10);
-      _selectedIndex = idx;
-      executeSelectedSpotlightItem();
-    });
-  });
-}
-
-function moveSpotlightSelection(delta) {
-  if (_filteredItems.length === 0) return;
-  _selectedIndex = (_selectedIndex + delta + _filteredItems.length) % _filteredItems.length;
-  renderSpotlightResults();
-
-  const activeEl = document.querySelector('.spotlight-result-item.active');
-  if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
-}
-
-function executeSelectedSpotlightItem() {
-  if (_filteredItems.length === 0 || _selectedIndex < 0 || _selectedIndex >= _filteredItems.length) return;
-  const item = _filteredItems[_selectedIndex];
-  closeSpotlight();
-  if (typeof item.run === 'function') {
-    item.run();
-  }
-}
 
 export function registerSpotlightItem(item) {
   if (item && item.id) {

@@ -10,7 +10,7 @@ import {
   updateCopyToast,
   updateMediaSlots,
 } from '../components/dashboard.js';
-import { initSpotlight, openSpotlight, filterSpotlightResults, closeSpotlight } from '../components/spotlight.js';
+import { initSpotlight, spotlightMatches } from '../components/spotlight.js';
 
 describe('drive titles (NUX-20)', () => {
   it('name the drive, its parity role and what a click does', () => {
@@ -41,17 +41,11 @@ describe('drive titles (NUX-20)', () => {
       expect(driveTileTitle({ name: 'disk1' }, true, true)).toBe('disk1 [PARITÄT] schläft (abgeschaltet)');
       document.body.innerHTML = '';
       initSpotlight();
-      openSpotlight();
-      const results = () => document.getElementById('spotlight-results').textContent;
-      filterSpotlightResults('>snap pool tank');
-      expect(results()).toContain('Pool-Snapshot: tank');
-      filterSpotlightResults('>locate sdb');
-      expect(results()).toContain('Laufwerk finden: sdb');
-      filterSpotlightResults('? Nudelrezept');
-      expect(results()).toContain('Kib fragen: „Nudelrezept“');
-      filterSpotlightResults('qqqqzzzz-nothing');
-      expect(results()).toBe('Nichts gefunden.');
-      closeSpotlight();
+      const found = (q) => spotlightMatches(q).map((i) => i.title);
+      expect(found('>snap pool tank')).toContain('Pool-Snapshot: tank');
+      expect(found('>locate sdb')).toContain('Laufwerk finden: sdb');
+      expect(found('? Nudelrezept')).toContain('Kib fragen: „Nudelrezept“');
+      expect(found('qqqqzzzz-nothing')).toEqual([]);
     });
   });
 });

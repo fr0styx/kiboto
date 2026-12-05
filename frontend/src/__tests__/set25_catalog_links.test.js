@@ -14,21 +14,16 @@ describe('the catalog opens in the Apps window (SET-25, Apps finding 14)', () =>
   });
 
   it('Spotlight finds the catalog as App Center, the one window for installed apps and the catalog', async () => {
-    const { initSpotlight, openSpotlight, filterSpotlightResults, loadSpotlightPages } =
-      await import('../components/spotlight.js');
+    const { initSpotlight, spotlightMatches, loadSpotlightPages } = await import('../components/spotlight.js');
     await import('../components/dock/apps.js'); // Spotlight's apps open as the dock opens them (app:open)
     const open = vi.fn();
     /** @type {any} */ (window).openContainersManager = open;
     document.body.innerHTML = '';
     initSpotlight();
-    openSpotlight();
     await loadSpotlightPages(); // the matcher Start's search shares loads on first use
-    filterSpotlightResults('catalog');
-    const item = [...document.querySelectorAll('.spotlight-result-item')].find((e) =>
-      e.textContent?.includes('App Center')
-    );
+    const item = spotlightMatches('catalog').find((i) => `${i.title} ${i.subtitle}`.includes('App Center'));
     expect(item).toBeTruthy();
-    /** @type {HTMLElement} */ (item).click();
+    item.run();
     await vi.waitFor(() => expect(open).toHaveBeenCalled()); // its Get apps button shows the catalog
   });
 

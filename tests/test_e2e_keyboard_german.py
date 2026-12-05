@@ -124,19 +124,19 @@ def test_a_keyboard_only_journey():
 
 
 def test_start_menu_by_keyboard():
-    """The Start menu (behind its switch): the dock's Start button opens it with Enter and the search
-    box focused, Escape gives focus back to the button; Ctrl+K opens it too, and typing a name and
-    Enter opens that app with focus inside its window."""
+    """The Start menu: the dock's Start button opens it with Enter and the search box focused, Escape
+    gives focus back to the button; Ctrl+K opens it too, and typing a name and Enter opens that app
+    with focus inside its window. There is no magnifier in the dock any more."""
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
         browser = _browser(p)
         context = browser.new_context(viewport={"width": 1440, "height": 900})
-        context.add_init_script("localStorage.setItem('kiboto_start_v1', '1')")
         page = context.new_page()
         _sign_in_with_keyboard(page)
         _close_setup_wizard(page)
         page.wait_for_selector("#kb-start-btn", state="attached", timeout=8000)
+        assert not page.query_selector(".dock-item-spotlight"), "the magnifier is still in the dock"
         page.focus("#kb-start-btn")
         page.keyboard.press("Enter")
         page.wait_for_selector("#kb-start", state="visible", timeout=8000)
@@ -148,7 +148,6 @@ def test_start_menu_by_keyboard():
         )
         page.keyboard.press("Control+K")
         page.wait_for_selector("#kb-start", state="visible", timeout=8000)
-        assert not page.is_visible("#spotlight-palette-overlay"), "Ctrl+K opened Spotlight, not Start"
         # on a busy machine keys typed before the search box has focus go elsewhere, and an Enter
         # pressed while the results still answer a part of the words opens another row
         page.wait_for_function("() => document.activeElement && document.activeElement.id === 'kb-start-search'")

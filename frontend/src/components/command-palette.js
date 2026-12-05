@@ -1,10 +1,8 @@
 /**
- * Kiboto - Unified Command Palette & Spotlight Subsystem
- * Consolidates global fuzzy search, container commands, apps, and hardware quick-actions.
+ * Kiboto - the one search's start-up: Ctrl/Cmd+K opens the Start menu with its search focused, and
+ * Spotlight's index (Settings pages, actions, typed commands) is what Start's search finds beyond apps.
  */
 
 export * from './spotlight.js';
 export { initSpotlight as initCommandPalette } from './spotlight.js';
 export { openSpotlight as openCommandPalette } from './spotlight.js';
-export { closeSpotlight as closeCommandPalette } from './spotlight.js';
-export { toggleSpotlight as toggleCommandPalette } from './spotlight.js';

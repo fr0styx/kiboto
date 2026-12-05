@@ -27,7 +27,7 @@ import { advancedOn, isAdvancedRoute } from '../advanced.js';
 import { announceChange } from '../a11y.js';
 import { hideUnusable } from '../route-access.js';
 import { formatFixed } from '../format.js';
-import { openPhoneApps, startEnabled, warmPhoneApps } from './start/start-button.js';
+import { openPhoneApps, warmPhoneApps } from './start/start-button.js';
 
 const PAGE_SELECTOR =
   '.os-window, .file-manager-window, #management-window, #notif-center-panel, #containers-manager-window, #phone-alerts-page';
@@ -62,18 +62,16 @@ export const TILES = () => [
 const TABS = () => [
   ['home', t('phone.home', 'Home'), '#i-grid', 'phone.home'],
   ['files', t('mgmt.sidebar_files', 'Files'), '#i-storage', 'mgmt.sidebar_files'], // File Explorer's shortTitle
-  // with the Start menu switched on (stage 4): All apps, for everyone; App Center is one of its entries
-  startEnabled()
-    ? ['all', t('stm.ph_tab', 'All apps'), '#i-chip', 'stm.ph_tab']
-    : ['apps', t('dock.containers', 'App Center'), '#i-chip', 'dock.containers'],
+  // All apps (the Start menu's list), for everyone; App Center is one of its entries
+  ['all', t('stm.ph_tab', 'All apps'), '#i-chip', 'stm.ph_tab'],
   ['alerts', t('phone.alerts', 'Alerts'), '#i-bell', 'phone.alerts'],
   // Settings' shortTitle: "Einstellungen" is wider than a fifth of a 360 px screen
   ['settings', t('phone.tab_settings', 'Settings'), '#i-shield', 'phone.tab_settings'],
 ];
 
-// What each tab opens (alerts: the history, where what is new and unread is on top; home and
-// settings: the launcher's two views)
-const TAB_ROUTES = { files: 'files', apps: 'apps' };
+// What each tab opens (alerts: the history, where what is new and unread is on top; home, settings
+// and all: the launcher's views)
+const TAB_ROUTES = { files: 'files' };
 let launcherView = 'home';
 
 /** Home (status and widgets), Settings (every section as a tile) or All apps (start-phone.js). */
@@ -172,10 +170,10 @@ let awaitingPage = 0; // until when the tab just tapped is still opening its pag
 export function tabForPage(page) {
   if (!page) return launcherView;
   if (page.matches('.file-manager-window')) return 'files';
-  if (page.id === 'containers-manager-window') return startEnabled() ? 'all' : 'apps';
+  if (page.id === 'containers-manager-window') return 'all';
   if (page.id === 'notif-center-panel' || page.id === 'phone-alerts-page') return 'alerts';
   if (page.id === 'management-window') return ['settings', 'alerts', 'all'].includes(openedFrom) ? openedFrom : 'home';
-  return openedFrom === 'all' ? 'all' : 'home'; // an app opened from All apps (only with Start's switch on)
+  return openedFrom === 'all' ? 'all' : 'home'; // an app opened from All apps
 }
 
 function closeAllPages() {
@@ -214,7 +212,7 @@ function openTab(id) {
   schedule();
 }
 
-/** All apps (Start's switch on): the tab is current at once; the list shows once its code is in. */
+/** All apps: the tab is current at once; the list shows once its code is in. */
 function showAllApps() {
   const launcher = document.getElementById('phone-launcher');
   if (!launcher) return;

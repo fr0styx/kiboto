@@ -1,9 +1,9 @@
 {
   "important": 3361,
   "buttonClasses": 76,
-  "inlineStyles": 972,
+  "inlineStyles": 969,
   "emojiIcons": 2,
-  "colours": 2541,
+  "colours": 2527,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -119,7 +119,7 @@
     "frontend/src/styles/25-mobile-ergonomics.css": 148,
     "frontend/src/styles/26-desktop-widgets.css": 78,
     "frontend/src/styles/27-chassis-twin.css": 70,
-    "frontend/src/styles/28-spotlight-resize.css": 19,
+    "frontend/src/styles/28-spotlight-resize.css": 5,
     "frontend/src/styles/29-storage-pools-remote.css": 56,
     "frontend/src/styles/30-users-lock-screen.css": 38,
     "frontend/src/styles/31-network-inspector.css": 43,

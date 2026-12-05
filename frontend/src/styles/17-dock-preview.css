@@ -407,7 +407,6 @@
 
 /* NUX-15: the previews' own styles (the alert colour and the progress width stay inline) */
 .dock-desktop-home-card .dkp-e18 { font-size: 18px; line-height: 1; }
-.dock-splash-icon-ring .dkp-e20 { font-size: 20px; line-height: 1; }
 .dock-preview-action-chip.dkp-chip-gap { margin-top: 4px; }
 .dock-preview-notif-feed .dkp-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 6px; text-align: center; }
 .dock-preview-notif-feed .dkp-empty-icon { font-size: 24px; }
@@ -427,5 +426,4 @@
 .dock-preview-summary .dkp-bar { background: var(--kb-glaze-12); height: 6px; border-radius: 3px; overflow: hidden; margin: 6px 0; }
 .dock-preview-summary .dkp-bar-fill { background: var(--ok2); height: 100%; }
 .dock-preview-summary .dkp-file { font-size: var(--kb-fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dock-item-spotlight .dkp-e15 { font-size: 15px; line-height: 1; }
 #dock-notif-badge { display: none; position: absolute; top: -2px; right: -2px; background: var(--crit); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); font-weight: 800; padding: 1px 4px; border-radius: 8px; border: 1px solid var(--lt-r-000000ff, #000); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); pointer-events: none; }

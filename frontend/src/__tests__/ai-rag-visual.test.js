@@ -25,7 +25,7 @@ import {
   updateAiReindexProgress,
 } from '../components/management.js';
 import { openFilePreviewModal, closeFilePreviewModal } from '../components/file-preview-modal.js';
-import { initSpotlight, filterSpotlightResults } from '../components/spotlight.js';
+import { initSpotlight, spotlightMatches } from '../components/spotlight.js';
 import { ALL_TRANSLATIONS as TRANSLATIONS } from '../locales/all.js';
 import { api } from '../api.js';
 import * as toast from '../toast.js';
@@ -340,12 +340,9 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
 
   it('supports ? / ask: / photo: prefixes in Spotlight Cmd+K and localizes across all 5 languages', () => {
     initSpotlight();
-    filterSpotlightResults('? garlic pasta recipe');
-    const resultsEl = document.getElementById('spotlight-results');
-    expect(resultsEl.textContent).toContain('Ask Kib: “garlic pasta recipe”');
-
-    filterSpotlightResults('photo: red car in pool');
-    expect(resultsEl.textContent).toContain('Photo search: “red car in pool”');
+    const found = (q) => spotlightMatches(q).map((i) => i.title);
+    expect(found('? garlic pasta recipe')).toContain('Ask Kib: “garlic pasta recipe”');
+    expect(found('photo: red car in pool')).toContain('Photo search: “red car in pool”');
 
     // Verify 5-language localization parity
     for (const lang of ['en', 'de', 'zh', 'fr', 'es']) {

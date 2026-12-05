@@ -21,7 +21,7 @@ export function initDesktopLasso() {
           '#file-manager-window, .file-manager-window, #container-inspector-window, .container-inspector-window, ' +
           '#container-inspector-overlay, #user-profile-flyout, .user-profile-flyout, .os-context-menu, ' +
           '#os-dock-container, .suite-navbar, .slide-drawer, .chassis-hero-box, .desktop-widget, ' +
-          '#spotlight-palette-overlay, .window-resizer-grip, [data-window-id]'
+          '#kb-start, .window-resizer-grip, [data-window-id]'
       )
     ) {
       if (

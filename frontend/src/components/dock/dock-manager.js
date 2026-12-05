@@ -6,7 +6,6 @@ import { KibotoEventBus } from '../../event-bus.js';
 import { escapeHtml } from '../../utils.js';
 import { state } from '../../state.js';
 import { t } from '../../i18n.js';
-import { openSpotlight } from '../spotlight.js';
 import { formatTime } from '../../format.js';
 import { KNOWN_APPS, canPin, showDockItemContextMenu, toggleFmWindowSwitcher } from './apps.js';
 import { canonicalAppId } from '../../app-registry.js';
@@ -23,7 +22,7 @@ import { bringToFront, keyboardFocused } from './window-drag.js';
 import { applySavedBounds, saveOpenWindowsState } from './window-state.js';
 import { syncDesktopTabOrder } from './desktop-tab-order.js';
 import { prefetchWindow } from '../../lazy-windows.js';
-import { startDockButton, startEnabled } from '../start/start-button.js';
+import { startDockButton } from '../start/start-button.js';
 
 export const DockManager = {
   windows: {},
@@ -562,25 +561,6 @@ export const DockManager = {
         return container;
       }
 
-      if (id === 'spotlight') {
-        const container = document.createElement('div');
-        container.className = 'dock-preview-app-splash';
-        container.innerHTML = `
-          <div class="dock-splash-icon-ring"><span class="dkp-e20">🔍</span></div>
-          <div class="dock-splash-title">${escapeHtml(t('dock.palette', 'Search (Cmd+K)'))}</div>
-          <div class="dock-splash-desc">${escapeHtml(t('dock.palette_desc', 'Press Cmd+K to find apps, files and settings'))}</div>
-          <div class="dock-preview-action-chip dkp-chip-gap">
-            <span>▶ ${escapeHtml(t('dock.palette_open', 'Open search'))}</span>
-          </div>
-        `;
-        container.addEventListener('click', (e) => {
-          e.stopPropagation();
-          hideDockTooltip();
-          openSpotlight();
-        });
-        return container;
-      }
-
       if (id === 'notif') {
         const container = document.createElement('div');
         container.className = 'dock-preview-notif-feed';
@@ -849,9 +829,6 @@ export const DockManager = {
             badgeEl.textContent = t('dock.badge_clear', 'All caught up').toLocaleUpperCase();
             badgeEl.className = 'dock-tooltip-status active';
           }
-        } else if (id === 'spotlight') {
-          badgeEl.textContent = t('dock.badge_search', 'Search').toLocaleUpperCase();
-          badgeEl.className = 'dock-tooltip-status pinned';
         } else if (isClosed) {
           badgeEl.textContent = 'PINNED';
           badgeEl.className = 'dock-tooltip-status pinned';
@@ -864,7 +841,7 @@ export const DockManager = {
       }
 
       if (closeBtn) {
-        if (isClosed || id === 'home' || id === 'notif' || id === 'spotlight') {
+        if (isClosed || id === 'home' || id === 'notif') {
           closeBtn.style.display = 'none';
         } else {
           closeBtn.style.display = 'flex';
@@ -968,7 +945,7 @@ export const DockManager = {
       }, 120);
     }
 
-    // Start (behind its switch): one button made once and put back first on every render
+    // Start: one button made once and put back first on every render (Ctrl/Cmd+K opens it too)
     const startBtn = startDockButton({
       pinDock: (id) => this.pinApp(id),
       isDockPinned: (id) => this.isPinned(id),
@@ -998,30 +975,6 @@ export const DockManager = {
       this.toggleDesktop();
     });
     frag.appendChild(dashItem);
-
-    // Spotlight Quick Launcher
-    const spotItem = document.createElement('button');
-    spotItem.type = 'button';
-    spotItem.className = 'dock-item dock-item-spotlight';
-    spotItem.setAttribute('aria-label', t('dock.palette', 'Search (Cmd+K)'));
-    spotItem.setAttribute('data-i18n-aria-label', 'dock.palette');
-    spotItem.innerHTML = `<span class="dkp-e15">🔍</span>`;
-    spotItem.addEventListener('mouseenter', () =>
-      showDockTooltip(spotItem, 'spotlight', t('dock.palette', 'Search (Cmd+K)'), '', false)
-    );
-    spotItem.addEventListener(
-      'focus',
-      () =>
-        keyboardFocused(spotItem) &&
-        showDockTooltip(spotItem, 'spotlight', t('dock.palette', 'Search (Cmd+K)'), '', false)
-    );
-    spotItem.addEventListener('mouseleave', hideDockTooltip);
-    spotItem.addEventListener('blur', hideDockTooltip);
-    spotItem.addEventListener('click', () => {
-      hideDockTooltip();
-      openSpotlight();
-    });
-    if (!startEnabled()) frag.appendChild(spotItem); // with Start, its search is the one search
 
     // Dynamic apps (pinned + running)
     const pinned = this.getPinnedApps();

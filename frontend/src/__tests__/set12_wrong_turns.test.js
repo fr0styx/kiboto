@@ -8,13 +8,7 @@ import { entryFor, highlightEntry, mayNotOpen } from '../components/management/s
 import { forgetWindows, isMine, ownerName } from '../components/dock/whose-windows.js';
 import { OPEN_WINDOWS_KEY, restoreOpenWindowsState } from '../components/dock/window-state.js';
 import { DockManager } from '../components/dock/dock-manager.js';
-import {
-  initSpotlight,
-  openSpotlight,
-  closeSpotlight,
-  registerSpotlightItem,
-  relabelSpotlight,
-} from '../components/spotlight.js';
+import { initSpotlight, spotlightMatches, registerSpotlightItem, relabelSpotlight } from '../components/spotlight.js';
 import { applyAdvancedEverywhere, setServerAdvanced } from '../advanced.js';
 import { NO_ACCESS, ADVANCED_OFF, leavePage, mark } from '../hide-marks.js';
 import { installAdvancedSwitch, leaveAdvancedPage } from '../components/management/overview.js';
@@ -282,14 +276,9 @@ describe('a change of language reaches what is built once', () => {
       run: () => {},
     });
     await setLanguage('de');
-    openSpotlight('');
-    const results = document.getElementById('spotlight-results').textContent;
+    const results = spotlightMatches('').map((i) => i.title);
     expect(results).toContain('Extra one');
-    expect(results).toContain('Papierkorb'); // the entries were built once, in the first language
-    expect(document.getElementById('spotlight-input').getAttribute('placeholder')).not.toBe(
-      'Search apps, folders and actions'
-    );
-    closeSpotlight();
+    expect(results.join(' ')).toContain('Papierkorb'); // the entries were built once, in the first language
     relabelSpotlight();
   });
 });

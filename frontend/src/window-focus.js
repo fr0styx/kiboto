@@ -25,8 +25,8 @@ function visible(el) {
 }
 
 /**
- * Whether a dialog is on screen: also false when an ancestor hides it (Spotlight keeps its dialog
- * inside a hidden overlay, and that hidden dialog used to switch Escape off for the whole page).
+ * Whether a dialog is on screen: also false when an ancestor hides it (a dialog kept inside a
+ * hidden overlay used to switch Escape off for the whole page).
  */
 function shown(el) {
   if (!visible(el)) return false;

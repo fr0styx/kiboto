@@ -1,5 +1,5 @@
 /**
- * The Start menu's panel (stage 2, behind the switch in start-button.js): a search box, the
+ * The Start menu's panel (opened by start-button.js and Ctrl/Cmd+K): a search box, the
  * person's pinned apps, all apps A–Z or in groups, and a footer with their account, Switch person,
  * Lock, Sign out and (with system:power) Restart or shut down.
  *
@@ -417,7 +417,7 @@ export function toggleStart(ctx, opts = {}) {
 }
 
 /**
- * Opens Start, or keeps it open, with these words searched: openSpotlight(words) while Start is on.
+ * Opens Start, or keeps it open, with these words searched: what openSpotlight(words) does.
  * @param {any} ctx
  * @param {{query?: string, opener?: Element | null}} [opts]
  */

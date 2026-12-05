@@ -1,19 +1,12 @@
 /** SET-20: "Search settings" finds the Settings pages by name and by everyday words. */
-import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { setLanguage } from '../i18n.js';
 import { KibotoEventBus } from '../event-bus.js';
-import {
-  initSpotlight,
-  openSpotlight,
-  closeSpotlight,
-  filterSpotlightResults,
-  loadSpotlightPages,
-  relabelSpotlight,
-} from '../components/spotlight.js';
+import { initSpotlight, spotlightMatches, loadSpotlightPages, relabelSpotlight } from '../components/spotlight.js';
 import { PAGES, TABS, TASKS, pageItems, tabItems, taskItems, words } from '../components/spotlight-pages.js';
 
-const titles = () =>
-  [...document.querySelectorAll('#spotlight-results .spotlight-result-item')].map((e) => e.textContent);
+/** What a search finds, each as its name and the line under it (as Start's search shows them). */
+const titles = (q) => spotlightMatches(q).map((i) => `${i.title} ${i.subtitle || ''}`);
 
 // household words and the page each should find
 const ASKED = [
@@ -45,12 +38,9 @@ describe('Spotlight finds Settings pages (SET-20)', () => {
     initSpotlight();
     await loadSpotlightPages();
   });
-  afterAll(() => closeSpotlight());
 
   it.each(ASKED)('"%s" finds %s', (word, page) => {
-    openSpotlight();
-    filterSpotlightResults(word);
-    expect(titles().some((x) => x.includes(page))).toBe(true);
+    expect(titles(word).some((x) => x.includes(page))).toBe(true);
   });
 
   it('every page has a route and words, and opens its route', () => {
@@ -87,22 +77,16 @@ describe('Spotlight finds Settings pages (SET-20)', () => {
 
   it('hides a page this account cannot open', () => {
     KibotoEventBus.emit('session:user', { username: 'kid', scopes: ['shares:read'] });
-    openSpotlight();
-    filterSpotlightResults('tailscale');
-    expect(titles().some((x) => x.includes('Away from home'))).toBe(false);
+    expect(titles('tailscale').some((x) => x.includes('Away from home'))).toBe(false);
     KibotoEventBus.emit('session:user', null);
   });
 
   it('finds German words, and English ones still, after a change of language', async () => {
     await setLanguage('de');
     relabelSpotlight();
-    openSpotlight();
-    filterSpotlightResults('passwort ändern');
-    expect(titles().some((x) => x.includes('Mein Passwort ändern'))).toBe(true);
-    filterSpotlightResults('lüfter');
-    expect(titles().some((x) => x.includes('Hardware'))).toBe(true);
-    filterSpotlightResults('battery');
-    expect(titles().some((x) => x.includes('Strom') || x.includes('Power') || x.includes('USV'))).toBe(true);
+    expect(titles('passwort ändern').some((x) => x.includes('Mein Passwort ändern'))).toBe(true);
+    expect(titles('lüfter').some((x) => x.includes('Hardware'))).toBe(true);
+    expect(titles('battery').some((x) => x.includes('Strom') || x.includes('Power') || x.includes('USV'))).toBe(true);
     await setLanguage('en');
     relabelSpotlight();
   });

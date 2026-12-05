@@ -1,8 +1,8 @@
 /**
  * Settings → Appearance → Desktop: the Start menu's default pins for each role (stage 6b). Only for
- * administrators (system:config), and only while Start is switched on: start-button.js mounts this
- * card into the Dock pane each time the pane opens, with the registry and the gates (this lazy
- * module must not import the dock's first-load modules).
+ * administrators (system:config): start-button.js mounts this card into the Dock pane each time
+ * the pane opens, with the registry and the gates (this lazy module must not import the dock's
+ * first-load modules).
  *
  * Why here: Start sits in the dock, and the Desktop tab of Appearance is where the dock is set up.
  * Appearance already holds a household choice that only administrators see (the default
