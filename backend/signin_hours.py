@@ -96,6 +96,13 @@ def account_allowed(user: dict[str, Any] | None) -> bool:
     return allowed(from_json((user or {}).get("signin_hours_json")))
 
 
+def network_open(user: dict[str, Any] | None) -> bool:
+    """Whether a person's network-share (SMB) account may be on now: inside their sign-in hours, and
+    not waiting for a new password (OS9-FILESMEDIA-7). SMB checks neither by itself, so the account
+    is turned off while this is False (services/smb_hours.py)."""
+    return not (user or {}).get("must_change_password") and account_allowed(user)
+
+
 def _row_allows(hours: dict[str, Any], now: datetime) -> bool:
     t = now.hour * 60 + now.minute
     s, e = _minutes(hours["start"]), _minutes(hours["end"])

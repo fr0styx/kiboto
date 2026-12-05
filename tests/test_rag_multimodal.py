@@ -308,6 +308,9 @@ def test_multiuser_rbac_homes_isolation_and_fts5_escaping(tmp_path, monkeypatch)
     engine = RagSearchEngine(db_path=db_file)
 
     homes_root = tmp_path / "mnt" / "user" / "homes"
+    from backend import places
+
+    monkeypatch.setattr(places, "homes_root", lambda: str(homes_root))
     alice_dir = homes_root / "alice"
     bob_dir = homes_root / "bob"
     alice_bob_dir = homes_root / "alice_bob"

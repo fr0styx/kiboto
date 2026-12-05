@@ -401,6 +401,16 @@ def _run_tiering(now: float) -> None:
         logger.warning("[Scheduler] Data tiering failed: %s", e)
 
 
+def _run_smb_hours() -> None:
+    """Network accounts follow their sign-in hours and "must change password" (OS9-FILESMEDIA-7)."""
+    try:
+        from backend.services import smb_hours
+
+        smb_hours.apply()
+    except (OSError, RuntimeError, ValueError) as e:
+        logger.warning("[Scheduler] Network accounts for sign-in hours failed: %s", e)
+
+
 def _run_route_check(now: float) -> None:
     """Every 10 minutes: a route another device offers over the NAS's own network is not accepted
     (it would cut the NAS off). It used to run inside every status read (SET-16 stage 2)."""
@@ -802,6 +812,7 @@ def _run_scheduled_tasks():
         _run_media_sweep(now)
         _run_route_check(now)
         _run_user_scripts(now)
+        _run_smb_hours()
         _run_tiering(now)
         _run_ha(now)
         _run_watchers(now)

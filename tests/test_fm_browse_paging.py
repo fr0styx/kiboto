@@ -56,7 +56,10 @@ def _person(name, scopes):
     return AuthenticatedPrincipal(username=name, role_id="share_user", scopes=list(scopes), is_admin=False)
 
 
-def test_can_write_follows_the_right_and_the_folder_level(tmp_path):
+def test_can_write_follows_the_right_and_the_folder_level(tmp_path, monkeypatch):
+    from backend import places
+
+    monkeypatch.setattr(places, "homes_root", lambda: str(tmp_path / "homes"))
     own = tmp_path / "homes" / "bob" / "docs"
     own.mkdir(parents=True)
     shared = tmp_path / "family"

@@ -29,7 +29,7 @@ from typing import Any, Optional, Union
 
 from PIL import Image, ImageFile
 
-from backend import db_crypto, legacy_names
+from backend import db_crypto, legacy_names, places
 from backend.ai_defaults import DEFAULT_CHAT_MODEL
 from backend.config import ALLOWED_BROWSE_ROOTS, DATA_DIR, HOST_DEV, HOST_PROC, HOST_SYS, logger
 from backend.db_crypto import sqlite3  # SQLCipher module: the index can be encrypted at rest (AI-20)
@@ -635,11 +635,10 @@ def classify_path_rbac(canonical_path: str) -> tuple[str, str, str, str]:
     elif len(parts) >= 4 and parts[0] == "zettos" and parts[1] == "pool":
         share_name = parts[3].lower()
 
-    if "homes" in parts:
-        idx_homes = parts.index("homes")
-        if idx_homes + 1 < len(parts):
-            owner_user = parts[idx_homes + 1].lower()
-            return ("user_home", owner_user, "homes", owner_user)
+    owner_user = places.home_owner(norm)  # only the real homes folders (OS9-FILESMEDIA-5)
+    if owner_user:
+        return ("user_home", owner_user, "homes", owner_user)
+    if owner_user == "":
         return ("admin_boot", "", "homes", "")
 
     return ("public_share", "", share_name, "*")

@@ -190,12 +190,14 @@ async def picture(request: Request, path: str, thumb: int | None = None, v: str 
 
 def _readable_file(path: str, principal: Any) -> str:
     from backend.api.files.common import contained
+    from backend.api.files.media_player import check_rating
     from backend.services.path_access import check_user_path_access
 
     check_user_path_access(path, principal)
     target = contained(path, must_exist=True)
     if os.path.isdir(target):
         raise HTTPException(status_code=400, detail="A folder can't be downloaded here.")
+    check_rating(target, principal)  # the age limit holds here as in the Videos app (OS9-FILESMEDIA-2)
     return target
 
 

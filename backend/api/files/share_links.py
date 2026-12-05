@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 import backend.config as config
 from backend.api.files import upload_links
 from backend.api.files.common import _contained, _user_file_headers
+from backend.api.files.media_player import check_rating
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
 from backend.fsutil import atomic_write_json, prune_download, read_json, resolve_within
@@ -142,6 +143,8 @@ async def create_share_link(
     # a public link hands the folder to anyone with the link: it needs write there (B11, SEC-30)
     await asyncio.to_thread(check_user_path_access, target_path, principal, write=True)
     real_target = _contained(target_path, must_exist=True)
+    # a video above the maker's own age limit can't be handed out (OS9-FILESMEDIA-2)
+    await asyncio.to_thread(check_rating, real_target, principal)
 
     if resolve_within(real_target, ALLOWED_BROWSE_ROOTS) is None:
         raise HTTPException(status_code=403, detail="Path outside allowed folders")
@@ -367,6 +370,17 @@ def _share_creator_can_read(created_by: str | None, real_target: str) -> bool:
     return creator is not None and user_can_access_path(real_target, creator)
 
 
+def _maker_age_check(created_by: str | None) -> Any:
+    """For a link whose maker has an age limit, a check of a video path (True: it may go out), as
+    the Videos app applies it to them; None when nothing is held back (OS9-FILESMEDIA-2)."""
+    from backend.services import video_library, video_ratings
+
+    rated = video_ratings.path_check(created_by) if created_by else None
+    if rated is None:
+        return None
+    return lambda path: not video_library.is_video(path) or rated(os.path.normpath(path))
+
+
 def _upload_folder(item: dict[str, Any]) -> str:
     """The folder a send-me-files link fills, while it is there and inside the allowed folders."""
     try:
@@ -490,6 +504,12 @@ def zip_entry(fp: str, arcname: str) -> zipfile.ZipInfo:
     return info
 
 
+def open_no_link(path: str) -> IO[bytes]:
+    """Opens a file to read without following a link at its last step (O_NOFOLLOW): a link swapped in
+    after the check fails to open (OSError) instead of being read through (OS9-FILESMEDIA-1)."""
+    return os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb")
+
+
 class _ZipSink:
     """A write-only stream for zipfile: the bytes written so far, handed out as they come."""
 
@@ -516,6 +536,12 @@ class _ZipSink:
 
 def _stream_folder_zip(folder: str, slot: str = ""):
     """Yields a zip of `folder` while it is built; never holds more than one read buffer (SEC-9)."""
+    return _folder_zip(folder, slot)
+
+
+def _folder_zip(folder: str, slot: str = "", age_ok: Any = None):
+    """_stream_folder_zip(); `age_ok`: the link maker's age limit, whose refused videos are left out,
+    as in their own downloads (OS9-FILESMEDIA-2)."""
     folder_abs = os.path.realpath(folder)
     sink = _ZipSink()
     try:
@@ -529,9 +555,14 @@ def _stream_folder_zip(folder: str, slot: str = ""):
                     if not (real_fp == folder_abs or real_fp.startswith(folder_abs + os.sep)):
                         logger.warning(f"[Share Download] Skipping symlink outside shared directory: {fp} -> {real_fp}")
                         continue
+                    if age_ok is not None and not (age_ok(fp) and age_ok(real_fp)):
+                        continue
                     rel = os.path.relpath(fp, os.path.dirname(folder))
                     try:
-                        with open(fp, "rb") as src, zf.open(zip_entry(fp, rel), "w", force_zip64=True) as dst:
+                        with (
+                            open_no_link(real_fp) as src,
+                            zf.open(zip_entry(real_fp, rel), "w", force_zip64=True) as dst,
+                        ):
                             while block := src.read(1024 * 1024):
                                 dst.write(block)
                                 if len(sink.buf) >= 256 * 1024:
@@ -634,6 +665,11 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
         raise HTTPException(status_code=410, detail="This share link is no longer available")
 
     is_dir = os.path.isdir(real_target)
+    age_ok = await asyncio.to_thread(_maker_age_check, item.get("created_by"))
+    if age_ok is not None and not is_dir and not age_ok(real_target):
+        raise HTTPException(
+            status_code=403, detail="This video is not allowed by the age limit of the person who shared it."
+        )
 
     if info:
         size = 0
@@ -686,7 +722,7 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
 
     if is_dir:
         return StreamingResponse(
-            _stream_folder_zip(real_target, slot),
+            _folder_zip(real_target, slot, age_ok),
             media_type="application/zip",
             headers={"Content-Disposition": f'attachment; filename="{base_name}.zip"'},
         )

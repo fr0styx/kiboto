@@ -650,7 +650,13 @@ def zip_download(path_list: list[str], principal: AuthenticatedPrincipal) -> Str
         """Videos inside a folder that the person's age limit refuses are left out of the zip."""
         return rated is None or not video_library.is_video(fp) or rated(os.path.normpath(fp))
 
-    from backend.api.files.share_links import _release_share_zip_slot, _share_zip_slot, _ZipSink, zip_entry
+    from backend.api.files.share_links import (
+        _release_share_zip_slot,
+        _share_zip_slot,
+        _ZipSink,
+        open_no_link,
+        zip_entry,
+    )
 
     slot = _share_zip_slot()
     if slot is None:
@@ -675,9 +681,10 @@ def zip_download(path_list: list[str], principal: AuthenticatedPrincipal) -> Str
                                 check_user_path_access(resolved_sym, principal)
                             except HTTPException:
                                 continue
-                        if not _age_ok(fp):
+                        real_fp = os.path.realpath(fp)  # a checked link is read at its real path
+                        if not (_age_ok(fp) and _age_ok(real_fp)):
                             continue
-                        yield fp, os.path.relpath(fp, os.path.dirname(real_target))
+                        yield real_fp, os.path.relpath(fp, os.path.dirname(real_target))
             else:
                 if os.path.islink(real_target):
                     resolved_sym = os.path.realpath(real_target)
@@ -687,7 +694,7 @@ def zip_download(path_list: list[str], principal: AuthenticatedPrincipal) -> Str
                         check_user_path_access(resolved_sym, principal)
                     except HTTPException:
                         continue
-                yield real_target, base
+                yield os.path.realpath(real_target), base
 
     def _zip_generator():
         """Sends the zip while it is built: nothing is staged on disk, at most ~1 MB in memory (PERF-17)."""
@@ -696,7 +703,7 @@ def zip_download(path_list: list[str], principal: AuthenticatedPrincipal) -> Str
             with zipfile.ZipFile(cast(IO[bytes], sink), mode="w") as zf:
                 for fp, arcname in _files():
                     try:
-                        with open(fp, "rb") as src, zf.open(zip_entry(fp, arcname), "w", force_zip64=True) as dst:
+                        with open_no_link(fp) as src, zf.open(zip_entry(fp, arcname), "w", force_zip64=True) as dst:
                             while block := src.read(1024 * 1024):
                                 dst.write(block)
                                 if len(sink.buf) >= 256 * 1024:

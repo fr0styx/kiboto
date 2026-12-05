@@ -1,10 +1,12 @@
 """Kib's search index names the shared folder a file is in, as the search compares it with the
 person's shares: on Kiboto OS a share is /mnt/storage/<pool>/<share>, and the index named the pool."""
 
+from backend import places
 from backend.services import rag_engine, share_access
 
 
 def test_a_share_on_kiboto_os_is_named_by_its_own_folder(monkeypatch):
+    monkeypatch.setattr(places, "homes_root", lambda: "/mnt/storage/tank/homes")
     monkeypatch.setattr(
         share_access,
         "known_shares",

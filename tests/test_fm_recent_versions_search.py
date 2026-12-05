@@ -38,7 +38,14 @@ def _admin():
 # --- recent files -----------------------------------------------------------------------------
 
 
-def test_recent_is_the_persons_own_newest_first():
+@pytest.fixture
+def homes_at_mnt_user(monkeypatch):
+    from backend import places
+
+    monkeypatch.setattr(places, "homes_root", lambda: "/mnt/user/homes")
+
+
+def test_recent_is_the_persons_own_newest_first(homes_at_mnt_user):
     bob, ann = _person("bob"), _person("ann")
     home = "/mnt/user/homes/bob"
     file_activity.record("upload", f"{home}/a.jpg", bob)
@@ -61,7 +68,7 @@ def test_recent_is_the_persons_own_newest_first():
     assert len(recent.recent_for(bob, 2)) == 2
 
 
-def test_recent_leaves_out_what_the_person_may_no_longer_open():
+def test_recent_leaves_out_what_the_person_may_no_longer_open(homes_at_mnt_user):
     bob = _person("bob")
     file_activity.record("upload", "/mnt/user/family/trip.jpg", bob)
     file_activity.record("upload", "/mnt/user/homes/bob/mine.jpg", bob)

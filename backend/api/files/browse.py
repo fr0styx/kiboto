@@ -16,7 +16,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 import backend.config as config
-from backend import owned
+from backend import owned, places
 from backend.api.files.common import _contained
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
@@ -243,7 +243,7 @@ def _handle_browse_logic_unfiltered(path: str, dirs_only: bool, principal: Authe
         or principal.has_scope("shares:manage")
         or principal.has_scope("*")
     )
-    is_homes_dir = os.path.basename(real.rstrip("/")) == "homes"
+    is_homes_dir = places.home_owner(real) == ""  # only the real homes folders (OS9-FILESMEDIA-5)
 
     # FUSE Isolation for remote mounts under /mnt/remotes/*
     if real.startswith("/mnt/remotes/") and real != "/mnt/remotes":

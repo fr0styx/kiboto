@@ -364,16 +364,17 @@ def _inside(path: str, root: str) -> bool:
     return path == root or path.startswith(root.rstrip("/") + "/")
 
 
-def file_level(username: str, path: str, grants: list[tuple[str, str]]) -> str:
+def file_level(username: str, path: str, grants: list[tuple[str, str]], homes: list[str] | None = None) -> str:
     """level_for() for a file path that is already canonical, with the user's grants given.
 
     Touches no disk: used for paths stored in the AI index (resolved when indexed), where
-    resolving them again would wake sleeping drives. Files are never "list".
+    resolving them again would wake sleeping drives. Files are never "list". `homes`: the real homes
+    folders (places.homes_roots()), passed in by a caller that checks many paths.
     """
-    parts = [x for x in path.split("/") if x]
     user = (username or "").lower()
-    for i, part in enumerate(parts[:-1]):
-        if part == "homes" and parts[i + 1].lower() == user:
+    for root in places.homes_roots(resolve=False) if homes is None else homes:
+        rest = path[len(root) :].strip("/") if path.startswith(root.rstrip("/") + "/") else ""
+        if user and rest and rest.split("/", 1)[0].lower() == user:
             return "write"
     for root, level in grants:
         if _inside(path, root):
@@ -384,13 +385,11 @@ def file_level(username: str, path: str, grants: list[tuple[str, str]]) -> str:
 def level_for(username: str, real_path: str) -> str:
     """ "write", "read", "list" (a folder above a granted share) or "none"."""
     real = os.path.realpath(real_path)
-    # Any ".../homes/<username>" folder is the user's own (same rule as the home check).
-    parts = [x for x in real.split("/") if x]
-    user = (username or "").lower()
-    for i, part in enumerate(parts[:-1]):
-        if part == "homes" and parts[i + 1].lower() == user:
-            return "write"
-    if parts and parts[-1] == "homes" and os.path.isdir(real):
+    # only the real homes folders count: one of that name elsewhere is an ordinary folder
+    owner = places.home_owner(real)
+    if owner and owner == (username or "").lower():
+        return "write"
+    if owner == "" and os.path.isdir(real):
         return "list"
     grants = grants_for(username)
     for root, level in grants:

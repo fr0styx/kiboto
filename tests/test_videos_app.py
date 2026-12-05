@@ -147,9 +147,12 @@ def test_the_home_lists_only_what_the_person_may_open(client, here, tmp_path, mo
     assert found["items"] == [] and refused.status_code == 404
 
 
-def test_people_who_see_few_folders_still_get_their_videos(client, here, tmp_path):
+def test_people_who_see_few_folders_still_get_their_videos(client, here, tmp_path, monkeypatch):
     """The index's access rule is applied in the query: 700 newer videos the person may not open
     don't push theirs out of Recently added, folders and search (FM-7)."""
+    from backend import places
+
+    monkeypatch.setattr(places, "homes_root", lambda: f"{here}/homes")  # only the real homes count
     user = f"vk_{uuid.uuid4().hex[:6]}"
     headers = _login(client, user, "kid")
     mine = f"{here}/homes/{user}/Cartoons/Toon.mkv"

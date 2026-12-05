@@ -53,7 +53,7 @@ def _person(monkeypatch, name):
     monkeypatch.setattr(path_access, "_is_files_admin", lambda p: False)
     monkeypatch.setattr("backend.services.share_access.grants_for", lambda u: [])
     monkeypatch.setattr(
-        "backend.services.share_access.file_level", lambda u, path, grants: "read" if "/photos/" in path else "none"
+        "backend.services.share_access.file_level", lambda u, path, grants, *_: "read" if "/photos/" in path else "none"
     )
     return types.SimpleNamespace(username=name, role_id="user")
 

@@ -23,7 +23,7 @@ from typing import Any, Optional
 
 from backend import legacy_names, owned
 from backend.config import DATA_DIR, logger
-from backend.fsutil import atomic_write_json, is_protected, prune_protected, read_json
+from backend.fsutil import atomic_write_json, is_protected, prune_download, prune_protected, read_json
 from backend.ignored_errors import ignored
 from backend.services import listing_cache, photo_sidecars, recycle_bin
 
@@ -67,6 +67,89 @@ def extract_member(zf: zipfile.ZipFile, info: zipfile.ZipInfo, dest_dir: str) ->
         return os.path.join(dest_dir, *parts)
     finally:
         os.close(fd)
+
+
+def _plain_size(path: str) -> int:
+    """A plain file's size without following a link; 0 for a link or anything gone."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return 0
+    return st.st_size if stat.S_ISREG(st.st_mode) else 0
+
+
+def archive_items(sources: list[str]) -> list[tuple[str, str, int]]:
+    """(path, name in the archive, size) for every file and link under the chosen items. A link is
+    listed to be stored as a link: the walk never enters a linked folder, and nothing is read through
+    a link (OS9-FILESMEDIA-1). Recycle Bins, app folders and unfinished uploads are left out, as in
+    a download."""
+    items: list[tuple[str, str, int]] = []
+    for src in sources:
+        if not os.path.lexists(src):
+            continue
+        base = os.path.basename(src.rstrip("/\\"))
+        if not os.path.isdir(src) or os.path.islink(src):
+            items.append((src, base, _plain_size(src)))
+            continue
+        for root, sub_dirs, files in os.walk(src):
+            prune_download(root, sub_dirs, files)
+            rel = os.path.relpath(root, src)
+            prefix = base if rel == "." else os.path.join(base, rel)
+            linked = [d for d in sub_dirs if os.path.islink(os.path.join(root, d))]
+            for f in (*files, *linked):
+                full = os.path.join(root, f)
+                items.append((full, os.path.join(prefix, f), _plain_size(full)))
+    return items
+
+
+def _open_archive_item(path: str) -> tuple[str, Any, os.stat_result] | None:
+    """("file", fd, stat) for a plain file, ("link", its target, stat) for a link, None for anything
+    else (a fifo, a device, a file gone since the walk). The file is opened with O_NOFOLLOW, so a link
+    swapped in after the walk is stored as a link and never read through."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        if e.errno != errno.ELOOP and not os.path.islink(path):
+            raise
+        try:
+            return "link", os.readlink(path), os.lstat(path)
+        except OSError:
+            return None
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode):
+        os.close(fd)
+        return None
+    return "file", fd, st
+
+
+def archive_add(archive: zipfile.ZipFile | tarfile.TarFile, path: str, arc_name: str) -> None:
+    """Adds one walked item to a zip or tar being made: a file's bytes, a link as a link."""
+    item = _open_archive_item(path)
+    if item is None:
+        return
+    kind, handle, st = item
+    if isinstance(archive, tarfile.TarFile):
+        if kind == "link":
+            ti = tarfile.TarInfo(arc_name)
+            ti.type, ti.linkname, ti.mode, ti.mtime = tarfile.SYMTYPE, handle, 0o777, int(st.st_mtime)
+            archive.addfile(ti)
+            return
+        with os.fdopen(handle, "rb") as src:
+            archive.addfile(archive.gettarinfo(arcname=arc_name, fileobj=src), src)
+        return
+    info = zipfile.ZipInfo(arc_name, date_time=max(time.localtime(st.st_mtime)[:6], (1980, 1, 1, 0, 0, 0)))
+    info.create_system = 3  # unix: the mode bits below mean what they say
+    info.compress_type = zipfile.ZIP_DEFLATED
+    if kind == "link":
+        info.external_attr = (stat.S_IFLNK | 0o777) << 16
+        archive.writestr(info, handle)  # the link's own target, as unzip and tar keep links
+        return
+    info.external_attr = (st.st_mode & 0xFFFF) << 16
+    info.file_size = st.st_size  # as ZipFile.write: zip64 only when the file needs it
+    with os.fdopen(handle, "rb") as src, archive.open(info, "w") as dst:
+        shutil.copyfileobj(src, dst, _ZIP_CHUNK)
 
 
 class CollisionPolicy(StrEnum):
@@ -1521,77 +1604,40 @@ class TransferTaskManager:
         task.status = TransferTaskStatus.RUNNING
         self._notify_update(task)
 
-        # Collect files
-        file_list: list[tuple[str, str, int]] = []
-        for src in task.sources:
-            if not os.path.lexists(src):
-                continue
-            base = os.path.basename(src.rstrip("/\\"))
-            if os.path.isdir(src):
-                for root, sub_dirs, files in os.walk(src):
-                    prune_protected(root, sub_dirs)
-                    rel = os.path.relpath(root, src)
-                    arc_prefix = base if rel == "." else os.path.join(base, rel)
-                    for f in files:
-                        full_p = os.path.join(root, f)
-                        sz = os.path.getsize(full_p) if not os.path.islink(full_p) else 0
-                        file_list.append((full_p, os.path.join(arc_prefix, f), sz))
-            else:
-                sz = os.path.getsize(src) if not os.path.islink(src) else 0
-                file_list.append((src, base, sz))
-
+        file_list = archive_items(task.sources)
         task.total_files = len(file_list)
         task.total_bytes = sum(f[2] for f in file_list)
         out_path = os.path.join(task.destination, archive_name)
         owned.make_dirs(task.destination)
 
         try:
+            archive: zipfile.ZipFile | tarfile.TarFile
             if fmt == "zip" or archive_name.endswith(".zip"):
-                with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-                    for full_p, arc_name, f_size in file_list:
-                        if task._cancel_event.is_set():
-                            raise InterruptedError("Cancelled")
-                        while not task._pause_event.is_set():
-                            if task._cancel_event.is_set():
-                                raise InterruptedError("Cancelled")
-                            time.sleep(0.2)
-
-                        task.current_file = arc_name
-                        zf.write(full_p, arcname=arc_name)
-                        task.processed_files += 1
-                        task.processed_bytes += f_size
-                        now = time.time()
-                        if now - task._last_notify_ts >= 0.25:
-                            task.speed_bps = speed_tracker.update(task.processed_bytes)
-                            rem = max(0, task.total_bytes - task.processed_bytes)
-                            task.eta_seconds = (rem / task.speed_bps) if task.speed_bps > 1024 else None
-                            task.percent = min(100.0, (task.processed_bytes / max(1, task.total_bytes)) * 100)
-                            task._last_notify_ts = now
-                            self._notify_update(task)
-            else:
-                # Tar (.tar.gz / .tar)
+                archive = zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED)
+            else:  # tar (.tar.gz / .tar)
                 mode = "w:gz" if archive_name.endswith(".gz") or fmt == "tar.gz" else "w"
-                with tarfile.open(out_path, mode) as tf:
-                    for full_p, arc_name, f_size in file_list:
+                archive = tarfile.open(out_path, mode)  # noqa: SIM115 - closed by the with below
+            with archive:
+                for full_p, arc_name, f_size in file_list:
+                    if task._cancel_event.is_set():
+                        raise InterruptedError("Cancelled")
+                    while not task._pause_event.is_set():
                         if task._cancel_event.is_set():
                             raise InterruptedError("Cancelled")
-                        while not task._pause_event.is_set():
-                            if task._cancel_event.is_set():
-                                raise InterruptedError("Cancelled")
-                            time.sleep(0.2)
+                        time.sleep(0.2)
 
-                        task.current_file = arc_name
-                        tf.add(full_p, arcname=arc_name)
-                        task.processed_files += 1
-                        task.processed_bytes += f_size
-                        now = time.time()
-                        if now - task._last_notify_ts >= 0.25:
-                            task.speed_bps = speed_tracker.update(task.processed_bytes)
-                            rem = max(0, task.total_bytes - task.processed_bytes)
-                            task.eta_seconds = (rem / task.speed_bps) if task.speed_bps > 1024 else None
-                            task.percent = min(100.0, (task.processed_bytes / max(1, task.total_bytes)) * 100)
-                            task._last_notify_ts = now
-                            self._notify_update(task)
+                    task.current_file = arc_name
+                    archive_add(archive, full_p, arc_name)
+                    task.processed_files += 1
+                    task.processed_bytes += f_size
+                    now = time.time()
+                    if now - task._last_notify_ts >= 0.25:
+                        task.speed_bps = speed_tracker.update(task.processed_bytes)
+                        rem = max(0, task.total_bytes - task.processed_bytes)
+                        task.eta_seconds = (rem / task.speed_bps) if task.speed_bps > 1024 else None
+                        task.percent = min(100.0, (task.processed_bytes / max(1, task.total_bytes)) * 100)
+                        task._last_notify_ts = now
+                        self._notify_update(task)
 
             owned.like_folder(out_path)
             task.status = TransferTaskStatus.COMPLETED
@@ -1696,10 +1742,12 @@ class TransferTaskManager:
                         if m.issym() or m.islnk():
                             if os.path.isabs(m.linkname):
                                 raise ValueError(f"Absolute link target not allowed: {m.name}")
+                            # A link may point only down into its own folder: one that climbs
+                            # (../..) would point anywhere once its folder is moved (OS9-FILESMEDIA-1).
                             base = os.path.dirname(target) if m.issym() else dest_dir
                             link_target = os.path.abspath(os.path.join(base, m.linkname))
-                            if os.path.commonpath([dest_dir, link_target]) != dest_dir:
-                                raise ValueError(f"Link pointing outside the destination: {m.name}")
+                            if os.path.commonpath([base, link_target]) != base:
+                                raise ValueError(f"Link pointing out of its own folder: {m.name}")
 
                     task.total_files = len(members)
                     task.total_bytes = total_uncompressed

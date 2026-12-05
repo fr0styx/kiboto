@@ -14,9 +14,11 @@ bin whose disk is asleep is skipped (NREL-16), so no sleeping disk is woken for 
 the data folder keeps each bin's size for the Overview.
 """
 
+import contextlib
 import errno
 import os
 import shutil
+import stat
 import threading
 import time
 from datetime import UTC, datetime
@@ -222,12 +224,23 @@ def _deleted_at(recycle_dir: str, name: str, path: str) -> float:
         return time.time()
 
 
+def _folder_id(path: str) -> tuple[int, int] | None:
+    """(device, inode) of a folder as it is now, without following a link."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return None
+    return (st.st_dev, st.st_ino)
+
+
 def items(recycle_dir: str) -> list[dict[str, Any]]:
-    """What a bin holds: name, path, when it was deleted, size. Nothing for a bin reached through a link."""
+    """What a bin holds: name, path, when it was deleted, size. Nothing for a bin reached through a link.
+    Each item keeps which folder it was found in, so _remove() works on that same folder only."""
     out = []
     if not plain_bin(recycle_dir):
         return out
     for folder in (os.path.join(recycle_dir, "files"), recycle_dir):
+        folder_id = _folder_id(folder)
         try:
             entries = list(os.scandir(folder))
         except OSError:
@@ -241,20 +254,68 @@ def items(recycle_dir: str) -> list[dict[str, Any]]:
                     "path": e.path,
                     "deleted_at": _deleted_at(recycle_dir, e.name, e.path),
                     "size": _size(e.path),
+                    "folder_id": folder_id,
                 }
             )
     return out
 
 
+_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+
+
+def _open_bin_folder(recycle_dir: str, sub: str = "") -> int:
+    """A handle on the bin (or its files/info folder), opened one step at a time without following a
+    link: a folder swapped for a link after the bin was checked fails to open (OS9-FILESMEDIA-6)."""
+    fd = os.open(recycle_dir, _DIR_FLAGS)
+    if not sub:
+        return fd
+    try:
+        return os.open(sub, _DIR_FLAGS, dir_fd=fd)
+    finally:
+        os.close(fd)
+
+
 def _remove(recycle_dir: str, item: dict[str, Any]) -> None:
-    path = item["path"]
-    if os.path.isdir(path) and not os.path.islink(path):
-        shutil.rmtree(path)
-    else:
-        os.unlink(path)
-    info = os.path.join(recycle_dir, "info", f"{item['name']}.trashinfo")
-    if os.path.exists(info):
-        os.unlink(info)
+    """Removes one item for good, by name inside the very folder items() found it in: a link or another
+    folder put in its place since then is refused, and nothing is followed below it."""
+    folder = os.path.dirname(item["path"])
+    fd = _open_bin_folder(recycle_dir, "files" if folder != recycle_dir.rstrip("/") else "")
+    try:
+        st = os.fstat(fd)
+        if item.get("folder_id") is not None and tuple(item["folder_id"]) != (st.st_dev, st.st_ino):
+            raise OSError(errno.ELOOP, "The Recycle Bin folder changed while it was emptied", folder)
+        name = item["name"]
+        st = os.lstat(name, dir_fd=fd)
+        if stat.S_ISDIR(st.st_mode):
+            shutil.rmtree(name, dir_fd=fd)  # works on handles, never follows a link inside
+        else:
+            os.unlink(name, dir_fd=fd)
+    finally:
+        os.close(fd)
+    try:
+        info_fd = _open_bin_folder(recycle_dir, "info")
+    except OSError:
+        return  # no notes folder (deleted over SMB), or one that is a link: left alone
+    try:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(f"{item['name']}.trashinfo", dir_fd=info_fd)
+    finally:
+        os.close(info_fd)
+
+
+def clear_notes(recycle_dir: str) -> None:
+    """Removes every note left in the bin's info folder (of items already gone), through a handle on
+    that folder: an info folder that is a link is left alone."""
+    try:
+        fd = _open_bin_folder(recycle_dir, "info")
+    except OSError:
+        return
+    try:
+        for name in os.listdir(fd):
+            with contextlib.suppress(IsADirectoryError, PermissionError, FileNotFoundError):
+                os.unlink(name, dir_fd=fd)
+    finally:
+        os.close(fd)
 
 
 def leaving(recycle_dir: str, held: list[dict[str, Any]], now: float | None = None) -> dict[str, float]:

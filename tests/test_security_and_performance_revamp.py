@@ -104,7 +104,10 @@ def test_check_user_path_access_appdata_isolation():
     check_user_path_access("/mnt/user/appdata/plex", admin)
 
 
-def test_check_user_path_access_home_isolation():
+def test_check_user_path_access_home_isolation(monkeypatch):
+    from backend import places
+
+    monkeypatch.setattr(places, "homes_root", lambda: "/mnt/user/homes")  # only the real homes count
     user_alice = AuthenticatedPrincipal(
         {
             "user_id": "usr_alice",

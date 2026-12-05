@@ -208,17 +208,22 @@ def indexed_path_checker(principal: AuthenticatedPrincipal | None, write: bool =
         return lambda path: within_token_folders(path, folders) and inner(path)
     if _is_files_admin(principal):
         return lambda _path: True
+    from backend import places
     from backend.services.share_access import file_level, grants_for
 
     username = (principal.username or "").lower()
     grants = grants_for(username) if username else []
+    homes = places.homes_roots(resolve=False)  # once, and without touching a disk
     cache: dict[str, bool] = {}
     levels = ("write",) if write else ("read", "write")
+
+    def level_of(name: str, path: str, held: list[tuple[str, str]]) -> str:
+        return file_level(name, path, held, homes)
 
     def readable(path: str) -> bool:
         ok = cache.get(path)
         if ok is None:
-            ok = cache[path] = _indexed_readable(path, username, grants, file_level, levels)
+            ok = cache[path] = _indexed_readable(path, username, grants, level_of, levels)
         return ok
 
     return readable

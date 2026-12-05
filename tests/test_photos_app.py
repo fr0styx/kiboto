@@ -576,7 +576,10 @@ def test_the_person_route_asks_whether_the_namer_sees_the_other(client, auth_hea
 
 
 def test_the_write_rule_for_index_paths(monkeypatch):
+    from backend import places
     from backend.services import path_access, share_access
+
+    monkeypatch.setattr(places, "homes_root", lambda: "/mnt/user/homes")
 
     monkeypatch.setattr(
         share_access, "grants_for", lambda u: [("/mnt/user/Family", "read"), ("/mnt/user/Own", "write")]

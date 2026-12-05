@@ -31,3 +31,26 @@ def record(kind: str, path: str) -> None:
 
 def homes_root() -> str:
     return recorded("homes") or os.path.join(getattr(config, "POOL_PATH", "/mnt/user"), "homes")
+
+
+UNRAID_HOMES = "/mnt/user/homes"
+
+
+def homes_roots(resolve: bool = True) -> list[str]:
+    """The real homes folders: the one Kiboto keeps people's folders in, and Unraid's own. Only these
+    count as "homes" in access rules; a folder of that name anywhere else (a backup, a replica, one
+    made by hand) is an ordinary folder (OS9-FILESMEDIA-5). resolve=False reads no disk (for paths
+    from the index, stored canonical): the recorded place is not resolved through links."""
+    root = homes_root()
+    roots = [os.path.realpath(root) if resolve else os.path.normpath(root)]
+    if getattr(config, "POOL_PATH", "/mnt/user") == "/mnt/user" and UNRAID_HOMES not in roots:
+        roots.append(UNRAID_HOMES)
+    return roots
+
+
+def home_owner(canonical: str) -> str | None:
+    """Whose home a canonical path is in ("" for a homes folder itself), or None outside them."""
+    for root in homes_roots():
+        if canonical == root or canonical.startswith(root.rstrip("/") + "/"):
+            return canonical[len(root) :].strip("/").split("/", 1)[0].lower()
+    return None

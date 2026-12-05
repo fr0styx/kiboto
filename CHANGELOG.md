@@ -38,6 +38,16 @@ A sign-in name that has no account is no longer written to the security log, and
 
 The old API tokens list is shown only to the built-in administrator.
 
+Files: Create archive no longer reads files through links; a link is now stored as a link, and extracting a tar refuses a link that points out of its own folder.
+
+Recycle Bin: emptying a bin no longer follows a folder that was replaced by a link while it was being emptied.
+
+Files: only the real homes folder now counts as homes; a folder called "homes" anywhere else no longer gives anyone a private folder in it.
+
+Share links and the family portal now keep age limits: a video above the limit of the person who shared it is refused, and a shared folder's zip leaves it out.
+
+Network shares: sign-in hours and "must change password" now apply to SMB; the person's network account is off outside their hours and until they choose their own password.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

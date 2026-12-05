@@ -55,7 +55,10 @@ def _add(conn, path, chunks):
 
 
 @pytest.fixture
-def index(tmp_path):
+def index(tmp_path, monkeypatch):
+    from backend import places
+
+    monkeypatch.setattr(places, "homes_root", lambda: HOMES)
     conn = sqlite3.connect(str(tmp_path / "rag.db"), check_same_thread=False)
     conn.executescript(rag_schema.INDEX)
     _add(conn, f"{HOMES}/ann/letters/landlord.txt", ["Dear landlord, the boiler in the flat is broken again."])

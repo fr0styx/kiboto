@@ -789,7 +789,10 @@ def create_user(
     try:
         eng = _samba_engine()
         if eng is not None:
-            eng.sync_samba_user(username=username_clean, password=password)
+            # a temporary password the person must change never opens the shares: Samba gets the
+            # real one at the change (update_user_password) (OS9-FILESMEDIA-7)
+            smb_password = secrets.token_urlsafe(32) if must_change_password else password
+            eng.sync_samba_user(username=username_clean, password=smb_password)
     except Exception:
         ignored("backend.users_db.create_user")
     _refresh_samba_access()  # a new person is in, or out of, each share's network list at once (SET-01)
@@ -987,7 +990,11 @@ def _network_follows_status(user_id: str, active: bool) -> None:
     try:
         eng = _samba_engine()
         if eng is not None:
-            eng.set_account_enabled(name, active)
+            from backend.signin_hours import network_open
+
+            # turned on outside their sign-in hours, or before a new password: on at the next minute
+            # that allows it (services/smb_hours.py)
+            eng.set_account_enabled(name, active and network_open(user))
     except (OSError, ValueError, RuntimeError):
         logger.warning("[Users] could not switch the network account of %s", name, exc_info=True)
 

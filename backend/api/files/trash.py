@@ -170,9 +170,7 @@ def _empty() -> dict:
                 purged += 1
             except OSError as e:
                 logger.warning(f"[FS] Could not purge {item['path']}: {e}")
-        info = os.path.join(b, "info")
-        for left in os.listdir(info) if os.path.isdir(info) else []:
-            os.remove(os.path.join(info, left))  # notes of items that were already gone
+        recycle_bin.clear_notes(b)  # notes of items that were already gone
         recycle_bin.auto_empty(b, force=True)  # records the bin as empty
     return {"status": "ok", "purged_count": purged}
 
