@@ -18,6 +18,8 @@ LOCKED_ERROR = "session_locked"
 # On every locked answer, so the page can tell it from other 423s (the ransomware write freeze)
 LOCKED_HEADER = "X-Session-Locked"
 WS_LOCKED_CODE = 4423  # a websocket of a locked session is closed with it
+WS_SIGNED_OUT_CODE = 4401  # an open websocket whose session was signed out or ended
+SIGNED_OUT_ERROR = "signed_out"
 
 # What a locked session may still reach: what the lock screen shows and does
 _OPEN_WHILE_LOCKED = {

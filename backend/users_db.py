@@ -1420,6 +1420,17 @@ def session_locked(raw_token: str) -> bool:
         return bool(cached and cached.get("locked"))
 
 
+def cached_session_state(raw_token: str) -> str:
+    """'locked' or 'open' for a session held in memory; '' when it isn't (signed out, ended, or not
+    read since this process started): an open websocket then reads it again (OS9-UI-2)."""
+    if not raw_token:
+        return ""
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    with _SESSION_CACHE_LOCK:
+        cached = _SESSION_CACHE.get(token_hash)
+        return "" if cached is None else ("locked" if cached.get("locked") else "open")
+
+
 def revoke_user_session(raw_token: str, db_path: str | None = None) -> None:
     _bump_people()  # the devices list follows (SET-19)
     if not raw_token:

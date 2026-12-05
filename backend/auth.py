@@ -339,7 +339,8 @@ class SessionLockGuard:
     """Websockets and live streams of a locked session (backend/session_lock.py); auth_middleware
     refuses its other requests.
 
-    A websocket opened with a locked session's cookie is refused before it is accepted. A live
+    A websocket opened with a locked session's cookie is refused before it is accepted; one already
+    open is closed at its next frame once the session is locked or signed out (_SocketWatch). A live
     stream (text/event-stream) that was open when its session was locked ends at its next event:
     the browser reconnects, and that request gets the 423 that shows the lock screen."""
 
@@ -348,12 +349,17 @@ class SessionLockGuard:
 
     async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
         if scope["type"] == "websocket":
-            if await _websocket_locked(scope):
+            token = _websocket_token(scope)
+            if token and await _websocket_locked(token):
                 from backend.session_lock import LOCKED_ERROR, WS_LOCKED_CODE
 
                 await send({"type": "websocket.close", "code": WS_LOCKED_CODE, "reason": LOCKED_ERROR})
                 return
-            await self.app(scope, receive, send)
+            if not token:
+                await self.app(scope, receive, send)
+                return
+            frames = _SocketWatch(token, send)
+            await self.app(scope, frames.receive(receive), frames.send)
             return
         if scope["type"] != "http" or not scope.get("path", "").startswith("/api/"):
             await self.app(scope, receive, send)
@@ -377,15 +383,74 @@ class SessionLockGuard:
         await self.app(scope, receive, guarded_send)
 
 
-async def _websocket_locked(scope: dict) -> bool:
+def _websocket_token(scope: dict) -> str:
     from starlette.requests import HTTPConnection
 
     conn = HTTPConnection(scope)
-    token = session_cookie(conn.cookies) or conn.cookies.get("session_token") or ""
-    if not token:
-        return False
+    return session_cookie(conn.cookies) or conn.cookies.get("session_token") or ""
+
+
+async def _websocket_locked(token: str) -> bool:
     sess = await asyncio.to_thread(validate_user_session, token)  # a database read: off the event loop
     return bool(sess and sess.get("locked"))
+
+
+class _SocketWatch:
+    """An open websocket of a signed-in session (a terminal, a console, a remote desktop): every frame
+    either way first asks whether the session is still open, from memory; it is read again at most
+    every few seconds when memory doesn't hold it. Once the session is locked or signed out, the
+    socket is closed and nothing more passes (OS9-UI-2)."""
+
+    RECHECK_S = 2.0
+
+    def __init__(self, token: str, send: Any) -> None:
+        self.token = token
+        self._send = send
+        self.closed = False
+        self._read_at = time.monotonic()
+
+    async def _why_end(self) -> tuple[int, str] | None:
+        from backend import session_lock
+        from backend.users_db import cached_session_state
+
+        state = cached_session_state(self.token)
+        if state == "":
+            if time.monotonic() - self._read_at < self.RECHECK_S:
+                return None
+            self._read_at = time.monotonic()
+            sess = await asyncio.to_thread(validate_user_session, self.token)
+            state = "" if not sess else ("locked" if sess.get("locked") else "open")
+        if state == "locked":
+            return session_lock.WS_LOCKED_CODE, session_lock.LOCKED_ERROR
+        if state == "":
+            return session_lock.WS_SIGNED_OUT_CODE, session_lock.SIGNED_OUT_ERROR
+        return None
+
+    async def _close_if_ended(self) -> bool:
+        if self.closed:
+            return True
+        why = await self._why_end()
+        if why is None:
+            return False
+        self.closed = True
+        await self._send({"type": "websocket.close", "code": why[0], "reason": why[1]})
+        return True
+
+    def receive(self, receive: Any) -> Any:
+        async def guarded() -> dict:
+            message = await receive()
+            if message["type"] == "websocket.receive" and await self._close_if_ended():
+                return {"type": "websocket.disconnect", "code": 1000}  # the frame never reaches the route
+            return message
+
+        return guarded
+
+    async def send(self, message: dict) -> None:
+        if self.closed:
+            return  # closed for the lock or the sign-out: what the route still sends is dropped
+        if message["type"] == "websocket.send" and await self._close_if_ended():
+            return
+        await self._send(message)
 
 
 def client_ip(request: Request) -> str:

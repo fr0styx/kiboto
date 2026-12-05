@@ -5,10 +5,12 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, Field
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
 from backend.services import web_push
 
 router = APIRouter(prefix="/push", tags=["Push notifications"])
+# A person's phones and browsers, and the alerts sent to them, are the person's own: an API token
+# (or a ticket made from one) may not add, list, remove or test them (OS9-UI-1)
 
 
 class SubKeys(BaseModel):
@@ -32,6 +34,7 @@ def vapid_public_key(principal: AuthenticatedPrincipal = Depends(get_current_pri
 
 @router.post("/subscribe")
 def subscribe(req: Subscription, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    refuse_unless_person(principal)
     try:
         web_push.subscribe(principal.username, req.model_dump(), request.headers.get("user-agent", ""))
     except ValueError as e:
@@ -41,11 +44,13 @@ def subscribe(req: Subscription, request: Request, principal: AuthenticatedPrinc
 
 @router.post("/unsubscribe")
 def unsubscribe(req: Unsubscribe, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    refuse_unless_person(principal)
     return {"removed": web_push.unsubscribe(req.endpoint, principal.username)}
 
 
 @router.get("/devices")
 def devices(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> list[dict[str, Any]]:
+    refuse_unless_person(principal)
     return [
         {
             "id": web_push.device_id(s["endpoint"]),
@@ -63,6 +68,7 @@ def remove_device(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, bool]:
     """Stops notifications to one of your devices (a lost phone, an old browser)."""
+    refuse_unless_person(principal)
     if not web_push.remove_device(device_id, principal.username):
         raise HTTPException(status_code=404, detail="That device was not found among yours.")
     return {"removed": True}
@@ -70,6 +76,7 @@ def remove_device(
 
 @router.post("/test", dependencies=[Depends(require_scope("system:config", "users:read", "system:view"))])
 def test_push(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    refuse_unless_person(principal)
     res = web_push.notify("Kiboto test", "Notifications reach this device.", users=[principal.username])
     if not res:
         raise HTTPException(status_code=404, detail="No device of yours has notifications turned on.")

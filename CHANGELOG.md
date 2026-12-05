@@ -14,6 +14,10 @@ The container terminal and VM consoles now wait for a required password change o
 
 A one-time ticket made from an API token is still treated as an API token, so what only a signed-in person may do stays refused to it.
 
+A container terminal, VM console or remote desktop that is open when the desktop locks or signs out is now closed instead of staying usable.
+
+API tokens can no longer add, list, remove or test the phones and browsers that get a person's alerts.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 
