@@ -44,7 +44,7 @@ def test_tier_mover_aborts_and_keeps_source_on_checksum_mismatch(monkeypatch, tm
     src.write_bytes(b"original-bytes")
 
     monkeypatch.setattr(
-        tier_mover, "_hash_at", lambda dir_fd, name: "0" * 64 if name.endswith(tier_mover.PART) else "1" * 64
+        tier_mover, "_hash_at", lambda dir_fd, name, **_kw: "0" * 64 if name.endswith(tier_mover.PART) else "1" * 64
     )
     status, moved = tier_mover.move_one(str(fast), str(slow), "important.dat", keep_free=0)
     assert status == "corrupt"

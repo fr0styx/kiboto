@@ -7,10 +7,13 @@ Kiboto chose the files; this only moves them, and for each one it is careful in 
   1. a file someone has open is left alone;
   2. it is copied to the slow side under a temporary name and written through to the drive;
   3. the copy is checked against the original, and the original must not have changed meanwhile;
-  4. only then does the copy get its real name, and only after that is the original removed.
+  4. only then does the copy get its real name, and only after that is the original removed, once
+     it is still unchanged and nobody has it open.
 
 A file that is already on the slow side under the same name is never replaced. Whatever stops a
-file from moving leaves it where it was."""
+file from moving leaves it where it was. The temporary name starts with a dot (hidden), and one
+left behind by a mover that was killed is removed the next time that file moves. A file bigger
+than the slow side's free space is skipped; the files after it still move."""
 
 import errno
 import fcntl
@@ -24,7 +27,8 @@ import sys
 import time
 from typing import Any
 
-PART = ".kiboto-moving"
+PART = ".kiboto-moving"  # the copy is ".<name>.kiboto-moving" until it has been checked
+NAME_MAX = 255
 ERRORS_LISTED = 50
 ROOM_KEPT = 64 * 1024 * 1024  # the slow side is never filled to the last byte
 NO_POINT_GOING_ON = (errno.ENOSPC, errno.EDQUOT, errno.EROFS)
@@ -45,11 +49,11 @@ def _stop(_signum: int, _frame: Any) -> None:
     raise Stopped()
 
 
-def in_use(path: str) -> bool:
+def in_use(path: str, dir_fd: int | None = None) -> bool:
     """True when someone has the file open: the kernel grants a write lease only on a file nobody
     else has open. A filesystem that cannot say (it has no leases) counts as not in use."""
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=dir_fd)
     except OSError:
         return True
     try:
@@ -65,6 +69,32 @@ def in_use(path: str) -> bool:
 
 def _same(a: os.stat_result, b: os.stat_result) -> bool:
     return a.st_size == b.st_size and a.st_mtime_ns == b.st_mtime_ns
+
+
+def _untouched(a: os.stat_result, b: os.stat_result) -> bool:
+    """The same file, not written to and not changed in any other way since `a` was taken."""
+    return _same(a, b) and a.st_ctime_ns == b.st_ctime_ns and (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+
+
+def part_name(name: str) -> str:
+    """The hidden name the copy has until it is checked; a name too long for that gets a short one."""
+    part = "." + name + PART
+    if len(os.fsencode(part)) <= NAME_MAX:
+        return part
+    return "." + hashlib.sha256(os.fsencode(name)).hexdigest()[:32] + PART
+
+
+def _drop_leftovers(name: str, ddir: int) -> None:
+    """A copy a killed mover left behind (the original is still on the fast side, so the copy was
+    never finished): removed, or it would block this file every night. The name the copy had
+    before 5 Dec 2026 (the file's own name with PART after it) counts too."""
+    for part in (part_name(name), name + PART):
+        try:
+            st = os.stat(part, dir_fd=ddir, follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+        if stat.S_ISREG(st.st_mode):
+            os.unlink(part, dir_fd=ddir)
 
 
 DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -155,11 +185,14 @@ def move_one(fast_root: str, slow_root: str, rel: str, keep_free: int = ROOM_KEP
         if in_use(os.path.join(fast_root, rel)):
             return "in_use", 0
         room = os.statvfs(slow_root)
-        if room.f_bavail * room.f_frsize < before.st_size + max(keep_free, ROOM_KEPT):
-            return "no_room", 0
+        free, keep = room.f_bavail * room.f_frsize, max(keep_free, ROOM_KEPT)
+        if free < before.st_size + keep:
+            # too big for what is left: the next, smaller files may still fit, unless nothing does
+            return ("too_big" if free > keep else "no_room"), 0
         ddir = _folders_like(fast_root, slow_root, dirs)
         if _there(name, ddir):
             return "already_there", 0
+        _drop_leftovers(name, ddir)
         return _copy_and_swap(sdir, ddir, name, before)
     finally:
         os.close(sdir)
@@ -195,10 +228,13 @@ def acls_like(src: int, dst: int, folder: bool = False) -> None:
                 raise
 
 
-def _hash_at(dir_fd: int, name: str) -> str:
-    """SHA-256 of a file opened without following symlinks inside dir_fd."""
+def _hash_at(dir_fd: int, name: str, from_drive: bool = False) -> str:
+    """SHA-256 of a file opened without following symlinks inside dir_fd. `from_drive`: what was
+    just written is dropped from the cache first, so the check reads the drive, not memory."""
     h = hashlib.sha256()
     with open(name, "rb", opener=lambda n, f: os.open(n, f | os.O_NOFOLLOW, dir_fd=dir_fd)) as fh:
+        if from_drive and hasattr(os, "posix_fadvise"):
+            os.posix_fadvise(fh.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
         while True:
             chunk = fh.read(8 * 1024 * 1024)
             if not chunk:
@@ -208,7 +244,7 @@ def _hash_at(dir_fd: int, name: str) -> str:
 
 
 def _copy_and_swap(sdir: int, ddir: int, name: str, before: os.stat_result) -> tuple[str, int]:
-    part = name + PART
+    part = part_name(name)
     made = False
     try:
         # opened by name in the open folder, never following a link (and the file keeps its name)
@@ -236,13 +272,18 @@ def _copy_and_swap(sdir: int, ddir: int, name: str, before: os.stat_result) -> t
             os.unlink(part, dir_fd=ddir)
             made = False
             return "changed", 0  # someone wrote to it while it was copied: it stays, and is tried another night
-        if _hash_at(sdir, name) != _hash_at(ddir, part):
+        if _hash_at(sdir, name) != _hash_at(ddir, part, from_drive=True):
             os.unlink(part, dir_fd=ddir)
             made = False
             return "corrupt", 0
         os.replace(part, name, src_dir_fd=ddir, dst_dir_fd=ddir)
         made = False
         os.fsync(ddir)
+        if not _untouched(before, os.stat(name, dir_fd=sdir, follow_symlinks=False)) or in_use(name, sdir):
+            # written to, or opened, while it was checked: the original stays and the copy goes
+            os.unlink(name, dir_fd=ddir)
+            os.fsync(ddir)
+            return "changed", 0
         os.unlink(name, dir_fd=sdir)
     except (OSError, Stopped):
         if made and _there(part, ddir):

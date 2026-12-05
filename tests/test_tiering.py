@@ -67,6 +67,8 @@ def nas(tmp_path, monkeypatch):
     monkeypatch.setattr(tr, "STATE_FILE", str(data / "tiering.json"))
     monkeypatch.setattr(tr, "JOBS_DIR", str(data / "tiering"))
     monkeypatch.setattr(tr, "SETTLE_SECS", 0)
+    monkeypatch.setattr(tr.sleep_wait, "path_asleep", lambda path: False)  # never the test machine's drives
+    monkeypatch.setattr(tr.sleep_wait, "_WAITING", set())
     monkeypatch.setattr(merged_folders, "STATE_FILE", str(data / "tier_merge.json"))
     monkeypatch.setattr(open_watch, "DB_FILE", str(data / "opens.db"))
     open_watch._seen.clear()

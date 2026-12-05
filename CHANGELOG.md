@@ -52,6 +52,16 @@ Storage: a dead drive of an encrypted mirror can now be replaced with the machin
 
 Storage: the delete-and-erase dialog no longer lists the shared folders of another pool whose name begins the same way.
 
+Data tiering on Kiboto OS now moves files when thousands are due in one night; before, a long list was refused and nothing moved.
+
+A tiering run that is stopped or loses power no longer leaves a visible half copy that blocks that file on later nights.
+
+Tiering no longer removes a file that was changed or opened while its copy was being checked.
+
+One file too big for the slower drives no longer stops the whole tiering run; it is skipped and the rest still move.
+
+Nightly tiering and the off-site check and restore drill wait while the drives they read are asleep.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

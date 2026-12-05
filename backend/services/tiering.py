@@ -14,6 +14,7 @@ On Unraid only a share that stays on the SSD pool fits (cache "only"): Unraid's 
 "yes" share to the array every night and brings a "prefer" share's files back."""
 
 import contextlib
+import json
 import os
 import shutil
 import socket
@@ -26,7 +27,7 @@ from typing import Any
 from backend import docker_proxy, legacy_names, product, runtime, timing
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, json_locked, read_json
-from backend.services import open_watch, tier_merge
+from backend.services import open_watch, sleep_wait, tier_merge, tier_mover
 
 STATE_FILE = os.path.join(DATA_DIR, "tiering.json")
 JOBS_DIR = os.path.join(DATA_DIR, "tiering")
@@ -47,6 +48,7 @@ ROOM_KEPT = 64 * 1024 * 1024  # a slower drive is never filled to the last byte
 # owner and mode, and ask whether a file is open (LEASE)
 MOVER_MAY = list(docker_proxy.TIER_MOVER_CAPS)
 ELEVATED = {"X-Kiboto-Elevated": "1"}
+DOOR_BATCH_BYTES = 48 * 1024  # one request to the host door stays well under its 64 KiB (host_door.MAX_REQUEST)
 
 _lock = threading.Lock()
 _ran: dict[str, str] = {}  # folder id -> the day it last ran on its schedule
@@ -406,15 +408,9 @@ def _hand_to_mover(folder: dict[str, Any], job_dir: str, files: list[str], slow:
         if os.path.exists(os.path.join(job_dir, leftover)):
             os.remove(os.path.join(job_dir, leftover))
     if runtime.without_root():  # Kiboto OS: the host door runs the mover, for a folder it merged itself
-        from backend import door
-
-        try:
-            done = door.via("tier.move", move_here, fast=folder["fast"], slow=slow[0], keep_free=slow[1], files=files)
-        except (OSError, RuntimeError, ValueError) as e:
-            logger.warning("[Tiering] the host door did not move the files of %s: %s", folder["name"], e)
-            return "no_start"
-        atomic_write_json(os.path.join(job_dir, "result.json"), done if isinstance(done, dict) else {})
-        return str(done.get("why") or "") if isinstance(done, dict) else "no_result"
+        done = _through_door(folder, files, slow)
+        atomic_write_json(os.path.join(job_dir, "result.json"), done)
+        return str(done.get("why") or "")
     job = {"fast": "/fast", "slow": "/slow", "keep_free": slow[1], "files": files}
     atomic_write_json(os.path.join(job_dir, "job.json"), job)
     me = _self()
@@ -433,6 +429,52 @@ def _hand_to_mover(folder: dict[str, Any], job_dir: str, files: list[str], slow:
         _docker("POST", f"/containers/{CONTAINER}/stop?t={STOP_WAIT_SECS}")
     _docker("DELETE", f"/containers/{CONTAINER}?force=true")
     return why
+
+
+def batches(files: list[str], room: int) -> list[list[str]]:
+    """The night's files in groups whose names, written as the door's request writes them, take at
+    most `room` bytes each (a single name always gets a group of its own)."""
+    out: list[list[str]] = []
+    group: list[str] = []
+    used = 0
+    for rel in files:
+        size = len(json.dumps(rel)) + 2
+        if group and used + size > room:
+            out.append(group)
+            group, used = [], 0
+        group.append(rel)
+        used += size
+    return [*out, group] if group else out
+
+
+def _through_door(folder: dict[str, Any], files: list[str], slow: tuple[str, int]) -> dict[str, Any]:
+    """The run through the host door, in requests small enough for it, added up into one result.
+    A group that stops (the slow side is full, the mover was stopped, the door failed) ends the run,
+    and what moved before it still counts."""
+    from backend import door
+
+    total: dict[str, Any] = {"moved": [], "bytes": 0, "counts": {}, "errors": [], "stopped": "", "why": ""}
+    end = time.time() + RUN_LIMIT_SECS
+    for group in batches(files, DOOR_BATCH_BYTES - len(json.dumps([folder["fast"], slow[0]]))):
+        if time.time() > end:
+            total["why"] = "too_long"
+            break
+        try:
+            said = door.via("tier.move", move_here, fast=folder["fast"], slow=slow[0], keep_free=slow[1], files=group)
+        except (OSError, RuntimeError, ValueError) as e:
+            logger.warning("[Tiering] the host door did not move the files of %s: %s", folder["name"], e)
+            total["why"] = "no_start"
+            break
+        done: dict[str, Any] = said if isinstance(said, dict) else {"why": "no_result"}
+        total["moved"] += [str(m) for m in done.get("moved") or []]
+        total["bytes"] += int(done.get("bytes") or 0)
+        for how, n in (done.get("counts") or {}).items():
+            total["counts"][how] = total["counts"].get(how, 0) + int(n)
+        total["errors"] = (total["errors"] + list(done.get("errors") or []))[: tier_mover.ERRORS_LISTED]
+        if done.get("stopped") or done.get("why"):
+            total.update(stopped=str(done.get("stopped") or ""), why=str(done.get("why") or ""))
+            break
+    return total
 
 
 def _run(folder: dict[str, Any], how: str, now: float | None) -> dict[str, Any]:
@@ -475,6 +517,8 @@ def _tell(folder: dict[str, Any], run_: dict[str, Any]) -> None:
     """A run that moved something, or could not, goes to the activity log."""
     from backend.state import add_event, event_text
 
+    if run_["why"] == "asleep":
+        return  # the fast side's drives slept: nothing was tried, and the run comes when they are awake
     if run_["why"] or run_["errors"]:
         add_event(
             "warning",
@@ -499,20 +543,29 @@ def run_due(now: float | None = None) -> list[str]:
         _tried["watch"] = now
         watch_soon()  # the listener ended, or could not start: try again
     day = timing.day_of(RUN_AT, now)
-    if not day:
-        return []
-    left = _left_merged()
+    left = _left_merged() if day else []
     if left and _ran.get("unmerge") != day:
         _ran["unmerge"] = day
         threading.Thread(target=_unmerge, args=(left,), name="tiering-unmerge", daemon=True).start()
     due = []
     for folder in folders():
-        if _ran.get(folder["id"]) != day:
+        key = f"tiering:{folder['id']}"
+        if day and _ran.get(folder["id"]) != day:
             _ran[folder["id"]] = day
+        elif not sleep_wait.waiting(key):
+            continue
+        if not _fast_asleep(folder, key, now):
             due.append(folder["name"])
     if due:
         threading.Thread(target=_run_all, args=(due, now), name="tiering-night", daemon=True).start()
     return due
+
+
+def _fast_asleep(folder: dict[str, Any], key: str, now: float) -> bool:
+    """Choosing the night's files walks the fast side, which can be a pool of spinning drives: while
+    they sleep the run waits and starts once they are awake (sleep_wait), unless it is overdue."""
+    last = folder.get("last_run") or {}
+    return sleep_wait.hold(key, [folder["fast"]], last.get("ended"), folder.get("since"), 86400, now)
 
 
 def _left_merged() -> list[str]:
@@ -525,6 +578,9 @@ def _left_merged() -> list[str]:
 def _unmerge(paths: list[str]) -> None:
     """Each one becomes an ordinary folder again once nothing is left on its slow side."""
     for path in paths:
+        slow = (tier_merge.of(path) or {}).get("slow") or ""
+        if slow and sleep_wait.path_asleep(slow):
+            continue  # looking for files left there would wake its drives: another night
         try:
             if tier_merge.remove_if_empty(path):
                 logger.info("[Tiering] %s is an ordinary folder again: nothing was left on the slower pool", path)
@@ -648,6 +704,7 @@ def view(now: float | None = None) -> dict[str, Any]:
 
 
 MOVE_DIR = "/var/lib/kiboto-door/tier-move"
+MOVE_LOCK = ".lock"  # held by the mover while it runs, even when the door that started it has gone
 
 
 def move_here(fast: str, slow: str, keep_free: int, files: list[Any]) -> dict[str, Any]:
@@ -670,20 +727,52 @@ def move_here(fast: str, slow: str, keep_free: int, files: list[Any]) -> dict[st
     if isinstance(keep_free, bool) or not isinstance(keep_free, int) or keep_free < 0:
         raise ValueError("Not moving: that is not an amount of free space.")
     os.makedirs(MOVE_DIR, mode=0o700, exist_ok=True)
-    for leftover in ("job.json", "result.json"):
-        if os.path.lexists(os.path.join(MOVE_DIR, leftover)):
-            os.remove(os.path.join(MOVE_DIR, leftover))
-    _write_job({"fast": fast, "slow": slow, "keep_free": keep_free, "files": files})
+    lock = _move_lock()
+    if lock is None:
+        return {"why": "busy"}  # a mover started earlier (before the door or Kiboto restarted) still runs
     try:
-        subprocess.run(  # noqa: S603
+        for leftover in ("job.json", "result.json"):
+            if os.path.lexists(os.path.join(MOVE_DIR, leftover)):
+                os.remove(os.path.join(MOVE_DIR, leftover))
+        _write_job({"fast": fast, "slow": slow, "keep_free": keep_free, "files": files})
+        proc = subprocess.Popen(  # noqa: S603
             [sys.executable, tier_mover.__file__, os.path.join(MOVE_DIR, "job.json")],
-            timeout=RUN_LIMIT_SECS,
-            check=False,
-            capture_output=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            pass_fds=(lock,),
         )
+        if _ended(proc, RUN_LIMIT_SECS):
+            return _move_result()
+        proc.terminate()  # asked to stop, the mover leaves the file in hand and writes what it did
+        if not _ended(proc, STOP_WAIT_SECS):
+            proc.kill()
+            proc.wait()
+        return {**_move_result(), "why": "too_long"}
+    finally:
+        os.close(lock)
+
+
+def _ended(proc: Any, seconds: float) -> bool:
+    import subprocess
+
+    try:
+        proc.wait(timeout=seconds)
     except subprocess.TimeoutExpired:
-        return {"why": "too_long"}
-    return _move_result()
+        return False
+    return True
+
+
+def _move_lock() -> int | None:
+    """The mover's lock, taken (an open file the mover inherits), or None when another holds it."""
+    import fcntl
+
+    fd = os.open(os.path.join(MOVE_DIR, MOVE_LOCK), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return None
+    return fd
 
 
 def _write_job(job: dict[str, Any]) -> None:

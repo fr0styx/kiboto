@@ -118,9 +118,9 @@ def test_the_door_moves_files_only_for_a_folder_it_merged(storage, monkeypatch, 
         ran.append(cmd)
         job = json.loads((tmp_path / "move" / "job.json").read_text())
         (tmp_path / "move" / "result.json").write_text(json.dumps({"moved": job["files"], "bytes": 3}))
-        return SimpleNamespace(returncode=0)
+        return SimpleNamespace(returncode=0, wait=lambda timeout=None: 0)
 
-    monkeypatch.setattr("subprocess.run", run)
+    monkeypatch.setattr("subprocess.Popen", run)
     done = tiering.move_here(MERGE["fast"], MERGE["slow"], 64, ["a/b.mkv"])
     assert done == {"moved": ["a/b.mkv"], "bytes": 3} and ran[0][-1].endswith("job.json")
     for files in (["../x"], ["/etc/shadow"], ["a/../../x"], [3], "a"):

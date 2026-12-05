@@ -1136,6 +1136,43 @@ def _due_and_awake(repo: dict[str, Any], now: float) -> bool:
     return not sleep_wait.hold(key, paths, repo.get("last_backup"), repo.get("created_at"), 86400, now)
 
 
+CHECK_EVERY_SECS = 7 * 86400
+
+
+def _check_due(repo: dict[str, Any], now: float, hour: int) -> bool:
+    """The weekly check, three hours after the backup's hour (or owed since its drives slept)."""
+    from backend.services import sleep_wait
+
+    if sleep_wait.waiting(f"offsite-check:{repo['id']}"):
+        return True
+    late = now - float(repo.get("last_check") or 0) > CHECK_EVERY_SECS
+    return late and bool(repo.get("initialized")) and hour == (repo["hour"] + 3) % 24
+
+
+def _drill_due(repo: dict[str, Any], now: float, hour: int) -> bool:
+    """The monthly restore drill, four hours after the backup's hour (or owed since its drives slept)."""
+    from backend.services import sleep_wait
+
+    if sleep_wait.waiting(f"offsite-drill:{repo['id']}"):
+        return True
+    late = now - float(repo.get("last_drill") or 0) > DRILL_EVERY_SECS
+    return late and bool(repo.get("last_backup")) and hour == (repo["hour"] + 4) % 24
+
+
+def _held(repo: dict[str, Any], what: str, now: float) -> bool:
+    """The check reads a repository kept on a drive here, and the drill also reads a live file of
+    the backed-up folders: while those drives sleep it waits, and starts once they are awake
+    (sleep_wait), unless it is overdue."""
+    from backend.services import sleep_wait
+
+    location = str(repo.get("location") or "")
+    paths = [location] if location.startswith("/") else []
+    if what == "drill":
+        paths += [str(p) for p in repo.get("paths") or []]
+    every, last = (CHECK_EVERY_SECS, "last_check") if what == "check" else (DRILL_EVERY_SECS, "last_drill")
+    return sleep_wait.hold(f"offsite-{what}:{repo['id']}", paths, repo.get(last), repo.get("created_at"), every, now)
+
+
 def run_due(now: float | None = None) -> list[str]:
     """Called every minute by the scheduler: daily backups at their hour (or late, once, when a day
     was missed), a weekly check."""
@@ -1149,19 +1186,11 @@ def run_due(now: float | None = None) -> list[str]:
             _update(repo["id"], last_attempt=now)
             threading.Thread(target=_safe, args=(backup, repo["id"]), daemon=True, name=f"offsite-{repo['id']}").start()
             started.append(repo["id"])
-        elif (
-            now - float(repo.get("last_check") or 0) > 7 * 86400
-            and repo.get("initialized")
-            and t.tm_hour == (repo["hour"] + 3) % 24
-        ):
+        elif _check_due(repo, now, t.tm_hour) and not _held(repo, "check", now):
             threading.Thread(
                 target=_safe, args=(check, repo["id"]), daemon=True, name=f"offsite-check-{repo['id']}"
             ).start()
-        elif (
-            now - float(repo.get("last_drill") or 0) > DRILL_EVERY_SECS
-            and repo.get("last_backup")
-            and t.tm_hour == (repo["hour"] + 4) % 24
-        ):
+        elif _drill_due(repo, now, t.tm_hour) and not _held(repo, "drill", now):
             threading.Thread(
                 target=_safe, args=(drill, repo["id"]), daemon=True, name=f"offsite-drill-{repo['id']}"
             ).start()

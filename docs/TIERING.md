@@ -45,8 +45,13 @@ service runs that program instead, only for a folder it merged itself. For each 
 
 1. leaves the file alone if someone has it open;
 2. copies it to the slower drives under a temporary name and writes it through to the drive;
-3. checks the copy, and that the original did not change meanwhile;
-4. gives the copy its real name, and only then removes the original.
+3. checks the copy, read back from the drive, and that the original did not change meanwhile;
+4. gives the copy its real name, and only then removes the original, once it is still unchanged
+   and nobody has opened it in the meantime (otherwise the copy goes and the original stays).
+
+The temporary name is hidden (it starts with a dot). A copy left half-made by a power cut or a
+stopped run is removed the next time that file moves. A file bigger than the free space left on
+the slower drives is skipped, and the smaller files after it still move.
 
 A file that is already on the slower drives under the same name is never replaced. A file with a
 second name (a hard link), a link and a hidden file (its name starts with a dot) are left where
@@ -54,7 +59,9 @@ they are. Whatever stops a file from moving leaves it on the fast pool, and it i
 another night. The file keeps its owner, its permissions and its dates.
 
 **Moving wakes the slower drives.** If they sleep, they spin up at 03:00 on the nights when there
-is something to move, and go back to sleep on their own.
+is something to move, and go back to sleep on their own. Choosing the files reads only the folder
+on the fast pool; when that pool's own drives sleep, the night's run waits until they are awake
+(after three days without a run it goes ahead anyway).
 
 **One way only.** A file that has moved stays on the slower drives, also when you open it again or
 turn tiering off. To have it on the fast pool again, copy it there yourself.
