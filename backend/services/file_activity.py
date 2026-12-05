@@ -4,7 +4,8 @@ The File Explorer and the file API record deletes, renames, moves, copies, resto
 new folders and archives here, in history.db. Changes made over SMB and WebDAV come here too,
 for the shared folders an administrator turned that on for (services/share_activity.py), in
 batches. Each entry says which way it came (`protocol`) and from which device. Administrators
-(audit:read) can search it in Settings → Security; entries older than 90 days are removed.
+(audit:read) can search it in Settings → Security; entries older than 90 days are removed, and
+past a size cap the oldest go early, after an alert (table_cap).
 Recording never fails a file operation: a database error is logged and the operation goes on.
 
 What happens inside the private home folders is never written here. A move between a shared
@@ -26,6 +27,7 @@ from backend.ignored_errors import ignored
 
 RETENTION_DAYS = 90
 MAX_LIMIT = 500
+MAX_ROWS = 2_000_000  # about 600 MB of history.db at the most; an alert goes out first (table_cap)
 ACTIONS = (
     "delete",  # moved to the Recycle Bin
     "delete_permanent",
@@ -55,6 +57,10 @@ _PRIVATE: collections.OrderedDict[str, collections.deque[dict[str, Any]]] = coll
 _PRIVATE_LOCK = threading.Lock()
 _PRUNE_EVERY = 3600.0
 _last_prune = [0.0]
+_cap_state: dict[str, Any] = {"warned": 0.0, "rows": 0, "dropped_early": 0}
+# home folders outside the current homes root (an old root after a move, a home set elsewhere)
+_OTHER_HOMES_FOR = 60.0
+_other_homes: dict[str, Any] = {}
 
 
 def _who(principal: Any) -> tuple[str, str]:
@@ -85,14 +91,55 @@ def _homes() -> str:
     return os.path.normpath(places.homes_root())
 
 
+def other_homes(homes: str | None = None) -> tuple[tuple[str, bool], ...]:
+    """Home folders outside the current homes root, as (folder, whether it holds homes): each
+    person's own folder set elsewhere, and the pool's homes folder that WebDAV and SFTP fall back
+    to or that held the homes before they moved. Read from users.db at most once a minute."""
+    from backend.config import POOL_PATH
+
+    homes = os.path.normpath(homes if homes is not None else _homes())
+    hit = _other_homes.get(homes)
+    if hit and time.time() - hit[0] < _OTHER_HOMES_FOR:
+        return hit[1]
+    found: dict[str, bool] = {os.path.normpath(os.path.join(POOL_PATH, "homes")): True}
+    try:
+        from backend.users_db import users_db_session
+
+        with users_db_session(readonly=True) as conn:
+            for (home,) in conn.execute("SELECT home_directory FROM users WHERE home_directory != ''"):
+                found.setdefault(os.path.normpath(str(home)), False)
+    except sqlite3.Error:
+        ignored("backend.services.file_activity.other_homes")
+    # never a folder that holds the pool or the homes root: that would leave nothing to record
+    keep = [d for d in sorted(found) if d.count("/") >= 2 and not _under(d, homes) and not _under(POOL_PATH, d)]
+    dirs = tuple((d, found[d]) for d in keep if not _under(homes, d))
+    _other_homes[homes] = (time.time(), dirs)
+    return dirs
+
+
+def _under(norm: str, root: str) -> bool:
+    return norm == root or norm.startswith(root.rstrip("/") + "/")
+
+
 def in_private(path: str, homes: str | None = None) -> bool:
     """Whether a path is inside the private home folders (the folder that holds them counts too:
-    each name in it is someone's home). By its words only: nothing on a disk is looked at."""
+    each name in it is someone's home), or inside a home folder kept elsewhere (other_homes). By its
+    words only: nothing on a disk is looked at."""
     if not path:
         return False
     homes = homes if homes is not None else _homes()
     norm = os.path.normpath(path)
-    return norm == homes or norm.startswith(homes.rstrip("/") + "/")
+    return _under(norm, homes) or any(_under(norm, d) for d, _holds in other_homes(homes))
+
+
+def mask_private(path: str, homes: str) -> str:
+    """A private path as it may be written down: whose folder it is, not what is in it."""
+    if _under(path, homes):
+        return mask_home(path, homes)
+    for d, holds in other_homes(homes):
+        if _under(path, d):
+            return mask_home(path, d) if holds else (d + "/…" if path != d else d)
+    return path
 
 
 def private_parts(path: str, target: str = "", homes: str | None = None) -> tuple[str, str] | None:
@@ -103,8 +150,8 @@ def private_parts(path: str, target: str = "", homes: str | None = None) -> tupl
     in_path, in_target = in_private(path, homes), in_private(target, homes)
     if in_path and (in_target or not target):
         return None
-    path = mask_home(os.path.normpath(path), homes) if in_path else path
-    return path, (mask_home(os.path.normpath(target), homes) if in_target else target)
+    path = mask_private(os.path.normpath(path), homes) if in_path else path
+    return path, (mask_private(os.path.normpath(target), homes) if in_target else target)
 
 
 def _keep_private(username: str, row: dict[str, Any]) -> None:
@@ -192,10 +239,30 @@ def add_rows(rows: Iterable[dict[str, Any]]) -> int:
             if now - _last_prune[0] > _PRUNE_EVERY:
                 _last_prune[0] = now
                 conn.execute("DELETE FROM file_activity WHERE ts < ?", (now - RETENTION_DAYS * 86400,))
+                from backend.services import table_cap
+
+                table_cap.trim(conn, "file_activity", MAX_ROWS, _cap_state, now, _alert_nearly_full)
     except sqlite3.Error:
         ignored("backend.services.file_activity.record")
         return 0
     return len(values)
+
+
+def _alert_nearly_full(rows: int, dropping: bool) -> None:
+    from backend.services import table_cap
+
+    table_cap.send_alert(
+        "Kiboto: File activity is nearly full",
+        f"{rows} of {MAX_ROWS} entries. The oldest are dropped early once it is full; "
+        "a syslog server keeps a copy of everything.",
+        "file_activity_full",
+        {"rows": rows, "cap": MAX_ROWS},
+    )
+
+
+def status() -> dict[str, Any]:
+    """The size cap, for the settings card: rows when last counted, the cap, how many went early."""
+    return {"rows": _cap_state.get("rows", 0), "cap": MAX_ROWS, "dropped_early": _cap_state.get("dropped_early", 0)}
 
 
 def _like(text: str) -> str:

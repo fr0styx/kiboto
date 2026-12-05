@@ -118,7 +118,8 @@ export async function renderMyActivity(host = document.getElementById('my-activi
     if (!append && !(res.items || []).length) msg.textContent = t('actlog.mine_none', 'Nothing recorded for you yet.');
   }
 
-  host.addEventListener('click', (ev) => {
+  // one listener however often My account opens: the newest render's replaces the last one
+  host.onclick = (ev) => {
     const target = /** @type {HTMLElement} */ (ev.target);
     const chip = /** @type {HTMLElement | null} */ (target.closest('[data-cat]'));
     if (chip) {
@@ -133,7 +134,7 @@ export async function renderMyActivity(host = document.getElementById('my-activi
     }
     const go = /** @type {HTMLElement | null} */ (target.closest('[data-go]'))?.dataset.go;
     if (go) goTo(go, opts.before);
-  });
+  };
   older.addEventListener('click', () => load(true));
   await load(false);
   return { load };

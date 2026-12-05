@@ -8,7 +8,8 @@ file, person and minute. Chosen people can be left out.
 
 What happens inside the private home folders is never recorded, whatever is on. Entries wait in
 memory and are written to history.db (on the app-data disk, never a storage drive) in batches by
-the ShareActivity loop (services/share_activity_loop.py); a full queue drops the oldest and says so in the server log. Nothing here
+the ShareActivity loop (services/share_activity_loop.py); a full queue drops the oldest and says so in the server log
+and on the Activity settings card. Nothing here
 touches a storage drive or makes a file operation wait.
 
 SFTP and NFS are not covered (share_activity_loop.coverage says why): Kiboto's SFTP server is rclone behind a
@@ -46,7 +47,7 @@ _EXCEL_TEMP = re.compile(r"^(?=[0-9A-F]*[A-F])[0-9A-F]{8}$")
 
 _queue: collections.deque[dict[str, Any]] = collections.deque(maxlen=MAX_QUEUE)
 _lock = threading.Lock()
-_dropped = [0]
+_dropped = [0, 0]  # since the last write, since Kiboto started (the settings card shows it)
 _seen: dict[tuple[str, str, str], float] = {}
 _cache: dict[str, Any] = {"mtime": None, "data": {}}
 
@@ -243,6 +244,7 @@ def note(
         with _lock:
             if len(_queue) == _queue.maxlen:
                 _dropped[0] += 1
+                _dropped[1] += 1
             _queue.append(row)
         return True
     except (OSError, ValueError, TypeError, KeyError):
@@ -263,9 +265,14 @@ def flush() -> int:
     return file_activity.add_rows(rows) if rows else 0
 
 
+def dropped() -> int:
+    """How many file changes were left out since Kiboto started: more came than could be written."""
+    return _dropped[1]
+
+
 def _reset_for_tests() -> None:
     with _lock:
         _queue.clear()
         _seen.clear()
-        _dropped[0] = 0
+        _dropped[:] = [0, 0]
     _cache.update(mtime=None, data={})

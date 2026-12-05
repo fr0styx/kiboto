@@ -94,10 +94,13 @@ def activity_export(
     f: activity_timeline.Filters = Depends(_filters),
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> Response:
-    """Exactly what the filters leave, as CSV or JSON. The export itself is recorded."""
+    """Exactly what the filters leave, as CSV or JSON, up to audit_export.MAX_ROWS of the newest; when
+    more match, the file and the X-Kiboto-Truncated header say so. The export itself is recorded."""
     from backend.users_db import log_security_event
 
-    rows = activity_timeline.everything(f, audit_export.MAX_ROWS)
+    rows = activity_timeline.everything(f, audit_export.MAX_ROWS + 1)
+    stopped_at = audit_export.MAX_ROWS if len(rows) > audit_export.MAX_ROWS else 0
+    rows = rows[: audit_export.MAX_ROWS]
     chosen = {
         k: v
         for k, v in {
@@ -118,21 +121,20 @@ def activity_export(
         actor_username=principal.username,
         actor_ip=client_ip(request),
         actor_user_agent=request.headers.get("user-agent", "")[:300],
-        details={"rows": len(rows), "format": format, "filters": chosen},
+        details={"rows": len(rows), "format": format, "filters": chosen, "truncated": bool(stopped_at)},
     )
     day = time.strftime("%Y-%m-%d", time.gmtime())
     if format == "json":
-        body, media = audit_export.timeline_json(rows, chosen), "application/json"
+        body, media = audit_export.timeline_json(rows, chosen, stopped_at), "application/json"
     else:
-        body, media = audit_export.timeline_csv(rows), "text/csv; charset=utf-8"
-    return Response(
-        content=body,
-        media_type=media,
-        headers={
-            "Content-Disposition": f'attachment; filename="kiboto-activity-{day}.{format}"',
-            "Cache-Control": "no-store",
-        },
-    )
+        body, media = audit_export.timeline_csv(rows, stopped_at), "text/csv; charset=utf-8"
+    headers = {
+        "Content-Disposition": f'attachment; filename="kiboto-activity-{day}.{format}"',
+        "Cache-Control": "no-store",
+    }
+    if stopped_at:
+        headers["X-Kiboto-Truncated"] = str(stopped_at)  # the page says the newest only were saved
+    return Response(content=body, media_type=media, headers=headers)
 
 
 @router.get("/activity/mine")

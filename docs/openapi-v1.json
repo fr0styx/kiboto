@@ -48135,7 +48135,7 @@
   },
   "/api/v1/activity/export": {
    "get": {
-    "description": "Exactly what the filters leave, as CSV or JSON. The export itself is recorded.",
+    "description": "Exactly what the filters leave, as CSV or JSON, up to audit_export.MAX_ROWS of the newest; when\nmore match, the file and the X-Kiboto-Truncated header say so. The export itself is recorded.",
     "operationId": "activity_export_api_v1_activity_export_get",
     "parameters": [
      {

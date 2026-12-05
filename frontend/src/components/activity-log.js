@@ -342,7 +342,20 @@ export async function renderActivityLog(host = document.getElementById('activity
     p.set('format', format);
     const day = new Date(now() * 1000).toISOString().slice(0, 10);
     try {
-      await api.downloadBlob(`/api/activity/export?${p}`, `kiboto-activity-${day}.${format}`);
+      await api.downloadBlob(`/api/activity/export?${p}`, `kiboto-activity-${day}.${format}`, {
+        onHeaders: (headers) => {
+          const limit = Number(headers.get('x-kiboto-truncated')) || 0;
+          if (limit)
+            showToast(
+              t(
+                'actlog.export_truncated',
+                'Saved the newest {count, plural, one {# entry} other {# entries}} only. Choose fewer days to save the older ones.',
+                { count: limit }
+              ),
+              'warn'
+            );
+        },
+      });
     } catch (err) {
       showToast(
         t('actlog.export_failed', "Couldn't save the activity: {error}", { error: err?.message || '' }),

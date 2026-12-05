@@ -26,6 +26,8 @@
 .actlog-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .actlog-msg:empty { display: none; }
 .actlog-notme { margin-top: 12px; padding: 12px 14px; }
+.actlog-losses { margin: 0 0 12px; padding: 12px 14px; }
+.actlog-losses ul { margin: 4px 0 0; padding-left: 18px; }
 .actlog-notme-title { font-weight: 700; color: var(--kb-text-strong); margin-bottom: 4px; }
 .actlog-syslog-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 12px; margin: 8px 0; }
 .actlog-syslog-grid label, .actlog-checks label { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-sm); color: var(--muted); }

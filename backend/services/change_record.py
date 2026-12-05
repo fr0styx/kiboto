@@ -30,7 +30,7 @@ from typing import Any
 from backend import config
 from backend.config import logger
 from backend.ignored_errors import ignored
-from backend.services import change_labels
+from backend.services import change_labels, table_cap
 
 METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 MAX_ROWS = 1_000_000  # about 300 MB of history.db at the most
@@ -39,7 +39,6 @@ QUEUE_MAX = 5000
 BATCH = 500
 FLUSH_EVERY = 2.0
 _PRUNE_EVERY = 3600.0
-_WARN_EVERY = 86400.0
 _SECRET_PART = re.compile(r"token|secret|key|code|ticket|password|passphrase|hash|invite", re.I)
 # what recording may run into: it never fails a request, so these are caught, counted and logged
 _UNEXPECTED = (
@@ -298,48 +297,17 @@ def _housekeep(conn: sqlite3.Connection, now: float) -> None:
     days = retention_days()
     if days > 0:
         conn.execute("DELETE FROM change_record WHERE ts < ?", (now - days * 86400,))
-    rows = int(conn.execute("SELECT COUNT(*) FROM change_record").fetchone()[0])
-    _state["rows"] = rows
-    if rows >= MAX_ROWS * WARN_SHARE and (not _state["warned"] or now - _state["warned"] >= _WARN_EVERY):
-        _state["warned"] = now
-        _alert_nearly_full(rows, dropping=rows > MAX_ROWS)
-    if rows > MAX_ROWS:
-        drop = rows - MAX_ROWS
-        conn.execute(
-            "DELETE FROM change_record WHERE id IN (SELECT id FROM change_record ORDER BY id LIMIT ?)", (drop,)
-        )
-        _state["dropped_early"] += drop
-        _state["rows"] = MAX_ROWS
-        logger.warning("[Activity] The change record is full: dropped its %d oldest entries early", drop)
+    table_cap.trim(conn, "change_record", MAX_ROWS, _state, now, _alert_nearly_full, WARN_SHARE)
 
 
 def _alert_nearly_full(rows: int, dropping: bool) -> None:
-    """Through the notification channels and into the event log, on a thread of its own: never
-    inside the database lock, never on the request path."""
-
-    def send() -> None:
-        try:
-            from backend.services.notifications import send_notification
-
-            send_notification(
-                "Kiboto: the activity record is nearly full",
-                f"{rows} of {MAX_ROWS} entries. The oldest are dropped early once it is full; "
-                "a syslog server keeps a copy of everything.",
-                level="warning",
-                event_type="system",
-                dedup_key="activity:nearly_full",
-                text={
-                    "title_key": "ev.activity_full.title",
-                    "msg_key": "ev.activity_full.msg",  # gitleaks:allow (a text key)
-                    "params": {"rows": rows, "cap": MAX_ROWS},
-                    "kind": "activity_full",
-                    "link": "security",
-                },
-            )
-        except _UNEXPECTED:
-            logger.warning("[Activity] The nearly-full alert could not be sent", exc_info=True)
-
-    threading.Thread(target=send, name="activity-full", daemon=True).start()
+    table_cap.send_alert(
+        "Kiboto: the activity record is nearly full",
+        f"{rows} of {MAX_ROWS} entries. The oldest are dropped early once it is full; "
+        "a syslog server keeps a copy of everything.",
+        "activity_full",
+        {"rows": rows, "cap": MAX_ROWS},
+    )
 
 
 def status() -> dict[str, Any]:

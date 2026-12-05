@@ -989,8 +989,8 @@ async def lifespan(app: FastAPI):
         power_task.cancel()
         https_task.cancel()
         snmp_agent.stop()
+        change_record.flush()  # what the last requests changed, before its copy goes to syslog
         activity_watch.stop()
-        change_record.flush()  # what the last requests changed
         Z_STATE.ui_wake.set()
         broadcaster.shutdown()
         close_notification_client()

@@ -339,6 +339,15 @@ def _a_trial_record_of_its_own(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _a_syslog_place_of_its_own(monkeypatch, tmp_path):
+    """Where the activity's syslog copy got to is a file in the data folder, which the whole run
+    shares: one test's place would make another's watcher resend old entries."""
+    from backend.services import activity_watch
+
+    monkeypatch.setattr(activity_watch, "MARKS_FILE", str(tmp_path / "activity_marks.json"))
+
+
+@pytest.fixture(autouse=True)
 def _a_pool_record_of_its_own(monkeypatch, tmp_path):
     """Each test starts with no recorded pools: the record is a file in the data folder, which the
     whole run shares."""
@@ -356,6 +365,8 @@ _PROCESS_STORES = (
     ("public_links", "_DNS_CACHE"),
     ("change_record", "_queue"),
     ("file_activity", "_PRIVATE"),
+    ("file_activity", "_cap_state"),
+    ("file_activity", "_other_homes"),
     ("share_activity", "_queue"),
     ("share_activity", "_seen"),
     ("smb_audit", "_version"),

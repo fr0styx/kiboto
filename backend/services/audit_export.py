@@ -74,8 +74,9 @@ def _timeline_details(r: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def timeline_csv(rows: list[dict[str, Any]]) -> str:
-    """Timeline entries (backend/services/activity_timeline.py) as CSV any spreadsheet opens."""
+def timeline_csv(rows: list[dict[str, Any]], stopped_at: int = 0) -> str:
+    """Timeline entries (backend/services/activity_timeline.py) as CSV any spreadsheet opens. With
+    `stopped_at`, more entries matched than that: a last line says the oldest are not in the file."""
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\r\n")
     writer.writerow(TIMELINE_COLUMNS)
@@ -96,11 +97,17 @@ def timeline_csv(rows: list[dict[str, Any]]) -> str:
                 safe_cell(json.dumps(details, ensure_ascii=False, sort_keys=True, default=str) if details else ""),
             ]
         )
+    if stopped_at:
+        writer.writerow([f"# {stopped_at}", "", "", STOPPED.format(n=stopped_at)])
     return "﻿" + out.getvalue()
 
 
-def timeline_json(rows: list[dict[str, Any]], filters: dict[str, Any]) -> str:
-    """The same entries as JSON, with the filters that chose them."""
+STOPPED = "Stopped at {n} entries: older ones that match are not in this file. Choose fewer days to save them."
+
+
+def timeline_json(rows: list[dict[str, Any]], filters: dict[str, Any], stopped_at: int = 0) -> str:
+    """The same entries as JSON, with the filters that chose them; "truncated" says when more
+    matched than `stopped_at` (the oldest are left out)."""
     items = [
         {
             "time_utc": _time(r.get("ts")),
@@ -119,6 +126,7 @@ def timeline_json(rows: list[dict[str, Any]], filters: dict[str, Any]) -> str:
         }
         for r in rows
     ]
-    return json.dumps(
-        {"filters": filters, "count": len(items), "items": items}, ensure_ascii=False, indent=1, default=str
-    )
+    out: dict[str, Any] = {"filters": filters, "count": len(items), "truncated": bool(stopped_at)}
+    if stopped_at:
+        out.update(limit=stopped_at, note=STOPPED.format(n=stopped_at))
+    return json.dumps({**out, "items": items}, ensure_ascii=False, indent=1, default=str)

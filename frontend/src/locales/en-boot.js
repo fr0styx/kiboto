@@ -2,6 +2,12 @@
 export default {
   "a11y.jobs_running": "{n, plural, one {# job running} other {# jobs running}}",
   "a11y.status_items": "{n, plural, one {# thing needs attention} other {# things need attention}}",
+  "actlog.export_truncated": "Saved the newest {count, plural, one {# entry} other {# entries}} only. Choose fewer days to save the older ones.",
+  "actlog.loss_files": "{count, plural, one {# file change over SMB or WebDAV wasn't} other {# file changes over SMB or WebDAV weren't}} recorded: more came at once than could be written.",
+  "actlog.loss_files_full": "{count, plural, one {The oldest file entry was} other {The # oldest file entries were}} deleted early: File activity was full.",
+  "actlog.loss_record": "{count, plural, one {# change wasn't} other {# changes weren't}} recorded: more came at once than could be written, or the database couldn't be written.",
+  "actlog.loss_record_full": "{count, plural, one {The oldest change was} other {The # oldest changes were}} deleted early: the change record was full.",
+  "actlog.loss_syslog": "{count, plural, one {# entry didn't} other {# entries didn't}} reach the syslog server: it was away for too long.",
   "ai.ask_btn": "Search & ask",
   "ai.auto_learn_spinup_off": "Standby-safe learning off.",
   "ai.btn_reindex": "Read all folders again",

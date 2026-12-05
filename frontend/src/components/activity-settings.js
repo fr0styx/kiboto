@@ -45,6 +45,47 @@ export function syslogStatus(st) {
   };
 }
 
+/** What did not get recorded or sent, one plain line each; empty when nothing is missing. */
+export function lossLines(st) {
+  const lines = [];
+  const add = (count, key, en) => count > 0 && lines.push(t(key, en, { count }));
+  add(
+    st?.record?.lost,
+    'actlog.loss_record',
+    "{count, plural, one {# change wasn't} other {# changes weren't}} recorded: more came at once than could be written, or the database couldn't be written."
+  );
+  add(
+    st?.record?.dropped_early,
+    'actlog.loss_record_full',
+    '{count, plural, one {The oldest change was} other {The # oldest changes were}} deleted early: the change record was full.'
+  );
+  add(
+    st?.files?.not_recorded,
+    'actlog.loss_files',
+    "{count, plural, one {# file change over SMB or WebDAV wasn't} other {# file changes over SMB or WebDAV weren't}} recorded: more came at once than could be written."
+  );
+  add(
+    st?.files?.dropped_early,
+    'actlog.loss_files_full',
+    '{count, plural, one {The oldest file entry was} other {The # oldest file entries were}} deleted early: File activity was full.'
+  );
+  add(
+    st?.syslog?.status?.dropped,
+    'actlog.loss_syslog',
+    "{count, plural, one {# entry didn't} other {# entries didn't}} reach the syslog server: it was away for too long."
+  );
+  return lines;
+}
+
+function lossBox(st) {
+  const lines = lossLines(st);
+  if (!lines.length) return '';
+  return html`<div class="actlog-losses kb-box" role="status">
+    <div class="kb-title">${t('actlog.loss_title', 'Missing entries')}</div>
+    <ul>${lines.map((line) => html`<li>${line}</li>`)}</ul>
+  </div>`;
+}
+
 /** The form's values as the API takes them. */
 export function readSyslogForm(form) {
   const v = (name) => /** @type {HTMLInputElement} */ (form.querySelector(`[name="${name}"]`));
@@ -122,7 +163,7 @@ export async function renderActivitySettings(host = document.getElementById('act
   }
   host.hidden = false;
   host.classList.add('actlog');
-  host.innerHTML = html`${syslogForm(st)}${alertsForm(st)}`;
+  host.innerHTML = html`${lossBox(st)}${syslogForm(st)}${alertsForm(st)}`;
   const form = /** @type {HTMLFormElement} */ (host.querySelector('.actlog-syslog'));
   const status = /** @type {HTMLElement} */ (form.querySelector('.actlog-status'));
   const show = (s) => {

@@ -844,6 +844,8 @@ export default {
   "ev.fan_mmio_denied.title": "Fan control can't reach its registers",
   "ev.fan_watchdog.msg": "The stats collector stalled for {secs} s; the fans went back to firmware control.",
   "ev.fan_watchdog.title": "Fans back on firmware control",
+  "ev.file_activity_full.msg": "{rows} of {cap} entries. The oldest are dropped early once it is full; a syslog server keeps a copy of everything.",
+  "ev.file_activity_full.title": "File activity is nearly full",
   "ev.files_received.msg": "{name} ({size} bytes) arrived in {folder} through a send-me-files link.",
   "ev.files_received.title": "Files received",
   "ev.fm_bin_emptied.title": "Files",

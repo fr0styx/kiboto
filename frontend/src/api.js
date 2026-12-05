@@ -385,10 +385,18 @@ export const api = {
     if (!res.ok) throw await ApiError.from(res);
     return res.json();
   },
+  /**
+   * @param {string} url
+   * @param {string} [defaultFilename]
+   * @param {{ method?: string, onHeaders?: (headers: Headers) => void, [k: string]: any }} [options]
+   *   onHeaders gets the response's headers before the file is saved
+   */
   async downloadBlob(url, defaultFilename = 'download.zip', options = {}) {
-    const fetchOptions = { method: options.method || 'GET', ...options };
+    const { onHeaders, ...rest } = options;
+    const fetchOptions = { method: rest.method || 'GET', ...rest };
     const res = await request(url, fetchOptions);
     if (!res.ok) throw await ApiError.from(res);
+    onHeaders?.(res.headers);
     const blob = await res.blob();
     const disposition = res.headers.get('content-disposition') || '';
     let filename = defaultFilename;

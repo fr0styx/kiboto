@@ -90,7 +90,7 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/activity` | `audit:read` | Everything Kiboto recorded, newest first: changes, sign-ins and security events, file activity and the event log, filtered and paged on t… |
 | `PUT` | `/api/v1/activity/alerts` | `system:config` | Which kinds of activity send an alert through the notification channels |
-| `GET` | `/api/v1/activity/export` | `audit:read` | Exactly what the filters leave, as CSV or JSON |
+| `GET` | `/api/v1/activity/export` | `audit:read` | Exactly what the filters leave, as CSV or JSON, up to audit_export.MAX_ROWS of the newest; when more match, the file and the X-Kiboto-Tru… |
 | `GET` | `/api/v1/activity/groups` | `audit:read` | How many entries each person or address has under the same filters |
 | `GET` | `/api/v1/activity/mine` | signed in | The signed-in person's own sign-ins, devices and changes; never anyone else's, whatever is asked: the account comes from the session, not… |
 | `GET` | `/api/v1/activity/settings` | `system:config` | Syslog forwarding and activity alerts, with how sending is going |

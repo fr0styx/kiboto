@@ -428,6 +428,16 @@ Activity: deleting a shared folder, or moving it to another folder, now turns of
 
 My activity: a change you made no longer disappears when Kiboto writes a security line for it that names no one.
 
+Activity: File activity now has a size limit; an alert goes out when it is nearly full, before the oldest entries are removed early.
+
+Activity: the settings card now shows how many entries were not recorded, were removed early because the record was full, or never reached the syslog server.
+
+Activity: an export that stops at its 20,000-entry limit now says so, in the file and on the page.
+
+Activity: the copy sent to a syslog server no longer misses the entries written around a restart or an update.
+
+My activity: choosing a category or "Sign out everywhere else" no longer runs several times after My account was opened more than once.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -557,6 +567,8 @@ A person with an age limit no longer sees or plays films that Kiboto only guesse
 Age limits now also apply to downloading and previewing videos in File Explorer, and to posters and pictures in Videos.
 
 Activity: file names in a private home folder are now hidden in full on the Activity screen, in its exports and in the syslog copy, even when they contain spaces, commas or quotes; a search no longer finds words that appear only inside a home folder.
+
+Activity: home folders outside the current homes folder (after the homes moved, or a home kept elsewhere) are now kept private in File activity and hidden in the Activity screen, its exports and the syslog copy.
 
 #### Changed
 

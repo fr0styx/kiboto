@@ -9,6 +9,7 @@ wakes for it) and hands each to syslog and to the alert rules. The alerts that K
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import os
 import socket
@@ -24,7 +25,10 @@ from backend.services import activity_timeline, change_labels
 from backend.services.syslog_forward import SENDER, format_5424
 
 STATE_FILE = os.path.join(DATA_DIR, "activity.json")
+# where the copy got to in each store, so a restart goes on from there instead of leaving a gap
+MARKS_FILE = os.path.join(DATA_DIR, "activity_marks.json")
 POLL_EVERY = 5.0
+MARKS_EVERY = 30.0
 BATCH = 500
 TRANSPORTS = ("udp", "tcp")
 DEFAULT_CATEGORIES = ("signins", "settings")
@@ -45,7 +49,14 @@ _FAILED_SIGNINS = (
     "smb.login.failure",
 )
 
-_state: dict[str, Any] = {"thread": None, "stop": threading.Event(), "last": {}, "polls": 0}
+_state: dict[str, Any] = {
+    "thread": None,
+    "stop": threading.Event(),
+    "last": {},
+    "polls": 0,
+    "saved": {},
+    "saved_at": 0.0,
+}
 
 
 def _defaults() -> dict[str, Any]:
@@ -110,7 +121,7 @@ def save_alerts(values: dict[str, bool]) -> dict[str, bool]:
 
 
 def public_state() -> dict[str, Any]:
-    from backend.services import change_record
+    from backend.services import change_record, file_activity, share_activity
 
     cfg = settings()
     return {
@@ -120,6 +131,7 @@ def public_state() -> dict[str, Any]:
         "always_sent": list(ALWAYS_SENT),
         "categories": list(change_labels.CATEGORIES),
         "record": change_record.status(),
+        "files": {**file_activity.status(), "not_recorded": share_activity.dropped()},
         "watching": bool(_state["thread"] and _state["thread"].is_alive()),
     }
 
@@ -234,7 +246,32 @@ def poll_once() -> int:
     last.update(newest)
     handle(rows, cfg)
     _state["polls"] += 1
+    _save_marks()
     return len(rows)
+
+
+def _save_marks(now: float | None = None, force: bool = False) -> None:
+    """Writes where the copy got to when that moved, at most every MARKS_EVERY seconds (forced at
+    shutdown); nothing is written while nothing new comes."""
+    now = time.time() if now is None else now
+    last = dict(_state["last"])
+    if not last or last == _state["saved"] or (not force and now - _state["saved_at"] < MARKS_EVERY):
+        return
+    try:
+        atomic_write_json(MARKS_FILE, last)
+        _state.update(saved=last, saved_at=now)
+    except OSError:
+        ignored("backend.services.activity_watch._save_marks")
+
+
+def _resume_marks() -> dict[str, int]:
+    """Where the copy got to before a restart, never past what the stores hold now (a store made
+    again starts its ids over); {} when there is none."""
+    saved = read_json(MARKS_FILE, {}) if os.path.exists(MARKS_FILE) else {}
+    if not isinstance(saved, dict) or not saved:
+        return {}
+    newest = activity_timeline.newest_ids()  # a store the file does not name starts from now
+    return {s: min(v, n) if isinstance(v := saved.get(s, n), int) else n for s, n in newest.items()}
 
 
 def _loop(stop: threading.Event) -> None:
@@ -264,16 +301,38 @@ def apply() -> bool:
         _state["stop"] = threading.Event()
         _state["last"] = {}
         try:
-            poll_once()  # the starting point: entries from before are not sent
-        except (sqlite3.Error, OSError):
+            _state["last"] = _resume_marks()  # on again after a restart: from where the copy got to
+            poll_once()  # else the starting point: entries from before are not sent
+        except (sqlite3.Error, OSError, ValueError, TypeError):
             logger.warning("[Activity] The activity watcher starts without a starting point", exc_info=True)
         _state["thread"] = _spawn(_state["stop"])
     elif not _wanted(cfg) and running:
-        stop()
+        stop(forget=True)
+    elif not _wanted(cfg):
+        _forget_marks()  # off: a later start begins from then
     return _wanted(cfg)
 
 
-def stop() -> None:
+def _forget_marks() -> None:
+    with contextlib.suppress(OSError):  # never written: nothing to forget
+        os.remove(MARKS_FILE)
+    _state.update(saved={}, saved_at=0.0)
+
+
+def stop(forget: bool = False) -> None:
+    """Stops the watcher. At shutdown (forget False) what was written last is sent first and where
+    the copy got to is kept for the next start; turned off (forget True) that place is forgotten,
+    so turning it on later starts from then, not from what happened while it was off."""
+    running = bool(_state["thread"] and _state["thread"].is_alive())
     _state["stop"].set()
     _state["thread"] = None
+    if running and not forget:
+        try:
+            poll_once()
+            SENDER.drain()
+            _save_marks(force=True)
+        except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, RuntimeError):
+            ignored("backend.services.activity_watch.stop")
+    if forget:
+        _forget_marks()
     SENDER.stop()

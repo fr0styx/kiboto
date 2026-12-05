@@ -13,6 +13,7 @@ is ("<homes>/sam/…"), in every store, and a search never looks inside one.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 from dataclasses import dataclass, field
@@ -151,30 +152,43 @@ _OWNER = r"(?P<who>[^/\s\"',]+)"
 _QUOTE_END = r"(?:[\s,;:)\]}]|$)"
 
 
-def mask_text(text: str, homes: str) -> str:
-    """A path inside someone's home folder anywhere in a text, as "<homes>/<name>/…". A file name
-    can hold spaces, commas and quotes, so everything after "<homes>/<name>/" goes: up to the
-    quote that closes the value when the path is in quotes (one that ends it, not an escaped one or
-    an apostrophe in the name), else to the end of the line."""
-    root = homes.rstrip("/") if homes else ""
-    if not root or not text or root + "/" not in text:
+def _mask_under(text: str, root: str, owners: bool) -> str:
+    """Everything after "<root>/<name>/" (owners: root holds people's homes) or after "<root>/" (root
+    is one person's home) goes: up to the quote that closes the value when the path is in quotes
+    (one that ends it, not an escaped one or an apostrophe in the name), else to the end of the line."""
+    if not root or root + "/" not in text:
         return text
-    esc = re.escape(root)
-    quoted = rf"(?P<q>[\"']){esc}/{_OWNER}/(?:\\.|(?!(?P=q){_QUOTE_END}).)*"  # \" inside goes too
-    bare = rf"{esc}/(?P<who2>[^/\s\"',]+)/[^\n]*"
+    esc, who = re.escape(root), (_OWNER + "/" if owners else "")
+    quoted = rf"(?P<q>[\"']){esc}/{who}(?:\\.|(?!(?P=q){_QUOTE_END}).)*"  # \" inside goes too
+    bare = rf"{esc}/{who.replace('who', 'who2')}[^\n]*"
 
     def hide(m: re.Match[str]) -> str:
-        return f"{m.group('q') or ''}{root}/{m.group('who') or m.group('who2')}/…"
+        name = (m.group("who") or m.group("who2")) if owners else ""
+        return f"{m.group('q') or ''}{root}/{name + '/' if name else ''}…"
 
     return re.sub(f"{quoted}|{bare}", hide, text)
 
 
+def mask_text(text: str, homes: str) -> str:
+    """A path inside someone's home folder anywhere in a text, as "<homes>/<name>/…" (or "<home>/…"
+    for a home kept outside the homes root). A file name can hold spaces, commas and quotes, so
+    all of it goes (_mask_under)."""
+    if not homes or not text:
+        return text
+    from backend.services.file_activity import other_homes
+
+    out = _mask_under(text, homes.rstrip("/"), True)
+    for folder, holds in other_homes(homes):
+        out = _mask_under(out, folder, holds)
+    return out
+
+
 def _mask_value(value: Any, homes: str) -> Any:
     if isinstance(value, str):
-        from backend.services.file_activity import mask_home
+        from backend.services.file_activity import in_private, mask_private
 
-        if homes and value.startswith(homes.rstrip("/") + "/"):
-            return mask_home(value, homes)  # a value that is a path: the whole name goes
+        if homes and value.startswith("/") and in_private(value, homes):
+            return mask_private(os.path.normpath(value), homes)  # a value that is a path: the whole name goes
         return mask_text(value, homes)
     if isinstance(value, dict):
         return {k: _mask_value(v, homes) for k, v in value.items()}

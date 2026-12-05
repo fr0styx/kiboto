@@ -444,6 +444,8 @@
  "ev.fan_mmio_denied.title": "风扇控制无法访问其寄存器",
  "ev.fan_watchdog.msg": "状态采集停滞了 {secs} 秒；风扇已交回固件控制。",
  "ev.fan_watchdog.title": "风扇已交回固件控制",
+ "ev.file_activity_full.msg": "已有 {rows} 条，上限 {cap} 条。记满后最早的记录会被提前删除；syslog 服务器可以保留所有内容的副本。",
+ "ev.file_activity_full.title": "文件活动快满了",
  "ev.files_received.msg": "{name}（{size} 字节）已通过发送文件链接到达 {folder}。",
  "ev.files_received.title": "已收到文件",
  "ev.fm_bin_emptied.msg": "回收站已清空：{n} 项已永久删除",

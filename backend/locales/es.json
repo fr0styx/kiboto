@@ -444,6 +444,8 @@
  "ev.fan_mmio_denied.title": "El control de ventiladores no llega a sus registros",
  "ev.fan_watchdog.msg": "La recogida de datos se detuvo {secs} s; el firmware vuelve a controlar los ventiladores.",
  "ev.fan_watchdog.title": "Ventiladores devueltos al firmware",
+ "ev.file_activity_full.msg": "{rows} de {cap} entradas. Cuando esté llena, las más antiguas se borran antes; un servidor syslog guarda una copia de todo.",
+ "ev.file_activity_full.title": "La actividad de archivos está casi llena",
  "ev.files_received.msg": "{name} ({size} bytes) llegó a {folder} a través de un enlace para enviar archivos.",
  "ev.files_received.title": "Archivos recibidos",
  "ev.fm_bin_emptied.msg": "Papelera vaciada: {n, plural, one {# elemento} other {# elementos}} eliminados para siempre",
