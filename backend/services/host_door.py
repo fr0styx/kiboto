@@ -1101,11 +1101,25 @@ def _debian_updates() -> bool:
     return debian_updates._start_here()
 
 
-def _vm_run_unit(vm_id: str, argv: list[Any], tpm: bool) -> int:
+def _vm_run_unit(vm_id: str, argv: list[Any], tpm: bool, cpus: str) -> int:
     from backend.services import vm_store, vm_unit
 
     log = vm_store.vm_file(vm_id, "swtpm.log" if tpm else "qemu.log")
-    return vm_unit.start_here(vm_id, [str(a) for a in argv], log, tpm=bool(tpm))
+    return vm_unit.start_here(vm_id, [str(a) for a in argv], log, tpm=bool(tpm), cpus=str(cpus))
+
+
+def _vm_tpm_share(vm_id: str) -> int:
+    """The machine's vTPM state readable for Kiboto (a clone, a backup); the folder is the door's."""
+    from backend.services import vm_store, vm_unit
+
+    return vm_unit.share_tpm_state_here(vm_store.vm_file(vm_id, "tpm"))
+
+
+def _vm_release_devices(keep: list[Any], drop: list[Any]) -> dict[str, list[str]]:
+    """USB devices a machine no longer holds, taken back from the machines' user (OS9-APPSVM-8)."""
+    from backend.services import vm_passthrough
+
+    return vm_passthrough.release_here([str(k) for k in keep], [str(d) for d in drop])
 
 
 def _vm_end_unit(vm_id: str, force: bool) -> bool:
@@ -1521,7 +1535,10 @@ OPERATIONS: dict[str, Operation] = {
     "vm.tap": Operation(_vm_tap, {"name": TEXT, "bridge": TEXT}, max_len=32),
     "vm.tap_remove": Operation(_vm_tap_remove, {"name": TEXT}, max_len=32),
     # A15: a machine (or its vTPM) in a unit of its own, as Kiboto's user; the log path is the door's
-    "vm.run_unit": Operation(_vm_run_unit, {"vm_id": TEXT, "argv": LIST, "tpm": ON}, max_len=64),
+    # (cpus: "0,1,...,127" for a machine kept to many cores; the id is checked against _ID there)
+    "vm.run_unit": Operation(_vm_run_unit, {"vm_id": TEXT, "argv": LIST, "tpm": ON, "cpus": TEXT}, max_len=1024),
+    "vm.tpm_share": Operation(_vm_tpm_share, {"vm_id": TEXT}, max_len=64),
+    "vm.release_devices": Operation(_vm_release_devices, {"keep": LIST, "drop": LIST}, max_len=64),
     "vm.end_unit": Operation(_vm_end_unit, {"vm_id": TEXT, "force": ON}, max_len=64),
     "vm.grant_devices": Operation(_vm_grant_devices, {"usb": LIST, "pci": LIST}, max_len=64),
     # the IOMMU flags and cards kept from the start (ADR 0013): fixed files, the admin's password

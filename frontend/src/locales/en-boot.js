@@ -967,6 +967,7 @@ export default {
   "srv.vmx_sched_skipped": "The last scheduled snapshot was skipped.",
   "srv.vmx_still_copying": "Its disks are still being copied. It can start when the job is done.",
   "srv.vmx_tpm_missing": "{name} starts without a TPM: swtpm is not installed. Windows 11 Setup will refuse to install.",
+  "srv.vmx_tpm_unreadable": "The machine's TPM state could not be read, so the clone was not made. Start the machine once and try again.",
   "srv.vmx_type_unsupported": "These characters cannot be typed with the {layout} keyboard layout: {chars}",
   "srv.vmx_vm_clone_failed": "The clone was not made: {error}",
   "srv.vmx_vm_export_failed": "The export was not made: {error}",

@@ -780,6 +780,8 @@ def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
         "catalog_id": req.catalog_id,
         "created_at": int(time.time()),
     }
+    if req.cpu_affinity:
+        fields["cpu_affinity"] = _cpu_affinity(req.cpu_affinity)
     if req.preset:
         try:
             fields = vm_presets.apply(
@@ -1198,8 +1200,21 @@ def _drop_memory_restore(vm: dict[str, Any], before: str) -> None:
     )
 
 
+def _cpu_affinity(cores: list[int] | None) -> list[int] | None:
+    """The processor cores a machine is kept to, from its next start (taskset; on Kiboto OS its
+    unit's CPUAffinity=). It was accepted and dropped without a word. None for any core."""
+    if not cores:
+        return None
+    count = os.cpu_count() or 1
+    if min(cores) < 0 or max(cores) >= count:
+        raise HTTPException(status_code=400, detail=f"Processor cores on this computer are numbered 0 to {count - 1}.")
+    return sorted(set(cores))
+
+
 def _apply_newer_fields(vm_id: str, target_vm: dict[str, Any], req: VmUpdateRequest, is_running: bool) -> None:
     """The settings the rebuilt page edits: network, Secure Boot, disk bus, start order, clipboard."""
+    if req.cpu_affinity is not None:
+        target_vm["cpu_affinity"] = _cpu_affinity(req.cpu_affinity)  # [] lets it use any core again
     if req.bridge is not None:
         target_vm["bridge"] = req.bridge  # takes effect at the next start
     if req.autostart_order is not None:

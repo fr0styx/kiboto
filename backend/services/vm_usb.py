@@ -326,6 +326,31 @@ def _grant(item: str) -> None:
         door.via("vm.grant_devices", vm_passthrough.grant_here, usb=[item], pci=[])
 
 
+def release(vm_id: str, keys: list[str] | None = None, devices: list[dict[str, Any]] | None = None) -> None:
+    """On Kiboto OS: what a machine no longer holds goes back from the machines' user (OS9-APPSVM-8),
+    through the root service: every entry's device when it stopped (keys None), else those entries'
+    (taken from it while it runs). A device another running machine holds keeps its access."""
+    from backend import door
+    from backend.services import vm_passthrough, vm_unit
+
+    if not vm_unit.in_units():
+        return
+    try:
+        devices = plugged() if devices is None else devices
+        vms = _hook("load")()
+        mine = next((v for v in vms if str(v.get("id")) == vm_id), {})
+        drop, keep = [], []
+        for entry in normalize(mine.get("usb_passthrough") or [], devices):
+            item = grant_item(entry, resolve(entry, devices)[0])
+            (drop if keys is None or entry["key"] in keys else keep).append(item)
+        if keys is None:
+            keep = []  # it stopped: nothing of it is held any more
+        keep += [i for v in _running_with_entries() if str(v.get("id")) != vm_id for i in grant_items(v, devices)]
+        door.via("vm.release_devices", vm_passthrough.release_here, keep=keep, drop=drop)
+    except (OSError, RuntimeError, ValueError, door.DoorError) as e:
+        logger.warning("[VM-%s] USB devices could not be taken back: %s", vm_id, e)
+
+
 def _find(vm: dict[str, Any], key: str) -> dict[str, Any]:
     entry = next((e for e in normalize(vm.get("usb_passthrough") or [], []) if e["key"] == key), None)
     if entry is None:
@@ -408,6 +433,7 @@ def detach(vm: dict[str, Any], key: str, wait: float = 5.0) -> dict[str, Any]:
         with _lock:
             _DELETED.pop((vm_id, qid), None)
             _ATTACHED.get(vm_id, {}).pop(key, None)
+    release(vm_id, [key])
     return {"attached": False}
 
 

@@ -22,6 +22,18 @@ Apps from Git: a commit that gives an app devices, ports, extra rights, another 
 
 Kiboto OS: a container whose name looks like a real host name (with a dot, or the machine's own name) is no longer written into the system's hosts file, so an app can't take over names such as the time or update servers.
 
+Virtual machines: a USB device given to a machine is no longer left open to virtual machines after that machine stops or the device is taken from it.
+
+#### Fixes
+
+Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
+
+Virtual machines: on Kiboto OS, cloning a machine with a TPM (Windows 11), the backup plan's test start and a restore from a plan copy no longer fail with a permission error.
+
+Virtual machines: on Kiboto OS, files a machine writes into a shared folder can now be changed and deleted by the household over the network.
+
+Virtual machines: processor cores chosen for a machine are now kept and used, also on Kiboto OS, where such a machine could not start before.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

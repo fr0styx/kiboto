@@ -11295,6 +11295,7 @@ export default {
   "srv.vmx_preset_bad_cloud": "Choisissez une image cloud Ubuntu ou Debian.",
   "srv.vmx_still_copying": "Ses disques sont encore en cours de copie. Elle pourra démarrer une fois la tâche terminée.",
   "srv.vmx_must_be_off": "Arrêtez d’abord la machine : ses disques ne doivent pas changer pendant la copie.",
+  "srv.vmx_tpm_unreadable": "L’état TPM de la machine n’a pas pu être lu, le clone n’a donc pas été créé. Démarrez la machine une fois, puis réessayez.",
   "srv.vmx_name_bad": "Un nom compte de 2 à 64 lettres, chiffres, tirets ou tirets bas, sans espace.",
   "srv.vmx_name_taken": "Une machine nommée {name} existe déjà.",
   "srv.vmx_no_disk": "Cette machine n’a pas encore de disque. Démarrez-la une fois, puis arrêtez-la.",

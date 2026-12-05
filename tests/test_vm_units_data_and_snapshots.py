@@ -69,7 +69,7 @@ def test_a_machine_kept_in_the_data_folder_sees_its_own_folder_and_nothing_else(
     binds = next(p for p in props if p.startswith("BindPaths="))[len("BindPaths=") :].split()
     assert sorted(binds) == sorted([vm_dir, os.path.join(data, "vms", "isos")])
     assert not any(p == f"InaccessiblePaths={data}" or p == "InaccessiblePaths=/var/lib/kiboto" for p in props)
-    assert "UMask=0007" in props
+    assert "UMask=0002" in props  # what it writes into a shared folder stays the household's (OS9-APPSVM-7)
 
 
 def test_a_machine_on_a_pool_keeps_the_whole_data_folder_hidden(data, tmp_path):

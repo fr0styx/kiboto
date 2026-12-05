@@ -33,7 +33,7 @@ def test_a_machine_starts_in_its_own_unit_as_kibotos_user():
     assert pid == 4242
     assert ["systemctl", "reset-failed", "kiboto-vm-vm1"] in run.calls
     cmd = next(c for c in run.calls if c[0] == "systemd-run")
-    assert cmd[cmd.index("--unit") + 1] == "kiboto-vm-vm1" and "--uid=kiboto" in cmd and "--gid=kiboto" in cmd
+    assert cmd[cmd.index("--unit") + 1] == "kiboto-vm-vm1" and "--uid=kiboto" in cmd and "--gid=users" in cmd
     props = [cmd[i + 1] for i, a in enumerate(cmd) if a == "-p"]
     assert "KillMode=mixed" in props and "Environment=KB_LOG=/var/lib/kiboto/vms/vm1/qemu.log" in props
     assert not any(p.startswith("StandardError=") for p in props)  # root never opens the log
@@ -143,11 +143,13 @@ def test_the_door_chooses_the_log_itself(monkeypatch, tmp_path):
 
     got = {}
     monkeypatch.setattr(vm_store, "vm_file", lambda vm_id, name: f"/vms/{vm_id}/{name}")
-    monkeypatch.setattr(vm_unit, "start_here", lambda vm_id, argv, log, tpm=False: got.update(log=log, tpm=tpm) or 9)
+    monkeypatch.setattr(
+        vm_unit, "start_here", lambda vm_id, argv, log, tpm=False, cpus="": got.update(log=log, tpm=tpm) or 9
+    )
     op = host_door.OPERATIONS["vm.run_unit"]
-    assert set(op.args) == {"vm_id", "argv", "tpm"}  # no path from the web process
-    assert op.run("vm1", QEMU, False) == 9 and got == {"log": "/vms/vm1/qemu.log", "tpm": False}
-    op.run("vm1", ["/usr/bin/swtpm"], True)
+    assert set(op.args) == {"vm_id", "argv", "tpm", "cpus"}  # no path from the web process
+    assert op.run("vm1", QEMU, False, "") == 9 and got == {"log": "/vms/vm1/qemu.log", "tpm": False}
+    op.run("vm1", ["/usr/bin/swtpm"], True, "")
     assert got["log"] == "/vms/vm1/swtpm.log"
 
 

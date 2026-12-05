@@ -129,9 +129,12 @@ def argv_for(cfg: dict[str, Any], old_dir: str, folder: str, scratch: str, test_
     c += ["-device", "virtio-serial-pci,id=qga-serial"]
     c += ["-device", "virtserialport,bus=qga-serial.0,chardev=qga0,name=org.qemu.guest_agent.0"]
     if cfg.get("tpm_enabled") and os.path.isdir(os.path.join(folder, "tpm")):
-        shutil.copytree(
-            os.path.join(folder, "tpm"), os.path.join(scratch, "tpm"), ignore=shutil.ignore_patterns("*.sock")
-        )
+        try:
+            shutil.copytree(
+                os.path.join(folder, "tpm"), os.path.join(scratch, "tpm"), ignore=shutil.ignore_patterns("*.sock")
+            )
+        except PermissionError as e:  # a copy made while swtpm kept its state 0640 in its own group
+            raise ValueError("The copy's TPM state can't be read; the next copy of the machine can.") from e
         c += vm_qemu._prepare_vtpm(test_id, scratch)
     return c
 

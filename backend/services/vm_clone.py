@@ -207,12 +207,22 @@ def _copy_small_files(src_id: str, new_dir: str) -> None:
         if os.path.exists(os.path.join(src_dir, name)):
             shutil.copyfile(os.path.join(src_dir, name), os.path.join(new_dir, name))
     if os.path.isdir(os.path.join(src_dir, "tpm")):
-        shutil.copytree(
-            os.path.join(src_dir, "tpm"),
-            os.path.join(new_dir, "tpm"),
-            ignore=shutil.ignore_patterns("*.sock"),
-            dirs_exist_ok=True,
-        )
+        from backend.services import vm_unit
+
+        vm_unit.share_tpm_state(src_id)  # swtpm's own files, readable for Kiboto's group (OS9-APPSVM-2)
+        try:
+            shutil.copytree(
+                os.path.join(src_dir, "tpm"),
+                os.path.join(new_dir, "tpm"),
+                ignore=shutil.ignore_patterns("*.sock"),
+                dirs_exist_ok=True,
+            )
+        except PermissionError as e:
+            raise CopyRefused(
+                "The machine's TPM state could not be read, so the clone was not made. Start the machine "
+                "once and try again.",
+                "srv.vmx_tpm_unreadable",
+            ) from e
 
 
 def _link(vm: dict[str, Any], new: dict[str, Any], src_disk: str, new_dir: str, runner=None) -> None:

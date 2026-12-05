@@ -246,6 +246,7 @@ def make_backup(
         if not left:  # a snapshot that stayed is removed at the next start or backup
             _unnote(vm_id)
     _copy_vars(vm_id, dest, running, convert)
+    _copy_tpm(vm_id, dest)
     record = _write_manifest(vm, backup_id, dest, reason, consistency, disks)
     save_app_backup_record(record)
     progress(100.0, record["size_formatted"])
@@ -391,6 +392,27 @@ def _copy_vars(vm_id: str, dest: str, running: bool, convert) -> None:
         return
     fmt = "qcow2" if src.endswith(".qcow2") else "raw"
     convert(src, os.path.join(dest, "vm_data", os.path.basename(src)), fmt, src_fmt=fmt, share=running)
+
+
+def _copy_tpm(vm_id: str, dest: str) -> None:
+    """The vTPM's state into vm_data/tpm (OS9-APPSVM-2): restored without it, Windows starts with a
+    blank TPM and asks for its BitLocker recovery key. Its socket and lock file are left out."""
+    from backend.services import vm_unit
+
+    src = vm_store.vm_file(vm_id, "tpm")
+    if not os.path.isdir(src):
+        return
+    vm_unit.share_tpm_state(vm_id)
+    out = os.path.join(dest, "vm_data", "tpm")
+    os.makedirs(out, exist_ok=True)
+    for name in sorted(os.listdir(src)):
+        path = os.path.join(src, name)
+        if name.startswith(".") or name.endswith(".sock") or os.path.islink(path) or not os.path.isfile(path):
+            continue
+        try:
+            shutil.copyfile(path, os.path.join(out, name))
+        except PermissionError as e:
+            raise RuntimeError(f"the machine's TPM state ({name}) could not be read: start the machine once") from e
 
 
 def _file_name(d: dict[str, Any]) -> str:

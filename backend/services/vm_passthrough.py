@@ -368,6 +368,11 @@ def keep_usb_rule(
         return False
     if not os.path.isdir(os.path.dirname(path)):
         return False
+    _write_rule(path, text, run)
+    return True
+
+
+def _write_rule(path: str, text: str, run: Run | None) -> None:
     tmp = path + ".new"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     try:
@@ -380,7 +385,56 @@ def keep_usb_rule(
         raise
     os.replace(tmp, path)
     (run or _run)(["udevadm", "control", "--reload"])
+
+
+def shrink_usb_rule(keep: list[tuple[str, ...]], user: str, setfacl: str, path: str = USB_RULES, run=None) -> bool:
+    """Root: the rule keeps only the devices still given to a running machine (OS9-APPSVM-8: a
+    device tried once with a machine was handed to the machines' user at every plug, for good).
+    It never gains a line here. True when the file changed."""
+    old = ""
+    with contextlib.suppress(OSError), open(path, encoding="utf-8") as f:
+        old = f.read()
+    wanted = {e for e in map(_rule_entry, keep) if e}
+    known = _rule_entries(old)
+    if not known or all(e in wanted for e in known):
+        return False
+    _write_rule(path, usb_rule_text([e for e in known if e in wanted], user, setfacl), run)
     return True
+
+
+def _usb_rules_of(items: list[Any]) -> list[tuple[str, tuple[str, ...]]]:
+    """(port, rule entry) of each "vid:pid[@port][#serial]" item, as grant_here keeps them."""
+    out = []
+    for item in items[:64]:
+        m = USB_ITEM.match(str(item).strip())
+        if m:
+            vid, pid, port, serial = m.group(1).lower(), m.group(2).lower(), m.group(3) or "", m.group(4) or ""
+            rule = (vid, pid, "serial", serial) if serial else (vid, pid, "port", port) if port else (vid, pid)
+            out.append((port, rule))
+    return out
+
+
+def release_here(
+    keep: list[Any], drop: list[Any], user: str = "", sys_root: str = SYS, dev_root: str = DEV, run: Run | None = None
+) -> dict[str, list[str]]:
+    """Root: the devices of `drop` (a machine stopped, or a device was taken from it) lose the
+    machines' user's access-list entry, unless a device of `keep` (what the running machines still
+    hold) is the same node; the re-plug rule shrinks to `keep`. Nothing is ever granted here."""
+    run = run or _run
+    user = user or _vm_runtime_user()
+    setfacl = shutil.which("setfacl") or "/usr/bin/setfacl"
+    kept, dropped = _usb_rules_of(keep), _usb_rules_of(drop)
+
+    def nodes(rows: list[tuple[str, tuple[str, ...]]]) -> set[str]:
+        return {n for port, rule in rows for n in usb_nodes(rule[0], rule[1], sys_root, dev_root, port=port)}
+
+    taken = []
+    for node in sorted(nodes(dropped) - nodes(kept)):
+        if run([setfacl, "-x", f"u:{user}", node]).returncode == 0:
+            taken.append(node)
+    if sys_root == SYS:
+        shrink_usb_rule([rule for _, rule in kept], user, setfacl, run=run)
+    return {"usb": taken}
 
 
 def _vm_runtime_user() -> str:

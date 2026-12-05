@@ -11295,6 +11295,7 @@ export default {
   "srv.vmx_preset_bad_cloud": "Wählen Sie ein Ubuntu- oder Debian-Cloud-Image.",
   "srv.vmx_still_copying": "Ihre Festplatten werden noch kopiert. Sie kann starten, wenn der Auftrag fertig ist.",
   "srv.vmx_must_be_off": "Fahren Sie die Maschine zuerst herunter: Ihre Festplatten dürfen sich beim Kopieren nicht ändern.",
+  "srv.vmx_tpm_unreadable": "Der TPM-Zustand der Maschine konnte nicht gelesen werden, daher wurde der Klon nicht erstellt. Starten Sie die Maschine einmal und versuchen Sie es erneut.",
   "srv.vmx_name_bad": "Ein Name hat 2 bis 64 Buchstaben, Ziffern, Bindestriche oder Unterstriche und keine Leerzeichen.",
   "srv.vmx_name_taken": "Es gibt schon eine Maschine namens {name}.",
   "srv.vmx_no_disk": "Diese Maschine hat noch keine Festplatte. Starten Sie sie einmal und fahren Sie sie dann herunter.",

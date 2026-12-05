@@ -57,12 +57,17 @@ HARDENING = (
     "CapabilityBoundingSet=",
     "ProtectProc=invisible",
     "ProcSubset=pid",
-    # QEMU's sockets and logs are the web user's to use too (group-shared under VM_RUN_DIR)
-    "UMask=0007",
     "InaccessiblePaths=-/run/kiboto-door",
     "InaccessiblePaths=-/var/run/docker.sock",
     "InaccessiblePaths=-/run/docker.sock",
 )
+# what the units make. The vTPM's state is the web user's to read (a clone, a backup, a test start
+# copies it): group kiboto, 0660 (swtpm's own default was 0640, kiboto-vm's own group, and Kiboto
+# could not read it). QEMU's files in a folder shared with the machine (9p) are the household's to
+# change over the network: group users, umask 0002, as for scripts (user_scripts_door).
+TPM_GROUP_UMASK = ("", "0007")  # "": the web user's own group
+QEMU_GROUP_UMASK = ("users", "0002")
+_CPUS = re.compile(r"[0-9]{1,4}")
 
 
 def vm_socket_dir(vm_id: str) -> str:
@@ -268,10 +273,13 @@ def start_here(
     user: str = "",
     here: str = "",
     find: Callable[[str], str] | None = None,
+    cpus: str = "",
 ) -> int:
     """Root: starts `argv` (QEMU, or swtpm for tpm) in the machine's own unit, as Kiboto's user.
-    Returns its process id (0 when it did not start). Only those programs, only absolute paths."""
+    Returns its process id (0 when it did not start). Only those programs, only absolute paths.
+    `cpus` ("2,3"): the processors the machine is kept to (CPUAffinity=; taskset can't start here)."""
     run = run or _run
+    affinity = cpu_affinity(cpus)
     unit = unit_of(vm_id, tpm)
     if not argv or not os.path.isabs(argv[0]) or os.path.basename(argv[0]) not in PROGRAMS:
         raise ValueError("Only QEMU or swtpm starts in a virtual machine's unit.")
@@ -282,16 +290,20 @@ def start_here(
         raise ValueError("The vTPM unit runs swtpm, the machine's unit runs QEMU.")
     if not os.path.isabs(log_path) or "\n" in log_path:
         raise ValueError("Invalid log path.")
+    from backend.services import web_user
+
     groups = "kvm"
     if not user:
-        from backend.services import web_user
-
         user = machine_user()
-        groups = " ".join(web_user.GROUPS)
+        groups = " ".join((*web_user.GROUPS, web_user.USER))
+    group, umask = TPM_GROUP_UMASK if tpm else QEMU_GROUP_UMASK
+    group = "root" if user == "root" else group or web_user.USER
     here = here or CURRENT
     if tpm:
         # a vTPM left over from a start that failed after it (QEMU never connected) holds the name
         run(["systemctl", "stop", unit], timeout=30)
+        if user != "root":  # state an earlier swtpm made 0640 in its own group: Kiboto's to read too
+            share_tpm_state_here(os.path.join(os.path.dirname(log_path), "tpm"), user)
     run(["systemctl", "reset-failed", unit], timeout=15)  # the last run's end, kept for its exit status
     cmd = [
         "systemd-run",
@@ -299,7 +311,7 @@ def start_here(
         unit,
         "--quiet",
         f"--uid={user}",
-        f"--gid={user}",
+        f"--gid={group}",
         "-p",
         "KillMode=mixed",
         "-p",
@@ -314,8 +326,10 @@ def start_here(
         f"SupplementaryGroups={groups}",
     ]
     if user != "root":  # as root (Kiboto's own user turned off) QEMU still needs root's ways in
-        for prop in (*HARDENING, *data_props(argv, log_path)):
+        for prop in (*HARDENING, f"UMask={umask}", *data_props(argv, log_path)):
             cmd += ["-p", prop]
+    if affinity and not tpm:
+        cmd += ["-p", affinity]
     if not tpm:
         # the machine's power button, pressed when systemd stops the unit (the machine shuts down);
         # the user's own groups (kvm among them) come with --uid
@@ -331,6 +345,66 @@ def start_here(
     if done.returncode != 0:
         raise ValueError(f"The machine could not be started: {(done.stderr or done.stdout or '').strip()[:300]}")
     return main_pid(vm_id, tpm, run)
+
+
+def cpu_affinity(cpus: str, count: int = 0) -> str:
+    """CPUAffinity= for a machine's unit from "2,3": only this host's processors; "" for none."""
+    if not cpus:
+        return ""
+    count = count or os.cpu_count() or 1
+    nums = str(cpus).split(",")
+    if len(nums) > count or not all(_CPUS.fullmatch(n) and int(n) < count for n in nums):
+        raise ValueError("The processor cores chosen for the machine are not this computer's.")
+    return "CPUAffinity=" + " ".join(str(n) for n in sorted({int(n) for n in nums}))
+
+
+def share_tpm_state_here(tpm_dir: str, user: str = VM_USER, group: str = "") -> int:
+    """Root: the vTPM's state files the machines' user owns get the web user's group, with read and
+    write for it (swtpm made them 0640 in its own group before; Kiboto could not copy them for a
+    clone, a backup or a test start). Only regular files right in the folder, owned by that user,
+    never through a link. How many were changed."""
+    import grp
+    import pwd
+
+    from backend.services import web_user
+
+    try:
+        uid, gid = pwd.getpwnam(user).pw_uid, grp.getgrnam(group or web_user.USER).gr_gid
+        dfd = os.open(tpm_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except (KeyError, OSError):
+        return 0
+    changed = 0
+    try:
+        for name in os.listdir(dfd):
+            try:
+                fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+            except OSError:
+                continue  # a link, a socket
+            try:
+                st = os.fstat(fd)
+                if not stat.S_ISREG(st.st_mode) or st.st_uid != uid:
+                    continue
+                if st.st_gid != gid or (st.st_mode & 0o060) != 0o060:
+                    os.fchown(fd, -1, gid)
+                    os.fchmod(fd, (st.st_mode & 0o777) | 0o060)
+                    changed += 1
+            finally:
+                os.close(fd)
+    finally:
+        os.close(dfd)
+    return changed
+
+
+def share_tpm_state(vm_id: str) -> None:
+    """The web side: before Kiboto copies a machine's vTPM state, through the root service."""
+    if os.getuid() == 0 or not in_units():
+        return
+    from backend import door
+
+    try:
+        door.call("vm.tpm_share", vm_id=vm_id)
+    except (OSError, door.DoorError) as e:
+        logger.warning("[VM-%s] the vTPM's state could not be made readable: %s", vm_id, e)
 
 
 def end_here(vm_id: str, force: bool, run: Run | None = None) -> bool:
@@ -380,14 +454,28 @@ def exit_status(vm_id: str, run: Run | None = None, pid: int = 0) -> int | None:
 # --- the web process's side -----------------------------------------------------------------------
 def launch(vm_id: str, argv: list[str], tpm: bool = False) -> int:
     """Starts the machine (or its vTPM) through the root service; its process id. Its error output
-    goes to qemu.log (swtpm.log) in the machine's folder."""
+    goes to qemu.log (swtpm.log) in the machine's folder. A `taskset -c 2,3` in front (a machine
+    kept to chosen processors) becomes the unit's CPUAffinity=: the unit starts only QEMU."""
     from backend import door
     from backend.services import vm_store
 
+    cpus = ""
+    if len(argv) > 3 and os.path.basename(argv[0]) == "taskset" and argv[1] == "-c":
+        cpus, argv = argv[2], argv[3:]
     log = vm_store.vm_file(vm_id, "swtpm.log" if tpm else "qemu.log")
     if os.getuid() != 0:  # root's files are root's to share; only the web user's own are changed
-        let_machine_write(os.path.dirname(log), [log, *named_paths(argv)], owner=os.getuid())
-    return int(door.call("vm.run_unit", vm_id=vm_id, argv=argv, tpm=tpm) or 0)
+        named = named_paths(argv)
+        # the vTPM's state as a clone or a restore wrote it: the machine's user writes it too
+        inside = [f for d in named if tpm for f in _files_in(d)]
+        let_machine_write(os.path.dirname(log), [log, *named, *inside], owner=os.getuid())
+    return int(door.call("vm.run_unit", vm_id=vm_id, argv=argv, tpm=tpm, cpus=cpus) or 0)
+
+
+def _files_in(folder: str) -> list[str]:
+    try:
+        return [os.path.join(folder, n) for n in os.listdir(folder)] if os.path.isdir(folder) else []
+    except OSError:
+        return []
 
 
 def _shares_group(path: str, st: os.stat_result) -> bool:

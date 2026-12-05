@@ -11295,6 +11295,7 @@ export default {
   "srv.vmx_preset_bad_cloud": "请选择 Ubuntu 或 Debian 云镜像。",
   "srv.vmx_still_copying": "它的磁盘仍在复制中。任务完成后才能启动。",
   "srv.vmx_must_be_off": "请先关闭虚拟机：复制期间磁盘不能变化。",
+  "srv.vmx_tpm_unreadable": "无法读取虚拟机的 TPM 状态，因此未创建克隆。请先启动一次虚拟机，然后重试。",
   "srv.vmx_name_bad": "名称由 2 到 64 个字母、数字、连字符或下划线组成，不含空格。",
   "srv.vmx_name_taken": "已有名为 {name} 的虚拟机。",
   "srv.vmx_no_disk": "这台虚拟机还没有磁盘。请先启动一次，再关闭。",

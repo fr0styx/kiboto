@@ -222,6 +222,7 @@ def _drain_stderr(proc: subprocess.Popen, log_path: str, err_log_path: str, vm_i
 def _after_end(vm_id: str, rc: int | None, err_log_path: str) -> None:
     """What follows a machine's process ending, a child here or in its own unit (A15)."""
     _door_tap_gone(vm_id)
+    vm_usb.release(vm_id)  # its USB devices are no longer the machines' user's (OS9-APPSVM-8)
     if rc is not None:
         vm_store._LAST_EXIT_CODES[vm_id] = rc
     if rc not in (0, None, -signal.SIGTERM, -signal.SIGKILL):
@@ -551,7 +552,7 @@ def _prepare_vtpm(vm_id: str, vm_dir: str, wait_secs: float = 3.0) -> list[str]:
         swtpm_bin,
         "socket",
         "--tpmstate",
-        f"dir={tpm_dir}",
+        f"dir={tpm_dir},mode=0660",  # Kiboto's group copies it (a clone, a backup): 0640 was swtpm's
         "--ctrl",
         f"type=unixio,path={tpm_sock}",
         "--tpm2",
