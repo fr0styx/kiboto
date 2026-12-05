@@ -456,6 +456,12 @@ Photos: in shared albums, guests no longer see Add photos and Take photos out, t
 
 Photos: the album link note, the naming refusal for kids and the name form (Cancel, Escape, focus) are corrected, and changing view ends a take-out choice.
 
+Casting: one slow or endless answer from a device on the home network no longer holds up the TV and speaker list, opening the video player, starting a cast or turning casting off.
+
+Remote desktop: switching to another app (Alt+Tab, Cmd+Tab) or clicking elsewhere while holding a key no longer leaves Alt, Shift or the Windows key held down in the machine.
+
+Remote desktop: opened from the separate console window, it now shows on top of the console instead of behind it.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

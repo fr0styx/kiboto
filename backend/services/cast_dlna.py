@@ -7,12 +7,14 @@ renderer says it plays, which decide whether the film goes as it is or converted
 
 Every address comes from the device itself and must stay on it: the description is read from the
 host that answered the search, and a service whose control address points at another host is not
-used. Answers are capped in size; documents with a DOCTYPE are refused (no entities are expanded).
+used. Answers are read as a stream, capped in size and in time; documents with a DOCTYPE are refused
+(no entities are expanded).
 """
 
 from __future__ import annotations
 
 import re
+import time
 import xml.etree.ElementTree as ET
 from html import escape
 from typing import Any
@@ -20,7 +22,8 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-TIMEOUT_S = 5.0
+TIMEOUT_S = 5.0  # each read
+DEADLINE_S = 10.0  # the whole answer
 MAX_BYTES = 256 * 1024
 AVT = "urn:schemas-upnp-org:service:AVTransport:1"
 RC = "urn:schemas-upnp-org:service:RenderingControl:1"
@@ -54,15 +57,33 @@ def _client() -> httpx.Client:
     return httpx.Client(timeout=TIMEOUT_S, follow_redirects=False, trust_env=False)
 
 
-def _get(url: str) -> bytes:
+def _now() -> float:
+    return time.monotonic()
+
+
+def _fetch(method: str, url: str, **kw: Any) -> tuple[int, bytes]:
+    """(status, body) read as a stream: reading stops past MAX_BYTES (the rest is never fetched)
+    and the whole answer must come within DEADLINE_S, however slowly the device sends it."""
+    deadline = _now() + DEADLINE_S
+    body = bytearray()
     try:
-        with _client() as c:
-            r = c.get(url, headers={"User-Agent": "Kiboto/2 UPnP/1.1"})
+        with _client() as c, c.stream(method, url, **kw) as r:
+            for chunk in r.iter_bytes():
+                body += chunk
+                if len(body) > MAX_BYTES:
+                    break
+                if _now() > deadline:
+                    raise DlnaError("the device took too long to answer")
+            return r.status_code, bytes(body[: MAX_BYTES + 1])
     except httpx.HTTPError as e:
         raise DlnaError(f"the device did not answer: {e}") from e
-    if r.status_code != 200:
-        raise DlnaError(f"the device answered {r.status_code}")
-    return r.content[: MAX_BYTES + 1]
+
+
+def _get(url: str) -> bytes:
+    status, body = _fetch("GET", url, headers={"User-Agent": "Kiboto/2 UPnP/1.1"})
+    if status != 200:
+        raise DlnaError(f"the device answered {status}")
+    return body
 
 
 def _text(el: ET.Element | None, tag: str) -> str:
@@ -136,12 +157,7 @@ def soap(control: str, service: str, action: str, args: dict[str, Any], post: An
 
 
 def _post(url: str, body: bytes, headers: dict[str, str]) -> tuple[int, bytes]:
-    try:
-        with _client() as c:
-            r = c.post(url, content=body, headers=headers)
-    except httpx.HTTPError as e:
-        raise DlnaError(f"the device did not answer: {e}") from e
-    return r.status_code, r.content[: MAX_BYTES + 1]
+    return _fetch("POST", url, content=body, headers=headers)
 
 
 # --- what Kiboto asks ---------------------------------------------------------------------------

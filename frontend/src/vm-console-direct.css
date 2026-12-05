@@ -10,8 +10,7 @@ html:has(body.vm-console-direct) {
   max-width: 100vw !important;
   max-height: 100vh !important;
   overflow: hidden !important;
-  background: #060a12 !important;
-  background-image: none !important;
+  background: #060a12 !important; /* the shorthand clears background-image too */
   display: block !important;
 }
 
@@ -54,6 +53,13 @@ body.vm-console-direct #vm-console-window,
   flex-direction: column !important;
   transform: none !important;
   background: #060a12 !important;
+}
+
+/* Remote desktop opened from this full-screen console: there is no window manager on this page,
+   so the console's 9999 would cover it. The same layer, and later on the page, puts it on top;
+   toasts (10000) and confirmations (11000) stay above both. */
+body.vm-console-direct #vm-rdp-window {
+  z-index: 9999 !important;
 }
 
 /* In standalone direct mode, hide the popout button and minimize button */

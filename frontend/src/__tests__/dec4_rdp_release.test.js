@@ -146,10 +146,55 @@ describe('giving the keyboard back from the remote desktop', () => {
     kb.onkeydown(0xffe1);
     expect(document.activeElement).toBe(screen); // Alt was let go
     kb.onkeydown(0xffea);
-    expect(kb.reset).toHaveBeenCalledTimes(1);
+    expect(kb.reset).toHaveBeenCalled();
     expect(document.activeElement).toBe(q('[data-rdp="release"]'));
     expect(client.sendKeyEvent).toHaveBeenCalledWith(1, 0xffea);
     expect(client.sendKeyEvent).toHaveBeenCalledWith(0, 0xffe9);
+  });
+
+  it('a key held when the screen loses the focus comes up in the machine (Alt+Tab, Cmd+Tab)', async () => {
+    const client = await connected();
+    const kb = fake.made.keyboards[0];
+    kb.reset.mockImplementation(() => kb.onkeyup(0xffe9)); // Guacamole lets every pressed key up
+    kb.onkeydown(0xffe9);
+    q('.vm-rdp-screen').blur();
+    expect(kb.reset).toHaveBeenCalledTimes(1);
+    expect(client.sendKeyEvent).toHaveBeenLastCalledWith(0, 0xffe9);
+    expect(q('[data-rdp-hint]').hidden).toBe(true);
+  });
+
+  it('switching to another app lets go of the keys even when the screen keeps the focus', async () => {
+    await connected();
+    const kb = fake.made.keyboards[0];
+    expect(document.activeElement).toBe(q('.vm-rdp-screen'));
+    window.dispatchEvent(new Event('blur'));
+    expect(kb.reset).toHaveBeenCalledTimes(1);
+    closeRemoteDesktop(); // lets go once more as the session ends
+    const after = kb.reset.mock.calls.length;
+    window.dispatchEvent(new Event('blur')); // no session: nothing to let go
+    expect(kb.reset).toHaveBeenCalledTimes(after);
+  });
+
+  it('opened from the full-screen console window, the remote desktop sits on top of it', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const css = fs.readFileSync(path.resolve(__dirname, '../vm-console-direct.css'), 'utf8');
+    const rule = css.match(/body\.vm-console-direct #vm-rdp-window \{([^}]*)\}/);
+    const consoleZ = Number(css.match(/#vm-console-window\.vm-console-standalone \{[^}]*z-index: (\d+) !important/)[1]);
+    expect(rule).not.toBeNull();
+    const z = Number(rule[1].match(/z-index: (\d+) !important/)[1]);
+    expect(z).toBeGreaterThanOrEqual(consoleZ); // same layer, later on the page
+    expect(z).toBeLessThan(10000); // below toasts
+    document.body.classList.add('vm-console-direct');
+    try {
+      const host = document.createElement('div');
+      host.id = 'vm-console-window';
+      document.body.appendChild(host);
+      await connected();
+      expect(host.compareDocumentPosition(win()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      document.body.classList.remove('vm-console-direct');
+    }
   });
 
   it('on a phone the Keyboard button stays and there is no Release button', async () => {

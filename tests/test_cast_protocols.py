@@ -426,36 +426,74 @@ def test_renderer_controls_status_volume_and_formats():
 
 def test_the_renderer_http_goes_through_httpx_without_proxies(monkeypatch):
     seen = {}
+    real_client = cast_dlna.httpx.Client
 
-    class Resp:
-        def __init__(self, code, content):
-            self.status_code, self.content = code, content
+    def handler(request):
+        if "away" in str(request.url):
+            raise cast_dlna.httpx.ConnectError("no route", request=request)
+        if request.method == "POST":
+            seen["post"] = (str(request.url), request.headers["SOAPACTION"])
+            return cast_dlna.httpx.Response(200, content=_soap_reply("Play"))
+        return cast_dlna.httpx.Response(200 if "ok" in str(request.url) else 404, content=DESC)
 
-    class Client:
-        def __init__(self, **kw):
-            seen["kw"] = kw
+    def client(**kw):
+        seen["kw"] = kw
+        return real_client(**kw, transport=cast_dlna.httpx.MockTransport(handler))
 
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-        def get(self, url, headers):
-            seen["get"] = url
-            return Resp(200 if "ok" in url else 404, DESC)
-
-        def post(self, url, content, headers):
-            seen["post"] = (url, headers["SOAPACTION"])
-            return Resp(200, _soap_reply("Play"))
-
-    monkeypatch.setattr(cast_dlna.httpx, "Client", Client)
+    monkeypatch.setattr(cast_dlna.httpx, "Client", client)
     assert cast_dlna._get("http://192.168.1.50/ok") == DESC
     assert seen["kw"]["trust_env"] is False and seen["kw"]["follow_redirects"] is False
     with pytest.raises(cast_dlna.DlnaError, match="404"):
         cast_dlna._get("http://192.168.1.50/missing")
+    with pytest.raises(cast_dlna.DlnaError, match="did not answer"):
+        cast_dlna._get("http://192.168.1.50/away")
     cast_dlna.soap("http://192.168.1.50/AVT", cast_dlna.AVT, "Play", {"InstanceID": 0})
     assert seen["post"] == ("http://192.168.1.50/AVT", f'"{cast_dlna.AVT}#Play"')
+
+
+def _streaming_device(monkeypatch, chunks):
+    real_client = cast_dlna.httpx.Client
+
+    def client(**kw):
+        handler = lambda request: cast_dlna.httpx.Response(200, content=chunks())  # noqa: E731
+        return real_client(**kw, transport=cast_dlna.httpx.MockTransport(handler))
+
+    monkeypatch.setattr(cast_dlna.httpx, "Client", client)
+
+
+def test_an_endless_answer_is_read_only_up_to_the_cap(monkeypatch):
+    sent = []
+
+    def endless():
+        while True:
+            sent.append(1)
+            yield b"x" * 65536
+
+    _streaming_device(monkeypatch, endless)
+    body = cast_dlna._get("http://192.168.1.50/desc.xml")
+    assert len(body) == cast_dlna.MAX_BYTES + 1  # _parse then refuses it as too much
+    assert len(sent) <= cast_dlna.MAX_BYTES // 65536 + 2  # the rest was never asked for
+    with pytest.raises(cast_dlna.DlnaError, match="too much"):
+        cast_dlna.describe("http://192.168.1.50/desc.xml", "192.168.1.50")
+
+
+def test_an_answer_that_drips_is_dropped_at_the_deadline(monkeypatch):
+    clock = {"now": 1000.0}
+    monkeypatch.setattr(cast_dlna, "_now", lambda: clock["now"])
+    sent = []
+
+    def drip():  # one byte every 4 s, for ever
+        while True:
+            clock["now"] += 4.0
+            sent.append(1)
+            yield b"<"
+
+    _streaming_device(monkeypatch, drip)
+    with pytest.raises(cast_dlna.DlnaError, match="too long"):
+        cast_dlna._get("http://192.168.1.50/desc.xml")
+    assert len(sent) == int(cast_dlna.DEADLINE_S // 4) + 1
+    with pytest.raises(cast_dlna.DlnaError, match="too long"):
+        cast_dlna._post("http://192.168.1.50/AVT", b"<x/>", {})
 
 
 # ---------------------------------------------------------------- AirPlay

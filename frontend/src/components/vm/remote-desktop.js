@@ -477,12 +477,25 @@ function windowKeyboard(G, win, screen) {
     resumeAudio(G);
   });
   screen.addEventListener('focus', () => showCaptured(win, true));
+  // a key held while the focus leaves (Alt+Tab, Cmd+Tab, a click elsewhere) never sends its keyup:
+  // reset() lets every pressed key up, so the machine is told and nothing stays held
   screen.addEventListener('blur', () => {
+    keyboard.reset();
     held.clear();
     showCaptured(win, false);
   });
+  watchWindowBlur();
   keyboards.set(win, keyboard);
   return keyboard;
+}
+
+let windowBlurWatched = false;
+
+/** Switching to another app may not blur the screen first: the page losing focus lets go too. */
+function watchWindowBlur() {
+  if (windowBlurWatched) return;
+  windowBlurWatched = true;
+  window.addEventListener('blur', () => session?.keyboard?.reset());
 }
 
 /** Whether Ctrl, Alt and Shift (either side) are all held: the way to give the keyboard back. */

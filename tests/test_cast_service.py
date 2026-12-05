@@ -3,6 +3,7 @@ found by Kiboto itself or by a helper on the host's network, a film sent as it i
 its controls, and the film's address, which answers the home network only. Fake devices only."""
 
 import json
+import threading
 
 import pytest
 from fastapi.testclient import TestClient
@@ -124,6 +125,84 @@ def test_the_list_is_kept_a_minute_and_asked_again_on_refresh(home, monkeypatch)
     assert len(asked) == 1
     cast.devices(refresh=True)
     assert len(asked) == 2
+
+
+def _in_thread(fn):
+    out = {}
+    th = threading.Thread(target=lambda: out.update(result=fn()), daemon=True)
+    th.start()
+    return th, out
+
+
+def test_a_look_in_progress_never_holds_the_kept_list(home, monkeypatch):
+    asking, answer = threading.Event(), threading.Event()
+
+    def slow_ask():
+        asking.set()
+        assert answer.wait(30)
+        return [dict(CC_RAW)]
+
+    monkeypatch.setattr(cast, "ask", slow_ask)
+    looker, out = _in_thread(lambda: cast.devices(refresh=True))
+    assert asking.wait(30)
+    # what the player asks when it opens, and finding a device, answer while the look goes on
+    reader, kept = _in_thread(lambda: cast.devices(look=False))
+    reader.join(30)
+    assert not reader.is_alive() and kept["result"]["devices"] == []
+    with pytest.raises(cast.SaidError):
+        cast.device("cc-nothing")
+    answer.set()
+    looker.join(30)
+    assert [d["kind"] for d in out["result"]["devices"]] == ["chromecast"]
+
+
+def test_turning_casting_off_during_a_look_drops_what_it_found(home, monkeypatch):
+    asking, answer = threading.Event(), threading.Event()
+    monkeypatch.setattr(cast, "ask", lambda: (asking.set(), answer.wait(30), [dict(CC_RAW)])[2])
+    looker, _out = _in_thread(lambda: cast.devices(refresh=True))
+    assert asking.wait(30)
+    cast.save(False)  # does not wait for the look
+    answer.set()
+    looker.join(30)
+    assert cast._found["devices"] == {} and cast.status()["found"] == 0
+
+
+def test_a_second_look_waits_for_the_first_and_uses_its_list(home, monkeypatch):
+    asked = []
+    monkeypatch.setattr(cast, "ask", lambda: asked.append(1) or [dict(CC_RAW)])
+    seen_at = cast._found["at"]
+    cast._look(seen_at)
+    cast._look(seen_at)  # waited behind the first: the list is new, so it is not asked again
+    assert len(asked) == 1
+
+
+def test_a_renderer_that_does_not_finish_is_left_out_of_the_list(home, monkeypatch):
+    slow_started, release = threading.Event(), threading.Event()
+    real_complete = cast._complete
+
+    def complete(raw):
+        if raw["kind"] == "dlna":
+            slow_started.set()
+            release.wait(30)
+        return real_complete(raw)
+
+    def wait(futures, timeout):  # the deadline passes once the quick ones are done
+        assert timeout == cast.DESCRIBE_S and slow_started.wait(30)
+        for _ in range(3000):
+            done = {f for f in futures if f.done()}
+            if len(done) == len(futures) - 1:
+                return done, set(futures) - done
+            threading.Event().wait(0.01)
+        raise AssertionError("the quick devices did not finish")
+
+    monkeypatch.setattr(cast, "_complete", complete)
+    monkeypatch.setattr(cast, "wait", wait)
+    try:
+        kinds = sorted(d["kind"] for d in cast.devices()["devices"])
+    finally:
+        release.set()
+    assert kinds == ["airplay", "chromecast"]
+    assert cast._completed([]) == []
 
 
 def test_devices_that_cant_be_used_are_left_out(home, monkeypatch):

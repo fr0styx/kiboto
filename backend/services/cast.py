@@ -23,6 +23,7 @@ import secrets
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Any
 
 from backend import config, docker_client, product, runtime
@@ -35,8 +36,14 @@ FINDER = "/app/backend/services/cast_find.py"
 HELPER_NAME = "kiboto-cast-find"
 HELPER_WAIT_S = 25.0
 KEEP_LIST_S = 60.0
+# every renderer's description is read at once; one that is slow or never ends is left out after this
+DESCRIBE_S = 12.0
+DESCRIBERS = 8
 ELEVATED = {"X-Kiboto-Elevated": "1"}
+# _lock guards the kept list only and is never held while the network is asked: the player's
+# look=False, starting a cast and turning casting off never wait for a look in progress
 _lock = threading.Lock()
+_looking = threading.Lock()  # one look at a time; a second "Look again" waits for it and uses its list
 _found: dict[str, Any] = {"at": 0.0, "devices": {}}
 # called when casting is turned off (cast_session stops every cast; no upward import)
 TURNED_OFF: list[Callable[[], None]] = []
@@ -194,22 +201,48 @@ def _complete(dev: dict[str, Any]) -> dict[str, Any] | None:
     return out
 
 
+def _completed(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every answer completed at once (DLNA reads two documents each); unfinished ones by
+    DESCRIBE_S are left out, so one renderer that drips its answer cannot hold the list."""
+    if not found:
+        return []
+    pool = ThreadPoolExecutor(max_workers=min(DESCRIBERS, len(found)), thread_name_prefix="cast-describe")
+    try:
+        futures = [pool.submit(_complete, raw) for raw in found]
+        done, late = wait(futures, timeout=DESCRIBE_S)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    if late:
+        logger.info("[Cast] %d device(s) left out: no answer in %.0f s", len(late), DESCRIBE_S)
+    return [dev for f in futures if f in done and (dev := f.result())]
+
+
+def _look(seen_at: float) -> None:
+    """Asks the home network and swaps the new list in; skipped when another look finished while
+    this one waited, and dropped when casting was turned off meanwhile."""
+    with _looking:
+        if _found["at"] != seen_at:
+            return
+        kept = {dev["id"]: dev for dev in _completed(ask())}
+        with _lock:
+            if not settings()["enabled"]:
+                return
+            for dev_id, dev in kept.items():
+                # a receiver that asked to be paired when a film came still says so
+                if _found["devices"].get(dev_id, {}).get("asks_pairing"):
+                    dev["asks_pairing"] = True
+            _found.update(at=time.time(), devices=kept)
+
+
 def devices(refresh: bool = False, look: bool = True) -> dict[str, Any]:
     """{devices: [public view], looked_at}: the list kept for a minute, asked again on refresh;
     look=False only says what is kept (the player asks so when it opens, to show its button)."""
     require_on()
     with _lock:
-        fresh = time.time() - _found["at"] < KEEP_LIST_S
-        if look and (refresh or not fresh):
-            kept: dict[str, Any] = {}
-            for raw in ask():
-                dev = _complete(raw)
-                if dev:
-                    # a receiver that asked to be paired when a film came still says so
-                    if _found["devices"].get(dev["id"], {}).get("asks_pairing"):
-                        dev["asks_pairing"] = True
-                    kept[dev["id"]] = dev
-            _found.update(at=time.time(), devices=kept)
+        seen_at = _found["at"]
+    if look and (refresh or time.time() - seen_at >= KEEP_LIST_S):
+        _look(seen_at)
+    with _lock:
         listed = sorted(_found["devices"].values(), key=lambda d: (d["kind"], d["name"].lower()))
         return {"devices": [public(d) for d in listed], "looked_at": int(_found["at"])}
 
