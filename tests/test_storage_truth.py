@@ -50,7 +50,7 @@ def test_a_zfs_pool_is_exported_not_only_unmounted(box):
 def test_another_pool_is_unmounted_and_says_disconnected(box):
     adapter, ran, codes, _tmp = box
     assert adapter.destroy_pool("md0")["status"] == "disconnected"
-    assert ran == [["umount", "-f", "/mnt/pools/archive"]]
+    assert ran == [["umount", "-f", "--", "/mnt/pools/archive"]]
     codes["umount"] = 1
     with pytest.raises(RuntimeError, match="md0 could not be disconnected"):
         adapter.destroy_pool("md0")

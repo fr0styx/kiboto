@@ -48,7 +48,7 @@ def test_ext4_plan_and_erase():
     p = pe.plan(pool(), run)
     assert (p["kind"], p["id"], p["drives"], p["whole_disks"]) == ("ext4", "e-1", ["/dev/sdf"], [])
     assert pe.execute(p, run) == ["/dev/sdf"]
-    assert run.calls[-2:] == [["umount", "/mnt/pools/docs"], ["wipefs", "-a", "/dev/sdf"]]
+    assert run.calls[-2:] == [["umount", "--", "/mnt/pools/docs"], ["wipefs", "-a", "/dev/sdf"]]
 
 
 @pytest.mark.parametrize(

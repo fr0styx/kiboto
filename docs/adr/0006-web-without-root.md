@@ -107,6 +107,15 @@ where root acts (December 2026):
 - **Pools.** The folders the web user is let into are the pools the kernel has mounted inside the
   storage root, never the rows of `storage/pools.json`; after a pool operation, only the pool that
   operation mounted, and only when it went well.
+- **Pool operations.** Unmounting, erasing, exporting, destroying, locking, renaming, growing and
+  balancing take a pool's folder from the kernel (`backend/hardware/pal/pool_live.py`): the row's
+  folder only while a pool is mounted there, strictly inside the storage root, and only when it is
+  that pool by its UUID (ZFS: its own name). A row's folder must lie inside the storage root and
+  may not start an option; a row naming the system disk's filesystem, or a `subvol`/`subvolid`
+  option, is never mounted; an erase takes only drives the pool's own tool and labels confirm, and
+  never one the system runs from. New and imported pools are mounted on a folder the door makes
+  directly in the storage root, which only root may change. Paths go to `mount`/`umount` after
+  `--`.
 - **Accounts.** Account numbers read from the web process's files are Kiboto's own range only; the
   file server's remove, turn-off and password operations act only on a person's account, never on
   root, the web user, the admin sign-in account or another system account.

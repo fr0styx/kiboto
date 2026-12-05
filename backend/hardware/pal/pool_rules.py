@@ -3,8 +3,10 @@ which runs what changes the machine and so does not take the web process's word 
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
+import stat
 
 from backend import config
 
@@ -88,6 +90,33 @@ def new_pool_mount(value: str | None) -> str:
     real = os.path.realpath(v)
     if not real.startswith(root.rstrip("/") + "/") or re.search(r"[\x00-\x1f,]", v):
         raise ValueError(f"The mount point must be inside {root}.")
+    return real
+
+
+def door_mount_target(path: str) -> str:
+    """Where the host door mounts a pool it makes or takes in: a folder directly in the storage
+    root, which only root may change, made by root through the storage root opened without
+    following a link, and checked the same way. Every folder on the way is then root's alone, so
+    nothing can be swapped for a link before the mount. Its real path; ValueError otherwise."""
+    from backend import owned
+
+    root = os.path.realpath(config.POOL_PATH)
+    real = os.path.realpath(path)
+    name = os.path.basename(real)
+    if os.path.dirname(real) != root or not name or name.startswith(("-", ".")):
+        raise ValueError(f"The root service mounts a pool only in a folder directly inside {root}.")
+    fd = owned._open_folder(root)
+    try:
+        top = os.fstat(fd)
+        if top.st_uid != os.geteuid() or top.st_mode & 0o022:
+            raise ValueError(f"{root} may be changed by others, so no pool is mounted in it.")
+        with contextlib.suppress(FileExistsError):  # an existing folder is checked just below
+            os.mkdir(name, 0o755, dir_fd=fd)
+        made = os.stat(name, dir_fd=fd, follow_symlinks=False)
+        if not stat.S_ISDIR(made.st_mode) or made.st_uid != os.geteuid():
+            raise ValueError(f"{real} is not a folder only root may change, so no pool is mounted on it.")
+    finally:
+        os.close(fd)
     return real
 
 

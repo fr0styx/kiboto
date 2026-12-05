@@ -365,14 +365,17 @@ def lock_pool_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
         return {"status": "already_locked", "pool_id": pool_id}
     row = _luks_row(pool_id)
     if row is not None:
-        from backend.hardware.pal import pool_luks, pool_registry
+        from backend.hardware.pal import pool_live, pool_luks, pool_registry
 
-        u_code, u_out, u_err = do(["umount", row["mountpoint"]])
+        mp = pool_live.checked(pool_id, row["fs_type"], row.get("mountpoint") or "", str(row.get("uuid") or ""), do)
+        if not mp:  # in the host door: not mounted inside the storage folder as this pool
+            raise RuntimeError(f"Pool {pool_id} is not mounted where Kiboto keeps it, so it was not locked.")
+        u_code, u_out, u_err = do(["umount", "--", mp])
         if u_code != 0:
             raise RuntimeError(
                 f"Pool {pool_id} could not be unmounted (files or apps may still be using it): {(u_err or u_out)[:200]}"
             )
-        pool_registry.protect(row["mountpoint"], lambda cmd: do(cmd))
+        pool_registry.protect(mp, lambda cmd: do(cmd))
         pool_luks.close_all(row, do)
         return {"status": "locked", "pool_id": pool_id}
     u_code, u_out, u_err = do(["zfs", "unmount", pool_id])

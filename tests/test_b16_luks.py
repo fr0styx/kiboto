@@ -35,6 +35,7 @@ class Machine:
 
 @pytest.fixture
 def box(tmp_path, monkeypatch):
+    monkeypatch.setattr("backend.config.POOL_PATH", "/")  # any folder is inside the storage folder here
     mapper = tmp_path / "mapper"
     mapper.mkdir()
     monkeypatch.setattr(pool_luks, "MAPPER_DIR", str(mapper))
@@ -142,7 +143,7 @@ def test_unlock_lock_and_status_of_a_luks_pool(box, monkeypatch):
         pe.rotate_key_here("vault", do=m)  # a LUKS drive takes a new key only with the current one
     locked = pe.lock_pool_here("vault", do=m)
     assert locked["status"] == "locked" and not pool_luks.is_open(row)
-    assert ["umount", row["mountpoint"]] in [c for c, _ in m.calls]
+    assert ["umount", "--", row["mountpoint"]] in [c for c, _ in m.calls]
 
 
 def test_start_up_unlocks_luks_pools_too(monkeypatch):

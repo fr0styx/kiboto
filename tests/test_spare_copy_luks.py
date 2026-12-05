@@ -145,6 +145,7 @@ class Box:
 
 @pytest.fixture
 def box(tmp_path, monkeypatch):
+    monkeypatch.setattr("backend.config.POOL_PATH", "/")  # any folder is inside the storage folder here
     b = Box(tmp_path)
     monkeypatch.setattr(pool_luks, "MAPPER_DIR", str(b.mapper))
     monkeypatch.setattr(pool_luks, "BY_UUID", str(b.by_uuid))

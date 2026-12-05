@@ -196,6 +196,16 @@ def _fresh_data_folder():
 
 
 @pytest.fixture(autouse=True)
+def _no_system_disk_lookup(monkeypatch):
+    """The drives and filesystems this machine runs from (pool_live) are never read in a test: a
+    test that needs them says what they are (rule 18)."""
+    from backend.hardware.pal import pool_live
+
+    monkeypatch.setattr(pool_live, "system_devices", lambda run: set())
+    monkeypatch.setattr(pool_live, "system_uuids", lambda run: set())
+
+
+@pytest.fixture(autouse=True)
 def _fresh_health_check():
     """/api/health caches its database check (PERF-30): each test starts without a cached answer."""
     from backend.api import system

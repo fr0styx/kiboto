@@ -119,7 +119,7 @@ def test_a_scrub_that_did_not_start_does_not_say_it_did(system):
 def test_remove_unmounts_the_named_pool_and_fails_when_it_cannot(system):
     adapter, ran, fail = system
     res = adapter.destroy_pool("md0")
-    assert ran == [["umount", "-f", "/mnt/pools/archive"]] and res["status"] == "disconnected"
+    assert ran == [["umount", "-f", "--", "/mnt/pools/archive"]] and res["status"] == "disconnected"
     fail.add("umount")
     with pytest.raises(RuntimeError, match="archive could not be disconnected"):
         adapter.destroy_pool("md0")
@@ -128,7 +128,7 @@ def test_remove_unmounts_the_named_pool_and_fails_when_it_cannot(system):
 def test_eject_uses_the_pools_own_folder(system):
     adapter, ran, _fail = system
     adapter.export_pool("sdc1", force=True)
-    assert ["umount", "-f", "/mnt/pools/media"] in ran
+    assert ["umount", "-f", "--", "/mnt/pools/media"] in ran
     assert not any(c[:2] == ["zpool", "export"] for c in ran)
     ran.clear()
     adapter.export_pool("tank")

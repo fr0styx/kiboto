@@ -72,6 +72,8 @@ def pool_id_and_devices(pool: Any, kind: str, run: Run) -> tuple[str, list[str]]
         m = re.search(r"uuid:\s*([0-9a-f-]{36})", out or "")
         if code != 0 or not m:
             raise EraseRefused(f"Btrfs did not give the id of {name}, so nothing is erased.", err or out)
+        if m.group(1) != (pool_registry.find(name) or {}).get("uuid"):
+            raise EraseRefused(f"{name} is not mounted as the pool Kiboto recorded, so nothing is erased.")
         return m.group(1), re.findall(r"\spath\s+(\S+)", out)
     if kind == "md":
         dev = name if name.startswith("/dev/") else f"/dev/{name}"
@@ -154,6 +156,11 @@ def _luks_disks(row: dict[str, Any], drives: list[str] | None = None, run: Run |
     return disks
 
 
+def _a_drive_path(device: str) -> bool:
+    """A pool's tool lists drives by their /dev path; anything else (a file, a link elsewhere) is refused."""
+    return device.startswith("/dev/")
+
+
 def plan(pool: Any, run: Run) -> dict[str, Any]:
     """What would be erased, every drive confirmed on disk; raises EraseRefused otherwise."""
     kind = kind_of(pool)
@@ -161,9 +168,18 @@ def plan(pool: Any, run: Run) -> dict[str, Any]:
         raise EraseRefused(
             "Kiboto deletes only ZFS, Btrfs and mdadm pools; delete this one in the host's own settings."
         )
+    from backend import door
+
+    if kind in ("btrfs", "ext4") and door.inside() and not getattr(pool, "mountpoint", ""):
+        raise EraseRefused(f"{pool.name} is not mounted where Kiboto keeps it, so nothing is erased.")
     pid, devices = pool_id_and_devices(pool, kind, run)
     if not devices:
         raise EraseRefused(f"{pool.name}: its drives could not be listed, so nothing is erased.")
+    from backend.hardware.pal import pool_live
+
+    system = pool_live.system_devices(run)
+    if any(not _a_drive_path(d) or os.path.realpath(d) in system for d in devices):
+        raise EraseRefused(f"{pool.name} lists a drive the system runs from, so nothing is erased.")
     drives = [{"device": d, "label": label_of(d, kind, run)} for d in devices]
     stray = [d["device"] for d in drives if d["label"] != pid]
     if stray:
@@ -194,7 +210,7 @@ def execute(p: dict[str, Any], run: Run) -> list[str]:
             raise EraseRefused(f"ZFS did not delete {name}.", err or out)
     else:
         if p.get("mountpoint"):
-            code, out, err = run(["umount", p["mountpoint"]])
+            code, out, err = run(["umount", "--", p["mountpoint"]])
             if code != 0:
                 raise EraseRefused(f"{p['name']} is in use and was not unmounted.", err or out)
         if kind == "md":

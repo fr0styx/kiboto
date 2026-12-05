@@ -324,6 +324,16 @@ def _through_door(op: str, here: Any, **args: Any) -> Any:
         raise
 
 
+def _as_mounted(pool: StoragePool, run: Callable[[list[str]], tuple[int, str, str]]) -> StoragePool:
+    """In the host door, the pool's folder only as the kernel has it mounted now (pool_live): a
+    folder the web process's pool list names is never unmounted, erased or relabelled."""
+    from backend.hardware.pal import pool_live
+
+    row = pool_registry.find(pool.id) or {}
+    mp = pool_live.checked(pool.id, pool.fs_type, pool.mountpoint or "", str(row.get("uuid") or ""), run)
+    return pool if mp == (pool.mountpoint or "") else pool.model_copy(update={"mountpoint": mp})
+
+
 def _said_plainly(e: Any, pool_id: str) -> str:
     """An erase refusal's sentence for the person; what the tool said goes to the log only."""
     if getattr(e, "detail", ""):
@@ -814,7 +824,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             )
         if found is None:
             raise LookupError(f"There is no pool “{pool_id}” on this system.")
-        return found
+        return _as_mounted(found, self._run_cmd)
 
     def _fs_type_at(self, path: str) -> str:
         """The file system a folder is on, from the mount table; "unknown" when it does not say."""
@@ -1329,7 +1339,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             self._must_luks(cmd, "mkfs.btrfs", name, luks)
 
             # Mount with modern zstd compression and fast noatime
-            mount_cmd = ["mount", "-o", BTRFS_MOUNT_OPTIONS, resolved_disks[0], target_mount]
+            mount_cmd = ["mount", "-o", BTRFS_MOUNT_OPTIONS, "--", resolved_disks[0], target_mount]
             self._must_luks(mount_cmd, "mount", name, luks)
 
             # Create default subvolumes for shares and snapshots
@@ -1338,7 +1348,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
 
         elif fs_lower == "ext4":
             self._must_luks(["mkfs.ext4", "-F", "-L", name, resolved_disks[0]], "mkfs.ext4", name, luks)
-            self._must_luks(["mount", resolved_disks[0], target_mount], "mount", name, luks)
+            self._must_luks(["mount", "--", resolved_disks[0], target_mount], "mount", name, luks)
 
         pool_registry.record(
             name,
@@ -1485,7 +1495,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         elif not pool.mountpoint:
             raise RuntimeError(f"{pool.name} is not mounted, so there is nothing to disconnect.")
         else:
-            cmd = ["umount", "-f", pool.mountpoint]
+            cmd = ["umount", "-f", "--", pool.mountpoint]
         code, out, err = self._run_cmd(cmd)
         if code != 0:
             raise RuntimeError(f"{pool.name} could not be disconnected: {(err or out or 'it is in use').strip()}")
@@ -1688,6 +1698,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         is_zfs = pool.fs_type == "zfs"
 
         target_mount = pool.mountpoint or ""
+        if not is_zfs and not target_mount:
+            raise RuntimeError(f"{pool.name} is not mounted, so there is nothing to eject.")
         if is_zfs:
             c_mnt, o_mnt, _ = self._run_cmd(["zfs", "get", "-H", "-o", "value", "mountpoint", pool_id])
             if c_mnt == 0 and o_mnt.strip() and o_mnt.strip() != "none":
@@ -1718,7 +1730,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             fs_type = "zfs"
             pool_registry.protect_zfs(pool_registry.find(pool_id), self._run_cmd, self._pool_path)
         else:
-            um_cmd = ["umount", "-f", target_mount] if force else ["umount", target_mount]
+            um_cmd = ["umount", "-f", "--", target_mount] if force else ["umount", "--", target_mount]
             c_um, _, err_um = self._run_cmd(um_cmd)
             if c_um != 0:
                 raise RuntimeError(f"Failed to unmount pool '{pool_id}': {err_um or 'busy or in use'}")
@@ -1859,9 +1871,9 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             made = not os.path.isdir(mnt)
             os.makedirs(mnt, exist_ok=True)
             pool_registry.protect(mnt, self._run_cmd)
-            code, out, err = self._run_cmd(["mount", "-L", pool_id, mnt])
+            code, out, err = self._run_cmd(["mount", "-L", pool_id, "--", mnt])
             if code != 0:
-                code, out, err = self._run_cmd(["mount", f"/dev/disk/by-label/{pool_id}", mnt])
+                code, out, err = self._run_cmd(["mount", "--", f"/dev/disk/by-label/{pool_id}", mnt])
             if code != 0 and made:  # no such pool: the folder made for it does not stay behind, locked
                 pool_registry.unprotect(mnt, self._run_cmd)
                 with contextlib.suppress(OSError):
@@ -2492,8 +2504,14 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         if not pool_id or pool_id in ("default_pool", "default"):
             return self._pool_path
         row = pool_registry.find(pool_id)
-        if row and row.get("mountpoint") and os.path.isdir(row["mountpoint"]):
-            return str(row["mountpoint"])
+        if row and row.get("mountpoint"):  # in the host door only where the kernel has it mounted
+            from backend.hardware.pal import pool_live
+
+            mp = pool_live.checked(
+                str(row["name"]), str(row.get("fs_type")), row["mountpoint"], str(row.get("uuid") or ""), self._run_cmd
+            )
+            if mp and os.path.isdir(mp):
+                return mp
         # a folder of the storage folder by its single name: "../etc" or "/etc" is no pool of it
         base = os.path.normpath(self._pool_path)
         cand = os.path.normpath(os.path.join(base, pool_id))

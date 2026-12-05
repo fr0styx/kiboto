@@ -33,6 +33,14 @@ class Tools:
         return [c for c in self.ran if " ".join(c).startswith(start)]
 
 
+@pytest.fixture(autouse=True)
+def _storage_everywhere(monkeypatch):
+    """These tests are about other rules: any folder counts as inside the storage folder."""
+    from backend import config
+
+    monkeypatch.setattr(config, "POOL_PATH", "/")
+
+
 @pytest.fixture
 def tools():
     return Tools()
@@ -132,16 +140,16 @@ def test_btrfs_is_scanned_then_mounted_by_its_id(tmp_path, tools):
     assert reg.bring_back(row, tools) == ""
     names = [c[0] + " " + c[1] for c in tools.ran]
     assert names.index("btrfs device") < names.index("mount -o")
-    assert tools.did("mount") == [["mount", "-o", "noatime", "UUID=u-1", row["mountpoint"]]]
+    assert tools.did("mount") == [["mount", "-o", "noatime", "--", "UUID=u-1", row["mountpoint"]]]
     assert tools.did("chattr +i")  # the new folder is closed before anything is mounted on it
 
 
 def test_a_mirror_with_a_drive_gone_comes_up_read_only(tmp_path, tools):
     row = _row(tmp_path, options="noatime")
     tools.answers["findmnt"] = (1, "", "")
-    tools.answers["mount -o noatime UUID"] = (32, "", "fsconfig() failed")
+    tools.answers["mount -o noatime -- UUID"] = (32, "", "fsconfig() failed")
     assert reg.bring_back(row, tools) == ""
-    assert tools.did("mount")[-1] == ["mount", "-o", "noatime,degraded,ro", "UUID=u-1", row["mountpoint"]]
+    assert tools.did("mount")[-1] == ["mount", "-o", "noatime,degraded,ro", "--", "UUID=u-1", row["mountpoint"]]
     tools.answers["mount -o noatime,degraded,ro"] = (32, "", "still no")
     assert "fsconfig" in reg.bring_back(row, tools)
 
@@ -151,7 +159,7 @@ def test_a_pool_without_a_second_copy_is_not_forced(tmp_path, tools):
     tools.answers["findmnt"] = (1, "", "")
     tools.answers["mount"] = (32, "", "can't find UUID=e-1")
     assert "can't find" in reg.bring_back(row, tools)
-    assert tools.did("mount") == [["mount", "UUID=e-1", row["mountpoint"]]]
+    assert tools.did("mount") == [["mount", "--", "UUID=e-1", row["mountpoint"]]]
 
 
 def test_zfs_is_imported_by_its_id(tmp_path, tools):
@@ -179,7 +187,7 @@ def test_start_brings_back_all_but_the_ejected(tmp_path, tools):
     _row(tmp_path, name="away", fs="ext4", profile="single", uuid="e-2")
     reg.set_ejected("away", True)
     tools.answers["findmnt"] = (1, "", "")
-    tools.answers["mount UUID=e-1"] = (32, "", "can't find UUID=e-1")
+    tools.answers["mount -- UUID=e-1"] = (32, "", "can't find UUID=e-1")
     done = reg.bring_back_all(tools)
     assert done == {"media": "", "docs": "can't find UUID=e-1"}
 
@@ -260,7 +268,7 @@ def test_an_ejected_pool_is_away_on_purpose_and_can_be_found_again(nas, tools, t
     tools.answers["findmnt -rno UUID -M"] = (1, "", "")
     res = nas.import_pool("docs", fs_type="ext4")
     assert res["status"] == "imported" and res["mountpoint"] == str(mp)
-    assert tools.did("mount UUID=e-1") and reg.find("docs")["ejected"] is False
+    assert tools.did("mount -- UUID=e-1") and reg.find("docs")["ejected"] is False
     tools.answers["mount"] = (32, "", "can't find UUID=e-1")
     with pytest.raises(RuntimeError, match="docs could not be mounted: can't find"):
         nas.import_pool("docs", fs_type="ext4")

@@ -171,3 +171,8 @@ def live_pools(mountinfo: str = "/proc/self/mountinfo") -> list[str]:
         }
     )
     return [mp for mp in found if not any(mp.startswith(o + "/") for o in found)]
+
+
+def sources(mountinfo: str = "/proc/self/mountinfo", pool_kinds_only: bool = True) -> list[tuple[str, str]]:
+    """(mount point, source) of each mount the kernel lists: of a pool's kind only, by default."""
+    return [(mp, src) for mp, fstype, src in _mounts(mountinfo) if not pool_kinds_only or fstype in POOL_KINDS]

@@ -1,8 +1,16 @@
 """The pool record is in the data folder, which the web process can write, and bringing pools back
 runs as root in the host door (ADR 0006, CodeQL py/command-line-injection on pools_at_boot)."""
 
+import pytest
+
+from backend import config
 from backend.hardware.pal import pool_registry as reg
 from backend.services import pools_at_boot
+
+
+@pytest.fixture(autouse=True)
+def _storage(monkeypatch):
+    monkeypatch.setattr(config, "POOL_PATH", "/mnt/storage")
 
 
 def _row(**kw):
@@ -23,7 +31,7 @@ def test_kibotos_own_records_pass():
     assert reg.unsafe(_row()) == ""
     assert reg.unsafe(_row(fs_type="zfs", uuid="1234567890123456789", mountpoint="")) == ""
     assert reg.unsafe(_row(fs_type="ext4", options="")) == ""
-    assert reg.unsafe(_row(fs_type="xfs", uuid="ABCD-1234", mountpoint="/srv/media")) == ""
+    assert reg.unsafe(_row(fs_type="xfs", uuid="ABCD-1234", mountpoint="/mnt/storage/media")) == ""
 
 
 def test_a_changed_record_is_refused():
@@ -45,6 +53,11 @@ def test_a_changed_record_is_refused():
         _row(options="noatime,exec"),
         _row(options="uid=0,x-mount.mkdir"),
         _row(options="compress=zstd:1 -o remount"),
+        _row(mountpoint="/srv/media"),  # outside the storage folder
+        _row(mountpoint="/mnt/storage/-a"),
+        _row(fs_type="zfs", mountpoint="/mnt/storage/-a"),
+        _row(options="subvolid=5"),  # another part of a btrfs, such as the system disk's top
+        _row(options="noatime,subvol=@"),
     ]
     for row in bad:
         assert reg.unsafe(row), row

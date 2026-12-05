@@ -90,7 +90,7 @@ def test_md_plan():
     p = pe.plan(pool(id="md0", fs_type="xfs", pool_type="mdadm", mountpoint="/mnt/md0"), run)
     assert p["drives"] == ["/dev/sdb", "/dev/sdc"]
     assert pe.execute(p, run) == ["/dev/sdb", "/dev/sdc"]
-    assert ["umount", "/mnt/md0"] in run.calls and ["mdadm", "--stop", "/dev/md0"] in run.calls
+    assert ["umount", "--", "/mnt/md0"] in run.calls and ["mdadm", "--stop", "/dev/md0"] in run.calls
     assert ["mdadm", "--zero-superblock", "/dev/sdb"] in run.calls
 
 
@@ -149,7 +149,7 @@ def make_image(path, size_mb=128):
 
 
 @needs_btrfs
-def test_pretend_drives_erase_only_the_pool(tmp_path):
+def test_pretend_drives_erase_only_the_pool(tmp_path, monkeypatch):
     a, b = make_image(tmp_path / "a.img"), make_image(tmp_path / "b.img")
     other = make_image(tmp_path / "other.img")
     assert real(["mkfs.btrfs", "-q", "-f", "-d", "raid1", "-m", "raid1", a, b])[0] == 0
@@ -157,6 +157,7 @@ def test_pretend_drives_erase_only_the_pool(tmp_path):
     fsid = pe.label_of(a, "btrfs", real)
     assert fsid and pe.label_of(b, "btrfs", real) == fsid and pe.label_of(other, "btrfs", real) not in ("", fsid)
     p = pool(id="data", name="data", fs_type="btrfs", pool_type="btrfs_raid", mountpoint="")
+    monkeypatch.setattr(pe, "_a_drive_path", lambda device: True)  # image files stand in for /dev drives
 
     # the tool's listing (a mounted pool's `btrfs filesystem show`) is the only part simulated
     with patch.object(pe, "pool_id_and_devices", return_value=(fsid, [a, b, other])):

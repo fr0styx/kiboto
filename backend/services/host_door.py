@@ -226,6 +226,7 @@ def _new_pool(kw: dict[str, Any]) -> None:
     whole, unmounted and in no pool or array (disk_safety). Whether a drive's old data may be
     erased is the person's answer, asked by the page with their password; the door still never
     formats a drive that is in use, the system disk among them."""
+    from backend import config
     from backend.hardware.disk_safety import check_disks
     from backend.hardware.pal import pool_rules
     from backend.hardware.pal_storage import get_storage_platform
@@ -235,6 +236,8 @@ def _new_pool(kw: dict[str, Any]) -> None:
         raise ValueError("Kiboto makes ZFS, btrfs and ext4 pools.")
     # ZFS encrypts natively, btrfs and ext4 on LUKS (B16): the adapter makes either
     kw["mountpoint"] = pool_rules.new_pool_mount(kw["mountpoint"])
+    # mounted only on a folder the door makes directly in the storage root (OS9-DOOR-22)
+    kw["mountpoint"] = pool_rules.door_mount_target(kw["mountpoint"] or os.path.join(config.POOL_PATH, kw["name"]))
     disks = kw["disks"]
     if not disks or len(disks) > 64 or not all(type(d) is str and 0 < len(d) <= 256 for d in disks):
         raise ValueError("disks: one to 64 drive names")
@@ -248,12 +251,17 @@ def _new_pool(kw: dict[str, Any]) -> None:
 
 
 def _imported(kw: dict[str, Any]) -> None:
+    from backend import config
     from backend.hardware.pal import pool_rules
 
     pool_rules.pool_name(kw["pool_id"])
     if not re.match(r"^[a-z0-9]{1,16}$", kw["fs_type"]) or not re.match(r"^[0-9]{0,24}$", kw["guid"]):
         raise ValueError("fs_type and guid are as the pool list shows them")
     kw["target_mount"] = pool_rules.import_mount(kw["target_mount"])
+    if kw["fs_type"] != "zfs":  # ZFS mounts where its pool says; the others on a folder the door makes
+        kw["target_mount"] = pool_rules.door_mount_target(
+            kw["target_mount"] or os.path.join(config.POOL_PATH, kw["pool_id"])
+        )
 
 
 def _share_folder(kw: dict[str, Any]) -> None:

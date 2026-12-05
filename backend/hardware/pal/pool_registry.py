@@ -33,6 +33,7 @@ _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,254}")
 _UUID = re.compile(r"[0-9A-Za-z][0-9A-Za-z-]{0,63}")  # a guid or UUID: never an option
 _OPTION = re.compile(r"[a-z0-9_]+(=[A-Za-z0-9_:./-]+)?")
 _UNSAFE_OPTIONS = {"suid", "dev", "exec"}  # the defaults: never asked for by name in a record
+_UNSAFE_OPTION_NAMES = {"subvol", "subvolid"}  # another part of a btrfs (the system disk's own) is no pool
 _SYSTEM_DIRS = (
     "/bin",
     "/boot",
@@ -59,14 +60,19 @@ def unsafe(row: dict[str, Any]) -> str:
     uuid = str(row.get("uuid") or "")
     if uuid and not _UUID.fullmatch(uuid):
         return "its id is not a pool id"
-    if row.get("fs_type") != "zfs":
+    if "/-" in str(row.get("mountpoint") or ""):
+        return "its folder is not a folder for a pool"
+    if row.get("fs_type") != "zfs":  # ZFS mounts where its own pool says
         mp = str(row.get("mountpoint") or "")
         if not mp.startswith("/") or os.path.normpath(mp) != mp or mp.count("/") < 2:
             return "its folder is not a folder for a pool"
         if any(mp == d or mp.startswith(d + "/") for d in _SYSTEM_DIRS):
             return "its folder is a system folder"
+        root = os.path.normpath(config.POOL_PATH)
+        if not mp.startswith(root.rstrip("/") + "/"):
+            return "its folder is not inside the storage folder"
         for opt in filter(None, str(row.get("options") or "").split(",")):
-            if not _OPTION.fullmatch(opt) or opt in _UNSAFE_OPTIONS:
+            if not _OPTION.fullmatch(opt) or opt in _UNSAFE_OPTIONS or opt.split("=")[0] in _UNSAFE_OPTION_NAMES:
                 return f"its mount option {opt!r} is not one Kiboto uses"
     luks = row.get("luks")
     if luks is not None and (
@@ -382,6 +388,10 @@ def bring_back(row: dict[str, Any], run: Runner, force: bool = False) -> str:
     """Imports or mounts one recorded pool. "" when it is there afterwards, else why not. `force`
     takes a ZFS pool that another system used last: right after that system's settings were restored."""
     why = unsafe(row)
+    if not why and row.get("uuid"):
+        from backend.hardware.pal import pool_live
+
+        why = "it names the system disk" if row["uuid"] in pool_live.system_uuids(run) else ""
     if why:
         return f"its record was changed outside Kiboto: {why}"
     if is_there(row, run):
@@ -412,13 +422,13 @@ def bring_back(row: dict[str, Any], run: Runner, force: bool = False) -> str:
             return LUKS_LOCKED
     if row["fs_type"] == "btrfs":
         run(["btrfs", "device", "scan"])  # all drives of a pool must be known before it mounts
-    cmd = ["mount"] + (["-o", row["options"]] if row.get("options") else []) + [f"UUID={row['uuid']}", mp]
+    cmd = ["mount"] + (["-o", row["options"]] if row.get("options") else []) + ["--", f"UUID={row['uuid']}", mp]
     code, out, err = run(cmd)
     if code != 0 and row["fs_type"] == "btrfs" and row.get("profile") in BTRFS_SURVIVES_A_DRIVE:
         # A mirror with a drive gone is what a mirror is for: its files stay readable. Read-only, so
         # nothing is written that the repair would have to sort out; the pool then shows as degraded.
         opts = ",".join(x for x in (row.get("options"), "degraded", "ro") if x)
-        code2, _out2, _err2 = run(["mount", "-o", opts, f"UUID={row['uuid']}", mp])
+        code2, _out2, _err2 = run(["mount", "-o", opts, "--", f"UUID={row['uuid']}", mp])
         if code2 == 0:
             logger.warning("[Storage] Pool %s is mounted read-only with a drive missing", row["name"])
             return ""
