@@ -384,6 +384,9 @@ describe('the ⋯ menu', () => {
       'Unpin from Start', // an app shared with the person fills Pinned's first row
       'Hide from my Start',
       'Hide from everyone’s Start',
+      'Move up', // its row in Pinned (stage 6a)
+      'Move down',
+      'Move to top',
     ]);
     item('Hide from my Start').onClick();
     expect(JSON.parse(localStorage.getItem(HIDDEN_STORE))).toEqual(['docker:jellyfin']);

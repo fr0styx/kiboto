@@ -27,6 +27,7 @@ export const DESKTOP_KEYS = [
   'kiboto_start_view_v1',
   'kiboto_start_hidden_v1',
   'kiboto_start_seen_v1',
+  'kiboto_start_recent_v1',
   'kiboto_wallpaper_blur',
   'kiboto_wallpaper_dim',
   'kiboto_wallpaper_choice',

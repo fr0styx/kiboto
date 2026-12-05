@@ -2,7 +2,8 @@
  * The "···" menu of an app: a bottom sheet on phones, tablets and touch screens, and a small menu
  * beside the button on a desktop (the sheet's styles load only on small and touch screens, so on a
  * desktop it was drawn as loose buttons along the bottom edge). Same items either way:
- * {title, subtitle, items: [{icon, label, onClick, destructive}], onCancel}.
+ * {title, subtitle, items: [{icon, label, onClick, destructive, keys, checked}], onCancel}: `keys` is the
+ * item's shortcut (aria-keyshortcuts), `checked` makes it a checkbox item that is on or off.
  */
 import { showBottomSheet } from '../toast.js';
 // device.js's RESPONSIVE_QUERY, written here so this lazy module does not pull a first-load helper apart
@@ -75,7 +76,9 @@ export function openAppMenu(anchor, opts) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `cw-menu-item${item.destructive ? ' is-danger' : ''}`;
-    btn.setAttribute('role', 'menuitem');
+    btn.setAttribute('role', typeof item.checked === 'boolean' ? 'menuitemcheckbox' : 'menuitem');
+    if (typeof item.checked === 'boolean') btn.setAttribute('aria-checked', String(item.checked));
+    if (item.keys) btn.setAttribute('aria-keyshortcuts', item.keys);
     if (item.icon) {
       const icon = document.createElement('span');
       icon.className = 'cw-menu-icon';

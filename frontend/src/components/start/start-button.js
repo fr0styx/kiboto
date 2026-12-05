@@ -13,11 +13,11 @@
  */
 import { t } from '../../i18n.js';
 import { KibotoEventBus } from '../../event-bus.js';
-import { APPS, APP_GROUPS } from '../../app-registry.js';
+import { APPS, APP_GROUPS, appById, canonicalAppId } from '../../app-registry.js';
 import { canOpen, currentUser, hasScope } from '../../route-access.js';
 import { advancedOn } from '../../advanced.js';
 import { state } from '../../state.js';
-import { addDesktopShortcut } from '../desktop-shortcuts.js';
+import { SYSTEM_SHORTCUTS, addDesktopShortcut, getCustomShortcuts } from '../desktop-shortcuts.js';
 import { showToast } from '../../toast.js';
 
 export const START_FLAG = 'kiboto_start_v1'; // gitleaks:allow (a storage key name)
@@ -55,11 +55,30 @@ function loadPanel() {
   return _panel;
 }
 
-/** Adds an app to the desktop as a shortcut that opens it (desktop-shortcuts.js). */
+/** Whether a desktop icon is shown, not hidden by the person's rights or by them. */
+function iconShown(id) {
+  const el = id ? document.getElementById(id) : null;
+  return Boolean(el && !el.hidden && el.style.display !== 'none' && !el.classList.contains('hidden'));
+}
+
+/** Whether the app is on the desktop already: its own icon, a shortcut to it, or the Settings
+ *  shortcut of the same place (desktop-shortcuts.js). */
+function onDesktop(entry) {
+  if (!entry) return true;
+  const own = `start-${entry.id}-desktop-icon`;
+  if (iconShown(entry.desktopIconId)) return true;
+  const places = new Set(SYSTEM_SHORTCUTS.filter((s) => entry.route && s.route === entry.route).map((s) => s.id));
+  return getCustomShortcuts().some(
+    (s) => s.id === own || places.has(s.id) || (s.app && canonicalAppId(s.app) === entry.id)
+  );
+}
+
+/** Adds an app to the desktop as a shortcut that opens it, the way the desktop adds one
+ *  (desktop-shortcuts.js); nothing when it is there already. */
 function addToDesktop(entry) {
-  const shown = entry.desktopIconId && document.getElementById(entry.desktopIconId);
-  addDesktopShortcut({
-    id: shown ? entry.desktopIconId : `start-${entry.id}-desktop-icon`, // its own icon: "already there"
+  if (onDesktop(entry)) return false;
+  return addDesktopShortcut({
+    id: `start-${entry.id}-desktop-icon`,
     name: entry.title(),
     title: entry.title(),
     icon: entry.icon,
@@ -67,6 +86,45 @@ function addToDesktop(entry) {
     app: entry.id,
   });
 }
+
+/* ---------- Recent (stage 6a): only while the person turned it on ---------- */
+
+export const RECENT_STORE = 'kiboto_start_recent_v1'; // gitleaks:allow (a storage key name)
+const RECENT_MAX = 6;
+
+/** Notes an app the person opened, newest first (start-model.js reads the list). Nothing is
+ *  recorded while Start or their Recent is off (the default). */
+export function noteRecent(key) {
+  if (!key || !startEnabled()) return;
+  try {
+    const was = JSON.parse(localStorage.getItem(RECENT_STORE) || 'null');
+    if (was?.on !== true) return;
+    const before = Array.isArray(was.apps) ? was.apps.filter((/** @type {any} */ k) => k !== key) : [];
+    localStorage.setItem(RECENT_STORE, JSON.stringify({ on: true, apps: [key, ...before].slice(0, RECENT_MAX) }));
+  } catch {
+    return;
+  }
+  KibotoEventBus.emit('desktop-prefs:changed'); // the account keeps a copy
+}
+
+/** One of Kiboto's own apps opened from any launcher (an old id as its app). */
+function noteApp(id) {
+  const entry = appById(canonicalAppId(String(id || '')));
+  if (entry && entry.listed !== false) noteRecent(entry.id);
+}
+// app:open: Start, Spotlight, desktop shortcuts and routes; app:launched: the dock opening an app
+KibotoEventBus.on?.('app:open', (/** @type {any} */ d) => noteApp(d?.id));
+KibotoEventBus.on?.('app:launched', (/** @type {any} */ d) => noteApp(d?.id));
+// the desktop's own icons open their windows themselves
+document.addEventListener(
+  'click',
+  (e) => {
+    const icon = /** @type {Element | null} */ (e.target)?.closest?.('[id$="-desktop-icon"]');
+    const entry = icon && APPS.find((a) => a.desktopIconId === icon.id);
+    if (entry) noteApp(entry.id);
+  },
+  true
+);
 
 /** What the panel needs from the first load, handed over instead of imported. */
 function context() {
@@ -87,6 +145,8 @@ function context() {
     isDockPinned: (/** @type {string} */ id) => Boolean(_dock.isDockPinned?.(id)),
     canPinDock: (/** @type {string} */ id) => Boolean(_dock.canPinDock?.(id)),
     addToDesktop,
+    onDesktop,
+    noteRecent,
     toast: showToast,
     searchIndex: () => _index,
   };

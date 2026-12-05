@@ -813,6 +813,7 @@ export const DockManager = {
           hideDockTooltip();
           if (appObj?.launch) {
             appObj.launch();
+            KibotoEventBus.emit('app:launched', { id }); // Start's Recent, when the person turned it on
           }
         });
         return container;
@@ -1117,6 +1118,7 @@ export const DockManager = {
           if (!isRunning) {
             if (KNOWN_APPS.fm?.launch) {
               KNOWN_APPS.fm.launch();
+              KibotoEventBus.emit('app:launched', { id: 'fm' }); // Start's Recent, when the person turned it on
             }
             return;
           }
@@ -1201,6 +1203,7 @@ export const DockManager = {
         if (!isRunning) {
           if (KNOWN_APPS[id]?.launch) {
             KNOWN_APPS[id].launch();
+            KibotoEventBus.emit('app:launched', { id }); // Start's Recent, when the person turned it on
           }
         } else {
           this.toggle(id);

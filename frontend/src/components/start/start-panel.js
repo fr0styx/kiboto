@@ -26,20 +26,26 @@ import {
   COMPACT_MAX,
   HIDDEN_STORE,
   PINS_STORE,
+  RECENT_STORE,
   VIEW_STORE,
   byName,
+  clearRecent,
   fold,
   imeSafe,
   isPinned,
+  movePin,
   nextIndex,
   pinsFor,
+  readRecent,
   readView,
   search,
   setPinned,
+  setRecentOn,
   visibleApps,
   writeView,
 } from './start-model.js';
 import { householdSource, resetSources, vmSource } from './start-sources.js';
+import { cancelDrag, wireReorder } from './start-reorder.js';
 import '../../styles/start-lazy.css';
 
 const PANEL_ID = 'kb-start';
@@ -226,6 +232,24 @@ function pinnedSection(user, items) {
   </section>`;
 }
 
+/** Recent (stage 6a): the apps the person opened lately, newest first. Nothing until they turn it on
+ *  in the footer's options; an app they may no longer open, or hid, is left out; none, no section. */
+function recentSection({ items, listHtml: list }) {
+  const rec = readRecent();
+  if (!rec.on) return '';
+  const byKey = new Map(items.map((i) => [i.key, i]));
+  const shown = rec.apps.map((k) => byKey.get(k)).filter(Boolean);
+  if (!shown.length) return '';
+  return html`<section class="kb-start-sec" aria-labelledby="kb-start-recent-h">
+    <div class="kb-start-head">
+      <h2 class="kb-start-h" id="kb-start-recent-h">${t('stm.recent', 'Recent')}</h2>
+      <button type="button" class="btn-pill-toggle kb-start-rclear" aria-describedby="kb-start-recent-h">${t('stm.rec_clear', 'Clear')}</button>
+    </div>
+    ${list(shown, 'recent', 'kb-start-grid', 'kb-start-recent-h')}
+  </section>`;
+}
+addHomeSection(recentSection);
+
 function allSection(items) {
   const view = readView();
   const groups = view === 'groups';
@@ -264,6 +288,13 @@ function footHtml(user) {
         mayPower(user)
           ? html`<button type="button" class="btn-pill-toggle" data-act="power">
             ${t('pws.title', 'Restart or shut down')}
+          </button>`
+          : ''
+      }
+      ${
+        listed().length > COMPACT_MAX
+          ? html`<button type="button" class="btn-pill-toggle kb-start-opts" aria-haspopup="menu" aria-label="${t('stm.options', 'Start options')}" data-i18n-aria-label="stm.options" title="${t('stm.options', 'Start options')}" data-i18n-title="stm.options">
+            <svg class="ic" aria-hidden="true"><use href="#i-sliders" /></svg>
           </button>`
           : ''
       }
@@ -440,6 +471,7 @@ function open(opts = {}) {
  */
 export function close({ focus = false } = {}) {
   if (!isOpen() || !_panel) return;
+  cancelDrag();
   closeAppMenu();
   _panel.classList.remove('open');
   _panel.hidden = true;
@@ -473,6 +505,7 @@ function onDocKey(e) {
 function activate(item) {
   if (!item) return;
   close({ focus: false }); // the app's window takes focus
+  if (item.kind === 'app' || item.kind === 'household') _ctx.noteRecent?.(item.key); // only while Recent is on
   item.open();
 }
 
@@ -685,6 +718,7 @@ function onTileKey(e, btn) {
   const tiles = (/** @type {Element | undefined} */ l) => Array.from(l?.querySelectorAll('.kb-start-tile') || []);
   const mine = tiles(list);
   const ctrl = e.ctrlKey || e.metaKey;
+  if (e.altKey && e.shiftKey && nav === 'pinned' && keyMove(e, btn)) return;
   let to;
   if ((e.key === 'Home' || e.key === 'End') && ctrl) {
     to = e.key === 'Home' ? tiles(lists[0])[0] : tiles(lists[lists.length - 1]).slice(-1)[0];
@@ -761,13 +795,16 @@ function menuItems(item) {
   const out = [{ label: t('dock.open_app', 'Open'), onClick: () => activate(item) }, pinItem(item)];
   if (_ctx.canPinDock(id) && !_ctx.isDockPinned(id))
     out.push({ label: t('dock.pin', 'Pin to Dock'), onClick: () => _ctx.pinDock(id) });
-  out.push({ label: t('stm.to_desktop', 'Add to desktop'), onClick: () => _ctx.addToDesktop(item.entry) });
+  if (!_ctx.onDesktop?.(item.entry))
+    out.push({ label: t('stm.to_desktop', 'Add to desktop'), onClick: () => _ctx.addToDesktop(item.entry) });
   return out;
 }
 
 /** The menu of an entry; focus goes back to `back` (a tile, or the search box for a result). */
 function showMenu(item, anchor, back = anchor) {
-  const menu = openAppMenu(anchor, { title: item.name, items: menuItems(item), onCancel: () => back?.focus?.() });
+  const moves = anchor?.closest?.('[data-nav="pinned"]') ? moveItems(item) : []; // a tile in Pinned
+  const items = [...menuItems(item), ...moves];
+  const menu = openAppMenu(anchor, { title: item.name, items, onCancel: () => back?.focus?.() });
   if (menu && back !== anchor) back.focus?.();
   return menu;
 }
@@ -806,6 +843,9 @@ function onPanelClick(e) {
     _active = Number(opt.dataset.i) || 0;
     return openActive();
   }
+  if (target.closest('.kb-start-rclear')) return clearRecentNow();
+  if (target.closest('.kb-start-opts'))
+    return showOptions(/** @type {HTMLElement} */ (target.closest('.kb-start-opts')));
   if (target.closest('.kb-start-view')) {
     writeView(readView() === 'groups' ? 'az' : 'groups');
     render();
@@ -858,6 +898,7 @@ function wire(panel) {
   panel.addEventListener('click', onPanelClick);
   panel.addEventListener('contextmenu', onContextMenu);
   panel.addEventListener('pointerdown', onPointerDown);
+  wireReorder(panel, { move: movePinned }); // dragging a pinned tile with a mouse
   // a list that arrives while the pointer is over Start waits until it leaves (nothing moves under a click)
   panel.addEventListener('pointermove', () => (_hover = true));
   panel.addEventListener('pointerleave', () => {
@@ -889,7 +930,10 @@ KibotoEventBus.on?.('session:user', (/** @type {any} */ user) => {
 });
 // the person's pins or view from their account, or a new language: drawn again while open
 KibotoEventBus.on?.('desktop-prefs:applied', (/** @type {any} */ d) => {
-  if (isOpen() && (d?.keys || []).some((/** @type {string} */ k) => [PINS_STORE, VIEW_STORE, HIDDEN_STORE].includes(k)))
+  if (
+    isOpen() &&
+    (d?.keys || []).some((/** @type {string} */ k) => [PINS_STORE, VIEW_STORE, HIDDEN_STORE, RECENT_STORE].includes(k))
+  )
     render();
 });
 if (typeof window !== 'undefined') window.addEventListener('kiboto:lang-changed', () => isOpen() && render());
@@ -910,4 +954,118 @@ function sheetPlace() {
   s.top = '';
   s.bottom = '';
   s.removeProperty('--kb-start-max-h');
+}
+
+/* ---------- moving a pin (stage 6a): the menu, Alt+Shift+arrows, dragging (start-reorder.js) ---------- */
+
+/** Says something on the panel's status line (a screen reader reads it out). */
+function say(text) {
+  clearTimeout(_statusTimer);
+  const status = _panel?.querySelector('.kb-start-status');
+  if (status) status.textContent = text;
+}
+
+function pinnedKeys() {
+  return Array.from(
+    _panel?.querySelectorAll('[data-nav="pinned"] .kb-start-tile') || [],
+    (b) => /** @type {HTMLElement} */ (b).dataset.key || ''
+  );
+}
+
+function sayPlace(key) {
+  const keys = pinnedKeys();
+  const name = itemByKey(key)?.name || key;
+  say(t('stm.mv_pos', '{name}, position {pos} of {count}', { name, pos: keys.indexOf(key) + 1, count: keys.length }));
+}
+
+/** Moves a pin to place `to` (0 first), keeps focus on its tile and says where it is now. */
+function movePinned(key, to) {
+  const user = _ctx?.user();
+  if (!user || !isOpen()) return;
+  if (movePin(key, to, user.role_id, new Set(listed().map((i) => i.key))) < 0) return;
+  render();
+  const tile = _panel?.querySelector(`[data-nav="pinned"] .kb-start-tile[data-key="${CSS.escape(key)}"]`);
+  if (tile) roveTo(/** @type {HTMLElement} */ (tile));
+  sayPlace(key);
+}
+
+/** Move left, Move right and Move to start for a tile in Pinned (left and right as seen). */
+function moveItems(item) {
+  const keys = pinnedKeys();
+  const i = keys.indexOf(item.key);
+  if (i < 0) return [];
+  const rtl = Boolean(_panel) && getComputedStyle(/** @type {HTMLElement} */ (_panel)).direction === 'rtl';
+  const left = rtl ? i + 1 : i - 1;
+  const right = rtl ? i - 1 : i + 1;
+  const ok = (/** @type {number} */ j) => j >= 0 && j < keys.length;
+  return [
+    ok(left) && {
+      label: t('stm.mv_left', 'Move left'),
+      keys: 'Alt+Shift+ArrowLeft', // gitleaks:allow (a key shortcut, not a secret)
+      onClick: () => movePinned(item.key, left),
+    },
+    ok(right) && {
+      label: t('stm.mv_right', 'Move right'),
+      keys: 'Alt+Shift+ArrowRight', // gitleaks:allow (a key shortcut, not a secret)
+      onClick: () => movePinned(item.key, right),
+    },
+    i > 0 && {
+      label: t('stm.mv_first', 'Move to start'),
+      keys: 'Alt+Shift+Home', // gitleaks:allow (a key shortcut, not a secret)
+      onClick: () => movePinned(item.key, 0),
+    },
+  ].filter(Boolean);
+}
+
+/** Alt+Shift with an arrow, Home or End on a pinned tile moves it; at an edge it says where it is. */
+function keyMove(e, btn) {
+  const keys = pinnedKeys();
+  const i = keys.indexOf(btn.dataset.key);
+  const arrows = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+  let j;
+  if (e.key === 'Home') j = 0;
+  else if (e.key === 'End') j = keys.length - 1;
+  else if (arrows.includes(e.key)) {
+    const rtl = getComputedStyle(btn).direction === 'rtl';
+    j = nextIndex(i, e.key, { cols: colsOf(btn.closest('ul')), count: keys.length, rtl });
+  } else return false;
+  e.preventDefault();
+  if (j >= 0 && j !== i) movePinned(btn.dataset.key, j);
+  else sayPlace(btn.dataset.key);
+  return true;
+}
+
+/* ---------- Recent's switch and Clear (stage 6a) ---------- */
+
+function clearRecentNow() {
+  clearRecent();
+  render();
+  /** @type {HTMLElement | null} */ (_panel?.querySelector('#kb-start-search'))?.focus();
+  say(t('stm.rec_cleared', 'Recently opened apps cleared.'));
+}
+
+/** The footer's options: Recent is off until the person turns it on; off clears it. */
+function showOptions(btn) {
+  const on = readRecent().on;
+  openAppMenu(btn, {
+    title: t('stm.options', 'Start options'),
+    items: [
+      {
+        label: t('stm.rec_show', 'Show recently opened apps'),
+        checked: on,
+        icon: on ? '✓' : '',
+        onClick: () => {
+          setRecentOn(!on);
+          render();
+          /** @type {HTMLElement | null} */ (_panel?.querySelector('.kb-start-opts'))?.focus();
+          say(
+            on
+              ? t('stm.rec_off', 'Recently opened apps cleared. Start no longer records them.')
+              : t('stm.rec_on', 'Start shows the apps you open from now on.')
+          );
+        },
+      },
+    ],
+    onCancel: () => btn.focus(),
+  });
 }

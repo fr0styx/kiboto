@@ -23,12 +23,17 @@ import {
   COMPACT_MAX,
   HIDDEN_STORE,
   PINS_STORE,
+  RECENT_STORE,
   VIEW_STORE,
+  clearRecent,
   isPinned,
+  movePin,
   pinsFor,
+  readRecent,
   readView,
   search,
   setPinned,
+  setRecentOn,
   visibleApps,
   writeView,
 } from './start-model.js';
@@ -223,8 +228,8 @@ function rowHtml(item) {
   </li>`;
 }
 
-function listHtml(items, label) {
-  return html`<ul role="list" class="phone-all-list" aria-label="${label}">
+function listHtml(items, label, nav = '') {
+  return html`<ul role="list" class="phone-all-list" aria-label="${label}" data-nav="${nav}">
     ${items.map(rowHtml)}
   </ul>`;
 }
@@ -278,8 +283,32 @@ function homeHtml(user, items) {
   const pinned = pinsFor(user.role_id, visible).map(itemByKey).filter(Boolean);
   const pinnedLabel = t('stm.pinned', 'Pinned');
   return html`<h3 class="phone-all-h3">${pinnedLabel}</h3>
-    ${pinned.length ? listHtml(pinned, pinnedLabel) : html`<p class="phone-all-hint">${t('stm.ph_pinned_none', 'Pin apps here with the ⋯ button next to an app.')}</p>`}
-    ${readView() === 'groups' ? groupsHtml(items) : azHtml(items)}${hiddenNote()}`;
+    ${pinned.length ? listHtml(pinned, pinnedLabel, 'pinned') : html`<p class="phone-all-hint">${t('stm.ph_pinned_none', 'Pin apps here with the ⋯ button next to an app.')}</p>`}
+    ${recentHtml(items)}
+    ${readView() === 'groups' ? groupsHtml(items) : azHtml(items)}${hiddenNote()}${recentSwitchHtml()}`;
+}
+
+/** Recent (stage 6a), as on the desktop: only after the person turned it on; none, nothing. */
+function recentHtml(items) {
+  const rec = readRecent();
+  const byKey = new Map(items.map((i) => [i.key, i]));
+  const shown = rec.on ? rec.apps.map((k) => byKey.get(k)).filter(Boolean) : [];
+  if (!shown.length) return '';
+  const label = t('stm.recent', 'Recent');
+  return html`<div class="phone-all-rhead">
+      <h3 class="phone-all-h3" id="phone-all-recent-h">${label}</h3>
+      <button type="button" class="btn-pill-toggle phone-all-rclear" aria-describedby="phone-all-recent-h">${t('stm.rec_clear', 'Clear')}</button>
+    </div>
+    ${listHtml(shown, label, 'recent')}`;
+}
+
+/** The person's switch for Recent, off until they turn it on. */
+function recentSwitchHtml() {
+  const on = readRecent().on;
+  return html`<label class="phone-all-opt">
+    <input type="checkbox" class="phone-all-recent-on" ${on ? 'checked' : ''} />
+    <span>${t('stm.rec_show', 'Show recently opened apps')}</span>
+  </label>`;
 }
 
 function toolsHtml(compact) {
@@ -338,6 +367,7 @@ function render() {
     );
     /** @type {HTMLElement | undefined} */ (again)?.focus({ preventScroll: true });
   } else if (focus?.cls?.includes('phone-all-view')) $('.phone-all-view')?.focus();
+  else if (focus?.cls?.includes('phone-all-recent-on')) $('.phone-all-recent-on')?.focus();
 }
 
 /** Draws now, or once the finger lifts, so nothing moves under a tap. */
@@ -402,6 +432,7 @@ function setQuery(value) {
 function activate(item) {
   if (!item) return;
   _cancelPress?.();
+  if (item.kind === 'app' || item.kind === 'household') _ctx.noteRecent?.(item.key); // only while Recent is on
   item.open(); // inside the tap: a household app's tab opens without a pop-up block
 }
 
@@ -435,7 +466,50 @@ export function menuItems(item) {
 }
 
 function showMenu(item, anchor) {
-  return openAppMenu(anchor, { title: item.name, items: menuItems(item), onCancel: () => anchor?.focus?.() });
+  const moves = anchor?.closest?.('[data-nav="pinned"]') ? moveItems(item) : []; // a row in Pinned
+  const items = [...menuItems(item), ...moves];
+  return openAppMenu(anchor, { title: item.name, items, onCancel: () => anchor?.focus?.() });
+}
+
+/* ---------- moving a pin (stage 6a): Move up, Move down, Move to top ---------- */
+
+function pinnedKeys() {
+  return Array.from(
+    _page?.querySelectorAll('[data-nav="pinned"] .phone-all-open') || [],
+    (b) => /** @type {HTMLElement} */ (b).dataset.key || ''
+  );
+}
+
+/** Moves a pin to place `to`, keeps focus on its row's ⋯ button and says where it is now. */
+function movePinned(key, to) {
+  const user = _ctx?.user();
+  if (!user) return;
+  const at = movePin(key, to, user.role_id, new Set(listed().map((i) => i.key)));
+  if (at < 0) return;
+  render();
+  const more = Array.from(_page?.querySelectorAll('[data-nav="pinned"] .phone-all-more') || []).find(
+    (b) => /** @type {HTMLElement} */ (b).dataset.more === key
+  );
+  /** @type {HTMLElement | undefined} */ (more)?.focus({ preventScroll: true });
+  const status = $('.phone-all-status');
+  clearTimeout(_statusTimer);
+  if (status)
+    status.textContent = t('stm.mv_pos', '{name}, position {pos} of {count}', {
+      name: itemByKey(key)?.name || key,
+      pos: at + 1,
+      count: pinnedKeys().length,
+    });
+}
+
+function moveItems(item) {
+  const keys = pinnedKeys();
+  const i = keys.indexOf(item.key);
+  if (i < 0) return [];
+  return [
+    i > 0 && { label: t('stm.mv_up', 'Move up'), onClick: () => movePinned(item.key, i - 1) },
+    i < keys.length - 1 && { label: t('stm.mv_down', 'Move down'), onClick: () => movePinned(item.key, i + 1) },
+    i > 0 && { label: t('stm.mv_top', 'Move to top'), onClick: () => movePinned(item.key, 0) },
+  ].filter(Boolean);
 }
 
 /* ---------- the letter picker ---------- */
@@ -513,6 +587,12 @@ function onClick(e) {
     if (item) showMenu(item, more);
     return;
   }
+  if (target.closest('.phone-all-rclear')) {
+    clearRecent();
+    render();
+    $('.phone-all-recent-on')?.focus({ preventScroll: true });
+    return announce(t('stm.rec_cleared', 'Recently opened apps cleared.'));
+  }
   const letter = /** @type {HTMLElement | null} */ (target.closest('.phone-all-lbtn'));
   if (letter) return openPicker(letter.dataset.letter, letter);
   if (target.closest('.phone-all-view')) {
@@ -589,6 +669,17 @@ function wire(page) {
     if (first) activate(first);
   });
   page.addEventListener('click', onClick);
+  page.addEventListener('change', (e) => {
+    const box = /** @type {HTMLInputElement} */ (e.target);
+    if (!box.classList?.contains('phone-all-recent-on')) return;
+    setRecentOn(box.checked); // off clears the list
+    render();
+    announce(
+      box.checked
+        ? t('stm.rec_on', 'Start shows the apps you open from now on.')
+        : t('stm.rec_off', 'Recently opened apps cleared. Start no longer records them.')
+    );
+  });
   page.addEventListener('contextmenu', onContextMenu);
   page.addEventListener('pointerdown', onPointerDown);
   page.addEventListener('pointerup', onPointerEnd);
@@ -659,7 +750,7 @@ KibotoEventBus.on?.('session:user', (/** @type {any} */ user) => {
 KibotoEventBus.on?.('desktop-prefs:applied', (/** @type {any} */ d) => {
   if (
     _page?.isConnected &&
-    (d?.keys || []).some((/** @type {string} */ k) => [PINS_STORE, VIEW_STORE, HIDDEN_STORE].includes(k))
+    (d?.keys || []).some((/** @type {string} */ k) => [PINS_STORE, VIEW_STORE, HIDDEN_STORE, RECENT_STORE].includes(k))
   )
     render();
 });

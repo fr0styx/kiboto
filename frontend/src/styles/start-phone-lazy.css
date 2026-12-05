@@ -77,7 +77,27 @@
   font-size: var(--kb-fs-sm);
   color: var(--muted);
 }
-.phone-all-results[hidden],
+/* Recent (stage 6a): its heading with Clear, and the person's switch at the end of the list */
+.phone-all-rhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kb-space-3);
+}
+.phone-all-opt {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-space-2, 8px);
+  min-height: 44px;
+  margin-top: var(--kb-space-3);
+  font-size: var(--kb-fs-sm);
+}
+.phone-all-opt input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+
 .phone-all-home[hidden] {
   display: none;
 }

@@ -10,6 +10,11 @@ export const PINS_STORE = 'kiboto_start_pinned_v1'; // gitleaks:allow (a storage
 export const VIEW_STORE = 'kiboto_start_view_v1'; // gitleaks:allow (a storage key name)
 export const HIDDEN_STORE = 'kiboto_start_hidden_v1'; // gitleaks:allow (a storage key name)
 export const SEEN_STORE = 'kiboto_start_seen_v1'; // gitleaks:allow (a storage key name)
+/** Recent (stage 6a): {on, apps}; absent while the person has not turned it on (the default). The
+ *  first-load stub (start-button.js) records into it under the same name. */
+export const RECENT_STORE = 'kiboto_start_recent_v1'; // gitleaks:allow (a storage key name)
+/** How many recently opened apps Start shows. */
+export const RECENT_MAX = 6;
 /** The first row of Pinned: apps shared with the person fill it after the role's pins. */
 export const PIN_ROW = 8;
 /** How many household apps the "seen" and "hidden" lists remember (the account keeps 64 KiB in all). */
@@ -126,6 +131,35 @@ export function setPinned(id, pinned, roleId, visibleIds = null) {
   return next;
 }
 
+/**
+ * Moves a pinned app to place `to` among the pins shown (0 is the first). Pins that are stored but not
+ * shown (an app no longer shared, Advanced off) keep their places. Returns the place it ends up in,
+ * or -1 when it is not shown in Pinned.
+ * @param {string} id
+ * @param {number} to
+ * @param {string} roleId
+ * @param {Set<string>} visibleIds
+ */
+export function movePin(id, to, roleId, visibleIds) {
+  const shown = pinsFor(roleId, visibleIds);
+  const from = shown.indexOf(id);
+  if (from < 0) return -1;
+  const at = Math.max(0, Math.min(shown.length - 1, Math.trunc(to) || 0));
+  if (at === from) return at;
+  const order = shown.filter((x) => x !== id);
+  order.splice(at, 0, id);
+  const seen = new Set();
+  let i = 0;
+  const next = (storedPins() ?? defaultPins(roleId, visibleIds)).flatMap((x) => {
+    if (!visibleIds.has(x)) return [x];
+    if (seen.has(x)) return [];
+    seen.add(x);
+    return [order[i++]];
+  });
+  writeStore(PINS_STORE, JSON.stringify(next));
+  return at;
+}
+
 export function isPinned(id, roleId, visibleIds = null) {
   return (storedPins() ?? defaultPins(roleId, visibleIds)).includes(id);
 }
@@ -200,6 +234,36 @@ export function markOpened(key) {
   const seen = readSeen();
   if (!seen || !seen.fresh.includes(key)) return;
   writeSeen({ known: seen.known, fresh: seen.fresh.filter((k) => k !== key) });
+}
+
+/* ---------- Recent: off until the person turns it on ---------- */
+
+/** {on, apps}: whether the person turned Recent on, and the keys they opened since, newest first. */
+export function readRecent() {
+  try {
+    const raw = JSON.parse(store()?.getItem(RECENT_STORE) || 'null');
+    if (!raw || raw.on !== true) return { on: false, apps: [] };
+    const apps = Array.isArray(raw.apps) ? raw.apps.filter((/** @type {any} */ k) => typeof k === 'string') : [];
+    return { on: true, apps: apps.slice(0, RECENT_MAX) };
+  } catch {
+    return { on: false, apps: [] };
+  }
+}
+
+/** Turns Recent on (an empty list) or off: off forgets the list, here and in the account. */
+export function setRecentOn(on) {
+  if (on) return writeStore(RECENT_STORE, JSON.stringify({ on: true, apps: [] }));
+  try {
+    store()?.removeItem(RECENT_STORE);
+  } catch {
+    return;
+  }
+  KibotoEventBus.emit('desktop-prefs:changed'); // the account forgets it too
+}
+
+/** Empties the list; Recent stays on. */
+export function clearRecent() {
+  if (readRecent().on) writeStore(RECENT_STORE, JSON.stringify({ on: true, apps: [] }));
 }
 
 /** 'az' (the default) or 'groups'. */

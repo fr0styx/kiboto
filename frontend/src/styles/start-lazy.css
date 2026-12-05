@@ -189,6 +189,41 @@
   height: 20px;
 }
 
+/* dragging a pinned tile (start-reorder.js): the tile dims and a bar beside its target marks where
+   it goes; nothing animates, so reduced motion has nothing to turn off */
+.kb-start-drag-on,
+.kb-start-drag-on .kb-start-tile {
+  cursor: grabbing;
+}
+.kb-start-tile.kb-start-dragging {
+  opacity: 0.45;
+}
+.kb-start-tile img {
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+.kb-start-drop-before::before,
+.kb-start-drop-after::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--focus-ring);
+  pointer-events: none;
+}
+.kb-start-drop-before::before {
+  inset-inline-start: -4px;
+}
+.kb-start-drop-after::after {
+  inset-inline-end: -4px;
+}
+.kb-start-opts .ic {
+  width: 16px;
+  height: 16px;
+}
+
 /* a household app: its logo over its first letter (the letter shows when the logo does not load) */
 .kb-start-logo {
   position: relative;
