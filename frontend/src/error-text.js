@@ -16,6 +16,13 @@ const NEXT_STEP = {
     t('err.next_unavailable', 'That part of the server is starting or stopped. Try again in a moment.'),
   timeout: () =>
     t('err.next_timeout', 'The server may be busy. Try again; if it keeps happening, check that it is running.'),
+  // OS9-UI-8: a full disk or quota is not "something went wrong on the server"
+  over_quota: () =>
+    t('err.next_over_quota', 'Delete files you no longer need, or ask an administrator for more space.'),
+  disk_full: () => t('err.next_disk_full', 'Free some space, or ask an administrator to add a drive.'),
+  insufficient_storage: () => t('err.next_disk_full', 'Free some space, or ask an administrator to add a drive.'),
+  bad_gateway: () =>
+    t('err.next_bad_gateway', 'Check the connection to the internet or to the other device, then try again.'),
 };
 
 /** The sentence to add after the server's message, or ''. */
@@ -80,6 +87,12 @@ const MESSAGES = {
   folder_busy: () => t('err.folder_busy', 'Something still has a file open in it. Close it and try again.'),
   already_running: () => t('err.already_running', 'That is already running.'),
   not_ready: () => t('err.not_ready', "That isn't ready yet."),
+  gone: () => t('err.gone', 'That is no longer available.'),
+  bad_gateway: () => t('err.bad_gateway', "Kiboto couldn't reach the service it needed."),
+  insufficient_storage: () => t('err.insufficient_storage', "There isn't enough space for that."),
+  over_quota: () => t('err.over_quota', 'That would go over your space.'),
+  disk_full: () => t('err.disk_full', "The disk doesn't have room for that."),
+  passkey_failed: () => t('err.passkey_failed', "The passkey didn't work. Try again, or sign in with your password."),
 };
 
 // The server's own words for a message shown in another language, for the toast's "Details"

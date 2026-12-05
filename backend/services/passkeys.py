@@ -169,7 +169,8 @@ def register_finish(
     try:
         auth_data = _server(entry["rp_id"]).register_complete(entry["state"], response)
     except (ValueError, KeyError, TypeError) as e:
-        raise PasskeyError(f"The passkey could not be checked: {e}") from e
+        logger.info("[Passkeys] A new passkey was refused: %s", e)  # the library's words stay in the log
+        raise PasskeyError("The passkey could not be checked.") from e
     cred = auth_data.credential_data
     if cred is None:
         raise PasskeyError("The device sent no passkey.")

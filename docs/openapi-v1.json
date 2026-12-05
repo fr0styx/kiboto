@@ -77073,9 +77073,6 @@
     "summary": "Get Ca",
     "tags": [
      "Network & Switching"
-    ],
-    "x-required-scopes": [
-     "system:view"
     ]
    }
   },

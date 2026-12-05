@@ -4,13 +4,30 @@
  */
 import { api } from '../api.js';
 import { t } from '../i18n.js';
-import { showToast } from '../toast.js';
+import { showConfirmToast, showToast } from '../toast.js';
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   Object.assign(node, props);
   for (const c of children) node.append(c);
   return node;
+}
+
+/** A new password locks out every PC watching the UPS until it is changed there too: asked first
+ *  (OS9-UI-23b). */
+function renewAsked() {
+  return new Promise((resolve) =>
+    showConfirmToast(
+      t('nut.renew_title', 'Make a new password?'),
+      t(
+        'nut.renew_msg',
+        "Every PC watching the UPS stops getting its alerts until the new password is in its upsmon.conf, and won't shut down at the next power cut."
+      ),
+      () => resolve(true),
+      () => resolve(false),
+      { okText: t('nut.renew_ok', 'Make a new password'), destructive: true }
+    )
+  );
 }
 
 /** The card's contents for what /api/ups/nut-server returned. */
@@ -91,6 +108,7 @@ export async function renderNutServer(mount) {
         pre.hidden = false;
         return;
       }
+      if (b.dataset.nut === 'renew' && !(await renewAsked())) return;
       const body =
         b.dataset.nut === 'renew'
           ? { new_password: true }
@@ -102,7 +120,10 @@ export async function renderNutServer(mount) {
           : t('nut.saved', 'NUT server settings saved.'),
         'success'
       );
-      renderNutServer(mount);
+      await renderNutServer(mount);
+      // the PCs need the new password: their setup line is shown at once
+      if (b.dataset.nut === 'renew')
+        /** @type {HTMLElement | null} */ (mount.querySelector('[data-nut="client"]'))?.click();
     } catch (err) {
       showToast(err.message || String(err), 'error');
     }

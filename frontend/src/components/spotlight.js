@@ -333,6 +333,8 @@ export function isCommand(query) {
 
 /** "? words" or "photo: words" as the entry that asks Kib, or finds photos, with those words. */
 function askKibItem(query) {
+  const who = currentUser();
+  if (who && !who.ai?.chat) return null; // only for people the household lets ask Kib (OS9-UI-23i)
   const q = query.trim();
   const isPhoto = /^(photo:|img:)/i.test(q);
   const cleanPrompt = q.replace(ASK, '').trim();

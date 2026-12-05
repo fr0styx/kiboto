@@ -2762,7 +2762,7 @@ export function renderAiPreviewInspector(item) {
       <div class="aik-xs-bold-strong-3" title="${escapeHtml(fName)}">
         ${escapeHtml(fName)}
       </div>
-      <button type="button" id="btn-ai-inspector-close" class="btn-pill-toggle is-small">✕</button>
+      <button type="button" id="btn-ai-inspector-close" class="btn-pill-toggle is-small" aria-label="${t('diagnostics.close_btn', 'Close')}" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn" data-i18n-title="diagnostics.close_btn">✕</button>
     </div>
     ${
       isPhoto

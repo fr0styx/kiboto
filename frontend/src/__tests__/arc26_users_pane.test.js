@@ -2,7 +2,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const me = { current: { id: 'u1', username: 'alice' } };
-vi.mock('../api.js', () => ({ api: { get: vi.fn(), delete: vi.fn() }, auth: {}, apiFetch: vi.fn() }));
+vi.mock('../api.js', async (orig) => ({
+  ApiError: (await orig()).ApiError,
+  api: { get: vi.fn(), delete: vi.fn() },
+  auth: {},
+  apiFetch: vi.fn(),
+}));
 vi.mock('../toast.js', () => ({
   showToast: vi.fn(),
   showConfirmToast: vi.fn(),
@@ -335,7 +340,7 @@ describe('People pane (users.js)', () => {
     await askCode(' 123456 ');
     expect(JSON.parse(apiFetch.mock.calls[0][1].body)).toEqual({ password: 'pw', code: '123456' });
     expect(showToast).toHaveBeenCalledWith('Two-Factor Authentication has been disabled.', 'success');
-    apiFetch.mockResolvedValueOnce(reply({}, false));
+    apiFetch.mockResolvedValueOnce(reply({ detail: 'Invalid password' }, false));
     await askCode('1');
     expect(showToast).toHaveBeenCalledWith('Could not disable 2FA: Invalid password', 'error');
     apiFetch.mockRejectedValueOnce(new Error('x'));

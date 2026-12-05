@@ -99,7 +99,6 @@ from backend.api.files.search import (
 )
 from backend.api.files.share_links import (
     _SHARE_LOCK,
-    _SHARE_PASSWORD_PAGE,
     _SHARE_PWD_ATTEMPTS,
     _SHARE_PWD_LOCK,
     _SHARE_ZIP_ACTIVE,
@@ -221,7 +220,6 @@ __all__ = [
     "_FOLDER_SIZE_CACHE",
     "_MAX_FAVORITES",
     "_SHARE_LOCK",
-    "_SHARE_PASSWORD_PAGE",
     "_SHARE_PWD_ATTEMPTS",
     "_SHARE_PWD_LOCK",
     "_SHARE_ZIP_ACTIVE",

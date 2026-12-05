@@ -1,7 +1,7 @@
 // SEC-28: a separate shared folders password for two-step accounts
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('../api.js', () => ({ apiFetch: vi.fn() }));
+vi.mock('../api.js', async (orig) => ({ ApiError: (await orig()).ApiError, apiFetch: vi.fn() }));
 vi.mock('../toast.js', () => ({ showToast: vi.fn(), showPromptToast: vi.fn() }));
 vi.mock('../utils.js', () => ({ copyText: vi.fn() }));
 import { apiFetch } from '../api.js';

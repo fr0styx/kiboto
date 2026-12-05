@@ -209,7 +209,7 @@ async def fs_upload(
     try:
         allowed = check_upload(principal.username, file_path, declared, key=hold)
     except QuotaExceeded as e:
-        raise HTTPException(status_code=507, detail=str(e)) from None
+        raise ApiError(507, str(e), error="over_quota") from None
 
     staging_file = os.path.join(target_canonical, f".kiboto_tmp_{hold}_{filename}")
     try:
@@ -236,7 +236,7 @@ async def fs_upload(
     except QuotaExceeded:
         if os.path.exists(staging_file):
             os.remove(staging_file)
-        raise HTTPException(status_code=507, detail="This upload would go over your space.") from None
+        raise ApiError(507, "This upload would go over your space.", error="over_quota") from None
     except Exception as e:
         if os.path.exists(staging_file):
             try:
@@ -410,14 +410,14 @@ def _hold_quota(principal: AuthenticatedPrincipal, folder: str, filename: str, s
     try:  # held against the quota until the upload is finished, cancelled or expires
         check_upload(principal.username, os.path.join(folder, filename), size, key=upload_id)
     except QuotaExceeded as e:
-        raise HTTPException(status_code=507, detail=str(e)) from None
+        raise ApiError(507, str(e), error="over_quota") from None
     try:
         free = shutil.disk_usage(folder).free
     except OSError:
         free = None
     if free is not None and free - size < UPLOAD_FREE_FLOOR:
         release_upload(principal.username, upload_id)
-        raise HTTPException(status_code=507, detail="Not enough free space for this file.")
+        raise ApiError(507, "Not enough free space for this file.", error="disk_full")
 
 
 def _open_session(req: UploadInitRequest, principal: AuthenticatedPrincipal, folder: str, filename: str) -> dict:

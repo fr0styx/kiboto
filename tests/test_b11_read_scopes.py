@@ -48,6 +48,7 @@ ANY_SIGNED_IN = {
     "/api/v1/system/client-preferences": "the desktop look",
     "/api/v1/system/about": "the version",
     "/api/v1/system/identity": "the server name and time zone",
+    "/api/v1/network/https/ca": "the NAS's public certificate authority, to trust it on their own devices",
     "/api/v1/wallpaper_url": "the desktop background",
     "/api/v1/wallpapers": "the desktop backgrounds",
     "/api/v1/wallpapers/thumb/{filename}": "the desktop backgrounds",

@@ -7,6 +7,7 @@ describe('System About & Software Updates Frontend Component', () => {
     // the chosen channel lives in the module: an earlier Edge test leaves it on Edge
     document.body.innerHTML = '';
     vi.spyOn(api, 'get').mockResolvedValue(null);
+    vi.spyOn(api, 'put').mockResolvedValue({}); // the channel is the server's: saved before it shows
     await setUpdateChannel('stable').catch(() => {});
     vi.restoreAllMocks();
     localStorage.clear();
@@ -46,6 +47,15 @@ describe('System About & Software Updates Frontend Component', () => {
       </div>
     `;
     vi.restoreAllMocks();
+    vi.spyOn(api, 'put').mockResolvedValue({});
+  });
+
+  it('a channel the server refused is put back, and the page is not reloaded for it (OS9-UI-23l)', async () => {
+    vi.spyOn(api, 'put').mockRejectedValueOnce(new Error('offline'));
+    const get = vi.spyOn(api, 'get').mockResolvedValue(null);
+    expect(await setUpdateChannel('edge')).toBeNull();
+    expect(localStorage.getItem('kiboto_update_channel')).toBe('stable');
+    expect(get).not.toHaveBeenCalled();
   });
 
   it('does not offer Edge where only releases are installed, and leaves a kept Edge choice', async () => {

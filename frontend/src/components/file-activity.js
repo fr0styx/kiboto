@@ -17,6 +17,12 @@ export function actionLabel(action) {
     empty_bin: t('activity.empty_bin', 'Emptied the Recycle Bin'),
     upload: t('activity.upload', 'Uploaded'),
     mkdir: t('activity.mkdir', 'New folder'),
+    new_file: t('activity.new_file', 'New file'),
+    // from the file-sharing protocols (OS9-UI-23f)
+    create: t('activity.create', 'Created'),
+    write: t('activity.write', 'Saved'),
+    permissions: t('activity.permissions', 'Changed who can open it'),
+    read: t('activity.read', 'Opened'),
     archive: t('activity.archive', 'Archived'),
     extract: t('activity.extract', 'Extracted'),
   };

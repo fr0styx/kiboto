@@ -34,6 +34,10 @@ Kiboto OS install image: until setup has finished, root's install password signs
 
 Activity no longer shows the new name of a file moved into someone's home folder; the older security log routes mask home folders too.
 
+A sign-in name that has no account is no longer written to the security log, and syslog lines can't be split by a value.
+
+The old API tokens list is shown only to the built-in administrator.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -109,6 +113,24 @@ Sharing files from a phone into a locked Kiboto asks to unlock and share again i
 Ctrl+K inside Remote desktop goes to the remote machine instead of opening Start.
 
 Light themes: Kib chat messages and unread alerts are readable.
+
+An upload to a full disk or past your space says which it is and what to do.
+
+Sign-in, passkey, people, invite and password errors show the reason in your language.
+
+Expired, used-up or stopped share links and a wrong link password show a page in the visitor's language instead of raw data.
+
+Pinning an app to Start before the pins loaded no longer removes the default pins.
+
+German texts all use Sie, and counts read right in German, French and Spanish.
+
+The offline cache stays small and refreshes pictures in the background.
+
+Renewing the UPS server password asks first and shows what to change on the PCs.
+
+Kids and guests can download the certificate to trust the NAS on their own devices.
+
+Windows left past the browser's edge come back within reach; Enter confirms the admin password dialog.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

@@ -29,6 +29,7 @@ from fastapi.responses import Response
 
 from backend import owned
 from backend.config import logger
+from backend.errors import ApiError
 from backend.fsutil import move_to_free_name
 from backend.services import malware_scan
 
@@ -141,7 +142,7 @@ def room(key: str, item: dict[str, Any], size: int, folder: str) -> Iterator[Non
         if size > limit - int(item.get("received_bytes") or 0) - held:
             raise HTTPException(status_code=413, detail="This link has no room left for that file.")
         if size + FREE_MARGIN > free - sum(_ARRIVING.values()):
-            raise HTTPException(status_code=507, detail="The NAS doesn't have room for that file.")
+            raise ApiError(507, "The NAS doesn't have room for that file.", error="disk_full")
         _ARRIVING[key] = held + size
     try:
         yield
@@ -165,7 +166,7 @@ async def receive(item: dict[str, Any], folder: str, request: Request) -> tuple[
         raise HTTPException(status_code=413, detail="This link has no room left for that file.")
     free = await asyncio.to_thread(lambda: shutil.disk_usage(folder).free)
     if size + FREE_MARGIN > free:
-        raise HTTPException(status_code=507, detail="The NAS doesn't have room for that file.")
+        raise ApiError(507, "The NAS doesn't have room for that file.", error="disk_full")
     name = safe_name(request.headers.get("x-file-name") or "")
     part = os.path.join(folder, f".kb-upload-{secrets.token_hex(6)}.part")
     written = 0

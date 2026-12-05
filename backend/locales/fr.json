@@ -676,6 +676,18 @@
  "gate.username": "Nom d'utilisateur",
  "gate.wrong": "Nom d'utilisateur ou mot de passe incorrect.",
  "gate.wrong_code": "Ce code n'est pas bon.",
+ "outside.link_ask_new": "Demandez un nouveau lien à la personne qui vous l’a envoyé.",
+ "outside.link_expired_title": "Ce lien a expiré",
+ "outside.link_gone_title": "Ce lien n’est plus disponible",
+ "outside.link_missing": "Il a été arrêté, ou l’adresse est incomplète. Demandez un nouveau lien à la personne qui vous l’a envoyé.",
+ "outside.link_missing_title": "Ce lien ne fonctionne pas",
+ "outside.link_title": "Fichier partagé",
+ "outside.link_used_up": "Il ne pouvait être téléchargé qu’un nombre limité de fois. Demandez un nouveau lien à la personne qui vous l’a envoyé.",
+ "outside.link_used_up_title": "Ce lien a été épuisé",
  "outside.photos_count": "{n, plural, one {# photo} other {# photos}}",
- "outside.photos_title": "Photos"
+ "outside.photos_title": "Photos",
+ "outside.pw_label": "Mot de passe",
+ "outside.pw_open": "Ouvrir",
+ "outside.pw_prompt": "Cet élément partagé est protégé par un mot de passe.",
+ "outside.pw_wrong": "Ce mot de passe est incorrect. Réessayez."
 }

@@ -4,6 +4,9 @@
  * with a name (https://<name>, or localhost), never on http://<an IP address>.
  */
 
+import { ApiError } from './api.js';
+import { t } from './i18n.js';
+
 export { passkeysAvailable } from './passkeys-check.js';
 
 /** base64url text → ArrayBuffer */
@@ -72,8 +75,8 @@ async function postJSON(fetchImpl, url, body) {
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok)
-    throw Object.assign(new Error(data.detail || data.message || `HTTP ${res.status}`), { status: res.status, data });
+  // in the reader's language, as every other error (OS9-UI-6)
+  if (!res.ok) throw Object.assign(ApiError.fromBody(res.status, data, res.statusText), { data });
   return data;
 }
 
@@ -90,7 +93,7 @@ export async function passkeySignIn({
     remember_me: rememberMe,
   });
   const cred = await credentials.get({ publicKey: requestOptions(opts.options.publicKey) });
-  if (!cred) throw new Error('No passkey was chosen.');
+  if (!cred) throw new Error(t('passkey.none_chosen', 'No passkey was chosen.'));
   return postJSON(fetchImpl, '/api/auth/passkey/login', { ticket: opts.ticket, credential: credentialJSON(cred) });
 }
 
@@ -101,6 +104,6 @@ export async function passkeySignIn({
 export async function addPasskey(api, name, credentials = navigator.credentials, reauth = {}) {
   const opts = await api.post('/api/auth/passkeys/options', reauth);
   const cred = await credentials.create({ publicKey: creationOptions(opts.options.publicKey) });
-  if (!cred) throw new Error('No passkey was made.');
+  if (!cred) throw new Error(t('passkey.none_made', 'No passkey was made.'));
   return api.post('/api/auth/passkeys', { ticket: opts.ticket, credential: credentialJSON(cred), name });
 }

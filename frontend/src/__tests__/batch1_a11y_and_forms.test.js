@@ -43,7 +43,6 @@ describe('Batch 1: Accessibility, Form Label Linking & ARIA Radiogroups', () => 
       { labelFor: 'create-pool-name', inputId: 'create-pool-name' },
       { labelFor: 'create-pool-fs', inputId: 'create-pool-fs' },
       { labelFor: 'create-pool-profile', inputId: 'create-pool-profile' },
-      { labelFor: 'create-pool-compression', inputId: 'create-pool-compression' },
       { labelFor: 'create-pool-mountpoint', inputId: 'create-pool-mountpoint' },
       { labelFor: 'create-share-name', inputId: 'create-share-name' },
       { labelFor: 'create-share-security', inputId: 'create-share-security' },

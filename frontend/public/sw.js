@@ -58,9 +58,41 @@ function offlinePage(languages) {
 
 const SHELL_CACHE = 'kiboto-shell-v1';
 const SHELL_PRECACHE = ['/manifest.json', '/img/icon-192.png'];
+// hashed /assets/ files of every release piled up in the cache, and a phone that evicts the site drops
+// the worker with it (push, the share sheet): the oldest go once there are more (OS9-UI-22)
+const ASSETS_KEPT = 300;
 
 function isImmutableStaticAsset(pathname) {
   return pathname.startsWith('/assets/') || pathname.startsWith('/img/') || pathname === '/manifest.json';
+}
+
+/** Icons and the manifest change without a new address: served from the cache, then refreshed. */
+function revalidates(pathname) {
+  return pathname.startsWith('/img/') || pathname === '/manifest.json';
+}
+
+async function dropOldAssets(cache, keep = ASSETS_KEPT) {
+  const assets = (await cache.keys()).filter((r) => new URL(r.url).pathname.startsWith('/assets/'));
+  await Promise.all(assets.slice(0, Math.max(0, assets.length - keep)).map((r) => cache.delete(r)));
+}
+
+/** The cached copy at once when there is one; the network's copy replaces it for next time. */
+async function fromShellCache(req, pathname) {
+  const cache = await caches.open(SHELL_CACHE);
+  const hit = await cache.match(req);
+  if (hit && !revalidates(pathname)) return hit;
+  const fresh = fetch(req).then(async (res) => {
+    if (res && res.ok) {
+      await cache.put(req, res.clone()).catch(() => {});
+      if (pathname.startsWith('/assets/')) await dropOldAssets(cache).catch(() => {});
+    }
+    return res;
+  });
+  if (hit) {
+    fresh.catch(() => {}); // offline: the cached copy stands
+    return hit;
+  }
+  return fresh;
 }
 
 self.addEventListener('install', (event) => {
@@ -77,6 +109,8 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== SHELL_CACHE).map((k) => caches.delete(k))))
+      .then(() => caches.open(SHELL_CACHE).then((cache) => dropOldAssets(cache)))
+      .catch(() => {})
       .then(() => self.clients.claim())
   );
 });
@@ -90,17 +124,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (req.method === 'GET' && isImmutableStaticAsset(url.pathname)) {
-    event.respondWith(
-      caches.open(SHELL_CACHE).then((cache) =>
-        cache.match(req).then((hit) => {
-          if (hit) return hit;
-          return fetch(req).then((res) => {
-            if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
-            return res;
-          });
-        })
-      )
-    );
+    event.respondWith(fromShellCache(req, url.pathname));
     return;
   }
   if (req.mode === 'navigate') {

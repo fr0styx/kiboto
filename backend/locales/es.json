@@ -676,6 +676,18 @@
  "gate.username": "Nombre de usuario",
  "gate.wrong": "Nombre de usuario o contraseña incorrectos.",
  "gate.wrong_code": "Ese código no es correcto.",
+ "outside.link_ask_new": "Pide un enlace nuevo a la persona que te lo envió.",
+ "outside.link_expired_title": "Este enlace ha caducado",
+ "outside.link_gone_title": "Este enlace ya no está disponible",
+ "outside.link_missing": "Se detuvo o la dirección está incompleta. Pide un enlace nuevo a la persona que te lo envió.",
+ "outside.link_missing_title": "Este enlace no funciona",
+ "outside.link_title": "Archivo compartido",
+ "outside.link_used_up": "Solo se podía descargar un número limitado de veces. Pide un enlace nuevo a la persona que te lo envió.",
+ "outside.link_used_up_title": "Este enlace ya se ha agotado",
  "outside.photos_count": "{n, plural, one {# foto} other {# fotos}}",
- "outside.photos_title": "Fotos"
+ "outside.photos_title": "Fotos",
+ "outside.pw_label": "Contraseña",
+ "outside.pw_open": "Abrir",
+ "outside.pw_prompt": "Este elemento compartido está protegido con contraseña.",
+ "outside.pw_wrong": "Esa contraseña no es correcta. Vuelve a intentarlo."
 }

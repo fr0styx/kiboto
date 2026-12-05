@@ -178,9 +178,12 @@ export function isPinned(id, roleId, visibleIds = null) {
   return (storedPins() ?? defaultPins(roleId, visibleIds)).includes(id);
 }
 
-/** An app newly shared with the person goes into Pinned when its first row has room. */
+/** An app newly shared with the person goes into Pinned when its first row has room. While the person
+ *  never changed their pins, the role's pins still apply and shared apps already fill their first row
+ *  (defaultPins): nothing is written, so pins an administrator sets for the role reach them (OS9-UI-17). */
 export function pinIfRoom(key, roleId, visibleIds) {
-  const list = storedPins() ?? defaultPins(roleId, visibleIds);
+  const list = storedPins();
+  if (list === null) return false;
   if (list.includes(key) || pinsFor(roleId, visibleIds).length >= PIN_ROW) return false;
   const at = list.lastIndexOf('management');
   list.splice(at >= 0 ? at : list.length, 0, key);

@@ -25,7 +25,11 @@ import { api } from '../api.js';
 vi.mock('../api.js', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn().mockResolvedValue({}) },
   auth: { getToken: vi.fn().mockReturnValue('t') },
-  ApiError: class ApiError extends Error {},
+  ApiError: class ApiError extends Error {
+    static fromBody(_status, body) {
+      return new this(body?.detail || '');
+    }
+  },
 }));
 
 vi.mock('../toast.js', () => ({

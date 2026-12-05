@@ -104,6 +104,9 @@ import { slowNoteHtml } from './vm/slow-mode.js';
 import { FIXED_PCT, askFixedSpeed, modeName } from './fan-modes.js';
 import { renderCoolingStatus } from './hw-status.js';
 
+/** A smooth scroll, or a jump when the person asked for less motion (OS9-UI-23l). */
+const smoothScroll = () => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+
 export * from './management/docker.js';
 export * from './management/ups.js';
 export * from './management/network.js';
@@ -1327,7 +1330,7 @@ export function initManagement() {
     const currentEntry = highlightEntry(targetId, desiredSubPane);
     if (currentEntry && typeof currentEntry.scrollIntoView === 'function') {
       try {
-        currentEntry.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        currentEntry.scrollIntoView({ behavior: smoothScroll(), inline: 'center', block: 'nearest' });
       } catch (_) {}
     }
 
@@ -1386,7 +1389,7 @@ export function initManagement() {
             const tabsContainer = t.closest('.mgmt-inner-tabs');
             if (tabsContainer && tabsContainer.scrollWidth > tabsContainer.clientWidth) {
               try {
-                t.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                t.scrollIntoView({ behavior: smoothScroll(), inline: 'center', block: 'nearest' });
               } catch (_) {}
             }
           }
@@ -1447,7 +1450,7 @@ export function initManagement() {
         const tabsContainer = tab.closest('.mgmt-inner-tabs');
         if (tabsContainer && tabsContainer.scrollWidth > tabsContainer.clientWidth) {
           try {
-            tab.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+            tab.scrollIntoView({ behavior: smoothScroll(), inline: 'center', block: 'nearest' });
           } catch (_) {}
         }
       }
@@ -1480,7 +1483,7 @@ export function initManagement() {
     item.addEventListener('click', () => {
       if (typeof item.scrollIntoView === 'function') {
         try {
-          item.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+          item.scrollIntoView({ behavior: smoothScroll(), inline: 'center', block: 'nearest' });
         } catch (_) {}
       }
       const targetId = item.dataset.mgmtTarget;

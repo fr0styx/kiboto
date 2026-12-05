@@ -676,6 +676,18 @@
  "gate.username": "用户名",
  "gate.wrong": "用户名或密码错误。",
  "gate.wrong_code": "这个验证码不对。",
+ "outside.link_ask_new": "请向发送者索取新链接。",
+ "outside.link_expired_title": "此链接已过期",
+ "outside.link_gone_title": "此链接已不再可用",
+ "outside.link_missing": "该链接已被停用，或地址不完整。请向发送者索取新链接。",
+ "outside.link_missing_title": "此链接无法使用",
+ "outside.link_title": "共享的文件",
+ "outside.link_used_up": "它只能下载有限的次数。请向发送者索取新链接。",
+ "outside.link_used_up_title": "此链接的次数已用完",
  "outside.photos_count": "{n} 张照片",
- "outside.photos_title": "照片"
+ "outside.photos_title": "照片",
+ "outside.pw_label": "密码",
+ "outside.pw_open": "打开",
+ "outside.pw_prompt": "此共享内容受密码保护。",
+ "outside.pw_wrong": "密码错误，请重试。"
 }

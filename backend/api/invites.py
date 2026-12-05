@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, require_scope
 from backend.config import logger
+from backend.errors import ApiError
 from backend.users_db import (
     accept_invite,
     create_invite,
@@ -142,7 +143,7 @@ def accept(token: str, req: AcceptIn, request: Request):
 
     problem = password_problem(req.password)
     if problem:
-        raise HTTPException(status_code=400, detail=problem)
+        raise ApiError(400, problem, error="weak_password", text=getattr(problem, "text", None))
     extras = invite_extras(lookup_invite(token) or {})
     try:
         user = accept_invite(token, req.username, req.display_name or req.username, req.password)

@@ -10,6 +10,7 @@ import {
   markOpened,
   noteSeen,
   pinIfRoom,
+  setRoleDefaults,
   readSeen,
   setAutoFill,
   setHidden,
@@ -228,6 +229,16 @@ describe('the household’s apps (stage 3)', () => {
     localStorage.setItem(PINS_STORE, JSON.stringify(['fm']));
     expect(pinIfRoom('docker:z', 'share_user', new Set(['fm']))).toBe(true);
     expect(storedPins()).toEqual(['fm', 'docker:z']); // no Settings: at the end
+  });
+  it('a newly shared app does not freeze the role’s pins into the person’s own (OS9-UI-17)', () => {
+    setAutoFill(['docker:a']);
+    const seen = new Set(['fm', 'photos', 'management', 'docker:a', 'backup']);
+    expect(pinIfRoom('docker:a', 'share_user', seen)).toBe(false);
+    expect(storedPins()).toBeNull();
+    expect(pinsFor('share_user', seen)).toEqual(['fm', 'photos', 'docker:a', 'management']);
+    setRoleDefaults(['backup', 'management']); // the household's pins for the role, set later
+    expect(pinsFor('share_user', seen)).toEqual(['backup', 'docker:a', 'management']);
+    setRoleDefaults(null);
   });
   it('keeps the apps the person hid', () => {
     setHidden('docker:a', true);

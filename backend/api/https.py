@@ -13,7 +13,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from backend import tls_server, web_front
-from backend.auth import require_scope
+from backend.auth import get_current_principal, require_scope
 from backend.config import SETTINGS, logger
 from backend.services import acme_dns, local_tls
 
@@ -96,7 +96,9 @@ def put_builtin(req: BuiltinIn) -> dict[str, Any]:
     return _builtin()
 
 
-@router.get("/network/https/ca", dependencies=[Depends(require_scope("system:view"))])
+# any signed-in person: kids and guests trust the NAS on their own devices too, and the certificate
+# is public data (OS9-UI-23d)
+@router.get("/network/https/ca", dependencies=[Depends(get_current_principal)])
 def get_ca(format: str = Query("pem", pattern="^(pem|der)$")) -> Response:
     """This machine's certificate authority, to trust on a device ("Trust this NAS on your devices").
     PEM (.crt) for macOS, iPhone, Android, Linux and Firefox; DER (.cer) for Windows."""

@@ -83,6 +83,7 @@ export async function renderHttpsCard(mount = document.getElementById('https-car
   });
   mount.querySelector('#https-get')?.addEventListener('click', async (e) => {
     const btn = /** @type {HTMLButtonElement} */ (e.currentTarget);
+    const label = btn.textContent;
     btn.disabled = true;
     btn.textContent = t('https.working', "Asking Let's Encrypt (about a minute)…");
     try {
@@ -91,6 +92,7 @@ export async function renderHttpsCard(mount = document.getElementById('https-car
     } catch (e2) {
       fail(e2);
       btn.disabled = false;
+      btn.textContent = label; // no longer asking (OS9-UI-23l)
     }
   });
   return st;

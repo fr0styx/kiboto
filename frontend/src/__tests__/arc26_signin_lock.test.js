@@ -2,7 +2,10 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 
 const me = { current: { id: 'u1', username: 'alice' } };
-vi.mock('../api.js', () => ({ auth: { setToken: vi.fn(), clearToken: vi.fn() } }));
+vi.mock('../api.js', async (orig) => ({
+  ApiError: (await orig()).ApiError,
+  auth: { setToken: vi.fn(), clearToken: vi.fn() },
+}));
 vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 vi.mock('../components/session.js', () => ({
   fetchCurrentProfile: vi.fn(async () => {}),
@@ -293,6 +296,10 @@ describe('sign-in and lock screen (auth.js)', () => {
     await A.unlockDesktop();
     expect(byId('lock-error').textContent).toBe('Too many failed attempts. Try again in 20s.');
     expect(A.isDesktopLocked()).toBe(true);
+    // with Retry-After, in the reader's language (OS9-UI-6)
+    fetchMock.mockResolvedValueOnce(res({ detail: 'Too many failed attempts.' }, 429, { 'Retry-After': '20' }));
+    await A.unlockDesktop();
+    expect(byId('lock-error').textContent).toBe('Too many attempts. Try again in 20 s.');
   });
 
   it('a locked answer from the server shows the lock screen, without locking again', () => {

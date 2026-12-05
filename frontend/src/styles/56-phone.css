@@ -135,6 +135,8 @@ body.phone-shell #management-modal-overlay .mgmt-sidebar { display: none; }
 /* (the stacked layout forces their display; Back still uses the close button behind the scenes) */
 body.phone-shell .management-window-header .win-btn,
 body.phone-shell .os-window-header .win-btn { visibility: hidden; pointer-events: none; }
+/* Videos and Photos ask for 340px: on a 320px phone they ran 20px past the edge (OS9-UI-23k) */
+body.phone-shell .os-window { min-width: 0; }
 
 /* AI chat: the conversation list opens over the chat, full width, instead of squeezing it */
 body.phone-shell #ai-chat-sidebar:not(.collapsed) { position: absolute; inset: 0; width: 100%; min-width: 0; max-width: none; }

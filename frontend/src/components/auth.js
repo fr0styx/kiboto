@@ -2,8 +2,7 @@
  * Kiboto Authentication & Lock Screen Component
  * Handles Dual-Mode Login, MFA/TOTP Challenge Interception, and Inactivity Auto-Lock.
  */
-import { serverSaid } from '../server-text.js';
-import { auth } from '../api.js';
+import { ApiError, auth } from '../api.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { t } from '../i18n.js';
 import { state } from '../state.js';
@@ -509,10 +508,11 @@ async function doLogin() {
       finishSignIn(data);
     } else {
       // The message stays on screen and is announced (role="alert") until the next attempt.
+      // in the reader's language: what the server said, or what its error code means (OS9-UI-6)
       let msg =
         res.status === 401
           ? t('login.invalid_msg', 'Wrong username or password.')
-          : serverSaid(data) || t('login.invalid_msg', 'Wrong username or password.'); // in the reader's language where the server said how
+          : ApiError.fromBody(res.status, data).message || t('login.invalid_msg', 'Wrong username or password.');
       if (res.status === 429) {
         const retry = parseInt(res.headers.get('Retry-After') || '0', 10);
         msg = t('login.too_many', 'Too many attempts. Try again in {seconds} s.', { seconds: Math.max(retry, 1) });
@@ -671,12 +671,9 @@ async function submitMfaChallenge() {
       }
       KibotoEventBus.emit('auth:login');
     } else {
-      showToast(
-        t('toast.2fa_verification_failed', '2FA Verification Failed: {detail}', {
-          detail: data.detail || 'Invalid code',
-        }),
-        'error'
-      );
+      // the reason in the reader's language (OS9-UI-6)
+      const detail = ApiError.fromBody(res.status, data).message;
+      showToast(t('toast.2fa_verification_failed', '2FA Verification Failed: {detail}', { detail }), 'error');
       codeInput.value = '';
       codeInput.focus();
     }
@@ -906,9 +903,14 @@ export async function unlockDesktop() {
       KibotoEventBus.emit('auth:unlocked');
     } else {
       if (errorEl) {
-        // too many tries: the server's own words say how long to wait
+        // too many tries: how long to wait, in the reader's language (OS9-UI-6)
+        const retry = parseInt(res.headers?.get?.('Retry-After') || String(data.retry_after || 0), 10) || 0;
         errorEl.textContent =
-          res.status === 429 && data.detail ? data.detail : t('ui.incorrect_password', 'Incorrect password');
+          res.status === 429 && retry
+            ? t('login.too_many', 'Too many attempts. Try again in {seconds} s.', { seconds: retry })
+            : res.status === 429 && data.detail
+              ? ApiError.fromBody(res.status, data).message
+              : t('ui.incorrect_password', 'Incorrect password');
         errorEl.style.display = 'block';
       }
       pwdInput.select();

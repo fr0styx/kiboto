@@ -837,6 +837,9 @@ def token_scopes(req: "TokenCreateRequest", principal: Any) -> list[str]:
     return scopes
 
 
+_BUILTIN_ADMIN_ID = "admin-00000000-0000-0000-0000-000000000001"
+
+
 @router.get("/tokens", dependencies=[Depends(require_scope("users:read", "system:config"))])
 def list_tokens(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     try:
@@ -873,6 +876,9 @@ def list_tokens(principal: AuthenticatedPrincipal = Depends(get_current_principa
     except Exception as e:
         logger.warning("Could not load tokens from users.db: %s", e)
 
+    # the old tokens file holds the built-in administrator's tokens: nobody else's list (OS9-UI-23e)
+    if principal and principal.user_id != _BUILTIN_ADMIN_ID:
+        return []
     tokens = load_tokens()
     res = []
     for tid, data in tokens.items():
@@ -1782,6 +1788,18 @@ class ApplySystemUpdateRequest(BaseModel):
     anyway: bool = False  # NREL-14: update although work is still running
 
 
+def _busy_error(busy: list[str]):
+    """409 busy_jobs: the English sentence, and each item with how it was said, so the page lists
+    them in the reader's language (OS9-UI-18)."""
+    from backend.errors import ApiError
+
+    items = []
+    for b in busy[:8]:
+        text = getattr(b, "text", None)
+        items.append({"name": str(b), **({"text": text} if text else {})})
+    return ApiError(409, "Still running: " + "; ".join(busy[:8]) + ".", "busy_jobs", extra={"busy": items})
+
+
 def busy_work() -> list[str]:
     """What an update would cut off: running jobs (backups, restores, copies, syncs), and open
     encrypted folders that would come back locked (NREL-14)."""
@@ -1789,10 +1807,11 @@ def busy_work() -> list[str]:
 
     out = [str(j.get("title") or j.get("kind") or "a job") for j in job_manager.list(everyone=True)["active"]]
     try:
+        from backend.errors import SaidText
         from backend.services import encrypted_folders
 
         out += [
-            f"the encrypted folder {f['name']} (it will be locked)"
+            SaidText(f"the encrypted folder {f['name']} (it will be locked)", "busy_encrypted", name=f["name"])
             for f in encrypted_folders.listing()
             if f["unlocked"] and not f["unlock_at_start"]
         ]
@@ -1880,7 +1899,7 @@ async def post_apply_system_update(req: ApplySystemUpdateRequest):
     if busy:
         from backend.errors import ApiError
 
-        raise ApiError(409, "Still running: " + "; ".join(busy[:8]) + ".", "busy_jobs")
+        raise _busy_error(busy)
     if req.target_image:
         # Only this project's images: an update must never install an arbitrary image
         # with full access to the Docker socket and host devices.
@@ -2086,7 +2105,7 @@ async def post_revert_system_update(
         raise ApiError(409, FROM_COPY_SAID[0], "from_copy", text=_said(FROM_COPY_SAID[1]))
     busy = [] if req.anyway else await asyncio.to_thread(busy_work)
     if busy:
-        raise ApiError(409, "Still running: " + "; ".join(busy[:8]) + ".", "busy_jobs")
+        raise _busy_error(busy)
     if not match["image_available"]:
         raise HTTPException(status_code=409, detail="The previous image is no longer on this host.")
     from backend import runtime

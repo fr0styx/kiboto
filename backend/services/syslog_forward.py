@@ -35,9 +35,11 @@ _SEVERITY = {"ok": 6, "warning": 4, "refused": 4, "failed": 3}
 
 
 def _sd_value(value: Any) -> str:
-    """A structured-data value: \\ " and ] are escaped (RFC 5424, 6.3.3)."""
-    text = str(value if value is not None else "")
-    return text.replace("\\", "\\\\").replace('"', '\\"').replace("]", "\\]")[:500]
+    """A structured-data value: \\ " and ] are escaped (RFC 5424, 6.3.3). Cut before escaping, so a
+    value never ends on a lone backslash, and line breaks go, so a value can't start a forged line
+    (OS9-UI-23h)."""
+    text = str(value if value is not None else "").replace("\r", " ").replace("\n", " ")[:500]
+    return text.replace("\\", "\\\\").replace('"', '\\"').replace("]", "\\]")
 
 
 def _sd_name(name: str) -> str:
@@ -69,7 +71,7 @@ def format_5424(row: dict[str, Any], hostname: str, now: float | None = None) ->
         + "".join(f' {_sd_name(k)}="{_sd_value(v)}"' for k, v in params.items() if v not in (None, ""))
         + "]"
     )
-    text = str(row.get("text") or "").replace("\n", " ")
+    text = str(row.get("text") or "").replace("\r", " ").replace("\n", " ")
     line = f"<{pri}>1 {stamp} {host} kiboto - {msgid} {sd} "
     return line.encode("utf-8") + b"\xef\xbb\xbf" + text.encode("utf-8")[:MAX_MSG]
 

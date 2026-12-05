@@ -676,6 +676,18 @@
  "gate.username": "User name",
  "gate.wrong": "Wrong user name or password.",
  "gate.wrong_code": "That code is not right.",
+ "outside.link_ask_new": "Ask the person who sent it for a new link.",
+ "outside.link_expired_title": "This link has expired",
+ "outside.link_gone_title": "This link is no longer available",
+ "outside.link_missing": "It was stopped, or the address is not complete. Ask the person who sent it for a new link.",
+ "outside.link_missing_title": "This link doesn't work",
+ "outside.link_title": "Shared file",
+ "outside.link_used_up": "It could be downloaded only a set number of times. Ask the person who sent it for a new link.",
+ "outside.link_used_up_title": "This link has been used up",
  "outside.photos_count": "{n, plural, one {# photo} other {# photos}}",
- "outside.photos_title": "Photos"
+ "outside.photos_title": "Photos",
+ "outside.pw_label": "Password",
+ "outside.pw_open": "Open",
+ "outside.pw_prompt": "This shared item is protected by a password.",
+ "outside.pw_wrong": "That password is wrong. Try again."
 }

@@ -1,0 +1,107 @@
+"""Pages for people outside the household (OS9-UI-7): a share link that expired, was used up, was
+stopped, or asks for its password. A browser gets a small page in the visitor's language (their
+Accept-Language, among Kiboto's five) instead of the API's JSON; the strings are outside.* in the
+locale files, copied to backend/locales by frontend/scripts/server-locales.mjs."""
+
+from __future__ import annotations
+
+import html
+from typing import Any
+
+from fastapi.responses import HTMLResponse
+
+from backend import i18n
+
+_STYLE = (
+    "body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:#0b0f14;color:#e5e7eb;display:flex;"
+    "min-height:100vh;align-items:center;justify-content:center;margin:0}"
+    "main{background:#111827;padding:24px;border-radius:12px;width:min(340px,90vw);line-height:1.5}"
+    "h1{font-size:18px;margin:0 0 8px}p{margin:0 0 8px;color:#cbd5e1}.wrong{color:#fca5a5}"
+    "input,button{width:100%;box-sizing:border-box;padding:10px;margin-top:10px;border-radius:8px;font:inherit;"
+    "border:1px solid #374151;background:#0b0f14;color:#fff}"
+    "button{background:#0ea5e9;border:0;font-weight:700;color:#000;cursor:pointer}"
+    "@media (prefers-color-scheme: light){body{background:#f2f6fa;color:#13201f}main{background:#fff}"
+    "p{color:#33464a}.wrong{color:#b91c1c}input{background:#fff;color:#13201f;border-color:#94a3b8}"
+    "button{background:#0a7a70;color:#fff}}"
+)
+
+# why a link can't be opened -> (title key, English title, text key, English text)
+REASONS: dict[str, tuple[str, str, str, str]] = {
+    "missing": (
+        "outside.link_missing_title",
+        "This link doesn't work",
+        "outside.link_missing",
+        "It was stopped, or the address is not complete. Ask the person who sent it for a new link.",
+    ),
+    "expired": (
+        "outside.link_expired_title",
+        "This link has expired",
+        "outside.link_ask_new",
+        "Ask the person who sent it for a new link.",
+    ),
+    "used_up": (
+        "outside.link_used_up_title",
+        "This link has been used up",
+        "outside.link_used_up",
+        "It could be downloaded only a set number of times. Ask the person who sent it for a new link.",
+    ),
+    "gone": (
+        "outside.link_gone_title",
+        "This link is no longer available",
+        "outside.link_ask_new",
+        "Ask the person who sent it for a new link.",
+    ),
+}
+
+
+def language(headers: Any) -> str:
+    """The first of Kiboto's languages the visitor's browser asks for; English when none."""
+    for part in str(headers.get("accept-language") or "").split(","):
+        code = part.split(";")[0].strip().lower()[:2]
+        if code in i18n.LANGS:
+            return code
+    return "en"
+
+
+def wants_page(headers: Any) -> bool:
+    """A browser opening the link (not the page's own script or an API client)."""
+    return "text/html" in str(headers.get("accept") or "")
+
+
+def _page(lang: str, title: str, body: str, status: int) -> HTMLResponse:
+    doc = (
+        f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light">'
+        f"<title>{html.escape(title)}</title><style>{_STYLE}</style></head><body><main>{body}</main></body></html>"
+    )
+    return HTMLResponse(doc, status_code=status, headers={"Cache-Control": "no-store"})
+
+
+def notice(headers: Any, reason: str, status: int) -> HTMLResponse:
+    """The page for a link that can't be opened (REASONS)."""
+    lang = language(headers)
+    title_key, title_en, text_key, text_en = REASONS[reason]
+    title = i18n.t(title_key, title_en, None, lang)
+    text = i18n.t(text_key, text_en, None, lang)
+    return _page(lang, title, f"<h1>{html.escape(title)}</h1><p>{html.escape(text)}</p>", status)
+
+
+def password_form(headers: Any, wrong: bool = False) -> HTMLResponse:
+    """The link's password form; after a wrong password it says so and asks again."""
+    lang = language(headers)
+    title = i18n.t("outside.link_title", "Shared file", None, lang)
+    prompt = i18n.t("outside.pw_prompt", "This shared item is protected by a password.", None, lang)
+    label = i18n.t("outside.pw_label", "Password", None, lang)
+    button = i18n.t("outside.pw_open", "Open", None, lang)
+    said = (
+        f'<p class="wrong" role="alert">{html.escape(i18n.t("outside.pw_wrong", "That password is wrong. Try again.", None, lang))}</p>'
+        if wrong
+        else ""
+    )
+    body = (
+        f'<form method="post"><h1>{html.escape(title)}</h1><p>{html.escape(prompt)}</p>{said}'
+        f'<input type="password" name="password" autocomplete="current-password" aria-label="{html.escape(label)}"'
+        f' placeholder="{html.escape(label)}" required autofocus>'
+        f'<button type="submit">{html.escape(button)}</button></form>'
+    )
+    return _page(lang, title, body, 401)

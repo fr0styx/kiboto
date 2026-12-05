@@ -3,7 +3,7 @@
  * sign-in (B11, SEC-28): SMB can't ask for a code, so since 1.12 the account password no longer
  * opens the shares. The password is shown once; making a new one replaces it.
  */
-import { apiFetch } from '../api.js';
+import { ApiError, apiFetch } from '../api.js';
 import { t } from '../i18n.js';
 import { showToast, showPromptToast } from '../toast.js';
 import { copyText } from '../utils.js';
@@ -59,7 +59,10 @@ export async function makeSmbPassword(currentPassword, box) {
   }
   const data = (await res.json().catch(() => null)) || {};
   if (!res.ok) {
-    showToast(data.detail || t('smb.failed', 'The password could not be made.'), 'error');
+    showToast(
+      data.detail ? ApiError.fromBody(res.status, data).message : t('smb.failed', 'The password could not be made.'),
+      'error'
+    );
     return null;
   }
   renderSmbPassword(box, data);

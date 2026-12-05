@@ -66,7 +66,10 @@ export function restoreWindowsAfterWiden() {
   const narrow = isCompact();
   const widened = _wasNarrowScreen && !narrow;
   _wasNarrowScreen = narrow;
-  if (!widened) return;
+  if (!widened) {
+    if (!narrow) clampWindowsIntoView();
+    return;
+  }
   const bar = document.querySelector('.suite-navbar, #suite-navbar');
   const barBottom = bar ? Math.round(bar.getBoundingClientRect().bottom) : 48;
   document.querySelectorAll('.os-window').forEach((win) => {
@@ -76,6 +79,19 @@ export function restoreWindowsAfterWiden() {
     if (r.width === 0 || (r.top >= barBottom && r.left >= 0)) return;
     win.style.left = `${Math.max(24, Math.round((window.innerWidth - r.width) / 2))}px`;
     win.style.top = `${barBottom + 8}px`;
+  });
+}
+
+/** A browser made narrower or shorter left windows past its edge, out of reach: each comes back in
+ *  far enough to grab its title bar (OS9-UI-23j). */
+export function clampWindowsIntoView(grab = 80) {
+  document.querySelectorAll('.os-window').forEach((node) => {
+    const win = /** @type {HTMLElement} */ (node);
+    if (win.dataset.snapped || win.classList.contains('maximized') || getComputedStyle(win).display === 'none') return;
+    const r = win.getBoundingClientRect();
+    if (r.width === 0) return;
+    if (r.left > window.innerWidth - grab) win.style.left = `${Math.max(0, Math.round(window.innerWidth - r.width))}px`;
+    if (r.top > window.innerHeight - grab) win.style.top = `${Math.max(0, Math.round(window.innerHeight - grab))}px`;
   });
 }
 

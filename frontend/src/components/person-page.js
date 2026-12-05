@@ -2,7 +2,7 @@
 // replaces the "Edit person" dialog and the row's icons: who they are, what they can use, their
 // limits, how they sign in, their data, and turning off or removing them, in one place.
 import { deviceName } from '../device-name.js';
-import { api, apiFetch } from '../api.js';
+import { ApiError, api, apiFetch } from '../api.js';
 import { escapeHtml, copyText } from '../utils.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
@@ -192,7 +192,7 @@ export async function openPersonPage(user, deps, doc = document) {
         })
       );
       if (!res) return; // cancelled
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `HTTP ${res.status}`);
+      if (!res.ok) throw await ApiError.from(res); // in the reader's language (OS9-UI-18)
       showToast(t('toast.user_updated_successfully', 'User updated successfully.'), 'success');
       deps.reload();
     } catch (err) {

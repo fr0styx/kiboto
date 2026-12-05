@@ -256,6 +256,8 @@
   background: transparent; color: var(--muted); cursor: pointer; font-size: var(--kb-fs-xs); opacity: 0;
 }
 .fm-fav-item:hover .fm-fav-remove, .fm-fav-remove:focus-visible { opacity: 1; }
+/* a touch screen has no hover: the remove and "Who can open" buttons stay visible (OS9-UI-23k) */
+@media (hover: none) { .fm-fav-remove { opacity: 1; } }
 .fm-fav-remove:hover { background: var(--kb-glaze-10); color: var(--kb-text-strong); }
 .fm-loc-sep { height: 1px; margin: 4px 6px; background: var(--kb-glaze-10); }
 .fm-loc-item.is-action .fm-loc-name { font-weight: 500; color: var(--lt-ink-brand, var(--accent-cyan, #33cdb8)); }

@@ -8,7 +8,7 @@ import { api } from '../../api.js';
 import { showToast, showConfirmToast, showPromptToast } from '../../toast.js';
 import { escapeHtml, copyTextToClipboard } from '../../utils.js';
 import { t } from '../../i18n.js';
-import { resolveParams } from '../../server-text.js';
+import { resolveParams, serverSaid } from '../../server-text.js';
 import { collectClientEnvironment, getClientLogs } from '../../client-logger.js';
 import { formatDateTime, formatTime, formatUptime } from '../../format.js';
 import { setIconLabel } from '../../ui/primitives.js';
@@ -22,6 +22,15 @@ try {
 
 let _lastUpdateData = null;
 
+/** What an update would cut off, in the reader's language (OS9-UI-18); the server's sentence when it
+ *  sent no items (an older server). */
+export function busyList(body) {
+  const items = Array.isArray(body?.busy) ? body.busy : null;
+  if (!items || !items.length) return body?.detail || '';
+  const names = items.map((it) => serverSaid(it.text ? { text: it.text } : null, String(it.name || '')));
+  return t('updates.busy_list', 'Still running: {items}.', { items: names.join('; ') });
+}
+
 /** Starts the update; when work is still running (a backup, a restore, a sync), asks first and
  *  only then updates anyway (NREL-14). */
 async function postUpdate(channel) {
@@ -34,7 +43,7 @@ async function postUpdate(channel) {
     const go = await new Promise((resolve) =>
       showConfirmToast(
         t('updates.busy_title', 'Some work is still running'),
-        t('updates.busy_msg', '{list} Updating now cuts it off. Update anyway?', { list: err.body?.detail || '' }),
+        t('updates.busy_msg', '{list} Updating now cuts it off. Update anyway?', { list: busyList(err.body) }),
         () => resolve(true),
         () => resolve(false)
       )
@@ -54,11 +63,17 @@ function keepChannelHere(channel) {
 
 /** The channel is the server's: the daily check and every browser follow the one chosen here. */
 export async function setUpdateChannel(channel) {
+  const before = _currentUpdateChannel;
   keepChannelHere(channel);
   const chosen = _currentUpdateChannel;
-  api.put('/api/system/update-watch', { channel: chosen }).catch((e) => {
+  try {
+    await api.put('/api/system/update-watch', { channel: chosen }); // waited for: a refused change is undone (OS9-UI-23l)
+  } catch (e) {
+    keepChannelHere(before);
+    syncUpdateChannelUI();
     showToast(t('updates.daily_failed', "That wasn't changed: {error}", { error: e?.message || '' }), 'error');
-  });
+    return null;
+  }
   syncUpdateChannelUI();
   return fetchAndRenderSystemAbout(true, chosen);
 }

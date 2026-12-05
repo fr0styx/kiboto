@@ -137,7 +137,7 @@ async def create_sftp_user(req: SFTPUserCreateRequest):
 
         problem = password_problem(req.password)
         if problem:
-            raise HTTPException(status_code=400, detail=problem)
+            raise ApiError(400, problem, error="weak_password", text=getattr(problem, "text", None))
     try:
         user = await asyncio.to_thread(engine.add_user, req.model_dump())
         item = dict(user)

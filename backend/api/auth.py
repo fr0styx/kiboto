@@ -47,7 +47,7 @@ from backend.models.schemas import (
     UserUpdateRequest,
 )
 from backend.paging import PageParams
-from backend.password_policy import password_problem
+from backend.password_policy import password_problem, said_of
 from backend.passwords import hash_password, is_legacy_hash, needs_rehash, verify_password
 from backend.services import admin_copy, mfa_policy
 from backend.totp import (
@@ -223,6 +223,7 @@ def _persist_security() -> None:
 
 
 ADMIN_USER_ID = "admin-00000000-0000-0000-0000-000000000001"
+NO_SUCH_ACCOUNT = "(no such account)"  # stands for a typed name that has no account
 _NON_SESSION_FLAGS = NON_SESSION_FLAGS
 
 
@@ -627,15 +628,18 @@ async def login(req: LoginRequest, request: Request):
         _register_failure(ip, is_ip=True)
         _register_failure(f"user:{target_username}@{ip}", is_ip=False)
         _register_failure(f"account:{target_username}")
+        # a name with no account may be a password typed in the wrong field: not kept, nor sent to
+        # syslog (OS9-UI-23g)
+        named = target_username if user else NO_SUCH_ACCOUNT
         log_security_event(
             "auth.login.failure",
             "failure",
-            actor_username=target_username,
+            actor_username=named,
             actor_ip=ip,
             actor_user_agent=request.headers.get("user-agent", ""),
             details={"reason": "invalid_credentials"},
         )
-        logger.warning("Failed login attempt for '%s' from %s.", target_username, ip)
+        logger.warning("Failed login attempt for '%s' from %s.", named, ip)
         return error_response(401, "Invalid username or password.", error="invalid_credentials")
 
     # 3. Check user active status
@@ -1410,7 +1414,7 @@ def create_new_user(
         return error_response(409, f"User '{data.username}' already exists.", error="user_exists")
     problem = password_problem(data.password)
     if problem:
-        return error_response(400, problem, error="weak_password")
+        return error_response(400, problem, error="weak_password", **said_of(problem))
     if not _role_within(principal.scopes, data.role_id):
         return error_response(403, "You can't give someone more permissions than you have.", error="forbidden")
 
@@ -1648,7 +1652,7 @@ async def change_user_password(user_id: str, data: UserPasswordChangeRequest, re
 
     problem = password_problem(data.new_password)
     if problem:
-        return error_response(400, problem, error="weak_password")
+        return error_response(400, problem, error="weak_password", **said_of(problem))
 
     if is_self:
         # Re-authenticate: a stolen session alone must not be able to take over the account (SEC-13).
@@ -2137,7 +2141,7 @@ async def post_security(data: SecurityUpdateRequest, request: Request):
     if new_pwd:
         problem = password_problem(new_pwd)
         if problem:
-            return error_response(400, problem, error="weak_password")
+            return error_response(400, problem, error="weak_password", **said_of(problem))
         new_hash = await run_in_threadpool(hash_password, new_pwd)
         own = caller and not caller.get("is_system") and not _is_builtin_admin(caller)
         whose = caller if own else (get_user_by_id(ADMIN_USER_ID) or get_user_by_username(config.ADMIN_USERNAME))

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('../api.js', () => ({
+vi.mock('../api.js', async (orig) => ({
+  ApiError: (await orig()).ApiError,
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   auth: { setToken: vi.fn() },
 }));

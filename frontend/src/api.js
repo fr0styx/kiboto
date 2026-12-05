@@ -131,15 +131,21 @@ export class ApiError extends Error {
     } catch (e) {
       /* non-JSON body */
     }
+    return ApiError.fromBody(res.status, body, res.statusText);
+  }
+
+  /** The same from an answer whose body was read already (sign-in, the people page: OS9-UI-6, -18). */
+  static fromBody(status, body, statusText = '') {
     const detail =
       body && typeof body.detail === 'string' && body.detail.trim()
         ? body.detail.trim()
-        : res.statusText
-          ? `HTTP ${res.status}: ${res.statusText}`
-          : `Request failed (HTTP ${res.status})`;
+        : statusText
+          ? `HTTP ${status}: ${statusText}`
+          : `Request failed (HTTP ${status})`;
     const error = (body && body.error) || 'error';
     // UX-14: what happened (the server's words) and what to do next
-    return new ApiError(explain(detail, error, body), { status: res.status, error, body });
+    const withCode = body && typeof body === 'object' ? { code: status, ...body } : { code: status };
+    return new ApiError(explain(detail, error, withCode), { status, error, body });
   }
 }
 

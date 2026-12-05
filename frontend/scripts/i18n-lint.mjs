@@ -132,6 +132,27 @@ for (const [lang, [re, rule]] of Object.entries(ADDRESS)) {
     if (re.test(String(value))) errors.push(`locales/${lang}.js: "${key}": ${rule}: ${String(value).slice(0, 80)}`);
   }
 }
+// German "du" imperatives the pronoun check can't see ("Prüfe …", "Stecke …"): a sentence that starts
+// with one of these verbs and has no "Sie" (OS9-UI-21). Drive Health's texts also go into alert e-mails.
+const DU_VERBS =
+  'Wähle|Gib|Klicke|Prüfe|Plane|Stecke|Tausche|Halte|Wechsle|Kopiere|Betreibe|Ersetze|Probiere|Drücke|Tippe';
+const DU_IMPERATIVE = new RegExp(
+  `(?:^|[.!?:;]\\s+|\\(|„)(?:${DU_VERBS})(?!\\p{L})(?![^.!?]*(?<!\\p{L})Sie(?!\\p{L}))`,
+  'u'
+);
+for (const [key, value] of Object.entries(ALL_TRANSLATIONS.de || {})) {
+  if (DU_IMPERATIVE.test(String(value)))
+    errors.push(`locales/de.js: "${key}": German speaks to people as "Sie": ${String(value).slice(0, 80)}`);
+}
+// A count English says in the plural form must be a plural in the languages that have one too
+for (const key of Object.keys(en)) {
+  if (!String(en[key]).includes(', plural,')) continue;
+  for (const lang of ['de', 'fr', 'es']) {
+    const value = ALL_TRANSLATIONS[lang]?.[key];
+    if (value != null && !String(value).includes(', plural,'))
+      errors.push(`locales/${lang}.js: "${key}" needs a plural, as en has: ${String(value).slice(0, 80)}`);
+  }
+}
 // "{count} files" reads wrong for one file in English and wrong in most languages: use
 // "{count, plural, one {# file} other {# files}}"
 const COUNTED = /\{(?:count|n|num|total|\w+_count|\w+Count)\}\s+[A-Za-z-]+(?:s|\(s\))(?![A-Za-z])/;

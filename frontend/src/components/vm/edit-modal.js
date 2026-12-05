@@ -45,7 +45,7 @@ export function openQemuErrorModal(vmName, errorMsg, vmId = null) {
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
           <span>${t('vmd.fail_title', 'The virtual machine could not start')}</span>
         </div>
-        <button id="qemu-error-close" class="modal-close-btn kb-muted" style="cursor: pointer; font-size: 16px;">✕</button>
+        <button type="button" id="qemu-error-close" class="modal-close-btn kb-muted" style="cursor: pointer; font-size: 16px;" aria-label="${t('diagnostics.close_btn', 'Close')}" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn" data-i18n-title="diagnostics.close_btn">✕</button>
       </div>
       <div class="smart-modal-body vme-col">
         <div class="vme-fs13-strong">

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const get = vi.fn();
 const post = vi.fn();
 const apiFetch = vi.fn();
-vi.mock('../api.js', () => ({ api: { get, post }, apiFetch }));
+vi.mock('../api.js', async (orig) => ({ ApiError: (await orig()).ApiError, api: { get, post }, apiFetch }));
 const showToast = vi.fn();
 vi.mock('../toast.js', () => ({ showToast, showConfirmToast: vi.fn(), showBottomSheet: vi.fn() }));
 vi.mock('../utils.js', async (orig) => ({ ...(await orig()), copyText: vi.fn(() => Promise.resolve()) }));

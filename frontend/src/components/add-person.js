@@ -1,7 +1,7 @@
 // Add a person in three short steps (SET-19 stage 4c, Users report section 5): who they are, what
 // they can use, how they get in (an account made now, or an invite link). One flow for every role;
 // "Add another like Mia" starts over with the same role, folders and limits.
-import { api, apiFetch } from '../api.js';
+import { ApiError, api, apiFetch } from '../api.js';
 import { escapeHtml, trapFocus, copyText } from '../utils.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
@@ -213,7 +213,7 @@ export async function finish(st) {
   );
   if (!res) throw new Error(t('common.cancel', 'Cancel'));
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
+  if (!res.ok) throw ApiError.fromBody(res.status, body); // in the reader's language (OS9-UI-18)
   await grantShares(st.username, st.shares);
   if (st.hours && body.user?.id) {
     await apiFetch(`/api/users/${body.user.id}`, {

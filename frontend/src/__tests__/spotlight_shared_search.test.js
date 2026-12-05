@@ -55,7 +55,9 @@ describe('typed commands', () => {
     const ids = (q) => spotlight.spotlightMatches(q).map((i) => i.id);
     expect(ids('>snap pool tank')).toEqual([]);
     expect(ids('>trash empty')).toEqual([]);
-    expect(ids('? recipe')).toEqual(['dyn-kib-ask']); // Kib's own page says who may ask
+    expect(ids('? recipe')).toEqual([]); // no Kib for this child (OS9-UI-23i)
+    KibotoEventBus.emit('session:user', { ...KID, ai: { chat: true } });
+    expect(ids('? recipe')).toEqual(['dyn-kib-ask']);
     KibotoEventBus.emit('session:user', { id: 'u1', scopes: ['*'] });
     expect(ids('>snap pool tank')[0]).toBe('dyn-snap-tank');
     expect(ids('>trash empty')[0]).toBe('dyn-trash-empty');

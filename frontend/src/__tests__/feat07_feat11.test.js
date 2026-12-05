@@ -74,10 +74,15 @@ describe('the NUT server panel (FEAT-11)', () => {
     await vi.waitFor(() =>
       expect(api.put).toHaveBeenCalledWith('/api/ups/nut-server', { enabled: true, port: 3493, user: 'monuser' })
     );
+    // a new password is asked first (OS9-UI-23b); no, then yes
+    showConfirmToast.mockImplementationOnce((_t, _m, _ok, no) => no());
+    mount.querySelector('[data-nut="renew"]').click();
+    await vi.waitFor(() => expect(showConfirmToast).toHaveBeenCalledTimes(1));
+    expect(api.put).not.toHaveBeenCalledWith('/api/ups/nut-server', { new_password: true });
+    showConfirmToast.mockImplementationOnce((_t, _m, ok) => ok());
     mount.querySelector('[data-nut="renew"]').click();
     await vi.waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/ups/nut-server', { new_password: true }));
-    await vi.waitFor(() => expect(mount.querySelector('[data-nut="client"]')).not.toBeNull());
-    mount.querySelector('[data-nut="client"]').click();
+    // the PCs' setup is shown at once
     await vi.waitFor(() =>
       expect(mount.querySelector('.nut-server-client').textContent).toContain('MONITOR ups@NAS-ADDRESS')
     );

@@ -138,7 +138,11 @@ async def _delete_many(req: DeleteRequest, principal: AuthenticatedPrincipal) ->
             results.append({"path": path, "ok": True, **res})
         except StarletteHTTPException as e:  # HTTPException and ApiError alike
             error = getattr(e, "error", None) or ("not_found" if e.status_code == 404 else "refused")
-            results.append({"path": path, "ok": False, "code": e.status_code, "error": error, "detail": e.detail})
+            item = {"path": path, "ok": False, "code": e.status_code, "error": error, "detail": e.detail}
+            said = getattr(e, "text", None)
+            if said:  # how the refusal was said, for the reader's language (OS9-UI-18)
+                item["text"] = said
+            results.append(item)
     done = [r for r in results if r["ok"]]
     dirs = await asyncio.to_thread(changed, [parent_of(r["path"]) for r in done], principal) if done else []
     status = "ok" if len(done) == len(results) else "partial" if done else "failed"

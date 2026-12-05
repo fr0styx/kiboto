@@ -235,9 +235,11 @@ export function t(key, fallback = '', params = null) {
 
   if (params && typeof params === 'object') {
     str = formatPlurals(str, params, _currentLang);
-    for (const [pKey, pVal] of Object.entries(params)) {
-      str = str.replace(new RegExp(`\\{${pKey}\\}`, 'g'), String(pVal));
-    }
+    // one pass, the value as it is: "$&" in a name is not a pattern, and a value holding "{count}"
+    // is not filled again (OS9-UI-23a)
+    str = str.replace(/\{(\w+)\}/g, (whole, name) =>
+      Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : whole
+    );
   }
   return str;
 }

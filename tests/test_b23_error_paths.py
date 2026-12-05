@@ -25,6 +25,11 @@ def test_busy_work_lists_jobs_and_open_folders(monkeypatch):
         ],
     )
     assert system.busy_work() == ["Backup", "copy", "the encrypted folder tax (it will be locked)"]
+    # OS9-UI-18: each item says how it was made, so the page lists it in the reader's language
+    err = system._busy_error(system.busy_work())
+    assert err.error == "busy_jobs" and err.detail.startswith("Still running: Backup; copy;")
+    assert err.body_extra["busy"][0] == {"name": "Backup"}
+    assert err.body_extra["busy"][2]["text"] == {"msg_key": "srv.busy_encrypted", "params": {"name": "tax"}}
 
     def broken():
         raise OSError("no mounts")

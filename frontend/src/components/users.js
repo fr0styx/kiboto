@@ -5,7 +5,7 @@
 
 import { deviceName } from '../device-name.js';
 import { onManagementDom } from '../management-dom.js';
-import { api, apiFetch } from '../api.js';
+import { ApiError, api, apiFetch } from '../api.js';
 import { withOwnPassword } from './admin-password.js';
 import {
   setCurrentUser,
@@ -408,8 +408,8 @@ export function showResetPasswordModal(userId, username) {
           );
           closeModal(modal);
         } else {
-          const err = await res.json();
-          showToast(t('toast.error', 'Error: {detail}', { detail: err.detail || 'Failed to reset password' }), 'error');
+          const err = await ApiError.from(res); // in the reader's language (OS9-UI-18)
+          showToast(t('toast.error', 'Error: {detail}', { detail: err.message }), 'error');
         }
       } catch (err) {
         showToast(t('toast.request_failed', 'Request failed: {error}', { error: err.message }), 'error');
@@ -433,9 +433,9 @@ async function toggleUserStatus(userId, newStatus) {
       loadUsersList();
       showToast(t('toast.user_status_updated', 'User status updated.'), 'success');
     } else {
-      const err = await res.json();
+      const err = await ApiError.from(res);
       showToast(
-        t('toast.could_not_change_status', 'Could not change status: {detail}', { detail: err.detail || 'Error' }),
+        t('toast.could_not_change_status', 'Could not change status: {detail}', { detail: err.message }),
         'error'
       );
     }
@@ -468,11 +468,8 @@ export async function deletePerson(userId, username, choice, m) {
         .join(' ');
       showToast(said, body.files?.files === 'error' ? 'warning' : 'success');
     } else {
-      const err = await res.json();
-      showToast(
-        t('toast.could_not_delete_user', 'Could not delete user: {detail}', { detail: err.detail || 'Error' }),
-        'error'
-      );
+      const err = await ApiError.from(res);
+      showToast(t('toast.could_not_delete_user', 'Could not delete user: {detail}', { detail: err.message }), 'error');
     }
   } catch (err) {
     showToast(t('toast.request_failed', 'Request failed: {error}', { error: err.message }), 'error');
@@ -701,7 +698,7 @@ export async function start2FASetup() {
           } else {
             showToast(
               t('toast.verification_failed', 'Verification failed: {detail}', {
-                detail: verifyData.detail || 'Invalid code',
+                detail: ApiError.fromBody(verifyRes.status, verifyData).message,
               }),
               'error'
             );
@@ -763,10 +760,10 @@ async function _sendDisable2FA(pwd, code) {
       load2FAStatus();
       fetchCurrentProfile();
     } else {
-      const err = await res.json();
+      const err = await ApiError.from(res);
       showToast(
         t('toast.could_not_disable_2fa', 'Could not disable 2FA: {detail}', {
-          detail: err.detail || 'Invalid password',
+          detail: err.message,
         }),
         'error'
       );

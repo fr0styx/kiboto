@@ -57,8 +57,15 @@ export function shareChoicesHtml(shares) {
 }
 
 function levelSelect(attrs, value, withInherit) {
+  // in words, not the stored values (OS9-UI-23l)
+  const label = {
+    inherit: t('share.level_inherit', 'Not set (the folder decides)'),
+    none: t('share.level_none', 'No access'),
+    read: t('share.level_read', 'Can view'),
+    write: t('share.level_write', 'Can view and change'),
+  };
   const opts = (withInherit ? ['inherit', ...LEVELS] : LEVELS)
-    .map((l) => `<option value="${l}"${l === value ? ' selected' : ''}>${l}</option>`)
+    .map((l) => `<option value="${l}"${l === value ? ' selected' : ''}>${escapeHtml(label[l] || l)}</option>`)
     .join('');
   return `<select class="sha-xs-strong-box" ${attrs}>${opts}</select>`;
 }

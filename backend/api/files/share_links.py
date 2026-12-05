@@ -24,7 +24,7 @@ from backend.config import logger
 from backend.fsutil import atomic_write_json, prune_download, read_json, resolve_within
 from backend.passwords import hash_password, verify_password
 from backend.rate_limit import rate_limit
-from backend.services import public_links
+from backend.services import outside_page, public_links
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access, user_can_access_path
 
 router = APIRouter()
@@ -298,14 +298,11 @@ async def revoke_share_link(
     return {"status": "ok", "revoked": token}
 
 
-_SHARE_PASSWORD_PAGE = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport"
-content="width=device-width,initial-scale=1"><title>Shared file</title><style>body{font-family:system-ui;background:#0b0f14;
-color:#e5e7eb;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}form{background:#111827;
-padding:24px;border-radius:12px;width:min(320px,90vw)}input,button{width:100%;box-sizing:border-box;padding:10px;margin-top:10px;
-border-radius:8px;border:1px solid #374151;background:#0b0f14;color:#fff}button{background:#0ea5e9;border:0;font-weight:700;
-color:#000;cursor:pointer}</style></head><body><form method="post"><div>This shared item is password protected.</div>
-<input type="password" name="password" autocomplete="current-password" placeholder="Password" required autofocus>
-<button type="submit">Open</button></form></body></html>"""
+def _closed(page: bool, request: Request, reason: str, status: int, detail: str) -> Response:
+    """A link that can't be opened: a page for a browser (OS9-UI-7), else the API's error."""
+    if page:
+        return outside_page.notice(request.headers, reason, status)
+    raise HTTPException(status_code=status, detail=detail)
 
 
 @router.post("/fs/shared/{token}")
@@ -569,16 +566,18 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
             status_code=429, detail=f"Too many requests. Try again in {wait}s.", headers={"Retry-After": str(wait)}
         )
     links = _load_share_links()
+    # a browser gets a page in the visitor's language instead of the API's JSON (OS9-UI-7)
+    page = outside_page.wants_page(request.headers) and not info
     if token not in links:
-        raise HTTPException(status_code=404, detail="Share link not found or revoked")
+        return _closed(page, request, "missing", 404, "Share link not found or revoked")
 
     item = links[token]
     now = time.time()
 
     if item.get("expires_at") and now > item["expires_at"]:
-        raise HTTPException(status_code=410, detail="Share link has expired")
+        return _closed(page, request, "expired", 410, "Share link has expired")
     if await asyncio.to_thread(_maker_deleted, item):  # kept for an administrator, but stopped
-        raise HTTPException(status_code=410, detail="This share link is no longer available")
+        return _closed(page, request, "gone", 410, "This share link is no longer available")
 
     if item.get("kind") == "upload":  # a send-me-files page: the folder itself is never shown (NFEAT-2)
         if info:
@@ -598,15 +597,15 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
         return upload_links.page(token, item)
 
     if item.get("max_downloads") and item.get("download_count", 0) >= item["max_downloads"]:
-        raise HTTPException(status_code=410, detail="Download limit reached for this share link")
+        return _closed(page, request, "used_up", 410, "Download limit reached for this share link")
 
     client_ip = _get_client_ip(request)
 
     if item.get("has_password"):
         await _check_share_rate_limit(client_ip)
         if not provided_pwd:
-            if "text/html" in request.headers.get("accept", "") and not info:
-                return Response(content=_SHARE_PASSWORD_PAGE, media_type="text/html", status_code=401)
+            if page:
+                return outside_page.password_form(request.headers)
             raise HTTPException(
                 status_code=401,
                 detail="Password required to access this share",
@@ -615,6 +614,8 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
         expected_hash = item.get("password_hash") or ""
         if not await asyncio.to_thread(verify_password, provided_pwd.strip(), expected_hash):
             await _record_failed_share_attempt(client_ip)
+            if page:  # the form again, saying the password was wrong
+                return outside_page.password_form(request.headers, wrong=True)
             raise HTTPException(status_code=401, detail="Incorrect password for this share link")
         await _reset_share_rate_limit(client_ip)
 

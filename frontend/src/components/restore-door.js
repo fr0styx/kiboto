@@ -7,6 +7,9 @@ import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { formatDateTime } from '../format.js';
 
+/** A smooth scroll, or a jump when the person asked for less motion (OS9-UI-23l). */
+const smoothScroll = () => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+
 /** The folder a snapshot belongs to: the part before "@" (Kiboto's naming), else its path's last part. */
 export function folderOf(snap) {
   const name = String(snap.name || '');
@@ -99,7 +102,7 @@ export function installRestoreDoor(mount, deps = {}) {
       const m = await (deps.restoreBox || (() => import('./restore-box.js')))();
       m.openRestoreBox();
     } else if (act === 'offsite')
-      document.getElementById('offsite-title')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      document.getElementById('offsite-title')?.scrollIntoView?.({ behavior: smoothScroll(), block: 'start' });
     else if (act === 'file' || act === 'folder') await open(act);
     else if (el.hasAttribute('data-rd-back')) {
       pick.innerHTML = foldersHtml(st.groups, st.mode);

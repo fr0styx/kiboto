@@ -3886,7 +3886,16 @@ export class FileManagerWindow {
       .map((r) => `${r.path.split('/').pop()}: ${r.message}`);
     if (skipped && !success && !errors.length) job.finish('cancelled');
     else if (errors.length && !success) job.finish('failed', errors[0]);
-    else job.finish('completed', errors.length ? `${errors.length} item(s) failed: ${errors[0]}` : null);
+    else
+      job.finish(
+        'completed',
+        errors.length
+          ? t('fm.delete_some_failed', '{count, plural, one {# item} other {# items}} could not be deleted: {first}', {
+              count: errors.length,
+              first: errors[0],
+            })
+          : null
+      );
     announceChange(parentsOf(targets)); // one reload, in every window showing these folders
     labelsMayHaveMoved(); // a deleted file's label leaves the sidebar with it
     const trashIds = results.map((r) => r.trashId).filter(Boolean);

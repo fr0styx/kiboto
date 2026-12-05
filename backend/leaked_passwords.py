@@ -55,7 +55,12 @@ def problem(password: str, fetch: Callable[[str], str] | None = None) -> str | N
     count = times_leaked(password, fetch)
     if not count:
         return None
-    return (
+    from backend.errors import SaidText
+
+    return SaidText(
         f"That password appears in known data leaks ({count:,} times), so it is tried early in attacks. "
-        "Please choose another."
+        "Please choose another.",
+        "pw_leaked",
+        count={"number": count},
+        times=count,
     )

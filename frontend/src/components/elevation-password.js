@@ -112,6 +112,14 @@ export function askElevationPassword(info, attempt, words = null) {
     };
     showNetDialog(overlay, () => done(null));
     cancel.onclick = () => done(null);
+    // Enter, and the phone keyboard's Go key, allow as the button does (OS9-UI-23k)
+    for (const input of [pw, code])
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !allow.disabled) {
+          e.preventDefault();
+          allow.click();
+        }
+      });
     allow.onclick = async () => {
       if (!pw.value) {
         error.textContent = pwLabel;

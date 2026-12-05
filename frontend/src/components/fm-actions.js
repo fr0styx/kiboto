@@ -4,7 +4,7 @@
  * each can be tested alone. Newer server routes are tried first; an older server's answer (422 for
  * a body it does not know) falls back to the way it worked before.
  */
-import { api } from '../api.js';
+import { ApiError, api } from '../api.js';
 
 /** The drag that started in a File Explorer window and is still going (cleared when it ends). */
 let _liveDrag = null;
@@ -165,7 +165,8 @@ export function readDeleteResult(r) {
     ok,
     trashId: r?.trash_id || null,
     error: ok ? null : r?.error || 'error',
-    message: r?.detail || r?.message || r?.error || '',
+    // in the reader's language: the item's own sentence or what its error code means (OS9-UI-18)
+    message: ok ? '' : r?.detail || r?.text ? ApiError.fromBody(r?.code || 0, r).message : r?.message || r?.error || '',
   };
 }
 

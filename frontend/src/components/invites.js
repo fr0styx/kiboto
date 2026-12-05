@@ -4,6 +4,7 @@
  */
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
+import { ApiError } from '../api.js';
 import { showToast } from '../toast.js';
 
 export const ROLES = () => [
@@ -79,7 +80,11 @@ export async function initInviteLanding(textsReady) {
     const body = await r.json().catch(() => ({}));
     if (!r.ok) {
       err.hidden = false;
-      err.textContent = body.detail || body.message || t('invite.failed', 'That did not work; try another username.');
+      // in the reader's language, a weak password's reason included (OS9-UI-18)
+      err.textContent =
+        body.detail || body.text
+          ? ApiError.fromBody(r.status, body).message
+          : t('invite.failed', 'That did not work; try another username.');
       return;
     }
     dlg.close();

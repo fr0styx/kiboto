@@ -1199,6 +1199,16 @@ def serve_index(request: Request):
     return Response(content=html_str, media_type="text/html", headers=headers)
 
 
+@app.post("/share-target", include_in_schema=False)
+def share_target_without_worker():
+    """The phone's share sheet posts here and the app's service worker takes it. With no worker (a
+    phone dropped it, or the first launch) the files can't be kept here: back to the page, which says
+    so, instead of a bare 405 (OS9-UI-22)."""
+    from fastapi.responses import RedirectResponse
+
+    return RedirectResponse("/?shared=error", status_code=303)
+
+
 # Mount static assets using native FastAPI StaticFiles for streaming, proper Range headers, and zero RAM caching
 if os.path.isdir(STATIC_DIR):
     from backend.static_files import CompressedStaticFiles
