@@ -68,6 +68,7 @@ def item(e: Entry, places: Places) -> dict[str, Any]:
         "seen": e.get("seen"),
         "poster_url": video_library.poster_url(e["path"], e.get("mtime_ns")),
         "rating": None,
+        "indexed": e.get("indexed") is True,  # age limits judge an item as they judge its entry
     }
     online_poster, out["rating"] = _online(e)
     if online_poster and e["kind"] == "film":  # an episode keeps its own picture (a frame of it)
@@ -79,7 +80,7 @@ def item(e: Entry, places: Places) -> dict[str, Any]:
 
             out["title"] = video_meta.episode_name(e) or out["title"]
     elif e["kind"] == "home":
-        out["month"] = e.get("month") or ""
+        out.update(month=e.get("month") or "", home_by=e.get("home_by") or "guess")
     progress = _progress(places.get(e["path"]))
     if progress:
         out["progress"] = progress
@@ -88,7 +89,8 @@ def item(e: Entry, places: Places) -> dict[str, Any]:
 
 def entry_for(path: str) -> Entry:
     """The catalogue's entry for a path, or one made from the path alone (a video the person
-    watched that the index doesn't know)."""
+    watched that the index doesn't know: `indexed` False, so it never counts as a home video for
+    age limits)."""
     from backend.services import video_catalog, video_names
 
     found = video_catalog.by_path(path)
@@ -100,7 +102,8 @@ def entry_for(path: str) -> Entry:
         "folder": path.rsplit("/", 1)[0],
         "name": name,
         "mtime_ns": None,
-        **video_names.classify(path),
+        **video_names.classify(path, video_catalog.folder_kinds()),
+        "indexed": False,
     }
 
 
@@ -315,7 +318,8 @@ def folder(path: str, vis: list[Entry], places: Places, readable: Callable[[str]
     for p in places:  # videos the person watched there that the index doesn't know yet
         if p not in own and p.rsplit("/", 1)[0] == base and video_library.is_video(p):
             if not video_library._left_out(p) and readable(p):
-                entry = {"path": p, "name": p.rsplit("/", 1)[-1], "kind": "home", "title": p.rsplit("/", 1)[-1]}
+                name = p.rsplit("/", 1)[-1]
+                entry = {"path": p, "name": name, "kind": "home", "title": name, "home_by": "guess", "indexed": False}
                 own[p] = item(entry, places)
     items = sorted(own.values(), key=lambda i: _natural(i["name"]))
     return {"folders": _cards(subs), "items": items}

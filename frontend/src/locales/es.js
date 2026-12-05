@@ -13415,7 +13415,7 @@ export default {
   "vonl.last": "Última descarga {when}.",
   "vonl.limit_for": "Límite de edad para {name}",
   "vonl.limit_saved": "Límite de edad guardado.",
-  "vonl.limits_desc": "Además de los permisos de carpeta: una persona con límite solo ve y reproduce películas y series clasificadas hasta ese límite. Nadie tiene límite hasta que tú lo pongas. Los vídeos caseros se muestran siempre; los demás vídeos sin una clasificación conocida cuentan como sin clasificar.",
+  "vonl.limits_desc": "Además de los permisos de carpeta: una persona con límite solo ve y reproduce películas y series clasificadas hasta ese límite, en Vídeos y en el explorador de archivos. Nadie tiene límite hasta que tú lo pongas. Los vídeos caseros se muestran siempre cuando su carpeta está marcada como vídeos caseros (o es una carpeta de cámara como DCIM); los demás vídeos sin una clasificación conocida cuentan como sin clasificar.",
   "vonl.limits_nodetails": "Sin una clave de TMDb ningún vídeo tiene clasificación, así que una persona con límite solo ve lo que permita «Permitir vídeos sin clasificación».",
   "vonl.limits_title": "Límites de edad",
   "vonl.no_limit": "Sin límite",

@@ -335,6 +335,14 @@ def certs_for(e: dict[str, Any]) -> dict[str, str]:
     return dict(hit.get("certs") or {}) if hit else {}
 
 
+def certs_by_id(tid: str) -> dict[str, str]:
+    """The age ratings of a title by its id ({} when none is known)."""
+    rows()
+    with _lock:
+        hit = _mem["by_id"].get(str(tid or ""))
+    return dict(hit.get("certs") or {}) if hit and hit.get("found") else {}
+
+
 def art_file(tid: str, kind: str) -> str | None:
     """The cached picture of a title (kind: poster or backdrop), or None."""
     if not _ID.match(tid or "") or kind not in ("poster", "backdrop"):

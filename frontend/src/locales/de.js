@@ -13415,7 +13415,7 @@ export default {
   "vonl.last": "Zuletzt abgerufen {when}.",
   "vonl.limit_for": "Altersgrenze für {name}",
   "vonl.limit_saved": "Altersgrenze gespeichert.",
-  "vonl.limits_desc": "Zusätzlich zu den Ordnerrechten: Eine Person mit Grenze sieht und spielt nur Filme und Serien, die bis dahin freigegeben sind. Niemand hat eine Grenze, bis Sie eine festlegen. Heimvideos werden immer gezeigt; andere Videos ohne bekannte Freigabe gelten als ohne Freigabe.",
+  "vonl.limits_desc": "Zusätzlich zu den Ordnerrechten: Eine Person mit Grenze sieht und spielt nur Filme und Serien, die bis dahin freigegeben sind, in Videos und im Datei-Explorer. Niemand hat eine Grenze, bis Sie eine festlegen. Heimvideos werden immer gezeigt, wenn ihr Ordner als Heimvideos markiert ist (oder ein Kameraordner wie DCIM ist); andere Videos ohne bekannte Freigabe gelten als ohne Freigabe.",
   "vonl.limits_nodetails": "Ohne TMDb-Schlüssel hat kein Video eine Freigabe. Eine Person mit Grenze sieht dann nur, was „Videos ohne Freigabe erlauben“ zulässt.",
   "vonl.limits_title": "Altersgrenzen",
   "vonl.no_limit": "Keine Grenze",

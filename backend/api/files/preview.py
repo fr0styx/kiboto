@@ -225,9 +225,13 @@ async def fs_preview_image(
     """Thumbnails and screen-sized previews as WebP: photos (including Apple HEIC/HEIF) and
     video frames, cached on disk (backend/services/thumbs.py). Other files are served as they are.
     A request that names the file's version (v, its modification time) is kept by the browser for
-    a year: an edited file gets a new address (NPERF-8).
+    a year: an edited file gets a new address (NPERF-8). A video over the person's age limit is
+    refused (403), its frames too.
     """
+    from backend.api.files.media_player import check_rating
+
     await asyncio.to_thread(check_user_path_access, path, principal)
+    await asyncio.to_thread(check_rating, path, principal)
     await asyncio.to_thread(remote_guard.require_reachable, path)
     target = _contained(path, must_exist=True)
     if os.path.isdir(target):
@@ -631,11 +635,20 @@ def zip_download(path_list: list[str], principal: AuthenticatedPrincipal) -> Str
     if not path_list:
         raise HTTPException(status_code=400, detail="No paths specified")
 
+    from backend.api.files.media_player import check_rating
+    from backend.services import video_library, video_ratings
+
     for p in path_list:
         check_user_path_access(p, principal)
+        check_rating(p, principal)  # a video named on its own, over the age limit: refused
         target = _contained(p, must_exist=True)
         if resolve_within(target, ALLOWED_BROWSE_ROOTS) is None:
             raise HTTPException(status_code=403, detail="Path outside allowed folders")
+    rated = None if principal.is_system else video_ratings.path_check(principal.username or "")
+
+    def _age_ok(fp: str) -> bool:
+        """Videos inside a folder that the person's age limit refuses are left out of the zip."""
+        return rated is None or not video_library.is_video(fp) or rated(os.path.normpath(fp))
 
     from backend.api.files.share_links import _release_share_zip_slot, _share_zip_slot, _ZipSink, zip_entry
 
@@ -662,6 +675,8 @@ def zip_download(path_list: list[str], principal: AuthenticatedPrincipal) -> Str
                                 check_user_path_access(resolved_sym, principal)
                             except HTTPException:
                                 continue
+                        if not _age_ok(fp):
+                            continue
                         yield fp, os.path.relpath(fp, os.path.dirname(real_target))
             else:
                 if os.path.islink(real_target):

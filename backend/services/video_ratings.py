@@ -4,9 +4,12 @@ they may watch ("PG-13" in the United States, "12" in Germany). Nobody has a lim
 
 A film's or show's rating comes from TMDb (video_meta.py, with the household key); an episode has
 its show's. Home videos always show: they have no rating to judge (TMDb is asked only about films
-and episodes) and folder permissions decide who sees them. Any other video with no known rating (no
-key, no match, or not in Kib's index) is hidden from a person with a limit, unless the administrator
-ticked "allow videos without a rating" for them. The check
+and episodes) and folder permissions decide who sees them. Only home videos the household itself
+marked count: in Kib's index, and in a folder an administrator marked as home videos or a DCIM /
+Camera / Home videos folder (video_names `home_by`). A home video guessed from the file name alone
+(a camera name, a date, or nothing else fitted) is judged like any other video. Any video with no
+known rating (no key, no match, or not in Kib's index) is hidden from a person with a limit, unless
+the administrator ticked "allow videos without a rating" for them. The check
 runs on the server for everything Videos lists or plays: sections, Home's rows, search, a show's
 page, lists, Continue watching, a detail page, the next episode, and the player's routes.
 
@@ -131,29 +134,53 @@ def gate(username: str) -> Callable[[dict[str, Any]], bool] | None:
     lim = limit_for(username)
     if lim is None:
         return None
-    from backend.services import video_meta
+    from backend.services import video_meta, video_names
 
     def ok(e: dict[str, Any]) -> bool:
-        if e.get("kind") == "home" and e.get("indexed", True):
-            return True  # a home video of the household's own: folder permissions decide
-        age = age_for(video_meta.certs_for(e), lim["country"])
-        return lim["unrated"] if age is None else age <= lim["max_age"]
+        if e.get("kind") == "home" and e.get("home_by") in video_names.HOME_SURE and e.get("indexed") is True:
+            return True  # a home video the household marked, in the index: folder permissions decide
+        return _fits(lim, video_meta.certs_for(e))
+
+    return ok
+
+
+def _fits(lim: dict[str, Any], certs: dict[str, str]) -> bool:
+    age = age_for(certs, lim["country"])
+    return lim["unrated"] if age is None else age <= lim["max_age"]
+
+
+def path_check(username: str) -> Callable[[str], bool] | None:
+    """For a person with a limit, a check of a video path (True: they may play it); None for
+    everyone else. Decided from Kib's index alone, so no drive is read or woken. Videos not in the
+    index have no rating, so they follow "allow videos without a rating"."""
+    check = gate(username)
+    if check is None:
+        return None
+    from backend.services import video_catalog, video_names
+
+    def ok(path: str) -> bool:
+        entry = video_catalog.by_path(path) or {
+            "path": path,
+            "name": os.path.basename(path),
+            **video_names.classify(path, video_catalog.folder_kinds()),
+            "indexed": False,  # a guess from the file name alone never counts as a home video
+        }
+        return check(entry)
 
     return ok
 
 
 def allows_path(username: str, path: str) -> bool:
-    """Whether a person may play this video (the player's routes). Videos not in Kib's index have no
-    rating, so for a person with a limit they follow "allow videos without a rating"."""
-    check = gate(username)
-    if check is None:
-        return True
-    from backend.services import video_catalog, video_names
+    """Whether a person may play this video (the player's routes and the Files downloads)."""
+    check = path_check(username)
+    return check is None or check(path)
 
-    entry = video_catalog.by_path(path) or {
-        "path": path,
-        "name": os.path.basename(path),
-        **video_names.classify(path),
-        "indexed": False,  # a guess from the file name alone never counts as a home video
-    }
-    return check(entry)
+
+def allows_title(username: str, tid: str) -> bool:
+    """Whether a person may see the pictures TMDb gave for a title (by its id in Kiboto's cache)."""
+    lim = limit_for(username)
+    if lim is None:
+        return True
+    from backend.services import video_meta
+
+    return _fits(lim, video_meta.certs_by_id(tid))

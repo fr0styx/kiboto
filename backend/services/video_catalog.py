@@ -113,26 +113,36 @@ _BARE = (  # an index from before these columns (and the tests' small ones)
 )
 
 
-def _read(conn: Any) -> tuple[tuple, list[tuple], set[str]]:
+def _key(conn: Any) -> tuple[tuple, bool]:
+    """The index's cheap version (counts and newest ids; one row each) and whether it has the newer
+    columns. Rows are fetched only when this changed."""
     try:
         key = tuple(
             conn.execute(
                 "SELECT COUNT(*), MAX(file_id), MAX(indexed_at) FROM indexed_files WHERE modality = 'video'"
             ).fetchone()
         )
-        rows = conn.execute(_FULL, (MAX_ROWS,)).fetchall()
+        full = True
     except sqlite3.OperationalError:
         key = tuple(
             conn.execute("SELECT COUNT(*), MAX(mtime_ns) FROM indexed_files WHERE modality = 'video'").fetchone()
         )
-        rows = conn.execute(_BARE, (MAX_ROWS,)).fetchall()
+        full = False
+    nfo = tuple(
+        conn.execute("SELECT COUNT(*), MAX(file_id) FROM indexed_files WHERE lower(file_name) LIKE '%.nfo'").fetchone()
+    )
+    return key + nfo, full
+
+
+def _read(conn: Any, full: bool) -> tuple[list[tuple], set[str]]:
+    rows = conn.execute(_FULL if full else _BARE, (MAX_ROWS,)).fetchall()
     nfo = {
         str(r[0]).lower()
         for r in conn.execute(
             "SELECT canonical_path FROM indexed_files WHERE lower(file_name) LIKE '%.nfo' LIMIT ?", (MAX_NFO,)
         )
     }
-    return key, [tuple(r) for r in rows], nfo
+    return [tuple(r) for r in rows], nfo
 
 
 def _entry(row: tuple, kinds: dict[str, str], nfo: set[str], seen: dict[str, float]) -> dict[str, Any]:
@@ -149,6 +159,7 @@ def _entry(row: tuple, kinds: dict[str, str], nfo: set[str], seen: dict[str, flo
         "ok": (status or "ok") == "ok",
         "seen": seen.get(path) or float(read_at or 0) or mtime,
         "left_out": video_library._left_out(path),
+        "indexed": True,  # in Kib's index (video_ratings: only indexed home videos skip age limits)
     }
     out.update(video_names.classify(path, kinds, nfo, mtime))
     return out
@@ -156,22 +167,24 @@ def _entry(row: tuple, kinds: dict[str, str], nfo: set[str], seen: dict[str, flo
 
 def entries() -> list[dict[str, Any]]:
     """Every video of the index, classified (an empty list while there is no index); the same list
-    object until the index or the folder overrides change."""
+    object until the index or the folder overrides change. Only the index's cheap version is read
+    while nothing changed."""
     conn = video_library._index_conn()
     if conn is None:
         return []
     try:
-        key, rows, nfo = _read(conn)
+        key, full = _key(conn)
+        kinds = folder_kinds()
+        full_key = (video_library.index_path(), key, json.dumps(kinds, sort_keys=True))
+        with _lock:
+            if _cache["key"] == full_key:
+                return _cache["entries"]
+        rows, nfo = _read(conn, full)
     except sqlite3.Error:
         logger.debug("[Videos] the index could not be read for the sections", exc_info=True)
         return []
     finally:
         conn.close()
-    kinds = folder_kinds()
-    full_key = (video_library.index_path(), key, json.dumps(kinds, sort_keys=True), len(nfo))
-    with _lock:
-        if _cache["key"] == full_key:
-            return _cache["entries"]
     seen = _first_seen([(r[0], float(r[4] or 0) or time.time()) for r in rows])
     built = [_entry(r, kinds, nfo, seen) for r in rows]
     with _lock:

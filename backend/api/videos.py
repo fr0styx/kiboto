@@ -302,10 +302,14 @@ async def videos_poster(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """A video's poster as WebP. While its drive sleeps only a picture already in the cache is
-    given (404 otherwise, and the app shows a plain card), so the drive stays asleep."""
+    given (404 otherwise, and the app shows a plain card), so the drive stays asleep. The age limit
+    is checked from Kib's index first, asleep or awake (403 over the limit)."""
+    from backend.api.files.media_player import check_rating
+
     norm = clean_path(path)
     if not indexed_path_checker(principal)(norm):
         raise HTTPException(status_code=404, detail="No picture for this file")
+    await asyncio.to_thread(check_rating, norm, principal)
     if await asyncio.to_thread(video_library.asleep, norm):
         data = await asyncio.to_thread(video_library.cached_poster, norm)
         cache = "private, max-age=300"

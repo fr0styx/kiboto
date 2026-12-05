@@ -13415,7 +13415,7 @@ export default {
   "vonl.last": "Dernière récupération {when}.",
   "vonl.limit_for": "Limite d'âge pour {name}",
   "vonl.limit_saved": "Limite d'âge enregistrée.",
-  "vonl.limits_desc": "En plus des droits sur les dossiers : une personne avec une limite ne voit et ne lit que les films et séries classés jusqu'à cette limite. Personne n'a de limite tant que vous n'en définissez pas. Les vidéos perso s'affichent toujours ; les autres vidéos sans classification connue comptent comme non classées.",
+  "vonl.limits_desc": "En plus des droits sur les dossiers : une personne avec une limite ne voit et ne lit que les films et séries classés jusqu'à cette limite, dans Vidéos et dans l'explorateur de fichiers. Personne n'a de limite tant que vous n'en définissez pas. Les vidéos perso s'affichent toujours quand leur dossier est marqué comme vidéos perso (ou est un dossier d'appareil photo comme DCIM) ; les autres vidéos sans classification connue comptent comme non classées.",
   "vonl.limits_nodetails": "Sans clé TMDb, aucune vidéo n'a de classification : une personne avec une limite ne voit que ce que « Autoriser les vidéos sans classification » laisse passer.",
   "vonl.limits_title": "Limites d'âge",
   "vonl.no_limit": "Aucune limite",

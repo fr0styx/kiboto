@@ -546,6 +546,10 @@ Going back to an earlier version accepts only a version kept on the machine.
 
 File and folder names with line breaks can no longer write fake lines into Kiboto's log, and syslog forwarding, casting and the app-address check never use TLS older than 1.2.
 
+A person with an age limit no longer sees or plays films that Kiboto only guessed to be home videos from their names; home videos always show when their folder is marked as home videos or is a camera folder.
+
+Age limits now also apply to downloading and previewing videos in File Explorer, and to posters and pictures in Videos.
+
 #### Changed
 
 On a phone, tapping a tab while a dialog is open closes the dialog and opens the tab; VM Create and Edit ask first when they have unsaved changes.

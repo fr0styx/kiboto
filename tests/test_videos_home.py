@@ -146,7 +146,14 @@ def test_the_kind_comes_from_the_path_alone():
     }
     assert c("/m/Show/Specials/Show.S00E01.mkv")["season"] == 0
     assert c("/m/Shows/Bluey/S01E02.mkv")["show"] == "Bluey"  # no name in the file: its folder
-    assert c("/m/Phone/VID_20240512_101500.mp4") == {"kind": "home", "title": "VID_20240512_101500", "month": "2024-05"}
+    assert c("/m/Phone/VID_20240512_101500.mp4") == {
+        "kind": "home",
+        "title": "VID_20240512_101500",
+        "month": "2024-05",
+        "home_by": "guess",  # a camera name is a guess: age limits judge it like any video
+    }
+    assert c("/m/Phone/DCIM/clip.mp4")["home_by"] == "homedir"
+    assert c("/m/stuff/clip.mov", overrides={"/m/stuff": "home"})["home_by"] == "folder"
     assert c("/m/stuff/clip.mov", mtime=1_717_000_000)["month"] == "2024-05"  # the file's date
     assert c("/m/stuff/clip.mov")["month"] == ""
     assert c("/m/stuff/Some Film.mkv")["kind"] == "home"  # no year, no film folder

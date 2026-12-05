@@ -66912,7 +66912,7 @@
   },
   "/api/v1/fs/preview/image": {
    "get": {
-    "description": "Thumbnails and screen-sized previews as WebP: photos (including Apple HEIC/HEIF) and\nvideo frames, cached on disk (backend/services/thumbs.py). Other files are served as they are.\nA request that names the file's version (v, its modification time) is kept by the browser for\na year: an edited file gets a new address (NPERF-8).",
+    "description": "Thumbnails and screen-sized previews as WebP: photos (including Apple HEIC/HEIF) and\nvideo frames, cached on disk (backend/services/thumbs.py). Other files are served as they are.\nA request that names the file's version (v, its modification time) is kept by the browser for\na year: an edited file gets a new address (NPERF-8). A video over the person's age limit is\nrefused (403), its frames too.",
     "operationId": "fs_preview_image_api_v1_fs_preview_image_get",
     "parameters": [
      {
@@ -95675,7 +95675,7 @@
   },
   "/api/v1/videos/art": {
    "get": {
-    "description": "A poster (342 px wide) or backdrop (780 px) TMDb gave for a film or show, from Kiboto's\ncache; nothing is fetched now.",
+    "description": "A poster (342 px wide) or backdrop (780 px) TMDb gave for a film or show, from Kiboto's\ncache; nothing is fetched now. A title over the person's age limit has no picture for them.",
     "operationId": "videos_art_api_v1_videos_art_get",
     "parameters": [
      {
@@ -96504,7 +96504,7 @@
   },
   "/api/v1/videos/poster": {
    "get": {
-    "description": "A video's poster as WebP. While its drive sleeps only a picture already in the cache is\ngiven (404 otherwise, and the app shows a plain card), so the drive stays asleep.",
+    "description": "A video's poster as WebP. While its drive sleeps only a picture already in the cache is\ngiven (404 otherwise, and the app shows a plain card), so the drive stays asleep. The age limit\nis checked from Kib's index first, asleep or awake (403 over the limit).",
     "operationId": "videos_poster_api_v1_videos_poster_get",
     "parameters": [
      {

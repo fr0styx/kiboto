@@ -12,6 +12,11 @@ waking a drive. The order of the guess:
    the video's own name), or a Movies / Films folder;
 5. anything else is a home video (camera clips and the like rarely carry a year).
 
+A home video also says why it is one (`home_by`): "folder" (an administrator marked its folder as
+home videos), "homedir" (it is under a DCIM / Camera / Home videos folder) or "guess" (a camera
+name, a date in the name, or nothing else fitted). Only the first two are the household's own word:
+age limits (video_ratings.py) treat a guessed home video like any other video.
+
 A tvshow.nfo in the index beside the video or one folder up makes it an episode too.
 """
 
@@ -23,6 +28,7 @@ from collections.abc import Collection
 from typing import Any
 
 KINDS = ("film", "episode", "home")
+HOME_SURE = ("folder", "homedir")  # home videos the household itself marked (not a name guess)
 OVERRIDES = {"films": "film", "shows": "episode", "home": "home"}  # the admin's words -> a kind
 
 _FILM_DIRS = {"movies", "movie", "films", "film", "filme", "kino", "películas", "peliculas", "cine", "cinema", "电影"}
@@ -168,7 +174,7 @@ def _film(parts: list[str], stem: str) -> dict[str, Any]:
 def classify(
     path: str, overrides: dict[str, str] | None = None, nfo: Collection[str] | None = None, mtime: float | None = None
 ) -> dict[str, Any]:
-    """{kind, title, year, show, show_key, season, episode, month} for one video path.
+    """{kind, title, year, show, show_key, season, episode, month, home_by} for one video path.
 
     `overrides` maps folder paths to "films" / "shows" / "home"; `nfo` holds the paths of the .nfo
     files Kib's index knows (lower case); `mtime` dates a home video that has no date in its name."""
@@ -194,7 +200,8 @@ def classify(
             elif _under(parts, _SHOW_DIRS) and len(parts) >= 3:
                 out = _episode(parts, stem, forced=True)
     if out is None:
-        out = {"kind": "home", "title": stem or name}
+        home_by = "folder" if forced == "home" else "homedir" if _under(parts, _HOME_DIRS) else "guess"
+        out = {"kind": "home", "title": stem or name, "home_by": home_by}
         when = home_date(stem)
         if when is None and mtime:
             import time

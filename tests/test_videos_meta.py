@@ -514,3 +514,170 @@ def test_household_subtitles_are_found_by_name_while_asleep_and_kept_in_the_cach
     )
     assert not os.path.exists(os.path.dirname(lantern))  # nothing next to the video
     assert nope.status_code == 404
+
+
+# --- only home videos the household marked skip the age limit ------------------------------------------------
+
+GUESSED = "/mnt/user/Media/Deadpool.mkv"  # no year, no folder hint: the name guess says "home"
+CAMERA = "/mnt/user/Downloads/VID_20240512_101500.mp4"  # a camera name outside any home folder
+MARKED = "/mnt/user/Family/birthday party.mp4"  # in a folder an administrator marked as home videos
+DCIM = "/mnt/user/Phone/DCIM/clip.mp4"  # in a camera folder
+UNINDEXED = "/mnt/user/Family/new clip.mp4"  # in the marked folder, but not in Kib's index yet
+
+
+def test_a_name_guess_never_counts_as_a_home_video_for_an_age_limit(client, auth_headers, tree, tmp_path, monkeypatch):
+    from backend.api import media_progress, videos, videos_lists, videos_online
+    from backend.api.files import media_player, preview
+    from backend.errors import ApiError
+    from backend.services import video_sections
+
+    everyone = lambda p: lambda path: True  # noqa: E731
+    for mod in (videos, videos_lists, videos_online, media_progress):
+        monkeypatch.setattr(mod, "indexed_path_checker", everyone)
+    monkeypatch.setattr(video_library, "cached_poster", lambda p: b"RIFF-poster")
+    engine = _index(tmp_path, [GUESSED, CAMERA, MARKED, DCIM])
+    kid = f"vk_{uuid.uuid4().hex[:6]}"
+    kid_headers = _login(client, kid, "kid")
+    me = SimpleNamespace(is_system=False, username=kid)
+
+    def home(headers):
+        r = client.get("/api/videos/section", params={"kind": "home"}, headers=headers)
+        return {i["path"] for i in r.json()["items"]}
+
+    def refused(path):
+        with pytest.raises(ApiError) as e:
+            media_player.check_rating(path, me)
+        return e.value.status_code
+
+    with patch("backend.services.rag_engine._RAG_ENGINE", engine), _no_disk("/mnt/user"):
+        video_catalog.set_folder_kind("/mnt/user/Family", "home")
+        kinds = {e["path"]: (e["kind"], e.get("home_by"), e["indexed"]) for e in video_catalog.entries()}
+        video_ratings.set_limit(kid, "US", 13, False)
+        limited = home(kid_headers)
+        search = client.get("/api/videos/search", params={"q": "deadpool"}, headers=kid_headers).json()
+        guessed_page = client.get("/api/videos/item", params={"path": GUESSED}, headers=kid_headers)
+        marked_page = client.get("/api/videos/item", params={"path": MARKED}, headers=kid_headers)
+        guessed_poster = client.get("/api/videos/poster", params={"path": GUESSED}, headers=kid_headers)
+        marked_poster = client.get("/api/videos/poster", params={"path": MARKED}, headers=kid_headers)
+        media_player.check_rating(MARKED, me)  # plays
+        media_player.check_rating(DCIM, me)
+        stops = (refused(GUESSED), refused(CAMERA), refused(UNINDEXED))
+        with patch.object(preview, "check_user_path_access", lambda p, pr: None), pytest.raises(ApiError):
+            preview.video_target(GUESSED, me)  # stream, compat, HLS and trickplay
+        unindexed = video_sections.item(video_sections.entry_for(UNINDEXED), {})
+        listed = videos._list_items(me, lambda p: True, {}, [{"path": UNINDEXED}, {"path": MARKED}])
+        adult = home(auth_headers)
+        video_ratings.set_limit(kid, "US", 13, True)
+        unrated_on = home(kid_headers)
+        rated = lambda e: {"US": "R"} if e.get("path") in (GUESSED, MARKED) else {}  # noqa: E731
+        with patch.object(video_meta, "certs_for", rated):
+            r_rated = home(kid_headers)
+            r_stop = refused(GUESSED)
+    assert kinds == {
+        GUESSED: ("home", "guess", True),
+        CAMERA: ("home", "guess", True),
+        MARKED: ("home", "folder", True),
+        DCIM: ("home", "homedir", True),
+    }
+    assert limited == {MARKED, DCIM} and search["items"] == []
+    assert guessed_page.status_code == 404 and marked_page.status_code == 200
+    assert marked_page.json()["item"]["home_by"] == "folder" and marked_page.json()["item"]["indexed"] is True
+    assert guessed_poster.status_code == 403 and marked_poster.status_code == 200  # the drive sleeps
+    assert stops == (403, 403, 403)
+    assert unindexed["indexed"] is False and unindexed["home_by"] == "folder"
+    assert [i["path"] for i in listed] == [MARKED]  # a family list's unindexed video stays hidden
+    assert adult == {GUESSED, CAMERA, MARKED, DCIM}
+    assert unrated_on == {GUESSED, CAMERA, MARKED, DCIM}  # unrated allowed: guessed ones show
+    assert r_rated == {CAMERA, MARKED, DCIM} and r_stop == 403  # rated over the limit; marked always shows
+
+
+def test_files_downloads_and_previews_keep_the_age_limit(client, auth_headers, tree, tmp_path, monkeypatch):
+    import io
+    import zipfile
+
+    from backend.api.files import preview, uploads
+
+    root = tmp_path / "share"
+    media = root / "Media"
+    media.mkdir(parents=True)
+    film = media / "Deadpool.mkv"
+    film.write_bytes(b"\x1a\x45\xdf\xa3" + b"0" * 64)
+    (media / "notes.txt").write_text("hello")
+    engine = _index(tmp_path, [str(film)])
+    kid = f"vk_{uuid.uuid4().hex[:6]}"
+    kid_headers = _login(client, kid, "kid")
+    for mod in (uploads, preview):  # the kid may open the folder; only the age limit is judged here
+        monkeypatch.setattr(mod, "check_user_path_access", lambda *a, **k: None)
+    got = {}
+    with (
+        patch("backend.services.rag_engine._RAG_ENGINE", engine),
+        patch("backend.config.ALLOWED_BROWSE_ROOTS", [str(root)]),
+    ):
+        video_ratings.set_limit(kid, "US", 13, False)
+        for who, headers in (("kid", kid_headers), ("adult", auth_headers)):
+            one = {"path": str(film)}
+            folder = client.get("/api/fs/download-zip", params={"paths": str(media)}, headers=headers)
+            got[who] = (
+                client.get("/api/fs/download", params=one, headers=headers).status_code,
+                client.get("/api/fs/preview/image", params=one, headers=headers).status_code,
+                client.get("/api/fs/download-zip", params={"paths": str(film)}, headers=headers).status_code,
+                sorted(zipfile.ZipFile(io.BytesIO(folder.content)).namelist()),
+            )
+        message = client.get("/api/fs/download", params={"path": str(film)}, headers=kid_headers).text
+    assert got["kid"] == (403, 403, 403, ["Media/notes.txt"])
+    assert got["adult"] == (200, 200, 200, ["Media/Deadpool.mkv", "Media/notes.txt"])
+    assert "age limit" in message
+
+
+def test_tmdb_pictures_keep_the_age_limit(client, auth_headers, tree, tmp_path, monkeypatch):
+    from backend.api import videos
+
+    monkeypatch.setattr(videos, "indexed_path_checker", lambda p: lambda path: True)
+    engine = _index(tmp_path, _library(tree))
+    kid = f"vk_{uuid.uuid4().hex[:6]}"
+    kid_headers = _login(client, kid, "kid")
+    with patch("backend.services.rag_engine._RAG_ENGINE", engine), _no_disk(tree):
+        _fetched(tmp_path, tree)
+        films = client.get("/api/videos/section", params={"kind": "films"}, headers=auth_headers).json()["items"]
+        art = {f["title"]: f["poster_url"] for f in films}
+        video_ratings.set_limit(kid, "US", 13, False)
+        kid_got = {
+            t: client.get(u, headers=kid_headers).status_code for t, u in art.items() if "/videos/art" in (u or "")
+        }
+        adult_got = {
+            t: client.get(u, headers=auth_headers).status_code for t, u in art.items() if "/videos/art" in (u or "")
+        }
+    assert kid_got == {"Lantern Bay": 200, "Saltmarsh": 404}  # PG-13 and R
+    assert adult_got == {"Lantern Bay": 200, "Saltmarsh": 200}
+
+
+def test_the_catalog_reads_rows_only_when_the_index_changed(tree, tmp_path):
+    engine = _index(tmp_path, _library(tree))
+    sql: list[str] = []
+
+    def traced(readonly=False):
+        conn = sqlite3.connect(engine.db_path)
+        conn.set_trace_callback(sql.append)
+        return conn
+
+    def fetched():
+        return [s for s in sql if "ORDER BY file_id" in s or "SELECT canonical_path FROM" in s]
+
+    with patch("backend.services.rag_engine._RAG_ENGINE", SimpleNamespace(db_path=engine.db_path, _get_conn=traced)):
+        first = video_catalog.entries()
+        assert len(fetched()) == 2 and all(e["indexed"] is True for e in first)
+        sql.clear()
+        assert video_catalog.entries() is first and video_catalog.by_path(_library(tree)[0]) is not None
+        assert sql and fetched() == []  # only the cheap version was read
+        conn = sqlite3.connect(engine.db_path)
+        new = f"{tree}/Films/Tidewater (2015)/Tidewater (2015).mkv"
+        conn.execute(
+            "INSERT INTO indexed_files (canonical_path, parent_dir, file_name, file_ext, modality, size_bytes, mtime_ns,"
+            " indexed_at) VALUES (?, ?, ?, '.mkv', 'video', 10, 1, 1700000100)",
+            (new, os.path.dirname(new), os.path.basename(new)),
+        )
+        conn.commit()
+        conn.close()
+        sql.clear()
+        again = video_catalog.entries()
+    assert len(again) == len(first) + 1 and len(fetched()) == 2

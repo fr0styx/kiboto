@@ -13415,7 +13415,7 @@ export default {
   "vonl.last": "Last fetched {when}.",
   "vonl.limit_for": "Age limit for {name}",
   "vonl.limit_saved": "Age limit saved.",
-  "vonl.limits_desc": "On top of folder permissions: a person with a limit sees and plays only films and shows rated up to it. Nobody has a limit until you set one. Home videos always show; other videos without a known rating count as unrated.",
+  "vonl.limits_desc": "On top of folder permissions: a person with a limit sees and plays only films and shows rated up to it, in Videos and in File Explorer. Nobody has a limit until you set one. Home videos always show when their folder is marked as home videos (or is a camera folder such as DCIM); other videos without a known rating count as unrated.",
   "vonl.limits_nodetails": "Without a TMDb key no video has a rating, so a person with a limit sees only what “Allow videos without a rating” lets through.",
   "vonl.limits_title": "Age limits",
   "vonl.no_limit": "No limit",

@@ -97,9 +97,16 @@ def fetch_now() -> dict[str, Any]:
 
 
 @router.get("/videos/art", dependencies=[READ])
-def videos_art(id: str, kind: str = "poster", v: str | None = None):  # noqa: A002 (the address's own word)
+def videos_art(
+    id: str,  # noqa: A002 (the address's own word)
+    kind: str = "poster",
+    v: str | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
     """A poster (342 px wide) or backdrop (780 px) TMDb gave for a film or show, from Kiboto's
-    cache; nothing is fetched now."""
+    cache; nothing is fetched now. A title over the person's age limit has no picture for them."""
+    if not principal.is_system and not video_ratings.allows_title(principal.username or "", id):
+        raise HTTPException(status_code=404, detail="No picture")
     found = video_meta.art_file(id, kind)
     if found is None:
         raise HTTPException(status_code=404, detail="No picture")
