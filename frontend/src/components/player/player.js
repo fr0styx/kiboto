@@ -34,6 +34,8 @@ import { chapterMarks, chaptersOf, introAt, parseThumbVtt, thumbAt, chapterAt } 
 import './together-slot.js'; // fills the "together" slot
 import { PI, audioMarkup, nextCard, resumeCard, unplayable, videoMarkup } from './ui.js';
 
+const HUD_TOUCH_MS = 5000;
+
 const AUDIO_EXT = /\.(mp3|wav|ogg|oga|flac|aac|m4a|opus|alac|aiff?|wma)$/i;
 export const isAudioName = (n) => AUDIO_EXT.test(n || '');
 const SPEEDS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
@@ -430,19 +432,23 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
   }
 
   let hudTimer = null;
+  // after a tap the controls stay up longer than after a mouse move: a finger has to reach them
   function showHud() {
     root.classList.remove('hud-hidden');
     clearTimeout(hudTimer);
     if (!video) return;
-    hudTimer = setTimeout(() => {
-      if (
-        !media.paused &&
-        !menuOpen() &&
-        !root.contains(document.activeElement && document.activeElement.closest('.quicklook-video-hud'))
-      ) {
-        root.classList.add('hud-hidden');
-      }
-    }, 2800);
+    hudTimer = setTimeout(
+      () => {
+        if (
+          !media.paused &&
+          !menuOpen() &&
+          !root.contains(document.activeElement && document.activeElement.closest('.quicklook-video-hud'))
+        ) {
+          root.classList.add('hud-hidden');
+        }
+      },
+      S.lastPointer === 'mouse' ? 2800 : HUD_TOUCH_MS
+    );
   }
 
   // ---- scrubbing, seek preview, chapters
@@ -970,10 +976,15 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
       })
     );
   }
-  root.addEventListener('mousemove', () => showHud());
+  // Hovering shows the controls only for a real mouse. After a finger's tap the browser also sends a
+  // mousemove for older pages; it showed the controls just before the tap's own toggle hid them
+  // again, so on a phone a tap never brought the controls back.
+  root.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') showHud();
+  });
   root.addEventListener('focusin', () => showHud());
-  root.addEventListener('mouseleave', () => {
-    if (!media.paused && video && !menuOpen()) root.classList.add('hud-hidden');
+  root.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse' && !media.paused && video && !menuOpen()) root.classList.add('hud-hidden');
   });
 
   // ---- keys (the viewer passes them on)

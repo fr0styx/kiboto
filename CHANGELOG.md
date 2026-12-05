@@ -422,6 +422,8 @@ Start's search no longer offers “Refresh system readings” to people who cann
 
 Start menu: Space opens a focused app, a search result's menu works from the keyboard, a long press on a tablet no longer swallows the next tap, and Start no longer opens behind a dialog or shows the previous person's apps after switching person.
 
+Video player: on a phone, tapping the picture brings the controls back while a video plays and keeps them up for 5 seconds; before, every tap hid them again at once.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
