@@ -97,6 +97,7 @@ def _entry(c: dict[str, Any], rec: dict[str, Any], lvl: str) -> dict[str, Any]:
         "level": lvl,
         "can": ["open", "restart", "logs", "update"] if lvl in ("look_after", "admin") else ["open"],
         "in_start": store.in_start(rec),
+        "group": store.start_group(rec),
         "ask": [],
     }
 

@@ -126,7 +126,11 @@ describe('reading the lists', () => {
     replies['/api/apps/mine'] = { apps: [app('jellyfin')] };
     await openStart();
     expect(tile('docker:jellyfin')).not.toBeNull();
-    expect(api.get.mock.calls.map((c) => c[0]).sort()).toEqual(['/api/apps/mine', '/api/vms?launcher=1']);
+    expect(api.get.mock.calls.map((c) => c[0]).sort()).toEqual([
+      '/api/apps/mine',
+      '/api/start/defaults', // the household's pins for the role (stage 6b)
+      '/api/vms?launcher=1',
+    ]);
     panel.close();
     api.get.mockClear();
     panel.toggleStart(ctx(), { opener: button });
@@ -395,7 +399,7 @@ describe('virtual machines', () => {
   it('asks nothing for someone who may not see machines', async () => {
     user = MEMBER;
     await openStart();
-    expect(api.get.mock.calls.map((c) => c[0])).toEqual(['/api/apps/mine']);
+    expect(api.get.mock.calls.map((c) => c[0])).toEqual(['/api/apps/mine', '/api/start/defaults']);
   });
 });
 

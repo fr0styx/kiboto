@@ -250,3 +250,14 @@ export function openPhoneApps(launcher) {
       return false;
     });
 }
+
+/* ---------- Settings (stage 6b): the household's Start pins per role, for administrators ---------- */
+
+// Settings → Appearance → Desktop asks for the editor each time its Dock pane opens (management.js)
+KibotoEventBus.on?.('settings:start-defaults', (/** @type {HTMLElement | null} */ pane) => {
+  const user = currentUser();
+  if (!pane || !startEnabled() || !user || !hasScope(user.scopes || [], 'system:config')) return;
+  import('./start-defaults.js')
+    .then((m) => m.mountStartDefaults(pane, context()))
+    .catch((err) => console.error('Could not show the Start pins per role:', err));
+});

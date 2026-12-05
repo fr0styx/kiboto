@@ -772,6 +772,7 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
     </div>
   `;
 
+  clearTimeout(/** @type {any} */ (sheet)._hide); // a sheet opened from the last one's item stays open
   backdrop.style.display = 'block';
   sheet.style.display = 'flex';
   sheet.style.transform = '';
@@ -795,7 +796,7 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
     sheet.classList.remove('open');
     sheet.style.transform = '';
     sheet.style.transition = '';
-    setTimeout(() => {
+    /** @type {any} */ (sheet)._hide = setTimeout(() => {
       backdrop.style.display = 'none';
       sheet.style.display = 'none';
     }, 250);

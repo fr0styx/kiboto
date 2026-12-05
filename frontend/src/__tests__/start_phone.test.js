@@ -384,6 +384,7 @@ describe('the ⋯ menu', () => {
       'Unpin from Start', // an app shared with the person fills Pinned's first row
       'Hide from my Start',
       'Hide from everyone’s Start',
+      'Move to group…',
       'Move up', // its row in Pinned (stage 6a)
       'Move down',
       'Move to top',

@@ -897,6 +897,28 @@
     "title": "AppSourceToggleRequest",
     "type": "object"
    },
+   "AppStartGroupIn": {
+    "properties": {
+     "group": {
+      "description": "the group of the Start menu the app is listed in",
+      "enum": [
+       "files",
+       "installed",
+       "vms",
+       "tools",
+       "storage",
+       "system"
+      ],
+      "title": "Group",
+      "type": "string"
+     }
+    },
+    "required": [
+     "group"
+    ],
+    "title": "AppStartGroupIn",
+    "type": "object"
+   },
    "AppStartIn": {
     "properties": {
      "show": {
@@ -40948,6 +40970,24 @@
     "title": "StartOnceRequest",
     "type": "object"
    },
+   "StartPinsIn": {
+    "properties": {
+     "pins": {
+      "description": "Start entry ids in order: Kiboto's own (fm), docker:<app> or vm:<id>",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 24,
+      "title": "Pins",
+      "type": "array"
+     }
+    },
+    "required": [
+     "pins"
+    ],
+    "title": "StartPinsIn",
+    "type": "object"
+   },
    "StartVmResponse": {
     "additionalProperties": true,
     "description": "POST /vms/{vm_id}/start",
@@ -57882,6 +57922,66 @@
      }
     },
     "summary": "Put App In Start",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/docker/apps/{name}/start/group": {
+   "put": {
+    "description": "Moves the app to another group of the household's Start menus (Installed apps unless moved).\nPresentation only: who may open or reach it does not change.",
+    "operationId": "put_app_start_group_api_v1_docker_apps__name__start_group_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppStartGroupIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put App Start Group Api V1 Docker Apps  Name  Start Group Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put App Start Group",
     "tags": [
      "Docker Containers & Stacks"
     ],
@@ -85174,6 +85274,144 @@
     ],
     "x-required-scopes": [
      "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/start/defaults": {
+   "get": {
+    "description": "The default Start pins of the signed-in person's role (\"pins\": null while the household keeps\nKiboto's own). For an administrator also every role, with its name, scopes, whether it may ask\nKib, and its pins.",
+    "operationId": "get_start_defaults_api_v1_start_defaults_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Start Defaults Api V1 Start Defaults Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Start Defaults",
+    "tags": [
+     "Start menu"
+    ]
+   }
+  },
+  "/api/v1/start/defaults/{role_id}": {
+   "delete": {
+    "description": "The role gets Kiboto's own default pins again.",
+    "operationId": "reset_start_defaults_api_v1_start_defaults__role_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "role_id",
+      "required": true,
+      "schema": {
+       "title": "Role Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Reset Start Defaults Api V1 Start Defaults  Role Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Reset Start Defaults",
+    "tags": [
+     "Start menu"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Sets the apps Start pins for people of this role who have not changed their own pins.\nPresentation only: each person still sees only what they may open.",
+    "operationId": "put_start_defaults_api_v1_start_defaults__role_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "role_id",
+      "required": true,
+      "schema": {
+       "title": "Role Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StartPinsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Start Defaults Api V1 Start Defaults  Role Id  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Start Defaults",
+    "tags": [
+     "Start menu"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

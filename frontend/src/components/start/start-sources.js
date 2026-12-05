@@ -11,11 +11,16 @@
  * looks after it ("Start and open": the tab opens at once, inside the click, and goes to the app
  * once it runs); otherwise Start says whom to ask. As everywhere, hiding an app here hides it from
  * Start only: the server checks who may open, start or change an app.
+ *
+ * The household's settings for Start come along (stage 6b): the default pins of the person's role
+ * (GET /api/start/defaults, read with the apps) and the group an administrator moved an app to
+ * ("group" in /api/apps/mine; "Move to group…" in the app's menu, for administrators only).
  */
 import { getLanguage, t } from '../../i18n.js';
 import { html } from '../../html.js';
 import { api } from '../../api.js';
-import { hiddenKeys, markOpened, noteSeen, pinIfRoom, setAutoFill, setHidden } from './start-model.js';
+import { openAppMenu } from '../app-menu.js';
+import { hiddenKeys, markOpened, noteSeen, pinIfRoom, setAutoFill, setHidden, setRoleDefaults } from './start-model.js';
 
 const FRESH_MS = 30000;
 const POLL_MS = 1500;
@@ -61,17 +66,19 @@ function stateHtml(state) {
 
 const _apps = { list: /** @type {any[] | null} */ (null), at: 0, busy: /** @type {Promise<boolean> | null} */ (null) };
 const _vms = { list: /** @type {any[] | null} */ (null), at: 0, busy: /** @type {Promise<boolean> | null} */ (null) };
+const _defs = { list: /** @type {any} */ (null), at: 0, busy: /** @type {Promise<boolean> | null} */ (null) };
 let _fresh = new Set();
 
 /** Forgets both lists (a change of person; tests). */
 export function resetSources() {
-  for (const s of [_apps, _vms]) {
+  for (const s of [_apps, _vms, _defs]) {
     s.list = null;
     s.at = 0;
     s.busy = null;
   }
   _fresh = new Set();
   setAutoFill([]);
+  setRoleDefaults(null);
 }
 
 const appKey = (app) => `docker:${app.name}`;
@@ -80,8 +87,8 @@ const sharedKeys = (list) =>
 
 /**
  * Reads a list once at a time and keeps the last good one. Resolves true when the list changed.
- * @param {{list: any[] | null, at: number, busy: Promise<boolean> | null}} box
- * @param {() => Promise<any[]>} read
+ * @param {{list: any, at: number, busy: Promise<boolean> | null}} box
+ * @param {() => Promise<any>} read
  */
 function reread(box, read) {
   if (box.busy) return box.busy;
@@ -96,6 +103,12 @@ function reread(box, read) {
     .catch(() => false) // the last good list stays
     .finally(() => (box.busy = null));
   return box.busy;
+}
+
+/** The household's default pins for the person's role; pins null: Kiboto's own. */
+async function readDefaults() {
+  const res = await api.get('/api/start/defaults');
+  return { pins: Array.isArray(res?.pins) ? res.pins.filter((/** @type {any} */ p) => typeof p === 'string') : null };
 }
 
 async function readApps() {
@@ -236,8 +249,51 @@ function appMenu(app, key, mine, ctx, ui) {
       label: off ? t('stm.show_all', 'Show in everyone’s Start') : t('stm.hide_all', 'Hide from everyone’s Start'),
       onClick: () => showForAll(app, off, ui, ctx),
     });
+    out.push({ label: t('stm.move_group', 'Move to group…'), onClick: () => groupMenu(app, ctx, ui) });
   }
   return out;
+}
+
+/* ---------- the group an administrator moved an app to (stage 6b) ---------- */
+
+/** The app's group in Start: the one an administrator picked, else Installed apps. */
+const groupOf = (app, ctx) => ((ctx.groups || []).includes(app.group) ? app.group : 'installed');
+
+function groupLabel(g) {
+  const names = {
+    files: () => t('stm.grp_files', 'Files & media'),
+    installed: () => t('stm.grp_installed', 'Installed apps'),
+    vms: () => t('stm.grp_vms', 'Virtual machines'),
+    tools: () => t('stm.grp_tools', 'Tools'),
+    storage: () => t('stm.grp_storage', 'Storage & backup'),
+    system: () => t('stm.grp_system', 'System'),
+  };
+  return (names[/** @type {keyof typeof names} */ (g)] || (() => g))();
+}
+
+async function moveTo(app, group, ui, ctx) {
+  try {
+    await api.put(`/api/docker/apps/${encodeURIComponent(app.name)}/start/group`, { group });
+    app.group = group;
+    ui.rerender();
+    ui.announce(t('stm.moved_one', '{name}: moved to {group}', { name: app.name, group: groupLabel(group) }));
+  } catch {
+    ctx.toast?.(t('stm.change_failed', 'That did not save. Try again.'), 'error');
+  }
+}
+
+/** A second menu with Start's groups; the app's group now is marked. Focus goes back to the app. */
+function groupMenu(app, ctx, ui) {
+  const now = groupOf(app, ctx);
+  const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  return openAppMenu(back, {
+    title: t('stm.move_title', 'Move {name} to', { name: app.name }),
+    items: (ctx.groups || []).map((/** @type {string} */ g) => ({
+      label: g === now ? t('stm.grp_now', '{group} (current)', { group: groupLabel(g) }) : groupLabel(g),
+      onClick: () => (g === now ? back?.focus?.() : moveTo(app, g, ui, ctx)),
+    })),
+    onCancel: () => back?.focus?.(),
+  });
 }
 
 function appItem(app, ctx, hidden) {
@@ -258,7 +314,7 @@ function appItem(app, ctx, hidden) {
     keys: [app.category, ...(Array.isArray(app.tags) ? app.tags : []), app.stack].filter(
       (w) => typeof w === 'string' && w
     ),
-    group: 'installed',
+    group: groupOf(app, ctx),
     listed: !mine && !off, // still found by search, with a mark saying why it is not listed
     iconHtml: () => logoHtml(app),
     extraHtml: () =>
@@ -285,14 +341,15 @@ export const householdSource = {
   /** Reads the list. New apps are marked New until opened; one shared with the person goes into
    *  Pinned's first row when it has room. */
   async refresh({ user, visibleKeys }) {
-    const changed = await reread(_apps, readApps);
-    if (!_apps.list) return false;
+    const [changed, ownChanged] = await Promise.all([reread(_apps, readApps), reread(_defs, readDefaults)]);
+    if (_defs.list) setRoleDefaults(_defs.list.pins); // before the shared apps fill the role's first row
+    if (!_apps.list) return ownChanged;
     setAutoFill(sharedKeys(_apps.list));
     const seen = noteSeen(_apps.list.map(appKey));
     _fresh = seen.fresh;
     const shared = new Set(sharedKeys(_apps.list));
     for (const key of seen.added) if (shared.has(key)) pinIfRoom(key, user.role_id, visibleKeys());
-    return changed || seen.added.length > 0;
+    return changed || ownChanged || seen.added.length > 0;
   },
 };
 

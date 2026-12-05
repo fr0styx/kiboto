@@ -20,7 +20,8 @@ and update it. "sign_in_only": the app's own ports are closed to every network b
 Kiboto's sign-in on "gate_port" is the only way in (app_access.py).
 
 "in_start": false hides the app from the household's Start menus (an administrator's choice; the
-app stays in each person's Apps list and opens as before).
+app stays in each person's Apps list and opens as before). "start_group" is the group of Start the
+app is listed in when Start shows groups (one of START_GROUPS; Installed apps when not set).
 
 On the first start of this version an install whose private network is already connected keeps
 what works: every app that publishes a port is recorded as "private" then (migrate), because those
@@ -44,8 +45,11 @@ DEFAULT_MODE = "home"
 DEFAULT_WHO = "admins"
 MAX_PICKED = 200
 # what an app's record keeps when its reach (mode) changes: who may use it is not about its reach
-KEPT = ("look_after", "sign_in_only", "gate_port", "closed_ports", "web_port", "scheme")
+KEPT = ("look_after", "sign_in_only", "gate_port", "closed_ports", "web_port", "scheme", "start_group")
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+# the Start menu's groups (frontend/src/app-registry.js APP_GROUPS); a household app is in "installed"
+START_GROUPS = ("files", "installed", "vms", "tools", "storage", "system")
+DEFAULT_START_GROUP = "installed"
 
 
 def _path() -> str:
@@ -135,6 +139,8 @@ def put(name: str, mode: str, who: Any = None, actor: str = "", **extra: Any) ->
         kept = clean_who(who) if who is not None else old["who"]
         entry = {"mode": mode, "who": kept, "since": time.time(), "actor": actor}
         entry.update({k: old[k] for k in KEPT if old.get(k)})
+        if old.get("in_start") is False:
+            entry["in_start"] = False  # where Start lists the app is not about its reach either
         entry.update({k: v for k, v in extra.items() if v is not None})
         data["apps"][name] = entry
         atomic_write_json(_path(), data)
@@ -193,6 +199,30 @@ def set_in_start(name: str, show: bool, actor: str = "") -> None:
             entry.pop("in_start", None)
         else:
             entry["in_start"] = False
+        entry["start_by"] = actor
+        data["apps"][name] = entry
+        atomic_write_json(_path(), data)
+
+
+def start_group(rec: dict[str, Any]) -> str:
+    """The Start group the app is listed in (an administrator's choice; Installed apps unless moved)."""
+    group = rec.get("start_group")
+    return group if group in START_GROUPS else DEFAULT_START_GROUP
+
+
+def set_start_group(name: str, group: str, actor: str = "") -> None:
+    """Moves the app to another group of everyone's Start menu. Presentation only."""
+    if not NAME.match(name or ""):
+        raise ValueError("That is not an app name.")
+    if group not in START_GROUPS:
+        raise ValueError("That is not a group of the Start menu.")
+    with locked_json(_path()):
+        data = _read()
+        entry: dict[str, Any] = dict(data["apps"].get(name) or {"mode": DEFAULT_MODE, "since": time.time()})
+        if group == DEFAULT_START_GROUP:
+            entry.pop("start_group", None)
+        else:
+            entry["start_group"] = group
         entry["start_by"] = actor
         data["apps"][name] = entry
         atomic_write_json(_path(), data)

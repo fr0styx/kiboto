@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1215 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1219 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -302,6 +302,7 @@ request and response schemas.
 | `GET` | `/api/v1/docker/apps/{name}/access` | any of `containers:read`, `containers:manage` | Who can reach the app now (home, private, public), its address for that, whether Kiboto's sign-in stands in front of it, who may open it… |
 | `PUT` | `/api/v1/docker/apps/{name}/access` | `system:config` | Sets who can reach the app, who may open it and look after it, and whether only Kiboto's sign-in lets people in |
 | `PUT` | `/api/v1/docker/apps/{name}/start` | `system:config` | Shows or hides the app in the household's Start menus |
+| `PUT` | `/api/v1/docker/apps/{name}/start/group` | `system:config` | Moves the app to another group of the household's Start menus (Installed apps unless moved) |
 | `POST` | `/api/v1/docker/catalog/{app_id}/precheck` | `containers:manage` | What would stop the install, before anything is pulled: {ok, problems: [{kind, text_key, params}]} with kind port_in_use, arch, disk, mem… |
 | `GET` | `/api/v1/docker/check_port` | any of `containers:read`, `containers:manage` | Get Check Port |
 | `GET` | `/api/v1/docker/containers` | any of `containers:read`, `containers:manage` | Get Docker Containers |
@@ -1075,6 +1076,14 @@ request and response schemas.
 | `GET` | `/api/v1/snapshots/{name}/browse` | any of `backup:read`, `storage:read` | Browse |
 | `POST` | `/api/v1/snapshots/{name}/restore` | any of `backup:manage`, `storage:admin` | Restore |
 | `POST` | `/api/v1/snapshots/{name}/rollback` | any of `backup:manage`, `storage:admin` | Puts the whole share back as it was in this snapshot; the current state is kept as a snapshot first |
+
+### Start menu
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/start/defaults` | signed in | The default Start pins of the signed-in person's role ("pins": null while the household keeps Kiboto's own) |
+| `DELETE` | `/api/v1/start/defaults/{role_id}` | `system:config` | The role gets Kiboto's own default pins again |
+| `PUT` | `/api/v1/start/defaults/{role_id}` | `system:config` | Sets the apps Start pins for people of this role who have not changed their own pins |
 
 ### Storage
 

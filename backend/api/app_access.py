@@ -38,6 +38,12 @@ class AppStartIn(BaseModel):
     show: bool = Field(description="list the app in the household's Start menus")
 
 
+class AppStartGroupIn(BaseModel):
+    group: Literal["files", "installed", "vms", "tools", "storage", "system"] = Field(
+        description="the group of the Start menu the app is listed in"
+    )
+
+
 class AppAccessIn(BaseModel):
     mode: Literal["home", "private", "public"]
     who: WhoIn | Literal["admins", "everyone"] | None = Field(
@@ -111,3 +117,15 @@ async def put_app_in_start(
     actor = getattr(principal, "username", "") or ""
     await asyncio.to_thread(app_access_store.set_in_start, name, req.show, actor)
     return {"name": name, "in_start": req.show}
+
+
+@router.put("/docker/apps/{name}/start/group", dependencies=[Depends(require_scope("system:config"))])
+async def put_app_start_group(
+    name: str, req: AppStartGroupIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Moves the app to another group of the household's Start menus (Installed apps unless moved).
+    Presentation only: who may open or reach it does not change."""
+    _name_ok(name)
+    actor = getattr(principal, "username", "") or ""
+    await asyncio.to_thread(app_access_store.set_start_group, name, req.group, actor)
+    return {"name": name, "group": req.group}

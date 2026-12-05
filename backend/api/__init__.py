@@ -78,6 +78,7 @@ from backend.api.snapshots import router as snapshots_router  # noqa: E402
 from backend.api.snmp import router as snmp_router
 from backend.api.spare_copy import router as spare_copy_router
 from backend.api.speedtest import router as speedtest_router
+from backend.api.start_menu import router as start_menu_router
 from backend.api.start_order import router as start_order_router
 from backend.api.stats import router as stats_router
 from backend.api.storage import router as storage_router
@@ -125,6 +126,7 @@ api_router.include_router(app_access_router)  # per-app access: home, private ne
 api_router.include_router(app_git_router)  # apps that follow a Git repository (ADR 0011)
 api_router.include_router(start_order_router)  # one start order for apps and machines (ADR 0012)
 api_router.include_router(app_use_router)  # each person's own apps (ADR 0010)
+api_router.include_router(start_menu_router)  # the household's Start menu settings: default pins per role
 api_router.include_router(catalog_router)
 api_router.include_router(fs_router)
 api_router.include_router(photos_router)  # the picture viewer

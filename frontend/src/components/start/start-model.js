@@ -39,6 +39,19 @@ export const DEFAULT_PINS = {
 };
 const FALLBACK_PINS = DEFAULT_PINS.share_user;
 
+/** Kiboto's own pins for a role (the table above), whatever the household chose. */
+export function kibotoPins(roleId) {
+  return [...(DEFAULT_PINS[/** @type {keyof typeof DEFAULT_PINS} */ (roleId)] || FALLBACK_PINS)];
+}
+
+/** @type {string[] | null} */
+let _household = null;
+/** The household's default pins for the person's role (GET /api/start/defaults), or null while it
+ *  keeps Kiboto's own. They stand in for the table above; the person's own pins still win. */
+export function setRoleDefaults(pins) {
+  _household = Array.isArray(pins) ? pins.filter((id) => typeof id === 'string') : null;
+}
+
 let _autoFill = [];
 /** The apps shared with the person (stage 3), which fill the first row of the role's pins. */
 export function setAutoFill(keys) {
@@ -46,14 +59,14 @@ export function setAutoFill(keys) {
 }
 
 /**
- * The pins a person starts with, by their role, with apps shared with them filling the first row
- * (before Settings, which stays last). Given what the person may open now, the room counts only
- * the role's pins they see.
+ * The pins a person starts with, by their role (the household's choice, else Kiboto's), with apps
+ * shared with them filling the first row (before Settings, which stays last). Given what the
+ * person may open now, the room counts only the role's pins they see.
  * @param {string} roleId
  * @param {Set<string> | null} [visibleIds]
  */
 export function defaultPins(roleId, visibleIds = null) {
-  const base = [...(DEFAULT_PINS[/** @type {keyof typeof DEFAULT_PINS} */ (roleId)] || FALLBACK_PINS)];
+  const base = _household ? [..._household] : kibotoPins(roleId);
   const seen = (/** @type {string} */ k) => !visibleIds || visibleIds.has(k);
   const room = Math.max(0, PIN_ROW - base.filter(seen).length);
   const fill = _autoFill.filter((k) => !base.includes(k) && seen(k)).slice(0, room);

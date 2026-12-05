@@ -61,6 +61,7 @@ SEGMENTS: dict[str, str] = {
     "layout": "desktop",
     "state": "desktop",
     "wallpapers": "desktop",
+    "start": "desktop",  # the Start menu: default pins per role
     "screen": "desktop",
     "ai": "ai",
     "family-filter": "family",

@@ -902,6 +902,8 @@ export function initManagement() {
       if (typeof window.initDockSettingsControls === 'function') {
         window.initDockSettingsControls();
       }
+      // the Start menu's pins per role, for administrators while Start is switched on (start-button.js)
+      KibotoEventBus.emit('settings:start-defaults', document.getElementById('mgmt-pane-dock'));
     } else if (paneId === 'mgmt-pane-screensaver') {
       if (typeof window.initScreensaverSettingsControls === 'function') {
         window.initScreensaverSettingsControls();
