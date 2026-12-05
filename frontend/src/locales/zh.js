@@ -13521,4 +13521,11 @@ export default {
   "stm.change_failed": "没有保存。请再试一次。",
   "stm.hid_note": "{count, plural, other {有 # 个应用在开始菜单中隐藏。搜索可以找到它们。}}",
   "stm.console": "打开控制台",
+  "stm.ph_tab": "所有应用",
+  "stm.ph_more": "{name} 的更多操作",
+  "stm.ph_letter": "{letter}：跳到其他字母",
+  "stm.ph_pick": "跳到字母",
+  "stm.ph_pinned_none": "用应用旁的 ⋯ 按钮把应用固定到这里。",
+  "stm.ph_none": "没有匹配的应用。换个词试试。",
+  "phone.tab_settings": "设置",
 };

@@ -115,8 +115,8 @@ describe("the phone's tab bar", () => {
     expect(tabLabels().files).toBe('Dateien');
     await setLanguage('zh');
     expect(tabLabels().files).toBe('文件');
-    // only where a name is too long: no other app has one
-    expect(APPS.filter((a) => a.shortTitle).map((a) => a.id)).toEqual(['fm']);
+    // only where a name is too long: File Explorer, and Settings ("Einstellungen", start_phone.test.js)
+    expect(APPS.filter((a) => a.shortTitle).map((a) => a.id)).toEqual(['fm', 'management']);
   });
 });
 

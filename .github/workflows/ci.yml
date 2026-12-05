@@ -383,6 +383,7 @@ jobs:
             tests: >-
               tests/test_e2e_journeys.py::test_hidden_controls_stay_hidden_on_a_phone
               tests/test_e2e_journeys.py::test_the_first_seconds_stay_within_their_byte_budget
+              tests/test_e2e_start_phone.py
               tests/test_e2e_a11y.py::test_settings_in_the_light_theme_have_no_serious_accessibility_issues
             idle: false
           - shard: "4 of 4"

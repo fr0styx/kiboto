@@ -13521,4 +13521,11 @@ export default {
   "stm.change_failed": "No se ha guardado. Inténtalo de nuevo.",
   "stm.hid_note": "{count, plural, one {# app está oculta en Inicio. La búsqueda la encuentra.} other {# apps están ocultas en Inicio. La búsqueda las encuentra.}}",
   "stm.console": "Abrir consola",
+  "stm.ph_tab": "Todas las apps",
+  "stm.ph_more": "Más opciones de {name}",
+  "stm.ph_letter": "{letter}: ir a otra letra",
+  "stm.ph_pick": "Ir a una letra",
+  "stm.ph_pinned_none": "Ancla apps aquí con el botón ⋯ junto a cada app.",
+  "stm.ph_none": "Ninguna app coincide. Prueba otras palabras.",
+  "phone.tab_settings": "Ajustes",
 };

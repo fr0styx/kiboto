@@ -13521,4 +13521,11 @@ export default {
   "stm.change_failed": "That did not save. Try again.",
   "stm.hid_note": "{count, plural, one {# app is hidden from Start. Search finds it.} other {# apps are hidden from Start. Search finds them.}}",
   "stm.console": "Open console",
+  "stm.ph_tab": "All apps",
+  "stm.ph_more": "More for {name}",
+  "stm.ph_letter": "{letter}: go to another letter",
+  "stm.ph_pick": "Go to a letter",
+  "stm.ph_pinned_none": "Pin apps here with the ⋯ button next to an app.",
+  "stm.ph_none": "No apps match. Try other words.",
+  "phone.tab_settings": "Settings",
 };

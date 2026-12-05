@@ -13521,4 +13521,11 @@ export default {
   "stm.change_failed": "Ce n’est pas enregistré. Réessayez.",
   "stm.hid_note": "{count, plural, one {# application est masquée du menu Démarrer. La recherche la trouve.} other {# applications sont masquées du menu Démarrer. La recherche les trouve.}}",
   "stm.console": "Ouvrir la console",
+  "stm.ph_tab": "Toutes les apps",
+  "stm.ph_more": "Plus d’options pour {name}",
+  "stm.ph_letter": "{letter} : aller à une autre lettre",
+  "stm.ph_pick": "Aller à une lettre",
+  "stm.ph_pinned_none": "Épinglez des applications ici avec le bouton ⋯ à côté d’une application.",
+  "stm.ph_none": "Aucune application ne correspond. Essayez d’autres mots.",
+  "phone.tab_settings": "Réglages",
 };

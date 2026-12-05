@@ -132,3 +132,39 @@ export function startDockButton(dock) {
 KibotoEventBus.on?.('session:user', (user) => {
   if (user && startEnabled() && !_btn?.isConnected) /** @type {any} */ (window).DockManager?.render?.();
 });
+
+/* ---------- phones (stage 4): the All apps tab (start-phone.js) ---------- */
+
+/** @type {Promise<any> | null} */
+let _phone = null;
+
+function loadPhone() {
+  if (!_phone) {
+    _phone = import('./start-phone.js').catch((err) => {
+      _phone = null; // a later tap tries again
+      throw err;
+    });
+  }
+  return _phone;
+}
+
+/** Loads the phone's All apps while the finger is still on its tab. */
+export function warmPhoneApps() {
+  if (startEnabled()) loadPhone().catch(() => {});
+}
+
+/**
+ * Draws All apps into the phone's launcher. False while the switch is off, the account is not
+ * known yet, or the code did not load.
+ * @param {HTMLElement} launcher
+ * @returns {Promise<boolean>}
+ */
+export function openPhoneApps(launcher) {
+  if (!startEnabled() || !currentUser()) return Promise.resolve(false);
+  return loadPhone()
+    .then((m) => m.showPhoneApps(launcher, context()))
+    .catch((err) => {
+      console.error('Could not open All apps:', err);
+      return false;
+    });
+}

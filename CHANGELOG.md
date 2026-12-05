@@ -410,6 +410,8 @@ Children and family members are only offered desktop shortcuts to pages they can
 
 My activity has room between its text and buttons, says that Viewers see it too, and its tags read "Sign-ins" like the filter.
 
+Phones in German: the Settings tab is labelled "System", so all five tabs have the same width and none is squeezed.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

@@ -1,0 +1,238 @@
+/* The phone's All apps tab (components/start/start-phone.js, Start menu stage 4), loaded with it.
+   Rows of 52 px with a 48 px ⋯ button beside each, letter headings that open a picker, a search field
+   that stays at the top. Nothing needs hover; nothing moves when motion is reduced. */
+
+/* the launcher's third view: only All apps shows (phone-shell.js sets data-view) */
+.phone-launcher[data-view='all'] > :not(.phone-all) {
+  display: none;
+}
+.phone-launcher:not([data-view='all']) > .phone-all {
+  display: none;
+}
+
+.phone-all {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-space-1);
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
+.phone-all-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kb-space-3);
+}
+.phone-all-title {
+  margin: 0;
+  font-size: var(--kb-fs-lg, 18px);
+}
+.phone-all-view {
+  min-height: 44px;
+}
+
+/* the search field stays at the top while the list scrolls under it */
+.phone-all-find {
+  position: sticky;
+  top: calc(-1 * var(--kb-space-3));
+  z-index: 1;
+  padding: var(--kb-space-2) 0;
+  background: var(--bg);
+}
+.phone-all-find-ico {
+  position: absolute;
+  inset-inline-start: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.phone-all-q {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 12px;
+  padding-inline-start: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--kb-line-strong);
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  font-size: 16px; /* 16 px: iOS does not zoom the page when the field takes focus */
+}
+.phone-all-q:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.phone-all-h3 {
+  margin: var(--kb-space-3) 0 var(--kb-space-1);
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+  color: var(--muted);
+}
+.phone-all-hint {
+  margin: var(--kb-space-1) 0;
+  font-size: var(--kb-fs-sm);
+  color: var(--muted);
+}
+.phone-all-results[hidden],
+.phone-all-home[hidden] {
+  display: none;
+}
+
+/* a row: the app (its icon, name and state) and its ⋯ button, side by side */
+.phone-all-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.phone-all-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+.phone-all-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--kb-fs);
+  text-align: start;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.phone-all-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.phone-all-text .kb-start-sub {
+  justify-content: flex-start;
+}
+.phone-all-more {
+  flex: 0 0 auto;
+  width: 48px;
+  min-height: 48px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 22px;
+  line-height: 1;
+}
+.phone-all-open:active,
+.phone-all-more:active {
+  background: var(--kb-glaze-10);
+}
+.phone-all-open:focus-visible,
+.phone-all-more:focus-visible,
+.phone-all-lbtn:focus-visible,
+.phone-all-pick:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* a letter heading is a button: it opens the picker */
+.phone-all-letter {
+  margin: var(--kb-space-2) 0 0;
+}
+.phone-all-lbtn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--kb-line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--lt-ink-brand, var(--brand));
+  font: inherit;
+  font-size: var(--kb-fs);
+  font-weight: 700;
+}
+
+/* the letter picker: a grid of the letters present, above the tabs */
+.phone-all-picker {
+  position: fixed;
+  inset: 48px 0 calc(60px + env(safe-area-inset-bottom, 0px)) 0;
+  z-index: 650;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: var(--kb-space-3);
+  background: var(--kb-shade-40);
+}
+.phone-all-pick-box {
+  width: min(420px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-space-2);
+  padding: var(--kb-space-3);
+  border-radius: 16px;
+  border: 1px solid var(--kb-line-strong);
+  background: var(--card);
+}
+.phone-all-pick-box .phone-all-h3 {
+  margin: 0;
+}
+.phone-all-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  gap: 6px;
+}
+.phone-all-pick {
+  min-height: 48px;
+  border: 1px solid var(--kb-line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--kb-fs);
+  font-weight: 700;
+}
+.phone-all-pick[aria-current='true'] {
+  border: 2px solid var(--focus-ring);
+}
+.phone-all-pick-close {
+  align-self: flex-end;
+  min-height: 44px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .phone-all-pick-box {
+    animation: phoneAllUp 0.16s ease-out;
+  }
+}
+@keyframes phoneAllUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (forced-colors: active) {
+  .phone-all-open,
+  .phone-all-more {
+    border-color: ButtonText;
+  }
+}

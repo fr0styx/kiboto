@@ -13521,4 +13521,11 @@ export default {
   "stm.change_failed": "Das wurde nicht gespeichert. Versuchen Sie es noch einmal.",
   "stm.hid_note": "{count, plural, one {# App ist im Start ausgeblendet. Die Suche findet sie.} other {# Apps sind im Start ausgeblendet. Die Suche findet sie.}}",
   "stm.console": "Konsole öffnen",
+  "stm.ph_tab": "Alle Apps",
+  "stm.ph_more": "Mehr zu {name}",
+  "stm.ph_letter": "{letter}: zu einem anderen Buchstaben springen",
+  "stm.ph_pick": "Zu einem Buchstaben springen",
+  "stm.ph_pinned_none": "Heften Sie Apps hier mit der Schaltfläche ⋯ neben einer App an.",
+  "stm.ph_none": "Keine App passt. Versuchen Sie andere Wörter.",
+  "phone.tab_settings": "System",
 };

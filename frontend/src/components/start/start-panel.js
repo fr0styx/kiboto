@@ -335,6 +335,7 @@ function render() {
 /** Where the panel goes: beside the Start button, for a dock at the bottom, left or top. */
 function place() {
   if (!_panel) return;
+  if (asSheet()) return sheetPlace(); // a tablet held upright: a bottom sheet (stage 4)
   const btn = _ctx.button;
   const r =
     btn && btn.isConnected ? btn.getBoundingClientRect() : { left: 8, right: 8, top: innerHeight, bottom: innerHeight };
@@ -794,3 +795,21 @@ KibotoEventBus.on?.('desktop-prefs:applied', (/** @type {any} */ d) => {
     render();
 });
 if (typeof window !== 'undefined') window.addEventListener('kiboto:lang-changed', () => isOpen() && render());
+
+/* ---------- tablets held upright (stage 4): a bottom sheet ---------- */
+
+const SHEET_QUERY = '(max-width: 1024px) and (pointer: coarse) and (orientation: portrait)';
+
+/** A touch tablet held upright opens Start as a full-width bottom sheet (start-lazy.css). */
+export function asSheet() {
+  return typeof matchMedia === 'function' && matchMedia(SHEET_QUERY).matches;
+}
+
+/** The sheet's place is its CSS: the panel's own left, top and bottom are taken away. */
+function sheetPlace() {
+  const s = /** @type {HTMLElement} */ (_panel).style;
+  s.left = '';
+  s.top = '';
+  s.bottom = '';
+  s.removeProperty('--kb-start-max-h');
+}

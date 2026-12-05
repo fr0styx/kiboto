@@ -418,3 +418,33 @@
   text-align: center;
   flex: 0 0 auto;
 }
+
+/* a touch tablet held upright (stage 4): a bottom sheet across the screen, over the dock
+   (start-panel.js takes its own placing away there) */
+@media (max-width: 1024px) and (pointer: coarse) and (orientation: portrait) {
+  .kb-start,
+  .kb-start.kb-start-compact {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: 100%;
+    max-height: min(85dvh, calc(100dvh - 48px));
+    border-radius: 16px 16px 0 0;
+    border-bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+@media (max-width: 1024px) and (pointer: coarse) and (orientation: portrait) and (prefers-reduced-motion: no-preference) {
+  .kb-start {
+    animation-name: kbStartSheet;
+  }
+}
+@keyframes kbStartSheet {
+  from {
+    transform: translateY(24px);
+  }
+  to {
+    transform: none;
+  }
+}

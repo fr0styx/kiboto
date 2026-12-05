@@ -27,6 +27,7 @@ import { advancedOn, isAdvancedRoute } from '../advanced.js';
 import { announceChange } from '../a11y.js';
 import { hideUnusable } from '../route-access.js';
 import { formatFixed } from '../format.js';
+import { openPhoneApps, startEnabled, warmPhoneApps } from './start/start-button.js';
 
 const PAGE_SELECTOR =
   '.os-window, .file-manager-window, #management-window, #notif-center-panel, #containers-manager-window, #phone-alerts-page';
@@ -61,9 +62,13 @@ export const TILES = () => [
 const TABS = () => [
   ['home', t('phone.home', 'Home'), '#i-grid', 'phone.home'],
   ['files', t('mgmt.sidebar_files', 'Files'), '#i-storage', 'mgmt.sidebar_files'], // File Explorer's shortTitle
-  ['apps', t('dock.containers', 'App Center'), '#i-chip', 'dock.containers'],
+  // with the Start menu switched on (stage 4): All apps, for everyone; App Center is one of its entries
+  startEnabled()
+    ? ['all', t('stm.ph_tab', 'All apps'), '#i-chip', 'stm.ph_tab']
+    : ['apps', t('dock.containers', 'App Center'), '#i-chip', 'dock.containers'],
   ['alerts', t('phone.alerts', 'Alerts'), '#i-bell', 'phone.alerts'],
-  ['settings', t('mgmt.sidebar_system', 'Settings'), '#i-shield', 'mgmt.sidebar_system'],
+  // Settings' shortTitle: "Einstellungen" is wider than a fifth of a 360 px screen
+  ['settings', t('phone.tab_settings', 'Settings'), '#i-shield', 'phone.tab_settings'],
 ];
 
 // What each tab opens (alerts: the history, where what is new and unread is on top; home and
@@ -71,7 +76,7 @@ const TABS = () => [
 const TAB_ROUTES = { files: 'files', apps: 'apps' };
 let launcherView = 'home';
 
-/** Home (status and widgets) or Settings (every section as a tile). */
+/** Home (status and widgets), Settings (every section as a tile) or All apps (start-phone.js). */
 function showView(view) {
   launcherView = view;
   const launcher = document.getElementById('phone-launcher');
@@ -167,10 +172,10 @@ let awaitingPage = 0; // until when the tab just tapped is still opening its pag
 export function tabForPage(page) {
   if (!page) return launcherView;
   if (page.matches('.file-manager-window')) return 'files';
-  if (page.id === 'containers-manager-window') return 'apps';
+  if (page.id === 'containers-manager-window') return startEnabled() ? 'all' : 'apps';
   if (page.id === 'notif-center-panel' || page.id === 'phone-alerts-page') return 'alerts';
-  if (page.id === 'management-window') return ['settings', 'alerts'].includes(openedFrom) ? openedFrom : 'home';
-  return 'home';
+  if (page.id === 'management-window') return ['settings', 'alerts', 'all'].includes(openedFrom) ? openedFrom : 'home';
+  return openedFrom === 'all' ? 'all' : 'home'; // an app opened from All apps (only with Start's switch on)
 }
 
 function closeAllPages() {
@@ -195,7 +200,7 @@ function openTab(id) {
   openedFrom = id;
   // a tab's page may be loaded first and open a moment later: until then the bar already shows the
   // tab that was tapped, and "no page open" does not yet mean "back on the launcher"
-  awaitingPage = id === 'home' || id === 'settings' ? 0 : Date.now() + PAGE_WAIT_MS;
+  awaitingPage = ['home', 'settings', 'all'].includes(id) ? 0 : Date.now() + PAGE_WAIT_MS;
   if (awaitingPage) setTimeout(schedule, PAGE_WAIT_MS + 50);
   closeHardwarePanel();
   closeAllPages();
@@ -204,8 +209,22 @@ function openTab(id) {
   // cannot be opened, the list of what needs attention is what there is.
   if (id === 'alerts') typeof ROUTES.events === 'function' ? ROUTES.events() : openAlertsPage();
   else if (id === 'home' || id === 'settings') showView(id);
+  else if (id === 'all') showAllApps();
   else ROUTES[TAB_ROUTES[id]]?.();
   schedule();
+}
+
+/** All apps (Start's switch on): the tab is current at once; the list shows once its code is in. */
+function showAllApps() {
+  const launcher = document.getElementById('phone-launcher');
+  if (!launcher) return;
+  const was = launcherView;
+  launcherView = 'all';
+  openPhoneApps(launcher).then((ok) => {
+    if (launcherView !== 'all') return; // another tab was tapped meanwhile
+    showView(ok ? 'all' : was);
+    schedule();
+  });
 }
 
 /** What needs attention now, each with its Open button, and the history one tap away (UX-37).
@@ -512,6 +531,10 @@ export function enablePhoneShell(on) {
   import('./session.js') // the account may be known already
     .then((m) => hideUnusable(shell, m.getCurrentUser()))
     .catch(() => {});
+  // the All apps code starts loading while the finger is still on its tab
+  shell.addEventListener('pointerdown', (e) => {
+    if (/** @type {HTMLElement} */ (e.target).closest?.('[data-phone-tab="all"]')) warmPhoneApps();
+  });
   shell.addEventListener('click', (e) => {
     const tab = /** @type {HTMLElement} */ (e.target).closest('[data-phone-tab]');
     const tile = /** @type {HTMLElement} */ (e.target).closest('[data-phone-open]');

@@ -245,6 +245,7 @@ export const APPS = [
     id: 'management',
     kind: 'app',
     title: () => t('dock.management', 'Settings'),
+    shortTitle: () => t('phone.tab_settings', 'Settings'), // "Einstellungen" does not fit a phone tab
     subtitle: () => t('sp.mc_sub', 'Dashboard, hardware and services'),
     icon: '#i-management',
     group: 'system',
