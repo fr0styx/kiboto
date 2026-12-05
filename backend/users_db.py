@@ -1018,7 +1018,8 @@ _SAMBA_REFRESH_HOOK: Any = None
 
 
 def on_security_event(hook: Any) -> None:
-    """Register hook(event_type, status, actor_username, actor_ip, details) for security audit alerts."""
+    """Register hook(event_type, status, actor_username, actor_ip, details, actor_id=...) for security
+    audit alerts."""
     if hook not in _SECURITY_EVENT_HOOKS:
         _SECURITY_EVENT_HOOKS.append(hook)
 
@@ -1866,7 +1867,7 @@ def log_security_event(
             _prune_security_log(conn, now)
         for hook in list(_SECURITY_EVENT_HOOKS):
             try:
-                hook(event_type, status, actor_username, actor_ip, details)
+                hook(event_type, status, actor_username, actor_ip, details, actor_id=actor_id)
             except Exception:
                 ignored("backend.users_db.log_security_event")
     except Exception as e:

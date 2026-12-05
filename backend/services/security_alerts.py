@@ -93,6 +93,7 @@ def _dispatch_security_alert(
     actor_username: str | None = None,
     actor_ip: str | None = None,
     details: dict[str, Any] | None = None,
+    actor_id: str | None = None,  # the alert names the account, not its id
 ) -> bool:
     return maybe_alert(event_type, status, actor_username, actor_ip, details)
 

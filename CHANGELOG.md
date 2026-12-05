@@ -424,6 +424,10 @@ Start menu: Space opens a focused app, a search result's menu works from the key
 
 Video player: on a phone, tapping the picture brings the controls back while a video plays and keeps them up for 5 seconds; before, every tap hid them again at once.
 
+Activity: deleting a shared folder, or moving it to another folder, now turns off recording of its changes, so a new shared folder with the same name starts unrecorded.
+
+My activity: a change you made no longer disappears when Kiboto writes a security line for it that names no one.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -551,6 +555,8 @@ File and folder names with line breaks can no longer write fake lines into Kibot
 A person with an age limit no longer sees or plays films that Kiboto only guessed to be home videos from their names; home videos always show when their folder is marked as home videos or is a camera folder.
 
 Age limits now also apply to downloading and previewing videos in File Explorer, and to posters and pictures in Videos.
+
+Activity: file names in a private home folder are now hidden in full on the Activity screen, in its exports and in the syslog copy, even when they contain spaces, commas or quotes; a search no longer finds words that appear only inside a home folder.
 
 #### Changed
 

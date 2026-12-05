@@ -129,6 +129,14 @@ def parse_cursor(text: str) -> tuple[float, int, int] | None:
         return None
 
 
+def _outside_homes(column: str, f: Filters) -> tuple[str, list[Any]]:
+    """`column` holds the search words, but not only inside a home folder: a search never looks
+    inside one (a match there would say such a file exists)."""
+    root = f.homes.rstrip("/") if f.homes else ""
+    inside = _like(root + "/") if root else "\x00"
+    return f"({column} LIKE ? ESCAPE '\\' AND {column} NOT LIKE ? ESCAPE '\\')", [_like(f.q), inside]
+
+
 def _range(where: list[str], args: list[Any], f: Filters, ts: str) -> None:
     if f.since is not None:
         where.append(f"{ts} >= ?")
@@ -138,16 +146,35 @@ def _range(where: list[str], args: list[Any], f: Filters, ts: str) -> None:
         args.append(f.until)
 
 
+_OWNER = r"(?P<who>[^/\s\"',]+)"
+# after a path in quotes, the closing quote is the one followed by the end of the value
+_QUOTE_END = r"(?:[\s,;:)\]}]|$)"
+
+
 def mask_text(text: str, homes: str) -> str:
-    """A path inside someone's home folder anywhere in a text, as "<homes>/<name>/…"."""
-    if not homes or not text or homes.rstrip("/") not in text:
+    """A path inside someone's home folder anywhere in a text, as "<homes>/<name>/…". A file name
+    can hold spaces, commas and quotes, so everything after "<homes>/<name>/" goes: up to the
+    quote that closes the value when the path is in quotes (one that ends it, not an escaped one or
+    an apostrophe in the name), else to the end of the line."""
+    root = homes.rstrip("/") if homes else ""
+    if not root or not text or root + "/" not in text:
         return text
-    root = re.escape(homes.rstrip("/"))
-    return re.sub(root + r"/([^/\s\"',]+)/[^\s\"',]+", lambda m: f"{homes.rstrip('/')}/{m.group(1)}/…", text)
+    esc = re.escape(root)
+    quoted = rf"(?P<q>[\"']){esc}/{_OWNER}/(?:\\.|(?!(?P=q){_QUOTE_END}).)*"  # \" inside goes too
+    bare = rf"{esc}/(?P<who2>[^/\s\"',]+)/[^\n]*"
+
+    def hide(m: re.Match[str]) -> str:
+        return f"{m.group('q') or ''}{root}/{m.group('who') or m.group('who2')}/…"
+
+    return re.sub(f"{quoted}|{bare}", hide, text)
 
 
 def _mask_value(value: Any, homes: str) -> Any:
     if isinstance(value, str):
+        from backend.services.file_activity import mask_home
+
+        if homes and value.startswith(homes.rstrip("/") + "/"):
+            return mask_home(value, homes)  # a value that is a path: the whole name goes
         return mask_text(value, homes)
     if isinstance(value, dict):
         return {k: _mask_value(v, homes) for k, v in value.items()}
@@ -181,8 +208,9 @@ def _change_where(f: Filters) -> tuple[list[str], list[Any]]:
         q = f.q.lower()
         keys = [k for k, text in change_labels.LABELS.values() if q in text.lower()]
         areas = [a for a, (word, _c) in change_labels.AREAS.items() if q in word.lower()]
-        ors = ["route LIKE ? ESCAPE '\\'", "path LIKE ? ESCAPE '\\'", "username LIKE ? ESCAPE '\\'", "via LIKE ?"]
-        args += [_like(f.q)] * 4
+        path_sql, path_args = _outside_homes("path", f)
+        ors = ["route LIKE ? ESCAPE '\\'", path_sql, "username LIKE ? ESCAPE '\\'", "via LIKE ? ESCAPE '\\'"]
+        args += [_like(f.q), *path_args, _like(f.q), _like(f.q)]
         if keys:
             ors.append(f"label IN ({','.join('?' * len(keys))})")
             args += keys
@@ -265,10 +293,9 @@ def _security_where(f: Filters) -> tuple[list[str], list[Any]]:
         where.append("(CASE WHEN COALESCE(actor_username, '') IN ('', 'system') THEN 'kiboto' ELSE 'person' END) = ?")
         args.append(f.trigger)
     if f.q:
-        where.append(
-            "(event_type LIKE ? ESCAPE '\\' OR actor_username LIKE ? ESCAPE '\\' OR details_json LIKE ? ESCAPE '\\')"
-        )
-        args += [_like(f.q)] * 3
+        details_sql, details_args = _outside_homes("details_json", f)
+        where.append(f"(event_type LIKE ? ESCAPE '\\' OR actor_username LIKE ? ESCAPE '\\' OR {details_sql})")
+        args += [_like(f.q), _like(f.q), *details_args]
     return where, args
 
 
@@ -427,8 +454,10 @@ def _event_where(f: Filters) -> tuple[list[str], list[Any]]:
             where.append(f"{trig} = ?")
             args += [*t_args, f.trigger]
     if f.q:
-        where.append("(title LIKE ? ESCAPE '\\' OR message LIKE ? ESCAPE '\\')")
-        args += [_like(f.q)] * 2
+        title_sql, title_args = _outside_homes("title", f)
+        message_sql, message_args = _outside_homes("message", f)
+        where.append(f"({title_sql} OR {message_sql})")
+        args += [*title_args, *message_args]
     return where, args
 
 

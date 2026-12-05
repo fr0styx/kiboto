@@ -586,15 +586,17 @@ class SambaEngine:
 
         self._shares[share.name] = share
         self._save_shares_json()
+        _forget_activity(share.name, share.path)  # recording was turned on for its old folder
         self.generate_and_save_conf()
         self.reload_service()
         return share
 
     def remove_share(self, name: str) -> bool:
-        """Removes a share and regenerates smb.conf."""
+        """Removes a share and regenerates smb.conf. Its recording setting goes with it."""
         if name in self._shares:
             del self._shares[name]
             self._save_shares_json()
+            _forget_activity(name, "")
             self.generate_and_save_conf()
             self.reload_service()
             return True
@@ -606,7 +608,7 @@ class SambaEngine:
         if not any(getattr(s, "guest_ok", False) for s in self._shares.values()):
             # B11 (SEC-22): no guest share, so a wrong password is refused, never mapped to guest
             glob = glob.replace("map to guest = Bad User", "map to guest = Never")
-        audit = _audited()
+        audit = _audited(self._shares)
         if samba_host.active():  # the machine's own smbd: told what the container's image sets
             glob += "\n" + "\n".join(samba_host.global_lines(SAMBA_DIR))
         elif audit:  # the Samba container: the audit lines of recorded shares to its output
@@ -1119,13 +1121,29 @@ def module_lines(share: "SambaShareConfig", audited: "set[str] | None" = None) -
     return lines
 
 
-def _audited() -> set[str]:
+def _forget_activity(name: str, path: str) -> None:
+    """A deleted share (path "") or one now on another folder loses its recording setting."""
+    try:
+        from backend.services import share_activity
+
+        if share_activity.forget(name) if not path else share_activity.forget_unless_at(name, path):
+            logger.info("[SambaEngine] Recording of %s's changes is off: the share was removed or moved", name)
+    except (OSError, ValueError):
+        ignored("backend.services.samba_engine._forget_activity")
+
+
+def _audited(shares: "dict[str, SambaShareConfig] | None" = None) -> set[str]:
     """The shares whose changes over SMB are recorded, where Kiboto's Samba can record them; never
-    one in the private folders."""
+    one in the private folders, and only on the folder recording was turned on for."""
     try:
         from backend.services import share_activity, smb_audit
 
-        names = {n for n in share_activity.on_names() if not share_activity.private(share_activity.get(n)["path"])}
+        def recorded(name: str) -> bool:
+            saved, share = share_activity.get(name)["path"], (shares or {}).get(name)
+            here = shares is None or (share is not None and os.path.normpath(share.path) == saved)
+            return here and not share_activity.private(saved)
+
+        names = {n for n in share_activity.on_names() if recorded(n)}
         return names if names and smb_audit.support()[0] else set()
     except (OSError, ValueError, RuntimeError):
         ignored("backend.services.samba_engine._audited")

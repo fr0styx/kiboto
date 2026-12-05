@@ -14,7 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from backend.auth import AuthenticatedPrincipal, require_scope
+from backend.auth import AuthenticatedPrincipal, client_ip, require_scope
 from backend.services import file_activity, share_activity
 
 router = APIRouter(prefix="/storage", tags=["Storage"])
@@ -109,7 +109,7 @@ def put_share_activity(
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=principal.username,
-        actor_ip=request.client.host if request.client else "",
+        actor_ip=client_ip(request),
         details={"share": name, "on": saved["on"], "reads": saved["reads"], "left_out": saved["ignore"]},
     )
     reloaded = _reload_samba(name) if before["on"] != saved["on"] else False

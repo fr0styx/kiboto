@@ -100,6 +100,33 @@ def put(name: str, path: str, on: bool, reads: bool, ignore: list[str]) -> dict[
     return get(name)
 
 
+@json_locked(lambda *a, **k: _file())
+def forget(name: str) -> bool:
+    """A shared folder that was deleted (or now points at another folder) loses its settings: a
+    new one under the same name starts unrecorded. Returns whether there was anything to forget."""
+    if not os.path.exists(_file()):
+        return False
+    data = read_json(_file(), {})
+    shares = data.get("shares") if isinstance(data, dict) else None
+    if not isinstance(shares, dict) or name not in shares:
+        return False
+    del shares[name]
+    atomic_write_json(_file(), data)
+    _cache["mtime"] = None
+    return True
+
+
+def forget_unless_at(name: str, path: str) -> bool:
+    """Forgets a shared folder's settings when they were saved for another folder than `path`."""
+    saved = get(name)["path"]
+    return bool(saved) and saved != os.path.normpath(path) and forget(name)
+
+
+def _inside(path: str, root: str) -> bool:
+    norm = os.path.normpath(path or "/")
+    return norm == root or norm.startswith(root.rstrip("/") + "/")
+
+
 def any_on() -> bool:
     return bool(on_names())
 
@@ -109,25 +136,26 @@ def on_names() -> list[str]:
     return [n for n, s in _all().items() if isinstance(s, dict) and s.get("on")]
 
 
-def on_for_share(name: str) -> dict[str, Any] | None:
-    """The settings of a shared folder that is recorded, by its name; None when it is not."""
+def on_for_share(name: str, path: str = "") -> dict[str, Any] | None:
+    """The settings of a shared folder that is recorded, by its name; None when it is not, or when
+    `path` (the changed file) is outside the folder they were saved for: a share of that name made
+    later on another folder is not the one an administrator turned on."""
     rule = get(name) if name in _all() else None
-    return rule if rule and rule["on"] else None
+    if not rule or not rule["on"]:
+        return None
+    return rule if not path or not rule["path"] or _inside(path, rule["path"]) else None
 
 
 def on_for_path(path: str) -> tuple[str, dict[str, Any]] | None:
     """(name, settings) of the recorded shared folder a path is in (the innermost), by the words of
     the path only."""
-    norm = os.path.normpath(path or "/")
     best: tuple[str, dict[str, Any]] | None = None
     for name in _all():
         rule = get(name)
         root = rule["path"]
         if not rule["on"] or not root or root == "/":
             continue
-        if (norm == root or norm.startswith(root.rstrip("/") + "/")) and (
-            best is None or len(root) > len(best[1]["path"])
-        ):
+        if _inside(path, root) and (best is None or len(root) > len(best[1]["path"])):
             best = (name, rule)
     return best
 
@@ -198,7 +226,7 @@ def note(
                 new = os.path.join(target, name)
             if noise(path) and not noise(new):
                 action, path, target, detail = "write", new, "", ""  # a save through a temporary file
-        found = (share, on_for_share(share)) if share else on_for_path(path)
+        found = (share, on_for_share(share, path)) if share else on_for_path(path)
         if (not found or not found[1]) and target:
             found = on_for_path(target)
         rule = found[1] if found else None

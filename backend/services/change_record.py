@@ -71,9 +71,12 @@ _state: dict[str, Any] = {
     "rows": 0,
 }
 
-# the security events written while this request runs (users_db.log_security_event): its change
-# record points at them, and the Activity screen shows the hand-written line once, not twice
-_REQUEST_EVENTS: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar("kiboto_change_events", default=None)
+# the security events written while this request runs (users_db.log_security_event), with the
+# account each names: its change record points at the ones naming the same person, and the
+# Activity screen shows the hand-written line once, not twice
+_REQUEST_EVENTS: contextvars.ContextVar[list[tuple[str, str]] | None] = contextvars.ContextVar(
+    "kiboto_change_events", default=None
+)
 
 
 # what a route says when this request changed nothing after all (unchanged()): no record
@@ -84,18 +87,18 @@ def unchanged() -> None:
     """Called by a route that the desktop sends by itself and that found nothing to do (the server
     already has a time zone): the request is not recorded as anyone's change."""
     seen = _REQUEST_EVENTS.get()
-    if seen is not None and _UNCHANGED not in seen:
-        seen.append(_UNCHANGED)
+    if seen is not None and (_UNCHANGED, "") not in seen:
+        seen.append((_UNCHANGED, ""))
 
 
 def retention_days() -> int:
     return int(getattr(config, "AUDIT_RETENTION_DAYS", 365) or 0)
 
 
-def _security_event_seen(event_type: str, status: str, *_args: Any) -> None:
+def _security_event_seen(event_type: str, status: str, *_args: Any, actor_id: str | None = None) -> None:
     seen = _REQUEST_EVENTS.get()
     if seen is not None and len(seen) < 20:
-        seen.append(str(event_type))
+        seen.append((str(event_type), str(actor_id or "")))
 
 
 def begin() -> contextvars.Token:
@@ -103,7 +106,7 @@ def begin() -> contextvars.Token:
     return _REQUEST_EVENTS.set([])
 
 
-def end(token: contextvars.Token) -> list[str]:
+def end(token: contextvars.Token) -> list[tuple[str, str]]:
     seen = _REQUEST_EVENTS.get() or []
     _REQUEST_EVENTS.reset(token)
     return seen
@@ -131,11 +134,18 @@ def _concrete(route: str, path: str) -> str:
     return change_labels.route_key("/".join(out))
 
 
-def note(scope: dict[str, Any], status: int, events: list[str] | None = None) -> bool:
+def _linked(events: list[tuple[str, str]] | None, user_id: str) -> str:
+    """The security events that stand for this change: only those naming the same person, so a
+    change is hidden behind a line that shows in their own My activity, never behind one that
+    names no one (or someone else)."""
+    return ",".join(t for t, by in events or [] if user_id and by == user_id)[:200]
+
+
+def note(scope: dict[str, Any], status: int, events: list[tuple[str, str]] | None = None) -> bool:
     """Queues one change after its response went out. Returns whether it was queued; never raises."""
     try:
         method = scope.get("method", "")
-        if method not in METHODS or _UNCHANGED in (events or []):
+        if method not in METHODS or (_UNCHANGED, "") in (events or []):
             return False
         path = str(scope.get("path") or "")
         if not path.startswith(("/api/", "/redfish")):
@@ -175,7 +185,7 @@ def note(scope: dict[str, Any], status: int, events: list[str] | None = None) ->
                 _concrete(route, path),
                 int(status),
                 correlation_id_ctx.get()[:64],
-                ",".join(events or [])[:200],
+                _linked(events, str(sess.get("user_id") or "")),
             )
         )
         _ensure_writer()
