@@ -114,6 +114,7 @@ def decode(body: bytes) -> dict[str, Any]:
 # --- a connection -------------------------------------------------------------------------------
 def _tls(ip: str, port: int, timeout: float) -> Any:
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2  # never TLS 1.0 or 1.1, whatever the system's OpenSSL allows
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE  # the device's own certificate (see the module's note)
     raw = socket.create_connection((ip, port), timeout=timeout)

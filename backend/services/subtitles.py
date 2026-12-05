@@ -27,6 +27,8 @@ import re
 import threading
 from typing import NamedTuple
 
+from backend.logging_config import one_line
+
 logger = logging.getLogger("kiboto.subtitles")
 
 FORMATS = {".srt": "srt", ".vtt": "vtt", ".ass": "ass", ".ssa": "ssa"}
@@ -345,7 +347,7 @@ def _read_track(path: str, index: int) -> dict:
             try:
                 subs = stream.decode(packet)
             except FFmpegError:
-                logger.debug("Unreadable subtitle packet in %s", path, exc_info=True)
+                logger.debug("Unreadable subtitle packet in %s", one_line(path), exc_info=True)
                 continue
             for sub in subs:
                 event = getattr(sub, "ass", None)  # "ReadOrder,Layer,Style,Name,MarginL,MarginR,MarginV,Effect,Text"
@@ -372,7 +374,7 @@ def track(path: str, index: int) -> dict:
             with open(target, encoding="utf-8") as f:
                 return json.load(f)
         except FileNotFoundError:
-            logger.debug("Subtitle track %s of %s not read yet", index, os.path.basename(path))
+            logger.debug("Subtitle track %s of %s not read yet", index, one_line(os.path.basename(path)))
         except ValueError:
             logger.info("Unreadable subtitle cache %s, reading again", target)
         data = _read_track(path, index)

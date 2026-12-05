@@ -27,6 +27,8 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlencode, urlparse
 
+from backend.logging_config import one_line
+
 logger = logging.getLogger("kiboto.opensubtitles")
 
 API = "https://api.opensubtitles.com/api/v1"
@@ -132,7 +134,7 @@ def search(
         if use_hash:
             params["moviehash"] = movie_hash(path)
     except (OSError, ValueError):
-        logger.debug("No hash for %s", os.path.basename(path), exc_info=True)
+        logger.debug("No hash for %s", one_line(os.path.basename(path)), exc_info=True)
     data = _call("GET", "/subtitles?" + urlencode(sorted(params.items())), creds, http)
     out = []
     for item in (data or {}).get("data") or []:

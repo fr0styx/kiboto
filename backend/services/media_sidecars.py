@@ -23,6 +23,7 @@ import threading
 import time
 from typing import Any
 
+from backend.logging_config import one_line
 from backend.services import subtitles
 
 logger = logging.getLogger("kiboto.media_sidecars")
@@ -127,7 +128,7 @@ def listing(folder: str) -> list[tuple[str, bool]]:
         with os.scandir(folder) as it:
             entries = [(e.name, e.is_dir(follow_symlinks=False)) for e in it if not e.name.startswith(".")]
     except OSError:
-        logger.debug("Could not list %s", folder, exc_info=True)
+        logger.debug("Could not list %s", one_line(folder), exc_info=True)
         return []
     with _list_lock:
         if len(_list_cache) > 256:
@@ -257,7 +258,7 @@ def _nfo_fields(path: str) -> dict[str, Any]:
         start = raw.find(b"<")
         root = ET.fromstring(raw[start:] if start > 0 else raw)  # noqa: S314
     except (OSError, ET.ParseError, ValueError):
-        logger.debug("Unreadable .nfo %s", path, exc_info=True)
+        logger.debug("Unreadable .nfo %s", one_line(path), exc_info=True)
         return {}
 
     def text(tag: str) -> str:

@@ -13,7 +13,10 @@
 
 const EXTRA = { ß: 'ss', ı: 'i', ø: 'o', æ: 'ae', œ: 'oe', đ: 'd', ł: 'l', þ: 'th' };
 const UMLAUT = { ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue' };
-const CJK = /[぀-ヿ㐀-鿿豈-﫿가-힯]/;
+// Kana, CJK ideographs (with extension A), CJK compatibility ideographs and Hangul, written as escapes: a
+// look-alike character once started the compatibility range at U+8C48, taking in Yi, the surrogates and
+// the private-use area
+const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]/;
 
 /** Accent, width and case folding: "Ｃafé" and "cafe" are the same; ß is ss. */
 export function fold(text) {

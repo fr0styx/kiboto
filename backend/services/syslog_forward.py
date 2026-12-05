@@ -109,6 +109,7 @@ class Sender:
         if not cfg.get("tls"):
             return raw
         ctx = ssl.create_default_context()
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2  # never TLS 1.0 or 1.1, whatever the system's OpenSSL allows
         if not cfg.get("verify", True):
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE

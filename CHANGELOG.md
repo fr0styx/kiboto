@@ -414,6 +414,12 @@ Phones in German: the Settings tab is labelled "System", so all five tabs have t
 
 Typed search commands such as ">snap" are shown only to people who may run them.
 
+Search no longer treats a single Yi or private-use character as a Chinese word.
+
+Start's search finds Kiboto's apps by their English names in every language, so “photo” finds Fotos in German.
+
+Start's search no longer offers “Refresh system readings” to people who cannot see the hardware.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -535,6 +541,8 @@ Firewall: the warning about turning it on from outside your home now judges Tail
 Kiboto OS: password sign-in over SSH goes off after the first sign-in even when the first try failed; it is tried again at each start until done, unless you chose on the page.
 
 Going back to an earlier version accepts only a version kept on the machine.
+
+File and folder names with line breaks can no longer write fake lines into Kiboto's log, and syslog forwarding, casting and the app-address check never use TLS older than 1.2.
 
 #### Changed
 
@@ -941,12 +949,6 @@ Administrators choose the apps Start pins for each role (Settings → Appearance
 #### Improvements
 
 Search (Ctrl/Cmd+K) ranks results better: whole names first, then name starts, word starts and initials; accents, ß and umlauts typed as ae/oe/ue match; one typo is forgiven from four letters; typing in Chinese or Japanese no longer searches half-composed words.
-
-#### Fixed
-
-Start's search finds Kiboto's apps by their English names in every language, so “photo” finds Fotos in German.
-
-Start's search no longer offers “Refresh system readings” to people who cannot see the hardware.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

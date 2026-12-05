@@ -125,6 +125,7 @@ def probe(port: int) -> str | None:
     except OSError:
         return None
     ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2  # never TLS 1.0 or 1.1, whatever the system's OpenSSL allows
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
     try:

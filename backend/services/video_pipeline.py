@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any
 
+from backend.logging_config import one_line
+
 logger = logging.getLogger("kiboto.video_pipeline")
 
 COPY, FULL = "copy", "full"
@@ -149,7 +151,7 @@ def open_source(path: str, decode_video: bool):
             return av.open(path, "r", hwaccel=HWAccel(device_type=device, allow_software_fallback=True))
         except (FFmpegError, TypeError, ValueError, OSError, RuntimeError) as e:
             # this file's codec isn't one the GPU decodes (or it can't now): this file on the CPU
-            logger.info("Decoding %s on the CPU: %s", os.path.basename(path), e)
+            logger.info("Decoding %s on the CPU: %s", one_line(os.path.basename(path)), one_line(e))
     return av.open(path)
 
 
