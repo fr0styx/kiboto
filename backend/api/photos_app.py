@@ -163,7 +163,10 @@ async def photos_faces_put(req: PhotosFacesIn):
 async def photos_faces_forget(req: PhotosForgetIn | None = None):
     """Deletes every face, person and name found in photos, and turns people grouping off; with
     delete_model also the downloaded face model."""
-    await asyncio.to_thread(photo_faces.forget_all, bool(req and req.delete_model))
+    try:
+        await asyncio.to_thread(photo_faces.forget_all, bool(req and req.delete_model))
+    except face_fetch.FetchError as e:
+        raise _fetch_refused(e) from None
     return await asyncio.to_thread(photo_faces.status, True)
 
 
@@ -191,8 +194,12 @@ async def photos_face_model_cancel():
 
 @router.delete("/photos/faces/model", dependencies=[ADMIN])
 async def photos_face_model_delete():
-    """Deletes the downloaded face model files (faces already found stay until Forget everything)."""
-    await asyncio.to_thread(face_fetch.delete_files)
+    """Deletes the downloaded face model files (faces already found stay until Forget everything);
+    409 face_model_busy while a download is still stopping."""
+    try:
+        await asyncio.to_thread(face_fetch.delete_files)
+    except face_fetch.FetchError as e:
+        raise _fetch_refused(e) from None
     return await asyncio.to_thread(photo_faces.status, True)
 
 

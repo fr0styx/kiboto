@@ -786,7 +786,7 @@ request and response schemas.
 | `GET` | `/api/v1/photos/faces` | any of `shares:read`, `storage:read`, `system:view` | Whether people grouping is on and which face model reads faces; for an administrator also the kids allowed and how far it got |
 | `PUT` | `/api/v1/photos/faces` | `system:config` | An administrator turns people grouping on or off and chooses the kids whose photos may be read |
 | `POST` | `/api/v1/photos/faces/forget` | `system:config` | Deletes every face, person and name found in photos, and turns people grouping off; with delete_model also the downloaded face model |
-| `DELETE` | `/api/v1/photos/faces/model` | `system:config` | Deletes the downloaded face model files (faces already found stay until Forget everything) |
+| `DELETE` | `/api/v1/photos/faces/model` | `system:config` | Deletes the downloaded face model files (faces already found stay until Forget everything); 409 face_model_busy while a download is still… |
 | `POST` | `/api/v1/photos/faces/model` | `system:config` | Starts the one-time download of the face model (YuNet and SFace with OpenCV and NumPy, from fixed addresses, checked against fixed SHA-25… |
 | `POST` | `/api/v1/photos/faces/model/cancel` | `system:config` | Stops the face model download; the part fetched so far is deleted |
 | `GET` | `/api/v1/photos/invitees` | any of `shares:user_write`, `files:write`, `storage:admin` | The people and groups an album can be shared with (names only), for those who make and change albums: guests and read-only tokens don't g… |

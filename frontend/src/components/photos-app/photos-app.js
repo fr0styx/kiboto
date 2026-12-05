@@ -487,11 +487,13 @@ export function setView(/** @type {string} */ view, /** @type {(() => void)|unde
   S.drawn = { view, then, blind: !S.overview };
   const box = $('[data-pa-view]');
   if (box) box.scrollTop = 0; // a new view starts at its top: only the view scrolls, never the window or page
-  if (then) return then();
-  if (view !== 'timeline' && S.pick && !S.pick.items) {
+  // a choice ends with its view: any pick when another view is chosen, and always one made among
+  // given photos (an album's, to take some out), whose tiles are not on any other view
+  if (S.pick && (view !== 'timeline' || S.pick.items)) {
     S.pick = null;
     drawPickBar();
   }
+  if (then) return then();
   const ov = S.overview;
   const libraryView = ['timeline', 'onthisday', 'places', 'things', 'map'].includes(view);
   if (libraryView && ov && !ov.photos) {

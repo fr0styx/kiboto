@@ -80200,7 +80200,7 @@
   },
   "/api/v1/photos/faces/model": {
    "delete": {
-    "description": "Deletes the downloaded face model files (faces already found stay until Forget everything).",
+    "description": "Deletes the downloaded face model files (faces already found stay until Forget everything);\n409 face_model_busy while a download is still stopping.",
     "operationId": "photos_face_model_delete_api_v1_photos_faces_model_delete",
     "responses": {
      "200": {

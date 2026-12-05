@@ -112,6 +112,11 @@ export function stateText(/** @type {any} */ st, admin = false) {
     return admin
       ? t('photos.faces_off_admin', 'People in photos is off. You can turn it on below.')
       : t('photos.faces_off', 'People in photos is off. An administrator can turn it on.');
+  if (!st.model && admin && st.fetch?.state === 'failed')
+    return t(
+      'photos.faces_model_failed_admin',
+      'People in photos is on, but the face model is not working, so no faces are found. What went wrong is shown below.'
+    );
   if (!st.model)
     return admin
       ? t(
@@ -192,20 +197,37 @@ async function namePerson(/** @type {() => any} */ again, /** @type {number} */ 
       <input type="text" maxlength="60" class="pa-input" data-i18n-aria-label="photos.name_label" aria-label="${t('photos.name_label', 'Name for everyone on this NAS')}"
         placeholder="${t('photos.name_label', 'Name for everyone on this NAS')}" />
       <button type="submit" class="btn-pill-toggle is-primary is-small">${t('photos.save', 'Save')}</button>
+      <button type="button" class="btn-pill-toggle is-ghost is-small" data-name-cancel>${t('photos.cancel', 'Cancel')}</button>
     </form>`
   );
+  const box = li.closest('ul')?.parentElement;
   const form = /** @type {HTMLFormElement} */ (li.querySelector('form'));
   const input = /** @type {HTMLInputElement} */ (form.querySelector('input'));
+  const close = () => {
+    form.remove();
+    btn.focus();
+  };
   input.focus();
+  form.querySelector('[data-name-cancel]')?.addEventListener('click', close);
+  form.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation(); // the window stays open
+    close();
+  });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    let keep = pid;
     try {
       const res = await photosApi.setPerson(pid, { name: input.value });
       if (res?.merged) showToast(t('photos.merged', 'Put together with {name}.', { name: res.name }), 'success');
+      keep = Number(res?.person_id) || pid;
     } catch (err) {
       showToast(errorText(err), 'error');
     }
-    again();
+    await again();
+    // focus stays with the person just named, not on the page
+    /** @type {HTMLElement|null|undefined} */ (box?.querySelector(`[data-pid="${keep}"]`))?.focus();
   });
 }
 

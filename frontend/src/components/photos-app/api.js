@@ -79,7 +79,9 @@ export function errorText(/** @type {any} */ err) {
         'A link shows only the photos you added yourself and may change, and this album has none of them.'
       ),
     person_not_found: () => t('photos.err_person_not_found', 'This person is not in photos you can open.'),
-    faces_guest: () => t('photos.err_faces_guest', "Guests can't name people."),
+    faces_guest: () => t('photos.err_faces_guest', "Kids and guests can't name or hide people."),
+    face_model_busy: () =>
+      t('photos.err_face_model_busy', 'The face model download is still stopping. Try again in a moment.'),
   };
   const own = /** @type {Record<string, () => string>} */ (known)[code];
   if (own) return own();

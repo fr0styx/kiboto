@@ -320,20 +320,23 @@ def _member_ok(info: zipfile.ZipInfo) -> bool:
     return not stat.S_ISLNK(info.external_attr >> 16)
 
 
-def _unpack_into(wheel: str, site: str) -> None:
+def _unpack_into(wheel: str, site: str, cancelled: Callable[[], bool] | None = None) -> None:
     with zipfile.ZipFile(wheel) as z:
         infos = [i for i in z.infolist() if not i.is_dir()]
         if not all(_member_ok(i) for i in infos) or sum(i.file_size for i in infos) > MAX_UNPACKED:
             raise FetchError("face_model_package", f"{os.path.basename(wheel)} is not a package Kiboto can unpack.")
         for info in infos:
+            if cancelled is not None and cancelled():
+                raise _Cancelled
             target = os.path.join(site, *PurePosixPath(info.filename).parts)
             os.makedirs(os.path.dirname(target), exist_ok=True)
             with z.open(info) as src, open(target, "wb") as dst:
                 shutil.copyfileobj(src, dst, CHUNK)
 
 
-def unpack(want: tuple[Pin, ...]) -> str:
-    """Unpacks the verified wheels into a new site folder and puts it in place of the old one."""
+def unpack(want: tuple[Pin, ...], cancelled: Callable[[], bool] | None = None) -> str:
+    """Unpacks the verified wheels into a new site folder and puts it in place of the old one;
+    `cancelled` is asked between files (the new folder is deleted and _Cancelled raised)."""
     base = folder()
     site, fresh = os.path.join(base, SITE), os.path.join(base, SITE + ".new")
     shutil.rmtree(fresh, ignore_errors=True)
@@ -341,10 +344,10 @@ def unpack(want: tuple[Pin, ...]) -> str:
     try:
         for pin in want:
             if pin.wheel:
-                _unpack_into(_path(pin), fresh)
+                _unpack_into(_path(pin), fresh, cancelled)
         with open(os.path.join(fresh, MARKER), "w", encoding="utf-8") as f:
             f.write(_marker_text(want))
-    except (OSError, zipfile.BadZipFile, FetchError):
+    except (OSError, zipfile.BadZipFile, FetchError, _Cancelled):
         shutil.rmtree(fresh, ignore_errors=True)
         raise
     shutil.rmtree(site, ignore_errors=True)
@@ -481,7 +484,7 @@ def _run(want: tuple[Pin, ...], job_id: str, cancel_ev: threading.Event, on_read
             fetch_one(pin, progress, cancel_ev.is_set)
         if cancel_ev.is_set():
             raise _Cancelled
-        unpack(want)
+        unpack(want, cancel_ev.is_set)
     except _Cancelled:
         _discard_parts(want)
         job_manager.finish(job_id, status="cancelled")
@@ -537,6 +540,8 @@ def state() -> dict[str, Any]:
     if downloading():
         out.update(state="downloading", done_bytes=done, total_bytes=total, file=file)
         out["percent"] = round(100.0 * done / max(total, 1), 1)
+    elif _STATE["broken"]:  # the files are here but the model would not start: offer the download again
+        out["state"] = "failed"
     else:
         out["state"] = "ready" if ready() else ("failed" if error else "absent")
     return out
@@ -594,12 +599,16 @@ def _load_checked(want: tuple[Pin, ...]) -> Any:
 
 
 def delete_files() -> bool:
-    """Deletes the downloaded files (a running download is stopped first) and takes the model away."""
+    """Deletes the downloaded files (a running download is stopped first) and takes the model away.
+    Raises FetchError (face_model_busy) when the download has not stopped in time, so nothing is
+    deleted while it may still write."""
     cancel()
     with _LOCK:
         t = _STATE["thread"]
     if t is not None and t.is_alive():
         t.join(TIMEOUT + 5)
+        if t.is_alive():
+            raise FetchError("face_model_busy", "The face model download is still stopping. Try again in a moment.")
     unload()
     existed = os.path.isdir(folder())
     shutil.rmtree(folder(), ignore_errors=True)

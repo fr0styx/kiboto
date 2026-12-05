@@ -460,7 +460,8 @@ def test_a_model_that_cannot_start_is_said(served, monkeypatch):
     monkeypatch.setattr(face_yunet, "YuNetSFace", broken)
     assert face_fetch.load() is None
     st = face_fetch.state()
-    assert st["state"] == "ready" and st["error"]["code"] == "face_model_load" and "libGL" in st["error"]["message"]
+    # "failed": the administrator gets the error with "Try the download again", not a dead end
+    assert st["state"] == "failed" and st["error"]["code"] == "face_model_load" and "libGL" in st["error"]["message"]
     assert face_fetch.model_name() is None  # so People says the model is missing, not that it reads
     tried = []
     monkeypatch.setattr(face_fetch, "_load_checked", lambda want: tried.append(1))
@@ -469,6 +470,54 @@ def test_a_model_that_cannot_start_is_said(served, monkeypatch):
     _wait()
     face_fetch.load()
     assert tried == [1]
+
+
+def test_cancel_during_the_unpack_stops_it_and_leaves_no_folder(served, monkeypatch):
+    real = face_fetch.unpack
+    ready = []
+
+    def press_cancel_then_unpack(want, cancelled=None):
+        assert face_fetch.cancel()  # pressed while the bar sits near 100 %
+        return real(want, cancelled)
+
+    monkeypatch.setattr(face_fetch, "unpack", press_cancel_then_unpack)
+    face_fetch.start(on_ready=lambda: ready.append(1))
+    _wait()
+    assert _last_job()["status"] == "cancelled" and ready == []
+    assert face_fetch.state()["state"] == "absent"
+    assert not os.path.exists(os.path.join(face_fetch.folder(), "site.new"))
+    assert not os.path.exists(os.path.join(face_fetch.folder(), "site"))
+
+
+def test_delete_waits_for_a_download_that_will_not_stop(served, monkeypatch):
+    class Stuck:
+        def is_alive(self):
+            return True
+
+        def join(self, timeout=None):
+            self.waited = timeout
+
+    os.makedirs(face_fetch.folder(), exist_ok=True)
+    stuck = Stuck()
+    monkeypatch.setitem(face_fetch._STATE, "thread", stuck)
+    monkeypatch.setitem(face_fetch._STATE, "cancel", None)
+    with pytest.raises(face_fetch.FetchError) as e:
+        face_fetch.delete_files()
+    assert e.value.code == "face_model_busy" and stuck.waited == face_fetch.TIMEOUT + 5
+    assert os.path.isdir(face_fetch.folder())  # nothing deleted while it may still write
+    monkeypatch.setitem(face_fetch._STATE, "thread", None)  # it stopped: the fixture's delete goes through
+
+
+def test_the_delete_routes_say_busy(client, auth_headers, monkeypatch):
+    def busy(*a, **k):
+        raise face_fetch.FetchError("face_model_busy", "still stopping")
+
+    monkeypatch.setattr(face_fetch, "delete_files", busy)
+    res = client.delete("/api/photos/faces/model", headers=auth_headers)
+    assert res.status_code == 409 and res.json()["error"] == "face_model_busy"
+    monkeypatch.setattr(photo_faces, "forget_all", busy)
+    res = client.post("/api/photos/faces/forget", json={"delete_model": True}, headers=auth_headers)
+    assert res.status_code == 409 and res.json()["error"] == "face_model_busy"
 
 
 def test_a_wheel_without_a_record_is_checked_by_its_bytes(served, monkeypatch):

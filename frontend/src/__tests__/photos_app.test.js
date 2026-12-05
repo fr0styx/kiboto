@@ -101,6 +101,8 @@ describe('server calls', () => {
       'faces_guest',
     ])
       expect(errorText({ body: { error: code } })).not.toBe(code);
+    expect(errorText({ body: { error: 'faces_guest' } })).toBe("Kids and guests can't name or hide people.");
+    expect(errorText({ body: { error: 'face_model_busy' } })).toMatch(/still stopping/);
     expect(errorText({ body: { detail: 'Bad date' } })).toBe('Bad date');
     expect(errorText(new Error('boom'))).toBe('boom');
     // the message is already in the reader's language: it wins over the server's English detail
@@ -237,6 +239,38 @@ describe('people', () => {
     expect(people.stateText({ enabled: true, model: null })).toMatch(/face model is not on this NAS/);
     expect(people.stateText({ enabled: true, model: 'm', running: true })).toMatch(/Reading/);
     expect(people.stateText({ enabled: true, model: 'm', running: false })).toBe('');
+    const failed = { enabled: true, model: null, fetch: { state: 'failed' } };
+    expect(people.stateText(failed, true)).toMatch(/face model is not working/);
+    expect(people.stateText(failed, false)).toMatch(/face model is not on this NAS/);
+  });
+
+  it('ends a name being typed with Escape or Cancel, and keeps focus on the person after Save', async () => {
+    answers['/api/photos/faces'] = { enabled: true, model: 'm' };
+    answers['/api/photos/people'] = { people: [{ person_id: 5, name: '', count: 2, cover: { file_id: 12 } }] };
+    answers['PUT /api/photos/people/5'] = { person_id: 5, name: 'Bo', merged: false };
+    const main = document.createElement('div');
+    document.body.appendChild(main);
+    await people.renderPeople(ctxOf(main, { overview: { is_admin: false, can_name: true } }));
+    const rename = main.querySelector('[data-name-pid="5"]');
+    rename.click();
+    main.querySelector('.pa-name-form input').dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(main.querySelector('.pa-name-form')).not.toBeNull();
+    main
+      .querySelector('.pa-name-form input')
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(main.querySelector('.pa-name-form')).toBeNull();
+    expect(document.activeElement).toBe(rename);
+    rename.click();
+    main.querySelector('[data-name-cancel]').click();
+    expect(main.querySelector('.pa-name-form')).toBeNull();
+    expect(document.activeElement).toBe(rename);
+    rename.click();
+    const form = main.querySelector('.pa-name-form');
+    form.querySelector('input').value = 'Bo';
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() => expect(document.activeElement?.dataset?.pid).toBe('5'));
+    expect(calls.find((c) => c[0] === 'PUT')[2]).toEqual({ name: 'Bo' });
+    main.remove();
   });
 
   it('draws people and, for administrators, the settings', () => {
@@ -585,6 +619,43 @@ describe('shared albums', () => {
     expect(await shared.renderAlbum(ctx, 'a1')).toBeNull();
     expect(main.textContent).toContain('gone');
   });
+
+  it('offers to take out only what the person may, says what stayed, and nothing to a guest', async () => {
+    const mixed = {
+      ...album,
+      can_manage: false,
+      days: days(['2024-07-01', [photo(1, { added_by: 'ann' }), photo(2, { added_by: 'ben' })]]),
+    };
+    expect(shared.removable(mixed, mixed.days[0].items, '')).toEqual([]);
+    expect(shared.removable(album, album.days[0].items, '')).toHaveLength(2); // the maker: any
+    answers['/api/photos/shared-albums/a1'] = mixed;
+    answers['POST /api/photos/shared-albums/a1/photos/remove'] = { removed: [] };
+    const main = document.createElement('div');
+    const ctx = ctxOf(main, { overview: { me: 'ann', can_album: true } });
+    await shared.renderAlbum(ctx, 'a1');
+    main.querySelector('[data-sa-act="remove"]').click();
+    expect(ctx.pickFrom.mock.calls[0][0].map((p) => p.path)).toEqual([photo(1).path]);
+    await ctx.pickFrom.mock.calls[0][2]([photo(1).path]);
+    expect(toasts.at(-1)).toEqual([expect.stringMatching(/^Some photos stayed in the album/), 'warn']);
+
+    await shared.renderAlbum(ctxOf(main, { overview: { me: 'cat', can_album: true } }), 'a1');
+    expect(main.querySelector('[data-sa-act="remove"]')).toBeNull(); // cat added none of them
+    expect(main.querySelector('[data-sa-act="add"]')).not.toBeNull();
+
+    await shared.renderAlbum(ctxOf(main, { overview: { me: 'ann', can_album: false } }), 'a1');
+    expect(main.querySelector('[data-sa-act="add"]')).toBeNull(); // a guest can't write to albums
+    expect(main.querySelector('[data-sa-act="remove"]')).toBeNull();
+  });
+
+  it('says a link shows the photos the maker added', async () => {
+    answers['/api/photos/shared-albums/a1'] = album;
+    answers['POST /api/photos/shared-albums/a1/link'] = { url: '/s/abc' };
+    const main = document.createElement('div');
+    await shared.renderAlbum(ctxOf(main), 'a1');
+    main.querySelector('[data-sa-act="link"]').click();
+    await flush();
+    expect(main.querySelector('.pa-link').textContent).toContain('sees the photos you added to this album');
+  });
 });
 
 describe('the window', () => {
@@ -784,6 +855,13 @@ describe('the window', () => {
     await flush();
     await nav('places');
     expect(app.S.pick).toBeNull();
+
+    app.pickFrom([photo(5)], 'Take out', out); // a take-out pick ends with its view, even on Timeline
+    await nav('timeline');
+    expect(app.S.pick).toBeNull();
+    expect(bar.hidden).toBe(true);
+    view().querySelector('.pa-tile[data-i="0"]').click();
+    await vi.waitFor(() => expect(viewer).toHaveBeenCalled()); // a tile opens again instead of being chosen
   });
 
   it('takes the choosing bar away when Photos is closed in the middle of choosing', async () => {

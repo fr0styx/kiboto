@@ -255,6 +255,7 @@ def _filter(kind: str, key: str, cell: float) -> tuple[str, Callable[[Any], bool
 
 
 def album(principal: Any, kind: str, key: str, offset: int = 0, limit: int = 200, cell: float = 2.0) -> dict:
+    cell = min(max(float(cell), 0.1), 30.0)  # as map_points: a square of 0 degrees is no square
     extra, keep = _filter(kind, key, cell)
     rows = [r for r in light(principal, extra=extra) if keep(r)]
     return {"kind": kind, "key": key, **page(_lights(rows), principal, offset, limit)}

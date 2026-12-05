@@ -950,3 +950,32 @@ def test_deleting_album_links_by_album(tmp_path, monkeypatch):
     assert share_link_owners.delete_album_links([]) == 0
     assert share_link_owners.delete_album_links(["x1"]) == 1
     assert set(json.loads(path.read_text())) == {"b", "c"}
+
+
+def test_faces_no_person_fits_once_full_are_not_compared_again(lib, monkeypatch):
+    engine, root = lib
+    monkeypatch.setattr(photo_faces, "start", lambda: False)
+    monkeypatch.setattr(photo_faces, "MAX_PEOPLE", 1)
+    photo_faces.save_settings(True, None)
+    _run_all(ColourModel())
+    st = photo_faces.status(admin=True)
+    assert st["people"] == 1 and st["faces"] == 5  # the blue face fits nobody and stays loose
+    _photo(root / "new.jpg", taken="2024:01:01 10:00:00", gps=False, color=(200, 120, 40))
+    engine.index_directory(str(root), respect_standby=False, max_files=0)
+    unpacked = []
+    real = photo_faces.unpack
+    monkeypatch.setattr(photo_faces, "unpack", lambda blob: unpacked.append(1) or real(blob))
+    assert photo_faces.run_batch(ColourModel(), limit=16) == 1
+    assert len(unpacked) == 2  # the one person and the new face: the old loose face is not read again
+    orange = photo_faces.people(SYSTEM)[0]
+    assert orange["count"] == 5  # the new orange photo joined the person
+    assert photo_faces._write(lambda c: photo_faces.group(c, ColourModel(), 10**9)) == 0
+
+
+def test_a_map_square_of_zero_or_less_is_clamped(client, auth_headers, lib):
+    for cell in (0.0, -1.0):
+        assert photo_library.album(SYSTEM, "cell", "1:1", 0, 10, cell)["total"] == 0
+    key = photo_library.map_points(SYSTEM, 0.1)["points"][0]["key"]
+    assert photo_library.album(SYSTEM, "cell", key, 0, 10, 0.0)["total"] == 2  # as a 0.1 degree square
+    res = client.get("/api/photos/album", params={"kind": "cell", "key": "1:1", "cell": 0}, headers=auth_headers)
+    assert res.status_code == 200 and res.json()["total"] == 0

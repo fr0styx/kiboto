@@ -163,7 +163,7 @@ async function makeLink(/** @type {any} */ a, /** @type {HTMLElement} */ slot) {
     const link = await photosApi.linkShared(a.id, { expires_hours: 168, language: getLanguage() });
     const url = link.public_url || `${location.origin}${link.url}`;
     slot.innerHTML = html`<div class="pa-link" role="status">
-      <p class="pa-note">${t('photos.link_made', 'Anyone with this link sees the photos of this album you may open, for 7 days. Stop it under Links I shared.')}</p>
+      <p class="pa-note">${t('photos.link_made', 'Anyone with this link sees the photos you added to this album, for 7 days. Stop it under Links I shared.')}</p>
       ${reachNote(link)}
       <input type="text" class="pa-input" readonly value="${url}" data-i18n-aria-label="photos.link_label" aria-label="${t('photos.link_label', 'Album link')}" />
       <button type="button" class="btn-pill-toggle is-small" data-sa-copy>${t('photos.copy', 'Copy')}</button>
@@ -179,12 +179,19 @@ async function makeLink(/** @type {any} */ a, /** @type {HTMLElement} */ slot) {
   }
 }
 
-function albumActions(/** @type {any} */ a, /** @type {any} */ ctx) {
+/** The album's photos this person may take out: any when they manage it, else their own additions. */
+export function removable(/** @type {any} */ a, /** @type {any[]} */ items, /** @type {string} */ me) {
+  return a.can_manage ? items : items.filter((p) => Boolean(me) && p.added_by === me);
+}
+
+function albumActions(/** @type {any} */ a, /** @type {any} */ ctx, /** @type {any[]} */ mine) {
   const btn = (/** @type {string} */ act, /** @type {string} */ words, cls = '') =>
     html`<button type="button" class="btn-pill-toggle is-small ${cls}" data-sa-act="${act}">${words}</button>`;
+  // a guest (no write) can neither add nor take out: the buttons would end in a refusal
+  const writes = ctx.overview?.can_album !== false;
   return html`<div class="pa-actions">
-    ${btn('add', t('photos.album_add', 'Add photos'), 'is-primary')}
-    ${a.count ? btn('remove', t('photos.album_remove', 'Take photos out')) : ''}
+    ${writes ? btn('add', t('photos.album_add', 'Add photos'), 'is-primary') : ''}
+    ${writes && mine.length ? btn('remove', t('photos.album_remove', 'Take photos out')) : ''}
     ${a.can_manage && ctx.overview?.can_link ? btn('link', t('photos.album_link', 'Link for outsiders')) : ''}
     ${a.can_manage ? btn('change', t('photos.album_change', 'Name and people')) : ''}
     ${a.can_manage ? btn('delete', t('photos.album_delete', 'Delete album'), 'is-danger') : ''}
@@ -205,6 +212,7 @@ export async function renderAlbum(/** @type {any} */ ctx, /** @type {string} */ 
   }
   if (!current()) return null; // another view was picked while the album loaded
   const items = flatten(a.days || []);
+  const mine = removable(a, items, ctx.overview?.me || '');
   box.innerHTML = html`<div class="pa-head">
       <button type="button" class="btn-pill-toggle is-ghost is-small" data-sa-back>${t('photos.back', 'Back')}</button>
       <h2 class="pa-title">${a.title}</h2>
@@ -215,7 +223,7 @@ export async function renderAlbum(/** @type {any} */ ctx, /** @type {string} */ 
         ? html`<p class="pa-note">${t('photos.album_hidden', '{n, plural, one {# photo is} other {# photos are}} in folders you can’t open.', { n: a.hidden })}</p>`
         : ''
     }
-    ${albumActions(a, ctx)}
+    ${albumActions(a, ctx, mine)}
     <div data-sa-slot></div>
     ${asleepNoteHtml(items)}
     ${items.length ? daysHtml(a.days) : emptyHtml(t('photos.album_empty', 'No photos in this album yet.'))}`;
@@ -246,11 +254,19 @@ export async function renderAlbum(/** @type {any} */ ctx, /** @type {string} */ 
       ),
     remove: () =>
       ctx.pickFrom(
-        items,
+        mine,
         t('photos.pick_out', 'Choose photos to take out of {name}', { name: a.title }),
         async (/** @type {string[]} */ paths) => {
           try {
-            await photosApi.removeFromShared(a.id, paths);
+            const res = await photosApi.removeFromShared(a.id, paths);
+            if ((res?.removed || []).length < paths.length)
+              showToast(
+                t(
+                  'photos.removed_some',
+                  "Some photos stayed in the album: only the person who added a photo, or the album's maker, can take it out."
+                ),
+                'warn'
+              );
           } catch (err) {
             showToast(errorText(err), 'error');
           }

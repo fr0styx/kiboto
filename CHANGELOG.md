@@ -444,6 +444,18 @@ Photos: opening People no longer checks the face model's files and starts its re
 
 Photos: opening an album's share link no longer wakes sleeping drives; the grid uses the small pictures Kib's index keeps.
 
+Photos: grouping faces no longer slows down without end once 500 people exist.
+
+Photos: a face model that could not start now says so and offers to try the download again.
+
+Photos: a map square of zero degrees no longer gives a server error.
+
+Photos: cancelling the face model download while it unpacks now stops it, and deleting the model during the unpack no longer leaves files behind.
+
+Photos: in shared albums, guests no longer see Add photos and Take photos out, the take-out picker shows only photos you may take out, and a refused removal is said.
+
+Photos: the album link note, the naming refusal for kids and the name form (Cancel, Escape, focus) are corrected, and changing view ends a take-out choice.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

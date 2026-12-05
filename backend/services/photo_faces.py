@@ -198,17 +198,20 @@ def run_batch(model: Any, limit: int = BATCH) -> int:
         if not settings(now_data)["enabled"] or generation(now_data) != gen:
             return 0
         now = time.time()
+        first: int | None = None
         for fid, faces in found:
             conn.execute(
                 "INSERT OR REPLACE INTO photo_face_scans (file_id, model, scanned_at) VALUES (?, ?, ?)",
                 (fid, model.name, now),
             )
             for f in faces:
-                conn.execute(
+                cur = conn.execute(
                     "INSERT INTO photo_faces (file_id, model, box_json, score, vec) VALUES (?, ?, ?, ?, ?)",
                     (fid, model.name, json.dumps([round(float(x), 4) for x in f.box]), float(f.score), pack(f.vector)),
                 )
-        group(conn, model)
+                first = cur.lastrowid if first is None else first
+        if first is not None:
+            group(conn, model, first)
         return len(found)
 
     stored = _write(store) if found else 0
@@ -218,19 +221,26 @@ def run_batch(model: Any, limit: int = BATCH) -> int:
     return len(found)
 
 
-def group(conn: Any, model: Any) -> int:
-    """Puts each face without a person with the closest person, or starts a new one."""
+def group(conn: Any, model: Any, since: int = 0) -> int:
+    """Puts each face without a person (face ids from `since`: the batch just stored) with the
+    closest person, or starts a new one. A face no person fits once MAX_PEOPLE exist stays loose
+    and is not compared again by later batches (they pass their own first id), so the write lock
+    is never held over a growing pile of them. Centres are normalised once per call."""
     people = {
         int(r["person_id"]): [unpack(r["centroid"]), int(r["faces"])]
         for r in conn.execute("SELECT person_id, centroid, faces FROM photo_face_people")
     }
-    loose = conn.execute("SELECT face_id, vec FROM photo_faces WHERE person_id IS NULL AND model = ?", (model.name,))
-    placed = 0
+    unit = {pid: _norm(centre) for pid, (centre, _n) in people.items()}
+    loose = conn.execute(
+        "SELECT face_id, vec FROM photo_faces WHERE person_id IS NULL AND model = ? AND face_id >= ?",
+        (model.name, int(since)),
+    )
+    placed, changed = 0, set()
     for face in loose.fetchall():
         vec = _norm(unpack(face["vec"]))
         best, best_sim = None, float(model.threshold)
-        for pid, (centre, _n) in people.items():
-            sim = cosine(vec, centre)
+        for pid, centre in unit.items():
+            sim = sum(x * y for x, y in zip(vec, centre, strict=True)) if len(centre) == len(vec) else -1.0
             if sim >= best_sim:
                 best, best_sim = pid, sim
         if best is None:
@@ -243,9 +253,12 @@ def group(conn: Any, model: Any) -> int:
             people[best] = [vec, 0]
         centre, n = people[best]
         people[best] = [[(c * n + v) / (n + 1) for c, v in zip(centre, vec, strict=True)], n + 1]
+        unit[best] = _norm(people[best][0])
+        changed.add(best)
         conn.execute("UPDATE photo_faces SET person_id = ? WHERE face_id = ?", (best, face["face_id"]))
         placed += 1
-    for pid, (centre, n) in people.items():
+    for pid in changed:
+        centre, n = people[pid]
         conn.execute("UPDATE photo_face_people SET centroid = ?, faces = ? WHERE person_id = ?", (pack(centre), n, pid))
     return placed
 
