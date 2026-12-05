@@ -61,6 +61,14 @@ describe('typed commands', () => {
     expect(ids('>trash empty')[0]).toBe('dyn-trash-empty');
   });
 
+  it('"Refresh system readings" is offered only to people who may read the hardware', () => {
+    const ids = (q) => spotlight.spotlightMatches(q).map((i) => i.id);
+    KibotoEventBus.emit('session:user', KID);
+    expect(ids('refresh')).not.toContain('act-refresh');
+    KibotoEventBus.emit('session:user', { id: 'u1', scopes: ['*'] });
+    expect(ids('refresh')).toContain('act-refresh');
+  });
+
   it('a prefix narrows to its kind; without the matcher only the typed command is found', () => {
     const kinds = (q, o) => [...new Set(spotlight.spotlightMatches(q, o).map((i) => i.category))];
     expect(kinds(':')).toEqual(['setting']);

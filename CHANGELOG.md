@@ -946,6 +946,8 @@ Search (Ctrl/Cmd+K) ranks results better: whole names first, then name starts, w
 
 Start's search finds Kiboto's apps by their English names in every language, so “photo” finds Fotos in German.
 
+Start's search no longer offers “Refresh system readings” to people who cannot see the hardware.
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 

@@ -166,6 +166,7 @@ function _buildDefaultSpotlightItems() {
       icon: '🔄',
       category: 'action',
       keywords: ['refresh', 'reload', 'poll', 'telemetry', '>refresh'],
+      route: 'hardware', // it promises hardware readings: only for people who may read them
       run: () => {
         window.location.reload();
       },
