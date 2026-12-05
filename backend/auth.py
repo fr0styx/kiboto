@@ -677,19 +677,22 @@ def _writes_frozen() -> bool:
     return bool(check())
 
 
-async def _session_held_back(method: str, path: str, sess: dict[str, Any], is_api: bool) -> Any:
-    """The answer for a signed-in request the session may not make yet: a key for apps off its
-    address, a locked desktop (session_lock), a password to change or two-step sign-in to set up."""
+async def session_hold(
+    method: str, path: str, sess: dict[str, Any], is_api: bool = True
+) -> tuple[int, str, str] | None:
+    """(status, message, error code) for a signed-in request the session may not make yet: a key for
+    apps off its address, a locked desktop (session_lock), a password to change or two-step sign-in
+    to set up. None when it may. auth_middleware asks for /api; the WebDAV portal and websockets,
+    which it does not see, ask the same (OS9-4, OS9-9)."""
     if app_key_off_its_address(sess, path):
-        return error_response(403, _APP_KEY_ONLY, error="app_key_only")
+        return 403, _APP_KEY_ONLY, "app_key_only"
     from backend import session_lock
 
     if session_lock.refused(method, path, sess):
-        return error_response(
+        return (
             423,
             "The desktop is locked. Unlock it with your password.",
-            error=session_lock.LOCKED_ERROR,
-            headers={session_lock.LOCKED_HEADER: "1"},
+            session_lock.LOCKED_ERROR,
         )
 
     if (
@@ -698,7 +701,11 @@ async def _session_held_back(method: str, path: str, sess: dict[str, Any], is_ap
         and password_change_pending(sess)
         and not _allowed_while_password_change_pending(method, path, sess)
     ):
-        return error_response(403, "Change your password before continuing.", error="password_change_required")
+        return (
+            403,
+            "Change your password before continuing.",
+            "password_change_required",
+        )
 
     from backend import mfa_policy
 
@@ -708,10 +715,37 @@ async def _session_held_back(method: str, path: str, sess: dict[str, Any], is_ap
         and not _allowed_while_mfa_setup_pending(method, path)
         and await asyncio.to_thread(mfa_policy.setup_pending, sess, get_user_by_id)
     ):
-        return error_response(
-            403, "Turn on two-step sign-in before continuing: your role requires it.", error="mfa_setup_required"
-        )
+        return 403, "Turn on two-step sign-in before continuing: your role requires it.", "mfa_setup_required"
     return None
+
+
+async def session_held_back(method: str, path: str, sess: dict[str, Any], is_api: bool = True) -> Any:
+    """session_hold as the answer /api gives (423 with the lock header, or 403); None when it may."""
+    hold = await session_hold(method, path, sess, is_api)
+    if hold is None:
+        return None
+    from backend import session_lock
+
+    status, message, code = hold
+    headers = {session_lock.LOCKED_HEADER: "1"} if status == 423 else None
+    return error_response(status, message, error=code, headers=headers)
+
+
+WS_HELD_CODE = 4403  # a websocket's close code for "not yet": a password to change, two-step sign-in
+
+
+async def websocket_held_back(websocket: Any, sess: dict[str, Any] | None) -> tuple[int, str] | None:
+    """(close code, reason) for a websocket whose session may not open it yet, as session_hold
+    says for the same address over HTTP (OS9-9); None when it may."""
+    if not sess:
+        return None
+    hold = await session_hold("GET", str(getattr(getattr(websocket, "url", None), "path", "") or ""), sess)
+    if hold is None:
+        return None
+    from backend import session_lock
+
+    status, _message, code = hold
+    return (session_lock.WS_LOCKED_CODE if status == 423 else WS_HELD_CODE), code
 
 
 async def auth_middleware(request: Request, call_next):
@@ -816,7 +850,7 @@ async def auth_middleware(request: Request, call_next):
             else:
                 logger.warning("Auth failed for client %s accessing %s", client_host, path)
             return error_response(401, "Unauthorized. Please log in.")
-        held = await _session_held_back(request.method, path, sess, is_api)
+        held = await session_held_back(request.method, path, sess, is_api)
         if held is not None:
             return held
 

@@ -223,10 +223,10 @@ def person(user: dict[str, Any]) -> dict[str, Any]:
 
 
 def _session_user(token: str) -> dict[str, Any] | None:
-    from backend.auth import get_current_session
+    from backend.auth import get_current_session, is_person_session
 
     sess = get_current_session(token)
-    if not sess or sess.get("is_system") or sess.get("is_api_token"):
+    if sess is None or not is_person_session(sess):  # not a token, a ticket or the system (OS9-10)
         return None
     return person(sess)
 

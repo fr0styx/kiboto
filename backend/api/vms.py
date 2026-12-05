@@ -1300,8 +1300,14 @@ def create_console_token(
 
 
 def _validate_console_ticket(ticket: str | None, vm_id: str) -> bool:
+    return _console_credential(ticket, vm_id) is not None
+
+
+def _console_credential(ticket: str | None, vm_id: str) -> dict[str, Any] | None:
+    """What opens this machine's console (its console ticket, a session, an API token or a stream
+    ticket with a console scope, as a session-like dict), used up when single-use; None if nothing."""
     if not ticket:
-        return False
+        return None
     now = time.time()
     # Prune expired tickets
     expired = [k for k, v in _CONSOLE_TICKETS.items() if v.get("expires_at", 0) <= now]
@@ -1311,7 +1317,7 @@ def _validate_console_ticket(ticket: str | None, vm_id: str) -> bool:
     if ticket in _CONSOLE_TICKETS:
         entry = _CONSOLE_TICKETS.pop(ticket)
         if entry.get("vm_id") == vm_id and entry.get("expires_at", 0) > now:
-            return True
+            return entry
     allowed_console_scopes = (
         "*",
         "vms:*",
@@ -1340,7 +1346,7 @@ def _validate_console_ticket(ticket: str | None, vm_id: str) -> bool:
         if sess:
             principal = AuthenticatedPrincipal(sess)
             if principal.has_any_scope(*allowed_console_scopes):
-                return True
+                return sess
     except Exception:
         ignored("backend.api.vms._validate_console_ticket")
     try:
@@ -1351,10 +1357,21 @@ def _validate_console_ticket(ticket: str | None, vm_id: str) -> bool:
         if auth_entry:
             principal = AuthenticatedPrincipal(auth_entry)
             if principal.has_any_scope(*allowed_console_scopes):
-                return True
+                return auth_entry
     except Exception:
         ignored("backend.api.vms._validate_console_ticket")
-    return False
+    return None
+
+
+async def _console_held_back(websocket: WebSocket, who: dict[str, Any]) -> bool:
+    """Closes a console websocket whose session must first change its password or set up two-step
+    sign-in, as its HTTP routes would answer (OS9-9). True when it was closed."""
+    from backend.auth import websocket_held_back
+
+    held = await websocket_held_back(websocket, who)
+    if held:
+        await websocket.close(code=held[0], reason=held[1])
+    return bool(held)
 
 
 def _ws_credential(websocket: WebSocket) -> tuple[str | None, bool]:
@@ -1382,8 +1399,11 @@ async def websocket_vm_console(websocket: WebSocket, vm_id: VmId):
 
     ticket, is_cookie_auth = _ws_credential(websocket)
     share = console_shares.peek_ticket(ticket)  # a console share link's screen (ADR 0016)
-    if not _validate_console_ticket(ticket, vm_id):
+    who = _console_credential(ticket, vm_id)
+    if who is None:
         await websocket.close(code=1008, reason="Unauthorized or expired console ticket")
+        return
+    if await _console_held_back(websocket, who):
         return
 
     from backend.auth import validate_websocket_origin
@@ -1428,8 +1448,11 @@ async def websocket_vm_serial(websocket: WebSocket, vm_id: VmId):
 
     ticket, is_cookie_auth = _ws_credential(websocket)
     # a console share link never opens the serial console: it is often a root shell (ADR 0016)
-    if console_shares.peek_ticket(ticket) is not None or not _validate_console_ticket(ticket, vm_id):
+    who = None if console_shares.peek_ticket(ticket) is not None else _console_credential(ticket, vm_id)
+    if who is None:
         await websocket.close(code=1008, reason="Unauthorized or expired serial ticket")
+        return
+    if await _console_held_back(websocket, who):
         return
 
     from backend.auth import validate_websocket_origin

@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from backend import rate_limit
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import AuthenticatedPrincipal, get_current_principal, is_person_session, require_scope
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError
 from backend.services import watch_page
@@ -125,7 +125,7 @@ def start_watch_session(
     req: WatchStart, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ) -> dict[str, Any]:
     """Starts watching a film together: the answer has the link to send (`link`, `/watch/#zwt_…`)."""
-    if not principal.user_id or principal.is_api_token:
+    if not principal.user_id or not is_person_session(principal):  # not a token, nor a ticket (OS9-10)
         raise ApiError(403, "Watch together is started from the player.", "forbidden")
     if principal.role_id in NO_HOST_ROLES:
         raise ApiError(403, "Kids and guests can't start Watch together.", "watch_role")

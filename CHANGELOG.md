@@ -8,6 +8,12 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 Kiboto OS and the Companion: the Docker proxy now reads app settings the way Docker does, whatever their letter case, refuses a request that names a setting twice, and checks folder-binding volumes before they are made; a container whose real settings were never allowed is not started.
 
+A locked desktop no longer opens files through the WebDAV page, which now also waits for a required password change or two-step sign-in set-up.
+
+The container terminal and VM consoles now wait for a required password change or two-step sign-in set-up, as the rest of Kiboto does.
+
+A one-time ticket made from an API token is still treated as an API token, so what only a signed-in person may do stays refused to it.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

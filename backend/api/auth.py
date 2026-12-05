@@ -1009,6 +1009,7 @@ def request_stream_ticket(request: Request):
         role_id=user.get("role_id", "share_user"),
         folders=user.get("folders") or [],
         token_id=user.get("token_id", ""),
+        api_token=bool(user.get("is_api_token")),  # still an API token's ticket (OS9-10)
     )
     return {"status": "ok", "ticket": ticket, "expires_in": 60}
 

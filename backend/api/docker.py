@@ -998,7 +998,8 @@ async def post_docker_container_exec(container_id: str, req: ContainerExecReques
 
 
 async def _authenticate_ws(websocket: WebSocket, required_scopes: tuple = ("containers:exec",)) -> Any:
-    """The signed-in person when they hold one of the scopes; None otherwise."""
+    """The signed-in person when they hold one of the scopes; None otherwise; (close code, reason)
+    when their session must first change its password or set up two-step sign-in (OS9-9)."""
     from backend.auth import query_credential_allowed
 
     query_token = query_credential_allowed(
@@ -1046,7 +1047,11 @@ async def _authenticate_ws(websocket: WebSocket, required_scopes: tuple = ("cont
         return None
 
     principal = AuthenticatedPrincipal(sess)
-    return principal if principal.has_any_scope(*required_scopes) else None
+    if not principal.has_any_scope(*required_scopes):
+        return None
+    from backend.auth import websocket_held_back
+
+    return await websocket_held_back(websocket, sess) or principal
 
 
 @router.websocket("/docker/containers/{container_id}/terminal/ws")
@@ -1063,6 +1068,9 @@ async def websocket_docker_terminal(websocket: WebSocket, container_id: str):
 
     # the same right as the command route: a terminal is a way to run commands (SET-03)
     principal = await _authenticate_ws(websocket, ("containers:exec",))
+    if isinstance(principal, tuple):  # what the session must do first, as over HTTP
+        await websocket.close(code=principal[0], reason=principal[1])
+        return
     if not principal:
         await websocket.close(code=1008, reason="Unauthorized")
         return

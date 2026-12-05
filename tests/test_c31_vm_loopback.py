@@ -112,7 +112,7 @@ def test_the_console_route_uses_the_socket_and_falls_back_for_a_machine_started_
 
     sock = tmp_path / "vnc.sock"
     alive = {"v": True}
-    monkeypatch.setattr(vms, "_validate_console_ticket", lambda ticket, vm_id: True)
+    monkeypatch.setattr(vms, "_console_credential", lambda ticket, vm_id: {"vm_id": vm_id})
     monkeypatch.setattr(auth, "validate_websocket_origin", lambda ws, is_cookie_auth=False: True)
     monkeypatch.setattr(vms.vm_qemu, "_load_vms", lambda: [{"id": "vm-1", "state": "running"}])
     monkeypatch.setattr(vms.vm_qemu, "_get_qemu_vnc_port", lambda v, vm_id: 5901)

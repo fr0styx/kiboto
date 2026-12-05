@@ -17,7 +17,7 @@ from backend.api.auth import (
     verify_mfa_token,
 )
 from backend.api.desktop_lock import end_replaced_lock
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import AuthenticatedPrincipal, get_current_principal, is_person_session, require_scope
 from backend.errors import error_response
 from backend.services import passkeys
 from backend.users_db import get_user_by_id, log_security_event
@@ -97,8 +97,8 @@ def _reauth(user: dict[str, Any], req: ReauthIn | None, request: Request, what: 
 
 def _me(principal: Any) -> dict[str, Any] | None:
     uid = getattr(principal, "user_id", None)
-    if not uid or getattr(principal, "is_api_token", False) or getattr(principal, "is_system", False):
-        return None  # a person signed in to Kiboto, not an API token
+    if not uid or not is_person_session(principal):
+        return None  # a person signed in to Kiboto, not an API token or a ticket made from one
     return get_user_by_id(uid)
 
 

@@ -355,6 +355,7 @@ def _get_webdav_portal_user(request: Request, cfg: dict[str, Any]) -> dict[str, 
                 "role_id": role_id,
                 "is_admin": is_admin,
                 "home_directory": home_dir,
+                "session": sess,  # held back like under /api when locked or not set up (OS9-4)
             }
     except Exception as e:
         logger.debug("[WebDAV Auth] Desktop session lookup fallback failed: %s", e)
@@ -406,6 +407,13 @@ async def webdav_proxy_subpath(request: Request, path: str):
     user_info = _get_webdav_portal_user(request, cfg)
     if not user_info:
         return HTMLResponse(render_webdav_login(), status_code=200)
+    if user_info.get("session"):
+        # a locked desktop, a password to change or two-step sign-in to set up: the answer /api gives
+        from backend.auth import session_held_back
+
+        held = await session_held_back(request.method, request.url.path, user_info["session"])
+        if held is not None:
+            return held
 
     configured_root = cfg.get("root_path")
     if configured_root and os.path.exists(str(configured_root)):

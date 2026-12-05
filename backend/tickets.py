@@ -15,10 +15,17 @@ STREAM_TICKETS_LOCK = threading.RLock()
 
 
 def create_stream_ticket(
-    user_id: str, username: str, scopes: list[str], role_id: str, folders: list[str] | None = None, token_id: str = ""
+    user_id: str,
+    username: str,
+    scopes: list[str],
+    role_id: str,
+    folders: list[str] | None = None,
+    token_id: str = "",
+    api_token: bool = False,
 ) -> str:
     """A token's folder limit goes into its tickets: a ticket must not reach more than the
-    credential that asked for it (NSEC-1)."""
+    credential that asked for it (NSEC-1). A ticket an API token asked for stays an API token's:
+    what only a person may do stays refused to it (OS9-10)."""
     import secrets
 
     ticket = f"zst_{secrets.token_urlsafe(32)}"
@@ -35,6 +42,7 @@ def create_stream_ticket(
             "role_id": role_id,
             "folders": list(folders or []),
             "token_id": token_id,
+            "api_token": bool(api_token),
             "expires_at": now + 60,
         }
     return ticket
@@ -55,5 +63,6 @@ def validate_and_consume_stream_ticket(ticket: str) -> dict[str, Any] | None:
                 "folders": list(entry.get("folders") or []),
                 "token_id": entry.get("token_id", ""),
                 "is_stream_ticket": True,
+                **({"is_api_token": True} if entry.get("api_token") else {}),
             }
     return None
