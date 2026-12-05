@@ -468,22 +468,24 @@ def _sort_mounts(
                 # since (storage re-audit ST-6, AV-1)
                 why = KEPT_AS_IS if before_update else "shared_folder"
                 skipped_mounts.append({"source": src, "destination": dst, "reason": why})
+            elif os.path.exists(src) and _root_reads() and _door_takes(real):
+                # Kiboto OS: the root service archives every folder of the app's own, owners and
+                # modes kept (B3-8). Not only one whose top the web user can't read: a readable
+                # folder can hold files it can't (Grafana's 0640 database, MariaDB's 0660 files),
+                # and a folder this process archived came back with every file its own
+                appdata_mounts.append(
+                    {
+                        "source": src,
+                        "destination": dst,
+                        "rw": m.get("RW", True),
+                        "archive_prefix": f"data/mount_{len(appdata_mounts)}",
+                        "root": True,
+                    }
+                )
             elif os.path.exists(src) and not _readable(src):
-                # Kiboto OS: a database's folder (uid 999, 0700) is not the web user's to read. The
-                # root service archives it, owners kept (B3-8); without one it is named as left out,
-                # rather than the whole backup failing with a half-written file
-                if _root_reads() and _door_takes(real):
-                    appdata_mounts.append(
-                        {
-                            "source": src,
-                            "destination": dst,
-                            "rw": m.get("RW", True),
-                            "archive_prefix": f"data/mount_{len(appdata_mounts)}",
-                            "root": True,
-                        }
-                    )
-                else:
-                    skipped_mounts.append({"source": src, "destination": dst, "reason": "not_readable_here"})
+                # without the root service it is named as left out, rather than the whole backup
+                # failing with a half-written file
+                skipped_mounts.append({"source": src, "destination": dst, "reason": "not_readable_here"})
             elif os.path.exists(src):
                 appdata_mounts.append(
                     {
@@ -552,8 +554,6 @@ def _restore_root_part(tar: tarfile.TarFile, prefix: str, target: str, backup_di
     """A folder archived by the root service, unpacked by it into `target` with its owners. None
     when the archive has no such part, else where what the folder held before is kept ("" when it
     was empty)."""
-    from backend import door
-
     try:
         member = tar.getmember(f"{prefix}.root.tar")
     except KeyError:
@@ -561,11 +561,42 @@ def _restore_root_part(tar: tarfile.TarFile, prefix: str, target: str, backup_di
     src = tar.extractfile(member)
     if src is None:
         return None
+    return _door_unpack(lambda f: shutil.copyfileobj(src, f), target, backup_dir)
+
+
+def _restore_as_root(tar: tarfile.TarFile, prefix: str, target: str, backup_dir: str) -> str | None:
+    """A folder this process archived (a backup made before every app folder went through the
+    root service), unpacked by the root service with the owners and modes the archive recorded,
+    not all given to Kiboto's own user. None when the archive has nothing under `prefix`."""
+    import copy
+
+    base = prefix.rstrip("/")
+    members = [m for m in tar.getmembers() if m.name == base or m.name.startswith(base + "/")]
+    if not members:
+        return None
+
+    def write(f: Any) -> None:
+        with tarfile.open(fileobj=f, mode="w", format=tarfile.PAX_FORMAT) as part:
+            for m in members:
+                one = copy.copy(m)
+                one.name = "." + m.name[len(base) :]
+                if m.islnk() and m.linkname.startswith(base + "/"):
+                    one.linkname = "." + m.linkname[len(base) :]
+                part.addfile(one, tar.extractfile(m) if m.isfile() else None)
+
+    return _door_unpack(write, target, backup_dir)
+
+
+def _door_unpack(write: Callable[[Any], None], target: str, backup_dir: str) -> str:
+    """A tar part written by `write`, unpacked into `target` by the root service, owners kept.
+    Returns where what the folder held before is kept ("" when it was empty)."""
+    from backend import door
+
     part = os.path.join(backup_dir, f".restore-{uuid.uuid4().hex[:8]}.root.tar")
     try:
         fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "wb") as f:
-            shutil.copyfileobj(src, f)
+            write(f)
         res = door.call("apps.restore_folder", part=part, target=target)
     except door.DoorError as e:
         raise OSError(f"The root service did not restore {target}: {e}") from None
@@ -1156,6 +1187,8 @@ def _put_back(
         kept = (
             _restore_root_part(tar, arc_prefix.rstrip("/"), src, os.path.dirname(filepath)) if m.get("root") else None
         )  # unpacked by the root service, owners kept (B3-8)
+        if kept is None and _root_reads() and _door_takes(os.path.realpath(src)):
+            kept = _restore_as_root(tar, arc_prefix, src, os.path.dirname(filepath))
         if kept is None:
             kept = _restore_mount(tar, arc_prefix, src)
         restored.append(src)

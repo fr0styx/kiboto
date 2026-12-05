@@ -62,6 +62,20 @@ One file too big for the slower drives no longer stops the whole tiering run; it
 
 Nightly tiering and the off-site check and restore drill wait while the drives they read are asleep.
 
+"Snapshot now" on the private folders keeps their saved daily snapshots instead of deleting about three weeks of them.
+
+A full pool frees space by pruning old snapshots before it tries a new one, and lowering how many snapshots to keep prunes at once.
+
+On Kiboto OS app backups no longer fail on a file only the app can read, and restores keep each file's owner and permissions.
+
+An off-site restore is refused when its folder is on the system disk, on a pool that is not connected, or does not exist.
+
+Previous versions on btrfs find a file's snapshots on any pool, and open much faster.
+
+A restore can no longer run while a scheduled off-site backup is still pruning the same repository.
+
+The Linux install file now includes the fan watchdog.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

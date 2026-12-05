@@ -170,7 +170,7 @@ def run_backup(repo_id: str, principal: AuthenticatedPrincipal = Depends(get_cur
 
 @router.post("/offsite/repos/{repo_id}/check", dependencies=[MANAGE])
 def run_check(repo_id: str, read_percent: int = 5):
-    return _errors(ob.check, repo_id, read_percent)
+    return _errors(ob.check_now, repo_id, read_percent)
 
 
 @router.get("/offsite/repos/{repo_id}/snapshots", dependencies=[READ])

@@ -7,7 +7,6 @@ import json
 import os
 import threading
 import time
-from types import SimpleNamespace
 
 import pytest
 
@@ -268,10 +267,7 @@ def test_the_off_site_check_and_drill_wait_while_their_drives_sleep(monkeypatch)
     monkeypatch.setattr(offsite_backup, "list_repos", lambda: [repo])
     monkeypatch.setattr(offsite_backup, "_due_and_awake", lambda r, now: False)
     started = []
-    fake = SimpleNamespace(
-        Thread=lambda target, args, **k: SimpleNamespace(start=lambda: started.append(args[0].__name__))
-    )
-    monkeypatch.setattr(offsite_backup, "threading", fake)  # this module's name only, not every thread
+    monkeypatch.setattr(offsite_backup, "_start", lambda rid, fn, *a: started.append(fn.__name__))
     asleep = {"/mnt/usb/backup"}
     monkeypatch.setattr(sleep_wait, "path_asleep", lambda path: path in asleep)
     offsite_backup.run_due(at)  # 05:00: the check's hour, its repository's drive sleeps

@@ -121,6 +121,7 @@ def save_schedule(
         raise ValueError(why)
     _keeps_snapshots(share, pool_id)
     keep = max(1, min(int(keep), 1000))
+    lowered = False
     with _LOCK:
         data = read_json(SCHEDULES_FILE, {}) or {}
         sched = data.setdefault("schedules", {})
@@ -140,8 +141,23 @@ def save_schedule(
             "last_result": old.get("last_result", ""),
         }
         atomic_write_json(SCHEDULES_FILE, data)
+        lowered = bool(old) and (keep < int(old.get("keep") or 0) or keep_daily < int(old.get("keep_daily") or 0))
     _set_previous_versions(share, True)
+    if lowered:
+        _prune_soon(share)
     return sched[share]
+
+
+def _prune_soon(share: str) -> None:
+    """Fewer to keep: the extra old snapshots go now, in the background."""
+
+    def run() -> None:
+        try:
+            prune_saved(share)
+        except (OSError, RuntimeError, ValueError):
+            logger.warning("[Snapshots] %s: old snapshots were not pruned after keep was lowered", share, exc_info=True)
+
+    threading.Thread(target=run, name="snapshots-prune", daemon=True).start()
 
 
 def ensure_default(share: str) -> bool:
@@ -208,10 +224,9 @@ def take_homes(schedule: dict[str, Any], pal: Any = None) -> dict[str, Any]:
     done, failed = [], []
     for person in _homes(pal):
         share = f"{HOMES}.{person}"
-        res = pal.create_snapshot(pool_id, share, snapshot_name(share), readonly=True)
-        if res.get("status") in ("created", "ok") or res.get("success") is True:
+        ok, res, _pruned = _create_and_prune(pal, pool_id, share, snapshot_name(share), schedule, {"readonly": True})
+        if ok:
             done.append(person)
-            prune(share, int(schedule.get("keep") or 30), pool_id, pal, int(schedule.get("keep_daily") or 0))
         else:
             failed.append(f"{person}: {res.get('error') or res.get('output') or 'not taken'}")
     return {"share": HOMES, "name": "", "ok": not failed, "taken": done, "detail": "; ".join(failed)[:200]}
@@ -303,20 +318,18 @@ def _homes_marker() -> str:
 def take(share: str, schedule: dict[str, Any] | None = None, pal: Any = None) -> dict[str, Any]:
     """Takes one snapshot of a share now and prunes old scheduled ones beyond `keep`."""
     pal = pal or _pal()
-    if share == HOMES:
-        return take_homes(schedule or {"keep": 30}, pal)
+    # the saved schedule, the private folders' too: "Snapshot now" on their row pruned with keep 30
+    # and no dailies, which deleted about three weeks of everyone's daily snapshots
     schedule = schedule or next((s for s in list_schedules() if s["share"] == share), {"keep": 30, "immutable_days": 0})
+    if share == HOMES:
+        return take_homes(schedule, pal)
     pool_id = schedule.get("pool_id") or _pool_of(share, pal)
     name = snapshot_name(share)
     days = int(schedule.get("immutable_days") or 0)
     kwargs: dict[str, Any] = {"readonly": True}
     if days:
         kwargs.update(worm_mode="governance", retention_days=days)
-    res = pal.create_snapshot(pool_id, share, name, **kwargs)
-    ok = res.get("status") in ("created", "ok") or res.get("success") is True
-    pruned = (
-        prune(share, int(schedule.get("keep") or 30), pool_id, pal, int(schedule.get("keep_daily") or 0)) if ok else []
-    )
+    ok, res, pruned = _create_and_prune(pal, pool_id, share, name, schedule, kwargs)
     return {
         "share": share,
         "name": name,
@@ -324,6 +337,51 @@ def take(share: str, schedule: dict[str, Any] | None = None, pal: Any = None) ->
         "pruned": pruned,
         "detail": res.get("output") or res.get("error") or "",
     }
+
+
+NO_SPACE = ("no space left", "enospc", "out of space", "disk quota exceeded")
+
+
+def _created(res: dict[str, Any]) -> bool:
+    return res.get("status") in ("created", "ok") or res.get("success") is True
+
+
+def _no_space(res: dict[str, Any]) -> bool:
+    text = " ".join(str(res.get(k) or "") for k in ("error", "output", "message")).lower()
+    return any(w in text for w in NO_SPACE)
+
+
+def _create_and_prune(
+    pal: Any, pool_id: str, share: str, name: str, schedule: dict[str, Any], kwargs: dict[str, Any]
+) -> tuple[bool, dict[str, Any], list[str]]:
+    """A snapshot, then the old ones beyond what the schedule keeps pruned. On a pool that is full
+    the snapshot fails, and pruning only after a good one meant the old snapshots holding the
+    deleted files never went: there the old ones are pruned first and the snapshot tried once more."""
+    keep, keep_daily = int(schedule.get("keep") or 30), int(schedule.get("keep_daily") or 0)
+    res = pal.create_snapshot(pool_id, share, name, **kwargs)
+    pruned: list[str] = []
+    if not _created(res) and _no_space(res):
+        pruned = prune(share, keep, pool_id, pal, keep_daily)
+        logger.warning("[Snapshots] %s: the pool is full; %d old snapshots pruned first", share, len(pruned))
+        if pruned:
+            res = pal.create_snapshot(pool_id, share, name, **kwargs)
+    ok = _created(res)
+    if ok:
+        pruned += prune(share, keep, pool_id, pal, keep_daily)
+    return ok, res, pruned
+
+
+def prune_saved(share: str, pal: Any = None) -> list[str]:
+    """The old snapshots beyond what the share's saved schedule keeps go now, not at its next
+    snapshot (which never comes on a full pool). For the private folders, each person's."""
+    schedule = next((s for s in list_schedules() if s["share"] == share), None)
+    if schedule is None:
+        return []
+    pal = pal or _pal()
+    keep, keep_daily = int(schedule.get("keep") or 30), int(schedule.get("keep_daily") or 0)
+    pool_id = schedule.get("pool_id") or _pool_of(share, pal)
+    shares = [f"{HOMES}.{p}" for p in _homes(pal)] if share == HOMES else [share]
+    return [n for one in shares for n in prune(one, keep, pool_id, pal, keep_daily)]
 
 
 def to_keep(names: list[str], keep: int, keep_daily: int = 0) -> set[str]:

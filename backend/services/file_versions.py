@@ -48,26 +48,53 @@ def _zfs_candidates(real: str) -> list[dict[str, Any]]:
     return []
 
 
+def _share_of(real: str, shares: dict[str, str]) -> str:
+    """The share (or a person's private folder, "homes.<folder>") the file is in; "" for none."""
+    from backend import places
+    from backend.services.snapshot_service import HOMES
+
+    found = max(
+        (n for n, mp in shares.items() if real.startswith(mp.rstrip("/") + "/")),
+        key=lambda n: len(shares[n]),
+        default="",
+    )
+    homes = os.path.realpath(places.recorded("homes") or "/nonexistent")
+    if real.startswith(homes + "/") and len(homes) >= len(shares.get(found, "")):
+        return f"{HOMES}.{real[len(homes) + 1 :].split('/', 1)[0]}"
+    return found
+
+
 def _btrfs_candidates(real: str) -> list[dict[str, Any]]:
+    """The file's share's snapshots, on the pool that share is on (not always the first). The
+    shares are read once, not once per snapshot: each read asks every share's quota."""
     try:
         from backend.services import snapshot_service as snaps
 
         pal = snaps._pal()
-        pool_id = snaps._default_pool_id(pal)
+        shares = {
+            str(sh.name): os.path.realpath(str(sh.mountpoint))
+            for sh in pal.list_shares()
+            if getattr(sh, "mountpoint", "")
+        }
+        pool_id = snaps._pool_of(_share_of(real, shares), pal)
         listed = pal.list_snapshots(pool_id)
     except Exception:
         logger.debug("file_versions: no btrfs snapshots", exc_info=True)
         return []
+    lives: dict[str, str] = {}
     out = []
     for snap in listed or []:
         name, path = snap.get("name") or "", snap.get("path") or ""
         if not name or not path:
             continue
-        try:
-            live = os.path.realpath(snaps._live_root(name, pal, pool_id))
-        except Exception:  # noqa: BLE001 - a snapshot whose share is gone has no versions here
-            continue
-        if not real.startswith(live.rstrip("/") + "/"):
+        owner = name.split("@", 1)[0] if "@" in name else ""
+        if owner not in lives:
+            try:
+                lives[owner] = shares.get(owner) or os.path.realpath(snaps._live_root(name, pal, pool_id))
+            except Exception:  # noqa: BLE001 - a snapshot whose share is gone has no versions here
+                lives[owner] = ""
+        live = lives[owner]
+        if not live or not real.startswith(live.rstrip("/") + "/"):
             continue
         out.append(
             {

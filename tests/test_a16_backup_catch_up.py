@@ -34,12 +34,13 @@ def test_run_due_marks_the_try_before_it_starts(monkeypatch):
     monkeypatch.setattr(ob, "_update", lambda rid, **f: marks.append((rid, f)))
 
     class _T:
-        def __init__(self, target, args, daemon, name):
+        def __init__(self, target, daemon, name, args=()):
             starts.append(name)
 
         def start(self):
             pass
 
     monkeypatch.setattr(ob.threading, "Thread", _T)
+    monkeypatch.setattr(ob, "_BUSY", set())  # the stand-in thread never runs to clear its mark
     assert ob.run_due(now) == ["usb"]
-    assert marks == [("usb", {"last_attempt": now})] and starts == ["offsite-usb"]
+    assert marks == [("usb", {"last_attempt": now})] and starts == ["offsite-backup-usb"]

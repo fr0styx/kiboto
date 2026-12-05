@@ -12,7 +12,8 @@ again when the app is back. On a machine without fan control it does nothing.
 
 ## Docker Compose
 
-It is the `fan-watchdog` service in `docker-compose.yml`; `docker compose up -d` starts it next to
+It is the `fan-watchdog` service in `docker-compose.yml` and in `docker-compose.linux.yml` (Kiboto
+Companion on a plain Linux machine); `docker compose up -d` starts it next to
 the app.
 
 ## Unraid

@@ -892,8 +892,26 @@ def _restore_plan(repo_id: str, snapshot_id: str, path: str, target: str) -> tup
         raise ValueError("Pick a backup version.")
     if not target.startswith("/") or ".." in target.split("/") or not _in_storage(target):
         raise ValueError("Restore into a folder on the storage.")
+    _target_fits(target)
     args = ["restore", "--json", snapshot_id, "--target", target, "--include", "/" + path.strip("/")]
     return repo, args, os.path.join(target, path.strip("/"))
+
+
+def _target_fits(target: str) -> None:
+    """ValueError when a restore into `target` would write where no pool is: the folder it goes in
+    does not exist (the pool it was on is gone, or was made again under another name), that pool
+    is away, or the place is on the system disk. The restore runs as root and makes the folders it
+    needs, so before it could fill the system disk with what was meant for a pool."""
+    from backend.hardware.pal import pool_registry, system_disk
+
+    parent = os.path.dirname(target.rstrip("/"))
+    if not os.path.isdir(parent):
+        raise ValueError(f"{parent} does not exist. Choose a folder on a pool that is there now to restore into.")
+    away = pool_registry.away_pool_of(target)
+    if away:
+        raise ValueError(f"The pool {away} is not connected. Connect it, or restore into a folder on another pool.")
+    if system_disk.on_it(target):
+        raise ValueError("That folder is on the system disk, not on a pool. Choose a folder on a pool.")
 
 
 def _restore_all(repo: dict[str, Any], args: list[str], target: str, line: Callable[[str], Any] | None) -> None:
@@ -1182,19 +1200,38 @@ def run_due(now: float | None = None) -> list[str]:
     for repo in list_repos():
         if repo.get("hour") is None or repo["id"] in _RUNNING or repo["id"] in _BUSY:
             continue
+        # each through _start: the repository is marked busy for the whole run (the prune after
+        # a backup too), so a restore started meanwhile is refused instead of failing half-way
         if _due_and_awake(repo, now):
             _update(repo["id"], last_attempt=now)
-            threading.Thread(target=_safe, args=(backup, repo["id"]), daemon=True, name=f"offsite-{repo['id']}").start()
-            started.append(repo["id"])
+            if _scheduled(repo["id"], backup):
+                started.append(repo["id"])
         elif _check_due(repo, now, t.tm_hour) and not _held(repo, "check", now):
-            threading.Thread(
-                target=_safe, args=(check, repo["id"]), daemon=True, name=f"offsite-check-{repo['id']}"
-            ).start()
+            _scheduled(repo["id"], check)
         elif _drill_due(repo, now, t.tm_hour) and not _held(repo, "drill", now):
-            threading.Thread(
-                target=_safe, args=(drill, repo["id"]), daemon=True, name=f"offsite-drill-{repo['id']}"
-            ).start()
+            _scheduled(repo["id"], drill)
     return started
+
+
+def _scheduled(repo_id: str, fn: Callable[..., Any]) -> bool:
+    try:
+        _start(repo_id, fn, repo_id)
+    except BusyError:
+        return False  # started by hand meanwhile
+    return True
+
+
+def check_now(repo_id: str, read_percent: int = 5) -> dict[str, Any]:
+    """The check started on the page: refused while a backup, restore or check of this repository
+    runs, and the repository is marked busy while it runs."""
+    with _LOCK:
+        if repo_id in _BUSY or repo_id in _RUNNING:
+            raise BusyError("A backup or restore of this repository is already running.")
+        _BUSY.add(repo_id)
+    try:
+        return check(repo_id, read_percent)
+    finally:
+        _BUSY.discard(repo_id)
 
 
 def _log_finished(name: str) -> None:
