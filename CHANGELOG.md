@@ -24,6 +24,10 @@ Kiboto OS: a container whose name looks like a real host name (with a dot, or th
 
 Virtual machines: a USB device given to a machine is no longer left open to virtual machines after that machine stops or the device is taken from it.
 
+Machine key: replacing the machine's data key or making a new recovery key now changes all of its files together, so a power cut or a full system disk can no longer leave a recovery key that opens nothing; a mismatch is shown and no settings copy is made from it.
+
+Pool encryption: unlocking a pool tied to Secure Boot (PCR 7) with "Remember" now keeps that lock and no longer lets the machine's recovery key open the pool.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -33,6 +37,12 @@ Virtual machines: on Kiboto OS, cloning a machine with a TPM (Windows 11), the b
 Virtual machines: on Kiboto OS, files a machine writes into a shared folder can now be changed and deleted by the household over the network.
 
 Virtual machines: processor cores chosen for a machine are now kept and used, also on Kiboto OS, where such a machine could not start before.
+
+Storage: a dead drive of an encrypted mirror is no longer replaced while a new recovery key waits to be confirmed, and a key change waits while a drive is rebuilt; a mirror with one drive that refuses the key now opens without it instead of staying locked.
+
+Pool encryption: a pool's copy of the machine's recovery key is renewed after a key change, written to every drive before the old one goes, and the page now says when it could not be kept.
+
+Storage: creating an encrypted pool no longer ends in an error page that hides its recovery key when the first shared folder can't be made.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

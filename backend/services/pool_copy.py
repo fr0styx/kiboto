@@ -184,7 +184,9 @@ def copy_if_due(now: float | None = None, force: bool = False) -> dict[str, str]
             try:
                 if made is None:  # one archive for every pool of this round
                     data_key = machine_key.key_text()
-                    wrapped = machine_key.wrapped_text().encode("utf-8")
+                    wrapped_box = machine_key.wrapped_text()
+                    machine_key.check_pair(data_key, wrapped_box)  # never a copy the recovery key can't open
+                    wrapped = wrapped_box.encode("utf-8")
                     from backend import __version__
 
                     about = {

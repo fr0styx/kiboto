@@ -14,6 +14,7 @@ vi.mock('../toast.js', async (importOriginal) => {
 });
 
 import { api } from '../api.js';
+import { showToast } from '../toast.js';
 import { encryptionBadgeHtml, encryptionButtonHtml } from '../components/chassis-visualizer.js';
 import {
   openPoolEncryptionDialog,
@@ -76,6 +77,15 @@ describe('Pool encryption UI', () => {
       remember: true,
       use_saved: false,
     });
+  });
+
+  it('says when the machine recovery key could not be kept on the pool after an unlock', async () => {
+    vi.mocked(api.post).mockResolvedValue({ status: 'unlocked', box_failed: true });
+    const done = vi.fn();
+    const dlg = openUnlockPoolDialog('vault', 'vault', { autoUnlock: true }, done);
+    /** @type {HTMLButtonElement} */ (dlg.querySelector('#pe-unlock-saved')).click();
+    await vi.waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('only the pool’s own recovery key'), 'error');
   });
 
   it('toggles auto-unlock, rotates key, and locks an unlocked encrypted pool', async () => {

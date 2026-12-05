@@ -21,6 +21,7 @@ Root's work (the host door)."""
 from __future__ import annotations
 
 import base64
+import hmac
 import json
 from collections.abc import Callable
 from typing import Any
@@ -97,17 +98,20 @@ def luks_read(device: str, do: Run) -> str:
 
 
 def luks_write(device: str, text: str, do: Run) -> bool:
-    """Our token in the drive's LUKS2 header, in place of an older one of ours."""
+    """Our token in the drive's LUKS2 header, in place of an older one of ours: the new one is put
+    in first, and the older ones go only once it is there (OS9-STORAGE-16)."""
     code, out, _ = do(["cryptsetup", "luksDump", "--dump-json-metadata", device])
     try:
         tokens = (json.loads(out) if code == 0 else {}).get("tokens") or {}
     except ValueError:
         tokens = {}
-    for tid, tok in tokens.items():
-        if isinstance(tok, dict) and tok.get("type") == TOKEN and str(tid).isdigit():
-            do(["cryptsetup", "token", "remove", "--token-id", str(tid), device])
+    older = [str(t) for t, tok in tokens.items() if isinstance(tok, dict) and tok.get("type") == TOKEN]
     body = json.dumps({"type": TOKEN, "keyslots": [], "box": text})
-    return do(["cryptsetup", "token", "import", "--json-file=-", device], feed=body)[0] == 0
+    if do(["cryptsetup", "token", "import", "--json-file=-", device], feed=body)[0] != 0:
+        return False
+    for tid in filter(str.isdigit, older):
+        do(["cryptsetup", "token", "remove", "--token-id", tid, device])
+    return True
 
 
 # --- keeping it current ----------------------------------------------------------------------------
@@ -115,7 +119,9 @@ def _machine(do: Run) -> tuple[str, dict[str, Any]]:
     """This machine's data key and its box under the recovery key ("" and {} where there is none)."""
     try:
         data_key = machine_key.key_text(do)
-        wrapped = json.loads(machine_key.wrapped_text() or "{}")
+        text = machine_key.wrapped_text()
+        machine_key.check_pair(data_key, text)  # a box the recovery key would not open is no box (OS9-STORAGE-7)
+        wrapped = json.loads(text or "{}")
     except (machine_key.MachineKeyError, OSError, ValueError):
         return "", {}
     return data_key, wrapped if isinstance(wrapped, dict) else {}
@@ -130,7 +136,9 @@ def store(row: dict[str, Any], pool_key: str, do: Run) -> bool:
     if row.get("luks"):
         from backend.hardware.pal import pool_luks
 
-        return all(luks_write(dev, text, do) for dev in pool_luks.devices(row)) and bool(pool_luks.devices(row))
+        devs = pool_luks.devices(row)
+        wrote = [luks_write(dev, text, do) for dev in devs]  # every drive is tried, also after one fails
+        return bool(devs) and all(wrote)
     return zfs_write(str(row["name"]), text, do)
 
 
@@ -208,17 +216,18 @@ def remove(row: dict[str, Any], do: Run) -> None:
         do(["zfs", "inherit", PROP, str(row["name"])])
 
 
-def is_current(text: str, do: Run) -> bool:
-    """The box's pool part opens with this machine's data key (it is this install's box)."""
+def is_current(text: str, do: Run, pool_key: str = "") -> bool:
+    """The box's pool part opens with this machine's data key (it is this install's box), and holds
+    `pool_key` when one is given (a box from before a rotation holds the old key, OS9-STORAGE-16)."""
     box = _parse(text)
     data_key, _ = _machine(do)
     if box is None or not data_key:
         return False
     try:
-        machine_key.unwrap(box["pool"], data_key)
-        return True
+        inside = machine_key.unwrap(box["pool"], data_key)
     except machine_key.MachineKeyError:
         return False
+    return not pool_key or hmac.compare_digest(inside, pool_key)
 
 
 def _opens(text: str, data_key: str) -> bool:

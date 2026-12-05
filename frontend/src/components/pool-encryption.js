@@ -19,6 +19,18 @@ function showDialog(dlg) {
 }
 
 /** Closes and removes a <dialog>. */
+/** The machine's recovery key could not be put on the pool (its key box): said, never silent. */
+function boxFailed(res) {
+  if (!res?.box_failed) return;
+  showToast(
+    t(
+      'pe.box_failed',
+      'The machine’s recovery key could not be kept on this pool, so after a new system disk only the pool’s own recovery key opens it. Keep that key safe.'
+    ),
+    'error'
+  );
+}
+
 function closeDialog(dlg) {
   if (typeof dlg.close === 'function' && dlg.open) dlg.close();
   dlg.remove();
@@ -210,6 +222,7 @@ export function openConfirmKeyDialog(poolId, poolName, recoveryKey = '', done = 
       const res = await api.post(`${base}/confirm`, { recovery_key: key });
       closeDialog(dlg);
       showToast(t('pe.newkey_done_toast', 'New recovery key confirmed. The old key no longer works.'), 'success');
+      boxFailed(res);
       if (res?.auto_unlock_failed) {
         showToast(
           t(
@@ -340,9 +353,10 @@ export function openUnlockPoolDialog(poolId, poolName = '', opts = {}, done = ()
     if (submitBtn) submitBtn.disabled = true;
     if (savedBtn) savedBtn.disabled = true;
     try {
-      await api.post(url, payload);
+      const res = await api.post(url, payload);
       close();
       showToast(t('pe.unlocked_toast', 'Pool “{pool}” is now unlocked.', { pool: label }), 'success');
+      boxFailed(res);
       done();
     } catch (e) {
       showErr(e instanceof Error ? e.message : String(e));

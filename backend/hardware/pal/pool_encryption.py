@@ -123,29 +123,33 @@ def encryption_status(pool_id: str, do: Run | None = None) -> tuple[bool, bool]:
     return True, not (pool_luks.is_open(row) and os.path.ismount(row["mountpoint"]))
 
 
-def _keep_box(pool_id: str, key: str, do: Run, force: bool = False) -> None:
+def _keep_box(pool_id: str, key: str, do: Run, force: bool = False) -> bool:
     """The pool's key box (A1) as its unlock setting says: with this key for a pool that unlocks by
-    itself and is not tied to PCR 7 (made when missing or another install's, renewed with `force`
-    after a rotation); none for a pool that asks for its key at every start."""
+    itself and is not tied to PCR 7 (made when missing, another install's or holding another key,
+    renewed with `force` after a rotation); none for a pool that asks for its key at every start.
+    False when a box that should hold this key could not be written (said as box_failed)."""
     from backend.hardware.pal import pool_keybox, pool_registry
 
     row = pool_registry.find(pool_id) or {"name": pool_id, "fs_type": "zfs"}
     try:
         if not has_saved_key(pool_id) or has_pcr7_lock(pool_id):
             pool_keybox.remove(row, do)
-        elif force or not pool_keybox.is_current(pool_keybox.from_pool(row, do), do):
-            pool_keybox.store(row, key, do)
+        elif force or not pool_keybox.is_current(pool_keybox.from_pool(row, do), do, key):
+            if not pool_keybox.store(row, key, do) and machine_key.active():  # elsewhere no data key: no box
+                logger.warning("[Storage] The key box of %s was not written", pool_id)
+                return False
     except (OSError, ValueError, RuntimeError) as e:
         logger.warning("[Storage] The key box of %s was not kept up: %s", pool_id, e)
+        return False
+    return True
 
 
-def _box_after_unlock(pool_id: str, key: str, do: Run) -> None:
+def _box_after_unlock(pool_id: str, key: str, do: Run) -> bool:
     """An unlock renews the box of a pool that unlocks by itself, and never takes a box away. On a
     machine after a new system disk no key is sealed yet, and the unlock with the machine's recovery
     key (as the guide says) removed the very box that had opened it (A3); only turning automatic
     unlock off, or the PCR 7 lock, takes it away."""
-    if has_saved_key(pool_id):
-        _keep_box(pool_id, key, do)
+    return _keep_box(pool_id, key, do) is not False if has_saved_key(pool_id) else True
 
 
 def _key_from_box(pool_id: str, typed: str, do: Run) -> str:
@@ -303,12 +307,14 @@ def unlock_pool_here(
     key = unseal_key(pool_id, do=do) if use_saved else normalize_key(recovery_key)
     if not use_saved:
         key = _key_from_box(pool_id, key, do) or key  # the machine's recovery key opens it as well (A1)
+    strict = has_pcr7_lock(pool_id)  # Remember keeps the PCR 7 lock, and so no key box (OS9-STORAGE-8)
     row = _luks_row(pool_id)
     if row is not None:
         _luks_unlock(row, key, do)
-        sealed = seal_key(pool_id, key, do=do) if remember and not use_saved else ""
-        _box_after_unlock(pool_id, key, do)
-        return {"status": "unlocked", "pool_id": pool_id, "auto_unlock": has_saved_key(pool_id), "sealed_to": sealed}
+        sealed = seal_key(pool_id, key, do=do, strict_pcr7=strict) if remember and not use_saved else ""
+        boxed = _box_after_unlock(pool_id, key, do)
+        answer = {"status": "unlocked", "pool_id": pool_id, "auto_unlock": has_saved_key(pool_id), "sealed_to": sealed}
+        return answer if boxed else {**answer, "box_failed": True}
     code, out, err = do(["zfs", "load-key", pool_id], feed=key + "\n")
     if code != 0:
         msg = (err or out or "zfs load-key failed").strip()
@@ -318,14 +324,10 @@ def unlock_pool_here(
     _mount_zfs_pool_datasets(pool_id, do)
     sealed_to = ""
     if remember and not use_saved:
-        sealed_to = seal_key(pool_id, key, do=do)
-    _box_after_unlock(pool_id, key, do)
-    return {
-        "status": "unlocked",
-        "pool_id": pool_id,
-        "auto_unlock": has_saved_key(pool_id),
-        "sealed_to": sealed_to,
-    }
+        sealed_to = seal_key(pool_id, key, do=do, strict_pcr7=strict)
+    boxed = _box_after_unlock(pool_id, key, do)
+    answer = {"status": "unlocked", "pool_id": pool_id, "auto_unlock": has_saved_key(pool_id), "sealed_to": sealed_to}
+    return answer if boxed else {**answer, "box_failed": True}
 
 
 def _mount_zfs_pool_datasets(pool_id: str, do: Run) -> None:
@@ -449,6 +451,8 @@ def rotate_key_here(pool_id: str, do: Run | None = None, current_key: str = "") 
     row = _luks_row(pool_id)
     if row is not None and row.get("luks_copy") is not None:  # the spare would keep only the old key
         raise ValueError("A drive of this pool is being copied to a spare. Change its key once that has finished.")
+    if row is not None and rot.replacing(row, do):
+        raise ValueError("A drive of this pool is being replaced. Change its key once the rebuild has finished.")
     new_key = machine_key.new_recovery_key()
     rec = rot.new_note(pool_id, new_key, "luks" if row is not None else "zfs")
     if row is not None:
@@ -536,12 +540,14 @@ def confirm_key_here(pool_id: str, recovery_key: str, do: Run | None = None) -> 
         sealed_to, failed = _confirm_luks(pool_id, row, rec, new_key, do), False
     else:
         sealed_to, failed = _confirm_zfs(pool_id, rec, new_key, do)
-    _keep_box(pool_id, new_key, do, force=True)
+    boxed = _keep_box(pool_id, new_key, do, force=True) is not False
     rot.drop(KEY_DIR, pool_id)
     logger.warning("[Storage] %s: the new recovery key is confirmed; the old one no longer works", pool_id)
     answer = {"status": "rotated", "pool_id": pool_id, "auto_unlock": bool(sealed_to), "sealed_to": sealed_to}
     if failed:
         answer["auto_unlock_failed"] = True
+    if not boxed:  # the machine's recovery key would not open the pool now (OS9-STORAGE-16)
+        answer["box_failed"] = True
     return answer
 
 

@@ -25,12 +25,14 @@ import shutil
 from collections.abc import Callable
 from typing import Any
 
+from backend.config import logger
 from backend.hardware.pal import pool_rules
 
 MAPPER_DIR = "/dev/mapper"
 BY_UUID = "/dev/disk/by-uuid"
 RUN_DIR = "/run/kiboto"
 _UUID = re.compile(r"^[0-9a-fA-F-]{36}$")
+SURVIVES_A_DRIVE = ("raid1", "raid1c3", "raid1c4", "raid10")  # as pool_registry.BTRFS_SURVIVES_A_DRIVE
 Run = Callable[..., tuple[int, str, str]]
 
 
@@ -96,7 +98,8 @@ def uuids(row: dict[str, Any]) -> list[str]:
 
 def is_open(row: dict[str, Any]) -> bool:
     """Every drive here is open (a drive that is gone counts as neither: a mirror opens without it)."""
-    present = [n for n, u in enumerate(uuids(row)) if os.path.exists(os.path.join(BY_UUID, u))]
+    away = refused(row)
+    present = [n for n, u in enumerate(uuids(row)) if u not in away and os.path.exists(os.path.join(BY_UUID, u))]
     copy = copy_of(row)
     if copy and os.path.exists(os.path.join(BY_UUID, copy["uuid"])):  # a spare being filled: open too
         if not os.path.exists(copy_mapped(row["name"], copy["slot"])):
@@ -146,22 +149,65 @@ def check_key(row: dict[str, Any], key: str, do: Run) -> bool:
     return code == 0
 
 
-def open_all(row: dict[str, Any], key: str, do: Run) -> None:
+def _refused_path(pool: str) -> str:
+    pool_rules.pool_id(pool)
+    return os.path.join(RUN_DIR, f"kb-{pool}.refused")
+
+
+def refused(row: dict[str, Any]) -> set[str]:
+    """The drives that refused the key at this start (open_all), counted as gone until a restart."""
+    try:
+        with open(_refused_path(row["name"]), encoding="utf-8") as f:
+            return {u for u in f.read().split() if _UUID.fullmatch(u)}
+    except (OSError, ValueError):
+        return set()
+
+
+def _note_refused(row: dict[str, Any], ids: list[str]) -> None:
+    path = _refused_path(row["name"])
+    if not ids:
+        with contextlib.suppress(OSError):
+            os.remove(path)
+        return
+    os.makedirs(RUN_DIR, mode=0o700, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(ids) + "\n")
+
+
+def _may_skip(row: dict[str, Any], away: int, opened: int) -> bool:
+    """A mirror opens without one drive: also without one that refuses the key (a drive replaced
+    while a new key waited kept the old one, OS9-STORAGE-3), so the pool mounts degraded."""
+    return row.get("fs_type") == "btrfs" and row.get("profile") in SURVIVES_A_DRIVE and away <= 1 and opened > 0
+
+
+def open_all(row: dict[str, Any], key: str, do: Run) -> list[str]:
     """Opens each drive that is here and not open yet; a drive that is gone is left out, so a mirror
-    still opens without it. Raises ValueError for a key that does not fit."""
-    present = 0
-    for n, u in enumerate(uuids(row)):
+    still opens without it, and so is one drive of a mirror that refuses the key (returned, and
+    counted as gone until a restart). Raises ValueError for a key that does not fit."""
+    ids = uuids(row)
+    present, opened, said_no = 0, 0, []
+    for n, u in enumerate(ids):
         if not os.path.exists(os.path.join(BY_UUID, u)):
             continue
         present += 1
-        if not _slot_open(row, n):
-            _open_one(u, mapper_name(row["name"], n), key, do)
+        try:
+            if not _slot_open(row, n):
+                _open_one(u, mapper_name(row["name"], n), key, do)
+            opened += 1
+        except ValueError:
+            said_no.append(u)
     if not present:
         raise RuntimeError("None of the pool's drives is here.")
+    if said_no and not _may_skip(row, len(ids) - present + len(said_no), opened):
+        raise ValueError("That recovery key did not unlock this pool.")
+    _note_refused(row, said_no)
+    if said_no:
+        logger.warning("[Storage] Pool %s: a drive refused the key, so the pool opens without it", row["name"])
     copy = copy_of(row)  # a spare being filled: btrfs needs it to mount and to go on copying
     if copy and os.path.exists(os.path.join(BY_UUID, copy["uuid"])):
         if not os.path.exists(copy_mapped(row["name"], copy["slot"])):
             _open_one(copy["uuid"], copy_name(row["name"], copy["slot"]), key, do)
+    return said_no
 
 
 def _open_one(uuid: str, name: str, key: str, do: Run) -> None:

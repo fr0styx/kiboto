@@ -17,6 +17,10 @@ and no snapshot of the data folder carries it.
 `run` is the command runner; tests hand in their own."""
 
 import base64
+import contextlib
+import hashlib
+import hmac
+import json
 import os
 import secrets
 import subprocess
@@ -42,6 +46,12 @@ NAME = "kiboto-data-key"
 # carries it (the AI databases until Kiboto's next start) opens; dropped once everything moved
 PREVIOUS = "data-key-previous.cred"
 PREVIOUS_NAME = "kiboto-data-key-previous"
+# OS9-STORAGE-7: a new key's files are written as <name>.next first, all synced to the disk; then
+# COMMIT names them and they take their places. A stop before COMMIT drops the .next files (the
+# old files are untouched); a stop after it finishes the renames at the next look (_settle)
+NEXT = ".next"
+COMMIT = "keys.commit"
+_SETS = (CRED, WRAPPED, SHOWN)
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no I, O, 0, 1
 GROUPS = 6
 _AAD = b"kiboto:data-key:recovery:v1"
@@ -50,6 +60,10 @@ LOCKED = (
     "the key was sealed to. Type the recovery key under Settings, Security."
 )
 NOT_THE_KEY = "That is not this machine's recovery key."
+MISMATCH = (
+    "This machine's data key and the copy kept under its recovery key are not the same key. "
+    "Make a new recovery key under Settings, Security."
+)
 Run = Callable[..., tuple[int, str, str]]
 ASK_AGAIN_AFTER = 60.0  # seconds before a chip that refused is asked again
 _cache: dict[str, str] = {}
@@ -140,6 +154,28 @@ def wrap(data_key: str, recovery_key: str) -> dict[str, Any]:
     return {"v": 1, "salt": _b64(salt), "nonce": _b64(nonce), "key": _b64(sealed)}
 
 
+def key_id(data_key: str) -> str:
+    """Names a data key without giving it away: the box under the recovery key carries it, so a box
+    and a sealed key that are not the same key are told apart."""
+    return hmac.new(data_key.encode("ascii"), b"kiboto:data-key:id", hashlib.sha256).hexdigest()[:24]
+
+
+def _wrap_data(data_key: str, recovery_key: str) -> dict[str, Any]:
+    return {**wrap(data_key, recovery_key), "id": key_id(data_key)}
+
+
+def check_pair(data_key: str, wrapped: str) -> None:
+    """Raises MachineKeyError(MISMATCH) when the box under the recovery key names another data key
+    than the one sealed here (a box from before key ids names none and passes)."""
+    try:
+        box = json.loads(wrapped or "{}")
+    except ValueError:
+        box = {}
+    named = box.get("id") if isinstance(box, dict) else None
+    if named and not hmac.compare_digest(str(named), key_id(data_key)):
+        raise MachineKeyError(MISMATCH)
+
+
 def unwrap(box: dict[str, Any], recovery_key: str) -> str:
     try:
         salt, nonce, sealed = (base64.b64decode(box[name]) for name in ("salt", "nonce", "key"))
@@ -149,13 +185,54 @@ def unwrap(box: dict[str, Any], recovery_key: str) -> str:
 
 
 # --- files only root reads ---------------------------------------------------------------------
+def _fsync(path: str) -> None:
+    """A file's bytes, or a folder's names, on the disk."""
+    fd = os.open(path, os.O_RDONLY | (getattr(os, "O_DIRECTORY", 0) if os.path.isdir(path) else 0))
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def _write_secret(path: str, text: str) -> None:
     os.makedirs(DIR, mode=0o700, exist_ok=True)
     tmp = path + ".part"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, path)
+    _fsync(os.path.dirname(path))
+
+
+def _drop_next() -> None:
+    for name in _SETS:
+        with contextlib.suppress(OSError):
+            os.remove(_path(name) + NEXT)
+
+
+def _settle() -> None:
+    """Finishes the renames a stop cut short after COMMIT, or drops .next files written before it."""
+    try:
+        with open(_path(COMMIT), encoding="utf-8") as f:
+            names = [n for n in f.read().split() if n in _SETS]
+    except FileNotFoundError:
+        _drop_next()
+        return
+    for name in names:
+        if os.path.exists(_path(name) + NEXT):
+            os.replace(_path(name) + NEXT, _path(name))
+    _fsync(DIR)
+    os.remove(_path(COMMIT))
+    _fsync(DIR)
+
+
+def _commit(names: list[str]) -> None:
+    """Every .next file is on the disk: COMMIT says so, then they take their places."""
+    _fsync(DIR)
+    _write_secret(_path(COMMIT), "\n".join(names) + "\n")
+    _settle()
 
 
 def _state() -> dict[str, Any]:
@@ -179,7 +256,9 @@ def _seal(data_key: str, do: Run, file: str = CRED, name: str = NAME) -> str:
     if code != 0 or not os.path.exists(part):
         raise MachineKeyError(f"The data key could not be sealed to this machine: {said or 'systemd-creds failed'}")
     os.chmod(part, 0o600)
+    _fsync(part)
     os.replace(part, _path(file))
+    _fsync(DIR)
     if file != CRED:
         return "chip" if chip else "disk"
     _cache.clear()
@@ -227,6 +306,8 @@ def ensure(do: Run | None = None) -> str:
 
 def _ensure_here(do: Run | None = None) -> str:
     do = do or run
+    if os.path.isdir(DIR):
+        _settle()
     if os.path.exists(_path(CRED)):
         return "sealed"
     if os.path.exists(_path(WRAPPED)):
@@ -237,7 +318,7 @@ def _ensure_here(do: Run | None = None) -> str:
         return "sealed"
     data_key, recovery = secrets.token_hex(32), new_recovery_key()
     os.makedirs(DIR, mode=0o700, exist_ok=True)
-    atomic_write_json(_path(WRAPPED), wrap(data_key, recovery))
+    atomic_write_json(_path(WRAPPED), _wrap_data(data_key, recovery))
     os.chmod(_path(WRAPPED), 0o600)
     _write_secret(_path(SHOWN), recovery)
     where = _seal(data_key, do)
@@ -333,11 +414,16 @@ def renew_recovery_key(do: Run | None = None) -> bool:
 
 
 def _renew_here(do: Run | None = None) -> bool:
+    _settle()
     data_key = key_text(do)
     recovery = new_recovery_key()
-    atomic_write_json(_path(WRAPPED), wrap(data_key, recovery))
-    os.chmod(_path(WRAPPED), 0o600)
-    _write_secret(_path(SHOWN), recovery)
+    try:  # the new box and the key to write down land together, or neither does
+        _write_secret(_path(WRAPPED) + NEXT, json.dumps(_wrap_data(data_key, recovery)))
+        _write_secret(_path(SHOWN) + NEXT, recovery)
+    except OSError:
+        _drop_next()
+        raise
+    _commit([WRAPPED, SHOWN])
     _note(written_down_at=None)
     logger.info("[Key] A new recovery key was made; the one before no longer opens the data key")
     return True
@@ -358,16 +444,24 @@ def _replace_here(do: Run | None = None, boxes: Callable[[str, Run], dict[str, s
     """`boxes(old_key, do)` moves the pools' key boxes (the host door passes pool_keybox.to_new_key:
     the pools are a layer above this module)."""
     do = do or run
+    _settle()
     old = _opened(do)  # never the cache: the key on the disk now
     if os.path.exists(_path(PREVIOUS)):
         raise MachineKeyError("The key is being replaced already: restart Kiboto to finish that first.")
     _seal(old, do, PREVIOUS, PREVIOUS_NAME)  # first: whatever carries the old key keeps opening
     new, recovery = secrets.token_hex(32), new_recovery_key()
-    atomic_write_json(_path(WRAPPED), wrap(new, recovery))
-    os.chmod(_path(WRAPPED), 0o600)
-    _write_secret(_path(SHOWN), recovery)
-    _seal(new, do)
-    _note(replaced_at=time.time(), written_down_at=None)
+    try:  # the sealed key, its box and the key to write down: all three change, or none (OS9-STORAGE-7)
+        _write_secret(_path(WRAPPED) + NEXT, json.dumps(_wrap_data(new, recovery)))
+        _write_secret(_path(SHOWN) + NEXT, recovery)
+        where = _seal(new, do, CRED + NEXT)
+    except (OSError, MachineKeyError):
+        _drop_next()
+        with contextlib.suppress(OSError):
+            os.remove(_path(PREVIOUS))
+        raise
+    _commit([CRED, WRAPPED, SHOWN])
+    _forget()
+    _note(sealed_to=where, replaced_at=time.time(), written_down_at=None)
     logger.warning("[Key] The data key was replaced; the AI data and the settings copies move at the next start")
     return {"ok": True, "pools": boxes(old, do) if boxes else {}}
 
@@ -422,11 +516,13 @@ def status(do: Run | None = None) -> dict[str, Any]:
 def _status_here(do: Run | None = None) -> dict[str, Any]:
     there = os.path.exists(_path(CRED))
     locked = not there and os.path.exists(_path(WRAPPED))
+    mismatch = False
     if there:
         try:
-            key_text(do)
-        except MachineKeyError:
-            locked = True
+            check_pair(key_text(do), _wrapped_here() if os.path.exists(_path(WRAPPED)) else "")
+        except MachineKeyError as e:
+            mismatch = str(e) == MISMATCH
+            locked = not mismatch
     saved = _state()
     return {
         "managed": True,
@@ -437,4 +533,5 @@ def _status_here(do: Run | None = None) -> dict[str, Any]:
         "written_down_at": saved.get("written_down_at"),
         "replacing": os.path.exists(_path(PREVIOUS)),  # the AI data moves at the next start (E1)
         "replaced_at": saved.get("replaced_at"),
+        "mismatch": mismatch,  # the recovery key would not open this data key (OS9-STORAGE-7)
     }

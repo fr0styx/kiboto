@@ -589,9 +589,16 @@ def _luks_target(pool: Any, member: dict[str, Any], disk: str, key: str, run: Ru
     opened in the place of the drive that is gone, and the pool's record told its LUKS UUID. Returns
     the opened device and the record's UUIDs of before (to put back if the rebuild does not start)."""
     from backend.hardware.pal import pool_encryption, pool_keybox, pool_luks, pool_registry
+    from backend.hardware.pal import pool_key_rotation as rot
 
     if member["state"] != "MISSING":
         raise ReplaceError("luks_working", LUKS_WORKING)
+    if rot.read(pool_encryption.KEY_DIR, pool.id) is not None:
+        # the new drive would take only the old key, and the confirm, which knows only the drives in
+        # its note, would leave it opening with a key that no longer works (OS9-STORAGE-3)
+        raise ReplaceError(
+            "busy_key", "A new recovery key for this pool waits to be confirmed. Confirm or cancel it first."
+        )
     row = pool_registry.find(pool.id) or {}
     before = pool_luks.uuids(row)
     gone = [n for n, u in enumerate(before) if not os.path.exists(os.path.join(pool_luks.BY_UUID, u))]

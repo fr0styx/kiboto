@@ -99,6 +99,15 @@ def public(rec: dict[str, Any]) -> dict[str, Any]:
     return {"started_at": float(rec["started_at"]), "expires_at": expires_at(rec), "state": rec.get("state", "pending")}
 
 
+def replacing(row: dict[str, Any], do: Run) -> bool:
+    """A drive of this btrfs pool is being rebuilt onto a new one: the new drive is not in a note
+    made now, so the key waits until the rebuild has finished (OS9-STORAGE-3)."""
+    if row.get("fs_type") != "btrfs":
+        return False
+    code, out, _ = do(["btrfs", "replace", "status", "-1", str(row.get("mountpoint") or "")])
+    return code == 0 and bool(re.search(r"\d+(?:\.\d+)?% done", out)) and "finished" not in out.lower()
+
+
 def _devices(row: dict[str, Any]) -> dict[str, str]:
     return {u: os.path.join(pool_luks.BY_UUID, u) for u in pool_luks.uuids(row)}
 

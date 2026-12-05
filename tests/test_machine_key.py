@@ -111,6 +111,7 @@ def test_the_first_start_makes_the_key_seals_it_to_the_chip_and_keeps_the_way_ba
         "written_down_at": None,
         "replacing": False,
         "replaced_at": None,
+        "mismatch": False,
     }
     assert machine_key.ensure() == "sealed" and len(box.asked("systemd-creds", "encrypt")) == 1
 

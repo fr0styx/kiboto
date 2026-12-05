@@ -412,7 +412,8 @@ def _first_share_on_the_pool(adapter: Any) -> None:
     try:
         pool_places.settle()  # people's home folders go on the first pool too
         made = system_disk.default_share_after_pool(adapter, bool(get_samba_engine().list_shares()))
-    except (ValueError, OSError, RuntimeError) as e:
+    # the pool is made: the answer carrying its only recovery key must go out (OS9-STORAGE-20)
+    except (ValueError, OSError, RuntimeError, LookupError, TypeError, AttributeError) as e:
         logger.warning("[Storage] The first shared folder was not made on the new pool: %s", one_line(e))
         return
     if made:
@@ -1490,6 +1491,8 @@ def _confirmed_answer(pool_id: str, res: Any) -> dict[str, Any]:
     }
     if got.get("auto_unlock_failed"):
         answer["auto_unlock_failed"] = True
+    if got.get("box_failed"):  # the machine's recovery key would not open the pool (OS9-STORAGE-16)
+        answer["box_failed"] = True
     return answer
 
 
