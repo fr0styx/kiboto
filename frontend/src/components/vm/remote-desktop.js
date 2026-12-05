@@ -84,10 +84,20 @@ const CODE_WORDS = [
   [[0x0206, 0x020a, 0x020b], 'vmrdp.err_closed', 'The machine ended the session.'],
 ];
 
+// A machine without NLA (most xrdp setups) refuses the sign-in check Remember asks for, under
+// guacd's "unauthorized" code: not a wrong password
+const NO_NLA = /Security negotiation failed|wrong security type/i;
+
 /** Plain words for why a session could not start or ended ({code, message} from the client). */
 export function problemWords(status) {
   const code = Number(status?.code);
   const message = String(status?.message || '');
+  if (NO_NLA.test(message)) {
+    return t(
+      'vmrdp.err_no_nla',
+      "This machine doesn't offer the sign-in check (NLA) that Remember for this machine needs. Untick Remember to connect, and type the password each time."
+    );
+  }
   if (Number.isNaN(code)) {
     const hit = REASON_WORDS.find(([re]) => re.test(message));
     if (hit) return t(hit[1], hit[2]);

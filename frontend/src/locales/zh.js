@@ -13599,4 +13599,5 @@ export default {
   "vmrdp.nat_fell_back": "这台机器设为 {bridge}，但 Kiboto 在这里无法使用该网桥，因此机器在私有网络上启动。控制台两种情况下都能用。",
   "vmx.net_no_tun": "Kiboto 在这里无法把机器接到网桥上：它运行时无法访问网卡（/dev/net/tun）。设为该网桥的机器会在私有网络上启动。",
   "vmx.net_not_here": "{bridge} 是主机的网桥，不在 Kiboto 自己的网络里，因此设为它的机器会在私有网络上启动。",
+  "vmrdp.err_no_nla": "这台机器不提供“为这台机器记住”所需的登录检查（NLA）。请取消勾选“记住”再连接，并且每次都输入密码。",
 };

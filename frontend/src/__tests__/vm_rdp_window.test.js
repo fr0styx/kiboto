@@ -164,6 +164,12 @@ describe('what a session problem says', () => {
       "The machine didn't accept that account name or password."
     );
     expect(problemWords({ code: 0x0207 })).toContain('remote desktop port');
+    // xrdp without NLA, with Remember ticked: not a wrong password
+    for (const message of ['Security negotiation failed (wrong security type?)', 'wrong security type']) {
+      const said = problemWords({ code: 0x0301, message });
+      expect(said).toContain('(NLA)');
+      expect(said).toContain('Untick Remember');
+    }
     expect(problemWords({ code: 0x0209 })).toContain('elsewhere');
     expect(problemWords({ code: 0x020b })).toBe('The machine ended the session.');
     expect(problemWords({ code: 0x0200 })).toBe('The remote desktop stopped.');

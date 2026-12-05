@@ -13599,4 +13599,5 @@ export default {
   "vmrdp.nat_fell_back": "This machine is set to {bridge}, but that bridge isn't available to Kiboto here, so the machine started on the private network. The console works either way.",
   "vmx.net_no_tun": "Kiboto can't put a machine on a bridge here: it runs without access to network cards (/dev/net/tun). A machine set to it starts on the private network.",
   "vmx.net_not_here": "{bridge} is the host's bridge, outside Kiboto's own network here, so a machine set to it starts on the private network.",
+  "vmrdp.err_no_nla": "This machine doesn't offer the sign-in check (NLA) that Remember for this machine needs. Untick Remember to connect, and type the password each time.",
 };

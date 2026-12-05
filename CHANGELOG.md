@@ -480,6 +480,14 @@ Kiboto OS: a virtual machine's console and monitor work again; their sockets no 
 
 Kiboto OS: Turn off now really ends a virtual machine, and says so when it could not, so the next start works.
 
+Remote desktop: Remember for this machine keeps a password only after the machine accepted it; a refused one never replaces the kept one.
+
+Remote desktop: closing the tab ends the session on the machine at once.
+
+Remote desktop: a machine without NLA (most xrdp setups) now says to untick Remember instead of calling the password wrong.
+
+Virtual machines: installer images in Kiboto's data folder can be used again after the machines moved to a pool.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

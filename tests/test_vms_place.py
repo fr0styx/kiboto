@@ -59,3 +59,25 @@ def test_elsewhere_the_data_folder(box, monkeypatch):
     box.rows.append({"name": "tank", "mountpoint": box.tank, "ejected": False})
     assert pool_places.vms_root(box.data) == os.path.join(box.data, "vms") and places.recorded("vms") == ""
     assert pool_places._has_machines(os.path.join(box.data, "missing")) is False
+
+
+def test_images_in_the_data_folders_iso_folder_stay_usable_once_machines_are_on_a_pool(box, monkeypatch):
+    """VM_ISO_DIR (<data>/vms/isos) is listed as an ISO root; the data-folder rule refused it."""
+    box.rows.append({"name": "tank", "mountpoint": box.tank, "ejected": False})
+    assert pool_places.vms_root(box.data) == os.path.join(box.tank, "vms")
+    isos = os.path.join(box.data, "vms", "isos")
+    os.makedirs(isos)
+    iso = os.path.join(isos, "debian.iso")
+    open(iso, "w").close()
+    os.makedirs(os.path.join(box.data, "keys"))
+    secret = os.path.join(box.data, "keys", "data-key")
+    open(secret, "w").close()
+    os.symlink(secret, os.path.join(isos, "link.iso"))
+    monkeypatch.setattr(vm_store, "DATA_DIR", box.data)
+    monkeypatch.setattr(vm_store, "VM_ISO_DIR", isos)
+    roots = vm_store._vm_iso_roots()
+    assert os.path.realpath(isos) in roots
+    assert vm_store._confined(iso, roots, "file") == os.path.realpath(iso)
+    assert vm_store._confined(os.path.join(isos, "link.iso"), roots, "file") is None  # a link out of it
+    assert vm_store._confined(secret, [*roots, os.path.realpath(box.data)], "file") is None
+    assert vm_store._confined(os.path.join(box.data, "vms", "isosx", "a.iso"), roots, "file") is None

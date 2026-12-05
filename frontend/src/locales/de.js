@@ -13599,4 +13599,5 @@ export default {
   "vmrdp.nat_fell_back": "Diese Maschine ist auf {bridge} eingestellt, aber diese Bridge steht Kiboto hier nicht zur Verfügung, daher wurde die Maschine im privaten Netzwerk gestartet. Die Konsole funktioniert in beiden Fällen.",
   "vmx.net_no_tun": "Kiboto kann hier keine Maschine an eine Bridge anschließen: Es läuft ohne Zugriff auf Netzwerkkarten (/dev/net/tun). Eine darauf eingestellte Maschine startet im privaten Netzwerk.",
   "vmx.net_not_here": "{bridge} ist die Bridge des Hosts, außerhalb von Kibotos eigenem Netzwerk hier, daher startet eine darauf eingestellte Maschine im privaten Netzwerk.",
+  "vmrdp.err_no_nla": "Diese Maschine bietet die Anmeldeprüfung (NLA) nicht an, die „Für diese Maschine merken“ braucht. Entfernen Sie das Häkchen bei „Merken“, um sich zu verbinden, und geben Sie das Passwort jedes Mal ein.",
 };

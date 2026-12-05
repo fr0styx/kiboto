@@ -499,3 +499,76 @@ def test_after_a_bridge_fallback_the_desktop_says_the_bridge_is_not_there(client
     vm.update(bridge="nat", network_fell_back=False)
     view = client.get("/api/vms/vm1/desktop", headers=auth_headers).json()
     assert view["fell_back"] is False and view["chosen"] == "nat"
+
+
+def test_an_error_after_the_joining_sync_keeps_nothing():
+    """guacd sends cursor, mouse and a sync while the user joins, and the error after them."""
+    opened = []
+
+    async def on_open():
+        opened.append(1)
+
+    joining = gp.encode("cursor", 0, 0, -1, 0, 0, 0, 0) + gp.encode("mouse", 0, 0) + gp.encode("sync", 1)
+    _session_with(joining + gp.encode("error", "Authentication failure", 769), on_open)
+    _session_with(joining + gp.encode("size", 1, 64, 64) + gp.encode("sync", 2), on_open)  # not the screen
+    assert opened == []
+    _session_with(joining + gp.encode("size", 0, 1024, 768) + gp.encode("sync", 2), on_open)
+    assert opened == [1]
+
+
+def test_a_refusal_after_the_joining_sync_leaves_the_kept_password(data):
+    vm_desktop.remember("vm1", "anna", GUEST)
+    other = "-".join(("Dummy", "Wrong", "12"))
+    t = vm_desktop.issue_ticket("vm1", "u1", {"username": "bob", "password": other}, {}, remember=True)
+    entry = vm_desktop.take_ticket(t, "vm1")
+
+    async def on_open():
+        vm_desktop.remember_session(entry)
+
+    joining = gp.encode("mouse", 0, 0) + gp.encode("sync", 1)
+    _session_with(joining + gp.encode("error", "Authentication failure", 769), on_open)
+    assert vm_desktop.remembered("vm1") == ("anna", GUEST)
+    _session_with(joining + gp.encode("size", 0, 1024, 768) + gp.encode("sync", 2), on_open)
+    assert vm_desktop.remembered("vm1") == ("bob", other)
+
+
+def test_guacd_is_told_the_session_ended_when_the_browser_leaves():
+    heard = []
+
+    async def guacd(reader, writer):
+        data = ""
+        while "7.connect" not in data or not data.endswith(";"):
+            data += (await reader.read(4096)).decode()
+            if data == "6.select,3.rdp;":
+                writer.write(gp.encode("args", "VERSION_1_5_0", "hostname").encode())
+                await writer.drain()
+        writer.write(gp.encode("ready", "$conn-3").encode())
+        await writer.drain()
+        rest = ""
+        while "10.disconnect;" not in rest:
+            more = (await reader.read(4096)).decode()
+            if not more:
+                break
+            rest += more
+        heard.append(rest)
+        writer.close()
+
+    async def run():
+        server = await asyncio.start_server(guacd, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        ws = FakeWs([])  # the tab closes: the browser's side ends
+        await asyncio.wait_for(guac_tunnel.run(ws, ("127.0.0.1", port), {"hostname": "h"}, {}), timeout=5)
+        await asyncio.sleep(0)
+        server.close()
+        await server.wait_closed()
+
+    asyncio.run(run())
+    assert heard and heard[0].endswith(gp.encode("disconnect"))
+
+
+def test_telling_guacd_is_best_effort():
+    class Gone:
+        def write(self, data):
+            raise ConnectionResetError("gone")
+
+    asyncio.run(guac_tunnel._say_disconnect(Gone()))  # logged only

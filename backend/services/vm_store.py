@@ -73,7 +73,11 @@ def _confined(path: Any, roots: list[str], want: str = "file") -> str | None:
         return None
     data = os.path.realpath(DATA_DIR)
     vms_dir = os.path.realpath(pool_places.vms_root(DATA_DIR))
-    in_vms = real == vms_dir or real.startswith(vms_dir + "/")
+    # the ISO folder in the data folder (VM_ISO_DIR's default) stays a machine's folder when the
+    # machines moved to a pool: it is listed as an ISO root and bound into the machine's unit
+    # (vm_unit.data_binds), and its images could be picked but never used
+    data_isos = os.path.join(data, "vms", "isos")
+    in_vms = any(real == d or real.startswith(d + "/") for d in (vms_dir, data_isos))
     if (real == data or real.startswith(data + "/")) and not in_vms:
         return None
     # Kiboto's data folder also shows under the storage path (/mnt/user/appdata/kiboto/data is the

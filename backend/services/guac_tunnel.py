@@ -9,9 +9,11 @@ acknowledgements go on (guac_protocol.FROM_BROWSER).
 On the browser's side this is guacamole-common-js's WebSocketTunnel: the first message it gets is
 the tunnel's id as an internal instruction, and its pings are answered here.
 
-A session counts as open at guacd's first `sync` (the end of the first frame: the moment
-guacamole-common-js calls the session connected) when no `error` came before it. Only then does
-`on_open` run, so a guest password that the machine refused is never kept.
+A session counts as open at guacd's first `sync` after it gave the screen its size (`size` for
+layer 0: the RDP session is drawing) when no `error` came before it. guacd sends `cursor`, `mouse`
+and a `sync` while the user joins, before the machine has answered, and an `error` after them when
+it refuses the password. Only then does `on_open` run, so a guest password that the machine
+refused is never kept.
 """
 
 from __future__ import annotations
@@ -96,12 +98,14 @@ OnOpen = Callable[[], Awaitable[None]]
 
 
 class OpenWatch:
-    """Watches guacd's whole instructions until the session opened (first `sync`) or failed (an
-    `error` first); runs `on_open` once in the first case, never in the second."""
+    """Watches guacd's whole instructions until the session opened (a `sync` after `size` for
+    layer 0) or failed (an `error` first); runs `on_open` once in the first case, never in the
+    second."""
 
     def __init__(self, on_open: OnOpen | None):
         self.on_open = on_open
         self.decided = on_open is None
+        self.sized = False
 
     async def see(self, whole: str) -> None:
         if self.decided:
@@ -110,7 +114,9 @@ class OpenWatch:
             if inst and inst[0] == "error":
                 self.decided = True
                 return
-            if inst and inst[0] == "sync":
+            if len(inst) > 1 and inst[0] == "size" and inst[1] == "0":
+                self.sized = True
+            if inst and inst[0] == "sync" and self.sized:
                 self.decided = True
                 if self.on_open is not None:
                     await self.on_open()
@@ -180,12 +186,23 @@ async def run(
         logger.info("[Desktop] remote desktop session ended: %s", e)
         await _close(ws, 1011, "The remote desktop could not be opened.")
     finally:
+        await _say_disconnect(writer)
         writer.close()
         try:
             await writer.wait_closed()
         except OSError:
             logger.debug("[Desktop] guacd connection was already closed")
     await _close(ws, 1000, "")
+
+
+async def _say_disconnect(writer: asyncio.StreamWriter) -> None:
+    """Tells guacd the session is over (best effort): only closing the connection left its RDP
+    session to the machine open for another 15 seconds after the tab was closed."""
+    try:
+        writer.write(encode("disconnect").encode())
+        await asyncio.wait_for(writer.drain(), timeout=2.0)
+    except (OSError, RuntimeError, TimeoutError):
+        logger.debug("[Desktop] guacd was not told the session ended")
 
 
 async def _close(ws: Any, code: int, reason: str) -> None:
