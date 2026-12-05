@@ -18,6 +18,10 @@ A container terminal, VM console or remote desktop that is open when the desktop
 
 API tokens can no longer add, list, remove or test the phones and browsers that get a person's alerts.
 
+Apps from Git: a commit that gives an app devices, ports, extra rights, another user, other networks or a new container name now waits for you even with "Apply by itself" on, and the notice says what it changes.
+
+Kiboto OS: a container whose name looks like a real host name (with a dot, or the machine's own name) is no longer written into the system's hosts file, so an app can't take over names such as the time or update servers.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

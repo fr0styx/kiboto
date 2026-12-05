@@ -478,7 +478,8 @@ def disconnect(app: str) -> dict[str, Any]:
 
 def safe_to_apply(plan: dict[str, Any], old_compose: str, new_compose: str) -> str:
     """'' when a change may be applied without a person, else why it waits: it adds host-level
-    access, removes a part or a named volume, or changes or adds a folder."""
+    access, removes a part or a named volume, changes or adds a folder, or changes more of a part
+    than its image tag, settings, labels, health check and command (_definition_change)."""
     if plan.get("elevated"):
         return "it asks for access to the machine itself"
     steps = plan.get("steps") or []
@@ -490,6 +491,44 @@ def safe_to_apply(plan: dict[str, Any], old_compose: str, new_compose: str) -> s
         return "it adds a part with folders"
     if set(_volume_names(old_compose)) - set(_volume_names(new_compose)):
         return "it removes a volume"
+    return _definition_change(old_compose, new_compose)
+
+
+# what a commit may change in a part and still be applied by itself (ADR 0011, OS9-APPSVM-5): the
+# image's tag, its settings, labels, health check and command. Anything else (devices, ports,
+# cap_add, user:, group_add, networks, extra_hosts, container_name, ...) waits for a person, as an
+# update that needs a password does: the followed repository's owner is not the household.
+_FREE_KEYS = frozenset({"image", "environment", "labels", "healthcheck", "command"})
+_FREE_TOP = frozenset({"services", "version", "name"})
+
+
+def _repository(image: Any) -> str:
+    """The image without its tag or digest: nginx:1.27 and nginx@sha256:... are both nginx."""
+    name = str(image or "").split("@", 1)[0]
+    head, _, tail = name.rpartition(":")
+    return head if head and "/" not in tail else name
+
+
+def _definition_change(old_compose: str, new_compose: str) -> str:
+    """Why a change waits for a person beyond the plan: it changes more of a part than its image's
+    tag, settings, labels, health check and command, or the file's own networks, configs or the
+    like. '' when it does not. The difference is named in the notice."""
+    old, new = _doc(old_compose), _doc(new_compose)
+    top = sorted(str(k) for k in set(old) | set(new) if k not in _FREE_TOP and not str(k).startswith("x-"))
+    for key in top:
+        if old.get(key) != new.get(key):
+            return f"it changes {key}"
+    old_parts, new_parts = old.get("services") or {}, new.get("services") or {}
+    if not isinstance(old_parts, dict) or not isinstance(new_parts, dict):
+        return "its parts could not be read"
+    for name in sorted(new_parts, key=str):
+        was, now = old_parts.get(name), new_parts.get(name)
+        was, now = (was if isinstance(was, dict) else {}), (now if isinstance(now, dict) else {})
+        changed = sorted(str(k) for k in set(was) | set(now) if k not in _FREE_KEYS and was.get(k) != now.get(k))
+        if changed:
+            return f"it changes {', '.join(changed[:4])} of {name}"
+        if name in old_parts and _repository(was.get("image")) != _repository(now.get("image")):
+            return f"it changes the image of {name}"
     return ""
 
 

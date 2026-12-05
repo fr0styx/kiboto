@@ -9,6 +9,7 @@ A container on the host's own network is the machine itself (127.0.0.1)."""
 
 import os
 import re
+import socket
 import time
 from typing import Any
 
@@ -21,11 +22,27 @@ HOSTS = "/etc/hosts"
 BEGIN = "# BEGIN KIBOTO APPS (written by Kiboto; changed by hand it is written again)"
 END = "# END KIBOTO APPS"
 EVERY_SECS = 15.0
-_NAME = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$")
+# a plain host label: never a dotted name (OS9-APPSVM-6). The hosts file wins over DNS, and a
+# container called 0.debian.pool.ntp.org or deb.debian.org would take that name over for the machine
+_NAME = re.compile(r"^[a-zA-Z0-9](?:[a-zA-Z0-9_-]{0,61}[a-zA-Z0-9])?$")
+_NEVER = frozenset({"localhost", "localhost6", "ip6-localhost", "ip6-loopback", "ip6-allnodes", "ip6-allrouters"})
 
 
-def addresses(containers: list[dict[str, Any]]) -> dict[str, str]:
-    """{name: address} for running containers, from Docker's own list."""
+def taken(text: str) -> set[str]:
+    """Names the machine knows already, which no container may take over: the machine's own name and
+    every name in the hosts file outside Kiboto's block."""
+    lines = text.splitlines()
+    if BEGIN in lines and END in lines and lines.index(BEGIN) < lines.index(END):
+        lines = lines[: lines.index(BEGIN)] + lines[lines.index(END) + 1 :]
+    own = socket.gethostname().lower()
+    found = {own, own.split(".")[0], *_NEVER}
+    for line in lines:
+        found.update(w.lower() for w in line.split("#", 1)[0].split()[1:])
+    return found
+
+
+def addresses(containers: list[dict[str, Any]], known: set[str] | frozenset[str] = _NEVER) -> dict[str, str]:
+    """{name: address} for running containers, from Docker's own list; never a name in `known`."""
     found: dict[str, str] = {}
     for c in containers:
         if str(c.get("State") or "").lower() != "running":
@@ -37,7 +54,7 @@ def addresses(containers: list[dict[str, Any]]) -> dict[str, str]:
                 ip = str(cfg["IPAddress"])
         for raw in c.get("Names") or []:
             name = str(raw).lstrip("/")
-            if ip and _NAME.match(name):
+            if ip and _NAME.match(name) and name.lower() not in known:
                 found[name] = ip
     return found
 
@@ -98,7 +115,7 @@ def _sync_here(hosts: str = HOSTS) -> bool:
             have = f.read()
     except OSError:
         have = ""
-    want = with_block(have, addresses(containers))
+    want = with_block(have, addresses(containers, taken(have)))
     if want == have:
         return False
     try:
