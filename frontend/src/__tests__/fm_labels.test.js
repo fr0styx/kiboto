@@ -141,7 +141,7 @@ describe('file labels', () => {
     host.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
     host.querySelector('.smart-modal-window').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(document.getElementById('fm-label-picker')).not.toBeNull();
-    host.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    host.querySelector('.close-btn').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(document.getElementById('fm-label-picker')).toBeNull();
     host = openLabelPicker({ path: '/a', name: 'a' });
     host.click();
@@ -149,6 +149,24 @@ describe('file labels', () => {
     host = openLabelPicker({ path: '/a', name: 'a' });
     host.querySelector('.close-btn').click();
     expect(document.getElementById('fm-label-picker')).toBeNull();
+  });
+
+  it('the picker keeps Tab inside and gives focus back to what opened it (OS9-UI-23l)', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
+    const host = openLabelPicker({ path: '/a', name: 'a' });
+    const win = /** @type {HTMLElement} */ (host.querySelector('.smart-modal-window'));
+    const close = /** @type {HTMLElement} */ (host.querySelector('.close-btn'));
+    expect(win.contains(document.activeElement)).toBe(true);
+    close.focus(); // the first stop: Shift+Tab goes round to the last, not out of the dialog
+    const back = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+    close.dispatchEvent(back);
+    expect(back.defaultPrevented).toBe(true);
+    expect(win.contains(document.activeElement) && document.activeElement !== close).toBe(true);
+    /** @type {HTMLElement} */ (host.querySelector('.close-btn')).click();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
   });
 
   it('a colour in the sidebar lists what carries it and opens the folder', async () => {

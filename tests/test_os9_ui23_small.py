@@ -46,6 +46,27 @@ def test_a_name_with_no_account_is_not_kept(client, monkeypatch):
     assert all("Hunter2" not in str(kw.get("actor_username")) for _, kw in seen)
 
 
+def test_a_name_with_no_account_is_not_in_the_lockout_keys(client, monkeypatch):
+    """23g: nor in the saved lockout counters and the auth.lockout entry that names one; a name with
+    no account still locks like a real one, so the answer doesn't tell which names exist."""
+    from backend.api import auth as auth_api
+
+    seen = []
+    monkeypatch.setattr(auth_api, "log_security_event", lambda kind, status, **kw: seen.append((kind, kw)))
+    monkeypatch.setattr(auth_api, "_failures", {})
+    codes = []
+    for _ in range(auth_api._FREE_ATTEMPTS_USER + 1):
+        r = client.post("/api/auth/login", json={"username": "Typed-Secret-77", "password": "x"})
+        codes.append(r.status_code)
+    assert codes[-1] == 429 and 401 in codes
+    assert not any("typed-secret" in k for k in auth_api._failures)
+    assert any(k.startswith(f"user:{auth_api.NO_SUCH_ACCOUNT}@") for k in auth_api._failures)
+    assert "typed-secret" not in repr(seen).lower()
+    create_user("ui23_real", "ui23_real", "GoodPass123!", role_id="kid")
+    client.post("/api/auth/login", json={"username": "ui23_real", "password": "wrong"})
+    assert "account:ui23_real" in auth_api._failures  # a real account keeps its own counter
+
+
 def test_syslog_values_are_cut_before_escaping_and_keep_to_one_line():
     """23h: a cut never leaves a lone backslash, and a line break can't start a forged record."""
     from backend.services.syslog_forward import _sd_value, format_5424

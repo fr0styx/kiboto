@@ -5,7 +5,7 @@
 import { serverSaid } from '../../server-text.js';
 import { api } from '../../api.js';
 import { showToast, showConfirmToast } from '../../toast.js';
-import { escapeHtml } from '../../utils.js';
+import { escapeHtml, scrollMotion } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { formatDateTime } from '../../format.js';
 import { setIconLabel } from '../../ui/primitives.js';
@@ -296,7 +296,9 @@ async function renderPowerSummary(ups) {
       setup.hidden = true;
       const advanced = /** @type {HTMLDetailsElement | null} */ (document.getElementById('pw-advanced'));
       if (advanced) advanced.open = true; // the connection settings are in Advanced (SET-31)
-      document.getElementById('ups-cockpit-config-section')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      document
+        .getElementById('ups-cockpit-config-section')
+        ?.scrollIntoView?.({ behavior: scrollMotion(), block: 'start' });
     });
   }
   showSetupWhenAdvancedOpens(pane);
@@ -672,7 +674,7 @@ export function initUpsDrawerControls() {
     e.preventDefault();
     const cfgSec = document.getElementById('ups-cockpit-config-section');
     if (cfgSec) {
-      cfgSec.scrollIntoView({ behavior: 'smooth' });
+      cfgSec.scrollIntoView({ behavior: scrollMotion() });
     } else {
       openUpsDrawer();
     }

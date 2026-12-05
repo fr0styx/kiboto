@@ -200,8 +200,8 @@ def test_syslog(req: SyslogIn, principal: AuthenticatedPrincipal = Depends(get_c
         raise HTTPException(status_code=400, detail=why)
     if req.tls and req.transport != "tcp":
         raise HTTPException(status_code=400, detail="TLS needs TCP.")
-    ok, error = activity_watch.test_message({**req.model_dump(), "host": host}, by=principal.username)
-    return {"ok": ok, "error": error}
+    ok, error, kind = activity_watch.test_message({**req.model_dump(), "host": host}, by=principal.username)
+    return {"ok": ok, "error": error, "error_kind": kind}
 
 
 @router.put("/activity/alerts", dependencies=[ADMIN])

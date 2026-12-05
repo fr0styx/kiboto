@@ -112,6 +112,11 @@ export function trapFocus(element, onClose = null, options = {}) {
   return () => element.removeEventListener('keydown', onKeyDown);
 }
 
+/** How a scroll moves: smoothly, or a jump when the person asked for less motion (OS9-UI-23l). */
+export function scrollMotion() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+}
+
 export function escapeHtml(str) {
   if (str == null) return '';
   return String(str)

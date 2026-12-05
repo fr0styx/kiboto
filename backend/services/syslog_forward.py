@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import collections
 import contextlib
+import errno
 import socket
 import ssl
 import threading
@@ -76,6 +77,26 @@ def format_5424(row: dict[str, Any], hostname: str, now: float | None = None) ->
     return line.encode("utf-8") + b"\xef\xbb\xbf" + text.encode("utf-8")[:MAX_MSG]
 
 
+def error_kind(e: BaseException) -> str:
+    """What went wrong sending, as a word the settings card has a sentence for (OS9-UI-23f): the
+    system's own error text is English and technical."""
+    if isinstance(e, ssl.SSLCertVerificationError):
+        return "certificate"
+    if isinstance(e, ssl.SSLError):
+        return "tls"
+    if isinstance(e, socket.gaierror):
+        return "no_host"
+    if isinstance(e, ConnectionRefusedError):
+        return "refused"
+    if isinstance(e, TimeoutError):
+        return "timeout"
+    if isinstance(e, OSError) and e.errno in (errno.ENETUNREACH, errno.EHOSTUNREACH):
+        return "unreachable"
+    if isinstance(e, ConnectionError):
+        return "dropped"
+    return "failed"
+
+
 class Sender:
     """Sends to one server; one connection is kept open for TCP and TLS."""
 
@@ -93,6 +114,7 @@ class Sender:
             "sent": 0,
             "dropped": 0,
             "last_error": "",
+            "last_error_kind": "",  # what went wrong, for words on the card (error_kind)
             "last_error_at": 0.0,
             "last_ok_at": 0.0,
         }
@@ -171,6 +193,7 @@ class Sender:
                 except (OSError, ssl.SSLError, ValueError) as e:
                     self._close()
                     self.stats["last_error"] = str(e)[:300] or e.__class__.__name__
+                    self.stats["last_error_kind"] = error_kind(e)
                     self.stats["last_error_at"] = time.time()
                     self.retry_at = time.time() + self.backoff
                     self.backoff = min(RETRY_MAX, self.backoff * 2)
@@ -180,19 +203,21 @@ class Sender:
                 self.stats["sent"] += 1
                 self.stats["last_ok_at"] = time.time()
                 self.stats["last_error"] = ""
+                self.stats["last_error_kind"] = ""
                 self.backoff = RETRY_MIN
             if cfg.get("transport") == "udp":
                 self._close()
         return sent
 
-    def test(self, cfg: dict[str, Any], message: bytes) -> tuple[bool, str]:
-        """One message on a connection of its own, with the settings given (saved or not)."""
+    def test(self, cfg: dict[str, Any], message: bytes) -> tuple[bool, str, str]:
+        """One message on a connection of its own, with the settings given (saved or not):
+        (whether it went, the error's own text, its kind)."""
         sender = Sender()
         try:
             sender._send_one(cfg, message)
-            return True, ""
+            return True, "", ""
         except (OSError, ssl.SSLError, ValueError) as e:
-            return False, str(e)[:300] or e.__class__.__name__
+            return False, str(e)[:300] or e.__class__.__name__, error_kind(e)
         finally:
             sender._close()
 

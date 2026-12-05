@@ -7,6 +7,7 @@
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { html } from '../html.js';
+import { scrollMotion } from '../utils.js';
 import { showToast, showConfirmToast } from '../toast.js';
 import { conditionOf, condInfo, needsLook, isDismissed } from './app-condition.js';
 import { chooseUpdates, askGoBack, updateChoiceWord } from './app-rows.js';
@@ -125,7 +126,7 @@ export function openAppRestore(name = '') {
       pick.value = name;
       pick.dispatchEvent(new Event('change', { bubbles: true }));
     }
-    pick.closest('.kb-card, section, .mgmt-card, div')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    pick.closest('.kb-card, section, .mgmt-card, div')?.scrollIntoView({ block: 'start', behavior: scrollMotion() });
   }, 400);
   return true;
 }

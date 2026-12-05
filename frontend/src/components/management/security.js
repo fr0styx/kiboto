@@ -5,7 +5,7 @@
 import { bringToFront } from '../dock.js';
 import { api } from '../../api.js';
 import { showToast } from '../../toast.js';
-import { escapeHtml } from '../../utils.js';
+import { escapeHtml, scrollMotion } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { serverSaid } from '../../server-text.js';
 
@@ -59,7 +59,7 @@ export function handleSecurityAdvisorClick(checkId) {
         const confirmPwdInput = document.getElementById('sec-confirm-pwd');
         if (newPwdInput) {
           try {
-            newPwdInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            newPwdInput.scrollIntoView({ behavior: scrollMotion(), block: 'center' });
           } catch (_) {
             newPwdInput.scrollIntoView();
           }
@@ -90,7 +90,7 @@ export function handleSecurityAdvisorClick(checkId) {
         const mfaCard = document.getElementById('mfa-status-card') || document.getElementById('users-pane-2fa');
         if (mfaCard) {
           try {
-            mfaCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            mfaCard.scrollIntoView({ behavior: scrollMotion(), block: 'center' });
           } catch (_) {
             mfaCard.scrollIntoView();
           }
@@ -117,7 +117,7 @@ export function handleSecurityAdvisorClick(checkId) {
           document.getElementById('mgmt-storage-shares-mount') || document.getElementById('mgmt-pane-storage-shares');
         if (sharesMount) {
           try {
-            sharesMount.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            sharesMount.scrollIntoView({ behavior: scrollMotion(), block: 'start' });
           } catch (_) {
             sharesMount.scrollIntoView();
           }
@@ -144,7 +144,7 @@ export function handleSecurityAdvisorClick(checkId) {
         const tokenNameInput = document.getElementById('new-token-name');
         if (tokenNameInput) {
           try {
-            tokenNameInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            tokenNameInput.scrollIntoView({ behavior: scrollMotion(), block: 'center' });
           } catch (_) {
             tokenNameInput.scrollIntoView();
           }
@@ -174,7 +174,7 @@ export function handleSecurityAdvisorClick(checkId) {
         const disableBtn = /** @type {HTMLButtonElement} */ (document.getElementById('btn-disable-default-admin'));
         if (disableContainer) {
           try {
-            disableContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            disableContainer.scrollIntoView({ behavior: scrollMotion(), block: 'center' });
           } catch (_) {
             disableContainer.scrollIntoView();
           }

@@ -143,7 +143,7 @@ def hostname() -> str:
         return "kiboto"
 
 
-def test_message(cfg: dict[str, Any], by: str = "") -> tuple[bool, str]:
+def test_message(cfg: dict[str, Any], by: str = "") -> tuple[bool, str, str]:
     row = {
         "source": "change",
         "ts": time.time(),

@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { escapeHtml, copyText } from '../utils.js';
+import { escapeHtml, copyText, scrollMotion } from '../utils.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
 
@@ -87,7 +87,7 @@ export function bindToolbarScrollHint(toolbar, moreBtn) {
   if (moreBtn) {
     moreBtn.addEventListener('click', () => {
       const atEnd = toolbar.scrollWidth - toolbar.clientWidth - toolbar.scrollLeft <= 2;
-      toolbar.scrollBy({ left: atEnd ? -toolbar.scrollWidth : toolbar.clientWidth * 0.8, behavior: 'smooth' });
+      toolbar.scrollBy({ left: atEnd ? -toolbar.scrollWidth : toolbar.clientWidth * 0.8, behavior: scrollMotion() });
     });
   }
   if (typeof ResizeObserver !== 'undefined') {

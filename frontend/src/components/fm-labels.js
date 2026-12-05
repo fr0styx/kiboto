@@ -8,6 +8,7 @@ import { api } from '../api.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { showToast } from '../toast.js';
 import { t } from '../i18n.js';
+import { trapFocus } from '../utils.js';
 
 export const COLOURS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'];
 
@@ -129,6 +130,7 @@ function el(tag, props = {}, ...children) {
 
 function dialog(id, titleText) {
   document.getElementById(id)?.remove();
+  const opener = /** @type {HTMLElement | null} */ (document.activeElement);
   const host = el('div', { id, className: 'smart-modal-backdrop open' });
   host.style.zIndex = '10030';
   const title = el('span', { className: 'smart-modal-title', id: `${id}-title`, textContent: titleText });
@@ -147,13 +149,17 @@ function dialog(id, titleText) {
   win.setAttribute('aria-labelledby', `${id}-title`);
   host.append(win);
   document.body.append(host);
-  const shut = () => host.remove();
+  // Tab stays in the dialog, Esc closes it, and focus goes back where it was (OS9-UI-23l)
+  let release = () => {};
+  const shut = () => {
+    release();
+    host.remove();
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+  };
+  release = trapFocus(win, shut);
   close.addEventListener('click', shut);
   host.addEventListener('click', (e) => {
     if (e.target === host) shut();
-  });
-  host.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') shut();
   });
   return { host, body, shut };
 }

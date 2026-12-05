@@ -28,3 +28,17 @@ describe('a full disk or quota is said as such (OS9-UI-8)', () => {
     expect(explain('x', 'disk_full', { code: 507 })).not.toBe(explain('x', 'over_quota', { code: 507 }));
   });
 });
+
+describe('every slug the server sends has its own words (OS9-UI-18)', () => {
+  it('none falls back to the sentence picked by the status code', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const src = readFileSync(resolve(__dirname, '..', 'error-text.js'), 'utf8');
+    const block = src.slice(src.indexOf('const MESSAGES = {'), src.indexOf('\n};', src.indexOf('const MESSAGES = {')));
+    const slugs = [...block.matchAll(/^\s+(\w+): \(\) =>/gm)].map((m) => m[1]);
+    expect(slugs).toContain('watch_role');
+    const byStatus = explain('x', 'no_such_slug', { code: 409 });
+    for (const slug of slugs) expect(explain('x', slug, { code: 409 }), slug).not.toBe(byStatus);
+    expect(explain('x', 'too_many_uploads', { code: 429 })).toContain('uploads');
+  });
+});

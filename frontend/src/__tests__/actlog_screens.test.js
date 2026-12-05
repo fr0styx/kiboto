@@ -22,7 +22,13 @@ import {
   renderActivityLog,
 } from '../components/activity-log.js';
 import { renderMyActivity, goToPassword, signOutOthers, goToDevices, CHIPS } from '../components/my-activity.js';
-import { alertLabel, syslogStatus, readSyslogForm, renderActivitySettings } from '../components/activity-settings.js';
+import {
+  alertLabel,
+  syslogStatus,
+  syslogWhy,
+  readSyslogForm,
+  renderActivitySettings,
+} from '../components/activity-settings.js';
 
 const NOW = 1_796_400_000; // a fixed moment in December 2026
 
@@ -357,9 +363,18 @@ describe('Syslog and alert settings', () => {
 
   it('describes the sending state', () => {
     expect(syslogStatus({ syslog: { enabled: false } }).text).toBe('Off. Nothing leaves this NAS.');
-    const bad = syslogStatus({ syslog: { enabled: true, status: { last_error: 'refused', queued: 1 } } });
+    const bad = syslogStatus({
+      syslog: {
+        enabled: true,
+        status: { last_error: '[Errno 61] Connection refused', last_error_kind: 'refused', queued: 1 },
+      },
+    });
     expect(bad.bad).toBe(true);
     expect(bad.text).toContain('waiting to go: 1');
+    expect(bad.text).toContain('it refused the connection (check the port)'); // words, not the system's text (OS9-UI-23f)
+    expect(bad.text).not.toContain('Errno');
+    expect(syslogWhy('certificate')).toBe("its certificate isn't trusted");
+    expect(syslogWhy('odd')).toBe('the connection failed');
     expect(syslogStatus(settings).text).toContain('Sent: 4;');
     expect(syslogStatus({ syslog: { enabled: true, status: {} } }).text).toContain('—');
     expect(alertLabel('token_change')).toBe('A change was made with an API token');
@@ -377,7 +392,7 @@ describe('Syslog and alert settings', () => {
     const post = vi
       .spyOn(api, 'post')
       .mockResolvedValueOnce({ ok: true })
-      .mockResolvedValueOnce({ ok: false, error: 'timed out' })
+      .mockResolvedValueOnce({ ok: false, error: 'timed out', error_kind: 'timeout' })
       .mockRejectedValueOnce(new Error('bad host'));
     const shown = vi.spyOn(toast, 'showToast').mockImplementation(() => /** @type {any} */ (undefined));
     const out = await renderActivitySettings(host);
@@ -403,7 +418,7 @@ describe('Syslog and alert settings', () => {
     test.click();
     await vi.waitFor(() => expect(status.textContent).toContain('went out'));
     test.click();
-    await vi.waitFor(() => expect(status.textContent).toContain('timed out'));
+    await vi.waitFor(() => expect(status.textContent).toContain("it didn't answer in time"));
     expect(status.classList.contains('is-crit')).toBe(true);
     test.click();
     await vi.waitFor(() => expect(status.textContent).toBe('bad host'));

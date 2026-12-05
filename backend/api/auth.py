@@ -237,6 +237,18 @@ def _persist_security() -> None:
 
 ADMIN_USER_ID = "admin-00000000-0000-0000-0000-000000000001"
 NO_SUCH_ACCOUNT = "(no such account)"  # stands for a typed name that has no account
+
+
+def _failure_keys(name: str, exists: bool, ip: str) -> tuple[str, str]:
+    """The lockout keys of a sign-in as `name` from `ip`: (per name and address, per account). A
+    name with no account may be a password typed in the wrong field, so it is never kept in a key,
+    which is saved and named in the auth.lockout entry: every such name from one address shares
+    NO_SUCH_ACCOUNT, and locks the same way a real name would (OS9-UI-23g)."""
+    if exists:
+        return f"user:{name}@{ip}", f"account:{name}"
+    return f"user:{NO_SUCH_ACCOUNT}@{ip}", f"account:{NO_SUCH_ACCOUNT}@{ip}"
+
+
 _NON_SESSION_FLAGS = NON_SESSION_FLAGS
 
 
@@ -596,15 +608,16 @@ async def login(req: LoginRequest, request: Request):
     if remaining_ip > 0:
         return _rate_limited(remaining_ip)
 
-    remaining_user = _lockout_remaining(f"user:{target_username}@{ip}")
-    if remaining_user > 0:
-        return _rate_limited(remaining_user)
-    remaining_account = _lockout_remaining(f"account:{target_username}")
-    if remaining_account > 0:
-        return _rate_limited(remaining_account)
-
     # 1. Lookup user in SQLite
     user = get_user_by_username(target_username)
+    user_key, account_key = _failure_keys(target_username, bool(user), ip)
+
+    remaining_user = _lockout_remaining(user_key)
+    if remaining_user > 0:
+        return _rate_limited(remaining_user)
+    remaining_account = _lockout_remaining(account_key)
+    if remaining_account > 0:
+        return _rate_limited(remaining_account)
 
     # 2. Verify password (against user's stored hash or fallback to config.STORED_PASSWORD_HASH for admin/legacy tests)
     ok = False
@@ -639,8 +652,8 @@ async def login(req: LoginRequest, request: Request):
 
     if not ok or not user:
         _register_failure(ip, is_ip=True)
-        _register_failure(f"user:{target_username}@{ip}", is_ip=False)
-        _register_failure(f"account:{target_username}")
+        _register_failure(user_key, is_ip=False)
+        _register_failure(account_key)
         # a name with no account may be a password typed in the wrong field: not kept, nor sent to
         # syslog (OS9-UI-23g)
         named = target_username if user else NO_SUCH_ACCOUNT

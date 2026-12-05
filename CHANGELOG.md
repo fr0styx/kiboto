@@ -72,6 +72,8 @@ Share-link and album-link passwords: wrong tries now count IPv6 addresses per /6
 
 The directory sign-in password, the single sign-on client secret and the alert channels' passwords, tokens and webhook addresses are now stored encrypted with the install's key; settings saved before are encrypted at the next start.
 
+A sign-in name that has no account is no longer stored in the lockout records or named in the security log.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -185,6 +187,12 @@ Photos: a sidecar copied with its photo now gets the new folder's owner.
 The send-files page, family invite page, WebDAV portal and the phone page for connecting a cloud folder now show in the visitor's browser language instead of English only.
 
 A WebDAV or SFTP sign-in whose home folder is missing is refused with a reason in the log, instead of making a plain folder that missed the person's storage limit and snapshots.
+
+Activity describes every kind of security entry in words, and the syslog card says in words why sending failed.
+
+Every error the server can send now reads in the person's language instead of a general message picked by its status.
+
+The file label picker keeps keyboard focus inside and returns it when it closes; scrolls follow the reduced-motion setting.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

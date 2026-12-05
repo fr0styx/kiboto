@@ -33,6 +33,28 @@ describe('History -> Sign-ins (Activity report section 4, row 5)', () => {
     );
   });
 
+  it('every kind of entry reads as a sentence, families and confirmed actions too (OS9-UI-23f)', () => {
+    expect(signinSentence({ event_type: 'auth.session.locked', actor_username: 'anna' })).toBe(
+      'anna locked the desktop'
+    );
+    expect(signinSentence({ event_type: 'storage.zfs_trim', actor_username: 'ben' })).toBe(
+      'ben started TRIM on a pool'
+    );
+    expect(signinSentence({ event_type: 'storage.spare_copy_on', actor_username: 'ben' })).toBe(
+      'ben made a storage change'
+    );
+    expect(signinSentence({ event_type: 'auth.passkey.register_failed', actor_username: 'kim' })).toBe(
+      'A passkey step failed for kim'
+    );
+    expect(signinSentence({ event_type: 'confirm.no.such.action', actor_username: 'kim' })).toBe(
+      'kim confirmed a change'
+    );
+    expect(signinSentence({ event_type: 'confirm.users.delete', actor_username: 'kim' })).toBe(
+      'kim confirmed: Delete the account'
+    );
+    expect(signinSentence({ event_type: 'redfish.enabled' })).toBe('Someone turned on Redfish management');
+  });
+
   it('the chip shows for an administrator and switches History to the Activity timeline of sign-ins', async () => {
     /** @type {any} */ (globalThis).kibotoUser = { scopes: ['*'] };
     document.body.innerHTML = '<div><div id="events-list"></div></div>';

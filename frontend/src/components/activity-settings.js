@@ -24,6 +24,21 @@ export function alertLabel(kind) {
   return words[kind] || kind;
 }
 
+/** What went wrong sending, in words (OS9-UI-23f): the system's own error text is English and
+ *  technical, so the server sends its kind (syslog_forward.error_kind). */
+export function syslogWhy(kind) {
+  const words = {
+    certificate: t('actlog.syslog_why.certificate', "its certificate isn't trusted"),
+    tls: t('actlog.syslog_why.tls', 'the encrypted connection failed'),
+    no_host: t('actlog.syslog_why.no_host', 'no server by that name was found'),
+    refused: t('actlog.syslog_why.refused', 'it refused the connection (check the port)'),
+    timeout: t('actlog.syslog_why.timeout', "it didn't answer in time"),
+    unreachable: t('actlog.syslog_why.unreachable', "its network can't be reached from this NAS"),
+    dropped: t('actlog.syslog_why.dropped', 'it closed the connection'),
+  };
+  return words[kind] || t('actlog.syslog_why.failed', 'the connection failed');
+}
+
 /** How sending goes, in one line. */
 export function syslogStatus(st) {
   const s = st?.syslog?.status || {};
@@ -31,7 +46,7 @@ export function syslogStatus(st) {
   if (s.last_error)
     return {
       text: t('actlog.syslog_error', "Couldn't reach the server: {error}. Kiboto tries again; waiting to go: {n}.", {
-        error: s.last_error,
+        error: syslogWhy(s.last_error_kind),
         n: s.queued || 0,
       }),
       bad: true,
@@ -190,7 +205,7 @@ export async function renderActivitySettings(host = document.getElementById('act
       const res = await api.post('/api/activity/syslog/test', readSyslogForm(form));
       status.textContent = res.ok
         ? t('actlog.syslog_test_ok', 'The test entry went out. Look for it on the server.')
-        : t('actlog.syslog_test_failed', "The test entry didn't go out: {error}", { error: res.error || '' });
+        : t('actlog.syslog_test_failed', "The test entry didn't go out: {error}", { error: syslogWhy(res.error_kind) });
       status.classList.toggle('is-crit', !res.ok);
     } catch (err) {
       status.textContent = err?.message || '';

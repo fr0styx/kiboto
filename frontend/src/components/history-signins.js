@@ -35,16 +35,109 @@ const WORDS = {
   'user.password.changed': ['signin.password', 'A password was changed by {user}'],
   'user.status.changed': ['signin.status', '{user} turned an account on or off'],
   'user.signin_hours.changed': ['signin.hours_set', "{user} changed someone's sign-in hours"],
+  // every other kind the security log can hold (OS9-UI-23f)
+  'auth.mfa.disable_failed': ['seclog.mfa_off_failed', '{user} tried to turn off two-step sign-in with a wrong code'],
+  'auth.passkey.added': ['seclog.passkey_added', '{user} added a passkey'],
+  'auth.passkey.removed': ['seclog.passkey_removed', '{user} removed a passkey'],
+  'auth.passkey.reset': ['seclog.passkey_reset', "{user} removed someone's passkeys"],
+  'auth.console_reset': ['seclog.console_reset', 'The administrator password was reset at the console'],
+  'auth.proxy_sso_local_account': ['seclog.proxy_signin', '{user} signed in through the sign-in proxy'],
+  'auth.session.locked': ['seclog.locked', '{user} locked the desktop'],
+  'auth.session.unlocked': ['seclog.unlocked', '{user} unlocked the desktop'],
+  'auth.smb_password': ['seclog.smb_password', '{user} set a file-sharing password'],
+  'admin.account.disabled': ['seclog.admin_off', 'The built-in admin account was turned off'],
+  'api_token.created': ['seclog.token_made', '{user} made an access token'],
+  'docker.elevation_allowed': ['seclog.elevation', '{user} typed the admin password to change apps'],
+  'machine.ssh_admin_keys': ['seclog.ssh_keys', '{user} changed the SSH keys for the machine'],
+  'nfs.exports_made_safe': ['seclog.nfs_safe', 'Kiboto stopped NFS clients acting as root on some shares'],
+  'public_links.close_port': ['seclog.close_port', '{user} closed the router port for public links'],
+  'samba.session_disconnect': ['seclog.smb_disconnect', '{user} disconnected a file-sharing session'],
+  'scripts.run': ['seclog.script_run', '{user} ran a script'],
+  'security.mfa_policy.update': ['seclog.mfa_policy', '{user} changed who must use two-step sign-in'],
+  'security.outside_check.changed': ['seclog.outside_check', '{user} changed the check from outside'],
+  'sftp.password_cleared': ['seclog.sftp_cleared', 'A damaged SFTP password was removed'],
+  'share.activity_recording': ['seclog.share_recording', '{user} changed file activity recording for a shared folder'],
+  'storage.btrfs_balance': ['seclog.balance', '{user} started rebalancing a pool'],
+  'storage.btrfs_balance_cancel': ['seclog.balance_stop', '{user} stopped rebalancing a pool'],
+  'storage.drive_erase': ['seclog.drive_erase', '{user} erased a drive'],
+  'storage.drive_replace': ['seclog.drive_replace', '{user} replaced a drive'],
+  'storage.pool_aux_add': ['seclog.aux_add', '{user} added a cache or log drive to a pool'],
+  'storage.pool_aux_remove': ['seclog.aux_remove', '{user} removed a cache or log drive from a pool'],
+  'storage.pool_grow': ['seclog.pool_grow', '{user} added space to a pool'],
+  'storage.zfs_arc_max': ['seclog.zfs_arc', '{user} changed how much memory ZFS may use'],
+  'storage.zfs_dataset_quota': ['seclog.zfs_quota', "{user} changed a ZFS folder's limit"],
+  'storage.zfs_properties': ['seclog.zfs_settings', '{user} changed ZFS settings'],
+  'storage.zfs_snapshot_destroy': ['seclog.snapshot_delete', '{user} deleted a snapshot'],
+  'storage.zfs_snapshot_hold': ['seclog.snapshot_keep', '{user} changed whether a snapshot is kept'],
+  'storage.zfs_trim': ['seclog.zfs_trim', '{user} started TRIM on a pool'],
+  'system.ntp_servers_set': ['seclog.time_servers', '{user} changed the time servers'],
+  'system.power_profile_set': ['seclog.power_profile', '{user} changed the power profile'],
+  'system.service_restart': ['seclog.service_restart', '{user} restarted a service'],
+  'user.created_by_invite': ['seclog.joined', '{user} joined through an invite'],
+  'user.lost_device': ['seclog.lost_device', '{user} reported a lost device'],
+  'redfish.enabled': ['seclog.redfish_on', '{user} turned on Redfish management'],
+  'redfish.disabled': ['seclog.redfish_off', '{user} turned off Redfish management'],
+  'vm_desktop.enable': ['seclog.vm_desktop_on', '{user} turned on virtual machine screens in the browser'],
+  'vm_desktop.disable': ['seclog.vm_desktop_off', '{user} turned off virtual machine screens in the browser'],
+  'ai.tool.call': ['seclog.kib_tool', 'Kib used a tool for {user}'],
+  'ai.tool.confirmed': ['seclog.kib_confirmed', '{user} let Kib make a change'],
+  'videos.rating_limit.changed': ['seclog.video_age', "{user} changed someone's age limit for videos"],
+  'app_access.change': ['seclog.app_access', '{user} changed who can open an app'],
+  'app_access.forgotten': ['seclog.app_forgotten', "{user} removed an app's access rules"],
+  'app_access.share': ['seclog.app_share', '{user} shared an app'],
+  'family_access.invite': ['seclog.family_invite', '{user} invited a family member from outside'],
+  'family_access.key': ['seclog.family_key', '{user} saved the Tailscale key'],
+  'family_access.key_removed': ['seclog.family_key_removed', '{user} removed the Tailscale key'],
+  'family_access.revoke': ['seclog.family_revoke', '{user} withdrew a family invite'],
+  'public_app.pending': ['seclog.app_publish', '{user} asked to make an app public'],
+  'public_app.unpublish': ['seclog.app_unpublish', '{user} stopped an app being public'],
+  'public_app.withdrawn': ['seclog.app_withdrawn', "An app's public address was withdrawn"],
+  'family_portal.on': ['seclog.portal_on', '{user} turned on the family portal'],
+  'family_portal.off': ['seclog.portal_off', '{user} turned off the family portal'],
+  'family_portal.person': ['seclog.portal_person', '{user} changed who may use the family portal'],
+  'family_portal.invite': ['seclog.portal_invite', '{user} invited someone to the family portal'],
+  'user.data_exported': ['seclog.data_exported', "{user} saved a person's data as a file"],
+  'user.data_erased': ['seclog.data_erased', "{user} erased a person's data"],
 };
+
+// kinds made from a name (storage.<what>, iscsi.<what>): one sentence for each family
+/** @type {Array<[RegExp, string, string]>} */
+const FAMILIES = [
+  [/^auth\.passkey\..+_failed$/, 'seclog.passkey_step_failed', 'A passkey step failed for {user}'],
+  [/^storage\./, 'seclog.storage', '{user} made a storage change'],
+  [/^iscsi\./, 'seclog.iscsi', '{user} changed iSCSI settings'],
+  [/^tiering\./, 'seclog.tiering', '{user} changed storage tiering'],
+  [/^scripts\./, 'seclog.script', '{user} changed a script'],
+  [/^ha\./, 'seclog.ha', '{user} changed the Home Assistant link'],
+  [/^videos\./, 'seclog.videos', '{user} changed the online services for Videos'],
+];
+
+/** A confirmed action (confirm.<action>): the confirm dialog's own title says what it was. */
+function confirmedSentence(action, params) {
+  const key = `confirm.${action.replace(/[^a-z0-9]+/gi, '_')}.title`;
+  const what = t(key);
+  return what && what !== key
+    ? t('seclog.confirmed', '{user} confirmed: {what}', { ...params, what })
+    : t('seclog.confirmed_any', '{user} confirmed a change', params);
+}
+
+/** The words for a kind: its own, or its family's. */
+function wordsFor(kind) {
+  if (WORDS[kind]) return WORDS[kind];
+  const family = FAMILIES.find(([re]) => re.test(kind));
+  return family ? [family[1], family[2]] : null;
+}
 
 /** One entry as a sentence; an unknown kind says what the log calls it. */
 export function signinSentence(row) {
-  const words = WORDS[row.event_type];
   const params = {
     user: row.actor_username || t('signin.someone', 'Someone'),
     ip: row.actor_ip || '?',
     device: deviceLabel(row.details?.device) || '?',
     count: Number(row.details?.count) || 1,
   };
-  return words ? t(words[0], words[1], params) : `${row.event_type} (${params.user})`;
+  const kind = String(row.event_type || '');
+  if (kind.startsWith('confirm.')) return confirmedSentence(kind.slice(8), params);
+  const words = wordsFor(kind);
+  return words ? t(words[0], words[1], params) : `${kind} (${params.user})`;
 }

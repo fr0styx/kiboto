@@ -113,10 +113,12 @@ def test_a_failure_is_shown_kept_and_retried_later(monkeypatch):
     assert s.drain() == 0
     st = s.status()
     assert "refused" in st["last_error"] and st["queued"] == 1 and st["retry_at"] > time.time()
+    assert st["last_error_kind"] == "refused"  # the card's words come from the kind (OS9-UI-23f)
     assert s.drain() == 0  # not before the retry time
     s.retry_at = 0.0
     socks.append(FakeSock())
     assert s.drain() == 1 and socks[-1].sent == [b"7 keep me"] and s.status()["last_error"] == ""
+    assert s.status()["last_error_kind"] == ""
 
 
 def test_the_buffer_is_bounded_and_counts_what_it_drops(monkeypatch):
@@ -149,13 +151,28 @@ def test_tls_checks_the_certificate_unless_turned_off(monkeypatch):
 def test_a_test_entry_uses_a_connection_of_its_own(monkeypatch):
     sock = FakeSock()
     monkeypatch.setattr(Sender, "_connect", lambda self, cfg: sock)
-    ok, err = activity_watch.test_message({"host": "192.168.1.20", "port": 514, "transport": "udp"}, by="kim")
-    assert ok and err == "" and b"Kiboto test entry" in sock.sent[0] and sock.closed
+    ok, err, kind = activity_watch.test_message({"host": "192.168.1.20", "port": 514, "transport": "udp"}, by="kim")
+    assert ok and err == "" and kind == "" and b"Kiboto test entry" in sock.sent[0] and sock.closed
     monkeypatch.setattr(Sender, "_connect", lambda self, cfg: FakeSock(fail=OSError("No route to host")))
     assert activity_watch.test_message({"host": "192.168.1.20", "port": 514, "transport": "udp"}) == (
         False,
         "No route to host",
+        "failed",
     )
+
+
+def test_errors_get_a_kind_the_card_has_words_for():
+    """OS9-UI-23f: the settings card says what went wrong in words, not the system's error text."""
+    import errno
+    import socket
+
+    kind = syslog_forward.error_kind
+    assert kind(ssl.SSLCertVerificationError("bad cert")) == "certificate"
+    assert kind(ssl.SSLError("handshake")) == "tls"
+    assert kind(socket.gaierror("no such name")) == "no_host"
+    assert kind(ConnectionRefusedError()) == "refused" and kind(TimeoutError()) == "timeout"
+    assert kind(OSError(errno.EHOSTUNREACH, "No route to host")) == "unreachable"
+    assert kind(ConnectionResetError()) == "dropped" and kind(ValueError("x")) == "failed"
 
 
 # ---- settings through the API
@@ -208,10 +225,10 @@ def test_syslog_is_off_by_default_and_saved_by_an_admin_only(client, auth_header
 
 def test_the_test_button_reports_how_it_went(client, auth_headers, monkeypatch):
     _no_dns(monkeypatch)
-    monkeypatch.setattr(activity_watch, "test_message", lambda cfg, by="": (False, "Connection refused"))
+    monkeypatch.setattr(activity_watch, "test_message", lambda cfg, by="": (False, "Connection refused", "refused"))
     body = {"enabled": False, "host": "syslog.home.arpa", "port": 514, "transport": "udp"}
     r = client.post("/api/activity/syslog/test", json=body, headers=auth_headers)
-    assert r.json() == {"ok": False, "error": "Connection refused"}
+    assert r.json() == {"ok": False, "error": "Connection refused", "error_kind": "refused"}
     assert (
         client.post("/api/activity/syslog/test", json={**body, "host": "localhost"}, headers=auth_headers).status_code
         == 400

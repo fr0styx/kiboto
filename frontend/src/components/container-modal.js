@@ -8,7 +8,7 @@
 import { OLD_OWN_CONTAINERS } from '../legacy-names.js';
 import { api } from '../api.js';
 import { showToast, showConfirmToast } from '../toast.js';
-import { escapeHtml, trapFocus, copyText } from '../utils.js';
+import { escapeHtml, trapFocus, copyText, scrollMotion } from '../utils.js';
 import '../styles/containers-lazy.css'; // the inspector's own sheet loads with this code (NUX-15)
 import { appsDetailsOn } from './apps-details-pref.js';
 import { t } from '../i18n.js';
@@ -516,7 +516,7 @@ export async function switchContainerTab(tabTarget) {
     b.classList.toggle('active', isActive);
     if (isActive && typeof b.scrollIntoView === 'function') {
       try {
-        b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        b.scrollIntoView({ behavior: scrollMotion(), inline: 'center', block: 'nearest' });
       } catch (_) {}
     }
   });

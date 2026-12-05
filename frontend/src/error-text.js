@@ -93,6 +93,65 @@ const MESSAGES = {
   over_quota: () => t('err.over_quota', 'That would go over your space.'),
   disk_full: () => t('err.disk_full', "The disk doesn't have room for that."),
   passkey_failed: () => t('err.passkey_failed', "The passkey didn't work. Try again, or sign in with your password."),
+  // OS9-UI-18: every other slug the server sends without a sentence of its own
+  outside_signin_hours: () => t('err.outside_signin_hours', "This account can't sign in at this time."),
+  not_needed: () => t('err.not_needed', 'Your account password already opens the network shares.'),
+  smb_unavailable: () =>
+    t('err.smb_unavailable', "The file-sharing service didn't take the password. Try again later."),
+  desktop_too_large: () => t('err.desktop_too_large', 'The desktop settings are too large to keep.'),
+  unknown_role: () => t('err.unknown_role', 'There is no role of that name.'),
+  no_recipient: () => t('err.no_recipient', 'Choose who gets the files.'),
+  own_account: () => t('err.own_account', 'For your own account, use My account.'),
+  nothing_chosen: () => t('err.nothing_chosen', 'Choose what to do first.'),
+  bad_timezone: () => t('err.bad_timezone', "Kiboto doesn't know that time zone."),
+  bad_signin_hours: () => t('err.bad_signin_hours', "Those sign-in hours can't be used."),
+  person_session_required: () =>
+    t('err.person_session_required', "Another person's password can only be changed while signed in to Kiboto."),
+  not_video: () => t('err.not_video', 'Only a video can be watched together.'),
+  watch_role: () => t('err.watch_role', "Kids and guests can't start Watch together."),
+  control_not_shared: () => t('err.control_not_shared', 'Only the host pauses and seeks.'),
+  busy_jobs: () => t('err.busy_jobs', 'Something is still running that this would cut off.'),
+  dlna_folder: () => t('err.dlna_folder', "That folder can't be shared with TVs."),
+  firewall_not_loaded: () => t('err.firewall_not_loaded', "The firewall rules couldn't be loaded."),
+  vm_failed: () => t('err.vm_failed', "The virtual machine couldn't do that."),
+  vm_start_refused: () => t('err.vm_start_refused', "The virtual machine can't start yet."),
+  vm_force_off_failed: () =>
+    t('err.vm_force_off_failed', 'The virtual machine is still running. Try again in a moment.'),
+  faces_off: () => t('err.faces_off', 'People in photos is off on this NAS.'),
+  faces_guest: () => t('err.faces_guest', "Kids and guests can't name or hide people."),
+  person_not_found: () => t('err.person_not_found', 'This person is not in photos you can open.'),
+  not_a_person: () => t('err.not_a_person', 'Passkeys belong to a person signed in to Kiboto.'),
+  last_second_step: () =>
+    t('err.last_second_step', 'Your role requires two-step sign-in: turn on the code first, or add another passkey.'),
+  app_use_people_only: () => t('err.app_use_people_only', 'Only a person signed in to Kiboto has apps of their own.'),
+  invalid_app_name: () => t('err.invalid_app_name', "That isn't an app name Kiboto can use."),
+  invalid_job_id: () => t('err.invalid_job_id', "That task isn't known."),
+  recovery_key: () => t('err.recovery_key', 'That is not the recovery key.'),
+  boot_promote: () =>
+    t('err.boot_promote', "The copy couldn't be made the main system. The next start uses the current system."),
+  ssh_admin: () => t('err.ssh_admin', "SSH sign-in for the administrator can't be changed like that."),
+  restored_settings: () => t('err.restored_settings', "The restored settings can't be used that way."),
+  ask: () => t('err.ask', 'That needs an answer from you first.'),
+  not_on_this_host: () =>
+    t('err.not_on_this_host', "This is changed in the host system's own settings, not in Kiboto."),
+  removed: () => t('err.removed', 'That has been removed from Kiboto.'),
+  netbird_failed: () => t('err.netbird_failed', "NetBird couldn't be set up."),
+  turned_off: () => t('err.turned_off', 'That is turned off.'),
+  busy: () => t('err.busy', 'That is busy right now. Try again when it has finished.'),
+  unreachable: () => t('err.unreachable', "The service couldn't be reached."),
+  no_lock: () => t('err.no_lock', "Only a person's own sign-in can be unlocked."),
+  start_role_invalid: () => t('err.start_role_invalid', 'That is not a role.'),
+  start_role_not_found: () => t('err.start_role_not_found', 'There is no role of that name.'),
+  start_pins_invalid: () => t('err.start_pins_invalid', "Those pinned apps can't be saved."),
+  desktop_failed: () => t('err.desktop_failed', "The desktop couldn't be opened."),
+  admin_copy_refused: () => t('err.admin_copy_refused', "A copy of the administrator account can't be made like that."),
+  not_an_image: () => t('err.not_an_image', 'This is not a disc image.'),
+  too_many_uploads: () =>
+    t('err.too_many_uploads', "You have many uploads that haven't finished. Let them finish or cancel some."),
+  too_much_staged: () =>
+    t('err.too_much_staged', 'Your unfinished uploads already hold a lot of space. Let them finish or cancel some.'),
+  chunk_checksum: () => t('err.chunk_checksum', 'A piece of the upload arrived damaged. Send it again.'),
+  chunk_changed: () => t('err.chunk_changed', 'A piece of this upload changed after it arrived. Send it again.'),
 };
 
 // The server's own words for a message shown in another language, for the toast's "Details"
