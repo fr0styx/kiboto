@@ -23,6 +23,7 @@ import { bringToFront, keyboardFocused } from './window-drag.js';
 import { applySavedBounds, saveOpenWindowsState } from './window-state.js';
 import { syncDesktopTabOrder } from './desktop-tab-order.js';
 import { prefetchWindow } from '../../lazy-windows.js';
+import { startDockButton, startEnabled } from '../start/start-button.js';
 
 export const DockManager = {
   windows: {},
@@ -966,6 +967,14 @@ export const DockManager = {
       }, 120);
     }
 
+    // Start (behind its switch): one button made once and put back first on every render
+    const startBtn = startDockButton({
+      pinDock: (id) => this.pinApp(id),
+      isDockPinned: (id) => this.isPinned(id),
+      canPinDock: canPin,
+    });
+    if (startBtn) frag.appendChild(startBtn);
+
     const dashItem = document.createElement('button');
     dashItem.type = 'button';
     dashItem.className = 'dock-item';
@@ -1011,7 +1020,7 @@ export const DockManager = {
       hideDockTooltip();
       openSpotlight();
     });
-    frag.appendChild(spotItem);
+    if (!startEnabled()) frag.appendChild(spotItem); // with Start, its search is the one search
 
     // Dynamic apps (pinned + running)
     const pinned = this.getPinnedApps();

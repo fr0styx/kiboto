@@ -1,0 +1,467 @@
+// The Start panel (stage 2, behind its switch): it opens only for a known person and never over the
+// lock screen or a modal dialog; search is a combobox with ranked results; Pinned and All apps have
+// one tab stop each and move with the arrow keys; an app's menu pins it; Escape clears, then closes
+// and gives focus back; locking or signing out closes it; the footer follows the person's rights;
+// axe finds nothing in jsdom.
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import axe from 'axe-core';
+
+vi.mock('../components/auth.js', () => ({ lockDesktop: vi.fn(), switchUser: vi.fn(), logout: vi.fn() }));
+
+const { APPS, APP_GROUPS } = await import('../app-registry.js');
+const { canOpen, hasScope } = await import('../route-access.js');
+const { KibotoEventBus } = await import('../event-bus.js');
+const auth = await import('../components/auth.js');
+const panel = await import('../components/start/start-panel.js');
+const { PINS_STORE, VIEW_STORE } = await import('../components/start/start-model.js');
+
+const OWNER = { id: 'u1', role_id: 'superadmin', display_name: 'Robin', scopes: ['*'], ai: { chat: true } };
+const GUEST = { id: 'u2', role_id: 'guest', username: 'visitor', scopes: ['shares:read'], ai: { chat: false } };
+
+let user = OWNER;
+let opened = [];
+let button;
+function ctx(over = {}) {
+  return {
+    button,
+    apps: APPS,
+    groups: APP_GROUPS,
+    user: () => user,
+    canOpen,
+    hasScope,
+    advancedOn: () => true,
+    hasLcd: () => false,
+    open: (id) => opened.push(id),
+    pinDock: vi.fn(),
+    isDockPinned: () => false,
+    canPinDock: (id) => id !== 'versions',
+    addToDesktop: vi.fn(),
+    ...over,
+  };
+}
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+const key = (el, k, extra = {}) =>
+  el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...extra }));
+const type = (text) => {
+  const input = $('#kb-start-search');
+  input.value = text;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+};
+
+// a desktop: a wide window and a mouse, so the app menu is a menu, not a bottom sheet
+window.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} });
+
+beforeEach(() => {
+  panel.close();
+  localStorage.clear();
+  document.documentElement.className = '';
+  document.body.innerHTML =
+    '<div id="os-dock-container" class="os-dock-container dock-pos-bottom dock-autohide"><div id="os-dock"><button id="kb-start-btn" class="dock-item">Start</button></div></div><button id="elsewhere">x</button>';
+  document.getElementById('kb-start')?.remove();
+  button = $('#kb-start-btn');
+  user = OWNER;
+  opened = [];
+});
+afterEach(() => panel.close());
+
+describe('opening and closing', () => {
+  it('opens beside the button with the search box focused, and Escape gives focus back', () => {
+    button.focus();
+    expect(panel.toggleStart(ctx(), { opener: button })).toBe(true);
+    const p = $('#kb-start');
+    expect(p.getAttribute('role')).toBe('dialog');
+    expect(p.getAttribute('aria-label')).toBe('Start');
+    expect(p.hidden).toBe(false);
+    expect(document.activeElement.id).toBe('kb-start-search');
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect($('#os-dock-container').classList.contains('kb-start-open')).toBe(true); // auto-hide stays out
+    expect(p.style.bottom).not.toBe(''); // a bottom dock: the panel sits above it
+    key(document.activeElement, 'Escape');
+    expect(panel.isOpen()).toBe(false);
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect($('#os-dock-container').classList.contains('kb-start-open')).toBe(false);
+  });
+
+  it('its Escape is its own: the window-focus handler sees it as used', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    $('#kb-start-search').dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(true);
+  });
+
+  it('an Escape elsewhere on the page closes it too', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    key($('#elsewhere'), 'Escape');
+    expect(panel.isOpen()).toBe(false);
+  });
+
+  it('toggles: a second press closes it', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    expect(panel.toggleStart(ctx(), { opener: button })).toBe(false);
+    expect(panel.isOpen()).toBe(false);
+  });
+
+  it('a top or left dock puts it below or beside the button', () => {
+    $('#os-dock-container').className = 'os-dock-container dock-pos-left';
+    panel.toggleStart(ctx(), { opener: button });
+    expect($('#kb-start').style.top).not.toBe('');
+    expect($('#kb-start').style.bottom).toBe('');
+    panel.close();
+    $('#os-dock-container').className = 'os-dock-container dock-pos-top';
+    panel.toggleStart(ctx(), { opener: button });
+    expect($('#kb-start').style.top).not.toBe('');
+  });
+
+  it('never opens before the account is known, while locked, signed out or under a modal dialog', () => {
+    user = null;
+    expect(panel.toggleStart(ctx())).toBe(false);
+    user = OWNER;
+    document.documentElement.classList.add('is-desktop-locked');
+    expect(panel.toggleStart(ctx())).toBe(false);
+    document.documentElement.className = 'auth-required';
+    expect(panel.toggleStart(ctx())).toBe(false);
+    document.documentElement.className = '';
+    document.body.insertAdjacentHTML('beforeend', '<div id="lock-overlay">locked</div>');
+    expect(panel.mayOpen()).toBe(false);
+    $('#lock-overlay').style.display = 'none';
+    expect(panel.mayOpen()).toBe(true);
+    document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-modal="true" id="m">x</div>');
+    expect(panel.toggleStart(ctx())).toBe(false);
+    $('#m').hidden = true;
+    expect(panel.toggleStart(ctx())).toBe(true);
+  });
+
+  it('closes when the screen locks, the person signs out or another person signs in', () => {
+    for (const ev of ['auth:locked', 'auth:logout', 'auth:required', 'auth:session-locked']) {
+      panel.toggleStart(ctx(), { opener: button });
+      KibotoEventBus.emit(ev);
+      expect(panel.isOpen(), ev).toBe(false);
+    }
+    panel.toggleStart(ctx(), { opener: button });
+    KibotoEventBus.emit('session:user', OWNER); // the same person: stays open
+    expect(panel.isOpen()).toBe(true);
+    KibotoEventBus.emit('session:user', GUEST);
+    expect(panel.isOpen()).toBe(false);
+  });
+
+  it('a press outside closes it; a press in the app menu does not', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    document.body.insertAdjacentHTML('beforeend', '<div class="cw-menu"><button id="mi">x</button></div>');
+    $('#mi').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect(panel.isOpen()).toBe(true);
+    $('#elsewhere').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect(panel.isOpen()).toBe(false);
+  });
+
+  it('focus leaving the panel closes it', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    $('#kb-start-search').dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: $('#elsewhere') }));
+    expect(panel.isOpen()).toBe(false);
+  });
+});
+
+describe('search', () => {
+  it('is a combobox over a listbox of ranked results; Enter opens the first', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    const input = $('#kb-start-search');
+    expect(input.getAttribute('role')).toBe('combobox');
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+    type('phot');
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+    const opts = $$('#kb-start-results [role="option"]');
+    expect(opts[0].textContent).toContain('Photos');
+    expect(opts.at(-1).textContent).toContain('Search files, settings and more for “phot”');
+    expect(input.getAttribute('aria-activedescendant')).toBe('kb-start-opt-0');
+    expect(opts[0].getAttribute('aria-selected')).toBe('true');
+    expect($('.kb-start-home').hidden).toBe(true);
+    key(input, 'Enter');
+    expect(opened).toEqual(['photos']);
+    expect(panel.isOpen()).toBe(false);
+  });
+
+  it('arrow keys move the active result; the last one hands the words to Spotlight', () => {
+    window.openSpotlight = vi.fn();
+    panel.toggleStart(ctx(), { opener: button });
+    const input = $('#kb-start-search');
+    type('photos');
+    key(input, 'ArrowDown');
+    expect(input.getAttribute('aria-activedescendant')).toBe('kb-start-opt-1');
+    key(input, 'PageDown');
+    key(input, 'ArrowUp');
+    key(input, 'PageUp');
+    expect(input.getAttribute('aria-activedescendant')).toBe('kb-start-opt-0');
+    key(input, 'PageDown');
+    key(input, 'Enter');
+    expect(window.openSpotlight).toHaveBeenCalledWith('photos');
+  });
+
+  it('a click on a result opens it', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    type('calendar');
+    $('#kb-start-results [role="option"]').click();
+    expect(opened).toEqual(['calendar']);
+  });
+
+  it('the first Escape clears the words, the second closes', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    const input = $('#kb-start-search');
+    type('vid');
+    key(input, 'Escape');
+    expect(input.value).toBe('');
+    expect($('#kb-start-results').hidden).toBe(true);
+    expect(panel.isOpen()).toBe(true);
+    key(input, 'Escape');
+    expect(panel.isOpen()).toBe(false);
+  });
+
+  it('waits for a Chinese word to be finished, and its confirming Enter opens nothing', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    const input = $('#kb-start-search');
+    input.dispatchEvent(new CompositionEvent('compositionstart'));
+    input.value = 'pho';
+    input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+    expect($('#kb-start-results').hidden).toBe(true);
+    key(input, 'Enter', { keyCode: 229 });
+    expect(opened).toEqual([]);
+    input.dispatchEvent(new CompositionEvent('compositionend'));
+    expect($('#kb-start-results').hidden).toBe(false);
+  });
+
+  it('says how many apps match, and when none do', async () => {
+    panel.toggleStart(ctx(), { opener: button });
+    type('calendar');
+    await vi.waitFor(() => expect($('.kb-start-status').textContent).toBe('1 app'));
+    type('qqqqzz');
+    await vi.waitFor(() => expect($('.kb-start-status').textContent).toContain('No apps match'));
+  });
+
+  it('Shift+F10 in the box opens the active result’s menu', async () => {
+    panel.toggleStart(ctx(), { opener: button });
+    type('photos');
+    key($('#kb-start-search'), 'F10', { shiftKey: true });
+    expect($('.cw-menu')?.getAttribute('aria-label')).toBe('Photos');
+    key(document.activeElement, 'Escape');
+  });
+
+  it('Down from an empty box goes to the first pinned app', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    key($('#kb-start-search'), 'ArrowDown');
+    expect(document.activeElement.classList.contains('kb-start-tile')).toBe(true);
+    expect(document.activeElement.closest('[data-nav]').dataset.nav).toBe('pinned');
+  });
+});
+
+describe('Pinned and All apps', () => {
+  it('shows the role’s pins first, then All apps A–Z, each list one tab stop', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    const pinned = $$('[data-nav="pinned"] .kb-start-tile').map((b) => b.dataset.key);
+    expect(pinned).toEqual(['fm', 'photos', 'videos', 'kib', 'containers', 'backup', 'management']);
+    const all = $$('[data-nav="all"] .kb-start-tile').map((b) => b.textContent.trim());
+    expect(all).toEqual([...all].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })));
+    for (const nav of ['pinned', 'all'])
+      expect($$(`[data-nav="${nav}"] .kb-start-tile`).filter((b) => b.tabIndex === 0)).toHaveLength(1);
+  });
+
+  it('arrow keys move the tab stop (roving tabindex) and step from one group to the next', () => {
+    localStorage.setItem(VIEW_STORE, 'groups');
+    panel.toggleStart(ctx(), { opener: button });
+    const tiles = $$('[data-nav="all"] .kb-start-tile');
+    tiles[0].focus();
+    key(tiles[0], 'ArrowDown');
+    expect(document.activeElement).toBe(tiles[1]);
+    expect(tiles[1].tabIndex).toBe(0);
+    expect(tiles[0].tabIndex).toBe(-1);
+    key(tiles[1], 'ArrowUp');
+    expect(document.activeElement).toBe(tiles[0]);
+    const lists = $$('ul[data-nav="all"]');
+    const firstOfSecond = lists[1].querySelector('.kb-start-tile');
+    key(tiles[0], 'PageDown');
+    expect(document.activeElement).toBe(firstOfSecond);
+    key(firstOfSecond, 'ArrowUp'); // leaves its group: the last of the group before
+    expect(document.activeElement).toBe(Array.from(lists[0].querySelectorAll('.kb-start-tile')).at(-1));
+    key(document.activeElement, 'End', { ctrlKey: true });
+    expect(document.activeElement).toBe(tiles.at(-1));
+    key(document.activeElement, 'Home', { ctrlKey: true });
+    expect(document.activeElement).toBe(tiles[0]);
+    key(tiles[0], 'PageUp');
+    expect(document.activeElement).toBe(tiles[0]);
+  });
+
+  it('typing on a tile goes to the search box', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    const tile = $('[data-nav="pinned"] .kb-start-tile');
+    tile.focus();
+    key(tile, 'v');
+    expect(document.activeElement.id).toBe('kb-start-search');
+  });
+
+  it('a click on a tile opens the app', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    $('[data-nav="pinned"] .kb-start-tile[data-key="videos"]').click();
+    expect(opened).toEqual(['videos']);
+    expect(panel.isOpen()).toBe(false);
+  });
+
+  it('Groups: the owner’s groups in order, full width, empty ones left out; the choice is kept', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    const toggle = $('.kb-start-view');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    toggle.click();
+    expect(localStorage.getItem(VIEW_STORE)).toBe('groups');
+    expect($('.kb-start-view').getAttribute('aria-pressed')).toBe('true');
+    const heads = $$('.kb-start-grp').map((h) => h.textContent);
+    expect(heads).toEqual([
+      'Files & media',
+      'Installed apps',
+      'Virtual machines',
+      'Tools',
+      'Storage & backup',
+      'System',
+    ]);
+    expect(document.activeElement).toBe($('.kb-start-view'));
+  });
+
+  it('a guest gets one compact grid with no sections', () => {
+    user = GUEST;
+    panel.toggleStart(ctx(), { opener: button });
+    expect($('#kb-start').classList.contains('kb-start-compact')).toBe(true);
+    expect($('[data-nav="pinned"]')).toBeNull();
+    expect($('.kb-start-view')).toBeNull();
+    const names = $$('.kb-start-tile').map((b) => b.dataset.key);
+    expect(names).toEqual(expect.arrayContaining(['fm', 'photos', 'videos']));
+    expect(names).not.toContain('kib');
+  });
+
+  it('Tab goes round inside the panel', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    const input = $('#kb-start-search');
+    const shift = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+    input.dispatchEvent(shift);
+    expect(shift.defaultPrevented).toBe(true);
+    const last = document.activeElement;
+    expect(last.closest('.kb-start-foot')).not.toBeNull();
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    last.dispatchEvent(tab);
+    expect(document.activeElement).toBe(input);
+  });
+});
+
+describe('an app’s menu', () => {
+  it('right-click: Open, Pin or Unpin in Start, Pin to dock, Add to desktop; pins follow the person', () => {
+    const c = ctx();
+    panel.toggleStart(c, { opener: button });
+    const tile = $('[data-nav="all"] .kb-start-tile[data-key="calendar"]');
+    tile.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    const menu = $('.cw-menu');
+    expect(menu.getAttribute('role')).toBe('menu');
+    const labels = $$('.cw-menu [role="menuitem"]').map((b) => b.textContent);
+    expect(labels).toEqual(['Open', 'Pin to Start', 'Pin to Dock', 'Add to desktop']);
+    $$('.cw-menu [role="menuitem"]')[1].click();
+    expect(JSON.parse(localStorage.getItem(PINS_STORE))).toContain('calendar');
+    expect($$('[data-nav="pinned"] .kb-start-tile').map((b) => b.dataset.key)).toContain('calendar');
+    // again: now Unpin
+    $('[data-nav="pinned"] .kb-start-tile[data-key="calendar"]').dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    );
+    const items = $$('.cw-menu [role="menuitem"]');
+    expect(items[1].textContent).toBe('Unpin from Start');
+    items[1].click();
+    expect(JSON.parse(localStorage.getItem(PINS_STORE))).not.toContain('calendar');
+  });
+
+  it('Pin to dock and Add to desktop go to the dock and desktop; Open opens', () => {
+    const c = ctx();
+    panel.toggleStart(c, { opener: button });
+    const menuFor = (k) => {
+      $(`[data-nav="all"] .kb-start-tile[data-key="${k}"]`).dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+      );
+      return $$('.cw-menu [role="menuitem"]');
+    };
+    menuFor('calendar')[2].click();
+    expect(c.pinDock).toHaveBeenCalledWith('calendar');
+    menuFor('calendar')[3].click();
+    expect(c.addToDesktop).toHaveBeenCalledWith(expect.objectContaining({ id: 'calendar' }));
+    expect(menuFor('versions').map((b) => b.textContent)).not.toContain('Pin to Dock');
+    menuFor('versions')[0].click();
+    expect(opened).toEqual(['versions']);
+  });
+
+  it('a long press on a touch screen opens it, and the click that ends it opens nothing', async () => {
+    panel.toggleStart(ctx(), { opener: button });
+    const tile = $('[data-nav="pinned"] .kb-start-tile');
+    vi.useFakeTimers();
+    tile.dispatchEvent(Object.assign(new MouseEvent('pointerdown', { bubbles: true }), { pointerType: 'touch' }));
+    vi.advanceTimersByTime(600);
+    vi.useRealTimers();
+    expect($('.cw-menu')).not.toBeNull();
+    tile.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+    tile.click();
+    expect(opened).toEqual([]);
+  });
+});
+
+describe('the footer', () => {
+  it('the person opens My account; Switch person, Lock and Sign out; Power only with system:power', async () => {
+    const panes = [];
+    window.openManagementWindow = (pane) => panes.push(pane);
+    panel.toggleStart(ctx(), { opener: button });
+    expect($('.kb-start-person').textContent).toContain('Robin');
+    expect($('[data-act="power"]')).not.toBeNull();
+    $('.kb-start-person').click();
+    expect(panes).toEqual(['mgmt-pane-account']);
+    for (const [act, fn] of [
+      ['switch', auth.switchUser],
+      ['lock', auth.lockDesktop],
+      ['signout', auth.logout],
+    ]) {
+      panel.toggleStart(ctx(), { opener: button });
+      $(`[data-act="${act}"]`).click();
+      await vi.waitFor(() => expect(fn).toHaveBeenCalled());
+      expect(panel.isOpen()).toBe(false);
+    }
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    panel.toggleStart(ctx(), { opener: button });
+    $('[data-act="power"]').click();
+    vi.useRealTimers();
+    expect(panes).toContain('mgmt-sec-ups');
+    user = GUEST;
+    panel.toggleStart(ctx(), { opener: button });
+    expect($('[data-act="power"]')).toBeNull();
+    expect($('.kb-start-person').textContent).toContain('visitor');
+  });
+});
+
+describe('accessibility', () => {
+  const check = async () => {
+    const res = await axe.run($('#kb-start'), { rules: { 'color-contrast': { enabled: false } } });
+    expect(res.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([]);
+  };
+  it('axe finds nothing: home, groups, results and compact', async () => {
+    panel.toggleStart(ctx(), { opener: button });
+    await check();
+    $('.kb-start-view').click();
+    await check();
+    type('file');
+    await check();
+    panel.close();
+    user = GUEST;
+    panel.toggleStart(ctx(), { opener: button });
+    await check();
+  });
+});
+
+describe('drawn again while open', () => {
+  it('for the person’s pins from their account and a new language', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    localStorage.setItem(PINS_STORE, JSON.stringify(['videos']));
+    KibotoEventBus.emit('desktop-prefs:applied', { keys: [PINS_STORE] });
+    expect($$('[data-nav="pinned"] .kb-start-tile').map((b) => b.dataset.key)).toEqual(['videos']);
+    localStorage.setItem(PINS_STORE, JSON.stringify([]));
+    window.dispatchEvent(new Event('kiboto:lang-changed'));
+    expect($('[data-nav="pinned"]')).toBeNull();
+    expect($('.kb-start-hint').textContent).toContain('Pin apps here');
+  });
+});

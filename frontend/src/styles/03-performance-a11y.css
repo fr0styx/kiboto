@@ -5,6 +5,7 @@
   .os-window,
   .management-window,
   .smart-modal-window,
+  .kb-start,
   .drawer-card,
   .hwd {
     -webkit-backdrop-filter: none !important;
@@ -33,6 +34,7 @@
 [data-performance-mode="eco"] .smart-modal-window,
 [data-performance-mode="eco"] .drawer-card,
 [data-performance-mode="eco"] .hwd,
+[data-performance-mode="eco"] .kb-start,
 [data-performance-mode="eco"] .desktop-widget,
 [data-performance-mode="eco"] .suite-navbar,
 [data-performance-mode="eco"] .os-dock {

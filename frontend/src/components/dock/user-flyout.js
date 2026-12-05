@@ -1,7 +1,7 @@
 // The profile menu that opens from the top bar's user pill.
 // Part of dock.js, split out by ARC-5; loaded on the first click (user-pill.js), not at start.
 
-import { KibotoEventBus } from '../../event-bus.js';
+import { lockScreen, mayPower, openAccount, openPeople, openPower, signOut, switchPerson } from './account-actions.js';
 import { escapeHtml } from '../../utils.js';
 import { t } from '../../i18n.js';
 
@@ -69,70 +69,23 @@ export function toggleUserProfileFlyout(anchorEl) {
       }
     };
 
-    // Actions
-    document.getElementById('btn-flyout-lock').addEventListener('click', () => {
+    // Actions (account-actions.js: the same as the Start menu's footer)
+    const act = (fn) => () => {
       flyout.style.display = 'none';
       resetFlyoutTrigger();
-      import('../auth.js').then((m) => m.lockDesktop());
-    });
-
-    const openMgmtPane = (pane, subtab = null) => {
-      if (typeof window.openManagementWindow === 'function') {
-        window.openManagementWindow(pane, null, subtab);
-      } else {
-        import('../management.js')
-          .then((m) => {
-            if (typeof m.initManagement === 'function') m.initManagement();
-            if (typeof window.openManagementWindow === 'function') {
-              window.openManagementWindow(pane, null, subtab);
-            } else {
-              document.getElementById('management-desktop-icon')?.click();
-            }
-          })
-          .catch(() => {
-            document.getElementById('management-desktop-icon')?.click();
-          });
-      }
-      KibotoEventBus.emit('window:open', { id: 'management', pane: pane, subtab: subtab });
+      fn();
     };
-
-    document.getElementById('btn-flyout-users').addEventListener('click', () => {
-      flyout.style.display = 'none';
-      resetFlyoutTrigger();
-      openMgmtPane('mgmt-pane-users', 'users-pane-list');
-    });
-
-    document.getElementById('btn-flyout-security').addEventListener('click', () => {
-      flyout.style.display = 'none';
-      resetFlyoutTrigger();
-      openMgmtPane('mgmt-pane-account');
-    });
+    document.getElementById('btn-flyout-lock').addEventListener('click', act(lockScreen));
+    document.getElementById('btn-flyout-users').addEventListener('click', act(openPeople));
+    document.getElementById('btn-flyout-security').addEventListener('click', act(openAccount));
 
     // Restart or shut down (SET-31, X5 d): for people who may switch the NAS; it opens Power there
     const powerBtn = /** @type {HTMLElement} */ (document.getElementById('btn-flyout-power'));
-    import('../../route-access.js')
-      .then((m) => {
-        powerBtn.hidden = !m.hasScope(m.currentUser()?.scopes || [], 'system:power');
-      })
-      .catch(() => {});
-    powerBtn.addEventListener('click', () => {
-      flyout.style.display = 'none';
-      resetFlyoutTrigger();
-      openMgmtPane('mgmt-sec-ups');
-      setTimeout(() => document.getElementById('power-switch')?.scrollIntoView?.({ block: 'center' }), 900);
-    });
+    powerBtn.hidden = !mayPower();
+    powerBtn.addEventListener('click', act(openPower));
 
-    document.getElementById('btn-flyout-switch').addEventListener('click', () => {
-      flyout.style.display = 'none';
-      resetFlyoutTrigger();
-      import('../auth.js').then((m) => m.switchUser());
-    });
-
-    document.getElementById('btn-flyout-logout').addEventListener('click', () => {
-      flyout.style.display = 'none';
-      resetFlyoutTrigger();
-      import('../auth.js').then((m) => m.logout());
-    });
+    document.getElementById('btn-flyout-switch').addEventListener('click', act(switchPerson));
+    document.getElementById('btn-flyout-logout').addEventListener('click', act(signOut));
 
     // Click outside to close
     document.addEventListener('click', (evt) => {

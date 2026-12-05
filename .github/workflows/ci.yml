@@ -376,6 +376,7 @@ jobs:
           - shard: "2 of 4"
             tests: >-
               tests/test_e2e_integration.py tests/test_e2e_keyboard_german.py::test_a_keyboard_only_journey
+              tests/test_e2e_keyboard_german.py::test_start_menu_by_keyboard
               tests/test_e2e_a11y.py::test_main_views_have_no_serious_accessibility_issues
             idle: false
           - shard: "3 of 4"

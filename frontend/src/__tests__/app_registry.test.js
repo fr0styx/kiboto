@@ -133,6 +133,7 @@ describe('the registry itself', () => {
       'components/dock/apps.js',
       'components/dock/dock-manager.js',
       'components/spotlight.js',
+      'components/start/start-button.js', // the Start menu's first-load stub; it hands the list to the lazy panel
     ]);
     // data only: the registry imports nothing but the translations
     expect([...read('app-registry.js').matchAll(/^import .* from '(.+)';$/gm)].map((m) => m[1])).toEqual(['./i18n.js']);

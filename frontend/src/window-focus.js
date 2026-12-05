@@ -40,8 +40,8 @@ function shown(el) {
 
 const WINDOWS = '.os-window, .smart-modal-window, .file-manager-window, .mgmt-app-window, .chassis-front-panel';
 // panels that stack with the desktop windows without being dock windows; each closes itself on Esc
-// when it is on top (the notification centre: dock/shortcuts.js)
-const FLOATING = '#notif-center-panel';
+// when it is on top (the notification centre: dock/shortcuts.js; Start: start/start-panel.js)
+const FLOATING = '#notif-center-panel, #kb-start';
 
 /** The z-index an element is drawn at: its own, else that of the nearest ancestor that sets one. */
 function stackZ(el) {

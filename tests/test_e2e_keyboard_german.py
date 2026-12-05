@@ -74,6 +74,17 @@ def _sign_in_with_keyboard(page):
     page.wait_for_timeout(1500)
 
 
+def _close_setup_wizard(page):
+    """The first-run wizard opens a moment after sign-in; on a busy machine it opened only after a test
+    had closed it, and then covered the window the test was checking. Wait for it, then close it."""
+    try:
+        page.wait_for_selector("#setup-wizard-modal.open", state="attached", timeout=8000)
+    except Exception:
+        return  # this account has no wizard to show
+    page.evaluate("() => document.getElementById('setup-wizard-modal').classList.remove('open')")
+    page.wait_for_selector("#setup-wizard-modal.open", state="detached", timeout=4000)
+
+
 def test_a_keyboard_only_journey():
     from playwright.sync_api import sync_playwright
 
@@ -109,6 +120,67 @@ def test_a_keyboard_only_journey():
         )
         page.keyboard.press("Enter")
         assert page.is_visible("#setup-current-pwd"), "Enter on Next did not move to the password step"
+        browser.close()
+
+
+def test_start_menu_by_keyboard():
+    """The Start menu (behind its switch): the dock's Start button opens it with Enter and the search
+    box focused, Escape gives focus back to the button; Ctrl+K opens it too, and typing a name and
+    Enter opens that app with focus inside its window."""
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = _browser(p)
+        context = browser.new_context(viewport={"width": 1440, "height": 900})
+        context.add_init_script("localStorage.setItem('kiboto_start_v1', '1')")
+        page = context.new_page()
+        _sign_in_with_keyboard(page)
+        _close_setup_wizard(page)
+        page.wait_for_selector("#kb-start-btn", state="attached", timeout=8000)
+        page.focus("#kb-start-btn")
+        page.keyboard.press("Enter")
+        page.wait_for_selector("#kb-start", state="visible", timeout=8000)
+        page.wait_for_function("() => document.activeElement && document.activeElement.id === 'kb-start-search'")
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#kb-start", state="hidden", timeout=4000)
+        assert page.evaluate("() => document.activeElement && document.activeElement.id") == "kb-start-btn", (
+            "focus did not come back to the Start button"
+        )
+        page.keyboard.press("Control+K")
+        page.wait_for_selector("#kb-start", state="visible", timeout=8000)
+        assert not page.is_visible("#spotlight-palette-overlay"), "Ctrl+K opened Spotlight, not Start"
+        # on a busy machine keys typed before the search box has focus go elsewhere, and an Enter
+        # pressed while the results still answer a part of the words opens another row
+        page.wait_for_function("() => document.activeElement && document.activeElement.id === 'kb-start-search'")
+        # the account's language follows the person, and an earlier journey may have left it German:
+        # type File Explorer's name as this desktop shows it (its icon's title)
+        name = page.evaluate("() => document.getElementById('fm-desktop-icon').title")
+        words = name[:9].lower()
+        page.keyboard.type(words)
+        page.wait_for_function(
+            "([name, words]) => { const o = document.getElementById('kb-start-opt-0');"
+            " const i = document.getElementById('kb-start-search');"
+            " return !!o && o.textContent.includes(name) && i.value === words"
+            " && i.getAttribute('aria-activedescendant') === 'kb-start-opt-0'; }",
+            arg=[name, words],
+            timeout=8000,
+        )
+        page.keyboard.press("Enter")
+        page.wait_for_selector("#kb-start", state="hidden", timeout=4000)
+        try:
+            page.wait_for_function(
+                "() => { const w = document.querySelector('.file-manager-window');"
+                " return !!w && w.contains(document.activeElement); }",
+                timeout=10000,
+            )
+        except Exception:  # say where focus went instead of a bare timeout
+            where = page.evaluate(
+                "() => { const a = document.activeElement;"
+                " return (a && (a.id || a.className || a.tagName)) + ' | open: ' +"
+                " [...document.querySelectorAll('.modal.open, dialog[open], .file-manager-window')]"
+                ".map((d) => d.id || d.className).join(', '); }"
+            )
+            raise AssertionError(f"focus is not in File Explorer: {where}") from None
         browser.close()
 
 

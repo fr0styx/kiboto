@@ -14,6 +14,7 @@ import { KibotoEventBus } from '../event-bus.js';
 import { ADVANCED_SPOTLIGHT, advancedOn } from '../advanced.js';
 import { canOpen, canRun, currentUser } from '../route-access.js';
 import { appById } from '../app-registry.js';
+import { startEnabled, toggleStart } from './start/start-button.js';
 // Destructive actions always ask first (FE-07).
 function confirmThen(title, msg, action) {
   return new Promise((resolve, reject) => {
@@ -99,7 +100,10 @@ export function initSpotlight() {
     // Cmd+K or Ctrl+K to toggle
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
-      toggleSpotlight();
+      if (startEnabled()) {
+        if (_isOpen) closeSpotlight();
+        toggleStart({ search: true, opener: document.activeElement }); // Start's search is the one search
+      } else toggleSpotlight();
       return;
     }
 
