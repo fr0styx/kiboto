@@ -13609,4 +13609,11 @@ export default {
   "confirm.system_boot_delete.msg": "Delete this copy of the system ({target})? You can no longer start from it; the space it holds on to comes free.",
   "srv.boot_delete_chosen": "This copy is chosen for the next start. Cancel that first.",
   "srv.boot_delete_failed": "The copy could not be deleted: {why}",
+  "ci.log_dropped": "The live log stopped. Open the logs again to follow it.",
+  "login.forgot": "Forgot your password?",
+  "login.forgot_person": "Ask an administrator of this Kiboto to set a new one for you.",
+  "login.forgot_admin": "The only administrator? At the machine itself, one of these gives you a one-time password:",
+  "login.forgot_os": "Kiboto OS:",
+  "login.forgot_container": "In a container:",
+  "pwa.share_locked": "Unlock Kiboto, then share the files again.",
 };

@@ -98,6 +98,20 @@ describe('the button', () => {
     expect(document.activeElement.id).toBe('here');
   });
 
+  it('Ctrl+K inside Remote desktop goes to the machine, not to Start (OS9-UI-20)', async () => {
+    KibotoEventBus.emit('session:user', OWNER);
+    DockManager.render();
+    document.body.insertAdjacentHTML('beforeend', '<div class="vm-rdp-screen"><canvas tabindex="0"></canvas></div>');
+    const canvas = document.querySelector('.vm-rdp-screen canvas');
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+    const taken = (e) => e.preventDefault(); // Guacamole's keyboard, elsewhere on the page
+    document.addEventListener('keydown', taken);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+    document.removeEventListener('keydown', taken);
+    expect(panel.isOpen()).toBe(false);
+    expect(await start.toggleStart({ search: true })).toBe(true); // the queue had no open of its own
+  });
+
   it('Ctrl+K does nothing while a native modal dialog is open', async () => {
     KibotoEventBus.emit('session:user', OWNER);
     DockManager.render();

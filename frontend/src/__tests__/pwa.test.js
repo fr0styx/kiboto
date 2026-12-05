@@ -8,6 +8,7 @@ describe('PWA share sheet (M1)', () => {
     expect(sharedResultMessage(new URLSearchParams('shared=3&failed=0')).text).toContain('3');
     expect(sharedResultMessage(new URLSearchParams('shared=2&failed=1')).type).toBe('warn');
     expect(sharedResultMessage(new URLSearchParams('shared=login')).text).toMatch(/Sign in/);
+    expect(sharedResultMessage(new URLSearchParams('shared=locked')).text).toMatch(/Unlock/);
     expect(sharedResultMessage(new URLSearchParams('x=1'))).toBeNull();
   });
 

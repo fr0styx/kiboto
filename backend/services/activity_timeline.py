@@ -321,6 +321,12 @@ def _security_category(event_type: str) -> str:
     return "settings"
 
 
+def mask_security_details(rows: list[dict[str, Any]], homes: str) -> list[dict[str, Any]]:
+    """Security log rows (query_security_audit_logs) with paths inside home folders masked in their
+    details, as Activity shows them: the older /api/auth/audit routes returned them as stored."""
+    return [{**r, "details": _mask_value(r.get("details"), homes)} for r in rows]
+
+
 def _security_row(r: Any, homes: str) -> dict[str, Any]:
     from backend.services.known_devices import describe
 
@@ -399,13 +405,16 @@ def _file_where(f: Filters, cols: set[str]) -> tuple[list[str], list[Any]]:
 
 
 def _file_row(d: dict[str, Any], homes: str) -> dict[str, Any]:
-    from backend.services.file_activity import mask_home
+    from backend.services.file_activity import in_private, mask_home
 
     def hide(p: str) -> str:
         return mask_home(p, homes) if homes else p
 
     user = str(d.get("username") or "")
     via = str(d.get("via") or "")
+    # an entry written before OS9-UI-13 kept a new name given inside a home folder in its detail
+    sides = (str(d.get("path") or ""), str(d.get("target") or ""))
+    private = bool(homes) and any(in_private(p, homes) for p in sides if p)
     return {
         "key": f"f:{d['id']}",
         "source": "file",
@@ -424,7 +433,7 @@ def _file_row(d: dict[str, Any], homes: str) -> dict[str, Any]:
         "fields": {
             "path": hide(str(d.get("path") or "")),
             "target": hide(str(d.get("target") or "")),
-            "detail": d.get("detail") or "",
+            "detail": "" if private else (d.get("detail") or ""),
             "protocol": d.get("protocol") or "",
         },
     }

@@ -13609,4 +13609,11 @@ export default {
   "confirm.system_boot_delete.msg": "要删除系统的这个副本（{target}）吗？你将无法再从它启动；它占用的空间会被释放。",
   "srv.boot_delete_chosen": "这个副本已被选为下次启动使用。请先取消。",
   "srv.boot_delete_failed": "无法删除副本：{why}",
+  "ci.log_dropped": "实时日志已停止。请重新打开日志以继续查看。",
+  "login.forgot": "忘记密码了？",
+  "login.forgot_person": "请让这台 Kiboto 的管理员为你设置一个新密码。",
+  "login.forgot_admin": "你是唯一的管理员？在这台机器上直接运行以下命令之一，即可获得一次性密码：",
+  "login.forgot_os": "Kiboto OS：",
+  "login.forgot_container": "在容器中：",
+  "pwa.share_locked": "请先解锁 Kiboto，然后再次分享这些文件。",
 };

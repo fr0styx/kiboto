@@ -63,6 +63,21 @@ describe('Setup wizard steps', () => {
     expect(s.current).toBe(3);
     expect(document.getElementById('setup-wizard-submit').hidden).toBe(false);
   });
+
+  it('keeps a space at the end of a password, as sign-in sends it (OS9-UI-9)', () => {
+    document.body.innerHTML = `
+      <input id="setup-current-pwd" value="first-time-pass">
+      <input id="setup-new-pwd"><input id="setup-confirm-pwd">`;
+    const set = (id, v) => (/** @type {HTMLInputElement} */ (document.getElementById(id)).value = v);
+    set('setup-new-pwd', 'correct horse ');
+    set('setup-confirm-pwd', 'correct horse');
+    expect(passwordStepProblem()).toContain('do not match'); // the space is part of the password
+    set('setup-confirm-pwd', 'correct horse ');
+    expect(passwordStepProblem()).toBe('');
+    set('setup-new-pwd', '         ');
+    set('setup-confirm-pwd', '         ');
+    expect(passwordStepProblem()).toContain('enter a new password');
+  });
 });
 
 describe('Getting started on a host that makes shares (UX-17)', () => {
@@ -78,5 +93,17 @@ describe('Getting started on a host that makes shares (UX-17)', () => {
     });
     expect(html).toContain('Make a shared folder in TrueNAS');
     expect(html).toContain('Unraid creates shared folders');
+  });
+});
+
+describe('a forgotten password on the sign-in screen (OS9-UI-12)', () => {
+  it('says who to ask and gives the console command for both editions', async () => {
+    const { readIndexHtml } = await import('./helpers/read-index-html.js');
+    const html = readIndexHtml();
+    const box = html.slice(html.indexOf('id="login-forgot"'), html.indexOf('</details>'));
+    expect(box).toContain('data-i18n="login.forgot"');
+    expect(box).toContain('data-i18n="login.forgot_person"');
+    expect(box).toContain('sudo kiboto reset-admin');
+    expect(box).toContain('docker exec -it kiboto python -m backend.reset_admin');
   });
 });

@@ -7,6 +7,7 @@ vi.mock('../components/my-alerts.js', () => ({ renderMyAlerts: vi.fn() }));
 const { api } = await import('../api.js');
 const { showToast } = await import('../toast.js');
 const n = await import('../components/management/notifications.js');
+const { readIndexHtml } = await import('./helpers/read-index-html.js');
 
 describe('alert settings are saved at once', () => {
   beforeEach(() => {
@@ -43,5 +44,17 @@ describe('alert settings are saved at once', () => {
     await n.saveNotificationsConfig({ quiet: true });
     expect(showToast).toHaveBeenCalledWith('offline', 'error');
     expect(n.SAVED_AT_ONCE).toContain('notif-master-enabled');
+  });
+
+  it('every field on the Notifications page saves itself (OS9-UI-3)', () => {
+    const html = readIndexHtml();
+    const start = html.indexOf('id="mgmt-pane-notifications"');
+    const rest = html.slice(start + 10);
+    const end = rest.search(/id="mgmt-pane-/);
+    const pane = end > 0 ? rest.slice(0, end) : rest;
+    const ids = [...pane.matchAll(/<(?:input|select|textarea)\b[^>]*\bid="([^"]+)"/g)].map((m) => m[1]);
+    expect(ids).toContain('notif-toggle-container');
+    expect(ids).toContain('notif-drive-digest');
+    for (const id of ids) expect(n.SAVED_AT_ONCE, id).toContain(id);
   });
 });

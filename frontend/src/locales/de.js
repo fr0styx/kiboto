@@ -13609,4 +13609,11 @@ export default {
   "confirm.system_boot_delete.msg": "Diese Kopie des Systems ({target}) löschen? Sie können dann nicht mehr von ihr starten; der Platz, den sie belegt, wird frei.",
   "srv.boot_delete_chosen": "Diese Kopie ist für den nächsten Start ausgewählt. Brechen Sie das zuerst ab.",
   "srv.boot_delete_failed": "Die Kopie konnte nicht gelöscht werden: {why}",
+  "ci.log_dropped": "Das Live-Protokoll wurde beendet. Öffnen Sie die Protokolle erneut, um es weiter zu verfolgen.",
+  "login.forgot": "Passwort vergessen?",
+  "login.forgot_person": "Bitten Sie eine Administratorin oder einen Administrator dieses Kiboto, Ihnen ein neues festzulegen.",
+  "login.forgot_admin": "Sie sind die einzige Administratorin oder der einzige Administrator? Direkt am Gerät erhalten Sie mit einem dieser Befehle ein Einmalpasswort:",
+  "login.forgot_os": "Kiboto OS:",
+  "login.forgot_container": "In einem Container:",
+  "pwa.share_locked": "Entsperren Sie Kiboto und teilen Sie die Dateien dann erneut.",
 };

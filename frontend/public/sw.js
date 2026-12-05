@@ -131,10 +131,18 @@ function postJson(url, data, more = {}) {
   return post(url, JSON.stringify(data), 'application/json', more);
 }
 
-/** The person's Phone uploads folder ('' when the NAS has none), or the 401 answer to pass on. */
+/** Where to send the person when the NAS refused them: signed out (401) or a locked session (423,
+ * OS9-UI-15: the files were counted as failed and lost); '' otherwise. */
+function refusedTo(res) {
+  if (!res) return '';
+  if (res.status === 401) return '/?shared=login';
+  return res.status === 423 ? '/?shared=locked' : '';
+}
+
+/** The person's Phone uploads folder ('' when the NAS has none), or the 401/423 answer to pass on. */
 async function phoneFolder() {
   const res = await fetch('/api/fs/phone-uploads', { credentials: 'same-origin' }).catch(() => null);
-  if (res && res.status === 401) return res;
+  if (refusedTo(res)) return res;
   if (!res || !res.ok) return '';
   const body = await res.json().catch(() => ({}));
   return typeof body.path === 'string' ? body.path : '';
@@ -209,10 +217,10 @@ async function receiveShare(request) {
     items.push([`Shared note ${stamp}.txt`, new Blob([text], { type: 'text/plain' }), 'text/plain']);
   }
   const folder = items.length ? await phoneFolder() : '';
-  if (folder && typeof folder !== 'string') return Response.redirect('/?shared=login', 303);
+  if (folder && typeof folder !== 'string') return Response.redirect(refusedTo(folder), 303);
   for (const [name, body, type] of items) {
     const res = await upload(folder, name, body, type).catch(() => null);
-    if (res && res.status === 401) return Response.redirect('/?shared=login', 303);
+    if (refusedTo(res)) return Response.redirect(refusedTo(res), 303);
     if (res && res.ok) saved += 1;
     else failed += 1;
   }

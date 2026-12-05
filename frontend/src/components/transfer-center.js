@@ -125,6 +125,10 @@ class TransferCenter {
     this.local = new Map(); // id -> { cancel }
     this.host = null;
     this.source = null;
+    this._retryMs = 0; // the wait before reconnecting a stream the browser gave up on
+    this._retryTimer = null;
+    this._locked = false;
+    this._wired = false;
     this._seq = 0;
     this._renderQueued = false;
   }
@@ -310,11 +314,45 @@ class TransferCenter {
 
   // ---------- server tasks ----------
 
+  /** Locking ends the stream and a refused reconnect (423, a proxy's 502) closes it for good:
+   * a closed stream is opened again after a growing wait, and at once after unlocking (OS9-UI-4). */
+  wireReconnect() {
+    if (this._wired) return;
+    this._wired = true;
+    KibotoEventBus.on('auth:locked', () => {
+      this._locked = true;
+    });
+    KibotoEventBus.on('auth:unlocked', () => {
+      this._locked = false;
+      if (this.source && this.source.readyState !== 2) return; // still open
+      clearTimeout(this._retryTimer);
+      this._retryTimer = null;
+      this._retryMs = 0;
+      this.source = null;
+      this.connect();
+    });
+  }
+
+  onStreamError(source) {
+    if (this.source !== source || source.readyState !== 2) return; // the browser retries an open one itself
+    this.source = null;
+    if (this._locked || this._retryTimer) return; // unlocking reconnects
+    this._retryMs = Math.min(60000, this._retryMs ? this._retryMs * 2 : 2000);
+    this._retryTimer = setTimeout(() => {
+      this._retryTimer = null;
+      if (!this._locked) this.connect();
+    }, this._retryMs);
+  }
+
   connect() {
+    this.wireReconnect();
     if (this.source || typeof EventSource === 'undefined') return;
     try {
-      this.source = new EventSource('/api/fs/transfers/stream');
+      const source = new EventSource('/api/fs/transfers/stream');
+      this.source = source;
+      source.addEventListener('error', () => this.onStreamError(source));
       this.source.addEventListener('snapshot', (e) => {
+        this._retryMs = 0;
         try {
           for (const task of JSON.parse(e.data).tasks || []) this.update(task);
         } catch (_) {

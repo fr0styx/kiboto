@@ -21,6 +21,10 @@
 #login-overlay .lgn-fs135-bold { width: 100%; padding: 12px; font-size: 13.5px; font-weight: 700; }
 #login-overlay .lgn-col-xs { margin-top: 16px; font-size: var(--kb-fs-xs); display: flex; flex-direction: column; gap: 8px; }
 #login-overlay .lgn-accent { color: var(--kb-text-accent); text-decoration: none; }
+#login-overlay .lgn-forgot { margin-top: 12px; font-size: var(--kb-fs-xs); color: var(--muted); text-align: left; }
+#login-overlay .lgn-forgot summary { cursor: pointer; text-align: center; }
+#login-overlay .lgn-forgot p { margin: 8px 0 0; }
+#login-overlay .lgn-forgot code { font-family: var(--font-mono); overflow-wrap: anywhere; color: var(--kb-text-strong); }
 
 /* Lock screen: classes instead of inline styles (NUX-15), same look */
 #lock-overlay .lck-fs42-bold-strong-mono { font-size: 42px; font-weight: 800; color: var(--kb-text-strong); letter-spacing: -1px; font-family: var(--font-mono); }

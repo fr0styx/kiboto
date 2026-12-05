@@ -14,6 +14,9 @@ export function sharedResultMessage(params) {
   if (shared === 'login') {
     return { text: t('pwa.share_login', 'Sign in, then share the files again.'), type: 'warn' };
   }
+  if (shared === 'locked') {
+    return { text: t('pwa.share_locked', 'Unlock Kiboto, then share the files again.'), type: 'warn' };
+  }
   if (shared === 'error') {
     return { text: t('pwa.share_error', 'The shared files could not be read.'), type: 'error' };
   }

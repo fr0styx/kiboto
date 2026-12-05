@@ -32,6 +32,8 @@ Kiboto OS: an update or going back no longer gives Samba's password databases or
 
 Kiboto OS install image: until setup has finished, root's install password signs in over SSH only from the home network; a key or the machine's own screen works from anywhere.
 
+Activity no longer shows the new name of a file moved into someone's home folder; the older security log routes mask home folders too.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -93,6 +95,20 @@ Installing on a Debian set up with Debian's own installer no longer stops at ZFS
 Uninstalling Kiboto now restores Debian's own boot menu entry and removes Kiboto's boot theme, console banner and firewall rules.
 
 Kiboto OS install image: an offline folder without Debian's packages no longer skips waiting for the network, and the offline cache is removed after a good install.
+
+Notifications: the app-crash alert switch and the monthly drive report now save when changed.
+
+Live folders, transfer progress and container logs recover after the screen locks, without a reload.
+
+A password set in the first-run wizard, for an SFTP user or for WebDAV keeps a space at its end, so signing in with it works.
+
+The sign-in screen says what to do about a forgotten password.
+
+Sharing files from a phone into a locked Kiboto asks to unlock and share again instead of losing them.
+
+Ctrl+K inside Remote desktop goes to the remote machine instead of opening Start.
+
+Light themes: Kib chat messages and unread alerts are readable.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

@@ -367,6 +367,14 @@
         <a class="lgn-muted" href="#" id="login-toggle-manual" data-i18n="signin.other_account">Sign in with a different account</a>
         <a class="lgn-muted" href="#" id="login-toggle-chooser" style="display: none;" data-i18n="signin.back_to_list">← Back to the list of accounts</a>
       </div>
+      <!-- a forgotten password: who to ask, and the console command (OS9-UI-12; public in the docs) -->
+      <details class="lgn-forgot" id="login-forgot">
+        <summary class="lgn-muted" data-i18n="login.forgot">Forgot your password?</summary>
+        <p data-i18n="login.forgot_person">Ask an administrator of this Kiboto to set a new one for you.</p>
+        <p data-i18n="login.forgot_admin">The only administrator? At the machine itself, one of these gives you a one-time password:</p>
+        <p><span data-i18n="login.forgot_os">Kiboto OS:</span> <code>sudo kiboto reset-admin</code></p>
+        <p><span data-i18n="login.forgot_container">In a container:</span> <code>docker exec -it kiboto python -m backend.reset_admin</code></p>
+      </details>
     </form>
 
     <!-- Step 2: 2FA / TOTP Challenge Interception -->

@@ -347,7 +347,7 @@ export function renderNotificationCenter() {
           <span class="sr-only">${escapeHtml(view.word)}: </span><div class="notif-center-title" style="font-size:var(--kb-fs-xs); font-weight:700; color:${color}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; ${isChecked ? 'opacity:0.75;' : ''}">${escapeHtml(view.title)}</div>
           <span style="font-size:var(--kb-fs-xs); color:var(--muted); opacity:0.8; margin-left:6px; flex-shrink:0;">🔍</span>
         </div>
-        <div class="notif-center-msg" style="font-size:var(--kb-fs-xs); color:${isChecked ? 'var(--muted)' : '#fff'}; line-height:1.4; word-break:break-word;">${escapeHtml(view.message)}</div>
+        <div class="notif-center-msg" style="font-size:var(--kb-fs-xs); color:${isChecked ? 'var(--muted)' : 'var(--kb-text-strong)'}; line-height:1.4; word-break:break-word;">${escapeHtml(view.message)}</div>
         <div class="notif-center-when">${escapeHtml([formatDateTime(dt), view.repeated].filter(Boolean).join(' · '))}</div>
       </div>
       ${!isChecked ? `<div class="notif-unread-dot" style="width:6px; height:6px; border-radius:50%; background:var(--brand, #33cdb8); margin-left:auto; margin-top:6px; flex-shrink:0;"></div>` : ''}

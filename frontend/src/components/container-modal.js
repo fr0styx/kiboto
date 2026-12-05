@@ -1458,7 +1458,15 @@ export function startLogStream(cid) {
       appendLogNote(t('ci.log_ended', 'The live log has ended: the app is not running.'));
     });
     source.addEventListener('error', (e) => {
-      if (_logEventSource !== source || !(/** @type {any} */ (e).data)) return; // a dropped connection retries by itself
+      if (_logEventSource !== source) return;
+      if (!(/** @type {any} */ (e).data)) {
+        // a dropped connection retries by itself; a refused one (a locked session, a proxy's 502) is closed for good
+        if (source.readyState === 2) {
+          stopLogStream();
+          appendLogNote(t('ci.log_dropped', 'The live log stopped. Open the logs again to follow it.'));
+        }
+        return;
+      }
       let why = '';
       try {
         why = JSON.parse(/** @type {any} */ (e).data).error || '';

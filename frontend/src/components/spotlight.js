@@ -66,6 +66,9 @@ export function initSpotlight() {
   _ready = true;
   window.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      // Remote desktop's keyboard takes the key for the machine without stopping it (OS9-UI-20)
+      const target = /** @type {Element | null} */ (e.target instanceof Element ? e.target : null);
+      if (e.defaultPrevented || target?.closest('.vm-rdp-screen')) return;
       e.preventDefault();
       toggleStart({ search: true, opener: document.activeElement }); // Start's search is the one search
     }

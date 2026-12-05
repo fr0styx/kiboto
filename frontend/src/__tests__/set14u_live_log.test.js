@@ -71,4 +71,13 @@ describe('the live log (SET-14, Apps 26)', () => {
     expect(a.closed).toBe(true);
     expect(shown()).toContain('no such container');
   });
+
+  it('a stream the browser closed for good (a locked session) says so (OS9-UI-4)', () => {
+    startLogStream('app-a');
+    const a = FakeSource.all[0];
+    a.readyState = 2;
+    a.handlers.error({});
+    expect(a.closed).toBe(true);
+    expect(shown()).toContain('The live log stopped');
+  });
 });

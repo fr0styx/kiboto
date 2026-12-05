@@ -57,17 +57,16 @@ async function loadIdentity() {
   }
 }
 
-/** The password step's problem, or '' when it can be submitted. */
+/** The password step's problem, or '' when it can be submitted. Passwords are sent as typed: sign-in
+ * doesn't trim them, so a space a phone keyboard added at the end must stay part of it (OS9-UI-9). */
 export function passwordStepProblem() {
-  const currentPwd = (/** @type {HTMLInputElement} */
-  (document.getElementById('setup-current-pwd'))?.value || '').trim();
-  const newPwd = (/** @type {HTMLInputElement} */ (document.getElementById('setup-new-pwd'))?.value || '').trim();
-  const confirmPwd = (/** @type {HTMLInputElement} */
-  (document.getElementById('setup-confirm-pwd'))?.value || '').trim();
-  if (!currentPwd) return t('setup.err_enter_current', 'Please enter your current password.');
-  if (!newPwd) return t('setup.err_enter_pwd', 'Please enter a new password.');
+  const currentPwd = /** @type {HTMLInputElement} */ (document.getElementById('setup-current-pwd'))?.value || '';
+  const newPwd = /** @type {HTMLInputElement} */ (document.getElementById('setup-new-pwd'))?.value || '';
+  const confirmPwd = /** @type {HTMLInputElement} */ (document.getElementById('setup-confirm-pwd'))?.value || '';
+  if (!currentPwd.trim()) return t('setup.err_enter_current', 'Please enter your current password.');
+  if (!newPwd.trim()) return t('setup.err_enter_pwd', 'Please enter a new password.');
   if (newPwd.length < 8) return t('setup.err_min_8', 'Password must be at least 8 characters long.');
-  if (newPwd.toLowerCase() === 'admin')
+  if (newPwd.trim().toLowerCase() === 'admin')
     return t('setup.err_not_admin', "Please choose a secure password other than 'admin'.");
   if (newPwd !== confirmPwd) return t('setup.err_no_match', 'New password and confirmation do not match.');
   return '';
@@ -495,9 +494,8 @@ export function initSetupWizard() {
   let committedFromDefault = false;
 
   async function commitWizardPassword() {
-    const currentPwd = (/** @type {HTMLInputElement} */
-    (document.getElementById('setup-current-pwd'))?.value || '').trim();
-    const newPwd = (/** @type {HTMLInputElement} */ (document.getElementById('setup-new-pwd'))?.value || '').trim();
+    const currentPwd = /** @type {HTMLInputElement} */ (document.getElementById('setup-current-pwd'))?.value || '';
+    const newPwd = /** @type {HTMLInputElement} */ (document.getElementById('setup-new-pwd'))?.value || '';
     if (isPasswordDefault()) committedFromDefault = true;
     // 1. Update password. The server only lets this session change its
     // password until it has done so (SEC-23).

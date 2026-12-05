@@ -164,6 +164,12 @@ describe('the share sheet (F19)', () => {
       status: 303,
     });
 
+    // a locked session (OS9-UI-15): asked to unlock, for the folder and for a file
+    const locked = server({ '/api/fs/phone-uploads': answer(423) });
+    expect((await worker(locked.f).receiveShare(share([fakeFile('a.jpg', 3)]))).url).toBe('/?shared=locked');
+    const lockedLater = server({ '/api/fs/upload/init': answer(423) });
+    expect((await worker(lockedLater.f).receiveShare(share([fakeFile('a.jpg', 3)]))).url).toBe('/?shared=locked');
+
     const note = server();
     const back = await worker(note.f).receiveShare(share([], { text: 'look at this' }));
     expect(back.url).toBe('/?shared=1&failed=0');

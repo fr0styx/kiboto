@@ -2054,9 +2054,17 @@ def revoke_all_other_sessions(request: Request):
     return {"status": "ok", "message": "All other sessions have been revoked."}
 
 
+def _audit_rows(limit: int, offset: int) -> list[dict[str, Any]]:
+    """The security log with paths inside home folders masked, as Activity shows it (OS9-UI-13)."""
+    from backend.services.activity_timeline import mask_security_details
+    from backend.services.user_spaces import homes_root
+
+    return mask_security_details(query_security_audit_logs(limit=limit, offset=offset), homes_root())
+
+
 @router.get("/auth/audit", dependencies=[Depends(require_scope("audit:read"))])
 def get_security_audit_logs(request: Request, page: PageParams = Depends()):
-    rows = query_security_audit_logs(limit=page.limit + 1, offset=page.offset)
+    rows = _audit_rows(page.limit + 1, page.offset)
     logs = rows[: page.limit]
     return {"audit_logs": logs, "count": len(logs), **page.meta(page.offset + len(rows))}
 
@@ -2066,7 +2074,7 @@ def export_security_audit_logs(request: Request) -> Response:
     """The security log as a CSV file, to keep a record outside the NAS. The export itself is logged."""
     from backend.services import audit_export
 
-    rows = query_security_audit_logs(limit=audit_export.MAX_ROWS, offset=0)
+    rows = _audit_rows(audit_export.MAX_ROWS, 0)
     user = _get_authenticated_user(request) or {}
     log_security_event(
         "audit.exported",

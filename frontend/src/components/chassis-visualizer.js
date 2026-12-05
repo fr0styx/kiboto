@@ -2062,9 +2062,9 @@ export async function openSftpUsersModal(onSuccess) {
       const pInput = /** @type {HTMLInputElement} */ (document.getElementById('sftp-new-password'));
       const roInput = document.getElementById('sftp-new-readonly');
       const username = (uInput?.value || '').trim();
-      const password = (pInput?.value || '').trim();
+      const password = pInput?.value || ''; // as typed: the SFTP client sends it untrimmed
       const read_only = roInput?.checked || false;
-      if (!username || !password) return;
+      if (!username || !password.trim()) return;
 
       try {
         await api.post('/api/sftp/users', { username, password, read_only });
@@ -2515,7 +2515,7 @@ export function openWebdavConfigModal(currentConfig, onSuccess) {
         read_only: roToggle.checked,
       };
       if (passInput.value.trim()) {
-        payload.password = passInput.value.trim();
+        payload.password = passInput.value; // as typed: WebDAV clients send it untrimmed
       }
       try {
         await api.post('/api/webdav/config', payload);

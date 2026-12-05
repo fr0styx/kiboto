@@ -204,10 +204,14 @@ def add_rows(rows: Iterable[dict[str, Any]]) -> int:
     values = []
     homes = _homes()
     for r in rows:
-        kept = private_parts(str(r.get("path") or ""), str(r.get("target") or ""), homes)
+        raw_path, raw_target = str(r.get("path") or ""), str(r.get("target") or "")
+        kept = private_parts(raw_path, raw_target, homes)
         if kept is None:
             continue
-        path, target, detail = _outside_encryption(kept[0], kept[1], str(r.get("detail") or ""))
+        # a move into someone's home folder under a new name puts that name in the detail ("new name:
+        # …"): with either side masked, the detail goes too (OS9-UI-13)
+        masked = kept != (raw_path, raw_target)
+        path, target, detail = _outside_encryption(kept[0], kept[1], "" if masked else str(r.get("detail") or ""))
         items = r.get("items")
         values.append(
             (

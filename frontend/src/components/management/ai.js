@@ -3711,7 +3711,7 @@ export async function selectAiConversation(convId) {
         userMsgEl.className = 'ai-chat-msg ai-chat-msg-user';
         userMsgEl.dataset.convId = convId;
         userMsgEl.style.cssText =
-          'align-self: flex-end; max-width: 85%; padding: 9px 13px; border-radius: 10px; background: rgba(51, 205, 184, 0.22); border: 1px solid rgba(79, 216, 196, 0.45); color: #f5f9f9; font-size: var(--kb-fs-xs); line-height: 1.45;';
+          'align-self: flex-end; max-width: 85%; padding: 9px 13px; border-radius: 10px; background: rgba(51, 205, 184, 0.22); border: 1px solid rgba(79, 216, 196, 0.45); color: var(--lt-t-f5f9f9ff, #f5f9f9); font-size: var(--kb-fs-xs); line-height: 1.45;';
         userMsgEl.innerHTML = `<div style="font-size:var(--kb-fs-xs); font-weight:700; color:var(--lt-t-93e6d9ff, #93e6d9); margin-bottom:3px;">🧑 ${t('aiq.you', 'You')}</div><div>${escapeHtml(m.content)}</div>`;
         listEl.appendChild(userMsgEl);
       } else if (m.role === 'assistant') {
@@ -4058,7 +4058,7 @@ function _citationChip(n, sources) {
   const web = (sources && sources.webSources) || [];
   const docs = (sources && sources.citations) || [];
   const chip =
-    'display:inline-flex; align-items:center; font-size:11px; font-weight:700; color:#93e6d9; background:rgba(79,216,196,0.16); border:1px solid rgba(79,216,196,0.35); border-radius:999px; padding:0 6px; margin:0 2px; vertical-align:baseline; line-height:1.3; cursor:pointer; text-decoration:none;';
+    'display:inline-flex; align-items:center; font-size:11px; font-weight:700; color:var(--lt-t-93e6d9ff, #93e6d9); background:rgba(79,216,196,0.16); border:1px solid rgba(79,216,196,0.35); border-radius:999px; padding:0 6px; margin:0 2px; vertical-align:baseline; line-height:1.3; cursor:pointer; text-decoration:none;';
   if (web.length) {
     const ws = web[n - 1];
     if (!ws || !/^https?:\/\//i.test(String(ws.url || ''))) return '';
@@ -4353,7 +4353,7 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
     const userMsgEl = document.createElement('div');
     userMsgEl.className = 'ai-chat-msg ai-chat-msg-user';
     userMsgEl.style.cssText =
-      'align-self: flex-end; max-width: 85%; padding: 9px 13px; border-radius: 10px; background: rgba(51, 205, 184, 0.22); border: 1px solid rgba(79, 216, 196, 0.45); color: #f5f9f9; font-size: var(--kb-fs-xs); line-height: 1.45;';
+      'align-self: flex-end; max-width: 85%; padding: 9px 13px; border-radius: 10px; background: rgba(51, 205, 184, 0.22); border: 1px solid rgba(79, 216, 196, 0.45); color: var(--lt-t-f5f9f9ff, #f5f9f9); font-size: var(--kb-fs-xs); line-height: 1.45;';
     userMsgEl.innerHTML = `<div style="font-size:var(--kb-fs-xs); font-weight:700; color:var(--lt-t-93e6d9ff, #93e6d9); margin-bottom:3px;">🧑 ${t('aiq.you', 'You')}</div><div>${escapeHtml(msg)}</div>`;
     listEl.appendChild(userMsgEl);
   }
@@ -4557,7 +4557,7 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
                   pill.className = 'ai-chat-tool-pill ai-chat-tool-running';
                   pill.dataset.toolName = toolName;
                   pill.style.cssText =
-                    'font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(79,216,196,0.16); border: 1px solid rgba(79,216,196,0.42); color: #93e6d9;';
+                    'font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(79,216,196,0.16); border: 1px solid rgba(79,216,196,0.42); color: var(--lt-t-93e6d9ff, #93e6d9);';
                   pill.textContent = `⚡ ${t('aiq.running_tool', 'Running {tool}…', { tool: toolName })}`;
                   toolsTraceEl.appendChild(pill);
                 }
@@ -4799,7 +4799,7 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
       const errEl = document.createElement('div');
       errEl.className = 'ai-chat-msg ai-chat-msg-error';
       errEl.style.cssText =
-        'padding: 10px 14px; border-radius: 10px; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(248, 113, 113, 0.45); color: #fecaca; font-size: var(--kb-fs-xs);';
+        'padding: 10px 14px; border-radius: 10px; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(248, 113, 113, 0.45); color: var(--kb-danger-text); font-size: var(--kb-fs-xs);';
       errEl.textContent = `⚠️ ${t('aiq.no_answer', 'Kib could not answer: {error}', { error: err.message || String(err) })}`;
       listEl.appendChild(errEl);
       listEl.scrollTop = listEl.scrollHeight;

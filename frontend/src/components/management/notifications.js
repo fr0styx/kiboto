@@ -149,6 +149,7 @@ export const SAVED_AT_ONCE = [
   'notif-master-enabled',
   'notif-toggle-smart',
   'notif-toggle-ups',
+  'notif-toggle-container',
   'notif-toggle-temp',
   'notif-toggle-fan',
   'notif-toggle-copy',
@@ -159,6 +160,7 @@ export const SAVED_AT_ONCE = [
   'notif-digest-mode',
   'notif-digest-hour',
   'notif-weekly-report',
+  'notif-drive-digest',
   'notif-language',
 ];
 let _saveTimer = null;
