@@ -6,6 +6,7 @@ Split out of backend/api/vms.py (ARC-01); the API re-exports these names.
 
 import asyncio
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -125,6 +126,14 @@ def _qga_command(
         sock.close()
 
 
+def _is_ipv4(text: str) -> bool:
+    try:
+        ipaddress.IPv4Address(text)
+    except ValueError:
+        return False
+    return True
+
+
 def _qga_guest_ipv4(vm_id: str, mac: str = "") -> str | None:
     """Guest's IPv4 address from the agent, preferring the NIC with the VM's MAC."""
     res = _qga_command(vm_id, "guest-network-get-interfaces")
@@ -141,8 +150,8 @@ def _qga_guest_ipv4(vm_id: str, mac: str = "") -> str | None:
             ip = str(addr.get("ip-address", ""))
             if addr.get("ip-address-type") != "ipv4" or not ip:
                 continue
-            if ip.startswith("127.") or ip.startswith("169.254."):
-                continue
+            if ip.startswith("127.") or ip.startswith("169.254.") or not _is_ipv4(ip):
+                continue  # loopback, link-local, or not an address at all (a name the guest made up)
             candidates.append((same_nic, ip))
     if not candidates:
         return None

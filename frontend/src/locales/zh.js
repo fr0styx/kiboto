@@ -13593,4 +13593,10 @@ export default {
   "stdef.added": "{name}：已添加",
   "stdef.removed": "{name}：已移除",
   "stdef.moved": "{name}：现在是第 {pos} 个，共 {count} 个",
+  "srv.cast_sending": "正在向此设备发送一部影片。请稍后再试。",
+  "srv.cast_bad_value": "请选择 0 到 100% 之间的音量。",
+  "srv.vmdesk_badip": "这台机器报告的地址 Kiboto 不会连接。",
+  "vmrdp.nat_fell_back": "这台机器设为 {bridge}，但 Kiboto 在这里无法使用该网桥，因此机器在私有网络上启动。控制台两种情况下都能用。",
+  "vmx.net_no_tun": "Kiboto 在这里无法把机器接到网桥上：它运行时无法访问网卡（/dev/net/tun）。设为该网桥的机器会在私有网络上启动。",
+  "vmx.net_not_here": "{bridge} 是主机的网桥，不在 Kiboto 自己的网络里，因此设为它的机器会在私有网络上启动。",
 };

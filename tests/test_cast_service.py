@@ -2,6 +2,7 @@
 found by Kiboto itself or by a helper on the host's network, a film sent as it is or converted,
 its controls, and the film's address, which answers the home network only. Fake devices only."""
 
+import ipaddress
 import json
 import threading
 
@@ -17,6 +18,9 @@ from backend.services import (
     cast_dlna,
     cast_find,
     cast_session,
+    console_shares,
+    mdns_responder,
+    ssrf_guard,
     video_compat,
 )
 from tests.test_cast_protocols import DESC, SSDP_OK, FakeAirPlay, FakeCast, FakeRenderer
@@ -62,6 +66,9 @@ def _clean(monkeypatch):
     monkeypatch.setattr(cast_session, "_sessions", {})
     monkeypatch.setattr(runtime, "native", lambda: True)
     monkeypatch.setattr(cast_session, "_web_port", lambda: 8082)
+    # this machine's own addresses and its container bridges, never the real ones
+    monkeypatch.setattr(mdns_responder, "lan_ips", lambda *a, **k: ["192.168.1.10"])
+    monkeypatch.setattr(ssrf_guard, "container_networks", lambda: [ipaddress.ip_network("172.17.0.0/16")])
     # the legacy AirPlay path, whether or not pyatv is installed here (test_cast_appletv.py has the other)
     monkeypatch.setattr(cast_appletv, "available", lambda: False)
     yield
@@ -565,3 +572,106 @@ def test_the_film_address_needs_no_sign_in_and_stays_plain_http():
         "query_string": b"",
     }
     assert web_front.redirect_target(scope) == ""
+
+
+# ---------------------------------------------------------------- audit 8 (L1, L5, L6, L7)
+
+
+def test_the_film_address_refuses_this_machine_and_its_container_bridges(home, tmp_path, monkeypatch):
+    import app as app_module
+
+    c = _film_cast(home, tmp_path)
+    url = f"/api/cast/media/{c.token}/film.mp4"
+    # a plain TCP tunnel in a container, or Docker's proxy: every visitor arrives from the bridge
+    assert TestClient(app_module.app, client=("172.17.0.1", 40000)).get(url).status_code == 403
+    # something on this machine itself (a tunnel on the host's network)
+    assert TestClient(app_module.app, client=("192.168.1.10", 40000)).get(url).status_code == 403
+    tv = TestClient(app_module.app, client=("192.168.1.40", 40000))
+    assert tv.get(url).status_code == 200 and c.home_peers == {"192.168.1.40"}
+    asked = []
+    monkeypatch.setattr(mdns_responder, "lan_ips", lambda *a, **k: asked.append(1) or [])
+    assert tv.get(url, headers={"Range": "bytes=0-1"}).status_code == 206 and not asked  # checked once
+    assert console_shares.on_app_bridge("172.17.0.9") and not console_shares.on_app_bridge("192.168.1.40")
+
+
+def test_a_volume_without_a_number_is_refused_not_a_crash(home, tmp_path, client, auth_headers):
+    c = _film_cast(home, tmp_path)
+    with pytest.raises(cast.SaidError) as e:
+        cast_session.control(c.id, "admin", True, "volume", None)
+    assert e.value.text["msg_key"] == "srv.cast_bad_value"
+    with pytest.raises(cast.SaidError):
+        cast_session.control(c.id, "admin", True, "volume", True)
+    r = client.post(
+        f"/api/cast/sessions/{c.id}/control", json={"action": "volume", "value": None}, headers=auth_headers
+    )
+    assert r.status_code == 409 and r.json()["error"] == "cast_bad_value"
+    assert cast_session.control(c.id, "admin", True, "volume", 0.5)["volume"]["level"] == 0.5
+
+
+class _OneAtATime:
+    """A receiver connection that breaks when two requests overlap (http.client's is like that)."""
+
+    def __init__(self):
+        self.busy, self.overlap, self.commands = False, False, []
+        self.polling, self.answer = threading.Event(), threading.Event()
+
+    def status(self):
+        self.busy = True
+        self.polling.set()
+        assert self.answer.wait(30)
+        self.busy = False
+        return {"state": "playing", "position": 5.0, "duration": 600.0}
+
+    def command(self, action, value=None):
+        self.overlap = self.overlap or self.busy
+        self.commands.append(action)
+
+    def close(self):
+        pass
+
+
+def test_a_control_waits_for_the_poll_on_the_same_receiver(home, tmp_path):
+    film = tmp_path / "a.mp4"
+    film.write_bytes(b"x")
+    s = cast_session.start(_ids()["airplay"], str(film), "a.mp4", "admin")
+    conn = _OneAtATime()
+    cast_session._sessions[s["id"]].airplay = conn
+    poll, _ = _in_thread(lambda: cast_session.status(s["id"], "admin", False))
+    assert conn.polling.wait(30)
+    press, done = _in_thread(lambda: cast_session.control(s["id"], "admin", False, "pause"))
+    press.join(0.2)
+    assert press.is_alive() and not conn.commands  # waits for the poll's answer
+    conn.answer.set()
+    poll.join(30)
+    press.join(30)
+    assert conn.commands == ["pause"] and not conn.overlap and done["result"]["state"] == "playing"
+    stopper, stopped = _in_thread(lambda: cast_session.stop(s["id"], "admin", False))
+    stopper.join(30)
+    assert stopped["result"]["stopped"] and conn.commands == ["pause", "stop"]
+
+
+def test_two_films_sent_at_once_to_one_device_keep_one_cast(home, tmp_path, monkeypatch):
+    film = tmp_path / "a.mp4"
+    film.write_bytes(b"x")
+    dev = _ids()["chromecast"]
+    sending, go = threading.Event(), threading.Event()
+    real_send = cast_session._send
+
+    def slow_send(c, at):
+        sending.set()
+        assert go.wait(30)
+        real_send(c, at)
+
+    monkeypatch.setattr(cast_session, "_send", slow_send)
+    first, out = _in_thread(lambda: cast_session.start(dev, str(film), "a.mp4", "sam"))
+    assert sending.wait(30)
+    with pytest.raises(cast.SaidError) as e:
+        cast_session.start(dev, str(film), "a.mp4", "alex")
+    assert e.value.text["msg_key"] == "srv.cast_sending"
+    monkeypatch.setattr(cast_session, "MAX_SESSIONS", 1)
+    with pytest.raises(cast.SaidError) as e:  # the one being sent counts toward the limit
+        cast_session.start(_ids()["dlna"], str(film), "a.mp4", "alex")
+    assert e.value.text["msg_key"] == "srv.cast_busy"
+    go.set()
+    first.join(30)
+    assert list(cast_session._sessions) == [out["result"]["id"]] and not cast_session._starting

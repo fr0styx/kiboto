@@ -199,12 +199,21 @@ async def delete_cast_session(sid: str, principal: AuthenticatedPrincipal = Depe
 
 
 def from_home(request: Request) -> bool:
-    """The device itself, on the home network: a private address that is not this machine, and
-    nothing says the request came through a proxy, a tunnel or a public link."""
+    """A private address, and nothing says the request came through a proxy, a tunnel or a public
+    link (the quick check, made first; a_device is the rest)."""
     headers = {k.lower() for k in request.headers}
     if any(h in headers for h in _NOT_HOME + _NOT_HOME_ALSO):
         return False
     return cast_find.home_address(request.client.host if request.client else "")
+
+
+def a_device(ip: str) -> bool:
+    """The device itself, not this machine: not one of its own addresses, and not a container or VM
+    bridge of it, where a plain TCP tunnel (frp, rathole, newt) or Docker's proxy connects from for
+    every visitor without a word."""
+    from backend.services import console_shares, mdns_responder
+
+    return ip not in mdns_responder.lan_ips() and not console_shares.on_app_bridge(ip)
 
 
 _DLNA = {"transferMode.dlna.org": "Streaming"}
@@ -219,6 +228,11 @@ def get_cast_media(token: str, name: str, request: Request, start: float = 0.0):
     c = cast_session.by_token(token[:100])
     if c is None:
         raise HTTPException(status_code=404, detail="Not found.")
+    ip = request.client.host if request.client else ""
+    if ip not in c.home_peers:  # checked once per address and cast: a TV asks for many ranges
+        if not a_device(ip):
+            raise HTTPException(status_code=403, detail="This address answers the home network only.")
+        c.home_peers.add(ip)
     headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", **_DLNA}
     if not c.live:
         path = c.kept or c.target

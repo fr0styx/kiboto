@@ -40,11 +40,29 @@ def test_docker_bridges_are_never_offered(net):
 
 
 def test_networks_put_the_home_bridge_first_and_default_to_it(net):
-    nets = vm_net.networks(str(net), route_iface="")
+    nets = vm_net.networks(str(net), route_iface="", own_dir=str(net), tun_ok=True)
     assert nets[0] == {"id": "nat", "kind": "nat"}
     assert nets[1] == {"id": "br0", "kind": "home"} and {"id": "virbr0", "kind": "other"} in nets
     assert vm_net.default_network(nets) == "br0"
     assert vm_net.default_network([{"id": "nat", "kind": "nat"}, {"id": "virbr0", "kind": "other"}]) == "nat"
+
+
+def test_a_bridge_kiboto_cannot_join_here_says_why(net, tmp_path, monkeypatch):
+    own = tmp_path / "own"  # Kiboto's own namespace (a container on Docker's network): no br0 there
+    os.makedirs(own / "virbr0")
+    nets = vm_net.networks(str(net), route_iface="", own_dir=str(own), tun_ok=True)
+    assert nets[1] == {"id": "br0", "kind": "home", "usable": False, "why": "not_here"}
+    assert {"id": "virbr0", "kind": "other"} in nets
+    no_tun = vm_net.networks(str(net), route_iface="", own_dir=str(net), tun_ok=False)
+    assert all(n.get("why") == "no_tun" for n in no_tun[1:]) and no_tun[0] == {"id": "nat", "kind": "nat"}
+    assert vm_net.default_network(nets) == "br0"  # still what a new machine is set to; the form says why
+    tun = tmp_path / "tun"
+    assert vm_net.tun_usable(str(tun)) is False
+    tun.write_text("")
+    assert vm_net.tun_usable(str(tun)) is True
+    monkeypatch.setattr(vm_net, "tun_usable", lambda tun=vm_net.TUN: False)
+    monkeypatch.setattr(vm_net, "_default_route_iface", lambda proc_root="/proc": "")
+    assert vm_net.networks(str(net))[1]["why"] == "no_tun"
 
 
 def test_the_bridge_scan_sorts_br_dash_after_nothing(net, monkeypatch):

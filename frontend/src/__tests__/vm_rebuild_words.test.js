@@ -8,6 +8,7 @@ import {
   lastError,
   liveStats,
   networkChoiceWords,
+  networkUnusableWords,
   networkWords,
   refusalText,
   shownIp,
@@ -83,6 +84,11 @@ describe('the network in plain words (VM rebuild)', () => {
     expect(defaultNetwork([])).toBe('nat');
     expect(networkChoiceWords({ id: 'br0', kind: 'home' })).toBe('On your home network (br0)');
     expect(networkChoiceWords({ id: 'br1' })).toBe('Network bridge br1');
+    // a bridge Kiboto can't join here says why, up front
+    expect(networkUnusableWords({ id: 'br0', kind: 'home' })).toBe('');
+    expect(networkUnusableWords({ id: 'br0', usable: false, why: 'no_tun' })).toContain('/dev/net/tun');
+    expect(networkUnusableWords({ id: 'br0', usable: false, why: 'not_here' })).toContain("br0 is the host's bridge");
+    expect(networkUnusableWords(null)).toBe('');
   });
 });
 

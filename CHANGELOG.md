@@ -462,6 +462,18 @@ Remote desktop: switching to another app (Alt+Tab, Cmd+Tab) or clicking elsewher
 
 Remote desktop: opened from the separate console window, it now shows on top of the console instead of behind it.
 
+Remote desktop: on phones, the hint about Ctrl+Alt+Shift and Release keyboard no longer appears.
+
+Remote desktop: when a machine set to a bridge started on the private network, the window now says the bridge isn't available to Kiboto instead of asking to set it to Bridge.
+
+Virtual machines: the create form now says when a bridge can't be used here and a machine set to it would start on the private network.
+
+Casting: odd answers from a TV or speaker, or a volume without a number, no longer cause server errors; a muted DLNA TV now shows as muted.
+
+Casting: pressing a control while the player checks the cast no longer fails on AirPlay receivers, and two films sent to one device at once no longer both stay active.
+
+Wallpaper: renaming a shared picture no longer resets the choice of everyone else who picked it.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -595,6 +607,14 @@ Activity: file names in a private home folder are now hidden in full on the Acti
 Activity: home folders outside the current homes folder (after the homes moved, or a home kept elsewhere) are now kept private in File activity and hidden in the Activity screen, its exports and the syslog copy.
 
 Photos: a new account that takes a deleted person's name no longer inherits their shared albums or album invitations.
+
+Remote desktop: only people who may use a machine's remembered account can replace it; others no longer see "Remember for this machine".
+
+Remote desktop: Kiboto connects only to a home network address reported by the machine, never to a name or an internet address the machine chose.
+
+Remote desktop: an unused connection ticket and its password are now dropped from memory as soon as the ticket runs out.
+
+Casting: the film's address no longer answers requests that come through a tunnel or proxy running on the NAS itself.
 
 #### Changed
 

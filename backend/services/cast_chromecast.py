@@ -101,6 +101,8 @@ def decode(body: bytes) -> dict[str, Any]:
             i += size
         else:
             raise CastError("unexpected field")
+    if any(not isinstance(fields.get(f, b""), bytes) for f in (2, 3, 4, 6)):
+        raise CastError("unexpected field")  # the names and the payload are strings, never numbers
     try:
         payload = json.loads(fields.get(6, b"{}").decode("utf-8")) if 6 in fields else {}
     except ValueError as e:
@@ -215,9 +217,18 @@ def receiver_status(c: Connection) -> dict[str, Any]:
     return c.request(NS_RECEIVER, RECEIVER, {"type": "GET_STATUS"}).get("status") or {}
 
 
-def _player(status: dict[str, Any]) -> dict[str, Any] | None:
-    for app in status.get("applications") or []:
-        if app.get("appId") == APP_ID and app.get("transportId"):
+def _number(value: Any) -> float:
+    """A number the device sent; CastError for anything else (a string, a list)."""
+    try:
+        return float(value or 0.0)
+    except (TypeError, ValueError) as e:
+        raise CastError("the device sent something unreadable") from e
+
+
+def _player(status: Any) -> dict[str, Any] | None:
+    apps = status.get("applications") if isinstance(status, dict) else None
+    for app in apps if isinstance(apps, list) else []:
+        if isinstance(app, dict) and app.get("appId") == APP_ID and app.get("transportId"):
             return app
     return None
 
@@ -259,13 +270,15 @@ def load(c: Connection, url: str, content_type: str, title: str, start: float, l
 
 def _media_state(answer: dict[str, Any]) -> dict[str, Any]:
     entries = answer.get("status") or []
-    if not entries:
+    if not isinstance(entries, list) or not entries or not isinstance(entries[0], dict):
         return {"state": "idle", "position": 0.0, "duration": None, "media_session": None}
     st = entries[0]
+    raw_media = st.get("media")
+    media: dict[str, Any] = raw_media if isinstance(raw_media, dict) else {}
     return {
         "state": str(st.get("playerState") or "IDLE").lower(),
-        "position": float(st.get("currentTime") or 0.0),
-        "duration": (st.get("media") or {}).get("duration"),
+        "position": _number(st.get("currentTime")),
+        "duration": _number(media.get("duration")) or None,
         "media_session": st.get("mediaSessionId"),
         "idle_reason": st.get("idleReason"),
     }
@@ -300,8 +313,9 @@ def volume(c: Connection, level: float | None = None, muted: bool | None = None)
         status = c.request(NS_RECEIVER, RECEIVER, {"type": "SET_VOLUME", "volume": vol}).get("status") or {}
     else:
         status = receiver_status(c)
-    v = status.get("volume") or {}
-    return {"level": v.get("level"), "muted": bool(v.get("muted"))}
+    v = status.get("volume") if isinstance(status, dict) else None
+    v = v if isinstance(v, dict) else {}
+    return {"level": _number(v["level"]) if v.get("level") is not None else None, "muted": bool(v.get("muted"))}
 
 
 def quit_player(c: Connection) -> None:

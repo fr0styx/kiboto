@@ -110,6 +110,25 @@ export function networkChoiceWords(net) {
   return t('vmx.net_bridge', 'Network bridge {bridge}', { bridge: net.id });
 }
 
+/**
+ * Why a machine set to this bridge would start on the private network here ("" when it can join):
+ * the server marks it (GET /api/vms/networks: usable false, why "no_tun" or "not_here").
+ */
+export function networkUnusableWords(net) {
+  if (!net || net.usable !== false) return '';
+  if (net.why === 'no_tun') {
+    return t(
+      'vmx.net_no_tun',
+      "Kiboto can't put a machine on a bridge here: it runs without access to network cards (/dev/net/tun). A machine set to it starts on the private network."
+    );
+  }
+  return t(
+    'vmx.net_not_here',
+    "{bridge} is the host's bridge, outside Kiboto's own network here, so a machine set to it starts on the private network.",
+    { bridge: net.id }
+  );
+}
+
 /** The network a new machine gets by default: the home bridge when there is one, else private. */
 export function defaultNetwork(nets) {
   const list = Array.isArray(nets) ? nets.filter(Boolean) : [];

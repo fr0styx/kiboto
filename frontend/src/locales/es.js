@@ -13593,4 +13593,10 @@ export default {
   "stdef.added": "{name}: añadida",
   "stdef.removed": "{name}: quitada",
   "stdef.moved": "{name}: ahora {pos} de {count}",
+  "srv.cast_sending": "Ahora mismo se está enviando una película a este dispositivo. Vuelve a intentarlo en un momento.",
+  "srv.cast_bad_value": "Elige un volumen de 0 a 100 %.",
+  "srv.vmdesk_badip": "La máquina indica una dirección a la que Kiboto no se conecta.",
+  "vmrdp.nat_fell_back": "Esta máquina está configurada en {bridge}, pero Kiboto no tiene acceso a ese puente aquí, así que la máquina arrancó en la red privada. La consola funciona en ambos casos.",
+  "vmx.net_no_tun": "Kiboto no puede poner una máquina en un puente aquí: funciona sin acceso a tarjetas de red (/dev/net/tun). Una máquina configurada en él arranca en la red privada.",
+  "vmx.net_not_here": "{bridge} es el puente del anfitrión, fuera de la red propia de Kiboto aquí, así que una máquina configurada en él arranca en la red privada.",
 };

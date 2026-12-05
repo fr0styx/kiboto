@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError, said
-from backend.services import console_shares, vm_desktop, vm_spice
+from backend.services import cast_find, console_shares, vm_desktop, vm_spice
 
 router = APIRouter(tags=["Virtual Machines"])
 VmId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
@@ -85,13 +85,18 @@ def put_desktop_service(
 
 
 def _machine_view(vm_id: str, vm: dict[str, Any]) -> dict[str, Any]:
+    """`fell_back`: a bridge (`chosen`) was set but the machine got the private network when it
+    last started, so setting it to Bridge again would not help (the bridge isn't there for Kiboto)."""
     m = vm_desktop.machine(vm_id)
+    bridged = vm.get("network_mode") == "bridge"
     return {
         **m,
         "service": vm_desktop.enabled(),
         "spice_module": vm_spice.module_present(),
         "spice_port": vm_spice.port(_display(vm_id)),
-        "bridged": vm.get("network_mode") == "bridge",
+        "bridged": bridged,
+        "chosen": str(vm.get("bridge") or "nat"),
+        "fell_back": not bridged and bool(vm.get("network_fell_back")),
     }
 
 
@@ -160,9 +165,16 @@ def create_desktop_ticket(
     ip = vm_view.light(vm, True)["ip"]
     if not ip:
         raise ApiError(409, "The machine's address isn't known yet.", "conflict", text=said("vmdesk_noip"))
+    # the address comes from the guest's own agent: guacd connects only to one on the home network,
+    # never to a name or an internet address the guest chose (it would get the password)
+    if not cast_find.home_address(str(ip)):
+        raise ApiError(
+            409, "The machine reports an address Kiboto won't connect to.", "conflict", text=said("vmdesk_badip")
+        )
     user, password = _credentials(vm_id, req, principal)
     m = vm_desktop.machine(vm_id)
-    remember = bool(req.password and req.remember)
+    # only those who may use the kept account may replace it
+    remember = bool(req.password and req.remember and _may_use_remembered(principal))
     params = {
         "hostname": ip,
         "port": str(m["rdp_port"]),

@@ -14,7 +14,7 @@ import { followVmJob, jobDetail } from './jobs.js';
 import { loadIsos } from './isos.js';
 import { openVmCreateModal } from './create-modal.js';
 import { networkChoices } from './edit-extra.js';
-import { defaultNetwork, mountCommand, networkChoiceWords, refusalText } from './words.js';
+import { defaultNetwork, mountCommand, networkChoiceWords, networkUnusableWords, refusalText } from './words.js';
 import {
   CHOICE_IDS,
   IMPORT_RE,
@@ -263,7 +263,9 @@ function stepSize(s) {
         (
           n
         ) => html`<label class="vmx-radio"><input type="radio" name="vmx-net" value="${n.id}" ${s.network === n.id ? 'checked' : ''} />
-          <span>${networkChoiceWords(n)}</span></label>`
+          <span>${networkChoiceWords(n)}${
+            networkUnusableWords(n) ? html`<small class="vmx-hint">${networkUnusableWords(n)}</small>` : ''
+          }</span></label>`
       )}
     </fieldset>
     <fieldset class="vmx-choices"><legend>${t('vmx.share_title', 'Share a NAS folder')}</legend>

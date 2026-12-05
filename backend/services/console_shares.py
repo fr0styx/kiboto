@@ -217,7 +217,7 @@ PROXIED = ("x-forwarded-for", "forwarded", "x-real-ip", "true-client-ip", "x-for
 FROM_INTERNET = ("tailscale-funnel-request", "cf-ray", "cf-connecting-ip")
 
 
-def _on_app_bridge(address: str) -> bool:
+def on_app_bridge(address: str) -> bool:
     """`address` is on one of this machine's container or VM bridges (Docker's networks, libvirt's)."""
     try:
         ip = ipaddress.ip_address(str(address or "").split("%")[0])
@@ -248,7 +248,7 @@ def from_home(ip: str, headers: Any, peer: str = "") -> bool:
             return False
     else:
         came_from = str(peer or ip or "")
-        if _on_app_bridge(came_from) and not is_ip_in_trusted_proxies(came_from):
+        if on_app_bridge(came_from) and not is_ip_in_trusted_proxies(came_from):
             return False
     try:
         return not ipaddress.ip_address(str(ip or "").split("%")[0]).is_global

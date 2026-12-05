@@ -203,7 +203,11 @@ describe('giving the keyboard back from the remote desktop', () => {
     expect(q('[data-rdp="keys"]').hidden).toBe(false);
     expect(q('[data-rdp="release"]').hidden).toBe(true);
     const screen = q('.vm-rdp-screen');
+    expect(document.activeElement).toBe(screen); // focused on connect
+    expect(q('[data-rdp-hint]').hidden).toBe(true); // it names keys and a button a phone hasn't got
+    screen.blur();
     screen.focus();
+    expect(q('[data-rdp-hint]').hidden).toBe(true);
     releaseKeyboard(win());
     expect(document.activeElement).not.toBe(screen);
     expect(q('[data-rdp-hint]').hidden).toBe(true);

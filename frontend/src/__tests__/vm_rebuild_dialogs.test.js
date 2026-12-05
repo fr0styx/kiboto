@@ -132,6 +132,24 @@ describe('the create wizard (VM rebuild)', () => {
     expect(wiz().dataset.step).toBe('1');
   });
 
+  it('says up front when the home bridge is one Kiboto cannot join here', async () => {
+    const serve = api.get.getMockImplementation();
+    api.get.mockImplementation(async (url) =>
+      url === '/api/vms/networks'
+        ? [{ id: 'nat' }, { id: 'br0', kind: 'home', usable: false, why: 'not_here' }]
+        : serve(url)
+    );
+    openVmCreateWizard();
+    await flush();
+    click('[data-choice="windows"]');
+    click('[data-wiz="next"]');
+    expect(wiz().dataset.step).toBe('3');
+    const home = wiz().querySelector('input[name="vmx-net"][value="br0"]').closest('label');
+    expect(home.querySelector('.vmx-hint').textContent).toContain("br0 is the host's bridge");
+    const nat = wiz().querySelector('input[name="vmx-net"][value="nat"]').closest('label');
+    expect(nat.querySelector('.vmx-hint')).toBeNull();
+  });
+
   it('makes Windows 11 with UEFI, Secure Boot, TPM, the driver disc and the home network, then starts it', async () => {
     openVmCreateWizard();
     await flush();

@@ -160,14 +160,20 @@ function offHtml() {
     }`;
 }
 
-function natHtml() {
-  return html`<p>${t('srv.vmdesk_nat', 'Remote desktop needs the machine on the home network.')}</p>
-    <p class="vmx-hint">
-      ${t(
+function natHtml(info) {
+  // set to a bridge already, but it fell back to the private network: "set it to Bridge" can't help
+  const hint = info?.fell_back
+    ? t(
+        'vmrdp.nat_fell_back',
+        "This machine is set to {bridge}, but that bridge isn't available to Kiboto here, so the machine started on the private network. The console works either way.",
+        { bridge: info.chosen || '' }
+      )
+    : t(
         'vmrdp.nat_hint',
         "In the machine's settings, set its network to Bridge, then restart it. The console works either way."
-      )}
-    </p>`;
+      );
+  return html`<p>${t('srv.vmdesk_nat', 'Remote desktop needs the machine on the home network.')}</p>
+    <p class="vmx-hint">${hint}</p>`;
 }
 
 /** Whether this account may forget a machine's remembered password (vms:manage, as the server asks). */
@@ -211,19 +217,26 @@ function loginHtml(info) {
         </p>`
         : ''
     }
-    <label class="vmx-check"
-      ><input type="checkbox" name="remember" /><span>${t('vmrdp.remember', 'Remember for this machine')}</span></label
-    >
-    <p class="vmx-hint">
-      ${t(
-        'vmrdp.remember_hint',
-        'Kept sealed on this NAS and used only to open this remote desktop. Otherwise the password is asked each time.'
-      )}
-      ${t(
-        'vmrdp.remember_nla',
-        'To remember a password, Kiboto signs in with Network Level Authentication (NLA), so the machine checks it before anything is kept. A machine without NLA (most xrdp setups) needs its password each time.'
-      )}
-    </p>
+    ${
+      // only those who may use the kept account may keep one (vms:manage, as the server asks)
+      info.remembered_usable === false
+        ? ''
+        : html`<label class="vmx-check"
+              ><input type="checkbox" name="remember" /><span
+                >${t('vmrdp.remember', 'Remember for this machine')}</span
+              ></label
+            >
+            <p class="vmx-hint">
+              ${t(
+                'vmrdp.remember_hint',
+                'Kept sealed on this NAS and used only to open this remote desktop. Otherwise the password is asked each time.'
+              )}
+              ${t(
+                'vmrdp.remember_nla',
+                'To remember a password, Kiboto signs in with Network Level Authentication (NLA), so the machine checks it before anything is kept. A machine without NLA (most xrdp setups) needs its password each time.'
+              )}
+            </p>`
+    }
     <p class="vm-rdp-problem" data-rdp-form-problem role="alert" hidden></p>
     <div class="vm-rdp-actions">
       <button type="submit" class="btn-pill-toggle is-primary">${t('vmrdp.connect', 'Connect')}</button>
@@ -288,7 +301,7 @@ function showPanel(win, info) {
   // a machine on the private network can't use it at all: said first, so nobody turns on (and
   // downloads) the service for a machine that still couldn't connect
   if (!info.bridged) {
-    panel.innerHTML = natHtml();
+    panel.innerHTML = natHtml(info);
   } else if (!info.service) {
     panel.innerHTML = offHtml();
   } else {
@@ -323,7 +336,7 @@ function readForm(form) {
   return {
     username: field('username').value.trim(),
     password: field('password').value,
-    remember: field('remember').checked,
+    remember: Boolean(field('remember')?.checked),
   };
 }
 
@@ -503,10 +516,10 @@ export function releaseCombo(held) {
   return Object.values(RELEASE_KEYS).every((syms) => syms.some((k) => held.has(k)));
 }
 
-/** The hint while the keys go to the machine. */
+/** The hint while the keys go to the machine (not on a phone: it has no such keys or button). */
 function showCaptured(win, on) {
   const hint = win.querySelector('[data-rdp-hint]');
-  if (hint) hint.hidden = !on;
+  if (hint) hint.hidden = !on || isTouch();
 }
 
 /**

@@ -11,7 +11,7 @@ account name and the password are then kept sealed (secret_box) in vm_desktop.js
 Kiboto to open the machine's remote desktop, and forgotten on request or with the machine. They are
 sealed only once the session has opened (guac_tunnel's first frame), so a password the machine
 refused never replaces a kept one. A session ticket ("zdt_…", single use, 60 seconds) holds the
-password in memory only until guacd has it. Nothing here wakes a drive or touches the pools.
+password in memory only until guacd has it, or until it runs out unused. Nothing here wakes a drive or touches the pools.
 """
 
 from __future__ import annotations
@@ -130,14 +130,32 @@ def remembered(vm_id: str) -> tuple[str, str]:
 # ---- session tickets ----
 
 
+def _prune(now: float) -> None:
+    """Drops every ticket past its time (with its password). Call with _tickets_lock held."""
+    for k in [k for k, v in _TICKETS.items() if v["expires_at"] <= now]:
+        _TICKETS.pop(k, None)
+
+
+def _drop_expired() -> None:
+    with _tickets_lock:
+        _prune(time.time())
+
+
+def _expire_later() -> None:
+    """A ticket nobody takes (the window closed while it was on its way, a tunnel that never
+    connected) is dropped when it runs out, not when the next ticket is made."""
+    timer = threading.Timer(TICKET_SECS + 1, _drop_expired)
+    timer.daemon = True
+    timer.start()
+
+
 def issue_ticket(
     vm_id: str, user_id: str, params: dict[str, str], screen: dict[str, Any], remember: bool = False
 ) -> str:
     ticket = TICKET_PREFIX + secrets.token_urlsafe(32)
     now = time.time()
     with _tickets_lock:
-        for k in [k for k, v in _TICKETS.items() if v["expires_at"] <= now]:
-            _TICKETS.pop(k, None)
+        _prune(now)
         _TICKETS[ticket] = {
             "vm_id": vm_id,
             "user_id": user_id,
@@ -146,6 +164,7 @@ def issue_ticket(
             "remember": remember,
             "expires_at": now + TICKET_SECS,
         }
+    _expire_later()
     return ticket
 
 
@@ -155,6 +174,7 @@ def take_ticket(ticket: str | None, vm_id: str) -> dict[str, Any] | None:
         return None
     with _tickets_lock:
         entry = _TICKETS.pop(ticket, None)
+        _prune(time.time())
     if not entry or entry["vm_id"] != vm_id or entry["expires_at"] <= time.time():
         return None
     return entry

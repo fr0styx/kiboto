@@ -121,7 +121,7 @@ def test_a_header_less_connection_from_a_container_bridge_is_outside(monkeypatch
     assert cs.from_home("::1", {}, "::1")
     monkeypatch.setattr(config, "TRUSTED_PROXIES", ["127.0.0.1", "172.18.0.5"])
     assert cs.from_home("172.18.0.5", {}, "172.18.0.5")  # a proxy the admin trusts
-    assert not cs._on_app_bridge("not an address")
+    assert not cs.on_app_bridge("not an address")
 
 
 # ---- the face reader ----

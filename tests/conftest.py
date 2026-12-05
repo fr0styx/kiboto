@@ -247,6 +247,14 @@ def _fresh_hardware_state():
 
 
 @pytest.fixture(autouse=True)
+def _fresh_cast_reservations(monkeypatch):
+    """No device stays reserved for a film one test was sending (cast_session._starting)."""
+    from backend.services import cast_session
+
+    monkeypatch.setattr(cast_session, "_starting", set())
+
+
+@pytest.fixture(autouse=True)
 def _no_host_storage_tools(request, monkeypatch):
     """Tests see the same storage tools everywhere: none. The Docker test image has no btrfs, ZFS
     or mdadm while GitHub's runner has some, and results must not depend on the machine.

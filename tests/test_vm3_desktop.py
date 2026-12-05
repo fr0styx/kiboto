@@ -416,3 +416,86 @@ def test_only_those_who_look_after_the_machine_use_its_remembered_account(data, 
         res = api.create_desktop_ticket(api.VmDesktopTicket(), "vm1", _asker(*scopes))
         assert vm_desktop.take_ticket(res["ticket"], "vm1")["params"]["password"] == GUEST
         assert api.get_machine_desktop("vm1", _asker(*scopes))["remembered_usable"] is True
+
+
+# ---- audit 8 (L2, L3, L4) and the trial's Bridge fallback ----
+
+
+def test_someone_who_may_not_use_the_kept_account_cannot_replace_it(data, vm, monkeypatch):
+    from backend.api import vm_desktop as api
+    from backend.services import vm_view
+
+    monkeypatch.setattr(vm_desktop, "enabled", lambda: True)
+    monkeypatch.setattr(vm_view, "light", lambda v, running: {"ip": "192.168.1.50"})
+    ticked = api.VmDesktopTicket(username="guest", password="x", remember=True)
+    for scopes in (["vms:write", "vms:read"], ["vms:console"]):
+        res = api.create_desktop_ticket(ticked, "vm1", _asker(*scopes))
+        entry = vm_desktop.take_ticket(res["ticket"], "vm1")
+        assert entry["remember"] is False and res["security"] == "any"
+    res = api.create_desktop_ticket(ticked, "vm1", _asker("vms:manage"))
+    assert vm_desktop.take_ticket(res["ticket"], "vm1")["remember"] is True
+
+
+def test_an_unused_ticket_and_its_password_go_when_it_runs_out(monkeypatch):
+    timers = []
+
+    class FakeTimer:
+        def __init__(self, secs, fn):
+            self.secs, self.fn, self.daemon = secs, fn, False
+            timers.append(self)
+
+        def start(self):
+            self.started = True
+
+    monkeypatch.setattr(vm_desktop, "_TICKETS", {})
+    monkeypatch.setattr(vm_desktop.threading, "Timer", FakeTimer)
+    t = vm_desktop.issue_ticket("vm1", "u1", {"password": GUEST}, {})
+    (timer,) = timers
+    assert timer.started and timer.daemon and timer.secs > vm_desktop.TICKET_SECS
+    timer.fn()  # still in time: kept
+    assert t in vm_desktop._TICKETS
+    vm_desktop._TICKETS[t]["expires_at"] = 0
+    timer.fn()  # its time is up: gone, with nobody opening another remote desktop
+    assert vm_desktop._TICKETS == {}
+    late = vm_desktop.issue_ticket("vm1", "u1", {"password": GUEST}, {})
+    vm_desktop._TICKETS[late]["expires_at"] = 0
+    assert vm_desktop.take_ticket("zdt_other", "vm1") is None and vm_desktop._TICKETS == {}
+
+
+def test_guacd_connects_only_to_a_home_network_address_the_guest_reports(data, vm, monkeypatch):
+    from backend.api import vm_desktop as api
+    from backend.errors import ApiError
+    from backend.services import vm_view
+
+    monkeypatch.setattr(vm_desktop, "enabled", lambda: True)
+    typed = api.VmDesktopTicket(username="anna", password=GUEST)
+    for odd in ("rdp.example.org", "8.8.8.8", "127.0.0.1", "192.168.1.50; x"):
+        monkeypatch.setattr(vm_view, "light", lambda v, running, ip=odd: {"ip": ip})
+        with pytest.raises(ApiError) as e:
+            api.create_desktop_ticket(typed, "vm1", _asker("vms:manage"))
+        assert e.value.status_code == 409 and e.value.text["msg_key"] == "srv.vmdesk_badip"
+    monkeypatch.setattr(vm_view, "light", lambda v, running: {"ip": "10.0.0.7"})
+    res = api.create_desktop_ticket(typed, "vm1", _asker("vms:manage"))
+    assert vm_desktop.take_ticket(res["ticket"], "vm1")["params"]["hostname"] == "10.0.0.7"
+
+
+def test_a_guest_agent_name_is_not_taken_for_an_address(monkeypatch):
+    from backend.services import vm_guest
+
+    answer = {
+        "return": [
+            {"name": "eth0", "ip-addresses": [{"ip-address-type": "ipv4", "ip-address": "rdp.example.org"}]},
+            {"name": "eth1", "ip-addresses": [{"ip-address-type": "ipv4", "ip-address": "192.168.1.51"}]},
+        ]
+    }
+    monkeypatch.setattr(vm_guest, "_qga_command", lambda vm_id, cmd: answer)
+    assert vm_guest._qga_guest_ipv4("vm1") == "192.168.1.51"
+
+
+def test_after_a_bridge_fallback_the_desktop_says_the_bridge_is_not_there(client, auth_headers, data, vm):
+    vm.update(network_mode="slirp", bridge="br0", network_fell_back=True)
+    view = client.get("/api/vms/vm1/desktop", headers=auth_headers).json()
+    assert view["bridged"] is False and view["fell_back"] is True and view["chosen"] == "br0"
+    vm.update(bridge="nat", network_fell_back=False)
+    view = client.get("/api/vms/vm1/desktop", headers=auth_headers).json()
+    assert view["fell_back"] is False and view["chosen"] == "nat"

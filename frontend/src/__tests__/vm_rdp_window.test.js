@@ -248,6 +248,15 @@ describe('the Remote desktop window', () => {
     expect(panel().querySelector('form')).toBeNull();
   });
 
+  it('after a Bridge fallback says the bridge is not available here instead of "set it to Bridge"', async () => {
+    vi.mocked(api.get).mockResolvedValue({ ...READY, bridged: false, fell_back: true, chosen: 'br0' });
+    await openRemoteDesktop(VM);
+    const words = panel().textContent;
+    expect(words).toContain('Remote desktop needs the machine on the home network.');
+    expect(words).toContain("This machine is set to br0, but that bridge isn't available to Kiboto here");
+    expect(words).not.toContain('set its network to Bridge');
+  });
+
   it('says so in a toast when the machine cannot be read', async () => {
     vi.mocked(api.get).mockRejectedValue(new Error('Virtual machine not found.'));
     expect(await openRemoteDesktop(VM)).toBeNull();
@@ -309,13 +318,15 @@ describe('the Remote desktop window', () => {
     expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({ username: 'bob', password: '', audio: [] });
   });
 
-  it('asks for the password when this person may not use the remembered one, and says NLA', async () => {
+  it('asks for the password when this person may not use the remembered one, and offers no Remember', async () => {
     vi.mocked(api.get).mockResolvedValue({ ...READY, remembered: true, remembered_usable: false, user: 'bob' });
     await openRemoteDesktop(VM);
     const form = panel().querySelector('form');
     expect(form.textContent).not.toContain('A password is remembered');
     expect(form.querySelector('[data-rdp="forget"]')).toBeNull();
-    expect(form.textContent).toContain('Network Level Authentication (NLA)');
+    // keeping a password would replace the account of those who look after the machine
+    expect(form.querySelector('[name="remember"]')).toBeNull();
+    expect(form.textContent).not.toContain('Network Level Authentication (NLA)');
     form.requestSubmit();
     await vi.waitFor(() =>
       expect(form.querySelector('[data-rdp-form-problem]').textContent).toContain('Type the password')

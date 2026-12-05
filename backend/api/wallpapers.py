@@ -13,7 +13,7 @@ from PIL import Image
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import MAX_WALLPAPER_BYTES, WALLPAPER_CONFIG_FILE, WALLPAPERS_DIR, logger
 from backend.errors import error_response, said
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, locked_json, read_json
 from backend.ignored_errors import ignored
 from backend.models.schemas import WallpaperRenameRequest, WallpaperSelectRequest
 from backend.services import wallpaper_choice as wpc
@@ -108,7 +108,9 @@ def _choice_for(principal: AuthenticatedPrincipal) -> str | None:
         return None
     from backend.users_db import get_user_by_id
 
-    return wpc.choice_of(get_user_by_id(principal.user_id))
+    choice = wpc.choice_of(get_user_by_id(principal.user_id))
+    kind, name = wpc.parse(choice)
+    return f"shared:{_now_named(name)}" if kind == "shared" and name else choice
 
 
 def _url_for(principal: AuthenticatedPrincipal) -> str | None:
@@ -128,13 +130,48 @@ def _fail(status, detail, **extra):
     return error_response(status, detail, success=False, **extra)
 
 
-def _get_active():
+def _config() -> dict:
     cfg = read_json(WALLPAPER_CONFIG_FILE, {})
-    return cfg.get("active") if isinstance(cfg, dict) else None
+    return cfg if isinstance(cfg, dict) else {}
+
+
+def _get_active():
+    return _config().get("active")
 
 
 def _set_active(name):
-    atomic_write_json(WALLPAPER_CONFIG_FILE, {"active": name})
+    with locked_json(WALLPAPER_CONFIG_FILE):
+        atomic_write_json(WALLPAPER_CONFIG_FILE, {**_config(), "active": name})
+
+
+RENAMED_MAX = 500  # the old names of shared pictures kept (wallpaper_config.json "renamed")
+
+
+def _renamed() -> dict[str, str]:
+    raw = _config().get("renamed")
+    return {k: v for k, v in raw.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(raw, dict) else {}
+
+
+def _now_named(name: str) -> str:
+    """A shared picture's name now: renaming it keeps everyone's choice of it. A picture that has
+    the old name again (a new one uploaded) is that one."""
+    safe = _safe_name(name)
+    if safe and os.path.isfile(os.path.join(WALLPAPERS_DIR, safe)):
+        return name
+    return _renamed().get(name, name)
+
+
+def _remember_rename(old: str, new: str) -> None:
+    """old now goes by new; older names of it follow too (the map stays one step deep)."""
+    with locked_json(WALLPAPER_CONFIG_FILE):
+        renamed = {k: (new if v == old else v) for k, v in _renamed().items()}
+        renamed[old] = new
+        renamed = {k: v for k, v in renamed.items() if k != v}
+        cfg = _config()
+        if cfg.get("active") == old:
+            cfg["active"] = new
+        cfg["renamed"] = dict(list(renamed.items())[-RENAMED_MAX:])
+        atomic_write_json(WALLPAPER_CONFIG_FILE, cfg)
 
 
 def _detect_image_format(data: bytes):
@@ -492,8 +529,8 @@ def rename_wallpaper(
         os.rename(old_path, new_path)
         _clean_cache_for(old_safe, base)
         _clean_cache_for(new_name, base)
-        if not req.own and _get_active() == old_safe:
-            _set_active(new_name)
+        if not req.own and old_safe != new_name:
+            _remember_rename(old_safe, new_name)  # the household default and everyone's choice follow
     except OSError as e:
         logger.error("[WALLPAPER] Rename failed: %s", e)
         return _fail(500, "Failed to rename wallpaper.")

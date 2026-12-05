@@ -42,6 +42,7 @@ MAX_SESSIONS = 8
 QUALITY = "1080"
 _lock = threading.Lock()
 _sessions: dict[str, Cast] = {}
+_starting: set[str] = set()  # devices a film is being sent to now (held under _lock until it is kept)
 DeviceError = (cast_chromecast.CastError, cast_dlna.DlnaError, cast_airplay.AirPlayError, cast_appletv.AppleTVError)
 
 
@@ -61,6 +62,10 @@ class Cast:
     airplay: Any = None
     last: dict[str, Any] = field(default_factory=dict)
     path: str = ""  # the film as the person named it, so their player finds its cast again
+    # one request at a time talks to the device: the player's poll every 2 s, a control and a stop
+    # share one connection (the legacy AirPlay one is not thread-safe)
+    lock: threading.RLock = field(default_factory=threading.RLock, repr=False, compare=False)
+    home_peers: set[str] = field(default_factory=set, repr=False)  # addresses already let fetch the film
 
     @property
     def live(self) -> bool:
@@ -177,28 +182,39 @@ def start(dev_id: str, target: str, name: str, owner: str, at: float = 0.0, path
         c.kept = video_compat.cached(target, options(c))
     at = max(0.0, min(float(at or 0), float(c.duration or at or 0)))
     c.offset = at if c.live else 0.0
-    _make_room(owner, dev_id)
+    old = _make_room(dev_id)
+    kept = False
     try:
+        for o in old:
+            _forget(o)
         _send(c, at)
+        with _lock:
+            _sessions[c.id] = c
+        kept = True
     except DeviceError as e:
-        _close(c)
         raise _said(e, dev) from e
-    with _lock:
-        _sessions[c.id] = c
+    finally:
+        with _lock:
+            _starting.discard(dev_id)
+        if not kept:
+            _close(c)
     c.last = {"state": "buffering", "position": at}
     logger.info("[Cast] %s sent a film to a %s (%s)", owner, dev["kind"], mode)
     return view(c)
 
 
-def _make_room(owner: str, dev_id: str) -> None:
-    """One cast per device (a new film replaces the old), and at most MAX_SESSIONS."""
+def _make_room(dev_id: str) -> list[Cast]:
+    """One cast per device (a new film replaces the old), and at most MAX_SESSIONS. The device is
+    reserved until start() keeps the cast or gives up, so two films sent at once can't both stay.
+    Returns the casts on the device, for start() to end."""
     with _lock:
+        if dev_id in _starting:
+            raise SaidError("A film is being sent to this device right now. Try again in a moment.", "cast_sending")
         old = [c for c in _sessions.values() if c.device["id"] == dev_id]
-        too_many = len(_sessions) - len(old) >= MAX_SESSIONS
-    if too_many:
-        raise SaidError("Too many films are being cast right now.", "cast_busy")
-    for c in old:
-        _forget(c)
+        if len(_sessions) - len(old) + len(_starting) >= MAX_SESSIONS:
+            raise SaidError("Too many films are being cast right now.", "cast_busy")
+        _starting.add(dev_id)
+    return old
 
 
 def _owned(sid: str, user: str, admin: bool) -> Cast:
@@ -223,7 +239,8 @@ def _read(c: Cast) -> dict[str, Any]:
         st = cast_dlna.status(c.device["services"])
         vol = cast_dlna.volume(c.device["services"])
     else:
-        st = c.airplay.status() if c.airplay else {"state": "stopped", "position": 0.0}
+        airplay = c.airplay  # read once: a stop may clear it meanwhile
+        st = airplay.status() if airplay else {"state": "stopped", "position": 0.0}
     st = {**st, "volume": vol}
     if c.live:
         st["position"] = c.offset + float(st.get("position") or 0.0)
@@ -256,20 +273,22 @@ def mine(user: str, admin: bool) -> list[dict[str, Any]]:
 
 def status(sid: str, user: str, admin: bool) -> dict[str, Any]:
     c = _owned(sid, user, admin)
-    try:
-        c.last = _read(c)
-    except DeviceError as e:
-        logger.info("[Cast] no status from the device: %s", e)
-        c.last = {**c.last, "state": "lost"}
+    with c.lock:
+        try:
+            c.last = _read(c)
+        except DeviceError as e:
+            logger.info("[Cast] no status from the device: %s", e)
+            c.last = {**c.last, "state": "lost"}
     return view(c)
 
 
 def control(sid: str, user: str, admin: bool, action: str, value: Any = None) -> dict[str, Any]:
     c = _owned(sid, user, admin)
-    try:
-        _act(c, action, value)
-    except DeviceError as e:
-        raise _said(e, c.device) from e
+    with c.lock:
+        try:
+            _act(c, action, value)
+        except DeviceError as e:
+            raise _said(e, c.device) from e
     return status(sid, user, admin)
 
 
@@ -283,6 +302,8 @@ def _act(c: Cast, action: str, value: Any) -> None:
             return
         value = at
     if action in ("volume", "mute"):
+        if action == "volume" and (isinstance(value, bool) or not isinstance(value, int | float)):
+            raise SaidError("Choose a volume from 0 to 100 %.", "cast_bad_value")
         level = float(value) if action == "volume" else None
         muted = bool(value) if action == "mute" else None
         if kind == "chromecast":
@@ -314,27 +335,29 @@ def _forget(c: Cast, tell_device: bool = True) -> None:
     """Stops the film on the device (best effort) and forgets the cast and its address."""
     with _lock:
         _sessions.pop(c.id, None)
-    if tell_device:
-        try:
-            if c.device["kind"] == "chromecast":
-                with cast_chromecast.Connection(c.device["ip"], c.device["port"]) as conn:
-                    cast_chromecast.quit_player(conn)
-            elif c.device["kind"] == "dlna":
-                cast_dlna.command(c.device["services"], "stop")
-            elif c.airplay is not None:
-                c.airplay.command("stop")
-        except DeviceError as e:
-            logger.info("[Cast] the device did not take the stop: %s", e)
-    _close(c)
+    with c.lock:
+        if tell_device:
+            try:
+                if c.device["kind"] == "chromecast":
+                    with cast_chromecast.Connection(c.device["ip"], c.device["port"]) as conn:
+                        cast_chromecast.quit_player(conn)
+                elif c.device["kind"] == "dlna":
+                    cast_dlna.command(c.device["services"], "stop")
+                elif c.airplay is not None:
+                    c.airplay.command("stop")
+            except DeviceError as e:
+                logger.info("[Cast] the device did not take the stop: %s", e)
+        _close(c)
 
 
 def stop(sid: str, user: str, admin: bool) -> dict[str, Any]:
     c = _owned(sid, user, admin)
-    try:
-        c.last = _read(c)
-    except DeviceError:
-        logger.info("[Cast] no last position from the device", exc_info=True)
-    _forget(c)
+    with c.lock:
+        try:
+            c.last = _read(c)
+        except DeviceError:
+            logger.info("[Cast] no last position from the device", exc_info=True)
+        _forget(c)
     return {"stopped": True, "position": round(float(c.last.get("position") or 0.0), 1)}
 
 

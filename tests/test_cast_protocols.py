@@ -338,6 +338,7 @@ class FakeRenderer:
     def __init__(self):
         self.calls = []
         self.fail = set()
+        self.muted = False
 
     def __call__(self, url, body, headers):
         action = headers["SOAPACTION"].strip('"').split("#")[1]
@@ -349,6 +350,7 @@ class FakeRenderer:
             "GetTransportInfo": _soap_reply(action, CurrentTransportState="PAUSED_PLAYBACK"),
             "GetPositionInfo": _soap_reply(action, RelTime="0:01:05", TrackDuration="1:30:00"),
             "GetVolume": _soap_reply(action, CurrentVolume="35"),
+            "GetMute": _soap_reply(action, CurrentMute="1" if self.muted else "0"),
             "GetProtocolInfo": _soap_reply(
                 action, Source="", Sink="http-get:*:video/mp4:*,http-get:*:audio/mpeg:DLNA.ORG_PN=MP3,rtsp:*:x:*"
             ),
@@ -413,7 +415,7 @@ def test_renderer_controls_status_volume_and_formats():
         cast_dlna.command(SERVICES, "rewind", post=tv)
     assert cast_dlna.status(SERVICES, post=tv) == {"state": "paused", "position": 65, "duration": 5400}
     assert cast_dlna.volume(SERVICES, 0.6, post=tv) == {"level": 0.35, "muted": False}
-    assert "<DesiredVolume>60</DesiredVolume>" in tv.calls[-2][2]
+    assert "<DesiredVolume>60</DesiredVolume>" in tv.calls[-3][2]
     cast_dlna.volume(SERVICES, muted=True, post=tv)
     assert any(a == "SetMute" and "<DesiredMute>1</DesiredMute>" in b for _u, a, b in tv.calls)
     assert cast_dlna.volume({cast_dlna.AVT: "x"}, 0.5, post=tv) is None
@@ -633,3 +635,39 @@ def test_airplay_takes_mp4_with_apples_codecs():
     assert cast_plan.choose({"kind": "other"}, _info(), "a.mp4") is None
     assert cast_plan.mime_of("a.mkv") == "video/x-matroska" and cast_plan.mime_of("a.bin") == "application/octet-stream"
     assert cast_plan.family({"container": "mpegts"}, "x.ts") == "ts"
+
+
+# ---------------------------------------------------------------- odd answers (audit 8, L5)
+
+
+def test_odd_chromecast_answers_are_device_errors_not_crashes():
+    for field in (2, 3, 4, 6):  # a name or the payload sent as a number
+        with pytest.raises(cast_chromecast.CastError, match="unexpected field"):
+            cast_chromecast.decode(bytes([(field << 3) | 0, 5]))
+    assert cast_chromecast.decode(bytes([(1 << 3) | 0, 0]))["payload"] == {}  # the version field is a number
+    with pytest.raises(cast_chromecast.CastError, match="unreadable"):
+        cast_chromecast._media_state({"status": [{"playerState": "PLAYING", "currentTime": "soon"}]})
+    assert cast_chromecast._media_state({"status": ["odd"]})["state"] == "idle"
+    assert cast_chromecast._media_state({"status": [{"media": "odd", "currentTime": 3}]})["duration"] is None
+    assert cast_chromecast._player({"applications": ["odd", {"appId": cast_chromecast.APP_ID}]}) is None
+    assert cast_chromecast._player(["odd"]) is None
+
+
+def test_odd_airplay_numbers_are_device_errors_not_crashes():
+    conn = FakeAirPlay(info={"rate": "fast", "duration": 600.0, "position": 1})
+    s = cast_airplay.Session("192.168.1.41", conn=conn)
+    with pytest.raises(cast_airplay.AirPlayError, match="unreadable"):
+        s.status()
+    conn.info = {"rate": 1.0, "duration": 600.0, "position": [1]}
+    with pytest.raises(cast_airplay.AirPlayError, match="unreadable"):
+        s.status()
+
+
+def test_a_dlna_renderer_says_whether_it_is_muted():
+    tv = FakeRenderer()
+    assert cast_dlna.volume(SERVICES, post=tv)["muted"] is False
+    tv.muted = True
+    assert cast_dlna.volume(SERVICES, post=tv) == {"level": 0.35, "muted": True}  # a plain read
+    tv.fail = {"GetMute"}  # a renderer without GetMute: what was just asked, else not muted
+    assert cast_dlna.volume(SERVICES, muted=True, post=tv)["muted"] is True
+    assert cast_dlna.volume(SERVICES, post=tv)["muted"] is False

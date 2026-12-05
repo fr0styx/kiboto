@@ -35,6 +35,14 @@ class AirPlayError(RuntimeError):
         self.pairing = pairing
 
 
+def _number(value: Any) -> float:
+    """A number the receiver sent; AirPlayError for anything else (a plist string, a list)."""
+    try:
+        return float(value or 0.0)
+    except (TypeError, ValueError) as e:
+        raise AirPlayError("the receiver sent something unreadable") from e
+
+
 def features(txt: dict[str, str]) -> int:
     """The receiver's features bit mask ("0x5A7FFFF7,0x1E": low word, then high word)."""
     raw = (txt.get("features") or "").split(",")
@@ -106,15 +114,15 @@ class Session:
         except (plistlib.InvalidFileException, ValueError) as e:
             raise AirPlayError("the receiver sent something unreadable") from e
         info = info if isinstance(info, dict) else {}
-        rate = float(info.get("rate") or 0.0)
+        rate = _number(info.get("rate"))
         if not info.get("readyToPlay", True) or "duration" not in info:
             state = "buffering"
         else:
             state = "playing" if rate > 0 else "paused"
         return {
             "state": state,
-            "position": float(info.get("position") or 0.0),
-            "duration": float(info["duration"]) if info.get("duration") else None,
+            "position": _number(info.get("position")),
+            "duration": _number(info.get("duration")) or None,
         }
 
     def close(self) -> None:

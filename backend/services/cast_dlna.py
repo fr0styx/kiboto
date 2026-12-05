@@ -250,4 +250,9 @@ def volume(services: dict[str, str], level: float | None = None, muted: bool | N
     if muted is not None:
         soap(rc, RC, "SetMute", {"InstanceID": 0, "Channel": "Master", "DesiredMute": int(muted)}, post)
     got = soap(rc, RC, "GetVolume", {"InstanceID": 0, "Channel": "Master"}, post).get("CurrentVolume", "")
-    return {"level": int(got) / 100 if got.isdigit() else None, "muted": bool(muted)}
+    try:  # what the renderer says now, not what was asked
+        said_mute = soap(rc, RC, "GetMute", {"InstanceID": 0, "Channel": "Master"}, post).get("CurrentMute", "")
+        is_muted = said_mute.strip().lower() in ("1", "true", "yes")
+    except DlnaError:  # a renderer without GetMute: what was just asked, else not muted
+        is_muted = bool(muted)
+    return {"level": int(got) / 100 if got.isdigit() else None, "muted": is_muted}

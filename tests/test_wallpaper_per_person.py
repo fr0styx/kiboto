@@ -154,6 +154,34 @@ def test_a_choice_whose_picture_is_gone_shows_the_default(client, household):
     assert f"/download/{household}?" in client.get("/api/wallpaper_url", headers=headers).json()["url"]
 
 
+def test_renaming_a_shared_picture_keeps_everyones_choice_of_it(client, auth_headers, household):
+    lake = _upload(client, auth_headers, "lake.png").json()["filename"]
+    headers = _sign_in(client, "wp_eve")
+    _choose(client, headers, f"shared:{lake}")
+    for new in ("pond", "mere"):  # renamed twice: the first name still finds it
+        r = client.post(
+            "/api/wallpapers/rename",
+            json={"old_name": lake if new == "pond" else "pond.png", "new_name": new},
+            headers=auth_headers,
+        )
+        assert r.status_code == 200 and r.json()["new_name"] == f"{new}.png"
+        url = client.get("/api/wallpaper_url", headers=headers).json()["url"]
+        assert url.startswith(f"/api/wallpapers/download/{new}.png?v=")
+        assert client.get("/api/wallpapers", headers=headers).json()["choice"] == f"shared:{new}.png"
+    r = client.post("/api/wallpapers/rename", json={"old_name": household, "new_name": "hearth"}, headers=auth_headers)
+    assert client.get("/api/wallpapers", headers=auth_headers).json()["household"] == "hearth.png"
+    # a new picture that takes the old name is that one, not the renamed picture
+    assert _upload(client, auth_headers, lake).json()["filename"] == lake
+    assert (
+        client.get("/api/wallpaper_url", headers=headers)
+        .json()["url"]
+        .startswith(f"/api/wallpapers/download/{lake}?v=")
+    )
+    client.post("/api/wallpapers/rename", json={"old_name": "hearth.png", "new_name": household}, headers=auth_headers)
+    for name in (lake, "mere.png"):
+        client.delete(f"/api/wallpapers/{name}", headers=auth_headers)
+
+
 def test_with_no_household_default_and_no_choice_there_is_no_picture(client):
     headers = _sign_in(client, "wp_dan")
     assert client.get("/api/wallpaper_url", headers=headers).json()["url"] is None

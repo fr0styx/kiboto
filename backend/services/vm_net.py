@@ -19,6 +19,8 @@ SRV = "srv."  # the server texts' key prefix in the locale files
 
 NAT = "nat"
 NET_DIRS = ("/host/sys/class/net", "/sys/class/net")
+OWN_NET_DIR = "/sys/class/net"  # the bridges in Kiboto's own network namespace
+TUN = "/dev/net/tun"
 _DOCKER_NET = re.compile(r"br-[0-9a-f]{12}")
 
 
@@ -76,11 +78,35 @@ def _net_dir() -> str:
     return next((d for d in NET_DIRS if os.path.isdir(d)), NET_DIRS[-1])
 
 
-def networks(net_dir: str | None = None, route_iface: str | None = None) -> list[dict[str, Any]]:
-    """[{"id": "nat", "kind": "nat"}, {"id": "br0", "kind": "home"}, ...]: the home bridge first."""
+def tun_usable(tun: str = TUN) -> bool:
+    """A machine can be given a network card on a bridge (QEMU needs /dev/net/tun, read-write)."""
+    return os.path.exists(tun) and os.access(tun, os.R_OK | os.W_OK)
+
+
+def unusable_why(bridge: str, tun_ok: bool, own_dir: str = OWN_NET_DIR) -> str:
+    """Why a machine set to this bridge would start on the private network instead: "no_tun"
+    (Kiboto runs without /dev/net/tun, as in a container without it), "not_here" (the bridge is the
+    host's, outside Kiboto's own network namespace, as in a container on Docker's network), or ""."""
+    if not tun_ok:
+        return "no_tun"
+    return "" if os.path.isdir(os.path.join(own_dir, bridge)) else "not_here"
+
+
+def networks(
+    net_dir: str | None = None, route_iface: str | None = None, own_dir: str = OWN_NET_DIR, tun_ok: bool | None = None
+) -> list[dict[str, Any]]:
+    """[{"id": "nat", "kind": "nat"}, {"id": "br0", "kind": "home"}, ...]: the home bridge first.
+    A bridge a machine could not really join here also says `usable: False` and `why`."""
     nd = net_dir or _net_dir()
     route = _default_route_iface() if route_iface is None else route_iface
-    found = [{"id": b, "kind": bridge_kind(nd, b, route)} for b in bridges_in(nd)]
+    tun = tun_usable() if tun_ok is None else tun_ok
+    found: list[dict[str, Any]] = []
+    for b in bridges_in(nd):
+        net: dict[str, Any] = {"id": b, "kind": bridge_kind(nd, b, route)}
+        why = unusable_why(b, tun, own_dir)
+        if why:
+            net.update(usable=False, why=why)
+        found.append(net)
     found.sort(key=lambda n: (n["kind"] != "home", n["id"]))
     return [{"id": NAT, "kind": "nat"}, *found]
 
