@@ -1556,7 +1556,7 @@ export function initManagement() {
     }
 
     if (!DockManager.windows['management']) {
-      DockManager.register('management', overlay, '#i-management', 'Management');
+      DockManager.register('management', overlay, '#i-management', t('dock.management', 'Settings')); // the dock's name for it
     }
     if (DockManager.windows['management']) {
       DockManager.windows['management'].minimized = false;

@@ -33,7 +33,9 @@ export const SYSTEM_SHORTCUTS = [
   },
   {
     id: 'storage-desktop-icon',
-    name: 'Storage & Pools',
+    get name() {
+      return t('mgmt.sidebar_storage', 'Storage'); // the page's name in Settings, like every launcher
+    },
     get title() {
       return t('dsc.storage', 'Storage & chassis');
     },
@@ -47,7 +49,9 @@ export const SYSTEM_SHORTCUTS = [
   },
   {
     id: 'network-desktop-icon',
-    name: 'Network & Switch',
+    get name() {
+      return t('mgmt.sidebar_network', 'Network');
+    },
     get title() {
       return t('dsc.network', 'Network & virtual switch');
     },
@@ -95,7 +99,9 @@ export const SYSTEM_SHORTCUTS = [
   },
   {
     id: 'hardware-desktop-icon',
-    name: 'Hardware & Fans',
+    get name() {
+      return t('mgmt.sidebar_hardware', 'Hardware');
+    },
     get title() {
       return t('dsc.hardware', 'Hardware & acoustic profiles');
     },
@@ -108,7 +114,9 @@ export const SYSTEM_SHORTCUTS = [
   },
   {
     id: 'ups-desktop-icon',
-    name: 'UPS & Power',
+    get name() {
+      return t('mgmt.sidebar_ups', 'Power');
+    },
     get title() {
       return t('dsc.ups', 'UPS & Power Integrity');
     },
@@ -121,7 +129,10 @@ export const SYSTEM_SHORTCUTS = [
   },
   {
     id: 'settings-desktop-icon',
-    name: 'System Settings',
+    // it opens Security (mgmt-sec-system-group's first page)
+    get name() {
+      return t('mgmt.sidebar_security', 'Security');
+    },
     get title() {
       return t('dsc.system', 'System & security');
     },
@@ -134,7 +145,9 @@ export const SYSTEM_SHORTCUTS = [
   },
   {
     id: 'notifications-desktop-icon',
-    name: 'Notifications',
+    get name() {
+      return t('mgmt.sidebar_notifications', 'Notifications');
+    },
     get title() {
       return t('dsc.alerts', 'Notifications & alerts');
     },

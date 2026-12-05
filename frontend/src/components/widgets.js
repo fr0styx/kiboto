@@ -168,9 +168,13 @@ window.removeWidget = removeWidget;
 
 export function openWidgetSettings() {
   saveWidgetConfig({ enabled: true });
-  if (typeof window.openPersonalizationWindow === 'function') {
-    window.openPersonalizationWindow('widgets');
-  } else if (typeof window.openManagementSection === 'function') {
+  openWidgetsPane();
+}
+window.openWidgetSettings = openWidgetSettings;
+
+/** Settings, Appearance, Widgets. */
+function openWidgetsPane() {
+  if (typeof window.openManagementSection === 'function') {
     window.openManagementSection('mgmt-sec-wallpaper', 'mgmt-pane-widgets');
   } else {
     KibotoEventBus.emit('window:open', {
@@ -180,7 +184,6 @@ export function openWidgetSettings() {
     });
   }
 }
-window.openWidgetSettings = openWidgetSettings;
 
 // UX-24: hardware read-outs (drive temperatures, the network dial, the UPS gauge) are for people
 // who turned Advanced on; without it they and their switches in widget settings stay hidden
@@ -1995,19 +1998,7 @@ export function setupWidgetSettingsEvents() {
   if (calCountryBadge) {
     calCountryBadge.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (typeof window.openPersonalizationWindow === 'function') {
-        window.openPersonalizationWindow('widgets');
-      } else {
-        const mgmtBtn = document.querySelector('[data-mgmt-target="mgmt-sec-wallpaper"]');
-        if (mgmtBtn) mgmtBtn.click();
-        const widgetSubTab = document.querySelector('[data-subtab="mgmt-pane-widgets"]');
-        if (widgetSubTab) widgetSubTab.click();
-        const mgmtModal = document.getElementById('management-modal-overlay');
-        if (mgmtModal && (mgmtModal.style.display === 'none' || !mgmtModal.classList.contains('visible'))) {
-          const openMgmt = document.getElementById('dock-item-management');
-          if (openMgmt) openMgmt.click();
-        }
-      }
+      openWidgetsPane(); // the holidays' country is chosen there
     });
   }
 

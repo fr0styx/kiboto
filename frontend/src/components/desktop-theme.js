@@ -272,7 +272,7 @@ export function applyLcdTheme(themeName, customAccent = null, textClarity = null
   });
 
   const engraved = $('chassis-panel-engraved');
-  if (engraved) engraved.textContent = t('console.engraved_title', 'KIBOTO • SYSTEM CONSOLE');
+  if (engraved) engraved.textContent = t('console.engraved_title', 'KIBOTO • FRONT SCREEN');
 
   // Update module card titles inside #screen and #mini-lcd-canvas
   document.querySelectorAll('.card-storage .card-title-txt').forEach((el) => {

@@ -33,7 +33,7 @@ export function initKibBuddy(doc = document) {
   btn.type = 'button';
   btn.id = 'kib-buddy';
   btn.className = 'kib-buddy';
-  const label = t('dock.kib', 'Ask Kib');
+  const label = t('ai.tab_chat', 'Ask Kib'); // an invitation: it opens the chat in the Kib window
   btn.setAttribute('aria-label', label);
   btn.title = label;
   btn.innerHTML = BODY + '<span class="kib-buddy-label"></span>'; // fixed markup; the label is set as text below

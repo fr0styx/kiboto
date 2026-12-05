@@ -389,12 +389,6 @@
   "styles": 0,
   "templates": 1
  },
- "frontend/src/components/personalization.js": {
-  "buttons": 0,
-  "globals": 3,
-  "styles": 11,
-  "templates": 0
- },
  "frontend/src/components/phone-shell.js": {
   "buttons": 0,
   "globals": 0,

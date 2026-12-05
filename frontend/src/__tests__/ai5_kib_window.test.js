@@ -66,7 +66,7 @@ describe('Kib window (AI 5)', () => {
     expect(document.getElementById('mgmt-tab-ai-rag').hidden).toBe(true);
     expect(document.getElementById('mgmt-pane-ai-chat').style.display).toBe('flex');
     expect(document.getElementById('mgmt-pane-ai-rag').style.display).toBe('none');
-    expect(window.DockManager.register).toHaveBeenCalledWith('kib', win, '#i-kib', 'Ask Kib'); // its one name, as the dock's pin
+    expect(window.DockManager.register).toHaveBeenCalledWith('kib', win, '#i-kib', 'Kib'); // its one name, as the dock's pin
     await flush();
     await flush();
     expect(ai.fetchAndRenderAiStatus).toHaveBeenCalled();

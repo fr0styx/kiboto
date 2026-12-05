@@ -78,7 +78,7 @@ describe('Desktop Theme & LCD Screen Themer Isolation Suite', () => {
     // Setup simulated Console Window, LCD Screen, and Mini Canvas elements
     document.body.innerHTML = `
       <div id="console-window" class="chassis-front-panel">
-        <span class="chassis-engraved-text" id="chassis-panel-engraved">KIBOTO • SYSTEM CONSOLE</span>
+        <span class="chassis-engraved-text" id="chassis-panel-engraved">KIBOTO • FRONT SCREEN</span>
         <div id="screen" class="lcd-theme-cyber">
           <div class="card card-storage"><span class="card-title-txt">STORAGE</span></div>
           <div class="card card-cpu"><span class="card-title-txt">CPU</span></div>
@@ -124,7 +124,7 @@ describe('Desktop Theme & LCD Screen Themer Isolation Suite', () => {
     expect(screenEl.classList.contains('lcd-theme-cyber')).toBe(true);
     expect(miniCanvas.classList.contains('lcd-theme-amber')).toBe(false);
     expect(consoleWin.classList.contains('lcd-theme-amber')).toBe(false);
-    expect(engraved.textContent).toBe('KIBOTO • SYSTEM CONSOLE');
+    expect(engraved.textContent).toBe('KIBOTO • FRONT SCREEN');
     expect(storageTitle.textContent).toBe('STORAGE');
 
     // The hidden Yak theme is gone: nothing draws it or remembers it
@@ -135,7 +135,7 @@ describe('Desktop Theme & LCD Screen Themer Isolation Suite', () => {
   it('strictly isolates LCD Screen Theme: applyLcdTheme modifies screen/mini canvas/console window, NEVER touches body', () => {
     document.body.innerHTML = `
       <div id="console-window" class="chassis-front-panel">
-        <span class="chassis-engraved-text" id="chassis-panel-engraved">KIBOTO • SYSTEM CONSOLE</span>
+        <span class="chassis-engraved-text" id="chassis-panel-engraved">KIBOTO • FRONT SCREEN</span>
         <div id="screen" class="lcd-theme-cyber">
           <div class="card card-storage"><span class="card-title-txt">STORAGE</span></div>
           <div class="card card-cpu"><span class="card-title-txt">CPU</span></div>
@@ -175,7 +175,7 @@ describe('Desktop Theme & LCD Screen Themer Isolation Suite', () => {
     expect(document.body.classList.contains('lcd-theme-sapphire')).toBe(false);
 
     // The screen's words and light bar keep their own look whatever the theme
-    expect(engraved.textContent).toBe('KIBOTO • SYSTEM CONSOLE');
+    expect(engraved.textContent).toBe('KIBOTO • FRONT SCREEN');
     expect(storageTitle.textContent).toBe('STORAGE');
     expect(lightbar.style.background).toBe('');
     expect(document.body.classList.contains('theme-emerald')).toBe(true);

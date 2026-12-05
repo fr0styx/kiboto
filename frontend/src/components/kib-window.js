@@ -48,7 +48,7 @@ export function ensureKibWindow() {
     `
     <div id="kib-window" class="os-window kib-window" role="dialog" aria-labelledby="kib-window-title" style="display:none">
       <div class="os-window-header">
-        <div class="os-window-title"><svg class="ic" style="width:14px;height:14px" aria-hidden="true"><use href="#i-kib"/></svg><span id="kib-window-title">${escapeHtml(t('kibw.title', 'Kib'))}</span></div>
+        <div class="os-window-title"><svg class="ic" style="width:14px;height:14px" aria-hidden="true"><use href="#i-kib"/></svg><span id="kib-window-title" data-i18n="kibw.title">${escapeHtml(t('kibw.title', 'Kib'))}</span></div>
         <div class="os-window-controls">
           <button class="win-btn min-btn" data-kibw="min" title="${escapeHtml(t('window.minimize', 'Minimize'))}" data-i18n-title="window.minimize" aria-label="${escapeHtml(t('window.minimize', 'Minimize'))}" data-i18n-aria-label="window.minimize"></button>
           <button class="win-btn max-btn" data-kibw="max" title="${escapeHtml(t('ui.maximize', 'Maximize'))}" data-i18n-title="ui.maximize" aria-label="${escapeHtml(t('ui.maximize', 'Maximize'))}" data-i18n-aria-label="ui.maximize"></button>
@@ -152,7 +152,7 @@ export async function openKibWindow(pane = 'mgmt-pane-ai-chat') {
   adoptPanes(win);
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
-    if (!dm.windows?.kib) dm.register('kib', win, '#i-kib', t('dock.kib', 'Ask Kib')); // its one name in the dock
+    if (!dm.windows?.kib) dm.register('kib', win, '#i-kib', t('kibw.title', 'Kib')); // its one name, as in its header
     dm.restore('kib');
   }
   win.classList.remove('window-minimized');

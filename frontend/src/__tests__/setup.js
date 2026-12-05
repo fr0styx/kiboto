@@ -52,3 +52,8 @@ await loadLanguage('en');
 afterAll(() => {
   for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {};
 });
+
+// A test that calls code which starts an import() it doesn't wait for (a route, a lazy window) left
+// that import running after the file's last test; on a slow machine it then failed the run ("Vite
+// module runner has been closed") although every test passed. Every file now waits for them first.
+afterAll(() => vi.dynamicImportSettled());

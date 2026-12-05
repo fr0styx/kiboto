@@ -61,11 +61,13 @@ describe('one name per app', () => {
     expect(appById('containers')?.subtitle?.()).toBe('Ihre Apps und der Katalog mit Apps zum Installieren');
   });
 
-  it('the front screen is called that, and Kib is "Ask Kib" (German without the du form)', async () => {
+  it('the front screen is called that, and Kib is "Kib": "Ask Kib" is the chat inside its window', async () => {
     expect(appById('console')?.title()).toBe('Front screen');
-    expect(appById('kib')?.title()).toBe('Ask Kib');
+    expect(appById('kib')?.title()).toBe('Kib');
+    expect(t('ai.tab_chat', 'Ask Kib')).toBe('Ask Kib');
     await setLanguage('de');
-    expect(appById('kib')?.title()).toBe('Kib fragen');
+    expect(appById('kib')?.title()).toBe('Kib');
+    expect(t('ai.tab_chat', 'Ask Kib')).toBe('Kib fragen'); // German without the du form ("Frag Kib")
     expect(appById('console')?.title()).toBe('Frontdisplay');
   });
 });

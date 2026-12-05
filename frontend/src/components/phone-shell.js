@@ -34,13 +34,13 @@ const PAGE_SELECTOR =
 const CLOSING = /\b(window-closing|closing|window-minimized|is-closing|minimized)\b/;
 
 export const TILES = () => [
-  // the apps by their one name (app-registry.js); the tab bar below keeps the short "Files"
+  // the apps by their one name (app-registry.js); the tab bar below uses File Explorer's short name
   ['files', t('dock.file_manager', 'File Explorer'), '#i-storage', 'dock.file_manager'],
   // the Photos and Videos apps, as their desktop icons (for the roles that may open them: route-access.js)
   ['photos', t('photos.title', 'Photos'), '#i-camera', 'photos.title'],
   ['videos', t('vapp.title', 'Videos'), '#i-video', 'vapp.title'],
   ['apps', t('dock.containers', 'App Center'), '#i-chip', 'dock.containers'],
-  ['ask', t('dock.kib', 'Ask Kib'), '#i-kib', 'dock.kib'], // the Kib window, for every role that may use Kib (AI 5)
+  ['ask', t('kibw.title', 'Kib'), '#i-kib', 'kibw.title'], // the Kib window, for every role that may use Kib (AI 5)
   ['storage', t('mgmt.sidebar_storage', 'Storage'), '#i-disk', 'mgmt.sidebar_storage'],
   ['shares', t('mgmt.sidebar_shared_folders', 'Shared folders'), '#i-net', 'mgmt.sidebar_shared_folders'],
   ['backup', t('mgmt.sidebar_backup', 'Backup'), '#i-save', 'mgmt.sidebar_backup'],
@@ -60,7 +60,7 @@ export const TILES = () => [
 
 const TABS = () => [
   ['home', t('phone.home', 'Home'), '#i-grid', 'phone.home'],
-  ['files', t('mgmt.sidebar_files', 'Files'), '#i-storage', 'mgmt.sidebar_files'],
+  ['files', t('mgmt.sidebar_files', 'Files'), '#i-storage', 'mgmt.sidebar_files'], // File Explorer's shortTitle
   ['apps', t('dock.containers', 'App Center'), '#i-chip', 'dock.containers'],
   ['alerts', t('phone.alerts', 'Alerts'), '#i-bell', 'phone.alerts'],
   ['settings', t('mgmt.sidebar_system', 'Settings'), '#i-shield', 'mgmt.sidebar_system'],

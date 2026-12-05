@@ -398,6 +398,8 @@ Dock pins that opened nothing are gone: Personalization and single-item windows 
 
 The phone's General tile opens General instead of Security, and the installed app's Settings shortcut opens Settings.
 
+The Hardware page's front screen button opens the Front screen tab.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -707,6 +709,12 @@ The menu shown while the machine starts, where you can choose to start from befo
 Each app has one name everywhere: the apps window and the catalog are now App Center, and the front screen preview is Front screen.
 
 The Settings page with the system graphs is now called Performance, so it is not confused with the Activity app; searching for activity or slow still finds it.
+
+Kib is called Kib in the dock, on the phone, in Spotlight and in its window; Ask Kib is the chat inside it.
+
+The phone's tab bar shows File Explorer as Files, so the label fits in every language.
+
+Settings shortcuts on the desktop are called by their page's name (Storage, Network, Hardware, Power, Security, Notifications) in your language.
 
 #### Kiboto OS
 

@@ -226,6 +226,23 @@ function navigateMenuItems(menu, direction) {
   items[nextIdx].focus();
 }
 
+// The desktop menu's look entries open their page under Settings, Appearance
+const APPEARANCE_PANES = {
+  wallpaper: 'mgmt-pane-wallpaper',
+  theme: 'mgmt-pane-theme',
+  glass: 'mgmt-pane-glass',
+  dock: 'mgmt-pane-dock',
+  screensaver: 'mgmt-pane-screensaver',
+};
+
+function openAppearancePane(pane) {
+  if (typeof window.openManagementSection === 'function') {
+    window.openManagementSection('mgmt-sec-wallpaper', pane);
+  } else {
+    KibotoEventBus.emit('window:open', { id: 'management-window', section: 'mgmt-sec-wallpaper', pane });
+  }
+}
+
 export function executeContextAction(action) {
   const widgetKeyToActOn = _activeContextWidgetKey;
   hideDesktopContextMenu();
@@ -284,73 +301,11 @@ export function executeContextAction(action) {
       break;
 
     case 'wallpaper':
-      if (typeof window.openPersonalizationWindow === 'function') {
-        window.openPersonalizationWindow('wallpaper');
-      } else if (typeof window.openManagementSection === 'function') {
-        window.openManagementSection('mgmt-sec-wallpaper', 'mgmt-pane-wallpaper');
-      } else {
-        KibotoEventBus.emit('window:open', {
-          id: 'management-window',
-          section: 'mgmt-sec-wallpaper',
-          pane: 'mgmt-pane-wallpaper',
-        });
-      }
-      break;
-
     case 'theme':
-      if (typeof window.openPersonalizationWindow === 'function') {
-        window.openPersonalizationWindow('theme');
-      } else if (typeof window.openManagementSection === 'function') {
-        window.openManagementSection('mgmt-sec-wallpaper', 'mgmt-pane-theme');
-      } else {
-        KibotoEventBus.emit('window:open', {
-          id: 'management-window',
-          section: 'mgmt-sec-wallpaper',
-          pane: 'mgmt-pane-theme',
-        });
-      }
-      break;
-
     case 'glass':
-      if (typeof window.openPersonalizationWindow === 'function') {
-        window.openPersonalizationWindow('glass');
-      } else if (typeof window.openManagementSection === 'function') {
-        window.openManagementSection('mgmt-sec-wallpaper', 'mgmt-pane-glass');
-      } else {
-        KibotoEventBus.emit('window:open', {
-          id: 'management-window',
-          section: 'mgmt-sec-wallpaper',
-          pane: 'mgmt-pane-glass',
-        });
-      }
-      break;
-
     case 'dock':
-      if (typeof window.openPersonalizationWindow === 'function') {
-        window.openPersonalizationWindow('dock');
-      } else if (typeof window.openManagementSection === 'function') {
-        window.openManagementSection('mgmt-sec-wallpaper', 'mgmt-pane-dock');
-      } else {
-        KibotoEventBus.emit('window:open', {
-          id: 'management-window',
-          section: 'mgmt-sec-wallpaper',
-          pane: 'mgmt-pane-dock',
-        });
-      }
-      break;
-
     case 'screensaver':
-      if (typeof window.openPersonalizationWindow === 'function') {
-        window.openPersonalizationWindow('screensaver');
-      } else if (typeof window.openManagementSection === 'function') {
-        window.openManagementSection('mgmt-sec-wallpaper', 'mgmt-pane-screensaver');
-      } else {
-        KibotoEventBus.emit('window:open', {
-          id: 'management-window',
-          section: 'mgmt-sec-wallpaper',
-          pane: 'mgmt-pane-screensaver',
-        });
-      }
+      openAppearancePane(APPEARANCE_PANES[action]);
       break;
 
     case 'fullscreen':

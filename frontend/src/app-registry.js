@@ -24,6 +24,8 @@ export const APP_GROUPS = ['files', 'installed', 'vms', 'tools', 'storage', 'sys
  * @property {string} id stable: the dock pin and restore id, never renamed once stored
  * @property {'app'|'tool'|'page'} kind an app with a window, a tool that opens from cold, a Settings place
  * @property {() => string} title the one name every launcher shows
+ * @property {() => string} [shortTitle] a shorter form of that name, only where the full one does not
+ *   fit (the phone's tab bar: five tabs side by side on a 360 px screen)
  * @property {() => string} [subtitle] one line on what it is for
  * @property {string} icon an id of the SVG sprite
  * @property {string} group one of APP_GROUPS
@@ -45,6 +47,7 @@ export const APPS = [
     id: 'fm',
     kind: 'app',
     title: () => t('dock.file_manager', 'File Explorer'),
+    shortTitle: () => t('mgmt.sidebar_files', 'Files'), // "Datei-Explorer" does not fit a phone tab
     subtitle: () => t('sp.files_sub', 'Browse shares, pools and datasets'),
     icon: '#i-storage',
     group: 'files',
@@ -177,7 +180,8 @@ export const APPS = [
   {
     id: 'kib',
     kind: 'app',
-    title: () => t('dock.kib', 'Ask Kib'),
+    // the window holds Ask Kib and AI search, so it is Kib; "Ask Kib" names the chat inside it
+    title: () => t('kibw.title', 'Kib'),
     subtitle: () => t('sp.ai_sub', 'Ask about your recipes and documents, or find photos by scene or colour'),
     icon: '#i-kib',
     group: 'tools',

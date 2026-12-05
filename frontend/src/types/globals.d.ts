@@ -16,7 +16,6 @@ declare global {
     _fmInitialized: any;
     _fmRoots: any;
     _jsdom: any;
-    _personalizationInitialized: any;
     _vmConsoleGlobalCaptureBound: any;
     _vmJoinDismissRegistered: any;
     _vmManagerInitialized: any;
@@ -41,7 +40,6 @@ declare global {
     closeFilePreviewModal: any;
     closeGlassTimePicker: any;
     closeHttpsGuideModal: any;
-    closePersonalizationWindow: any;
     closeSavePresetModal: any;
     closeSmartModal: any;
     closeTimezoneModal: any;
@@ -107,7 +105,6 @@ declare global {
     openManagementWindow: any;
     openNewCloudRemoteModal: any;
     openNewFileManagerWindow: any;
-    openPersonalizationWindow: any;
     openRecycleBin: any;
     openSavePresetModal: any;
     openSetupWizard: any;

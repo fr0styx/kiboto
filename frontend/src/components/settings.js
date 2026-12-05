@@ -148,14 +148,11 @@ window.mountTabsInDrawer = mountTabsInDrawer;
  */
 export function openDrawer(tabId = null) {
   const target = typeof tabId === 'string' && tabId.trim() ? tabId.trim() : 'tab-fans';
-  if (target === 'tab-layout' && typeof window.openPersonalizationWindow === 'function') {
-    window.openPersonalizationWindow('console'); // what the front screen shows
-    return;
-  }
   if (typeof window.openManagementWindow !== 'function') return;
   const pane = {
     'tab-fans': 'mgmt-pane-hardware-fans',
     'tab-led': 'mgmt-pane-hardware-led',
+    'tab-layout': 'mgmt-pane-hardware-lcd', // what the front screen shows
     'tab-buttons': 'mgmt-pane-copy',
   };
   window.openManagementWindow(pane[target] || 'mgmt-sec-hardware');

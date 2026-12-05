@@ -204,7 +204,7 @@ describe('every launcher maps to one registry entry', () => {
     expect(names).toContain('App Center'); // the installed apps and the catalog, one entry
     expect(names).not.toContain('App catalog');
     expect(names).toContain('Front screen');
-    expect(names).toContain('Ask Kib');
+    expect(names).toContain('Kib'); // the window; "Ask Kib" is the chat inside it
     expect(names).toContain('File Explorer');
     expect(names).toContain('Drive Health');
     const fm = spotlight.spotlightAppItem('fm');

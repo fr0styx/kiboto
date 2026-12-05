@@ -276,7 +276,6 @@ body.kb-theme-canyon.theme-light:not(.lcd-direct) {
   --kb-text-ok: #90441a;
   --kb-text-soft: #5e3900;
   --kb-text-strong: #271500;
-  --lt-b-0000001a: rgba(39, 21, 0, 0.02);
   --lt-b-00000026: rgba(39, 21, 0, 0.022);
   --lt-b-00000047: rgba(39, 21, 0, 0.042);
   --lt-b-00000061: rgba(39, 21, 0, 0.057);
@@ -587,7 +586,6 @@ body.kb-theme-canyon.theme-oled:not(.theme-light):not(.lcd-direct) {
     --kb-text: oklch(0.2580 calc(0.0545 * var(--kb-tint, 1)) 69.9);
     --kb-text-bright: oklch(0.2156 calc(0.0467 * var(--kb-tint, 1)) 70.0);
     --kb-text-strong: oklch(0.2156 calc(0.0467 * var(--kb-tint, 1)) 70.0);
-    --lt-b-0000001a: oklch(0.2156 calc(0.0467 * var(--kb-tint, 1)) 70.0 / 0.02);
     --lt-b-00000026: oklch(0.2156 calc(0.0467 * var(--kb-tint, 1)) 70.0 / 0.022);
     --lt-b-00000047: oklch(0.2156 calc(0.0467 * var(--kb-tint, 1)) 70.0 / 0.042);
     --lt-b-00000061: oklch(0.2156 calc(0.0467 * var(--kb-tint, 1)) 70.0 / 0.057);

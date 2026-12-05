@@ -33,7 +33,6 @@ const GLOBALS = [
   'openVmManager',
   'toggleNotificationCenter',
   'openNewCloudRemoteModal',
-  'openPersonalizationWindow',
   'DockManager',
   'openNewFileManagerWindow',
   'closeAllFileManagerWindows',
@@ -78,7 +77,7 @@ describe('known apps', () => {
       'Videos',
       'Activity',
       'Jobs',
-      'Ask Kib',
+      'Kib',
     ]);
     await setLanguage('de');
     expect(KNOWN_APPS['container-inspector'].getTitle()).toBe('Container-Inspektor');

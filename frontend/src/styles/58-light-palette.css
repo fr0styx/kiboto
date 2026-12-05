@@ -4,7 +4,6 @@
 body.theme-light:not(.lcd-direct) {
   --lt-ink-brand: #08695f;
   --lt-text-shadow: none;
-  --lt-b-0000001a: rgba(14, 28, 30, 0.02);
   --lt-b-00000026: rgba(14, 28, 30, 0.022);
   --lt-b-00000047: rgba(14, 28, 30, 0.042);
   --lt-b-00000061: rgba(14, 28, 30, 0.057);
@@ -271,7 +270,6 @@ body.theme-light:not(.lcd-direct) {
 body.theme-light:not(.lcd-direct) #mini-lcd-canvas {
   --lt-ink-brand: initial;
   --lt-text-shadow: initial;
-  --lt-b-0000001a: initial;
   --lt-b-00000026: initial;
   --lt-b-00000047: initial;
   --lt-b-00000061: initial;

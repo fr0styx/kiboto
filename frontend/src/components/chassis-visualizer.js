@@ -2573,7 +2573,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
 
   // Register with DockManager as a real desktop window
   if (typeof DockManager !== 'undefined' && DockManager.register) {
-    DockManager.register('cloud-remote', modal, '#i-cloud', 'Cloud Remotes', false);
+    DockManager.register('cloud-remote', modal, '#i-cloud', t('dock.cloud_remotes', 'Cloud Remotes'), false);
     if (typeof DockManager.restore === 'function') {
       DockManager.restore('cloud-remote');
     }

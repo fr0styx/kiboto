@@ -1,11 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SUBPANE_MAP, updateManagementTelemetry } from '../components/management.js';
 import { openDrawer } from '../components/settings.js';
-import {
-  initPersonalization,
-  openPersonalizationWindow,
-  switchPersonalizationTab,
-} from '../components/personalization.js';
 import { DockManager } from '../components/dock.js';
 
 describe('Mission Control 6-Pillar Information Architecture & Hardware Agnosticism', () => {
@@ -38,7 +33,6 @@ describe('Mission Control 6-Pillar Information Architecture & Hardware Agnostici
       </div>
       <div id="drawer-overlay" class="drawer-backdrop"></div>
     `;
-    window._personalizationInitialized = false;
     window.DockManager = DockManager;
     DockManager.windows = {};
   });
@@ -83,7 +77,6 @@ describe('Mission Control 6-Pillar Information Architecture & Hardware Agnostici
   it('openDrawer opens the matching Hardware section, never the old drawer (Hardware 2)', () => {
     const drawer = document.getElementById('led-drawer');
     window.openManagementWindow = vi.fn();
-    window.openPersonalizationWindow = vi.fn();
     openDrawer('tab-fans');
     expect(drawer.classList.contains('open')).toBe(false);
     expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-pane-hardware-fans');
@@ -91,8 +84,8 @@ describe('Mission Control 6-Pillar Information Architecture & Hardware Agnostici
     expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-pane-hardware-led');
     openDrawer('tab-buttons');
     expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-pane-copy');
-    openDrawer('tab-layout');
-    expect(window.openPersonalizationWindow).toHaveBeenCalledWith('console');
+    openDrawer('tab-layout'); // the front screen's own section (the Personalization window never existed)
+    expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-pane-hardware-lcd');
   });
 
   it('hides the light and screen sections on a machine without them (AGENTS.md §1.1)', async () => {
@@ -116,29 +109,5 @@ describe('Mission Control 6-Pillar Information Architecture & Hardware Agnostici
     await vi.waitFor(() =>
       expect(led.classList.contains('hw-absent') || lcd.classList.contains('hw-absent')).toBe(false)
     );
-  });
-
-  it('dedicated Personalization window opens and switches sub-tabs correctly', () => {
-    initPersonalization();
-    const win = document.getElementById('personalization-window');
-    expect(win).not.toBeNull();
-    expect(win.style.display).toBe('none');
-
-    openPersonalizationWindow('theme');
-    expect(win.style.display).toBe('flex');
-
-    const themeNavBtn = document.querySelector('.personalization-nav-item[data-tab="theme"]');
-    expect(themeNavBtn.classList.contains('active')).toBe(true);
-
-    const themePane = document.getElementById('p-pane-theme');
-    const wallpaperPane = document.getElementById('p-pane-wallpaper');
-    expect(themePane.style.display).toBe('block');
-    expect(wallpaperPane.style.display).toBe('none');
-
-    // Switch to console sub-tab
-    switchPersonalizationTab('console');
-    const consolePane = document.getElementById('p-pane-console');
-    expect(consolePane.style.display).toBe('block');
-    expect(themePane.style.display).toBe('none');
   });
 });

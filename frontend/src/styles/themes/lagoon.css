@@ -203,7 +203,6 @@
     --kb-text-muted: oklch(0.4612 calc(0.0230 * var(--kb-tint, 1)) 212.7);
     --kb-text-soft: oklch(0.3797 calc(0.0249 * var(--kb-tint, 1)) 212.0);
     --kb-text-strong: oklch(0.2146 calc(0.0198 * var(--kb-tint, 1)) 207.2);
-    --lt-b-0000001a: oklch(0.2146 calc(0.0198 * var(--kb-tint, 1)) 207.2 / 0.02);
     --lt-b-00000026: oklch(0.2146 calc(0.0198 * var(--kb-tint, 1)) 207.2 / 0.022);
     --lt-b-00000047: oklch(0.2146 calc(0.0198 * var(--kb-tint, 1)) 207.2 / 0.042);
     --lt-b-00000061: oklch(0.2146 calc(0.0198 * var(--kb-tint, 1)) 207.2 / 0.057);

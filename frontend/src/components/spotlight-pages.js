@@ -42,7 +42,8 @@ export const PAGES = [
     'sp.kw_notifications',
     'alerts, email, push, telegram, messages',
   ],
-  ['kib', 'mgmt.sidebar_kib', 'Kib', 'sp.kw_kib', 'ai, assistant, ask, chat, search my files'],
+  // Kib's settings, as the phone calls them: "Kib" alone is the app (the Kib window)
+  ['kib', 'phone.kib_settings', 'Kib Settings', 'sp.kw_kib', 'ai, assistant, ask, chat, search my files'],
   [
     'appearance',
     'mgmt.sidebar_appearance',
