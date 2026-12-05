@@ -69,7 +69,8 @@ def test_offline_iso_scripts_and_btrfs_luks_preseed():
     assert "docker load" in install_sh
     assert "cosign-linux-$arch" in install_sh
 
-    assert 'if [ -z "${KIBOTO_OFFLINE_CACHE:-}" ]; then' in late_sh
+    assert 'export KIBOTO_OFFLINE_CACHE="$OFF"' in late_sh
+    assert 'if ! [ -f "$OFF/apt/Packages" ] && ! [ -f "$OFF/apt/Packages.gz" ]; then' in late_sh
     assert "d-i partman/default_filesystem string btrfs" in preseed
 
     # Syntax-check both POSIX shell scripts

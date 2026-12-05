@@ -179,9 +179,7 @@ set -eu
 sed '/^case "${1:-}" in$/,$d' /root/install.sh > /root/install-functions.sh
 . /root/install-functions.sh
 export DEBIAN_FRONTEND=noninteractive
-for f in /etc/apt/sources.list.d/*.sources; do
-  [ -f "$f" ] && sed -i 's/^Components: main$/Components: main contrib non-free-firmware/' "$f"
-done
+contrib_sources
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends "linux-headers-$(uname -r)" >/dev/null
 # the module first, then the tools, Debian 13's own: as install.sh does

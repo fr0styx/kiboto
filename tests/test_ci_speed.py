@@ -49,7 +49,7 @@ def test_preparing_builds_zfs_the_way_install_sh_does():
     prep = _prep()
     for line in (
         "for pkg in zfs-dkms zfsutils-linux; do",
-        "sed -i 's/^Components: main$/Components: main contrib non-free-firmware/'",
+        "contrib_sources\n",
         "linux-headers-$(uname -r)",
     ):
         assert line in prep, line

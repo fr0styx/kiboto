@@ -91,7 +91,9 @@ beside `install.sh`, while Kiboto OS is in beta on the
    If it stops, for example without a network, the screen says why. Put it right and restart the
    machine to try again. The whole log is in `/var/log/kiboto-install.log`.
 
-Root may sign in over SSH with that password until the first sign-in to Kiboto's page. That turns
+Root may sign in over SSH with that password from the home network (an address of a private network,
+not a global IPv6 address) until the first sign-in to Kiboto's page; a key, or the machine's own
+screen, signs in from anywhere. That turns
 password sign-in over SSH off; keys put on the image still sign in, and Settings, This machine has
 the switch to turn passwords back on. **SSH keys** on the same card puts your public keys on an
 administrator account of their own, `kibadmin` (no password, may use `sudo`), never on root's;
@@ -282,8 +284,11 @@ before it starts the copy. A machine installed on a Debian you set up yourself, 
 disk, has no copies; going back to the version before is under Updates.
 
 The USB stick's second entry installs onto an encrypted system disk (LUKS under LVM). It builds no
-mirror of the system disk, its system disk is ext4 (so it keeps no copies), and the passphrase is
-asked at every start, at the machine's own screen.
+mirror of the system disk, and the passphrase is asked at every start, at the machine's own screen.
+Its system disk is btrfs, so copies are kept, but its kernels are on a separate unencrypted /boot
+partition, so the boot menu cannot start them. It asks before it writes to the disk, as the first
+entry does. On a disk that still carries parts of a RAID array or a volume group (drives from an
+old NAS), both entries ask before taking them apart: they may span other disks.
 
 The install image needs a network connection: the first start downloads Debian's packages, the
 signature checker and Kiboto itself. An installer that works without internet is planned.

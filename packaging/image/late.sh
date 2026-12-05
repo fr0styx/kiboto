@@ -6,9 +6,9 @@ set -e
 cp /cdrom/kiboto/install.sh /target/root/kiboto-install.sh
 chmod 700 /target/root/kiboto-install.sh
 
-# root may sign in over SSH with the password typed during the install until the first sign-in to
-# Kiboto's page, which turns password sign-in off (keys keep working; Network, This machine has the
-# switch). This file also tells Kiboto the machine came from its install image.
+# root may sign in over SSH with the password typed during the install, from the home network (below),
+# until the first sign-in to Kiboto's page, which turns password sign-in off (keys keep working;
+# Network, This machine has the switch). This file also tells Kiboto the machine came from its install image.
 # Kiboto starts with its firewall on when the machine came from this image (home open, nothing
 # open to the outside); a machine set up by hand keeps it off until it is turned on
 mkdir -p /target/etc/kiboto
@@ -32,8 +32,18 @@ if [ -n "$root_dev" ]; then
   rmdir /target/mnt/kiboto-top 2>/dev/null || true
 fi
 
+# The root password signs in only from the home network (private, CGNAT, link-local and ULA addresses):
+# until setup has finished nothing guards SSH, and a global IPv6 address is reachable from outside;
+# a key, or the machine's own console, signs in from anywhere. "Match all" ends the block, so sshd's
+# own settings after this file are global again.
 mkdir -p /target/etc/ssh/sshd_config.d
-printf '# Written by Kiboto'"'"'s install image\nPermitRootLogin yes\n' > /target/etc/ssh/sshd_config.d/kiboto.conf
+cat > /target/etc/ssh/sshd_config.d/kiboto.conf <<'SSHD'
+# Written by Kiboto's install image
+PermitRootLogin prohibit-password
+Match Address 127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,169.254.0.0/16,::1,fe80::/10,fc00::/7
+	PermitRootLogin yes
+Match all
+SSHD
 
 # SSH keys put on the image when it was built (KIBOTO_ROOT_KEYS) sign in as root as well
 if [ -f /cdrom/kiboto/authorized_keys ]; then
@@ -84,9 +94,12 @@ main=$(sed -n 's/^KIBOTO_ACCEPT_MAIN_BUILDS=//p' /etc/kiboto/kiboto.env 2>/dev/n
 [ -n "$main" ] && export KIBOTO_ACCEPT_MAIN_BUILDS="$main"
 # ifupdown marks the network online before DHCP has answered, so the install could ask Debian's
 # servers for packages before the machine has an address: wait up to two minutes for a name to resolve
+# (not when the install medium brought Debian's packages along: an offline folder with no packages
+# in it still needs the network)
 i=0
-[ -d /var/cache/kiboto/offline ] && export KIBOTO_OFFLINE_CACHE=/var/cache/kiboto/offline
-if [ -z "${KIBOTO_OFFLINE_CACHE:-}" ]; then
+OFF=/var/cache/kiboto/offline
+[ -d "$OFF" ] && export KIBOTO_OFFLINE_CACHE="$OFF"
+if ! [ -f "$OFF/apt/Packages" ] && ! [ -f "$OFF/apt/Packages.gz" ]; then
   until getent ahosts deb.debian.org >/dev/null 2>&1 || [ "$i" -ge 60 ]; do i=$((i + 1)); sleep 2; done
 fi
 rm -f /run/kiboto-install.rc
@@ -125,6 +138,8 @@ Put that right, then restart with Ctrl+Alt+Del: setup starts again by itself and
 If something could not be downloaded, check the network cable.
 ${E}[90mDetails: sign in as root and read $LOG${E}[0m"
 else
+  # what the install medium brought along (up to 2 GB) is not needed once Kiboto runs
+  rm -rf "$OFF"
   # the banner (address, sign-in code) is Kiboto's now: draw the prompt and the banner again
   agetty --reload 2>/dev/null || true
 fi
@@ -157,7 +172,9 @@ ExecStart=/bin/sh /root/kiboto-firstboot.sh
 ExecStartPost=/bin/systemctl disable kiboto-firstboot.service
 StandardOutput=journal+console
 StandardError=journal+console
-TimeoutStartSec=3600
+# three hours: a slow line and the ZFS build together ran past one; stopped in the middle of dpkg, the
+# next start's setup finishes dpkg's work first (install.sh packages)
+TimeoutStartSec=10800
 
 [Install]
 WantedBy=multi-user.target

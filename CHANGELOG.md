@@ -30,6 +30,8 @@ Pool encryption: unlocking a pool tied to Secure Boot (PCR 7) with "Remember" no
 
 Kiboto OS: an update or going back no longer gives Samba's password databases or root's older audit logs to Kiboto's own user, and the root service gives them back at its start, so the file server starts again after an update.
 
+Kiboto OS install image: until setup has finished, root's install password signs in over SSH only from the home network; a key or the machine's own screen works from anywhere.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -83,6 +85,14 @@ Kiboto OS: a Kiboto update waits for Debian's package work to finish (and the ot
 Kiboto OS: an update is refused in plain words when the system disk is almost full, and a copy of the system can be deleted from the copies list to free its space.
 
 Kiboto OS: going back to the version before an update, also with `kiboto revert` at the console, runs that version's own code, so a broken new version can still be reverted.
+
+Kiboto OS install image: a disk that still carries parts of a RAID array or volume group (old NAS drives) is no longer taken apart without asking, and the encrypted install asks before it writes to the disk.
+
+Installing on a Debian set up with Debian's own installer no longer stops at ZFS for a missing contrib source, and a restart during the first start's package step no longer leaves setup stuck.
+
+Uninstalling Kiboto now restores Debian's own boot menu entry and removes Kiboto's boot theme, console banner and firewall rules.
+
+Kiboto OS install image: an offline folder without Debian's packages no longer skips waiting for the network, and the offline cache is removed after a good install.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

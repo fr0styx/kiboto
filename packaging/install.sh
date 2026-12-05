@@ -251,10 +251,40 @@ disk_note() {
   return 0
 }
 
+# ZFS is in Debian's "contrib" part. A Debian set up with Debian's own installer lists main (and
+# non-free-firmware) only, in a deb822 file or a one-line sources.list: contrib comes from a file of
+# Kiboto's own, and the person's files stay as they are. contrib_sources [<apt folder>]
+contrib_sources() {
+  apt_dir=${1:-/etc/apt}
+  if grep -qsE '^[[:space:]]*(Components:|deb[[:space:]]).*[[:space:]]contrib([[:space:]]|$)' \
+    "$apt_dir/sources.list" "$apt_dir"/sources.list.d/*.sources "$apt_dir"/sources.list.d/*.list; then
+    return 0
+  fi
+  mkdir -p "$apt_dir/sources.list.d"
+  cat > "$apt_dir/sources.list.d/kiboto-contrib.sources" <<'SRC'
+# Written by Kiboto's install script: ZFS is in Debian's contrib part
+Types: deb
+URIs: http://deb.debian.org/debian
+Suites: trixie trixie-updates
+Components: contrib
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+Types: deb
+URIs: http://security.debian.org/debian-security
+Suites: trixie-security
+Components: contrib
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+SRC
+}
+
 packages() {
   disk_note
   say "Installing the tools Kiboto drives (this takes a few minutes; ZFS is built for this kernel)..."
   export DEBIAN_FRONTEND=noninteractive
+  # a restart in the middle of this step (a power cut while ZFS builds) left dpkg half way: finished
+  # first, or every try after it stops at "dpkg was interrupted"
+  dpkg --configure -a >/dev/null 2>&1 || true
+  apt-get check >/dev/null 2>&1 || apt_get -f install -y -qq >/dev/null 2>&1 || true
   # ZFS is in Debian's "contrib" part, as source that is built on this machine
   OFFLINE_CACHE="${KIBOTO_OFFLINE_CACHE:-/var/cache/kiboto/offline}"
   OFFLINE_APT_LIST=""
@@ -266,9 +296,7 @@ packages() {
     printf 'deb [trusted=yes] file://%s/apt ./\n' "$OFFLINE_CACHE" > "$OFFLINE_APT_LIST"
     trap 'rm -f /etc/apt/sources.list.d/kiboto-offline.list' EXIT
   fi
-  for f in /etc/apt/sources.list.d/*.sources; do
-    [ -f "$f" ] && sed -i 's/^Components: main$/Components: main contrib non-free-firmware/' "$f"
-  done
+  contrib_sources
   if [ -n "$OFFLINE_APT_LIST" ] && { [ "${KIBOTO_OFFLINE_ONLY:-0}" = "1" ] || ! apt_get update -qq 2>/dev/null; }; then
     apt_get update -qq -o "Dir::Etc::sourcelist=$OFFLINE_APT_LIST" -o "Dir::Etc::sourceparts=-"
   else
@@ -790,6 +818,17 @@ uninstall() {
   rm -f /etc/apt/preferences.d/kiboto-debian13.pref /etc/apt/apt.conf.d/51kiboto-boot-env /etc/apt/apt.conf.d/52kiboto-security
   rm -f /etc/kernel/postinst.d/zzz-kiboto-zfs /etc/kernel/header_postinst.d/zzz-kiboto-zfs
   rm -f /etc/default/grub.d/90-kiboto.cfg /etc/grub.d/42_kiboto_boot_envs
+  # Kiboto's start-up look (packaging/brand/apply.sh): Debian's own boot menu script back where
+  # dpkg-divert moved it from (grub updates go there again), the theme and the console banner's drop-in
+  if [ "$(dpkg-divert --truename /etc/grub.d/10_linux 2>/dev/null)" = /usr/lib/kiboto/grub/10_linux.debian ]; then
+    rm -f /etc/grub.d/10_linux
+    dpkg-divert --local --rename --remove /etc/grub.d/10_linux >/dev/null 2>&1 || true
+  fi
+  rm -rf /etc/default/grub.d/91-kiboto-look.cfg /boot/grub/themes/kiboto /var/lib/kiboto-brand
+  rm -f /etc/systemd/system/getty@.service.d/kiboto-issue.conf
+  systemctl daemon-reload
+  # the firewall's rules stay loaded after its unit stops
+  nft delete table inet kiboto 2>/dev/null || true
   if command -v update-grub >/dev/null 2>&1; then update-grub >/dev/null 2>&1 || true; fi
   rm -f /etc/sudoers.d/kiboto-admin /etc/ssh/sshd_config.d/kiboto.conf /etc/issue.d/kiboto-secure-boot.issue
   if [ -f /etc/ssh/sshd_config.d/00-kiboto-sign-in.conf ]; then
