@@ -398,6 +398,15 @@ healthy() {
     i=$((i + 1)); [ "$i" -gt 36 ] && return 1; sleep 5
   done
 }
+# the update helper's whole run is over: it holds the update lock past Kiboto's first answer (it
+# checks the root service, records the result and tidies old versions), and an update or Revert
+# asked for before then is told one is already running
+update_done() {
+  i=0
+  until $SSH "test ! -e /opt/kiboto/switching.json && flock -n /opt/kiboto/update.lock true" 2>/dev/null; do
+    i=$((i + 1)); [ "$i" -gt 60 ] && return 1; sleep 3
+  done
+}
 # a command of Kiboto's own, as its web process would ask the root service
 as_kiboto() {
   $SSH "cd /opt/kiboto/current && sudo -u kiboto env DATA_DIR=/var/lib/kiboto ./venv/bin/python -c '$1' ${2:-}"
@@ -413,12 +422,14 @@ if [ "${KB_OS_UPDATE:-0}" = 1 ]; then
     || say "  the root service refused or failed the update"
   sleep 10
   healthy || say "  Kiboto did not answer after the update"
+  update_done || say "  the update was still running after 3 minutes"
   check "the update switched to a new release folder" "test \"\$(readlink /opt/kiboto/current)\" != '$before'"
   look
   as_kiboto 'from backend import door; from backend.services import native_update as nu; v = nu.versions_to_go_back_to("/var/lib/kiboto"); door.call("update.back", snapshot_id=v[0]["id"], timeout=600)' \
     || say "  the root service refused or failed Revert"
   sleep 10
   healthy || say "  Kiboto did not answer after Revert"
+  update_done || say "  Revert was still running after 3 minutes"
   check "Revert went back to the release folder from before" "test \"\$(readlink /opt/kiboto/current)\" = '$before'"
   look
 fi

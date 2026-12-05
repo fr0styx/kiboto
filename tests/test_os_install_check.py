@@ -174,6 +174,19 @@ def test_a_tag_also_tries_an_update_and_revert_through_the_root_service():
     assert "KB_OS_UPDATE: ${{ (inputs.fast || inputs.from_last_release) && '0' || '1' }}" in wf
 
 
+def test_revert_waits_until_the_update_helper_has_let_go():
+    """The helper holds the update lock past Kiboto's first answer (it checks the root service,
+    records the result, tidies old versions); Revert asked before then is told one is running."""
+    sh = _script()
+    step = sh[sh.index('if [ "${KB_OS_UPDATE:-0}" = 1 ]; then') : sh.index('stage "Result"')]
+    waits = [m.start() for m in re.finditer(r"update_done \|\|", step)]
+    assert len(waits) == 2
+    assert step.index("update.start") < waits[0] < step.index("update.back") < waits[1]
+    body = sh[sh.index("update_done() {") : sh.index("as_kiboto() {")]
+    assert "flock -n /opt/kiboto/update.lock" in body and "switching.json" in body
+    assert re.search(r'\[ "\$i" -gt \d+ \] && return 1', body)  # bounded
+
+
 def test_a_fresh_install_takes_its_python_packages_from_the_image():
     with open(os.path.join(ROOT, "scripts", "os_install_check.sh"), encoding="utf-8") as f:
         check = f.read()
