@@ -15,6 +15,13 @@ from backend.services.samba_engine import SambaShareConfig
 DAY = 86400
 
 
+@pytest.fixture(autouse=True)
+def _drives_awake(monkeypatch):
+    """The bins here are on awake disks, whatever disk the test machine's temporary folder is on
+    (all_bins asks before it looks: OS9-FILESMEDIA-12)."""
+    monkeypatch.setattr(rb, "asleep", lambda _b: False)
+
+
 @pytest.fixture
 def root(tmp_path, monkeypatch):
     pool = tmp_path / "pool"

@@ -30,7 +30,7 @@ import { partBar } from './fm-part-bar.js';
 import { ownVersionsBar } from './fm-own-versions.js';
 import { makeDraggable, bringToFront, loadSavedWindowBounds } from './dock.js';
 import { openFilePreview as openFilePreviewModal } from '../file-preview-loader.js';
-import { transferCenter } from './transfer-center.js';
+import { transferCenter, askLeavingEncryption } from './transfer-center.js';
 import { uploadAll, planDrop, pickFolder } from './fm-upload.js';
 import { favorites, isFavorite, toggleFavorite, closestPath } from './fm-favorites.js';
 import { markLabel, labelsMayHaveMoved, labelsAfterListing, loadLabels } from './fm-labels.js';
@@ -3805,7 +3805,7 @@ export class FileManagerWindow {
     });
   }
 
-  async createArchive(paths, type = 'zip') {
+  async createArchive(paths, type = 'zip', leaveEncryptionOk = false) {
     if (!paths || paths.length === 0) return;
     const fmt = type === 'tar.gz' || type === 'tar' ? type : 'zip';
     const first = paths[0].replace(/\/+$/, '').split('/').pop();
@@ -3817,6 +3817,7 @@ export class FileManagerWindow {
         destination_dir: this.currentPath,
         archive_name: archiveName,
         format: fmt,
+        ...(leaveEncryptionOk ? { leave_encryption_ok: true } : {}),
       });
       transferCenter.followServerTask(
         res,
@@ -3829,6 +3830,7 @@ export class FileManagerWindow {
         { label: t('transfers.zipping', 'Creating {name}', { name: archiveName }) }
       );
     } catch (err) {
+      if (askLeavingEncryption(err, () => this.createArchive(paths, type, true))) return;
       showToast(
         t('toast.archive_creation_failed', 'Archive creation failed: {error}', { error: err.message }),
         'error'
@@ -3836,13 +3838,14 @@ export class FileManagerWindow {
     }
   }
 
-  async extractArchive(archivePath, destDir = null) {
+  async extractArchive(archivePath, destDir = null, leaveEncryptionOk = false) {
     const targetDir = destDir || this.currentPath;
     const name = archivePath.split('/').pop();
     try {
       const res = await api.post('/api/fs/archive/extract', {
         archive_path: archivePath,
         destination_dir: targetDir,
+        ...(leaveEncryptionOk ? { leave_encryption_ok: true } : {}),
       });
       transferCenter.followServerTask(
         res,
@@ -3850,6 +3853,7 @@ export class FileManagerWindow {
         { label: t('transfers.extracting', 'Extracting {name}', { name }) }
       );
     } catch (err) {
+      if (askLeavingEncryption(err, () => this.extractArchive(archivePath, targetDir, true))) return;
       showToast(t('toast.extraction_failed', 'Extraction failed: {error}', { error: err.message }), 'error');
     }
   }

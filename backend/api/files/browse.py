@@ -196,13 +196,19 @@ def _scan_local_dir_entries(
         user_home_path = os.path.join(real, user_home_name)
         if not os.path.exists(user_home_path):
             try:
-                os.makedirs(user_home_path, exist_ok=True)
+                # made as every home is (its own dataset or subvolume, its owner and quota), never a
+                # plain folder of Kiboto's
+                from backend.services import user_spaces
+                from backend.users_db import get_user_by_username
+
+                person = get_user_by_username(principal.username) or {}
+                user_spaces.ensure_home(principal.username, int(person.get("storage_quota_bytes") or 0))
                 if use_scandir:
                     with os.scandir(real) as it:
                         scanned_entries = list(it)
                 elif user_home_name not in scanned_entries:
                     scanned_entries.append(user_home_name)
-            except OSError as e:
+            except (OSError, RuntimeError) as e:  # RuntimeError: the host door refused it
                 logger.warning(f"[BROWSE] Failed to auto-provision home directory {user_home_path}: {e}")
 
     filtered = [

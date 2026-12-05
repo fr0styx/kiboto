@@ -18,12 +18,14 @@ Kept in data/videos_ratings.json: {"people": {name: {"country", "max_age", "unra
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from collections.abc import Callable
 from typing import Any
 
 from backend.fsutil import atomic_write_json, locked_json, read_json, read_json_cached
+from backend.services import index_age_limit
 
 # Each country's ratings with the youngest age they suit; the film ratings are the choices an
 # administrator picks from, the TV ones are only read.
@@ -184,3 +186,24 @@ def allows_title(username: str, tid: str) -> bool:
     from backend.services import video_meta
 
     return _fits(lim, video_meta.certs_by_id(tid))
+
+
+def principal_check(principal: Any) -> Callable[[str], bool] | None:
+    """Kib's search and chat (OS9-FILESMEDIA-17): for a person with a limit, path -> whether they may
+    see it, a video as the player decides and anything else always; None for everyone else. A limit
+    that can't be read hides videos rather than showing them."""
+    if principal is None or getattr(principal, "is_system", False):
+        return None
+    from backend.services import video_library
+
+    try:
+        check = path_check(getattr(principal, "username", "") or "")
+    except (OSError, ValueError, KeyError, TypeError):
+        logging.getLogger("kiboto.video_ratings").debug("age limit unreadable", exc_info=True)
+        return lambda path: not video_library.is_video(path)
+    if check is None:
+        return None
+    return lambda path: not video_library.is_video(path) or check(path)
+
+
+index_age_limit.check_for = principal_check

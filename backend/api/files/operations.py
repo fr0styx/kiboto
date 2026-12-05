@@ -362,11 +362,14 @@ class ArchiveCreateRequest(BaseModel):
     destination_dir: str
     archive_name: str
     format: str = Field("zip", pattern=r"^(zip|tar\.gz|tar)$")
+    # the person was told the files leave an encrypted folder for a cloud that doesn't encrypt them
+    leave_encryption_ok: bool = False
 
 
 class ArchiveExtractRequest(BaseModel):
     archive_path: str
     destination_dir: str
+    leave_encryption_ok: bool = False  # as for an archive made
 
 
 @router.post(
@@ -456,6 +459,7 @@ async def fs_archive_create(
             raise HTTPException(status_code=403, detail=f"Source path {src} is outside allowed folders.")
         await asyncio.to_thread(check_user_path_access, src, principal)
         clean_sources.append(src_canonical)
+    ask_before_leaving_encryption(clean_sources, dest_canonical, req.leave_encryption_ok)
 
     task = transfer_manager.submit_archive_create(
         owner=principal.username or "",
@@ -496,6 +500,7 @@ async def fs_archive_extract(
     if arc_canonical is None or not os.path.isfile(arc_canonical):
         raise HTTPException(status_code=404, detail="Archive file not found or outside allowed folders.")
     await asyncio.to_thread(check_user_path_access, req.archive_path, principal)
+    ask_before_leaving_encryption([arc_canonical], dest_canonical, req.leave_encryption_ok)
 
     task = transfer_manager.submit_archive_extract(
         owner=principal.username or "",

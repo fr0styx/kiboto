@@ -1162,6 +1162,7 @@ def access_lines(share: "SambaShareConfig") -> list[str]:
 
     cfg = load_config()
     admins = _files_admin_roles()
+    caps = role_caps()
     levels = {}
     for u in list_users():
         name = str(u.get("username") or "")
@@ -1174,7 +1175,7 @@ def access_lines(share: "SambaShareConfig") -> list[str]:
             # for its owner too)
             levels[name] = "write"
         else:
-            levels[name] = share_level(cfg, share.name, name, role)
+            levels[name] = _capped(share_level(cfg, share.name, name, role), caps.get(role, "none"))
     # Written out also when everyone may write. Left to Samba's default ("anyone with an account"),
     # an account that stayed in Samba's own list after its person was removed or switched off here
     # (the file server could not be told at that moment) kept opening the folder.
@@ -1186,6 +1187,39 @@ def access_lines(share: "SambaShareConfig") -> list[str]:
     if readers and not share.read_only:
         lines.append(f"   read list = {' '.join(readers)}")
     return lines
+
+
+_LEVEL_RANK = {"none": 0, "list": 1, "read": 2, "write": 3}
+
+
+def _capped(level: str, cap: str) -> str:
+    """The share's level, no more than the role allows."""
+    return level if _LEVEL_RANK.get(level, 0) <= _LEVEL_RANK[cap] else cap
+
+
+def role_caps() -> dict[str, str]:
+    """What each role may do with files at most, as the web's own routes allow it: write with a
+    files-write scope, read with a files-read scope, otherwise nothing."""
+    import json
+
+    from backend.auth import has_scope
+    from backend.users_db import users_db_session
+
+    with users_db_session(None, readonly=True) as conn:
+        rows = conn.execute("SELECT id, scopes_json FROM roles").fetchall()
+    caps = {}
+    for row in rows:
+        try:
+            scopes = json.loads(row["scopes_json"] or "[]")
+        except ValueError:
+            scopes = []
+        if any(has_scope(scopes, s) for s in ("shares:manage", "shares:user_write", "storage:write", "storage:admin")):
+            caps[row["id"]] = "write"
+        elif any(has_scope(scopes, s) for s in ("shares:read", "storage:read", "system:view")):
+            caps[row["id"]] = "read"
+        else:
+            caps[row["id"]] = "none"
+    return caps
 
 
 def _files_admin_roles() -> set[str]:

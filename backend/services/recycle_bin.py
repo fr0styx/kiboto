@@ -141,24 +141,41 @@ def _refuse_linked(recycle_dir: str) -> None:
 
 
 def all_bins() -> list[str]:
-    """Every bin that exists: each root's, each share's, and those the index knows."""
+    """Every bin that exists: each root's, each share's, and those the index knows. Where a disk
+    sleeps nothing is looked at: only the bins the index already knows are named there (NREL-16)."""
+    known = list(_index().get("bins") or {})
     found: list[str] = []
+
+    def add(c: str) -> None:
+        if c in found:
+            return
+        if asleep(c):
+            if c in known:
+                found.append(c)
+        elif os.path.isdir(c) and plain_bin(c):
+            found.append(c)
+
     for root in config.ALLOWED_BROWSE_ROOTS:
         candidates = [os.path.join(root, BIN)]
-        try:
-            with os.scandir(root) as it:
-                candidates += [
-                    os.path.join(e.path, BIN)
-                    for e in it
-                    if e.is_dir(follow_symlinks=False) and not e.name.startswith(".")
-                ]
-        except OSError:
-            logger.debug(f"[Recycle Bin] {root} unreadable", exc_info=True)
-        found += [c for c in candidates if os.path.isdir(c) and plain_bin(c)]
-    found += [c for c in home_bins() if c not in found and os.path.isdir(c) and plain_bin(c)]
-    for known in _index().get("bins") or {}:
-        if known not in found and os.path.isdir(known) and plain_bin(known):
-            found.append(known)
+        if not asleep(candidates[0]):
+            try:
+                with os.scandir(root) as it:
+                    candidates += [
+                        os.path.join(e.path, BIN)
+                        for e in it
+                        if e.is_dir(follow_symlinks=False) and not e.name.startswith(".")
+                    ]
+            except OSError:
+                logger.debug(f"[Recycle Bin] {root} unreadable", exc_info=True)
+        for c in candidates:
+            add(c)
+    from backend import places
+
+    if not asleep(os.path.join(places.homes_root(), BIN)):
+        for c in home_bins():
+            add(c)
+    for c in known:
+        add(c)
     return found
 
 

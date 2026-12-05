@@ -4,12 +4,14 @@ Part of backend/api/fs.py, split out by ARC-5."""
 
 import asyncio
 import json
+import os
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from backend.api.files.common import _assert_task_owner, _task_owner_filter
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.services.path_access import check_user_path_access
 
 router = APIRouter()
 
@@ -97,6 +99,22 @@ def fs_pause_transfer(task_id: str, principal: AuthenticatedPrincipal = Depends(
     return {"status": "ok", "paused": True}
 
 
+def _check_again(task_id: str, principal: AuthenticatedPrincipal) -> None:
+    """A transfer a restart stopped runs on, or is undone, only with the rights the person has now:
+    they may have lost a folder while the machine was down. 403 otherwise."""
+    from backend.services.fs_transfer import transfer_manager
+
+    task = transfer_manager.interrupted_task(task_id)
+    if task is None:
+        return
+    check_user_path_access(task.destination, principal, write=True)
+    for src in task.sources:
+        if task.action == "move":  # taken from its folder (or put back there by an undo)
+            check_user_path_access(os.path.dirname(src.rstrip("/\\")) or src, principal, write=True)
+        else:
+            check_user_path_access(src, principal)
+
+
 @router.post(
     "/fs/transfers/{task_id}/resume",
     dependencies=[Depends(require_scope("shares:manage", "shares:user_write", "storage:write", "storage:admin"))],
@@ -107,6 +125,7 @@ def fs_resume_transfer(task_id: str, principal: AuthenticatedPrincipal = Depends
     _assert_task_owner(task_id, principal)
     if transfer_manager.resume_task(task_id):
         return {"status": "ok", "resumed": True}
+    _check_again(task_id, principal)
     task = transfer_manager.resume_interrupted(task_id)  # stopped by a restart (REL-25)
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found or cannot be resumed")
@@ -122,6 +141,7 @@ def fs_undo_transfer(task_id: str, principal: AuthenticatedPrincipal = Depends(g
     from backend.services.fs_transfer import transfer_manager
 
     _assert_task_owner(task_id, principal)
+    _check_again(task_id, principal)
     res = transfer_manager.undo_interrupted(task_id)
     if res is None:
         raise HTTPException(status_code=404, detail="Only a transfer stopped by a restart can be undone")

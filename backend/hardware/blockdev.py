@@ -177,18 +177,52 @@ def btrfs_disks(source: str, sysroot: str | None = None) -> list[str] | None:
     return disks or None
 
 
+def _fuse_branches(m: dict) -> list[str] | None:
+    """The folders a merged (mergerfs) or encrypted (gocryptfs) folder keeps its files in; None
+    when they can't be told."""
+    if m["fstype"] == "fuse.gocryptfs":
+        return [m["source"]] if m["source"].startswith("/") else None
+    from backend import merged_folders
+
+    at = m["mountpoint"].rstrip("/")
+    merge = next((x for x in merged_folders.merges() if x["path"].rstrip("/") == at), None)
+    if merge:
+        return [merge["fast"], merge["slow"]]
+    parts = m["source"].split(":")  # mergerfs names itself after its branches unless told otherwise
+    return parts if all(p.startswith("/") for p in parts) else None
+
+
+def _fuse_disks(m: dict, mounts: list[dict] | None, sysroot: str, runner, depth: int) -> list[str] | None:
+    """The spinning disks under a merged or encrypted folder: those of every folder it keeps files in."""
+    branches = _fuse_branches(m) if depth < 4 else None
+    if not branches:
+        return None
+    found: list[str] = []
+    for branch in branches:
+        disks = _disks(branch, mounts, sysroot, runner, depth + 1)
+        if disks is None:
+            return None
+        found += [d for d in disks if d not in found]
+    return found
+
+
 def disks_for_path(
     path: str, mounts: list[dict] | None = None, sysroot: str | None = None, runner=subprocess.run
 ) -> list[str] | None:
-    sysroot = sysroot or _sys_root()
+    return _disks(path, mounts, sysroot or _sys_root(), runner, 0)
+
+
+def _disks(path: str, mounts: list[dict] | None, sysroot: str, runner, depth: int) -> list[str] | None:
     m = mount_for(path, mounts)
     if not m:
         return None
     fstype = m["fstype"]
-    if fstype in NETWORK_FS or fstype in NO_DISK_FS or (fstype.startswith("fuse.") and fstype != "fuse.shfs"):
+    if fstype in ("fuse.mergerfs", "fuse.gocryptfs"):
+        return _fuse_disks(m, mounts, sysroot, runner, depth)
+    if fstype in NETWORK_FS or fstype in NO_DISK_FS:
         return []
-    if fstype == "fuse.shfs":
-        return None  # an Unraid user share mounted somewhere unexpected
+    if fstype.startswith("fuse."):
+        return None  # an Unraid user share mounted somewhere unexpected, or a FUSE folder not known here
     if fstype == "zfs":
         disks = zfs_pool_disks(m["source"].split("/")[0], sysroot, runner)
     elif fstype == "btrfs":

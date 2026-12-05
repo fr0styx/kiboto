@@ -8,13 +8,20 @@ import uuid
 
 import pytest
 
-from backend.services import fs_transfer, photo_sidecars
+from backend.services import fs_transfer, photo_sidecars, recycle_bin
 
 
 def _write(path, data="x"):
     with open(path, "w") as f:
         f.write(data)
     return path
+
+
+@pytest.fixture(autouse=True)
+def _drives_awake(monkeypatch):
+    """The bins here are on awake disks, whatever disk the test machine's temporary folder is on
+    (all_bins asks before it looks: OS9-FILESMEDIA-12)."""
+    monkeypatch.setattr(recycle_bin, "asleep", lambda _b: False)
 
 
 @pytest.fixture

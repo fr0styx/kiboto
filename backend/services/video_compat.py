@@ -64,6 +64,7 @@ _RENDER_NODE = "/dev/dri/renderD128"
 SLOT_WAIT_S = 2.0  # a new stream waits this long for a slot before the server says it is busy
 HANDOVER_WAIT_S = 6.0  # how long a viewer's new stream waits for its old one to stop
 RETRY_AFTER_S = 5
+SINK_IDLE_S = 1800.0  # a stream nobody reads for this long stops and frees its slot
 _viewers: dict[str, "LiveStream"] = {}
 _viewers_lock = threading.Lock()
 _groups: dict[str, "LiveStream"] = {}  # a group's one live conversion, while it runs
@@ -128,6 +129,7 @@ class _Sink:
 
     def write(self, data) -> int:
         chunk = bytes(data)
+        give_up = time.monotonic() + SINK_IDLE_S
         while True:
             if self.stop.is_set():
                 raise BrokenPipeError("client went away")
@@ -135,7 +137,8 @@ class _Sink:
                 self.q.put(chunk, timeout=0.5)
                 return len(data)
             except queue.Full:
-                continue
+                if time.monotonic() >= give_up:  # nobody reads it: a response that never started
+                    raise BrokenPipeError("nobody reads the stream") from None
 
     def flush(self) -> None:
         return None

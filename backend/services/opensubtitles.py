@@ -14,6 +14,7 @@ requests are spaced, and a refusal for too many requests is passed on with its w
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -113,13 +114,16 @@ def _token(creds: dict[str, str], http: Http) -> str:
     """A signed-in session for a person who gave their account (larger daily download allowance)."""
     if not creds.get("username") or not creds.get("password"):
         return ""
-    cached = _tokens.get(creds["username"])
+    # one session per key, account and password: a changed password or another key signs in again
+    sealed = hashlib.sha256(creds["password"].encode("utf-8", "surrogateescape")).hexdigest()
+    held = f"{creds.get('key', '')}|{creds['username']}|{sealed}"
+    cached = _tokens.get(held)
     if cached and time.time() - cached[1] < _TOKEN_TTL_S:
         return cached[0]
     data = _call("POST", "/login", creds, http, {"username": creds["username"], "password": creds["password"]})
     token = str(data.get("token") or "")
     if token:
-        _tokens[creds["username"]] = (token, time.time())
+        _tokens[held] = (token, time.time())
     return token
 
 
@@ -202,7 +206,15 @@ def shared_for(video: str) -> list[str]:
 
 def save_shared(video: str, data: bytes, language: str) -> str:
     """Keeps a downloaded subtitle in the video's cache folder; returns its name there."""
-    folder = shared_dir(video)
+    return _keep(shared_dir(video), video, data, language)
+
+
+def save_own(username: str, video: str, data: bytes, language: str) -> str:
+    """Keeps a downloaded subtitle for this person alone; returns its name there."""
+    return _keep(saved_dir(username, video), video, data, language)
+
+
+def _keep(folder: str, video: str, data: bytes, language: str) -> str:
     os.makedirs(folder, exist_ok=True)
     name = target_name(video, language, lambda n: os.path.exists(os.path.join(folder, n)))
     tmp = os.path.join(folder, f".{name}.part")

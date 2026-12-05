@@ -15,7 +15,12 @@ from backend import places
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.fsutil import is_protected, resolve_within
 from backend.services import content_search, remote_search
-from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access, user_can_access_path
+from backend.services.path_access import (
+    ALLOWED_BROWSE_ROOTS,
+    check_user_path_access,
+    indexed_path_checker,
+    user_can_access_path,
+)
 from backend.services.remote_guard import is_remote, under_remotes
 
 router = APIRouter()
@@ -74,11 +79,12 @@ def _index_hits(root: str, query: str, recursive: bool, principal) -> list[dict]
     finally:
         conn.close()
     out = []
+    readable = indexed_path_checker(principal)  # the stored paths only: the disk may sleep
     for path, name, size, mtime_ns in rows:
         rel = path[len(base) :].lstrip("/")
         if any(part.startswith(".") for part in rel.split("/")) or is_protected(path):
             continue
-        if not user_can_access_path(path, principal, allow_list=True):
+        if not readable(path):
             continue
         out.append(
             {"name": name, "path": path, "is_dir": False, "size": int(size or 0), "mtime": (mtime_ns or 0) / 1e9}
@@ -86,9 +92,21 @@ def _index_hits(root: str, query: str, recursive: bool, principal) -> list[dict]
     return out
 
 
-def _walk(root: str, query: str, recursive: bool, principal, budget: list[int]) -> list[dict]:
+def _mount_points() -> set[str]:
+    """Where other filesystems are mounted (from the kernel's list: nothing is looked at on disk)."""
+    from backend.hardware.blockdev import read_mounts
+
+    return {m["mountpoint"].rstrip("/") for m in read_mounts()}
+
+
+def _walk(
+    root: str, query: str, recursive: bool, principal, budget: list[int], asleep: list[str] | None = None
+) -> list[dict]:
+    """Names below `root`; a folder where a sleeping disk is mounted is not entered, but put in
+    `asleep` for the index to answer."""
     matched = []
     queue = [(root, 0)]
+    mounts = _mount_points() if recursive else set()
     while queue and budget[0] > 0:
         curr_dir, depth = queue.pop(0)
         try:
@@ -117,6 +135,10 @@ def _walk(root: str, query: str, recursive: bool, principal, budget: list[int]) 
                                 }
                             )
                     if recursive and is_dir and depth < 8 and not entry.is_symlink():
+                        if entry.path in mounts and _asleep(entry.path):
+                            if asleep is not None:
+                                asleep.append(entry.path)
+                            continue
                         queue.append((entry.path, depth + 1))
         except OSError:
             continue
@@ -136,10 +158,14 @@ def _search(roots: list[str], query: str, recursive: bool, principal) -> tuple[l
             partial = "asleep"  # only the index answers for a sleeping disk
             found = _index_hits(root, query, recursive, principal)
         else:
-            found = _walk(root, query, recursive, principal, budget)
+            slept: list[str] = []
+            found = _walk(root, query, recursive, principal, budget, slept)
             if budget[0] <= 0:
                 partial = partial or "capped"
                 found += _index_hits(root, query, recursive, principal)  # the index covers the rest
+            for folder in slept:  # a disk asleep below: only the index answers for it
+                partial = "asleep"
+                found += _index_hits(folder, query, recursive, principal)
         for item in found:
             if item["path"] not in seen:
                 seen.add(item["path"])
@@ -191,8 +217,11 @@ def _roots(path: str | None, scope: str, principal) -> list[str]:
         if search_root is None or not os.path.isdir(search_root):
             raise HTTPException(status_code=400, detail="Invalid search path")
         return [search_root]
-    # "everywhere" leaves cloud folders and other servers out (ADR 0021): the page says so
-    return [r for r in ALLOWED_BROWSE_ROOTS if not under_remotes(r) and os.path.isdir(r)]
+    # "everywhere" leaves cloud folders and other servers out (ADR 0021): the page says so; a root
+    # that holds other roots (/mnt) is left to them, so its own disk is never the one asked
+    roots = [r for r in ALLOWED_BROWSE_ROOTS if not under_remotes(r)]
+    inner = [r for r in roots if not any(o.startswith(r.rstrip("/") + "/") for o in roots)]
+    return [r for r in inner if os.path.isdir(r)]
 
 
 @router.get("/fs/search", dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))])

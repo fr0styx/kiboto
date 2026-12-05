@@ -10,6 +10,15 @@ import zipfile
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _drives_awake(monkeypatch):
+    """The bins here are on awake disks, whatever disk the test machine's temporary folder is on
+    (all_bins asks before it looks: OS9-FILESMEDIA-12)."""
+    from backend.services import recycle_bin
+
+    monkeypatch.setattr(recycle_bin, "asleep", lambda _b: False)
+
+
 @pytest.fixture
 def work(pool_tree):
     """A fresh folder per test inside the allowed pool, removed afterwards with its recycle bin

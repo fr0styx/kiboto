@@ -15,7 +15,12 @@ from backend.auth import AuthenticatedPrincipal, get_current_principal, require_
 from backend.config import logger
 from backend.confirmations import require_confirmation
 from backend.services import photo_sidecars, recycle_bin
-from backend.services.path_access import _is_files_admin, check_user_path_access, user_can_access_path
+from backend.services.path_access import (
+    _is_files_admin,
+    check_user_path_access,
+    indexed_path_checker,
+    user_can_access_path,
+)
 from backend.state import add_event, event_text
 
 router = APIRouter()
@@ -28,9 +33,11 @@ class TrashRestoreRequest(BaseModel):
 
 def _listing(principal: AuthenticatedPrincipal) -> dict:
     out, sleeping = [], []
+    may_read = indexed_path_checker(principal)  # from the stored path: the disk is not asked
     for b in recycle_bin.all_bins():
         if recycle_bin.asleep(b):
-            sleeping.append({"root_path": os.path.dirname(b), "items": recycle_bin.known_items(b)})
+            if may_read(os.path.dirname(b)):  # a folder this person can't open is not even named
+                sleeping.append({"root_path": os.path.dirname(b), "items": recycle_bin.known_items(b)})
             continue  # opening the bin never wakes a disk (NREL-16)
         try:
             recycle_bin.auto_empty(b)  # the bin is in use: it drops what it should no longer keep

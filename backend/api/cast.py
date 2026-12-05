@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 from starlette.concurrency import iterate_in_threadpool
 
 from backend.api.files.media_player import readable_file
@@ -245,4 +246,10 @@ def get_cast_media(token: str, name: str, request: Request, start: float = 0.0):
         raise ApiError(
             503, "Too many videos are being converted right now.", "video_busy", text=said("media_busy")
         ) from e
-    return StreamingResponse(iterate_in_threadpool(live.chunks()), media_type="video/mp4", headers=headers)
+    # halted also when the client went away before the body started (its generator never runs)
+    return StreamingResponse(
+        iterate_in_threadpool(live.chunks()),
+        media_type="video/mp4",
+        headers=headers,
+        background=BackgroundTask(live.halt),
+    )

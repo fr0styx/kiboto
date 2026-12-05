@@ -34,6 +34,20 @@ const baseName = (p) =>
     .pop() || '/';
 
 /** "1:05" or "1:02:05" */
+/**
+ * Files leaving an open encrypted folder for a cloud folder that doesn't encrypt them (409
+ * leaves_encryption): the person is asked, and `retry` sends the request again with their yes.
+ * True when it asked.
+ */
+export function askLeavingEncryption(err, retry) {
+  if (err?.error !== 'leaves_encryption') return false;
+  showConfirmToast(t('cloudf.leave_title', 'Leave the encrypted folder?'), err.message, retry, null, {
+    okText: t('cloudf.leave_btn', 'Copy anyway'),
+    destructive: true,
+  });
+  return true;
+}
+
 export function formatDuration(seconds) {
   const s = Math.max(0, Math.round(seconds || 0));
   const h = Math.floor(s / 3600);
@@ -479,13 +493,7 @@ class TransferCenter {
           onDone,
           leaveEncryptionOk: true,
         });
-      if (err?.error === 'leaves_encryption') {
-        showConfirmToast(t('cloudf.leave_title', 'Leave the encrypted folder?'), err.message, retry, null, {
-          okText: t('cloudf.leave_btn', 'Copy anyway'),
-          destructive: true,
-        });
-        return null;
-      }
+      if (askLeavingEncryption(err, retry)) return null;
       showToast(t('transfers.start_failed', 'Could not start: {error}', { error: err.message }), 'error');
       return null;
     }

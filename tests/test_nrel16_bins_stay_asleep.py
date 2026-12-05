@@ -53,6 +53,7 @@ def test_listing_names_sleeping_bins(monkeypatch):
     monkeypatch.setattr(recycle_bin, "asleep", lambda b: True)
     monkeypatch.setattr(recycle_bin, "known_items", lambda b: 4)
     monkeypatch.setattr(recycle_bin, "items", lambda b: (_ for _ in ()).throw(AssertionError("read")))
+    monkeypatch.setattr(trash, "indexed_path_checker", lambda p: lambda path: True)
     out = trash._listing(object())
     assert out["items"] == [] and out["asleep"] == [{"root_path": "/mnt/user/a", "items": 4}]
 

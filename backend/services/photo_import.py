@@ -319,12 +319,12 @@ def file_entry(e: Entry, when: float | None, destination: str, known: set[str]) 
         local = time.localtime(when)
         folder = os.path.join(destination, f"{local.tm_year:04d}", f"{local.tm_mon:02d}")
         owned.make_dirs(folder)
+        # dated while the file is still the web process's own: once placed it may belong to the
+        # folder's owner, and setting its times then is refused
+        os.utime(part, (when, when))
         final = _place(part, digest, folder, name, known)
         part = None
-        if final is None:
-            return False
-        os.utime(final, (when, when))
-        return True
+        return final is not None
     finally:
         if part and os.path.exists(part):
             os.remove(part)

@@ -570,10 +570,13 @@ class RagSearchMixin:
             except Exception:  # an unusable principal reads nothing, as with _check_post_rbac
                 logger.debug("backend.services.rag_engine._post_rbac_checker: refused", exc_info=True)
                 checker = lambda _path: False  # noqa: E731
+        rated = RagSearchMixin._age_checker(principal)
 
         def ok(canonical_path: str) -> bool:
             if "/.RecycleBin/" in canonical_path or canonical_path.endswith("/.RecycleBin"):
                 return False
+            if rated is not None and not rated(canonical_path):
+                return False  # a film above the person's age limit, its transcript included
             if checker is None:
                 return True
             try:
@@ -583,6 +586,14 @@ class RagSearchMixin:
                 return False
 
         return ok
+
+    @staticmethod
+    def _age_checker(principal: Any) -> Any:
+        """For a person with an age limit, path -> whether they may see it (videos as the Videos app
+        decides, from the index alone); None for everyone else, at no cost."""
+        from backend.services import index_age_limit
+
+        return index_age_limit.check_for(principal)
 
     @staticmethod
     def _check_post_rbac(canonical_path: str, principal: Any) -> bool:

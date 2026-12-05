@@ -48,6 +48,22 @@ Share links and the family portal now keep age limits: a video above the limit o
 
 Network shares: sign-in hours and "must change password" now apply to SMB; the person's network account is off outside their hours and until they choose their own password.
 
+Network shares: SMB now follows what a person's role may do; a guest can no longer write to shared folders over SMB.
+
+Recycle Bin: a sleeping bin is no longer named to people who can't open its folder.
+
+Photos: a new kid account given the name of an allowed kid is no longer allowed in People; faces read from an account that became a kid are forgotten.
+
+Kib: search and chat no longer show videos above a person's age limit, transcripts included.
+
+Files: making or unpacking an archive from an encrypted folder into a cloud folder that doesn't encrypt now asks first, as copying does.
+
+DLNA: the media server no longer answers app containers, virtual machines or the machine itself.
+
+Subtitles: a kid's or guest's download is no longer added to the household's list.
+
+Files: resuming or undoing a transfer stopped by a restart is refused when the person lost access in the meantime.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -141,6 +157,22 @@ Renewing the UPS server password asks first and shows what to change on the PCs.
 Kids and guests can download the certificate to trust the NAS on their own devices.
 
 Windows left past the browser's edge come back within reach; Enter confirms the admin password dialog.
+
+Photos: Takeout and iCloud imports on Kiboto OS no longer count every photo as failed; photos keep the date they were taken, and iCloud no longer downloads the whole library again on each run.
+
+Photos: turning a photo whose date is in the future no longer fails on Kiboto OS.
+
+Videos: closing the player while a film is being converted no longer keeps a conversion slot busy until Kiboto restarts.
+
+Merged (tiered) folders and open encrypted folders no longer wake sleeping disks for thumbnails, Kib's index or Photos.
+
+Files: searching everywhere and opening the Recycle Bin no longer wake a sleeping disk.
+
+Photos: people whose photos are gone no longer fill the People limit.
+
+Files: a private folder made on first opening is now made with its own owner, quota and snapshots, not as a plain folder.
+
+Photos: a sidecar copied with its photo now gets the new folder's owner.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

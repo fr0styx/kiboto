@@ -28,8 +28,11 @@ def test_everyone_may_write_and_the_people_are_still_named(people):
     # removed here kept opening the folder
     share_access.save_config({"default_level": "write", "shares": {}})
     lines = _lines()
-    assert len(lines) == 1 and lines[0].startswith("   valid users = ")
+    assert lines[0].startswith("   valid users = ")
     assert {"admin", "smb_kim", "smb_sam"} <= set(lines[0].split("=", 1)[1].split())
+    # a role that may not write files (a guest made by another test) only reads (OS9-FILESMEDIA-4)
+    readers = lines[1].split("=", 1)[1].split() if len(lines) > 1 else []
+    assert not {"admin", "smb_kim", "smb_sam"} & set(readers)
 
 
 def test_people_kept_out_or_read_only_are_left_out_or_listed(people):
@@ -39,7 +42,7 @@ def test_people_kept_out_or_read_only_are_left_out_or_listed(people):
     lines = _lines()
     valid = lines[0].split("=", 1)[1].split()
     assert "smb_kim" not in valid and "smb_sam" in valid and "admin" in valid
-    assert lines[1] == "   read list = smb_sam"
+    assert lines[1].startswith("   read list = ") and "smb_sam" in lines[1].split("=", 1)[1].split()
     assert _lines(read_only=True) == lines[:1]  # read-only for everyone already
 
 

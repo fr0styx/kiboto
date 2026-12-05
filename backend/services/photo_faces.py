@@ -69,29 +69,83 @@ def generation(data: dict[str, Any] | None = None) -> int:
     return gen if isinstance(gen, int) else 0
 
 
-def _save(cfg: dict[str, Any], forgets: bool = False) -> None:
-    """Writes the settings, keeping the generation (moved on when `forgets`)."""
+def _allowed_ids(data: dict[str, Any] | None = None) -> dict[str, str]:
+    """The account each allowed kid's name stood for when it was allowed."""
+    ids = (_raw() if data is None else data).get("kids_allowed_ids")
+    return {str(k): str(v) for k, v in ids.items()} if isinstance(ids, dict) else {}
+
+
+def _save(cfg: dict[str, Any], forgets: bool = False, ids: dict[str, str] | None = None) -> None:
+    """Writes the settings, keeping the generation (moved on when `forgets`) and the accounts the
+    allowed names stand for (`ids` when the list changes)."""
     with locked_json(_file()):
-        gen = generation() + int(forgets)
+        data = _raw()
+        gen = generation(data) + int(forgets)
+        kept = _allowed_ids(data) if ids is None else ids
+        allowed = list(cfg["kids_allowed"])
         atomic_write_json(
-            _file(), {"enabled": bool(cfg["enabled"]), "kids_allowed": list(cfg["kids_allowed"]), "gen": gen}
+            _file(),
+            {
+                "enabled": bool(cfg["enabled"]),
+                "kids_allowed": allowed,
+                "kids_allowed_ids": {k: v for k, v in kept.items() if k in allowed},
+                "gen": gen,
+            },
         )
 
 
 def kids() -> list[dict[str, str]]:
-    """The kid accounts: username and home folder."""
+    """The kid accounts: username, account id and home folder."""
     from backend.users_db import list_users
 
     return [
-        {"username": str(u["username"]).lower(), "home": str(u.get("home_directory") or "").rstrip("/")}
+        {
+            "username": str(u["username"]).lower(),
+            "id": str(u.get("id") or ""),
+            "home": str(u.get("home_directory") or "").rstrip("/"),
+        }
         for u in list_users()
         if u.get("role_id") == "kid"
     ]
 
 
 def blocked_kids(cfg: dict[str, Any] | None = None) -> list[dict[str, str]]:
+    """The kids whose photos are not read: all but those allowed, and an allowed name now worn by
+    another account (a new kid given an old name) is not allowed."""
     allowed = set((cfg or settings())["kids_allowed"])
-    return [k for k in kids() if k["username"] not in allowed]
+    ids = _allowed_ids()
+    out = []
+    for k in kids():
+        own = k.get("id", "")
+        if k["username"] not in allowed or ids.get(k["username"], own) != own:
+            out.append(k)
+    return out
+
+
+def _forget_blocked(cfg: dict[str, Any]) -> None:
+    """Faces read from the photos of a kid who is not allowed (an account that became a kid, an
+    allowed name taken over) are forgotten: one cheap look at the index when there are none."""
+    blocked = blocked_kids(cfg)
+    conn = photo_index._conn(_engine()) if blocked else None
+    if conn is None:
+        return
+    sql, params = _kid_clause(blocked)
+    try:
+        found = (
+            conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'photo_faces'").fetchone()
+            and conn.execute(  # no face was ever read here: no table
+                "SELECT 1 FROM photo_faces WHERE file_id IN "
+                f"(SELECT f.file_id FROM indexed_files f WHERE NOT ({sql})) LIMIT 1",
+                params,
+            ).fetchone()
+        )
+    except (sqlite3.Error, ValueError):
+        logger.debug("[Photos] could not ask the index for faces of kids", exc_info=True)
+        found = None
+    finally:
+        conn.close()
+    if found:
+        forget_kids(blocked)
 
 
 def _engine() -> Any:
@@ -225,7 +279,9 @@ def group(conn: Any, model: Any, since: int = 0) -> int:
     """Puts each face without a person (face ids from `since`: the batch just stored) with the
     closest person, or starts a new one. A face no person fits once MAX_PEOPLE exist stays loose
     and is not compared again by later batches (they pass their own first id), so the write lock
-    is never held over a growing pile of them. Centres are normalised once per call."""
+    is never held over a growing pile of them. Centres are normalised once per call. People left
+    without faces (their photos gone) go first, so they never hold places under MAX_PEOPLE."""
+    _tidy(conn)
     people = {
         int(r["person_id"]): [unpack(r["centroid"]), int(r["faces"])]
         for r in conn.execute("SELECT person_id, centroid, faces FROM photo_face_people")
@@ -329,7 +385,11 @@ def _worker(key: str) -> None:
 def start() -> bool:
     """Reads the photos not read yet, in the background, when it is on, a model is here (one
     downloaded is loaded by the worker, never here) and a photo waits."""
-    if not settings()["enabled"] or not pending(_reader_name()):
+    cfg = settings()
+    if not cfg["enabled"]:
+        return False
+    _forget_blocked(cfg)
+    if not pending(_reader_name()):
         return False
     with _RUN_LOCK:
         if "faces" in _RUN:
@@ -354,9 +414,12 @@ def save_settings(enabled: bool | None, kids_allowed: list[str] | None) -> dict[
         wanted = sorted({str(k).lower() for k in kids_allowed if str(k).lower() in known})
         dropped = [k for k in kids() if k["username"] in set(cfg["kids_allowed"]) - set(wanted)]
         cfg["kids_allowed"] = wanted
+        ids = {k["username"]: k.get("id", "") for k in kids() if k["username"] in wanted}
+    else:
+        ids = None
     if enabled is not None:
         cfg["enabled"] = bool(enabled)
-    _save(cfg)
+    _save(cfg, ids=ids)
     if dropped:
         forget_kids(dropped)
     if cfg["enabled"]:

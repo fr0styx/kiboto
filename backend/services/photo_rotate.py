@@ -322,17 +322,17 @@ def replace_file(path: str, data: bytes, before: os.stat_result) -> os.stat_resu
             f.flush()
             os.fsync(f.fileno())
         os.chmod(tmp, before.st_mode & 0o7777)
+        # the time moves on before the owner is given back: setting it later is refused on a
+        # file the web process no longer owns
+        st = os.stat(tmp)
+        if st.st_mtime_ns <= before.st_mtime_ns:
+            os.utime(tmp, ns=(st.st_atime_ns, before.st_mtime_ns + 1_000_000))
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
     owned.like_before(path, before)
-    st = os.stat(path)
-    if st.st_mtime_ns <= before.st_mtime_ns:
-        bumped = before.st_mtime_ns + 1_000_000
-        os.utime(path, ns=(st.st_atime_ns, bumped))
-        st = os.stat(path)
-    return st
+    return os.stat(path)
 
 
 def _undo_dir() -> str:

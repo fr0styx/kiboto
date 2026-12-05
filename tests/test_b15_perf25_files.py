@@ -1,6 +1,7 @@
 """B15 PERF-25: file search that never wakes a sleeping disk, gzipped JSON, paged listings and
 capped folder sizes."""
 
+import contextlib
 import gzip
 import os
 import sqlite3
@@ -46,8 +47,13 @@ def _index_with(tmp_path, rows):
     return SimpleNamespace(db_path=str(db), _get_conn=lambda readonly=False: sqlite3.connect(db))
 
 
+@contextlib.contextmanager
 def _allow_all():
-    return patch.object(search, "user_can_access_path", lambda *a, **k: True)
+    with (
+        patch.object(search, "user_can_access_path", lambda *a, **k: True),
+        patch.object(search, "indexed_path_checker", lambda *a, **k: lambda _path: True),
+    ):
+        yield
 
 
 def test_an_awake_disk_is_walked(tree):

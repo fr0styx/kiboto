@@ -84,7 +84,11 @@ def test_files_browse_helpers(tmp_path):
     (tmp_path / ".RecycleBin").mkdir()
     principal = MagicMock(username="alice")
 
-    use_scandir, entries = browse._scan_local_dir_entries(str(tmp_path), True, False, principal)
+    def ensure_home(username, quota_bytes=0):  # made as every home is (OS9-FILESMEDIA-16)
+        (tmp_path / username).mkdir()
+
+    with patch("backend.services.user_spaces.ensure_home", ensure_home):
+        use_scandir, entries = browse._scan_local_dir_entries(str(tmp_path), True, False, principal)
     assert use_scandir is True
     names = [e.name for e in entries]
     assert "alice" in names

@@ -536,8 +536,13 @@ def test_a_live_film_address_starts_a_conversion_where_asked(home, tmp_path, mon
     opened = []
 
     class Live:
+        halted = 0
+
         def chunks(self):
             yield b"moof"
+
+        def halt(self):  # the response stops the conversion when it ends (OS9-FILESMEDIA-8)
+            Live.halted += 1
 
     def open_stream(target, start, opts, viewer):
         opened.append((target, start, opts.mode, viewer))
@@ -548,7 +553,7 @@ def test_a_live_film_address_starts_a_conversion_where_asked(home, tmp_path, mon
     url = f"/api/cast/media/{c.token}/film.mp4"
     assert tv.head(url).status_code == 200 and not opened
     r = tv.get(url + "?start=42")
-    assert r.status_code == 200 and r.content == b"moof"
+    assert r.status_code == 200 and r.content == b"moof" and Live.halted == 1
     assert opened == [(c.target, 42.0, "full", f"cast|{c.id}")]
 
     def busy(*a):

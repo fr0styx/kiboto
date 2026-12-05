@@ -16,6 +16,7 @@ from urllib.parse import parse_qs
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 from starlette.concurrency import iterate_in_threadpool
 
 from backend.api.files import photos
@@ -389,7 +390,13 @@ def compat_response(
     headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
     if begins is not None:
         headers["X-Kiboto-Start"] = f"{begins:.3f}"
-    return StreamingResponse(iterate_in_threadpool(live.chunks()), media_type="video/mp4", headers=headers)
+    # halted also when the client went away before the body started (its generator never runs)
+    return StreamingResponse(
+        iterate_in_threadpool(live.chunks()),
+        media_type="video/mp4",
+        headers=headers,
+        background=BackgroundTask(live.halt),
+    )
 
 
 @router.get("/fs/stream/compat/start", dependencies=[Depends(require_scope(*READ_SCOPES))])

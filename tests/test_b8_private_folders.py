@@ -36,9 +36,9 @@ def test_each_persons_bin_is_listed_and_swept(storage, monkeypatch):
         (storage / "homes" / person / ".RecycleBin" / "files").mkdir(parents=True)
     real = os.path.realpath(storage)
     assert sorted(rb.home_bins()) == [f"{real}/homes/ana/.RecycleBin", f"{real}/homes/ben/.RecycleBin"]
+    monkeypatch.setattr(rb, "asleep", lambda b: False)  # all_bins asks first (OS9-FILESMEDIA-12)
     assert f"{real}/homes/ben/.RecycleBin" in rb.all_bins()
     emptied = []
-    monkeypatch.setattr(rb, "asleep", lambda b: False)
     monkeypatch.setattr(rb, "auto_empty", lambda b: emptied.append(b) or 0)
     rb.sweep([str(storage / "photos")])
     assert f"{real}/homes/ana/.RecycleBin" in emptied and f"{real}/homes/ben/.RecycleBin" in emptied

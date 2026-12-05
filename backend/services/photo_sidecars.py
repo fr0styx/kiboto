@@ -20,6 +20,7 @@ import os
 import shutil
 from collections.abc import Iterable
 
+from backend import owned
 from backend.config import logger
 from backend.services import photo_formats, photo_xmp, recycle_bin
 
@@ -81,6 +82,7 @@ def carry(
             logger.info("[Photos] %s stays: %s is taken", os.path.basename(old), os.path.basename(new))
             continue
         try:
+            before = None if copy else os.lstat(old)
             if copy:
                 shutil.copy2(old, new)
             else:
@@ -88,6 +90,10 @@ def carry(
         except OSError as err:
             logger.warning("[Photos] The sidecar %s did not follow its photo: %s", os.path.basename(old), err)
             continue
+        try:  # a copy is the folder's, as the photo's own copy is; a moved one keeps its owner
+            owned.like_before(new, before)
+        except (OSError, RuntimeError) as err:  # RuntimeError: the host door refused it
+            logger.warning("[Photos] The sidecar %s keeps Kiboto's owner: %s", os.path.basename(new), err)
         done.append((old, new))
     return done
 

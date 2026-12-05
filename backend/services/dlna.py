@@ -32,6 +32,7 @@ import secrets
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from backend import product, runtime
@@ -128,6 +129,31 @@ def allowed(address: str) -> bool:
     return dlna_ssdp.home_check(home_networks())(address)
 
 
+def client_check(ttl: float = 60.0) -> Callable[[str], bool]:
+    """Who may use the server and be answered: a device at home (allowed), never this machine
+    itself nor an address on one of its container or VM bridges, where an app or a tunnel app would
+    read every picked folder without a sign-in. Decided once a minute per address (a TV asks for
+    many ranges, and the bridges are read from the system)."""
+    held: dict[str, tuple[float, bool]] = {}
+
+    def ok(address: str) -> bool:
+        if not allowed(address):
+            return False
+        now = time.monotonic()
+        seen = held.get(address)
+        if seen is not None and now - seen[0] < ttl:
+            return seen[1]
+        from backend.services import console_shares, mdns_responder
+
+        verdict = address not in mdns_responder.lan_ips() and not console_shares.on_app_bridge(address)
+        if len(held) >= 256:
+            held.clear()
+        held[address] = (now, verdict)
+        return verdict
+
+    return ok
+
+
 def saw(address: str) -> None:
     now = time.time()
     with _lock:
@@ -173,8 +199,8 @@ def lan_ips() -> list[str]:
     return [ip for ip in dlna_ssdp.lan_ips() if allowed(ip)]
 
 
-def _app() -> dlna_server.App:
-    return dlna_server.App(current, allowed, saw)
+def _app(check: Callable[[str], bool] | None = None) -> dlna_server.App:
+    return dlna_server.App(current, check or client_check(), saw)
 
 
 def _start_here(ips: list[str]) -> None:
@@ -185,9 +211,10 @@ def _start_here(ips: list[str]) -> None:
     threads: list[threading.Thread] = []
     errors: list[str] = []
     uid = settings()["uuid"]
+    check = client_check()
     for ip in ips:
         try:
-            server = dlna_server.Server((ip, HTTP_PORT), _app())
+            server = dlna_server.Server((ip, HTTP_PORT), _app(check))
         except OSError as e:
             errors.append(f"Port {HTTP_PORT} on {ip} is taken by another program.")
             logger.warning("[DLNA] not serving on %s: %s", ip, e)
@@ -201,7 +228,7 @@ def _start_here(ips: list[str]) -> None:
             logger.warning("[DLNA] not announcing on %s: %s", ip, e)
             continue
         links.append(link)
-        a = dlna_ssdp.Announcer(ip, uid, link, allowed, HTTP_PORT, on_ask=saw)
+        a = dlna_ssdp.Announcer(ip, uid, link, check, HTTP_PORT, on_ask=saw)
         t = threading.Thread(target=a.serve, args=(stop,), daemon=True, name=f"dlna-ssdp-{ip}")
         t.start()
         threads.append(t)

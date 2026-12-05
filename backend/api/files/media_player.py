@@ -512,7 +512,12 @@ def download_shared(target: str, file_id: int, language: str, principal: Authent
         data, quota = opensubtitles.download(file_id, creds)
     except (opensubtitles.RateLimited, opensubtitles.Refused, OSError) as e:
         raise os_error(e) from e
-    name = opensubtitles.save_shared(target, data, language)
+    from backend.services import video_lists
+
+    if principal.is_system or video_lists.adult(principal.role_id):
+        name = opensubtitles.save_shared(target, data, language)
+    else:  # what a kid or a guest finds is theirs alone, never in the household's list
+        name = opensubtitles.save_own(principal.username or "", target, data, language)
     return {
         "status": "ok",
         "path": target,

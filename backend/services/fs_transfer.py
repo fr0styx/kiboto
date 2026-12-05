@@ -1205,6 +1205,10 @@ class TransferTaskManager:
                 (t for t in self._history if t.id == task_id and t.status == TransferTaskStatus.INTERRUPTED), None
             )
 
+    def interrupted_task(self, task_id: str) -> TransferTask | None:
+        """The transfer a restart stopped, if this is one."""
+        return self._interrupted(task_id)
+
     def _forget(self, task: TransferTask) -> None:
         with self._lock:
             if task in self._history:

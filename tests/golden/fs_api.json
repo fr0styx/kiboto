@@ -2849,13 +2849,15 @@
     "archive_name",
     "destination_dir",
     "format",
+    "leave_encryption_ok",
     "sources"
    ]
   },
   "ArchiveExtractRequest": {
    "class": [
     "archive_path",
-    "destination_dir"
+    "destination_dir",
+    "leave_encryption_ok"
    ]
   },
   "ChecksumRequest": {
