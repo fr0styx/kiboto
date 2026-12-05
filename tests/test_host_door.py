@@ -1117,6 +1117,8 @@ def test_the_door_hands_files_over_only_in_the_storage_folders(audit, monkeypatc
         return host_door.handle({"op": f"files.{name}", "args": args}, 0)
 
     inside, folder = str(store / "a" / "f.txt"), str(store / "a")
+    (store / "a" / "f.txt").write_text("made by Kiboto")  # hand_back and like_source look at what is there
+    (store / "a" / "g.txt").write_text("copied by Kiboto")
     assert op("like_folder", path=inside)["ok"] and op("rights_again", path=inside)["ok"]
     assert op("like_source", src=inside, dst=str(store / "a" / "g.txt"))["ok"]
     assert op("give_back", top=folder)["result"] == {"seen": 0, "given": 0}

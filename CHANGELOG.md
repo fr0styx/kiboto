@@ -78,6 +78,10 @@ Kiboto OS: the root service keeps its own record of where homes, app data and vi
 
 Kiboto OS: the root service refuses to hand folders or files to system accounts, and the file server's remove, turn-off and password operations now refuse system accounts and the admin sign-in account.
 
+Kiboto OS: the root service now refuses file paths with ".." when it hands files back to their owners, acts only on the path it checked, and changes a file only if it is still the one Kiboto made.
+
+Kiboto OS: Kiboto's own user is let into a pool's top folder only for pools actually mounted in the storage folders, and only after the pool was made, imported or unlocked successfully.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

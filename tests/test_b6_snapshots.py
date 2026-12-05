@@ -145,7 +145,7 @@ def test_a_deleted_folder_comes_back_like_it_was_in_the_snapshot(pal, monkeypatc
     monkeypatch.setattr(
         snaps.owned,
         "like_source",
-        lambda src, dst: like.append((os.path.relpath(src, pal.pool), os.path.relpath(dst, pal.pool))),
+        lambda src, dst, **_kw: like.append((os.path.relpath(src, pal.pool), os.path.relpath(dst, pal.pool))),
     )
     snaps.restore(name, "private/deep/note.txt")
     assert _read(_live(pal, "private", "deep", "note.txt")) == "mine"

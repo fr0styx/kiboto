@@ -222,8 +222,9 @@ def test_hand_back_gives_files_only_to_people_and_the_file_server(machine, monke
         ),
     )
     handed = []
-    monkeypatch.setattr(owned, "_hand", lambda path, uid, gid: handed.append((uid, gid)))
+    monkeypatch.setattr(owned, "_hand", lambda path, uid, gid, expect=None: handed.append((uid, gid)))
     inside = str(machine.store / "tank" / "f.txt")
+    (machine.store / "tank" / "f.txt").write_text("made by Kiboto")
 
     def back(uid, gid):
         return host_door.handle({"op": "files.hand_back", "args": {"path": inside, "uid": uid, "gid": gid}}, 0)

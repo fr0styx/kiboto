@@ -233,10 +233,12 @@ def _homes() -> str:
 
 
 def _pool_roots() -> list[str]:
+    """The pools mounted now inside the storage root, as the kernel lists them: never the pool list
+    in the data folder, which the web user writes (door_places.live_pools)."""
     try:
-        from backend.hardware.pal import pool_registry
+        from backend import door_places
 
-        return sorted({str(r.get("mountpoint") or "") for r in pool_registry.load()} - {""})
+        return door_places.live_pools()
     except (OSError, ValueError, ImportError):
         return []
 

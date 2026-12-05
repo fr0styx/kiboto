@@ -85,7 +85,7 @@ def test_a_file_moved_across_drives_keeps_its_owner(share, tmp_path, monkeypatch
     src.write_text("m")
     os.chmod(src, 0o640)
     kept = []
-    monkeypatch.setattr(owned, "like_source", lambda s, d: kept.append((s, d)))
+    monkeypatch.setattr(owned, "like_source", lambda s, d, **_kw: kept.append((s, d)))
     real = os.replace
 
     def other_drive(a, b):

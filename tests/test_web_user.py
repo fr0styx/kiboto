@@ -139,6 +139,7 @@ def test_the_door_lets_in_a_web_user_made_after_it_started(monkeypatch, tmp_path
 
 
 def test_where_the_folders_come_from(monkeypatch):
+    from backend import door_places
     from backend.hardware.pal import pool_registry
     from backend.services import apps_place, pool_places
 
@@ -147,7 +148,8 @@ def test_where_the_folders_come_from(monkeypatch):
     assert web_user._vm_folders("/var/lib/kiboto") == ["/mnt/storage/tank/vms"]
     monkeypatch.setattr(apps_place, "root", lambda: ("/mnt/storage/tank/appdata", True))
     assert web_user._apps_root() == "/mnt/storage/tank/appdata"
-    monkeypatch.setattr(pool_registry, "load", lambda: [{"mountpoint": "/mnt/storage/tank"}, {"mountpoint": ""}])
+    monkeypatch.setattr(pool_registry, "load", lambda: [{"mountpoint": "/etc"}])  # the web user's list: not read
+    monkeypatch.setattr(door_places, "live_pools", lambda: ["/mnt/storage/tank"])
     assert web_user._pool_roots() == ["/mnt/storage/tank"]
 
     def broken(*a):
@@ -155,7 +157,7 @@ def test_where_the_folders_come_from(monkeypatch):
 
     monkeypatch.setattr(pool_places, "vms_root", broken)
     monkeypatch.setattr(apps_place, "root", broken)
-    monkeypatch.setattr(pool_registry, "load", broken)
+    monkeypatch.setattr(door_places, "live_pools", broken)
     assert web_user._vm_folders("/x") == [] and web_user._apps_root() == "" and web_user._pool_roots() == []
 
 
@@ -232,12 +234,14 @@ def test_a_pool_made_later_is_let_into_too(tmp_path, monkeypatch):
 
 def test_the_door_lets_kiboto_into_a_pool_it_made(monkeypatch):
     called = []
-    monkeypatch.setattr(web_user, "let_into_pools", lambda *a, **k: called.append(True) or 1)
+    monkeypatch.setattr(web_user, "let_into_pools", lambda *a, **k: called.append(a) or 1)
     from backend import door_places
 
-    monkeypatch.setattr(door_places, "live_pools", lambda: [])  # never this machine's mounts
+    mounted = [[], ["/mnt/storage/fresh"]]  # before and after: as the kernel lists them, never this machine's
+    monkeypatch.setattr(door_places, "live_pools", lambda: mounted.pop(0))
+    monkeypatch.setattr(door_places, "fill_from_pool", lambda top: {})
     op = host_door._let_in_after(lambda **kw: {"status": "provisioned", **kw})
-    assert op(name="fresh") == {"status": "provisioned", "name": "fresh"} and called == [True]
+    assert op(name="fresh") == {"status": "provisioned", "name": "fresh"} and called == [(["/mnt/storage/fresh"],)]
 
 
 def test_links_left_in_a_pool_are_never_let_into(tmp_path, monkeypatch):

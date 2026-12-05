@@ -93,6 +93,27 @@ the last step:
 - Admins stay root-equivalent: an admin may create pools, accounts and VMs, which the door must
   allow. The door narrows what a bug can do, not what an admin may do.
 
+## What the door never trusts
+
+The web process owns its data folder and may have been taken over, so nothing it wrote decides
+where root acts (December 2026):
+
+- **Places.** The homes, apps and machines folders come from the door's own record
+  (`/etc/kiboto/places/places.json`, root's, 0600; `backend/door_places.py`), never from
+  `storage/places.json`, `storage/apps_place.json` or an account's `home_directory`. A place is
+  recorded only inside the storage folders: once from the web process's choices at the door's first
+  start without a record, afterwards only by the door when a pool is made, imported or unlocked
+  through it. A person's home inside the door is the recorded homes folder plus the account name.
+- **Pools.** The folders the web user is let into are the pools the kernel has mounted inside the
+  storage root, never the rows of `storage/pools.json`; after a pool operation, only the pool that
+  operation mounted, and only when it went well.
+- **Accounts.** Account numbers read from the web process's files are Kiboto's own range only; the
+  file server's remove, turn-off and password operations act only on a person's account, never on
+  root, the web user, the admin sign-in account or another system account.
+- **Paths.** A path the door changes owners or rights on has no `..`; the door resolves it once,
+  acts on that resolved path through a walk that follows no link, and checks it is still the file it
+  looked at (and one Kiboto made) before changing it.
+
 ## Risks
 
 - The door's operation list becomes the security boundary, so each operation needs the same

@@ -444,9 +444,9 @@ def for_helper(folder: str, ours: bool) -> dict[str, int]:
     return how
 
 
-def _hand(path: str, uid: int, gid: int) -> None:
+def _hand(path: str, uid: int, gid: int, expect: os.stat_result | None = None) -> None:
     try:
-        _give(path, uid, gid)
+        _give(path, uid, gid, expect)
     except OSError as e:
         logger.debug("[Files] %s keeps the owner it was made with: %s", path, e)
 
@@ -466,23 +466,24 @@ def _not_roots(dst: str, had: os.stat_result) -> tuple[int, int]:
     return (uid or folder.st_uid or -1, gid or folder.st_gid or -1)
 
 
-def _no_set_id(dst: str, had: os.stat_result) -> None:
+def _no_set_id(dst: str, had: os.stat_result, expect: os.stat_result | None = None) -> None:
     """A copied file never keeps a set-user-id or set-group-id bit; a folder keeps set-group-id
     (it only passes the folder's group on to what is made in it)."""
     if stat.S_ISLNK(had.st_mode):
         return
     keep = 0o3777 if stat.S_ISDIR(had.st_mode) else 0o1777
     try:
-        _mode(dst, stat.S_IMODE(had.st_mode) & keep)
+        _mode(dst, stat.S_IMODE(had.st_mode) & keep, expect)
     except OSError as e:
         logger.debug("[Files] %s keeps the rights it was made with: %s", dst, e)
 
 
-def like_source(src: str, dst: str) -> None:
+def like_source(src: str, dst: str, expect: os.stat_result | None = None) -> None:
     """A restored copy keeps the owner it had: `dst`, which Kiboto copied from `src`, gets the
     owner and group of `src`, and so does everything in it. Copying as root makes root the owner,
     so this runs as root (here or in the host door); what was root's in `src` takes the owner of
-    the folder it lands in instead, and no copied file keeps a set-id bit."""
+    the folder it lands in instead, and no copied file keeps a set-id bit. `expect`: `dst` as the
+    door looked at it, so nothing else put in its place is changed."""
     if _through_door():
         _door("files.like_source", src=src, dst=dst)
         return
@@ -490,10 +491,13 @@ def like_source(src: str, dst: str) -> None:
         return
     try:
         st = os.lstat(src)
+        now = os.lstat(dst)
     except OSError:
         return
-    _hand(dst, *_not_roots(dst, st))
-    _no_set_id(dst, st)
+    if expect is not None and (now.st_dev, now.st_ino) != (expect.st_dev, expect.st_ino):
+        return  # something else is there now: nothing in it is changed
+    _hand(dst, *_not_roots(dst, st), expect)
+    _no_set_id(dst, st, expect)
     if not stat.S_ISDIR(st.st_mode):
         return
     for at, dirs, files in os.walk(src):

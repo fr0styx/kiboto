@@ -199,18 +199,23 @@ def _a_whole_drive(kw: dict[str, Any]) -> None:
 def _let_in_after(op: Callable[..., Any]) -> Callable[..., Any]:
     """A pool made or imported: Kiboto's own user is let into it then, as into the pools there when
     it took that user (web_user.let_into_pools), or it could not make the pool's Recycle Bin. The
-    places the door has not recorded yet (homes, apps, machines) go on it (door_places)."""
+    places the door has not recorded yet (homes, apps, machines) go on it (door_places). Only the
+    pool this operation mounted, found among the kernel's mounts inside the storage root, and only
+    when the operation went well: never a folder the web process's pool list names."""
 
     def run(**kw: Any) -> Any:
         from backend import door_places
 
         before = set(door_places.live_pools())
         done = op(**kw)
-        from backend.services import web_user
+        if isinstance(done, dict) and done.get("status") == "error":
+            return done  # nothing came up: no one is let in anywhere
+        new = sorted(set(door_places.live_pools()) - before)  # mounted by this operation, as the kernel says
+        if new:
+            from backend.services import web_user
 
-        web_user.let_into_pools()
-        for top in sorted(set(door_places.live_pools()) - before)[:1]:
-            door_places.fill_from_pool(top)
+            web_user.let_into_pools(new)
+            door_places.fill_from_pool(new[0])
         return done
 
     return run
@@ -849,15 +854,20 @@ def _fan_register(channel: int, pwm_val: int) -> bool:
 
 
 def _in_storage(path: str, *, leaf: bool = True) -> str:
-    """`path` when it is inside the storage folders and not Kiboto's own (validate_share_path); for
-    a `leaf` its folder is checked, so a link at the end is not followed (owners are set with
-    lchown)."""
+    """The resolved `path` when it is inside the storage folders and not Kiboto's own
+    (validate_share_path); the caller acts on this, never on the path it was sent. For a `leaf` its
+    folder is resolved, so a link at the end is not followed (owners are set with lchown). A `..`
+    is refused: resolved before or after a link in front of it, it names two different folders."""
     from backend.services.samba_engine import validate_share_path
 
-    if not os.path.isabs(path or "") or "\x00" in path:
-        raise ValueError("an absolute path inside the storage folders")
-    validate_share_path(os.path.dirname(path) if leaf else path)
-    return path
+    if not os.path.isabs(path or "") or "\x00" in path or ".." in path.split("/"):
+        raise ValueError("an absolute path inside the storage folders, with no '..' in it")
+    if not leaf:
+        return validate_share_path(path)
+    folder, name = os.path.split(os.path.normpath(path))
+    if not name:
+        raise ValueError("a file or folder inside the storage folders")
+    return os.path.join(validate_share_path(folder), name)
 
 
 def _no_root(*ids: int) -> None:
@@ -891,6 +901,17 @@ def _a_files_owner(uid: int, gid: int) -> bool:
     return True
 
 
+def _kibotos_own(path: str) -> os.stat_result:
+    """What hand_back and like_source change: a file Kiboto made a moment ago (root's or the web
+    process's), as it is now. The change is then made only if the same file is still there."""
+    from backend import owned
+
+    st = os.lstat(path)
+    if st.st_uid not in owned._ours():
+        raise ValueError("only a file Kiboto made is handed on")
+    return st
+
+
 def _files(name: str) -> Callable[..., Any]:
     """owned.py's own function for files and folders in the storage folders (ADR 0006 step 8): the
     door hands what the web process made to the folder's people."""
@@ -901,10 +922,10 @@ def _files(name: str) -> Callable[..., Any]:
 
         for key in ("path", "dst", "src"):
             if key in kw:
-                _in_storage(kw[key])
+                kw[key] = _in_storage(kw[key])
         for key in ("folder", "top"):
             if key in kw:
-                _in_storage(kw[key], leaf=False)
+                kw[key] = _in_storage(kw[key], leaf=False)
         if name == "to_people":
             _no_root(*owned._ids(kw["user"], kw["group"]))
         if name in ("to_people", "to_person") and kw["mode"] & ~0o777:
@@ -918,7 +939,9 @@ def _files(name: str) -> Callable[..., Any]:
         if name == "hand_back":
             if not _a_files_owner(kw["uid"], kw["gid"]):
                 return None  # the web process's own file stays its own
-            return owned._hand(kw["path"], kw["uid"], kw["gid"])
+            return owned._hand(kw["path"], kw["uid"], kw["gid"], _kibotos_own(kw["path"]))
+        if name == "like_source":
+            return owned.like_source(kw["src"], kw["dst"], expect=_kibotos_own(kw["dst"]))
         if name == "give_back":
             return owned.give_back(kw["top"], prune_protected)
         return getattr(owned, name)(**kw)
