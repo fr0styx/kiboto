@@ -864,9 +864,34 @@ def _smartctl(args: list[Any], limit: float) -> dict[str, Any]:
 _TAP = re.compile(r"kbt[0-9a-f]{8}")
 
 
+def _tap_owner() -> str:
+    """The account a machine's tap device belongs to: the one QEMU runs as in the machine's own
+    unit (vm_unit.machine_user: kiboto-vm when that account is there), else the web user. Taps
+    come from the door only where machines run in their own units (Kiboto OS); QEMU as kiboto-vm
+    could not open a tap of the web user's ("could not configure /dev/net/tun") and fell back to
+    NAT. Never a name the caller gives: one of the two accounts."""
+    from backend.services import vm_unit
+
+    owner = vm_unit.machine_user()
+    owner = USER if owner == "root" else owner
+    if owner not in (USER, vm_unit.VM_USER):
+        raise ValueError("a tap device belongs to Kiboto's user or the machines' user")
+    return owner
+
+
+def _tap_uid(name: str, net: str = "/sys/class/net") -> int:
+    """Who the tap device `name` belongs to (-1: nobody, or not readable)."""
+    try:
+        with open(f"{net}/{name}/owner", encoding="ascii") as f:
+            return int(f.read().strip())
+    except (OSError, ValueError):
+        return -1
+
+
 def _vm_tap(name: str, bridge: str) -> bool:
-    """A virtual machine's tap device on a bridge, owned by the web user (vm_qemu.tap_name): only a
-    name of that form, only on a bridge that is there."""
+    """A virtual machine's tap device on a bridge, owned by the account QEMU runs as (_tap_owner;
+    vm_qemu.tap_name): only a name of that form, only on a bridge that is there. A tap left with
+    another owner (made for the web user before) is made again."""
     from backend.proc import run_bounded
 
     if not _TAP.fullmatch(name) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", bridge):
@@ -877,11 +902,12 @@ def _vm_tap(name: str, bridge: str) -> bool:
 
     if is_container_bridge(bridge):  # a container network, not the home network
         raise ValueError(f"{bridge} is a container network")
-    steps = (
-        []
-        if os.path.exists(f"/sys/class/net/{name}")
-        else [["tuntap", "add", "dev", name, "mode", "tap", "user", USER]]
-    )
+    owner = _tap_owner()
+    there = os.path.exists(f"/sys/class/net/{name}")
+    stale = there and _tap_uid(name) != pwd.getpwnam(owner).pw_uid
+    steps = [["link", "del", "dev", name]] if stale else []
+    if stale or not there:
+        steps.append(["tuntap", "add", "dev", name, "mode", "tap", "user", owner])
     steps += [["link", "set", "dev", name, "master", bridge], ["link", "set", "dev", name, "up"]]
     for step in steps:
         r = run_bounded(["ip", *step], timeout=15, capture_output=True, text=True)
@@ -1080,6 +1106,12 @@ def _vm_run_unit(vm_id: str, argv: list[Any], tpm: bool) -> int:
 
     log = vm_store.vm_file(vm_id, "swtpm.log" if tpm else "qemu.log")
     return vm_unit.start_here(vm_id, [str(a) for a in argv], log, tpm=bool(tpm))
+
+
+def _vm_end_unit(vm_id: str, force: bool) -> bool:
+    from backend.services import vm_unit
+
+    return vm_unit.end_here(vm_id, bool(force))
 
 
 def _vm_grant_devices(usb: list[Any], pci: list[Any]) -> dict[str, list[str]]:
@@ -1490,6 +1522,7 @@ OPERATIONS: dict[str, Operation] = {
     "vm.tap_remove": Operation(_vm_tap_remove, {"name": TEXT}, max_len=32),
     # A15: a machine (or its vTPM) in a unit of its own, as Kiboto's user; the log path is the door's
     "vm.run_unit": Operation(_vm_run_unit, {"vm_id": TEXT, "argv": LIST, "tpm": ON}, max_len=64),
+    "vm.end_unit": Operation(_vm_end_unit, {"vm_id": TEXT, "force": ON}, max_len=64),
     "vm.grant_devices": Operation(_vm_grant_devices, {"usb": LIST, "pci": LIST}, max_len=64),
     # the IOMMU flags and cards kept from the start (ADR 0013): fixed files, the admin's password
     "vm.iommu_flags": Operation(

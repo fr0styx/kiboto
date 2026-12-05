@@ -474,6 +474,12 @@ Casting: pressing a control while the player checks the cast no longer fails on 
 
 Wallpaper: renaming a shared picture no longer resets the choice of everyone else who picked it.
 
+Kiboto OS: a virtual machine set to a bridge now joins it instead of falling back to the private network.
+
+Kiboto OS: a virtual machine's console and monitor work again; their sockets no longer fall back to /tmp.
+
+Kiboto OS: Turn off now really ends a virtual machine, and says so when it could not, so the next start works.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

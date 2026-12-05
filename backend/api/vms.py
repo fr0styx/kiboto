@@ -1609,7 +1609,12 @@ async def execute_vm_action(
             fields = {"state": "running"}
 
     elif action == "force_off":
-        await vm_qemu.async_stop_qemu(vm_id, force=True)
+        if await vm_qemu.async_stop_qemu(vm_id, force=True) is False:
+            # still running: "stopped" saved over it made the next start fail
+            raise ShownServerError(
+                f"{target_vm['name']} could not be turned off: it is still running. Try again in a moment.",
+                error="vm_force_off_failed",
+            )
         fields = {"state": "stopped", "uptime_seconds": 0, "ip_address": ""}
 
     # into the list as it is now, not over it: this copy is seconds old after a start or a shutdown

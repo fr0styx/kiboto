@@ -372,10 +372,22 @@ def _make_folders(root: str, folder: str, like: os.stat_result) -> None:
         folder = os.path.dirname(folder)
     for path in reversed(missing):
         os.mkdir(path)
-        os.chmod(path, stat.S_IMODE(like.st_mode) & 0o2777)
+        _rights_like(path, like)
         if os.geteuid() == 0:
             os.chown(path, like.st_uid, like.st_gid)
         _to_the_folder(path)
+
+
+def _rights_like(path: str, like: os.stat_result) -> None:
+    """The shared folder's rights on a folder just made. Inside kiboto.service (RestrictSUIDSGID=yes)
+    a chmod whose mode has the set-group-id bit is refused, and one without it drops the bit the
+    folder inherited from its parent: without root, a folder that has the bit keeps what mkdir
+    gave it, and the root service gives it the folder's rights after (_to_the_folder)."""
+    mode = stat.S_IMODE(like.st_mode) & 0o2777
+    if os.geteuid() == 0:
+        os.chmod(path, mode)
+    elif not os.stat(path).st_mode & stat.S_ISGID:
+        os.chmod(path, mode & 0o777)
 
 
 def _to_the_folder(path: str) -> None:

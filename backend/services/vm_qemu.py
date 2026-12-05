@@ -179,7 +179,8 @@ def tap_name(vm_id: str) -> str:
 
 def _door_tap(vm_id: str, bridge: str) -> str:
     """Once Kiboto is not root, qemu-bridge-helper (set-uid) cannot put a machine on a bridge; the
-    host door makes the machine a tap device on it, owned by Kiboto's user. "" where it does not."""
+    host door makes the machine a tap device on it, owned by the account QEMU runs as (kiboto-vm in
+    the machine's own unit). "" where it does not."""
     from backend import door
 
     if os.geteuid() == 0 or not door.available():
@@ -1170,8 +1171,43 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
         return False, err_msg
 
 
-def _sync_cleanup_qemu_process(vm_id: str, force: bool = False):
-    """Terminates or kills the QEMU process and removes temporary sockets and PID files."""
+UNIT_END_SECS = 10.0  # how long Force off waits for a machine in its own unit to go
+UNIT_END_POLL = 0.2
+
+
+def _end_in_unit(vm_id: str, pid: int, force: bool) -> bool:
+    """A machine in its own unit (A15) runs as the machines' own user: a signal from the web user
+    is refused (EPERM), and Force off said "stopped" while QEMU ran on and the next start failed
+    ("Unit … was already loaded"). The root service ends it; True once the process is gone."""
+    try:
+        vm_unit.end(vm_id, force)
+    except (OSError, ValueError, RuntimeError) as e:  # door.DoorError is a RuntimeError
+        logger.warning("[VM-%s] could not be ended: %s", vm_id, e)
+    deadline = time.monotonic() + UNIT_END_SECS
+    while _pid_is_machine(pid, vm_id):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(UNIT_END_POLL)
+    return True
+
+
+def _signal(vm_id: str, pid: int, force: bool) -> bool:
+    """Ends the machine's process: itself, or through the root service when it runs in its own
+    unit. False when it is still there (refused)."""
+    if os.geteuid() != 0 and in_own_unit(pid):
+        return _end_in_unit(vm_id, pid, force)
+    try:
+        os.kill(pid, signal.SIGKILL if force else signal.SIGTERM)
+    except PermissionError:
+        return False
+    except OSError as e:
+        logger.debug("[VM-%s] the machine's process was gone already: %s", vm_id, e)
+    return True
+
+
+def _sync_cleanup_qemu_process(vm_id: str, force: bool = False) -> bool:
+    """Terminates or kills the QEMU process and removes temporary sockets and PID files. False when
+    the process is still running (it was not ours to end): it stays known as running then."""
     vm_id = vm_store.checked_vm_id(vm_id)
     entry = vm_store._RUNNING_QEMU_PROCS.pop(vm_id, None)
     proc = entry.get("proc") if entry else None
@@ -1196,10 +1232,10 @@ def _sync_cleanup_qemu_process(vm_id: str, force: bool = False):
             except subprocess.TimeoutExpired:
                 proc.kill()
 
-    if pid and pid != TEST_PID and _pid_is_machine(pid, vm_id):
-        sig = signal.SIGKILL if force else signal.SIGTERM
-        with contextlib.suppress(OSError):
-            os.kill(pid, sig)
+    if pid and pid != TEST_PID and _pid_is_machine(pid, vm_id) and not _signal(vm_id, pid, force):
+        if entry:
+            vm_store._RUNNING_QEMU_PROCS.setdefault(vm_id, entry)
+        return False
 
     pid_file = vm_store.vm_file(vm_id, "qemu.pid")
     if os.path.exists(pid_file):
@@ -1207,6 +1243,7 @@ def _sync_cleanup_qemu_process(vm_id: str, force: bool = False):
             os.remove(pid_file)
 
     _forget_process(vm_id)
+    return True
 
 
 def _remove_socket_in(made: str, allowed_dir: str) -> None:
@@ -1259,8 +1296,9 @@ def ask_to_shut_down(vm_id: str) -> bool:
     return False
 
 
-async def async_stop_qemu(vm_id: str, force: bool = False):
-    """Asynchronously stops the QEMU process without blocking the FastAPI event loop."""
+async def async_stop_qemu(vm_id: str, force: bool = False) -> bool:
+    """Asynchronously stops the QEMU process without blocking the FastAPI event loop. False when it
+    is still running."""
     vm_store._STOP_ASKED.add(vm_id)  # however it ends (a powerdown, or SIGKILL after it), it was asked
     if not force:
         qmp_res = await asyncio.to_thread(_qmp_command, vm_id, "system_powerdown", None, 1.5)
@@ -1272,7 +1310,7 @@ async def async_stop_qemu(vm_id: str, force: bool = False):
                 if not is_alive:
                     break
 
-    await asyncio.to_thread(_sync_cleanup_qemu_process, vm_id, force=force)
+    return await asyncio.to_thread(_sync_cleanup_qemu_process, vm_id, force=force)
 
 
 def shut_down_all(

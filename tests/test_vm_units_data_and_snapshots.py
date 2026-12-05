@@ -14,6 +14,7 @@
 import os
 import stat
 import subprocess
+import sys
 
 import pytest
 from fastapi import HTTPException
@@ -102,6 +103,8 @@ def test_as_root_nothing_of_it_applies(data):
 def test_the_socket_folder_is_group_shared_whatever_the_umask(tmp_path, monkeypatch):
     shared = tmp_path / "kiboto-vms"
     shared.mkdir()
+    if sys.platform.startswith("linux"):
+        os.chmod(shared, 0o2770)  # as tmpfiles makes it; Linux hands the bit on to folders made in it
     monkeypatch.setattr(vm_unit, "VM_RUN_DIR", str(shared))
     old = os.umask(0o022)
     try:
@@ -110,8 +113,8 @@ def test_the_socket_folder_is_group_shared_whatever_the_umask(tmp_path, monkeypa
         os.umask(old)
     mode = stat.S_IMODE(os.stat(path).st_mode)
     assert path == os.path.realpath(shared / "vm1") and mode & 0o770 == 0o770
-    if os.stat(path).st_gid in os.getgroups() or os.getuid() == 0:
-        assert mode & stat.S_ISGID  # sockets in it keep the web user's group
+    # sockets in it keep the web user's group: the bit comes from the parent, never from a chmod
+    assert bool(mode & stat.S_ISGID) == bool(os.stat(shared).st_mode & stat.S_ISGID)
 
 
 def test_own_mode_never_follows_a_link(tmp_path):

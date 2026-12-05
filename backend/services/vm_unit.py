@@ -12,11 +12,14 @@ presses the machine's power button and waits, so the guest shuts down cleanly th
 Elsewhere (Companion in a container) nothing changes: QEMU stays a child of the web process.
 """
 
+import contextlib
+import errno
 import json
 import logging
 import os
 import re
 import socket
+import stat
 import subprocess
 import sys
 import threading
@@ -63,25 +66,66 @@ HARDENING = (
 
 
 def vm_socket_dir(vm_id: str) -> str:
-    """Returns a per-VM runtime directory for QMP, VNC, serial, and QGA sockets (0770 group-shared
+    """Returns a per-VM runtime directory for QMP, VNC, serial, and QGA sockets (2770 group-shared
     under /run/kiboto-vms when kiboto-vm and kiboto collaborate, or private 0700 in /tmp)."""
     if not _ID.fullmatch(str(vm_id or "")):
         raise ValueError("Invalid virtual machine id.")
     use_shared = os.path.isdir(VM_RUN_DIR) and os.access(VM_RUN_DIR, os.W_OK | os.X_OK)
     base = VM_RUN_DIR if use_shared else f"/tmp/kiboto-vms-{os.getuid()}"
-    # setgid: the sockets QEMU (kiboto-vm) makes in it keep the web user's group, which connects
-    mode = 0o2770 if use_shared else 0o700
+    path = base
     try:
-        os.makedirs(base, mode=mode & 0o777, exist_ok=True)
+        os.makedirs(base, mode=0o770 if use_shared else 0o700, exist_ok=True)
         base_real = os.path.realpath(base)
         path = os.path.realpath(os.path.join(base_real, vm_id))
         if not path.startswith(base_real.rstrip(os.sep) + os.sep):
             raise ValueError("Invalid virtual machine socket path.")
-        os.makedirs(path, mode=mode & 0o777, exist_ok=True)
-        _own_mode(path, mode)
+        if use_shared:
+            _make_shared(path)
+        else:
+            os.makedirs(path, mode=0o700, exist_ok=True)
+            _own_mode(path, 0o700)
         return path
-    except OSError:
+    except OSError as e:
+        # console and monitor then fail for QEMU in its own unit (kiboto-vm cannot reach the web
+        # user's /tmp): said, not hidden
+        logger.warning("[VM-%s] sockets go to /tmp: %s could not be made (%s)", vm_id, path, e)
         return "/tmp"
+
+
+SHARED_MODE = 0o770
+_UMASK_LOCK = threading.Lock()
+
+
+def shared_mode_ok(mode: int, parent_mode: int) -> bool:
+    """A machine's socket folder is right when its group may use it and it has the set-group-id bit
+    whenever its parent (VM_RUN_DIR, 2770 from tmpfiles) has it: Linux hands that bit on to a
+    folder made in it, and through it the web user's group to the sockets QEMU makes."""
+    want = SHARED_MODE | (parent_mode & stat.S_ISGID)
+    return stat.S_ISDIR(mode) and (mode & want) == want
+
+
+def _make_shared(path: str, again: bool = True) -> None:
+    """The machine's folder under VM_RUN_DIR, for QEMU (kiboto-vm, in the web user's group) to make
+    its sockets in. Under kiboto.service's RestrictSUIDSGID=yes every chmod whose mode has the
+    set-group-id bit is refused (EPERM), and one without it clears the bit the folder inherited:
+    the folder gets its rights when it is made, under a umask that lets the group in, and is never
+    changed after. A folder of ours left wrong by an earlier Kiboto (2750) is made again when it is
+    empty; anything else is an OSError (the caller falls back to /tmp and says so)."""
+    with _UMASK_LOCK:
+        old = os.umask(0o007)
+        try:
+            with contextlib.suppress(FileExistsError):  # made before: its rights are checked below
+                os.mkdir(path, SHARED_MODE)
+        finally:
+            os.umask(old)
+    st = os.lstat(path)
+    if shared_mode_ok(st.st_mode, os.stat(os.path.dirname(path)).st_mode):
+        return
+    if again and stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid():
+        os.rmdir(path)  # OSError when something is still in it
+        _make_shared(path, again=False)
+        return
+    raise PermissionError(errno.EACCES, f"not group-shared ({oct(st.st_mode & 0o7777)})", path)
 
 
 def _own_mode(path: str, mode: int) -> None:
@@ -199,6 +243,22 @@ def program(name: str, dirs: tuple[str, ...] = PROGRAM_DIRS) -> str:
     raise ValueError(f"{name} is not installed.")
 
 
+def machine_user() -> str:
+    """The account a machine's unit runs QEMU as: its own (kiboto-vm) when Kiboto runs as its own
+    user and that account is there, else Kiboto's user; root where Kiboto runs as root."""
+    import pwd
+
+    from backend.services import web_user
+
+    if not web_user.is_on():
+        return "root"
+    try:
+        pwd.getpwnam(VM_USER)
+    except KeyError:
+        return web_user.USER
+    return VM_USER
+
+
 def start_here(
     vm_id: str,
     argv: list[str],
@@ -224,18 +284,9 @@ def start_here(
         raise ValueError("Invalid log path.")
     groups = "kvm"
     if not user:
-        import pwd
-
         from backend.services import web_user
 
-        if web_user.is_on():
-            try:
-                pwd.getpwnam(VM_USER)
-                user = VM_USER
-            except KeyError:
-                user = web_user.USER
-        else:
-            user = "root"
+        user = machine_user()
         groups = " ".join(web_user.GROUPS)
     here = here or CURRENT
     if tpm:
@@ -280,6 +331,24 @@ def start_here(
     if done.returncode != 0:
         raise ValueError(f"The machine could not be started: {(done.stderr or done.stdout or '').strip()[:300]}")
     return main_pid(vm_id, tpm, run)
+
+
+def end_here(vm_id: str, force: bool, run: Run | None = None) -> bool:
+    """Root: ends the machine's process in its own unit (Force off, or after a shutdown that was not
+    heard). The web user cannot signal it: it runs as the machines' own user. SIGKILL for force,
+    else SIGTERM; never the unit's stop command (its power button waits up to STOP_WAIT_SECS)."""
+    sig = "SIGKILL" if force else "SIGTERM"
+    done = (run or _run)(["systemctl", "kill", f"--signal={sig}", f"{unit_of(vm_id)}.service"], timeout=15)
+    if done.returncode != 0:
+        raise ValueError(f"The machine could not be ended: {(done.stderr or done.stdout or '').strip()[:300]}")
+    return True
+
+
+def end(vm_id: str, force: bool) -> None:
+    """The web process's side of end_here, through the root service."""
+    from backend import door
+
+    door.call("vm.end_unit", vm_id=vm_id, force=bool(force))
 
 
 def main_pid(vm_id: str, tpm: bool = False, run: Run | None = None) -> int:
