@@ -420,6 +420,8 @@ Start's search finds Kiboto's apps by their English names in every language, so 
 
 Start's search no longer offers “Refresh system readings” to people who cannot see the hardware.
 
+Start menu: Space opens a focused app, a search result's menu works from the keyboard, a long press on a tablet no longer swallows the next tap, and Start no longer opens behind a dialog or shows the previous person's apps after switching person.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

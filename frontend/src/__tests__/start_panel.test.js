@@ -139,6 +139,19 @@ describe('opening and closing', () => {
     expect(panel.toggleStart(ctx())).toBe(true);
   });
 
+  it('never opens while a native <dialog> is modal; one opened with show() does not stop it', () => {
+    document.body.insertAdjacentHTML('beforeend', '<dialog id="dlg" open><button>ok</button></dialog>');
+    const dlg = $('#dlg');
+    expect(panel.mayOpen()).toBe(true); // open, not modal (show())
+    const matches = dlg.matches.bind(dlg);
+    // opened with showModal(), as a browser reports it (jsdom has no showModal)
+    dlg.matches = (sel) => sel === ':modal' || matches(sel);
+    expect(panel.mayOpen()).toBe(false);
+    expect(panel.toggleStart(ctx())).toBe(false);
+    dlg.removeAttribute('open');
+    expect(panel.toggleStart(ctx())).toBe(true);
+  });
+
   it('closes when the screen locks, the person signs out or another person signs in', () => {
     for (const ev of ['auth:locked', 'auth:logout', 'auth:required', 'auth:session-locked']) {
       panel.toggleStart(ctx(), { opener: button });
@@ -251,6 +264,36 @@ describe('search', () => {
     key(document.activeElement, 'Escape');
   });
 
+  it('the result’s menu keeps focus until it closes: its arrows move, Escape closes it and returns to the box', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    const input = $('#kb-start-search');
+    type('photos');
+    key(input, 'F10', { shiftKey: true });
+    const items = $$('.cw-menu [role="menuitem"]');
+    expect(document.activeElement).toBe(items[0]);
+    key(document.activeElement, 'ArrowDown');
+    expect(document.activeElement).toBe(items[1]);
+    expect(input.getAttribute('aria-activedescendant')).toBe('kb-start-opt-0'); // the result did not move
+    key(document.activeElement, 'Escape');
+    expect($('.cw-menu')).toBeNull();
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('photos'); // the Escape closed only the menu
+    expect(panel.isOpen()).toBe(true);
+  });
+
+  it('a right-clicked result’s menu item gives focus back to the box, not the page', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    type('calendar');
+    $('#kb-start-opt-0').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(document.activeElement.closest('.cw-menu')).not.toBeNull();
+    $$('.cw-menu [role="menuitem"]')
+      .find((b) => b.textContent === 'Pin to Start')
+      .click();
+    expect(JSON.parse(localStorage.getItem(PINS_STORE))).toContain('calendar');
+    expect(document.activeElement).toBe($('#kb-start-search'));
+    expect(panel.isOpen()).toBe(true);
+  });
+
   it('Down from an empty box goes to the first pinned app', () => {
     panel.toggleStart(ctx(), { opener: button });
     key($('#kb-start-search'), 'ArrowDown');
@@ -293,6 +336,17 @@ describe('Pinned and All apps', () => {
     expect(document.activeElement).toBe(tiles[0]);
     key(tiles[0], 'PageUp');
     expect(document.activeElement).toBe(tiles[0]);
+  });
+
+  it('Space on a tile opens it, as Enter does', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    const tile = $('[data-nav="pinned"] .kb-start-tile[data-key="videos"]');
+    tile.focus();
+    key(tile, ' ');
+    expect(document.activeElement).toBe(tile);
+    if (document.activeElement === tile) tile.click(); // the browser's own activation, on keyup, of the focused button
+    expect(opened).toEqual(['videos']);
+    expect($('#kb-start-search').value).toBe('');
   });
 
   it('typing on a tile goes to the search box', () => {
@@ -406,6 +460,68 @@ describe('an app’s menu', () => {
     tile.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
     tile.click();
     expect(opened).toEqual([]);
+  });
+
+  const touch = (el, type) =>
+    el.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true }), { pointerType: 'touch' }));
+  const rightClick = (el) => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+
+  it('a long press with no click after it swallows no later tap, and Android’s contextmenu opens no second menu', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    const held = $('[data-nav="pinned"] .kb-start-tile[data-key="photos"]');
+    vi.useFakeTimers();
+    touch(held, 'pointerdown');
+    vi.advanceTimersByTime(600);
+    const menu = $('.cw-menu');
+    expect(menu).not.toBeNull();
+    rightClick(held); // the browser's own long-press event, after the timer
+    expect($('.cw-menu')).toBe(menu);
+    touch(held, 'pointerup'); // and no click
+    vi.useRealTimers();
+    const next = $('[data-nav="pinned"] .kb-start-tile[data-key="videos"]');
+    touch(next, 'pointerdown');
+    touch(next, 'pointerup');
+    next.click();
+    expect(opened).toEqual(['videos']);
+  });
+
+  it('a contextmenu before the timer stops it, and swallows the click that ends the press', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    const held = $('[data-nav="pinned"] .kb-start-tile[data-key="photos"]');
+    vi.useFakeTimers();
+    touch(held, 'pointerdown');
+    vi.advanceTimersByTime(300);
+    rightClick(held);
+    const menu = $('.cw-menu');
+    expect(menu).not.toBeNull();
+    vi.advanceTimersByTime(600);
+    vi.useRealTimers();
+    expect($('.cw-menu')).toBe(menu); // the timer opened no second one
+    touch(held, 'pointerup');
+    held.click();
+    expect(opened).toEqual([]);
+  });
+
+  it('scrolling the lists more than 10 px stops a long press; a smaller nudge does not', () => {
+    panel.toggleStart(ctx(), { opener: button });
+    const body = $('.kb-start-body');
+    const held = $('[data-nav="pinned"] .kb-start-tile[data-key="photos"]');
+    vi.useFakeTimers();
+    touch(held, 'pointerdown');
+    body.scrollTop = 6;
+    body.dispatchEvent(new Event('scroll'));
+    vi.advanceTimersByTime(600);
+    expect($('.cw-menu')).not.toBeNull();
+    touch(held, 'pointerup');
+    held.click(); // the click that ended that press
+    key(document.activeElement, 'Escape'); // closes that menu
+    body.scrollTop = 0;
+    touch(held, 'pointerdown');
+    body.scrollTop = 30;
+    body.dispatchEvent(new Event('scroll'));
+    vi.advanceTimersByTime(600);
+    vi.useRealTimers();
+    expect($('.cw-menu')).toBeNull();
   });
 });
 

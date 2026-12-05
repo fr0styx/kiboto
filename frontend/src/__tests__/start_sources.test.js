@@ -180,6 +180,34 @@ describe('reading the lists', () => {
     expect(panel.isOpen()).toBe(false);
     expect(src.householdSource.items({ ctx: ctx() })).toEqual([]);
   });
+
+  it('an answer that arrives after a change of person is dropped: nothing in the next person’s Start, seen list or pins', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(2_000_000); // a frozen clock: the late list would look fresh
+    let release;
+    replies['/api/apps/mine'] = () => new Promise((r) => (release = r));
+    panel.toggleStart(ctx(), { opener: button });
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    // the owner picks Switch person; Sam signs in before the owner's answer arrives
+    KibotoEventBus.emit('session:user', MEMBER);
+    user = MEMBER;
+    localStorage.setItem(model.PINS_STORE, JSON.stringify(['fm', 'management']));
+    localStorage.setItem(model.SEEN_STORE, JSON.stringify({ known: [], fresh: [] }));
+    release({ apps: [app('secret-app')] });
+    await settle();
+    await settle();
+    expect(src.householdSource.items({ ctx: ctx() })).toEqual([]);
+    expect(model.readSeen().known).toEqual([]);
+    expect(model.storedPins()).toEqual(['fm', 'management']);
+    replies['/api/apps/mine'] = { apps: [app('immich')] };
+    api.get.mockClear();
+    await openStart();
+    expect(api.get).toHaveBeenCalledWith('/api/apps/mine'); // Sam's own list, read now
+    expect(tile('docker:secret-app')).toBeNull();
+    expect(tile('docker:immich')).not.toBeNull();
+    expect(model.readSeen().known).toEqual(['docker:immich']);
+    expect(model.storedPins()).not.toContain('docker:secret-app');
+    clock.mockRestore();
+  });
 });
 
 describe('a household app', () => {
@@ -296,6 +324,25 @@ describe('a stopped app', () => {
     expect(toasts.pop()).toEqual(['gitea is running now. Choose it again to open it.', 'success']);
   });
 
+  it('stops waiting when the person changes: nothing marked, no toast, no more requests', async () => {
+    const stoppedApp = app('gitea', { state: 'exited', can: ['open', 'restart'] });
+    const tab = { document: { body: {} }, location: { href: '' }, close: vi.fn() };
+    vi.spyOn(window, 'open').mockReturnValue(tab);
+    localStorage.setItem(model.SEEN_STORE, JSON.stringify({ known: ['docker:gitea'], fresh: ['docker:gitea'] }));
+    let reads = 0;
+    replies['/api/apps/mine'] = () => {
+      reads++;
+      src.resetSources(); // signed out while the app was starting (the panel resets on session:user)
+      return { apps: [{ ...stoppedApp, state: 'running' }] };
+    };
+    expect(await src.startAndOpen(stoppedApp, ctx())).toBe(false);
+    expect(reads).toBe(1);
+    expect(tab.close).toHaveBeenCalled();
+    expect(tab.location.href).toBe('');
+    expect(toasts).toEqual([]);
+    expect(model.readSeen().fresh).toEqual(['docker:gitea']); // not marked opened in the next person's store
+  });
+
   it('otherwise says whom to ask, and opens nothing', async () => {
     const open = vi.spyOn(window, 'open');
     expect(src.openApp(app('gitea', { state: 'exited', ask: ['Alex', 'Kim'] }), ctx())).toBe(false);
@@ -321,6 +368,30 @@ describe('hiding', () => {
     expect(opt.textContent).toContain('Hidden from your Start');
     pick(menu(opt), 'Show in my Start').click();
     expect(model.hiddenKeys().has('docker:jellyfin')).toBe(false);
+  });
+
+  it('hiding an app keeps focus in Start: on the tile now in its place, or the heading when none is left', async () => {
+    replies['/api/apps/mine'] = { apps: [app('jellyfin'), app('immich')] };
+    await openStart();
+    const tiles = $$('[data-nav="all"] .kb-start-tile');
+    const at = tiles.indexOf(tile('docker:jellyfin'));
+    const after = tiles[at + 1].dataset.key;
+    tile('docker:jellyfin').focus();
+    pick(menu(tile('docker:jellyfin')), 'Hide from my Start').click();
+    expect(tile('docker:jellyfin')).toBeNull();
+    expect(panel.isOpen()).toBe(true);
+    expect(document.activeElement.closest('[data-nav="all"]')).not.toBeNull();
+    expect(document.activeElement.dataset.key).toBe(after);
+    expect(document.activeElement.tabIndex).toBe(0);
+    // the only pinned app hidden: Pinned's heading takes focus
+    localStorage.setItem(model.PINS_STORE, JSON.stringify(['docker:immich']));
+    panel.close();
+    await openStart();
+    tile('docker:immich', 'pinned').focus();
+    pick(menu(tile('docker:immich', 'pinned')), 'Hide from my Start').click();
+    expect($('[data-nav="pinned"]')).toBeNull();
+    expect(document.activeElement.id).toBe('kb-start-pinned-h');
+    expect(panel.isOpen()).toBe(true);
   });
 
   it('an administrator hides an app from everyone’s Start; others no longer get it at all', async () => {

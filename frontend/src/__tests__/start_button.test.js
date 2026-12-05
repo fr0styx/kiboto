@@ -98,6 +98,28 @@ describe('the button', () => {
     expect(document.activeElement.id).toBe('here');
   });
 
+  it('Ctrl+K does nothing while a native modal dialog is open', async () => {
+    KibotoEventBus.emit('session:user', OWNER);
+    DockManager.render();
+    document.body.insertAdjacentHTML('beforeend', '<dialog id="dlg" open><button id="in-dlg">ok</button></dialog>');
+    const dlg = document.getElementById('dlg');
+    const matches = dlg.matches.bind(dlg);
+    dlg.matches = (sel) => sel === ':modal' || matches(sel); // opened with showModal() (jsdom has none)
+    document.getElementById('in-dlg').focus();
+    const opens = [];
+    const off = KibotoEventBus.on('start:opened', () => opens.push(1));
+    ctrlK();
+    // the same queue as the shortcut: once this resolves, the shortcut's own call has run too
+    expect(await start.toggleStart({ search: true })).toBe(false);
+    off();
+    expect(opens).toEqual([]);
+    expect(panel.isOpen()).toBe(false);
+    expect(document.activeElement.id).toBe('in-dlg');
+    dlg.removeAttribute('open');
+    ctrlK();
+    await vi.waitFor(() => expect(panel.isOpen()).toBe(true));
+  });
+
   it('pins to the dock and adds to the desktop through what the dock hands it', async () => {
     KibotoEventBus.emit('session:user', OWNER);
     DockManager.render();

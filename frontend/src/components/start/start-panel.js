@@ -70,6 +70,9 @@ let _ime = null;
 let _userId = null;
 let _statusTimer = 0;
 let _swallowClick = false;
+/** Stops the long press under way (null: none). @type {(() => void) | null} */
+let _cancelPress = null;
+let _pressTop = 0; // where the lists were scrolled to when the press began
 let _hover = false;
 let _pending = false;
 
@@ -98,11 +101,21 @@ function shown(el) {
   return true;
 }
 
+/** A native <dialog> opened with showModal() (one opened with show() is not modal). */
+function nativeModal(d) {
+  try {
+    return d.matches(':modal');
+  } catch {
+    return true; // a browser that does not know :modal: an open dialog counts as modal
+  }
+}
+
 /** Start never opens over the lock screen, the sign-in page or a modal dialog. */
 export function mayOpen() {
   const root = document.documentElement;
   if (root.classList.contains('is-desktop-locked') || root.classList.contains('auth-required')) return false;
   if (['lock-overlay', 'login-overlay'].some((id) => shown(document.getElementById(id)))) return false;
+  if (Array.from(document.querySelectorAll('dialog[open]')).some(nativeModal)) return false;
   const modal = document.querySelectorAll('[role="dialog"][aria-modal="true"], #confirm-toast-modal.open');
   return !Array.from(modal).some(shown);
 }
@@ -351,6 +364,7 @@ function render() {
   const focusKey = /** @type {HTMLElement | null} */ (document.activeElement)?.closest?.('.kb-start-tile')?.dataset
     ?.key;
   const focusNav = document.activeElement?.closest?.('[data-nav]')?.getAttribute('data-nav');
+  const focusAt = focusKey ? navTiles(focusNav).indexOf(/** @type {any} */ (document.activeElement)) : -1;
   _items = collect(user);
   _panel.setAttribute('aria-label', t('stm.button', 'Start'));
   _pending = false;
@@ -364,12 +378,36 @@ function render() {
     if (first) first.tabIndex = 0; // one tab stop per list
   }
   if (_query) showResults();
-  if (focusKey) {
-    const again =
-      home.querySelector(`[data-nav="${focusNav}"] .kb-start-tile[data-key="${CSS.escape(focusKey)}"]`) ||
-      home.querySelector(`.kb-start-tile[data-key="${CSS.escape(focusKey)}"]`);
-    if (again) roveTo(/** @type {HTMLElement} */ (again));
-  }
+  if (focusKey) refocus(focusKey, focusNav, focusAt);
+}
+
+/** The tiles of one list (Pinned, All apps in every group) in order. */
+function navTiles(nav) {
+  return Array.from(_panel?.querySelectorAll(`[data-nav="${nav}"] .kb-start-tile`) || []);
+}
+
+/** @type {Record<string, string>} */
+const NAV_HEADS = { pinned: 'kb-start-pinned-h', recent: 'kb-start-recent-h', all: 'kb-start-all-h' };
+
+/**
+ * Focus after drawing again: the same tile; if it is gone (hidden from Start), the tile now at its
+ * place in that list, else the list's heading, else the search box. Focus never falls out of Start.
+ */
+function refocus(key, nav, at) {
+  const home = /** @type {HTMLElement} */ (_panel?.querySelector('.kb-start-home'));
+  const again =
+    home.querySelector(`[data-nav="${nav}"] .kb-start-tile[data-key="${CSS.escape(key)}"]`) ||
+    home.querySelector(`.kb-start-tile[data-key="${CSS.escape(key)}"]`);
+  if (again) return roveTo(/** @type {HTMLElement} */ (again));
+  const tiles = navTiles(nav);
+  if (tiles.length) return roveTo(/** @type {HTMLElement} */ (tiles[Math.max(0, Math.min(at, tiles.length - 1))]));
+  const head = /** @type {HTMLElement | null} */ (
+    nav && NAV_HEADS[nav] ? document.getElementById(NAV_HEADS[nav]) : null
+  );
+  if (head && _panel?.contains(head)) {
+    head.tabIndex = -1; // focusable from code only: no new tab stop
+    head.focus();
+  } else /** @type {HTMLElement | null} */ (_panel?.querySelector('#kb-start-search'))?.focus();
 }
 
 /** Where the panel goes: beside the Start button, for a dock at the bottom, left or top. */
@@ -474,6 +512,7 @@ function open(opts = {}) {
 export function close({ focus = false } = {}) {
   if (!isOpen() || !_panel) return;
   cancelDrag();
+  _cancelPress?.();
   closeAppMenu();
   _panel.classList.remove('open');
   _panel.hidden = true;
@@ -734,8 +773,8 @@ function onTileKey(e, btn) {
       const forward = e.key === 'ArrowDown' || e.key === (rtl ? 'ArrowLeft' : 'ArrowRight');
       to = forward ? tiles(lists[at + 1])[0] : tiles(lists[at - 1]).slice(-1)[0];
     }
-  } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    // typing on a tile types into the search box (the letter lands there)
+  } else if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    // typing on a tile types into the search box (the letter lands there); Space opens the tile
     /** @type {HTMLElement | null} */ (_panel?.querySelector('#kb-start-search'))?.focus();
     return;
   } else if (e.key === 'Process') {
@@ -802,13 +841,23 @@ function menuItems(item) {
   return out;
 }
 
-/** The menu of an entry; focus goes back to `back` (a tile, or the search box for a result). */
+/**
+ * The menu of an entry; focus goes back to `back` (a tile, or the search box for a result) when it
+ * closes. Until then focus stays in the menu, so its arrow keys, Enter and Escape work.
+ */
 function showMenu(item, anchor, back = anchor) {
   const moves = anchor?.closest?.('[data-nav="pinned"]') ? moveItems(item) : []; // a tile in Pinned
-  const items = [...menuItems(item), ...moves];
-  const menu = openAppMenu(anchor, { title: item.name, items, onCancel: () => back?.focus?.() });
-  if (menu && back !== anchor) back.focus?.();
-  return menu;
+  let items = [...menuItems(item), ...moves];
+  if (back !== anchor)
+    // a result's row takes no focus: the box gets it back before the item runs
+    items = items.map((it) => ({
+      ...it,
+      onClick: () => {
+        back?.focus?.();
+        return it.onClick?.();
+      },
+    }));
+  return openAppMenu(anchor, { title: item.name, items, onCancel: () => back?.focus?.() });
 }
 
 /* ---------- wiring ---------- */
@@ -860,34 +909,50 @@ function onPanelClick(e) {
   ({ account: openAccount, switch: switchPerson, lock: lockScreen, signout: signOut, power: openPower })[act]?.();
 }
 
+/** A right-click, or Android's long press; a long press may have opened the menu already. */
 function onContextMenu(e) {
   const target = /** @type {HTMLElement} */ (e.target);
   const tile = /** @type {HTMLElement | null} */ (target.closest('.kb-start-tile, .kb-start-opt'));
   if (!tile) return;
   e.preventDefault();
-  const item = tile.classList.contains('kb-start-opt') ? rowAt(Number(tile.dataset.i)) : itemByKey(tile.dataset.key);
-  if (item && !item.noMenu) showMenu(item, tile);
+  if (_swallowClick) return; // the long press's own timer was first
+  const touch = Boolean(_cancelPress); // the browser's was first: the timer opens nothing more,
+  _cancelPress?.();
+  if (touch) _swallowClick = true; // nor does the tap that ends the press
+  const opt = tile.classList.contains('kb-start-opt');
+  const item = opt ? rowAt(Number(tile.dataset.i)) : itemByKey(tile.dataset.key);
+  const box = /** @type {HTMLElement | null} */ (_panel?.querySelector('#kb-start-search'));
+  if (item && !item.noMenu) showMenu(item, tile, opt && box ? box : tile); // a result's row takes no focus
 }
 
-/** A long press on a touch screen opens the menu (iOS never sends contextmenu). */
+/**
+ * A long press on a touch screen opens the menu (iOS never sends contextmenu): own timer, cancelled
+ * by a move, a lift or a scroll of the lists.
+ */
 function onPointerDown(e) {
+  _swallowClick = false; // a new touch: a long press that ended without a click swallows nothing more
   if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
   const tile = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('.kb-start-tile'));
   if (!tile) return;
+  _cancelPress?.();
   const x = e.clientX;
   const y = e.clientY;
+  _pressTop = _panel?.querySelector('.kb-start-body')?.scrollTop || 0;
   const timer = setTimeout(() => {
+    _cancelPress = null;
     _swallowClick = true;
     const item = itemByKey(tile.dataset.key);
     if (item) showMenu(item, tile);
   }, LONG_PRESS_MS);
   const stop = () => {
     clearTimeout(timer);
+    _cancelPress = null;
     tile.removeEventListener('pointerup', stop);
     tile.removeEventListener('pointercancel', stop);
     tile.removeEventListener('pointermove', moved);
   };
   const moved = (/** @type {PointerEvent} */ m) => Math.hypot(m.clientX - x, m.clientY - y) > 10 && stop();
+  _cancelPress = stop;
   tile.addEventListener('pointerup', stop);
   tile.addEventListener('pointercancel', stop);
   tile.addEventListener('pointermove', moved);
@@ -900,6 +965,11 @@ function wire(panel) {
   panel.addEventListener('click', onPanelClick);
   panel.addEventListener('contextmenu', onContextMenu);
   panel.addEventListener('pointerdown', onPointerDown);
+  // scrolling the lists is not a long press; a late scroll event that moved nothing cancels nothing
+  const body = /** @type {HTMLElement} */ (panel.querySelector('.kb-start-body'));
+  body.addEventListener('scroll', () => Math.abs(body.scrollTop - _pressTop) > 10 && _cancelPress?.(), {
+    passive: true,
+  });
   wireReorder(panel, { move: movePinned }); // dragging a pinned tile with a mouse
   // a list that arrives while the pointer is over Start waits until it leaves (nothing moves under a click)
   panel.addEventListener('pointermove', () => (_hover = true));
@@ -927,6 +997,7 @@ for (const ev of ['auth:locked', 'auth:session-locked', 'auth:logout', 'auth:req
   KibotoEventBus.on?.(ev, () => close({ focus: false }));
 KibotoEventBus.on?.('session:user', (/** @type {any} */ user) => {
   if ((user?.id ?? null) === _userId) return;
+  _userId = user?.id ?? null;
   close({ focus: false });
   resetSources(); // another person's apps are not kept
 });

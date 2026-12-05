@@ -68,9 +68,12 @@ const _apps = { list: /** @type {any[] | null} */ (null), at: 0, busy: /** @type
 const _vms = { list: /** @type {any[] | null} */ (null), at: 0, busy: /** @type {Promise<boolean> | null} */ (null) };
 const _defs = { list: /** @type {any} */ (null), at: 0, busy: /** @type {Promise<boolean> | null} */ (null) };
 let _fresh = new Set();
+/** Counts the changes of person: an answer read for the person before is dropped, never shown. */
+let _gen = 0;
 
-/** Forgets both lists (a change of person; tests). */
+/** Forgets both lists (a change of person; tests). An answer still on its way is dropped. */
 export function resetSources() {
+  _gen++;
   for (const s of [_apps, _vms, _defs]) {
     s.list = null;
     s.at = 0;
@@ -93,16 +96,21 @@ const sharedKeys = (list) =>
 function reread(box, read) {
   if (box.busy) return box.busy;
   if (box.list && Date.now() - box.at < FRESH_MS) return Promise.resolve(false);
-  box.busy = read()
+  const gen = _gen;
+  const busy = read()
     .then((list) => {
+      if (gen !== _gen) return false; // read for the person before: the next one never sees it
       const changed = JSON.stringify(list) !== JSON.stringify(box.list);
       box.list = list;
       box.at = Date.now();
       return changed;
     })
     .catch(() => false) // the last good list stays
-    .finally(() => (box.busy = null));
-  return box.busy;
+    .finally(() => {
+      if (box.busy === busy) box.busy = null; // not the next person's read
+    });
+  box.busy = busy;
+  return busy;
 }
 
 /** The household's default pins for the person's role; pins null: Kiboto's own. */
@@ -141,10 +149,13 @@ function askText(app) {
 const mayStart = (app) => (app.can || []).includes('restart');
 const stopped = (app) => appState(app.state).shape === 'stop' || appState(app.state).shape === 'bad';
 
-async function untilRunning(name) {
+/** Waits for the app to run; stops (null) when another person signs in or the person signs out. */
+async function untilRunning(name, gen = _gen) {
   for (let i = 0; i < POLL_TRIES; i++) {
     await _wait(POLL_MS);
+    if (gen !== _gen) return null;
     const list = await readApps().catch(() => []);
+    if (gen !== _gen) return null;
     const now = list.find((a) => a.name === name);
     if (now?.state === 'running') {
       if (_apps.list) _apps.list = _apps.list.map((a) => (a.name === name ? now : a));
@@ -159,6 +170,7 @@ async function untilRunning(name) {
  * blocks a tab opened later), says "Starting…", and goes to the app once it runs.
  */
 export async function startAndOpen(app, ctx) {
+  const gen = _gen;
   const tab = window.open('', '_blank');
   if (tab) {
     try {
@@ -171,7 +183,11 @@ export async function startAndOpen(app, ctx) {
   }
   try {
     const res = await api.post(`/api/apps/${encodeURIComponent(app.name)}/restart`, {});
-    const now = res?.failed?.length ? null : await untilRunning(app.name);
+    const now = res?.failed?.length ? null : await untilRunning(app.name, gen);
+    if (gen !== _gen) {
+      tab?.close(); // the person changed: nothing of theirs is marked, nothing is said
+      return false;
+    }
     const url = now && appAddress(now);
     if (!url) throw new Error('not started');
     markOpened(appKey(app));
@@ -341,7 +357,9 @@ export const householdSource = {
   /** Reads the list. New apps are marked New until opened; one shared with the person goes into
    *  Pinned's first row when it has room. */
   async refresh({ user, visibleKeys }) {
+    const gen = _gen;
     const [changed, ownChanged] = await Promise.all([reread(_apps, readApps), reread(_defs, readDefaults)]);
+    if (gen !== _gen) return false; // the person changed meanwhile: nothing goes in the next one's seen list or pins
     if (_defs.list) setRoleDefaults(_defs.list.pins); // before the shared apps fill the role's first row
     if (!_apps.list) return ownChanged;
     setAutoFill(sharedKeys(_apps.list));
