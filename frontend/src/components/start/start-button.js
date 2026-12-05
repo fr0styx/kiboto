@@ -18,6 +18,7 @@ import { canOpen, currentUser, hasScope } from '../../route-access.js';
 import { advancedOn } from '../../advanced.js';
 import { state } from '../../state.js';
 import { addDesktopShortcut } from '../desktop-shortcuts.js';
+import { showToast } from '../../toast.js';
 
 export const START_FLAG = 'kiboto_start_v1'; // gitleaks:allow (a storage key name)
 
@@ -79,6 +80,7 @@ function context() {
     isDockPinned: (/** @type {string} */ id) => Boolean(_dock.isDockPinned?.(id)),
     canPinDock: (/** @type {string} */ id) => Boolean(_dock.canPinDock?.(id)),
     addToDesktop,
+    toast: showToast,
   };
 }
 

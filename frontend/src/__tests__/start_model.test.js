@@ -3,6 +3,16 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   COMPACT_MAX,
+  HIDDEN_STORE,
+  PIN_ROW,
+  SEEN_STORE,
+  hiddenKeys,
+  markOpened,
+  noteSeen,
+  pinIfRoom,
+  readSeen,
+  setAutoFill,
+  setHidden,
   DEFAULT_PINS,
   PINS_STORE,
   VIEW_STORE,
@@ -189,6 +199,58 @@ describe('the pins and the view follow the person', () => {
     expect(readView()).toBe('groups');
     writeView('anything');
     expect(readView()).toBe('az');
+  });
+});
+
+describe('the household’s apps (stage 3)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    setAutoFill([]);
+  });
+
+  it('apps shared with the person fill the role’s first row, before Settings, counting only what they see', () => {
+    setAutoFill(['docker:a', 'docker:b', 'fm']);
+    expect(defaultPins('app_operator')).toEqual(['fm', 'containers', 'docker:a', 'docker:b', 'management']);
+    expect(defaultPins('kid')).toEqual(['photos', 'videos', 'fm', 'docker:a', 'docker:b']);
+    const seen = new Set(['fm', 'management', 'docker:a', 'docker:b']);
+    expect(pinsFor('app_operator', seen)).toEqual(['fm', 'docker:a', 'docker:b', 'management']);
+    setAutoFill(Array.from({ length: 12 }, (_, i) => `docker:${i}`));
+    expect(defaultPins('share_user')).toHaveLength(PIN_ROW);
+  });
+  it('a newly shared app goes into Pinned only while the row has room', () => {
+    localStorage.setItem(PINS_STORE, JSON.stringify(['fm', 'management']));
+    const seen = new Set(['fm', 'management', 'docker:a']);
+    expect(pinIfRoom('docker:a', 'share_user', seen)).toBe(true);
+    expect(storedPins()).toEqual(['fm', 'docker:a', 'management']);
+    expect(pinIfRoom('docker:a', 'share_user', seen)).toBe(false); // there already
+    localStorage.setItem(PINS_STORE, JSON.stringify(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']));
+    expect(pinIfRoom('docker:z', 'share_user', new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']))).toBe(false);
+    localStorage.setItem(PINS_STORE, JSON.stringify(['fm']));
+    expect(pinIfRoom('docker:z', 'share_user', new Set(['fm']))).toBe(true);
+    expect(storedPins()).toEqual(['fm', 'docker:z']); // no Settings: at the end
+  });
+  it('keeps the apps the person hid', () => {
+    setHidden('docker:a', true);
+    setHidden('docker:b', true);
+    setHidden('docker:a', false);
+    expect([...hiddenKeys()]).toEqual(['docker:b']);
+    localStorage.setItem(HIDDEN_STORE, '{bad');
+    expect(hiddenKeys().size).toBe(0);
+  });
+  it('the first list is all seen; later new apps are New until opened', () => {
+    expect(readSeen()).toBeNull();
+    expect(noteSeen(['docker:a']).added).toEqual([]);
+    const next = noteSeen(['docker:a', 'docker:b']);
+    expect(next.added).toEqual(['docker:b']);
+    expect([...next.fresh]).toEqual(['docker:b']);
+    expect([...noteSeen(['docker:a', 'docker:b']).fresh]).toEqual(['docker:b']); // still New
+    markOpened('docker:b');
+    markOpened('docker:x'); // not New: nothing changes
+    expect(readSeen()).toEqual({ known: ['docker:a', 'docker:b'], fresh: [] });
+    localStorage.setItem(SEEN_STORE, JSON.stringify({ known: 'x' }));
+    expect(readSeen()).toBeNull();
+    localStorage.setItem(SEEN_STORE, '{bad');
+    expect(readSeen()).toBeNull();
   });
 });
 

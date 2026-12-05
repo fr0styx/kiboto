@@ -22,6 +22,7 @@ import { closeAppMenu, openAppMenu } from '../app-menu.js';
 import { lockScreen, mayPower, openAccount, openPower, signOut, switchPerson } from '../dock/account-actions.js';
 import {
   COMPACT_MAX,
+  HIDDEN_STORE,
   PINS_STORE,
   VIEW_STORE,
   byName,
@@ -34,6 +35,7 @@ import {
   visibleApps,
   writeView,
 } from './start-model.js';
+import { householdSource, resetSources, vmSource } from './start-sources.js';
 import '../../styles/start-lazy.css';
 
 const PANEL_ID = 'kb-start';
@@ -56,11 +58,18 @@ let _composing = false;
 let _userId = null;
 let _statusTimer = 0;
 let _swallowClick = false;
+let _hover = false;
+let _pending = false;
 
-/** Extra sources of entries (stage 3 adds the household's apps and virtual machines). */
-const _sources = [];
-export function addSource(fn) {
-  _sources.push(fn);
+/**
+ * Sources of entries beyond Kiboto's own: the household's apps and virtual machines
+ * (start-sources.js). Each has items({user, ctx}) for its entries now, and refresh({user, ctx,
+ * visibleKeys}), which reads its list when Start opens and resolves true when it changed.
+ * @type {{items: (a: any) => any[], refresh: (a: any) => Promise<boolean>}[]}
+ */
+const _sources = [householdSource, vmSource];
+export function addSource(source) {
+  _sources.push(source);
 }
 
 export function isOpen() {
@@ -104,10 +113,34 @@ function collect(user) {
     entry: e,
     open: () => _ctx.open(e.id),
   }));
-  return own.concat(..._sources.map((fn) => fn({ user, ctx: _ctx }) || []));
+  return own.concat(..._sources.map((src) => src.items({ user, ctx: _ctx }) || []));
 }
 
 const itemByKey = (key) => _items.find((i) => i.key === key) || null;
+/** The entries Pinned and All apps list; search finds the rest too (an app hidden from Start). */
+const listed = () => _items.filter((i) => i.listed !== false);
+
+/** Reads the sources' lists; one that changed is drawn when the pointer is not over Start. */
+function refreshSources(user) {
+  const visibleKeys = () =>
+    new Set(
+      collect(user)
+        .filter((i) => i.listed !== false)
+        .map((i) => i.key)
+    );
+  for (const src of _sources)
+    src
+      .refresh({ user, ctx: _ctx, visibleKeys })
+      .then((changed) => changed && requestRender())
+      .catch(() => {});
+}
+
+/** Draws the lists again now, or once the pointer leaves Start, so nothing moves under a click. */
+function requestRender() {
+  if (!isOpen()) return;
+  if (_hover) _pending = true;
+  else render();
+}
 
 function iconHtml(item) {
   if (item.iconHtml) return item.iconHtml(); // a household app's logo (stage 3)
@@ -154,32 +187,60 @@ function allAppsHtml(items, view) {
 }
 
 function homeHtml(user) {
-  if (_items.length <= COMPACT_MAX) {
+  const items = listed();
+  if (items.length <= COMPACT_MAX) {
     // few entries (guests, most children): one grid, A–Z, no sections
     return html`<h2 class="sr-only" id="kb-start-all-h">${t('stm.all', 'All apps')}</h2>
-      ${listHtml(byName(_items, getLanguage()), 'all', 'kb-start-grid', 'kb-start-all-h')}`;
+      ${listHtml(byName(items, getLanguage()), 'all', 'kb-start-grid', 'kb-start-all-h')}${hiddenNote()}`;
   }
-  const visible = new Set(_items.map((i) => i.key));
+  const middle = _sections.map((fn) => fn({ user, items, listHtml }) || '');
+  return html`${pinnedSection(user, items)}${middle}${allSection(items)}`;
+}
+
+/**
+ * Optional sections between Pinned and All apps (Recent, later). Each returns its section's html,
+ * or '' to show nothing; its lists use listHtml with their own data-nav name (one tab stop each).
+ * @type {((a: {user: any, items: any[], listHtml: typeof listHtml}) => any)[]}
+ */
+const _sections = [];
+export function addHomeSection(fn) {
+  _sections.push(fn);
+}
+
+function pinnedSection(user, items) {
+  const visible = new Set(items.map((i) => i.key));
   const pinned = pinsFor(user.role_id, visible).map(itemByKey).filter(Boolean);
+  return html`<section class="kb-start-sec" aria-labelledby="kb-start-pinned-h">
+    <h2 class="kb-start-h" id="kb-start-pinned-h">${t('stm.pinned', 'Pinned')}</h2>
+    ${
+      pinned.length
+        ? listHtml(pinned, 'pinned', 'kb-start-grid', 'kb-start-pinned-h')
+        : html`<p class="kb-start-hint">${t('stm.pinned_none', 'Pin apps here from their menu: right-click an app, or press Shift+F10.')}</p>`
+    }
+  </section>`;
+}
+
+function allSection(items) {
   const view = readView();
   const groups = view === 'groups';
-  return html`<section class="kb-start-sec" aria-labelledby="kb-start-pinned-h">
-      <h2 class="kb-start-h" id="kb-start-pinned-h">${t('stm.pinned', 'Pinned')}</h2>
-      ${
-        pinned.length
-          ? listHtml(pinned, 'pinned', 'kb-start-grid', 'kb-start-pinned-h')
-          : html`<p class="kb-start-hint">${t('stm.pinned_none', 'Pin apps here from their menu: right-click an app, or press Shift+F10.')}</p>`
-      }
-    </section>
-    <section class="kb-start-sec" aria-labelledby="kb-start-all-h">
+  return html`<section class="kb-start-sec" aria-labelledby="kb-start-all-h">
       <div class="kb-start-head">
         <h2 class="kb-start-h" id="kb-start-all-h">${t('stm.all', 'All apps')}</h2>
         <button type="button" class="btn-pill-toggle kb-start-view" aria-pressed="${groups ? 'true' : 'false'}">
           ${t('stm.groups', 'Groups')}
         </button>
       </div>
-      ${allAppsHtml(_items, view)}
+      ${allAppsHtml(items, view)}${hiddenNote()}
     </section>`;
+}
+
+/** How many entries are not listed, and that search still finds them. */
+function hiddenNote() {
+  const count = _items.length - listed().length;
+  if (!count) return '';
+  return html`<p class="kb-start-hint">
+    ${t('stm.hid_note', '{count, plural, one {# app is hidden from Start. Search finds it.} other {# apps are hidden from Start. Search finds them.}}', { count })}
+  </p>`;
 }
 
 function footHtml(user) {
@@ -252,15 +313,16 @@ function render() {
   const focusNav = document.activeElement?.closest?.('[data-nav]')?.getAttribute('data-nav');
   _items = collect(user);
   _panel.setAttribute('aria-label', t('stm.button', 'Start'));
-  _panel.classList.toggle('kb-start-compact', _items.length <= COMPACT_MAX);
+  _pending = false;
+  _panel.classList.toggle('kb-start-compact', listed().length <= COMPACT_MAX);
   const home = /** @type {HTMLElement} */ (_panel.querySelector('.kb-start-home'));
   home.innerHTML = homeHtml(user);
   /** @type {HTMLElement} */ (_panel.querySelector('.kb-start-foot')).innerHTML = footHtml(user);
-  for (const nav of ['pinned', 'all']) {
+  const navs = new Set(Array.from(home.querySelectorAll('[data-nav]'), (l) => l.getAttribute('data-nav')));
+  for (const nav of navs) {
     const first = /** @type {HTMLElement | null} */ (home.querySelector(`[data-nav="${nav}"] .kb-start-tile`));
     if (first) first.tabIndex = 0; // one tab stop per list
   }
-  _sources.forEach((fn) => fn.after?.(home));
   if (_query) showResults();
   if (focusKey) {
     const again =
@@ -323,10 +385,12 @@ function open(opts = {}) {
   _opener = opts.opener || document.activeElement;
   _query = '';
   _swallowClick = false;
+  _hover = false;
   const input = /** @type {HTMLInputElement} */ (panel.querySelector('#kb-start-search'));
   input.value = '';
   hideResults();
   render();
+  refreshSources(user);
   panel.hidden = false;
   panel.classList.add('open');
   place();
@@ -411,7 +475,13 @@ function optionHtml(item, i) {
 
 function showResults() {
   if (!_panel) return;
+  const was = rowAt(_active)?.key;
   _results = search(_query, _items, getLanguage());
+  if (was)
+    _active = Math.max(
+      0,
+      _results.findIndex((r) => r.key === was)
+    ); // a late list moves nothing
   const all = {
     key: '__everything',
     name: t('stm.everything', 'Search files, settings and more for “{q}”', { q: _query }),
@@ -557,26 +627,31 @@ function announce(text) {
   /** @type {any} */ (window).announceA11y?.(text);
 }
 
-function menuItems(item) {
-  if (item.menu) return item.menu({ rerender: render, announce }); // a household app or VM (stage 3)
-  const id = item.key;
+/** "Pin to Start" or "Unpin from Start" for any entry. */
+function pinItem(item) {
   const role = _ctx.user()?.role_id;
-  const pinned = isPinned(id, role);
-  const out = [
-    { label: t('dock.open_app', 'Open'), onClick: () => activate(item) },
-    {
-      label: pinned ? t('stm.unpin', 'Unpin from Start') : t('stm.pin', 'Pin to Start'),
-      onClick: () => {
-        setPinned(id, !pinned, role);
-        render();
-        announce(
-          pinned
-            ? t('stm.unpinned', '{name}: unpinned from Start', { name: item.name })
-            : t('stm.pinned_one', '{name}: pinned to Start', { name: item.name })
-        );
-      },
+  const visible = new Set(listed().map((i) => i.key));
+  const pinned = isPinned(item.key, role, visible);
+  return {
+    label: pinned ? t('stm.unpin', 'Unpin from Start') : t('stm.pin', 'Pin to Start'),
+    onClick: () => {
+      setPinned(item.key, !pinned, role, visible);
+      render();
+      announce(
+        pinned
+          ? t('stm.unpinned', '{name}: unpinned from Start', { name: item.name })
+          : t('stm.pinned_one', '{name}: pinned to Start', { name: item.name })
+      );
     },
-  ];
+  };
+}
+
+function menuItems(item) {
+  if (item.menu)
+    // a household app or a virtual machine (start-sources.js)
+    return item.menu({ rerender: render, announce, activate: () => activate(item), pinItem: () => pinItem(item) });
+  const id = item.key;
+  const out = [{ label: t('dock.open_app', 'Open'), onClick: () => activate(item) }, pinItem(item)];
   if (_ctx.canPinDock(id) && !_ctx.isDockPinned(id))
     out.push({ label: t('dock.pin', 'Pin to Dock'), onClick: () => _ctx.pinDock(id) });
   out.push({ label: t('stm.to_desktop', 'Add to desktop'), onClick: () => _ctx.addToDesktop(item.entry) });
@@ -684,6 +759,21 @@ function wire(panel) {
   panel.addEventListener('click', onPanelClick);
   panel.addEventListener('contextmenu', onContextMenu);
   panel.addEventListener('pointerdown', onPointerDown);
+  // a list that arrives while the pointer is over Start waits until it leaves (nothing moves under a click)
+  panel.addEventListener('pointermove', () => (_hover = true));
+  panel.addEventListener('pointerleave', () => {
+    _hover = false;
+    if (_pending) render();
+  });
+  // a household app's logo that does not load leaves its letter (no inline handlers: the page's CSP)
+  panel.addEventListener(
+    'error',
+    (e) => {
+      const img = /** @type {Element} */ (e.target);
+      if (img?.tagName === 'IMG' && img.closest('.kb-start-logo')) img.remove();
+    },
+    true
+  );
   panel.addEventListener('focusout', (e) => {
     const to = /** @type {Element | null} */ (e.relatedTarget);
     if (to && !panel.contains(to) && to !== _ctx?.button && !to.closest?.(OUTSIDE_OK)) close({ focus: false });
@@ -694,10 +784,13 @@ function wire(panel) {
 for (const ev of ['auth:locked', 'auth:session-locked', 'auth:logout', 'auth:required'])
   KibotoEventBus.on?.(ev, () => close({ focus: false }));
 KibotoEventBus.on?.('session:user', (/** @type {any} */ user) => {
-  if (isOpen() && (user?.id ?? null) !== _userId) close({ focus: false });
+  if ((user?.id ?? null) === _userId) return;
+  close({ focus: false });
+  resetSources(); // another person's apps are not kept
 });
 // the person's pins or view from their account, or a new language: drawn again while open
 KibotoEventBus.on?.('desktop-prefs:applied', (/** @type {any} */ d) => {
-  if (isOpen() && (d?.keys || []).some((/** @type {string} */ k) => k === PINS_STORE || k === VIEW_STORE)) render();
+  if (isOpen() && (d?.keys || []).some((/** @type {string} */ k) => [PINS_STORE, VIEW_STORE, HIDDEN_STORE].includes(k)))
+    render();
 });
 if (typeof window !== 'undefined') window.addEventListener('kiboto:lang-changed', () => isOpen() && render());

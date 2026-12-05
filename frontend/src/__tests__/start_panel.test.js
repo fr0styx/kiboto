@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import axe from 'axe-core';
 
 vi.mock('../components/auth.js', () => ({ lockDesktop: vi.fn(), switchUser: vi.fn(), logout: vi.fn() }));
+vi.mock('../api.js', () => {
+  const api = { get: vi.fn(async () => ({})), post: vi.fn(async () => ({})), put: vi.fn(async () => ({})) };
+  return { api, default: api };
+});
 
 const { APPS, APP_GROUPS } = await import('../app-registry.js');
 const { canOpen, hasScope } = await import('../route-access.js');
@@ -463,5 +467,23 @@ describe('drawn again while open', () => {
     window.dispatchEvent(new Event('kiboto:lang-changed'));
     expect($('[data-nav="pinned"]')).toBeNull();
     expect($('.kb-start-hint').textContent).toContain('Pin apps here');
+  });
+});
+
+describe('room for more sections', () => {
+  it('an optional section sits between Pinned and All apps, with its own tab stop', () => {
+    let on = true;
+    panel.addHomeSection(({ items, listHtml }) =>
+      on ? listHtml(items.slice(0, 2), 'recent', 'kb-start-grid', 'kb-start-pinned-h') : ''
+    );
+    panel.toggleStart(ctx(), { opener: button });
+    const navs = $$('.kb-start-home [data-nav]').map((l) => l.dataset.nav);
+    expect(navs.indexOf('recent')).toBeGreaterThan(navs.indexOf('pinned'));
+    expect(navs.indexOf('recent')).toBeLessThan(navs.indexOf('all'));
+    expect($$('[data-nav="recent"] .kb-start-tile[tabindex="0"]')).toHaveLength(1);
+    on = false; // a section that is off shows nothing
+    panel.close();
+    panel.toggleStart(ctx(), { opener: button });
+    expect($('[data-nav="recent"]')).toBeNull();
   });
 });

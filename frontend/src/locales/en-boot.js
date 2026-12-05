@@ -975,6 +975,7 @@ export default {
   "stk.review_risky": "Review before deploying. This AI-written stack asks for host access:\n{risks}",
   "stk.risk_msg": "This Compose file came from an AI answer and asks for:\n{risks}",
   "stm.found": "{count, plural, one {# app} other {# apps}}",
+  "stm.hid_note": "{count, plural, one {# app is hidden from Start. Search finds it.} other {# apps are hidden from Start. Search finds them.}}",
   "storage.sum_look": "{n, plural, one {# thing on your drives needs a look} other {# things on your drives need a look}}",
   "storage.sum_watch": "{n, plural, one {All drives work. Drive Health keeps an eye on # drive.} other {All drives work. Drive Health keeps an eye on # drives.}}",
   "sync2.and_more": "…and {n, plural, one {# more} other {# more}}",

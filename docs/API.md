@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1214 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1215 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -301,6 +301,7 @@ request and response schemas.
 | `POST` | `/api/v1/docker/apps/{app}/git/check` | `containers:manage` | Looks whether the branch or tag moved; when it did: the commit, the difference and the plan |
 | `GET` | `/api/v1/docker/apps/{name}/access` | any of `containers:read`, `containers:manage` | Who can reach the app now (home, private, public), its address for that, whether Kiboto's sign-in stands in front of it, who may open it… |
 | `PUT` | `/api/v1/docker/apps/{name}/access` | `system:config` | Sets who can reach the app, who may open it and look after it, and whether only Kiboto's sign-in lets people in |
+| `PUT` | `/api/v1/docker/apps/{name}/start` | `system:config` | Shows or hides the app in the household's Start menus |
 | `POST` | `/api/v1/docker/catalog/{app_id}/precheck` | `containers:manage` | What would stop the install, before anything is pulled: {ok, problems: [{kind, text_key, params}]} with kind port_in_use, arch, disk, mem… |
 | `GET` | `/api/v1/docker/check_port` | any of `containers:read`, `containers:manage` | Get Check Port |
 | `GET` | `/api/v1/docker/containers` | any of `containers:read`, `containers:manage` | Get Docker Containers |

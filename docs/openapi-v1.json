@@ -897,6 +897,20 @@
     "title": "AppSourceToggleRequest",
     "type": "object"
    },
+   "AppStartIn": {
+    "properties": {
+     "show": {
+      "description": "list the app in the household's Start menus",
+      "title": "Show",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "show"
+    ],
+    "title": "AppStartIn",
+    "type": "object"
+   },
    "AppTeamIn": {
     "description": "Who may look after an app (restart it, read its logs, update it): people and groups picked.",
     "properties": {
@@ -57808,6 +57822,66 @@
      }
     },
     "summary": "Put App Access",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/docker/apps/{name}/start": {
+   "put": {
+    "description": "Shows or hides the app in the household's Start menus. Presentation only: it stays in each\nperson's Apps list, and who may open or reach it does not change.",
+    "operationId": "put_app_in_start_api_v1_docker_apps__name__start_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppStartIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put App In Start Api V1 Docker Apps  Name  Start Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put App In Start",
     "tags": [
      "Docker Containers & Stacks"
     ],

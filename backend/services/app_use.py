@@ -96,6 +96,8 @@ def _entry(c: dict[str, Any], rec: dict[str, Any], lvl: str) -> dict[str, Any]:
         "sign_in": rec["sign_in_only"] or bool(public),
         "level": lvl,
         "can": ["open", "restart", "logs", "update"] if lvl in ("look_after", "admin") else ["open"],
+        "in_start": store.in_start(rec),
+        "ask": [],
     }
 
 
@@ -117,10 +119,40 @@ def _visible(user: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, tupl
     return out
 
 
+def askers(rec: dict[str, Any], people: list[dict[str, Any]], groups: dict[str, list[str]]) -> list[str]:
+    """Whom to ask to start a stopped app: the people who look after it (picked, or in a group picked),
+    else the administrators; by the names they show, at most three."""
+    from backend.services import people_groups
+
+    team = rec["look_after"]
+    active = [u for u in people if u.get("status", "active") == "active"]
+    shown = [str(u.get("display_name") or u.get("username") or "") for u in active]
+    picked = [
+        n
+        for u, n in zip(active, shown, strict=True)
+        if str(u.get("id") or "") in team["people"]
+        or set(people_groups.groups_of(str(u.get("username") or ""), groups)) & set(team["groups"])
+    ]
+    admins = [n for u, n in zip(active, shown, strict=True) if u.get("role_id") in ("superadmin", "admin")]
+    return [n for n in (picked or admins) if n][:3]
+
+
 def mine(user: dict[str, Any], containers: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
-    """GET /api/apps/mine: the person's apps, by name (see _visible)."""
+    """GET /api/apps/mine: the person's apps, by name (see _visible). A stopped app the person may
+    only open also says whom to ask to start it ("ask")."""
     rows = aa._containers() if containers is None else containers
-    out = [_entry(c, rec, lvl) for c, rec, lvl in _visible(user, rows).values()]
+    out = []
+    lookup: tuple[list[dict[str, Any]], dict[str, list[str]]] | None = None
+    for c, rec, lvl in _visible(user, rows).values():
+        entry = _entry(c, rec, lvl)
+        if lvl == "open" and entry["state"] != "running":
+            if lookup is None:  # read the people once per list, and only when an app needs it
+                from backend.services import people_groups
+                from backend.users_db import list_users
+
+                lookup = (list_users(), people_groups.list_groups())
+            entry["ask"] = askers(rec, *lookup)
+        out.append(entry)
     return sorted(out, key=lambda e: e["name"].lower())
 
 

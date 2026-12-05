@@ -451,3 +451,50 @@ def test_allowed_people_are_administrators_and_those_it_is_shared_with(box, monk
     _share("jellyfin", {"mode": "some", "groups": ["family"]}, {"people": ["u-kid"]})
     assert app_use.allowed_people("jellyfin") == ["u-admin", "u-kid", "u-partner"]
     assert app_use.allowed_people("") == ["u-admin"]  # an app Kiboto can't find: administrators only
+
+
+# --- the Start menu (stage 3) -------------------------------------------------------------------
+
+
+def test_show_in_start_is_on_until_an_administrator_turns_it_off(box):
+    _share("jellyfin", {"mode": "everyone"})
+    assert [a["in_start"] for a in app_use.mine(KID, box["rows"])] == [True]
+    store.set_in_start("jellyfin", False, "admin")
+    assert [a["in_start"] for a in app_use.mine(KID, box["rows"])] == [False]
+    assert {a["name"]: a["in_start"] for a in app_use.mine(ADMIN, box["rows"])}["jellyfin"] is False
+    assert store.record("jellyfin")["who"]["mode"] == "everyone"  # who may open it did not change
+    store.set_in_start("jellyfin", True, "admin")
+    assert "in_start" not in store._read()["apps"]["jellyfin"] and store.in_start(store.record("jellyfin"))
+    store.set_in_start("paperless", False)  # an app never shared gets a record of its own
+    assert store.record("paperless")["mode"] == "home" and not store.in_start(store.record("paperless"))
+    with pytest.raises(ValueError):
+        store.set_in_start("..bad", False)
+
+
+def test_a_stopped_app_says_whom_to_ask_to_start_it(box, monkeypatch):
+    people = [
+        {"id": "u-kid", "username": "kid", "display_name": "Sam", "role_id": "kid", "status": "active"},
+        {"id": "u-partner", "username": "partner", "display_name": "Alex", "role_id": "user", "status": "active"},
+        {"id": "u-admin", "username": "admin", "display_name": "", "role_id": "superadmin", "status": "active"},
+        {"id": "u-old", "username": "old", "display_name": "Old", "role_id": "superadmin", "status": "disabled"},
+    ]
+    monkeypatch.setattr("backend.users_db.list_users", lambda: people)
+    _share("jellyfin", {"mode": "everyone"})
+    assert app_use.mine(KID, box["rows"])[0]["ask"] == []  # running: nothing to ask
+    box["rows"][0] = {**box["rows"][0], "state": "exited"}
+    assert app_use.mine(KID, box["rows"])[0]["ask"] == ["admin"]  # nobody looks after it: the administrators
+    _share("jellyfin", {"mode": "everyone"}, {"groups": ["family"]})
+    assert app_use.mine(KID, box["rows"])[0]["ask"] == ["Alex"]
+    _share("jellyfin", {"mode": "everyone"}, {"people": ["u-kid"]})
+    entry = app_use.mine(KID, box["rows"])[0]
+    assert entry["level"] == "look_after" and entry["ask"] == []  # they may start it themselves
+    assert app_use.mine(PARTNER, box["rows"])[0]["ask"] == ["Sam"]
+
+
+def test_the_start_route_is_for_administrators(client, auth_headers, box):
+    _kid_id, kid = _login(client, "appuse_start_kid", "kid")
+    assert client.put("/api/docker/apps/jellyfin/start", json={"show": False}, headers=kid).status_code == 403
+    res = client.put("/api/docker/apps/jellyfin/start", json={"show": False}, headers=auth_headers)
+    assert res.status_code == 200 and res.json() == {"name": "jellyfin", "in_start": False}
+    assert store.in_start(store.record("jellyfin")) is False
+    assert client.put("/api/docker/apps/..bad/start", json={"show": True}, headers=auth_headers).status_code == 400

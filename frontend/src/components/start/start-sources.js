@@ -1,0 +1,339 @@
+/**
+ * The Start menu's entries beyond Kiboto's own (stage 3): the household's apps the person may open
+ * (GET /api/apps/mine) and the virtual machines whose screen they may open (GET /api/vms?launcher=1).
+ *
+ * Both lists are read when Start opens (again after 30 seconds), one request at a time, and the
+ * last good list is kept: a failed read leaves the entries as they were. The panel draws a list
+ * that arrives late only when the pointer is not over it (start-panel.js), so nothing moves under
+ * a click.
+ *
+ * A household app opens its own address in a new tab. A stopped one starts first when the person
+ * looks after it ("Start and open": the tab opens at once, inside the click, and goes to the app
+ * once it runs); otherwise Start says whom to ask. As everywhere, hiding an app here hides it from
+ * Start only: the server checks who may open, start or change an app.
+ */
+import { getLanguage, t } from '../../i18n.js';
+import { html } from '../../html.js';
+import { api } from '../../api.js';
+import { hiddenKeys, markOpened, noteSeen, pinIfRoom, setAutoFill, setHidden } from './start-model.js';
+
+const FRESH_MS = 30000;
+const POLL_MS = 1500;
+const POLL_TRIES = 40; // a minute for an app to start
+const VM_READ = ['vms:read', 'system:config'];
+const ADMIN = 'system:config'; // who may change an app's settings (PUT /api/docker/apps/{name}/start)
+
+/** Whether the signed-in person holds a scope (the server checks again). */
+const may = (ctx, need) => ctx.hasScope(ctx.user()?.scopes || [], need);
+
+/** @type {(ms: number) => Promise<void>} */
+let _wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Tests wait for nothing. */
+export function setWaitForTests(fn) {
+  _wait = fn;
+}
+
+/** The app's address with this page's host in place of [HOST] (as my-apps.js). */
+export function appAddress(app, host = location.hostname) {
+  const h = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+  const near = String(app?.url || '').replace('[HOST]', h);
+  if (/^https?:\/\//i.test(near)) return near;
+  return /^https:\/\//i.test(app?.public_url || '') ? app.public_url : '';
+}
+
+/** The state as a shape and a word: run (filled), start (half), stop (hollow), bad (triangle). */
+export function appState(state) {
+  if (state === 'running') return { shape: 'run', text: t('myapps.running', 'Running') };
+  if (state === 'restarting' || state === 'starting') return { shape: 'start', text: t('stm.st_starting', 'Starting') };
+  if (state === 'dead' || state === 'error' || state === 'crashed')
+    return { shape: 'bad', text: t('stm.st_problem', 'Stopped with a problem') };
+  return { shape: 'stop', text: t('myapps.stopped', 'Not running') };
+}
+
+function stateHtml(state) {
+  const s = appState(state);
+  return html`<span class="kb-start-state" data-shape="${s.shape}"
+    ><span class="kb-start-shape" aria-hidden="true"></span>${s.text}</span
+  >`;
+}
+
+/* ---------- the household's apps ---------- */
+
+const _apps = { list: /** @type {any[] | null} */ (null), at: 0, busy: /** @type {Promise<boolean> | null} */ (null) };
+const _vms = { list: /** @type {any[] | null} */ (null), at: 0, busy: /** @type {Promise<boolean> | null} */ (null) };
+let _fresh = new Set();
+
+/** Forgets both lists (a change of person; tests). */
+export function resetSources() {
+  for (const s of [_apps, _vms]) {
+    s.list = null;
+    s.at = 0;
+    s.busy = null;
+  }
+  _fresh = new Set();
+  setAutoFill([]);
+}
+
+const appKey = (app) => `docker:${app.name}`;
+const sharedKeys = (list) =>
+  list.filter((a) => a.level !== 'admin' && a.in_start !== false && !hiddenKeys().has(appKey(a))).map(appKey);
+
+/**
+ * Reads a list once at a time and keeps the last good one. Resolves true when the list changed.
+ * @param {{list: any[] | null, at: number, busy: Promise<boolean> | null}} box
+ * @param {() => Promise<any[]>} read
+ */
+function reread(box, read) {
+  if (box.busy) return box.busy;
+  if (box.list && Date.now() - box.at < FRESH_MS) return Promise.resolve(false);
+  box.busy = read()
+    .then((list) => {
+      const changed = JSON.stringify(list) !== JSON.stringify(box.list);
+      box.list = list;
+      box.at = Date.now();
+      return changed;
+    })
+    .catch(() => false) // the last good list stays
+    .finally(() => (box.busy = null));
+  return box.busy;
+}
+
+async function readApps() {
+  const res = await api.get('/api/apps/mine');
+  return Array.isArray(res?.apps) ? res.apps.filter((a) => a && typeof a.name === 'string' && a.name) : [];
+}
+
+function logoHtml(app) {
+  const letter = (app.name.match(/[\p{L}\p{N}]/u)?.[0] || '?').toUpperCase();
+  const src = /^\/api\/apps\/[^/]+\/logo(\?|$)/.test(app.logo || '') ? app.logo : '';
+  // a logo that does not load is taken away by the panel's error listener: the letter shows
+  return html`<span class="kb-start-ico kb-start-logo" aria-hidden="true"
+    ><span class="kb-start-letter">${letter}</span>${
+      src ? html`<img src="${src}" alt="" loading="lazy" decoding="async" />` : ''
+    }</span
+  >`;
+}
+
+/** Whom to ask to start a stopped app, in a sentence. */
+function askText(app) {
+  const people = (app.ask || []).filter((p) => typeof p === 'string' && p);
+  if (!people.length)
+    return t('stm.ask_admin', '{name} is not running. Ask the person who runs this NAS to start it.', {
+      name: app.name,
+    });
+  const list = new Intl.ListFormat(getLanguage(), { type: 'disjunction' }).format(people);
+  return t('stm.ask', '{name} is not running. Ask {people} to start it.', { name: app.name, people: list });
+}
+
+const mayStart = (app) => (app.can || []).includes('restart');
+const stopped = (app) => appState(app.state).shape === 'stop' || appState(app.state).shape === 'bad';
+
+async function untilRunning(name) {
+  for (let i = 0; i < POLL_TRIES; i++) {
+    await _wait(POLL_MS);
+    const list = await readApps().catch(() => []);
+    const now = list.find((a) => a.name === name);
+    if (now?.state === 'running') {
+      if (_apps.list) _apps.list = _apps.list.map((a) => (a.name === name ? now : a));
+      return now;
+    }
+  }
+  return null;
+}
+
+/**
+ * Starts a stopped app and opens it. The tab opens now, while the click still counts (a browser
+ * blocks a tab opened later), says "Starting…", and goes to the app once it runs.
+ */
+export async function startAndOpen(app, ctx) {
+  const tab = window.open('', '_blank');
+  if (tab) {
+    try {
+      tab.opener = null;
+      tab.document.title = app.name;
+      tab.document.body.textContent = t('stm.starting_tab', 'Starting {name}…', { name: app.name });
+    } catch {
+      // a browser that keeps the new tab apart: it stays blank until the app runs
+    }
+  }
+  try {
+    const res = await api.post(`/api/apps/${encodeURIComponent(app.name)}/restart`, {});
+    const now = res?.failed?.length ? null : await untilRunning(app.name);
+    const url = now && appAddress(now);
+    if (!url) throw new Error('not started');
+    markOpened(appKey(app));
+    _fresh.delete(appKey(app));
+    if (tab) tab.location.href = url;
+    else
+      ctx.toast?.(
+        t('stm.started', '{name} is running now. Choose it again to open it.', { name: app.name }),
+        'success'
+      );
+    return true;
+  } catch {
+    tab?.close();
+    ctx.toast?.(t('stm.start_failed', '{name} did not start. Try again in a moment.', { name: app.name }), 'error');
+    return false;
+  }
+}
+
+/** Opens a household app: its page in a new tab, after starting it, or a word on whom to ask. */
+export function openApp(app, ctx) {
+  if (stopped(app)) {
+    if (mayStart(app)) return startAndOpen(app, ctx);
+    ctx.toast?.(askText(app), 'info');
+    return false;
+  }
+  const url = appAddress(app);
+  if (!url) {
+    ctx.toast?.(t('stm.no_page', '{name} has no web page to open.', { name: app.name }), 'info');
+    return false;
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+  markOpened(appKey(app));
+  _fresh.delete(appKey(app));
+  return true;
+}
+
+async function showForAll(app, show, ui, ctx) {
+  try {
+    await api.put(`/api/docker/apps/${encodeURIComponent(app.name)}/start`, { show });
+    app.in_start = show;
+    ui.rerender();
+    ui.announce(
+      show
+        ? t('stm.shown_all_one', '{name}: shown in Start for everyone', { name: app.name })
+        : t('stm.hid_all_one', '{name}: hidden from Start for everyone', { name: app.name })
+    );
+  } catch {
+    ctx.toast?.(t('stm.change_failed', 'That did not save. Try again.'), 'error');
+  }
+}
+
+function appMenu(app, key, mine, ctx, ui) {
+  const out = [
+    {
+      label: stopped(app) && mayStart(app) ? t('stm.start_open', 'Start and open') : t('dock.open_app', 'Open'),
+      onClick: ui.activate,
+    },
+    ui.pinItem(),
+    {
+      label: mine ? t('stm.show_mine', 'Show in my Start') : t('stm.hide_mine', 'Hide from my Start'),
+      onClick: () => {
+        setHidden(key, !mine);
+        ui.rerender();
+        ui.announce(
+          mine
+            ? t('stm.shown_one', '{name}: shown in your Start', { name: app.name })
+            : t('stm.hid_one', '{name}: hidden from your Start', { name: app.name })
+        );
+      },
+    },
+  ];
+  if (may(ctx, ADMIN)) {
+    const off = app.in_start === false;
+    out.push({
+      label: off ? t('stm.show_all', 'Show in everyone’s Start') : t('stm.hide_all', 'Hide from everyone’s Start'),
+      onClick: () => showForAll(app, off, ui, ctx),
+    });
+  }
+  return out;
+}
+
+function appItem(app, ctx, hidden) {
+  const key = appKey(app);
+  const mine = hidden.has(key);
+  const off = app.in_start === false;
+  const isNew = _fresh.has(key);
+  const st = appState(app.state);
+  const mark = off
+    ? t('stm.hidden_all', 'Hidden from Start for everyone')
+    : mine
+      ? t('stm.hidden_mine', 'Hidden from your Start')
+      : '';
+  return {
+    key,
+    kind: 'household',
+    name: app.name,
+    keys: [app.category, ...(Array.isArray(app.tags) ? app.tags : []), app.stack].filter(
+      (w) => typeof w === 'string' && w
+    ),
+    group: 'installed',
+    listed: !mine && !off, // still found by search, with a mark saying why it is not listed
+    iconHtml: () => logoHtml(app),
+    extraHtml: () =>
+      html`<span class="kb-start-sub">${stateHtml(app.state)}${isNew ? html`<span class="kb-start-new">${t('stm.new', 'New')}</span>` : ''}${mark ? html`<span class="kb-start-mark">${mark}</span>` : ''}</span>`,
+    label: () =>
+      [app.name, st.text, isNew ? t('stm.new', 'New') : '', mark, t('stm.new_tab', 'opens in a new tab')]
+        .filter(Boolean)
+        .join(', '),
+    open: () => openApp(app, ctx),
+    menu: (/** @type {any} */ ui) => appMenu(app, key, mine, ctx, ui),
+  };
+}
+
+export const householdSource = {
+  /** The entries now (none until the first list arrives). Apps an administrator took out of Start
+   *  are left out for everyone else; for administrators, and for apps the person hid, they stay
+   *  searchable. */
+  items({ ctx }) {
+    if (!_apps.list) return [];
+    const admin = may(ctx, ADMIN);
+    const hidden = hiddenKeys();
+    return _apps.list.filter((a) => admin || a.in_start !== false).map((a) => appItem(a, ctx, hidden));
+  },
+  /** Reads the list. New apps are marked New until opened; one shared with the person goes into
+   *  Pinned's first row when it has room. */
+  async refresh({ user, visibleKeys }) {
+    const changed = await reread(_apps, readApps);
+    if (!_apps.list) return false;
+    setAutoFill(sharedKeys(_apps.list));
+    const seen = noteSeen(_apps.list.map(appKey));
+    _fresh = seen.fresh;
+    const shared = new Set(sharedKeys(_apps.list));
+    for (const key of seen.added) if (shared.has(key)) pinIfRoom(key, user.role_id, visibleKeys());
+    return changed || seen.added.length > 0;
+  },
+};
+
+/* ---------- virtual machines ---------- */
+
+async function readVms() {
+  const res = await api.get('/api/vms?launcher=1');
+  return Array.isArray(res) ? res.filter((v) => v && v.console === true && v.id) : [];
+}
+
+/** Opens the machine's screen in Kiboto's console window. */
+export async function openVm(vm) {
+  const m = await import('../vm-manager.js');
+  m.initVmManager();
+  m.openVmConsole(vm.id, vm.name || vm.id, 'gui');
+}
+
+export const vmSource = {
+  items() {
+    return (_vms.list || []).map((vm) => {
+      const st = appState(vm.state);
+      return {
+        key: `vm:${vm.id}`,
+        kind: 'vm',
+        name: String(vm.name || vm.id),
+        keys: [vm.os_family, 'vm'].filter(Boolean),
+        icon: '#i-vm',
+        group: 'vms',
+        extraHtml: () => html`<span class="kb-start-sub">${stateHtml(vm.state)}</span>`,
+        label: () => `${vm.name || vm.id}, ${st.text}`,
+        open: () => openVm(vm),
+        menu: (/** @type {any} */ ui) => [
+          { label: t('stm.console', 'Open console'), onClick: ui.activate },
+          ui.pinItem(),
+        ],
+      };
+    });
+  },
+  /** Only for people who may see machines; the server lists only those whose screen they may open. */
+  refresh({ ctx }) {
+    if (!VM_READ.some((s) => may(ctx, s))) return Promise.resolve(false);
+    return reread(_vms, readVms);
+  },
+};

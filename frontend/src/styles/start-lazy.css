@@ -188,6 +188,93 @@
   height: 20px;
 }
 
+/* a household app: its logo over its first letter (the letter shows when the logo does not load) */
+.kb-start-logo {
+  position: relative;
+  overflow: hidden;
+}
+.kb-start-letter {
+  font-weight: 700;
+  font-size: var(--kb-fs-title);
+}
+.kb-start-logo img {
+  position: absolute;
+  inset: 4px;
+  width: calc(100% - 8px);
+  height: calc(100% - 8px);
+  object-fit: contain;
+}
+
+/* the state as a shape and a word, never colour alone: running filled, starting half, stopped
+   hollow, a problem a triangle */
+.kb-start-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: inherit;
+  gap: 4px 8px;
+  font-size: var(--kb-fs-xs);
+  color: var(--muted);
+}
+.kb-start-tile {
+  flex-wrap: wrap;
+}
+.kb-start-list .kb-start-sub {
+  flex-basis: 100%;
+  padding-inline-start: 46px;
+  margin-top: -6px;
+}
+.kb-start-grid .kb-start-sub {
+  justify-content: center;
+}
+.kb-start-opt .kb-start-sub {
+  margin-inline-start: auto;
+}
+.kb-start-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.kb-start-shape {
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+.kb-start-state[data-shape='run'] .kb-start-shape {
+  background: currentColor;
+}
+.kb-start-state[data-shape='start'] .kb-start-shape {
+  background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+}
+.kb-start-state[data-shape='run'] {
+  color: var(--kb-text-ok, var(--muted));
+}
+.kb-start-state[data-shape='bad'] {
+  color: var(--kb-text-crit, var(--muted));
+}
+.kb-start-state[data-shape='bad'] .kb-start-shape {
+  width: 10px;
+  height: 9px;
+  border: 0;
+  border-radius: 0;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.kb-start-new,
+.kb-start-mark {
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--kb-line-14);
+  color: var(--kb-text-strong);
+  font-weight: 600;
+}
+.kb-start-mark {
+  font-weight: 400;
+  color: var(--muted);
+}
+
 /* search results: a listbox; the active option is marked with a ring, not colour alone */
 .kb-start-results {
   display: flex;

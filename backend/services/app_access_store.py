@@ -19,6 +19,9 @@ Who may look after an app ("look_after": {"people", "groups"}) may also restart 
 and update it. "sign_in_only": the app's own ports are closed to every network by the firewall and
 Kiboto's sign-in on "gate_port" is the only way in (app_access.py).
 
+"in_start": false hides the app from the household's Start menus (an administrator's choice; the
+app stays in each person's Apps list and opens as before).
+
 On the first start of this version an install whose private network is already connected keeps
 what works: every app that publishes a port is recorded as "private" then (migrate), because those
 apps were reachable from the private network before. Later apps start as "home".
@@ -169,6 +172,28 @@ def share(name: str, who: Any, look_after: Any, sign_in_only: bool, gate_port: i
             entry["gate_port"] = int(gate_port)
         else:
             entry.pop("gate_port", None)
+        data["apps"][name] = entry
+        atomic_write_json(_path(), data)
+
+
+def in_start(rec: dict[str, Any]) -> bool:
+    """Whether the household's Start menus list the app (an administrator's choice; on unless turned
+    off). Presentation only: who may open the app is "who" above."""
+    return rec.get("in_start") is not False
+
+
+def set_in_start(name: str, show: bool, actor: str = "") -> None:
+    """Shows or hides the app in everyone's Start menu, without changing who may open or reach it."""
+    if not NAME.match(name or ""):
+        raise ValueError("That is not an app name.")
+    with locked_json(_path()):
+        data = _read()
+        entry: dict[str, Any] = dict(data["apps"].get(name) or {"mode": DEFAULT_MODE, "since": time.time()})
+        if show:
+            entry.pop("in_start", None)
+        else:
+            entry["in_start"] = False
+        entry["start_by"] = actor
         data["apps"][name] = entry
         atomic_write_json(_path(), data)
 

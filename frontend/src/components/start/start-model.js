@@ -8,6 +8,12 @@ import { KibotoEventBus } from '../../event-bus.js';
 
 export const PINS_STORE = 'kiboto_start_pinned_v1'; // gitleaks:allow (a storage key name)
 export const VIEW_STORE = 'kiboto_start_view_v1'; // gitleaks:allow (a storage key name)
+export const HIDDEN_STORE = 'kiboto_start_hidden_v1'; // gitleaks:allow (a storage key name)
+export const SEEN_STORE = 'kiboto_start_seen_v1'; // gitleaks:allow (a storage key name)
+/** The first row of Pinned: apps shared with the person fill it after the role's pins. */
+export const PIN_ROW = 8;
+/** How many household apps the "seen" and "hidden" lists remember (the account keeps 64 KiB in all). */
+const LIST_MAX = 200;
 /** A person who can open this many entries or fewer gets one grid, without sections. */
 export const COMPACT_MAX = 12;
 
@@ -28,9 +34,26 @@ export const DEFAULT_PINS = {
 };
 const FALLBACK_PINS = DEFAULT_PINS.share_user;
 
-/** The pins a person starts with, by their role. */
-export function defaultPins(roleId) {
-  return [...(DEFAULT_PINS[/** @type {keyof typeof DEFAULT_PINS} */ (roleId)] || FALLBACK_PINS)];
+let _autoFill = [];
+/** The apps shared with the person (stage 3), which fill the first row of the role's pins. */
+export function setAutoFill(keys) {
+  _autoFill = [...keys];
+}
+
+/**
+ * The pins a person starts with, by their role, with apps shared with them filling the first row
+ * (before Settings, which stays last). Given what the person may open now, the room counts only
+ * the role's pins they see.
+ * @param {string} roleId
+ * @param {Set<string> | null} [visibleIds]
+ */
+export function defaultPins(roleId, visibleIds = null) {
+  const base = [...(DEFAULT_PINS[/** @type {keyof typeof DEFAULT_PINS} */ (roleId)] || FALLBACK_PINS)];
+  const seen = (/** @type {string} */ k) => !visibleIds || visibleIds.has(k);
+  const room = Math.max(0, PIN_ROW - base.filter(seen).length);
+  const fill = _autoFill.filter((k) => !base.includes(k) && seen(k)).slice(0, room);
+  const last = base[base.length - 1] === 'management' ? base.splice(-1) : [];
+  return [...base, ...fill, ...last];
 }
 
 /**
@@ -79,7 +102,7 @@ export function storedPins() {
 /** The pins to show: the person's own, else their role's. Unknown and forbidden ids stay stored
  *  (an app may be shared again, or Advanced turned on) but are not shown. */
 export function pinsFor(roleId, visibleIds) {
-  const ids = storedPins() ?? defaultPins(roleId);
+  const ids = storedPins() ?? defaultPins(roleId, visibleIds);
   const seen = new Set();
   return ids.filter((id) => visibleIds.has(id) && !seen.has(id) && seen.add(id));
 }
@@ -93,17 +116,90 @@ function writeStore(name, value) {
   KibotoEventBus.emit('desktop-prefs:changed'); // the account keeps a copy
 }
 
-/** Pins or unpins an app in Start; the role's pins become the person's own list on the first change. */
-export function setPinned(id, pinned, roleId) {
-  const list = storedPins() ?? defaultPins(roleId);
+/** Pins or unpins an app in Start; the role's pins (as shown) become the person's own list on the
+ *  first change. */
+export function setPinned(id, pinned, roleId, visibleIds = null) {
+  const list = storedPins() ?? defaultPins(roleId, visibleIds);
   const next = list.filter((x) => x !== id);
   if (pinned) next.push(id);
   writeStore(PINS_STORE, JSON.stringify(next));
   return next;
 }
 
-export function isPinned(id, roleId) {
-  return (storedPins() ?? defaultPins(roleId)).includes(id);
+export function isPinned(id, roleId, visibleIds = null) {
+  return (storedPins() ?? defaultPins(roleId, visibleIds)).includes(id);
+}
+
+/** An app newly shared with the person goes into Pinned when its first row has room. */
+export function pinIfRoom(key, roleId, visibleIds) {
+  const list = storedPins() ?? defaultPins(roleId, visibleIds);
+  if (list.includes(key) || pinsFor(roleId, visibleIds).length >= PIN_ROW) return false;
+  const at = list.lastIndexOf('management');
+  list.splice(at >= 0 ? at : list.length, 0, key);
+  writeStore(PINS_STORE, JSON.stringify(list));
+  return true;
+}
+
+function readList(name) {
+  try {
+    const list = JSON.parse(store()?.getItem(name) || '[]');
+    return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The household apps the person took out of their Start (it does not change who may open them). */
+export function hiddenKeys() {
+  return new Set(readList(HIDDEN_STORE));
+}
+
+export function setHidden(key, hidden) {
+  const next = readList(HIDDEN_STORE).filter((k) => k !== key);
+  if (hidden) next.push(key);
+  writeStore(HIDDEN_STORE, JSON.stringify(next.slice(-LIST_MAX)));
+}
+
+/** {known, fresh}: the household apps Start has listed for the person, and those not opened yet. */
+export function readSeen() {
+  try {
+    const raw = JSON.parse(store()?.getItem(SEEN_STORE) || 'null');
+    if (!raw || !Array.isArray(raw.known)) return null;
+    const ok = (/** @type {any} */ l) => (Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []);
+    return { known: ok(raw.known), fresh: ok(raw.fresh) };
+  } catch {
+    return null;
+  }
+}
+
+function writeSeen(seen) {
+  writeStore(SEEN_STORE, JSON.stringify({ known: seen.known.slice(-LIST_MAX), fresh: seen.fresh.slice(-LIST_MAX) }));
+}
+
+/**
+ * Notes the household apps listed now. The first time, every app counts as seen (no flood of "New"
+ * marks on the day Start arrives). After that, an app not seen before is "New" until first opened,
+ * and is returned so it can be pinned when it was shared with the person.
+ * @param {string[]} keys
+ * @returns {{fresh: Set<string>, added: string[]}}
+ */
+export function noteSeen(keys) {
+  const seen = readSeen();
+  if (!seen) {
+    writeSeen({ known: [...keys], fresh: [] });
+    return { fresh: new Set(), added: [] };
+  }
+  const known = new Set(seen.known);
+  const added = keys.filter((k) => !known.has(k));
+  if (added.length) writeSeen({ known: [...seen.known, ...added], fresh: [...seen.fresh, ...added] });
+  return { fresh: new Set([...seen.fresh, ...added]), added };
+}
+
+/** An app opened for the first time loses its "New" mark. */
+export function markOpened(key) {
+  const seen = readSeen();
+  if (!seen || !seen.fresh.includes(key)) return;
+  writeSeen({ known: seen.known, fresh: seen.fresh.filter((k) => k !== key) });
 }
 
 /** 'az' (the default) or 'groups'. */

@@ -34,6 +34,10 @@ class AppTeamIn(BaseModel):
     groups: list[str] = Field(default_factory=list, max_length=64, description="group names")
 
 
+class AppStartIn(BaseModel):
+    show: bool = Field(description="list the app in the household's Start menus")
+
+
 class AppAccessIn(BaseModel):
     mode: Literal["home", "private", "public"]
     who: WhoIn | Literal["admins", "everyone"] | None = Field(
@@ -95,3 +99,15 @@ async def put_app_access(
         # family sign-in lets into a connected app exactly whom it is shared with (ADR 0010)
         await asyncio.to_thread(family_signin.follow_shared_app, str(view["name"]))
     return view
+
+
+@router.put("/docker/apps/{name}/start", dependencies=[Depends(require_scope("system:config"))])
+async def put_app_in_start(
+    name: str, req: AppStartIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Shows or hides the app in the household's Start menus. Presentation only: it stays in each
+    person's Apps list, and who may open or reach it does not change."""
+    _name_ok(name)
+    actor = getattr(principal, "username", "") or ""
+    await asyncio.to_thread(app_access_store.set_in_start, name, req.show, actor)
+    return {"name": name, "in_start": req.show}

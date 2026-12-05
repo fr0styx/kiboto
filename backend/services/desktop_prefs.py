@@ -22,9 +22,12 @@ DESKTOP_KEYS = frozenset(
         "kiboto_dock_magnification",
         "kiboto_dock_autohide",
         "kiboto_dock_pinned_apps_v1",
-        # the Start menu: the apps the person pinned there, and A–Z or groups
+        # the Start menu: the apps the person pinned there, A–Z or groups, the household apps they
+        # took out of it, and those it has listed (an app not seen before is marked New)
         "kiboto_start_pinned_v1",
         "kiboto_start_view_v1",
+        "kiboto_start_hidden_v1",
+        "kiboto_start_seen_v1",
         # the wallpaper's readability and the windows' glass
         "kiboto_wallpaper_blur",
         "kiboto_wallpaper_dim",
