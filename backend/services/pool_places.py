@@ -11,7 +11,7 @@ pool the same way, unless machines were already made in the data folder: those s
 
 import os
 
-from backend import config, places
+from backend import config, door, places
 from backend.config import logger
 from backend.hardware.pal import system_disk
 
@@ -47,6 +47,8 @@ def vms_root(data_dir: str) -> str:
     known = places.recorded("vms")
     if known:
         return known
+    if door.inside():  # only the door's own record counts there (door_places): never chosen from the pool list
+        return default
     pool = system_disk.first_pool()
     if not pool:
         return default

@@ -74,6 +74,10 @@ The directory sign-in password, the single sign-on client secret and the alert c
 
 A sign-in name that has no account is no longer stored in the lockout records or named in the security log.
 
+Kiboto OS: the root service keeps its own record of where homes, app data and virtual machines live, takes only folders inside the storage folders, and no longer trusts the web process's files or the accounts database for them.
+
+Kiboto OS: the root service refuses to hand folders or files to system accounts, and the file server's remove, turn-off and password operations now refuse system accounts and the admin sign-in account.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

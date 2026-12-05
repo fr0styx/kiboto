@@ -1,0 +1,173 @@
+"""The host door's own record of where people's homes, the apps' data and the virtual machines
+live (ADR 0006).
+
+The web process writes these places down in its data folder (places.py, apps_place.py), and it can
+write anything there. Root making, emptying or handing over folders at a place read from those files
+would do it wherever the web process chose. So the door keeps its own record, PATH (root's, 0600,
+in a folder only root may open), and inside the door the places are read from it alone:
+
+- a place is recorded only when it lies inside the storage folders (fsutil.in_storage), as its real
+  path; the machines' folder may also be the data folder's own `vms`, the default on every machine;
+- it is written only by the door: once, at the door's first start with no record, from the places the
+  web process had chosen until then (each only if it passes the check; what was refused is logged),
+  and after a pool is made, taken in or unlocked through the door, for a place not recorded yet: that
+  pool's folder for it, as the web process chooses it on the first pool (pool_places, apps_place).
+
+Outside the door (the web process, a host without the door, the tests) nothing here is read."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import threading
+
+from backend import config, runtime
+from backend.config import logger
+from backend.fsutil import atomic_write_json, in_storage, read_small_file
+
+FOLDER = "/etc/kiboto/places"
+PATH = os.path.join(FOLDER, "places.json")
+KINDS = {"homes": "homes", "apps": "appdata", "vms": "vms"}  # a place -> its folder on the first pool
+_lock = threading.Lock()
+
+
+def _web_files() -> dict[str, tuple[str, str]]:
+    """Where the web process writes each place down (places.py, apps_place.py), read only once."""
+    storage = os.path.join(config.DATA_DIR, "storage")
+    places = os.path.join(storage, "places.json")
+    return {
+        "homes": (places, "homes"),
+        "vms": (places, "vms"),
+        "apps": (os.path.join(storage, "apps_place.json"), "root"),
+    }
+
+
+def _read(path: str) -> dict[str, object] | None:
+    """A small JSON object read as root reads a file another user could swap; None when there is none."""
+    raw = read_small_file(path, 64 * 1024)
+    if raw is None:
+        return None
+    try:
+        doc = json.loads(raw)
+    except ValueError:
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def _load() -> dict[str, str] | None:
+    """The record (only well-formed places), or None while there is none."""
+    if not os.path.lexists(PATH):
+        return None
+    doc = _read(PATH) or {}
+    return {k: v for k, v in doc.items() if k in KINDS and isinstance(v, str) and v.startswith("/")}
+
+
+def recorded(kind: str) -> str:
+    """The door's own place of this kind ("" when none is recorded: the caller's default holds)."""
+    return (_load() or {}).get(kind, "")
+
+
+def checked(kind: str, path: object) -> str:
+    """The real path of a place that may be recorded as `kind`, or ""."""
+    if kind not in KINDS or not isinstance(path, str) or not path.startswith("/") or "\x00" in path:
+        return ""
+    if kind == "vms" and os.path.normpath(path) == os.path.join(config.DATA_DIR, "vms"):
+        return os.path.normpath(path)  # every machine's default, chosen by root's settings
+    return in_storage(path) or ""
+
+
+def _save(doc: dict[str, str]) -> None:
+    os.makedirs(FOLDER, mode=0o700, exist_ok=True)
+    os.chmod(FOLDER, 0o700)
+    atomic_write_json(PATH, doc)  # 0600
+    os.chmod(PATH, 0o600)
+
+
+def adopt_at_start() -> dict[str, str] | None:
+    """At the door's start: with no record yet, the places the web process chose until now become
+    the record, each only if it passes the check. None when there was a record already."""
+    with _lock:
+        if _load() is not None:
+            return None
+        doc: dict[str, str] = {}
+        for kind, (path, key) in _web_files().items():
+            value = (_read(path) or {}).get(key)
+            if not value:
+                continue
+            real = checked(kind, value)
+            if real:
+                doc[kind] = real
+                logger.warning("[Door] Took the %s place %s into the door's own record", kind, real)
+            else:
+                logger.warning("[Door] Refused the %s place %r: it is not inside the storage folders", kind, value)
+        _save(doc)
+        return doc
+
+
+def _has_machines(folder: str) -> bool:
+    try:
+        return any(e != "isos" and os.path.isdir(os.path.join(folder, e)) for e in os.listdir(folder))
+    except OSError:
+        return False
+
+
+def fill_from_pool(top: str) -> dict[str, str]:
+    """After a pool was made, taken in or unlocked through the door: each place not recorded yet
+    goes on that pool, as the web process puts it on the first pool (machines already in the data
+    folder stay there). `top` is the pool's folder as the door saw it mounted. Returns what was added."""
+    real = checked("homes", top)
+    if not real or not os.path.ismount(real) or os.statvfs(real).f_flag & os.ST_RDONLY:
+        return {}  # a pool opened for reading only is no place for anything
+    with _lock:
+        doc = _load() or {}
+        added = {}
+        for kind, folder in KINDS.items():
+            if doc.get(kind) or (kind != "apps" and not runtime.managed_host()):
+                continue  # homes and machines go on a pool on Kiboto OS only, as pool_places has it
+            default = os.path.join(config.DATA_DIR, "vms")
+            added[kind] = default if kind == "vms" and _has_machines(default) else os.path.join(real, folder)
+        if added:
+            _save({**doc, **added})
+            logger.warning("[Door] Places recorded on the pool at %s: %s", real, ", ".join(sorted(added)))
+        return added
+
+
+POOL_KINDS = ("zfs", "btrfs", "ext4", "xfs")
+
+
+def _mounts(mountinfo: str) -> list[tuple[str, str, str]]:
+    """(mount point, filesystem type, source) of each mount the kernel lists in `mountinfo`."""
+    try:
+        with open(mountinfo, encoding="utf-8", errors="replace") as f:  # the kernel's, not a file anyone writes
+            lines = f.read().splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in lines:
+        left, _, right = line.partition(" - ")
+        lf, rf = left.split(), right.split()
+        if len(lf) >= 5 and len(rf) >= 2:
+            out.append((_unescape(lf[4]), rf[0], _unescape(rf[1])))
+    return out
+
+
+def _unescape(raw: str) -> str:
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), raw)
+
+
+def live_pools(mountinfo: str = "/proc/self/mountinfo") -> list[str]:
+    """The top folders of the pools mounted now, strictly inside the storage root (POOL_PATH): what
+    the kernel has mounted there (a ZFS pool's own top dataset, a btrfs, ext4 or XFS filesystem),
+    leaving out what is mounted inside one of them. Never the pool list the web process writes."""
+    root = os.path.realpath(config.POOL_PATH).rstrip("/") + "/"
+    found = sorted(
+        {
+            mp
+            for mp, fstype, source in _mounts(mountinfo)
+            if fstype in POOL_KINDS
+            and mp.startswith(root)
+            and not (fstype == "zfs" and "/" in source)  # a dataset inside a pool
+        }
+    )
+    return [mp for mp in found if not any(mp.startswith(o + "/") for o in found)]

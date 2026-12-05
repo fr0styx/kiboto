@@ -105,9 +105,34 @@ def _samba(name: str) -> Callable[..., Any]:
         for n in numbers:
             if type(n) is not int or not smb_accounts.FIRST_UID <= n < LAST_UID:
                 raise ValueError("account numbers come from Kiboto's own range")
+        if "name" in kw:
+            _a_persons_account(kw["name"], may_be_new=name == "set_password")
         return getattr(samba_host, name)(**kw)
 
     return run
+
+
+def _a_persons_account(name: str, may_be_new: bool) -> None:
+    """A file server account the door changes or removes is a person's: the machine's account of
+    that name has a number in Kiboto's range, and it is never root, the web process's user or the
+    administrators' sign-in account. Only a password may be set for a name with no account yet
+    (samba_host makes it with a number checked above)."""
+    from backend.services import smb_accounts, ssh_admin
+
+    names = {name, name.lower()}
+    if names & {"root", USER, ssh_admin.USER}:
+        raise ValueError("only a person's own account on the file server")
+    found = False
+    for n in names:
+        try:
+            uid = pwd.getpwnam(n).pw_uid
+        except KeyError:
+            continue
+        found = True
+        if not smb_accounts.FIRST_UID <= uid < LAST_UID:
+            raise ValueError("only a person's own account on the file server")
+    if not found and not may_be_new:
+        raise ValueError("there is no person's account by that name")
 
 
 def _samba_sessions_list() -> dict[str, Any]:
@@ -173,13 +198,19 @@ def _a_whole_drive(kw: dict[str, Any]) -> None:
 
 def _let_in_after(op: Callable[..., Any]) -> Callable[..., Any]:
     """A pool made or imported: Kiboto's own user is let into it then, as into the pools there when
-    it took that user (web_user.let_into_pools), or it could not make the pool's Recycle Bin."""
+    it took that user (web_user.let_into_pools), or it could not make the pool's Recycle Bin. The
+    places the door has not recorded yet (homes, apps, machines) go on it (door_places)."""
 
     def run(**kw: Any) -> Any:
+        from backend import door_places
+
+        before = set(door_places.live_pools())
         done = op(**kw)
         from backend.services import web_user
 
         web_user.let_into_pools()
+        for top in sorted(set(door_places.live_pools()) - before)[:1]:
+            door_places.fill_from_pool(top)
         return done
 
     return run
@@ -744,6 +775,19 @@ def _admin_verifiers_at_start() -> None:
         logger.warning("[Door] The administrators' password copy was not filled: %s", e)
 
 
+def _places_at_start() -> None:
+    """The door's own record of the homes, apps and machines places, taken once from the web
+    process's choices on a machine from before it (door_places); a failure is tried at the next start."""
+    from backend import door_places, runtime
+
+    if not runtime.native():  # the door runs on the machine itself, never in a container
+        return
+    try:
+        door_places.adopt_at_start()
+    except (OSError, ValueError) as e:
+        logger.warning("[Door] The door's record of the homes, apps and machines places was not made: %s", e)
+
+
 def _kept_copies(name: str) -> Callable[..., Any]:
     def run(**kw: Any) -> Any:
         from backend.services import kept_copies
@@ -821,6 +865,32 @@ def _no_root(*ids: int) -> None:
         raise ValueError("files go to a person or the file server, never to root")
 
 
+def _a_files_owner(uid: int, gid: int) -> bool:
+    """Who hand_back may give a file back to: a person (Kiboto's numbers) or the file server's
+    nobody, with a person's group, users, nobody's or the web process's group; never root or another
+    of the machine's own accounts. False for the web process's own user: what it made stays as it is."""
+    from backend.services import smb_accounts
+
+    _no_root(uid, gid)
+
+    def ids(name: str) -> tuple[int | None, int | None]:
+        try:
+            p = pwd.getpwnam(name)
+        except KeyError:
+            return None, None
+        return p.pw_uid, p.pw_gid
+
+    (web_uid, web_gid), (nobody_uid, nobody_gid) = ids(USER), ids("nobody")
+    people = range(smb_accounts.FIRST_UID, LAST_UID)
+    if gid not in people and gid not in {smb_accounts.GROUP_ID, nobody_gid, web_gid}:
+        raise ValueError("files go back to a person's group or the file server's")
+    if uid == web_uid:
+        return False
+    if uid not in people and uid != nobody_uid:
+        raise ValueError("files go back to a person or the file server, never to a system account")
+    return True
+
+
 def _files(name: str) -> Callable[..., Any]:
     """owned.py's own function for files and folders in the storage folders (ADR 0006 step 8): the
     door hands what the web process made to the folder's people."""
@@ -846,7 +916,8 @@ def _files(name: str) -> Callable[..., Any]:
                 raise ValueError("account numbers come from Kiboto's own range")
             _no_root(kw["gid"])
         if name == "hand_back":
-            _no_root(kw["uid"], kw["gid"])
+            if not _a_files_owner(kw["uid"], kw["gid"]):
+                return None  # the web process's own file stays its own
             return owned._hand(kw["path"], kw["uid"], kw["gid"])
         if name == "give_back":
             return owned.give_back(kw["top"], prune_protected)
@@ -1944,6 +2015,7 @@ def main() -> int:
         logger.debug("[Door] ptrace_scope setup skipped", exc_info=True)
     roots_own_at_start()
     _admin_verifiers_at_start()
+    _places_at_start()
     settle_at_start()
     samba_logs_at_start()
     threading.Thread(target=firewall_at_start, name="Firewall", daemon=True).start()

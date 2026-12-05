@@ -17,6 +17,7 @@ import backend.config as config
 from backend.fsutil import atomic_write_json, read_json
 
 FIRST_UID = 20000
+LAST_UID = 60000  # Kiboto's numbers stay below this: above it are nobody's and the system's own again
 GROUP_ID = 100  # "users": the people may also read and write what the file server writes in shared folders
 _LOCK = threading.Lock()
 
@@ -48,7 +49,10 @@ def uid_of(username: str) -> int:
             data["uids"][name] = data["next"]
             data["next"] += 1
             atomic_write_json(_file(), data)
-        return data["uids"][name]
+        number = data["uids"][name]
+    if not FIRST_UID <= number < LAST_UID:  # the file is the web process's: never a system account's number
+        raise ValueError(f"{number} is not one of Kiboto's account numbers")
+    return number
 
 
 def numbers(names: set[str] | list[str]) -> dict[str, int]:

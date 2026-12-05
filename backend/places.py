@@ -6,7 +6,7 @@ moves); elsewhere, and until then, in the storage folder of this install."""
 
 import os
 
-from backend import config
+from backend import config, door, door_places
 from backend.fsutil import atomic_write_json, json_locked, read_json
 
 
@@ -15,6 +15,8 @@ def _file() -> str:
 
 
 def recorded(kind: str) -> str:
+    if door.inside():  # root's own record, never this file the web process writes (ADR 0006)
+        return door_places.recorded(kind)
     data = read_json(_file(), {}) if os.path.exists(_file()) else {}
     value = data.get(kind) if isinstance(data, dict) else ""
     return value if isinstance(value, str) and value.startswith("/") else ""

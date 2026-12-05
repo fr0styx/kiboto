@@ -55,7 +55,11 @@ def homes_root() -> str:
 
 
 def home_of(username: str) -> str:
+    from backend import door
     from backend.users_db import get_user_by_username
+
+    if door.inside():  # root's own homes root and the account's name, never a folder the accounts say (ADR 0006)
+        return _within(homes_root(), username.lower())
 
     user = get_user_by_username(username) or {}
     if user.get("home_directory"):

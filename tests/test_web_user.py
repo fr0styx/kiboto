@@ -233,6 +233,9 @@ def test_a_pool_made_later_is_let_into_too(tmp_path, monkeypatch):
 def test_the_door_lets_kiboto_into_a_pool_it_made(monkeypatch):
     called = []
     monkeypatch.setattr(web_user, "let_into_pools", lambda *a, **k: called.append(True) or 1)
+    from backend import door_places
+
+    monkeypatch.setattr(door_places, "live_pools", lambda: [])  # never this machine's mounts
     op = host_door._let_in_after(lambda **kw: {"status": "provisioned", **kw})
     assert op(name="fresh") == {"status": "provisioned", "name": "fresh"} and called == [True]
 

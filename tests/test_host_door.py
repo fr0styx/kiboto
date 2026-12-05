@@ -1018,6 +1018,7 @@ def test_the_door_keeps_the_docker_proxy_running(monkeypatch, tmp_path):
     watched = []
     monkeypatch.setattr(host_door, "fan_watchdog", lambda: watched.append(1))  # it would watch for ever
     monkeypatch.setattr(host_door, "settle_at_start", lambda: [])  # never this machine's update or exports
+    monkeypatch.setattr(host_door, "_places_at_start", lambda: None)  # nor its record of the places
     monkeypatch.setattr(host_door, "watch_unfinished_updates", lambda: watched.append(2))  # for ever too
     monkeypatch.setenv(door.IN_DOOR, "")  # main() sets it: taken away again after the test
     monkeypatch.delenv(door.IN_DOOR, raising=False)

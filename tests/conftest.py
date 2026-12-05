@@ -326,6 +326,10 @@ def _never_the_real_machine(monkeypatch):
     # os.environ itself, and a later test on that worker then acted as the door (4 Dec CI)
     monkeypatch.setenv(door.IN_DOOR, "")
     monkeypatch.delenv(door.IN_DOOR)
+    from backend import door_places  # nor the door's own record of the homes, apps and machines places
+
+    monkeypatch.setattr(door_places, "FOLDER", os.path.join(ROOT, "no-such-door-places"))
+    monkeypatch.setattr(door_places, "PATH", os.path.join(ROOT, "no-such-door-places", "places.json"))
     from backend.services import native_update
 
     monkeypatch.setattr(native_update, "UNIT_DIR", os.path.join(ROOT, "no-such-units"))  # not the machine's systemd

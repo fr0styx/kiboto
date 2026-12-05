@@ -13,7 +13,7 @@ filling the system disk."""
 
 import os
 
-from backend import config
+from backend import config, door, door_places
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, read_json
 
@@ -25,6 +25,8 @@ def _file() -> str:
 
 
 def recorded() -> str:
+    if door.inside():  # root's own record, never this file the web process writes (ADR 0006)
+        return door_places.recorded("apps")
     data = read_json(_file(), {}) if os.path.exists(_file()) else {}
     root = data.get("root") if isinstance(data, dict) else ""
     return root if isinstance(root, str) and root.startswith("/") else ""
@@ -35,6 +37,8 @@ def root() -> tuple[str, bool]:
     known = recorded()
     if known:
         return known, True
+    if door.inside():  # the door never chooses it from the web process's pool list, nor writes it down
+        return os.path.join(config.POOL_PATH, FOLDER), False
     from backend.hardware.pal import system_disk
 
     pool = system_disk.first_pool()
