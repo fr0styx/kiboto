@@ -1,5 +1,7 @@
 """NFEAT-2: "send me files" links: people without an account drop files into one folder."""
 
+import html
+import json
 import re
 
 import pytest
@@ -186,3 +188,17 @@ def test_a_stopped_upload_leaves_nothing(tmp_path):
     with pytest.raises(Exception, match="stopped before the end"):
         asyncio.run(upload_links.receive({}, str(tmp_path), Req()))
     assert list(tmp_path.iterdir()) == []
+
+
+def test_the_page_speaks_the_visitors_language(client, setup):
+    """OS9-UI-7: the send-files page and its script's words follow the visitor's browser language."""
+    link = setup["make"](label="Fotos", password="Drop-Box-Pass-9")
+    page = client.get(f"/api/fs/shared/{link['token']}", headers={"Accept": "text/html", "Accept-Language": "de-DE"})
+    assert page.status_code == 200 and '<html lang="de">' in page.text
+    assert "Dateien an <strong>Fotos</strong> senden." in page.text and 'placeholder="Passwort"' in page.text
+    said = json.loads(html.unescape(re.search(r'data-say="([^"]+)"', page.text).group(1)))
+    assert said["sent"] == "gesendet" and "Passwort" in said["wrong_pw"] and "{status}" in said["failed"]
+    english = upload_links.page("tok", {"label": ""})
+    assert b'<html lang="en">' in english.body and b"Send files to <strong>a folder</strong>." in english.body
+    # the script is the same in every language, so its hash in the CSP still matches it
+    assert english.headers["content-security-policy"] == page.headers["content-security-policy"]

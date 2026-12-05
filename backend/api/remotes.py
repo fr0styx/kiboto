@@ -19,14 +19,14 @@ import urllib.request
 import uuid
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.ignored_errors import ignored
 from backend.logging_config import in_this_request
-from backend.services import remote_mounts
+from backend.services import outside_page, remote_mounts
 from backend.services.rclone_engine import get_rclone_engine
 
 logger = logging.getLogger("Kiboto.RemotesApi")
@@ -732,33 +732,12 @@ async def mobile_exchange_oauth_code(req: OAuthExchangeRequest):
     return {"status": res["status"], "session_id": req.session_id}
 
 
-_OAUTH_EXPIRED_HTML = """<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Kiboto - Session Expired</title>
-    <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #090d16; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
-        .card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 28px; max-width: 420px; width: 100%; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
-        h2 { color: #f87171; margin-top: 0; font-size: 20px; }
-        p { color: #94a3b8; line-height: 1.6; font-size: 14px; margin-bottom: 0; }
-    </style>
-</head>
-<body>
-    <div class="card">
-        <h2>⚠️ Session Expired</h2>
-        <p>This authorization session has expired or was already completed. Please click <strong>Refresh</strong> on your desktop screen to generate a new QR code.</p>
-    </div>
-</body>
-</html>"""
-
 _OAUTH_CONNECT_HTML_TEMPLATE = """<!DOCTYPE html>
-<html>
+<html lang="{lang}">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Kiboto - Connect {provider_name}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kiboto - {t_title}</title>
     <style>
         * {{ box-sizing: border-box; margin: 0; padding: 0; }}
         body {{
@@ -902,46 +881,46 @@ _OAUTH_CONNECT_HTML_TEMPLATE = """<!DOCTYPE html>
     </style>
 </head>
 <body>
-    <div class="card">
+    <div class="card" id="card" data-say="{t_script}">
         <div class="brand">
             <span class="brand-badge">KIBOTO</span>
-            <span style="font-size: 12px; color: #64748b; font-weight: 600;">Mobile Remote Auth</span>
+            <span style="font-size: 12px; color: #64748b; font-weight: 600;">{t_badge}</span>
         </div>
-        <h1>Connect {provider_name}</h1>
-        <p class="subtitle">Complete sign-in on this device to automatically link your cloud remote on your NAS desktop.</p>
+        <h1>{t_title}</h1>
+        <p class="subtitle">{t_intro}</p>
 
         <!-- Step 1 -->
         <div class="step">
             <div class="step-title">
-                <span class="step-num">Step 1</span>
-                <span>Sign in & Authorize:</span>
+                <span class="step-num">{t_step_1}</span>
+                <span>{t_step1}</span>
             </div>
             <a href="{safe_auth_url}" target="_blank" class="btn btn-primary" id="btn-login">
-                <span>🌐 Sign In with {provider_name}</span>
+                <span>🌐 {t_sign_in}</span>
             </a>
             <div class="hint">
-                📌 When sign-in completes, the browser will say <em>"This site can't be reached (localhost:53682)"</em>. <strong>This is normal!</strong>
+                📌 {t_hint}
             </div>
         </div>
 
         <!-- Step 2 -->
         <div class="step">
             <div class="step-title">
-                <span class="step-num">Step 2</span>
-                <span>Paste address bar from that tab:</span>
+                <span class="step-num">{t_step_2}</span>
+                <span>{t_step2}</span>
             </div>
             <div class="input-row">
-                <input type="text" id="url-input" class="text-input" placeholder="http://localhost:53682/?code=..." />
-                <button type="button" class="btn btn-secondary" id="btn-paste" style="width: auto;">📋 Paste</button>
+                <input type="text" id="url-input" class="text-input" placeholder="http://localhost:53682/?code=..." aria-label="{t_step2}" />
+                <button type="button" class="btn btn-secondary" id="btn-paste" style="width: auto;">📋 {t_paste}</button>
             </div>
             <div style="margin-top: 12px;">
                 <button type="button" class="btn btn-success" id="btn-submit">
-                    <span>🚀 Submit to NAS</span>
+                    <span>🚀 {t_submit}</span>
                 </button>
             </div>
         </div>
 
-        <div id="status-box"></div>
+        <div id="status-box" role="status"></div>
     </div>
 
     <script>
@@ -950,6 +929,7 @@ _OAUTH_CONNECT_HTML_TEMPLATE = """<!DOCTYPE html>
         const pasteBtn = document.getElementById('btn-paste');
         const submitBtn = document.getElementById('btn-submit');
         const statusBox = document.getElementById('status-box');
+        const say = JSON.parse(document.getElementById('card').dataset.say);
 
         pasteBtn.onclick = async () => {{
             try {{
@@ -961,23 +941,23 @@ _OAUTH_CONNECT_HTML_TEMPLATE = """<!DOCTYPE html>
                     }}
                 }}
             }} catch(_) {{}}
-            const m = prompt('Paste redirect URL here:');
+            const m = prompt(say.paste_prompt);
             if (m && m.trim()) urlInput.value = m.trim();
         }};
 
         submitBtn.onclick = async () => {{
             const raw = urlInput.value.trim();
             if (!raw) {{
-                alert('Please paste the redirect URL first.');
+                alert(say.need_url);
                 return;
             }}
             submitBtn.disabled = true;
-            submitBtn.innerHTML = '<span>⏳ Sending to NAS...</span>';
+            submitBtn.textContent = '⏳ ' + say.sending;
             statusBox.style.display = 'block';
             statusBox.style.background = 'rgba(14, 165, 233, 0.15)';
             statusBox.style.border = '1px solid rgba(14, 165, 233, 0.3)';
             statusBox.style.color = '#38bdf8';
-            statusBox.innerHTML = '🔄 Exchanging authorization code with NAS...';
+            statusBox.textContent = '🔄 ' + say.sending;
 
             try {{
                 const res = await fetch('/api/remotes/oauth/mobile-exchange', {{
@@ -990,18 +970,18 @@ _OAUTH_CONNECT_HTML_TEMPLATE = """<!DOCTYPE html>
                     statusBox.style.background = 'rgba(34, 197, 94, 0.2)';
                     statusBox.style.border = '1px solid rgba(34, 197, 94, 0.4)';
                     statusBox.style.color = '#4ade80';
-                    statusBox.innerHTML = '✅ <strong>Successfully Connected!</strong><br>Credentials sent to your Kiboto desktop. You can now close this tab.';
+                    statusBox.textContent = '✅ ' + say.done;
                     submitBtn.style.display = 'none';
                 }} else {{
-                    throw new Error(data.detail || data.error || 'Exchange failed');
+                    throw new Error(say.failed);
                 }}
             }} catch (err) {{
                 statusBox.style.background = 'rgba(239, 68, 68, 0.2)';
                 statusBox.style.border = '1px solid rgba(239, 68, 68, 0.4)';
                 statusBox.style.color = '#f87171';
-                statusBox.textContent = '❌ ' + (err.message || 'Error sending code to NAS');
+                statusBox.textContent = '❌ ' + say.failed;
                 submitBtn.disabled = false;
-                submitBtn.innerHTML = '<span>🚀 Submit to NAS</span>';
+                submitBtn.textContent = '🚀 ' + say.submit;
             }}
         }};
     </script>
@@ -1009,15 +989,59 @@ _OAUTH_CONNECT_HTML_TEMPLATE = """<!DOCTYPE html>
 </html>"""
 
 
+# the phone page's words: (key, English) by placeholder; the script reads those under _SCRIPT_SAID
+_OAUTH_SAID = {
+    "badge": ("outside.phone_badge", "Sign in from your phone"),
+    "intro": ("outside.phone_intro", "Sign in on this phone and the cloud folder is connected on your NAS."),
+    "step1": ("outside.phone_step1", "Sign in and allow access"),
+    "hint": (
+        "outside.phone_hint",
+        "When sign-in is done, the browser says it can't reach localhost:53682. That is expected.",
+    ),
+    "step2": ("outside.phone_step2", "Copy the address from that tab and paste it here"),
+    "paste": ("outside.phone_paste", "Paste"),
+    "submit": ("outside.phone_submit", "Send to the NAS"),
+    "paste_prompt": ("outside.phone_paste_prompt", "Paste the address here:"),
+    "need_url": ("outside.phone_need_url", "Paste the address first."),
+    "sending": ("outside.phone_sending", "Sending to the NAS…"),
+    "done": ("outside.phone_done", "Connected. You can close this tab: the NAS has what it needs."),
+    "failed": ("outside.phone_failed", "That didn't work. Check that you copied the whole address and try again."),
+}
+_SCRIPT_SAID = ("paste_prompt", "need_url", "sending", "done", "failed", "submit")
+
+
+def _oauth_words(lang: str, provider: str) -> dict[str, str]:
+    """The phone page's text in the visitor's language (OS9-UI-7), escaped for HTML."""
+    said = {name: outside_page.say(lang, key, en) for name, (key, en) in _OAUTH_SAID.items()}
+    words = {f"t_{name}": html.escape(text) for name, text in said.items()}
+    words["t_script"] = html.escape(json.dumps({name: said[name] for name in _SCRIPT_SAID}))
+    words["t_title"] = html.escape(
+        outside_page.say(lang, "outside.phone_title", "Connect {provider}", provider=provider)
+    )
+    words["t_sign_in"] = html.escape(
+        outside_page.say(lang, "outside.phone_sign_in", "Sign in with {provider}", provider=provider)
+    )
+    for n in (1, 2):
+        words[f"t_step_{n}"] = html.escape(outside_page.say(lang, "outside.phone_step", "Step {n}", n=n))
+    return words
+
+
 @router.get("/remotes/oauth/mobile-page", response_class=HTMLResponse)
-async def get_mobile_oauth_page(sid: str):
+async def get_mobile_oauth_page(sid: str, request: Request):
     """Serves a mobile-optimized authorization companion page when scanning the QR code."""
+    lang = outside_page.language(request.headers)
     session = _ACTIVE_OAUTH_SESSIONS.get(sid)
     if not session:
-        return HTMLResponse(content=_OAUTH_EXPIRED_HTML, status_code=404)
+        title = outside_page.say(lang, "outside.phone_expired_title", "This sign-in has ended")
+        text = outside_page.say(
+            lang,
+            "outside.phone_expired",
+            "It has expired or is already done. Press Refresh on the computer to get a new QR code.",
+        )
+        return outside_page.message(lang, title, text, 404)
 
     provider = session.get("provider_type", "cloud")
-    provider_name = html.escape(
+    provider_name = (
         "Microsoft OneDrive"
         if provider == "onedrive"
         else ("Google Drive" if provider == "drive" else provider.capitalize())
@@ -1026,9 +1050,7 @@ async def get_mobile_oauth_page(sid: str):
     safe_auth_url = html.escape(auth_url, quote=True)
     safe_sid = html.escape(urllib.parse.quote(sid, safe=""), quote=True)
     html_content = _OAUTH_CONNECT_HTML_TEMPLATE.format(
-        provider_name=provider_name,
-        safe_auth_url=safe_auth_url,
-        safe_sid=safe_sid,
+        lang=lang, safe_auth_url=safe_auth_url, safe_sid=safe_sid, **_oauth_words(lang, provider_name)
     )
     return HTMLResponse(content=html_content)
 

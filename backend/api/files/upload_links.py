@@ -12,6 +12,7 @@ import asyncio
 import base64
 import hashlib
 import html
+import json
 import os
 import re
 import secrets
@@ -31,7 +32,7 @@ from backend import owned
 from backend.config import logger
 from backend.errors import ApiError
 from backend.fsutil import move_to_free_name
-from backend.services import malware_scan
+from backend.services import malware_scan, outside_page
 
 DEFAULT_LIMIT_MB = 5 * 1024
 FREE_MARGIN = 1024**3  # leave at least this much free on the disk
@@ -43,6 +44,8 @@ const pick = document.getElementById('files');
 const pw = document.getElementById('pw');
 const list = document.getElementById('list');
 const token = page.dataset.token;
+const say = JSON.parse(page.dataset.say);
+const why = { 401: say.wrong_pw, 404: say.closed, 410: say.closed, 413: say.no_room, 429: say.busy, 507: say.disk_full };
 function row(name) {
   const li = document.createElement('li');
   li.textContent = name + ' … ';
@@ -60,12 +63,10 @@ function send(file) {
     if (pw && pw.value) x.setRequestHeader('X-Share-Password', pw.value);
     x.upload.onprogress = (e) => { if (e.lengthComputable) state.textContent = Math.round(100 * e.loaded / e.total) + '%'; };
     x.onload = () => {
-      let msg = 'sent';
-      if (x.status !== 200) { try { msg = JSON.parse(x.responseText).detail; } catch (err) { msg = 'failed (' + x.status + ')'; } }
-      state.textContent = msg;
+      state.textContent = x.status === 200 ? say.sent : why[x.status] || say.failed.replace('{status}', x.status);
       done();
     };
-    x.onerror = () => { state.textContent = 'failed: the connection dropped'; done(); };
+    x.onerror = () => { state.textContent = say.dropped; done(); };
     x.send(file);
   });
 }
@@ -82,20 +83,52 @@ CSP = (
 )
 
 
-def page(token: str, item: dict[str, Any]) -> Response:
-    """The drop page: who asks, the limit, a password field when the link has one."""
-    label = html.escape(str(item.get("label") or "a folder"))
+# the script's words, in the visitor's language: (key, English) by the name the script reads
+_SAID = {
+    "sent": ("outside.send_sent", "sent"),
+    "failed": ("outside.send_failed", "not sent ({status})"),
+    "dropped": ("outside.send_dropped", "not sent: the connection dropped"),
+    "wrong_pw": ("outside.send_wrong_pw", "not sent: the password is missing or wrong"),
+    "no_room": ("outside.send_no_room", "not sent: this link has no room left for that file"),
+    "disk_full": ("outside.send_disk_full", "not sent: the NAS has no room for that file"),
+    "closed": ("outside.send_closed", "not sent: this link no longer works"),
+    "busy": ("outside.send_busy", "not sent: too many files at once. Try again later."),
+}
+
+
+def page(token: str, item: dict[str, Any], lang: str = "en") -> Response:
+    """The drop page in the visitor's language (OS9-UI-7): who asks, the limit, a password field
+    when the link has one."""
+    esc = html.escape
+    label = str(item.get("label") or outside_page.say(lang, "outside.send_folder", "a folder"))
     limit = int(item.get("max_upload_mb") or DEFAULT_LIMIT_MB)
-    pw = '<input type="password" id="pw" autocomplete="off" placeholder="Password">' if item.get("has_password") else ""
-    body = f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport"
-content="width=device-width,initial-scale=1"><title>Send files</title><style>body{{font-family:system-ui;background:#0b0f14;
+    title = outside_page.say(lang, "outside.send_title", "Send files")
+    # the folder's name goes in bold: the sentence is escaped around it
+    to = esc(outside_page.say(lang, "outside.send_to", "Send files to {folder}.", folder="\x00"))
+    to = to.replace("\x00", f"<strong>{esc(label)}</strong>")
+    hint = outside_page.say(
+        lang,
+        "outside.send_hint",
+        "Choose files or drop them here. You can't see what is in the folder. Up to {mb} MB in all.",
+        mb=f"{limit:,}",
+    )
+    pw_word = esc(outside_page.say(lang, "outside.pw_label", "Password"))
+    pw = (
+        f'<input type="password" id="pw" autocomplete="off" placeholder="{pw_word}" aria-label="{pw_word}">'
+        if item.get("has_password")
+        else ""
+    )
+    pick = esc(outside_page.say(lang, "outside.send_pick", "Choose files"))
+    said = esc(json.dumps({name: outside_page.say(lang, key, en) for name, (key, en) in _SAID.items()}))
+    body = f"""<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport"
+content="width=device-width,initial-scale=1"><title>{esc(title)}</title><style>body{{font-family:system-ui;background:#0b0f14;
 color:#e5e7eb;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}}#drop{{background:#111827;
 padding:24px;border-radius:12px;width:min(420px,90vw);border:2px dashed #374151}}#drop.over{{border-color:#0ea5e9}}
 input{{width:100%;box-sizing:border-box;padding:10px;margin-top:10px;border-radius:8px;border:1px solid #374151;
 background:#0b0f14;color:#fff}}small{{color:#9ca3af}}ul{{padding-left:18px;word-break:break-all}}</style></head><body>
-<main id="drop" data-token="{html.escape(token)}"><div>Send files to <strong>{label}</strong>.</div>
-<small>Choose files or drop them here. You can't see what is in the folder. Up to {limit:,} MB in all.</small>
-{pw}<input type="file" id="files" multiple><ul id="list"></ul></main><script>{_SCRIPT}</script></body></html>"""
+<main id="drop" data-token="{esc(token)}" data-say="{said}"><div>{to}</div>
+<small>{esc(hint)}</small>
+{pw}<input type="file" id="files" multiple aria-label="{pick}"><ul id="list" aria-live="polite"></ul></main><script>{_SCRIPT}</script></body></html>"""
     return Response(
         content=body,
         media_type="text/html",

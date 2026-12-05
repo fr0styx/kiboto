@@ -12,6 +12,7 @@ from typing import Any
 
 from backend.fsutil import resolve_within
 from backend.ignored_errors import ignored
+from backend.services import outside_page
 
 logger = logging.getLogger("Kiboto")
 
@@ -403,7 +404,13 @@ def get_file_icon(name: str, is_dir: bool) -> str:
     return "📄"
 
 
-def render_webdav_login(error_msg: str | None = None) -> str:
+def _say(lang: str, key: str, english: str, **params: Any) -> str:
+    """An outside.dav_* string in the visitor's language (OS9-UI-7), escaped for HTML."""
+    return html.escape(outside_page.say(lang, f"outside.dav_{key}", english, **params))
+
+
+def render_webdav_login(error_msg: str | None = None, lang: str = "en") -> str:
+    """The sign-in page in the visitor's language; error_msg is plain text in it already."""
     err_html = (
         f"""
     <div style="background: rgba(239, 68, 68, 0.15); border: 1px solid #ef4444; color: #fca5a5; padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
@@ -415,11 +422,11 @@ def render_webdav_login(error_msg: str | None = None) -> str:
     )
 
     return f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="{lang}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sign In • Kiboto WebDAV Portal</title>
+    <title>{_say(lang, "sign_in", "Sign in")} • Kiboto WebDAV Portal</title>
     <style>{_WEBDAV_LOGIN_CSS}    </style>
 </head>
 <body>
@@ -427,22 +434,22 @@ def render_webdav_login(error_msg: str | None = None) -> str:
         <div class="brand-header">
             <div class="brand-icon">☁️</div>
             <h1 class="brand-title">Kiboto WebDAV Portal</h1>
-            <p class="brand-subtitle">Sign in with your storage credentials</p>
+            <p class="brand-subtitle">{_say(lang, "subtitle", "Sign in with your Kiboto user name and password.")}</p>
         </div>
         {err_html}
         <form action="/webdav/auth/login" method="POST">
             <div class="form-group">
-                <label class="form-label" for="username">Username</label>
+                <label class="form-label" for="username">{_say(lang, "user", "User name")}</label>
                 <input class="form-input" type="text" id="username" name="username" value="admin" required autofocus autocomplete="username">
             </div>
             <div class="form-group">
-                <label class="form-label" for="password">Password</label>
+                <label class="form-label" for="password">{html.escape(outside_page.say(lang, "outside.pw_label", "Password"))}</label>
                 <input class="form-input" type="password" id="password" name="password" required autocomplete="current-password">
             </div>
-            <button class="btn-submit" type="submit">Sign In to WebDAV</button>
+            <button class="btn-submit" type="submit">{_say(lang, "sign_in", "Sign in")}</button>
         </form>
         <div class="footer-links">
-            <a href="/">← Return to Kiboto Workbench</a>
+            <a href="/">← {_say(lang, "back", "Back to Kiboto")}</a>
         </div>
     </div>
 </body>
@@ -476,9 +483,9 @@ def _scan_portal_dir(abs_dir: str) -> list[dict[str, Any]]:
     return items
 
 
-def _build_portal_breadcrumbs(parts: list[str]) -> str:
+def _build_portal_breadcrumbs(parts: list[str], lang: str = "en") -> str:
     """Builds escaped breadcrumb anchor HTML for a WebDAV path."""
-    crumbs_html = ['<a href="/webdav/" class="crumb">Root</a>']
+    crumbs_html = [f'<a href="/webdav/" class="crumb">{_say(lang, "top", "Top")}</a>']
     cum_path = ""
     for p in parts:
         cum_path += f"/{urllib.parse.quote(p)}"
@@ -488,7 +495,7 @@ def _build_portal_breadcrumbs(parts: list[str]) -> str:
     return " ".join(crumbs_html)
 
 
-def _build_portal_rows(items: list[dict[str, Any]], clean_sub: str, parts: list[str]) -> str:
+def _build_portal_rows(items: list[dict[str, Any]], clean_sub: str, parts: list[str], lang: str = "en") -> str:
     """Builds the WebDAV HTML table body rows including parent link and empty state."""
     parent_html = ""
     if parts:
@@ -498,7 +505,7 @@ def _build_portal_rows(items: list[dict[str, Any]], clean_sub: str, parts: list[
         parent_html = f"""
         <tr class="dir-row parent-dir-row">
             <td class="col-icon">📁</td>
-            <td class="col-name"><a href="{parent_href}" class="file-link">.. (Go up)</a></td>
+            <td class="col-name"><a href="{parent_href}" class="file-link">{_say(lang, "up", "Up one folder")}</a></td>
             <td class="col-size">--</td>
             <td class="col-date">--</td>
             <td class="col-action"></td>
@@ -517,11 +524,11 @@ def _build_portal_rows(items: list[dict[str, Any]], clean_sub: str, parts: list[
         encoded_target = "/".join(urllib.parse.quote(part) for part in rel_target.split("/"))
         if is_dir:
             href = f"/webdav/{encoded_target}/"
-            action_btn = f'<a href="{href}" class="btn-open">Open</a>'
+            action_btn = f'<a href="{href}" class="btn-open">{html.escape(outside_page.say(lang, "outside.pw_open", "Open"))}</a>'
             link_target = ""
         else:
             href = f"/webdav/{encoded_target}"
-            action_btn = f'<a href="{href}?raw=1" download="{html.escape(name)}" class="btn-download">⬇️ Download</a>'
+            action_btn = f'<a href="{href}?raw=1" download="{html.escape(name)}" class="btn-download">⬇️ {_say(lang, "download", "Download")}</a>'
             link_target = 'target="_blank" rel="noopener noreferrer"'
 
         rows_html.append(f"""
@@ -536,11 +543,15 @@ def _build_portal_rows(items: list[dict[str, Any]], clean_sub: str, parts: list[
 
     tbody_content = parent_html + "".join(rows_html)
     if not items and not parent_html:
-        return """<tr><td colspan="5" style="text-align:center; padding:30px; color:#64748b;">Directory is empty.</td></tr>"""
+        empty = _say(lang, "empty", "This folder is empty.")
+        return f"""<tr><td colspan="5" style="text-align:center; padding:30px; color:#64748b;">{empty}</td></tr>"""
     return tbody_content
 
 
-def render_webdav_portal(current_subpath: str, root_path: str, username: str) -> str:
+_COUNT = "{folders, plural, one {# folder} other {# folders}}, {files, plural, one {# file} other {# files}}"
+
+
+def render_webdav_portal(current_subpath: str, root_path: str, username: str, lang: str = "en") -> str:
     clean_sub = current_subpath.strip("/")
     target = os.path.join(root_path, clean_sub) if clean_sub else root_path
 
@@ -554,15 +565,15 @@ def render_webdav_portal(current_subpath: str, root_path: str, username: str) ->
 
     items = _scan_portal_dir(abs_dir)
     parts = [p for p in clean_sub.split("/") if p]
-    breadcrumbs_rendered = _build_portal_breadcrumbs(parts)
-    tbody_content = _build_portal_rows(items, clean_sub, parts)
+    breadcrumbs_rendered = _build_portal_breadcrumbs(parts, lang)
+    tbody_content = _build_portal_rows(items, clean_sub, parts, lang)
 
     item_count = len(items)
     dir_count = sum(1 for it in items if it["is_dir"])
     file_count = item_count - dir_count
 
     return f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="{lang}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -578,8 +589,8 @@ def render_webdav_portal(current_subpath: str, root_path: str, username: str) ->
         </a>
         <div class="nav-actions">
             <span style="font-size: 12px; color: #94a3b8;">👤 {html.escape(username)}</span>
-            <a href="/" class="btn-nav btn-home">🖥️ Workbench Desktop</a>
-            <a href="/webdav/auth/logout" class="btn-nav btn-logout">Sign Out</a>
+            <a href="/" class="btn-nav btn-home">🖥️ {_say(lang, "desktop", "Kiboto desktop")}</a>
+            <a href="/webdav/auth/logout" class="btn-nav btn-logout">{_say(lang, "sign_out", "Sign out")}</a>
         </div>
     </header>
 
@@ -590,7 +601,7 @@ def render_webdav_portal(current_subpath: str, root_path: str, username: str) ->
             </div>
             <div class="search-box">
                 <span class="search-icon">🔍</span>
-                <input type="text" id="search-input" class="search-input" placeholder="Filter files & folders..." oninput="filterFiles()">
+                <input type="text" id="search-input" class="search-input" placeholder="{_say(lang, "filter", "Filter files and folders…")}" aria-label="{_say(lang, "filter", "Filter files and folders…")}" oninput="filterFiles()">
             </div>
         </div>
 
@@ -599,10 +610,10 @@ def render_webdav_portal(current_subpath: str, root_path: str, username: str) ->
                 <thead>
                     <tr>
                         <th class="col-icon"></th>
-                        <th class="col-name">Name</th>
-                        <th class="col-size">Size</th>
-                        <th class="col-date">Modified</th>
-                        <th class="col-action">Action</th>
+                        <th class="col-name">{_say(lang, "col_name", "Name")}</th>
+                        <th class="col-size">{_say(lang, "col_size", "Size")}</th>
+                        <th class="col-date">{_say(lang, "col_modified", "Modified")}</th>
+                        <th class="col-action">{_say(lang, "col_action", "Action")}</th>
                     </tr>
                 </thead>
                 <tbody id="file-table-body">
@@ -612,8 +623,8 @@ def render_webdav_portal(current_subpath: str, root_path: str, username: str) ->
         </div>
 
         <div class="meta-footer">
-            <div>Path: <code style="color:#38bdf8;">/{html.escape(clean_sub)}</code></div>
-            <div>{dir_count} folder{"s" if dir_count != 1 else ""}, {file_count} file{"s" if file_count != 1 else ""}</div>
+            <div>{_say(lang, "path", "Path")}: <code style="color:#38bdf8;">/{html.escape(clean_sub)}</code></div>
+            <div>{_say(lang, "count", _COUNT, folders=dir_count, files=file_count)}</div>
         </div>
     </main>
 

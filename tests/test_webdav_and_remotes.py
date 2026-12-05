@@ -315,7 +315,7 @@ def test_api_remotes_mobile_oauth_flow(client):
     # 1. 404 on expired session
     resp = client.get("/api/remotes/oauth/mobile-page?sid=expired_sid")
     assert resp.status_code == 404
-    assert "Session Expired" in resp.text
+    assert "This sign-in has ended" in resp.text and 'lang="en"' in resp.text
 
     # 2. Render mobile companion page with active session
     session_id = "zos_mobile123"

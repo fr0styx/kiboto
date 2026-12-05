@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.confirmations import confirm_or_raise
 from backend.rate_limit import rate_limit
-from backend.services import family_access
+from backend.services import family_access, outside_page
 
 router = APIRouter(tags=["Network"])
 
@@ -126,36 +126,40 @@ padding:12px;border-radius:10px;margin-top:8px;font-weight:600}a.alt{color:#9ca3
 [hidden]{display:none!important}.after{display:none}.done .before{display:none}.done .after{display:block}small{color:#9ca3af}"""
 
 
-def _page(token: str, info: dict[str, Any]) -> Response:
+def _page(token: str, info: dict[str, Any], lang: str = "en") -> Response:
+    """The invite page in the visitor's language (OS9-UI-7)."""
     esc = html.escape
+
+    def say(key: str, english: str, **params: Any) -> str:
+        return esc(outside_page.say(lang, f"outside.join_{key}", english, **params))
+
     stores = "".join(
-        f'<a class="btn" data-store="{k}" href="{esc(url)}" target="_blank" rel="noopener">Get Tailscale ({esc(label)})</a>'
+        f'<a class="btn" data-store="{k}" href="{esc(url)}" target="_blank" rel="noopener">'
+        f"{say('get', 'Get Tailscale ({store})', store=label)}</a>"
         for k, (label, url) in STORES.items()
     )
     open_kiboto = (
-        f'<a class="btn" href="{esc(info["kiboto_url"])}">Open Kiboto</a>'
+        f'<a class="btn" href="{esc(info["kiboto_url"])}">{say("open", "Open Kiboto")}</a>'
         if info["kiboto_url"]
-        else "<small>Ask the person who invited you for Kiboto's address.</small>"
+        else f"<small>{say('ask_address', _ASK)}</small>"
     )
     accept = (
-        f'<a class="btn" href="{esc(info["invite_url"])}" target="_blank" rel="noopener">Accept the invite</a>'
+        f'<a class="btn" href="{esc(info["invite_url"])}" target="_blank" rel="noopener">'
+        f"{say('accept', 'Accept the invite')}</a>"
         if info["invite_url"]
         else ""
     )
     done = " done" if info["accepted"] else ""
-    body = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport"
-content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Join Kiboto</title>
+    body = f"""<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport"
+content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>{say("title", "Join Kiboto")}</title>
 <style>{_STYLE}</style></head><body><main id="join" class="{done.strip()}" data-token="{esc(token)}">
-<h1>Hi {esc(info["name"])}, you're invited</h1>
-<div class="before"><p>Three steps and your family's Kiboto opens on this device from anywhere.
-It's free, and you'll only see Kiboto, nothing else on their network.</p><ol>
-<li><b>1</b><div>Install the Tailscale app.{stores}</div></li>
-<li><b>2</b><div>Open it and sign in with your Google, Apple or Microsoft account (or make a Tailscale account).</div></li>
-<li><b>3</b><div>Come back here and accept.{accept}<br><small>This page notices when you're in.</small></div></li>
+<h1>{say("hi", "Hi {name}, you're invited", name=info["name"])}</h1>
+<div class="before"><p>{say("intro", _INTRO)}</p><ol>
+<li><b>1</b><div>{say("step1", "Install the Tailscale app.")}{stores}</div></li>
+<li><b>2</b><div>{say("step2", _STEP2)}</div></li>
+<li><b>3</b><div>{say("step3", "Come back here and accept.")}{accept}<br><small>{say("notices", "This page notices when you're in.")}</small></div></li>
 </ol></div>
-<div class="after"><p>You're in. Keep the Tailscale app connected, then open Kiboto and sign in with the name
-and password you were given.</p>{open_kiboto}<p><small>Tip: add Kiboto to your home screen from the browser's
-Share or menu button.</small></p></div>
+<div class="after"><p>{say("done", _DONE)}</p>{open_kiboto}<p><small>{say("tip", _TIP)}</small></p></div>
 </main><script>{_SCRIPT}</script></body></html>"""
     return Response(
         content=body,
@@ -164,22 +168,36 @@ Share or menu button.</small></p></div>
     )
 
 
-_GONE = (
-    "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-    "<title>Invite</title><p style='font-family:system-ui;padding:24px'>This invite has expired or was "
-    "withdrawn. Ask for a new one.</p>"
+_INTRO = (
+    "Three steps and your family's Kiboto opens on this device from anywhere. "
+    "It's free, and you'll only see Kiboto, nothing else on their network."
 )
+_STEP2 = "Open it and sign in with your Google, Apple or Microsoft account (or make a Tailscale account)."
+_DONE = (
+    "You're in. Keep the Tailscale app connected, then open Kiboto and sign in with the name "
+    "and password you were given."
+)
+_ASK = "Ask the person who invited you for Kiboto's address."
+_TIP = "Tip: add Kiboto to your home screen from the browser's Share or menu button."
+
+
+def _gone(lang: str) -> Response:
+    """An invite that expired or was withdrawn, in the visitor's language."""
+    title = outside_page.say(lang, "outside.join_gone_title", "This invite no longer works")
+    text = outside_page.say(lang, "outside.join_gone", "It has expired or was withdrawn. Ask for a new one.")
+    page = outside_page.message(lang, title, text, 404)
+    page.headers["Content-Security-Policy"] = CSP
+    return page
 
 
 @router.get("/fs/shared/join/{token}", dependencies=[Depends(rate_limit("family.join", 60, 60, per="ip"))])
-async def family_join_page(token: str) -> Response:
+async def family_join_page(token: str, request: Request) -> Response:
     """The invite page a family member opens: get the Tailscale app, sign in, accept (public; the token is the credential)."""
+    lang = outside_page.language(request.headers)
     info = await asyncio.to_thread(family_access.page_info, token)
     if info is None:
-        return Response(
-            content=_GONE, media_type="text/html", status_code=404, headers={"Content-Security-Policy": CSP}
-        )
-    return _page(token, info)
+        return _gone(lang)
+    return _page(token, info, lang)
 
 
 @router.get("/fs/shared/join/{token}/state", dependencies=[Depends(rate_limit("family.join", 60, 60, per="ip"))])

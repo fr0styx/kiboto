@@ -9,19 +9,19 @@ import pytest
 async def test_remotes_mobile_oauth_page_templates():
     from backend.api import remotes
 
-    resp_404 = await remotes.get_mobile_oauth_page("nonexistent-sid")
+    resp_404 = await remotes.get_mobile_oauth_page("nonexistent-sid", MagicMock(headers={}))
     assert resp_404.status_code == 404
-    assert "Session Expired" in resp_404.body.decode()
+    assert "This sign-in has ended" in resp_404.body.decode()
 
     remotes._ACTIVE_OAUTH_SESSIONS["sid-r583"] = {
         "provider_type": "onedrive",
         "auth_url": "https://login.example.com/oauth",
     }
     try:
-        resp_ok = await remotes.get_mobile_oauth_page("sid-r583")
+        resp_ok = await remotes.get_mobile_oauth_page("sid-r583", MagicMock(headers={"accept-language": "de"}))
         assert resp_ok.status_code == 200
         body = resp_ok.body.decode()
-        assert "Microsoft OneDrive" in body
+        assert "Microsoft OneDrive verbinden" in body and 'lang="de"' in body
         assert "https://login.example.com/oauth" in body
     finally:
         remotes._ACTIVE_OAUTH_SESSIONS.pop("sid-r583", None)

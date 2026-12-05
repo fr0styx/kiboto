@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from backend import config
 from backend.api.webdav import WEBDAV_COOKIE_TTL, _get_webdav_portal_user, _sign_webdav_cookie, _verify_webdav_cookie
 from backend.main import app
-from backend.services import login_lockout
+from backend.services import login_lockout, webdav_portal
 from backend.services.webdav_engine import WebdavEngine
 from backend.users_db import create_user, init_users_db
 
@@ -74,6 +74,34 @@ def test_a_person_whose_folder_cannot_be_made_gets_nothing_not_the_whole_storage
     login_lockout.clear(f"webdav:{name}")
 
 
+def _with_home(env, name):
+    """The person's home folder as Kiboto makes it: a sign-in no longer makes a missing one (OS9-FILESMEDIA-16)."""
+    from backend.users_db import get_user_by_username
+
+    os.makedirs(get_user_by_username(name, db_path=env["db"])["home_directory"], exist_ok=True)
+
+
+def test_a_missing_home_is_refused_not_made(env):
+    """OS9-FILESMEDIA-16: the proxy refuses a sign-in whose home is missing, says why, and makes nothing."""
+    from backend.users_db import get_user_by_username
+
+    name = f"gone{secrets.token_hex(3)}"
+    create_user(name, name, "GoodPass123!", role_id="share_user", db_path=env["db"])
+    home = get_user_by_username(name, db_path=env["db"])["home_directory"]
+    proc = subprocess.run(
+        [sys.executable, PROXY],
+        input=json.dumps({"user": name, "pass": "GoodPass123!"}),
+        text=True,
+        capture_output=True,
+        env={**os.environ, "USERS_DB_PATH": env["db"], "POOL_PATH": env["pool"], "WEB_PASSWORD": ""},
+    )
+    assert proc.returncode != 0 and proc.stdout == ""
+    assert "does not exist" in proc.stderr and not os.path.exists(home)
+    assert login_lockout.remaining(f"webdav:{name}") == 0  # the right password is not a failed sign-in
+    _with_home(env, name)
+    assert _proxy(name, "GoodPass123!", env) == 0
+
+
 def _force_change(db, username):
     with sqlite3.connect(db) as conn:
         conn.execute("UPDATE users SET must_change_password = 1 WHERE username = ?", (username,))
@@ -87,6 +115,7 @@ def test_proxy_rejects_default_admin_password(env):
 def test_proxy_rejects_account_that_must_change_password(env):
     name = f"chg{secrets.token_hex(3)}"
     create_user(name, name, "GoodPass123!", role_id="share_user", db_path=env["db"])
+    _with_home(env, name)
     assert _proxy(name, "GoodPass123!", env) == 0
     _force_change(env["db"], name)
     assert _proxy(name, "GoodPass123!", env) != 0
@@ -95,6 +124,7 @@ def test_proxy_rejects_account_that_must_change_password(env):
 def test_proxy_locks_out_after_repeated_failures(env):
     name = f"lock{secrets.token_hex(3)}"
     create_user(name, name, "GoodPass123!", role_id="share_user", db_path=env["db"])
+    _with_home(env, name)
     for _ in range(login_lockout.FREE_ATTEMPTS):
         assert _proxy(name, "wrong-password", env) != 0
     # Locked now: even the right password is refused.
@@ -153,3 +183,22 @@ def test_portal_cookie_expires_and_dies_with_the_user(env):
 def test_webdav_is_off_by_default_and_fallback_mode_needs_a_real_password():
     engine = WebdavEngine.__new__(WebdavEngine)
     assert engine.get_default_config()["enabled"] is False
+
+
+def test_the_portal_speaks_the_visitors_language(env, tmp_path, monkeypatch):
+    """OS9-UI-7: the WebDAV sign-in and folder pages follow the browser's language; a wrong
+    password shows the form again with the reason in that language."""
+    client = TestClient(app)
+    de = {"Accept-Language": "de-DE,de;q=0.9"}
+    page = client.get("/webdav/", headers=de)
+    assert page.status_code == 200 and '<html lang="de">' in page.text and "Benutzername" in page.text
+    name = f"dav{secrets.token_hex(3)}"
+    wrong = client.post("/webdav/auth/login", data={"username": name, "password": "nope"}, headers=de)
+    assert "Benutzername oder Passwort ist falsch." in wrong.text and 'name="password"' in wrong.text
+    login_lockout.clear(f"webdav:{name}")
+    monkeypatch.setattr(login_lockout, "remaining", lambda key: 30)
+    locked = client.post("/webdav/auth/login", data={"username": name, "password": "nope"}, headers=de)
+    assert locked.status_code == 429 and "in 30 Sekunden erneut" in locked.text
+    (tmp_path / "gran" / "Fotos").mkdir(parents=True)
+    folder = webdav_portal.render_webdav_portal("", str(tmp_path / "gran"), "gran", "fr")
+    assert '<html lang="fr">' in folder and "1 dossier, 0 fichier" in folder and "Se déconnecter" in folder

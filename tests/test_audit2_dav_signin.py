@@ -10,7 +10,7 @@ import pytest
 from backend import config
 from backend.passwords import hash_password
 from backend.totp import generate_totp_secret
-from backend.users_db import create_user, enable_user_mfa, init_users_db
+from backend.users_db import create_user, enable_user_mfa, get_user_by_username, init_users_db
 
 PROXY = os.path.join(os.path.dirname(os.path.dirname(__file__)), "backend", "services", "rclone_auth_proxy.py")
 
@@ -21,6 +21,8 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "USERS_DB_PATH", db)
     init_users_db(db)
     (tmp_path / "data" / "sftp").mkdir(parents=True)
+    for name in ("sftpu", "oldu"):  # homes as Kiboto makes them (OS9-FILESMEDIA-16)
+        (tmp_path / "pool" / "homes" / name).mkdir(parents=True)
     return {
         "db": db,
         "data": tmp_path / "data",
@@ -43,6 +45,7 @@ def test_two_factor_account_needs_a_dedicated_account(env):
     plain = create_user("davplain", "P", "GoodPass123!", role_id="share_user", db_path=env["db"])
     two = create_user("davtwo", "T", "GoodPass123!", role_id="share_user", db_path=env["db"])
     enable_user_mfa(two["id"], generate_totp_secret(), [], db_path=env["db"])
+    os.makedirs(get_user_by_username("davplain", db_path=env["db"])["home_directory"], exist_ok=True)
     assert plain and _signin(env, "davplain", "GoodPass123!")
     assert not _signin(env, "davtwo", "GoodPass123!")
 

@@ -25,6 +25,7 @@ from backend.confirmations import require_confirmation
 from backend.fsutil import resolve_within
 from backend.logging_config import one_line
 from backend.passwords import verify_password
+from backend.services import outside_page
 from backend.services.webdav_engine import get_webdav_engine
 from backend.services.webdav_portal import render_webdav_login, render_webdav_portal
 from backend.signin_hours import account_allowed
@@ -36,6 +37,13 @@ proxy_router = APIRouter(tags=["WebDAV Proxy"], include_in_schema=False)
 
 
 WEBDAV_COOKIE_TTL = 12 * 3600
+
+
+def _login_page(request: Request, status: int, key: str = "", english: str = "", **params: Any) -> HTMLResponse:
+    """The portal's sign-in page in the visitor's language (OS9-UI-7), with what went wrong."""
+    lang = outside_page.language(request.headers)
+    said = outside_page.say(lang, f"outside.dav_{key}", english, **params) if key else None
+    return HTMLResponse(render_webdav_login(error_msg=said, lang=lang), status_code=status)
 
 
 def _request_is_https(request) -> bool:
@@ -179,9 +187,12 @@ async def webdav_portal_login(request: Request):
     lock_key = f"webdav:{username.lower()}"
     wait = login_lockout.remaining(lock_key)
     if wait > 0:
-        return HTMLResponse(
-            render_webdav_login(error_msg=f"Too many failed attempts. Try again in {wait} seconds."),
-            status_code=429,
+        return _login_page(
+            request,
+            429,
+            "wait",
+            "Too many failed attempts. Try again in {n, plural, one {# second} other {# seconds}}.",
+            n=wait,
         )
 
     # Only real Kiboto accounts; no default, legacy or copied master password (SEC-02).
@@ -191,25 +202,16 @@ async def webdav_portal_login(request: Request):
     if user and user.get("status") == "active" and password:
         if await asyncio.to_thread(verify_password, password, user.get("password_hash", "")):
             if user.get("must_change_password"):
-                return HTMLResponse(
-                    render_webdav_login(error_msg="Change your Kiboto password before using WebDAV."),
-                    status_code=403,
-                )
+                return _login_page(request, 403, "change_pw", "Change your Kiboto password before using WebDAV.")
             if user.get("mfa_enabled"):
                 # The portal has no second-factor step; a password alone must not open the files.
-                return HTMLResponse(
-                    render_webdav_login(
-                        error_msg="Accounts with two-factor sign-in open WebDAV files from inside Kiboto."
-                    ),
-                    status_code=403,
+                return _login_page(
+                    request, 403, "two_step", "Accounts with two-step sign-in open WebDAV files from inside Kiboto."
                 )
             if not account_allowed(user):
                 # outside the account's sign-in hours (COMP-13): refused, but the right password
                 # isn't a failed sign-in, so nothing is counted against the account
-                return HTMLResponse(
-                    render_webdav_login(error_msg="This account can't be signed in at this time."),
-                    status_code=403,
-                )
+                return _login_page(request, 403, "hours", "This account can't be signed in at this time.")
             authenticated = True
             is_admin = user.get("role_id") in ("superadmin", "storage_admin")
 
@@ -233,10 +235,7 @@ async def webdav_portal_login(request: Request):
         ip_block.record_auth_failure(client_ip(request), "WebDAV")  # M5
         # and per account (SEC-34): the same counter direct WebDAV and SFTP sign-ins use
         login_lockout.register_failure(lock_key)
-        return HTMLResponse(
-            render_webdav_login(error_msg="Invalid WebDAV username or password."),
-            status_code=200,
-        )
+        return _login_page(request, 200, "wrong", "Wrong user name or password.")
 
 
 @proxy_router.get("/webdav/auth/logout")
@@ -406,7 +405,7 @@ async def webdav_proxy_subpath(request: Request, path: str):
     # Web browser requests: verify portal authentication
     user_info = _get_webdav_portal_user(request, cfg)
     if not user_info:
-        return HTMLResponse(render_webdav_login(), status_code=200)
+        return _login_page(request, 200)
     if user_info.get("session"):
         # a locked desktop, a password to change or two-step sign-in to set up: the answer /api gives
         from backend.auth import session_held_back
@@ -444,7 +443,10 @@ async def webdav_proxy_subpath(request: Request, path: str):
 
     # Target directory -> Render Kiboto WebDAV Cloud Portal UI
     if os.path.isdir(abs_target):
-        return HTMLResponse(render_webdav_portal(clean_path, root_path, user_info["username"]), status_code=200)
+        page = render_webdav_portal(
+            clean_path, root_path, user_info["username"], outside_page.language(request.headers)
+        )
+        return HTMLResponse(page, status_code=200)
 
     # Target file -> Direct line-rate serving with FileResponse (inline preview or raw attachment download)
     if os.path.isfile(abs_target):

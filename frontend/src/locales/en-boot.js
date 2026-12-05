@@ -390,6 +390,8 @@ export default {
   "offsite.unreadable": "{n, plural, one {# file could not be read} other {# files could not be read}}",
   "offsite.verify": "Check the backup",
   "offsite.versions": "Browse",
+  "outside.dav_count": "{folders, plural, one {# folder} other {# folders}}, {files, plural, one {# file} other {# files}}",
+  "outside.dav_wait": "Too many failed attempts. Try again in {n, plural, one {# second} other {# seconds}}.",
   "outside.photos_count": "{n, plural, one {# photo} other {# photos}}",
   "ov.tile_apps": "{count, plural, one {# app} other {# apps}}, {running} running",
   "ov.tile_drives": "{count, plural, one {# drive} other {# drives}}",

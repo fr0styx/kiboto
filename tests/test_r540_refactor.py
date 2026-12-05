@@ -34,7 +34,7 @@ def test_webdav_portal_login_and_browsing_helpers(tmp_path: Path) -> None:
 
     # Empty root
     empty_html = webdav_portal.render_webdav_portal("", str(tmp_path), "alice")
-    assert "Directory is empty." in empty_html
+    assert "This folder is empty." in empty_html
     assert "alice" in empty_html
 
     # Populated dir + subpath + traversal fallback
@@ -43,7 +43,7 @@ def test_webdav_portal_login_and_browsing_helpers(tmp_path: Path) -> None:
     (sub / "readme.md").write_text("hello", encoding="utf-8")
     (sub / "sub2").mkdir()
     sub_html = webdav_portal.render_webdav_portal("docs", str(tmp_path), "alice")
-    assert ".. (Go up)" in sub_html
+    assert "Up one folder" in sub_html
     assert "readme.md" in sub_html
     assert "sub2" in sub_html
 

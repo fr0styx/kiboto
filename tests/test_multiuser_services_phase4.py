@@ -214,7 +214,7 @@ def test_webdav_portal_multiuser_login(setup_phase4_env):
         follow_redirects=False,
     )
     assert resp_bad.status_code == 200
-    assert "Invalid WebDAV" in resp_bad.text
+    assert "Wrong user name or password." in resp_bad.text
 
 
 def test_webdav_portal_serves_files_directly_without_basic_auth(setup_phase4_env):
@@ -278,7 +278,7 @@ def test_webdav_portal_desktop_sso_and_unauth_fallback(setup_phase4_env):
     resp_unauth = client.get("/webdav/")
     assert resp_unauth.status_code == 200
     assert "text/html" in resp_unauth.headers.get("content-type", "")
-    assert "Sign In" in resp_unauth.text
+    assert "Sign in" in resp_unauth.text
     assert "www-authenticate" not in resp_unauth.headers
 
     # 2. Login to Kiboto Workbench Desktop (sets kiboto_session cookie)

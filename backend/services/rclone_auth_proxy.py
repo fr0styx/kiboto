@@ -10,7 +10,6 @@ failures, are refused.
 Mounts isolated home directories or designated shares for standard users, and full pool for admins.
 """
 
-import contextlib
 import hmac
 import json
 import os
@@ -221,14 +220,18 @@ def main():
         sys.stdout.flush()
         sys.exit(0)
 
-    # 4. Resolve root path safely: never the data folder or a folder holding it (SEC-20)
+    # 4. Resolve root path safely: never the data folder or a folder holding it (SEC-20). A folder
+    # that is missing is refused, never made here: a plain folder at a home_directory that may be
+    # stale would miss the dataset, limit and snapshots ensure_home gives a home (OS9-FILESMEDIA-16).
+    # Never all of the storage instead, and not a failed sign-in.
     root = target_root or pool_path
-    with contextlib.suppress(OSError):
-        os.makedirs(root, exist_ok=True)
-    if not os.path.exists(root):
-        if root != pool_path:  # a person's own folder that could not be made: refused, never all of
-            sys.exit(1)  # the storage (only an administrator's root is that); not a failed sign-in
-        root = pool_path
+    if not os.path.isdir(root):
+        print(
+            f"Sign-in refused for {username}: the folder {root} does not exist. "
+            "Open the person in Kiboto's People page to make their home folder again.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     chroot_base = os.path.join(tempfile.gettempdir(), "kiboto-sftp-chroot")
     if not root.startswith(chroot_base + os.sep) and safe_serve_root(root, pool_path) is None:
         login_lockout.register_failure(lock_key)

@@ -228,3 +228,15 @@ def test_the_owner_routes(client, auth_headers, api):
     assert res.status_code == 404
     assert client.delete(f"/api/network/family-access/invites/{me['id']}", headers=auth_headers).status_code == 404
     assert client.delete("/api/network/family-access/key", headers=auth_headers).json()["has_key"] is False
+
+
+def test_the_invite_pages_speak_the_visitors_language(client, api):
+    """OS9-UI-7: the invite page and the page of an ended invite follow the browser's language."""
+    fa.save_key(KEY)
+    fa.invite("u1", "gran", "Gran")
+    res = client.get(f"/api/fs/shared/join/{_token()}", headers={"Accept-Language": "de-DE,de;q=0.9"})
+    assert res.status_code == 200 and '<html lang="de">' in res.text
+    assert "Hallo Gran, Sie sind eingeladen" in res.text and "Tailscale holen (App Store)" in res.text
+    gone = client.get("/api/fs/shared/join/" + "y" * 32, headers={"Accept-Language": "fr"})
+    assert gone.status_code == 404 and '<html lang="fr">' in gone.text and "Cette invitation" in gone.text
+    assert "script-src" in gone.headers["content-security-policy"]

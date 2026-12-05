@@ -1,7 +1,9 @@
 """Pages for people outside the household (OS9-UI-7): a share link that expired, was used up, was
 stopped, or asks for its password. A browser gets a small page in the visitor's language (their
 Accept-Language, among Kiboto's five) instead of the API's JSON; the strings are outside.* in the
-locale files, copied to backend/locales by frontend/scripts/server-locales.mjs."""
+locale files, copied to backend/locales by frontend/scripts/server-locales.mjs. The send-files page,
+a family member's invite, the WebDAV portal and the cloud sign-in on a phone use language() and
+say() the same way."""
 
 from __future__ import annotations
 
@@ -63,6 +65,11 @@ def language(headers: Any) -> str:
     return "en"
 
 
+def say(lang: str, key: str, english: str, **params: Any) -> str:
+    """One outside.* string in the page's language, filled in (plain text: escape it for HTML)."""
+    return i18n.t(key, english, params or None, lang)
+
+
 def wants_page(headers: Any) -> bool:
     """A browser opening the link (not the page's own script or an API client)."""
     return "text/html" in str(headers.get("accept") or "")
@@ -77,13 +84,17 @@ def _page(lang: str, title: str, body: str, status: int) -> HTMLResponse:
     return HTMLResponse(doc, status_code=status, headers={"Cache-Control": "no-store"})
 
 
+def message(lang: str, title: str, text: str, status: int) -> HTMLResponse:
+    """A page with a heading and one sentence (both plain text)."""
+    return _page(lang, title, f"<h1>{html.escape(title)}</h1><p>{html.escape(text)}</p>", status)
+
+
 def notice(headers: Any, reason: str, status: int) -> HTMLResponse:
     """The page for a link that can't be opened (REASONS)."""
     lang = language(headers)
     title_key, title_en, text_key, text_en = REASONS[reason]
     title = i18n.t(title_key, title_en, None, lang)
-    text = i18n.t(text_key, text_en, None, lang)
-    return _page(lang, title, f"<h1>{html.escape(title)}</h1><p>{html.escape(text)}</p>", status)
+    return message(lang, title, i18n.t(text_key, text_en, None, lang), status)
 
 
 def password_form(headers: Any, wrong: bool = False) -> HTMLResponse:

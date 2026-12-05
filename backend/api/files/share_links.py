@@ -687,7 +687,7 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
                 "expires_at": item.get("expires_at"),
                 "max_upload_mb": item.get("max_upload_mb"),
             }
-        return upload_links.page(token, item)
+        return upload_links.page(token, item, outside_page.language(request.headers))
 
     if item.get("max_downloads") and item.get("download_count", 0) >= item["max_downloads"]:
         return _closed(page, request, "used_up", 410, "Download limit reached for this share link")

@@ -182,6 +182,10 @@ Files: a private folder made on first opening is now made with its own owner, qu
 
 Photos: a sidecar copied with its photo now gets the new folder's owner.
 
+The send-files page, family invite page, WebDAV portal and the phone page for connecting a cloud folder now show in the visitor's browser language instead of English only.
+
+A WebDAV or SFTP sign-in whose home folder is missing is refused with a reason in the log, instead of making a plain folder that missed the person's storage limit and snapshots.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 
