@@ -613,13 +613,17 @@ def _luks_target(pool: Any, member: dict[str, Any], disk: str, key: str, run: Ru
         key = pool_encryption.unseal_key(pool.id, run)
     if not key:
         raise ReplaceError("needs_key", "Type the pool's recovery key: the new drive is encrypted with it.")
-    present = next(u for i, u in enumerate(before) if i != n)
-    code, _, _ = run(
-        ["cryptsetup", "open", "--test-passphrase", "--key-file=-", os.path.join(pool_luks.BY_UUID, present)], feed=key
-    )
-    if code != 0:
-        raise ReplaceError("wrong_key", "That is not this pool's recovery key.")
-    had_box = bool(pool_keybox.from_pool(row, run))
+    present = os.path.join(pool_luks.BY_UUID, next(u for i, u in enumerate(before) if i != n))
+
+    def fits(k: str) -> bool:
+        return bool(k) and run(["cryptsetup", "open", "--test-passphrase", "--key-file=-", present], feed=k)[0] == 0
+
+    box = pool_keybox.from_pool(row, run)
+    if not fits(key):  # the machine's recovery key stands in for the pool's, as at Unlock (OS9-STORAGE-24)
+        key = pool_keybox.open_box(box, key) if box else ""
+        if not fits(key):
+            raise ReplaceError("wrong_key", "That is not this pool's recovery key.")
+    had_box = bool(box)
     code, out, err = run(
         ["cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode", "--key-file=-", disk], feed=key
     )

@@ -371,7 +371,9 @@ def create_storage_pool(
 
     resolve = getattr(adapter, "_resolve_disk_path", None)
     disks = [resolve(d) if resolve else (d if d.startswith("/") else f"/dev/{d}") for d in req.disks]
-    problems = check_disks(disks, allow_erase=req.erase_existing_data)
+    problems = check_disks(disks, allow_erase=req.erase_existing_data) + [
+        {"disk": d, "reason": CHECKED} for d in _checked_now(disks)
+    ]
     if problems:
         return error_response(
             409,
@@ -402,6 +404,22 @@ def create_storage_pool(
     except RuntimeError as e:
         logger.error(f"[Storage] Pool '{one_line(req.name)}' was not created: {one_line(e)}")
         raise HTTPException(status_code=500, detail=f"The pool was not created: {e}") from e
+
+
+CHECKED = "the drive is being checked: stop the new-drive check first, or wait for it to finish"
+
+
+def _checked_now(paths: list[str]) -> list[str]:
+    """The drives a new-drive check or a full check works now (OS9-STORAGE-9)."""
+    from backend.services import drive_burn_in
+
+    return drive_burn_in.busy_among([p for p in paths if isinstance(p, str)])
+
+
+def _refuse_checked(paths: list[str]) -> None:
+    busy = _checked_now(paths)
+    if busy:
+        raise HTTPException(status_code=409, detail=f"{busy[0]}: {CHECKED}.")
 
 
 def _first_share_on_the_pool(adapter: Any) -> None:
@@ -856,6 +874,7 @@ def replace_pool_drive(
 ) -> dict[str, Any]:
     """Starts rebuilding one of the pool's drives onto an empty one. Nothing is erased: the new drive
     must hold nothing, and the pool's own tool refuses one that is too small."""
+    _refuse_checked([req.new])
     try:
         res = (
             get_storage_platform().replace_drive(pool_id, req.old, req.new, key=req.key.strip())
@@ -963,6 +982,7 @@ def grow_pool(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
     """Adds empty drives to the pool with its own tool. Nothing is erased: the drives must hold nothing."""
+    _refuse_checked(list(req.drives or []))
     try:
         res = get_storage_platform().grow_pool(pool_id, req.way, req.to, req.drives)
     except PlatformCapabilityError as e:
@@ -1014,12 +1034,14 @@ def get_pool_erase_plan(pool_id: PoolId) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except RuntimeError as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
-    shares = [
-        sh.name
-        for sh in adapter.list_shares()
-        if plan.get("mountpoint") and str(sh.mountpoint or "").startswith(plan["mountpoint"])
-    ]
+    root = str(plan.get("mountpoint") or "").rstrip("/")
+    shares = [sh.name for sh in adapter.list_shares() if root and _under(str(sh.mountpoint or ""), root)]
     return {**plan, "shares": shares}
+
+
+def _under(path: str, root: str) -> bool:
+    """`path` is `root` or inside it: /mnt/tank2 is not inside /mnt/tank (OS9-STORAGE-25)."""
+    return path == root or path.startswith(root + "/")
 
 
 @router.post(

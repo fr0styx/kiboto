@@ -625,6 +625,9 @@ def set_auto_unlock_here(
     return {"pool_id": pool_id, "auto_unlock": True, "sealed_to": sealed_to, "strict_pcr7": bool(strict_pcr7)}
 
 
+AUTO_UNLOCK_OFF = "locked (auto-unlock off)"  # unlock_at_boot: the pool asks for its key, as chosen
+
+
 def unlock_at_boot(pool_id: str, do: Run | None = None) -> str:
     """Attempts to unlock one encrypted ZFS pool at boot using its sealed credential.
     Returns '' when unlocked or not encrypted, or a short reason when still locked."""
@@ -636,7 +639,7 @@ def unlock_at_boot(pool_id: str, do: Run | None = None) -> str:
     if not encrypted or not locked:
         return ""
     if not has_saved_key(pool_id):
-        return "locked (auto-unlock off)"
+        return AUTO_UNLOCK_OFF
     try:
         unlock_pool_here(pool_id, use_saved=True, do=do)
         return ""

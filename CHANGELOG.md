@@ -44,6 +44,14 @@ Pool encryption: a pool's copy of the machine's recovery key is renewed after a 
 
 Storage: creating an encrypted pool no longer ends in an error page that hides its recovery key when the first shared folder can't be made.
 
+Drives: a drive under the new-drive check can no longer be made a pool, added to one or rebuilt onto while the check writes to it.
+
+Storage: the pools step at start no longer reports success when automatic unlock of an encrypted pool failed, and it waits for the security chip.
+
+Storage: a dead drive of an encrypted mirror can now be replaced with the machine's recovery key as well as the pool's own.
+
+Storage: the delete-and-erase dialog no longer lists the shared folders of another pool whose name begins the same way.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

@@ -1,7 +1,7 @@
 """Brings Kiboto's pools back at boot, before Docker and the file servers start (the unit
 kiboto-pools.service): `python -m backend.services.pools_at_boot`. Debian imports a ZFS pool by itself;
-nothing else mounts a btrfs or ext4 pool. Exit code 1 when a pool could not be brought back, so the
-unit shows as failed; Kiboto itself still starts and lists that pool as missing."""
+nothing else mounts a btrfs or ext4 pool. Exit code 1 when a pool could not be brought back, or its
+automatic unlock failed, so the unit shows as failed; Kiboto itself still starts and lists that pool as missing."""
 
 import subprocess
 import sys
@@ -51,11 +51,21 @@ def adopt_zfs_marks() -> int:
     return legacy_names.adopt_zfs_marks(_run, ZFS_NAME_PROP, ZFS_HOLD_TAG)
 
 
+def _unlock_failed(opened: str | None) -> str:
+    """Why automatic unlock failed at this start ("" when it worked, or is off for this pool)."""
+    from backend.hardware.pal import pool_encryption
+
+    return "" if not opened or opened == pool_encryption.AUTO_UNLOCK_OFF else opened
+
+
 def _said(why: str, opened: str | None) -> str:
+    failed = _unlock_failed(opened)
+    if failed:  # a ZFS pool imported but still locked is no pool that is there (OS9-STORAGE-23)
+        failed = f"still locked: automatic unlock failed: {failed}"
     if not why:
-        return "there"
+        return f"there, but {failed}" if failed else "there"
     if why == pool_registry.LUKS_LOCKED:
-        return "there (opened with its key)" if opened == "" else f"{why}: waits for its key"
+        return "there (opened with its key)" if opened == "" else f"{why}: {failed or 'waits for its key'}"
     return "NOT there: " + why
 
 
@@ -79,8 +89,10 @@ def main() -> int:
         print(f"VM and script users: not set up ({e})")
     for name, why in done.items():  # after the unlock: a locked pool it opened is there
         print(f"{name}: {_said(why, opened.get(name))}")
-    # a pool on LUKS drives waiting for its key is not a failure (unlock_all_at_boot opened those it could)
-    return 1 if any(why and why != pool_registry.LUKS_LOCKED for why in done.values()) else 0
+    # a pool on LUKS drives waiting for its key is not a failure (unlock_all_at_boot opened those it
+    # could); an automatic unlock that failed is, so the unit does not show success
+    away = any(why and why != pool_registry.LUKS_LOCKED for why in done.values())
+    return 1 if away or any(_unlock_failed(v) for v in opened.values()) else 0
 
 
 if __name__ == "__main__":

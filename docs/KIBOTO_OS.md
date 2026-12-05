@@ -296,9 +296,10 @@ when the pool is made, and with automatic unlock on, the machine opens the pool 
 sealed to it. Without Kiboto, any Linux opens such a pool with the recovery key: `zpool import` and
 `zfs load-key` for ZFS, `cryptsetup open /dev/sdX name` on each drive for btrfs and ext4. Changing
 the recovery key of a btrfs or ext4 pool needs automatic unlock on, since its drives take a new key
-only with the current one. For now an encrypted btrfs or ext4 pool takes no added or replacement
-drive, and it can't be renamed, ejected or disconnected (lock it instead); a mirror still opens and
-mounts with one drive gone.
+only with the current one. For now an encrypted btrfs or ext4 pool takes no added drive, and it
+can't be renamed, ejected or disconnected (lock it instead). A mirror still opens and mounts with
+one drive gone; a dead drive is then replaced from Replace a drive (with the pool's recovery key or
+the machine's), and a failing one that still reads can be copied to a spare first.
 
 ## Locking encrypted pools to Secure Boot (PCR 7)
 

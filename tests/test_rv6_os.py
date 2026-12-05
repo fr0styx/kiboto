@@ -690,7 +690,9 @@ def test_a_locked_encrypted_pool_at_boot_is_no_error_and_is_said_after_the_unloc
     assert done == {"vault": pool_registry.LUKS_LOCKED, "safe": pool_registry.LUKS_LOCKED}
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
     monkeypatch.setattr(pool_registry, "bring_back_all", lambda run: done)
-    monkeypatch.setattr(pool_encryption, "unlock_all_at_boot", lambda: {"vault": "", "safe": "no saved key"})
+    monkeypatch.setattr(
+        pool_encryption, "unlock_all_at_boot", lambda: {"vault": "", "safe": pool_encryption.AUTO_UNLOCK_OFF}
+    )
     from backend.services import web_user
 
     monkeypatch.setattr(web_user, "let_into_pools", lambda: None)

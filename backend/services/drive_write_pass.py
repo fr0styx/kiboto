@@ -217,7 +217,9 @@ def pattern(offset: int, length: int) -> bytes:
 
 
 def _open(path: str, phase: str) -> tuple[int, bool]:
-    flags = os.O_WRONLY if phase == "write" else os.O_RDONLY
+    # writing holds the drive exclusively: a drive a pool, an array or a mapping claimed meanwhile
+    # refuses it (EBUSY), and a pool made while a span writes is refused instead (OS9-STORAGE-9)
+    flags = os.O_WRONLY | os.O_EXCL if phase == "write" else os.O_RDONLY
     past_cache = getattr(os, "O_DIRECT", 0)
     if past_cache:
         try:

@@ -111,6 +111,14 @@ def running_devs() -> list[str]:
         return [r["dev"] for r in _ACTIVE.values()]
 
 
+def busy_among(paths: list[str]) -> list[str]:
+    """Those of `paths` (device paths or names) that a new-drive check or a full check works now:
+    never made a pool, added or rebuilt onto meanwhile (OS9-STORAGE-9). Mid-pass such a drive holds
+    only the pattern, so it looks blank."""
+    busy = set(drive_check.active()) | set(running_devs())
+    return [p for p in paths if os.path.basename(os.path.realpath(p)) in busy]
+
+
 # --- the drive's own counters ---------------------------------------------------------------------
 def snapshot_from(doc: dict[str, Any]) -> dict[str, Any]:
     """What is compared before and after, from smartctl's JSON: the counters that decide, the

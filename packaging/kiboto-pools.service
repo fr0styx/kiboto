@@ -2,7 +2,8 @@
 # a ZFS pool back by itself; nothing else mounts a btrfs or ext4 pool.
 [Unit]
 Description=Kiboto: storage pools
-After=local-fs.target zfs-import.target zfs-mount.service systemd-udev-settle.service
+# tpm2.target: the security chip is there before a sealed pool key is opened with it
+After=local-fs.target zfs-import.target zfs-mount.service systemd-udev-settle.service tpm2.target
 Before=docker.service smbd.service nfs-server.service
 # runs when there are pools to bring back, or a Secure Boot key to settle (services/secure_boot.py):
 # a fresh machine has no pools yet, and its key still needs settling after the step at the screen
