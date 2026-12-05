@@ -942,6 +942,10 @@ Administrators choose the apps Start pins for each role (Settings → Appearance
 
 Search (Ctrl/Cmd+K) ranks results better: whole names first, then name starts, word starts and initials; accents, ß and umlauts typed as ae/oe/ue match; one typo is forgiven from four letters; typing in Chinese or Japanese no longer searches half-composed words.
 
+#### Fixed
+
+Start's search finds Kiboto's apps by their English names in every language, so “photo” finds Fotos in German.
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 

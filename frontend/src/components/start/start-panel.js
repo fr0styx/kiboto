@@ -43,6 +43,7 @@ import {
   setRecentOn,
   visibleApps,
   writeView,
+  englishName,
 } from './start-model.js';
 import { householdSource, resetSources, vmSource } from './start-sources.js';
 import { cancelDrag, wireReorder } from './start-reorder.js';
@@ -119,6 +120,7 @@ function collect(user) {
     kind: 'app',
     name: e.title(),
     keys: e.keywords || [],
+    alt: englishName(e),
     sub: e.subtitle ? e.subtitle() : '',
     icon: e.icon,
     group: e.group,

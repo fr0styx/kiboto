@@ -201,10 +201,25 @@ export function formatPlurals(str, params, lang = 'en') {
   return out;
 }
 
+let _englishOnly = false;
+
+/** What `fn`'s t() calls say in English (each fallback is the English source text), in any language:
+ *  an app's English name stays a search word for people who read Kiboto in German or Chinese. */
+export function english(fn) {
+  _englishOnly = true;
+  try {
+    return fn();
+  } finally {
+    _englishOnly = false;
+  }
+}
+
 export function t(key, fallback = '', params = null) {
   let str;
   const dict = TRANSLATIONS[_currentLang];
-  if (dict && dict[key] != null) {
+  if (_englishOnly) {
+    str = fallback || key;
+  } else if (dict && dict[key] != null) {
     str = dict[key];
   } else if (_currentLang === 'en' && _enBoot && _enBoot[key] != null) {
     str = _enBoot[key];

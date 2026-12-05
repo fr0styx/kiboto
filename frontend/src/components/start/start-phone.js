@@ -36,6 +36,7 @@ import {
   setRecentOn,
   visibleApps,
   writeView,
+  englishName,
 } from './start-model.js';
 import { householdSource, resetSources, vmSource } from './start-sources.js';
 import '../../styles/start-lazy.css';
@@ -201,6 +202,7 @@ function collect(user) {
     kind: 'app',
     name: e.title(),
     keys: e.keywords || [],
+    alt: englishName(e),
     icon: e.icon,
     group: e.group,
     entry: e,

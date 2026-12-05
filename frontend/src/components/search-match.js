@@ -70,6 +70,7 @@ export function oneEditApart(a, b) {
 /**
  * @typedef {object} Searchable
  * @property {string} name what the entry is called, in the reader's language
+ * @property {string} [alt] its English name when the reader's language is another, matched like the name
  * @property {string[]} [keys] more words that find it
  * @property {string} [sub] its line of explanation, found by a part of a word
  */
@@ -94,7 +95,8 @@ function nameTier(q, name) {
 }
 
 /**
- * How well a query matches an entry, as a fixed tier (lower is better), or 0 for no match:
+ * How well a query matches an entry, as a fixed tier (lower is better), or 0 for no match (the English
+ * name, in another language, counts as the name):
  * 1 the whole name, 2 the start of the name, 3 the start of a word in the name, 4 the initials,
  * 5 the start of a search word, 6 anywhere in the name, the search words or the line under it
  * (2+ letters; one Han character is enough), 7 one typo away from the start of a word (4+ letters).
@@ -104,19 +106,19 @@ function nameTier(q, name) {
 export function tier(query, item) {
   const q = query.trim();
   if (!q) return 0;
-  const byName = nameTier(q, item.name);
+  const byName = nameTier(q, item.name) || (item.alt ? nameTier(q, item.alt) : 0);
   if (byName) return byName;
   const keys = (item.keys || []).filter((k) => typeof k === 'string');
   const keyForms = keys.flatMap(forms);
   if (keyForms.some((k) => k.startsWith(q)) || keys.flatMap(allWords).some((w) => w.startsWith(q))) return 5;
   if (q.length >= 2 || CJK.test(q)) {
-    const texts = [...forms(item.name), ...keyForms, ...forms(item.sub)];
+    const texts = [...forms(item.name), ...forms(item.alt || ''), ...keyForms, ...forms(item.sub)];
     if (texts.some((s) => s.includes(q))) return 6;
   }
   if (q.length >= 4) {
     const near = (/** @type {string} */ w) =>
       [q.length - 1, q.length, q.length + 1].some((n) => n > 0 && oneEditApart(q, w.slice(0, n)));
-    if (allWords(item.name).some(near) || keys.flatMap(allWords).some(near)) return 7;
+    if ([item.name, item.alt || ''].flatMap(allWords).some(near) || keys.flatMap(allWords).some(near)) return 7;
   }
   return 0;
 }

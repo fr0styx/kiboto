@@ -5,6 +5,7 @@
  * first-load stub (start-button.js), so this module imports nothing of the dock's.
  */
 import { KibotoEventBus } from '../../event-bus.js';
+import { english, getLanguage } from '../../i18n.js';
 
 export const PINS_STORE = 'kiboto_start_pinned_v1'; // gitleaks:allow (a storage key name)
 export const VIEW_STORE = 'kiboto_start_view_v1'; // gitleaks:allow (a storage key name)
@@ -326,4 +327,10 @@ export function nextIndex(i, key, { cols, count, rtl = false, ctrl = false }) {
   if (key === 'Home') return ctrl ? 0 : rowStart;
   if (key === 'End') return ctrl ? last : Math.min(rowStart + c - 1, last);
   return i;
+}
+
+/** An app's English name when Kiboto is read in another language ('' in English): matched like its name,
+ *  so "photo" finds Fotos (its keywords are English, but its English name was only matched in English). */
+export function englishName(entry) {
+  return getLanguage() === 'en' ? '' : english(entry.title);
 }
