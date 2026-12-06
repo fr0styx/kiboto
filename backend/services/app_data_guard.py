@@ -7,13 +7,16 @@ app backup Kiboto already makes. Used by safe_update and by the way back (app_wa
 Only an app's own data is kept: folders in the apps' folder or its Compose folder, and its named
 volumes. A shared folder it is given (a media library, a photo share) stays as it is: copying it
 before every update filled disks and woke every drive, and putting it back moved a whole library to
-the Recycle Bin. Every part of the app's Compose project is covered, so a database a new version
-migrated goes back with the version before.
+the Recycle Bin. The parts being updated are covered and every part tied to them (tied_parts: one
+that waits for another in its Compose file, or shares one of its own folders), so a database a new
+version migrated goes back with the version before; an unrelated app that only shares the Compose
+project is left alone.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import re
 import time
 from typing import Any
@@ -46,8 +49,6 @@ def _pal() -> Any:
 
 def _share_of(path: str, shares: list[tuple[str, str]]) -> tuple[str, str] | None:
     """(share, folder inside it) for a path on one of the shares; the deepest share wins."""
-    import os
-
     real = os.path.realpath(path)
     best: tuple[str, str] | None = None
     for name, mount in shares:
@@ -74,8 +75,6 @@ def _snapshot_name(share: str, app: str) -> str:
 def snapshot_folders(app: str, folders: list[str], pal: Any = None) -> dict[str, Any] | None:
     """A snapshot of every share holding the app's folders, when each is on btrfs or ZFS; None when
     any folder can't be covered that way (the app backup is made instead)."""
-    import os
-
     from backend.services import snapshot_service
 
     pal = pal or _pal()
@@ -131,11 +130,95 @@ def _project_parts(project: str) -> list[dict[str, Any]]:
     return [i for i in (inspect(str(c.get("Id") or "")) for c in listed if isinstance(c, dict)) if i]
 
 
+DEPENDS_LABEL = "com.docker.compose.depends_on"
+SERVICE_LABEL = "com.docker.compose.service"
+
+
+def _service(info: dict[str, Any]) -> str:
+    return str(_labels(info).get(SERVICE_LABEL) or _name(info))
+
+
+def _file_depends(project: str) -> dict[str, set[str]]:
+    """What each service of the project's own Compose file waits for (depends_on); {} without a
+    file. Kiboto starts an app's parts itself, so their containers do not always carry Compose's label."""
+    from backend.services import docker_stacks
+
+    try:
+        details = docker_stacks.get_stack_details(project)
+    except _FAILS as e:
+        logger.info("[Apps] The Compose file of %s could not be read: %s", project, e)
+        return {}
+    if not details.get("has_real_file"):
+        return {}
+    return docker_stacks.build_stack_dependency_dag([], details.get("compose_yaml"))
+
+
+def _waits_for(info: dict[str, Any], from_file: dict[str, set[str]]) -> set[str]:
+    raw = str(_labels(info).get(DEPENDS_LABEL) or "")
+    return {s.split(":")[0].strip() for s in raw.split(",") if s.strip()} | from_file.get(_service(info), set())
+
+
+def _own_places(info: dict[str, Any]) -> set[str]:
+    """The folders of its own a part keeps data in (as guard_folders chooses them: never a shared
+    folder such as a media library) and the named volumes it uses."""
+    from backend.services import app_backup
+
+    kept, _ = app_backup.guard_folders([info])
+    places = {os.path.realpath(k) for k in kept}
+    for m in info.get("Mounts") or []:
+        if m.get("Type") == "volume" and m.get("Name"):
+            places.add(f"volume:{m['Name']}")
+    return places
+
+
+def _overlap(a: set[str], b: set[str]) -> bool:
+    for x in a:
+        for y in b:
+            if x == y or (x.startswith("/") and y.startswith("/") and (_within(x, y) or _within(y, x))):
+                return True
+    return False
+
+
+def _within(inner: str, outer: str) -> bool:
+    return inner.startswith(outer.rstrip("/") + "/")
+
+
+def tied_parts(project: str, chosen: list[dict[str, Any]], others: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Of `others` (the rest of a Compose project), the parts tied to the `chosen` ones, directly or
+    through each other: one waits for the other (depends_on, either way), or they share a folder of
+    their own or a named volume. A part of the project that only sits beside them is not one."""
+    if not others:
+        return []
+    from_file = _file_depends(project)
+    places = {id(i): _own_places(i) for i in [*chosen, *others]}
+    tied = list(chosen)
+    left = list(others)
+    grew = True
+    while grew and left:
+        grew = False
+        names = {_service(i) for i in tied}
+        for part in list(left):
+            if any(_tie(part, t, names, from_file, places) for t in tied):
+                tied.append(part)
+                left.remove(part)
+                grew = True
+    return tied[len(chosen) :]
+
+
+def _tie(
+    part: dict[str, Any], member: dict[str, Any], names: set[str], from_file: dict[str, set[str]], places: dict
+) -> bool:
+    if _waits_for(part, from_file) & names or _service(part) in _waits_for(member, from_file):
+        return True
+    return _overlap(places[id(part)], places[id(member)])
+
+
 def every_part(app: str, inspects: list[dict[str, Any]], stack: str = "") -> tuple[str, list[dict[str, Any]]]:
-    """(its Compose project, every part of it): an update of one part (a server beside its
-    database) keeps and puts back the folders of all of them, so a database the new version
-    changed goes back with it. Kiboto's own container is never one of them; when it shares the
-    project, the project is not treated as one app ("" and the parts given)."""
+    """(its Compose project, the parts given and every part tied to them, tied_parts): an update
+    of a server keeps and puts back its database's folders too, so a database the new version
+    changed goes back with it; an unrelated app in the same Compose project is not copied. Kiboto's
+    own container is never one of them; when it shares the project, the project is not treated as
+    one app ("" and the parts given)."""
     from backend.hardware.docker_stats import is_kiboto_itself
 
     project = stack or next((str(_labels(i).get(PROJECT_LABEL)) for i in inspects if _labels(i).get(PROJECT_LABEL)), "")
@@ -145,14 +228,15 @@ def every_part(app: str, inspects: list[dict[str, Any]], stack: str = "") -> tup
     more = [i for i in _project_parts(project) if str(i.get("Id") or "") not in seen]
     if any(is_kiboto_itself(str(i.get("Id") or ""), _name(i)) for i in more):
         return "", inspects
-    return project, [*inspects, *more]
+    return project, [*inspects, *tied_parts(project, inspects, more)]
 
 
 def guard_data(app: str, inspects: list[dict[str, Any]], stack: str = "") -> dict[str, Any]:
     """Keeps the app's folders before an update: a snapshot where the storage allows, else the app
     backup. Raises when neither can be made (no copy, no update). Only the app's own data is kept
     (the apps' folder, its Compose folder, its named volumes); a shared folder it uses is left as it
-    is and named in "skipped". Every part of its Compose project is covered (every_part)."""
+    is and named in "skipped". The parts tied to them in its Compose project are covered too
+    (every_part); the archive holds only those parts."""
     from backend.services import app_backup
 
     project, parts = every_part(app, inspects, stack) if inspects else (stack, [])
@@ -166,7 +250,7 @@ def guard_data(app: str, inspects: list[dict[str, Any]], stack: str = "") -> dic
     if snap:
         return {**snap, "names": names, "skipped": skipped}
     if project:  # the whole app's archive: its Compose file and its own folders
-        record = app_backup.create_stack_backup(project, reason="before-update", data_only=True)
+        record = app_backup.create_stack_backup(project, reason="before-update", data_only=True, only=names)
     elif folders:
         record = app_backup.create_app_backup(app, reason="before-update", data_only=True)
     else:

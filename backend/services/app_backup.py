@@ -765,21 +765,30 @@ def compose_of(inspects: list[dict[str, Any]]) -> str:
     return _stack_compose({}, inspects)
 
 
-def create_stack_backup(stack: str, reason: str = "on-demand", data_only: bool = False) -> dict[str, Any]:
+def _part_named(info: dict[str, Any], names: set[str]) -> bool:
+    return str(info.get("Name", "")).lstrip("/") in names or str(info.get("Id") or "") in names
+
+
+def create_stack_backup(
+    stack: str, reason: str = "on-demand", data_only: bool = False, only: list[str] | None = None
+) -> dict[str, Any]:
     """One archive for a whole app of several containers (Apps decision 2): its Compose file and
     the folders of all its parts. Running parts are paused while their folders are read. With
-    data_only (the copy before an update) shared folders are left out (guard_folders)."""
+    data_only (the copy before an update) shared folders are left out (guard_folders). With `only`
+    (the parts an update touches, app_data_guard.every_part) just those parts' folders are kept,
+    paused and put back by a restore; the Compose file is still the whole app's."""
     from backend.services.docker_stacks import app_details
 
     details = app_details(stack)
-    inspects = []
+    every = []
     for c in details.get("containers") or []:
         st, info = _docker_request("GET", f"/containers/{c.get('id')}/json")
         if st == 200 and isinstance(info, dict):
-            inspects.append(info)
+            every.append(info)
+    inspects = [i for i in every if _part_named(i, set(only))] if only else every
     if not inspects:
         raise ValueError(f"No app named '{stack}'.")
-    compose_yaml = _stack_compose(details, inspects)
+    compose_yaml = _stack_compose(details, every)
     appdata_mounts, skipped_mounts = _sort_mounts(inspects, before_update=data_only)
     names = [str(i.get("Name", "")).lstrip("/") for i in inspects]
     backup_dir = get_app_backup_dir(stack)

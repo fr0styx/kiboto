@@ -196,7 +196,7 @@ def test_without_a_snapshot_the_app_backup_is_made(monkeypatch):
     monkeypatch.setattr(
         app_backup,
         "create_stack_backup",
-        lambda name, reason="", data_only=False: made.append(data_only) or {"id": "abk_shop"},
+        lambda name, reason="", data_only=False, **_kw: made.append(data_only) or {"id": "abk_shop"},
     )
     assert safe_update.guard_data("kuma", [{"Id": "k"}]) == {"kind": "backup", "backup_id": "abk_kuma", "skipped": [1]}
     assert safe_update.guard_data("shop", [{"Id": "s"}], stack="shop")["backup_id"] == "abk_shop"

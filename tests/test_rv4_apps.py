@@ -78,8 +78,8 @@ def _jellyfin(place):
     }
 
 
-def _immich(place, name="immich-server", cid="s1", mounts=None):
-    labels = {PROJECT: "immich", WORKING_DIR: str(place.stack)}
+def _immich(place, name="immich-server", cid="s1", mounts=None, **labels_too):
+    labels = {PROJECT: "immich", WORKING_DIR: str(place.stack), **labels_too}
     return {"Id": cid, "Name": f"/{name}", "Config": {"Labels": labels}, "Mounts": mounts or []}
 
 
@@ -147,9 +147,12 @@ def test_without_a_snapshot_the_archive_leaves_the_share_out(place, monkeypatch)
 
 
 def test_an_update_of_one_part_keeps_and_puts_back_its_database_too(place, monkeypatch):
-    server = _immich(place, mounts=[_bind(place.stack / "upload", "/upload")])
+    waits = {"com.docker.compose.depends_on": "database:service_started:false"}
+    server = _immich(place, mounts=[_bind(place.stack / "upload", "/upload")], **waits)
     db = _immich(place, "immich-db", "d1", [_bind(place.stack / "pg", "/var/lib/postgresql/data")])
+    db["Config"]["Labels"]["com.docker.compose.service"] = "database"
     monkeypatch.setattr(app_data_guard, "_project_parts", lambda p: [server, db] if p == "immich" else [])
+    monkeypatch.setattr(app_data_guard, "_file_depends", lambda project: {})
     monkeypatch.setattr("backend.hardware.docker_stats.is_kiboto_itself", lambda cid, name="": False)
     taken = []
 
