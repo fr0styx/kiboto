@@ -78,7 +78,9 @@ def drives(tmp_path):
 
 
 @pytest.fixture
-def nas(drives):
+def nas(drives, monkeypatch):
+    # the storage folder the root service's checks read: pools are acted on only inside it
+    monkeypatch.setattr("backend.config.POOL_PATH", ROOT)
     return GenericLinuxStorageAdapter(pool_path=ROOT)
 
 

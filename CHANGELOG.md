@@ -206,6 +206,8 @@ The file label picker keeps keyboard focus inside and returns it when it closes;
 
 Batch rename shows why a name check failed (for example, no connection) instead of hiding the message.
 
+The real-disk test job sets the storage folder its pools are made in, so the pool checks accept them.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 
