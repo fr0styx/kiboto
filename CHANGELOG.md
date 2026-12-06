@@ -210,6 +210,8 @@ Batch rename shows why a name check failed (for example, no connection) instead 
 
 The real-disk test job sets the storage folder its pools are made in, so the pool checks accept them.
 
+Kiboto OS: browsing, restoring from and rolling back to a snapshot work again, also for folders on a second pool.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

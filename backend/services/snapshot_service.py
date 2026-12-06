@@ -49,10 +49,30 @@ def _default_pool_id(pal: Any) -> str:
 def _pool_of(share_or_snapshot: str, pal: Any) -> str:
     """The pool a share (or one of its snapshots, "<share>@...") is on: the platform says where it
     can (a machine with several pools inside its main storage folder), else the first pool."""
+    return _pool_said(share_or_snapshot, pal) or _default_pool_id(pal)
+
+
+def _pool_said(share_or_snapshot: str, pal: Any) -> str:
+    """The pool the platform says a share is on; "" when it can't tell."""
     share = share_or_snapshot.split("@", 1)[0]
     where = getattr(pal, "snapshot_pool_of", None)
-    found = where(share) if callable(where) and share else ""
-    return str(found or "") or _default_pool_id(pal)
+    return str((where(share) if callable(where) and share else "") or "")
+
+
+def _pool_holding(name: str, pal: Any) -> str:
+    """The pool a snapshot is on. Where the platform can't tell (the root service knows no SMB or
+    NFS shares), the pool that lists a snapshot of that name; else the first pool."""
+    said = _pool_said(name, pal)
+    if said or "@" not in name:
+        return said or _default_pool_id(pal)
+    try:
+        for pool in pal.list_pools():
+            pid = str(getattr(pool, "id", "") or "")
+            if pid and any(s.get("name") == name for s in pal.list_snapshots(pid)):
+                return pid
+    except (OSError, RuntimeError, ValueError, KeyError):  # a pool that can't be read now: the first, as before
+        logger.debug("snapshot_service: looking for %s on each pool failed", name, exc_info=True)
+    return _default_pool_id(pal)
 
 
 NO_SNAPSHOTS = ("ext4", "ext3", "ext2", "xfs", "vfat", "exfat", "ntfs", "ntfs3", "f2fs")
@@ -485,7 +505,7 @@ def run_due(now: float | None = None, pal: Any = None) -> list[dict[str, Any]]:
 
 # --- browse and restore -------------------------------------------------------
 def _snapshot(name: str, pal: Any, pool_id: str | None = None) -> dict[str, Any]:
-    pool_id = pool_id or _pool_of(name, pal)
+    pool_id = pool_id or _pool_holding(name, pal)
     snap = next((s for s in pal.list_snapshots(pool_id) if s.get("name") == name), None)
     if not snap or not snap.get("path"):
         raise FileNotFoundError("No such snapshot.")
@@ -588,7 +608,7 @@ def browse(
     """A folder of a snapshot. With a principal, only what that person may open today is listed
     (REL-23): a snapshot is no back door to someone else's folder."""
     if pal is None and _through_door():
-        listing = _door("snapshots.list", name=name, rel=rel or "", pool_id=pool_id or "")
+        listing = _door("snapshots.list", name=name, rel=rel or "", pool_id=pool_id or _pool_said(name, _pal()))
     else:
         listing = listing_here(name, rel, pool_id or "", pal=pal)
     entries = listing["entries"]
@@ -611,14 +631,15 @@ def restore(
     """Copies a file or folder out of a snapshot. By default it lands beside the original as
     "<name> (restored YYYY-MM-DD HHMM)"; overwrite=True replaces the current version."""
     if pal is None and _through_door():
-        return _door("snapshots.restore", name=name, rel=rel, overwrite=bool(overwrite), pool_id=pool_id or "")
+        pool_id = pool_id or _pool_said(name, _pal())  # the root service knows no SMB or NFS shares
+        return _door("snapshots.restore", name=name, rel=rel, overwrite=bool(overwrite), pool_id=pool_id)
     return restore_here(name, rel, overwrite, pool_id or "", pal=pal)
 
 
 def restore_here(name: str, rel: str, overwrite: bool = False, pool_id: str = "", pal: Any = None) -> dict[str, Any]:
     """restore's own work (the root service's operation "snapshots.restore" on Kiboto OS)."""
     pal = pal or _pal()
-    pool_id = pool_id or _pool_of(name, pal)
+    pool_id = pool_id or _pool_holding(name, pal)
     snap = _snapshot(name, pal, pool_id)
     src_root = os.path.realpath(snap["path"])
     src = resolve_within(os.path.join(src_root, rel.lstrip("/")), src_root)
@@ -994,7 +1015,7 @@ def rollback(
         raise ValueError("A private folder is not rolled back as a whole; restore its files and folders instead.")
     if pal is None and _through_door():
         safety = _safety_name(name.split("@", 1)[0])
-        args = {"name": name, "pool_id": pool_id or "", "safety": safety}
+        args = {"name": name, "pool_id": pool_id or _pool_said(name, _pal()), "safety": safety}
         if not background:
             return dict(_door("snapshots.rollback", **args))
         return {
@@ -1002,7 +1023,7 @@ def rollback(
             "safety_snapshot": safety,
         }
     pal = pal or _pal()
-    pool_id = pool_id or _pool_of(name, pal)
+    pool_id = pool_id or _pool_holding(name, pal)
     snap = _snapshot(name, pal, pool_id)
     share = name.split("@", 1)[0]
     src_root = os.path.realpath(snap["path"])
