@@ -4,7 +4,7 @@
  */
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
-import { formatDateTime, formatNumber } from '../format.js';
+import { formatBytes, formatDateTime, formatNumber } from '../format.js';
 import { t } from '../i18n.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from './dock.js';
 import { showToast } from '../toast.js';
@@ -51,11 +51,26 @@ const STATUS = {
 };
 const label = (map, key) => (map[key] ? t(map[key][0], map[key][1]) : key);
 
+/**
+ * A detail's values as the reader reads them: each `x_bytes` becomes `x` in their number format
+ * ("1,2 GB"), and the storage note (a parity check is running) is kept apart, to follow the line.
+ */
+function detailValues(params) {
+  const out = { ...(params || {}) };
+  for (const [k, v] of Object.entries(params || {})) {
+    if (k.endsWith('_bytes') && typeof v === 'number') out[k.slice(0, -6)] = formatBytes(v);
+  }
+  return out;
+}
+
 /** A job's error, or else its detail line, in the reader's language when the server sent a key. */
 export function jobDetail(job) {
   if (job.error_id) return t(job.error_id, job.error || '', job.error_params || {});
   if (job.error) return job.error;
-  return job.detail_id ? t(job.detail_id, job.detail || '', job.detail_params || {}) : job.detail || '';
+  if (!job.detail_id) return job.detail || '';
+  const params = detailValues(job.detail_params);
+  const line = t(job.detail_id, job.detail || '', params);
+  return params.slow_id ? `${line} ${t(params.slow_id, params.slow || '')}`.trim() : line;
 }
 
 /** A job's title in the reader's language when the server says how (NUX-3), else as sent. */

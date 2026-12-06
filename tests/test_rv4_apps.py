@@ -289,7 +289,7 @@ def test_stop_following_during_a_look_is_not_undone(repo, monkeypatch):  # noqa:
 def test_an_apply_by_itself_that_meets_a_running_apply_puts_nothing_back(repo, monkeypatch):  # noqa: F811
     calls = []
     monkeypatch.setattr(safe_update, "inspect", lambda cid: {"Id": cid})
-    monkeypatch.setattr(app_data_guard, "guard_data", lambda app, inspects, stack="": {"kind": "snapshot"})
+    monkeypatch.setattr(app_data_guard, "guard_data", lambda app, inspects, stack="", **_kw: {"kind": "snapshot"})
     monkeypatch.setattr(app_data_guard, "restore_data", lambda guard, names: calls.append("restore"))
     monkeypatch.setattr(app_data_guard, "drop_guard", lambda guard: calls.append("drop"))
 

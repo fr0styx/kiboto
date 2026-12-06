@@ -13855,4 +13855,10 @@ export default {
   "err.door_refused": "The root service did not take the change, so nothing changed. Try again.",
   "users.del_unfinished": "Some of their data could not be removed yet. The security log lists what.",
   "srv.person_delete_door_down": "Kiboto's root service is not answering just now, so nobody was deleted. Try again in a moment.",
+  "jobs.d.app_copy_of": "Keeping a copy of {names}: {done} of {total}",
+  "jobs.d.app_copy_sofar": "Keeping a copy of {names}: {done} so far",
+  "jobs.d.app_copy_asleep": "Keeping a copy of {names}: {done} so far (a drive is asleep, so the total was not measured)",
+  "jobs.d.slow_parity": "A parity check is running, so this takes longer.",
+  "jobs.d.slow_rebuild": "A drive is being rebuilt, so this takes longer.",
+  "jobs.d.slow_check": "A storage check is running, so this takes longer.",
 };

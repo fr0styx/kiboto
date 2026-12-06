@@ -123,7 +123,7 @@ def _held(parts: list[dict[str, Any]]) -> str:
 # --- one app --------------------------------------------------------------------------------------
 
 
-def _run_stack(job_id: str, stack: str) -> dict[str, Any]:
+def _run_stack(job_id: str, stack: str, bar: Any = None) -> dict[str, Any]:
     from backend.services import docker_stacks
     from backend.services.docker_updates import claim_update, release_update
     from backend.services.whole_app import parts_with_updates, run_app_update
@@ -136,7 +136,7 @@ def _run_stack(job_id: str, stack: str) -> dict[str, Any]:
         release_update(f"app:{stack}")
         return _line(stack, "skipped", "it is being updated already", key="skipped_busy")
     try:
-        out = run_app_update(job_id, stack, parts_with_updates(stack))
+        out = run_app_update(job_id, stack, parts_with_updates(stack), bar=bar)
     finally:
         docker_stacks.release_apply(stack)
         release_update(f"app:{stack}")
@@ -157,10 +157,10 @@ def _project_of(name: str) -> str:
     return str(labels.get(PROJECT) or "") if isinstance(labels, dict) else ""
 
 
-def run_container(name: str, database_ok: bool = False, reauth: Any = None) -> dict[str, Any]:
+def run_container(name: str, database_ok: bool = False, reauth: Any = None, bar: Any = None) -> dict[str, Any]:
     """One container's safe update, said as a line of the report (never raises for a failed update).
     A part of a Compose app claims that app first, as a whole-app update does: an apply of its
-    Compose file and this update never run together."""
+    Compose file and this update never run together. `bar` is its slice of the job's bar."""
     from backend.services import docker_stacks
 
     project = _project_of(name)
@@ -170,19 +170,19 @@ def run_container(name: str, database_ok: bool = False, reauth: Any = None) -> d
         except docker_stacks.ApplyRunning:
             return _line(name, "skipped", "it is being updated already", key="skipped_busy")
     try:
-        return _update_one(name, database_ok, reauth)
+        return _update_one(name, database_ok, reauth, bar)
     finally:
         if project:
             docker_stacks.release_apply(project)
 
 
-def _update_one(name: str, database_ok: bool, reauth: Any) -> dict[str, Any]:
+def _update_one(name: str, database_ok: bool, reauth: Any, bar: Any = None) -> dict[str, Any]:
     from backend.services import safe_update
     from backend.services.container_mutator import admin_needed_errors
     from backend.services.docker_updates import DatabaseUpgradeWaiting, UpdateRunning
 
     try:
-        safe_update.update_container_safely(name, database_ok, reauth)
+        safe_update.update_container_safely(name, database_ok, reauth, bar=bar)
         return _line(name, "updated")
     except safe_update.RolledBack as e:
         return _line(name, "rolled_back", str(e.outcome.get("reason") or ""), str(e.outcome.get("log_tail") or ""))
@@ -197,15 +197,15 @@ def _update_one(name: str, database_ok: bool, reauth: Any) -> dict[str, Any]:
         return _line(name, "failed", str(e).rstrip("."))
 
 
-def _run_app(job_id: str, app: str, info: dict[str, Any]) -> dict[str, Any]:
+def _run_app(job_id: str, app: str, info: dict[str, Any], bar: Any = None) -> dict[str, Any]:
     hold = _held(info.get("parts") or [])
     if hold == "password":
         return _line(app, "skipped", "an administrator's password is needed", key="skipped_password")
     if hold == "database":
         return _line(app, "skipped", "its database would move to a new major version", key="skipped_database")
     if info.get("stack"):
-        return _run_stack(job_id, str(info["stack"]))
-    return run_container(app)
+        return _run_stack(job_id, str(info["stack"]), bar)
+    return run_container(app, bar=bar)
 
 
 # --- the jobs -------------------------------------------------------------------------------------
@@ -234,6 +234,7 @@ def start_update_all(owner: str | None = None, only: list[str] | None = None, ki
     from backend.services.docker_updates import claim_update, release_update
     from backend.services.jobs import job_manager
     from backend.services.safe_update import RUN_LOCK
+    from backend.services.update_progress import Bar, copy_weights
 
     apps = candidates(only)
     if not apps:
@@ -245,19 +246,16 @@ def start_update_all(owner: str | None = None, only: list[str] | None = None, ki
         "apps_update_all", "Update all apps", owner=owner, title_id="jobs.t.apps_update_all", title_params={}
     )
     _open(job.id, kind, names)
+    # each app's slice of the bar weighs as its copy will, so a big app does not hold the bar at one place
+    bar = Bar(job.id, copy_weights([[str(p.get("name") or "") for p in info.get("parts") or []] for _, info in apps]))
 
     def run() -> None:
         try:
             with RUN_LOCK:
                 for i, (app, info) in enumerate(apps):
-                    job_manager.update(
-                        job.id,
-                        detail=f"Updating {app}",
-                        detail_id="jobs.d.app_updating",
-                        detail_params={"name": app},
-                        percent=float(100 * i / len(apps)),
-                    )
-                    _note(job.id, _run_app(job.id, app, info))
+                    part = bar.part(i)
+                    part.say(0.0, f"Updating {app}", "jobs.d.app_updating", {"name": app})
+                    _note(job.id, _run_app(job.id, app, info, part))
             _finish(job.id, _close(job.id))
         finally:
             release_update(ALL_KEY)
@@ -272,6 +270,7 @@ def start_container_job(
     """One container's safe update as a job (its button with as_job, and the daily automatic one)."""
     from backend.services.jobs import job_manager
     from backend.services.safe_update import RUN_LOCK
+    from backend.services.update_progress import Bar
 
     job = job_manager.register(
         "app_update", f"Update {name}", owner=owner, title_id="jobs.t.app_update", title_params={"name": name}
@@ -280,10 +279,9 @@ def start_container_job(
 
     def run() -> None:
         with RUN_LOCK:
-            job_manager.update(
-                job.id, detail=f"Updating {name}", detail_id="jobs.d.app_updating", detail_params={"name": name}
-            )
-            _note(job.id, run_container(name, database_ok, reauth))
+            part = Bar(job.id).part(0)
+            part.say(0.0, f"Updating {name}", "jobs.d.app_updating", {"name": name})
+            _note(job.id, run_container(name, database_ok, reauth, bar=part))
         _finish(job.id, _close(job.id))
 
     threading.Thread(target=run, daemon=True, name=f"app-update-{name}").start()

@@ -137,7 +137,9 @@ def test_the_archive_before_an_update_holds_only_the_parts_given(app):  # noqa: 
 def test_guard_data_archives_the_covered_parts_only(monkeypatch):
     made = {}
     monkeypatch.setattr(
-        app_data_guard, "every_part", lambda app, inspects, stack="": ("arr", [{"Name": "/sonarr"}, {"Name": "/db"}])
+        app_data_guard,
+        "every_part",
+        lambda app, inspects, stack="", **_kw: ("arr", [{"Name": "/sonarr"}, {"Name": "/db"}]),
     )
     monkeypatch.setattr(app_backup, "guard_folders", lambda parts: (["/srv/appdata/sonarr"], []))
     monkeypatch.setattr(app_data_guard, "snapshot_folders", lambda app, folders: None)

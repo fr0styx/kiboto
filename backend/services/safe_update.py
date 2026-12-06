@@ -162,16 +162,23 @@ class RolledBack(RuntimeError):
         super().__init__(f"{outcome.get('app')} was put back: {outcome.get('reason')}")
 
 
-def update_container_safely(name: str, database_ok: bool = False, reauth: Any = None) -> dict[str, Any]:
+def update_container_safely(
+    name: str, database_ok: bool = False, reauth: Any = None, bar: Any = None
+) -> dict[str, Any]:
     """One container's update with its folders kept first and its health watched after; raises
-    RolledBack when it was taken back, and what update_single_container raises before."""
+    RolledBack when it was taken back, and what update_single_container raises before. `bar`
+    (update_progress.Slice) is its part of a job's bar: the copy and each step are said on it."""
     from backend.services.app_way_back import remember_way_back
     from backend.services.docker_updates import check_database_jump, update_single_container
+    from backend.services.update_progress import AppSteps
 
+    steps = AppSteps(bar)
     info = inspect(name)
     if info:  # without an answer the update itself says the container is not there
         check_database_jump(info, database_ok)
-    guard = guard_data(name, [info]) if info else {"kind": "none"}
+    steps.copying()
+    guard = guard_data(name, [info], progress=steps.meter) if info else {"kind": "none"}
+    steps.updating(0, 1, name)
     before = (str(info.get("Id") or ""), str((info.get("State") or {}).get("StartedAt") or ""))
     confirmed = (True,) if database_ok else ()
     got: dict[str, Any] | None = None
@@ -181,6 +188,8 @@ def update_container_safely(name: str, database_ok: bool = False, reauth: Any = 
         if got is None:  # it failed: when it got as far as running the new version, the data goes back
             failed_after(name, before, guard)
     res: dict[str, Any] = got or {}
+    if res.get("was_running"):
+        steps.checking()
     ok, why = wait_healthy(str(res.get("new_id") or name)) if res.get("was_running") else (True, "")
     if not ok:
         raise RolledBack(_take_back(name, [res], guard, why, str(res.get("new_id") or "")))

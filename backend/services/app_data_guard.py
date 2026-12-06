@@ -231,12 +231,13 @@ def every_part(app: str, inspects: list[dict[str, Any]], stack: str = "") -> tup
     return project, [*inspects, *tied_parts(project, inspects, more)]
 
 
-def guard_data(app: str, inspects: list[dict[str, Any]], stack: str = "") -> dict[str, Any]:
+def guard_data(app: str, inspects: list[dict[str, Any]], stack: str = "", progress: Any = None) -> dict[str, Any]:
     """Keeps the app's folders before an update: a snapshot where the storage allows, else the app
     backup. Raises when neither can be made (no copy, no update). Only the app's own data is kept
     (the apps' folder, its Compose folder, its named volumes); a shared folder it uses is left as it
     is and named in "skipped". The parts tied to them in its Compose project are covered too
-    (every_part); the archive holds only those parts."""
+    (every_part); the archive holds only those parts. `progress` (update_progress.CopyMeter) is
+    told the archive's folders and the bytes written of them."""
     from backend.services import app_backup
 
     project, parts = every_part(app, inspects, stack) if inspects else (stack, [])
@@ -249,12 +250,17 @@ def guard_data(app: str, inspects: list[dict[str, Any]], stack: str = "") -> dic
         snap = None
     if snap:
         return {**snap, "names": names, "skipped": skipped}
-    if project:  # the whole app's archive: its Compose file and its own folders
-        record = app_backup.create_stack_backup(project, reason="before-update", data_only=True, only=names)
-    elif folders:
-        record = app_backup.create_app_backup(app, reason="before-update", data_only=True)
-    else:
+    if not project and not folders:
         return {"kind": "none", "skipped": skipped} if skipped else {"kind": "none"}
+    if progress is not None:
+        progress.start(names or [app], folders)
+    counted = progress.add if progress is not None else None
+    if project:  # the whole app's archive: its Compose file and its own folders
+        record = app_backup.create_stack_backup(
+            project, reason="before-update", data_only=True, only=names, progress=counted
+        )
+    else:
+        record = app_backup.create_app_backup(app, reason="before-update", data_only=True, progress=counted)
     return {"kind": "backup", "backup_id": str((record or {}).get("id") or ""), "skipped": _skipped(record)}
 
 

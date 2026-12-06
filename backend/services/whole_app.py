@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from backend.services.update_progress import Slice
 
 logger = logging.getLogger(__name__)
 
@@ -110,31 +113,29 @@ def _tell_not_updated(
     return error, key, params
 
 
-def run_app_update(job_id: str, stack: str, parts: list[str], database_ok: bool = False) -> dict[str, Any]:
+def run_app_update(
+    job_id: str, stack: str, parts: list[str], database_ok: bool = False, bar: Slice | None = None
+) -> dict[str, Any]:
     """Updates the parts of an app one after the other, its folders kept first (safe_update) and
     its running parts watched after; a part that fails or does not hold up takes the whole app
-    back. Returns {"outcome": "updated"|"rolled_back"|"failed", "error", "error_id", "error_params"}."""
+    back. `bar` is its slice of the job's bar ("Update all" gives each app one; else the whole bar).
+    Returns {"outcome": "updated"|"rolled_back"|"failed", "error", "error_id", "error_params"}."""
     from backend.services import app_way_back, safe_update
     from backend.services.container_mutator import admin_needed_errors
     from backend.services.docker_updates import update_single_container
-    from backend.services.jobs import job_manager
+    from backend.services.update_progress import AppSteps, Bar
     from backend.state import add_event, event_text
 
-    job_manager.update(job_id, detail="Keeping a copy first", detail_id="jobs.d.app_copy_first", detail_params={})
+    steps = AppSteps(bar or Bar(job_id).part(0))
+    steps.copying()
     try:
-        guard = safe_update.guard_data(stack, _inspects(parts), stack=stack)
+        guard = safe_update.guard_data(stack, _inspects(parts), stack=stack, progress=steps.meter)
     except _FAILS as e:
         return _failed(job_id, stack, stack, f"a copy of it could not be made first ({e})".rstrip("."), [], {})
     done: list[dict[str, Any]] = []
     confirmed = {"database_ok": True} if database_ok else {}  # a database's major jump, confirmed
     for i, name in enumerate(parts):
-        job_manager.update(
-            job_id,
-            detail=f"Updating {name}",
-            detail_id="jobs.d.app_updating",
-            detail_params={"name": name},
-            percent=float(100 * i / len(parts)),
-        )
+        steps.updating(i, len(parts), name)
         before = safe_update.started_mark(name)
         try:
             done.append(update_single_container(name, keep_backup=True, **confirmed) or {})
@@ -148,9 +149,7 @@ def run_app_update(job_id: str, stack: str, parts: list[str], database_ok: bool 
             return _failed(job_id, stack, name, str(e).rstrip("."), done, data)
     for res in done:
         if res.get("was_running"):
-            job_manager.update(
-                job_id, detail="Checking that it runs", detail_id="jobs.d.app_checking", detail_params={}
-            )
+            steps.checking()
             ok, why = safe_update.wait_healthy(str(res.get("new_id") or res.get("target_name")))
             if not ok:
                 log = safe_update.log_tail(str(res.get("new_id") or ""))

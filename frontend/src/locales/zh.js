@@ -13855,4 +13855,10 @@ export default {
   "err.door_refused": "root 服务没有接受此更改，所以什么都没有改变。请重试。",
   "users.del_unfinished": "其部分数据暂时无法删除。安全日志列出了具体内容。",
   "srv.person_delete_door_down": "Kiboto 的 root 服务暂时没有响应，所以没有删除任何人。请稍后再试。",
+  "jobs.d.app_copy_of": "正在保留 {names} 的副本：{done} / {total}",
+  "jobs.d.app_copy_sofar": "正在保留 {names} 的副本：已完成 {done}",
+  "jobs.d.app_copy_asleep": "正在保留 {names} 的副本：已完成 {done}（有硬盘在休眠，所以没有测量总大小）",
+  "jobs.d.slow_parity": "正在进行奇偶校验，所以需要更长时间。",
+  "jobs.d.slow_rebuild": "正在重建一块硬盘，所以需要更长时间。",
+  "jobs.d.slow_check": "正在进行存储检查，所以需要更长时间。",
 };

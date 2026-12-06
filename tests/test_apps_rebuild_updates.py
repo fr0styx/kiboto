@@ -191,7 +191,9 @@ def test_without_a_snapshot_the_app_backup_is_made(monkeypatch):
     monkeypatch.setattr(
         app_backup,
         "create_app_backup",
-        lambda name, reason="", data_only=False: made.append(data_only) or {"id": "abk_kuma", "skipped_mounts": [1]},
+        lambda name, reason="", data_only=False, **_kw: (
+            made.append(data_only) or {"id": "abk_kuma", "skipped_mounts": [1]}
+        ),
     )
     monkeypatch.setattr(
         app_backup,
@@ -239,7 +241,7 @@ def one(monkeypatch, tmp_path):
     info = {"Id": "old", "Name": "/kuma", "Config": {"Image": "louislam/uptime-kuma:1"}, "State": {"StartedAt": "t0"}}
     monkeypatch.setattr(safe_update, "inspect", lambda n: info)
     monkeypatch.setattr(
-        safe_update, "guard_data", lambda app, inspects, stack="": {"kind": "backup", "backup_id": "abk_k"}
+        safe_update, "guard_data", lambda app, inspects, stack="", **_kw: {"kind": "backup", "backup_id": "abk_k"}
     )
     told, back, data = [], [], []
     monkeypatch.setattr(safe_update, "tell_rolled_back", lambda app, why, log: told.append((app, why, log)))
@@ -337,7 +339,7 @@ def test_a_whole_app_that_does_not_hold_up_goes_back_with_its_folders(monkeypatc
     monkeypatch.setattr(app_way_back, "WAY_BACK_FILE", str(tmp_path / "wb.json"))
     monkeypatch.setattr(whole_app, "parts_with_updates", lambda stack: ["shop-db", "shop-web"])
     monkeypatch.setattr(
-        safe_update, "guard_data", lambda app, inspects, stack="": {"kind": "backup", "backup_id": "abk_s"}
+        safe_update, "guard_data", lambda app, inspects, stack="", **_kw: {"kind": "backup", "backup_id": "abk_s"}
     )
     monkeypatch.setattr(safe_update, "inspect", lambda n: {})
     monkeypatch.setattr(
@@ -399,7 +401,7 @@ def batch(monkeypatch):
     )
     ran = []
 
-    def container(name, database_ok=False, reauth=None):
+    def container(name, database_ok=False, reauth=None, **_kw):
         ran.append(name)
         if name == "bad":
             raise safe_update.RolledBack({"app": "bad", "reason": "it stopped (exit code 1)", "log_tail": "boom"})
@@ -408,7 +410,9 @@ def batch(monkeypatch):
     monkeypatch.setattr(safe_update, "update_container_safely", container)
     monkeypatch.setattr(whole_app, "parts_with_updates", lambda stack: ["shop-web"])
     monkeypatch.setattr(
-        whole_app, "run_app_update", lambda jid, stack, parts, ok=False: ran.append(stack) or {"outcome": "updated"}
+        whole_app,
+        "run_app_update",
+        lambda jid, stack, parts, ok=False, **_kw: ran.append(stack) or {"outcome": "updated"},
     )
     return ran
 
@@ -447,7 +451,7 @@ def test_the_routes_start_jobs(client, auth_headers, batch):
 
 
 def test_the_update_button_says_when_it_went_back(client, auth_headers, monkeypatch):
-    def rolled(name, ok=False, reauth=None):
+    def rolled(name, ok=False, reauth=None, **_kw):
         raise safe_update.RolledBack(
             {"app": name, "outcome": "rolled_back", "reason": "it stopped (exit code 1)", "log_tail": "x"}
         )

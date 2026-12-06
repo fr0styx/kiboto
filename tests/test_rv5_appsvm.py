@@ -94,7 +94,7 @@ def test_a_whole_app_update_that_could_not_put_its_folders_back_keeps_the_copy(m
 
 def test_a_git_apply_by_itself_keeps_the_copy_when_its_folders_did_not_go_back(repo, monkeypatch, kept):  # noqa: F811
     monkeypatch.setattr(safe_update, "inspect", lambda cid: {"Id": cid})
-    monkeypatch.setattr(app_data_guard, "guard_data", lambda app, inspects, stack="": SNAP)
+    monkeypatch.setattr(app_data_guard, "guard_data", lambda app, inspects, stack="", **_kw: SNAP)
     monkeypatch.setattr(app_data_guard, "restore_data", lambda guard, names: False)
     monkeypatch.setattr(git_stacks, "_apply_and_wait", lambda *a: {"ok": False, "error": "web stopped"})
     _connect(policy="apply_safe")

@@ -1,0 +1,229 @@
+"""How far an app update is, said in the Jobs centre.
+
+The copy kept before an update is counted in bytes written of the folders' total ("Keeping a copy
+of sonarr, dozzle: 1.2 of 6.5 GB"); the total comes from a short walk of those folders, never from
+a sleeping drive (then the detail says so instead of a number). The job's bar is made of slices,
+one per app, weighted by the size of its copy plus a fixed part for pulling, recreating and checking
+it; an app's own steps move only inside its slice, so the bar never goes back. While a parity check,
+a drive rebuild or another storage check runs, the detail adds that it takes longer.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import time
+from collections.abc import Callable
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+STEP_BYTES = 1 << 30  # pulling, recreating and checking an app weighs as much as copying 1 GiB
+WALK_SECONDS = 10.0  # the walk that finds the copy's total, all folders together
+TELL_EVERY = 0.5  # seconds between two progress lines while bytes are written
+SLOW_EVERY = 30.0  # seconds between two looks at the storage
+UPDATE_SHARE = 0.8  # of an app's steps after the copy: its parts' updates, then the health check
+_FAILS = (OSError, ValueError, RuntimeError, KeyError, TypeError, AttributeError)
+
+SLOW = {
+    "parity": ("jobs.d.slow_parity", "A parity check is running, so this takes longer."),
+    "rebuild": ("jobs.d.slow_rebuild", "A drive is being rebuilt, so this takes longer."),
+    "check": ("jobs.d.slow_check", "A storage check is running, so this takes longer."),
+}
+
+
+def storage_slow() -> str:
+    """ "rebuild", "parity" or "check" while the storage is busy with one (Unraid's parity check or
+    rebuild, a pool's scrub or resilver elsewhere), else "". Nothing is woken to find out."""
+    from backend.hardware.pal.base import PlatformType
+    from backend.hardware.pal_storage import get_storage_platform
+
+    try:
+        adapter = get_storage_platform()
+        if adapter.get_platform_type() == PlatformType.UNRAID:
+            from backend.hardware.unraid import read_unraid_status
+
+            pc = (read_unraid_status() or {}).get("parity_check") or {}
+            if not pc.get("active"):
+                return ""
+            return "rebuild" if str(pc.get("action") or "").lower().startswith("recon") else "parity"
+        return "check" if adapter.is_storage_busy() else ""
+    except _FAILS as e:
+        logger.debug("[Apps] Could not tell whether the storage is busy: %s", e)
+        return ""
+
+
+def fmt_bytes(n: int) -> str:
+    """1.2 GB, as the English line says it (the page formats the *_bytes values itself)."""
+    size = float(max(0, n))
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} TB"  # pragma: no cover - the loop returns at GB
+
+
+class Bar:
+    """One job's percent, made of slices (one per app, weighted). It never goes back."""
+
+    def __init__(self, job_id: str, weights: list[float] | None = None, slow: Callable[[], str] = storage_slow):
+        widths = [max(0.0, float(w)) for w in (weights or [1.0])]
+        if not sum(widths):
+            widths = [1.0] * len(widths)
+        total = sum(widths)
+        self.job_id = job_id
+        self.percent = 0.0
+        self._slices: list[tuple[float, float]] = []
+        start = 0.0
+        for w in widths:
+            self._slices.append((start, w / total))
+            start += w / total
+        self._slow_fn = slow
+        self._slow = ""
+        self._slow_at = -SLOW_EVERY
+
+    def part(self, i: int) -> Slice:
+        start, width = self._slices[min(max(0, i), len(self._slices) - 1)]
+        return Slice(self, start, width)
+
+    def slow(self) -> str:
+        now = time.monotonic()
+        if now - self._slow_at >= SLOW_EVERY:
+            self._slow, self._slow_at = self._slow_fn(), now
+        return self._slow
+
+    def move(self, frac: float) -> float:
+        self.percent = max(self.percent, min(100.0, 100.0 * frac))
+        return self.percent
+
+
+class Slice:
+    """A part of a job's bar: 0..1 inside it maps to its place on the whole bar."""
+
+    def __init__(self, bar: Bar, start: float, width: float):
+        self.bar, self.start, self.width = bar, start, width
+
+    def sub(self, at: float, width: float) -> Slice:
+        return Slice(self.bar, self.start + self.width * at, self.width * width)
+
+    def say(self, frac: float | None, detail: str, key: str, params: dict[str, Any] | None = None) -> None:
+        """The job's detail line (English, its key and values) and, when `frac` is given, how far
+        this slice is; a parity check or rebuild running is named beside it."""
+        from backend.services.jobs import job_manager
+
+        values = dict(params or {})
+        why = self.bar.slow()
+        if why:
+            values["slow_id"], values["slow"] = SLOW[why]
+        fields: dict[str, Any] = {"detail": detail, "detail_id": key, "detail_params": values}
+        if frac is not None:
+            fields["percent"] = self.bar.move(self.start + self.width * min(1.0, max(0.0, frac)))
+        job_manager.update(self.bar.job_id, **fields)
+
+
+def measure(
+    folders: list[str],
+    asleep: Callable[[str], bool] | None = None,
+    size: Callable[[str, float], tuple[int, bool]] | None = None,
+) -> tuple[int | None, str]:
+    """(bytes, "") of the folders together; (None, "asleep") when one is on a sleeping drive (it is
+    not walked), (None, "long") when the walk ran out of time."""
+    from backend.services import app_storage
+
+    asleep = asleep or app_storage._asleep
+    size = size or app_storage.folder_size
+    deadline = time.monotonic() + WALK_SECONDS
+    total = 0
+    for folder in folders:
+        if os.path.isfile(folder):
+            total += os.path.getsize(folder)
+            continue
+        if asleep(folder):
+            return None, "asleep"
+        got, complete = size(folder, deadline)
+        if not complete:
+            return None, "long"
+        total += got
+    return total, ""
+
+
+class CopyMeter:
+    """Counts the copy made before an update and says it on its app's slice of the job's bar: the
+    copy takes as big a share of the slice as its bytes weigh against STEP_BYTES."""
+
+    def __init__(self, whole: Slice, measure_fn: Callable[[list[str]], tuple[int | None, str]] = measure):
+        self.whole = whole
+        self.where = whole.sub(0.0, 0.0)
+        self.share = 0.0
+        self._measure = measure_fn
+        self.names: list[str] = []
+        self.total: int | None = None
+        self.why = ""
+        self.done = 0
+        self._told = 0.0
+
+    def start(self, names: list[str], folders: list[str]) -> None:
+        self.names = [n for n in names if n]
+        self.total, self.why = self._measure(folders)
+        self.share = self.total / (self.total + STEP_BYTES) if self.total else 0.0
+        self.where = self.whole.sub(0.0, self.share)
+        self.done = 0
+        self._tell()
+
+    def add(self, n: int) -> None:
+        self.done += max(0, int(n))
+        if time.monotonic() - self._told >= TELL_EVERY:
+            self._tell()
+
+    def _tell(self) -> None:
+        self._told = time.monotonic()
+        names = ", ".join(self.names)
+        params: dict[str, Any] = {"names": names, "done": fmt_bytes(self.done), "done_bytes": self.done}
+        if self.total:
+            params.update(total=fmt_bytes(self.total), total_bytes=self.total)
+            text = f"Keeping a copy of {names}: {params['done']} of {params['total']}"
+            self.where.say(min(1.0, self.done / self.total), text, "jobs.d.app_copy_of", params)
+        elif self.why == "asleep":
+            text = (
+                f"Keeping a copy of {names}: {params['done']} so far (a drive is asleep, so the total was not measured)"
+            )
+            self.where.say(None, text, "jobs.d.app_copy_asleep", params)
+        else:
+            self.where.say(None, f"Keeping a copy of {names}: {params['done']} so far", "jobs.d.app_copy_sofar", params)
+
+
+def copy_weights(apps: list[list[str]]) -> list[float]:
+    """Each app's slice of an "Update all" bar: the size of its parts' data as last measured (the
+    Apps space measurement; nothing is read from the drives) plus STEP_BYTES."""
+    from backend.services import app_storage
+
+    known = (app_storage.last() or {}).get("apps") or {}
+    return [float(STEP_BYTES + sum(int((known.get(n) or {}).get("data_bytes") or 0) for n in names)) for names in apps]
+
+
+class AppSteps:
+    """One app's update on its slice of the job's bar: the copy first (CopyMeter), then each part's
+    update, then the health check. Without a slice (an update outside a job) it says nothing."""
+
+    def __init__(self, where: Slice | None):
+        self.where = where
+        self.meter = CopyMeter(where) if where else None
+
+    def _rest(self) -> Slice | None:
+        if not self.where or not self.meter:
+            return None
+        return self.where.sub(self.meter.share, 1.0 - self.meter.share)
+
+    def copying(self) -> None:
+        if self.where:
+            self.where.say(0.0, "Keeping a copy first", "jobs.d.app_copy_first", {})
+
+    def updating(self, i: int, count: int, name: str) -> None:
+        rest = self._rest()
+        if rest:
+            rest.say(UPDATE_SHARE * i / max(1, count), f"Updating {name}", "jobs.d.app_updating", {"name": name})
+
+    def checking(self) -> None:
+        rest = self._rest()
+        if rest:
+            rest.say(UPDATE_SHARE, "Checking that it runs", "jobs.d.app_checking", {})

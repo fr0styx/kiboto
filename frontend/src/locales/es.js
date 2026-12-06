@@ -13855,4 +13855,10 @@ export default {
   "err.door_refused": "El servicio root no aceptó el cambio, así que no cambió nada. Inténtalo de nuevo.",
   "users.del_unfinished": "Algunos de sus datos aún no se pudieron quitar. El registro de seguridad indica cuáles.",
   "srv.person_delete_door_down": "El servicio root de Kiboto no responde en este momento, así que no se eliminó a nadie. Inténtalo de nuevo en un momento.",
+  "jobs.d.app_copy_of": "Guardando una copia de {names}: {done} de {total}",
+  "jobs.d.app_copy_sofar": "Guardando una copia de {names}: {done} hasta ahora",
+  "jobs.d.app_copy_asleep": "Guardando una copia de {names}: {done} hasta ahora (un disco está en reposo, así que no se midió el total)",
+  "jobs.d.slow_parity": "Hay una comprobación de paridad en curso, así que tarda más.",
+  "jobs.d.slow_rebuild": "Se está reconstruyendo un disco, así que tarda más.",
+  "jobs.d.slow_check": "Hay una comprobación del almacenamiento en curso, así que tarda más.",
 };

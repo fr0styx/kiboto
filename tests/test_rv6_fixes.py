@@ -500,7 +500,9 @@ def test_one_parts_update_claims_its_compose_app(fresh_claims, monkeypatch):
     )
     seen = []
     monkeypatch.setattr(
-        safe_update, "update_container_safely", lambda name, ok=False, reauth=None: seen.append(stacks.applying("shop"))
+        safe_update,
+        "update_container_safely",
+        lambda name, ok=False, reauth=None, **_kw: seen.append(stacks.applying("shop")),
     )
     assert update_runs.run_container("shop-web-1")["status"] == "updated" and seen == [True]
     assert not stacks.applying("shop")  # given back after

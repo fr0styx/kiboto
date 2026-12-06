@@ -13855,4 +13855,10 @@ export default {
   "err.door_refused": "Der Root-Dienst hat die Änderung nicht angenommen, daher hat sich nichts geändert. Versuchen Sie es erneut.",
   "users.del_unfinished": "Einige Daten der Person konnten noch nicht entfernt werden. Das Sicherheitsprotokoll zeigt, welche.",
   "srv.person_delete_door_down": "Der Root-Dienst von Kiboto antwortet gerade nicht, daher wurde niemand gelöscht. Versuchen Sie es gleich noch einmal.",
+  "jobs.d.app_copy_of": "Kopie von {names} wird angelegt: {done} von {total}",
+  "jobs.d.app_copy_sofar": "Kopie von {names} wird angelegt: bisher {done}",
+  "jobs.d.app_copy_asleep": "Kopie von {names} wird angelegt: bisher {done} (ein Laufwerk schläft, daher wurde die Gesamtgröße nicht gemessen)",
+  "jobs.d.slow_parity": "Eine Paritätsprüfung läuft, daher dauert es länger.",
+  "jobs.d.slow_rebuild": "Ein Laufwerk wird wiederhergestellt, daher dauert es länger.",
+  "jobs.d.slow_check": "Eine Speicherprüfung läuft, daher dauert es länger.",
 };

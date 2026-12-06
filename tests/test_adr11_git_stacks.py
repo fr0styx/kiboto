@@ -307,7 +307,7 @@ def test_apply_by_itself_goes_back_when_the_app_does_not_hold_up(repo, monkeypat
 
     calls = []
     monkeypatch.setattr(safe_update, "inspect", lambda cid: {"Id": cid})
-    monkeypatch.setattr(app_data_guard, "guard_data", lambda app, inspects, stack="": {"kind": "snapshot"})
+    monkeypatch.setattr(app_data_guard, "guard_data", lambda app, inspects, stack="", **_kw: {"kind": "snapshot"})
     monkeypatch.setattr(app_data_guard, "restore_data", lambda guard, names: calls.append(("restore", names)) or True)
     monkeypatch.setattr(app_data_guard, "drop_guard", lambda guard: calls.append(("drop",)))
     monkeypatch.setattr(safe_update, "wait_healthy", lambda cid: (False, "its own health check fails"))
@@ -329,7 +329,7 @@ def test_apply_by_itself_keeps_a_healthy_change(repo, monkeypatch):
 
     dropped = []
     monkeypatch.setattr(safe_update, "inspect", lambda cid: {"Id": cid})
-    monkeypatch.setattr(app_data_guard, "guard_data", lambda app, inspects, stack="": {"kind": "none"})
+    monkeypatch.setattr(app_data_guard, "guard_data", lambda app, inspects, stack="", **_kw: {"kind": "none"})
     monkeypatch.setattr(app_data_guard, "drop_guard", lambda guard: dropped.append(guard))
     monkeypatch.setattr(safe_update, "wait_healthy", lambda cid: (True, ""))
     _connect(policy="apply_safe")

@@ -419,6 +419,36 @@ KEPT_AS_IS = "kept_as_is"
 ARCHIVE_LEVEL = 1
 
 
+class _Counted:
+    """A file being archived that tells how many bytes were read from it."""
+
+    def __init__(self, f: Any, tell: Callable[[int], object]) -> None:
+        self._f, self._tell = f, tell
+
+    def read(self, n: int = -1) -> bytes:
+        got = self._f.read(n)
+        self._tell(len(got))
+        return got
+
+
+class _CountingTar(tarfile.TarFile):
+    """An archive that tells `counted` the bytes of each file as they are written (an update's copy
+    says how far it is)."""
+
+    counted: Callable[[int], object] | None = None
+
+    def addfile(self, tarinfo: tarfile.TarInfo, fileobj: Any = None, **kw: Any) -> None:
+        if fileobj is not None and self.counted is not None:
+            fileobj = _Counted(fileobj, self.counted)
+        super().addfile(tarinfo, fileobj, **kw)
+
+
+def _open_archive(path: str, counted: Callable[[int], object] | None = None) -> tarfile.TarFile:
+    tar = _CountingTar.open(path, "w:gz", compresslevel=ARCHIVE_LEVEL)
+    tar.counted = counted
+    return tar
+
+
 def data_roots(inspects: list[dict[str, Any]]) -> list[str]:
     """Where apps keep their own data, as real paths (AppFolders): the fixed apps' folders and each
     part's Compose folder that is not a pool, a share or a person's folder."""
@@ -774,13 +804,18 @@ def _part_named(info: dict[str, Any], names: set[str]) -> bool:
 
 
 def create_stack_backup(
-    stack: str, reason: str = "on-demand", data_only: bool = False, only: list[str] | None = None
+    stack: str,
+    reason: str = "on-demand",
+    data_only: bool = False,
+    only: list[str] | None = None,
+    progress: Callable[[int], object] | None = None,
 ) -> dict[str, Any]:
     """One archive for a whole app of several containers (Apps decision 2): its Compose file and
     the folders of all its parts. Running parts are paused while their folders are read. With
     data_only (the copy before an update) shared folders are left out (guard_folders). With `only`
     (the parts an update touches, app_data_guard.every_part) just those parts' folders are kept,
-    paused and put back by a restore; the Compose file is still the whole app's."""
+    paused and put back by a restore; the Compose file is still the whole app's. `progress` is told
+    the bytes of the folders as they are written."""
     from backend.services.docker_stacks import app_details
 
     details = app_details(stack)
@@ -823,7 +858,7 @@ def create_stack_backup(
                 st, _ = _docker_request("POST", f"/containers/{info.get('Id')}/pause")
                 if st in (200, 204) and _mark_paused("containers", str(info.get("Id"))):
                     paused.append(str(info.get("Id")))
-        with tarfile.open(archive_filepath, "w:gz", compresslevel=ARCHIVE_LEVEL) as tar:
+        with _open_archive(archive_filepath, progress) as tar:
             _add_bytes(tar, "manifest.json", json.dumps(manifest, indent=2).encode("utf-8"))
             _add_bytes(tar, "docker-compose.yml", compose_yaml.encode("utf-8"))
             _add_bytes(tar, "container_inspect.json", json.dumps(inspects, indent=2).encode("utf-8"))
@@ -867,6 +902,7 @@ def create_app_backup(
     reason: str = "on-demand",
     custom_name: str | None = None,
     data_only: bool = False,
+    progress: Callable[[int], object] | None = None,
 ) -> dict[str, Any]:
     """
     Creates a full backup archive of an installed container application:
@@ -935,7 +971,7 @@ def create_app_backup(
             logger.warning(f"[App Backup] Could not pause container '{cname}' (continuing live): {e}")
 
     try:
-        with tarfile.open(archive_filepath, "w:gz", compresslevel=ARCHIVE_LEVEL) as tar:
+        with _open_archive(archive_filepath, progress) as tar:
             # Add manifest.json
             manifest_bytes = json.dumps(manifest, indent=2).encode("utf-8")
             tinfo = tarfile.TarInfo(name="manifest.json")
@@ -1379,6 +1415,7 @@ def create_vm_backup(
     reason: str = "on-demand",
     custom_name: str | None = None,
     data_only: bool = False,
+    progress: Callable[[int], object] | None = None,
 ) -> dict[str, Any]:
     """
     Creates a full backup archive of a Virtual Machine:
