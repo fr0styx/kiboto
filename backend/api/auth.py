@@ -1441,6 +1441,10 @@ def create_new_user(
     problem = password_problem(data.password)
     if problem:
         return error_response(400, problem, error="weak_password", **said_of(problem))
+    from backend.users_db import get_role
+
+    if not get_role(data.role_id):  # never a quiet fallback to another role
+        return error_response(400, f"There is no role called '{data.role_id}'.", error="unknown_role")
     if not _role_within(principal.scopes, data.role_id):
         return error_response(403, "You can't give someone more permissions than you have.", error="forbidden")
 

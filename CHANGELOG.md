@@ -230,6 +230,8 @@ Restoring an app backup that was given its own name brings the app back under th
 
 Kiboto OS: Windows Previous Versions finds the snapshots of shared and private folders again.
 
+Adding a person with a role that does not exist is refused instead of quietly making them a family member.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 
