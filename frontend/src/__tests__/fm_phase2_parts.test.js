@@ -61,8 +61,13 @@ vi.mock('../components/remote-access.js', () => ({
 }));
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
-const until = async (fn, tries = 50) => {
-  for (let i = 0; i < tries && !fn(); i++) await new Promise((r) => setTimeout(r, 10));
+// waits up to 5 s (a busy test machine draws slowly) and fails with what it waited for, never silently
+const until = async (fn, tries = 500) => {
+  for (let i = 0; i < tries; i++) {
+    if (fn()) return;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error(`gave up waiting for: ${fn}`);
 };
 
 beforeEach(() => {
@@ -347,7 +352,7 @@ describe('Rename several', () => {
     const keep = /** @type {HTMLInputElement} */ (box.querySelector('#fm-br-keep'));
     keep.checked = true;
     keep.dispatchEvent(new Event('change'));
-    await until(() => box.querySelector('.fm-br-note').textContent === 'offline');
+    await until(() => box.querySelector('.fm-br-note').textContent.includes('offline'));
     dlg.close();
   });
 
@@ -438,7 +443,12 @@ describe('Properties', () => {
     expect(dlg.box.textContent).toContain('Counting…');
     await vi.advanceTimersByTimeAsync(2600);
     vi.useRealTimers();
-    await until(() => dlg.box.textContent.includes('Ann can change it.') && dlg.box.textContent.includes('0755'));
+    await until(
+      () =>
+        dlg.box.textContent.includes('Ann can change it.') &&
+        dlg.box.textContent.includes('In the shared folder media.') &&
+        dlg.box.textContent.includes('0755')
+    );
     const text = dlg.box.textContent;
     expect(text).toContain('1 KB · 2 items');
     expect(text).toContain('In the shared folder media.');

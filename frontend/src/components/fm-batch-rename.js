@@ -223,6 +223,8 @@ export function openBatchRename(items, onDone = () => {}) {
   let checkTimer = null;
   let asked = 0;
   let checkedOk = false;
+  /** the last name check's failure, shown until the next check */
+  let checkErr = '';
 
   const modes = modeChooser(hasPhotos);
   const fields = document.createElement('div');
@@ -303,10 +305,11 @@ export function openBatchRename(items, onDone = () => {}) {
         if (r && r.ok === false) problems[r.path] = r.text || r.detail || t('fmren.cant', "This name can't be used");
       }
       checkedOk = Boolean(res?.ok);
+      checkErr = '';
     } catch (err) {
       if (mine !== asked) return;
       checkedOk = false;
-      note.textContent = err?.message || String(err);
+      checkErr = err?.message || String(err);
     }
     draw(false);
   };
@@ -317,6 +320,7 @@ export function openBatchRename(items, onDone = () => {}) {
     previewRows(body, list, names, recheck ? {} : problems);
     if (recheck) {
       checkedOk = false;
+      checkErr = '';
       clearTimeout(checkTimer);
       checkTimer = setTimeout(check, CHECK_MS);
     }
@@ -325,7 +329,8 @@ export function openBatchRename(items, onDone = () => {}) {
     go.textContent = count
       ? t('fmren.go_n', 'Rename {n, plural, one {# item} other {# items}}', { n: count })
       : t('fmren.go', 'Rename');
-    if (!recheck && bad)
+    if (!recheck && checkErr) note.textContent = checkErr;
+    else if (!recheck && bad)
       note.textContent = t(
         'fmren.bad_n',
         '{n, plural, one {# name can’t be used} other {# names can’t be used}}: see the notes.',

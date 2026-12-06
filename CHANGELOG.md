@@ -204,6 +204,8 @@ Every error the server can send now reads in the person's language instead of a 
 
 The file label picker keeps keyboard focus inside and returns it when it closes; scrolls follow the reduced-motion setting.
 
+Batch rename shows why a name check failed (for example, no connection) instead of hiding the message.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 
