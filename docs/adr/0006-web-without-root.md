@@ -122,6 +122,14 @@ where root acts (December 2026):
 - **Paths.** A path the door changes owners or rights on has no `..`; the door resolves it once,
   acts on that resolved path through a walk that follows no link, and checks it is still the file it
   looked at (and one Kiboto made) before changing it.
+- **Held, not named.** What root reads, writes or hands to another root program inside a pool is
+  opened once without following a link and used through that open handle: an iSCSI disk file is
+  mounted where only root may write and the iSCSI service is given that place, never the path in
+  the share; the settings copies a look finds are read from the files it opened; the tier mover
+  reaches both sides and sets owners through open folders; snapshot restores and rollbacks are made
+  whole in a folder only root may enter, then renamed into place in the held folder. Snapshots and
+  the shares they go back into, and both sides of a merged folder, count only inside pools the
+  kernel has mounted now; a snapshot only in a pool's snapshots, and never one the web user made.
 
 ## Risks
 

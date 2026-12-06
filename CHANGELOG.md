@@ -84,6 +84,8 @@ Kiboto OS: Kiboto's own user is let into a pool's top folder only for pools actu
 
 Pool operations in the root service (eject, disconnect, delete and erase, lock, rename, grow, balance) now act only on a pool the system has mounted inside the storage folder and that matches the pool by its id; a pool record that points elsewhere, names the system disk or carries a subvolume option is refused, and new or imported pools are mounted only on a folder the root service makes in the storage folder.
 
+The root service now serves iSCSI disks, reads settings copies, moves tiered files and restores or rolls back snapshots only through files and folders it opened itself on pools that are mounted now, never through a path that could be swapped for a link after it was checked.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

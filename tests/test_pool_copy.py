@@ -249,4 +249,4 @@ def test_linked_files_are_not_found_as_copies(box, tmp_path):
     (theirs / "about.json").write_text(json.dumps({"install": "feedfacefeedface"}))
     os.symlink(secret, theirs / "settings.kbak")
     (theirs / "data-key.recovery").write_text("k")
-    assert pool_copy._sets_in(str(box.root / "tank")) == []
+    assert pool_copy._take(str(box.root / "tank"), "tank", "mine") == []

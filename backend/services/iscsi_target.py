@@ -20,6 +20,7 @@ import stat
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from backend import legacy_names, product, runtime
@@ -426,19 +427,24 @@ def unit_command(conf_hash: str, conf: str = "") -> list[str]:
     ]
 
 
-def _run_unit(cmd: list[str] | None, count: int) -> dict[str, Any]:
-    """Starts the unit with `cmd` unless it already runs that very command; stops it for None."""
+def _run_unit(cmd: list[str] | None, count: int, stopped: Callable[[], None] | None = None) -> dict[str, Any]:
+    """Starts the unit with `cmd` unless it already runs that very command; stops it for None.
+    `stopped` runs once the unit is stopped, before it starts again (or for None, at the end)."""
     running = _unit_running()
     if cmd is None:
         if running:
             _unit("systemctl", "stop", UNIT)
             logger.info("[iSCSI] %s stopped: turned off, or no disk is left", UNIT)
+        if stopped:
+            stopped()
         return {"running": False, "why": ""}
     described = cmd[cmd.index("--description") + 1]
     if running and _unit("systemctl", "show", UNIT, "-p", "Description", "--value")[1] == described:
         return {"running": True, "why": ""}
     _unit("systemctl", "stop", UNIT)
     _unit("systemctl", "reset-failed", UNIT)
+    if stopped:
+        stopped()
     code, said = _unit(*cmd)
     if code != 0:
         logger.warning("[iSCSI] %s could not be started: %s", UNIT, said)
@@ -554,22 +560,89 @@ def _checked(raw: Any) -> dict[str, str]:
     return values
 
 
+BOUND = "/run/kiboto-iscsi"  # root's alone: each disk's file mounted here, where tgtd opens it
+
+
+def _hold(path: str) -> tuple[int, os.stat_result]:
+    """A checked disk file opened, never through a link, on a pool the kernel has mounted now (never
+    one the web process's pool list names): a plain file with no second name. The open file and
+    what it is."""
+    from backend import door_places
+
+    if not any(path.startswith(top + os.sep) for top in door_places.live_pools()):
+        raise ValueError("Not serving: a disk's file is not on a pool that is mounted now.")
+    try:
+        folder, name = _open_folder(path)
+    except OSError:
+        raise ValueError("Not serving: a disk's file is reached through a link, or its folder is gone.") from None
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+    except OSError:
+        raise ValueError("Not serving: a disk's file is missing, or it is a link.") from None
+    finally:
+        os.close(folder)
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+        os.close(fd)
+        raise ValueError("Not serving: a disk's file is not a plain file of its own.")
+    return fd, st
+
+
+def _unbind_all() -> None:
+    from backend import fd_mounts
+
+    try:
+        names = os.listdir(BOUND)
+    except FileNotFoundError:
+        return
+    for name in names:
+        fd_mounts.detach(os.path.join(BOUND, name))
+        os.unlink(os.path.join(BOUND, name))
+
+
+def _bind_all(held: list[tuple[int, os.stat_result]]) -> None:
+    """Each held file mounted at BOUND/<n>.iscsi.img. tgtd opens only these, now and at every
+    restart: the files the door looked at, whatever is put at their paths in a share since."""
+    from backend import fd_mounts
+
+    _unbind_all()
+    os.makedirs(BOUND, mode=0o700, exist_ok=True)
+    st = os.lstat(BOUND)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid():
+        raise ValueError(f"Not serving: {BOUND} is not root's own folder.")
+    os.chmod(BOUND, 0o700)
+    for n, (fd, _) in enumerate(held, start=1):
+        target = os.path.join(BOUND, f"{n}{FILE_SUFFIX}")
+        os.close(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600))
+        fd_mounts.bind_fd(fd, target)
+
+
 def apply_here(disks: list[Any]) -> dict[str, Any]:
     """The host door's operation: writes its own copy of the service's file from the disks sent,
-    each checked, and starts tgtd with it (or stops it when none is sent)."""
+    each checked, and starts tgtd with it (or stops it when none is sent). tgtd is never given a
+    path in a share: each disk file is opened here and mounted where only root may write (BOUND)."""
     if not isinstance(disks, list) or len(disks) > MAX_DISKS:
         raise ValueError(f"Not serving: there can be up to {MAX_DISKS} disks.")
     entries = [_checked(d) for d in disks]
     if not entries:
-        return _run_unit(None, 0)
-    text = script_text(entries)
-    os.makedirs(os.path.dirname(ROOT_SETUP), mode=0o700, exist_ok=True)
-    fd = os.open(ROOT_SETUP + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(ROOT_SETUP + ".new", ROOT_SETUP)
-    conf_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-    return _run_unit(unit_command(conf_hash, ROOT_SETUP), len(entries))
+        return _run_unit(None, 0, _unbind_all)
+    held: list[tuple[int, os.stat_result]] = []
+    try:
+        for e in entries:
+            held.append(_hold(e["file"]))
+        bound = [{**e, "file": os.path.join(BOUND, f"{n}{FILE_SUFFIX}")} for n, e in enumerate(entries, start=1)]
+        text = script_text(bound)
+        os.makedirs(os.path.dirname(ROOT_SETUP), mode=0o700, exist_ok=True)
+        fd = os.open(ROOT_SETUP + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(ROOT_SETUP + ".new", ROOT_SETUP)
+        files = ",".join(f"{st.st_dev}:{st.st_ino}" for _, st in held)  # another file at a path: a new start
+        conf_hash = hashlib.sha256(f"{text}{files}".encode()).hexdigest()[:16]
+        return _run_unit(unit_command(conf_hash, ROOT_SETUP), len(entries), lambda: _bind_all(held))
+    finally:
+        for fd, _ in held:
+            os.close(fd)
 
 
 def _remove() -> None:

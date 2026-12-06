@@ -679,9 +679,10 @@ def _snapshots(name: str) -> Callable[..., Any]:
     snapshot and its share (resolve_within)."""
 
     def run(**kw: Any) -> Any:
-        from backend.services import snapshot_service
+        from backend.services import snapshot_held, snapshot_service
 
-        return getattr(snapshot_service, name)(**kw)
+        with snapshot_held.in_door():  # roots only inside pools mounted now; read and written through held folders
+            return getattr(snapshot_service, name)(**kw)
 
     return run
 

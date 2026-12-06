@@ -154,7 +154,7 @@ def test_the_door_and_the_route_carry_the_recovery_key(monkeypatch, client, auth
     assert host_door.OPERATIONS["pools.keybox_refresh"].args == {}
     seen = []
     monkeypatch.setattr(machine_key, "active", lambda: True)
-    monkeypatch.setattr(pool_copy, "look", lambda run=None, recovery_key="": seen.append(recovery_key) or [])
+    monkeypatch.setattr(pool_copy, "look", lambda run=None, recovery_key="", **_kw: seen.append(recovery_key) or [])
     assert (
         client.post(
             "/api/system/settings-copy/look", json={"recovery_key": RK.lower()}, headers=auth_headers

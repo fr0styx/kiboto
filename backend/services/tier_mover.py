@@ -100,11 +100,27 @@ def _drop_leftovers(name: str, ddir: int) -> None:
 DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
+def _root(path: str) -> int:
+    """The folder at `path`, opened from the top one folder at a time without following a link: a
+    side of the merged folder renamed and swapped for a link (its pool's top is the web user's to
+    write) is refused, never followed."""
+    fd = os.open(os.sep, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for part in [p for p in path.split(os.sep) if p]:
+            nxt = os.open(part, DIR_FLAGS, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+    except OSError:
+        os.close(fd)
+        raise
+    return fd
+
+
 def _walk(root: str, parts: list[str]) -> int:
     """An open folder at root/parts..., each step opened without following a link: a link anywhere
     on the way is refused (OSError), so nothing outside the folder is reached. On Kiboto OS this
     runs as root on the machine itself, where a link in a shared folder could point anywhere."""
-    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    fd = _root(root)
     try:
         for part in parts:
             nxt = os.open(part, DIR_FLAGS, dir_fd=fd)
@@ -120,8 +136,12 @@ def _folders_like(fast_root: str, slow_root: str, parts: list[str]) -> int:
     """The folders on the slow side that lead to the file, made where missing to belong to who the
     fast ones belong to, with their rights. Returns the last one open. Each step is opened without
     following a link, and owner and rights are set on the open folder, never by its name."""
-    fast = os.open(fast_root, os.O_RDONLY | os.O_DIRECTORY)
-    slow = os.open(slow_root, os.O_RDONLY | os.O_DIRECTORY)
+    fast = _root(fast_root)
+    try:
+        slow = _root(slow_root)
+    except OSError:
+        os.close(fast)
+        raise
     try:
         for part in parts:
             nfast = os.open(part, DIR_FLAGS, dir_fd=fast)
@@ -182,7 +202,7 @@ def move_one(fast_root: str, slow_root: str, rel: str, keep_free: int = ROOM_KEP
             return "gone", 0
         if not stat.S_ISREG(before.st_mode) or before.st_nlink > 1:
             return "not_plain", 0  # a link, or a file with a second name: moving it would break the other
-        if in_use(os.path.join(fast_root, rel)):
+        if in_use(name, sdir):
             return "in_use", 0
         room = os.statvfs(slow_root)
         free, keep = room.f_bavail * room.f_frsize, max(keep_free, ROOM_KEPT)
@@ -292,14 +312,31 @@ def _copy_and_swap(sdir: int, ddir: int, name: str, before: os.stat_result) -> t
     return "moved", before.st_size
 
 
+def _like_fast(fast: str, slow: str) -> None:
+    """The slow side, made just now for this run, belongs to who the folder does: owner and rights
+    are set on the open folder, both sides reached through no link."""
+    try:
+        fd, sd = _root(fast), -1
+    except OSError:
+        return
+    try:
+        sd = _root(slow)
+        like, now = os.fstat(fd), os.fstat(sd)
+        if now.st_uid != like.st_uid:
+            os.fchown(sd, like.st_uid, like.st_gid)
+            os.fchmod(sd, stat.S_IMODE(like.st_mode))
+    except OSError:
+        return  # a side missing or a link: each file then fails the same way and stays where it is
+    finally:
+        os.close(fd)
+        if sd >= 0:
+            os.close(sd)
+
+
 def run(job: dict[str, Any]) -> dict[str, Any]:
     fast, slow = job["fast"], job["slow"]
     out: dict[str, Any] = {"started": time.time(), "moved": [], "bytes": 0, "counts": {}, "errors": [], "stopped": ""}
-    if os.path.isdir(fast) and os.path.isdir(slow):
-        like = os.stat(fast)
-        if os.stat(slow).st_uid != like.st_uid:  # made just now for this run: it belongs to who the folder does
-            os.chown(slow, like.st_uid, like.st_gid)
-            os.chmod(slow, stat.S_IMODE(like.st_mode))
+    _like_fast(fast, slow)
     for rel in job.get("files") or []:
         try:
             how, size = move_one(fast, slow, rel, int(job.get("keep_free") or 0))

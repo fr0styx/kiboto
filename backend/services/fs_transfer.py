@@ -453,6 +453,11 @@ def _set_aside(path: str, delete: bool = True) -> bool:
     return False
 
 
+def set_aside(path: str) -> bool:
+    """An item about to be replaced goes to its Recycle Bin, or is deleted where there is none."""
+    return _set_aside(path)
+
+
 def _stream_copy(src: str, dst: str, progress: TransferProgress, durable: bool = False) -> None:
     """Copies file data with the kernel's copy (reflinks on btrfs/XFS), falling back to read/write.
     durable: the data is flushed to the disk before this returns (a move deletes the original next)."""

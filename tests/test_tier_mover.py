@@ -51,7 +51,7 @@ def test_what_must_not_move_stays(sides, monkeypatch):
     _put(fast, "there.txt", "fast one")
     _put(slow, "there.txt", "slow one")
     _put(fast, "open.txt")
-    monkeypatch.setattr(tm, "in_use", lambda path: path.endswith("open.txt"))
+    monkeypatch.setattr(tm, "in_use", lambda name, dir_fd=None: name.endswith("open.txt"))
     assert tm.move_one(str(fast), str(slow), "twice.txt") == ("not_plain", 0)
     assert tm.move_one(str(fast), str(slow), "link.txt") == ("not_plain", 0)
     assert tm.move_one(str(fast), str(slow), "there.txt") == ("already_there", 0)

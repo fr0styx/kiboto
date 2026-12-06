@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import threading
 import time
 from typing import Any
@@ -250,54 +251,129 @@ def status() -> dict[str, Any]:
 
 
 # --- bringing the settings back from a copy --------------------------------------------------------
-def _plain(text: Any, limit: int = 64) -> str:
+def _plain_text(text: Any, limit: int = 64) -> str:
     return "".join(ch for ch in str(text or "") if ch.isprintable())[:limit]
 
 
-def _sets_in(root: str) -> list[tuple[str, dict[str, Any]]]:
-    """The copies under a pool's root: its own and those set aside. [(folder, its note)]."""
-    base = os.path.join(root, FOLDER)
-    folders = [base]
+_DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+_FILE = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+MAX_SMALL = 1024 * 1024  # a note or the wrapped key: never more
+
+
+def _sub(fd: int, name: str) -> int | None:
+    """The folder `name` in the open folder `fd`, opened only when it is no link."""
     try:
-        folders += [os.path.join(base, EARLIER, name) for name in sorted(os.listdir(os.path.join(base, EARLIER)))]
+        return os.open(name, _DIR, dir_fd=fd)
     except OSError:
-        folders = [base]  # nothing was set aside here
+        return None
+
+
+def _plain(fd: int, name: str, limit: int) -> int | None:
+    """The file `name` in the open folder `fd`, opened without following a link, when what was
+    opened is a plain file of at most `limit` bytes. The web user may write in .kiboto and swap a
+    file for a link at any moment; what is read is only ever what was opened here."""
+    try:
+        got = os.open(name, _FILE, dir_fd=fd)
+    except OSError:
+        return None
+    st = os.fstat(got)
+    if not stat.S_ISREG(st.st_mode) or st.st_size > limit:
+        os.close(got)
+        return None
+    return got
+
+
+def _about_at(fd: int) -> dict[str, Any]:
+    got = _plain(fd, ABOUT, MAX_SMALL)
+    if got is None:
+        return {}
+    with open(got, "rb") as f:
+        try:
+            data = json.loads(f.read(MAX_SMALL))
+        except ValueError:
+            return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _sets_in(top: int) -> list[tuple[int, dict[str, Any]]]:
+    """The copies under a pool's root (open as `top`): its own and those set aside, each as its open
+    folder and its note. The caller closes the folders."""
+    base = _sub(top, FOLDER)
+    if base is None:
+        return []
+    folders = [base]
+    earlier = _sub(base, EARLIER)
+    if earlier is not None:
+        try:
+            for name in sorted(os.listdir(earlier)):
+                sub = _sub(earlier, name)
+                if sub is not None:
+                    folders.append(sub)
+        finally:
+            os.close(earlier)
     out = []
-    for folder in folders:
-        about = _about(folder)
-        whole = all(
-            os.path.isfile(os.path.join(folder, name)) and not os.path.islink(os.path.join(folder, name))
-            for name in (ARCHIVE, WRAPPED)
-        ) and not os.path.islink(folder)
-        if about and whole and os.path.getsize(os.path.join(folder, ARCHIVE)) <= MAX_ARCHIVE:
-            out.append((folder, about))
+    for fd in folders:
+        about = _about_at(fd)
+        if about:
+            out.append((fd, about))
+        else:
+            os.close(fd)
     return out
 
 
-def _take(root: str, pool: str, mine: str) -> list[str]:
-    """Copies every other install's settings copy found under `root` into FOUND; returns their keys."""
-    keys = []
-    for folder, about in _sets_in(root):
-        theirs = "".join(ch for ch in str(about.get("install") or "") if ch.isalnum()).lower()[:16]
-        if not theirs or theirs == mine:
-            continue
-        key = f"{theirs}-{''.join(ch for ch in pool.lower() if ch.isalnum())[:40] or 'pool'}"
-        into = os.path.join(FOUND, key)
+def _copy_set(folder: int, into: str) -> bool:
+    """The archive and the wrapped key, read from the files opened in `folder`, written as new files
+    into `into` (root's, 0600). False when either is missing, too big or not a plain file."""
+    held = {name: _plain(folder, name, MAX_ARCHIVE if name == ARCHIVE else MAX_SMALL) for name in (ARCHIVE, WRAPPED)}
+    try:
+        if any(fd is None for fd in held.values()):
+            return False
         shutil.rmtree(into, ignore_errors=True)
         os.makedirs(into, mode=0o700)
-        for name in (ARCHIVE, WRAPPED):
-            shutil.copyfile(os.path.join(folder, name), os.path.join(into, name))
-            os.chmod(os.path.join(into, name), 0o600)
-        note = {
-            "key": key,
-            "install": theirs,
-            "name": _plain(about.get("name")) or "Kiboto",
-            "version": _plain(about.get("version"), 24),
-            "at": float(about.get("at") or 0),
-            "pool": _plain(pool),
-        }
-        atomic_write_json(os.path.join(into, ABOUT), note)
-        keys.append(key)
+        for name, fd in held.items():
+            out = os.open(os.path.join(into, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with open(int(fd or 0), "rb", closefd=False) as src, open(out, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+        return True
+    finally:
+        for fd in held.values():
+            if fd is not None:
+                os.close(fd)
+
+
+def _take(root: str, pool: str, mine: str) -> list[str]:
+    """Copies every other install's settings copy found under `root` into FOUND; returns their keys.
+    The way to each file is opened one folder at a time without following a link."""
+    from backend import owned
+
+    try:
+        top = owned._open_folder(root)
+    except OSError:
+        return []  # a link on the way to the pool, or nothing there
+    keys = []
+    try:
+        for folder, about in _sets_in(top):
+            try:
+                theirs = "".join(ch for ch in str(about.get("install") or "") if ch.isalnum()).lower()[:16]
+                if not theirs or theirs == mine:
+                    continue
+                key = f"{theirs}-{''.join(ch for ch in pool.lower() if ch.isalnum())[:40] or 'pool'}"
+                if not _copy_set(folder, os.path.join(FOUND, key)):
+                    continue
+            finally:
+                os.close(folder)
+            note = {
+                "key": key,
+                "install": theirs,
+                "name": _plain_text(about.get("name")) or "Kiboto",
+                "version": _plain_text(about.get("version"), 24),
+                "at": float(about.get("at") or 0),
+                "pool": _plain_text(pool),
+            }
+            atomic_write_json(os.path.join(FOUND, key, ABOUT), note)
+            keys.append(key)
+    finally:
+        os.close(top)
     return keys
 
 
@@ -332,10 +408,12 @@ def _fresh_found() -> None:
         raise OSError(f"{FOUND} is not this process's own")
 
 
-def look(run: Any = None, recovery_key: str = "") -> list[dict[str, Any]]:
+def look(run: Any = None, recovery_key: str = "", live_only: bool = False) -> list[dict[str, Any]]:
     """Looks on every pool, in use or not, for the settings of another install. This reads the
     drives, so it wakes them: only ever at a person's request. Pools this system does not use are
-    opened read-only and closed again (hardware/pal/pool_probe.py)."""
+    opened read-only and closed again (hardware/pal/pool_probe.py). `live_only` (the host door): of
+    the pools in use, only those the kernel has mounted inside the storage root, never a folder the
+    web process's pool list names."""
     if not runtime.managed_host():
         return []
     if run is None and os.geteuid() != 0:  # opening pools is root's: the host door (ADR 0006)
@@ -354,8 +432,10 @@ def look(run: Any = None, recovery_key: str = "") -> list[dict[str, Any]]:
     with _lock:
         _fresh_found()
         mine = install_id()
+        live = _live_tops() if live_only else None
         for row in pools():
-            _take(row["mountpoint"], row["name"], mine)
+            if live is None or os.path.realpath(row["mountpoint"]) in live:
+                _take(row["mountpoint"], row["name"], mine)
         # with the recovery key, encrypted pools are opened by their key boxes too (A1)
         opened = pool_probe.open_locked_drives(run, recovery_key) if recovery_key else []
         try:
@@ -373,12 +453,18 @@ def look(run: Any = None, recovery_key: str = "") -> list[dict[str, Any]]:
     return found()
 
 
+def _live_tops() -> set[str]:
+    from backend import door_places
+
+    return set(door_places.live_pools())
+
+
 def look_in_door(user: str, recovery_key: str = "") -> list[dict[str, Any]]:
     """The door's side (pools.look): the look, then what it found handed to the web user, who
     reads it to offer and bring back the settings."""
     import pwd
 
-    got = look(recovery_key=recovery_key)
+    got = look(recovery_key=recovery_key, live_only=True)
     try:
         who = pwd.getpwnam(user)
     except KeyError:

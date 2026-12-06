@@ -12,10 +12,12 @@ import os
 import stat
 
 
-def open_dir_nofollow(root: str, rel: str, *, create: bool = False) -> int:
-    """Opens `root/rel` component-by-component using O_DIRECTORY | O_NOFOLLOW on every segment."""
+def open_dir_nofollow(root: str | int, rel: str, *, create: bool = False) -> int:
+    """Opens `root/rel` component-by-component using O_DIRECTORY | O_NOFOLLOW on every segment.
+    `root` may be a folder already held open (an fd): the walk starts from that very folder. Never
+    give its fd_path instead, which on Linux is a link (/proc/self/fd/N) that O_NOFOLLOW refuses."""
     flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
-    cur = os.open(root, flags)
+    cur = os.dup(root) if isinstance(root, int) else os.open(root, flags)
     try:
         for seg in rel.split(os.sep):
             if not seg or seg == ".":

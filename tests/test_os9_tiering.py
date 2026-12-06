@@ -103,6 +103,7 @@ def test_groups_stay_under_the_room_and_a_long_name_gets_its_own():
 def test_a_mover_that_runs_too_long_is_asked_to_stop_then_killed(monkeypatch, tmp_path):
     monkeypatch.setattr(tiering, "MOVE_DIR", str(tmp_path / "move"))
     monkeypatch.setattr(tier_merge, "door_merges", lambda: [{"fast": "/f", "slow": "/s"}])
+    monkeypatch.setattr(tiering, "_on_live_pools", lambda *sides: None)
     did = []
 
     class Mover:
@@ -133,6 +134,7 @@ def test_a_mover_that_runs_too_long_is_asked_to_stop_then_killed(monkeypatch, tm
 def test_a_mover_still_at_work_is_not_doubled(monkeypatch, tmp_path):
     monkeypatch.setattr(tiering, "MOVE_DIR", str(tmp_path / "move"))
     monkeypatch.setattr(tier_merge, "door_merges", lambda: [{"fast": "/f", "slow": "/s"}])
+    monkeypatch.setattr(tiering, "_on_live_pools", lambda *sides: None)
     os.makedirs(tmp_path / "move")
     held = tiering._move_lock()
     assert held is not None
@@ -190,13 +192,13 @@ def test_a_file_opened_while_it_was_checked_stays(sides, monkeypatch):
     (fast / "doc.txt").write_text("text")
     asked = []
 
-    def in_use(path, dir_fd=None):
+    def in_use(name, dir_fd=None):
         asked.append(dir_fd is not None)
-        return dir_fd is not None  # free at the start, open by someone at the end
+        return len(asked) > 1  # free at the start, open by someone at the end
 
     monkeypatch.setattr(tier_mover, "in_use", in_use)
     assert tier_mover.move_one(str(fast), str(slow), "doc.txt") == ("changed", 0)
-    assert asked == [False, True] and (fast / "doc.txt").exists() and os.listdir(slow) == []
+    assert asked == [True, True] and (fast / "doc.txt").exists() and os.listdir(slow) == []
 
 
 # --- OS9-STORAGE-21: one file bigger than the free space ------------------------------------------

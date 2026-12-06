@@ -21,6 +21,7 @@ from backend import owned
 from backend.config import DATA_DIR, logger
 from backend.fsutil import ENCRYPTED_HIDDEN_NAMES, atomic_write_json, child_path, json_locked, read_json, resolve_within
 from backend.ignored_errors import ignored
+from backend.services import snapshot_held
 
 SCHEDULES_FILE = os.path.join(DATA_DIR, "snapshot_schedules.json")
 EVERY = {"hourly": 3600, "daily": 86400, "weekly": 7 * 86400}
@@ -546,7 +547,7 @@ def listing_here(name: str, rel: str = "", pool_id: str = "", pal: Any = None) -
     if target is None or not os.path.isdir(target):
         raise FileNotFoundError("No such folder in this snapshot.")
     entries = []
-    with os.scandir(target) as it:
+    with _scan(root, target) as it:
         for e in it:
             try:
                 st = e.stat(follow_symlinks=False)
@@ -558,6 +559,27 @@ def listing_here(name: str, rel: str = "", pool_id: str = "", pal: Any = None) -
     entries.sort(key=lambda x: (not x["is_dir"], x["name"].lower()))
     inside = os.path.relpath(target, root).replace(os.sep, "/")
     return {"path": "" if inside == "." else inside, "entries": entries}
+
+
+@contextlib.contextmanager
+def _scan(root: str, target: str) -> Any:
+    """The entries of `target` in the snapshot `root`; in the host door through the held snapshot."""
+    if not snapshot_held.active():
+        with os.scandir(target) as it:
+            yield it
+        return
+    from backend.services.dir_fds import open_dir_nofollow
+
+    held = snapshot_held.pin(root, snapshot=True)
+    try:
+        fd = open_dir_nofollow(held, os.path.relpath(target, root))  # from the held fd, not its link
+    finally:
+        os.close(held)
+    try:
+        with os.scandir(fd) as it:
+            yield it
+    finally:
+        os.close(fd)
 
 
 def browse(
@@ -609,6 +631,9 @@ def restore_here(name: str, rel: str, overwrite: bool = False, pool_id: str = ""
     if os.path.lexists(dest) and not overwrite:
         stem, ext = os.path.splitext(dest) if os.path.isfile(src) else (dest, "")
         dest = f"{stem} (restored {time.strftime('%Y-%m-%d %H%M')}){ext}"
+    if snapshot_held.active():
+        _restore_held(src_root, src, live_root, dest, overwrite)
+        return {"restored": os.path.relpath(dest, live_root).replace(os.sep, "/"), "overwrote": overwrite}
     _parents_as_they_were(os.path.dirname(dest), live_root, src_root)
     if overwrite and os.path.lexists(dest):
         from backend.services.fs_transfer import replace_with_copy
@@ -621,6 +646,32 @@ def restore_here(name: str, rel: str, overwrite: bool = False, pool_id: str = ""
         shutil.copy2(src, dest, follow_symlinks=False)
         owned.like_source(src, dest)
     return {"restored": os.path.relpath(dest, live_root).replace(os.sep, "/"), "overwrote": overwrite}
+
+
+def _restore_held(src_root: str, src: str, live_root: str, dest: str, overwrite: bool) -> None:
+    """restore's work in the host door (snapshot_held): read through the held snapshot, made whole
+    in a folder only root may enter, then renamed into place in the held folder it goes in."""
+    sfd, lfd = snapshot_held.pin(src_root, snapshot=True), -1
+    try:
+        lfd = snapshot_held.pin(live_root)
+        *parents, leaf = os.path.relpath(dest, live_root).split(os.sep)
+        pfd = snapshot_held.open_parents(lfd, live_root, parents, src_root)
+        try:
+            with snapshot_held.stage(pfd, ".kiboto-restore-") as (stage, stfd):
+                was = snapshot_held.at(sfd, src_root, os.path.relpath(src, src_root))
+                snapshot_held.copy_in(was, stfd, os.path.join(os.path.dirname(dest), stage), leaf)
+                if overwrite and snapshot_held.there(pfd, leaf):
+                    from backend.services.fs_transfer import set_aside
+
+                    set_aside(dest)  # the current version goes to the Recycle Bin (REL-14)
+                os.rename(leaf, leaf, src_dir_fd=stfd, dst_dir_fd=pfd)
+        finally:
+            os.close(pfd)
+    finally:
+        os.close(sfd)
+        if lfd >= 0:
+            os.close(lfd)
+    owned.like_source(src, dest)  # as it was in the snapshot: its owners too, not root's
 
 
 def _parents_as_they_were(folder: str, live_root: str, src_root: str) -> None:
@@ -771,6 +822,8 @@ def _rollback_copy(
     as they were are kept beside it (or hidden inside it), never deleted here."""
     from backend.services import folder_swap, share_quiet
 
+    if snapshot_held.active():
+        return _rollback_held(share, src_root, live_root, wanted, run, progress)
     stage, beside = _make_stage(live_root)
     try:
         _copy_into(stage, src_root, wanted, progress)
@@ -783,6 +836,78 @@ def _rollback_copy(
         _drop_stage(stage)
     _note_kept(share, kept)
     return {"restored": len(wanted), "kept": kept, "detail": _rollback_note(share, kept)}
+
+
+def _rollback_held(
+    share: str, src_root: str, live_root: str, wanted: list[str], run: Any, progress: Callable[[int, int], Any]
+) -> dict:
+    """_rollback_copy in the host door (snapshot_held): the snapshot read through its held folder,
+    copied into a folder only root may enter, swapped in by renames in held folders."""
+    from backend.hardware.pal.generic_linux import is_mount_point
+    from backend.services import folder_swap, share_quiet
+
+    sfd, lfd, pfd = snapshot_held.pin(src_root, snapshot=True), -1, -1
+    try:
+        lfd = snapshot_held.pin(live_root)
+        parent, base = os.path.split(live_root.rstrip(os.sep))
+        beside = not is_mount_point(live_root) and os.access(parent, os.W_OK)
+        pfd = owned._open_folder(parent) if beside else os.dup(lfd)
+        where, prefix = (parent, f".{base}{ROLLBACK_STAGE}") if beside else (live_root, f".kiboto{ROLLBACK_STAGE}")
+        with snapshot_held.stage(pfd, prefix, keep=KEEP_ON_ROLLBACK) as (stage, stfd):
+            real = os.path.join(where, stage)
+            for i, entry in enumerate(wanted, start=1):
+                snapshot_held.copy_in(snapshot_held.at(sfd, src_root, entry), stfd, real, entry)
+                owned.like_source(os.path.join(src_root, entry), os.path.join(real, entry))
+                progress(i, len(wanted))
+            with share_quiet.quiet_share(share, live_root, run):
+                if beside:
+                    kept = os.path.join(parent, _swap_held(pfd, base, lfd, live_root, stage, stfd))
+                else:
+                    held_kept = folder_swap.swap_entries(
+                        snapshot_held.at(stfd, real),
+                        snapshot_held.at(lfd, live_root),
+                        BEFORE_ROLLBACK,
+                        skip=(stage, *KEEP_ON_ROLLBACK, ".zfs"),
+                        inside=True,
+                    )
+                    kept = os.path.join(live_root, os.path.basename(held_kept)) if held_kept else ""
+    finally:
+        for fd in (sfd, lfd, pfd):
+            if fd >= 0:
+                os.close(fd)
+    _note_kept(share, kept)
+    return {"restored": len(wanted), "kept": kept, "detail": _rollback_note(share, kept)}
+
+
+def _swap_held(parent: int, base: str, live: int, live_root: str, stage: str, held_stage: int) -> str:
+    """_swap_beside by names in the held parent folder, never by a path. Returns the kept name."""
+    shutil.copystat(
+        snapshot_held.at(live, live_root), snapshot_held.at(held_stage, os.path.join(os.path.dirname(live_root), stage))
+    )
+    st = os.fstat(live)
+    if os.geteuid() == 0:
+        os.fchown(held_stage, st.st_uid, st.st_gid)
+    old = f"{base}{BEFORE_ROLLBACK}{time.strftime('%Y%m%d-%H%M%S')}"
+    while snapshot_held.there(parent, old):
+        old += "-1"
+    moved: list[str] = []
+    try:
+        for name in KEEP_ON_ROLLBACK:
+            if snapshot_held.there(live, name):
+                os.rename(name, name, src_dir_fd=live, dst_dir_fd=held_stage)
+                moved.append(name)
+        os.rename(base, old, src_dir_fd=parent, dst_dir_fd=parent)
+        try:
+            os.rename(stage, base, src_dir_fd=parent, dst_dir_fd=parent)
+        except OSError:
+            os.rename(old, base, src_dir_fd=parent, dst_dir_fd=parent)
+            raise
+    except OSError:
+        for name in moved:
+            with contextlib.suppress(OSError):
+                os.rename(name, name, src_dir_fd=held_stage, dst_dir_fd=live)
+        raise
+    return old
 
 
 def _rollback_note(share: str, kept: str) -> str:
@@ -882,6 +1007,9 @@ def rollback(
     share = name.split("@", 1)[0]
     src_root = os.path.realpath(snap["path"])
     live_root = os.path.realpath(_live_root(name, pal, pool_id))
+    if snapshot_held.active():  # both inside a pool mounted now, never where a record says
+        os.close(snapshot_held.pin(src_root, snapshot=True))
+        os.close(snapshot_held.pin(live_root))
     wanted = sorted(e for e in os.listdir(src_root) if e not in KEEP_ON_ROLLBACK)
     if not wanted and any(e not in KEEP_ON_ROLLBACK for e in os.listdir(live_root)):
         # a snapshot that can't be read looks empty: never take that for "the share was empty"
@@ -1057,6 +1185,8 @@ def convert_here(share: str) -> dict[str, Any]:
     looked up and checked again here, then made a subvolume or dataset; the old folder is kept."""
     pal: Any = _pal()  # can_convert and convert_to_subvolume exist on the adapters that convert
     root = share_root(share, pal)
+    if snapshot_held.active():
+        os.close(snapshot_held.pin(root))  # inside a pool mounted now, never a system folder
     if not (hasattr(pal, "convert_to_subvolume") and pal.can_convert(root)):
         raise ValueError("This share can't be made snapshot-ready here.")
     old = _convert_quietly(share, root, pal)

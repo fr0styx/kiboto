@@ -718,6 +718,7 @@ def move_here(fast: str, slow: str, keep_free: int, files: list[Any]) -> dict[st
 
     if not any(m["fast"] == fast and m["slow"] == slow for m in tier_merge.door_merges()):
         raise ValueError("Not moving: that is not a merged folder this machine keeps.")
+    _on_live_pools(fast, slow)
     if not isinstance(files, list) or len(files) > MAX_FILES_PER_RUN:
         raise ValueError("Not moving: too many files for one run.")
     for rel in files:
@@ -750,6 +751,17 @@ def move_here(fast: str, slow: str, keep_free: int, files: list[Any]) -> dict[st
         return {**_move_result(), "why": "too_long"}
     finally:
         os.close(lock)
+
+
+def _on_live_pools(*sides: str) -> None:
+    """Each side of the merged folder lies inside a pool the kernel has mounted now (never one the
+    web process's pool list names), and its path is its real path: no link on the way."""
+    from backend import door_places
+
+    tops = door_places.live_pools()
+    for side in sides:
+        if os.path.realpath(side) != os.path.normpath(side) or not any(side.startswith(t + os.sep) for t in tops):
+            raise ValueError("Not moving: a side of the merged folder is not on a pool that is mounted now.")
 
 
 def _ended(proc: Any, seconds: float) -> bool:

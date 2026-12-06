@@ -149,8 +149,15 @@ def _sent(pool, **over):
     }
 
 
-def test_the_door_writes_its_own_script_from_checked_disks(door_side, tmp_path):
+def test_the_door_writes_its_own_script_from_checked_disks(door_side, tmp_path, monkeypatch):
+    from backend import door_places, fd_mounts
+
     pool, ran = door_side
+    (pool / "games.iscsi.img").write_bytes(b"disk")
+    monkeypatch.setattr(door_places, "live_pools", lambda: [str(tmp_path / "storage" / "tank")])
+    monkeypatch.setattr(iscsi_target, "BOUND", str(tmp_path / "bound"))
+    monkeypatch.setattr(fd_mounts, "bind_fd", lambda fd, target: None)
+    monkeypatch.setattr(fd_mounts, "detach", lambda target: None)
     assert iscsi_target.apply_here([_sent(pool)]) == {"running": True, "why": ""}
     setup = tmp_path / "etc" / "iscsi" / "setup.sh"
     assert setup.stat().st_mode & 0o777 == 0o600 and "--password a-good-secret" in setup.read_text()
