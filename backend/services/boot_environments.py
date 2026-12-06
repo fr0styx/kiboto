@@ -450,6 +450,12 @@ def _write(path: str, text: str, mode: int = 0o644) -> None:
             os.remove(part)
 
 
+def free_bytes(place: str) -> int:
+    """Free space on the file system `place` is on (OSError when it can't be read). One place to
+    read it, so the tests never depend on the free space of the machine that runs them."""
+    return int(shutil.disk_usage(place).free)
+
+
 def _btrfs_copy(
     layout: dict[str, Any],
     kind: str,
@@ -476,7 +482,7 @@ def _btrfs_copy(
                 newest = next(iter(_copies(top)), None)
                 if newest and made - newest["made_at"] < APT_GAP_S:
                     return {"ok": False, "skipped": True, "reason": "recent_copy", "name": newest["name"]}
-            if shutil.disk_usage(top).free < COPY_ROOM_BYTES:
+            if free_bytes(top) < COPY_ROOM_BYTES:
                 logger.warning("[Boot envs] no copy of the system was kept: the system disk is almost full")
                 return {"ok": False, "skipped": True, "reason": "low_space"}
             runner([btrfs, "subvolume", "snapshot", os.path.join(top, root_subvol), os.path.join(top, name)])

@@ -1342,9 +1342,11 @@ def _one_at_a_time(run: Any) -> None:
 def _room_for_an_update(prefix: str = PREFIX, docker: str = "/var/lib/docker") -> None:
     """An update needs room on the system disk (the download, the release, a new venv, a copy of the
     data folder and of the system): refused in plain words before anything is downloaded."""
+    from backend.services import boot_environments
+
     for place in (prefix, docker):
         try:
-            free = shutil.disk_usage(place).free
+            free = boot_environments.free_bytes(place)
         except OSError:
             continue
         if free < UPDATE_ROOM_BYTES:

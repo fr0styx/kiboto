@@ -257,6 +257,16 @@ def _no_real_machine_accounts_record(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _plenty_of_free_space(monkeypatch):
+    """The system disk's free space, which an update and a copy of the system check first, is never
+    the free space of the machine running the tests (a small /tmp failed them): plenty, unless a
+    test about that check sets its own (boot_environments.free_bytes)."""
+    from backend.services import boot_environments
+
+    monkeypatch.setattr(boot_environments, "free_bytes", lambda place, **_kw: 1 << 50)
+
+
+@pytest.fixture(autouse=True)
 def _web_off():
     """A chat turn sets "web allowed" for its context; each test starts with it off (ARC-13)."""
     from backend.services.chat_web_tools import _WEB_ALLOWED

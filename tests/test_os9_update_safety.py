@@ -286,15 +286,15 @@ def test_an_update_is_refused_on_a_full_system_disk(tmp_path, monkeypatch):
     monkeypatch.setattr(native_update, "_record", lambda *a, **k: recorded.append(a))
     monkeypatch.setattr(native_update, "prepare", lambda *a, **k: pytest.fail("nothing is downloaded"))
     monkeypatch.setattr(native_update, "UPDATE_ROOM_BYTES", 4 * 10**9)
-    monkeypatch.setattr(native_update.shutil, "disk_usage", lambda p: types.SimpleNamespace(free=1.5e9))
+    monkeypatch.setattr(be, "free_bytes", lambda place, **_kw: int(1.5e9))
     with pytest.raises(native_update.UpdateFailed, match="not enough free space on the system disk"):
         native_update.start("img", "9.9.9", "/data", 8082, str(prefix), lambda cmd, timeout=60, **k: (0, ""))
     assert recorded[0][1] == "not_applied" and "1.5 GB free" in recorded[0][2]
 
-    def gone(p):
-        raise FileNotFoundError(p)
+    def gone(place, **_kw):
+        raise FileNotFoundError(place)
 
-    monkeypatch.setattr(native_update.shutil, "disk_usage", gone)
+    monkeypatch.setattr(be, "free_bytes", gone)
     native_update._room_for_an_update(str(prefix))  # a place that is not there is not counted
 
 
@@ -385,7 +385,7 @@ def test_a_copy_is_deleted_only_when_it_may_be(disk):
 
 
 def test_no_copy_is_kept_on_an_almost_full_system_disk(disk, monkeypatch):
-    monkeypatch.setattr(be.shutil, "disk_usage", lambda p: types.SimpleNamespace(free=1e9))
+    monkeypatch.setattr(be, "free_bytes", lambda place, **_kw: int(1e9))
     res = be.create_pre_upgrade_snapshot(
         "2.1.4", layout=LAYOUT, run_fn=disk.run, top=str(disk.top), grub_script_path=str(disk.grub)
     )
