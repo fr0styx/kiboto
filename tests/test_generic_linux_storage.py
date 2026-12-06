@@ -162,6 +162,7 @@ def test_btrfs_snapshots_lifecycle(monkeypatch, tmp_path):
     recorded_cmds = []
     monkeypatch.setattr(adapter, "_run_cmd", lambda cmd: (recorded_cmds.append(cmd) or 0, "ok", ""))
 
+    (tmp_path / "@shares").mkdir()  # a folder that is there: one that isn't is refused plainly
     snap_res = adapter.create_snapshot("default_pool", "@shares", "snap-2026-10-09", readonly=True)
     assert snap_res["status"] == "created"
     assert snap_res["readonly"] is True
@@ -358,7 +359,8 @@ def test_api_pool_snapshots_and_lifecycle(client, auth_headers, monkeypatch, tmp
     assert create_pool_res.status_code == 200
     assert create_pool_res.json()["name"] == "datapool"
 
-    # Take snapshot via API
+    # Take snapshot via API, of a folder that is there
+    os.makedirs(os.path.join(generic_adapter.get_pool_path("datapool"), "@shares"), exist_ok=True)
     snap_payload = {
         "subvolume": "@shares",
         "snapshot_name": "snap-unit-test",

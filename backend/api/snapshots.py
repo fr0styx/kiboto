@@ -51,7 +51,7 @@ def remove_schedule(share: str):
     "/snapshots/schedules/{share}/run", dependencies=[Depends(require_scope("backup:manage", "storage:admin"))]
 )
 def run_now(share: str):
-    return snaps.take(share)
+    return snaps.take_now(share)
 
 
 @router.get("/snapshots/{name}/browse", dependencies=[Depends(require_scope("backup:read", "storage:read"))])

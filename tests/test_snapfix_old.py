@@ -31,6 +31,7 @@ def two_pools(tmp_path, monkeypatch):
     monkeypatch.setattr(pool_registry, "find", lambda n: next((dict(r) for r in rows if r["name"] == n), None))
     monkeypatch.setattr(gl, "fs_of", lambda path: "btrfs")
     monkeypatch.setattr(pal_base, "storage_tools", lambda: {"btrfs": True})
+    monkeypatch.setattr(gl, "zfs_mounts", lambda *a, **_kw: {})  # never this machine's mounts
     adapter = GenericLinuxStorageAdapter(pool_path=str(main))
     monkeypatch.setattr(adapter, "list_shares", lambda: [])  # no file server lists it
     ran = []

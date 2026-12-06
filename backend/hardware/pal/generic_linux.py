@@ -102,6 +102,21 @@ def _share_folder_on(share: str, rows: list[dict[str, Any]]) -> str:
     return ""
 
 
+def _zfs_pool_with(share: str, at: str = "") -> str:
+    """The ZFS pool that has a mounted dataset of the share's name right under it ("pool/share"):
+    a folder made as a dataset with no SMB or NFS export, on a pool Kiboto has no record of or
+    whose record names another folder. With `at`, only a dataset mounted there (a share's own
+    folder). "" when there is none, or more than one pool has one."""
+    if not share or "/" in share or "@" in share:
+        return ""
+    found = {
+        ds.split("/", 1)[0]
+        for ds, mnt in zfs_mounts().items()
+        if ds.count("/") == 1 and ds.split("/", 1)[1] == share and (not at or os.path.realpath(mnt) == at)
+    }
+    return found.pop() if len(found) == 1 else ""
+
+
 def is_mount_point(path: str, mounts: str = "/proc/mounts") -> bool:
     """Whether something is mounted at path. os.path.ismount() also says yes for every btrfs
     subvolume (it has a device number of its own), which kept the swap rollback from ever running."""
@@ -2168,7 +2183,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         """The pool a share's folder is on, by Kiboto's record of its pools ("" when on none of
         them: then the main storage folder is meant)."""
         rows = [r for r in pool_registry.load() if r.get("mountpoint") and not r.get("ejected")]
-        if not rows or not share:
+        if not share:
             return ""
         where = next((s.mountpoint for s in self.list_shares() if s.name == share and s.mountpoint), "")
         if not where and (share == "homes" or share.startswith("homes.")):  # private folders (B8b)
@@ -2177,13 +2192,15 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             where = places.recorded("homes")
         if not where:  # a share with no SMB or NFS export is in no file server's list: its folder by name
             where = _share_folder_on(share, rows)
+        if not where:  # or a dataset of that name on a ZFS pool, wherever the pool is mounted
+            return _zfs_pool_with(share)
         real = os.path.realpath(where) if where else ""
         best = ("", 0)
         for row in rows:
             mp = os.path.realpath(row["mountpoint"])
             if real and (real == mp or real.startswith(mp + "/")) and len(mp) > best[1]:
                 best = (str(row["name"]), len(mp))
-        return best[0]
+        return best[0] or _zfs_pool_with(share, at=real)  # a share on a ZFS pool with no record of it
 
     def share_can_snapshot(self, share: str) -> bool:
         """Whether the pool the share is on keeps snapshots (an ext4 pool does not). A folder on none
@@ -2270,7 +2287,9 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             readonly = True
 
         dataset = zfs_dataset_at(src_path)
-        if dataset:  # ZFS snapshots are always read-only; WORM ones are also held
+        if not os.path.exists(src_path):  # never "Could not statfs" from a guess at the folder
+            code, out, err = 1, "", f"No folder or ZFS dataset named {subvol_name} was found on Kiboto's pools."
+        elif dataset:  # ZFS snapshots are always read-only; WORM ones are also held
             full = f"{dataset}@{zfs_snapshot_part(snapshot_name)}"
             code, out, err = self._run_cmd(["zfs", "snapshot", "-o", f"{ZFS_NAME_PROP}={snapshot_name}", full])
             if code == 0 and worm_mode in ("compliance", "governance"):

@@ -526,15 +526,35 @@ def run_due(now: float | None = None, pal: Any = None) -> list[dict[str, Any]]:
             res = take(s["share"], s, pal=pal)
         except Exception as e:
             res = {"share": s["share"], "ok": False, "detail": str(e)[:200]}
-        with _LOCK:
-            data = read_json(SCHEDULES_FILE, {}) or {}
-            cur = data.get("schedules", {}).get(s["share"])
-            if cur is not None:
-                cur["last_run"] = now
-                cur["last_result"] = "ok" if res.get("ok") else f"failed: {res.get('detail', '')}"[:200]
-                atomic_write_json(SCHEDULES_FILE, data)
+        _note_result(s["share"], res, now)
         done.append(res)
     return done
+
+
+@json_locked(lambda *a, **k: SCHEDULES_FILE)
+def _note_result(share: str, res: dict[str, Any], now: float | None = None) -> None:
+    """A schedule's last result (and, for a scheduled run, when it ran). The lock is re-entrant: run_due holds it already."""
+    with _LOCK:
+        data = read_json(SCHEDULES_FILE, {}) or {}
+        cur = data.get("schedules", {}).get(share)
+        if cur is not None:
+            if now is not None:
+                cur["last_run"] = now
+            cur["last_result"] = "ok" if res.get("ok") else f"failed: {res.get('detail', '')}"[:200]
+            atomic_write_json(SCHEDULES_FILE, data)
+
+
+def take_now(share: str, pal: Any = None) -> dict[str, Any]:
+    """Run now on a schedule's row: one snapshot now, and its result stored as the schedule's last
+    one, so an error from before does not stay on the row after a good run. When the schedule runs
+    next is not changed."""
+    try:
+        res = take(share, pal=pal)
+    except (OSError, RuntimeError, ValueError) as e:
+        _note_result(share, {"ok": False, "detail": str(e)[:200]})
+        raise
+    _note_result(share, res)
+    return res
 
 
 # --- browse and restore -------------------------------------------------------

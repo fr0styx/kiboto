@@ -246,6 +246,8 @@ Opening WebDAV in the browser with no home folder yet makes it the way every hom
 
 Kiboto OS: deleting a person while Kiboto's root service is not answering is refused before anything changes, instead of leaving their machine account and file server sign-in behind; a deletion that still could not finish says so, and the root service removes a left-over account at its next start when it is one Kiboto made itself (never an account made by hand).
 
+Snapshot schedules for a folder made as a ZFS dataset without a shared folder now take the snapshot on its ZFS pool instead of failing, and Run now stores its result, so an old error no longer stays on the schedule after a good snapshot.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 
