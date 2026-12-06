@@ -384,11 +384,21 @@ def _unlock_here(typed: str, do: Run | None = None) -> str:
     return where
 
 
-def adopt(data_key: str, box: dict[str, Any], do: Run | None = None) -> str:
+def adopt(data_key: str, box: dict[str, Any], do: Run | None = None, user_id: str = "", password: str = "") -> str:
     """Takes the data key of the install whose settings are being brought back: sealed to this
-    machine, and that install's recovery key stays the recovery key (the person just typed it)."""
+    machine, and that install's recovery key stays the recovery key (the person just typed it).
+    The host door takes it only with an administrator's password (`user_id`, `password`)."""
     if do is None:
-        where = str(_door("keys.adopt", lambda data_key, box: _adopt_here(data_key, box), data_key=data_key, box=box))
+        where = str(
+            _door(
+                "keys.adopt",
+                lambda data_key, box, user_id, password: _adopt_here(data_key, box),
+                data_key=data_key,
+                box=box,
+                user_id=user_id,
+                password=password,
+            )
+        )
         _forget()
         return where
     return _adopt_here(data_key, box, do)
@@ -406,11 +416,29 @@ def _adopt_here(data_key: str, box: dict[str, Any], do: Run | None = None) -> st
     return where
 
 
-def renew_recovery_key(do: Run | None = None) -> bool:
-    """A new recovery key; the one before stops working. For a key that was lost or seen by someone."""
+def renew_recovery_key(do: Run | None = None, user_id: str = "", password: str = "") -> bool:
+    """A new recovery key; the one before stops working. For a key that was lost or seen by someone.
+    The host door makes it only with an administrator's password (`user_id`, `password`)."""
     if do is None:
-        return bool(_door("keys.renew", _renew_here))
+        here = lambda user_id, password: _renew_here()  # noqa: E731
+        return bool(_door("keys.renew", here, user_id=user_id, password=password))
     return _renew_here(do)
+
+
+RECOVERY_SHOWN_DAYS = 14  # the machine's screen says the recovery key changed for this long
+
+
+def note_recovery_changed() -> None:
+    """Root: the recovery key changed now (renewed, replaced or taken from settings brought back)."""
+    _note(recovery_changed_at=time.time())
+
+
+def recovery_changed_at() -> float:
+    """When the recovery key last changed, while the machine's screen still says so; 0 otherwise."""
+    at = _state().get("recovery_changed_at") if active() else None
+    if not isinstance(at, (int, float)) or isinstance(at, bool):
+        return 0.0
+    return float(at) if time.time() - at < RECOVERY_SHOWN_DAYS * 86400 else 0.0
 
 
 def _renew_here(do: Run | None = None) -> bool:
@@ -430,13 +458,15 @@ def _renew_here(do: Run | None = None) -> bool:
 
 
 # --- replacing the key everywhere (E1) ----------------------------------------------------------
-def replace_data_key(do: Run | None = None) -> dict[str, Any]:
+def replace_data_key(do: Run | None = None, user_id: str = "", password: str = "") -> dict[str, Any]:
     """A new data key and a new recovery key, for a key that may have been copied (a quick new
     recovery key leaves the data key as it is). The pools' key boxes take the new key at once; the
     AI databases and the pools' settings copies move at Kiboto's next start (finish_replacing),
-    and until then the key before stays sealed beside the new one. Root's work: the host door."""
+    and until then the key before stays sealed beside the new one. Root's work: the host door,
+    only with an administrator's password."""
     if do is None:
-        return dict(_door("keys.replace", _replace_here))
+        here = lambda user_id, password: _replace_here()  # noqa: E731
+        return dict(_door("keys.replace", here, user_id=user_id, password=password))
     return _replace_here(do)
 
 

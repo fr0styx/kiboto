@@ -142,6 +142,23 @@ where root acts (December 2026):
   governance lock is kept in root's own record (`/etc/kiboto/worm/locks.json`, 0600), taken once from
   the lock files beside the snapshots; while it runs the door neither deletes the snapshot nor
   releases its ZFS hold, whatever the file beside the snapshots says.
+- **File server accounts.** smbd's settings never let a share act as root, the web user, the sudo
+  administrator account or any other system account: a forced user is a person's account (or
+  nobody), and those accounts are listed as invalid users in [global]. A share is written with the
+  path the door checked, by its real path. smbd's accounts and secrets live in root's own folder
+  (`/var/lib/kiboto-samba/private`), moved there once from the data folder at the door's start;
+  the copy left in the data folder is root's and is not read again.
+- **Reads and long calls.** Files of the data folder that root reads (settings, notes, markers) are
+  read without following a link, never from a pipe and only up to a size limit; anything else reads
+  as missing. An operation that can wait long (going back, a merge, moving files between pools,
+  waiting for the button) runs only once or twice at a time, so it can never take every place of
+  the door.
+- **Administrators and the recovery key.** While root's copy of the administrators' passwords was
+  never filled, it takes no change until it can be filled from the accounts database; taking an
+  administrator out needs an administrator's password. A new recovery key, a replaced data key and
+  the key of settings brought back are taken only with an administrator's password checked against
+  that copy; the machine's screen then says the recovery key changed for two weeks, and the
+  household gets a notification.
 
 ## Risks
 

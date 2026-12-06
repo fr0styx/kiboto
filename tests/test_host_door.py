@@ -840,7 +840,7 @@ def test_the_data_key_is_opened_and_sealed_by_the_door_where_it_runs(monkeypatch
         "keys.unlock",
         "keys.adopt",
     ]
-    assert calls[-2:] == [("keys.unlock", ["typed"]), ("keys.adopt", ["box", "data_key"])]
+    assert calls[-2:] == [("keys.unlock", ["typed"]), ("keys.adopt", ["box", "data_key", "password", "user_id"])]
 
     def locked(op, **a):
         raise door.DoorError(machine_key.LOCKED, "runtime")

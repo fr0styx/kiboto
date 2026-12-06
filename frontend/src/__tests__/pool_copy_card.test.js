@@ -182,6 +182,39 @@ describe('Settings from an earlier Kiboto', () => {
     expect(el('pcopy-restore-done').hidden).toBe(false);
   });
 
+  it('Kiboto OS: bringing settings back takes your own password too, and cancelling leaves it as it is', async () => {
+    state = { ...state, found: [COPY] };
+    await renderPoolCopyCard();
+    /** @type {HTMLElement} */ (mount().querySelector('.pcopy-bring')).click();
+    el('pcopy-restore-key').value = 'abcd-efgh-jklm-npqr-stuv-wxyz';
+    const asks = Object.assign(new Error('Type your own password'), {
+      status: 409,
+      error: 'admin_password_needed',
+      body: { detail: 'Type your own password' },
+    });
+    answers.restore = asks;
+    el('pcopy-restore').dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    /** @type {HTMLElement} */ (
+      document.querySelector('#elevation-password-overlay .btn-pill-toggle:not(.is-danger)')
+    ).click();
+    await flush();
+    expect(el('pcopy-restore').hidden).toBe(false);
+    expect(el('pcopy-restore-go').disabled).toBe(false);
+    el('pcopy-restore').dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    answers.restore = { restored: 38, name: 'attic', pool: 'tank', restarting: true };
+    /** @type {HTMLInputElement} */ (document.getElementById('elevation-password')).value = 'mine';
+    /** @type {HTMLButtonElement} */ (document.getElementById('elevation-allow')).click();
+    await flush();
+    await flush();
+    expect(posts.at(-1)).toEqual([
+      '/api/system/settings-copy/restore',
+      { key: 'feedfacefeedface-tank', recovery_key: 'abcd-efgh-jklm-npqr-stuv-wxyz', current_password: 'mine' },
+    ]);
+    expect(el('pcopy-restore-done').hidden).toBe(false);
+  });
+
   it('shows what an earlier look found, lets the person change their mind, and names the copy when the answer does not', async () => {
     state = { ...state, found: [COPY] };
     await renderPoolCopyCard();

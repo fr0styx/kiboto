@@ -123,6 +123,8 @@
  "alert.quota_near.title": "L'espace de {name} est plein à {pct} %",
  "alert.rebuild_done.msg": "Le nouveau disque de {pool} est rempli : le pool a de nouveau ses copies. L'ancien disque peut être retiré.",
  "alert.rebuild_done.title": "Disque remplacé",
+ "alert.recovery_key_changed.msg": "{who} a créé une nouvelle clé de récupération. L'ancienne ne fonctionne plus. Si personne ici ne l'a fait, créez-en une nouvelle dans Réglages, puis Sécurité.",
+ "alert.recovery_key_changed.title": "Clé de récupération changée",
  "alert.replication_back.msg": "La copie de « {name} » venant de la réplique est dans {path}, à côté de l'original.",
  "alert.replication_back.title": "Copie ramenée : {name}",
  "alert.replication_failed.msg": "{error}",

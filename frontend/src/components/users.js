@@ -454,11 +454,17 @@ export function confirmDeleteUser(userId, username) {
 /** Deletes the account with the files choice; the toast says what happened to the files. */
 export async function deletePerson(userId, username, choice, m) {
   try {
-    const res = await apiFetch(`/api/users/${userId}${m.deleteQuery(choice)}`, {
-      method: 'DELETE',
-      confirmed: true,
-      credentials: 'include',
-    });
+    // Kiboto OS: deleting an administrator is confirmed with your own password
+    const res = await withOwnPassword((extra) =>
+      apiFetch(`/api/users/${userId}${m.deleteQuery(choice)}`, {
+        method: 'DELETE',
+        confirmed: true,
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(extra),
+      })
+    );
+    if (!res) return; // cancelled
     if (res.ok) {
       const body = await res.json().catch(() => ({}));
       loadUsersList();

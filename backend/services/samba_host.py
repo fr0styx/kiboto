@@ -12,6 +12,7 @@ import contextlib
 import grp
 import os
 import re
+import shutil
 import stat
 import subprocess
 from collections.abc import Callable
@@ -96,11 +97,25 @@ def _through_door(op: str, here: Callable[..., Any], **args: Any) -> bool:
         return False
 
 
+# Kiboto OS with the host door: smbd's accounts and secrets in a folder of root's alone, outside the
+# data folder, where the web process could rename Samba's folder and put a list of accounts of its own
+PRIVATE_DIR = "/var/lib/kiboto-samba/private"
+PRIVATE_MAX = 64 * 1024 * 1024  # no file of Samba's private folder is anywhere near this
+
+
+def private_dir(samba_dir: str) -> str:
+    """Where smbd keeps its accounts: root's own folder once the host door moved them there, else
+    beside Kiboto's settings (a machine without the door, or before the move)."""
+    if door.inside() and os.path.isdir(PRIVATE_DIR):
+        return PRIVATE_DIR
+    return os.path.join(samba_dir, "private")
+
+
 def global_lines(samba_dir: str) -> list[str]:
     """What the machine's smbd must be told that the container was given by its image: where the
-    accounts are kept (in Kiboto's data folder, so they travel with a settings backup)."""
+    accounts are kept (private_dir)."""
     return [
-        f"   private dir = {os.path.join(samba_dir, 'private')}",
+        f"   private dir = {private_dir(samba_dir)}",
         "   passdb backend = tdbsam",
         # failed sign-ins (level 2: failures only) as JSON lines, read by services/smb_signins.py;
         # full_audit's lines (only shares with the module write any) to their own file, smb_audit.py
@@ -152,6 +167,64 @@ def move_logs_once(conf: str, etc_conf: str = ETC_CONF, do: "Run | None" = None,
     told = _runner(do)(["smbcontrol", "all", "reload-config"])[0] == 0
     logger.warning("[Samba] The file server writes its logs for Kiboto to %s from now on", log_dir)
     return told
+
+
+def move_private_once(samba_dir: str, do: "Run | None" = None) -> bool:
+    """The door, at its start on Kiboto OS: Samba's private folder (its accounts and secrets) moves
+    once out of the data folder into PRIVATE_DIR, root's alone. Each plain file is copied from the
+    folder opened without following a link (never a link, a pipe or a file with a second name);
+    smbd is stopped meanwhile and told the new place. The folder in the data folder stays as it
+    was, root's, for a version gone back to. True when the move was made now."""
+    from backend.services.dir_fds import open_dir_nofollow
+
+    if os.path.lexists(PRIVATE_DIR):
+        return False
+    os.makedirs(os.path.dirname(PRIVATE_DIR), mode=0o700, exist_ok=True)
+    os.chmod(os.path.dirname(PRIVATE_DIR), 0o700)
+    do = _runner(do)
+    was = running(do)
+    if was:
+        do(["systemctl", "stop", "smbd"], timeout=60)
+    stage = PRIVATE_DIR + ".new"
+    if os.path.lexists(stage):
+        shutil.rmtree(stage)  # an earlier start's, in root's own folder
+    os.mkdir(stage, 0o700)
+    try:
+        src = open_dir_nofollow(os.sep, os.path.join(samba_dir, "private"))
+    except OSError:
+        src = -1  # no file server's accounts yet (or a link in their place): an empty folder
+    try:
+        copied = _copy_plain_files(src, stage) if src >= 0 else 0
+    finally:
+        if src >= 0:
+            os.close(src)
+    os.rename(stage, PRIVATE_DIR)
+    logger.warning("[Samba] The file server's accounts (%d files) are kept in %s from now on", copied, PRIVATE_DIR)
+    point_samba_here(os.path.join(samba_dir, "smb.conf"), door_ok=False)
+    if was:
+        do(["systemctl", "start", "smbd"], timeout=60)
+    return True
+
+
+def _copy_plain_files(src: int, dest: str) -> int:
+    count = 0
+    for name in os.listdir(src):
+        try:
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=src)
+        except OSError:
+            continue  # a link, a socket: smbd makes its own again
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_size > PRIVATE_MAX:
+                continue
+            out = os.open(os.path.join(dest, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(out, "wb") as f:
+                while chunk := os.read(fd, 1 << 20):
+                    f.write(chunk)
+            count += 1
+        finally:
+            os.close(fd)
+    return count
 
 
 def point_samba_here(conf: str, etc_conf: str = ETC_CONF, door_ok: bool = True) -> bool:

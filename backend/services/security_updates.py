@@ -56,10 +56,11 @@ def _choice_file() -> str:
 
 def on() -> bool:
     """The switch on the Updates card (B6d) when it was used, else KIBOTO_SECURITY_UPDATES."""
-    try:
-        with open(_choice_file(), encoding="utf-8") as f:
-            choice = json.load(f)
-    except (OSError, ValueError):
+    from backend.fsutil import read_small_file
+
+    try:  # the web process's file, also read by root: never through a link or a pipe
+        choice = json.loads(read_small_file(_choice_file(), 64 * 1024) or b"null")
+    except ValueError:
         choice = None  # never set from the page: the setting decides
     if isinstance(choice, dict) and isinstance(choice.get("on"), bool):
         return choice["on"]

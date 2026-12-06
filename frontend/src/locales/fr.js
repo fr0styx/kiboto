@@ -2945,6 +2945,8 @@ export default {
   "alert.ups_onbatt.msg": "Le système fonctionne sur batterie. Autonomie estimée : {runtime} min",
   "alert.rebuild_done.title": "Disque remplacé",
   "alert.rebuild_done.msg": "Le nouveau disque de {pool} est rempli : le pool a de nouveau ses copies. L'ancien disque peut être retiré.",
+  "alert.recovery_key_changed.title": "Clé de récupération changée",
+  "alert.recovery_key_changed.msg": "{who} a créé une nouvelle clé de récupération. L'ancienne ne fonctionne plus. Si personne ici ne l'a fait, créez-en une nouvelle dans Réglages, puis Sécurité.",
   "alert.data_disk_low.title": "Le disque de Kiboto est presque plein",
   "alert.data_disk_low.msg": "Plus que {free} Go libres sur le disque des données de Kiboto. Supprimez d'anciennes images d'apps ou copies, ou déplacez des données.",
   "alert.data_disk_ok.title": "De nouveau de la place sur le disque de Kiboto",

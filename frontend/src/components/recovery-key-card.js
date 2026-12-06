@@ -9,6 +9,7 @@ import { api } from '../api.js';
 import { formatDate } from '../format.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
+import { postWithOwnPassword } from './admin-password.js';
 
 /** The line under the title. */
 export function recoveryKeyStatus(st) {
@@ -122,11 +123,11 @@ export async function renderRecoveryKeyCard(mount = document.getElementById('rec
     if (await attempt(() => api.post('/api/system/machine/key/written-down', {}))) await renderRecoveryKeyCard(mount);
   });
   $('rkey-new')?.addEventListener('click', async () => {
-    if (await attempt(() => api.post('/api/system/machine/key/new-recovery-key', {})))
+    if (await attempt(() => postWithOwnPassword('/api/system/machine/key/new-recovery-key')))
       await renderRecoveryKeyCard(mount);
   });
   $('rkey-replace')?.addEventListener('click', async () => {
-    const done = await attempt(() => api.post('/api/system/machine/key/replace', {}));
+    const done = await attempt(() => postWithOwnPassword('/api/system/machine/key/replace'));
     if (!done) return;
     $('rkey-status').textContent = t(
       'rkey.replaced',

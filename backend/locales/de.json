@@ -123,6 +123,8 @@
  "alert.quota_near.title": "Der Speicherplatz von {name} ist zu {pct} % belegt",
  "alert.rebuild_done.msg": "Das neue Laufwerk von {pool} ist befüllt: Der Pool hat wieder seine Kopien. Das alte Laufwerk kann jetzt heraus.",
  "alert.rebuild_done.title": "Laufwerk ersetzt",
+ "alert.recovery_key_changed.msg": "{who} hat einen neuen Wiederherstellungsschlüssel erstellt. Der vorherige funktioniert nicht mehr. Falls das niemand von Ihnen war, erstellen Sie unter Einstellungen, dann Sicherheit, einen neuen.",
+ "alert.recovery_key_changed.title": "Wiederherstellungsschlüssel geändert",
  "alert.replication_back.msg": "Die Kopie von „{name}“ aus dem Replikat liegt in {path}, neben dem Original.",
  "alert.replication_back.title": "Kopie zurückgeholt: {name}",
  "alert.replication_failed.msg": "{error}",

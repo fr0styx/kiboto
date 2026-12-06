@@ -512,12 +512,14 @@ def restored_at_this_start() -> bool:
     return _restored_at_start[0]
 
 
-def restore(key: str, typed_recovery_key: str) -> dict[str, Any]:
+def restore(key: str, typed_recovery_key: str, user_id: str = "", password: str = "") -> dict[str, Any]:
     """Brings back the settings of a found copy: opened with the recovery key of the install that
     wrote it, staged, and applied at the next start. That install's data key and recovery key
-    become this machine's. Raises ValueError with a sentence for the person."""
+    become this machine's (Kiboto OS: the host door takes them only with the administrator's
+    password, `user_id` and `password`; a wrong one is a PermissionError and nothing is staged).
+    Raises ValueError with a sentence for the person."""
     from backend import config, first_run
-    from backend.services.backup_engine import restore_backup_archive
+    from backend.services.backup_engine import discard_staged_restore, restore_backup_archive
 
     folder = os.path.join(FOUND, key) if _KEY.match(key or "") else ""
     note = _about(folder) if folder else {}
@@ -542,7 +544,11 @@ def restore(key: str, typed_recovery_key: str) -> dict[str, Any]:
     with open(os.path.join(folder, ARCHIVE), "rb") as f, db_crypto.key_for_this_thread(data_key):
         result = restore_backup_archive(f, passphrase=passphrase(data_key), snapshot=False, staged=True)
     result["snapshot"] = saved
-    machine_key.adopt(data_key, box)
+    try:
+        machine_key.adopt(data_key, box, user_id=user_id, password=password)
+    except PermissionError:
+        discard_staged_restore(DATA_DIR)  # the door refused the password: nothing comes back
+        raise
     first_run.clear()  # the settings coming back have their own people and passwords
     if os.path.exists(config.initial_password_file()):
         os.remove(config.initial_password_file())

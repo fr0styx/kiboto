@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from backend import machine_key
 from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, require_scope
+from backend.config import logger
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError, said
 from backend.services import host_basics
@@ -60,6 +61,42 @@ class RecoveryKeyIn(BaseModel):
     recovery_key: str = Field(min_length=1, max_length=64)
 
 
+class KeyChangeIn(BaseModel):
+    current_password: str = Field(default="", max_length=256, description="Kiboto OS: your own password")
+
+
+def _admin_password(password: str) -> Any:
+    """Kiboto OS: a new recovery key is made only with an administrator's own password, which the
+    root service checks itself (409 admin_password_needed until it is typed). None when it may go on."""
+    from backend.services import admin_copy, admin_verifiers
+
+    return admin_copy.needed() if admin_verifiers.applies() and not password else None
+
+
+def _refused(e: PermissionError) -> Any:
+    from backend.services import admin_copy
+
+    return admin_copy._refused(e)
+
+
+def _key_changed(principal: AuthenticatedPrincipal) -> None:
+    """The household hears the recovery key changed (the machine's screen says it too)."""
+    from backend.services.notifications import alert_text, send_notification
+
+    who = principal.username or "An administrator"
+    try:
+        send_notification(
+            "Recovery key changed",
+            f"{who} made a new recovery key. The one before no longer works. If nobody here did that,"
+            " make a new one in Settings, then Security.",
+            level="warning",
+            event_type="security",
+            text=alert_text("recovery_key_changed", who=who),
+        )
+    except (OSError, ValueError, RuntimeError, TypeError) as e:  # a notice never undoes the change
+        logger.warning("[Machine] Could not tell that the recovery key changed: %s", e)
+
+
 def _key_or_404() -> None:
     if not machine_key.active():
         raise HTTPException(status_code=404, detail="Not found")
@@ -106,15 +143,28 @@ async def unlock_machine_key(req: RecoveryKeyIn) -> dict[str, Any]:
 
 @router.post("/system/machine/key/new-recovery-key", dependencies=[Depends(require_scope("system:config"))])
 async def new_recovery_key(
-    request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
-) -> dict[str, Any]:
-    """Makes a new recovery key; the one before stops working. Confirmed first (428 until then)."""
+    request: Request,
+    data: KeyChangeIn | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> Any:
+    """Makes a new recovery key; the one before stops working. Kiboto OS: with your own password
+    (409 admin_password_needed until then). Confirmed first (428 until then)."""
     _key_or_404()
+    password = data.current_password if data else ""  # gitleaks:allow (the typed password field, not a secret)
+    if (ask := _admin_password(password)) is not None:
+        return ask
     confirm_or_raise(request, principal, "system.new_recovery_key", host_basics.host_name())
     try:
-        await asyncio.to_thread(machine_key.renew_recovery_key)
+        await asyncio.to_thread(
+            machine_key.renew_recovery_key,
+            user_id=principal.user_id or "",
+            password=password,  # gitleaks:allow (the typed password field, not a secret)
+        )
     except machine_key.MachineKeyError as e:
         raise HTTPException(status_code=409, detail=str(e)) from None
+    except PermissionError as e:
+        return _refused(e)
+    _key_changed(principal)
     from backend.services import pool_copy
 
     await asyncio.to_thread(pool_copy.refresh_key_boxes)  # encrypted pools open with the new key too (A1)
@@ -123,17 +173,30 @@ async def new_recovery_key(
 
 @router.post("/system/machine/key/replace", dependencies=[Depends(require_scope("system:config"))])
 async def replace_data_key(
-    request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
-) -> dict[str, Any]:
+    request: Request,
+    data: KeyChangeIn | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> Any:
     """Replaces the data key everywhere (E1): a new data key and a new recovery key; the encrypted
     pools' key boxes take it at once, and Kiboto starts again so the AI data and the settings copies
-    move to it. Confirmed first (428 until then)."""
+    move to it. Kiboto OS: with your own password (409 admin_password_needed until then).
+    Confirmed first (428 until then)."""
     _key_or_404()
+    password = data.current_password if data else ""  # gitleaks:allow (the typed password field, not a secret)
+    if (ask := _admin_password(password)) is not None:
+        return ask
     confirm_or_raise(request, principal, "system.replace_data_key", host_basics.host_name())
     try:
-        done = await asyncio.to_thread(machine_key.replace_data_key)
+        done = await asyncio.to_thread(
+            machine_key.replace_data_key,
+            user_id=principal.user_id or "",
+            password=password,  # gitleaks:allow (the typed password field, not a secret)
+        )
     except machine_key.MachineKeyError as e:
         raise HTTPException(status_code=409, detail=str(e)) from None
+    except PermissionError as e:
+        return _refused(e)
+    _key_changed(principal)
     restarting = await asyncio.to_thread(host_basics.restart_kiboto)
     return {**await asyncio.to_thread(machine_key.status), "pools": done.get("pools", {}), "restarting": restarting}
 
@@ -163,6 +226,7 @@ async def copy_settings_now() -> dict[str, Any]:
 class SettingsRestoreIn(BaseModel):
     key: str = Field(min_length=3, max_length=64)
     recovery_key: str = Field(min_length=1, max_length=64)
+    current_password: str = Field(default="", max_length=256, description="Kiboto OS: your own password")
 
 
 @router.get("/system/settings-copy/found", dependencies=[Depends(require_scope("system:config"))])
@@ -193,17 +257,32 @@ async def look_for_settings(req: SettingsLookIn | None = None) -> dict[str, Any]
 
 
 @router.post("/system/settings-copy/restore", dependencies=[Depends(require_scope("system:config"))])
-async def restore_found_settings(req: SettingsRestoreIn) -> dict[str, Any]:
+async def restore_found_settings(
+    req: SettingsRestoreIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> Any:
     """Brings back the settings of a found copy with the recovery key of the install that wrote it,
-    and starts Kiboto again. The settings this install has now are saved first."""
+    and starts Kiboto again. The settings this install has now are saved first. Kiboto OS: with
+    your own password too (409 admin_password_needed until then): that install's recovery key
+    becomes this machine's."""
     from backend.services import pool_copy
 
     if not machine_key.active():
         raise HTTPException(status_code=404, detail="Not found")
+    if (ask := _admin_password(req.current_password)) is not None:
+        return ask
     try:
-        done = await asyncio.to_thread(pool_copy.restore, req.key, req.recovery_key)
+        done = await asyncio.to_thread(
+            pool_copy.restore,
+            req.key,
+            req.recovery_key,
+            principal.user_id or "",
+            req.current_password,  # gitleaks:allow (the typed password field, not a secret)
+        )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
+    except PermissionError as e:
+        return _refused(e)
+    _key_changed(principal)
     return {**done, "restarting": await asyncio.to_thread(host_basics.restart_kiboto)}
 
 

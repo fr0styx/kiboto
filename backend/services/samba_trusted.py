@@ -138,20 +138,41 @@ def _gid(name: str) -> int | None:
         return None
 
 
+def _machines_own() -> set[str]:
+    """Accounts smbd never acts as nor lets in: root, the web process's user and the administrators'
+    sign-in account (sudo), whatever Kiboto's settings say."""
+    from backend.services import ssh_admin, web_user
+
+    return {"root", web_user.USER, ssh_admin.USER}
+
+
 def _person_or_file_server(name: str) -> bool:
-    """A forced user smbd may act as: a person's account (from 1000) or nobody, never root or a
-    system account."""
-    uid = _uid(name) if _NAME.match(name) else None
-    return uid is not None and (1000 <= uid < 60000 or name == "nobody")
+    """A forced user smbd may act as: a person's account (Kiboto's numbers) or nobody, never root,
+    the administrators' sign-in account or another of the machine's own accounts."""
+    from backend.services import smb_accounts
+
+    uid = _uid(name) if _NAME.match(name) and name.lower() not in _machines_own() else None
+    return uid is not None and (smb_accounts.FIRST_UID <= uid < smb_accounts.LAST_UID or name == "nobody")
 
 
 def _people_group(name: str) -> bool:
-    gid = _gid(name) if _NAME.match(name) else None
+    gid = _gid(name) if _NAME.match(name) and name.lower() not in _machines_own() else None
     return gid is not None and name not in _SYSTEM_GROUPS and (gid == 100 or 1000 <= gid < 60000 or name == "nogroup")
 
 
 def _relative(value: str) -> bool:
     return bool(value) and not value.startswith("/") and ".." not in value.split("/")
+
+
+RESOLVED = ("path", "shadow:basedir", "shadow:snapdir", "recycle:repository")
+
+
+def _as_written(key: str, value: str, inside: Callable[[str], str]) -> str:
+    """A folder is written as the real path the check found, never the string the settings gave:
+    smbd looks it up again at each connection, and a link put on the way would lead elsewhere."""
+    if key in RESOLVED and value.startswith("/") and "%" not in value:
+        return inside(value)
+    return value
 
 
 def _value_ok(section: str, key: str, value: str, inside: Callable[[str], str], homes: str) -> bool:
@@ -236,7 +257,7 @@ def build(text: str, inside: Callable[[str], str], homes: str, global_lines: lis
             block.append(f"[{m.group(1).strip()}]")
             if section == "global":
                 block.extend(global_lines)
-                block.append("   invalid users = root")
+                block.append(f"   invalid users = {' '.join(sorted(_machines_own()))} @sudo")
             continue
         if line.startswith("[") or not keep_section or not section:
             dropped.append(line)
@@ -253,21 +274,20 @@ def build(text: str, inside: Callable[[str], str], homes: str, global_lines: lis
         if key not in allowed or value.endswith("\\") or not _value_ok(section, key, value, inside, homes):
             dropped.append(line)
             continue
-        block.append(f"   {key} = {value}")
+        block.append(f"   {key} = {_as_written(key, value, inside)}")
     close()
     return "\n".join(out).lstrip("\n") + "\n", dropped
 
 
 def _read(path: str) -> str:
     """Kiboto's settings file, never through a link; empty when there is none yet."""
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
-    except FileNotFoundError:
+    from backend.fsutil import read_small_file
+
+    data = read_small_file(path, MAX_BYTES)  # never a link, never a pipe that would hold root here
+    if data is None:
+        if os.path.lexists(path):
+            raise ValueError("Kiboto's Samba settings are not a plain file of a size it writes")
         return ""
-    with os.fdopen(fd, "rb") as f:
-        data = f.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
-        raise ValueError("Kiboto's Samba settings are larger than any it writes")
     return data.decode("utf-8", errors="replace")
 
 

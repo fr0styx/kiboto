@@ -58,7 +58,7 @@ def test_root_running_lines_never_reach_smbd():
         "[Evil]",
     ):
         assert bad not in out, bad
-    assert "   invalid users = root" in out and "   passdb backend = tdbsam" in out
+    assert "   invalid users = kibadmin kiboto root @sudo" in out and "   passdb backend = tdbsam" in out
     assert "[Sneaky]\n   path = /mnt/tank/media" in out
     assert any("[Evil]" in line for line in dropped) and "root preexec = /bin/sh -c id" in dropped
 
@@ -108,8 +108,11 @@ def test_written_for_root_never_through_a_link(tmp_path, monkeypatch):
     assert samba_trusted.write(str(src), str(dest), ["   passdb backend = tdbsam"]) is False  # the same
     link = tmp_path / "link.conf"
     link.symlink_to(src)
-    with pytest.raises(OSError):
+    with pytest.raises(ValueError):
         samba_trusted.write(str(link), str(dest))
+    os.mkfifo(tmp_path / "pipe.conf")  # a pipe would hold root's thread for good
+    with pytest.raises(ValueError):
+        samba_trusted.write(str(tmp_path / "pipe.conf"), str(dest))
     assert samba_trusted._read(str(tmp_path / "none")) == ""
 
 
@@ -131,10 +134,13 @@ def test_smb_conf_includes_roots_copy_not_the_web_file(tmp_path, monkeypatch):
 
 
 def test_people_and_groups_smbd_may_act_as(monkeypatch):
-    monkeypatch.setattr(samba_trusted, "_uid", {"nobody": 65534, "anna": 1001, "root": 0, "daemon": 1}.get)
+    uids = {"nobody": 65534, "anna": 20001, "root": 0, "daemon": 1, "kibadmin": 1000, "ben": 1001, "kiboto": 20002}
+    monkeypatch.setattr(samba_trusted, "_uid", uids.get)
     monkeypatch.setattr(samba_trusted, "_gid", {"users": 100, "root": 0, "docker": 1001, "anna": 1001}.get)
     assert samba_trusted._person_or_file_server("nobody") and samba_trusted._person_or_file_server("anna")
     assert not samba_trusted._person_or_file_server("root") and not samba_trusted._person_or_file_server("daemon")
+    for system in ("kibadmin", "ben", "kiboto"):  # the sudo account, a number below Kiboto's, the web user
+        assert not samba_trusted._person_or_file_server(system), system
     assert samba_trusted._people_group("users") and samba_trusted._people_group("anna")
     assert not samba_trusted._people_group("root") and not samba_trusted._people_group("docker")
 
@@ -143,3 +149,15 @@ def test_inside_storage_refuses_what_fsutil_refuses(monkeypatch):
     monkeypatch.setattr("backend.fsutil.in_storage", lambda p: None)
     with pytest.raises(ValueError):
         samba_trusted._inside_storage("/etc")
+
+
+def test_folders_are_written_as_the_real_path_the_check_found():
+    def inside(path):
+        if not path.startswith("/mnt/tank/"):
+            raise ValueError(path)
+        return path.replace("/mnt/tank/via/", "/mnt/tank/real/")
+
+    text = "[A]\n   path = /mnt/tank/via/a\n   shadow:basedir = /mnt/tank/via/a\n   shadow:snapdir = .zfs/snapshot\n"
+    out, dropped = samba_trusted.build(text, inside, "/mnt/tank/homes", [])
+    assert dropped == [] and "via" not in out
+    assert "   path = /mnt/tank/real/a" in out and "   shadow:snapdir = .zfs/snapshot" in out

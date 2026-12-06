@@ -2945,6 +2945,8 @@ export default {
   "alert.ups_onbatt.msg": "Das System läuft mit Akkustrom. Geschätzte Laufzeit: {runtime} min",
   "alert.rebuild_done.title": "Laufwerk ersetzt",
   "alert.rebuild_done.msg": "Das neue Laufwerk von {pool} ist befüllt: Der Pool hat wieder seine Kopien. Das alte Laufwerk kann jetzt heraus.",
+  "alert.recovery_key_changed.title": "Wiederherstellungsschlüssel geändert",
+  "alert.recovery_key_changed.msg": "{who} hat einen neuen Wiederherstellungsschlüssel erstellt. Der vorherige funktioniert nicht mehr. Falls das niemand von Ihnen war, erstellen Sie unter Einstellungen, dann Sicherheit, einen neuen.",
   "alert.data_disk_low.title": "Kibotos Datenträger ist fast voll",
   "alert.data_disk_low.msg": "Nur noch {free} GB frei auf dem Datenträger mit Kibotos Daten. Entfernen Sie alte App-Images oder Kopien, oder verschieben Sie Daten.",
   "alert.data_disk_ok.title": "Wieder Platz auf Kibotos Datenträger",

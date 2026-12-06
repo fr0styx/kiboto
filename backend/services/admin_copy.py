@@ -74,7 +74,7 @@ def password_change(target: dict[str, Any] | None, new_hash: str, actor_id: str,
 
 def role_change(target: dict[str, Any] | None, new_role: str | None, actor_id: str, password: str) -> Any:
     """Made an administrator (the actor's password, and the account's own hash as it is) or no
-    longer one (taken out; no password needed to take rights away)."""
+    longer one (taken out, with the actor's password too)."""
     if not new_role or not target or not admin_verifiers.applies():
         return None
     if str(target.get("idp_type") or "local") != "local":
@@ -82,10 +82,10 @@ def role_change(target: dict[str, Any] | None, new_role: str | None, actor_id: s
     was, will = admin_verifiers.is_admin(target), admin_verifiers.admin_role(new_role)
     if was == will:
         return None
-    if not will:
-        return _record("remove", target["id"])
     if not password:
         return needed()
+    if not will:
+        return _record("remove", target["id"], actor_id=actor_id, password=password)
     return _record(
         "add",
         target["id"],
@@ -105,8 +105,11 @@ def new_account(user_id: str, username: str, role_id: str, verifier: str, actor_
     return _record("add", user_id, username=username, verifier=verifier, actor_id=actor_id, password=password)
 
 
-def removed(target: dict[str, Any] | None) -> Any:
-    """An administrator's account deleted: out of the root service's copy first."""
+def removed(target: dict[str, Any] | None, actor_id: str = "", password: str = "") -> Any:
+    """An administrator's account deleted: out of the root service's copy first, with the password
+    of the administrator who deletes it."""
     if not target or not admin_verifiers.applies() or not admin_verifiers.is_admin(target):
         return None
-    return _record("remove", target["id"])
+    if not password:
+        return needed()
+    return _record("remove", target["id"], actor_id=actor_id, password=password)

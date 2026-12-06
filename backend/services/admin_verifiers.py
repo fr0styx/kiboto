@@ -9,9 +9,11 @@ administrator's password hash, of the same kind the accounts database keeps, nev
 
 Only the door operation accounts.admin_verifier changes the copy, and it checks each change itself:
 a new password with the old one (or with the password of the administrator who resets it), a new
-administrator with the password of the one who makes them. Only the very first administrator, while
-the copy is empty, is taken without one, once. Taking an administrator out needs no password: it
-can only take rights away.
+administrator with the password of the one who makes them, an administrator taken out with the
+password of the one who does it (else the copy could be emptied, and nobody could confirm root work
+any more). Only the very first administrator, while the copy is empty, is taken without one, once.
+While the copy was never filled (its fill at the door's start failed), it is filled when a change
+comes, and an empty accounts database then takes nobody without a password.
 
 A machine set up before the copy existed gets it filled from the accounts database once, when the
 door starts, if the copy never existed (SEEDED says it was done): until that start the accounts
@@ -115,22 +117,53 @@ def record_here(
         return _record(change, user_id, username, verifier, actor_id, password)
 
 
+def _fill_if_pending() -> None:
+    """The copy never existed and was never filled from the accounts database (the fill at the
+    door's start failed): filled now, and only with administrators. While it cannot be, no change
+    is taken: an empty copy would take the next administrator without a password."""
+    if os.path.exists(PATH) or os.path.exists(SEEDED):
+        return
+    try:
+        admins = _from_database()
+    except (OSError, RuntimeError, ValueError):
+        admins = {}
+    if not admins:
+        raise PermissionError(
+            "The root service's copy of the administrators' passwords is not ready: restart the machine."
+        )
+    _seed(admins)
+
+
+def _checked_actor(doc: dict[str, Any], who: str, password: str) -> None:
+    if who not in doc["admins"]:
+        raise PermissionError("Only an administrator known to the root service can do that.")
+    if not verify_here(who, password):
+        raise PermissionError("The password is not right.")
+
+
+def check_admin_here(user_id: str, password: str) -> None:
+    """Root: `user_id` is an administrator in the copy and `password` is theirs (counted like any
+    wrong password); PermissionError otherwise. For root work that takes an administrator's word."""
+    with _write:
+        _fill_if_pending()
+        _checked_actor(_load(), user_id, password)
+
+
 def _record(change: str, user_id: str, username: str, verifier: str, actor_id: str, password: str) -> dict[str, Any]:
+    _fill_if_pending()
     doc = _load()
     if change == "remove":
-        gone = doc["admins"].pop(user_id, None) is not None
-        if gone:
-            _save(doc)
-            logger.warning("[Door] %s is no longer an administrator for the root service", user_id)
-        return {"recorded": gone}
+        if user_id not in doc["admins"]:
+            return {"recorded": False}
+        _checked_actor(doc, actor_id or user_id, password)
+        doc["admins"].pop(user_id)
+        _save(doc)
+        logger.warning("[Door] %s is no longer an administrator for the root service", user_id)
+        return {"recorded": True}
     if not is_verifier(verifier):
         raise ValueError("That is not a password hash.")
     if not _first(doc):
-        who = actor_id or user_id
-        if who not in doc["admins"]:
-            raise PermissionError("Only an administrator known to the root service can do that.")
-        if not verify_here(who, password):
-            raise PermissionError("The password is not right.")
+        _checked_actor(doc, actor_id or user_id, password)
         if change == "password" and user_id not in doc["admins"]:
             raise ValueError("That account is not an administrator.")
     doc["admins"][user_id] = {"username": str(username or "")[:64], "hash": verifier, "at": int(time.time())}

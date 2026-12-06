@@ -90,6 +90,12 @@ Root service: merged folders, going back to an earlier version and NFS exports n
 
 Root service: compliance and governance snapshot locks are kept in a record only root can change, so a locked snapshot can no longer be deleted by removing its lock file.
 
+Root service: the file server can no longer be set to act as root, the administrator's sign-in account or any system account, and its accounts and secrets now live in a folder only root can open.
+
+A new recovery key, a replaced data key and settings brought back from a pool now need your own password, checked by the root service; the machine's screen and a notification say when the recovery key changed.
+
+Root service: files it reads from the data folder are never read through a link or from a pipe, and long operations can no longer take all of its capacity. Deleting an administrator now asks for your own password.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from backend import door, legacy_names
 from backend.config import DATA_DIR, logger
-from backend.fsutil import atomic_write_json
+from backend.fsutil import atomic_write_json, read_small_file
 from backend.ignored_errors import ignored
 
 NFS_DIR = os.path.join(DATA_DIR, "nfs")
@@ -217,16 +217,15 @@ class NfsEngine:
     def _load_exports(self) -> None:
         """Loads configured exports from JSON persistent storage."""
         if os.path.isfile(NFS_EXPORTS_FILE):
-            try:
-                with open(NFS_EXPORTS_FILE, encoding="utf-8") as f:
-                    data = json.load(f)
-                    if isinstance(data, list):
-                        for item in data:
-                            try:
-                                rule = NfsExportRule(**item)
-                                self._exports[rule.name] = rule
-                            except Exception as ex:
-                                logger.warning(f"[NFS] Skipping invalid export item: {ex}")
+            try:  # read by root too (the host door): never through a link or a pipe
+                data = json.loads(read_small_file(NFS_EXPORTS_FILE, 16 * 1024 * 1024) or b"null")
+                if isinstance(data, list):
+                    for item in data:
+                        try:
+                            rule = NfsExportRule(**item)
+                            self._exports[rule.name] = rule
+                        except Exception as ex:
+                            logger.warning(f"[NFS] Skipping invalid export item: {ex}")
             except Exception as e:
                 logger.error(f"[NFS] Failed reading {NFS_EXPORTS_FILE}: {e}")
         self._make_saved_rules_safe()

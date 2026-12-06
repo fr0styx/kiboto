@@ -123,6 +123,8 @@
  "alert.quota_near.title": "{name}'s space is {pct}% full",
  "alert.rebuild_done.msg": "The new drive of {pool} is filled: the pool keeps its copies again. The old drive can come out.",
  "alert.rebuild_done.title": "Drive replaced",
+ "alert.recovery_key_changed.msg": "{who} made a new recovery key. The one before no longer works. If nobody here did that, make a new one in Settings, then Security.",
+ "alert.recovery_key_changed.title": "Recovery key changed",
  "alert.replication_back.msg": "The copy of “{name}” from the replica is in {path}, beside the original.",
  "alert.replication_back.title": "Copy brought back: {name}",
  "alert.replication_failed.msg": "{error}",

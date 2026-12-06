@@ -27,6 +27,8 @@ def name(prefix):
 def copy(tmp_path, monkeypatch):
     monkeypatch.setattr(av, "PATH", str(tmp_path / "etc" / "admin-verifiers.json"))
     monkeypatch.setattr(av, "SEEDED", str(tmp_path / "etc" / "admin-verifiers.seeded"))
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc" / "admin-verifiers.seeded").write_text("1\n")  # the door's start filled it (empty)
     av.clear()
     elevation_grants.clear()
     yield tmp_path
@@ -109,7 +111,7 @@ def test_a_new_administrator_needs_an_administrators_password(copy):
 
 def test_only_the_first_administrator_is_taken_without_a_password(copy):
     admin_in_copy("u1")
-    av.record_here("remove", "u1", "", "", "", "")  # taking out needs nothing: it only takes rights away
+    av.record_here("remove", "u1", "", "", "u1", RIGHT)  # with the password of who takes them out
     assert stored()["admins"] == {}
     with pytest.raises(PermissionError):
         av.record_here("add", "u3", "late", hash_password(NEWER), "", "")  # empty again, but not the first
@@ -148,6 +150,7 @@ def test_the_door_has_the_operation():
 
 # --- machines from before: filled once --------------------------------------------------------------
 def test_the_copy_is_filled_once_from_the_accounts_database(copy, monkeypatch):
+    os.remove(av.SEEDED)  # a machine from before the copy
     monkeypatch.setattr(av, "_from_database", lambda: {"u1": {"username": "admin", "hash": hash_password(RIGHT)}})
     assert av.seed_once_here() is True
     assert av.verify_here("u1", RIGHT) and os.path.exists(av.SEEDED)
@@ -301,6 +304,10 @@ def test_making_and_unmaking_an_administrator(kiboto_os, client, auth_headers):
     )
     assert r.status_code == 200 and av.verify_here(kim["id"], "Kim-Pass-74")
     r = client.put(f"/api/users/{kim['id']}", json={"role_id": "share_user"}, headers=auth_headers)
+    assert r.status_code == 409 and kim["id"] in stored()["admins"]  # taking rights away asks too
+    r = client.put(
+        f"/api/users/{kim['id']}", json={"role_id": "share_user", "current_password": "admin"}, headers=auth_headers
+    )
     assert r.status_code == 200 and kim["id"] not in stored()["admins"]
 
 
@@ -326,5 +333,32 @@ def test_deleting_an_administrator_takes_them_out(kiboto_os, monkeypatch, client
     other = create_user(name("second"), "Second", RIGHT, role_id="superadmin")
     av.record_here("add", other["id"], "second", hash_password(RIGHT), admin["id"], "admin")
     r = client.delete(f"/api/users/{other['id']}", headers=auth_headers)
+    assert r.status_code == 409 and r.json()["error"] == "admin_password_needed"
+    assert other["id"] in stored()["admins"] and get_user_by_username(other["username"])
+    r = client.request("DELETE", f"/api/users/{other['id']}", json={"current_password": "admin"}, headers=auth_headers)
     assert r.status_code == 200, r.text
     assert other["id"] not in stored()["admins"]
+
+
+def test_taking_an_administrator_out_needs_an_administrators_password(copy):
+    admin_in_copy("u1", RIGHT)
+    av.record_here("add", "u2", "second", hash_password(NEWER), "u1", RIGHT)
+    for actor, password in (("", ""), ("u1", "Wrong-Pass-1"), ("u3", RIGHT)):
+        with pytest.raises(PermissionError):
+            av.record_here("remove", "u2", "", "", actor, password)
+    assert "u2" in stored()["admins"]
+    assert av.record_here("remove", "u2", "", "", "u1", RIGHT) == {"recorded": True}
+    assert av.record_here("remove", "u9", "", "", "", "") == {"recorded": False}  # nothing to take out
+
+
+def test_a_copy_never_filled_takes_no_administrator_without_a_password(copy, monkeypatch):
+    os.remove(av.SEEDED)  # the fill at the door's start failed: neither the copy nor the mark
+    for answer in (lambda: {}, lambda: (_ for _ in ()).throw(RuntimeError("unreadable"))):
+        monkeypatch.setattr(av, "_from_database", answer)
+        with pytest.raises(PermissionError, match="not ready"):
+            av.record_here("add", "u1", "admin", hash_password(PLANTED), "", "")
+        assert not os.path.exists(av.PATH)
+    monkeypatch.setattr(av, "_from_database", lambda: {"u1": {"username": "admin", "hash": hash_password(RIGHT)}})
+    with pytest.raises(PermissionError):  # filled now, from the database: the usual checks
+        av.record_here("add", "u2", "x", hash_password(PLANTED), "", "")
+    assert av.verify_here("u1", RIGHT) and os.path.exists(av.SEEDED)

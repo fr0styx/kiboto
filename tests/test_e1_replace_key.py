@@ -198,12 +198,15 @@ def test_replacing_is_asked_first_and_kiboto_starts_again(box, client, auth_head
     restarts = []
     monkeypatch.setattr(host_basics, "restart_kiboto", lambda: restarts.append(1) or True)
     url = "/api/system/machine/key/replace"
-    r = client.post(url, headers=auth_headers)
+    r = client.post(url, headers=auth_headers)  # Kiboto OS: your own password first, checked by the door
+    assert r.status_code == 409 and r.json()["error"] == "admin_password_needed" and restarts == []
+    mine = {"current_password": "mine"}
+    r = client.post(url, headers=auth_headers, json=mine)
     assert r.status_code == 428 and r.json()["action"] == "system.replace_data_key" and restarts == []
     token = client.post(
         "/api/confirmations", headers=auth_headers, json={"action": "system.replace_data_key", "target": "attic"}
     ).json()["token"]
-    r = client.post(url, headers={**auth_headers, "X-Confirm-Token": token})
+    r = client.post(url, headers={**auth_headers, "X-Confirm-Token": token}, json=mine)
     body = r.json()
     assert r.status_code == 200 and body["replacing"] is True and body["restarting"] is True and restarts == [1]
     assert body["to_write_down"] is True and "key" not in json.dumps({k: v for k, v in body.items() if k != "pools"})
@@ -226,5 +229,6 @@ def test_the_door_moves_the_boxes_with_the_key(box, monkeypatch):  # noqa: F811
 def test_the_door_knows_the_replacement():
     from backend.services import host_door
 
-    for op in ("keys.replace", "keys.previous", "keys.drop_previous"):
+    for op in ("keys.previous", "keys.drop_previous"):
         assert host_door.OPERATIONS[op].args == {}
+    assert set(host_door.OPERATIONS["keys.replace"].args) == {"user_id", "password"}  # an administrator's word

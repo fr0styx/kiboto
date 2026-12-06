@@ -1800,6 +1800,10 @@ def _forget_name_grants(username: str) -> None:
     share_link_owners.delete_album_links(photo_albums.forget_person(username))
 
 
+class DeletePersonRequest(BaseModel):
+    current_password: str = Field(default="", max_length=256)
+
+
 @router.delete(
     "/users/{user_id}",
     dependencies=[Depends(require_scope("users:delete")), Depends(_confirm_person_delete)],
@@ -1810,10 +1814,11 @@ def delete_user_endpoint(
     principal: AuthenticatedPrincipal = Depends(require_scope("users:delete")),  # noqa: B008
     files: Literal["keep", "give", "delete"] = "keep",
     give_to: str = "",
+    data: DeletePersonRequest | None = None,
 ):
     """Deletes the account; their files are kept in a renamed folder, given to someone or deleted
     (Users decision 7). Confirmed first (_confirm_person_delete): deleting the files with them asks
-    the sharper question."""
+    the sharper question. Kiboto OS: an administrator's account also takes your own password."""
     if principal.user_id == user_id:
         return error_response(400, "Cannot delete your own active account.")
 
@@ -1829,7 +1834,8 @@ def delete_user_endpoint(
     home = home_of(target["username"]) if target else ""
     files_done: dict[str, Any] = {"files": "none"}
     links_gone = 0
-    refused = admin_copy.removed(target)  # Kiboto OS: out of the root service's copy first
+    password = data.current_password if data else ""  # gitleaks:allow (the typed password field)
+    refused = admin_copy.removed(target, principal.user_id or "", password)  # Kiboto OS: the root service's copy first
     if refused is not None:
         return refused
     if target:

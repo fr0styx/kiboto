@@ -6225,6 +6225,18 @@
     "title": "DeleteIsoImageResponse",
     "type": "object"
    },
+   "DeletePersonRequest": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     }
+    },
+    "title": "DeletePersonRequest",
+    "type": "object"
+   },
    "DeletePoolSnapshotResponse": {
     "additionalProperties": true,
     "description": "DELETE /backup/snapshots/{pool_id}/{snapshot_name}",
@@ -25392,6 +25404,19 @@
     "title": "JobsCleared",
     "type": "object"
    },
+   "KeyChangeIn": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "description": "Kiboto OS: your own password",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     }
+    },
+    "title": "KeyChangeIn",
+    "type": "object"
+   },
    "KitIn": {
     "properties": {
      "kit": {
@@ -40095,6 +40120,13 @@
    },
    "SettingsRestoreIn": {
     "properties": {
+     "current_password": {
+      "default": "",
+      "description": "Kiboto OS: your own password",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
      "key": {
       "maxLength": 64,
       "minLength": 3,
@@ -91718,16 +91750,31 @@
   },
   "/api/v1/system/machine/key/new-recovery-key": {
    "post": {
-    "description": "Makes a new recovery key; the one before stops working. Confirmed first (428 until then).",
+    "description": "Makes a new recovery key; the one before stops working. Kiboto OS: with your own password\n(409 admin_password_needed until then). Confirmed first (428 until then).",
     "operationId": "new_recovery_key_api_v1_system_machine_key_new_recovery_key_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/KeyChangeIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response New Recovery Key Api V1 System Machine Key New Recovery Key Post",
-         "type": "object"
+         "title": "Response New Recovery Key Api V1 System Machine Key New Recovery Key Post"
         }
        }
       },
@@ -91738,6 +91785,9 @@
      },
      "403": {
       "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
      }
     },
     "summary": "New Recovery Key",
@@ -91784,16 +91834,31 @@
   },
   "/api/v1/system/machine/key/replace": {
    "post": {
-    "description": "Replaces the data key everywhere (E1): a new data key and a new recovery key; the encrypted\npools' key boxes take it at once, and Kiboto starts again so the AI data and the settings copies\nmove to it. Confirmed first (428 until then).",
+    "description": "Replaces the data key everywhere (E1): a new data key and a new recovery key; the encrypted\npools' key boxes take it at once, and Kiboto starts again so the AI data and the settings copies\nmove to it. Kiboto OS: with your own password (409 admin_password_needed until then).\nConfirmed first (428 until then).",
     "operationId": "replace_data_key_api_v1_system_machine_key_replace_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/KeyChangeIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Replace Data Key Api V1 System Machine Key Replace Post",
-         "type": "object"
+         "title": "Response Replace Data Key Api V1 System Machine Key Replace Post"
         }
        }
       },
@@ -91804,6 +91869,9 @@
      },
      "403": {
       "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
      }
     },
     "summary": "Replace Data Key",
@@ -93542,7 +93610,7 @@
   },
   "/api/v1/system/settings-copy/restore": {
    "post": {
-    "description": "Brings back the settings of a found copy with the recovery key of the install that wrote it,\nand starts Kiboto again. The settings this install has now are saved first.",
+    "description": "Brings back the settings of a found copy with the recovery key of the install that wrote it,\nand starts Kiboto again. The settings this install has now are saved first. Kiboto OS: with\nyour own password too (409 admin_password_needed until then): that install's recovery key\nbecomes this machine's.",
     "operationId": "restore_found_settings_api_v1_system_settings_copy_restore_post",
     "requestBody": {
      "content": {
@@ -93559,9 +93627,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Restore Found Settings Api V1 System Settings Copy Restore Post",
-         "type": "object"
+         "title": "Response Restore Found Settings Api V1 System Settings Copy Restore Post"
         }
        }
       },
@@ -95248,7 +95314,7 @@
   },
   "/api/v1/users/{user_id}": {
    "delete": {
-    "description": "Deletes the account; their files are kept in a renamed folder, given to someone or deleted\n(Users decision 7). Confirmed first (_confirm_person_delete): deleting the files with them asks\nthe sharper question.",
+    "description": "Deletes the account; their files are kept in a renamed folder, given to someone or deleted\n(Users decision 7). Confirmed first (_confirm_person_delete): deleting the files with them asks\nthe sharper question. Kiboto OS: an administrator's account also takes your own password.",
     "operationId": "delete_user_endpoint_api_v1_users__user_id__delete",
     "parameters": [
      {
@@ -95281,6 +95347,23 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/DeletePersonRequest"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {

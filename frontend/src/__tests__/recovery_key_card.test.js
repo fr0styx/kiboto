@@ -99,6 +99,28 @@ describe('Recovery key', () => {
     expect(el('rkey-show')).not.toBeNull(); // the new key waits to be written down
   });
 
+  it('Kiboto OS: a new key takes your own password, asked again while it is wrong', async () => {
+    state = { ...state, to_write_down: false, written_down_at: 1795264825 };
+    await renderRecoveryKeyCard();
+    postFails = { status: 409, error: 'admin_password_needed', body: { detail: 'Type your own password' } };
+    el('rkey-new').click();
+    await flush();
+    const overlay = document.getElementById('elevation-password-overlay');
+    expect(overlay?.textContent).toContain('Confirm with your password');
+    postFails = { status: 403, error: 'reauth_failed', message: 'The password is not right.', body: {} };
+    /** @type {HTMLInputElement} */ (document.getElementById('elevation-password')).value = 'nope';
+    /** @type {HTMLButtonElement} */ (document.getElementById('elevation-allow')).click();
+    await flush();
+    expect(document.getElementById('elevation-password-overlay')).not.toBeNull();
+    postFails = null;
+    /** @type {HTMLInputElement} */ (document.getElementById('elevation-password')).value = 'right';
+    /** @type {HTMLButtonElement} */ (document.getElementById('elevation-allow')).click();
+    await flush();
+    await flush();
+    expect(posts.at(-1)).toEqual(['/api/system/machine/key/new-recovery-key', { current_password: 'right' }]);
+    expect(el('rkey-show')).not.toBeNull();
+  });
+
   it('opens a locked machine with the typed key, and says when the key is wrong', async () => {
     state = { ...state, locked: true, to_write_down: false };
     await renderRecoveryKeyCard();

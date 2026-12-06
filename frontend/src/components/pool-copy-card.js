@@ -11,6 +11,7 @@ import { api } from '../api.js';
 import { formatDateTime } from '../format.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
+import { postWithOwnPassword } from './admin-password.js';
 
 const when = (seconds) => formatDateTime(new Date(seconds * 1000));
 let _lookWhenShown = false;
@@ -211,10 +212,15 @@ export async function renderPoolCopyCard(
     $('pcopy-error').hidden = true;
     $('pcopy-restore-go').disabled = true;
     try {
-      const back = await api.post('/api/system/settings-copy/restore', {
+      // Kiboto OS: that install's recovery key becomes this machine's, so with your own password too
+      const back = await postWithOwnPassword('/api/system/settings-copy/restore', {
         key: chosen.key,
         recovery_key: $('pcopy-restore-key').value.trim(),
       });
+      if (!back) {
+        $('pcopy-restore-go').disabled = false;
+        return;
+      }
       $('pcopy-restore').hidden = true;
       $('pcopy-restore-done').textContent = t(
         'pcopy.restore_done',

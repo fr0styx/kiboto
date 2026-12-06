@@ -139,10 +139,13 @@ def pool_lines(run: Run, rows: list[dict[str, Any]] | None = None) -> list[str]:
 
 
 def updates_line(data_dir: str, now: float | None = None) -> str:
-    try:
-        with open(os.path.join(data_dir, UPDATES_NOTE), encoding="utf-8") as f:
-            note = json.load(f)
-    except (OSError, ValueError):
+    from backend.fsutil import read_small_file
+
+    try:  # the web process's file, read by root: never through a link or a pipe
+        note = json.loads(read_small_file(os.path.join(data_dir, UPDATES_NOTE), 64 * 1024) or b"")
+    except ValueError:
+        return _paint(MUTED, "not checked yet")
+    if not isinstance(note, dict):
         return _paint(MUTED, "not checked yet")
     checked = float(note.get("checked_at") or 0)
     when = time.strftime("%d %b %H:%M", time.localtime(checked)) if checked else ""
@@ -152,6 +155,20 @@ def updates_line(data_dir: str, now: float | None = None) -> str:
         latest = str(note.get("latest") or "a new version")[:20]
         return _paint(AMBER, f"Kiboto {latest} is ready") + _paint(MUTED, "   Settings, Updates")
     return f"up to date{_paint(MUTED, f', checked {when}')}"
+
+
+def recovery_line() -> str:
+    """For two weeks after the recovery key changed: when, so an owner who did not change it sees."""
+    from backend import machine_key
+
+    try:
+        at = machine_key.recovery_changed_at()
+    except (OSError, ValueError):
+        return ""
+    if not at:
+        return ""
+    when = time.strftime("%d %b %H:%M", time.localtime(at))
+    return _paint(AMBER, f"changed {when}") + _paint(MUTED, "  if nobody here did that, make a new one in Kiboto")
 
 
 def ssh_line(run: Run) -> str:
@@ -245,6 +262,9 @@ def render(
     started = started_line()
     if started:
         lines.append(label("Started") + started)
+    changed = recovery_line()
+    if changed:
+        lines.append(label("Recovery key") + changed)
     lines += [
         "",
         _paint(MUTED, "This screen is for the machine's administrator. Everyday use is in the browser."),

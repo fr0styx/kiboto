@@ -265,11 +265,14 @@ def test_a_new_recovery_key_is_asked_first(box, client, auth_headers, monkeypatc
     old = machine_key.recovery_key_to_write_down()
     machine_key.written_down()
     monkeypatch.setattr(host_basics, "host_name", lambda: "attic")
-    r = client.post(f"{KEY}/new-recovery-key", headers=auth_headers)
+    r = client.post(f"{KEY}/new-recovery-key", headers=auth_headers)  # Kiboto OS: your own password first
+    assert r.status_code == 409 and r.json()["error"] == "admin_password_needed"
+    mine = {"current_password": "mine"}
+    r = client.post(f"{KEY}/new-recovery-key", headers=auth_headers, json=mine)
     assert r.status_code == 428 and r.json()["action"] == "system.new_recovery_key"
     token = client.post(
         "/api/confirmations", headers=auth_headers, json={"action": "system.new_recovery_key", "target": "attic"}
     ).json()["token"]
-    r = client.post(f"{KEY}/new-recovery-key", headers={**auth_headers, "X-Confirm-Token": token})
+    r = client.post(f"{KEY}/new-recovery-key", headers={**auth_headers, "X-Confirm-Token": token}, json=mine)
     assert r.status_code == 200 and r.json()["to_write_down"] is True
     assert machine_key.recovery_key_to_write_down() not in ("", old)

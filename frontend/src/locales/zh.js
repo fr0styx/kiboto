@@ -2945,6 +2945,8 @@ export default {
   "alert.ups_onbatt.msg": "系统正在使用电池供电。预计续航：{runtime} 分钟",
   "alert.rebuild_done.title": "硬盘已更换",
   "alert.rebuild_done.msg": "{pool} 的新硬盘已写满数据：存储池重新拥有副本。现在可以取出旧硬盘。",
+  "alert.recovery_key_changed.title": "恢复密钥已更改",
+  "alert.recovery_key_changed.msg": "{who} 创建了新的恢复密钥，之前的已失效。如果不是你们中的人做的，请在“设置”→“安全”中重新创建一个。",
   "alert.data_disk_low.title": "Kiboto 的磁盘快满了",
   "alert.data_disk_low.msg": "存放 Kiboto 数据的磁盘只剩 {free} GB 可用空间。请删除旧的应用镜像或副本，或移走数据。",
   "alert.data_disk_ok.title": "Kiboto 的磁盘又有空间了",

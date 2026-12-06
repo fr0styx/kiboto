@@ -2945,6 +2945,8 @@ export default {
   "alert.ups_onbatt.msg": "The system is running on battery power. Estimated runtime: {runtime} min",
   "alert.rebuild_done.title": "Drive replaced",
   "alert.rebuild_done.msg": "The new drive of {pool} is filled: the pool keeps its copies again. The old drive can come out.",
+  "alert.recovery_key_changed.title": "Recovery key changed",
+  "alert.recovery_key_changed.msg": "{who} made a new recovery key. The one before no longer works. If nobody here did that, make a new one in Settings, then Security.",
   "alert.data_disk_low.title": "Kiboto's disk is almost full",
   "alert.data_disk_low.msg": "Only {free} GB free on the disk with Kiboto's data. Remove old app images or copies, or move data.",
   "alert.data_disk_ok.title": "Room again on Kiboto's disk",

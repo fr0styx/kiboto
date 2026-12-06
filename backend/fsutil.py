@@ -161,6 +161,9 @@ def read_small_file(path: str, limit: int = 1 << 20) -> bytes | None:
         os.close(fd)
 
 
+READ_JSON_MAX = 32 * 1024 * 1024
+
+
 def read_json(path: str, default: Any = None) -> Any:
     """Read JSON from `path`, returning `default` if it is missing.
 
@@ -170,7 +173,19 @@ def read_json(path: str, default: Any = None) -> Any:
 
     A file that exists but can't be opened (permissions, an I/O error) is not "corrupt" and is
     not moved: it is reported, `default` is returned, and atomic_write_json refuses to replace
-    it until it can be read again, so a passing problem never costs the settings (REL-21)."""
+    it until it can be read again, so a passing problem never costs the settings (REL-21).
+
+    In the host door (root) a file is read as one another user could swap (read_small_file): never
+    through a link, never a pipe, at most READ_JSON_MAX bytes; anything else reads as `default`, and
+    nothing is moved or put back."""
+    from backend import door
+
+    if door.inside():
+        raw = read_small_file(path, READ_JSON_MAX)
+        try:
+            return json.loads(raw) if raw is not None else default
+        except ValueError:
+            return default
     try:
         with open(path) as f:
             data = json.load(f)

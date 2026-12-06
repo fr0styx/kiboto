@@ -4,7 +4,7 @@
  * answers 409 "admin_password_needed"; this asks for your password in the same dialog as allowing
  * an app full control, and sends the request again with it.
  */
-import { ApiError } from '../api.js';
+import { ApiError, api } from '../api.js';
 import { t } from '../i18n.js';
 import { serverSaid } from '../server-text.js';
 import { askElevationPassword } from './elevation-password.js';
@@ -22,12 +22,6 @@ export async function withOwnPassword(send) {
   if (res.status !== 409) return res;
   const info = await (typeof res.clone === 'function' ? res.clone() : res).json().catch(() => ({}));
   if (info?.error !== ADMIN_PASSWORD_NEEDED) return res;
-  const words = {
-    title: t('adminpw.title', 'Confirm with your password'),
-    body: serverSaid(info, info?.detail || ''),
-    password: t('adminpw.password', 'Your password'),
-    allow: t('adminpw.ok', 'Confirm'),
-  };
   return askElevationPassword(
     { code_needed: false },
     async (creds) => {
@@ -36,6 +30,38 @@ export async function withOwnPassword(send) {
       if (again.status === 403) throw await ApiError.from(again); // a wrong password keeps the dialog open
       return again;
     },
-    words
+    words(info)
   );
+}
+
+/** The dialog's words, with what the server said. */
+function words(info) {
+  return {
+    title: t('adminpw.title', 'Confirm with your password'),
+    body: serverSaid(info, info?.detail || ''),
+    password: t('adminpw.password', 'Your password'),
+    allow: t('adminpw.ok', 'Confirm'),
+  };
+}
+
+/**
+ * `api.post(url, body)`; when the server asks for your own password, asks for it in the same dialog
+ * and posts again with it (a wrong one keeps the dialog open). The answer, or null when cancelled;
+ * any other failure is thrown as api.post throws it.
+ * @param {string} url
+ * @param {Record<string, any>} [body]
+ * @returns {Promise<any>}
+ */
+export async function postWithOwnPassword(url, body = {}) {
+  try {
+    return await api.post(url, body);
+  } catch (e) {
+    const err = /** @type {any} */ (e);
+    if (err?.status !== 409 || err?.error !== ADMIN_PASSWORD_NEEDED) throw e;
+    return askElevationPassword(
+      { code_needed: false },
+      (creds) => api.post(url, { ...body, current_password: creds.current_password }), // gitleaks:allow (the typed password field)
+      words(err.body)
+    );
+  }
 }

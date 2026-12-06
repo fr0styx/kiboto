@@ -133,7 +133,11 @@ def restorable(box, monkeypatch, tmp_path):
         data_snapshot, "take_snapshot", lambda d, label="", extra=None: calls.__setitem__("snapshot", label) or "/snap"
     )
     monkeypatch.setattr(
-        machine_key, "adopt", lambda key, wrapped, do=None: calls.__setitem__("adopt", (key, wrapped)) or "chip"
+        machine_key,
+        "adopt",
+        lambda key, wrapped, do=None, user_id="", password="": (
+            calls.__setitem__("adopt", (key, wrapped, user_id, password)) or "chip"
+        ),
     )
     data = tmp_path / "data"
     data.mkdir()
@@ -276,17 +280,25 @@ def test_look_then_restore_through_the_page(restorable, client, auth_headers, mo
     found = client.post("/api/system/settings-copy/look", headers=auth_headers).json()["found"]
     assert [c["key"] for c in found] == [f"{THEIRS}-media"]
     assert client.get("/api/system/settings-copy", headers=auth_headers).json()["found"] == found
+    asks = client.post(  # Kiboto OS: that install's recovery key becomes this one's: your own password too
+        "/api/system/settings-copy/restore",
+        headers=auth_headers,
+        json={"key": found[0]["key"], "recovery_key": recovery},
+    )
+    assert asks.status_code == 409 and asks.json()["error"] == "admin_password_needed" and "adopt" not in calls
     bad = client.post(
-        "/api/system/settings-copy/restore", headers=auth_headers, json={"key": found[0]["key"], "recovery_key": "AAAA"}
+        "/api/system/settings-copy/restore",
+        headers=auth_headers,
+        json={"key": found[0]["key"], "recovery_key": "AAAA", "current_password": "mine"},
     )
     assert bad.status_code == 400 and "recovery key" in bad.json()["detail"] and restarts == []
     ok = client.post(
         "/api/system/settings-copy/restore",
         headers=auth_headers,
-        json={"key": found[0]["key"], "recovery_key": recovery},
+        json={"key": found[0]["key"], "recovery_key": recovery, "current_password": "mine"},
     )
     assert ok.status_code == 200 and ok.json() == {"restored": 38, "name": "attic", "pool": "media", "restarting": True}
-    assert restarts == [1] and "adopt" in calls
+    assert restarts == [1] and calls["adopt"][3] == "mine" and calls["adopt"][2]  # checked by the door
     client.cookies.clear()
     assert client.post("/api/system/settings-copy/look").status_code == 401
 

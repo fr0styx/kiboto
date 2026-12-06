@@ -123,6 +123,8 @@
  "alert.quota_near.title": "El espacio de {name} está al {pct} %",
  "alert.rebuild_done.msg": "La unidad nueva de {pool} está llena: el pool vuelve a tener sus copias. Ya puedes sacar la unidad vieja.",
  "alert.rebuild_done.title": "Unidad sustituida",
+ "alert.recovery_key_changed.msg": "{who} creó una nueva clave de recuperación. La anterior ya no funciona. Si nadie de aquí lo hizo, crea una nueva en Ajustes, luego Seguridad.",
+ "alert.recovery_key_changed.title": "Clave de recuperación cambiada",
  "alert.replication_back.msg": "La copia de «{name}» de la réplica está en {path}, junto al original.",
  "alert.replication_back.title": "Copia recuperada: {name}",
  "alert.replication_failed.msg": "{error}",

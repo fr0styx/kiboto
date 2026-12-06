@@ -24,7 +24,7 @@ import struct
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from backend import door
@@ -44,6 +44,14 @@ class Operation:
     run: Callable[..., Any]
     args: dict[str, tuple[type, ...]]  # every argument, required, with the types it may have
     max_len: int = 256  # for text arguments
+    # how many calls of an operation that waits long may run at once (0: only the door's own limit),
+    # so calls of one operation can never take every one of the door's places
+    at_once: int = 0
+    gate: threading.BoundedSemaphore | None = field(default=None, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.at_once:
+            object.__setattr__(self, "gate", threading.BoundedSemaphore(self.at_once))
 
 
 def _host_service_logs(service_id: str, lines: int) -> dict[str, Any]:
@@ -722,6 +730,27 @@ def _key(name: str) -> Callable[..., Any]:
         if not machine_key.active():
             raise ValueError("this machine keeps no data key of its own")
         return getattr(machine_key, name)(**kw)
+
+    return run
+
+
+def _key_by_admin(name: str) -> Callable[..., Any]:
+    """A change of the recovery key (keys.renew, keys.adopt, keys.replace) only with an
+    administrator's password, checked here against root's own copy (admin_verifiers), never on
+    the web process's word. The machine's screen says it changed (console_screen)."""
+
+    def run(user_id: str, password: str, **kw: Any) -> Any:
+        from backend import machine_key
+        from backend.services import admin_verifiers, console_screen
+
+        admin_verifiers.check_admin_here(user_id, password)  # PermissionError: nothing changes
+        done = _replace_key() if name == "replace" else _key(name)(**kw, user_id=user_id, password=password)
+        machine_key.note_recovery_changed()
+        try:
+            console_screen.refresh_here()
+        except (OSError, ValueError, RuntimeError) as e:
+            logger.warning("[Door] The console could not say the recovery key changed: %s", e)
+        return done
 
     return run
 
@@ -1517,10 +1546,14 @@ OPERATIONS: dict[str, Operation] = {
     "keys.to_write_down": Operation(_key("recovery_key_to_write_down"), {}),
     "keys.written_down": Operation(_key("written_down"), {}),
     "keys.unlock": Operation(_key("unlock"), {"typed": TEXT}, max_len=64),
-    "keys.adopt": Operation(_key("adopt"), {"data_key": TEXT, "box": MAP}, max_len=128),
-    "keys.renew": Operation(_key("renew_recovery_key"), {}),
+    "keys.adopt": Operation(
+        _key_by_admin("adopt"),
+        {"data_key": TEXT, "box": MAP, "user_id": TEXT, "password": TEXT},
+        max_len=256,
+    ),
+    "keys.renew": Operation(_key_by_admin("renew_recovery_key"), {"user_id": TEXT, "password": TEXT}, max_len=256),
     # E1: a new data key everywhere; the one before is handed over only while a replacement finishes
-    "keys.replace": Operation(_replace_key, {}),
+    "keys.replace": Operation(_key_by_admin("replace"), {"user_id": TEXT, "password": TEXT}, max_len=256),
     # B3-8: an app's folder the web process can't read (a database's), archived and restored with
     # its owners; only an app's own folder, and parts only in the app backups' folder
     "apps.archive_folder": Operation(_app_folders("archive_here"), {"folder": TEXT, "part": TEXT}, max_len=4096),
@@ -1573,7 +1606,7 @@ OPERATIONS: dict[str, Operation] = {
     "fans.ec_pwm": Operation(_fan_register, {"channel": NUMBER, "pwm_val": NUMBER}),
     # updates and packages (ADR 0006 step 5)
     "update.start": Operation(_update_start, {"image": TEXT, "version": TEXT}, max_len=320),
-    "update.back": Operation(_update_back, {"snapshot_id": TEXT}, max_len=128),
+    "update.back": Operation(_update_back, {"snapshot_id": TEXT}, max_len=128, at_once=1),
     "packages.add_missing": Operation(_packages("add_missing"), {}),
     "sftp.start": Operation(_sftp("start_unit_here"), {"port": NUMBER}),
     "sftp.stop": Operation(_sftp("stop_unit_here"), {}),
@@ -1591,13 +1624,18 @@ OPERATIONS: dict[str, Operation] = {
     "replication.open_copy": Operation(_replication("open_copy_here"), {"job": MAP, "snapshot": TEXT}, max_len=512),
     "replication.close_copy": Operation(_replication("close_copy_here"), {"job": MAP}, max_len=512),
     "replication.check_copy": Operation(_replication("check_copy_here"), {"job": MAP, "snapshot": TEXT}, max_len=512),
-    "button.wait": Operation(_button_wait, {"seconds": NUMBER}),
+    "button.wait": Operation(_button_wait, {"seconds": NUMBER}, at_once=2),  # one more across a restart
     "merge.add": Operation(
-        _merge("add_here"), {"name": TEXT, "path": TEXT, "slow_mount": TEXT, "slow_pool": TEXT}, max_len=4096
+        _merge("add_here"),
+        {"name": TEXT, "path": TEXT, "slow_mount": TEXT, "slow_pool": TEXT},
+        max_len=4096,
+        at_once=1,
     ),
     "merge.remove": Operation(_merge("remove_here"), {"path": TEXT}, max_len=4096),
     "merge.ensure": Operation(_merge("ensure_here"), {}),
-    "tier.move": Operation(_tier_move, {"fast": TEXT, "slow": TEXT, "keep_free": NUMBER, "files": LIST}, max_len=4096),
+    "tier.move": Operation(
+        _tier_move, {"fast": TEXT, "slow": TEXT, "keep_free": NUMBER, "files": LIST}, max_len=4096, at_once=2
+    ),
     "opens.watch": Operation(_opens_watch, {"folders": LIST}, max_len=4096),
     "offsite.read": Operation(_offsite_read, {"repo_id": TEXT}, max_len=64),
     "offsite.stop_read": Operation(_offsite_stop, {"repo_id": TEXT}, max_len=64),
@@ -1732,6 +1770,13 @@ def handle(request: Any, uid: int) -> dict[str, Any]:
     except ValueError as e:
         _audit(uid, name, "refused", str(e))
         return {"ok": False, "error": str(e)}
+    if op.gate is not None and not op.gate.acquire(blocking=False):
+        _audit(uid, name, "refused", "busy")
+        return {
+            "ok": False,
+            "error": f"{name} is running as often as it may at once: try again later",
+            "kind": "runtime",
+        }
     try:
         result = op.run(**args)
     except (OSError, ValueError, RuntimeError, TypeError, LookupError, PlatformCapabilityError) as e:  # told
@@ -1739,6 +1784,9 @@ def handle(request: Any, uid: int) -> dict[str, Any]:
         _audit(uid, name, "failed", str(e))
         kind = _kind(e)
         return {"ok": False, "error": str(e), "kind": kind, "text": getattr(e, "text", None)}
+    finally:
+        if op.gate is not None:
+            op.gate.release()
     _audit(uid, name, "done", "")
     return {"ok": True, "result": result}
 
@@ -2017,6 +2065,20 @@ def roots_own_at_start() -> list[str]:
         return []
 
 
+def samba_private_at_start() -> bool:
+    """Kiboto OS: Samba's accounts and secrets moved once out of the data folder into a folder of
+    root's alone (samba_host.move_private_once), before the door serves."""
+    from backend.services import samba_host
+
+    if not samba_host.active():
+        return False
+    try:
+        return samba_host.move_private_once(os.path.join(DATA_DIR, "samba"))
+    except OSError as e:
+        logger.warning("[Door] Samba's accounts stay in the data folder for now: %s", e)
+        return False
+
+
 def samba_logs_at_start() -> bool:
     """Kiboto OS: Kiboto's log folder for what smbd writes for it, and smbd's settings moved there
     once from Samba's own folder, which the web process can't read (samba_host.move_logs_once).
@@ -2064,6 +2126,7 @@ def main() -> int:
     _places_at_start()
     _worm_at_start()
     settle_at_start()
+    samba_private_at_start()
     samba_logs_at_start()
     threading.Thread(target=firewall_at_start, name="Firewall", daemon=True).start()
     from backend.config import RAW_DOCKER_SOCK

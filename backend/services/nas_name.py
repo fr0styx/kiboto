@@ -184,13 +184,10 @@ def device_seed() -> str:
     """What this box's address for Windows is made from: its data folder's own mark, so the same
     box keeps the same address, and a second box with the same name is another device."""
     from backend.config import DATA_DIR
-    from backend.fsutil import DATA_MARKER
+    from backend.fsutil import DATA_MARKER, read_small_file
 
-    try:
-        with open(legacy_names.moved(DATA_DIR, DATA_MARKER, legacy_names.OLD_DATA_MARKER), encoding="utf-8") as f:
-            return f.read().strip()[:80]
-    except OSError:
-        return ""
+    raw = read_small_file(legacy_names.moved(DATA_DIR, DATA_MARKER, legacy_names.OLD_DATA_MARKER), 4096)
+    return raw.decode("utf-8", errors="replace").strip()[:80] if raw is not None else ""
 
 
 def responder_args(cfg: dict[str, Any], port: int) -> list[str]:
