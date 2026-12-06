@@ -437,6 +437,11 @@ def test_going_back_is_handed_to_a_helper(machine, tmp_path, monkeypatch):
 
     monkeypatch.setattr(data_snapshot, "snapshot_root", lambda d: str(tmp_path / "data" / "backups" / "pre-update"))
     snap = _snapshot(tmp_path, "a")
+    with pytest.raises(nu.UpdateFailed, match="not available"):  # the version running now is no way back
+        nu.start_back(
+            "20261122-171952-before-update", machine["data"], 8082, machine["prefix"], lambda c, timeout=60: (0, "")
+        )
+    nu.point_at(machine["b"], machine["prefix"])
     seen = []
     nu.start_back(
         "20261122-171952-before-update",
@@ -586,7 +591,20 @@ def test_the_helper_hands_back_only_the_snapshots_it_made(tmp_path, monkeypatch)
     (data / "secret.key").write_text("x")
     (data / "door-audit.log.1").write_text("")
     given = []
-    monkeypatch.setattr(nu.os, "lchown", lambda p, u, g: given.append((os.path.relpath(p, data), u, g)))
+    real_chown = os.chown
+
+    def chown(p, u, g, dir_fd=None, follow_symlinks=True):
+        if isinstance(p, int) or dir_fd is None:
+            return real_chown(p, u, g, dir_fd=dir_fd, follow_symlinks=follow_symlinks)  # fwalk's own use, none
+        assert follow_symlinks is False  # never through a link, always in a folder held open
+        given.append((p, u, g))
+
+    def fchown(fd, u, g):
+        given.append(("<top>", u, g))
+
+    monkeypatch.setattr(
+        nu.os, "chown", lambda p, u, g, **k: fchown(p, u, g) if isinstance(p, int) else chown(p, u, g, **k)
+    )
     real_stat = os.stat
     monkeypatch.setattr(
         nu.os,
@@ -596,15 +614,8 @@ def test_the_helper_hands_back_only_the_snapshots_it_made(tmp_path, monkeypatch)
         ),
     )
     nu._hand_back(str(data))
-    names = {g[0] for g in given}
-    inside = os.path.join("backups", "pre-update", snap.name)
-    assert names == {
-        os.path.join("backups", "pre-update"),
-        inside,
-        os.path.join(inside, "samba"),
-        os.path.join(inside, "samba", "smb.conf"),
-        os.path.join(inside, "users.db"),
-    }
+    names = sorted(g[0] for g in given)
+    assert names == sorted(["<top>", snap.name, "samba", "smb.conf", "users.db"])  # the snapshots folder itself first
     assert all(g[1:] == (999, 987) for g in given)
     given.clear()
     monkeypatch.setattr(nu.os, "stat", lambda p, *a, **k: os.stat_result((0o40700, 0, 0, 1, 0, 0, 0, 0, 0, 0)))

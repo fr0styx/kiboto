@@ -672,15 +672,27 @@ def _hand_back(data_dir: str) -> None:
     top = data_snapshot.snapshot_root(data_dir)
     if st.st_uid == 0 or os.path.islink(top) or not os.path.isdir(top):
         return
-    for folder, dirs, files in os.walk(top):
-        dirs[:] = [d for d in dirs if not _roots_own(folder, d)]  # never walked into
-        for name in [*dirs, *files, *([""] if folder == top else [])]:
-            if name and _roots_own(folder, name):
-                continue
-            try:
-                os.lchown(os.path.join(folder, name), st.st_uid, st.st_gid)
-            except OSError as e:
-                logger.warning("[Update] %s stays root's: %s", name or folder, e)
+    from backend.services.dir_fds import open_dir_nofollow
+
+    try:  # every name is changed in a folder held open, reached through no link (the web user's folder)
+        parent = open_dir_nofollow(os.sep, os.path.dirname(top))
+    except OSError as e:
+        logger.warning("[Update] %s stays root's: %s", top, e)
+        return
+    try:
+        for folder, dirs, files, fd in os.fwalk(os.path.basename(top), dir_fd=parent):
+            dirs[:] = [d for d in dirs if not _roots_own(folder, d)]  # never walked into
+            if folder == os.path.basename(top):
+                os.chown(fd, st.st_uid, st.st_gid)
+            for name in [*dirs, *files]:
+                if _roots_own(folder, name):
+                    continue
+                try:
+                    os.chown(name, st.st_uid, st.st_gid, dir_fd=fd, follow_symlinks=False)
+                except OSError as e:
+                    logger.warning("[Update] %s stays root's: %s", name, e)
+    finally:
+        os.close(parent)
 
 
 def _roots_own(folder: str, name: str) -> bool:
@@ -1174,8 +1186,15 @@ def back(snapshot: str, data_dir: str, port: int, prefix: str = PREFIX, run: Any
     """The helper's work for going back: the release the snapshot belongs to and the data as it
     was, together. The data of now is saved first. Returns "reverted" or "not_reverted"."""
     run = run or _run
-    with open(os.path.join(snapshot, "manifest.json"), encoding="utf-8") as f:
-        name = str(json.load(f).get("from_release") or "")
+    from backend.fsutil import read_small_file
+
+    try:  # the web user's file: never through a link, never a pipe, never without end
+        name = str(
+            json.loads(read_small_file(os.path.join(snapshot, "manifest.json"), 1 << 20) or b"{}").get("from_release")
+            or ""
+        )
+    except (ValueError, AttributeError):
+        name = ""
     rel = _release_named(name, prefix)
     if not rel:
         _record(data_dir, "not_reverted", "the version to go back to is no longer here")
@@ -1265,7 +1284,8 @@ def _start_back_here(snapshot_id: str, data_dir: str, port: int, prefix: str = P
 
     run = run or _run
     snap = next((s for s in list_snapshots(data_dir) if s["id"] == snapshot_id), None)
-    if not snap:
+    may = {v["id"] for v in versions_to_go_back_to(data_dir, prefix) if v["image_available"]}
+    if not snap or snapshot_id not in may:  # only a version kept in root's releases, never the running one
         raise UpdateFailed("that earlier version is not available")
     code_dir = _code_for_going_back(snap, prefix)
     with _update_lock(prefix) as lock:

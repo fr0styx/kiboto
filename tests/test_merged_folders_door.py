@@ -41,6 +41,10 @@ def storage(tmp_path, monkeypatch):
     from backend.hardware import pal_storage
 
     monkeypatch.setattr(pal_storage, "get_storage_platform", lambda: SimpleNamespace(list_pools=lambda: pools))
+    from backend import door_places  # the pools the kernel has mounted (the door's only source)
+
+    tops = [str(root / "fast"), str(root / "slow"), "/s/fast", "/s/slow"]
+    monkeypatch.setattr(door_places, "live_pools", lambda mountinfo="": tops)
     return root
 
 

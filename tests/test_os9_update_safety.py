@@ -460,7 +460,7 @@ def test_going_back_runs_the_code_of_the_version_gone_back_to(tmp_path):
 def test_the_helper_for_going_back_starts_in_that_release(tmp_path, monkeypatch):
     prefix = _box(tmp_path)
     good = _release(prefix, "2.1.3-abcdef1-20261201")
-    snap = {"id": "s1", "path": "/data/backups/pre-update/s1", "from_release": good.name}
+    snap = {"id": "s1", "path": "/data/backups/pre-update/s1", "from_release": good.name, "kind": "update"}
     monkeypatch.setattr(data_snapshot, "list_snapshots", lambda d: [snap])
     ran = []
     native_update._start_back_here("s1", "/data", 8082, str(prefix), lambda cmd, timeout=30: ran.append(cmd) or (0, ""))

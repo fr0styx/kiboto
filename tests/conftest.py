@@ -340,6 +340,10 @@ def _never_the_real_machine(monkeypatch):
 
     monkeypatch.setattr(door_places, "FOLDER", os.path.join(ROOT, "no-such-door-places"))
     monkeypatch.setattr(door_places, "PATH", os.path.join(ROOT, "no-such-door-places", "places.json"))
+    from backend.hardware.pal import worm_locks  # nor its record of locked snapshots
+
+    monkeypatch.setattr(worm_locks, "FOLDER", os.path.join(ROOT, "no-such-worm-locks"))
+    monkeypatch.setattr(worm_locks, "PATH", os.path.join(ROOT, "no-such-worm-locks", "locks.json"))
     from backend.services import native_update
 
     monkeypatch.setattr(native_update, "UNIT_DIR", os.path.join(ROOT, "no-such-units"))  # not the machine's systemd

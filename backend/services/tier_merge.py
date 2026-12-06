@@ -25,6 +25,7 @@ import os
 import shlex
 import shutil
 import socket
+import stat
 import threading
 import time
 from typing import Any
@@ -92,6 +93,50 @@ def sides(path: str, slow_mount: str) -> tuple[str, str]:
     return os.path.join(os.path.dirname(path), HIDDEN, name), os.path.join(slow_mount.rstrip("/"), HIDDEN, name)
 
 
+_DIR = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+
+
+def _folder(path: str) -> int:
+    """`path` opened as a folder, reached from / one folder at a time through no link (OSError
+    otherwise): what root changes by name in it is then in the very folder that was checked."""
+    from backend.services.dir_fds import open_dir_nofollow
+
+    return open_dir_nofollow(os.sep, path)
+
+
+def _true_to_itself(path: str) -> bool:
+    """`path` names what it says: no link on the way to it, nor in its place (what root mounts on,
+    or has ZFS mount on, is checked so right before)."""
+    return bool(path) and os.path.realpath(path) == os.path.normpath(path)
+
+
+def _rename_here(src: str, dst: str) -> None:
+    """A folder renamed by name in folders reached through no link; a link put on the way, or in
+    the folder's own place, is refused (OSError)."""
+    sfd = _folder(os.path.dirname(src))
+    try:
+        dfd = _folder(os.path.dirname(dst))
+        try:
+            if not stat.S_ISDIR(os.stat(os.path.basename(src), dir_fd=sfd, follow_symlinks=False).st_mode):
+                raise NotADirectoryError(errno.ENOTDIR, "not a folder", src)
+            os.rename(os.path.basename(src), os.path.basename(dst), src_dir_fd=sfd, dst_dir_fd=dfd)
+        finally:
+            os.close(dfd)
+    finally:
+        os.close(sfd)
+
+
+def _hidden_in(top: str) -> int:
+    """A pool's hidden folder, made when missing, opened through no link."""
+    fd = _folder(top)
+    try:
+        with contextlib.suppress(FileExistsError):
+            os.mkdir(HIDDEN, 0o755, dir_fd=fd)
+        return os.open(HIDDEN, _DIR, dir_fd=fd)
+    finally:
+        os.close(fd)
+
+
 def _inside(top: str, path: str) -> bool:
     """`path` below `top` is reached through no link on the way. The hidden folders sit at a pool's
     top, where anyone who may write to a share of the whole pool could leave a link in their place,
@@ -144,20 +189,50 @@ def own_kind(path: str) -> str:
     return "subvolume" if top_of_subvolume and fs == "btrfs" else ""
 
 
-def _rights_like(path: str, made: str) -> None:
-    """The slow side starts with the shared folder's own access lists, not the ones its pool's
-    folder hands down."""
+def _slow_side(path: str, slow: str, like: os.stat_result) -> None:
+    """The slow side, made when missing, with the shared folder's own access lists (not the ones
+    its pool's folder hands down), owner and rights, set-user-id left out; all on open handles."""
     from backend.services import tier_mover
 
-    src = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    hfd = _hidden_in(os.path.dirname(os.path.dirname(slow)))
     try:
-        dst = os.open(made, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        name = os.path.basename(slow)
         try:
-            tier_mover.acls_like(src, dst, folder=True)
+            os.mkdir(name, 0o700, dir_fd=hfd)
+        except FileExistsError:
+            if not stat.S_ISDIR(os.stat(name, dir_fd=hfd, follow_symlinks=False).st_mode):
+                raise MergeError("bad_sides", "The slower pool cannot be used for this folder.") from None
+            return
+        dst = os.open(name, _DIR, dir_fd=hfd)
+        try:
+            src = _folder(path)
+            try:
+                tier_mover.acls_like(src, dst, folder=True)
+            finally:
+                os.close(src)
+            os.fchown(dst, like.st_uid, like.st_gid)
+            os.fchmod(dst, like.st_mode & 0o3777)
         finally:
             os.close(dst)
     finally:
-        os.close(src)
+        os.close(hfd)
+
+
+def _placeholder(path: str, like: os.stat_result) -> None:
+    """The folder's path while merged: an empty folder nobody writes to, the shared folder's owner's."""
+    pfd = _folder(os.path.dirname(path))
+    try:
+        name = os.path.basename(path)
+        with contextlib.suppress(FileExistsError):  # ZFS leaves the folder the dataset was mounted on
+            os.mkdir(name, 0o700, dir_fd=pfd)
+        fd = os.open(name, _DIR, dir_fd=pfd)
+        try:
+            os.fchown(fd, like.st_uid, like.st_gid)
+            os.fchmod(fd, 0o000)
+        finally:
+            os.close(fd)
+    finally:
+        os.close(pfd)
 
 
 def _dataset_at(path: str) -> str:
@@ -174,8 +249,10 @@ def _zfs(*args: str) -> tuple[int, str]:
 def _move_away(merge: dict[str, Any], path: str, fast: str) -> None:
     """The folder's own files go to the fast side. OSError when they cannot."""
     if merge["own"] != "dataset":
-        os.rename(path, fast)
+        _rename_here(path, fast)
         return
+    if not _true_to_itself(fast):
+        raise OSError(errno.ELOOP, "the hidden folder is reached through a link")
     code, source = _zfs("get", "-H", "-o", "source", "mountpoint", merge["dataset"])
     merge["mount_was"] = "local" if code == 0 and source.strip() == "local" else "inherited"
     code, said = _zfs("set", f"mountpoint={fast}", merge["dataset"])
@@ -185,11 +262,17 @@ def _move_away(merge: dict[str, Any], path: str, fast: str) -> None:
 
 def _move_back(merge: dict[str, Any], path: str, fast: str) -> None:
     """The folder's own files at its path again. OSError when they cannot be."""
-    if os.path.isdir(path):
-        os.rmdir(path)
+    pfd = _folder(os.path.dirname(path))
+    try:
+        with contextlib.suppress(FileNotFoundError):
+            os.rmdir(os.path.basename(path), dir_fd=pfd)  # never through a link put in its place
+    finally:
+        os.close(pfd)
     if merge.get("own") != "dataset":
-        os.rename(fast, path)
+        _rename_here(fast, path)
         return
+    if not _true_to_itself(path):
+        raise OSError(errno.ELOOP, "the folder's path is reached through a link")
     ds = merge["dataset"]
     code, said = _zfs(
         *(("inherit", "mountpoint", ds) if merge.get("mount_was") == "inherited" else ("set", f"mountpoint={path}", ds))
@@ -292,13 +375,21 @@ def missing(path: str) -> str:
 
 
 # --- the container that keeps the merges mounted ---------------------------------------------------
-def script(kept: list[dict[str, Any]]) -> str:
-    """The helper's program: one merge per folder, unmounted again when it is asked to stop."""
+def script(kept: list[dict[str, Any]], guarded: bool = False) -> str:
+    """The helper's program: one merge per folder, unmounted again when it is asked to stop.
+    `guarded` (the host door's): a folder reached through a link at that moment, after a restart
+    too, is neither unmounted nor mounted on."""
+    guard = [
+        '  for p in "$1" "$2" "$3"; do',
+        '    [ "$(readlink -f -- "$p")" = "$p" ] || { echo "not merged, a link is on the way: $p" >&2; return 0; }',
+        "  done",
+    ]
     lines = [
         "#!/bin/sh",
         "# Written by Kiboto: the merged folders. Do not edit; it is written again on every change.",
         'pids=""',
         "merge() {",
+        *(guard if guarded else []),
         '  umount -l "$3" 2>/dev/null  # one left behind by a merge that was killed',
         f'  {TOOL} -f -o {OPTIONS} "$1:$2" "$3" &',
         '  pids="$pids $!"',
@@ -419,7 +510,9 @@ def ensure(where: str = "") -> str:
 
         return str(door.via("merge.ensure", ensure_here) or "")
     kept = _kept(where)
-    text = script(kept)
+    if where:  # the door: only merges whose folders are still where they were recorded
+        kept = [m for m in kept if _as_recorded(m)]
+    text = script(kept, guarded=bool(where))
     conf_hash = hashlib.sha256((text + OPTIONS).encode()).hexdigest()[:16]
     if runtime.managed_host():  # the machine is Kiboto's: a unit of it, not a container
         return _ensure_unit(kept, text, conf_hash, where)
@@ -518,13 +611,11 @@ def add(name: str, path: str, slow_mount: str, slow_pool: str, where: str = "") 
         if why:
             raise MergeError(why, "This system cannot show two pools as one folder yet.")
         like = os.stat(path)
-        os.makedirs(os.path.dirname(fast), mode=0o755, exist_ok=True)
-        os.makedirs(os.path.dirname(slow), mode=0o755, exist_ok=True)
-        if not os.path.isdir(slow):
-            os.mkdir(slow)
-            _rights_like(path, slow)
-            os.chown(slow, like.st_uid, like.st_gid)
-            os.chmod(slow, like.st_mode & 0o7777)
+        try:
+            os.close(_hidden_in(os.path.dirname(path)))
+            _slow_side(path, slow, like)
+        except OSError as e:
+            raise MergeError("bad_sides", f"The slower pool cannot be used for this folder: {e.strerror or e}") from e
         merge = {"name": name, "path": path, "fast": fast, "slow": slow, "slow_pool": slow_pool, "made": time.time()}
         merge.update(own=own, **({"dataset": _dataset_at(path)} if own == "dataset" else {}))
         try:
@@ -532,11 +623,7 @@ def add(name: str, path: str, slow_mount: str, slow_pool: str, where: str = "") 
         except OSError as e:
             raise MergeError("failed", f"The folder could not be merged: {e.strerror or e}") from e
         try:
-            if os.path.isdir(path):  # ZFS leaves the folder the dataset was mounted on
-                os.chmod(path, 0o000)
-            else:
-                os.mkdir(path, 0o000)  # nobody writes here while the merge is not mounted
-            os.chown(path, like.st_uid, like.st_gid)
+            _placeholder(path, like)  # nobody writes here while the merge is not mounted
             _keep(merge, True, where)
             why = ensure(where)
             if why or not _wait(path, True, MOUNT_WAIT_SECS):
@@ -656,24 +743,53 @@ def _checked_folder(path: Any) -> str:
 def add_here(name: str, path: str, slow_mount: str, slow_pool: str) -> dict[str, Any]:
     """The host door's operation: makes a shared folder a merged one, kept in the door's own record.
     The slower pool must be one of this machine's pools, at the place it is mounted."""
+    from backend import door_places
     from backend.hardware.pal_storage import get_storage_platform
 
     real = _checked_folder(path)
     if not isinstance(name, str) or not name or "/" in name or "\n" in name:
         raise ValueError("Not merging: that is not a shared folder's name.")
+    tops = door_places.live_pools()  # what the kernel has mounted, never the web process's pool list
+    if not _pool_of(real, tops):
+        raise ValueError("Not merging: the folder is not on a pool that is mounted now.")
     mounts = {p.id: (p.mountpoint or "").rstrip("/") for p in get_storage_platform().list_pools()}
-    if not slow_mount or mounts.get(slow_pool) != str(slow_mount).rstrip("/"):
+    slow = os.path.normpath(slow_mount) if isinstance(slow_mount, str) and slow_mount.startswith("/") else ""
+    if slow not in tops or mounts.get(slow_pool) != slow:
         raise ValueError("Not merging: the slower pool is not one of this machine's pools.")
     try:
-        return add(name, real, slow_mount, slow_pool, where=DOOR_DIR)
+        return add(name, real, slow, slow_pool, where=DOOR_DIR)
     except MergeError as e:
         return {"error": e.key, "message": str(e)}
 
 
+def _pool_of(path: str, tops: list[str]) -> str:
+    return next((t for t in tops if path.startswith(t + os.sep)), "")
+
+
+def _as_recorded(merge: dict[str, Any]) -> bool:
+    """A merge of the door's record whose folders are still where they were recorded: each reached
+    through no link, the folder and its fast side on one pool mounted now, the slow side on another."""
+    from backend import door_places
+
+    tops = door_places.live_pools()
+    path, fast, slow = (str(merge.get(k) or "") for k in ("path", "fast", "slow"))
+    own = _pool_of(path, tops)
+    if all(map(_true_to_itself, (path, fast, slow))) and own and _pool_of(fast, tops) == own:
+        if _pool_of(slow, tops) not in ("", own):
+            return True
+    logger.warning(
+        "[Merge] %s is left alone: a folder of it is reached through a link, or its pool is not mounted", path
+    )
+    return False
+
+
 def remove_here(path: str) -> bool:
     """The host door's operation: an ordinary folder again, when its slow side is empty."""
-    if _of(str(path or ""), DOOR_DIR) is None:
+    merge = _of(str(path or ""), DOOR_DIR)
+    if merge is None:
         return True  # the door never merged it: nothing of it to undo
+    if not _as_recorded(merge):
+        return False  # nothing is moved through a link
     return remove_if_empty(str(path), where=DOOR_DIR)
 
 

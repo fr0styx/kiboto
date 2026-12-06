@@ -59,6 +59,7 @@ def test_going_back_is_refused_while_an_update_is_made_ready(tmp_path, monkeypat
     from backend.services import data_snapshot
 
     monkeypatch.setattr(data_snapshot, "list_snapshots", lambda d: [{"id": "s1", "path": "/snap/s1"}])
+    monkeypatch.setattr(nu, "versions_to_go_back_to", lambda d, p: [{"id": "s1", "image_available": True}])
     ran = []
     with nu._update_lock(str(tmp_path)), pytest.raises(nu.UpdateBusy):
         nu.start_back("s1", "/d", 8082, str(tmp_path), lambda cmd, timeout=30: ran.append(cmd) or (0, ""))

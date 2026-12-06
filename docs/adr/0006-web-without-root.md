@@ -130,6 +130,18 @@ where root acts (December 2026):
   whole in a folder only root may enter, then renamed into place in the held folder. Snapshots and
   the shares they go back into, and both sides of a merged folder, count only inside pools the
   kernel has mounted now; a snapshot only in a pool's snapshots, and never one the web user made.
+- **Merged folders.** The slower pool is one the kernel has mounted inside the storage root. The
+  door makes, moves and hands over a merge's folders by name in folders it opened without following
+  a link, and mounts (or has ZFS mount) only on a path that is still its own real path; a merge whose
+  folders no longer are where it recorded them is neither mounted nor moved back, and the unit's
+  script makes the same check at each of its starts.
+- **Going back, exports, locks.** Going back to an earlier version takes only a release kept in
+  root's own releases folder that is not the one running; the data snapshots are handed to the web
+  user through a walk that follows no link. NFS exports name the folder the door checked by its real
+  path, and a rule whose path leads through a link is not exported. A snapshot's compliance or
+  governance lock is kept in root's own record (`/etc/kiboto/worm/locks.json`, 0600), taken once from
+  the lock files beside the snapshots; while it runs the door neither deletes the snapshot nor
+  releases its ZFS hold, whatever the file beside the snapshots says.
 
 ## Risks
 

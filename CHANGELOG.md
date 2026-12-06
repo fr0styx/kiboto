@@ -86,6 +86,10 @@ Pool operations in the root service (eject, disconnect, delete and erase, lock, 
 
 The root service now serves iSCSI disks, reads settings copies, moves tiered files and restores or rolls back snapshots only through files and folders it opened itself on pools that are mounted now, never through a path that could be swapped for a link after it was checked.
 
+Root service: merged folders, going back to an earlier version and NFS exports now act only on folders it checked itself, never through a link, and only on pools that are mounted.
+
+Root service: compliance and governance snapshot locks are kept in a record only root can change, so a locked snapshot can no longer be deleted by removing its lock file.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

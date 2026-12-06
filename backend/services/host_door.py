@@ -802,6 +802,20 @@ def _places_at_start() -> None:
         logger.warning("[Door] The door's record of the homes, apps and machines places was not made: %s", e)
 
 
+def _worm_at_start() -> None:
+    """The door's own record of locked snapshots, taken once from the lock files beside the
+    snapshots on a machine from before it (worm_locks); a failure is tried at the next start."""
+    from backend import door_places, runtime
+    from backend.hardware.pal import worm_locks
+
+    if not runtime.native():
+        return
+    try:
+        worm_locks.adopt_at_start(door_places.live_pools())
+    except (OSError, ValueError) as e:
+        logger.warning("[Door] The door's record of locked snapshots was not made: %s", e)
+
+
 def _kept_copies(name: str) -> Callable[..., Any]:
     def run(**kw: Any) -> Any:
         from backend.services import kept_copies
@@ -2048,6 +2062,7 @@ def main() -> int:
     roots_own_at_start()
     _admin_verifiers_at_start()
     _places_at_start()
+    _worm_at_start()
     settle_at_start()
     samba_logs_at_start()
     threading.Thread(target=firewall_at_start, name="Firewall", daemon=True).start()

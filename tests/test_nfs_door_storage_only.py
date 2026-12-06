@@ -9,7 +9,7 @@ def test_the_door_hands_no_system_folder_to_the_file_server(monkeypatch):
     handed = []
     monkeypatch.setattr(owned, "to_people", lambda path, *a, **k: handed.append(path) or True)
     monkeypatch.setattr("backend.services.samba_engine.serves_files", lambda: True)
-    monkeypatch.setattr(nfs_engine, "exportable", lambda p: p.startswith("/mnt/tank/"))
+    monkeypatch.setattr(nfs_engine, "held_path", lambda p: p if p.startswith("/mnt/tank/") else "")
     eng = nfs_engine.NfsEngine.__new__(nfs_engine.NfsEngine)
 
     def rule(path):

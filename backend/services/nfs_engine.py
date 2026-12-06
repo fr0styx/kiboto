@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import sqlite3
+import stat
 import subprocess
 import time
 from typing import Any, Optional
@@ -321,14 +322,14 @@ class NfsEngine:
 
         return ",".join(opts)
 
-    def generate_export_line(self, rule: NfsExportRule) -> str:
+    def generate_export_line(self, rule: NfsExportRule, path: str = "") -> str:
         """
         Generates a standard exports(5) line:
         "/path/on/disk" client(opts)
         """
         opts = self.generate_export_options(rule)
         clients = rule.clients.strip() or "*"
-        return f'"{rule.path}" {clients}({opts})'
+        return f'"{path or rule.path}" {clients}({opts})'
 
     def generate_exports_file_content(self, inside_storage_only: bool = False) -> str:
         """Generates full /etc/exports.d/kiboto.exports content. With inside_storage_only (the host
@@ -344,12 +345,15 @@ class NfsEngine:
         ]
 
         for rule in self._exports.values():
-            if inside_storage_only and not exportable(rule.path):
-                logger.warning("[NFS] %s is not exported: it is outside the storage folders", rule.path)
+            path = held_path(rule.path) if inside_storage_only else rule.path
+            if not path:
+                logger.warning(
+                    "[NFS] %s is not exported: it is outside the storage folders or a link leads there", rule.path
+                )
                 continue
             if rule.comment:
                 lines.append(f"# {rule.comment}")
-            lines.append(self.generate_export_line(rule))
+            lines.append(self.generate_export_line(rule, path))
             lines.append("")
 
         return "\n".join(lines)
@@ -364,10 +368,11 @@ class NfsEngine:
         if not serves_files():
             return
         for rule in self._exports.values():
-            if inside_storage_only and not exportable(rule.path):
+            path = held_path(rule.path) if inside_storage_only else rule.path
+            if not path:
                 continue  # the door: a rule for /etc or Kiboto's own folders hands nothing to anyone
             if rule.permission == "rw" and rule.squash == "all_squash" and rule.anonuid == FILE_SERVER_UID:
-                owned.to_people(rule.path, "nobody", "users")
+                owned.to_people(path, "nobody", "users")
 
     def apply_exports(self, inside_storage_only: bool = False) -> bool:
         """
@@ -465,6 +470,22 @@ def exportable(path: str) -> bool:
 
     inside = resolve_within(path, config.ALLOWED_BROWSE_ROOTS)
     return bool(inside) and not is_protected(inside)
+
+
+def held_path(path: str) -> str:
+    """The folder the host door exports for a rule: its real path, a folder inside the storage roots
+    that is not Kiboto's own data, and only when the rule names it as it is (no link on the way, no
+    "..", no link in its place); "" otherwise. The exports file then names what the door checked,
+    never a string that leads elsewhere once a folder on the way is swapped for a link."""
+    from backend.fsutil import in_storage
+
+    real = (in_storage(path) or "") if isinstance(path, str) and path.startswith("/") else ""
+    if not real or real != os.path.normpath(path) or real != path.rstrip("/"):
+        return ""
+    try:
+        return real if stat.S_ISDIR(os.lstat(real).st_mode) else ""
+    except OSError:
+        return ""
 
 
 _OPTIONS = re.compile(r"\(([^)]*)\)")

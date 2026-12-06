@@ -22,7 +22,7 @@ from typing import Any, Optional
 
 from backend import legacy_names
 from backend import settings as _settings
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, read_json, read_small_file
 
 logger = logging.getLogger("kiboto.data_snapshot")
 
@@ -233,10 +233,12 @@ def list_snapshots(data_dir: str) -> list[dict[str, Any]]:
     out = []
     for d in sorted(os.listdir(root), reverse=True):
         path = os.path.join(root, d)
+        raw = read_small_file(os.path.join(path, MANIFEST), 1 << 20)  # root reads this too (the host door)
         try:
-            with open(os.path.join(path, MANIFEST), encoding="utf-8") as f:
-                meta = json.load(f)
-        except (OSError, ValueError):
+            meta = json.loads(raw) if raw is not None else None
+        except ValueError:
+            continue
+        if not isinstance(meta, dict):
             continue
         out.append({"id": d, "path": path, **meta})
     return out
