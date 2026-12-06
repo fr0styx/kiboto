@@ -413,6 +413,10 @@ def volume_folder(name: str) -> str:
 
 # a folder an update's copy leaves as it is: a shared folder (or one inside it) an app only uses
 KEPT_AS_IS = "kept_as_is"
+# gzip's fastest level for an app's archive: still a .tar.gz every restore reads ("r:gz"), written
+# several times faster than Python's default level 9 for a few percent more space. The copy before
+# an update runs while the household waits, with the app paused
+ARCHIVE_LEVEL = 1
 
 
 def data_roots(inspects: list[dict[str, Any]]) -> list[str]:
@@ -819,7 +823,7 @@ def create_stack_backup(
                 st, _ = _docker_request("POST", f"/containers/{info.get('Id')}/pause")
                 if st in (200, 204) and _mark_paused("containers", str(info.get("Id"))):
                     paused.append(str(info.get("Id")))
-        with tarfile.open(archive_filepath, "w:gz") as tar:
+        with tarfile.open(archive_filepath, "w:gz", compresslevel=ARCHIVE_LEVEL) as tar:
             _add_bytes(tar, "manifest.json", json.dumps(manifest, indent=2).encode("utf-8"))
             _add_bytes(tar, "docker-compose.yml", compose_yaml.encode("utf-8"))
             _add_bytes(tar, "container_inspect.json", json.dumps(inspects, indent=2).encode("utf-8"))
@@ -931,7 +935,7 @@ def create_app_backup(
             logger.warning(f"[App Backup] Could not pause container '{cname}' (continuing live): {e}")
 
     try:
-        with tarfile.open(archive_filepath, "w:gz") as tar:
+        with tarfile.open(archive_filepath, "w:gz", compresslevel=ARCHIVE_LEVEL) as tar:
             # Add manifest.json
             manifest_bytes = json.dumps(manifest, indent=2).encode("utf-8")
             tinfo = tarfile.TarInfo(name="manifest.json")

@@ -250,6 +250,8 @@ Snapshot schedules for a folder made as a ZFS dataset without a shared folder no
 
 Apps: an update of one app in a Compose project of several unrelated apps copies only that app (and its database or anything tied to it) first, not every app in the project, so it finishes much sooner.
 
+Apps: the copy kept before an update, and an app backup, are written about twice as fast (the app is paused for less time); older backups restore as before.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 
