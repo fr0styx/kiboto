@@ -28,8 +28,10 @@ def test_vm_snapshot_schedules_run_with_smart_tests_off(monkeypatch):
     monkeypatch.setattr(scheduler, "get_smart_schedule", lambda: {"enabled": False})
     monkeypatch.setattr("backend.services.snapshot_service.run_due", lambda now: [])
     monkeypatch.setattr("backend.services.offsite_backup.run_due", lambda now: [])
+    gone = []  # the schedules of deleted shares are looked for once, at the first round
+    monkeypatch.setattr("backend.services.snapshot_service.drop_gone_schedules", lambda: gone.append(1) or [])
     scheduler._run_scheduled_tasks()
-    assert len(ran) == 1
+    assert len(ran) == 1 and gone == [1]
 
 
 def test_the_legacy_scrub_knows_kiboto_os_by_the_machine(monkeypatch):

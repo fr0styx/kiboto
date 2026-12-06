@@ -779,6 +779,7 @@ def _run_scheduled_tasks():
     logger.info("[Scheduler] System background scheduler started.")
     from backend.services.supervisor import beat
 
+    first = True
     while not _SCHEDULER_STOP_EVENT.is_set():
         beat("TaskScheduler")
         if _SCHEDULER_STOP_EVENT.wait(until_next_look()):
@@ -788,8 +789,11 @@ def _run_scheduled_tasks():
         t = time.localtime(now)
         _run_ai_retention(now)
         try:
-            from backend.services.snapshot_service import run_due
+            from backend.services.snapshot_service import drop_gone_schedules, run_due
 
+            if first:  # once a start, after the first wait: the pools are mounted by then
+                first = False
+                drop_gone_schedules()
             run_due(now)
         except Exception as e:
             logger.warning(f"[Scheduler] Snapshot schedules failed: {e}")

@@ -21,6 +21,7 @@ from backend.config import logger
 
 TRUSTED_CONF = "/etc/samba/kiboto.conf"
 MAX_BYTES = 4 * 1024 * 1024
+_SAID: set[str] = set()  # lines already logged as left out since the door started
 
 # [global]: the keys of samba_engine._DEFAULT_GLOBAL_CONFIG, plus hosts deny. private dir, passdb
 # backend and log level come from the door itself (samba_host.global_lines), never from the file.
@@ -49,6 +50,9 @@ GLOBAL_KEYS = frozenset(
         "hosts deny",
     }
 )
+# the door's own [global] lines (samba_host.global_lines), which the web process writes into the file
+# too: replaced by the door's, without a word
+DOOR_GLOBAL_KEYS = frozenset({"private dir", "passdb backend", "log level"})
 SHARE_KEYS = frozenset(
     {
         "path",
@@ -110,6 +114,8 @@ _AUDIT_FIXED = {"full_audit:prefix": AUDIT_PREFIX, "full_audit:failure": "none",
 _SECTION = re.compile(r"^\[([A-Za-z0-9 _.$'-]{1,80})\]$")
 _LINE = re.compile(r"^([A-Za-z][A-Za-z0-9 :_]*?)\s*=\s*(.*)$")
 _NAME = re.compile(r"^[A-Za-z0-9_.@-]{1,64}$")
+# Kiboto's own snapshot names (samba_engine.shadow_settings): "<share>@auto-" on btrfs, "<share>-auto-" on ZFS
+_SHADOW_FORMAT = re.compile(r"^[A-Za-z0-9_.@-]{1,96}[@-]auto-%Y%m%d-%H%M$")
 _MASK = re.compile(r"^0?[0-7]{3}$")
 _HOSTS = re.compile(r"^[0-9A-Fa-f:./ ]*$")
 _PEOPLE = re.compile(r"^[A-Za-z0-9_.@+% -]*$")  # account names, %S in [homes]; no @group lists of system groups
@@ -155,6 +161,8 @@ def _value_ok(section: str, key: str, value: str, inside: Callable[[str], str], 
         if key == "full_audit:success":
             return bool(value.split()) and set(value.split()) <= set(AUDIT_OPS)
         return _AUDIT_FIXED.get(key) == value
+    if key == "shadow:format":
+        return bool(_SHADOW_FORMAT.match(value))
     if "%" in value and not (section == "homes" and key in ("path", "valid users")):
         return False  # Samba's substitutions only where Kiboto writes them
     if key == "path":
@@ -239,6 +247,8 @@ def build(text: str, inside: Callable[[str], str], homes: str, global_lines: lis
             continue
         key = " ".join(m.group(1).lower().split())
         value = m.group(2).strip()
+        if section == "global" and key in DOOR_GLOBAL_KEYS:
+            continue
         allowed = GLOBAL_KEYS if section == "global" else SHARE_KEYS
         if key not in allowed or value.endswith("\\") or not _value_ok(section, key, value, inside, homes):
             dropped.append(line)
@@ -285,7 +295,8 @@ def write(src: str, dest: str = TRUSTED_CONF, global_lines: list[str] | None = N
     from backend import places
 
     text, dropped = build(_read(src), _inside_storage, places.homes_root(), list(global_lines or []))
-    for line in dropped[:20]:
+    for line in [d for d in dropped if d not in _SAID][:20]:  # each line once a start, not at every write
+        _SAID.add(line)
         logger.warning("[Samba] left out of the file server's settings: %s", line[:200])
     if _current(dest) == text:
         return False

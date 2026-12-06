@@ -212,6 +212,14 @@ The real-disk test job sets the storage folder its pools are made in, so the poo
 
 Kiboto OS: browsing, restoring from and rolling back to a snapshot work again, also for folders on a second pool.
 
+Snapshots of a folder shared with neither SMB nor NFS are taken on the pool the folder is on.
+
+Deleting a shared folder also removes its snapshot schedule; schedules of folders deleted earlier are removed at start.
+
+Restoring an app backup that was given its own name brings the app back under the app's own name.
+
+Kiboto OS: Windows Previous Versions finds the snapshots of shared and private folders again.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

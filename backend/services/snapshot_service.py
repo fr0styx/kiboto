@@ -205,6 +205,40 @@ def delete_schedule(share: str) -> bool:
     return found
 
 
+def drop_gone_schedules(pal: Any = None) -> list[str]:
+    """At start: the schedules of shares deleted before their schedule went with them (each run
+    failed every hour). A share counts as gone only when the share list could be read, does not
+    name it, and its folder is on no pool; anything unreadable keeps every schedule."""
+    pal = pal or _pal()
+    try:
+        listed = {str(getattr(s, "name", "") or "") for s in pal.list_shares()}
+    except (OSError, RuntimeError, ValueError):  # the list can't be read now: nothing is judged gone
+        logger.debug("snapshot_service: share list unreadable at start", exc_info=True)
+        return []
+    gone = []
+    for sched in list_schedules():
+        share = str(sched.get("share") or "")
+        if not listed or not share or share in listed or share == HOMES or share.startswith(f"{HOMES}."):
+            continue
+        if _folder_left(share, pal, sched.get("pool_id")):
+            continue  # a share with no SMB or NFS export, or one that can't be told now
+        if delete_schedule(share):
+            logger.warning("[Snapshots] The schedule of %s was removed: that shared folder no longer exists", share)
+            gone.append(share)
+    return gone
+
+
+def _folder_left(share: str, pal: Any, pool_id: str | None) -> bool:
+    """Whether the share's folder is still on its pool (True also when that can't be told)."""
+    try:
+        share_root(share, pal, pool_id)
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError, KeyError):
+        logger.debug("snapshot_service: %s's folder could not be looked for", share, exc_info=True)
+    return True
+
+
 def snapshot_name(share: str, now: float | None = None) -> str:
     # UTC: local time repeats an hour at the autumn clock change, and the server's zone can now
     # change, either of which gave duplicate or out-of-order names (NREL-15)

@@ -1180,11 +1180,13 @@ def delete_storage_share(name: str) -> dict[str, Any]:
         done = adapter.delete_share(name=name)
     except PlatformCapabilityError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
-    from backend.services import share_access, share_limits
+    from backend.services import share_access, share_limits, snapshot_service
 
-    # its levels and its limit go with it: a new share of the same name starts with no one's
-    # (B18). Its folder, its files and their snapshots stay, as they always did.
+    # its levels, its limit and its snapshot schedule go with it: a new share of the same name
+    # starts with no one's (B18), and no schedule fails every hour. Its folder, its files and their
+    # snapshots stay, as they always did.
     share_limits.forget(name)
+    snapshot_service.delete_schedule(name)
     if share_access.forget_share(name):
         from backend.services.samba_engine import refresh_access
 

@@ -420,6 +420,7 @@ def _a_pool_record_of_its_own(monkeypatch, tmp_path):
 _PROCESS_STORES = (
     ("app_logos", "_INDEX"),
     ("public_links", "_DNS_CACHE"),
+    ("samba_trusted", "_SAID"),
     ("change_record", "_queue"),
     ("file_activity", "_PRIVATE"),
     ("file_activity", "_cap_state"),

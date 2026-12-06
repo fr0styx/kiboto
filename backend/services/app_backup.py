@@ -1123,8 +1123,10 @@ def _bring_back(app_name: str, compose_yaml: str, base: str) -> tuple[str, str]:
 
 
 def _app_name(manifest: dict[str, Any]) -> str:
-    """The app's name from the archive, as one folder name (its Compose file is kept under it)."""
-    name = str(manifest.get("app_name") or "app").strip()
+    """The app's own name from the archive, as one folder name (its Compose file is kept under it):
+    its stack's or its container's, never the name a backup was given (custom_name, which is also
+    its app_name), so a restore never makes an app or a stack folder under that name."""
+    name = str(manifest.get("stack") or manifest.get("container_name") or manifest.get("app_name") or "app").strip()
     return name if name and "/" not in name and "\x00" not in name and name not in (".", "..") else "app"
 
 

@@ -85,6 +85,23 @@ def _rotation_until(keys: dict) -> float:
     return float(rot.get("expires_at") or 0) if isinstance(rot, dict) else 0.0
 
 
+def _share_folder_on(share: str, rows: list[dict[str, Any]]) -> str:
+    """The folder of that name at the top of a recorded pool, where a share's folder is made
+    (_create_snapshot_here looks there too); "" when no pool has one."""
+    for row in rows:
+        try:
+            cands = (
+                child_path(os.path.join(row["mountpoint"], "@shares"), share),
+                child_path(row["mountpoint"], share),
+            )
+        except ValueError:
+            return ""  # not one folder name
+        found = next((c for c in cands if os.path.isdir(c)), "")
+        if found:
+            return found
+    return ""
+
+
 def is_mount_point(path: str, mounts: str = "/proc/mounts") -> bool:
     """Whether something is mounted at path. os.path.ismount() also says yes for every btrfs
     subvolume (it has a device number of its own), which kept the swap rollback from ever running."""
@@ -2090,6 +2107,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             from backend import places
 
             where = places.recorded("homes")
+        if not where:  # a share with no SMB or NFS export is in no file server's list: its folder by name
+            where = _share_folder_on(share, rows)
         real = os.path.realpath(where) if where else ""
         best = ("", 0)
         for row in rows:
