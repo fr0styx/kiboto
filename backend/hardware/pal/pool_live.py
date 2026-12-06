@@ -58,6 +58,26 @@ def devices_under(sources: list[str], run: Runner) -> set[str]:
     return {os.path.realpath(p) for p in found}
 
 
+def live_members(run: Runner) -> tuple[set[str], set[str]]:
+    """(devices, filesystem ids) of the pools mounted now (door_places.live_pools), as the kernel
+    says, never the pool list: the drives each pool's filesystem sits on with every partition, and
+    the ids those filesystems carry, which also name a btrfs pool's other drives (the kernel lists
+    one of them as the mount's source). A device in either is in a pool."""
+    live = door_places.live_pools()
+    sources = [src for mp, src in door_places.sources() if mp in live]
+    return devices_under(sources, run), uuids_at(tuple(live), run)
+
+
+def in_live_pool(nodes: list[dict[str, object]], run: Runner) -> bool:
+    """Whether any of `nodes` (lsblk rows with path and uuid) is part of a pool mounted now."""
+    devices, uuids = live_members(run)
+    for n in nodes:
+        path, uuid = str(n.get("path") or ""), str(n.get("uuid") or "")
+        if (path and os.path.realpath(path) in devices) or (uuid and uuid in uuids):
+            return True
+    return False
+
+
 def system_uuids(run: Runner) -> set[str]:
     """The ids of the filesystems the system runs from: never a pool's."""
     return uuids_at(SYSTEM_MOUNTS, run)

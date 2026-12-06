@@ -169,10 +169,11 @@ def set_keys_here(lines: list[str], do: Run | None = None) -> dict[str, Any]:
 
 
 # E5: on Kiboto OS the root service sets the keys only with a ticket it gave out itself, after it
-# checked the person's password (and code) in the accounts database. A call that reaches the door
-# from elsewhere in the web process (a tool Kib runs, a mistaken route) has no password, so no
-# ticket. Someone who controls the web process entirely could still rewrite that database: this
-# narrows who can add a key, it does not stand in for the web process being sound.
+# checked the person's password and code against its own copies (OS9-DOOR-25). A call that reaches
+# the door from elsewhere in the web process (a tool Kib runs, a mistaken route) has no password, so
+# no ticket. Someone who controls the web process entirely still sees the password and code an
+# administrator types into it: this narrows who can add a key, it does not stand in for the web
+# process being sound.
 TICKET_FILE = "/run/kiboto/ssh-admin.ticket"
 TICKET_SECONDS = 120
 
@@ -182,12 +183,16 @@ def _digest(ticket: str) -> str:
 
 
 def _reauth(user_id: str, password: str, code: str) -> bool:
-    """Root: the password against the root service's own copy (admin_verifiers, never the accounts
-    database the web process can write), then the account itself (still active, still an
-    administrator, its second step) as the database's owner. The password never leaves root."""
-    from backend.services import admin_verifiers
+    """Root: the password against the root service's own copy (admin_verifiers) and the code against
+    its own copy of the second steps (admin_second_steps), never the accounts database the web
+    process can write; then the account itself (still active, still an administrator, and its
+    second step as the database has it, which can only refuse more) as the database's owner. The
+    password never leaves root."""
+    from backend.services import admin_second_steps, admin_verifiers
 
     if not admin_verifiers.verify_here(user_id, password):
+        return False
+    if not admin_second_steps.check_here(user_id, code):
         return False
     from backend.services import as_data_owner
 

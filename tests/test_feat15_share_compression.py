@@ -50,11 +50,11 @@ class FakeTools:
             key, _, value = cmd[2].partition("=")
             self.zfs[cmd[3]][key] = value
             return subprocess.CompletedProcess(cmd, 0, "", "")
-        if cmd[:3] == ["btrfs", "property", "get"]:
-            v = self.btrfs.get(cmd[3])
+        if cmd[:4] == ["btrfs", "property", "get", "--"]:
+            v = self.btrfs.get(cmd[4])
             return subprocess.CompletedProcess(cmd, 0, f"compression={v}\n" if v else "", "")
-        if cmd[:3] == ["btrfs", "property", "set"]:
-            self.btrfs[cmd[3]] = cmd[5]
+        if cmd[:4] == ["btrfs", "property", "set", "--"]:
+            self.btrfs[cmd[4]] = cmd[6]
             return subprocess.CompletedProcess(cmd, 0, "", "")
         raise AssertionError(cmd)
 
@@ -107,7 +107,7 @@ def test_btrfs_folder_setting_over_the_mount_option(tools):
     info = sc.read("/mnt/pool/docs", run=tools)
     assert info["value"] == "zstd:3" and info["from_mount"] is True and info["ratio"] is None
     out = sc.set_value("/mnt/pool/docs", "lzo", run=tools)
-    assert ["btrfs", "property", "set", "/mnt/pool/docs", "compression", "lzo"] in tools.calls
+    assert ["btrfs", "property", "set", "--", "/mnt/pool/docs", "compression", "lzo"] in tools.calls
     assert out["value"] == "lzo" and out["from_mount"] is False
     sc.set_value("/mnt/pool/docs", "off", run=tools)
     assert tools.btrfs["/mnt/pool/docs"] == "none"

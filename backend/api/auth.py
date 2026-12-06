@@ -844,6 +844,18 @@ async def enable_mfa(data: MfaEnableRequest, request: Request):
 
     rec_codes = data.recovery_codes or generate_recovery_codes()
     hashed_codes = [hash_recovery_code(c) for c in rec_codes]
+    refused = await run_in_threadpool(
+        _root_copy_of_second_step,
+        "on",
+        user["id"],
+        secret=data.secret,
+        codes=hashed_codes,
+        code=data.code,
+        current_code=data.current_code,
+        password=data.current_password,
+    )
+    if refused is not None:
+        return refused
 
     ok = enable_user_mfa(user["id"], data.secret, hashed_codes)
     mfa_policy.forget(user["id"])
@@ -907,6 +919,23 @@ async def new_smb_password(data: SmbPasswordRequest, request: Request):
     return {"username": user["username"], "password": password}
 
 
+def _root_copy_of_second_step(change: str, user_id: str, **kw: Any):
+    """The change in the root service's own copy first, on Kiboto OS (OS9-DOOR-25): an error
+    response when it was not taken (nothing changes then), else None."""
+    from backend.services import admin_second_steps
+
+    try:
+        admin_second_steps.record(change, user_id, **kw)
+    except PermissionError as e:
+        return error_response(403, str(e), error="invalid_credentials")
+    except (OSError, RuntimeError, ValueError) as e:
+        logger.warning("[Auth] The root service did not record a two-factor change: %s", e)
+        return error_response(
+            503, "The root service did not take the change, so nothing changed. Try again.", error="door_refused"
+        )
+    return None
+
+
 @router.post("/auth/mfa/disable")
 def disable_mfa(data: MfaDisableRequest, request: Request):
     user = _get_authenticated_user(request)
@@ -950,6 +979,9 @@ def disable_mfa(data: MfaDisableRequest, request: Request):
             error="invalid_credentials",
         )
     _clear_failures(lock_key)
+    refused = _root_copy_of_second_step("off", user["id"], code=code, password=data.password or "")
+    if refused is not None:
+        return refused
 
     ok = disable_user_mfa(user["id"])
     mfa_policy.forget(user["id"])
@@ -1938,6 +1970,13 @@ async def person_lost_device(
         # 403, not 401: a 401 reads as "your own session ended" (SET-10)
         return error_response(403, "Enter your own password to do this.", error="invalid_credentials")
     _clear_failures(key)
+    if data.turn_off_two_step:
+        admins_word = data.current_password
+        refused = await run_in_threadpool(
+            _root_copy_of_second_step, "off", user_id, actor_id=principal.user_id, password=admins_word
+        )
+        if refused is not None:
+            return refused
     done = lost_device.carry_out(target, data.sign_out, data.turn_off_two_step)
     told = lost_device.record(target, principal.user_id, principal.username, _client_ip(request), done)
     return {"status": "ok", **done, "told": told}

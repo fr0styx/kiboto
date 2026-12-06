@@ -127,7 +127,7 @@ def test_open_and_eject(box):
     with pytest.raises(ValueError):
         usb_mount.open_disk("/dev/sdb", box.do)  # a pool's disk
     usb_mount.eject(where, box.do)
-    assert box.ran[-2:] == [["sync"], ["umount", where]] and not os.path.exists(where)
+    assert box.ran[-2:] == [["sync"], ["umount", "--", where]] and not os.path.exists(where)
     with pytest.raises(ValueError):
         usb_mount.eject("/mnt/storage/tank", box.do)
 

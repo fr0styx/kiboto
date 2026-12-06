@@ -13852,4 +13852,5 @@ export default {
   "err.too_much_staged": "你未完成的上传已经占用了很多空间。请等它们完成，或取消一些。",
   "err.chunk_checksum": "上传的一部分到达时已损坏。请重新发送。",
   "err.chunk_changed": "这次上传的一部分在到达后发生了变化。请重新发送。",
+  "err.door_refused": "root 服务没有接受此更改，所以什么都没有改变。请重试。",
 };

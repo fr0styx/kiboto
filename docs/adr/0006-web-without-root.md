@@ -188,6 +188,16 @@ where root acts (December 2026):
   makes no change the door did not record. A machine from before is filled from the accounts
   database once at the door's start, when the copy never existed (`admin-verifiers.seeded`): a
   trust-on-first-use window. `kiboto reset-admin` copies the one password it sets, as root.
+  The second sign-in step those operations ask for is checked the same way, against the door's
+  own copy `/etc/kiboto/second-steps.json` (each account's authenticator secret and recovery-code
+  hashes), changed only through op `accounts.second_step`, which checks each change itself (for an
+  administrator: their password, and a current code to replace or remove one), filled once from
+  the accounts database and kept in step when two-step sign-in is turned on, renewed or off, and
+  when a recovery code is used. What the door cannot fix: a web process that has been taken over
+  sees every password and code typed into it, and can use them while they are good.
+- Diagnostics (December 2026): `machine.failed_units`, `diagnostics.dmesg` and `host.kernel_diag`
+  give the web process the system's error journal and the kernel log, by design, for the
+  diagnostics pages. Anything a service or the kernel writes there is readable by the web process.
 - NFS (December 2026): the door serves every export with root squashed and an anonymous user and
   group from 1000 or the file server's own (nobody:users), whatever the web process's rules file
   says; the page refuses `no_root_squash` and system numbers, and older rules are switched.

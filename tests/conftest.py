@@ -6,6 +6,7 @@ time, so the sandbox (data dir, fake sysfs, browse roots) is created and
 exported *before* any `backend` module is imported.
 """
 
+import contextlib
 import os
 import shutil
 import sys
@@ -203,6 +204,26 @@ def _no_system_disk_lookup(monkeypatch):
 
     monkeypatch.setattr(pool_live, "system_devices", lambda run: set())
     monkeypatch.setattr(pool_live, "system_uuids", lambda run: set())
+    monkeypatch.setattr(pool_live, "live_members", lambda run: (set(), set()))
+
+
+@pytest.fixture(autouse=True)
+def _second_steps_copy(monkeypatch):
+    """The root service's copy of the second sign-in steps (admin_second_steps) is never the
+    machine's /etc: each test starts with an empty one that was filled already (nobody has a step
+    there), in a folder of its own that goes afterwards."""
+    from backend.services import admin_second_steps
+
+    folder = tempfile.mkdtemp(prefix="second-steps-", dir=SANDBOX)
+    with open(os.path.join(folder, "seeded"), "w", encoding="utf-8") as f:
+        f.write("0\n")
+    monkeypatch.setattr(admin_second_steps, "PATH", os.path.join(folder, "second-steps.json"))
+    monkeypatch.setattr(admin_second_steps, "SEEDED", os.path.join(folder, "seeded"))
+    yield
+    # through posix itself: a test may still have os.open or os.unlink stubbed here; a folder left
+    # in the sandbox is harmless
+    with contextlib.suppress(OSError):
+        _remove(folder)
 
 
 @pytest.fixture(autouse=True)

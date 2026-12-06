@@ -19,6 +19,9 @@ from typing import Any
 from backend.config import logger
 
 ROOT = "/mnt/disks"
+# the folders the host door mounted for usb.open: root's (in a folder only root opens), gone at a
+# restart as the mounts are. The door ejects only these (OS9-DOOR-29), never anything else there.
+OPENED = "/run/kiboto/usb-opened.json"
 KINDS = {"vfat", "exfat", "ntfs", "ext4", "ext3", "ext2", "btrfs", "xfs"}
 LSBLK = ["lsblk", "-J", "-b", "-o", "NAME,PATH,TRAN,HOTPLUG,TYPE,FSTYPE,LABEL,UUID,SIZE,MOUNTPOINTS"]
 Runner = Callable[[list[str]], tuple[int, str, str]]
@@ -56,7 +59,11 @@ def unmounted(do: Runner | None = None) -> list[dict[str, Any]]:
         tree = json.loads(out or "{}").get("blockdevices") or []
     except ValueError:
         return []
-    pools = _pool_devices()
+    pools = _pool_devices()  # pools that are not mounted now too (an ejected or locked one)
+    from backend.hardware.pal import pool_live
+
+    live_devices, live_ids = pool_live.live_members(do or run)  # as the kernel has them, whatever the list says
+    pools |= live_devices | {f"uuid:{u}" for u in live_ids}
     found = []
     for disk in tree:
         if disk.get("type") != "disk" or not (disk.get("tran") == "usb" or disk.get("hotplug")):
@@ -66,7 +73,10 @@ def unmounted(do: Runner | None = None) -> list[dict[str, Any]]:
             continue  # some of it is in use elsewhere (the system, a pool)
         for p in parts:
             fs = str(p.get("fstype") or "")
-            if fs not in KINDS or _mounts(p) or p.get("path") in pools or f"uuid:{p.get('uuid')}" in pools:
+            path = str(p.get("path") or "")
+            if fs not in KINDS or _mounts(p) or path in pools or f"uuid:{p.get('uuid')}" in pools:
+                continue
+            if path and os.path.realpath(path) in live_devices:
                 continue
             found.append(
                 {"device": p["path"], "label": p.get("label") or "", "fs": fs, "size_bytes": int(p.get("size") or 0)}
@@ -107,7 +117,37 @@ def _open_disk_here(device: str, do: Runner | None = None) -> str:
     if code:
         _drop_folder(target)
         raise RuntimeError(f"The disk could not be opened: {(err or out).strip() or 'mount failed'}")
+    _note_opened(target, True)
     return target
+
+
+def opened() -> set[str]:
+    """The folders the host door opened a USB disk in (OPENED); empty outside the door."""
+    from backend import door
+
+    if not door.inside():
+        return set()
+    try:
+        with open(OPENED, encoding="utf-8") as f:
+            found = json.load(f)
+    except (OSError, ValueError):
+        return set()
+    return {p for p in found if isinstance(p, str)} if isinstance(found, list) else set()
+
+
+def _note_opened(folder: str, add: bool) -> None:
+    from backend import door
+
+    if not door.inside():
+        return
+    from backend.fsutil import atomic_write_json
+
+    now = opened() | {folder} if add else opened() - {folder}
+    try:
+        os.makedirs(os.path.dirname(OPENED), mode=0o700, exist_ok=True)
+        atomic_write_json(OPENED, sorted(now))
+    except OSError as e:  # an eject of it is refused, said then
+        logger.warning("[USB] The door's note of %s was not written: %s", folder, e)
 
 
 def eject(path: str, do: Runner | None = None) -> None:
@@ -124,12 +164,15 @@ def eject(path: str, do: Runner | None = None) -> None:
 def _eject_here(path: str, do: Runner | None = None) -> None:
     do = do or run
     real = _open_disk_folder(path)
-    if not real:
+    from backend import door
+
+    if not real or (door.inside() and real not in opened()):  # the door ejects only what it opened
         raise ValueError("That is not an open USB disk.")
     do(["sync"])
-    code, out, err = do(["umount", real])
+    code, out, err = do(["umount", "--", real])
     if code:
         raise RuntimeError(f"The disk is still in use, so it was not ejected: {(err or out).strip()}")
+    _note_opened(real, False)
     _drop_folder(real)
 
 

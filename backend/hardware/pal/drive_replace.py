@@ -127,6 +127,10 @@ def used_drives(run: Run, at_least: int = 0) -> list[dict[str, Any]]:
     # ejected, was offered for erasing (lsblk gives ZFS's pool id in decimal, btrfs's in lower case)
     known = pool_registry.pool_uuids()
     mounted_uuids |= {n.get("uuid") for d in devices for n in _walk(d) if str(n.get("uuid") or "").lower() in known}
+    from backend.hardware.pal import pool_live
+
+    live_devices, live_ids = pool_live.live_members(run)  # the pools mounted now, as the kernel says
+    mounted_uuids |= live_ids
     found = []
     for d in devices:
         nodes = _walk(d)
@@ -145,6 +149,7 @@ def used_drives(run: Run, at_least: int = 0) -> list[dict[str, Any]]:
             or str(n.get("name") or "") in busy_names
             or str(n.get("path") or "") in zfs_paths
             or os.path.realpath(str(n.get("path") or "")) in zfs_paths
+            or os.path.realpath(str(n.get("path") or "")) in live_devices
             for n in nodes
         ):
             continue

@@ -55,4 +55,7 @@ runuser -u "$owner" -- env DATA_DIR="$DATA" POOL_PATH=/mnt/storage "$CODE/venv/b
 if [ -s "$note" ]; then
   env DATA_DIR="$DATA" POOL_PATH=/mnt/storage "$CODE/venv/bin/python" -m backend.services.admin_verifiers console-sync "$note" \
     || echo "The root service's copy of the password was not updated: allowing apps full control may refuse it." >&2
+  # and of the second sign-in step (gone after --clear-2fa); nothing to change is not an error
+  env DATA_DIR="$DATA" POOL_PATH=/mnt/storage "$CODE/venv/bin/python" -m backend.services.admin_second_steps console-sync "$note" \
+    >/dev/null 2>&1 || true
 fi

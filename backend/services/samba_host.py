@@ -316,7 +316,10 @@ def reload(changed: dict[str, Any] | None, numbers: dict[str, int], do: Run | No
         return _through_door(
             "samba.reload", lambda changed, numbers: reload(changed, numbers, run), changed=changed, numbers=numbers
         )
-    if do is run:  # the door (or a host without one): smbd reads root's checked copy, never the file itself
+    # in the door (do is None there: the operation passes only the change) or where the door sent it
+    # back here: smbd reads root's checked copy, never the file itself, so the copy is written anew
+    # from the settings now, through the same checks as point_here (samba_trusted), before smbd reads
+    if do is run or (do is None and door.inside()):
         from backend.config import DATA_DIR
         from backend.services import samba_trusted
 

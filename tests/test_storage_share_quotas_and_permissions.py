@@ -41,6 +41,7 @@ def test_generic_linux_storage_adapter_creates_share_with_quotas_and_perms(mock_
     mock_get_samba.return_value = mock_samba
 
     adapter = GenericLinuxStorageAdapter(pool_path="/mnt/storage")
+    adapter._make_share_dir = lambda *_a, **_kw: "folder"  # the folder itself: tests of their own
     res = adapter.create_share(
         name="finance",
         path="/mnt/storage/finance",

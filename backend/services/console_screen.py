@@ -35,6 +35,16 @@ _ESCAPES = re.compile(r"\033\[[0-9;]*m")
 Run = Callable[[list[str]], tuple[int, str, str]]
 
 
+_UNPRINTABLE = re.compile(r"[\x00-\x1f\x7f-\x9f\\]")
+
+
+def plain(text: object, limit: int = 40) -> str:
+    """Text from a file the web process writes (a pool's name, the update's version), as the console
+    may show it: no control characters or escape sequences, which would reach the terminal, and no
+    backslash, which agetty reads as one of its own escapes (OS9-DOOR-29)."""
+    return _UNPRINTABLE.sub("?", str(text or ""))[:limit]
+
+
 def _paint(color: str, text: str) -> str:
     return f"{color}{text}{RESET}"
 
@@ -113,17 +123,17 @@ def pool_lines(run: Run, rows: list[dict[str, Any]] | None = None) -> list[str]:
 
         rows = pool_registry.load()
     zfs = _zfs(run) if any(r.get("fs_type") == "zfs" for r in rows) else {}
-    width = max([len(str(r.get("name") or "")) for r in rows] + [4]) + 2
+    width = max([len(plain(r.get("name"))) for r in rows] + [4]) + 2
     out = []
     for r in rows:
-        name = str(r.get("name") or "")
+        name = plain(r.get("name"))
         if r.get("ejected"):
             out.append(f"{name:<{width}}{_paint(MUTED, 'ejected')}")
             continue
-        if r.get("fs_type") == "zfs" and name in zfs:
-            health, used, size = zfs[name]
+        if r.get("fs_type") == "zfs" and str(r.get("name") or "") in zfs:
+            health, used, size = zfs[str(r.get("name") or "")]
             word = {"ONLINE": _paint(GREEN, "healthy"), "DEGRADED": _paint(AMBER, "degraded")}.get(
-                health, _paint(RED, health.lower())
+                health, _paint(RED, plain(health.lower(), 12))
             )
         else:
             mp = str(r.get("mountpoint") or "")
@@ -152,7 +162,7 @@ def updates_line(data_dir: str, now: float | None = None) -> str:
     if ((now or time.time()) - checked) > 3 * 86400:
         return _paint(MUTED, f"last checked {when}")
     if note.get("update_available"):
-        latest = str(note.get("latest") or "a new version")[:20]
+        latest = plain(note.get("latest") or "a new version", 20)
         return _paint(AMBER, f"Kiboto {latest} is ready") + _paint(MUTED, "   Settings, Updates")
     return f"up to date{_paint(MUTED, f', checked {when}')}"
 
@@ -231,7 +241,7 @@ def render(
     if copy:
         made = copy.get("made_at") or 0
         when = time.strftime("%d %b %Y, %H:%M", time.localtime(float(made))) if made else ""
-        before = str(copy.get("before") or "an update")
+        before = plain(copy.get("before") or "an update")
         lines += boxed(
             [
                 _paint(AMBER + BOLD, f"This start is from the copy made before Kiboto {before}"[: WIDTH - 4]),

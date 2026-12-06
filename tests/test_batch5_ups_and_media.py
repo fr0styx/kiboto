@@ -312,5 +312,5 @@ def test_eject_flushes_only_the_cards_own_filesystem(monkeypatch, tmp_path):
         _glob, "glob", lambda pattern: ["/mnt/disks/sd1"] if pattern.startswith("/mnt/disks/sd") else []
     )
     copy_engine.eject_media_slot("sd")
-    assert calls == [["sync", "-f", "/mnt/disks/sd1"], ["umount", "/mnt/disks/sd1"]]
+    assert calls == [["sync", "-f", "/mnt/disks/sd1"], ["umount", "--", "/mnt/disks/sd1"]]
     assert ["sync"] not in calls

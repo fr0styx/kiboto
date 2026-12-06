@@ -167,12 +167,61 @@ def _door_count(path: str) -> dict[str, int]:
 
 def _door_delete(path: str) -> dict[str, int]:
     """The door's side: deleted as root, only a folder that is a kept copy (_deletable, checked
-    here again). shutil.rmtree walks by folder fds and never follows a link."""
+    here again), and then through open folders (remove_by_fds): a folder on the way swapped for a
+    link after the check is refused, never followed."""
     why = _deletable(path)
     if why:
         raise PermissionError(f"not a kept copy ({why})")
-    left = remove_here(path)
+    left = remove_by_fds(path)
     return {"left": len(left)}
+
+
+_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+
+
+def remove_by_fds(path: str) -> list[str]:
+    """Deletes the folder `path` by name inside folders held open: its parent reached from the top
+    without following a link, the folder itself opened without following one, everything in it
+    removed by name (a link is removed, never followed). Returns what could not be deleted."""
+    from backend.services import dir_fds
+
+    parent, name = os.path.split(os.path.normpath(path))
+    left: list[str] = []
+    try:
+        pfd = dir_fds.open_dir_nofollow(os.sep, parent)
+    except OSError:
+        return [path]
+    try:
+        fd = os.open(name, _DIR_FLAGS, dir_fd=pfd)
+        try:
+            _empty_by_fd(fd, path, left)
+        finally:
+            os.close(fd)
+        if not left:
+            os.rmdir(name, dir_fd=pfd)
+    except OSError:
+        left.append(path)
+    finally:
+        os.close(pfd)
+    return left
+
+
+def _empty_by_fd(fd: int, where: str, left: list[str]) -> None:
+    import stat
+
+    for sub in os.listdir(fd):
+        try:
+            if stat.S_ISDIR(os.stat(sub, dir_fd=fd, follow_symlinks=False).st_mode):
+                child = os.open(sub, _DIR_FLAGS, dir_fd=fd)
+                try:
+                    _empty_by_fd(child, os.path.join(where, sub), left)
+                finally:
+                    os.close(child)
+                os.rmdir(sub, dir_fd=fd)
+            else:
+                os.unlink(sub, dir_fd=fd)
+        except OSError:
+            left.append(os.path.join(where, sub))
 
 
 def _deletable(path: str) -> str:

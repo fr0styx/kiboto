@@ -1,19 +1,25 @@
 """Kiboto OS: a share's compression is set by the root service (shares.set_compression), which
 looks the share's folder up by name; the web process only names the share and the value."""
 
+import os
 from types import SimpleNamespace
 
 import pytest
 
+from backend import config
 from backend.hardware import share_compression as sc
 from backend.services import host_door
+
+MEDIA = os.path.join(os.path.realpath(config.POOL_PATH), "media")
 
 
 class Pal:
     def list_shares(self):
         return [
-            SimpleNamespace(name="media", mountpoint="/mnt/storage/media"),
+            SimpleNamespace(name="media", mountpoint=MEDIA),
             SimpleNamespace(name="x", mountpoint=""),
+            SimpleNamespace(name="sys", mountpoint="/etc"),  # the share list is the web process's file
+            SimpleNamespace(name="opt", mountpoint="-o"),
         ]
 
 
@@ -21,14 +27,18 @@ def test_the_folder_is_looked_up_by_name(monkeypatch):
     monkeypatch.setattr("backend.hardware.pal_storage.get_storage_platform", Pal)
     seen = []
     monkeypatch.setattr(
-        sc, "set_value", lambda path, value, asleep=None: seen.append((path, value)) or {"value": value}
+        sc, "set_value", lambda path, value, asleep=None, **_kw: seen.append((path, value)) or {"value": value}
     )
     op = host_door.OPERATIONS["shares.set_compression"].run
     assert op(name="media", value="zstd") == {"value": "zstd"}
-    assert seen == [("/mnt/storage/media", "zstd")]
+    assert seen == [(MEDIA, "zstd")]
     for missing in ("x", "nope", "../etc"):
         with pytest.raises(sc.CompressionError):
             op(name=missing, value="zstd")
+    for outside in ("sys", "opt"):  # checked as any share's folder before root sets anything (OS9-DOOR-29)
+        with pytest.raises(ValueError):
+            op(name=outside, value="zstd")
+    assert len(seen) == 1
 
 
 def test_the_operation_is_registered():

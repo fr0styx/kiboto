@@ -375,15 +375,19 @@ def _retire_home(username: str, files: str, give_to: str) -> dict[str, Any]:
 
 def _share_compression(name: str, value: str) -> Any:
     """A share's compression, set as root for a share named by its name: its folder is looked up
-    here, never taken from the caller, and set_value checks the value against its filesystem."""
+    here, never taken from the caller, and checked as any share's folder (inside the storage folders,
+    not Kiboto's own; the share list is the web process's file); set_value checks the value
+    against its filesystem."""
     from backend.hardware import share_compression
     from backend.hardware.pal_storage import get_storage_platform
+    from backend.services.samba_engine import validate_share_path
 
     path = next(
         (str(sh.mountpoint) for sh in get_storage_platform().list_shares() if sh.name == name and sh.mountpoint), ""
     )
     if not path:
         raise share_compression.CompressionError(f"No share named {name}")
+    path = validate_share_path(path)  # ValueError: not a folder a share may have
 
     def asleep(folder: str) -> bool:
         from backend.services.rag_standby import is_backing_disk_in_standby
@@ -806,16 +810,29 @@ def _admin_verifier(**kw: Any) -> Any:
     return admin_verifiers.record_here(**kw)
 
 
+def _second_step(**kw: Any) -> Any:
+    """OS9-DOOR-25: the root service's own copy of each person's second sign-in step, which the
+    password-gated operations check; each change is checked there (admin_second_steps)."""
+    from backend.services import admin_second_steps
+
+    return admin_second_steps.record_here(**kw)
+
+
 def _admin_verifiers_at_start() -> None:
-    """A machine from before the copy: filled from the accounts database once (trust on first use)."""
-    from backend.services import admin_verifiers
+    """A machine from before the copies: filled from the accounts database once (trust on first use)."""
+    from backend.services import admin_second_steps, admin_verifiers
 
     if not admin_verifiers.applies():  # Kiboto OS only: elsewhere no root service keeps the copy
         return
-    try:
-        admin_verifiers.seed_once_here()
+    for name, copy in (("administrators' password", admin_verifiers), ("second sign-in steps'", admin_second_steps)):
+        try:
+            copy.seed_once_here()
+        except (OSError, ValueError, RuntimeError) as e:  # tried again at the next start
+            logger.warning("[Door] The %s copy was not filled: %s", name, e)
+    try:  # deleted accounts' second steps, secrets and all, out of root's copy (a deletion missed)
+        admin_second_steps.tidy_here()
     except (OSError, ValueError, RuntimeError) as e:  # tried again at the next start
-        logger.warning("[Door] The administrators' password copy was not filled: %s", e)
+        logger.warning("[Door] Deleted accounts' second sign-in steps were not tidied: %s", e)
 
 
 def _places_at_start() -> None:
@@ -1578,6 +1595,21 @@ OPERATIONS: dict[str, Operation] = {
             "verifier": TEXT,
             "actor_id": TEXT,
             "password": TEXT,
+        },
+        max_len=512,
+    ),
+    # the second sign-in steps those operations check (root's own; admin_second_steps)
+    "accounts.second_step": Operation(
+        _second_step,
+        {
+            "change": TEXT,
+            "user_id": TEXT,
+            "secret": TEXT,
+            "codes": LIST,
+            "code": TEXT,
+            "current_code": TEXT,
+            "password": TEXT,
+            "actor_id": TEXT,
         },
         max_len=512,
     ),

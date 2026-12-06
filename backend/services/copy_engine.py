@@ -233,10 +233,16 @@ def unmount_slot_here(slot: str) -> bool:
     "cards.eject"). Only the two slot names are taken, never a path."""
     if slot not in CARD_SLOTS:
         raise ValueError("slot must be sd or tf")
-    for mount_check in glob.glob(f"/mnt/disks/{slot}*") + glob.glob(f"/media/{slot}*"):
+    from backend import door
+    from backend.hardware import usb_mount
+
+    found = glob.glob(f"/mnt/disks/{slot}*") + glob.glob(f"/media/{slot}*")
+    if door.inside():  # the door unmounts only what it mounted itself (OS9-DOOR-29)
+        found = [p for p in found if p in usb_mount.opened()]
+    for mount_check in found:
         try:
             subprocess.run(["sync", "-f", mount_check], timeout=5.0)
-            subprocess.run(["umount", mount_check], timeout=3.0)
+            subprocess.run(["umount", "--", mount_check], timeout=3.0)
         except (OSError, subprocess.SubprocessError):
             ignored("backend.services.copy_engine.unmount_slot_here")
     return True
@@ -542,7 +548,7 @@ async def copy_one_file(src_f: str, dst_f: str, verify_checksum: bool = True) ->
                 Z_STATE.copy.add("copied", len(buf))
             await fdst.flush()
             with contextlib.suppress(AttributeError, OSError):
-                os.fdatasync(fdst.fileno())
+                getattr(os, "fdatasync", os.fsync)(fdst.fileno())  # fdatasync is Linux-only
             with contextlib.suppress(AttributeError, OSError):
                 if hasattr(os, "posix_fadvise") and hasattr(os, "POSIX_FADV_DONTNEED"):
                     os.posix_fadvise(fdst.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
@@ -622,6 +628,7 @@ def _slot_source(src_mode: str) -> tuple[str, bool]:
 
 
 CARD_MOUNT = "/tmp/sd_copy_mount"  # where a card is opened read-only for a copy
+DOOR_CARD_MOUNT = "/run/kiboto-door/card"  # the same, by the host door: a folder only root makes
 
 
 def _through_door() -> bool:
@@ -662,18 +669,19 @@ def _fat_kind(device: str) -> str:
     return ""
 
 
-def _mount_card_here(device: str, offset: int = 0) -> str:
-    os.makedirs(CARD_MOUNT, exist_ok=True)
+def _mount_card_here(device: str, offset: int = 0, where: str = "") -> str:
+    where = where or CARD_MOUNT
+    os.makedirs(where, mode=0o755, exist_ok=True)
     opts = "noatime,nodiratime,nosuid,nodev,noexec"
     # A camera writes FAT and exFAT file times in its local time without a zone, and Linux reads
     # them as UTC: a video shot at 17:13 in Sydney landed in the next day's folder. time_offset
     # tells the driver the zone (exFAT entries that carry their own offset keep it).
     if offset and _fat_kind(device):
         opts += f",time_offset={max(-720, min(840, int(offset)))}"
-    cmd = ["mount", "-r", "-o", opts, device, CARD_MOUNT]
+    cmd = ["mount", "-r", "-o", opts, "--", device, where]
     if run_bounded(cmd, timeout=60, capture_output=True).returncode != 0:
         raise Exception(f"Failed to mount {os.path.basename(device)}")
-    return CARD_MOUNT
+    return where
 
 
 def unmount_card() -> None:
@@ -689,7 +697,9 @@ def unmount_card() -> None:
 
 
 def card_in_door(device: str, offset: int = 0) -> str:
-    """The door's side (copy.mount): only a removable or USB drive that is mounted nowhere, read-only."""
+    """The door's side (copy.mount): only a removable or USB drive that is mounted nowhere and is no
+    part of a pool mounted now (as the kernel says, never the pool list), read-only, in the door's
+    own folder (never a fixed name in /tmp, where anyone may put something first)."""
     import json
     import stat
 
@@ -701,7 +711,7 @@ def card_in_door(device: str, offset: int = 0) -> str:
     if not is_block:
         raise ValueError("that is not a drive")
     r = run_bounded(
-        ["lsblk", "-J", "-s", "-o", "NAME,RM,HOTPLUG,TRAN,MOUNTPOINTS", real],
+        ["lsblk", "-J", "-s", "-o", "NAME,PATH,UUID,RM,HOTPLUG,TRAN,MOUNTPOINTS", real],
         timeout=15,
         capture_output=True,
         text=True,
@@ -721,12 +731,17 @@ def card_in_door(device: str, offset: int = 0) -> str:
     mounted = any(m for m in (nodes[0].get("mountpoints") or []) if m) if nodes else True
     if not removable or mounted:
         raise ValueError("only a card or stick that is not open anywhere")
-    return _mount_card_here(real, offset)
+    from backend.hardware import usb_mount
+    from backend.hardware.pal import pool_live
+
+    if pool_live.in_live_pool(every, usb_mount.run):
+        raise ValueError("that drive is part of a pool")
+    return _mount_card_here(real, offset, where=DOOR_CARD_MOUNT)
 
 
 def uncard_in_door() -> bool:
-    if os.path.ismount(CARD_MOUNT):
-        run_bounded(["umount", CARD_MOUNT], timeout=60)
+    if os.path.ismount(DOOR_CARD_MOUNT):
+        run_bounded(["umount", DOOR_CARD_MOUNT], timeout=60)
     return True
 
 

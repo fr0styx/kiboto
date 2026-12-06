@@ -13852,4 +13852,5 @@ export default {
   "err.too_much_staged": "Tus subidas sin terminar ya ocupan mucho espacio. Deja que terminen o cancela algunas.",
   "err.chunk_checksum": "Una parte de la subida llegó dañada. Envíala de nuevo.",
   "err.chunk_changed": "Una parte de esta subida cambió después de llegar. Envíala de nuevo.",
+  "err.door_refused": "El servicio root no aceptó el cambio, así que no cambió nada. Inténtalo de nuevo.",
 };

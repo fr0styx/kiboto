@@ -101,6 +101,14 @@ def verify_here(user_id: str, password: str) -> bool:
     return ok
 
 
+def listed_here() -> set[str]:
+    """Root: the accounts that are administrators in the root service's copy (filled first when it
+    never was, as for any check)."""
+    with _write:
+        _fill_if_pending()
+        return set(_load()["admins"])
+
+
 def _first(doc: dict[str, Any]) -> bool:
     """The copy is empty and has never held an administrator: the first one is taken without a password."""
     return not doc["admins"] and not doc.get("first_done")

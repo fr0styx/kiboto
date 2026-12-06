@@ -184,7 +184,7 @@ def read(path: str, *, asleep: Callable[[str], bool] = lambda _p: False, run: Ca
     if asleep(path):
         info["asleep"] = True
         return info
-    res = _call(run, ["btrfs", "property", "get", path, "compression"], 10)
+    res = _call(run, ["btrfs", "property", "get", "--", path, "compression"], 10)
     if res.returncode == 0:
         _, _, own = (res.stdout or "").strip().partition("=")
         if own:
@@ -212,7 +212,7 @@ def set_value(
     else:
         if current.get("asleep"):
             raise CompressionError("The disk with this share is asleep; wake it first")
-        cmd = ["btrfs", "property", "set", path, "compression", "none" if value == "off" else value]
+        cmd = ["btrfs", "property", "set", "--", path, "compression", "none" if value == "off" else value]
     res = _call(run, cmd, 15)
     if res.returncode != 0:
         raise CompressionError((res.stderr or res.stdout or "The change was refused").strip()[:300])

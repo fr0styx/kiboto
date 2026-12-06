@@ -7,6 +7,7 @@ by its address, though, so on a managed host Kiboto keeps the names and addresse
 containers in a marked block of /etc/hosts and brings it up to date as containers come and go.
 A container on the host's own network is the machine itself (127.0.0.1)."""
 
+import ipaddress
 import os
 import re
 import socket
@@ -41,8 +42,19 @@ def taken(text: str) -> set[str]:
     return found
 
 
+def _address(raw: object) -> str:
+    """A container's address as the hosts file may hold it: one plain IPv4 or IPv6 address, never
+    anything else Docker's answer might carry (a second word or line would be a second entry)."""
+    try:
+        ip = ipaddress.ip_address(str(raw))
+    except ValueError:
+        return ""
+    return "" if getattr(ip, "scope_id", None) else str(ip)  # fe80::1%<anything>: a zone may hold spaces
+
+
 def addresses(containers: list[dict[str, Any]], known: set[str] | frozenset[str] = _NEVER) -> dict[str, str]:
-    """{name: address} for running containers, from Docker's own list; never a name in `known`."""
+    """{name: address} for running containers, from Docker's own list; never a name in `known`,
+    never a dotted name and never a value that is not an address."""
     found: dict[str, str] = {}
     for c in containers:
         if str(c.get("State") or "").lower() != "running":
@@ -51,10 +63,10 @@ def addresses(containers: list[dict[str, Any]], known: set[str] | frozenset[str]
         ip = "127.0.0.1" if "host" in nets else ""
         for _net, cfg in sorted(nets.items()):
             if not ip and isinstance(cfg, dict) and cfg.get("IPAddress"):
-                ip = str(cfg["IPAddress"])
+                ip = _address(cfg["IPAddress"])
         for raw in c.get("Names") or []:
             name = str(raw).lstrip("/")
-            if ip and _NAME.match(name) and name.lower() not in known:
+            if ip and _NAME.fullmatch(name) and name.lower() not in known:
                 found[name] = ip
     return found
 

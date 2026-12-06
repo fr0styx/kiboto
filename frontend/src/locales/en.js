@@ -13852,4 +13852,5 @@ export default {
   "err.too_much_staged": "Your unfinished uploads already hold a lot of space. Let them finish or cancel some.",
   "err.chunk_checksum": "A piece of the upload arrived damaged. Send it again.",
   "err.chunk_changed": "A piece of this upload changed after it arrived. Send it again.",
+  "err.door_refused": "The root service did not take the change, so nothing changed. Try again.",
 };

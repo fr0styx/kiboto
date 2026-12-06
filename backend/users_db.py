@@ -1136,6 +1136,9 @@ def delete_user(user_id: str, db_path: str | None = None) -> bool:
             except Exception:
                 ignored("backend.users_db.delete_user")
     _evict_user_caches(user_id)
+    from backend import second_step_used
+
+    second_step_used.note_gone(user_id)  # Kiboto OS: and out of the root service's copy (ADR 0006)
     if target_user:
         _sign_in_changed(target_user["username"])
     _refresh_samba_access()  # the network lists no longer name them (SET-01)
@@ -2001,8 +2004,11 @@ def consume_user_recovery_code(
                 "UPDATE users SET mfa_recovery_codes_json = ?, updated_at = ? WHERE id = ?",
                 (json.dumps(updated), time.time(), user_id),
             )
-            return True
-        return False
+    if ok:  # used up for the root service too (OS9-DOOR-25), once the database has it
+        from backend import second_step_used
+
+        second_step_used.note_used(user_id, candidate_code)
+    return bool(ok)
 
 
 # ---------------------------------------------------------------------------

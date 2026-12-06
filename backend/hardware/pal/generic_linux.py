@@ -475,6 +475,81 @@ def _seal_after_create(name: str, recovery_key: str) -> str:
         return ""
 
 
+def _still_in(pfd: int, full_path: str) -> None:
+    """The folder at `full_path` is the one by its name in the folder held open as `pfd` (when it is
+    there at all): ValueError when a folder on the way was swapped for a link meanwhile."""
+    name = os.path.basename(full_path.rstrip("/"))
+    try:
+        held = os.stat(name, dir_fd=pfd, follow_symlinks=False)
+    except FileNotFoundError:
+        return
+    try:
+        seen = os.stat(full_path)
+    except OSError:
+        seen = None
+    if seen is None or (seen.st_dev, seen.st_ino) != (held.st_dev, held.st_ino):
+        raise ValueError("The shared folder's place changed while it was made; nothing more was done.")
+
+
+def _no_link_on_the_way(path: str) -> None:
+    """Checked again right before root sets a limit by the folder's name (OS9-DOOR-29): OSError when
+    a folder on the way, or the folder itself, is a link now. A missing folder is the limit's to say."""
+    try:
+        os.close(_open_nofollow(path))
+    except FileNotFoundError:
+        return
+
+
+def _make_share_dir_in(adapter, full_path: str, parent: str, pfd: int) -> str:
+    """_make_share_dir's work, with the parent already held open as pfd."""
+    from backend.hardware.pal.base import storage_tools
+
+    fs = "" if os.path.exists(full_path) else fs_of(parent)
+    if fs == "btrfs" and storage_tools()["btrfs"]:
+        code, _, err = adapter._run_cmd(["btrfs", "subvolume", "create", full_path])
+        if code == 0:
+            return "subvolume"
+        logger.warning("[PAL] %s: no btrfs subvolume (%s); a plain folder instead", full_path, err)
+    elif fs == "zfs" and storage_tools()["zfs"] and zfs_dataset_at(parent):
+        # a dataset of its own, mounted at the share's path by inheritance, so it can be snapshotted
+        child = f"{zfs_dataset_at(parent)}/{os.path.basename(full_path.rstrip('/'))}"
+        code, _, err = adapter._run_cmd(["zfs", "create", child])
+        if code == 0 and os.path.isdir(full_path):
+            return "dataset"
+        logger.warning("[PAL] %s: no ZFS dataset (%s); a plain folder instead", full_path, err)
+    try:
+        os.mkdir(os.path.basename(full_path.rstrip("/")), 0o755, dir_fd=pfd)
+    except FileExistsError:
+        logger.debug("[PAL] %s is there already: left as it is", full_path)
+    except OSError as e:
+        logger.warning("[PAL] Could not pre-create share dir %s: %s", full_path, e)
+    return "folder"
+
+
+def _open_nofollow(folder: str, create: bool = False) -> int:
+    """`folder` opened from the top one folder at a time, never through a link (OSError then);
+    missing folders on the way made (0755, as makedirs did) when `create`."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(os.sep, flags)
+    try:
+        for part in [p for p in folder.split(os.sep) if p and p != "."]:
+            if part == "..":
+                raise PermissionError("no way up in a shared folder's path")
+            try:
+                nxt = os.open(part, flags, dir_fd=fd)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                os.mkdir(part, 0o755, dir_fd=fd)
+                nxt = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+    except OSError:
+        os.close(fd)
+        raise
+    return fd
+
+
 class GenericLinuxStorageAdapter(StoragePlatformAdapter):
     """
     Generic Linux Storage Platform Adapter.
@@ -639,28 +714,17 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
     def _make_share_dir(self, full_path: str) -> str:
         """The share's folder (NREL-5). On btrfs it is a subvolume and on ZFS a dataset, so the
         default snapshots and quotas work on it; elsewhere, or if that fails, a plain folder.
-        Returns which it made."""
-        from backend.hardware.pal.base import storage_tools
-
+        Returns which it made. Its parent is held open from the top without following a link
+        (OS9-DOOR-29): a plain folder is made in that very folder, and whatever was made must be
+        the folder found there by name, or nothing more is done with it."""
         parent = os.path.dirname(full_path.rstrip("/")) or "/"
-        fs = "" if os.path.exists(full_path) else fs_of(parent)
-        if fs == "btrfs" and storage_tools()["btrfs"]:
-            code, _, err = self._run_cmd(["btrfs", "subvolume", "create", full_path])
-            if code == 0:
-                return "subvolume"
-            logger.warning("[PAL] %s: no btrfs subvolume (%s); a plain folder instead", full_path, err)
-        elif fs == "zfs" and storage_tools()["zfs"] and zfs_dataset_at(parent):
-            # a dataset of its own, mounted at the share's path by inheritance, so it can be snapshotted
-            child = f"{zfs_dataset_at(parent)}/{os.path.basename(full_path.rstrip('/'))}"
-            code, _, err = self._run_cmd(["zfs", "create", child])
-            if code == 0 and os.path.isdir(full_path):
-                return "dataset"
-            logger.warning("[PAL] %s: no ZFS dataset (%s); a plain folder instead", full_path, err)
+        pfd = _open_nofollow(parent, create=True)  # OSError: a link on the way
         try:
-            os.makedirs(full_path, exist_ok=True)
-        except OSError as e:
-            logger.warning("[PAL] Could not pre-create share dir %s: %s", full_path, e)
-        return "folder"
+            made = _make_share_dir_in(self, full_path, parent, pfd)
+            _still_in(pfd, full_path)
+        finally:
+            os.close(pfd)
+        return made
 
     def get_platform_type(self) -> PlatformType:
         return PlatformType.GENERIC_LINUX
@@ -1978,11 +2042,15 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         return _through_door("storage.share_limit", self._share_limit_here, path=path, quota_bytes=int(quota_bytes))
 
     def _share_limit_here(self, path: str, quota_bytes: int = 0) -> dict[str, Any]:
+        _no_link_on_the_way(path)
         return fs_quota.apply(path, quota_bytes, person_quota=False)
 
     def _share_folder_here(self, path: str, quota_bytes: int = 0) -> dict[str, Any]:
         made = self._make_share_dir(path)
-        return {"made": made, "quota": fs_quota.apply(path, quota_bytes) if quota_bytes > 0 else None}
+        if quota_bytes <= 0:
+            return {"made": made, "quota": None}
+        _no_link_on_the_way(path)
+        return {"made": made, "quota": fs_quota.apply(path, quota_bytes)}
 
     def create_share(
         self,

@@ -96,6 +96,12 @@ A new recovery key, a replaced data key and settings brought back from a pool no
 
 Root service: files it reads from the data folder are never read through a link or from a pipe, and long operations can no longer take all of its capacity. Deleting an administrator now asks for your own password.
 
+Root service: SSH keys, an app's full control and the machine cards and IOMMU settings now check your two-step code against the root service's own copy, which changes only with your password and a current code; a deleted person's entry is removed from it.
+
+Root service: apps' names in the system's hosts file are plain names with real addresses only; cards, USB disks and drives of a mounted pool are never opened or offered for erasing; ejecting unmounts only what Kiboto opened.
+
+Root service: kept copies, shared folders and their size limits are handled through the folders that were checked, never through a link put in their place; pool names reach the machine's screen without control characters.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -231,6 +237,8 @@ Restoring an app backup that was given its own name brings the app back under th
 Kiboto OS: Windows Previous Versions finds the snapshots of shared and private folders again.
 
 Adding a person with a role that does not exist is refused instead of quietly making them a family member.
+
+A change to the file server's settings now takes effect at once on Kiboto OS instead of waiting for the next restart.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

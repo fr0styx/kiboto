@@ -1527,13 +1527,15 @@ def test_the_door_opens_only_a_card_that_is_open_nowhere(audit, monkeypatch):
     )
     mounted = []
     monkeypatch.setattr(
-        copy_engine, "_mount_card_here", lambda d, offset=0: mounted.append(d) or copy_engine.CARD_MOUNT
+        copy_engine, "_mount_card_here", lambda d, offset=0, **kw: mounted.append((d, kw)) or kw["where"]
     )
 
     def card(device):
         return host_door.handle({"op": "copy.mount", "args": {"device": device, "offset": 660}}, 0)
 
-    assert card("/dev/sdc1")["result"] == copy_engine.CARD_MOUNT and mounted == ["/dev/sdc1"]
+    # in the door's own folder, never the fixed name in /tmp (OS9-DOOR-29)
+    assert card("/dev/sdc1")["result"] == copy_engine.DOOR_CARD_MOUNT
+    assert mounted == [("/dev/sdc1", {"where": copy_engine.DOOR_CARD_MOUNT})]
     tree["blockdevices"][0]["mountpoints"] = ["/"]
     assert card("/dev/sdc1")["ok"] is False  # open already
     tree["blockdevices"][0]["mountpoints"] = [None]
@@ -1550,7 +1552,7 @@ def test_the_door_opens_only_a_card_that_is_open_nowhere(audit, monkeypatch):
         lambda cmd, **kw: unmounted.append(cmd) or subprocess.CompletedProcess(cmd, 0, "", ""),
     )
     assert host_door.handle({"op": "copy.unmount", "args": {}}, 0)["ok"] and unmounted == [
-        ["umount", copy_engine.CARD_MOUNT]
+        ["umount", copy_engine.DOOR_CARD_MOUNT]
     ]
 
 

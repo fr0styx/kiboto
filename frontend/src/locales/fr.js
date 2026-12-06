@@ -13852,4 +13852,5 @@ export default {
   "err.too_much_staged": "Vos envois non terminés occupent déjà beaucoup de place. Laissez-les finir ou annulez-en.",
   "err.chunk_checksum": "Une partie de l’envoi est arrivée endommagée. Renvoyez-la.",
   "err.chunk_changed": "Une partie de cet envoi a changé après son arrivée. Renvoyez-la.",
+  "err.door_refused": "Le service root n'a pas accepté la modification, rien n'a donc changé. Réessayez.",
 };
