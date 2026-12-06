@@ -44,8 +44,13 @@ vi.mock('../components/remote-access.js', () => ({
 }));
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
-const until = async (fn, tries = 60) => {
-  for (let i = 0; i < tries && !fn(); i++) await new Promise((r) => setTimeout(r, 10));
+// waits up to 5 s (a busy test machine draws slowly) and fails with what it waited for, never silently
+const until = async (fn, tries = 500) => {
+  for (let i = 0; i < tries; i++) {
+    if (fn()) return;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error(`gave up waiting for: ${fn}`);
 };
 const searchCalls = () =>
   vi
@@ -260,6 +265,9 @@ describe('New text file, Properties, Rename several', () => {
     win.viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', altKey: true, bubbles: true }));
     await until(() => document.getElementById('fm-properties'));
     expect(document.querySelector('#fm-properties h3').textContent).toBe('Properties of a');
+    // keys reach the list only once the open window is closed
+    /** @type {HTMLElement} */ (document.querySelector('#fm-properties .fm-clash-x')).click();
+    await until(() => !document.getElementById('fm-properties'));
     win.selectedPaths.add('/mnt/user/a/a.txt');
     win.viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', altKey: true, bubbles: true }));
     await until(() => document.querySelector('#fm-properties h3')?.textContent === 'Properties of a.txt');
