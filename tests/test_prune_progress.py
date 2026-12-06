@@ -109,14 +109,17 @@ def test_progress_moves_and_a_second_start_returns_the_running_job():
 
 
 def test_stop_halts_between_images():
-    fake = FakeDocker(slow=0.15)
+    fake = FakeDocker()
+    fake.images += [{"Id": f"sha256:more{n}", "RepoTags": [f"more:{n}"], "Created": 5, "Size": 1} for n in range(12)]
+    fake.gate.clear()  # every removal waits until the stop was asked for
     with patch.object(dc, "_docker_request", fake), patch.object(dc, "add_event"):
         job, _ = dc.start_prune_job(all_images=True, prune_containers=False, prune_volumes=True)
-        _wait(job["id"], until=lambda j: j["images_done"] >= 1)
+        _wait(job["id"], until=lambda j: j["step"] == "images" and j["images_total"] == 15)
         assert dc.cancel_prune_job(job["id"])
+        fake.gate.set()
         job = _wait(job["id"])
     assert job["state"] == "cancelled"
-    assert len(fake.deleted) < 4
+    assert len(fake.deleted) <= dc.PRUNE_WORKERS + 1  # those already being removed (one has two names)
     assert next(s for s in job["steps"] if s["key"] == "volumes")["state"] == "skipped"
 
 

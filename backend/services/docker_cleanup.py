@@ -542,6 +542,55 @@ def _layers_size() -> int | None:
         return None
 
 
+PRUNE_WORKERS = 4  # images removed at the same time; Docker serves each removal on its own
+
+
+def _remove_image(img: dict[str, Any]) -> bool:
+    """One unused image removed (each of its names untagged); False when Docker kept it."""
+    tags = [t for t in (img.get("RepoTags") or []) if t and t != "<none>:<none>"]
+    label = tags[0] if tags else img.get("Id", "")[7:19]
+    refs = tags if len(tags) > 1 else [img["Id"]]
+    ok = False
+    for ref in refs:  # untagging each name of a multi-tag image removes it with the last one
+        status, res = _docker_request("DELETE", f"/images/{urllib.parse.quote(ref, safe='')}", timeout=300)
+        ok = status in (200, 404)
+        if status == 409:
+            logger.info(f"[Docker Prune] Kept image {label}: {res.get('message', 'in use')}")
+            break
+    return ok
+
+
+def _remove_images(job: dict[str, Any], unused: list[dict[str, Any]]) -> None:
+    """The images removed PRUNE_WORKERS at a time, newest first; an image another one in the list was
+    built on goes after, one at a time, once its children are gone. Stop is honoured before each
+    image (those already being removed finish)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    parents = {str(i.get("ParentId") or "") for i in unused} - {""}
+    leaves = [i for i in unused if i.get("Id") not in parents]
+    chained = [i for i in unused if i.get("Id") in parents]
+    started = [0]
+
+    def one(img: dict[str, Any]) -> None:
+        if job["_cancel"]:
+            return
+        tags = [t for t in (img.get("RepoTags") or []) if t and t != "<none>:<none>"]
+        with _PRUNE_LOCK:
+            started[0] += 1
+            n = started[0]
+        _update(job, message=f"Removing image {n} of {len(unused)}: {tags[0] if tags else img.get('Id', '')[7:19]}")
+        ok = _remove_image(img)
+        with _PRUNE_LOCK:
+            job["counts"]["images"] += 1 if ok else 0
+            job["images_done"] += 1
+        _update(job)
+
+    with ThreadPoolExecutor(max_workers=PRUNE_WORKERS, thread_name_prefix="docker-prune-image") as pool:
+        list(pool.map(one, leaves))
+    for img in chained:
+        one(img)
+
+
 def _remove_unused_images(job: dict[str, Any], all_images: bool) -> None:
     filters = urllib.parse.quote(json.dumps({"dangling": ["false" if all_images else "true"]}))
     st_i, images = _docker_request("GET", "/images/json" + ("" if all_images else f"?filters={filters}"), timeout=60)
@@ -553,27 +602,12 @@ def _remove_unused_images(job: dict[str, Any], all_images: bool) -> None:
     unused = [i for i in images if i.get("Id") not in in_use and not (set(i.get("RepoTags") or []) & in_use)]
     unused.sort(key=lambda i: i.get("Created", 0), reverse=True)  # children before their parents
     _update(job, images_total=len(unused), images_done=0, images_phase="before")
+    # the layers' size before and after is what was really freed: the images' own sizes count a
+    # layer they share once for each of them
     before = _layers_size()
     _update(job, images_phase="remove")
-    removed = 0
-    for n, img in enumerate(unused, start=1):
-        if job["_cancel"]:
-            break
-        tags = [t for t in (img.get("RepoTags") or []) if t and t != "<none>:<none>"]
-        label = tags[0] if tags else img.get("Id", "")[7:19]
-        _update(job, message=f"Removing image {n} of {len(unused)}: {label}")
-        refs = tags if len(tags) > 1 else [img["Id"]]
-        ok = False
-        for ref in refs:  # untagging each name of a multi-tag image removes it with the last one
-            status, res = _docker_request("DELETE", f"/images/{urllib.parse.quote(ref, safe='')}", timeout=300)
-            ok = status in (200, 404)
-            if status == 409:
-                logger.info(f"[Docker Prune] Kept image {label}: {res.get('message', 'in use')}")
-                break
-        removed += 1 if ok else 0
-        with _PRUNE_LOCK:
-            job["counts"]["images"] = removed
-        _update(job, images_done=n)
+    _remove_images(job, unused)
+    removed = job["counts"]["images"]
     swept = 0
     if not job["_cancel"]:
         # Sweep what one-by-one removal left (layers released by the removals above); Docker frees

@@ -254,6 +254,8 @@ Apps: the copy kept before an update, and an app backup, are written about twice
 
 Apps: an update shows how far its copy is ("1.2 of 6.5 GB") and a bar that only moves forward, and says when a parity check or drive rebuild makes it slower.
 
+Apps: cleaning up unused Docker images removes four at a time, so a cleanup of hundreds of old images finishes much sooner.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 
