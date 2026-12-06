@@ -13853,4 +13853,6 @@ export default {
   "err.chunk_checksum": "Una parte de la subida llegó dañada. Envíala de nuevo.",
   "err.chunk_changed": "Una parte de esta subida cambió después de llegar. Envíala de nuevo.",
   "err.door_refused": "El servicio root no aceptó el cambio, así que no cambió nada. Inténtalo de nuevo.",
+  "users.del_unfinished": "Algunos de sus datos aún no se pudieron quitar. El registro de seguridad indica cuáles.",
+  "srv.person_delete_door_down": "El servicio root de Kiboto no responde en este momento, así que no se eliminó a nadie. Inténtalo de nuevo en un momento.",
 };

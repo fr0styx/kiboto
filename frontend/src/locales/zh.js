@@ -13853,4 +13853,6 @@ export default {
   "err.chunk_checksum": "上传的一部分到达时已损坏。请重新发送。",
   "err.chunk_changed": "这次上传的一部分在到达后发生了变化。请重新发送。",
   "err.door_refused": "root 服务没有接受此更改，所以什么都没有改变。请重试。",
+  "users.del_unfinished": "其部分数据暂时无法删除。安全日志列出了具体内容。",
+  "srv.person_delete_door_down": "Kiboto 的 root 服务暂时没有响应，所以没有删除任何人。请稍后再试。",
 };

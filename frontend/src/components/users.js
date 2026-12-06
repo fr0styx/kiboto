@@ -469,10 +469,11 @@ export async function deletePerson(userId, username, choice, m) {
       const body = await res.json().catch(() => ({}));
       loadUsersList();
       const files = m.filesDoneText(body.files);
-      const said = [t('toast.user_deleted_2', 'User @{username} deleted.', { username }), files]
+      const left = m.unfinishedText(body.unfinished);
+      const said = [t('toast.user_deleted_2', 'User @{username} deleted.', { username }), files, left]
         .filter(Boolean)
         .join(' ');
-      showToast(said, body.files?.files === 'error' ? 'warning' : 'success');
+      showToast(said, body.files?.files === 'error' || left ? 'warning' : 'success');
     } else {
       const err = await ApiError.from(res);
       showToast(t('toast.could_not_delete_user', 'Could not delete user: {detail}', { detail: err.message }), 'error');

@@ -770,6 +770,7 @@ export default {
   "srv.own_app_folder_has_file": "{folder} already holds an app file. Choose another name, or remove that file first.",
   "srv.own_app_name_rule": "Use small letters, digits, hyphens and underscores, starting with a letter or digit.",
   "srv.own_app_name_taken": "An app named {name} exists already. Open it from Stacks to change it.",
+  "srv.person_delete_door_down": "Kiboto's root service is not answering just now, so nobody was deleted. Try again in a moment.",
   "srv.photo_folder_read_only": "Kiboto can't write in this folder.",
   "srv.photo_no_motion": "This photo has no video clip.",
   "srv.photo_no_preview": "This picture can't be shown.",

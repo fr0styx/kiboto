@@ -13853,4 +13853,6 @@ export default {
   "err.chunk_checksum": "A piece of the upload arrived damaged. Send it again.",
   "err.chunk_changed": "A piece of this upload changed after it arrived. Send it again.",
   "err.door_refused": "The root service did not take the change, so nothing changed. Try again.",
+  "users.del_unfinished": "Some of their data could not be removed yet. The security log lists what.",
+  "srv.person_delete_door_down": "Kiboto's root service is not answering just now, so nobody was deleted. Try again in a moment.",
 };

@@ -245,6 +245,18 @@ def _no_real_dpkg_lock(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_machine_accounts_record(monkeypatch, tmp_path):
+    """The root service's record of the machine accounts Kiboto made is never this machine's /etc."""
+    from backend.services import machine_accounts
+
+    monkeypatch.setattr(machine_accounts, "PATH", str(tmp_path / "machine-accounts.json"))
+    monkeypatch.setattr(machine_accounts, "ADOPTED", str(tmp_path / "machine-accounts.adopted"))
+    from backend.services import samba_host
+
+    monkeypatch.setattr(samba_host, "_TOLD", set())  # what was said once per run
+
+
+@pytest.fixture(autouse=True)
 def _web_off():
     """A chat turn sets "web allowed" for its context; each test starts with it off (ARC-13)."""
     from backend.services.chat_web_tools import _WEB_ALLOWED

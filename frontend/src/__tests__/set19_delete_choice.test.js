@@ -36,6 +36,14 @@ describe('deleting a person asks about their files (SET-19, Users decision 7)', 
     expect(m.filesDoneText(undefined)).toBe('');
   });
 
+  it('warns when part of the person is still there', () => {
+    expect(m.unfinishedText(['chats', 'machine_account'])).toBe(
+      'Some of their data could not be removed yet. The security log lists what.'
+    );
+    expect(m.unfinishedText([])).toBe('');
+    expect(m.unfinishedText(undefined)).toBe('');
+  });
+
   it('offers keep, give to each other person, and delete last, in red', async () => {
     get.mockResolvedValue({ users: [{ username: 'lea' }, { username: 'mum' }, { username: 'tom' }] });
     const run = vi.fn();

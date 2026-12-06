@@ -11,11 +11,13 @@ reloading, closing the shared folders that changed and ending blocked addresses'
 import contextlib
 import grp
 import os
+import pwd
 import re
 import shutil
 import stat
 import subprocess
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 from backend import door, runtime
@@ -255,21 +257,67 @@ def point_samba_here(conf: str, etc_conf: str = ETC_CONF, door_ok: bool = True) 
     return True
 
 
-def _clear_uid_holder(want: int, name: str, wanted_by_name: dict[str, int], do: Run) -> None:
-    """Frees a Kiboto-range UID held by a stale pre-restore account so `useradd -u <want>` succeeds."""
+def _getent(key: str | int, do: Run) -> list[str]:
+    """The machine's account `key` (a name or a number) as getent's seven fields; all empty for none."""
+    code, line, _ = do(["getent", "passwd", str(key)])
+    return (line.split(":") + [""] * 7)[:7] if code == 0 and ":" in line else [""] * 7
+
+
+def _kibotos_account(key: str | int, uid: int, do: Run) -> bool:
+    """Whether the machine's account `key` (a name or a number) is one Kiboto made with number `uid`,
+    read from getent's line: in the record with that number and still with Kiboto's marker. False
+    when it can't be told (the record can't be read): never a guess that removes an account."""
+    from backend.services import machine_accounts
+
+    fields = _getent(key, do)
+    name = fields[0].strip().lower()
+    entry = SimpleNamespace(pw_uid=int(fields[2]) if fields[2].isdigit() else -1, pw_gecos=fields[4])
+    try:
+        return bool(name) and _account_ok(name) and machine_accounts.kibotos(name, uid, lambda _n: entry)
+    except RuntimeError as e:
+        logger.warning("[Samba] %s", e)
+        return False
+
+
+_TOLD: set[tuple[str, str, int]] = set()  # (person, holder, number) already said, once per run
+
+
+def _not_kibotos(name: str, want: int, holder: str) -> None:
+    if (name, holder, want) in _TOLD:  # an add asks twice (the password, then the reload)
+        return
+    _TOLD.add((name, holder, want))
+    logger.warning(
+        "[Samba] %s gets no account on this machine: the account %s holds what their account needs (the "
+        "name, or the number %d their files carry) and Kiboto did not make it. Remove or rename that "
+        "account, and Kiboto makes theirs at the next change.",
+        name,
+        holder,
+        want,
+    )
+
+
+def _clear_uid_holder(want: int, name: str, wanted_by_name: dict[str, int], do: Run) -> bool:
+    """Whether the number `want` is free for `name`'s account: an account Kiboto made for someone
+    else (in its record, with that number and its marker; one left from before a settings restore)
+    is removed first. One made by hand is never removed, and the person then gets no account: their
+    private folder's files carry this number (smb_accounts never gives one again), so another number
+    would leave their files to the account that holds it and not to them. Said in plain words."""
     from backend.services.smb_accounts import FIRST_UID
 
     if not FIRST_UID <= want < 60000:
-        return
+        return True
     code, line, _ = do(["getent", "passwd", str(want)])
     if code != 0 or ":" not in line:
-        return
+        return True
     holder = line.split(":", 1)[0].strip().lower()
-    if not holder or holder == name or wanted_by_name.get(holder) == want or not _account_ok(holder):
-        return
+    if not holder or holder == name or wanted_by_name.get(holder) == want:
+        return True
+    if not _kibotos_account(want, want, do):
+        _not_kibotos(name, want, holder)
+        return False
     logger.info("[Samba] Removing stale Kiboto account %s holding UID %d before creating %s", holder, want, name)
     do(["smbpasswd", "-x", holder])
-    do(["userdel", holder])
+    return _userdel(holder, do)
 
 
 def ensure_accounts(numbers: dict[str, int], do: Run | None = None) -> None:
@@ -293,13 +341,32 @@ def ensure_accounts(numbers: dict[str, int], do: Run | None = None) -> None:
                 # person of the same name (A10); that person has no account of the machine
                 logger.warning("[Samba] %s is one of the machine's own accounts; the person keeps none", name)
                 continue
-            do(["userdel", name])
+            if uid is None or not _kibotos_account(name, uid, do):  # one made by hand with that name
+                _not_kibotos(name, want, name)
+                continue
+            _userdel(name, do)
         to_create.append((name, want))
+    from backend.services import machine_accounts
+
     for name, want in to_create:
-        _clear_uid_holder(want, name, wanted, do)
-        code, _, err = do(["useradd", "-M", "-N", "-u", str(want), "-g", "users", "-s", "/usr/sbin/nologin", name])
+        if not _clear_uid_holder(want, name, wanted, do):
+            continue
+        made = ["useradd", "-M", "-N", "-u", str(want), "-g", "users", "-s", "/usr/sbin/nologin"]
+        code, _, err = do([*made, "-c", machine_accounts.MARK, name])
         if code != 0:
             logger.warning("[Samba] The account of %s could not be made: %s", name, err)
+        else:
+            machine_accounts.made(name, want)
+
+
+def _userdel(name: str, do: Run) -> bool:
+    """userdel, and out of the record of the accounts Kiboto made when it went."""
+    if do(["userdel", name])[0] != 0:
+        return False
+    from backend.services import machine_accounts
+
+    machine_accounts.removed(name)
+    return True
 
 
 def running(do: Run | None = None) -> bool:
@@ -352,6 +419,9 @@ def set_password(name: str, number: int, password: str, do: Run | None = None) -
     if not _account_ok(name.lower()):
         return False
     ensure_accounts({name.lower(): number}, do)
+    if not _kibotos_account(name.lower(), int(number), do):  # none, or one made by hand: no password on it
+        logger.info("[Samba] No network password for %s: they have no account of Kiboto's on this machine", name)
+        return False
     code, _, err = do(["smbpasswd", "-s", "-a", name], feed=f"{password}\n{password}\n")
     if code != 0:
         logger.warning("[Samba] The network password of %s was not set: %s", name, err)
@@ -364,9 +434,86 @@ def remove(name: str, do: Run | None = None) -> bool:
     do = _runner(do)
     if not _account_ok(name):
         return False
-    ok = do(["smbpasswd", "-x", name])[0] == 0
-    do(["userdel", name])
+    account = name.lower()
+    uid = _getent(account, do)[2]
+    if not uid.isdigit():
+        return True  # no account of the machine by that name: nothing of Kiboto's to remove
+    if not _kibotos_account(account, int(uid), do):  # made by hand: never Kiboto's to remove
+        logger.warning("[Samba] The account %s was not made by Kiboto, so it stays on the machine", account)
+        return True
+    ok = do(["smbpasswd", "-x", account])[0] == 0
+    _userdel(account, do)
     return ok
+
+
+MACHINES_OWN = ("root", "kiboto", "kibadmin")  # web_user.USER, ssh_admin.USER: never a person's account
+
+
+def _a_persons_number(uid: int) -> bool:
+    from backend.services.smb_accounts import FIRST_UID, LAST_UID
+
+    return FIRST_UID <= uid < LAST_UID
+
+
+def account_left(name: str, lookup: Callable[[str], Any] | None = None) -> bool:
+    """Whether the machine still has the account Kiboto made for a person who was deleted: one by
+    that name with a number in Kiboto's range and Kiboto's marker (read only, so the web process,
+    which can't read root's record, can ask; an account made by hand is never "left")."""
+    from backend.services import machine_accounts
+
+    name = (name or "").lower()
+    if not ACCOUNT.fullmatch(name) or name in MACHINES_OWN:
+        return False
+    try:
+        entry = (lookup or pwd.getpwnam)(name)
+    except KeyError:
+        return False
+    return _a_persons_number(entry.pw_uid) and str(entry.pw_gecos or "").split(",", 1)[0] == machine_accounts.MARK
+
+
+def tidy_accounts_here(people: set[str], accounts: list[Any] | None = None, do: Run | None = None) -> list[str]:
+    """Root, at the host door's start: an account Kiboto made for a person who is no longer in the
+    accounts database (a deletion the root service missed: it was down, or stopped half-way) goes
+    out of Samba and off the machine. Only an account in Kiboto's own record (machine_accounts)
+    that still has that number and Kiboto's marker: one made by hand is never removed, even in the
+    same range; one in the range that no person has and the record does not name is only logged.
+    `people`: every username there is now; an empty set is refused. Returns the names removed."""
+    from backend.services import machine_accounts
+
+    if not people:
+        raise ValueError("the list of people is empty")
+    do = _runner(do)
+    keep = {str(p).lower() for p in people}
+    entries = pwd.getpwall() if accounts is None else accounts
+    by_name = {str(e.pw_name): e for e in entries}
+    machine_accounts.adopt_once_here(keep, do, entries)
+    record = machine_accounts.listed()
+    gone = []
+    for name, uid in sorted(record.items()):
+        if name in keep or name in MACHINES_OWN or not ACCOUNT.fullmatch(name):
+            continue
+        if name not in by_name:  # removed already (by hand, or before the record was told)
+            machine_accounts.removed(name)
+            continue
+        if not machine_accounts.kibotos(name, uid, by_name.__getitem__):
+            logger.warning("[Samba] %s is no longer the account Kiboto made; it is left as it is", name)
+            machine_accounts.removed(name)
+            continue
+        do(["smbpasswd", "-x", name])  # their Samba entry, when there still is one
+        if not _userdel(name, do):
+            logger.warning("[Samba] The account of deleted person %s was not removed", name)
+            continue
+        gone.append(name)
+    for name, e in by_name.items():
+        if _a_persons_number(e.pw_uid) and name.lower() not in keep and name not in record and name not in gone:
+            if name.lower() not in MACHINES_OWN:
+                logger.warning(
+                    "[Samba] %s has a number in Kiboto's range, no person and is not in Kiboto's record: left as it is",
+                    name,
+                )
+    if gone:
+        logger.warning("[Samba] %d deleted person(s)' machine accounts were removed: %s", len(gone), ", ".join(gone))
+    return gone
 
 
 def set_enabled(name: str, enabled: bool, do: Run | None = None) -> bool:
@@ -374,4 +521,9 @@ def set_enabled(name: str, enabled: bool, do: Run | None = None) -> bool:
         here = lambda name, enabled: set_enabled(name, enabled, run)  # noqa: E731
         return _through_door("samba.set_enabled", here, name=name, enabled=bool(enabled))
     do = _runner(do)
-    return _account_ok(name) and do(["smbpasswd", "-e" if enabled else "-d", name])[0] == 0
+    if not _account_ok(name):
+        return False
+    uid = _getent(name.lower(), do)[2]
+    if not uid.isdigit() or not _kibotos_account(name.lower(), int(uid), do):  # never one made by hand
+        return False
+    return do(["smbpasswd", "-e" if enabled else "-d", name])[0] == 0

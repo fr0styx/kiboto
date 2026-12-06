@@ -244,6 +244,8 @@ A change to the file server's settings now takes effect at once on Kiboto OS ins
 
 Opening WebDAV in the browser with no home folder yet makes it the way every home is made (with its size limit and snapshots) instead of a plain folder.
 
+Kiboto OS: deleting a person while Kiboto's root service is not answering is refused before anything changes, instead of leaving their machine account and file server sign-in behind; a deletion that still could not finish says so, and the root service removes a left-over account at its next start when it is one Kiboto made itself (never an account made by hand).
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

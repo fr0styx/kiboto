@@ -54,7 +54,11 @@ def test_the_accounts_are_kept_in_kibotos_data_folder():
 
 def test_each_person_is_a_user_of_the_machine_with_their_own_number(tools):
     tools.answers["id -u ana"] = (0, "20001", "")  # right already
-    tools.answers["id -u ben"] = (0, "20009", "")  # an older one with another number
+    tools.answers["id -u ben"] = (0, "20009", "")  # an older one with another number, made by Kiboto
+    tools.answers["getent passwd ben"] = (0, "ben:x:20009:100:Kiboto person:/:/usr/sbin/nologin", "")
+    from backend.services import machine_accounts
+
+    machine_accounts.made("ben", 20009)
     tools.answers["id -u cleo"] = (1, "", "no such user")
     tools.answers["id -u backup"] = (0, "34", "")  # Debian's own account: never deleted (A10)
     tools.answers["id -u kibadmin"] = (0, "20005", "")  # the SSH admin account's name
@@ -62,7 +66,20 @@ def test_each_person_is_a_user_of_the_machine_with_their_own_number(tools):
     assert tools.did("userdel") == [["userdel", "ben"]]
     made = tools.did("useradd")
     assert [c[-1] for c in made] == ["ben", "cleo"]
-    assert made[0] == ["useradd", "-M", "-N", "-u", "20002", "-g", "users", "-s", "/usr/sbin/nologin", "ben"]
+    assert made[0] == [
+        "useradd",
+        "-M",
+        "-N",
+        "-u",
+        "20002",
+        "-g",
+        "users",
+        "-s",
+        "/usr/sbin/nologin",
+        "-c",
+        "Kiboto person",
+        "ben",
+    ]
     tools.answers["useradd"] = (4, "", "UID 20003 is not unique")
     samba_host.ensure_accounts({"cleo": 20003}, tools)  # said in the log, and the others go on
 
@@ -98,6 +115,7 @@ def test_a_server_that_is_down_is_started_and_a_failed_start_is_said(tools):
 
 def test_passwords_and_switching_an_account(tools):
     tools.answers["id -u"] = (1, "", "")
+    tools.answers["getent passwd ana"] = (0, "ana:x:20001:100:Kiboto person:/:/usr/sbin/nologin", "")
     assert samba_host.set_password("Ana", 20001, "s3cret words", tools) is True
     cmd, feed = next((c, f) for c, f in tools.ran if c[0] == "smbpasswd")
     assert cmd == ["smbpasswd", "-s", "-a", "Ana"] and feed == "s3cret words\ns3cret words\n"
@@ -106,8 +124,22 @@ def test_passwords_and_switching_an_account(tools):
     assert samba_host.set_password("Ana", 20001, "x", tools) is False
     assert samba_host.set_enabled("Ana", False, tools) and tools.did("smbpasswd -d") == [["smbpasswd", "-d", "Ana"]]
     assert samba_host.set_enabled("Ana", True, tools) and tools.did("smbpasswd -e")
-    assert samba_host.remove("Ana", tools) is True
-    assert tools.did("smbpasswd -x") and tools.did("userdel")[-1] == ["userdel", "Ana"]
+    assert samba_host.remove("Ana", tools) is True  # made above, so in Kiboto's record
+    assert tools.did("smbpasswd -x") == [["smbpasswd", "-x", "ana"]] and tools.did("userdel")[-1] == ["userdel", "ana"]
+
+
+def test_removing_a_person_never_removes_an_account_made_by_hand(tools, caplog):
+    """A person who got no account because one of the same name was made by hand: deleting them
+    leaves that account and its Samba entry alone."""
+    import logging
+
+    tools.answers["getent passwd ana"] = (0, "ana:x:25000:1000:Ana:/home/ana:/bin/bash", "")
+    with caplog.at_level(logging.WARNING, logger=samba_host.logger.name):
+        assert samba_host.remove("ana", tools) is True
+    assert not tools.did("userdel") and not tools.did("smbpasswd")
+    assert "was not made by Kiboto" in caplog.text
+    tools.answers["getent passwd ana"] = (2, "", "")  # no account at all: nothing to do
+    assert samba_host.remove("ana", tools) is True and not tools.did("userdel")
 
 
 def test_the_runner_answers_for_a_missing_tool():
@@ -135,6 +167,8 @@ def engine(tmp_path, monkeypatch, tools):
     )
     monkeypatch.setattr(samba_engine, "_people_names", lambda: {"ana"})
     monkeypatch.setattr("backend.services.smb_accounts.uid_of", lambda name: 20001)
+    tools.answers["id -u ana"] = (1, "", "no such user")  # not on the machine yet
+    tools.answers["getent passwd ana"] = (0, "ana:x:20001:100:Kiboto person:/:/usr/sbin/nologin", "")
     e = samba_engine.SambaEngine()
     return e, seen
 
@@ -150,8 +184,8 @@ def test_on_a_managed_host_the_engine_drives_the_machines_samba(engine, tools):
     assert tools.did("useradd")[0][-1] == "ana" and (tools.did("systemctl restart") or tools.did("smbcontrol"))
     assert e.sync_samba_user("ana", "a long password") is True and tools.did("smbpasswd -s -a")
     assert e.sync_samba_user("ana") is False  # no password: nothing to set
-    assert e.sync_samba_user("ana", delete=True) is True and tools.did("smbpasswd -x")
     assert e.set_account_enabled("ana", False) is True and tools.did("smbpasswd -d")
+    assert e.sync_samba_user("ana", delete=True) is True and tools.did("smbpasswd -x")
     st = e.get_status()
     assert (st.mode, st.native_samba_active, st.sidecar_status, st.running) == ("host_native", True, "not_needed", True)
 
@@ -187,10 +221,18 @@ def test_a_share_or_address_that_reads_as_an_option_is_not_passed_on(tools):
 
 
 def test_ensure_accounts_clears_stale_kiboto_uid_holder_and_handles_swaps(tools):
-    # Stale account `tempuser` holds Kiboto-range UID 20000 before restore brings `ana: 20000`
+    # Stale account `tempuser`, one Kiboto made, holds UID 20000 before restore brings `ana: 20000`
+    from backend.services import machine_accounts
+
+    machine_accounts.made("tempuser", 20000)
     tools.answers["id -u ana"] = (1, "", "no such user")
-    tools.answers["getent passwd 20000"] = (0, "tempuser:x:20000:100::/home/tempuser:/usr/sbin/nologin", "")
+    tools.answers["getent passwd 20000"] = (
+        0,
+        "tempuser:x:20000:100:Kiboto person:/home/tempuser:/usr/sbin/nologin",
+        "",
+    )
     samba_host.ensure_accounts({"ana": 20000}, tools)
+    assert machine_accounts.listed() == {"ana": 20000}  # tempuser out of the record, ana in
     assert ["smbpasswd", "-x", "tempuser"] in tools.did("smbpasswd")
     assert ["userdel", "tempuser"] in tools.did("userdel")
     assert tools.did("useradd")[-1] == [
@@ -203,6 +245,8 @@ def test_ensure_accounts_clears_stale_kiboto_uid_holder_and_handles_swaps(tools)
         "users",
         "-s",
         "/usr/sbin/nologin",
+        "-c",
+        "Kiboto person",
         "ana",
     ]
 
@@ -219,8 +263,77 @@ def test_ensure_accounts_clears_stale_kiboto_uid_holder_and_handles_swaps(tools)
     tools.answers.clear()
     tools.answers["id -u ana"] = (1, "", "no such user")
     tools.answers["id -u ben"] = (0, "20000", "")
+    tools.answers["getent passwd ben"] = (0, "ben:x:20000:100:Kiboto person:/:/usr/sbin/nologin", "")
+    machine_accounts.made("ben", 20000)
     samba_host.ensure_accounts({"ana": 20000, "ben": 20001}, tools)
     cmds = [c for c, _ in tools.ran]
     assert cmds.index(["userdel", "ben"]) < cmds.index(
-        ["useradd", "-M", "-N", "-u", "20000", "-g", "users", "-s", "/usr/sbin/nologin", "ana"]
+        ["useradd", "-M", "-N", "-u", "20000", "-g", "users", "-s", "/usr/sbin/nologin", "-c", "Kiboto person", "ana"]
     )
+
+
+def test_a_hand_made_account_on_the_wanted_number_survives(tools, caplog):
+    """An account the owner made by hand holding a person's number is never removed, and the person
+    gets no other number (their files carry this one): said in plain words."""
+    import logging
+
+    from backend.services import machine_accounts
+
+    tools.answers["id -u ana"] = (1, "", "no such user")
+    tools.answers["getent passwd 20000"] = (0, "bob:x:20000:1000:Bob:/home/bob:/bin/bash", "")
+    with caplog.at_level(logging.WARNING, logger=samba_host.logger.name):
+        samba_host.ensure_accounts({"ana": 20000}, tools)
+    assert not tools.did("userdel") and not tools.did("useradd") and not tools.did("smbpasswd")
+    assert "ana gets no account on this machine" in caplog.text and "bob" in caplog.text
+    # in the record but without the marker (renamed or reused by hand): still not removed
+    machine_accounts.made("bob", 20000)
+    samba_host.ensure_accounts({"ana": 20000}, tools)
+    assert not tools.did("userdel") and not tools.did("useradd")
+    # a record that can't be read: nothing removed either
+    tools.answers["getent passwd 20000"] = (0, "bob:x:20000:100:Kiboto person:/:/usr/sbin/nologin", "")
+    with open(machine_accounts.PATH, "w") as f:
+        f.write("{broken")
+    samba_host.ensure_accounts({"ana": 20000}, tools)
+    assert not tools.did("userdel") and not tools.did("useradd")
+
+
+def test_a_hand_made_account_with_a_persons_name_survives(tools, caplog):
+    """An account the owner made by hand with a person's name and another number in Kiboto's range is
+    never deleted and made again; the person gets no machine account, said in plain words."""
+    import logging
+
+    from backend.services import machine_accounts
+
+    tools.answers["id -u ana"] = (0, "25000", "")
+    tools.answers["getent passwd ana"] = (0, "ana:x:25000:1000:Ana:/home/ana:/bin/bash", "")
+    with caplog.at_level(logging.WARNING, logger=samba_host.logger.name):
+        samba_host.ensure_accounts({"ana": 20000}, tools)
+    assert not tools.did("userdel") and not tools.did("useradd")
+    assert "ana gets no account on this machine" in caplog.text
+    machine_accounts.made("ana", 25000)  # in the record, but without the marker: still left alone
+    samba_host.ensure_accounts({"ana": 20000}, tools)
+    assert not tools.did("userdel") and not tools.did("useradd")
+    tools.answers["id -u ana"] = (0, "not-a-number", "")
+    samba_host.ensure_accounts({"ana": 20000}, tools)
+    assert not tools.did("userdel") and not tools.did("useradd")
+
+
+def test_a_person_blocked_by_a_hand_made_account_never_gets_a_samba_password_on_it(tools, caplog):
+    """A hand-made account holds the person's name: Kiboto sets no network password on it, never
+    turns it on or off, and says why only once however often it is asked."""
+    import logging
+
+    tools.answers["id -u ana"] = (0, "25000", "")
+    tools.answers["getent passwd ana"] = (0, "ana:x:25000:1000:Ana:/home/ana:/bin/bash", "")
+    with caplog.at_level(logging.WARNING, logger=samba_host.logger.name):
+        assert samba_host.set_password("ana", 20001, "the person's password", tools) is False  # added
+        assert samba_host.set_password("ana", 20001, "a new password", tools) is False  # changed
+        assert samba_host.set_enabled("ana", True, tools) is False  # turned on (status, sign-in hours)
+        assert samba_host.set_enabled("ana", False, tools) is False
+        samba_host.reload({"shares": [], "ips": [], "homes": False}, {"ana": 20001}, tools)
+    assert not tools.did("smbpasswd") and not tools.did("useradd") and not tools.did("userdel")
+    assert caplog.text.count("ana gets no account on this machine") == 1
+    tools.answers["getent passwd ana"] = (2, "", "")  # no account at all: no password either
+    tools.answers["id -u ana"] = (1, "", "no such user")
+    tools.answers["useradd"] = (1, "", "cannot lock /etc/passwd")
+    assert samba_host.set_password("ana", 20001, "x", tools) is False and not tools.did("smbpasswd")

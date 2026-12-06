@@ -1881,7 +1881,13 @@ def delete_user_endpoint(
     home = home_of(target["username"]) if target else ""
     files_done: dict[str, Any] = {"files": "none"}
     links_gone = 0
+    left: list[str] = []
     password = data.current_password if data else ""  # gitleaks:allow (the typed password field)
+    from backend.services import person_delete
+
+    refused = person_delete.refused() if target else None  # Kiboto OS: never half a deletion without root
+    if refused is not None:
+        return refused
     refused = admin_copy.removed(target, principal.user_id or "", password)  # Kiboto OS: the root service's copy first
     if refused is not None:
         return refused
@@ -1894,7 +1900,7 @@ def delete_user_endpoint(
         if target:
             from backend.services.user_data import erase_user_data
 
-            erase_user_data(target)
+            erased = erase_user_data(target)
             from backend.services.people_groups import without_person
 
             without_person(target["username"])  # E6: and out of their groups
@@ -1913,15 +1919,19 @@ def delete_user_endpoint(
             _forget_clouds(target["username"], str(user_id))
             _forget_name_grants(target["username"])
             files_done = _retire_files(target, files, recipient["username"] if recipient else "", home)
+            left = person_delete.unfinished(target["username"], erased)
+        extra = {"unfinished": left} if left else {}
+        if left:
+            logger.error("[Users] The deletion of %s left this unfinished: %s", user_id, ", ".join(left))
         log_security_event(
             "user.deleted",
             "success",
             actor_id=principal.user_id,
             actor_username=principal.username,
             actor_ip=_client_ip(request),
-            details={"deleted_user_id": user_id, **files_done, "share_links": links_gone},
+            details={"deleted_user_id": user_id, **files_done, "share_links": links_gone, **extra},
         )
-        return {"status": "ok", "files": files_done, "share_links": links_gone}
+        return {"status": "ok", "files": files_done, "share_links": links_gone, **extra}
     except ValueError as e:
         return error_response(400, str(e))
 

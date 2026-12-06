@@ -222,6 +222,21 @@ def _ids_in_database() -> set[str]:
     return {str(i) for i in found}
 
 
+def names_in_database() -> set[str]:
+    """Every username the accounts database has (lower case), read as its owner (never as root), for
+    the root service's tidy of deleted people's machine accounts (samba_host.tidy_accounts_here).
+    RuntimeError when it can't be read or the answer is empty, as _ids_in_database."""
+    from backend.services import as_data_owner
+
+    code, out = as_data_owner.run("backend.services.admin_second_steps", {"list": "names"})
+    if code != 0:
+        raise RuntimeError(f"The accounts database could not be read (code {code}).")
+    found = json.loads(out or "[]")
+    if not isinstance(found, list) or not found:
+        raise RuntimeError("The accounts database's answer is not in the right form.")
+    return {str(n).lower() for n in found}
+
+
 def tidy_here() -> int:
     """Root, at the door's start: entries of accounts the accounts database no longer has, and that
     are no administrators for the root service, are taken out. How many."""
@@ -335,6 +350,13 @@ def _all_ids() -> list[str]:
         return [str(r[0]) for r in conn.execute("SELECT id FROM users").fetchall()]
 
 
+def _all_names() -> list[str]:
+    from backend.users_db import users_db_session
+
+    with users_db_session(None, readonly=True) as conn:
+        return [str(r[0]) for r in conn.execute("SELECT username FROM users").fetchall()]
+
+
 def _in_database(one: str = "") -> dict[str, dict[str, Any]]:
     from backend.services.ssh_reauth import recovery_hashes
     from backend.users_db import get_user_mfa, list_users
@@ -366,6 +388,9 @@ def main(argv: list[str]) -> int:
         return 2
     if isinstance(req, dict) and req.get("list") == "ids":
         print(json.dumps(_all_ids()))
+        return 0
+    if isinstance(req, dict) and req.get("list") == "names":
+        print(json.dumps(_all_names()))
         return 0
     if not isinstance(req, dict) or req.get("list") != "second_steps":
         return 2

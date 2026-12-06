@@ -29,7 +29,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe('deleting an administrator', () => {
   it('asks for your own password and sends it with the delete', async () => {
-    const m = { deleteQuery: () => '?files=keep', filesDoneText: () => '' };
+    const m = { deleteQuery: () => '?files=keep', filesDoneText: () => '', unfinishedText: () => '' };
     const done = deletePerson('u2', 'ann', 'keep', m);
     await tick();
     await tick();
@@ -45,7 +45,11 @@ describe('deleting an administrator', () => {
 
   it('cancelling deletes nobody', async () => {
     calls.length = 0;
-    const done = deletePerson('u3', 'bob', 'keep', { deleteQuery: () => '', filesDoneText: () => '' });
+    const done = deletePerson('u3', 'bob', 'keep', {
+      deleteQuery: () => '',
+      filesDoneText: () => '',
+      unfinishedText: () => '',
+    });
     await tick();
     await tick();
     /** @type {HTMLElement} */ (

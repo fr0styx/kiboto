@@ -68,6 +68,13 @@ export function filesDoneText(done) {
   });
 }
 
+/** A warning when part of the person is still there (the server lists it: their machine account,
+ * chats or search entries it could not erase); '' when everything went. */
+export function unfinishedText(left) {
+  if (!Array.isArray(left) || !left.length) return '';
+  return t('users.del_unfinished', 'Some of their data could not be removed yet. The security log lists what.');
+}
+
 /** The choices, as sheet items: keep, give to each other person, delete. */
 export function deleteChoices(username, others, onPick) {
   return [

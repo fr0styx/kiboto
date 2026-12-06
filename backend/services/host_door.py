@@ -2111,6 +2111,22 @@ def samba_private_at_start() -> bool:
         return False
 
 
+def people_accounts_at_start() -> list[str]:
+    """Kiboto OS: machine accounts Kiboto made for people who were deleted while the root service
+    missed it (down, or stopped half-way) go out of Samba and off the machine before the door serves;
+    only those in Kiboto's own record (machine_accounts), never one made by hand. The people come
+    from the accounts database, read as its owner; when it can't be read nothing is removed."""
+    from backend.services import admin_second_steps, samba_host
+
+    if not samba_host.active():
+        return []
+    try:
+        return samba_host.tidy_accounts_here(admin_second_steps.names_in_database())
+    except (OSError, RuntimeError, ValueError) as e:  # tried again at the next start
+        logger.warning("[Door] Deleted people's machine accounts were not checked: %s", e)
+        return []
+
+
 def samba_logs_at_start() -> bool:
     """Kiboto OS: Kiboto's log folder for what smbd writes for it, and smbd's settings moved there
     once from Samba's own folder, which the web process can't read (samba_host.move_logs_once).
@@ -2160,6 +2176,7 @@ def main() -> int:
     settle_at_start()
     samba_private_at_start()
     samba_logs_at_start()
+    people_accounts_at_start()
     threading.Thread(target=firewall_at_start, name="Firewall", daemon=True).start()
     from backend.config import RAW_DOCKER_SOCK
 
