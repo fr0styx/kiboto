@@ -37,12 +37,17 @@ export const RESPONSIVE_QUERY = '(max-width: 1024px), (pointer: coarse)';
 let _responsiveCssPromise = null;
 let _responsiveWatchInstalled = false;
 
-/** Load mobile/tablet/touch stylesheets once when a narrow viewport, touch pointer, or mobile mode is active. */
+/** Load mobile/tablet/touch stylesheets once when a narrow viewport, touch pointer, or mobile mode is active.
+ *  Resolves true once they are in, false when they could not be loaded (the next call tries again). */
 export function ensureResponsiveStyles() {
   if (_responsiveCssPromise) return _responsiveCssPromise;
-  _responsiveCssPromise = import('./styles/responsive-lazy.css').catch(() => {
-    _responsiveCssPromise = null;
-  });
+  _responsiveCssPromise = import('./styles/responsive-lazy.css').then(
+    () => true,
+    () => {
+      _responsiveCssPromise = null;
+      return false;
+    }
+  );
   return _responsiveCssPromise;
 }
 

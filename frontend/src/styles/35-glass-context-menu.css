@@ -57,13 +57,13 @@ body.theme-light #desktop-wallpaper-dimmer {
 body.no-specular-glow #management-modal-overlay #management-window:not(.active-window),
 body.no-specular-glow .os-window:not(.active-window) {
   border-color: var(--kb-line-8);
-  box-shadow: var(--kb-shadow-soft, 0 10px 28px var(--kb-shade-45));
+  box-shadow: var(--kb-shadow-soft, 0 10px 28px var(--kb-shade-40));
 }
 
 body.no-specular-glow #management-modal-overlay #management-window.active-window,
 body.no-specular-glow .os-window.active-window {
   border-color: var(--kb-line-22, var(--kb-line-12)) !important;
-  box-shadow: 0 24px 56px var(--kb-shade-70, var(--kb-shade-45)) !important;
+  box-shadow: 0 24px 56px var(--kb-shade-70, var(--kb-shade-40)) !important;
 }
 
 .os-window:not(.active-window) > .os-window-header,

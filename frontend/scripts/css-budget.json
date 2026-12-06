@@ -3,7 +3,7 @@
   "buttonClasses": 76,
   "inlineStyles": 969,
   "emojiIcons": 2,
-  "colours": 2525,
+  "colours": 2524,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -113,7 +113,7 @@
     "frontend/src/styles/18-toasts-dialogs.css": 21,
     "frontend/src/styles/19-management-window.css": 51,
     "frontend/src/styles/20-backup-buttons.css": 83,
-    "frontend/src/styles/22-window-snap.css": 9,
+    "frontend/src/styles/22-window-snap.css": 8,
     "frontend/src/styles/23-mobile-stacked.css": 12,
     "frontend/src/styles/24-tablet-bottom-sheet.css": 23,
     "frontend/src/styles/25-mobile-ergonomics.css": 148,

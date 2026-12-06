@@ -35,6 +35,7 @@ import {
   switchWorkspace,
 } from './dock/shortcuts.js';
 import { initSnapAssistFlyout } from './dock/snap-assist.js';
+import { initStackedViewToggle } from './dock/stacked-view.js';
 import { getActiveWindowElement, restoreWindowSnap } from './dock/snap.js';
 import { initTopbarUserPill } from './dock/user-pill.js';
 import { bringToFront, makeDraggable, makeResizable } from './dock/window-drag.js';
@@ -46,7 +47,6 @@ import {
   saveWindowBounds,
   setWindowRestorationComplete,
 } from './dock/window-state.js';
-import { COMPACT_MAX } from '../device.js';
 export { KNOWN_APPS, showDockItemContextMenu, toggleFmWindowSwitcher } from './dock/apps.js';
 export { openConsoleWindow, toggleConsoleMaximize } from './dock/console-window.js';
 export { initDraggableDesktopIcons } from './dock/desktop-icons.js';
@@ -250,10 +250,7 @@ export function initDockSystem() {
     makeDraggable(crModal, crHeader, 'cloud-remote');
   }
 
-  // Mobile / Stacked Mode Toggle & Auto-detection
-  const mobileToggleBtn = document.getElementById('mobile-view-toggle-btn');
-  const storedMobile = localStorage.getItem('kiboto_mobile_mode');
-  const isMobileInitial = storedMobile === '1' || (storedMobile === null && window.innerWidth <= COMPACT_MAX);
+  // Stacked view (mobile mode): on by itself on narrow screens, a top-bar button where it helps
   const purgeAllMobileWindows = () => {
     document
       .querySelectorAll(
@@ -261,34 +258,17 @@ export function initDockSystem() {
       )
       .forEach(clearMobileInlineBounds);
   };
+  const isMobileInitial = initStackedViewToggle({
+    onEnter: purgeAllMobileWindows,
+    // Back to desktop windows: the resize handlers put each window where it was saved.
+    onLeave: () => window.dispatchEvent(new Event('resize')),
+  });
   if (isMobileInitial) {
-    document.body.classList.add('mobile-mode');
-    if (mobileToggleBtn) mobileToggleBtn.classList.add('active');
     purgeAllMobileWindows();
     // On mobile load, start with a clean mobile desktop by minimizing the heavy console window
     if (consoleOverlay) {
       DockManager.minimize('console');
     }
-  }
-
-  if (mobileToggleBtn) {
-    mobileToggleBtn.addEventListener('click', () => {
-      const isMobile = document.body.classList.toggle('mobile-mode');
-      mobileToggleBtn.classList.toggle('active', isMobile);
-      mobileToggleBtn.title = isMobile
-        ? t('dock.stacked_on', 'Stacked view: click for desktop windows')
-        : t('dock.stacked_off', 'Switch to the stacked view');
-      localStorage.setItem('kiboto_mobile_mode', isMobile ? '1' : '0');
-      if (isMobile) {
-        purgeAllMobileWindows();
-      } else {
-        // Back to desktop windows: the resize handlers put each window where it was saved.
-        window.dispatchEvent(new Event('resize'));
-      }
-      if (window.refreshDesktopIconPositions) {
-        window.refreshDesktopIconPositions();
-      }
-    });
   }
 
   // Keyboard navigation for OS dock

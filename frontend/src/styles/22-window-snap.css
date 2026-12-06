@@ -127,8 +127,8 @@
 }
 
 #mobile-view-toggle-btn.active {
-  background: var(--accent);
-  color: #0b1f1a;
+  background: var(--brand);
+  color: var(--accent-contrast-fg);
   box-shadow: 0 0 10px rgba(var(--c-primary-rgb), 0.4);
 }
 

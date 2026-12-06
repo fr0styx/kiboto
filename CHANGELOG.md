@@ -256,6 +256,10 @@ Apps: an update shows how far its copy is ("1.2 of 6.5 GB") and a bar that only 
 
 Apps: cleaning up unused Docker images removes four at a time, so a cleanup of hundreds of old images finishes much sooner.
 
+The stacked-view button no longer shows on a wide screen with a mouse, where pressing it left the screen blank; on tablets and touch screens it loads the stacked layout before switching, and its icon stays visible while it is on.
+
+Several buttons, borders and window shadows that used a colour that was never defined now draw with the theme's colours.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 
