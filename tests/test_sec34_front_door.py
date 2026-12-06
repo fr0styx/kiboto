@@ -37,7 +37,8 @@ def rclone(monkeypatch):
 
     def answer(request: httpx.Request) -> httpx.Response:
         seen.append(request)
-        if request.headers.get("authorization", "").endswith(base64.b64encode(b"anna:wrong").decode()):
+        auth = request.headers.get("authorization", "")
+        if auth.startswith("Basic ") and base64.b64decode(auth[6:]).endswith(b":wrong"):
             return httpx.Response(401, headers={"www-authenticate": 'Basic realm="rclone"'})
         return httpx.Response(207, content=b"<multistatus/>", headers={"content-type": "application/xml"})
 
@@ -79,8 +80,9 @@ def test_the_webdav_port_forwards_as_sent_and_counts_failed_sign_ins(blocks, rcl
 
 def test_twenty_failed_webdav_sign_ins_block_the_address(blocks, rclone):
     client = TestClient(webdav_front.front_app(18084, webdav_engine.gate()), client=CLIENT)
-    for _ in range(ip_block.FAIL_LIMIT):
-        client.request("PROPFIND", "/", headers=BASIC)
+    for i in range(ip_block.FAIL_LIMIT):  # a name of its own each time: a name's own lock answers first
+        who = base64.b64encode(f"anna{i}:wrong".encode()).decode()
+        client.request("PROPFIND", "/", headers={"authorization": f"Basic {who}"})
     assert ip_block.is_blocked(CLIENT[0])
     assert client.request("PROPFIND", "/", headers={"depth": "0"}).status_code == 403
 

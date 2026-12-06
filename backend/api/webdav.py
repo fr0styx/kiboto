@@ -5,7 +5,6 @@ Provides WebDAV daemon controls, modern WebDAV Portal UI, and transparent HTTP p
 
 import asyncio
 import base64
-import contextlib
 import hashlib
 import hmac
 import logging
@@ -184,8 +183,11 @@ async def webdav_portal_login(request: Request):
     from backend.services import login_lockout
     from backend.users_db import get_user_by_username
 
-    lock_key = f"webdav:{username.lower()}"
-    wait = login_lockout.remaining(lock_key)
+    lock_key = login_lockout.name_key(username)
+    user = get_user_by_username(username) if username else None
+    # an account's guesses are one budget, whichever door they come through (the web sign-in, WebDAV,
+    # SFTP); checked first, and a try refused here checks no password, so nothing is counted for it
+    wait = login_lockout.door_wait(username) if username else 0
     if wait > 0:
         return _login_page(
             request,
@@ -198,7 +200,6 @@ async def webdav_portal_login(request: Request):
     # Only real Kiboto accounts; no default, legacy or copied master password (SEC-02).
     authenticated = False
     is_admin = False
-    user = get_user_by_username(username)
     if user and user.get("status") == "active" and password:
         if await asyncio.to_thread(verify_password, password, user.get("password_hash", "")):
             if user.get("must_change_password"):
@@ -234,7 +235,8 @@ async def webdav_portal_login(request: Request):
 
         ip_block.record_auth_failure(client_ip(request), "WebDAV")  # M5
         # and per account (SEC-34): the same counter direct WebDAV and SFTP sign-ins use
-        login_lockout.register_failure(lock_key)
+        if username:
+            login_lockout.door_failure(username, bool(user))
         return _login_page(request, 200, "wrong", "Wrong user name or password.")
 
 
@@ -380,6 +382,20 @@ async def _proxy_webdav(request: Request, path: str = ""):
     return await forward(request, path, engine.internal_port(), gate(), prefix="/webdav")
 
 
+def _home_made(username: str) -> str:
+    """The person's home, made through the one way homes are made (user_spaces.ensure_home); "" when
+    it could not be (said in the log)."""
+    from backend.services import user_spaces
+    from backend.users_db import get_user_by_username
+
+    person = get_user_by_username(username) or {}
+    try:
+        return str(user_spaces.ensure_home(username, int(person.get("storage_quota_bytes") or 0))["home"])
+    except (OSError, RuntimeError, ValueError, KeyError) as e:  # RuntimeError: the host door refused it
+        logger.warning("[WEBDAV] The home folder of %s could not be made: %s", one_line(username), e)
+        return ""
+
+
 @proxy_router.api_route("/webdav", methods=WEBDAV_METHODS)
 async def webdav_proxy_root(request: Request):
     if request.method in ("GET", "HEAD"):
@@ -424,12 +440,12 @@ async def webdav_proxy_subpath(request: Request, path: str):
         root_path = os.path.abspath(base_pool)
     else:
         home = user_info.get("home_directory")
-        if not home or not os.path.exists(home):
-            from backend import places  # the first pool's homes on Kiboto OS, not <storage>/homes (C3-7)
-
-            home = os.path.join(places.homes_root(), user_info["username"].lower())
-        with contextlib.suppress(OSError):
-            os.makedirs(home, exist_ok=True)
+        if not home or not os.path.isdir(home):
+            # made as every home is (its own dataset or subvolume, owner and limit; the door on Kiboto
+            # OS), never a plain folder at a home_directory that may be stale (OS9-FILESMEDIA-16)
+            home = await asyncio.to_thread(_home_made, user_info["username"])
+            if not home:
+                raise HTTPException(status_code=503, detail="Your home folder could not be made. Try again later.")
         root_path = os.path.abspath(home)
 
     clean_path = urllib.parse.unquote(path).strip("/")

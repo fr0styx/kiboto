@@ -33,7 +33,7 @@ def sftp_home(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "POOL_PATH", str(tmp_path / "storage"))
     monkeypatch.setattr(proxy, "safe_serve_root", lambda path, pool: path)
     monkeypatch.setattr(login_lockout, "remaining", lambda key: 0)
-    monkeypatch.setattr(login_lockout, "register_failure", lambda key: None)
+    monkeypatch.setattr(login_lockout, "register_failure", lambda key, **_kw: None)
     monkeypatch.setattr(login_lockout, "clear", lambda key: None)
     monkeypatch.setattr(proxy, "_note_failure", lambda: None)
     return data

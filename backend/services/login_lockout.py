@@ -19,6 +19,10 @@ from backend.fsutil import atomic_write_json
 FREE_ATTEMPTS = 5
 MAX_LOCK_SECS = 15 * 60
 FORGET_AFTER_SECS = 3600
+# one account's failures through every door (the web sign-in, WebDAV, SFTP), counted together: an
+# account's guesses are one budget, however many ways in there are (api/auth.py's account lockout)
+ACCOUNT_FREE_ATTEMPTS = 20
+ACCOUNT_MAX_LOCK_SECS = 5 * 60
 
 
 def _path() -> str:
@@ -63,19 +67,65 @@ def remaining(key: str) -> int:
         return 0
 
 
-def register_failure(key: str) -> None:
+def register_failure(key: str, free: int = FREE_ATTEMPTS, cap: int = MAX_LOCK_SECS) -> int:
+    """One more failure for `key`; its count now (0 when it could not be counted)."""
+
     def bump(data):
         now = time.time()
         entry = data.setdefault(key, {"count": 0, "locked_until": 0.0, "last_seen": now})
         entry["count"] = int(entry.get("count", 0)) + 1
         entry["last_seen"] = now
-        over = entry["count"] - FREE_ATTEMPTS
+        over = entry["count"] - free
         if over >= 0:
-            entry["locked_until"] = now + min(MAX_LOCK_SECS, 2**over * 5)
-        return None, True
+            entry["locked_until"] = now + min(cap, 2**over * 5)
+        return entry["count"], True
 
-    with contextlib.suppress(OSError):
-        _with_store(bump)
+    try:
+        return int(_with_store(bump) or 0)
+    except OSError:
+        return 0
+
+
+def account_key(name: str) -> str:
+    """The key of an account's own lockout, the same one the web sign-in counts."""
+    return f"account:{name.strip().lower()}"
+
+
+def account_remaining(name: str) -> int:
+    """Seconds an account waits, after failures through any door (0 = it does not)."""
+    return remaining(account_key(name))
+
+
+def account_failure(name: str) -> int:
+    """A failed sign-in to an existing account through any door, counted in its one budget."""
+    return register_failure(account_key(name), ACCOUNT_FREE_ATTEMPTS, ACCOUNT_MAX_LOCK_SECS)
+
+
+def name_key(name: str) -> str:
+    """The key of a name that is no account (an SFTP-only person, or nobody at all) at WebDAV/SFTP."""
+    return f"webdav:{name.strip().lower()}"
+
+
+def door_wait(name: str) -> int:
+    """Seconds a sign-in as `name` through WebDAV or SFTP waits: its account's lock, which every door
+    counts into, or for a name with no account its own. Only one of the two is ever counted for a
+    name (door_failure), so both are read, without looking the account up."""
+    keys = (account_key(name), name_key(name))
+
+    def read(data):
+        now = time.time()
+        return max(int((data.get(k) or {}).get("locked_until", 0) - now) for k in keys), False
+
+    try:
+        return max(0, int(_with_store(read) or 0))
+    except OSError:
+        return 0
+
+
+def door_failure(name: str, is_account: bool) -> int:
+    """A wrong password for `name` at WebDAV or SFTP: an account's goes into its one budget, a name
+    with no account counts on its own."""
+    return account_failure(name) if is_account else register_failure(name_key(name))
 
 
 def clear(key: str) -> None:

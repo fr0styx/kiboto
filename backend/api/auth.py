@@ -161,11 +161,20 @@ def _lockout_remaining(key: str) -> int:
     if _on_bridge(key):
         return 0
     key = _norm_key(key)
+    shared = _shared_store().remaining(key) if key.startswith("account:") else 0
     with _failures_lock:
         entry = _failures.get(key)
         if not entry:
-            return 0
-        return max(0, int(entry["locked_until"] - time.time()))
+            return shared
+        return max(shared, int(entry["locked_until"] - time.time()))
+
+
+def _shared_store():
+    """The account lockout WebDAV and SFTP count into too (services/login_lockout, a file every
+    process shares): one account's guesses are one budget through every door."""
+    from backend.services import login_lockout
+
+    return login_lockout
 
 
 def _register_failure(key: str, is_ip: bool = False) -> None:
@@ -182,8 +191,10 @@ def _register_failure(key: str, is_ip: bool = False) -> None:
     key = _norm_key(key)
     threshold = _FREE_ATTEMPTS_IP if is_ip else _FREE_ATTEMPTS_USER
     cap = _MAX_LOCKOUT_SECS
+    shared = 0
     if key.startswith("account:"):
         threshold, cap = _FREE_ATTEMPTS_ACCOUNT, _MAX_ACCOUNT_LOCK_SECS
+        shared = _shared_store().register_failure(key, threshold, cap)  # with WebDAV's and SFTP's
     with _failures_lock:
         if len(_failures) > 1000:
             expired = [
@@ -193,7 +204,7 @@ def _register_failure(key: str, is_ip: bool = False) -> None:
                 _failures.pop(k, None)
 
         entry = _failures.setdefault(key, {"count": 0, "locked_until": 0.0, "last_seen": now})
-        entry["count"] += 1
+        entry["count"] = max(entry["count"] + 1, shared)
         entry["last_seen"] = now
         over = entry["count"] - threshold
         if over >= 0:

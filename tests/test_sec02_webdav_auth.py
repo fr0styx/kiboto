@@ -39,9 +39,9 @@ def env(monkeypatch, tmp_path):
     return {"db": db, "pool": pool}
 
 
-def _proxy(user, password, env):
+def _proxy(user, password, env, *door):
     proc = subprocess.run(
-        [sys.executable, PROXY],
+        [sys.executable, PROXY, *door],
         input=json.dumps({"user": user, "pass": password}),
         text=True,
         capture_output=True,
@@ -125,11 +125,12 @@ def test_proxy_locks_out_after_repeated_failures(env):
     name = f"lock{secrets.token_hex(3)}"
     create_user(name, name, "GoodPass123!", role_id="share_user", db_path=env["db"])
     _with_home(env, name)
-    for _ in range(login_lockout.FREE_ATTEMPTS):
-        assert _proxy(name, "wrong-password", env) != 0
+    assert _proxy(name, "wrong-password", env, "sftp") != 0  # SFTP's wrong passwords are counted here
+    for _ in range(login_lockout.ACCOUNT_FREE_ATTEMPTS - 1):
+        login_lockout.account_failure(name)  # the rest of the account's one budget, at other doors
     # Locked now: even the right password is refused.
     assert _proxy(name, "GoodPass123!", env) != 0
-    login_lockout.clear(f"webdav:{name}")
+    login_lockout.clear(login_lockout.account_key(name))
     assert _proxy(name, "GoodPass123!", env) == 0
 
 
@@ -196,7 +197,7 @@ def test_the_portal_speaks_the_visitors_language(env, tmp_path, monkeypatch):
     wrong = client.post("/webdav/auth/login", data={"username": name, "password": "nope"}, headers=de)
     assert "Benutzername oder Passwort ist falsch." in wrong.text and 'name="password"' in wrong.text
     login_lockout.clear(f"webdav:{name}")
-    monkeypatch.setattr(login_lockout, "remaining", lambda key: 30)
+    monkeypatch.setattr(login_lockout, "door_wait", lambda name: 30)
     locked = client.post("/webdav/auth/login", data={"username": name, "password": "nope"}, headers=de)
     assert locked.status_code == 429 and "in 30 Sekunden erneut" in locked.text
     (tmp_path / "gran" / "Fotos").mkdir(parents=True)

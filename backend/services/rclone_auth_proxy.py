@@ -14,6 +14,7 @@ import hmac
 import json
 import os
 import re
+import sqlite3
 import sys
 import tempfile
 
@@ -103,6 +104,25 @@ def combine_upstreams(shares: list[str]) -> str:
     return " ".join(parts)
 
 
+def _counted_here(argv: list[str]) -> bool:
+    """An account's guesses are one budget, whichever door they come through (the web sign-in, the
+    WebDAV page, WebDAV, SFTP); a name with no account has its own. Its lock is checked first, and a
+    try refused then checks no password: it is no guess, so nothing is counted for it, and nothing
+    is reset either (the lock runs out as it was set). WebDAV's wrong passwords are counted by
+    Kiboto's WebDAV front, which also sees the ones rclone answers from its own cache without asking
+    here; SFTP's are counted here."""
+    return "sftp" in argv[1:]
+
+
+def _account(username: str, db_path: str | None) -> dict | None:
+    """The Kiboto account with that name; None when there is none or the account store can't be read
+    (a key-only SFTP person, or a store not made yet): the key check below still runs."""
+    try:
+        return get_user_by_username(username, db_path=db_path)
+    except sqlite3.Error:
+        return None
+
+
 def main():
     try:
         raw = sys.stdin.read()
@@ -120,10 +140,12 @@ def main():
     if not username:
         sys.exit(1)
 
-    lock_key = f"webdav:{username.lower()}"
-    if login_lockout.remaining(lock_key) > 0:
-        _note_failure()  # still guessing at a locked account: the address counts
+    lock_key = login_lockout.name_key(username)
+    db_path = os.environ.get("USERS_DB_PATH") or getattr(config, "USERS_DB_PATH", None)
+    account = _account(username, db_path)
+    if login_lockout.door_wait(username) > 0:  # checked first; see _counted_here
         sys.exit(1)
+    counted_here = _counted_here(sys.argv)
 
     pool_path = getattr(config, "POOL_PATH", "/mnt/user")
     authenticated = False
@@ -179,8 +201,7 @@ def main():
 
     # 2. Check user in SQLite users.db
     if not authenticated:
-        db_path = os.environ.get("USERS_DB_PATH") or getattr(config, "USERS_DB_PATH", None)
-        user = get_user_by_username(username, db_path=db_path)
+        user = account
         # WebDAV and SFTP have no second-factor step, so accounts with two-factor sign-in
         # use a dedicated SFTP/WebDAV account instead of their Kiboto password.
         if (
@@ -205,7 +226,8 @@ def main():
                     target_root = user.get("home_directory") or os.path.join(pool_path, "homes", username.lower())
 
     if not authenticated:
-        login_lockout.register_failure(lock_key)
+        if counted_here:
+            login_lockout.door_failure(username, bool(account))
         _note_failure()
         sys.exit(1)
     login_lockout.clear(lock_key)
@@ -234,7 +256,8 @@ def main():
         sys.exit(1)
     chroot_base = os.path.join(tempfile.gettempdir(), "kiboto-sftp-chroot")
     if not root.startswith(chroot_base + os.sep) and safe_serve_root(root, pool_path) is None:
-        login_lockout.register_failure(lock_key)
+        if counted_here:
+            login_lockout.door_failure(username, bool(account))
         sys.exit(1)
 
     # 5. Output rclone backend configuration. rclone's proxy knows no "_read_only" (a true there

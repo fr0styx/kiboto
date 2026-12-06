@@ -102,6 +102,8 @@ Root service: apps' names in the system's hosts file are plain names with real a
 
 Root service: kept copies, shared folders and their size limits are handled through the folders that were checked, never through a link put in their place; pool names reach the machine's screen without control characters.
 
+Wrong passwords tried through WebDAV or SFTP now count against the same account lockout as the web sign-in, and every way in waits while it holds, so an account's password can't be guessed with a fresh allowance at each way in.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -239,6 +241,8 @@ Kiboto OS: Windows Previous Versions finds the snapshots of shared and private f
 Adding a person with a role that does not exist is refused instead of quietly making them a family member.
 
 A change to the file server's settings now takes effect at once on Kiboto OS instead of waiting for the next restart.
+
+Opening WebDAV in the browser with no home folder yet makes it the way every home is made (with its size limit and snapshots) instead of a plain folder.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
