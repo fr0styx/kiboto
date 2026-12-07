@@ -14068,4 +14068,6 @@ export default {
   "shpriv.still": "Die Freigabe {name} wurde geändert, öffnet aber weiterhin private Ordner.",
   "shpriv.failed": "Die Freigabe wurde nicht geändert.",
   "shpriv.no_browser": "Die Ordnerauswahl ist hier nicht verfügbar.",
+  "ci.term_needs_admin": "[Terminal abgelehnt: Für das Terminal dieser App ist das Passwort eines Administrators nötig. Öffnen Sie das Terminal erneut, um es einzugeben.]",
+  "ci.term_refused": "[Terminal abgelehnt: {reason}]",
 };

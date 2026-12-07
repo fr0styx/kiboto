@@ -14068,4 +14068,6 @@ export default {
   "shpriv.still": "共享 {name} 已更改，但仍会打开私人文件夹。",
   "shpriv.failed": "共享未被更改。",
   "shpriv.no_browser": "这里无法使用文件夹选择器。",
+  "ci.term_needs_admin": "[终端被拒绝：这个应用的终端需要管理员的密码。请重新打开终端来输入。]",
+  "ci.term_refused": "[终端被拒绝：{reason}]",
 };

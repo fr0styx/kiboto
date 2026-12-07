@@ -14068,4 +14068,6 @@ export default {
   "shpriv.still": "Share {name} changed, but it still opens private folders.",
   "shpriv.failed": "The share wasn't changed.",
   "shpriv.no_browser": "The folder picker is not available here.",
+  "ci.term_needs_admin": "[terminal refused: an administrator's password is needed for this app's terminal. Open the terminal again to give it.]",
+  "ci.term_refused": "[terminal refused: {reason}]",
 };

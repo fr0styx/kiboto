@@ -880,6 +880,12 @@ def _app_folders(name: str) -> Callable[..., Any]:
     return run
 
 
+def _remove_app_folder(**kw: Any) -> Any:
+    from backend.services import app_folder_remove
+
+    return app_folder_remove.remove_here(**kw)
+
+
 def _replace_key() -> dict[str, Any]:
     """E1: a new data key and recovery key, and every encrypted pool's key box moved to the new key."""
     from backend import machine_key
@@ -1575,6 +1581,8 @@ OPERATIONS: dict[str, Operation] = {
     # its owners; only an app's own folder, and parts only in the app backups' folder
     "apps.archive_folder": Operation(_app_folders("archive_here"), {"folder": TEXT, "part": TEXT}, max_len=4096),
     "apps.restore_folder": Operation(_app_folders("restore_here"), {"part": TEXT, "target": TEXT}, max_len=4096),
+    # an app removed without a copy: its own folder goes too (only <apps folder>/<app>, no link)
+    "apps.remove_folder": Operation(_remove_app_folder, {"folder": TEXT}, max_len=4096),
     "apps.chown_app_dir": Operation(
         _app_folders("chown_app_dir_here"), {"target": TEXT, "uid": NUMBER, "gid": NUMBER}, max_len=4096
     ),

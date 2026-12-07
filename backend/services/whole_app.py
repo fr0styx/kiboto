@@ -4,6 +4,7 @@ updated and removed as one, so the Apps window can show one row per app."""
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from typing import TYPE_CHECKING, Any
 
@@ -26,6 +27,7 @@ def remove_app(stack: str, keep_backup: bool = True) -> dict[str, Any]:
 
     details = app_details(stack)
     backup = create_stack_backup(stack, reason="uninstall") if keep_backup else None
+    folders = [] if keep_backup else _compose_folders(stack, details["containers"])  # read before they go
     removed: list[str] = []
     failed: list[dict[str, str]] = []
     for c in reversed(details["containers"]):
@@ -36,14 +38,49 @@ def remove_app(stack: str, keep_backup: bool = True) -> dict[str, Any]:
         except _FAILS as e:
             failed.append({"name": name, "error": f"{e}"})
     logger.info("[Apps] Removed the app %s: %d parts, %d failed", stack, len(removed), len(failed))
+    folders_removed = _remove_folders(stack, folders) if not failed else []
     return {
         "success": not failed,
         "app": stack,
         "removed": removed,
         "failed": failed,
+        "folders_removed": folders_removed,  # without a copy its Compose folder goes too
         "backup": {"id": backup["id"], "filename": backup["filename"]} if backup else None,
         "volumes_removed": False,  # anonymous volumes stay, as a single and a bulk removal keep them
     }
+
+
+def _compose_folders(stack: str, parts: list[dict[str, Any]]) -> list[str]:
+    """The app's Compose folders, as its parts' labels name them, else where Kiboto keeps a stack it
+    made; only those exactly inside the apps' folder are removed (app_folders_root)."""
+    from backend.docker_client import docker_request
+    from backend.services.app_backup import working_dirs
+    from backend.services.app_catalog import default_storage_root
+
+    inspects = []
+    for c in parts:
+        try:
+            status, info = docker_request("GET", f"/containers/{str(c.get('id') or c.get('name'))}/json")
+        except (RuntimeError, OSError, ValueError):  # Docker did not answer: the stack's own folder only
+            continue
+        if status == 200 and isinstance(info, dict):
+            inspects.append(info)
+    return working_dirs(inspects) or [os.path.join(default_storage_root(), stack)]
+
+
+def _remove_folders(stack: str, folders: list[str]) -> list[str]:
+    """Removes each folder that is an app's own; one that is not, or is gone, stays as it is."""
+    from backend.services.app_folder_remove import remove
+
+    gone = []
+    for folder in folders:
+        if not os.path.lexists(folder):
+            continue
+        try:
+            gone.append(remove(folder)["removed"])
+        except (OSError, ValueError, RuntimeError) as e:  # not an app's own, or Docker could not say
+            logger.warning("[Apps] The folder %s of %s stays: %s", folder, stack, e)
+    return gone
 
 
 def parts_with_updates(stack: str) -> list[str]:

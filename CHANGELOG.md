@@ -310,6 +310,12 @@ Snapshots: taking a snapshot of a pool's folder, "Snapshot now" and the override
 
 The features page no longer says private folders are shut to everyone else without mentioning administrators.
 
+Removing an app without keeping a copy now removes its own folder in the apps' folder too.
+
+A refused terminal into an app with host powers now says why it closed.
+
+The Activity rows for an administrator's password given for an app change now show the address it came from.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

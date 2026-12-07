@@ -1156,6 +1156,9 @@ async def websocket_docker_terminal(websocket: WebSocket, container_id: str):
     if await asyncio.to_thread(terminal_gate.host_powers, container_id) and not terminal_gate.take(
         websocket.query_params.get("permit") or "", principal.user_id, container_id
     ):
+        # accepted first: a socket closed before the handshake reaches the page as a plain HTTP 403,
+        # and the page could not say why
+        await websocket.accept()
         await websocket.close(code=1008, reason="An administrator's password is needed for this app's terminal")
         return
 

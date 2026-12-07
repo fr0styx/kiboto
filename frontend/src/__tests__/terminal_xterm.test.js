@@ -213,6 +213,24 @@ describe('container terminal over WebSocket', () => {
     expect(sockets.at(-1).url).toContain('permit=p2');
   });
 
+  it('says why the server refused the terminal (close code 1008 and its reason)', async () => {
+    answers([200, { permit: 'p3' }]);
+    vi.resetModules(); // a fresh terminal view, so its writes are this test's
+    document.body.innerHTML = '';
+    const mod = await import('../components/container-modal.js');
+    mod.initContainerModal();
+    await mod.connectContainerTerminalWs('web3');
+    await new Promise((r) => setTimeout(r, 0));
+    const term = instances.at(-1);
+    sockets.at(-1).onclose({ code: 1008, reason: "An administrator's password is needed for this app's terminal" });
+    const said = term.writes.map((w) => (typeof w === 'string' ? w : new TextDecoder().decode(w))).join('');
+    expect(said).toContain("an administrator's password is needed for this app's terminal");
+    expect(mod.termClosedWords({ code: 1008, reason: 'Unauthorized' })).toBe('[terminal refused: Unauthorized]');
+    expect(mod.termClosedWords({ code: 1008 })).toBe('[terminal refused: ?]');
+    expect(mod.termClosedWords({ code: 1000, reason: '' })).toBe('[terminal session closed]');
+    expect(mod.termClosedWords(undefined)).toBe('[terminal session closed]');
+  });
+
   it('opens no terminal when the password dialog is cancelled', async () => {
     answers([409, { error: 'elevation_needs_password', app: 'web', reasons: ['privileged'] }]);
     const mod = await import('../components/container-modal.js');

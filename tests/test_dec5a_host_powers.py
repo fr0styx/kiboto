@@ -277,3 +277,21 @@ def test_an_app_operators_install_into_a_private_folder_asks_for_an_admin(client
         "/api/docker/catalog/jellyfin/deploy", headers=headers, json={"storage_root": f"{storage}/homes/sam"}
     )
     assert res.status_code == 409 and res.json()["admin_name_needed"] is True
+
+
+def test_an_administrators_password_for_someone_else_is_logged_with_the_address(client, monkeypatch):
+    from backend.users_db import users_db_session
+
+    _container(monkeypatch, PRIVILEGED)
+    name, headers = _login(client)
+    url = "/api/docker/containers/web/terminal/permit"
+    ok = client.post(url, headers=headers, json={"current_password": "admin", "admin_name": "admin"})
+    assert ok.status_code == 200
+    with users_db_session() as conn:
+        rows = conn.execute(
+            "SELECT event_type, actor_username, actor_ip FROM security_audit_log"
+            " WHERE event_type IN ('docker.admin_password_for', 'docker.elevation_allowed') ORDER BY id DESC LIMIT 2"
+        ).fetchall()
+    assert {r[0] for r in rows} == {"docker.admin_password_for", "docker.elevation_allowed"}
+    assert all(r[2] for r in rows)  # the request's address, as on every other row
+    assert any(r[0] == "docker.admin_password_for" and r[1] == name for r in rows)

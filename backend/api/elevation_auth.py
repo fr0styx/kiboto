@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from backend.auth import CLIENT_IP_CTX, CLIENT_UA_CTX
 from backend.services.elevation_password import Reauth
 
 
@@ -36,6 +37,8 @@ def check_person(principal: Any, password: str, code: str) -> Reauth:
             status,
             actor_id=user["id"],
             actor_username=user.get("username"),
+            actor_ip=CLIENT_IP_CTX.get(),  # the request's address, as the other rows have it
+            actor_user_agent=CLIENT_UA_CTX.get(),
             details={"why": why} if why else {},
         )
 
@@ -96,6 +99,8 @@ def check_for(principal: Any, password: str, code: str, admin_name: str = "") ->
         "success",
         actor_id=getattr(principal, "user_id", None),
         actor_username=getattr(principal, "username", None),
+        actor_ip=CLIENT_IP_CTX.get(),
+        actor_user_agent=CLIENT_UA_CTX.get(),
         details={"admin": admin["username"]},
     )
     return reauth

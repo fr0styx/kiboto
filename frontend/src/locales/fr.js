@@ -14068,4 +14068,6 @@ export default {
   "shpriv.still": "Le partage {name} a été modifié, mais il ouvre toujours des dossiers privés.",
   "shpriv.failed": "Le partage n'a pas été modifié.",
   "shpriv.no_browser": "Le sélecteur de dossiers n'est pas disponible ici.",
+  "ci.term_needs_admin": "[terminal refusé : le terminal de cette app demande le mot de passe d'un administrateur. Rouvrez le terminal pour le saisir.]",
+  "ci.term_refused": "[terminal refusé : {reason}]",
 };

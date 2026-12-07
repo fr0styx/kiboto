@@ -595,7 +595,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Each app is one line at any width (its state and why in words, Open, one main button and a menu), or a card with a live CPU line; the choice is kept in the browser. The sentence about stopped apps opens the apps that need a look, the list sorts by state, and the details window says why an app stopped. Folders, pins and an own order (drag, or Alt and the arrow keys) are kept for each person; notes on an app for everyone who manages apps. Restore an app from its backups in App Center. The stack editor asks before unsaved changes are lost and checks the file before saving."
+          "note": "Each app is one line at any width (its state and why in words, Open, one main button and a menu), or a card with a live CPU line; the choice is kept in the browser. The sentence about stopped apps opens the apps that need a look, the list sorts by state, and the details window says why an app stopped. Folders, pins and an own order (drag, or Alt and the arrow keys) are kept for each person; notes on an app for everyone who manages apps. Restore an app from its backups in App Center; an app removed without a copy takes its own folder in the apps' folder with it (never through a link, never a folder another app still uses). The stack editor asks before unsaved changes are lost and checks the file before saving."
         },
         {
           "name": "Virtual machines",

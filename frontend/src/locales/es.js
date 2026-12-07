@@ -14068,4 +14068,6 @@ export default {
   "shpriv.still": "El recurso compartido {name} cambió, pero sigue abriendo carpetas privadas.",
   "shpriv.failed": "El recurso compartido no se cambió.",
   "shpriv.no_browser": "El selector de carpetas no está disponible aquí.",
+  "ci.term_needs_admin": "[terminal rechazado: el terminal de esta app necesita la contraseña de un administrador. Vuelve a abrir el terminal para escribirla.]",
+  "ci.term_refused": "[terminal rechazado: {reason}]",
 };

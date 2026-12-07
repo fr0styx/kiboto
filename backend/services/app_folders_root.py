@@ -44,26 +44,10 @@ def _inside(path: str, roots: list[str]) -> bool:
 
 
 def _mounted_folders() -> set[str]:
-    """Every folder a container Docker knows mounts: a bind's source, or a volume bound to a folder."""
-    from backend.docker_client import docker_request
+    """Every folder a container Docker knows mounts (app_folder_remove.mounted_folders)."""
+    from backend.services.app_folder_remove import mounted_folders
 
-    st, listed = docker_request("GET", "/containers/json?all=1")
-    if st != 200 or not isinstance(listed, list):
-        raise RuntimeError("Docker did not list its containers.")
-    out: set[str] = set()
-    for c in listed:
-        st, info = docker_request("GET", f"/containers/{c.get('Id')}/json")
-        if st != 200 or not isinstance(info, dict):
-            continue
-        for m in info.get("Mounts") or []:
-            src = str(m.get("Source") or "")
-            if m.get("Type") == "volume" and m.get("Name"):
-                vst, vol = docker_request("GET", f"/volumes/{m['Name']}")
-                opts = (vol or {}).get("Options") or {} if vst == 200 and isinstance(vol, dict) else {}
-                src = str(opts.get("device") or "") if "bind" in str(opts.get("o") or "") else ""
-            if src:
-                out.add(os.path.realpath(src))
-    return out
+    return mounted_folders()
 
 
 def app_folder(folder: str, mounted: bool = True) -> str:

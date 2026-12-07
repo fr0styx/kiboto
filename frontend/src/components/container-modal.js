@@ -483,6 +483,22 @@ export async function terminalPermit(cid) {
   }
 }
 
+const HOST_POWER_REFUSAL = "An administrator's password is needed for this app's terminal";
+
+/**
+ * Why the terminal closed, in the reader's language: a refusal (close code 1008) says its reason.
+ * @param {{ code?: number, reason?: string } | undefined} event
+ */
+export function termClosedWords(event) {
+  if (event?.code !== 1008) return t('ci.term_closed', '[terminal session closed]');
+  if (event.reason === HOST_POWER_REFUSAL)
+    return t(
+      'ci.term_needs_admin',
+      "[terminal refused: an administrator's password is needed for this app's terminal. Open the terminal again to give it.]"
+    );
+  return t('ci.term_refused', '[terminal refused: {reason}]', { reason: event.reason || '?' });
+}
+
 export async function connectContainerTerminalWs(cid) {
   if (typeof WebSocket === 'undefined') return;
   if (_activeTermWs) {
@@ -528,10 +544,10 @@ export async function connectContainerTerminalWs(cid) {
       console.warn('[ContainerTerminal] WebSocket connection error:', err);
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       if (_activeTermWs === ws) {
         _activeTermWs = null;
-        view.writeln(`\r\n\x1b[90m${t('ci.term_closed', '[terminal session closed]')}\x1b[0m`);
+        view.writeln(`\r\n\x1b[90m${termClosedWords(event)}\x1b[0m`);
       }
     };
   } catch (e) {
