@@ -276,6 +276,34 @@ def _snapshot_ident(run: Callable[[list[str]], tuple[int, str, str]], zfs_name: 
     return worm_locks.btrfs_ident(path, run)
 
 
+def _never_the_system_disk(
+    run: Callable[[list[str]], tuple[int, str, str]], pool_id: str, mnt: str, made: bool
+) -> None:
+    """What was just mounted by its label must not be one of the system's own filesystems (/,
+    /boot, /boot/efi) nor be on the drives they are on: the same check as at start (bring_back).
+    Such a mount is undone and refused."""
+    from backend.hardware.pal import pool_live
+
+    _c, uuid, _e = run(["findmnt", "-rno", "UUID", "-M", mnt])
+    _c, src, _e = run(["findmnt", "-rno", "SOURCE", "-M", mnt])
+    source = src.strip().split("[", 1)[0]  # btrfs adds the subvolume: /dev/sdb[/@shares]
+    uuid = uuid.strip()
+    system = (uuid and uuid in pool_live.system_uuids(run)) or (
+        source.startswith("/dev/") and os.path.realpath(source) in pool_live.system_devices(run)
+    )
+    if not system:
+        return
+    run(["umount", "--", mnt])
+    if made:
+        pool_registry.unprotect(mnt, run)
+        with contextlib.suppress(OSError):
+            os.rmdir(mnt)
+    logger.warning("[Storage] %s was not taken in: it is on the system disk", pool_id)
+    raise PlatformCapabilityError(
+        f"{pool_id} is on the system disk (one of the system's own filesystems), so it can't be taken in as a pool."
+    )
+
+
 def _luks_members(row: dict[str, Any]) -> list[str] | None:
     """An encrypted pool's drives: the ones under its LUKS containers (the record's UUIDs, already
     switched by the replace or the copy), by their lasting names. None when one of them is not
@@ -2043,13 +2071,18 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         else:
             self._run_cmd(["btrfs", "device", "scan"])
             mnt = target_mount or os.path.join(self._pool_path, pool_id)
-            made = not os.path.isdir(mnt)
+            # made for this take-in: here, or a moment ago by the host door (door_mount_target)
+            made = not os.path.isdir(mnt) or pool_registry.unclaimed_folder(mnt)
             os.makedirs(mnt, exist_ok=True)
             pool_registry.protect(mnt, self._run_cmd)
             safe = ["-o", pool_registry.safe_options()]  # DOOR-19
+            if fs_lower in ("btrfs", "ext4", "xfs"):  # only the kind asked for, never whatever has the label
+                safe = ["-t", fs_lower, *safe]
             code, out, err = self._run_cmd(["mount", *safe, "-L", pool_id, "--", mnt])
             if code != 0:
                 code, out, err = self._run_cmd(["mount", *safe, "--", f"/dev/disk/by-label/{pool_id}", mnt])
+            if code == 0:
+                _never_the_system_disk(self._run_cmd, pool_id, mnt, made)
             if code != 0 and made:  # no such pool: the folder made for it does not stay behind, locked
                 pool_registry.unprotect(mnt, self._run_cmd)
                 with contextlib.suppress(OSError):

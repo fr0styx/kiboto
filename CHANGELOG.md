@@ -212,6 +212,8 @@ Virtual machines: an extra disk, disc image or shared folder attached to a machi
 
 A snapshot under a compliance lock can no longer be deleted after it was renamed or its pool was renamed, and lock files on a pool that was still locked at start are now taken into the system's own record when the pool appears.
 
+Taking in a btrfs, ext4 or XFS pool by its name now refuses a filesystem of the system disk itself, such as a boot partition that happens to carry that name.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

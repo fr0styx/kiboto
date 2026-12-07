@@ -414,6 +414,18 @@ def _set_root_mounts(name: str, mounts: bool, mountpoint: str) -> None:
                 return
 
 
+def unclaimed_folder(path: str) -> bool:
+    """An empty folder nothing is mounted on and no recorded pool is mounted on: one made for a
+    take-in that has not happened yet, which a refused or failed take-in removes again."""
+    real = os.path.realpath(path)
+    try:
+        if os.path.ismount(real) or os.listdir(real):
+            return False
+    except OSError:
+        return False
+    return not any(os.path.realpath(r.get("mountpoint") or "/") == real for r in load())
+
+
 def unprotect(mountpoint: str, run: Runner) -> None:
     if os.path.isdir(mountpoint) and not os.path.ismount(mountpoint):
         run(["chattr", "-i", mountpoint])

@@ -147,6 +147,73 @@ def test_lock_unmounts_only_the_pool_mounted_as_itself(in_door, monkeypatch):
     assert ["umount", "--", f"{STORE}/media"] in run.calls
 
 
+@pytest.mark.parametrize(
+    "system",
+    [
+        {"uuids": {"e-1"}, "devices": set()},  # / or /boot itself, by its id
+        {"uuids": set(), "devices": {os.path.realpath("/dev/sdz2")}},  # another partition of the system disk
+    ],
+)
+def test_taking_in_by_label_refuses_the_systems_own_filesystems(store, monkeypatch, system):
+    """OS10-STORAGE-8: an ext4 /boot labelled "boot" is not a pool, whatever its label says."""
+    monkeypatch.setattr(pool_live, "system_uuids", lambda run: system["uuids"])
+    monkeypatch.setattr(pool_live, "system_devices", lambda run: system["devices"])
+    a = GenericLinuxStorageAdapter(pool_path=str(store))
+    run = _runner([(["findmnt", "-rno", "UUID"], (0, "e-1\n", "")), (["findmnt"], (0, "/dev/sdz2[/]\n", ""))])
+    a._run_cmd = run
+    with pytest.raises(Exception, match="on the system disk"):
+        a._import_pool_here("boot", fs_type="ext4")
+    assert ["umount", "--", str(store / "boot")] in run.calls
+    assert reg.find("boot") is None and not (store / "boot").exists()  # its folder made for it is gone too
+
+
+def test_taking_in_by_label_still_takes_a_pool_that_is_not_the_system(store, monkeypatch):
+    monkeypatch.setattr(pool_live, "system_uuids", lambda run: {"sys-1"})
+    monkeypatch.setattr(pool_live, "system_devices", lambda run: {os.path.realpath("/dev/sda2")})
+    a = GenericLinuxStorageAdapter(pool_path=str(store))
+    run = _runner([(["findmnt", "-rno", "UUID"], (0, "e-1\n", "")), (["findmnt"], (0, "/dev/sdz1\n", ""))])
+    a._run_cmd = run
+    assert a._import_pool_here("docs", fs_type="btrfs")["status"] == "imported"
+    assert not [c for c in run.calls if c[0] == "umount"] and reg.find("docs")["uuid"] == "e-1"
+
+
+@pytest.mark.parametrize("why", ["system", "no_such_pool"])
+def test_a_refused_or_failed_take_in_through_the_door_leaves_no_folder(store, monkeypatch, why):
+    """The door makes the folder before the take-in (door_mount_target): a take-in that is refused
+    or finds no such filesystem removes it again, so no empty unwritable folder stays behind."""
+    from backend.services import host_door
+
+    monkeypatch.setattr(pool_live, "system_uuids", lambda run: {"e-1"})
+    monkeypatch.setattr(pool_live, "system_devices", lambda run: set())
+    kw = {"pool_id": "boot", "fs_type": "ext4", "guid": "", "target_mount": None, "force": False}
+    host_door._imported(kw)
+    assert (store / "boot").is_dir()  # made by the door's check
+    a = GenericLinuxStorageAdapter(pool_path=str(store))
+    if why == "system":
+        run = _runner([(["findmnt", "-rno", "UUID"], (0, "e-1\n", "")), (["findmnt"], (0, "/dev/sdz2\n", ""))])
+        a._run_cmd = run
+        with pytest.raises(Exception, match="on the system disk"):
+            a._import_pool_here(**kw)
+    else:
+        run = _runner([(["mount"], (32, "", "can't find LABEL=boot"))])
+        a._run_cmd = run
+        assert a._import_pool_here(**kw)["status"] == "error"
+    assert ["chattr", "-i", str(store / "boot")] in run.calls
+    assert not (store / "boot").exists() and reg.find("boot") is None
+
+
+def test_a_failed_take_in_keeps_the_folder_of_a_recorded_pool(store):
+    """An empty folder a recorded pool mounts on (away or locked now) keeps its protection."""
+    (store / "docs").mkdir()
+    reg.record("docs", "ext4", "single", "e-1", ["/dev/sdf"], str(store / "docs"))
+    a = GenericLinuxStorageAdapter(pool_path=str(store))
+    run = _runner([(["mount"], (32, "", "can't find LABEL=other"))])
+    a._run_cmd = run
+    assert a._import_pool_here("other", fs_type="ext4", target_mount=str(store / "docs"))["status"] == "error"
+    assert (store / "docs").is_dir() and ["chattr", "-i", str(store / "docs")] not in run.calls
+    assert not reg.unclaimed_folder(str(store / "missing"))
+
+
 # --- the record at boot -----------------------------------------------------------------------------
 def test_a_record_naming_the_system_disk_is_never_mounted(monkeypatch):
     monkeypatch.setattr(config, "POOL_PATH", STORE)
@@ -235,4 +302,4 @@ def test_new_and_imported_pools_name_their_device_after_the_options_end(store):
     a._run_cmd = run
     (store / "docs").mkdir()
     a._import_pool_here("docs", fs_type="ext4", target_mount=str(store / "docs"))
-    assert ["mount", "-o", "nosuid,nodev", "-L", "docs", "--", str(store / "docs")] in run.calls
+    assert ["mount", "-t", "ext4", "-o", "nosuid,nodev", "-L", "docs", "--", str(store / "docs")] in run.calls
