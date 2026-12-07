@@ -202,6 +202,8 @@ Lock screen: screen readers and the Tab key can no longer reach widgets and butt
 
 Kiboto OS: "Make permanent" and "Bring these private folders back" on the Boot copies page are now confirmed by the server and recorded in the security log, and an API token can no longer use them.
 
+Switch account now signs the current person out; before, a reload showed their lock screen or desktop again.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

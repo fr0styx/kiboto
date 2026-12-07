@@ -127,7 +127,7 @@ describe('Phase 5: Multi-User Identity, RBAC & Desktop Lock UI', () => {
     sessionStorage.setItem('kiboto_desktop_locked', 'true');
     document.documentElement.classList.add('is-desktop-locked');
 
-    switchUser();
+    await switchUser();
     expect(isDesktopLocked()).toBe(false);
     expect(sessionStorage.getItem('kiboto_desktop_locked')).toBe(null);
     expect(document.documentElement.classList.contains('is-desktop-locked')).toBe(false);

@@ -963,42 +963,8 @@ function updateLockClock() {
   }
 }
 
-export function switchUser() {
-  flushDesktopPrefs(); // a change of the last second is saved for the person leaving
-  const lockOverlay = document.getElementById('lock-overlay');
-  if (lockOverlay) lockOverlay.style.display = 'none';
-  clearLockState();
-  _unlockStep = false;
-
-  // Trigger full login overlay in chooser mode
-  _selectedUser = null;
-  document.documentElement.classList.remove('has-auth-session');
-  document.documentElement.classList.add('auth-required');
-
-  const overlay = document.getElementById('login-overlay');
-  const dock = document.getElementById('os-dock-container');
-  if (overlay) {
-    overlay.style.removeProperty('opacity');
-    overlay.style.display = 'flex';
-    _formDrawn = true;
-    renderLoginChooser({ forceChooser: true });
-  }
-  if (dock) dock.style.display = 'none';
-}
-
-export async function logout() {
-  // a change of the last second is saved while the session is still theirs (never waits long)
-  await Promise.race([flushDesktopPrefs(), new Promise((r) => setTimeout(r, 1500))]);
-  clearLockState();
-  _unlockStep = false;
-  _selectedUser = null;
-
-  try {
-    await window.fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
-  } catch {}
-  auth.clearToken();
-  setCurrentUser(null);
-
+/** The sign-in screen with the people chooser, in place of the desktop and the lock screen. */
+function showSignIn() {
   const credsStep = document.getElementById('login-step-credentials');
   const mfaStep = document.getElementById('login-step-mfa');
   if (credsStep) credsStep.style.display = 'block';
@@ -1019,7 +985,50 @@ export async function logout() {
     renderLoginChooser({ forceChooser: true });
   }
   if (dock) dock.style.display = 'none';
+}
 
+/** Ends this browser's session on the server and forgets it here. */
+async function endSession() {
+  try {
+    await window.fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+  } catch {}
+  auth.clearToken();
+  setCurrentUser(null);
+}
+
+function forgetLock() {
+  clearLockState();
+  _unlockStep = false;
+  _selectedUser = null;
+}
+
+/** A change of the last second is saved while the session is still theirs (never waits long). */
+function saveLastChanges() {
+  return Promise.race([flushDesktopPrefs(), new Promise((r) => setTimeout(r, 1500))]);
+}
+
+/**
+ * Switch account (the lock screen, the user menu): the person leaving is signed out, then the
+ * sign-in chooser shows. Showing only the chooser left their session open on the server, and a
+ * reload brought back their lock screen or desktop. The lock screen stays up until the session has
+ * ended. A locked session can save nothing (the server refuses it), so the last desktop changes
+ * are saved only for an unlocked one.
+ */
+export async function switchUser() {
+  if (!_isLocked) await saveLastChanges();
+  await endSession();
+  forgetLock();
+  showSignIn();
+  const lockOverlay = document.getElementById('lock-overlay');
+  if (lockOverlay) lockOverlay.style.display = 'none';
+  KibotoEventBus.emit('auth:logout');
+}
+
+export async function logout() {
+  await saveLastChanges();
+  forgetLock();
+  await endSession();
+  showSignIn();
   KibotoEventBus.emit('auth:logout');
   KibotoEventBus.emit('auth:required');
 }

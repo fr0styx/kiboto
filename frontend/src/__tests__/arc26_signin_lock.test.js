@@ -355,13 +355,39 @@ describe('sign-in and lock screen (auth.js)', () => {
     localStorage.removeItem('kiboto_auto_lock_timeout_ms');
   });
 
-  it('switch user from the lock screen shows the chooser', async () => {
+  it('switch user from the lock screen signs the person out, then shows the chooser', async () => {
     A.lockDesktop();
+    byId('login-overlay').style.display = 'none';
+    let release;
+    const seenAtLogout = [];
+    fetchMock.mockImplementation(async (url) => {
+      if (url !== '/api/auth/logout') return res(PEOPLE);
+      // the lock screen stays up until the session has ended on the server
+      seenAtLogout.push([shown('lock-overlay'), shown('login-overlay')]);
+      await new Promise((r) => (release = r));
+      return res({ status: 'ok' });
+    });
     byId('lock-switch-btn').click();
+    await vi.waitFor(() => expect(seenAtLogout).toEqual([['flex', 'none']]));
+    // nothing is saved for a locked session: the server would refuse it
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/system/client-preferences');
+    release();
+    await vi.waitFor(() => expect(shown('login-overlay')).toBe('flex'));
+    expect(auth.clearToken).toHaveBeenCalled();
+    expect(setCurrentUser).toHaveBeenCalledWith(null);
     expect(A.isDesktopLocked()).toBe(false);
-    expect(shown('login-overlay')).toBe('flex');
+    expect(shown('lock-overlay')).toBe('none');
     expect(document.documentElement.classList.contains('auth-required')).toBe(true);
     await vi.waitFor(() => expect(shown('login-users-chooser')).toBe('flex'));
+  });
+
+  it('switch account from the user menu signs out too', async () => {
+    const out = vi.fn();
+    KibotoEventBus.on('auth:logout', out);
+    await A.switchUser();
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ method: 'POST' }));
+    expect(out).toHaveBeenCalled();
+    expect(shown('login-overlay')).toBe('flex');
   });
 
   it('remembers the auto-lock time and locks after it', async () => {
