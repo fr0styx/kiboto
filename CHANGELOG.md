@@ -564,6 +564,8 @@ A password that is too short at an invite, at first sign-in or for a new person 
 
 The default-password warning now goes away in every language once the password is replaced.
 
+Sign-in: after Switch account or Sign out, the sign-in form no longer shows the name of the person who left.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

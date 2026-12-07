@@ -384,10 +384,13 @@ describe('sign-in and lock screen (auth.js)', () => {
   it('switch account from the user menu signs out too', async () => {
     const out = vi.fn();
     KibotoEventBus.on('auth:logout', out);
+    const name = byId('login-username');
+    if (name) name.value = 'admin'; // the person who leaves
     await A.switchUser();
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ method: 'POST' }));
     expect(out).toHaveBeenCalled();
     expect(shown('login-overlay')).toBe('flex');
+    if (name) expect(name.value).toBe(''); // not offered to the next person (VM trial 23)
   });
 
   it('remembers the auto-lock time and locks after it', async () => {

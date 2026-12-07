@@ -972,6 +972,9 @@ function showSignIn() {
 
   const loginPwd = /** @type {HTMLInputElement} */ (document.getElementById('login-password'));
   if (loginPwd) loginPwd.value = '';
+  // the person who left is not the one signing in next (with no people list the form shows as it is)
+  const loginUser = /** @type {HTMLInputElement} */ (document.getElementById('login-username'));
+  if (loginUser) loginUser.value = '';
 
   document.documentElement.classList.remove('has-auth-session');
   document.documentElement.classList.add('auth-required');
