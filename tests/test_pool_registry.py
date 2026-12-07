@@ -470,12 +470,43 @@ def test_a_zfs_folder_with_files_or_a_mount_is_left_as_it_is(tmp_path, tools, st
     assert not tools.did("chattr")
 
 
-def test_a_pool_taken_in_is_never_locked(tmp_path, tools, storage):
-    """Its root dataset may not mount (canmount=off) while children need folders made inside it."""
+def test_a_pool_taken_in_whose_root_mounts_there_is_locked_while_it_waits_for_its_key(tmp_path, tools, storage):
+    """After a move from the Companion every pool is a taken-in one: an encrypted pool imported at
+    boot but locked must not leave its folder to the apps (OS10-STORAGE-4)."""
+    row = _row(tmp_path, name="tank", fs="zfs", profile="mirror", uuid="42", origin="imported")
+    mp = row["mountpoint"]
+    tools.answers["zpool get"] = (0, "42", "")
+    tools.answers["zfs get -H -o value canmount,mountpoint tank"] = (0, f"on\n{mp}\n", "")
+    assert reg.bring_back(row, tools) == ""
+    assert tools.did("chattr") == [["chattr", "+i", mp]]
+    assert reg.find("tank")["root_mounts"] is True
+
+
+def test_a_pool_taken_in_that_is_away_is_locked_by_what_was_seen_last(tmp_path, tools, storage):
     row = _row(tmp_path, name="tank", fs="zfs", profile="mirror", uuid="42", origin="imported")
     tools.answers["zpool get"] = (1, "", "no such pool")
+    tools.answers["zpool import"] = (1, "", "no pools available to import")
+    tools.answers["zfs get"] = (1, "", "dataset does not exist")
     reg.bring_back(row, tools)
+    assert not tools.did("chattr")  # never seen mounting: left as it is
+    reg._set_root_mounts("tank", True, "")
+    reg.bring_back(reg.find("tank"), tools)
+    assert tools.did("chattr") == [["chattr", "+i", row["mountpoint"]]] * 2
+
+
+def test_a_pool_taken_in_whose_root_does_not_mount_is_never_locked(tmp_path, tools, storage):
+    """Its root dataset does not mount (canmount=off) while children need folders made inside it."""
+    row = _row(tmp_path, name="tank", fs="zfs", profile="mirror", uuid="42", origin="imported")
+    reg._set_root_mounts("tank", True, "")
+    tools.answers["zpool get"] = (0, "42", "")
+    tools.answers["zfs get -H -o value canmount,mountpoint tank"] = (0, f"off\n{row['mountpoint']}\n", "")
+    reg.bring_back(reg.find("tank"), tools)
     assert not tools.did("chattr")
+    assert reg.find("tank")["root_mounts"] is False
+    tools.answers["zfs get -H -o value canmount,mountpoint tank"] = (0, "on\n/tank\n", "")  # outside storage
+    reg.bring_back(reg.find("tank"), tools)
+    assert not tools.did("chattr")
+    assert reg.find("tank")["mountpoint"] == "/tank"
     reg.protect_zfs(None, tools)  # not recorded at all (a pool disconnected that Kiboto never knew)
     assert not tools.did("chattr")
 

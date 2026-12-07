@@ -376,11 +376,42 @@ def protect_zfs_folder(mountpoint: str, run: Runner, root: str = "") -> None:
 
 
 def protect_zfs(row: dict[str, Any] | None, run: Runner, root: str = "") -> None:
-    """protect_zfs_folder() for a recorded ZFS pool that Kiboto made. Not for a pool taken in: its root
-    may not mount (canmount=off) while its children need folders made inside this one."""
-    if not row or row.get("fs_type") != "zfs" or row.get("origin") == "imported":
+    """protect_zfs_folder() for a recorded ZFS pool. A pool taken in (every pool after a move from
+    the Companion) only when its root dataset mounts on that folder itself: a root that does not
+    (canmount=off or noauto) leaves the folder to its children, which need folders made inside it."""
+    if not row or row.get("fs_type") != "zfs":
         return
-    protect_zfs_folder(row.get("mountpoint") or "", run, root)
+    mountpoint = str(row.get("mountpoint") or "")
+    if row.get("origin") == "imported":
+        mountpoint = _taken_in_root_folder(row, run)
+    protect_zfs_folder(mountpoint, run, root)
+
+
+def _taken_in_root_folder(row: dict[str, Any], run: Runner) -> str:
+    """The folder a taken-in pool's root dataset mounts on ("" when it mounts on none). Asked of ZFS
+    while the pool is imported (locked or not) and written down, so a pool that is away at the next
+    start is judged by what was seen last."""
+    name = str(row.get("name") or "")
+    code, out, _ = run(["zfs", "get", "-H", "-o", "value", "canmount,mountpoint", name]) if name else (1, "", "")
+    seen = out.split()
+    if code != 0 or len(seen) != 2:  # not imported: what was seen last, or nothing (never seen mounting)
+        return str(row.get("mountpoint") or "") if row.get("root_mounts") is True else ""
+    mounts = seen[0] == "on" and seen[1].startswith("/")
+    if row.get("root_mounts") is not mounts or (mounts and row.get("mountpoint") != seen[1]):
+        _set_root_mounts(name, mounts, seen[1] if mounts else "")
+    return seen[1] if mounts else ""
+
+
+def _set_root_mounts(name: str, mounts: bool, mountpoint: str) -> None:
+    with locked_json(_file()):
+        rows = load()
+        for r in rows:
+            if r["name"] == name:
+                r["root_mounts"] = mounts
+                if mountpoint:
+                    r["mountpoint"] = mountpoint
+                _save(rows)
+                return
 
 
 def unprotect(mountpoint: str, run: Runner) -> None:
