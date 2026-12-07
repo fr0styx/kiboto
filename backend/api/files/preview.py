@@ -10,7 +10,7 @@ import os
 import time
 import zipfile
 from email.utils import formatdate
-from typing import IO, cast
+from typing import IO, Any, cast
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -512,6 +512,14 @@ def _read_span(target: str, first: int, length: int):
             yield data
 
 
+def _span_answer(request: Request, target: str, first: int, length: int, **kw: Any) -> Response:
+    """The bytes of a file from `first` on, or for a HEAD request the same answer without them (PK-4)."""
+    if request.method == "HEAD":
+        return Response(**kw)
+    return StreamingResponse(_read_span(target, first, length), **kw)
+
+
+@router.head("/fs/stream", dependencies=[Depends(require_scope(*READ_SCOPES))], include_in_schema=False)
 @router.get("/fs/stream", dependencies=[Depends(require_scope(*READ_SCOPES))])
 def fs_stream(
     path: str,
@@ -547,14 +555,20 @@ def fs_stream(
         if not if_range or if_range.strip() in (etag, common["Last-Modified"]):
             span = _byte_range(range_header, file_size)
     if span is None:
-        return StreamingResponse(
-            _read_span(target, 0, file_size),
+        return _span_answer(
+            request,
+            target,
+            0,
+            file_size,
             media_type=content_type,
             headers={"Content-Length": str(file_size), **common},
         )
     first, last = span
-    return StreamingResponse(
-        _read_span(target, first, last - first + 1),
+    return _span_answer(
+        request,
+        target,
+        first,
+        last - first + 1,
         status_code=206,
         media_type=content_type,
         headers={

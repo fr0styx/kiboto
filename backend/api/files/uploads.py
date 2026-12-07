@@ -30,6 +30,12 @@ from backend.state import add_event, event_text
 router = APIRouter()
 
 
+# HEAD: the same checks and headers, no body (FileResponse sends none for HEAD; PK-4)
+@router.head(
+    "/fs/download",
+    dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))],
+    include_in_schema=False,
+)
 @router.get("/fs/download", dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))])
 def fs_download(path: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     from backend.api.files.media_player import check_rating

@@ -407,6 +407,22 @@
    "deps": [
     "require_scope"
    ],
+   "endpoint": "fs_download",
+   "methods": [
+    "HEAD"
+   ],
+   "params": [
+    "path",
+    "principal"
+   ],
+   "path": "/fs/download",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
    "endpoint": "fs_inbox",
    "methods": [
     "GET"
@@ -778,6 +794,23 @@
    "endpoint": "fs_stream",
    "methods": [
     "GET"
+   ],
+   "params": [
+    "path",
+    "principal",
+    "request"
+   ],
+   "path": "/fs/stream",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_stream",
+   "methods": [
+    "HEAD"
    ],
    "params": [
     "path",

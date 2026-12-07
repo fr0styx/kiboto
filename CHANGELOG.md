@@ -572,6 +572,8 @@ WebDAV: clients that don't ask for compressed answers no longer get gzipped ones
 
 App Center: logos that went missing at random (PhotoPrism and others) now show, and MiniDLNA, the AI pack and LanguageTool have logos again.
 
+Files: download managers and players that check a file with a HEAD request first now get its size and type instead of "not found".
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
