@@ -59,6 +59,9 @@ describe('the Activity window', () => {
     expect(dock.restore).toHaveBeenCalledWith(DOCK_ID);
     expect(/** @type {HTMLElement} */ (win().querySelector('.actapp-tabs')).hidden).toBe(false);
     expect(tab('all').getAttribute('aria-selected')).toBe('true');
+    // each tab names its panel, and the panel its tab (OS10-UI-17e)
+    expect(tab('all').getAttribute('aria-controls')).toBe(pane('all').id);
+    expect(pane('mine').getAttribute('aria-labelledby')).toBe(tab('mine').id);
     expect(pane('all').hidden).toBe(false);
     expect(pane('mine').hidden).toBe(true);
     await vi.waitFor(() => expect(household().length).toBe(1));

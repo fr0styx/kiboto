@@ -10,6 +10,7 @@ import { showToast, showConfirmToast, showPromptToast } from '../../toast.js';
 import { escapeHtml, copyText } from '../../utils.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
+import { serverSaid } from '../../server-text.js';
 import { immichResultsHtml } from '../immich-settings.js';
 import { installDocFilters, selectedTags } from './doc-filters.js';
 import { installPhotoFilters, selectedPhotoFilters, hasPhotoFilters } from './photo-filters.js';
@@ -4997,7 +4998,7 @@ export async function triggerInPlaceReindex() {
       if (container) container.style.display = 'none';
       showToast(
         t('toast.failed_trigger_reindex', 'Failed to start re-indexing: {error}', {
-          error: resp?.detail || status || '?',
+          error: serverSaid(resp) || status || '?',
         }),
         'error'
       );

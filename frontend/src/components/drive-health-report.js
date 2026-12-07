@@ -9,7 +9,7 @@
  * The owner's details (when it was bought, until when the warranty runs, a note) are kept by
  * serial number on the server, so they follow the drive to another bay or device name.
  */
-import { api } from '../api.js';
+import { api, ApiError } from '../api.js';
 import { t } from '../i18n.js';
 import { formatBytes, formatDateTime } from '../format.js';
 import { showToast } from '../toast.js';
@@ -353,10 +353,7 @@ export async function saveTextToNas(dir, name, text, type = 'text/plain') {
     `/api/fs/upload?path=${encodeURIComponent(folder)}&filename=${encodeURIComponent(file)}`,
     new Blob([text], { type })
   );
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail || String(res.status));
-  }
+  if (!res.ok) throw await ApiError.from(res); // in the reader's language (OS10-UI-17c)
   return `${folder === '/' ? '' : folder}/${file}`;
 }
 

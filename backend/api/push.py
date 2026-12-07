@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
+from backend.errors import ApiError
 from backend.services import web_push
 
 router = APIRouter(prefix="/push", tags=["Push notifications"])
@@ -37,6 +38,8 @@ def subscribe(req: Subscription, request: Request, principal: AuthenticatedPrinc
     refuse_unless_person(principal)
     try:
         web_push.subscribe(principal.username, req.model_dump(), request.headers.get("user-agent", ""))
+    except web_push.EndpointTaken as e:
+        raise ApiError(409, str(e), "push_taken") from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return {"status": "ok"}

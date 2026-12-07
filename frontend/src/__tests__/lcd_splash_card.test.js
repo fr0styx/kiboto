@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const api = { get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn(), postRaw: vi.fn(), request: vi.fn() };
-vi.mock('../api.js', () => ({ api }));
+vi.mock('../api.js', async (orig) => ({ api, ApiError: /** @type {any} */ (await orig()).ApiError }));
 
 const OFF = { choices: { startup: 'off', shutdown: 'off' }, own: { startup: null, shutdown: null }, logo: true };
 const OWN = {

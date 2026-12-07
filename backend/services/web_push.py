@@ -105,6 +105,10 @@ def valid_endpoint(endpoint: str) -> bool:
         return False
 
 
+class EndpointTaken(ValueError):
+    """The browser's push address already belongs to another person (OS10-UI-17a)."""
+
+
 def subscribe(username: str, sub: dict[str, Any], user_agent: str = "") -> None:
     endpoint = str(sub.get("endpoint") or "")
     keys = sub.get("keys") or {}
@@ -114,6 +118,10 @@ def subscribe(username: str, sub: dict[str, Any], user_agent: str = "") -> None:
     b64u_decode(keys["auth"])
     with _lock:
         subs = _load_subs()
+        held = subs.get(endpoint)
+        # another person's address is not taken over: their alerts would come here, and this person's go to them
+        if held and held.get("user") != username:
+            raise EndpointTaken("This browser already gets another person's alerts.")
         subs[endpoint] = {
             "user": username,
             "p256dh": keys["p256dh"],

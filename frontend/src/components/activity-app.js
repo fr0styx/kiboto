@@ -8,6 +8,7 @@
  */
 import { t } from '../i18n.js';
 import { html } from '../html.js';
+import { wireTablist } from './tab-a11y.js';
 import { makeDraggable, bringToFront } from './dock.js';
 import { maySeeActivity, renderActivityLog } from './activity-log.js';
 import { renderMyActivity } from './my-activity.js';
@@ -66,15 +67,15 @@ function ensureWindow() {
         <div class="os-window-controls">${ctl('min', 'min-btn', 'window.minimize', 'Minimize')}${ctl('close', 'close-btn', 'diagnostics.close_btn', 'Close')}</div>
       </div>
       <nav class="actapp-tabs" role="tablist" aria-label="${t('actapp.views', 'Whose activity')}" data-i18n-aria-label="actapp.views" hidden>
-        <button type="button" class="btn-pill-toggle history-chip" role="tab" data-actapp-view="all" aria-selected="false">${t('actapp.everyone', 'Everyone at home')}</button>
-        <button type="button" class="btn-pill-toggle history-chip" role="tab" data-actapp-view="mine" aria-selected="false">${t('account.my_activity', 'My activity')}</button>
+        <button type="button" class="btn-pill-toggle history-chip" role="tab" data-actapp-view="all" data-tab-target="actapp-pane-all" aria-selected="false">${t('actapp.everyone', 'Everyone at home')}</button>
+        <button type="button" class="btn-pill-toggle history-chip" role="tab" data-actapp-view="mine" data-tab-target="actapp-pane-mine" aria-selected="false">${t('account.my_activity', 'My activity')}</button>
       </nav>
       <div class="actapp-body">
-        <section class="actapp-view" data-actapp-pane="all" role="tabpanel" hidden>
+        <section class="actapp-view" id="actapp-pane-all" data-actapp-pane="all" role="tabpanel" hidden>
           <p class="kb-sub">${t('actlog.intro', 'Everything Kiboto recorded: sign-ins, every change made through Kiboto, file activity and system events. Sign-ins and changes are kept for a year, files and events for 90 days.')}</p>
           <div class="actapp-mount" data-actapp-mount="all"></div>
         </section>
-        <section class="actapp-view" data-actapp-pane="mine" role="tabpanel" hidden>
+        <section class="actapp-view" id="actapp-pane-mine" data-actapp-pane="mine" role="tabpanel" hidden>
           <div class="actapp-mount" data-actapp-mount="mine"></div>
         </section>
       </div>
@@ -89,6 +90,8 @@ function ensureWindow() {
     );
     if (tab) showView(win, tab.dataset.actappView || 'mine');
   });
+  // arrow keys, Home and End between the views, each tab naming its panel (OS10-UI-17e)
+  wireTablist(/** @type {HTMLElement | null} */ (win.querySelector('.actapp-tabs')));
   makeDraggable(win, win.querySelector('.os-window-header'));
   win.addEventListener('mousedown', () => bringToFront(win));
   return win;

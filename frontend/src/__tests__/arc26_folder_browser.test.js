@@ -133,7 +133,10 @@ describe('folder picker', () => {
       },
     });
     window.openFolderBrowser('/gone/');
-    await vi.waitFor(() => expect(showToast).toHaveBeenLastCalledWith('Failed to load folder: 502', 'error'));
+    // explained like every API error (OS10-UI-17c): the status, in the reader's language
+    await vi.waitFor(() =>
+      expect(showToast).toHaveBeenLastCalledWith(expect.stringMatching(/^Failed to load folder: .*HTTP 502/), 'error')
+    );
 
     request.mockReset();
     request.mockRejectedValueOnce(new Error('offline'));

@@ -573,6 +573,20 @@ export async function connectContainerTerminalWs(cid) {
   }
 }
 
+/**
+ * After an unlock: a terminal that closed while Kiboto was locked (a locked session's terminals end) opens again when
+ * it is still on screen, instead of staying at "[terminal session closed]" (OS10-UI-17f).
+ */
+export function reopenTerminalAfterUnlock() {
+  const overlay = document.getElementById('container-inspector-overlay');
+  const pane = document.getElementById('ci-pane-terminal');
+  if (!_activeCid || _activeTermWs || !overlay?.classList.contains('open') || !pane || pane.style.display === 'none')
+    return false;
+  connectContainerTerminalWs(_activeCid);
+  return true;
+}
+KibotoEventBus.on('auth:unlocked', reopenTerminalAfterUnlock);
+
 export async function switchContainerTab(tabTarget) {
   const overlay = document.getElementById('container-inspector-overlay');
   if (!overlay) return;

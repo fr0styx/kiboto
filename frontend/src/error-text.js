@@ -115,6 +115,17 @@ const MESSAGES = {
     t('err.person_session_required', "Another person's password can only be changed while signed in to Kiboto."),
   not_video: () => t('err.not_video', 'Only a video can be watched together.'),
   watch_role: () => t('err.watch_role', "Kids and guests can't start Watch together."),
+  // Videos' My list and family lists (OS10-UI-17b)
+  list_bad_name: () => t('err.list_bad_name', 'A list needs a name, not too long.'),
+  list_not_allowed: () => t('err.list_not_allowed', 'Only grown-ups in the household change family lists.'),
+  list_too_many: () => t('err.list_too_many', 'There are already as many family lists as there can be.'),
+  list_no_list: () => t('err.list_no_list', 'That list no longer exists.'),
+  list_full: () => t('err.list_full', 'That list is full.'),
+  push_taken: () =>
+    t(
+      'err.push_taken',
+      "This browser already gets another person's alerts. They can turn them off for this device in My account first."
+    ),
   control_not_shared: () => t('err.control_not_shared', 'Only the host pauses and seeks.'),
   busy_jobs: () => t('err.busy_jobs', 'Something is still running that this would cut off.'),
   dlna_folder: () => t('err.dlna_folder', "That folder can't be shared with TVs."),

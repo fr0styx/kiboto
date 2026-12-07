@@ -186,6 +186,8 @@ Previous versions: a link kept inside a snapshot is no longer followed, so it ca
 
 Files: an administrator's transfer list, Recycle Bin restores and the list of casts no longer show or move another person's private files until that folder is opened with the administrator's password.
 
+Push alerts: a browser that already receives another person's alerts can no longer be moved to a different account.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -487,6 +489,14 @@ Settings: opening a page from the sidebar while a search is typed now clears the
 About: the update controls are shown to administrators only, and Search no longer lists them for family members, guests and share users.
 
 Desktop: icons can be moved by touch (hold, then drag) and with the keyboard ("Move" in the icon's menu, then the arrow keys and Enter); the icon menu works with the keyboard.
+
+Videos: refusals about My list and family lists are now explained in every language.
+
+Snapshot now, the folder picker, front-screen animation and drive report uploads, the file preview and AI re-indexing now explain failures in the reader's language.
+
+Activity: the Everyone / My activity tabs work with the arrow keys; the stacked-view button tells screen readers whether it is on.
+
+Apps: a terminal that closed while Kiboto was locked opens again after unlocking.
 
 #### New
 

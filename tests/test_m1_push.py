@@ -104,3 +104,17 @@ def test_devices_have_an_id_and_can_be_removed_only_by_their_owner(client, auth_
     assert client.delete(f"/api/push/devices/{dev['id']}", headers=auth_headers).json() == {"removed": True}
     assert client.get("/api/push/devices", headers=auth_headers).json() == []
     assert [s["user"] for s in wp.subscriptions()] == ["someone-else"]
+
+
+def test_another_persons_browser_is_not_taken_over(client, auth_headers, store):
+    """OS10-UI-17a: subscribing a push address that belongs to another person is refused; their alerts would
+    otherwise come to the caller and the caller's go to them. The same person subscribing again is fine."""
+    _, _, sub = _browser()
+    wp.subscribe("someone-else", sub)
+    r = client.post("/api/push/subscribe", json=sub, headers=auth_headers)
+    assert r.status_code == 409 and r.json()["error"] == "push_taken"
+    assert [s["user"] for s in wp.subscriptions()] == ["someone-else"]
+    wp.subscribe("someone-else", sub, "new browser")
+    assert wp.subscriptions()[0]["ua"] == "new browser"
+    with pytest.raises(wp.EndpointTaken):
+        wp.subscribe("admin", sub)

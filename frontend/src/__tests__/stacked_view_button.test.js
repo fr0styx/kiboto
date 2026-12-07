@@ -116,6 +116,7 @@ describe('stacked-view button', () => {
     expect(initStackedViewToggle()).toBe(true);
     expect(document.body.classList.contains('mobile-mode')).toBe(true);
     expect(button().classList.contains('active')).toBe(true);
+    expect(button().getAttribute('aria-pressed')).toBe('true'); // a toggle says it is on (OS10-UI-17e)
     expect(loader.calls).toBe(1);
   });
 
@@ -144,9 +145,11 @@ describe('stacked-view button', () => {
     expect(localStorage.getItem(STACKED_STORE)).toBe('1');
     expect(onEnter).toHaveBeenCalledTimes(1);
 
+    expect(button().getAttribute('aria-pressed')).toBe('true');
     button().click();
     expect(document.body.classList.contains('mobile-mode')).toBe(false);
     expect(button().classList.contains('active')).toBe(false);
+    expect(button().getAttribute('aria-pressed')).toBe('false');
     expect(localStorage.getItem(STACKED_STORE)).toBe('0');
     expect(onLeave).toHaveBeenCalledTimes(1);
   });

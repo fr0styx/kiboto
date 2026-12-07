@@ -3,7 +3,7 @@
  * Kiboto's logo, Kib (contrib/splash), or an own animation from a GIF, animated PNG or WebP. The preview is made from the
  * frames that play, and "Play on the screen" shows it on the front screen itself.
  */
-import { api } from '../api.js';
+import { api, ApiError } from '../api.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
 
@@ -116,7 +116,10 @@ export function wire(card, st, redraw) {
           headers: { 'Content-Type': file.type || 'application/octet-stream' },
         });
         const body = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(String(body.detail || t('lcs.upload_failed', 'That file could not be used.')));
+        if (!res.ok) {
+          if (!body?.detail) throw new Error(t('lcs.upload_failed', 'That file could not be used.'));
+          throw ApiError.fromBody(res.status, body); // in the reader's language (OS10-UI-17c)
+        }
         redraw(await api.put('/api/lcd/splash', { which, choice: 'own' }));
       } catch (e) {
         say(card, e);

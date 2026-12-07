@@ -1,7 +1,7 @@
 import { KibotoEventBus } from './event-bus.js';
 import './ui/primitives.js';
 import { showToast } from './toast.js';
-import { api } from './api.js';
+import { api, ApiError } from './api.js';
 import { DockManager, bringToFront } from './components/dock.js';
 import { trapFocus } from './utils.js';
 
@@ -162,11 +162,9 @@ window.addEventListener('DOMContentLoaded', () => {
         // Path missing or outside the allowed folders: fall back to the default root.
         loadBrowsePath('', true);
       } else {
-        const err = await res.json().catch(() => ({}));
-        showToast(
-          t('toast.failed_to_load_folder', 'Failed to load folder: {error}', { error: err.detail || res.status }),
-          'error'
-        );
+        // in the reader's language, with what to do next (OS10-UI-17c)
+        const err = await ApiError.from(res);
+        showToast(t('toast.failed_to_load_folder', 'Failed to load folder: {error}', { error: err.message }), 'error');
       }
     } catch (e) {
       if (typeof showToast === 'function')

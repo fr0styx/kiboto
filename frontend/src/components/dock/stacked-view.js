@@ -57,6 +57,7 @@ export function initStackedViewToggle({ onEnter = () => {}, onLeave = () => {} }
   const apply = (on) => {
     document.body.classList.toggle('mobile-mode', on);
     btn?.classList.toggle('active', on);
+    btn?.setAttribute('aria-pressed', String(on)); // a toggle says whether it is on (OS10-UI-17e)
     if (on) onEnter();
     else onLeave();
     window.refreshDesktopIconPositions?.();
@@ -71,6 +72,7 @@ export function initStackedViewToggle({ onEnter = () => {}, onLeave = () => {} }
     document.body.classList.add('mobile-mode');
     btn?.classList.add('active');
   }
+  btn?.setAttribute('aria-pressed', String(startOn));
   showButton();
 
   btn?.addEventListener('click', async () => {

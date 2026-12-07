@@ -233,6 +233,29 @@ describe('container terminal over WebSocket', () => {
     expect(mod.termClosedWords(undefined)).toBe('[terminal session closed]');
   });
 
+  it('a terminal that closed while locked opens again after the unlock, if still on screen (OS10-UI-17f)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => {
+        const u = String(url);
+        const body = u.includes('/permit') ? { permit: 'p9' } : u.includes('/ticket') ? { ticket: 'zst_9' } : {};
+        return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      })
+    );
+    const { KibotoEventBus } = await import('../event-bus.js');
+    const mod = await import('../components/container-modal.js');
+    expect(mod.reopenTerminalAfterUnlock()).toBe(false); // nothing open
+    mod.openContainerInspector('app9', 'app9', 'terminal');
+    await vi.waitFor(() => expect(sockets.some((w) => w.url.includes('/containers/app9/'))).toBe(true));
+    const first = sockets.filter((w) => w.url.includes('/containers/app9/')).at(-1);
+    expect(mod.reopenTerminalAfterUnlock()).toBe(false); // still open: nothing to do
+    first.onclose({ code: 1000 }); // the lock ended it
+    KibotoEventBus.emit('auth:unlocked');
+    await vi.waitFor(() => expect(sockets.filter((w) => w.url.includes('/containers/app9/')).length).toBe(2));
+    mod.closeContainerInspector();
+    expect(mod.reopenTerminalAfterUnlock()).toBe(false);
+  });
+
   it('opens no terminal when the password dialog is cancelled', async () => {
     answers([409, { error: 'elevation_needs_password', app: 'web', reasons: ['privileged'] }]);
     const mod = await import('../components/container-modal.js');

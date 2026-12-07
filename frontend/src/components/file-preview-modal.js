@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { signedUrl, SHORT_URL_SECS } from '../signed-url.js';
 import { escapeHtml, copyText, scrollMotion } from '../utils.js';
 import { t } from '../i18n.js';
+import { serverSaid } from '../server-text.js';
 import { showToast } from '../toast.js';
 
 import { formatBytes } from '../format.js';
@@ -469,7 +470,7 @@ async function loadCurrentItem() {
     });
 
     if (!res || res.status !== 'ok') {
-      throw new Error(res?.detail || 'Failed to generate preview');
+      throw new Error(serverSaid(res) || t('ui.preview_error', 'Preview error'));
     }
 
     _currentMeta = res;

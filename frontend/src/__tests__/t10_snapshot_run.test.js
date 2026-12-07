@@ -14,17 +14,15 @@ describe('"Snapshot now" when the snapshot is not taken', () => {
     expect(api.post).toHaveBeenCalledWith('/api/snapshots/schedules/photos/run', {});
   });
 
-  it("reads the reason from the error answer's detail", async () => {
+  it("says the reason as the error explains it, in the reader's language (OS10-UI-17c)", async () => {
     const err = Object.assign(new Error('explained'), {
       status: 409,
       body: { detail: 'sam: homes.sam is a folder, not a ZFS dataset of its own' },
     });
     api.post.mockRejectedValue(err);
-    expect(await runSnapshotNow('homes')).toEqual({
-      ok: false,
-      name: '',
-      detail: 'sam: homes.sam is a folder, not a ZFS dataset of its own',
-    });
+    expect(await runSnapshotNow('homes')).toEqual({ ok: false, name: '', detail: 'explained' });
+    api.post.mockRejectedValue({ body: { detail: 'only a body' } }); // no message at all: the body's words
+    expect((await runSnapshotNow('homes')).detail).toBe('only a body');
   });
 
   it('falls back to the error message when the answer had no body', async () => {

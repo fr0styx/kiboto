@@ -164,7 +164,8 @@ export async function runSnapshotNow(share) {
   try {
     return await api.post(`/api/snapshots/schedules/${encodeURIComponent(share)}/run`, {});
   } catch (err) {
-    return { ok: false, name: '', detail: err?.body?.detail || err?.message || '' };
+    // the explained message (the reader's language, what to do next), not the server's raw sentence (OS10-UI-17c)
+    return { ok: false, name: '', detail: err?.message || err?.body?.detail || '' };
   }
 }
 

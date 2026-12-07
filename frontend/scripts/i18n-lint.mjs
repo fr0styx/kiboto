@@ -135,7 +135,9 @@ for (const [lang, [re, rule]] of Object.entries(ADDRESS)) {
 // German "du" imperatives the pronoun check can't see ("Prüfe …", "Stecke …"): a sentence that starts
 // with one of these verbs and has no "Sie" (OS9-UI-21). Drive Health's texts also go into alert e-mails.
 const DU_VERBS =
-  'Wähle|Gib|Klicke|Prüfe|Plane|Stecke|Tausche|Halte|Wechsle|Kopiere|Betreibe|Ersetze|Probiere|Drücke|Tippe';
+  'Wähle|Gib|Klicke|Prüfe|Plane|Stecke|Tausche|Halte|Wechsle|Kopiere|Betreibe|Ersetze|Probiere|Drücke|Tippe|' +
+  // OS10-UI-17d: "Hebe die Sperre erst auf" passed the check ("Sichere" is left out: also the adjective "safe")
+  'Hebe|Öffne|Lege|Starte|Füge|Entferne|Schalte|Setze|Verwende|Nutze|Erstelle|Lösche|Bestätige|Versuche|Stelle|Schließe';
 const DU_IMPERATIVE = new RegExp(
   `(?:^|[.!?:;]\\s+|\\(|„)(?:${DU_VERBS})(?!\\p{L})(?![^.!?]*(?<!\\p{L})Sie(?!\\p{L}))`,
   'u'
