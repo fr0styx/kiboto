@@ -104,6 +104,7 @@ def run(argv: list[str], out: TextIO = sys.stdout, err: TextIO = sys.stderr, eui
         disable_user_mfa,
         list_users,
         log_security_event,
+        note_sessions_ended,
         update_user_password,
         users_db_session,
     )
@@ -126,6 +127,7 @@ def run(argv: list[str], out: TextIO = sys.stdout, err: TextIO = sys.stderr, eui
             "UPDATE users SET must_change_password = 1, status = 'active', updated_at = ? WHERE id = ?",
             (time.time(), user["id"]),
         )
+    note_sessions_ended()  # the running service still held their sessions in memory
     _note_for_root(args.note_for_root, user["id"])
     cleared = bool(args.clear_2fa and user.get("mfa_enabled") and disable_user_mfa(user["id"]))
     was_off = user.get("status", "active") != "active"

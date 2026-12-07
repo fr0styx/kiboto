@@ -688,6 +688,8 @@ Making a share snapshot-ready works again: on btrfs it always stopped saying the
 
 Moving an app or the installer images off the system disk finishes again; it stopped saying the copy was not marked finished.
 
+kiboto reset-admin at the console now really signs the administrator out everywhere; a session from before the reset kept working until Kiboto restarted.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

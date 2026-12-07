@@ -1302,6 +1302,40 @@ def _locked_of(row: Any) -> bool:
         return False  # a sessions table from before the lock column (it is added at start)
 
 
+# Sessions ended by another process (`kiboto reset-admin` at the console) are gone from the database,
+# but the running service still held them in memory: that process replaces this file in the data
+# folder, and the service drops every session and token it holds at its next request.
+ENDED_ELSEWHERE = ".sessions-ended"
+_ended_seen: tuple[int, int] = (-1, -1)
+
+
+def _ended_file() -> str:
+    return os.path.join(config.DATA_DIR, ENDED_ELSEWHERE)
+
+
+def note_sessions_ended() -> None:
+    """Said by a process other than the service after it ended sessions or tokens in the database."""
+    from backend.fsutil import atomic_write_json
+
+    atomic_write_json(_ended_file(), {"at": time.time()})  # a new file each time (os.replace)
+
+
+def _drop_if_ended_elsewhere() -> None:
+    global _ended_seen
+    try:
+        st = os.stat(_ended_file())
+        stamp = (st.st_ino, st.st_mtime_ns)
+    except OSError:
+        stamp = (0, 0)
+    if stamp == _ended_seen:
+        return
+    with _SESSION_CACHE_LOCK:
+        _SESSION_CACHE.clear()
+    with _TOKEN_CACHE_LOCK:
+        _TOKEN_CACHE.clear()
+    _ended_seen = stamp
+
+
 def forget_cached_sessions(user_id: str) -> None:
     """Drops a person's cached sessions, so the next request reads their account again."""
     with _SESSION_CACHE_LOCK:
@@ -1314,6 +1348,7 @@ def validate_user_session(raw_token: str, db_path: str | None = None) -> dict[st
         return None
     token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
     now = time.time()
+    _drop_if_ended_elsewhere()
 
     # Fast in-memory check
     with _SESSION_CACHE_LOCK:
@@ -1696,6 +1731,7 @@ def validate_scoped_api_token(raw_token: str, db_path: str | None = None) -> dic
         return None
     token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
     now = time.time()
+    _drop_if_ended_elsewhere()
 
     with _TOKEN_CACHE_LOCK:
         if token_hash in _TOKEN_CACHE:
