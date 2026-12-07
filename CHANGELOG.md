@@ -378,6 +378,8 @@ Kiboto OS: a copy of the system whose description could not be read is listed as
 
 Kiboto OS: erasing a pool no longer leaves people's private folders, the apps' data or the virtual machines recorded on it; people's folders are made on the next pool.
 
+Kiboto OS: after the file server's accounts moved to a new folder, network sign-ins no longer fail as an unknown user until a restart.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

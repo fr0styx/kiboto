@@ -324,7 +324,7 @@ def test_the_door_points_samba_at_its_own_path_and_exports_only_storage(audit, m
     from backend.services.samba_engine import SAMBA_CONF_FILE
 
     pointed = []
-    monkeypatch.setattr(samba_host, "point_samba_here", lambda conf: pointed.append(conf) or True)
+    monkeypatch.setattr(samba_host, "point_samba_here", lambda conf, **_kw: pointed.append(conf) or True)
     assert host_door.handle({"op": "samba.point_here", "args": {}}, 0)["ok"] and pointed == [SAMBA_CONF_FILE]
     store = tmp_path / "storage"
     (store / "photos").mkdir(parents=True)

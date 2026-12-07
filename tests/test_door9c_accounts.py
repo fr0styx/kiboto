@@ -207,7 +207,9 @@ def samba(tmp_path, monkeypatch):
     os.mkfifo(src / "pipe.tdb")
     (src / "msg.sock").mkdir()
     pointed = []
-    monkeypatch.setattr(samba_host, "point_samba_here", lambda conf, door_ok=True: pointed.append((conf, door_ok)))
+    monkeypatch.setattr(
+        samba_host, "point_samba_here", lambda conf, door_ok=True, **_kw: pointed.append((conf, door_ok))
+    )
     return tmp_path / "data" / "samba", pointed
 
 

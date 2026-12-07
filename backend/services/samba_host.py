@@ -229,9 +229,39 @@ def _copy_plain_files(src: int, dest: str) -> int:
     return count
 
 
-def point_samba_here(conf: str, etc_conf: str = ETC_CONF, door_ok: bool = True) -> bool:
+def _private_of(path: str) -> str:
+    """The "private dir" the settings file at `path` names ("" when none, or no file)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:  # none yet (or not readable): nothing to compare with
+        return ""
+    for line in lines:
+        key, sep, value = line.partition("=")
+        if sep and key.strip().lower() == "private dir":
+            return value.strip()
+    return ""
+
+
+def write_trusted(conf: str, trusted: str, lines: list[str]) -> bool:
+    """Root's checked copy of the settings (samba_trusted.write). True when the private folder it
+    names changed: smbd keeps the list of accounts it opened (its passdb) until it starts again, and
+    a reload does not reopen it, so everyone's sign-in failed as an unknown user until a restart."""
+    from backend.services import samba_trusted
+
+    before = _private_of(trusted)
+    samba_trusted.write(conf, trusted, lines)
+    after = _private_of(trusted)
+    if before and after != before:
+        logger.warning("[Samba] The file server keeps its accounts in %s now (was %s)", after, before)
+        return True
+    return False
+
+
+def point_samba_here(conf: str, etc_conf: str = ETC_CONF, door_ok: bool = True, do: "Run | None" = None) -> bool:
     """Makes /etc/samba/smb.conf read Kiboto's settings. True when the file was written. Through
-    the host door where it runs; the door points it at its own copy of Kiboto's settings path."""
+    the host door where it runs; the door points it at its own copy of Kiboto's settings path.
+    A running smbd starts again when the place of its accounts changed (write_trusted)."""
     if door_ok and etc_conf == ETC_CONF and door.available():
         return _through_door("samba.point_here", lambda: point_samba_here(conf, etc_conf, door_ok=False))
     from backend.services import samba_trusted
@@ -239,7 +269,8 @@ def point_samba_here(conf: str, etc_conf: str = ETC_CONF, door_ok: bool = True) 
     trusted = os.path.join(os.path.dirname(etc_conf), os.path.basename(samba_trusted.TRUSTED_CONF))
     if etc_conf == ETC_CONF:
         ensure_log_dir()
-    samba_trusted.write(conf, trusted, global_lines(os.path.dirname(conf)))
+    if write_trusted(conf, trusted, global_lines(os.path.dirname(conf))) and running(do):
+        _restart(_runner(do))
     want = POINTER.format(conf=trusted)
     try:
         with open(etc_conf, encoding="utf-8") as f:
@@ -392,14 +423,13 @@ def reload(changed: dict[str, Any] | None, numbers: dict[str, int], do: Run | No
 
         samba_dir = os.path.join(DATA_DIR, "samba")  # samba_engine.SAMBA_DIR, which imports this module
         ensure_log_dir()
-        samba_trusted.write(os.path.join(samba_dir, "smb.conf"), global_lines=global_lines(samba_dir))
+        conf = os.path.join(samba_dir, "smb.conf")
+        if write_trusted(conf, samba_trusted.TRUSTED_CONF, global_lines(samba_dir)):
+            changed = None  # a reload keeps the old list of accounts open: the server starts again
     do = _runner(do)
     ensure_accounts(numbers, do)
     if changed is None or changed.get("homes") or not running(do):
-        code, _, err = do(["systemctl", "restart", "smbd"], timeout=60)
-        if code != 0:
-            logger.error("[Samba] The file server did not start: %s", err)
-        return code == 0
+        return _restart(do)
     if do(["smbcontrol", "all", "reload-config"])[0] != 0:
         return do(["systemctl", "restart", "smbd"], timeout=60)[0] == 0
     for share in changed.get("shares") or []:
@@ -409,6 +439,13 @@ def reload(changed: dict[str, Any] | None, numbers: dict[str, int], do: Run | No
         if not str(ip).startswith("-"):
             do(["smbcontrol", "all", "kill-client-ip", ip])
     return True
+
+
+def _restart(do: Run) -> bool:
+    code, _, err = do(["systemctl", "restart", "smbd"], timeout=60)
+    if code != 0:
+        logger.error("[Samba] The file server did not start: %s", err)
+    return code == 0
 
 
 def set_password(name: str, number: int, password: str, do: Run | None = None) -> bool:

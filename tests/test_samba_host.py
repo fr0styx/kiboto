@@ -163,7 +163,7 @@ def engine(tmp_path, monkeypatch, tools):
     monkeypatch.setattr(samba_host, "run", tools)
     seen = {}
     monkeypatch.setattr(
-        samba_host, "point_samba_here", lambda conf, etc_conf="": seen.setdefault("conf", conf) and False
+        samba_host, "point_samba_here", lambda conf, etc_conf="", **_kw: seen.setdefault("conf", conf) and False
     )
     monkeypatch.setattr(samba_engine, "_people_names", lambda: {"ana"})
     monkeypatch.setattr("backend.services.smb_accounts.uid_of", lambda name: 20001)
