@@ -174,7 +174,7 @@ describe('spots saved on the older grid', () => {
   // the older grid: columns 140 px apart, rows 112 px apart
   const old = {
     'management-desktop-icon': { left: 24, top: 77 },
-    'fm-desktop-icon': { left: 24, top: 637 },
+    'fm-desktop-icon': { left: 24, top: 189 }, // on App Center's default slot
     'photos-desktop-icon': { left: 164, top: 77 }, // its old default
     'vm-desktop-icon': { left: 304, top: 189 },
     'rb-desktop-icon': { left: 444, top: 301 },

@@ -266,6 +266,8 @@ Settings: "Search settings" now works. It is a search field at the top of the si
 
 Desktop icons side by side are now as far apart as icons above and below each other; icons placed before move onto the wider grid once, without overlapping.
 
+A desktop icon you placed where another icon normally sits no longer gets pushed to a different spot the next time the desktop is drawn.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

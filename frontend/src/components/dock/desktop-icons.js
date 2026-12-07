@@ -554,18 +554,26 @@ export function initDraggableDesktopIcons() {
         iconsToProcess.push(icon);
       }
     });
-    // Icons someone has placed keep their spot; a new icon (Drive Health, say) takes a free one
-    iconsToProcess.sort((a, b) => (savedPositions[a.id] ? 0 : 1) - (savedPositions[b.id] ? 0 : 1));
-
-    iconsToProcess.forEach(({ id, el, defaultLeft = ORIGIN_X, defaultTop = ORIGIN_Y, shownLeft, shownTop }) => {
+    // a saved spot that is the icon's own default was never chosen (every icon's spot is kept
+    // once it is drawn): such an icon closes up with the others the person sees
+    const isChosen = ({ id, defaultLeft = ORIGIN_X, defaultTop = ORIGIN_Y }) => {
       const saved = savedPositions[id];
-      // a saved spot that is the icon's own default was never chosen (every icon's spot is kept
-      // once it is drawn): such an icon closes up with the others the person sees
-      const chosen =
+      return Boolean(
         saved &&
         typeof saved.left === 'number' &&
         typeof saved.top === 'number' &&
-        !(saved.left === defaultLeft && saved.top === defaultTop);
+        !(saved.left === defaultLeft && saved.top === defaultTop)
+      );
+    };
+    // Icons someone has placed are drawn first and keep their spot; every other icon (a new one
+    // like Drive Health, or one that only has its default saved) goes round them, in the same order
+    // at every layout, so its default slot never pushes a placed icon away on the next one
+    const chosenIds = new Set(iconsToProcess.filter(isChosen).map((item) => item.id));
+    iconsToProcess.sort((a, b) => (chosenIds.has(a.id) ? 0 : 1) - (chosenIds.has(b.id) ? 0 : 1));
+
+    iconsToProcess.forEach(({ id, el, defaultLeft = ORIGIN_X, defaultTop = ORIGIN_Y, shownLeft, shownTop }) => {
+      const saved = savedPositions[id];
+      const chosen = chosenIds.has(id);
       const curLeft = chosen ? saved.left : (shownLeft ?? defaultLeft);
       const curTop = chosen ? saved.top : (shownTop ?? defaultTop);
 

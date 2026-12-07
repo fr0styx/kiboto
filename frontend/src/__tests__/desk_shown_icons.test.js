@@ -114,6 +114,28 @@ describe('desktop icons a person cannot open', () => {
     expect(saved()['photos-desktop-icon']).toEqual({ left: 180, top: 77 }); // its default, not where it was drawn
   });
 
+  it('never push an icon the person placed off its spot with their own default slot', async () => {
+    const { initDraggableDesktopIcons } = await import('../components/dock/desktop-icons.js');
+    // File Explorer was put where App Center's default slot is; App Center has no spot saved yet
+    const placed = { left: 24, top: 189 };
+    localStorage.setItem(STORE, JSON.stringify(stampGrid({ 'fm-desktop-icon': { ...placed } })));
+    desktop([]);
+    initDraggableDesktopIcons();
+    const first = IDS.map(pos);
+    expect(pos('fm-desktop-icon')).toBe('24px,189px');
+    expect(pos('containers-desktop-icon')).not.toBe('24px,189px'); // it went to a free slot
+    const savedFirst = saved();
+    /** @type {any} */ (window).refreshDesktopIconPositions(); // the next layout
+    expect(IDS.map(pos)).toEqual(first);
+    /** @type {any} */ (window).refreshDesktopIconPositions();
+    expect(IDS.map(pos)).toEqual(first);
+    desktop([]); // a reload: drawn again from what was saved
+    initDraggableDesktopIcons();
+    expect(IDS.map(pos)).toEqual(first);
+    expect(saved()).toEqual(savedFirst);
+    expect(saved()['fm-desktop-icon']).toEqual(placed);
+  });
+
   it('are left out when someone aligns the icons to the grid, and keep their spots', async () => {
     const { initDraggableDesktopIcons } = await import('../components/dock/desktop-icons.js');
     localStorage.setItem(STORE, JSON.stringify(stampGrid({ 'vm-desktop-icon': { left: 584, top: 413 } })));
