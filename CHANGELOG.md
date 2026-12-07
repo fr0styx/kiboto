@@ -686,6 +686,8 @@ Replication to a btrfs pool deletes its old snapshots again, as many as the job 
 
 Making a share snapshot-ready works again: on btrfs it always stopped saying the read-only hold could not be lifted, and on ZFS that the folder above the share was not a dataset.
 
+Moving an app or the installer images off the system disk finishes again; it stopped saying the copy was not marked finished.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -527,13 +527,14 @@ def _copy_folder(kind: str, name: str, src: str, dst: str) -> list[str]:
     finally:
         if not made:  # stopped or failed: the half copy goes
             shutil.rmtree(part, ignore_errors=True)
+    # the copy is whole: always marked finished (with what it changed, if anything), or the door
+    # never lets the source go (sysmove.drop asks for the mark; DOOR-11 found in a trial)
+    _note(dst, True, changed)
     if merge:
         for entry in os.listdir(part):
             os.rename(os.path.join(part, entry), os.path.join(dst, entry))
         os.rmdir(part)
         return changed
-    if changed:
-        _note(dst, True, changed)
     if os.path.isdir(dst):
         os.rmdir(dst)
     os.rename(part, dst)
