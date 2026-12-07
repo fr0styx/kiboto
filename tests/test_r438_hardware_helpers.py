@@ -38,6 +38,40 @@ def test_generic_linux_list_pools_helpers(monkeypatch):
     empty: list = []
     gl._append_default_or_boot_pool(adapter, hal, [], empty, set(), is_overlay=True)
     assert len(empty) == 1 and empty[0].id == "system_flash"
+    assert empty[0].name == "System Boot Flash (eMMC)"  # the appliance's read-only system
+
+
+def test_the_system_disk_is_called_an_emmc_only_when_it_is_one(monkeypatch, tmp_path):
+    """A virtual machine's system disk was listed as "System Boot Flash (eMMC)"."""
+    from backend.hardware import blockdev
+    from backend.hardware.pal import generic_linux as gl
+
+    parent = {"vda2": ["vda"], "mmcblk0p2": ["mmcblk0"], "sdb1": ["sdb"], "dm-0": ["sdc"]}
+    monkeypatch.setattr(blockdev, "physical_disks", lambda name, sysroot=None, **_kw: parent.get(name, []))
+    for disk, model in (("vda", ""), ("sdb", "QEMU HARDDISK  "), ("sdc", "Samsung SSD 870")):
+        (tmp_path / "block" / disk / "device").mkdir(parents=True)
+        if model:
+            (tmp_path / "block" / disk / "device" / "model").write_text(model + "\n", encoding="utf-8")
+    monkeypatch.setattr(gl, "HOST_SYS", str(tmp_path))
+
+    def name(device: str, appliance: bool = False) -> str:
+        return gl._system_disk_name([{"device": device, "mountpoint": "/"}], "/mnt/storage", appliance)
+
+    assert name("/dev/vda2") == "System disk"  # a virtio disk has no model to name
+    assert name("/dev/sdb1") == "System disk (QEMU HARDDISK)"
+    assert name("/dev/dm-0") == "System disk (Samsung SSD 870)"  # the disk under an encrypted system
+    assert name("/dev/mmcblk0p2") == gl.EMMC_NAME
+    assert name("overlay", appliance=True) == gl.EMMC_NAME
+    assert name("") == "System disk" and gl._system_disk_name([], "/", False) == "System disk"
+
+    # the entry itself, on a managed host whose pools are all gone
+    monkeypatch.setattr(gl.system_disk, "applies", lambda: True)
+    monkeypatch.setattr(gl.os.path, "ismount", lambda p: False)
+    monkeypatch.setattr(gl.shutil, "disk_usage", lambda mp: SimpleNamespace(total=100, used=40, free=60))
+    adapter = gl.GenericLinuxStorageAdapter()
+    pools: list = []
+    gl._append_default_or_boot_pool(adapter, {}, [{"device": "/dev/sdb1", "mountpoint": "/"}], pools, set(), False)
+    assert [(p.id, p.name) for p in pools] == [("system_flash", "System disk (QEMU HARDDISK)")]
 
 
 def test_ups_direct_usb_layer_helpers(monkeypatch, tmp_path):

@@ -402,6 +402,8 @@ After the only pool is erased and a new one made, people's private folders are m
 
 In a virtual machine, opening a folder no longer asks to wake a disk that cannot sleep.
 
+Storage no longer calls an ordinary system disk "System Boot Flash (eMMC)" when there is no pool; it shows the disk's model.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

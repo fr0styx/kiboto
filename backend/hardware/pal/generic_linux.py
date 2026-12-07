@@ -2838,6 +2838,32 @@ def _discover_block_mount_pools(
     return out
 
 
+EMMC_NAME = "System Boot Flash (eMMC)"
+
+
+def _system_disk_name(mounts: list[dict[str, str]], path: str, appliance: bool) -> str:
+    """The name of the system disk's entry when there is no pool: an eMMC only when it is one (the
+    appliance's read-only system, or an mmcblk device); otherwise the disk's model, or "System disk".
+    A virtual machine's system disk was listed as the appliance's eMMC."""
+    if appliance:
+        return EMMC_NAME
+    device = os.path.basename(_mount_device(mounts, path) or "")
+    if not device:
+        return "System disk"
+    from backend.hardware import blockdev
+
+    # the whole disk under a partition, or under an encrypted or mirrored system (the first of them)
+    disk = next(iter(blockdev.physical_disks(device, HOST_SYS)), "") or device
+    if disk.startswith("mmcblk"):
+        return EMMC_NAME
+    try:
+        with open(os.path.join(HOST_SYS, "block", disk, "device", "model"), encoding="utf-8", errors="replace") as f:
+            model = " ".join(f.read().split())
+    except OSError:
+        model = ""
+    return f"System disk ({model})" if model else "System disk"
+
+
 def _append_default_or_boot_pool(
     adapter: "GenericLinuxStorageAdapter",
     hal_disks: dict[str, PoolMember],
@@ -2879,15 +2905,16 @@ def _append_default_or_boot_pool(
                 ),
             )
     elif not pools:
+        place = adapter._pool_path if os.path.exists(adapter._pool_path) else "/"
         try:
-            u = shutil.disk_usage(adapter._pool_path if os.path.exists(adapter._pool_path) else "/")
+            u = shutil.disk_usage(place)
             total, used, free = u.total, u.used, u.free
         except Exception:
             total, used, free = 0, 0, 0
         pools.append(
             StoragePool(
                 id="system_flash",
-                name="System Boot Flash (eMMC)",
+                name=_system_disk_name(mounts, place, is_overlay),
                 pool_type="os_boot",
                 fs_type="overlay",
                 status="HEALTHY",
