@@ -331,13 +331,20 @@ def test_pool_encryption_helpers_and_boot_unlock(monkeypatch, tmp_path):
     assert called == [True]
 
 
-def test_host_door_pool_encryption_ops_and_validation(monkeypatch):
+def test_host_door_pool_encryption_ops_and_validation(monkeypatch, tmp_path):
     """Covers _new_pool encryption check and _pool_enc wrapper in host_door."""
     # an encrypted btrfs or ext4 pool (on LUKS) gets past the door to the drive checks, as ZFS does
+    from backend import config
     from backend.hardware import disk_safety
     from backend.hardware.pal import pool_encryption
     from backend.services import host_door
 
+    # its own storage root, which only this user may change: the door mounts a new pool only in such a
+    # folder, and the shared test pool's mode is whatever the tests before this one left it
+    root = tmp_path.resolve() / "storage"
+    root.mkdir()
+    os.chmod(root, 0o755)
+    monkeypatch.setattr(config, "POOL_PATH", str(root))
     monkeypatch.setattr(disk_safety, "check_disks", lambda disks, allow_erase=False: [{"disk": "sdb", "reason": "x"}])
     op_create = host_door.OPERATIONS["storage.create_pool"]
     for fs in ("btrfs", "ext4", "zfs"):
