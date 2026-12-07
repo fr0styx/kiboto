@@ -160,6 +160,17 @@ def _data_snapshot():
     return files
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _e2e_admin_chose_password(request):
+    """Browser tests: the fresh test server's admin has set its password before the module runs, so the
+    own-password dialog never covers a test (tests/e2e_admin.py)."""
+    if request.module.__name__.rsplit(".", 1)[-1].startswith("test_e2e_"):
+        from tests.e2e_admin import admin_chooses_same_password
+
+        admin_chooses_same_password()
+    yield
+
+
 @pytest.fixture(autouse=True)
 def _fresh_data_folder():
     """Files a test adds to the data folder are removed after it, and small settings files it

@@ -586,6 +586,8 @@ Settings no longer opens on a status box that says only "Permission denied" for 
 
 Sign-in: a person asked to choose their own password gets the dialog again after reloading the page. Before, it opened only right after signing in, and a reload left them on a desktop where everything was refused.
 
+Files: the "/" and › buttons in the path bar are at least 24 px wide, so they are easier to tap on a phone.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

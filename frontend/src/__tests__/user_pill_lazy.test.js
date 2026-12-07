@@ -1,8 +1,10 @@
 // The user pill opens its menu on click and Enter, loading the menu module only then (A7: first-load headroom).
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { initTopbarUserPill } from '../components/dock/user-pill.js';
 
-const settle = () => new Promise((r) => setTimeout(r, 0));
+// the menu module loads on the first open: wait for it, not a fixed number of turns (a busy machine took longer)
+const flyout = () =>
+  vi.waitFor(() => expect(document.getElementById('user-profile-flyout')).not.toBeNull(), { timeout: 15000 });
 
 describe('user pill', () => {
   beforeEach(() => {
@@ -14,8 +16,7 @@ describe('user pill', () => {
     initTopbarUserPill();
     const pill = document.getElementById('topbar-user-pill');
     pill.click();
-    for (let i = 0; i < 20 && !document.getElementById('user-profile-flyout'); i++) await settle();
-    expect(document.getElementById('user-profile-flyout')).not.toBeNull();
+    await flyout();
     expect(pill.dataset.userPillBound).toBe('true');
   });
 
@@ -23,8 +24,7 @@ describe('user pill', () => {
     initTopbarUserPill();
     const pill = document.getElementById('topbar-user-pill');
     pill.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    for (let i = 0; i < 20 && !document.getElementById('user-profile-flyout'); i++) await settle();
-    expect(document.getElementById('user-profile-flyout')).not.toBeNull();
+    await flyout();
     pill.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true }));
   });
 

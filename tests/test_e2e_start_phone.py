@@ -12,7 +12,7 @@ import pytest
 
 from tests.test_e2e_a11y import BASE
 from tests.test_e2e_integration import is_server_reachable
-from tests.test_e2e_journeys import _close_wizard, _sign_in, admin_can_write  # noqa: F401 (first-run password)
+from tests.test_e2e_journeys import _close_wizard, _sign_in
 from tests.test_e2e_keyboard_german import _browser
 
 pytestmark = pytest.mark.skipif(

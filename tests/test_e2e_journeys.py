@@ -29,31 +29,6 @@ pytestmark = pytest.mark.skipif(
 FOCUS_ID = "() => document.activeElement && document.activeElement.id"
 
 
-@pytest.fixture(scope="module", autouse=True)
-def admin_can_write():
-    """A fresh test server asks the admin for a new password before any change (SEC-13); the
-    journeys make changes, so the admin sets the same password once."""
-    import urllib.request
-
-    def call(path, body, token=None, key=""):
-        headers = {"Content-Type": "application/json", "Origin": BASE}
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
-            headers["X-Kiboto-Page"] = key  # a session token's changes need its page key (ADR 0025)
-        req = urllib.request.Request(BASE + path, data=json.dumps(body).encode(), headers=headers)
-        with urllib.request.urlopen(req, timeout=10) as r:
-            return json.loads(r.read() or b"{}")
-
-    try:
-        login = call("/api/auth/login", {"username": "admin", "password": PASSWORD})
-    except Exception as e:
-        pytest.fail(f"the admin can't sign in: {e}")
-    if login.get("must_change_password"):
-        uid = login["user"]["id"]
-        body = {"new_password": PASSWORD, "current_password": PASSWORD}
-        call(f"/api/users/{uid}/password", body, login.get("token"), login.get("page_key") or "")
-
-
 def _tab_to(page, element_id, limit=40, back=False):
     """Tab (or Shift+Tab) until the element has focus, as a keyboard user would."""
     for _ in range(limit):

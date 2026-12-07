@@ -40,11 +40,11 @@
 .fm-more-cell { display: flex; justify-content: center; width: 100%; }
 /* Breadcrumbs: folders are buttons with a › between them; each › opens the folders inside */
 .fm-path-breadcrumbs { gap: 0; }
-/* folders keep their width; when the path does not fit, middle folders fold into "…" (fm-breadcrumbs.js) */
-.fm-path-breadcrumbs .fm-crumb { flex-shrink: 0; min-width: 0; max-width: 180px; padding: 2px 6px; border: 0; border-radius: 5px; background: none; color: var(--fg); font: inherit; font-size: var(--kb-fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+/* folders keep their width (at least 24px, a tap target); when the path does not fit, middle folders fold into "…" (fm-breadcrumbs.js) */
+.fm-path-breadcrumbs .fm-crumb { flex-shrink: 0; min-width: 24px; max-width: 180px; padding: 2px 6px; border: 0; border-radius: 5px; background: none; color: var(--fg); font: inherit; font-size: var(--kb-fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .fm-path-breadcrumbs .fm-crumb:hover, .fm-path-breadcrumbs .fm-crumb:focus-visible { background: var(--kb-glaze-8); outline: none; text-decoration: underline; }
 .fm-path-breadcrumbs .fm-crumb-last { flex-shrink: 1; max-width: 60%; color: var(--c-primary-text); font-weight: 700; cursor: text; }
-.fm-path-breadcrumbs .fm-crumb-sep { flex-shrink: 0; padding: 2px 3px; border: 0; border-radius: 4px; background: none; color: var(--muted); font-size: var(--kb-fs-sm); line-height: 1; cursor: pointer; }
+.fm-path-breadcrumbs .fm-crumb-sep { flex-shrink: 0; min-width: 24px; padding: 2px 3px; border: 0; border-radius: 4px; background: none; color: var(--muted); font-size: var(--kb-fs-sm); line-height: 1; cursor: pointer; }
 .fm-path-breadcrumbs .fm-crumb-sep:hover, .fm-path-breadcrumbs .fm-crumb-sep:focus-visible, .fm-path-breadcrumbs .fm-crumb-sep[aria-expanded="true"] { background: var(--kb-glaze-8); color: var(--kb-text-strong); outline: none; }
 .fm-path-breadcrumbs .fm-crumb-sep.is-inert { cursor: default; background: none; }
 .fm-crumb-menu { position: fixed; z-index: 10000; min-width: 200px; max-width: min(360px, calc(100vw - 16px)); max-height: min(60vh, 420px); overflow-y: auto; padding: 4px; border: 1px solid var(--kb-line-12); border-radius: 9px; background: var(--card); box-shadow: 0 8px 24px var(--kb-shade-40); display: flex; flex-direction: column; }
