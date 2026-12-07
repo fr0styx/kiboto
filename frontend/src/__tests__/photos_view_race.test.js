@@ -45,7 +45,7 @@ const MAP = { points: [{ key: '20:3', lat: 41.9, lon: 12.5, count: 2, place: 'Ro
 describe('Photos views that answer late', () => {
   beforeEach(async () => {
     document.body.innerHTML = '';
-    app.S.view = 'folder';
+    app.S.view = 'timeline';
     app.S.pick = null;
     app.S.albums = null;
     answers = {
@@ -102,11 +102,12 @@ describe('Photos views that answer late', () => {
 
     const list = later();
     answers['/api/photos/timeline'] = () => list.promise;
+    answers['/api/photos/folders'] = { path: '', crumbs: [], folders: [], state: 'ready', found: 0, days: [] };
     nav('timeline');
-    nav('folder');
+    app.setView('folders'); // the Timeline | Folders switch
     list.open({ total: 1, next_offset: null, days: [{ date: '2024-05-02', count: 1, items: [photo(2)] }] });
     await flush();
-    expect(view().querySelector('[data-pa-folder]')).not.toBeNull();
+    expect(view().textContent).toContain('Photos has no folders to show yet');
     expect(view().querySelector('.pa-tile')).toBeNull();
   });
 
@@ -159,7 +160,8 @@ describe('Photos views that answer late', () => {
     ov.open({ index: true, photos: 0 });
     await opening;
     await flush();
-    expect(view().querySelector('[data-view-folder]')).not.toBeNull(); // the empty library says so now
+    expect(view().textContent).toContain('No photos you can open are in Photos yet'); // the empty library says so now
+    expect(view().querySelector('[data-pa-add-folders]')).toBeNull(); // the overview has no administrator
     expect(document.querySelector('[data-view="places"]').getAttribute('aria-current')).toBe('page');
   });
 

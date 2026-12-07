@@ -25,8 +25,6 @@ export const photosApi = {
     api.get(`/api/photos/album?${query({ kind, key, offset, limit: PAGE })}`),
   map: () => api.get('/api/photos/map'),
   search: (/** @type {string} */ q, offset = 0) => api.get(`/api/photos/search?${query({ q, offset, limit: PAGE })}`),
-  folder: (/** @type {string} */ folder, offset = 0) =>
-    api.get(`/api/fs/photo/timeline?${query({ folder, recursive: 'true', offset, limit: PAGE })}`),
   faces: () => api.get('/api/photos/faces'),
   setFaces: (/** @type {any} */ body) => api.put('/api/photos/faces', body),
   // faces, people and names only: the face model goes with its own Delete (deleteModel)

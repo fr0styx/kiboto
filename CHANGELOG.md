@@ -270,6 +270,8 @@ A desktop icon you placed where another icon normally sits no longer gets pushed
 
 Videos: the Library button is now Settings, with the gear, and opens one Video settings page: folders, online details and artwork, age limits and family lists, sharing at home (DLNA and casting open in Settings → Network) and privacy, with the household's settings apart from each person's own (their online accounts, their age limit). The section tabs step aside while it shows.
 
+Photos no longer asks you to type a folder path ("Pick a folder"); an empty library points to Folders, and administrators to Photo settings.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
@@ -283,6 +285,8 @@ Album links: a new link ends after 30 days unless its maker picks 7 days or neve
 Photos: a gear opens Photo settings, with For me (how Photos opens and sorts, People, memories, the map, phone uploads, album links) and, for administrators, Household (folders, kinds of photo, Immich, new folders, Scan now).
 
 Settings → My account and Kib's folder list lead to Photo settings.
+
+Photos: a Timeline | Folders switch. Folders shows the folders Photos reads as a tree with breadcrumbs, says when Kib is still reading a folder, and shows a sleeping drive's small copies without waking it. The choice is kept for each person.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

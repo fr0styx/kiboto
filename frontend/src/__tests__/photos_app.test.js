@@ -116,7 +116,7 @@ describe('server calls', () => {
     await photosApi.onThisDay('2024-06-01');
     await photosApi.album('place', 'it|rome', 0);
     await photosApi.search('red car');
-    await photosApi.folder('/mnt/user/Photos');
+    await photosApi.folders('/mnt/user/Photos', 300);
     await photosApi.people(true);
     await photosApi.people();
     await photosApi.person(3, 0);
@@ -139,9 +139,7 @@ describe('server calls', () => {
     expect(urls).toContain('GET /api/photos/on-this-day?date=2024-06-01');
     expect(urls).toContain('GET /api/photos/album?kind=place&key=it%7Crome&offset=0&limit=300');
     expect(urls).toContain('GET /api/photos/search?q=red%20car&offset=0&limit=300');
-    expect(urls).toContain(
-      'GET /api/fs/photo/timeline?folder=%2Fmnt%2Fuser%2FPhotos&recursive=true&offset=0&limit=300'
-    );
+    expect(urls).toContain('GET /api/photos/folders?path=%2Fmnt%2Fuser%2FPhotos&offset=300&limit=300');
     expect(urls).toContain('GET /api/photos/people?hidden=true');
     expect(urls).toContain('GET /api/photos/people');
     expect(urls).toContain('GET /api/photos/shared-albums/a%2Fb');
@@ -706,13 +704,19 @@ describe('the window', () => {
     expect(await app.openPhotos()).toBe(win);
   });
 
-  it('shows why the library is empty and offers a folder instead', async () => {
+  it('shows why the library is empty: no "Pick a folder", Folders beside it, settings for administrators', async () => {
     answers['/api/photos/overview'] = { ...overview, index: false, photos: 0 };
+    answers['/api/photos/folders'] = { path: '', crumbs: [], folders: [], state: 'ready', found: 0, days: [] };
     await app.openPhotos({ view: 'map' });
     expect(view().textContent).toMatch(/hasn't read any photos/);
+    expect(view().textContent).not.toMatch(/Pick a folder/);
+    expect(view().querySelector('[data-pa-mode]')).toBeNull(); // the switch is the timeline's
     expect(app.emptyText({ index: true })).toMatch(/No photos you can open/);
-    view().querySelector('[data-view-folder]').click();
-    expect(view().querySelector('[data-pa-folder]')).not.toBeNull();
+    await nav('timeline');
+    view().querySelector('[data-pa-mode="folders"]').click();
+    await flush();
+    expect(app.S.view).toBe('folders');
+    expect(view().textContent).toMatch(/Photos has no folders to show yet/);
   });
 
   it('says when the overview cannot be read', async () => {
@@ -785,20 +789,11 @@ describe('the window', () => {
     expect(view().textContent).toContain('otd down');
   });
 
-  it('searches, shows a folder and the people and shared views', async () => {
+  it('searches, and shows the people and shared views', async () => {
     answers['/api/photos/search'] = { total: 0, next_offset: null, days: [] };
-    answers['/api/fs/photo/timeline'] = { total: 1, next_offset: null, days: days(['', [photo(1)]]) };
     answers['/api/photos/faces'] = { enabled: false };
     answers['/api/photos/shared-albums'] = { albums: [] };
-    window.getActiveFmInstance = () => ({ currentPath: '/mnt/user/Trips' });
-    await app.openPhotos({ folder: '/mnt/user/Photos/2024' });
-    expect(view().querySelector('[name="folder"]').value).toBe('/mnt/user/Photos/2024');
-    view()
-      .querySelector('[data-pa-folder]')
-      .dispatchEvent(new Event('submit', { cancelable: true }));
-    await flush();
-    expect(view().querySelector('.pa-title').textContent).toBe('2024');
-    expect(view().textContent).toContain('No date');
+    await app.openPhotos();
 
     const input = document.querySelector('[data-pa-search] input');
     input.value = 'cat';
@@ -811,14 +806,6 @@ describe('the window', () => {
     expect(view().textContent).toMatch(/People in photos is off/);
     await nav('shared');
     expect(view().textContent).toMatch(/No shared albums yet/);
-    app.S.folder = '';
-    await nav('folder');
-    expect(view().querySelector('[name="folder"]').value).toBe('/mnt/user/Trips');
-    view().querySelector('[name="folder"]').value = ' ';
-    view()
-      .querySelector('[data-pa-folder]')
-      .dispatchEvent(new Event('submit', { cancelable: true }));
-    expect(view().querySelector('[data-pa-folder]')).not.toBeNull();
   });
 
   it('chooses photos from the timeline for an album, and among an album’s photos', async () => {
@@ -916,6 +903,7 @@ describe('the window', () => {
     await flush();
     expect(toasts.at(-1)).toEqual(['later', 'error']);
     expect(app.VIEWS).toContain('shared');
-    expect(String(app.windowHtml())).toContain('data-view="folder"');
+    expect(String(app.windowHtml())).not.toContain('data-view="folder"');
+    expect(String(app.windowHtml())).not.toContain('Pick a folder');
   });
 });

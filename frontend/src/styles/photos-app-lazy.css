@@ -133,3 +133,17 @@
   .pa-set-head, .pa-set-tabs, .pa-set-panel { padding-left: 12px; padding-right: 12px; }
   .pa-set-tabs .btn-pill-toggle { min-height: 44px; }
 }
+
+/* Timeline | Folders: one switch over both views; the way back up a folder as breadcrumbs */
+.pa-switch-mode { display: inline-flex; gap: 4px; margin: 0 0 10px; }
+.pa-crumbs ol { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.pa-crumbs li { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.pa-crumbs li + li::before { content: '›'; color: var(--kb-text-muted); }
+.pa-crumb { border: 0; padding: 2px 4px; border-radius: var(--kb-radius-sm); background: transparent; color: var(--kb-text-soft); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.pa-crumb:hover { background: var(--kb-glaze-5); color: var(--kb-text-strong); }
+.pa-crumb:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.pa-crumbs [aria-current] { color: var(--kb-text); font-weight: 600; }
+.pa-folder-cards { margin-bottom: 16px; }
+@media (max-width: 768px) {
+  .pa-crumb { min-height: 36px; }
+}

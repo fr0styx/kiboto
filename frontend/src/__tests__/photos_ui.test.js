@@ -104,12 +104,13 @@ describe('opening the window', () => {
     expect(win.querySelector('[data-focus-first]').dataset.view).toBe('people');
   });
 
-  it('names the folder view plainly', () => {
+  it('has no folder item in the sidebar: Folders sits beside Timeline, behind one switch', () => {
     const box = document.createElement('div');
     box.innerHTML = app.windowHtml();
     const words = [...box.querySelectorAll('.pa-nav-item')].map((b) => b.textContent.trim());
-    expect(words).toContain('Pick a folder');
-    expect(words).not.toContain('A folder');
+    expect(words).toContain('Timeline');
+    expect(words).not.toContain('Pick a folder');
+    expect(words).not.toContain('Folders');
     expect(box.querySelectorAll('.pa-nav-item svg.pa-nav-ic').length).toBe(app.VIEWS.length);
   });
 });
