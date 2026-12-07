@@ -5048,6 +5048,7 @@ export default {
   "fm.versions_loading": "正在查找以前的版本…",
   "fm.versions_failed": "无法查找以前的版本：{error}",
   "fm.versions_none": "{name} 还没有早期版本。在 备份 → 找回内容 中可以看到还能用什么找回它。",
+  "fm.versions_none_ask": "{name} 还没有早期版本。备份中可能还有它：请询问这台 Kiboto 的管理员。",
   "fm.versions_kept": "保存于 {when}",
   "fm.versions_open": "打开",
   "fm.versions_restore_copy": "恢复为副本",

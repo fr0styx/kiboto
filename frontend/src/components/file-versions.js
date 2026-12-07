@@ -8,6 +8,7 @@ import { t } from '../i18n.js';
 import { escapeHtml, trapFocus } from '../utils.js';
 import { formatBytes, formatDateTime } from '../format.js';
 import { showToast, showConfirmToast } from '../toast.js';
+import { canOpen, currentUser } from '../route-access.js';
 
 const DIALOG_ID = 'fm-versions-dialog';
 
@@ -21,10 +22,25 @@ export function versionUrl(path, id) {
   return `/api/fs/versions/download?path=${encodeURIComponent(path)}&version=${encodeURIComponent(id)}`;
 }
 
-export function versionsHtml(name, versions) {
-  if (!versions.length) {
-    return `<p class="fm-versions-empty">${escapeHtml(t('fm.versions_none', 'No earlier versions of {name} yet. Backup → Get something back shows what can still bring it back.', { name }))}</p>`;
+/** No versions: Backup's Get something back for those who can open it; the others (adults, kids)
+ *  are told to ask an administrator, as that page would refuse them. */
+function noVersionsText(name) {
+  if (canOpen('backup', currentUser())) {
+    return t(
+      'fm.versions_none',
+      'No earlier versions of {name} yet. Backup → Get something back shows what can still bring it back.',
+      { name }
+    );
   }
+  return t(
+    'fm.versions_none_ask',
+    'No earlier versions of {name} yet. A backup may still hold it: ask an administrator of this Kiboto.',
+    { name }
+  );
+}
+
+export function versionsHtml(name, versions) {
+  if (!versions.length) return `<p class="fm-versions-empty">${escapeHtml(noVersionsText(name))}</p>`;
   return `<ul class="fm-versions-list">${versions
     .map(
       (v) => `<li class="fm-versions-row" data-version="${escapeHtml(v.id)}">

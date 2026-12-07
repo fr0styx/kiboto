@@ -5048,6 +5048,7 @@ export default {
   "fm.versions_loading": "Looking for earlier versions…",
   "fm.versions_failed": "Could not look for earlier versions: {error}",
   "fm.versions_none": "No earlier versions of {name} yet. Backup → Get something back shows what can still bring it back.",
+  "fm.versions_none_ask": "No earlier versions of {name} yet. A backup may still hold it: ask an administrator of this Kiboto.",
   "fm.versions_kept": "kept {when}",
   "fm.versions_open": "Open",
   "fm.versions_restore_copy": "Restore a copy",
