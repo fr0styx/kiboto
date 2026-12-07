@@ -14135,4 +14135,5 @@ export default {
   "hbe.bring_failed": "Couldn't bring the folders back: {why}",
   "hbe.holds_note": "This copy still holds the private folders of {names}. Bring them back before deleting the copy.",
   "hbe.holds_kept": "This copy still holds the private folders of {names}. The running system has something in their places, so they stay in the copy.",
+  "hbe.copy_unknown": "A copy of the system, of a kind not known",
 };

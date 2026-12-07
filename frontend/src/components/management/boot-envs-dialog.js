@@ -122,6 +122,8 @@ function copyTitle(s) {
   if (s.kind === 'kiboto' && s.before) return t('hbe.copy_kiboto', 'Before Kiboto {version}', { version: s.before });
   if (s.kind === 'apt') return t('hbe.copy_apt', 'Before package updates');
   if (s.kind === 'rollback') return t('hbe.copy_rollback', 'Before a copy was made the main system');
+  // its mark was empty or unreadable (a power cut while it was written): said so, never guessed
+  if (s.kind === 'unknown') return t('hbe.copy_unknown', 'A copy of the system, of a kind not known');
   return t('hbe.copy_other', 'A copy of the system'); // its snapshot path says nothing to a person
 }
 

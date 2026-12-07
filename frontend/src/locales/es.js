@@ -14135,4 +14135,5 @@ export default {
   "hbe.bring_failed": "No se pudieron recuperar las carpetas: {why}",
   "hbe.holds_note": "Esta copia aún contiene las carpetas privadas de {names}. Recupéralas antes de borrar la copia.",
   "hbe.holds_kept": "Esta copia aún contiene las carpetas privadas de {names}. El sistema en marcha ya tiene algo en sus lugares, así que se quedan en la copia.",
+  "hbe.copy_unknown": "Una copia del sistema de tipo desconocido",
 };

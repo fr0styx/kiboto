@@ -14135,4 +14135,5 @@ export default {
   "hbe.bring_failed": "Impossible de récupérer les dossiers : {why}",
   "hbe.holds_note": "Cette copie contient encore les dossiers privés de {names}. Récupérez-les avant de supprimer la copie.",
   "hbe.holds_kept": "Cette copie contient encore les dossiers privés de {names}. Le système en marche a déjà quelque chose à leur place, ils restent donc dans la copie.",
+  "hbe.copy_unknown": "Une copie du système, de type inconnu",
 };

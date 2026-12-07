@@ -14135,4 +14135,5 @@ export default {
   "hbe.bring_failed": "Die Ordner konnten nicht zurückgeholt werden: {why}",
   "hbe.holds_note": "Diese Kopie enthält noch die privaten Ordner von {names}. Holen Sie sie zurück, bevor Sie die Kopie löschen.",
   "hbe.holds_kept": "Diese Kopie enthält noch die privaten Ordner von {names}. Im laufenden System liegt an ihren Plätzen schon etwas, daher bleiben sie in der Kopie.",
+  "hbe.copy_unknown": "Eine Kopie des Systems, deren Art unbekannt ist",
 };

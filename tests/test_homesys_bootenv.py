@@ -277,6 +277,8 @@ def _bin(tmp_path: Path, fsroot: str) -> Path:
         "mount": "exit 0\n",
         "umount": "exit 0\n",
         "update-grub": "exit 0\n",
+        # the finishing step's writes are put on the disk (sync stands in; it says when it ran)
+        "sync": 'echo "sync $*" >> "$KIBOTO_PROMOTE_ROOT/events.log"\n',
         "mv": (
             'x=; while [ $# -gt 2 ]; do case "$1" in --exchange) x=1 ;; esac; shift; done\n'
             'if [ -n "$x" ]; then /bin/mv "$1" "$1.x" && /bin/mv "$2" "$1" && /bin/mv "$1.x" "$2"\n'

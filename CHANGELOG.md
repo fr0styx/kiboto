@@ -372,6 +372,10 @@ Kiboto OS: making a copy of the system the main system now moves people's privat
 
 Kiboto OS: after making a copy the main system, the boot menu lists every copy the page lists.
 
+Kiboto OS: a power cut during the start that makes a copy the main system no longer leaves it half done; the next start finishes it.
+
+Kiboto OS: a copy of the system whose description could not be read is listed as of a kind not known, not as a copy before package updates.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

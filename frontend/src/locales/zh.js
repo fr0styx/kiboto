@@ -14135,4 +14135,5 @@ export default {
   "hbe.bring_failed": "无法取回这些文件夹：{why}",
   "hbe.holds_note": "这个副本中仍有 {names} 的私人文件夹。删除副本前，请先把它们取回。",
   "hbe.holds_kept": "这个副本中仍有 {names} 的私人文件夹。正在运行的系统在它们的位置上已有内容，所以它们留在副本中。",
+  "hbe.copy_unknown": "一份系统副本，类型未知",
 };

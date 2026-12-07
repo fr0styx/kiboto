@@ -290,6 +290,8 @@ def _copies(top: str) -> list[dict[str, Any]]:
             with open(os.path.join(top, name, MARK), encoding="utf-8") as f:
                 mark = json.load(f)
         except (OSError, ValueError):
+            mark = None
+        if not isinstance(mark, dict):
             mark = {}
         made = float(mark.get("made_at") or 0) or os.path.getmtime(os.path.join(top, name))
         out.append(
@@ -297,7 +299,9 @@ def _copies(top: str) -> list[dict[str, Any]]:
                 "name": name,
                 "made_at": made,
                 "before": str(mark.get("before") or ""),
-                "kind": str(mark.get("kind") or ""),
+                # an empty or unreadable mark (a power cut while it was written) says nothing: the copy
+                # is listed as of a kind not known, never as a copy before package updates
+                "kind": str(mark.get("kind") or "") or UNKNOWN_KIND,
                 # the private folders (subvolumes) the copy left out: a snapshot never takes them along
                 "nested": [str(p) for p in mark.get("nested") or [] if isinstance(p, str)][:50],
             }
@@ -306,6 +310,7 @@ def _copies(top: str) -> list[dict[str, Any]]:
 
 
 ROW_KEYS = ("name", "made_at", "before", "kind")
+UNKNOWN_KIND = "unknown"
 
 
 def _row(c: dict[str, Any]) -> dict[str, Any]:
@@ -377,7 +382,11 @@ def _label(copy: dict[str, Any]) -> str:
         return f"Before Kiboto {copy['before']} ({when})"
     if copy["kind"] == "rollback":
         return f"Before a copy was made the main system ({when})"
-    return f"Before package updates ({when})"
+    if copy["kind"] == "apt":
+        return f"Before package updates ({when})"
+    if copy["kind"] == "kiboto":
+        return f"Before a Kiboto update ({when})"
+    return f"A copy of the system, of a kind not known ({when})"
 
 
 def once_block(esp_uuid: str) -> str:
@@ -470,7 +479,10 @@ def _write(path: str, text: str, mode: int = 0o644) -> None:
             owner = os.stat(folder, follow_symlinks=False)
             if os.geteuid() == 0 and owner.st_uid != 0:
                 os.fchown(f.fileno(), owner.st_uid, owner.st_gid)
+            f.flush()
+            os.fsync(f.fileno())  # on the disk before the rename: a power cut never leaves it empty
         os.replace(part, path)
+        _sync_folder(folder)
     finally:
         if os.path.lexists(part):
             os.remove(part)
@@ -480,6 +492,19 @@ def free_bytes(place: str) -> int:
     """Free space on the file system `place` is on (OSError when it can't be read). One place to
     read it, so the tests never depend on the free space of the machine that runs them."""
     return int(shutil.disk_usage(place).free)
+
+
+def _sync_folder(folder: str) -> None:
+    """The folder's own entry (a rename into it) on the disk too."""
+    try:
+        fd = os.open(folder, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    except OSError:
+        return
+    try:
+        with contextlib.suppress(OSError):  # a filesystem that cannot sync a folder: the rename is still whole
+            os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def _btrfs_copy(
@@ -593,6 +618,11 @@ BACKUP='{backup}'
 SOURCE='{source}'
 TOP="$R/run/kiboto-promote-top"
 say() {{ echo "kiboto-promote: $*"; }}
+# what was written so far is on the system disk (syncfs of that disk alone: no pool is woken). A
+# power cut 0.2 s after a step once kept the later steps' removals but not their files' contents.
+flush() {{ sync -f "$TOP" 2>/dev/null || sync; }}
+# $1.kbpromote, written whole, goes on the disk, then is renamed over $1, and the rename too
+put() {{ sync "$1.kbpromote" && mv "$1.kbpromote" "$1" && flush; }}
 {boot_nested.FINISH_PART.strip()}
 # fstab ($1) with / on subvolume $2, written whole then renamed into place
 root_on() {{
@@ -602,7 +632,7 @@ root_on() {{
       for (i = 1; i <= n; i++) if (o[i] !~ /^subvol(id)?=/) s = s (s == "" ? "" : ",") o[i]
       $4 = s (s == "" ? "" : ",") "subvol=" sv
     }}
-    {{ print }}' "$1" > "$1.kbpromote" && mv "$1.kbpromote" "$1"
+    {{ print }}' "$1" > "$1.kbpromote" && put "$1"
 }}
 here=$(findmnt -no FSROOT /)
 dev=$(findmnt -no SOURCE / | sed 's/\\[.*$//')
@@ -618,10 +648,12 @@ case "$here" in
       root_on "$R/etc/fstab" {STAGED}
       exit 1
     fi
+    flush
     ;;
   /@rootfs)
-    # started again after a power cut that came after the exchange: what is left is done now
-    [ -d "$TOP/{STAGED}" ] || [ -d "$TOP/$BACKUP" ] || {{ rm -f "$PENDING"; exit 0; }}
+    # started again after a power cut that came after the exchange: what is left is done now (each
+    # step below may run twice: a folder already moved or renamed is not there to move again)
+    [ -d "$TOP/{STAGED}" ] || [ -d "$TOP/$BACKUP" ] || {{ rm -f "$PENDING" "$R/{FINISH_WANTS}"; flush; exit 0; }}
     ;;
   *)
     say "not started from the copy being made the main system ($here)"
@@ -630,15 +662,25 @@ case "$here" in
 esac
 if [ -d "$TOP/{STAGED}" ]; then
   mv -T "$TOP/{STAGED}" "$TOP/$BACKUP" || {{ say "the previous system could not be named $BACKUP"; exit 1; }}
+  flush
 fi
 # people's private folders (subvolumes inside the system) come into the new system
 carry_all "$BACKUP"
 [ -n "$SOURCE" ] && [ -d "$TOP/$SOURCE" ] && carry_all "$SOURCE"
-root_on "$TOP/$BACKUP/etc/fstab" "$BACKUP"
+flush
+root_on "$TOP/$BACKUP/etc/fstab" "$BACKUP" || {{ say "the fstab of $BACKUP could not be written"; exit 1; }}
 mkdir -p "$TOP/$BACKUP/etc/kiboto"
-printf '%s\\n' '{mark}' > "$TOP/$BACKUP/{MARK}"
+# the rollback copy's mark, whole or not at all: an empty one listed the copy as of no kind
+printf '%s\\n' '{mark}' > "$TOP/$BACKUP/{MARK}.kbpromote" && put "$TOP/$BACKUP/{MARK}" ||
+  {{ say "the mark of $BACKUP could not be written: tried again at the next start"; exit 1; }}
+if ! update-grub; then
+  say "update-grub failed: the boot menu is the one this copy had; tried again at the next start"
+  exit 1
+fi
+flush
+# only now, with the menu on the disk: a cut before this runs the steps above again at the next start
 rm -f "$PENDING" "$R/{FINISH_WANTS}"
-update-grub || say "update-grub failed: the boot menu is the one this copy had"
+flush
 say "this copy is the main system now; the previous one is $BACKUP"
 exit 0
 """
