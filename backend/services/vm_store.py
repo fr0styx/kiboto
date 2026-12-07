@@ -215,6 +215,60 @@ def _validate_vm_inputs(
             raise HTTPException(status_code=400, detail=f"Host share {i + 1}: mode must be ro or rw.")
 
 
+def _own_places() -> list[str]:
+    """The machines' folder and the installer folders: what machine management itself looks after."""
+    places = [pool_places.vms_root(DATA_DIR), pool_places.iso_dir(DATA_DIR), VM_ISO_DIR]
+    return [os.path.realpath(p) for p in places if p]
+
+
+def attach_access(
+    principal: Any,
+    disks: list[dict[str, Any]] | None = None,
+    reads: list[tuple[str, Any]] | None = None,
+    shares: list[dict[str, Any]] | None = None,
+    had: Any = None,
+) -> None:
+    """403 when the person may not use a file or folder being attached to a machine as they would
+    in File Explorer (OS10-APPSVM-10): an extra disk or a shared folder read-write needs write
+    access, a disc image or a disk to copy (`reads`: (what, path)) read access. Machine management
+    rights never reach around a person's own folder access. The machines' folder and the installer
+    folders are machine management's own; what the machine had already (`had`, a machine record)
+    is not checked again, so an edit by someone else keeps working."""
+    from backend.services.path_access import check_user_path_access
+
+    known = _attached(had) if isinstance(had, dict) else set()
+    items: list[tuple[str, Any, bool]] = []
+    items += [
+        (f"Secondary disk {i + 1}", d.get("path"), True) for i, d in enumerate(disks or []) if isinstance(d, dict)
+    ]
+    items += [(what, path, False) for what, path in reads or []]
+    for i, sh in enumerate(shares or []):
+        if isinstance(sh, dict):
+            items.append((f"Host share {i + 1}", sh.get("host_path"), sh.get("mode", "rw") == "rw"))
+    own = _own_places()
+    for what, raw, write in items:
+        path = str(raw or "").strip()
+        if not path or (path, write) in known or (path, True) in known:
+            continue
+        real = os.path.realpath(path)
+        if any(real == r or real.startswith(r.rstrip("/") + "/") for r in own):
+            continue
+        try:
+            check_user_path_access(path, principal, write=write)
+        except HTTPException as e:
+            raise HTTPException(status_code=e.status_code, detail=f"{what}: {e.detail}") from e
+
+
+def _attached(vm: dict[str, Any]) -> set[tuple[str, bool]]:
+    """(path, written) of what the machine has attached now."""
+    out = {(str(d.get("path")), True) for d in vm.get("secondary_disks") or [] if isinstance(d, dict) and d.get("path")}
+    out |= {(str(vm.get(k)), False) for k in ("iso_path", "driver_iso_path", "disk_image_path") if vm.get(k)}
+    for sh in vm.get("host_shares") or []:
+        if isinstance(sh, dict) and sh.get("host_path"):
+            out.add((str(sh["host_path"]), sh.get("mode", "rw") == "rw"))
+    return out
+
+
 VMS_CONFIG_FILE = os.path.join(DATA_DIR, "vms.json")
 
 

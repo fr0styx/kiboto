@@ -304,8 +304,10 @@ async def import_vm(req: VmImportRequest, principal: AuthenticatedPrincipal = De
     """A new machine from a file in the ISO folders: OVA or OVF (VMware, VirtualBox), or a disk
     (vmdk, vdi, vhdx, qcow2, raw), its format read from the file. The disks are converted to qcow2
     in a job ({"vm_id", "job_id"}); the file itself stays."""
-    from backend.services import vm_net
+    from backend.services import vm_net, vm_store
 
+    # the person's own access to the file, as in File Explorer (OS10-APPSVM-10)
+    await asyncio.to_thread(vm_store.attach_access, principal, None, [("The file", req.path)])
     vms = await asyncio.to_thread(vm_qemu.load_vms)
     defaults = {
         "description": "",

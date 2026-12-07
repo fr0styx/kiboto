@@ -826,6 +826,12 @@ def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(
     vm_store._validate_vm_inputs([], req.driver_iso_path, [])
     vm_store._validate_vm_inputs([], req.disk_image_path, [])
     vm_store.new_disks_problem(req.secondary_disks)
+    reads = [
+        ("The ISO", req.iso_path),
+        ("The driver disc", req.driver_iso_path),
+        ("The disk image", req.disk_image_path),
+    ]
+    vm_store.attach_access(principal, req.secondary_disks, reads, req.host_shares)  # OS10-APPSVM-10
     if vm_host._sanitize_pci_list(req.pci_passthrough):
         _pci_needs_admin(principal)
     vms = vm_qemu._load_vms()
@@ -1072,6 +1078,11 @@ def update_vm(
 
     is_running = vm_qemu._is_qemu_process_alive(vm_id) or target_vm.get("state") == "running"
     vm_store.new_disks_problem(req.secondary_disks or [], target_vm.get("secondary_disks"))
+    sent = req.model_fields_set
+    reads = [
+        (w, getattr(req, k)) for w, k in (("The ISO", "iso_path"), ("The driver disc", "driver_iso_path")) if k in sent
+    ]
+    vm_store.attach_access(principal, req.secondary_disks, reads, req.host_shares, had=target_vm)  # OS10-APPSVM-10
     pci = None if req.pci_passthrough is None else vm_host._sanitize_pci_list(req.pci_passthrough)
     if pci is not None and pci != vm_host._sanitize_pci_list(target_vm.get("pci_passthrough")):
         _pci_needs_admin(principal)
