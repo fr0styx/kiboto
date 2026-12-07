@@ -390,6 +390,9 @@ def make_primary_disk(target_vm: dict[str, Any], disk_path: str, qemu_img: str, 
 
     run = run or subprocess.run
     size = f"{int(target_vm.get('disk_size_gb', 32) or 32)}G"
+    # in the format the machine says it reads (QEMU opens it with that format): a raw machine got a
+    # qcow2 file, and its system saw the qcow2 container itself as a disk of a few hundred KiB
+    out_fmt = "raw" if target_vm.get("disk_format") == "raw" else "qcow2"
     image = target_vm.get("disk_image_path")
     source = _confined(image, _vm_iso_roots(), "file") if image else None
     if image and not (source and os.path.exists(source)):
@@ -399,7 +402,7 @@ def make_primary_disk(target_vm: dict[str, Any], disk_path: str, qemu_img: str, 
         # the source's own format (qcow2, VMware, Hyper-V, VirtualBox), named: qemu-img never guesses
         # it, and never follows a file the source names; the original stays
         run(
-            [qemu_img, "convert", "-f", fmt, "-O", "qcow2", source, disk_path],
+            [qemu_img, "convert", "-f", fmt, "-O", out_fmt, source, disk_path],
             check=True,
             capture_output=True,
             timeout=1800,
@@ -407,6 +410,31 @@ def make_primary_disk(target_vm: dict[str, Any], disk_path: str, qemu_img: str, 
         # grow to the size chosen, never shrink: a disk brought from another system keeps its size
         wanted = int(size[:-1]) * 1024**3
         if wanted > _virtual_size(run, qemu_img, disk_path):
-            run([qemu_img, "resize", disk_path, size], check=True, capture_output=True, timeout=120)
+            run([qemu_img, "resize", "-f", out_fmt, disk_path, size], check=True, capture_output=True, timeout=120)
     else:
-        run([qemu_img, "create", "-f", "qcow2", disk_path, size], check=True, capture_output=True, timeout=120)
+        run([qemu_img, "create", "-f", out_fmt, disk_path, size], check=True, capture_output=True, timeout=120)
+
+
+QCOW2_MAGIC = b"QFI\xfb"  # the first bytes of every qcow2 file, what qemu-img info knows it by
+
+
+def disk_format_problem(vm: dict[str, Any], disk_path: str) -> str | None:
+    """Why the machine's main disk file is not in the format the machine reads it as, or None. A
+    qcow2 file read as raw shows the system inside the container instead of its disk, and a raw
+    file read as qcow2 does not open. Read from the file's first bytes, the way qemu-img info tells
+    qcow2 from raw; a file that cannot be read, or is too small to be a disk, is left to QEMU."""
+    said = str(vm.get("disk_format") or ("raw" if disk_path.endswith((".raw", ".img")) else "qcow2"))
+    try:
+        with open(disk_path, "rb") as f:
+            head = f.read(512)
+    except OSError:
+        return None
+    if len(head) < 512:
+        return None
+    found = "qcow2" if head.startswith(QCOW2_MAGIC) else "raw"
+    if found == said:
+        return None
+    return (
+        f"The VM disk file is a {found} image, but the machine is set to read it as {said}, so it was not "
+        "started: the system inside would see a broken disk."
+    )

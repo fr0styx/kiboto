@@ -948,6 +948,11 @@ def _prepare_qemu_primary_disk(
             target_vm["last_error"] = err_msg
             vm_store._LAST_QEMU_ERRORS[vm_id] = err_msg
             return disk_path, err_msg
+    elif wrong := vm_store.disk_format_problem(target_vm, disk_path):
+        logger.error("[VM-%s] %s", vm_id, wrong)
+        target_vm["last_error"] = wrong
+        vm_store._LAST_QEMU_ERRORS[vm_id] = wrong
+        return disk_path, wrong
     return disk_path, None
 
 
