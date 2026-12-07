@@ -163,7 +163,7 @@ def test_a_raw_copy_comes_back_raw_and_opens_with_the_pools_key(monkeypatch):
     assert out["path"] == "/mnt/tank/photos.restored-x"
     send, recv = seen["pipe"][0]
     assert send[-1] == f"zfs send -w -- vault/photos@{SNAP}"
-    assert recv == ["zfs", "receive", "-u", "--", "tank/photos.restored-x"]
+    assert recv == ["zfs", "receive", "-u", *re_.SAFE_RECEIVE, "--", "tank/photos.restored-x"]
     load = next(a for a, f in seen["feed"] if a[:2] == ["zfs", "load-key"])
     assert load[-1] == "tank/photos.restored-x" and "prompt" in load
     assert seen["feed"][0][1] == "correct horse battery\n"  # on stdin, never on the command line

@@ -148,6 +148,24 @@ def validate(job: dict[str, Any]) -> None:
 _ALLOWED_CMDS = frozenset({"zfs", "zpool", "btrfs", "ssh", "ls", "mkdir", "mv", "test"})
 
 
+# A copy brought back is received from a machine the job names, whose stream carries its own
+# properties: it keeps where it is mounted from the pool (never a mount point the stream says, which
+# could lay it over a system folder), it can't mount itself or share itself, and nothing in it runs
+# as its owner, is a device or runs at all until a person decides otherwise.
+SAFE_RECEIVE = (
+    *("-x", "mountpoint", "-x", "canmount", "-x", "overlay", "-x", "sharenfs", "-x", "sharesmb"),
+    *("-o", "setuid=off", "-o", "devices=off", "-o", "exec=off"),
+)
+
+
+def _inside_folder(path: str, top: str) -> bool:
+    """`path` is `top` or a folder in it (by the words: neither need exist yet)."""
+    if not (path.startswith("/") and top.startswith("/")) or top == "/":
+        return False
+    p, t = os.path.normpath(path), os.path.normpath(top)
+    return p == t or p.startswith(t + "/")
+
+
 def _run(cmd: list[str], timeout: int = 600, feed: str | None = None) -> str:
     if not cmd or cmd[0] not in _ALLOWED_CMDS:
         raise ReplicationError("Disallowed replication command.")
@@ -448,11 +466,16 @@ class _Zfs:
             raise ReplicationError(f"{dest} already exists, so it is not overwritten")
         raw = self._encrypted(self.tgt, True)  # an encrypted replica comes back raw, still encrypted
         send = self.side.cmd(["zfs", "send", *(["-w"] if raw else []), "--", f"{self.tgt}@{snap}"])
-        _pipe(send, ["zfs", "receive", "-u", "--", dest], self.job.get("bandwidth_limit_kbps"))
+        _pipe(send, ["zfs", "receive", "-u", *SAFE_RECEIVE, "--", dest], self.job.get("bandwidth_limit_kbps"))
+        mountpoint = _run(["zfs", "get", "-H", "-o", "value", "mountpoint", "--", dest]).strip()
+        top = _run(["zfs", "get", "-H", "-o", "value", "mountpoint", "--", parent.split("/", 1)[0]]).strip()
+        if not _inside_folder(mountpoint, top):
+            _ok(["zfs", "destroy", "-r", "--", dest])
+            raise ReplicationError("The copy would be opened outside its pool, so it was not kept")
         if raw:
             self._unlock(dest)
         _run(["zfs", "mount", "--", dest])
-        return _run(["zfs", "get", "-H", "-o", "value", "mountpoint", "--", dest]).strip()
+        return mountpoint
 
     def open_copy(self, snap: str) -> str:
         """A read-only clone of the replica's copy `snap` beside it (on this NAS), mounted; its
@@ -714,7 +737,8 @@ class _Btrfs:
         _within(got, stage)
         try:
             send = self.side.cmd(["btrfs", "send", "--", os.path.join(self.tgt, snap)])
-            _pipe(send, ["btrfs", "receive", "--", stage], self.job.get("bandwidth_limit_kbps"))
+            # -C: the receiving side is shut in the stage folder, whatever paths the stream names
+            _pipe(send, ["btrfs", "receive", "-C", "--", stage], self.job.get("bandwidth_limit_kbps"))
             _run(["btrfs", "subvolume", "snapshot", "--", got, dest])
         finally:
             if os.path.isdir(got):  # the received copy goes, whether or not it was made writable

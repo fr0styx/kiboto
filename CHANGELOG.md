@@ -226,6 +226,8 @@ Kiboto OS: making or removing a virtual machine's own folder refuses a machines'
 
 Kiboto OS: off-site backups and restores run with the machine's keys, password files and service secrets out of their sight.
 
+Replication: a copy brought back from the replica no longer takes the mount point, sharing or set-user-ID rights its stream carries, and one that would open outside its pool is refused.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

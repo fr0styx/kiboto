@@ -53,7 +53,7 @@ def calls(monkeypatch):
     def pipe(send, recv, limit=None):
         seen["pipe"].append((send, recv))
         if recv[:2] == ["btrfs", "receive"]:  # the received copy appears in the stage folder
-            os.makedirs(os.path.join(recv[3], send[-1].rsplit("/", 1)[-1]))
+            os.makedirs(os.path.join(recv[-1], send[-1].rsplit("/", 1)[-1]))
         return 10
 
     monkeypatch.setattr(re_, "_pipe", pipe)
@@ -82,7 +82,7 @@ def test_zfs_comes_back_as_a_new_dataset_beside_the_source(calls):
     assert out == {"snapshot": snap, "path": "/mnt/tank/photos.restored-x"}
     send, recv = calls["pipe"][0]
     assert send[0] == "ssh" and send[-1] == f"zfs send -- vault/photos@{snap}"
-    assert recv == ["zfs", "receive", "-u", "--", "tank/photos.restored-x"]  # never -F, never the source
+    assert recv == ["zfs", "receive", "-u", *re_.SAFE_RECEIVE, "--", "tank/photos.restored-x"]  # never -F
     assert ["zfs", "mount", "--", "tank/photos.restored-x"] in calls["run"]
     assert not any("destroy" in a for a in calls["run"] + calls["remote"])
 
@@ -94,8 +94,8 @@ def test_btrfs_comes_back_as_a_writable_subvolume_beside_the_source(calls, tmp_p
     assert out["path"] == dest
     send, recv = calls["pipe"][0]
     assert send[-1] == f"btrfs send -- vault/photos/{snap}"  # the other machine's path, as the job names it
-    assert recv[:3] == ["btrfs", "receive", "--"] and "/.kiboto-repl/restore-" in recv[3]
-    stage_got = os.path.join(recv[3], snap)
+    assert recv[:4] == ["btrfs", "receive", "-C", "--"] and "/.kiboto-repl/restore-" in recv[4]
+    stage_got = os.path.join(recv[4], snap)
     assert ["btrfs", "subvolume", "snapshot", "--", stage_got, dest] in calls["run"]
     assert ["btrfs", "subvolume", "delete", "--", stage_got] in calls["run"]
 
