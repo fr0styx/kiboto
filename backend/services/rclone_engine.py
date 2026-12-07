@@ -40,6 +40,12 @@ def _through_door() -> bool:
     return os.geteuid() != 0 and door.available()
 
 
+def _in_door() -> bool:
+    from backend import door
+
+    return door.inside()
+
+
 VFS_CACHE_MODES = ("off", "minimal", "writes", "full")
 
 
@@ -84,15 +90,48 @@ def allow_other_users(conf: str = FUSE_CONF) -> None:
         f.write(("" if not text or text.endswith("\n") else "\n") + "user_allow_other\n")
 
 
+_DIR_NOFOLLOW = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+
+
+def _held_folder(path: str, ids: tuple[int, int]) -> int:
+    """`path` opened (made where missing) one folder at a time without following a link (OS10-DOOR-12).
+    The cache folders sit in the data folder, which the web process may write: root never makes or
+    opens anything there through a link put in place of one of them. The walk starts at the data
+    folder as root's settings name it, or at / for a cache folder elsewhere; a folder made on the way
+    is the web user's, as when the web process makes it. The caller closes the fd."""
+    norm, data = os.path.normpath(path), os.path.normpath(config.DATA_DIR)
+    anchor, rel = (os.path.realpath(data), norm[len(data) + 1 :]) if norm.startswith(data + "/") else ("/", norm)
+    fd = os.open(anchor, _DIR_NOFOLLOW)
+    try:
+        for part in [p for p in rel.split("/") if p]:
+            if part == "..":
+                raise PermissionError("Parent traversal is not allowed.")
+            made = False
+            with contextlib.suppress(FileExistsError):
+                os.mkdir(part, 0o755, dir_fd=fd)
+                made = True
+            nxt = os.open(part, _DIR_NOFOLLOW, dir_fd=fd)  # a link fails here
+            os.close(fd)
+            fd = nxt
+            if made:
+                os.fchown(fd, *ids)
+        return fd
+    except OSError:
+        os.close(fd)
+        raise
+
+
 def _web_cache(cache_dir: str, ids: tuple[int, int]) -> str:
     """<cache_dir>/web, made where missing (0700) and owned by the web user, never through a link:
     rclone opens its log there before it makes any cache folder, so without it the mount stops at
-    once ("Failed to open log file")."""
-    os.makedirs(cache_dir, exist_ok=True)
-    own = os.path.join(cache_dir, "web")
-    with contextlib.suppress(FileExistsError):
-        os.mkdir(own, 0o700)
-    fd = os.open(own, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))  # a link fails here
+    once ("Failed to open log file"). Every folder on the way is reached through the one before it."""
+    cfd = _held_folder(cache_dir, ids)
+    try:
+        with contextlib.suppress(FileExistsError):
+            os.mkdir("web", 0o700, dir_fd=cfd)
+        fd = os.open("web", _DIR_NOFOLLOW, dir_fd=cfd)  # a link fails here
+    finally:
+        os.close(cfd)
     try:
         st = os.fstat(fd)
         if (st.st_uid, st.st_gid) != ids:
@@ -101,7 +140,7 @@ def _web_cache(cache_dir: str, ids: tuple[int, int]) -> str:
             os.fchmod(fd, 0o700)
     finally:
         os.close(fd)
-    return own
+    return os.path.join(cache_dir, "web")
 
 
 def as_web_user(cmd: list[str], mount_path: str, cache_dir: str, ids: tuple[int, int]) -> list[str]:
@@ -574,8 +613,9 @@ class RcloneEngine:
         from backend import runtime
 
         try:
-            os.makedirs(os.path.dirname(self.config_file), exist_ok=True)
-            os.makedirs(self.cache_dir, exist_ok=True)
+            if not _in_door():  # the web process's own folders; root in the door makes none there (OS10-DOOR-12)
+                os.makedirs(os.path.dirname(self.config_file), exist_ok=True)
+                os.makedirs(self.cache_dir, exist_ok=True)
             if not runtime.without_root():  # Kiboto OS: the host door makes it when it mounts a remote
                 os.makedirs(self.remotes_dir, exist_ok=True)
         except OSError as e:

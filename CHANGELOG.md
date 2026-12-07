@@ -236,6 +236,8 @@ Storage: converting a folder to a subvolume or dataset copies only into the new 
 
 Move from the system disk: the source is deleted only after its copy on the pool is marked finished and compared with it file by file; a copy made by hand or reached through a link is refused.
 
+Cloud drives: the root service makes a drive's cache folders only through real folders in the data folder, and a link put in place of one is refused instead of followed.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
