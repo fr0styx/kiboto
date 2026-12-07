@@ -5,6 +5,7 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { KibotoEventBus } from '../event-bus.js';
+import { HARDWARE_READ, mayUse, whenAllowed } from '../route-access.js';
 import { t } from '../i18n.js';
 
 const tr = t; // the curve drag handler has a local `t` (temperature)
@@ -467,8 +468,11 @@ export function setZoneFilter(filterKey) {
   if (state.latestStats) updateFanCurveWorkstation(state.latestStats);
 }
 
+/** Reads the fans only for an account that may (kidview): the front panel's own page has none. */
+const whenReadable = (fn) => whenAllowed(HARDWARE_READ, fn, state.isLcdDirect);
+
 export function initFanControl() {
-  import('./fan-board.js').then((m) => m.initFanBoard()).catch(() => {});
+  whenReadable(() => import('./fan-board.js').then((m) => m.initFanBoard()).catch(() => {}));
   const colZ1 = $('fan-col-zone1');
   const colZ2 = $('fan-col-zone2');
   const colCpu = $('fan-col-cpu');
@@ -580,7 +584,7 @@ export function initFanControl() {
     }
   }
 
-  fetchFanState();
+  whenReadable(fetchFanState);
 
   if (cpuFanToggle) {
     cpuFanToggle.addEventListener('change', (e) => {
@@ -982,9 +986,9 @@ export function initFanControl() {
   window.openDeletePresetModal = openDeletePresetModal;
   window.closeDeletePresetModal = closeDeletePresetModal;
 
-  loadFanPresets();
+  whenReadable(loadFanPresets);
   window.addEventListener('kiboto:lang-changed', () => {
-    loadFanPresets();
+    if (state.isLcdDirect || mayUse(HARDWARE_READ)) loadFanPresets();
   });
   initAcousticCalibration();
   setTimeout(renderCurveLines, 400);
@@ -1178,5 +1182,5 @@ export function initAcousticCalibration() {
     }
   });
 
-  checkInitialStatus();
+  whenReadable(checkInitialStatus);
 }

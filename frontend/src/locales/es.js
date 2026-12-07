@@ -5140,6 +5140,8 @@ export default {
   "overview.unchecked": "{n, plural, one {Una comprobación no se ha ejecutado} other {# comprobaciones no se han ejecutado}}, así que puede que esto no sea todo.",
   "overview.unknown": "Kiboto no ha podido comprobar cómo está todo",
   "overview.unknown_desc": "No se ha podido leer el estado. Eso no significa que todo vaya bien.",
+  "overview.not_yours": "El estado del servidor no se muestra para tu cuenta",
+  "overview.not_yours_desc": "Pídeselo a la persona que administra Kiboto si lo necesitas.",
   "overview.word_look": "Conviene revisarlo",
   "overview.word_problem": "Problema",
   "overview.all_good_desc": "Nada necesita su atención.",

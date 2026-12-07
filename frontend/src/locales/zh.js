@@ -5140,6 +5140,8 @@ export default {
   "overview.unchecked": "{n, plural, other {有 # 项检查未能运行}}，因此这可能不是全部情况。",
   "overview.unknown": "Kiboto 无法检查状态",
   "overview.unknown_desc": "无法读取状态。这并不代表一切正常。",
+  "overview.not_yours": "你的账户不显示服务器的状态",
+  "overview.not_yours_desc": "如有需要，请询问管理 Kiboto 的人。",
   "overview.word_look": "需要查看",
   "overview.word_problem": "问题",
   "overview.all_good_desc": "没有需要处理的事项。",

@@ -8,6 +8,8 @@ vi.mock('../api.js', () => ({
 
 const { setLanguage, t } = await import('../i18n.js');
 const { initLedControl } = await import('../components/led-control.js');
+const { signIn } = await import('./helpers/signed-in.js');
+signIn(); // the drawer reads the hardware only for an account that may (kidview)
 const txt = () => document.getElementById('preview-state-txt').textContent;
 
 describe('LED preview state', () => {

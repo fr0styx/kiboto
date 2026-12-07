@@ -5,6 +5,9 @@ import fs from 'fs';
 import path from 'path';
 import { api } from '../api.js';
 import { setLanguage } from '../i18n.js';
+import { signIn } from './helpers/signed-in.js';
+
+signIn(); // the drawer reads the hardware only for an account that may (kidview)
 
 const DRAWER = fs.readFileSync(path.resolve(__dirname, '../windows/drawer.html'), 'utf8');
 const MW = fs.readFileSync(path.resolve(__dirname, '../windows/management-window.html'), 'utf8');

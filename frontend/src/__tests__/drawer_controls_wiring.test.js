@@ -21,6 +21,9 @@ import { api } from '../api.js';
 import { ensureDrawerDom, isDrawerDomReady, whenDrawerDom } from '../drawer-dom.js';
 import { initFanControl } from '../components/fan-control.js';
 import { initLedControl } from '../components/led-control.js';
+import { signIn } from './helpers/signed-in.js';
+
+signIn(); // the drawer reads the hardware only for an account that may (kidview)
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 

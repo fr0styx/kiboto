@@ -580,6 +580,8 @@ People: the sign-up form an invite link opens is styled again; before, it showed
 
 People: an invite link that is no longer valid now says so first, instead of asking for a better password.
 
+Settings no longer opens on a status box that says only "Permission denied" for kids and guests: they start on their first page, and the desktop stops asking for fan, light and screen settings their account cannot read.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

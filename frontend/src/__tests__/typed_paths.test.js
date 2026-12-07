@@ -3,7 +3,13 @@
 // closes on a click outside.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
-vi.mock('../route-access.js', () => ({ currentUser: () => ({ scopes: [] }), hasScope: () => false }));
+vi.mock('../route-access.js', () => ({
+  currentUser: () => ({ scopes: [] }),
+  hasScope: () => false,
+  HARDWARE_READ: [],
+  mayUse: () => true,
+  whenAllowed: (_scopes, fn) => fn(), // the LED looks below read the bar as an account that may
+}));
 vi.mock('../components/session.js', () => ({ updateUserInterfaceElements: () => {} }));
 vi.mock('../components/auth.js', () => ({ lockDesktop: () => {}, switchUser: () => {}, logout: () => {} }));
 

@@ -67,6 +67,34 @@ export function canRun(id, user) {
   return !need || !user || need.some((s) => hasScope(user.scopes, s));
 }
 
+// the Overview is the server's status (backend/api/system.py status-summary): Settings' home for those
+// who may read it; a kid's opened on a box that only said "Permission denied" (kidview). #/overview stays
+// open to all: it opens Settings, at the person's first entry (management.js showHub)
+export const STATUS_READ = ['system:view'];
+
+// the rights that read the front screen, fans, light bar and copy button (backend/api/fans.py, led.py, ...)
+export const HARDWARE_READ = ['hardware:read', 'system:view'];
+
+/** Whether the signed-in account holds any of these rights; no while it isn't known. */
+export function mayUse(scopes, user = _user) {
+  return Boolean(user) && scopes.some((s) => hasScope(user.scopes, s));
+}
+
+/** Runs fn once an account that holds any of these rights is signed in: now if it is, else at the
+ *  sign-in that brings one. A read that can only answer "no permission" is not sent (kidview).
+ *  `always` runs it at once (the front panel's own page, which has no account). */
+export function whenAllowed(scopes, fn, always = false) {
+  if (always || mayUse(scopes)) {
+    fn();
+    return;
+  }
+  const off = KibotoEventBus.on?.('session:user', (user) => {
+    if (!mayUse(scopes, user)) return;
+    off?.();
+    fn();
+  });
+}
+
 export function currentUser() {
   return _user;
 }
@@ -90,6 +118,8 @@ export function hideUnusable(root, user) {
     const route = routeOf(el);
     if (route) mark(el, NO_ACCESS, !canOpen(route, user)); // one reason among others: see hide-marks.js
   }
+  const overview = root.querySelector('.mgmt-sidebar-item[data-mgmt-target="management-hub-view"]');
+  mark(overview, NO_ACCESS, Boolean(user) && !mayUse(STATUS_READ, user));
   tidyHeadings(root);
 }
 

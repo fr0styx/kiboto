@@ -5140,6 +5140,8 @@ export default {
   "overview.unchecked": "{n, plural, one {Eine Prüfung ist nicht gelaufen} other {# Prüfungen sind nicht gelaufen}}, das Bild ist also vielleicht nicht vollständig.",
   "overview.unknown": "Kiboto konnte den Zustand nicht prüfen",
   "overview.unknown_desc": "Der Zustand konnte nicht gelesen werden. Das heißt nicht, dass alles in Ordnung ist.",
+  "overview.not_yours": "Der Zustand des Servers wird für Ihr Konto nicht angezeigt",
+  "overview.not_yours_desc": "Fragen Sie die Person, die Kiboto verwaltet, wenn Sie ihn brauchen.",
   "overview.word_look": "Bitte ansehen",
   "overview.word_problem": "Problem",
   "overview.all_good_desc": "Nichts braucht Ihre Aufmerksamkeit.",

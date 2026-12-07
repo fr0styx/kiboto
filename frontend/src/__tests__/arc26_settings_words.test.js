@@ -14,6 +14,8 @@ const { showPromptToast } = await import('../toast.js');
 const { setLanguage } = await import('../i18n.js');
 const { state } = await import('../state.js');
 const settings = await import('../components/settings.js');
+const { signIn } = await import('./helpers/signed-in.js');
+signIn(); // the drawer reads the hardware only for an account that may (kidview)
 const { applyDashboardLayout } = await import('../components/mini-preview.js');
 const { openDiagnosticsPreviewModal } = await import('../components/management/system.js');
 

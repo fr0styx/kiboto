@@ -31,3 +31,12 @@ export function highlightEntry(sectionId, paneId, root = document) {
 export function mayNotOpen(sectionId, paneId, root = document) {
   return Boolean(entryFor(sectionId, paneId, root)?.hasAttribute(NO_ACCESS));
 }
+
+/** Where Settings opens for someone whose rights hide the Overview: their first entry in the sidebar
+ *  (kidview); null while the Overview is theirs. */
+export function homeEntry(root = document) {
+  const overview = root.querySelector(`${ENTRIES}[data-mgmt-target="management-hub-view"]`);
+  if (!overview?.hasAttribute(NO_ACCESS)) return null;
+  const items = /** @type {HTMLElement[]} */ (Array.from(root.querySelectorAll(ENTRIES)));
+  return items.find((b) => b !== overview && !b.hidden && b.dataset.mgmtTarget && !b.dataset.mgmtAction) || null;
+}

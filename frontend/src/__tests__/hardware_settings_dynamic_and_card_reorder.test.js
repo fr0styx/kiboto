@@ -5,6 +5,9 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { applyDesktopTheme, updateHardwareTelemetry } from '../components/dashboard.js';
 import { initSettings } from '../components/settings.js';
+import { signIn } from './helpers/signed-in.js';
+
+signIn(); // the drawer reads the hardware only for an account that may (kidview)
 import fs from 'fs';
 import path from 'path';
 

@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { api } from '../api.js';
 import { initAcousticCalibration } from '../components/fan-control.js';
+import { signIn } from './helpers/signed-in.js';
+
+signIn(); // the drawer reads the hardware only for an account that may (kidview)
 
 describe('Acoustic Resonance Fan Calibration Frontend Suite', () => {
   beforeEach(() => {

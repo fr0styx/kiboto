@@ -46,11 +46,15 @@ export function protectionRow(p, user) {
 /**
  * What the box shows.
  * @param {{ summary?: any, protection?: any, error?: any, user?: any, rowText?: (item: any) => string, canOpen?: (place: string) => boolean }} input
- * @returns {{ level: string, rows: any[], unchecked: number, copies: any, reason: string }}
+ * @returns {{ level: string, rows: any[], unchecked: number, copies: any, reason: string, denied?: boolean }}
  */
 export function statusState({ summary, protection, error, user, rowText, canOpen } = {}) {
-  if (error)
-    return { level: 'unknown', rows: [], unchecked: 0, copies: null, reason: String(error.message || error || '') };
+  if (error) {
+    // "no permission" is said in words: the server's own text named scopes and roles (kidview)
+    const denied = error.status === 403;
+    const reason = denied ? '' : String(error.message || error || '');
+    return { level: 'unknown', rows: [], unchecked: 0, copies: null, reason, denied };
+  }
   if (!summary) return { level: 'checking', rows: [], unchecked: 0, copies: null, reason: '' };
   const rows = (summary.items || []).map((i) => ({
     level: i.level === 'critical' ? 'critical' : 'warning',
@@ -89,6 +93,10 @@ export function statusBoxHtml(state) {
     return `<div class="ov-status ov-neutral" aria-busy="true"><strong><span aria-hidden="true">…</span> ${escapeHtml(t('overview.checking', 'Checking how things are'))}</strong>
       <span>${escapeHtml(t('overview.checking_desc', 'Drives, backups, power and the rest.'))}</span></div>`;
   }
+  if (s.level === 'unknown' && s.denied) {
+    return `<div class="ov-status ov-neutral"><strong>${escapeHtml(t('overview.not_yours', "The server's status is not shown for your account"))}</strong>
+      <span>${escapeHtml(t('overview.not_yours_desc', 'Ask the person who manages Kiboto if you need it.'))}</span></div>`;
+  }
   if (s.level === 'unknown') {
     return `<div class="ov-status ov-unknown" role="alert"><strong><span aria-hidden="true">?</span> ${escapeHtml(t('overview.unknown', 'Kiboto could not check how things are'))}</strong>
       <span>${escapeHtml(s.reason || t('overview.unknown_desc', 'The status could not be read. That does not mean all is well.'))}</span>
@@ -124,6 +132,8 @@ export function statusBoxHtml(state) {
 export function statusSaid(state) {
   const s = state || {};
   if (s.level === 'checking') return t('overview.checking', 'Checking how things are');
+  if (s.level === 'unknown' && s.denied)
+    return t('overview.not_yours', "The server's status is not shown for your account");
   if (s.level === 'unknown') return t('overview.unknown', 'Kiboto could not check how things are');
   const n = (s.rows || []).length;
   if (s.level === 'fine') return t('a11y.status_ok', 'All is well.');

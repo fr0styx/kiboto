@@ -5,6 +5,8 @@ const { api } = await import('../api.js');
 const { KibotoEventBus } = await import('../event-bus.js');
 const { setLanguage } = await import('../i18n.js');
 const { initFanControl } = await import('../components/fan-control.js');
+const { signIn } = await import('./helpers/signed-in.js');
+signIn(); // the drawer reads the hardware only for an account that may (kidview)
 
 const byId = (id) => document.getElementById(id);
 const toasts = [];

@@ -7,6 +7,8 @@ vi.mock('../api.js', () => ({
 }));
 
 const { initLedControl } = await import('../components/led-control.js');
+const { signIn } = await import('./helpers/signed-in.js');
+signIn(); // the drawer reads the hardware only for an account that may (kidview)
 
 const page = () => {
   document.body.innerHTML = `<div id="tab-led">

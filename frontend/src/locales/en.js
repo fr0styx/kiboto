@@ -5140,6 +5140,8 @@ export default {
   "overview.unchecked": "{n, plural, one {One check did not run} other {# checks did not run}}, so this may not be the whole picture.",
   "overview.unknown": "Kiboto could not check how things are",
   "overview.unknown_desc": "The status could not be read. That does not mean all is well.",
+  "overview.not_yours": "The server's status is not shown for your account",
+  "overview.not_yours_desc": "Ask the person who manages Kiboto if you need it.",
   "overview.word_look": "Needs a look",
   "overview.word_problem": "Problem",
   "overview.all_good_desc": "Nothing needs your attention.",

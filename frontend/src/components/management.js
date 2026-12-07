@@ -44,7 +44,7 @@ import { t, getLanguage } from '../i18n.js';
 import '../styles/management-lazy.css';
 import '../styles/bundles-lazy.css'; // Mission Control's own sheet loads with this code (ARC-12)
 import { wireTablists, markCurrent } from './tab-a11y.js';
-import { highlightEntry, mayNotOpen } from './management/sidebar-current.js';
+import { highlightEntry, homeEntry, mayNotOpen } from './management/sidebar-current.js';
 import { openFilePreviewModal } from './file-preview-modal.js';
 import {
   fetchAndRenderUpsTelemetry,
@@ -893,6 +893,13 @@ export function initManagement() {
   }
 
   function showHub() {
+    // the Overview is the server's status: someone who may not read it starts on their first entry,
+    // not on a box that says "no permission" (kidview)
+    const home = homeEntry();
+    if (home) {
+      showSection(home.dataset.mgmtTarget, home.dataset.mgmtPane || null);
+      return;
+    }
     KibotoEventBus.emit('mgmt:page-shown'); // a search typed before gives way to the page (OS10-UI-13)
     const earlyStyle = document.getElementById('kiboto-mgmt-early-style');
     if (earlyStyle) earlyStyle.remove();

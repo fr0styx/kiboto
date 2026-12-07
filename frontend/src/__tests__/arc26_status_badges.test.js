@@ -12,6 +12,8 @@ const { setLanguage } = await import('../i18n.js');
 const { state, defaultVis } = await import('../state.js');
 const { evaluateActivePreset } = await import('../components/mini-preview.js');
 const { initFanControl } = await import('../components/fan-control.js');
+const { signIn } = await import('./helpers/signed-in.js');
+signIn(); // the drawer reads the hardware only for an account that may (kidview)
 
 describe('status badges', () => {
   afterEach(async () => {

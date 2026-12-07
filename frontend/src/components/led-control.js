@@ -5,6 +5,8 @@
 import { api } from '../api.js';
 import { initGlassTimePickers } from './time-picker.js';
 import { t } from '../i18n.js';
+import { HARDWARE_READ, whenAllowed } from '../route-access.js';
+import { state } from '../state.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -233,7 +235,8 @@ export function initLedControl() {
     }
   }
 
-  fetchLedState();
+  // only an account that may read the light bar asks for it (kidview); the front panel's own page has none
+  whenAllowed(HARDWARE_READ, fetchLedState, state.isLcdDirect);
 
   profilePills.forEach((p) => {
     p.addEventListener('click', () => {

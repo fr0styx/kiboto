@@ -100,6 +100,7 @@ import { initA11y } from './a11y.js';
 
 import './i18n.js';
 import { renderLcdBadge, renderStreamBadge } from './status-badges.js';
+import { HARDWARE_READ, mayUse } from './route-access.js';
 
 // B6 first-load budget: the hardware-settings drawer and the users code are not needed for the
 // first paint. They load right after it, or at once when someone opens the drawer first.
@@ -161,6 +162,7 @@ let _pollAbortController = null;
 async function checkLcdStatus() {
   if (state.isLcdDirect) return;
   if (state.latestStats?.hardware?.has_lcd === false) return;
+  if (!mayUse(HARDWARE_READ)) return; // a kid's account may not read it: no request that only says no (kidview)
   try {
     const data = await api.get('/api/lcd_status');
     renderLcdBadge(document.getElementById('lcd-renderer-badge'), data);
@@ -529,6 +531,9 @@ document.addEventListener('DOMContentLoaded', () => {
       startSSE();
     }
   });
+
+  // the account is known after the first look: its badge then, and at each change of person
+  KibotoEventBus.on('session:user', () => checkLcdStatus());
 
   KibotoEventBus.on('auth:login', () => {
     loadRestOfLanguage(); // the rest of the language after the sign-in screen's words (UI-19)

@@ -7,6 +7,7 @@ import { installAccountSecurity } from './account-security.js';
 import { onManagementDom } from '../management-dom.js';
 import { api, auth, ApiError, apiFetch, pageHeaders } from '../api.js';
 import { state, ZOOM_PROFILES } from '../state.js';
+import { HARDWARE_READ, whenAllowed } from '../route-access.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { applyDesktopTheme, applyLcdTheme, setScreenLayoutStyle, hexToRgb, getContrastRatio } from './dashboard.js';
 import { fitMiniPreviewScale, syncMiniPreviewTelemetry } from './mini-preview.js';
@@ -439,10 +440,13 @@ export function initSettings() {
   });
 
   // --- Screen Backlight & Night Dimming ---
-  api
-    .get('/api/lcd_status')
-    .then((st) => brightnessPossible(st?.brightness_possible !== false))
-    .catch(() => {});
+  // the front screen and copy button are read only for an account that may (kidview)
+  whenAllowed(HARDWARE_READ, () =>
+    api
+      .get('/api/lcd_status')
+      .then((st) => brightnessPossible(st?.brightness_possible !== false))
+      .catch(() => {})
+  );
   const screenBriSlider = /** @type {HTMLInputElement} */ ($('screen-bri-slider'));
   const screenBriVal = $('screen-bri-val');
   const screenPowerBtn = $('btn-toggle-screen-power');
@@ -538,7 +542,7 @@ export function initSettings() {
     }
   }
 
-  fetchScreenState();
+  whenAllowed(HARDWARE_READ, fetchScreenState);
 
   if (screenPowerBtn) {
     screenPowerBtn.addEventListener('click', async () => {
@@ -758,7 +762,7 @@ export function initSettings() {
     });
   }
 
-  loadButtonConfig();
+  whenAllowed(HARDWARE_READ, loadButtonConfig);
 
   // --- Folder Selection Integration ---
   KibotoEventBus.on('folder_selected', (path) => {
