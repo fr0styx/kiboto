@@ -11351,7 +11351,7 @@ export default {
   "srv.vmx_no_disk": "Diese Maschine hat noch keine Festplatte. Starten Sie sie einmal und fahren Sie sie dann herunter.",
   "srv.vmx_linked_format": "Ein verknüpfter Klon braucht eine qcow2-Systemfestplatte.",
   "srv.vmx_linked_snapshots": "Von einer Festplatte mit Snapshots lässt sich kein verknüpfter Klon machen: Löschen Sie sie oder erstellen Sie einen vollständigen Klon.",
-  "srv.vmx_linked_place": "Von einer Maschine mit eigenem Dataset oder Subvolume lässt sich kein verknüpfter Klon machen: Erstellen Sie einen vollständigen Klon.",
+  "srv.vmx_linked_place": "Ein verknüpfter Klon braucht die Systemfestplatte im eigenen Ordner der Maschine: Erstellen Sie einen vollständigen Klon.",
   "srv.vmx_import_where": "Wählen Sie eine OVA-, OVF- oder Festplattendatei in den ISO-Ordnern.",
   "srv.vmx_import_ovf_bad": "Kiboto kann diese OVF-Beschreibung nicht lesen.",
   "srv.vmx_import_no_disk": "Die Beschreibung der Maschine nennt keine Festplatte.",

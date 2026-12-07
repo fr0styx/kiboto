@@ -7,15 +7,25 @@ which it is when Kiboto makes it. An existing machine is moved into one only on 
 while it is off (the share conversion, generic_linux.convert_to_subvolume): its old folder is
 kept beside it until the machine's first good scheduled backup, then removed.
 
-Root work goes through the host door (vm.place_make, vm.place_convert, vm.place_drop); each looks
-names up under the machines' folder itself and takes only a machine id or a copy brought back.
+Root work goes through the host door (vm.place_make, vm.place_convert, vm.place_drop, vm.place_link);
+each looks names up under the machines' folder itself and takes only a machine id or a copy brought back.
+
+A linked copy of a machine in a dataset or subvolume of its own is made by the storage itself
+(vm.place_link): on ZFS a snapshot of the machine's dataset (<dataset>@kiboto-linked-<copy's id>)
+and a clone of it as the copy's dataset, so the copy holds only what changes after; on btrfs a
+writable snapshot of the machine's subvolume, which shares its blocks but depends on nothing. A ZFS
+clone needs its snapshot, and the snapshot its dataset: while a copy uses it, neither the original
+machine nor that snapshot is deleted (linked_copies, copies_using_snapshot), and the snapshot goes
+with the copy's dataset (drop_here).
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import shutil
+import stat
 import threading
 from typing import Any
 
@@ -26,6 +36,10 @@ from backend.services import pool_places, vm_store
 RESTORED = re.compile(r"[A-Za-z0-9_-]{1,64}\.restored-\d{8}-\d{6}")
 # what convert_to_subvolume names the folder it keeps
 KEPT = re.compile(r"[A-Za-z0-9_-]{1,64}\.before-(?:subvolume|dataset)-\d{8}-\d{6}")
+# the snapshot a linked copy on ZFS is a clone of: <the original's dataset>@kiboto-linked-<the copy's id>
+LINK_TAG = "kiboto-linked-"
+# what a machine's run leaves in its folder, never carried into a linked copy (nor sockets)
+_RUN_FILES = frozenset({"qemu.pid", "qemu.log", "swtpm.log", "qemu_last_error.log", "kiboto-machine.json"})
 _LOCK = threading.Lock()
 
 
@@ -299,6 +313,117 @@ def forget_kept(vm: dict[str, Any]) -> bool:
     return True
 
 
+# ---- a linked copy, made by the storage ----
+
+
+def can_link(vm_id: str) -> bool:
+    """The machine is in a dataset or subvolume of its own on a pool Kiboto runs: its linked copy
+    is a storage clone or snapshot (link), not a qcow2 disk on a shared base."""
+    return managed() and kind(path_of(vm_id)) in ("dataset", "subvolume")
+
+
+def link(vm_id: str, new_id: str) -> dict[str, Any]:
+    """The linked copy's folder, made from the machine's own (off): {"kind", "snapshot"} (the ZFS
+    snapshot the copy is a clone of, "" on btrfs). Nothing is left behind when it fails."""
+    return _via("vm.place_link", link_here, vm_id=vm_id, new_id=new_id)
+
+
+def link_here(vm_id: str, new_id: str) -> dict[str, Any]:
+    """The host door's operation: the machine (off, checked again here) cloned by the storage into
+    the new machine's folder, which must not exist yet. {"kind", "snapshot"}."""
+    from backend.services import replication_engine, vm_qemu
+
+    vm_id, new_id = vm_store.checked_vm_id(vm_id), vm_store.checked_vm_id(new_id)
+    if vm_id == new_id or not any(v.get("id") == vm_id for v in vm_qemu.load_vms()):
+        raise PlaceRefused("There is no such machine.")
+    if vm_qemu.is_machine_running(vm_id):
+        raise PlaceRefused("Shut the machine down first.")
+    if not managed():
+        raise PlaceRefused("The machines' folder is not on a pool here.")
+    src, dst = path_of(vm_id), path_of(new_id)
+    if os.path.lexists(dst):
+        raise PlaceRefused("The copy's folder is there already.")
+    now = kind(src)
+    if now == "dataset":
+        snap = _zfs_link(vm_id, new_id, src)
+    elif now == "subvolume":
+        replication_engine.run_tool(["btrfs", "subvolume", "snapshot", "--", src, dst])
+        snap = ""
+    else:
+        raise PlaceRefused("Only a machine in a dataset or subvolume of its own is copied by the storage.")
+    _tidy_copy(dst)
+    logger.info("[VMs] %s is a linked copy of %s (%s)", new_id, vm_id, snap or now)
+    return {"kind": kind(dst), "snapshot": snap}
+
+
+def _zfs_link(vm_id: str, new_id: str, src: str) -> str:
+    """A snapshot of the machine's dataset and a clone of it beside it, as the copy's dataset; the
+    snapshot goes again when the clone could not be made."""
+    from backend.hardware.pal.generic_linux import zfs_dataset_at
+    from backend.services import replication_engine
+
+    top, own = zfs_dataset_at(root()), zfs_dataset_at(src)
+    if not top or own != f"{top}/{vm_id}":
+        raise PlaceRefused("The machine's dataset is not one of the machines' dataset's own.")
+    snap = f"{own}@{LINK_TAG}{new_id}"
+    replication_engine.run_tool(["zfs", "snapshot", "--", snap])
+    try:
+        replication_engine.run_tool(["zfs", "clone", "--", snap, f"{top}/{new_id}"])
+    except (OSError, RuntimeError):
+        try:
+            replication_engine.run_tool(["zfs", "destroy", "--", snap])
+        except (OSError, RuntimeError) as e:
+            logger.warning("[VMs] snapshot %s of a linked copy that was not made stays: %s", snap, e)
+        raise
+    return snap
+
+
+def _tidy_copy(folder: str) -> None:
+    """What the original's runs left (its process id, logs, sockets, the definition a backup wrote)
+    is not the copy's."""
+    for here in (folder, os.path.join(folder, "tpm")):
+        try:
+            entries = list(os.scandir(here))
+        except OSError:
+            continue
+        for ent in entries:
+            if ent.is_dir(follow_symlinks=False):
+                continue
+            if ent.name in _RUN_FILES or ent.name.endswith(".sock") or _is_socket(ent.path):
+                with contextlib.suppress(OSError):
+                    os.unlink(ent.path)
+
+
+def _is_socket(path: str) -> bool:
+    try:
+        return stat.S_ISSOCK(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def linked_copies(vm_id: str, vms: list[dict[str, Any]]) -> list[str]:
+    """The names of the linked copies that are ZFS clones of this machine's dataset: while one is
+    there, the machine (and its snapshot) can't be deleted."""
+    return [
+        str(v.get("name") or v.get("id"))
+        for v in vms
+        if v.get("cloned_from") == vm_id and f"/{vm_id}@{LINK_TAG}" in str(v.get("place_link") or "")
+    ]
+
+
+def copies_using_snapshot(snapshot: str, vms: list[dict[str, Any]] | None = None) -> list[str]:
+    """The names of the linked copies made from this ZFS snapshot ([] for any other snapshot)."""
+    snapshot = str(snapshot or "")
+    if "@" + LINK_TAG not in snapshot:
+        return []
+    if vms is None:
+        from backend.services import vm_qemu
+
+        vms = vm_qemu.load_vms()
+    new_id = snapshot.rsplit("@" + LINK_TAG, 1)[1]
+    return [str(v.get("name") or v.get("id")) for v in vms if v.get("place_link") == snapshot or v.get("id") == new_id]
+
+
 # ---- removing one ----
 
 
@@ -348,7 +473,14 @@ def drop_here(name: str) -> bool:
     if now == "dataset":
         from backend.hardware.pal.generic_linux import zfs_dataset_at
 
-        replication_engine.run_tool(["zfs", "destroy", "-r", "--", zfs_dataset_at(path)])
+        dataset = zfs_dataset_at(path)
+        origin = _origin(dataset) if machine else ""
+        replication_engine.run_tool(["zfs", "destroy", "-r", "--", dataset])
+        if origin:  # a linked copy's snapshot goes with it
+            try:
+                replication_engine.run_tool(["zfs", "destroy", "--", origin])
+            except (OSError, RuntimeError) as e:
+                logger.warning("[VMs] snapshot %s of linked copy %s stays: %s", origin, name, e)
         return True
     from backend import door
 
@@ -364,3 +496,18 @@ def drop_here(name: str) -> bool:
     finally:
         os.close(dfd)
     return True
+
+
+def _origin(dataset: str) -> str:
+    """The snapshot a machine's dataset is a linked copy of (vm.place_link: <the original's dataset
+    beside it>@kiboto-linked-<its own id>), or "" for any other dataset."""
+    from backend.services import replication_engine
+
+    try:
+        origin = replication_engine.run_tool(["zfs", "get", "-H", "-o", "value", "origin", "--", dataset]).strip()
+    except (OSError, RuntimeError):
+        return ""
+    parent, _, own = dataset.rpartition("/")
+    src, _, snap = origin.partition("@")
+    beside = src.rpartition("/")[0] == parent and _is_vm_id(src.rpartition("/")[2])
+    return origin if parent and beside and snap == f"{LINK_TAG}{own}" else ""

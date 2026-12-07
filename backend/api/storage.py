@@ -2356,6 +2356,14 @@ def delete_zfs_pool_snapshot(
     from backend.users_db import log_security_event
 
     _require_manageable_pool_adapter()
+    from backend.services import vm_places
+
+    copies = vm_places.copies_using_snapshot(req.snapshot)
+    if copies:  # ZFS would refuse too ("dependent clones"); this says which machines
+        raise HTTPException(
+            status_code=409,
+            detail=f"Linked copies of a virtual machine use this snapshot: {', '.join(copies)}. Delete those copies first.",
+        )
     try:
         res = zfs_snapshots.destroy_snapshot(pool_id, snapshot=req.snapshot)
     except LookupError as e:

@@ -11351,7 +11351,7 @@ export default {
   "srv.vmx_no_disk": "Esta máquina aún no tiene disco. Iníciala una vez y luego apágala.",
   "srv.vmx_linked_format": "Un clon enlazado necesita un disco de sistema qcow2.",
   "srv.vmx_linked_snapshots": "No se puede hacer un clon enlazado de un disco con instantáneas: bórralas o haz un clon completo.",
-  "srv.vmx_linked_place": "No se puede hacer un clon enlazado de una máquina con su propio dataset o subvolumen: haz un clon completo.",
+  "srv.vmx_linked_place": "Un clon enlazado necesita el disco del sistema en la carpeta propia de la máquina: haz un clon completo.",
   "srv.vmx_import_where": "Elige un archivo OVA, OVF o de disco en las carpetas de ISO.",
   "srv.vmx_import_ovf_bad": "Kiboto no puede leer esta descripción OVF.",
   "srv.vmx_import_no_disk": "La descripción de la máquina no nombra ningún disco.",

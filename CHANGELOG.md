@@ -724,6 +724,8 @@ Kiboto OS: a copy of the system that still holds people's private folders offers
 
 Start menu and the phone's All apps: Docker apps the household installed carry a small "Docker app" chip after their name, so they are told apart from Kiboto's own apps.
 
+Virtual machines: "Clone, linked copy" now works on Kiboto OS for machines in a dataset or subvolume of their own. The storage makes the copy (a ZFS clone or a btrfs snapshot), it is ready at once, and on ZFS the original can't be deleted while a linked copy uses it.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

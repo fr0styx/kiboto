@@ -663,8 +663,9 @@ def test_the_door_destroys_an_empty_zfs_dataset_by_its_name(monkeypatch, tmp_pat
     monkeypatch.setattr(vm_places, "root", lambda: str(tmp_path))
     monkeypatch.setattr(vm_places, "kind", lambda p: "dataset")
     monkeypatch.setattr(generic_linux, "zfs_dataset_at", lambda p: "tank/vms/vm-empty")
-    monkeypatch.setattr(re_, "run_tool", lambda cmd, timeout=600: ran.append(cmd) or "")
-    assert vm_places.drop_here("vm-empty") and ran == [["zfs", "destroy", "-r", "--", "tank/vms/vm-empty"]]
+    monkeypatch.setattr(re_, "run_tool", lambda cmd, timeout=600, **_kw: ran.append(cmd) or "")
+    assert vm_places.drop_here("vm-empty")
+    assert [c for c in ran if c[1] == "destroy"] == [["zfs", "destroy", "-r", "--", "tank/vms/vm-empty"]]
     monkeypatch.setattr(vm_places, "kind", lambda p: "folder")
     with pytest.raises(vm_places.PlaceRefused):
         vm_places.drop_here("vm-empty")

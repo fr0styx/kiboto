@@ -985,7 +985,7 @@ export default {
   "srv.vmx_import_ovf_bad": "The OVF description is not one Kiboto reads.",
   "srv.vmx_import_where": "Choose an OVA, OVF or disk file in the ISO folders.",
   "srv.vmx_linked_format": "A linked clone needs a qcow2 system disk.",
-  "srv.vmx_linked_place": "A linked clone cannot be made of a machine in a dataset or subvolume of its own: make a full clone.",
+  "srv.vmx_linked_place": "A linked clone needs the system disk in the machine's own folder: make a full clone.",
   "srv.vmx_linked_snapshots": "A linked clone cannot be made from a disk with snapshots: delete them, or make a full clone.",
   "srv.vmx_must_be_off": "Shut the machine down first: its disks must hold still while they are copied.",
   "srv.vmx_name_bad": "A name has 2 to 64 letters, digits, hyphens or underscores, and no spaces.",

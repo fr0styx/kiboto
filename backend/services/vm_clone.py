@@ -4,10 +4,13 @@ import of a machine made elsewhere (OVA/OVF, VMware vmdk, VirtualBox vdi, Hyper-
 Each runs as a job with progress (qemu-img convert -p). A clone or export needs the machine off:
 its disks must hold still while they are read.
 
-A linked clone shares the original's system disk instead of copying it: that disk becomes a
-read-only base (in the machines' folder, _bases), and the original and the clone each write to a
-small disk of their own on top of it. Neither can then change what the other sees. A base is
-removed with the last machine that uses it.
+A linked clone shares the original's system disk instead of copying it. A machine in a dataset or
+subvolume of its own (Kiboto OS's default) is copied by the storage (vm_places.link): a ZFS clone of
+a snapshot of its dataset, or a btrfs snapshot of its subvolume; a disk kept outside its folder is
+copied as for a full clone. Elsewhere the system disk becomes a read-only base (in the machines'
+folder, _bases), and the original and the clone each write to a small disk of their own on top of
+it. Neither can then change what the other sees. A base is removed with the last machine that uses
+it; a ZFS snapshot with its copy's dataset.
 """
 
 from __future__ import annotations
@@ -35,7 +38,7 @@ _RASD = "{http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ResourceAllocati
 _OVF = "{http://schemas.dmtf.org/ovf/envelope/1}"
 
 
-LINKED_PLACE = "A linked clone cannot be made of a machine in a dataset or subvolume of its own: make a full clone."
+LINKED_PLACE = "A linked clone needs the system disk in the machine's own folder: make a full clone."
 
 
 class CopyRefused(ValueError):
@@ -145,7 +148,7 @@ def _disks(vm: dict[str, Any]) -> list[dict[str, Any]]:
 # sets it again for a linked one): every backup plan refused a full copy of a linked clone.
 _NOT_COPIED = (
     "vnc_port", "start_again", "shutdown_asked_at", "loadvm_next_start", "cloning", "last_error",
-    "place_kept", "replaced_kept", "restore_kept", "disk_base", "linked_clone",
+    "place_kept", "replaced_kept", "restore_kept", "disk_base", "linked_clone", "place_link",
 )  # fmt: skip
 
 
@@ -167,11 +170,16 @@ def clone(
     )  # fmt: skip
     disks = _disks(vm)
     main = next((d for d in disks if d["role"] == "main"), None)
-    if linked:  # refused before the new machine's dataset is made (OS10-APPSVM-5)
+    by_storage = linked and vm_places.can_link(str(vm["id"]))
+    if linked and not by_storage:  # refused before the new machine's folder is made (OS10-APPSVM-5)
         _linked_ok(vm, main)
     new_dir = _vm_dir(new["id"])
-    vm_places.make_own(new["id"])  # a dataset or subvolume of its own on Kiboto OS (ADR 0015)
-    if linked and main:
+    placed: dict[int, str] = {}
+    if by_storage:  # the storage makes the copy's folder, with the files in it
+        disks, placed = _link_by_storage(vm, new, disks, new_dir)
+    else:
+        vm_places.make_own(new["id"])  # a dataset or subvolume of its own on Kiboto OS (ADR 0015)
+    if linked and main and not by_storage:
         try:
             _link(vm, new, main["path"], new_dir)
         except (CopyRefused, vm_tools.ToolError, OSError):
@@ -182,14 +190,17 @@ def clone(
     copies: list[tuple[dict[str, Any], str]] = []
     for d in disks:
         dst = os.path.join(new_dir, "disk.qcow2" if d["role"] == "main" else f"extra-{d['index']}.qcow2")
+        if os.path.exists(dst):  # a file of that name came with the storage's copy
+            dst = os.path.join(new_dir, f"extra-{d['index']}-copy.qcow2")
         copies.append((d, dst))
-    _place_extras(vm, new, copies, new_dir)
+    _place_extras(vm, new, copies, new_dir, placed)
     if main and not linked:
         new["disk_path"] = os.path.join(new_dir, "disk.qcow2")
         new["disk_format"] = "qcow2"
     save(new)
     if not copies:
-        _copy_small_files(vm["id"], new_dir)
+        if not by_storage:
+            _copy_small_files(vm["id"], new_dir)
         return {"vm_id": new["id"], "job_id": None}
 
     def work(progress: Progress, cancelled: Callable[[], bool]) -> None:
@@ -198,7 +209,8 @@ def clone(
             convert(
                 d["path"], dst, "qcow2", os.path.getsize(d["path"]), os.path.basename(d["path"]), src_fmt=d["format"]
             )
-        _copy_small_files(vm["id"], new_dir)
+        if not by_storage:
+            _copy_small_files(vm["id"], new_dir)
 
     job_id = _job("vm_clone", f"Clone {vm.get('name')}", name, owner, work, new_vm=new["id"])
     return {"vm_id": new["id"], "job_id": job_id}
@@ -220,6 +232,42 @@ def _linked_ok(vm: dict[str, Any], main: dict[str, Any] | None) -> None:
         raise CopyRefused(LINKED_PLACE, "srv.vmx_linked_place")
 
 
+def _link_by_storage(
+    vm: dict[str, Any], new: dict[str, Any], disks: list[dict[str, Any]], new_dir: str
+) -> tuple[list[dict[str, Any]], dict[int, str]]:
+    """The copy's folder made by the storage from the machine's own (vm_places.link). Its disks
+    in that folder came along and keep their names and formats; (the disks outside it, still to be
+    copied; {extra disk's index: its path in the copy}). Refused, with nothing made, when the system
+    disk is not in the machine's folder."""
+    src_dir = os.path.realpath(_vm_dir(str(vm["id"])))
+
+    def inside(path: str) -> str:
+        rel = os.path.relpath(os.path.realpath(path), src_dir)
+        return "" if rel.startswith("..") or os.path.isabs(rel) else rel
+
+    main = next((d for d in disks if d["role"] == "main"), None)
+    if not main or not inside(main["path"]):
+        raise CopyRefused(LINKED_PLACE, "srv.vmx_linked_place")
+    try:
+        made = vm_places.link(str(vm["id"]), str(new["id"]))
+    except (OSError, RuntimeError, ValueError) as e:  # a refusal in the door is a ValueError
+        logger.warning("[VM clone] linked copy of %s not made: %s", vm.get("id"), e)
+        raise CopyRefused(f"The clone was not made: {e}", "srv.vmx_vm_clone_failed", error=str(e)) from e
+    if made.get("snapshot"):  # the ZFS snapshot the copy needs: the original stays while it does
+        new["place_link"] = str(made["snapshot"])
+    rest: list[dict[str, Any]] = []
+    placed: dict[int, str] = {}
+    for d in disks:
+        rel = inside(d["path"])
+        if not rel:
+            rest.append(d)
+        elif d["role"] == "main":
+            new["disk_path"], new["disk_format"] = os.path.join(new_dir, rel), d["format"]
+        else:
+            placed[d["index"]] = os.path.join(new_dir, rel)
+    return rest, placed
+
+
 def _drop_new_place(vm_id: str) -> None:
     """A clone refused after its folder was made: the empty folder, dataset or subvolume goes."""
     path = _vm_dir(vm_id)
@@ -232,11 +280,15 @@ def _drop_new_place(vm_id: str) -> None:
         logger.warning("[VMs] the empty folder of refused clone %s stays: %s", vm_id, e)
 
 
-def _place_extras(vm: dict[str, Any], new: dict[str, Any], copies: list, new_dir: str) -> None:
+def _place_extras(
+    vm: dict[str, Any], new: dict[str, Any], copies: list, new_dir: str, placed: dict[int, str] | None = None
+) -> None:
     for i, d in enumerate(vm.get("secondary_disks") or []):
         d = dict(d)
         hit = next((dst for src, dst in copies if src["role"] == "extra" and src["index"] == i), None)
-        if hit:
+        if i in (placed or {}):  # came with the storage's copy, as it was
+            d["path"] = (placed or {})[i]
+        elif hit:
             d["path"], d["format"] = hit, "qcow2"
         else:
             d.pop("path", None)  # made empty at the first start, as for a new machine
@@ -627,6 +679,7 @@ def _forget_new(vm_id: str) -> None:
     with vm_qemu.VMS_LOCK:
         vm_qemu.save_vms([v for v in vm_qemu.load_vms() if v.get("id") != vm_id])
     shutil.rmtree(_vm_dir(vm_id), ignore_errors=True)
+    vm_places.drop_after_delete(vm_id)  # the emptied dataset or subvolume too (a linked copy's snapshot with it)
 
 
 def still_copying(vm: dict[str, Any]) -> bool:

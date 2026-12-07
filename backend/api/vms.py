@@ -2018,8 +2018,8 @@ def delete_vm(
 def delete_hold(vm: dict[str, Any], vms: list[dict[str, Any]]) -> str:
     """Why the machine can't be deleted now, or "": it is being moved into a dataset of its own or
     restored, backed up, or its disks are being filled by a clone or import, or a copy of it is
-    being made from them."""
-    from backend.services import vm_backup, vm_clone
+    being made from them, or linked copies are clones of its dataset."""
+    from backend.services import vm_backup, vm_clone, vm_places
 
     vm_id = str(vm.get("id") or "")
     if vm_id in vm_store.MOVING:
@@ -2030,6 +2030,9 @@ def delete_hold(vm: dict[str, Any], vms: list[dict[str, Any]]) -> str:
         return "Its disks are still being copied; delete it when the job is done."
     if any(v.get("cloned_from") == vm_id and vm_clone.still_copying(v) for v in vms):
         return "A copy of this machine is being made from its disks; delete it when that is done."
+    copies = vm_places.linked_copies(vm_id, vms)
+    if copies:  # ZFS clones of its snapshot: they need its dataset
+        return f"Linked copies use this machine's snapshot: {', '.join(copies)}. Delete those copies first."
     return ""
 
 

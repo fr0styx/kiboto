@@ -142,7 +142,11 @@ while it is off). Runs are jobs, and the plans appear in the protection list
   `convert_to_subvolume`); it can't start meanwhile (`vm_store.MOVING`), and its old folder is
   removed after its first good scheduled backup. A deleted machine's emptied dataset goes too
   (`vm.place_drop`, only when empty, or a copy brought back). On ZFS a plain `vms` folder made
-  before this can't hold datasets: the tab says so.
+  before this can't hold datasets: the tab says so. A linked copy of a machine in its own dataset
+  or subvolume is made by the storage (`vm.place_link`): a ZFS snapshot `<dataset>@kiboto-linked-<copy>`
+  and a clone of it as the copy's dataset, or a writable btrfs snapshot. While a ZFS copy is there,
+  the original and its snapshot are not deleted (the card and the pool's snapshot list say which
+  copies hold them); the snapshot goes with the copy's dataset (`vm.place_drop`).
 - **Plans** (`services/vm_backup_plans.py`, `data/vm_backup_plans.json`): name, machines, target
   (another ZFS/btrfs pool here, or a NAS over SSH, with the replication key), daily or weekly at an
   hour, keep counts, test monthly or off. Only the snapshot replication method is built; each
