@@ -11,6 +11,17 @@ from backend.api.vms import (
     calculate_vm_budget,
     get_kvm_status,
 )
+from backend.services import vm_host
+
+
+@pytest.fixture(autouse=True)
+def _a_machine_with_room(monkeypatch):
+    """A new machine is checked against the host's free memory and the data folder's free space.
+    Those are whatever the machine running the tests has at that moment (a shared tmpfs, a busy
+    NAS), so they are fixed here: the budget comes from the host's size alone, and the data folder
+    has room. A test that is about the refusals sets its own."""
+    monkeypatch.setattr(vm_host, "real_available_bytes", lambda *a, **k: None)
+    monkeypatch.setattr(vm_host, "disk_free_bytes", lambda *a, **k: 2 * 1024**4)
 
 
 def test_dynamic_headroom_math_formula():
