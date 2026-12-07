@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.auth import require_scope
 from backend.errors import ApiError
@@ -19,6 +19,30 @@ class FirewallIn(BaseModel):
     outside: dict[str, bool] = {}  # what the outside reaches; the home network reaches everything
 
 
+class HomeIn(BaseModel):
+    networks: list[str] = Field(
+        default_factory=list,
+        max_length=firewall.MAX_HOME,
+        description="IPv4 networks beyond the private ranges that are home, like 198.51.100.0/24; empty: none",
+    )
+
+
+class HomeOut(BaseModel):
+    """GET and PUT /security/firewall/home answer alike: PUT answers what GET says afterwards."""
+
+    ask: bool = Field(description="Ask at sign-in which network is home: a public network was seen and not taken")
+    seen: list[str] = Field(description="The public networks seen at the first start and not taken as home")
+    public_home: list[str] = Field(
+        description="Public networks recorded as home before the owner chose (the Security page warns)"
+    )
+    chosen: bool = Field(description="Whether the owner has said which network is home")
+    home: list[str] = Field(
+        description="The networks beyond the private ranges that are home now: the owner's choice, else those "
+        "recorded at the first start. The private ranges are always home and are not listed; "
+        "GET /api/security/firewall gives the whole home network"
+    )
+
+
 def _out(st: dict[str, Any]) -> dict[str, Any]:
     possible, why = firewall.capability()
     v4, v6 = firewall.home()
@@ -29,6 +53,7 @@ def _out(st: dict[str, Any]) -> dict[str, Any]:
         "home": [*v4, *v6],
         "rules": firewall.ruleset({**st, "enabled": True}),
         "trial": _trial(),  # turning it on, being tried: {seconds_left, timeout_sec}
+        "home_question": firewall.home_question(st),  # OSIMAGE-9: ask which network is home, or warn
     }
 
 
@@ -72,4 +97,25 @@ def back_firewall() -> dict[str, Any]:
     try:
         return _out(firewall.back())
     except (RuntimeError, ValueError) as e:
+        raise ApiError(502, str(e), "firewall_not_loaded") from e
+
+
+@router.get("/security/firewall/home", response_model=HomeOut, dependencies=[Depends(require_scope("system:view"))])
+def get_home_network() -> dict[str, Any]:
+    """The networks beyond the private ranges that are home now (`home`; the private ranges are not listed), and whether to ask or warn about a public one.
+
+    Asks when a public network was seen at the first start and not taken as home; warns when a public
+    network was recorded as home before the owner chose."""
+    return firewall.home_question()
+
+
+@router.put("/security/firewall/home", response_model=HomeOut, dependencies=[Depends(require_scope("system:config"))])
+def put_home_network(req: HomeIn, request: Request) -> dict[str, Any]:
+    """Sets the networks beyond the private ranges that are home (empty: none); answers what GET says afterwards."""
+    peer = request.client.host if request.client else ""  # what the rules will see, as for the switch
+    try:
+        return firewall.home_question(firewall.set_home(req.networks, asked_from=peer))
+    except ValueError as e:
+        raise ApiError(400, str(e), "invalid_settings", text=getattr(e, "text", None)) from e
+    except RuntimeError as e:
         raise ApiError(502, str(e), "firewall_not_loaded") from e

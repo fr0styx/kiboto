@@ -6,7 +6,12 @@ this page stays reachable from home whatever is ticked (the DLNA media server is
 at home only: mesh VPN peers don't reach it either, and it is never opened to the outside). The
 home network is the private address ranges, Tailscale's range, and the IPv6 network the machine
 is on; on a machine installed from Kiboto's image, also the IPv4 networks its own ports were on at
-its first start (HOME_FILE), so a home network on 100.64.0.0/10 or a public range is not shut out.
+its first start (HOME_FILE), so a home network on 100.64.0.0/10 is not shut out. A public network
+is never recorded as home (OSIMAGE-9): a box plugged straight into the internet provider's line
+would trust the provider's whole subnet. Such a network is noted instead, and the owner is asked at
+their first sign-in which network is home (set_home; until then only this page answers from it).
+A machine that recorded a public network before keeps it until the owner chooses, with a warning
+on the Security page (home_question).
 A port Docker publishes for an app is forwarded to its container, not received by the machine, so
 the input rules never see it: a second chain drops such a connection when it comes from outside,
 unless "apps" is ticked.
@@ -62,6 +67,8 @@ CHECK_EVERY_SECS = 900
 # their ends, virtual machines' bridges and taps, VPNs
 NOT_LAN = ("lo", "docker", "br-", "veth", "virbr", "vnet", "kbt", "tap", "tun", "tailscale", "zt", "wg", "wt")
 WIDEST_HOME = 16  # a wider network than a /16 is not a home's: it is never taken as one
+PUBLIC_NOTE = "# public, not taken as home: "  # a HOME_FILE line for a public network seen at the first start
+MAX_HOME = 8  # networks the owner may name as home
 
 _loaded = {"text": ""}  # the rules this process last loaded: a change of the home network loads them again
 
@@ -101,10 +108,42 @@ def services() -> dict[str, tuple[tuple[int, ...], tuple[int, ...]]]:
 
 
 def cleaned(st: dict[str, Any]) -> dict[str, Any]:
-    """Only what the page offers, from whatever was sent: on or off, and what the outside reaches."""
+    """Only what the page offers, from whatever was sent: on or off, what the outside reaches, and
+    the home network the owner chose (home_set: they chose; home: the networks beyond the private
+    ranges, each one checked again)."""
     raw = st.get("outside")
     outside: dict[str, Any] = raw if isinstance(raw, dict) else {}
-    return {"enabled": st.get("enabled") is True, "outside": {k: outside.get(k) is True for k in SERVICE_IDS}}
+    out: dict[str, Any] = {
+        "enabled": st.get("enabled") is True,
+        "outside": {k: outside.get(k) is True for k in SERVICE_IDS},
+    }
+    if st.get("home_set") is True:
+        chosen = st.get("home")
+        out["home_set"] = True
+        out["home"] = list(home_networks(chosen if isinstance(chosen, list) else [])[0])
+    return out
+
+
+def home_networks(names: list[Any]) -> tuple[tuple[str, ...], list[str]]:
+    """The networks the owner named as home, each as a network (an address gives its /24 at most:
+    192.0.2.7 -> 192.0.2.0/24 is not guessed, it must be named); and the names that are not one:
+    too wide, loopback, link-local or not IPv4. The private ranges are home anyway and are left out."""
+    good: list[str] = []
+    bad: list[str] = []
+    lan = [ipaddress.IPv4Network(n) for n in LAN4]
+    for name in names[: MAX_HOME * 2]:
+        try:
+            net = ipaddress.IPv4Network(str(name).strip(), strict=False)
+        except ValueError:
+            bad.append(str(name)[:64])
+            continue
+        if any(net.subnet_of(n) for n in lan):
+            continue
+        if not _homelike(net):
+            bad.append(str(name)[:64])
+        elif str(net) not in good:
+            good.append(str(net))
+    return tuple(good[:MAX_HOME]), bad
 
 
 def state() -> dict[str, Any]:
@@ -146,6 +185,13 @@ def onlink6() -> tuple[str, ...]:
     return tuple(sorted(found))
 
 
+def _public(net: ipaddress.IPv4Network) -> bool:
+    """A network on the internet itself: outside the private ranges and the shared address range
+    (100.64.0.0/10, behind a provider's shared address), so never taken as home by itself."""
+    lan = [ipaddress.IPv4Network(n) for n in (*LAN4, MESH_V4)]
+    return not any(net.subnet_of(n) for n in lan)
+
+
 def _homelike(net: ipaddress.IPv4Network) -> bool:
     """A network that may be taken as home: not too wide, not loopback or link-local, and not in the
     private ranges already (those are home anyway)."""
@@ -180,13 +226,33 @@ def own_networks(run=subprocess.run) -> tuple[str, ...] | None:
     return tuple(str(n) for n in sorted(found)) or None
 
 
-def recorded() -> tuple[str, ...]:
-    """The networks record_home_networks kept, each read again as a home-like IPv4 network."""
+def _home_lines() -> list[str]:
     try:
         with open(HOME_FILE, encoding="utf-8") as f:
-            lines = f.read().splitlines()
+            return f.read().splitlines()
     except OSError:
-        return ()
+        return []
+
+
+def seen_public() -> tuple[str, ...]:
+    """The public networks this machine's own ports were on at its first start (not taken as home)."""
+    nets = []
+    for line in _home_lines():
+        if not line.startswith(PUBLIC_NOTE):
+            continue
+        try:
+            net = ipaddress.IPv4Network(line[len(PUBLIC_NOTE) :].strip(), strict=True)
+        except ValueError:
+            continue
+        if _homelike(net) and _public(net) and str(net) not in nets:
+            nets.append(str(net))
+    return tuple(nets)
+
+
+def recorded() -> tuple[str, ...]:
+    """The networks record_home_networks kept, each read again as a home-like IPv4 network (a public
+    one only on a machine that recorded it before OSIMAGE-9)."""
+    lines = _home_lines()
     nets = []
     for line in lines:
         try:
@@ -208,23 +274,79 @@ def record_home_networks(run=subprocess.run) -> tuple[str, ...] | None:
     nets = own_networks(run)
     if nets is None:
         return None
-    kept = tuple(n for n in nets if _homelike(ipaddress.IPv4Network(n)))
+    homelike = [n for n in nets if _homelike(ipaddress.IPv4Network(n))]
+    # a public network is never home by itself: the owner is asked at their first sign-in (OSIMAGE-9)
+    kept = tuple(n for n in homelike if not _public(ipaddress.IPv4Network(n)))
+    public = [n for n in homelike if n not in kept]
     text = "# The networks this machine's own ports were on at its first start: home to the firewall\n"
     os.makedirs(os.path.dirname(HOME_FILE), mode=0o755, exist_ok=True)
     part = f"{HOME_FILE}.part"
     with open(part, "w", encoding="utf-8") as f:
-        f.write(text + "".join(f"{n}\n" for n in kept))
+        f.write(text + "".join(f"{n}\n" for n in kept) + "".join(f"{PUBLIC_NOTE}{n}\n" for n in public))
     os.chmod(part, 0o644)
     os.replace(part, HOME_FILE)
     return kept
 
 
-def home(onlink: tuple[str, ...] | None = None) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """The home network: (IPv4 ranges, IPv6 ranges)."""
-    return (*LAN4, *recorded()), (*LAN6, *(onlink6() if onlink is None else onlink))
+def home(
+    onlink: tuple[str, ...] | None = None, st: dict[str, Any] | None = None
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The home network: (IPv4 ranges, IPv6 ranges). Beyond the private ranges: the networks the
+    owner chose (`st`, the settings; read when not given), else those recorded at the first start."""
+    st = state() if st is None else st
+    extra = tuple(st.get("home") or ()) if st.get("home_set") else recorded()
+    return (*LAN4, *extra), (*LAN6, *(onlink6() if onlink is None else onlink))
 
 
-def is_home(address: str, onlink: tuple[str, ...] | None = None) -> bool:
+def _pending(st: dict[str, Any]) -> tuple[str, ...]:
+    """The public networks seen at the first start while the owner has not said which network is
+    home: this page answers from them, nothing else, so the owner can sign in and say."""
+    return () if st.get("home_set") else seen_public()
+
+
+def home_question(st: dict[str, Any] | None = None) -> dict[str, Any]:
+    """What the page asks or warns about the home network: `ask` at the first sign-in when a public
+    network was seen and not taken as home; `public_home`, the public networks a machine recorded as
+    home before (the Security page warns until the owner chooses)."""
+    st = state() if st is None else st
+    chosen = bool(st.get("home_set"))
+    public_home = [] if chosen else [n for n in recorded() if _public(ipaddress.IPv4Network(n))]
+    seen = list(seen_public())
+    return {
+        "ask": not chosen and bool(seen),
+        "seen": seen,
+        "public_home": public_home,
+        "chosen": chosen,
+        "home": list(home(st=st)[0][len(LAN4) :]),
+    }
+
+
+def set_home(names: list[Any], run=subprocess.run, asked_from: str = "") -> dict[str, Any]:
+    """The owner says which networks beyond the private ranges are home (an empty list: none). Kept
+    with the firewall's settings and loaded when it is on; refused when it would shut the asker out."""
+    from backend.errors import SaidError
+
+    good, bad = home_networks(list(names or []))
+    if bad:
+        raise SaidError(
+            f"Not a home network: {', '.join(bad[:3])}. Type a network like 198.51.100.0/24.",
+            "fw_home_bad",
+            nets=", ".join(bad[:3]),
+        )
+    st = cleaned({**state(), "home_set": True, "home": list(good)})
+    if st["enabled"] and asked_from and not st["outside"]["web"] and not is_home(asked_from, st=st):
+        raise SaidError(
+            "You are connected from a network that would no longer be home. Add it, or tick "
+            '"Kiboto (this page)" first, or you would shut yourself out.',
+            "fw_home_self",
+        )
+    if st["enabled"] and capability()[0]:
+        apply(st, run=run)
+    atomic_write_json(STATE_FILE, st)
+    return st
+
+
+def is_home(address: str, onlink: tuple[str, ...] | None = None, st: dict[str, Any] | None = None) -> bool:
     """Whether a connection from this address is let in whatever is ticked, as the rules judge it.
     An address that cannot be read counts as home: it is used to warn, never to open anything."""
     try:
@@ -235,7 +357,7 @@ def is_home(address: str, onlink: tuple[str, ...] | None = None) -> bool:
     ip = mapped or ip
     if ip.is_loopback:
         return True
-    v4, v6 = home(onlink)
+    v4, v6 = home(onlink, st)
     if any(ip in ipaddress.ip_network(net) for net in (v4 if ip.version == 4 else v6)):
         return True
     # the rules let 100.64.0.0/10 in only through a mesh VPN's port, not on any port
@@ -361,8 +483,9 @@ def _home_network_only() -> list[str]:
 
 def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
     """The nftables script for these settings. Replaces Kiboto's own table only."""
-    v4, v6 = home(onlink)
+    v4, v6 = home(onlink, st)
     web = services()["web"][0]
+    pending = _pending(st)
     lines = [
         f"table inet {TABLE}",
         f"delete table inet {TABLE}",
@@ -379,6 +502,13 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
         '    iifname { "docker0", "br-*" } drop  # container bridges cannot reach host services',
         *_sign_in_only_input(),
         f"    ip saddr {_set(v4)} accept  # the home network",
+        *(
+            [
+                f"    ip saddr {_set(pending)} tcp dport {_set(web)} accept  # this page only, until the owner says which network is home"
+            ]
+            if pending
+            else []
+        ),
         *_home_network_only(),
         f"    iifname {_set(MESH_IFACES)} ip saddr {MESH_V4} accept  # mesh VPN peers",
         f"    ip6 saddr {_set(v6)} accept  # the home network",
@@ -464,7 +594,8 @@ def save(
     if enabled and not possible:
         raise ValueError("Kiboto can't manage this NAS's firewall from here.")
     wanted = {k: v for k, v in (outside or {}).items() if k in SERVICE_IDS}
-    st = cleaned({"enabled": enabled, "outside": {**state()["outside"], **wanted}})
+    now = state()  # the home network the owner chose stays as it is
+    st = cleaned({**now, "enabled": enabled, "outside": {**now["outside"], **wanted}})
     if st["enabled"] and asked_from and not st["outside"]["web"] and not is_home(asked_from):
         raise SaidError(
             'You are connected from outside your home network. Tick "Kiboto (this page)" first, '

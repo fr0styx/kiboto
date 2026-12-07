@@ -30468,6 +30468,69 @@
     "title": "HomeAssistantIn",
     "type": "object"
    },
+   "HomeIn": {
+    "properties": {
+     "networks": {
+      "description": "IPv4 networks beyond the private ranges that are home, like 198.51.100.0/24; empty: none",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Networks",
+      "type": "array"
+     }
+    },
+    "title": "HomeIn",
+    "type": "object"
+   },
+   "HomeOut": {
+    "description": "GET and PUT /security/firewall/home answer alike: PUT answers what GET says afterwards.",
+    "properties": {
+     "ask": {
+      "description": "Ask at sign-in which network is home: a public network was seen and not taken",
+      "title": "Ask",
+      "type": "boolean"
+     },
+     "chosen": {
+      "description": "Whether the owner has said which network is home",
+      "title": "Chosen",
+      "type": "boolean"
+     },
+     "home": {
+      "description": "The networks beyond the private ranges that are home now: the owner's choice, else those recorded at the first start. The private ranges are always home and are not listed; GET /api/security/firewall gives the whole home network",
+      "items": {
+       "type": "string"
+      },
+      "title": "Home",
+      "type": "array"
+     },
+     "public_home": {
+      "description": "Public networks recorded as home before the owner chose (the Security page warns)",
+      "items": {
+       "type": "string"
+      },
+      "title": "Public Home",
+      "type": "array"
+     },
+     "seen": {
+      "description": "The public networks seen at the first start and not taken as home",
+      "items": {
+       "type": "string"
+      },
+      "title": "Seen",
+      "type": "array"
+     }
+    },
+    "required": [
+     "ask",
+     "seen",
+     "public_home",
+     "chosen",
+     "home"
+    ],
+    "title": "HomeOut",
+    "type": "object"
+   },
    "HostBridgeEndpointResponse": {
     "additionalProperties": true,
     "description": "POST /network/host/bridge",
@@ -98352,6 +98415,79 @@
      }
     },
     "summary": "Back Firewall",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/security/firewall/home": {
+   "get": {
+    "description": "The networks beyond the private ranges that are home now (`home`; the private ranges are not listed), and whether to ask or warn about a public one.\n\nAsks when a public network was seen at the first start and not taken as home; warns when a public\nnetwork was recorded as home before the owner chose.",
+    "operationId": "get_home_network_api_v1_security_firewall_home_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HomeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Home Network",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Sets the networks beyond the private ranges that are home (empty: none); answers what GET says afterwards.",
+    "operationId": "put_home_network_api_v1_security_firewall_home_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HomeIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HomeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Home Network",
     "tags": [
      "Security"
     ],

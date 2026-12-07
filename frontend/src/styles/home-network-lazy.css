@@ -1,0 +1,13 @@
+/* Which network is home (OSIMAGE-9): the question after an administrator signs in, and the warning
+   on the Security page. Loaded with components/home-network.js. */
+.fw-home-dialog { max-width: 520px; width: calc(100% - 32px); border: 1px solid var(--kb-line-10); border-radius: 12px; padding: 20px 22px; background: var(--card); color: var(--kb-text-strong); }
+.fw-home-dialog h2 { font-size: var(--kb-fs-lg); margin: 0 0 8px; }
+.fw-home-dialog p { font-size: var(--kb-fs-sm); line-height: 1.45; margin: 0 0 8px; }
+.fw-home-dialog .fw-set { border: 0; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; }
+.fw-home-dialog .fw-set legend { font-size: var(--kb-fs-xs); font-weight: 600; margin-bottom: 4px; }
+.fw-home-dialog .fw-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px; font-size: var(--kb-fs-sm); cursor: pointer; }
+.fw-home-dialog .fw-error { color: var(--kb-danger-text, var(--crit)); font-size: var(--kb-fs-xs); }
+.fw-home-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+#fwhome-other-net { flex: 1 1 10em; min-width: 0; min-height: 36px; font-size: var(--kb-fs-sm); }
+.fw-home-warn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; padding: 10px; border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); }
+.fw-home-warn p { flex: 1 1 100%; margin: 0; font-size: var(--kb-fs-sm); }

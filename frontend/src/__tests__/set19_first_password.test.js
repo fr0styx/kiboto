@@ -5,6 +5,8 @@ vi.mock('../components/users.js', () => ({ showResetPasswordModal }));
 vi.mock('../management-dom.js', () => ({ ensureManagementDom: vi.fn(() => Promise.resolve()) }));
 const showToast = vi.fn();
 vi.mock('../toast.js', () => ({ showToast }));
+const askHomeNetworkAtSignIn = vi.fn(() => Promise.resolve(null));
+vi.mock('../components/home-network.js', () => ({ askHomeNetworkAtSignIn }));
 
 const { signInStep, afterSignIn, chooseOwnPassword } = await import('../components/first-password.js');
 const owner = { id: 'u1', username: 'mum', scopes: ['*'] };
@@ -40,5 +42,15 @@ describe('what comes after signing in (SET-19)', () => {
   it('no account, no dialog', async () => {
     expect(await chooseOwnPassword(null)).toBe(false);
     expect(showResetPasswordModal).not.toHaveBeenCalled();
+  });
+
+  it('an administrator with nothing else to do is asked which network is home, when that is open (OSIMAGE-9)', async () => {
+    const steps = { wizard: vi.fn(), mfa: vi.fn() };
+    expect(afterSignIn({ user: owner }, steps)).toBeNull();
+    await vi.waitFor(() => expect(askHomeNetworkAtSignIn).toHaveBeenCalledTimes(1));
+    afterSignIn({ user: kid }, steps);
+    afterSignIn({ is_default_password: true, user: owner }, steps); // the wizard first; asked at the next sign-in
+    await new Promise((r) => setTimeout(r, 0));
+    expect(askHomeNetworkAtSignIn).toHaveBeenCalledTimes(1);
   });
 });

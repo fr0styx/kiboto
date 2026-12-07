@@ -8,6 +8,7 @@ import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { serverSaid } from '../server-text.js';
 import { escapeHtml } from '../utils.js';
+import { homeWarningHtml, openHomeNetworkDialog } from './home-network.js';
 
 const NAMES = () => ({
   web: t('fw.s_web', 'Kiboto (this page)'),
@@ -135,6 +136,7 @@ function html(st) {
       <button type="button" class="btn-pill-toggle${st.enabled ? ' active' : ''}" id="fw-toggle" aria-pressed="${st.enabled ? 'true' : 'false'}" aria-labelledby="fw-title fw-toggle"${lock ? ' disabled' : ''}>${escapeHtml(st.enabled ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off'))}</button>
     </div>
     ${lock ? `<p class="fw-why" id="fw-why">${escapeHtml(whyNot(st.why_not))}</p>` : ''}
+    ${homeWarningHtml(st.home_question)}
     <fieldset class="fw-set"${lock ? ' disabled' : ''}>
       <legend>${escapeHtml(t('fw.outside', 'Reachable from outside your home'))}</legend>${rows}
     </fieldset>
@@ -179,6 +181,10 @@ export async function renderFirewallCard(mount = document.getElementById('firewa
     /** @type {HTMLElement | null} */ (mount.querySelector(focus))?.focus();
   };
   mount.querySelector('#fw-toggle')?.addEventListener('click', () => send(!st.enabled, '#fw-toggle'));
+  // a public network is home without the owner choosing it (OSIMAGE-9): the question, then the card again
+  mount.querySelector('#fw-home-choose')?.addEventListener('click', async () => {
+    if (await openHomeNetworkDialog(st.home_question)) await renderFirewallCard(mount);
+  });
   mount.querySelectorAll('.fw-set input').forEach((i) => {
     const id = /** @type {HTMLInputElement} */ (i).dataset.fwSvc;
     i.addEventListener('change', () => send(st.enabled, `[data-fw-svc="${id}"]`));

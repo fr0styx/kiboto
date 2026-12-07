@@ -8,8 +8,7 @@ import { showToast } from '../toast.js';
 
 /** 'wizard' | 'own_password' | 'mfa' | null, from the sign-in answer. */
 export function signInStep(data) {
-  const scopes = data?.user?.scopes || [];
-  if (data?.is_default_password && (scopes.includes('*') || scopes.includes('system:config'))) return 'wizard';
+  if (data?.is_default_password && canConfigure(data)) return 'wizard';
   if (data?.choose_own_password) return 'own_password';
   if (data?.mfa_setup_required) return 'mfa';
   return null;
@@ -31,5 +30,14 @@ export function afterSignIn(data, { wizard, mfa }) {
   if (step === 'wizard') wizard();
   else if (step === 'own_password') chooseOwnPassword(data.user);
   else if (step === 'mfa') mfa(data);
+  else if (canConfigure(data)) {
+    // a public network seen at the first start: which network is home (OSIMAGE-9); nothing loads otherwise
+    import('./home-network.js').then((m) => m.askHomeNetworkAtSignIn()).catch(() => {});
+  }
   return step;
+}
+
+function canConfigure(data) {
+  const scopes = data?.user?.scopes || [];
+  return scopes.includes('*') || scopes.includes('system:config');
 }

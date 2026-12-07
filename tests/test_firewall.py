@@ -310,6 +310,35 @@ def test_routes(client, auth_headers):
     assert old.status_code == 200 and old.json()["outside"]["ssh"] is False
 
 
+def test_the_home_network_routes(client, auth_headers, tmp_path, monkeypatch):
+    """OSIMAGE-9: the question, the owner's answer, a refusal in the reader's words, and a load failure."""
+    home = tmp_path / "home-networks"
+    home.write_text("# first start\n" + firewall.PUBLIC_NOTE + "203.0.113.0/28\n")
+    monkeypatch.setattr(firewall, "HOME_FILE", str(home))
+    q = client.get("/api/security/firewall/home", headers=auth_headers).json()
+    assert q["ask"] is True and q["seen"] == ["203.0.113.0/28"]
+    assert client.get("/api/security/firewall", headers=auth_headers).json()["home_question"]["ask"] is True
+    bad = client.put("/api/security/firewall/home", headers=auth_headers, json={"networks": ["0.0.0.0/0"]})
+    assert bad.status_code == 400 and bad.json()["text"]["msg_key"] == "srv.fw_home_bad"
+    ok = client.put("/api/security/firewall/home", headers=auth_headers, json={"networks": []})
+    assert ok.status_code == 200 and ok.json()["ask"] is False and ok.json()["chosen"] is True
+    assert ok.json() == client.get("/api/security/firewall/home", headers=auth_headers).json()
+    assert ok.json()["home"] == []  # beyond the private ranges, which are always home and not listed
+    more = client.put("/api/security/firewall/home", headers=auth_headers, json={"networks": ["198.51.100.0/24"]})
+    assert more.status_code == 200 and more.json()["home"] == ["198.51.100.0/24"]
+    assert more.json() == client.get("/api/security/firewall/home", headers=auth_headers).json()
+    assert "198.51.100.0/24" in client.get("/api/security/firewall", headers=auth_headers).json()["home"]
+    too_many = client.put("/api/security/firewall/home", headers=auth_headers, json={"networks": ["x"] * 20})
+    assert too_many.status_code == 422
+
+    def fails(names, run=None, asked_from=""):
+        raise RuntimeError("The firewall rules could not be loaded: Error: syntax error")
+
+    monkeypatch.setattr(firewall, "set_home", fails)
+    res = client.put("/api/security/firewall/home", headers=auth_headers, json={"networks": []})
+    assert res.status_code == 502
+
+
 def test_a_failure_to_load_reaches_the_page_with_its_reason(client, auth_headers, owned, monkeypatch):
     def fails(st, run=None):
         raise RuntimeError("The firewall rules could not be loaded: Error: syntax error")
