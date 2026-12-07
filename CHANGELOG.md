@@ -614,6 +614,8 @@ Apps: Docker cleanup no longer removes the old versions kept for "Go back" or th
 
 VMs: a clone or a backup restored as a new machine no longer takes over the original's notes: its first backup can no longer remove the original's kept folder, it starts even when the original's restore was cut off, and a full copy of a linked clone is backed up like any machine.
 
+Storage: when the shared place that holds the drive keys does not mount at start (for example after a broken line in the system's mount table), Kiboto now leaves the keys stored there as they are and says the place is missing. Before, it could copy the system's own empty or older keys folder over it and delete the stored keys.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

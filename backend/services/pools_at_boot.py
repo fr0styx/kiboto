@@ -81,6 +81,7 @@ def _keys_said() -> str:
         "done": "in the shared place",
         "shared": "moved to the shared place; the old copy goes at the next start",
         "finished": "in the shared place; the old copy is removed",
+        "place_missing": "left as they are in the shared place, nothing copied over them",
     }.get(status)
     if said is None:
         why = moved.get("error") or "; ".join(f"{p}: {w}" for p, w in (moved.get("waiting") or {}).items())

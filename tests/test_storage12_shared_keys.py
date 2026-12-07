@@ -190,9 +190,46 @@ def test_a_try_left_half_done_starts_again_cleanly(disk):
     new.mkdir()
     (new / "old-pool.cred").write_text("stale")
     (new / "a.cred").write_text("stale")
+    (new / "b.cred.part").write_text("half")
     assert shared_keys.move(Machine(), BTRFS, str(top))["status"] == "shared"
-    assert sorted(os.listdir(new)) == ["a.cred", "b.cred"]
+    assert sorted(os.listdir(new)) == ["a.cred", "b.cred", "old-pool.cred"]  # a key is never removed
     assert (new / "a.cred").read_text() == RIGHT["a"]
+
+
+def _broken_start(top, live, finished):
+    """An earlier start moved the keys; at this one the place did not mount, so the keys' path shows
+    the system's own folder (empty once the move finished, the old copy before that)."""
+    assert shared_keys.move(Machine(), BTRFS, str(top))["status"] == "shared"
+    new = top / shared_keys.SUBVOL
+    (new / "a.cred").write_text("ROTATED-SINCE")  # a key renewed in the shared place after the move
+    if finished:
+        (new / shared_keys.DONE_MARK).write_text("1\n")
+        for name in os.listdir(live):
+            os.remove(live / name)
+    return new
+
+
+@pytest.mark.parametrize("finished", [True, False])
+def test_a_place_that_did_not_mount_keeps_every_key_it_holds(disk, finished):
+    top, live = disk
+    new = _broken_start(top, live, finished)
+    before = {n: (new / n).read_text() for n in os.listdir(new)}
+    do = Machine()
+    assert shared_keys.move(do, BTRFS, str(top)) == {"status": "place_missing"}
+    assert {n: (new / n).read_text() for n in os.listdir(new)} == before
+    assert [c for c in do.mounts() if c[-1] == str(live)] == []
+    assert not any(c[:3] == ["btrfs", "subvolume", "create"] for c in do.calls)
+
+
+def test_a_copy_never_removes_a_key(tmp_path, monkeypatch):
+    monkeypatch.setattr(pool_encryption, "_fsync_path", lambda _p: None)
+    src, dst = tmp_path / "src", tmp_path / "dst"
+    src.mkdir()
+    dst.mkdir()
+    (dst / "kept.cred").write_text("only here")
+    (dst / "gone.cred.part").write_text("half")
+    shared_keys._copy_in(str(src), str(dst))
+    assert sorted(os.listdir(dst)) == ["kept.cred"]
 
 
 def test_an_unmountable_disk_is_said_and_never_raises(disk):
@@ -268,6 +305,7 @@ def test_a_new_key_is_sealed_into_the_shared_place(disk, monkeypatch):
         ({"status": "done"}, "in the shared place"),
         ({"status": "shared"}, "the old copy goes at the next start"),
         ({"status": "finished"}, "the old copy is removed"),
+        ({"status": "place_missing"}, "nothing copied over them"),
         ({"status": "waiting", "waiting": {"tank": "the pool is not here"}}, "NOT moved yet"),
         ({"status": "error", "error": "no disk"}, "(no disk)"),
     ],

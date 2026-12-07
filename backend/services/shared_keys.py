@@ -135,8 +135,8 @@ def _copy_in(src: str, dst: str) -> None:
             f.flush()
             os.fsync(f.fileno())
         os.replace(part, os.path.join(dst, name))
-    for name in os.listdir(dst):  # what an earlier try left that is no longer a key
-        if name not in names and name != DONE_MARK:
+    for name in os.listdir(dst):  # half-written files an earlier try left; a key is never removed here
+        if name.endswith(".part") and name[: -len(".part")] not in names:
             with contextlib.suppress(OSError):
                 os.remove(os.path.join(dst, name))
     pool_encryption._fsync_path(dst)
@@ -213,6 +213,13 @@ def _move(do: Run, layout: dict[str, Any] | None, top: str) -> dict[str, Any]:
 
 def _first_step(do: Run, top: str, root_subvol: str, source: str) -> dict[str, Any]:
     new = os.path.join(top, SUBVOL)
+    fstab = boot_environments._read_first(os.path.join(top, root_subvol, "etc", "fstab"))
+    if os.path.exists(os.path.join(new, DONE_MARK)) or mount_missing(fstab, ""):
+        # an earlier start moved the keys (and may have finished): the place did not mount at this start
+        # (a broken fstab line, a failed mount). Nothing is copied over it from the system's own folder,
+        # which is empty or older, and it is not mounted here, so the boot step says it is missing.
+        logger.warning("[Keys] The shared place of the drive keys is not mounted; its keys are left as they are")
+        return {"status": "place_missing"}
     if not os.path.isdir(new):
         code, _, err = do(["btrfs", "subvolume", "create", new])
         if code != 0:
