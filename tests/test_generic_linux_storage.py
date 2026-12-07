@@ -359,7 +359,8 @@ def test_api_pool_snapshots_and_lifecycle(client, auth_headers, monkeypatch, tmp
     assert create_pool_res.status_code == 200
     assert create_pool_res.json()["name"] == "datapool"
 
-    # Take snapshot via API, of a folder that is there
+    # Take snapshot via API, of a folder that is there (the pool's mount above was faked: say it is mounted)
+    monkeypatch.setattr("backend.hardware.pal.generic_linux.is_mount_point", lambda p, *a, **_kw: True)
     os.makedirs(os.path.join(generic_adapter.get_pool_path("datapool"), "@shares"), exist_ok=True)
     snap_payload = {
         "subvolume": "@shares",

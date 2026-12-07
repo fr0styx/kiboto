@@ -27,6 +27,7 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(gl, "zfs_mounts", lambda *a, **_kw: dict(mounts))
     monkeypatch.setattr(gl, "zfs_dataset_at", lambda p, *a, **_kw: next((d for d, m in mounts.items() if m == p), ""))
     monkeypatch.setattr(gl, "fs_of", lambda p, *a, **_kw: "zfs" if "/tank" in str(p) else "btrfs")
+    monkeypatch.setattr(gl, "is_mount_point", lambda p, *a, **_kw: True)  # "fast" is mounted
     monkeypatch.setattr(pal_base, "storage_tools", lambda *a, **_kw: {"btrfs": True, "zfs": True, "zpool": True})
     adapter = GenericLinuxStorageAdapter(pool_path=str(main))
     monkeypatch.setattr(adapter, "list_shares", lambda *a, **_kw: [])  # no file server lists it

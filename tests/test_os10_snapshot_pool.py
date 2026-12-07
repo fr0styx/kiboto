@@ -23,21 +23,28 @@ from backend.hardware.pal_storage import PlatformCapabilityError
 @pytest.fixture
 def pools(tmp_path, monkeypatch):
     """Btrfs pools "first" and "second" that both have a folder "data"; "away" (recorded, not mounted);
-    the ZFS pool "zp" whose root does not mount, with its dataset zp/docs mounted elsewhere."""
+    the ZFS pool "zp" whose root does not mount, with its dataset zp/docs mounted elsewhere; the
+    encrypted ZFS pool "lk", locked: its empty folder is there, nothing is mounted on it."""
     main = tmp_path / "storage"
     rows = [{"name": n, "fs_type": "btrfs", "mountpoint": str(main / n), "ejected": False} for n in ("first", "second")]
     rows.append({"name": "away", "fs_type": "btrfs", "mountpoint": str(main / "away"), "ejected": False})
     rows.append(
         {"name": "zp", "fs_type": "zfs", "mountpoint": str(main / "zp"), "ejected": False, "origin": "imported"}
     )
+    rows.append({"name": "lk", "fs_type": "zfs", "mountpoint": str(main / "lk"), "ejected": False})
     for n in ("first", "second"):
         (main / n / "data").mkdir(parents=True)
+    (main / "lk").mkdir()
+    mounted = {os.path.realpath(main / n) for n in ("first", "second")}
+    monkeypatch.setattr(gl, "is_mount_point", lambda p, *a, **_kw: os.path.realpath(p) in mounted)
     zdocs = tmp_path / "elsewhere" / "docs"
     zdocs.mkdir(parents=True)
     monkeypatch.setattr(pool_registry, "load", lambda *a, **_kw: [dict(r) for r in rows])
     monkeypatch.setattr(pool_registry, "find", lambda n, **_kw: next((dict(r) for r in rows if r["name"] == n), None))
     monkeypatch.setattr(gl, "fs_of", lambda p, *a, **_kw: "zfs" if "elsewhere" in str(p) else "btrfs")
-    monkeypatch.setattr(pal_base, "storage_tools", lambda *a, **_kw: {"btrfs": True, "zfs": True, "zpool": True})
+    monkeypatch.setattr(
+        pal_base, "storage_tools", lambda *a, **_kw: {"btrfs": True, "zfs": True, "zpool": True, "mdadm": False}
+    )
     monkeypatch.setattr(gl, "zfs_mounts", lambda *a, **_kw: {"zp/docs": str(zdocs)})
     monkeypatch.setattr(gl, "zfs_dataset_at", lambda p, *a, **_kw: "zp/docs" if str(p) == str(zdocs) else "")
     adapter = GenericLinuxStorageAdapter(pool_path=str(main))
@@ -76,6 +83,56 @@ def test_a_pool_that_is_not_mounted_is_never_the_storage_folder(pools):
     res = pools.adapter.create_snapshot("away", "nowhere", "x@1", worm_mode="compliance", retention_days=3)
     assert res["status"] == "error" and "away is not mounted" in res["output"]
     assert not pools.ran and not (pools.main / "@snapshots").exists()
+
+
+@pytest.mark.parametrize("pool", ["lk", "away"])
+def test_a_locked_pool_asked_for_is_refused_never_another_pools_share(pools, pool):
+    """VM trial 2b1: with dt25a locked, a snapshot of its "data" was made of dt25b/data instead."""
+    if pool == "away":
+        (pools.main / "away").mkdir()  # its folder left behind, nothing mounted on it
+    res = pools.adapter.create_snapshot(pool, "data", "data@locked", worm_mode="compliance", retention_days=3)
+    assert res["status"] == "error" and f"{pool} is not mounted here" in res["output"], res
+    assert not pools.ran
+    assert not any((pools.main / n / "@snapshots").exists() for n in ("first", "second", "lk", "away"))
+
+
+def test_a_locked_pool_found_by_the_shares_name_is_refused_too(pools, monkeypatch):
+    """No pool named: the share's own pool is the locked one (its share's folder recorded there)."""
+    monkeypatch.setattr(pools.adapter, "snapshot_pool_of", lambda share, **_kw: "lk")
+    res = pools.adapter.create_snapshot("default", "data", "data@three")
+    assert res["status"] == "error" and "lk is not mounted here" in res["output"], res
+    assert not pools.ran and not (pools.main / "lk" / "@snapshots").exists()
+
+
+def test_a_folder_in_a_zfs_root_that_does_not_mount_is_never_snapshotted(pools):
+    """zp's root does not mount: a plain folder in zp's own folder is on the system disk."""
+    (pools.main / "zp" / "notes").mkdir(parents=True)
+    res = pools.adapter.create_snapshot("zp", "notes", "notes@one")
+    assert res["status"] == "error" and "zp is not mounted here" in res["output"], res
+    assert not pools.ran and not (pools.main / "zp" / "@snapshots").exists()
+
+
+def test_a_dataset_of_a_root_that_does_not_mount_leaves_nothing_on_the_system_disk(pools):
+    """VM trial T25-4: the snapshot made <pool>/@snapshots in the folder on the system disk."""
+    res = pools.adapter.create_snapshot("zp", "docs", "docs@two")
+    assert res["status"] == "created", res
+    assert not (pools.zdocs.parent / "@snapshots").exists()
+    locked = pools.adapter.create_snapshot("zp", "docs", "docs@three", worm_mode="compliance", retention_days=3)
+    assert locked["status"] == "error" and "not on the pool" in locked["output"], locked
+    assert len(pools.ran) == 1 and not (pools.zdocs.parent / "@snapshots").exists()
+
+
+def test_the_api_answers_409_for_a_locked_pool(pools, monkeypatch):
+    from fastapi import HTTPException
+
+    from backend.api import storage as storage_api
+
+    monkeypatch.setattr(storage_api, "get_storage_platform", lambda: pools.adapter)
+    req = storage_api.StorageSnapshotCreateRequest(subvolume="data", snapshot_name="data@api")
+    with pytest.raises(HTTPException) as e:
+        storage_api.create_storage_snapshot("lk", req)
+    assert e.value.status_code == 409 and "lk is not mounted here" in str(e.value.detail)
+    assert not pools.ran
 
 
 def test_with_no_pool_named_the_shares_own_pool_is_still_used(pools):

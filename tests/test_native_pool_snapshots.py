@@ -35,6 +35,7 @@ def box(tmp_path, monkeypatch):
         return "ext4"
 
     monkeypatch.setattr(gl, "fs_of", fs_of)
+    monkeypatch.setattr(gl, "is_mount_point", lambda p, *a, **_kw: True)  # every pool is mounted
     monkeypatch.setattr(pal_base, "storage_tools", lambda: {"btrfs": True, "zfs": True, "zpool": True, "mdadm": False})
     adapter = GenericLinuxStorageAdapter(pool_path=str(main))
     shares = [

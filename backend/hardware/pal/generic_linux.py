@@ -182,6 +182,11 @@ NOT_A_SUBVOLUME = (
     "{name} is a plain folder, not a Btrfs subvolume of its own, so it can't have snapshots. "
     'Use "Make it snapshot-ready" on its snapshot schedule to turn it into one.'
 )
+# a ZFS pool whose top dataset does not mount has its folder on the system disk: lock files can't go there
+NO_LOCK_HERE = (
+    "{pool}'s own folder is not on the pool (its top dataset does not mount there), so a locked snapshot "
+    "of {share} can't be kept. Take the snapshot without a lock."
+)
 ZFS_HOLD_TAG = "kiboto-worm"  # a hold stops zfs destroy, even by root, until released
 
 
@@ -317,32 +322,52 @@ def _renamed_pool_folder(adapter: "GenericLinuxStorageAdapter", name: str, res: 
     return "" if real in ("", "/", os.path.realpath(adapter._pool_path)) else real
 
 
+def _holds_the_pool(pool_id: str, root: str) -> bool:
+    """Whether `root`, the folder of a pool Kiboto made or took in, has a file system mounted on it
+    now. A locked or away pool leaves its empty, unwritable folder on the system disk, and so does
+    a ZFS pool whose top dataset does not mount (canmount=off): what is written there lands on the
+    system disk. The main storage folder and folders of pools Kiboto has no record of: True."""
+    if pool_id in ("", "default_pool", "default") or not pool_registry.find(pool_id):
+        return True
+    return is_mount_point(root)
+
+
+def _not_mounted(pool_id: str, share: str) -> str:
+    return f"{pool_id} is not mounted here, so no snapshot of {share} was taken."
+
+
 def _snapshot_root(adapter: "GenericLinuxStorageAdapter", pool_id: str, subvol_name: str) -> tuple[str, str, str]:
     """(pool, its folder, why it is refused) for a snapshot of a share. A pool Kiboto made or
     took in that has the share itself (its folder, or its own ZFS dataset of that name wherever
     that is mounted) is the one snapshotted, even when another pool has a share of that name
-    too. Otherwise the share's own pool, where known (a schedule may name the first pool). A
-    pool Kiboto made or took in whose folder is not found (not mounted, a ZFS root that does
-    not mount) never has the storage folder taken in its place: that is refused."""
+    too. A pool named that is not mounted (locked, away, a ZFS root that does not mount) is
+    refused, never another pool's share of that name taken in its place. A pool named that is
+    mounted but has no such share: the share's own pool, where known (a schedule may name the
+    first pool). A recorded pool whose folder is not found never has the storage folder taken in
+    its place: that is refused too."""
     named = bool(pool_id) and pool_id not in ("default_pool", "default") and pool_registry.find(pool_id)
     if named:
         own = _own_share_root(adapter, pool_id, subvol_name)
         if own:
             return pool_id, own, ""
+        if not _holds_the_pool(pool_id, adapter.get_pool_path(pool_id)):  # locked: never another pool's share
+            return pool_id, "", _not_mounted(pool_id, subvol_name)
     pool_id = adapter.snapshot_pool_of(subvol_name) or pool_id  # the share's own pool, where known
     root = adapter.get_pool_path(pool_id)
     recorded = pool_id not in ("", "default_pool", "default") and pool_registry.find(pool_id)
-    if recorded and os.path.normpath(root) == os.path.normpath(adapter._pool_path):
-        return pool_id, root, f"{pool_id} is not mounted here, so no snapshot of {subvol_name} was taken."
+    if recorded and (
+        os.path.normpath(root) == os.path.normpath(adapter._pool_path) or not _holds_the_pool(pool_id, root)
+    ):
+        return pool_id, root, _not_mounted(pool_id, subvol_name)
     return pool_id, root, ""
 
 
 def _own_share_root(adapter: "GenericLinuxStorageAdapter", pool_id: str, subvol_name: str) -> str:
     """The folder of the pool that holds a share of that name as its own ("" when it has none):
-    the pool's folder with the share in @shares or at its top, or the folder that the pool's own
-    ZFS dataset <pool>/<share> is mounted in."""
+    the pool's folder, while the pool is mounted on it, with the share in @shares or at its top,
+    or the folder that the pool's own ZFS dataset <pool>/<share> is mounted in."""
     root = adapter.get_pool_path(pool_id)
-    if os.path.normpath(root) != os.path.normpath(adapter._pool_path):
+    if os.path.normpath(root) != os.path.normpath(adapter._pool_path) and _holds_the_pool(pool_id, root):
         try:
             if any(os.path.isdir(child_path(d, subvol_name)) for d in (os.path.join(root, "@shares"), root)):
                 return root
@@ -2449,9 +2474,20 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         if merge is not None:  # a merged folder: its own files are in the hidden folder beside it
             src_path = merge["fast"]
 
+        # a ZFS pool whose top dataset does not mount: its folder is on the system disk (T25-4)
+        on_pool = _holds_the_pool(pool_id, root)
+        if not on_pool and worm_mode in ("compliance", "governance"):
+            return {
+                "status": "error",
+                "source": "",
+                "snapshot": "",
+                "code": 1,
+                "output": NO_LOCK_HERE.format(pool=pool_id, share=subvol_name),
+            }
         snaps_dir = os.path.join(root, "@snapshots")
         try:
-            os.makedirs(snaps_dir, exist_ok=True)
+            if on_pool:  # never a folder of snapshots on the system disk
+                os.makedirs(snaps_dir, exist_ok=True)
         except OSError as e:
             logger.warning(f"[PAL] Could not pre-create snapshots dir {snaps_dir}: {e}")
         dest_path = child_path(snaps_dir, snapshot_name)
@@ -2478,6 +2514,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 "",
                 f"{subvol_name} is a folder, not a ZFS dataset of its own; it can't be snapshotted alone.",
             )
+        elif not on_pool:
+            code, out, err = 1, "", _not_mounted(pool_id, subvol_name)
         elif self._pool_fs(pool_id) not in ("btrfs", "zfs", ""):
             code, out, err = 1, "", f"{subvol_name} is on {self._pool_fs(pool_id)}, which keeps no snapshots."
         else:
