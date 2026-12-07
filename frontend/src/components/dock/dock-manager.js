@@ -19,7 +19,7 @@ import {
   updateNotificationBadge,
 } from './notifications.js';
 import { bringToFront, keyboardFocused } from './window-drag.js';
-import { applySavedBounds, saveOpenWindowsState } from './window-state.js';
+import { applySavedBounds, restoredWindowOpened, saveOpenWindowsState } from './window-state.js';
 import { syncDesktopTabOrder } from './desktop-tab-order.js';
 import { prefetchWindow } from '../../lazy-windows.js';
 import { startDockButton } from '../start/start-button.js';
@@ -249,8 +249,17 @@ export const DockManager = {
     }
     this.render();
     if (!initialMinimized) {
+      restoredWindowOpened(id);
       saveOpenWindowsState();
     }
+  },
+
+  /** A window bound to what a reload does not keep (a dialog's form, an install under way): it is
+   *  not saved with the open windows, so it does not come back empty after a reload. */
+  forgetOnReload(id) {
+    if (!this.windows[id]) return;
+    this.windows[id].transient = true;
+    saveOpenWindowsState();
   },
 
   unregister(id) {
@@ -336,6 +345,7 @@ export const DockManager = {
         window.updateLcdPages(state.latestStats);
       }
       this.render();
+      restoredWindowOpened(id);
       saveOpenWindowsState();
     }
   },

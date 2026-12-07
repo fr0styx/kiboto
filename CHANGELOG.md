@@ -638,6 +638,8 @@ Taking in a ZFS pool by a name that no attached drive carries now says so in wor
 
 Locking an encrypted ZFS pool now makes its empty folder unwritable at once, not only at the next start, so apps can no longer write onto the system disk in its place.
 
+Desktop: virtual machine consoles, remote desktops and windows still loading stay open after the page is refreshed, and minimised windows come back minimised.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -1581,7 +1581,6 @@ export default {
   "vm.allocated_ram": "Allocated VM RAM",
   "vm.bridge": "Bridge",
   "vm.clipboard_pasted": "Clipboard text sent to guest VM.",
-  "vm.console": "Console",
   "vm.delete_confirm": "Are you sure you want to delete virtual machine",
   "vm.disk": "Disk",
   "vm.gui": "KVM GUI",

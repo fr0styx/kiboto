@@ -128,6 +128,7 @@ export function initStackModal() {
   // Register with DockManager
   if (DockManager && typeof DockManager.register === 'function') {
     DockManager.register('stack-inspector', overlay, '#i-grid', t('stk.title', 'Stack inspector'), true);
+    DockManager.forgetOnReload?.('stack-inspector'); // shows one stack: not reopened after a reload
   }
 
   win.addEventListener('mousedown', () => bringToFront(win));

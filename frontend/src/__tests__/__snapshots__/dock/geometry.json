@@ -111,6 +111,21 @@
    "id": "vm",
    "icon": "#i-vm"
   },
+  "vm-console": {
+   "id": "vm-console",
+   "icon": "#i-vm",
+   "fromClosed": false
+  },
+  "vm-rdp": {
+   "id": "vm-rdp",
+   "icon": "#i-vm",
+   "fromClosed": false
+  },
+  "vm-iso-manager": {
+   "id": "vm-iso-manager",
+   "icon": "#i-vm",
+   "fromClosed": false
+  },
   "app-deploy": {
    "id": "app-deploy",
    "icon": "#i-chip",

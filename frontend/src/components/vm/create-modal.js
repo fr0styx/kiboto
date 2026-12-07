@@ -333,6 +333,7 @@ export function openVmCreateModal() {
   // Register in DockManager for window lifecycle (minimize & restore)
   if (window.DockManager && typeof window.DockManager.register === 'function') {
     window.DockManager.register('modal-vm-create', modal, '#i-vm', t('vm.create_btn', 'Create a virtual machine'));
+    window.DockManager.forgetOnReload?.('modal-vm-create'); // a form: not reopened after a reload
   }
 
   const closeBtn = modal.querySelector('#vm-modal-close');

@@ -175,6 +175,7 @@ export const APPS = [
     advanced: true,
     windowId: 'vm',
     desktopIconId: 'vm-desktop-icon',
+    childWindows: ['vm-console', 'vm-rdp', 'vm-iso-manager'],
   },
   // Tools
   {

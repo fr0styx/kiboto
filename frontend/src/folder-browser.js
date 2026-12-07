@@ -183,7 +183,10 @@ window.addEventListener('DOMContentLoaded', () => {
       fbModal.classList.remove('window-minimized');
       fbModal.style.removeProperty('display');
       fbModal.classList.add('open');
-      if (DockManager) DockManager.register('fb', fbModal, '#i-storage', 'Folder Browser');
+      if (DockManager) {
+        DockManager.register('fb', fbModal, '#i-storage', 'Folder Browser');
+        DockManager.forgetOnReload?.('fb'); // its caller waits for the answer: not reopened after a reload
+      }
       const modalWin = fbModal.querySelector('.smart-modal-window') || fbModal;
       if (bringToFront) bringToFront(modalWin);
       if (_unbindFbTrap) {

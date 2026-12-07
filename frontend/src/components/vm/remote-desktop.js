@@ -785,6 +785,8 @@ export async function openRemoteDesktop(vm) {
   if (mine !== opening) return null; // another machine was opened since
   const win = ensureWindow();
   view = { win, vm, info };
+  win.dataset.vmId = vm.id; // a reload reopens it for this machine (dock/window-state.js)
+  win.dataset.vmName = vm.name || '';
   const title = t('vmrdp.title', 'Remote desktop: {name}', { name: vm.name });
   win.querySelector('#vm-rdp-title').textContent = title;
   win.hidden = false;

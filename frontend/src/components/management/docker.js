@@ -389,6 +389,7 @@ export async function openAppDeployModal(appId, opts = null) {
       DockManager.windows['app-deploy'].title = t('catalog.install_title', 'Install {name}', { name: appId });
       DockManager.restore('app-deploy');
     }
+    DockManager.forgetOnReload?.('app-deploy'); // one install under way: not reopened after a reload
   }
 
   modal.style.display = 'flex';

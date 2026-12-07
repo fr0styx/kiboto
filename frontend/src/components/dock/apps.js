@@ -106,6 +106,51 @@ export const KNOWN_APPS = {
       }
     },
   }),
+  // A virtual machine's screen and its remote desktop: each shows one machine, so a reload reopens it
+  // with the machine it showed (window-state.js saves {vmId, vmName}). A machine that is stopped or
+  // gone shows what opening it from Virtual Machines shows.
+  'vm-console': {
+    id: 'vm-console',
+    icon: '#i-vm',
+    getTitle: () => t('vm.console', 'Console'),
+    fromClosed: false,
+    launch: (data = null) => {
+      if (!data || !data.vmId) return Promise.resolve();
+      return import('../vm-manager.js')
+        .then((m) => {
+          m.initVmManager();
+          m.openVmConsole(data.vmId, data.vmName || data.vmId, 'gui');
+        })
+        .catch((err) => console.error('Could not open the console:', err));
+    },
+  },
+  'vm-rdp': {
+    id: 'vm-rdp',
+    icon: '#i-vm',
+    getTitle: () => t('vmrdp.button', 'Remote desktop (RDP)'),
+    fromClosed: false,
+    // only its sign-in form comes back: connecting again waits for the person
+    launch: (data = null) => {
+      if (!data || !data.vmId) return Promise.resolve();
+      return import('../vm/remote-desktop.js')
+        .then((m) => m.openRemoteDesktop({ id: data.vmId, name: data.vmName || data.vmId }))
+        .catch((err) => console.error('Could not open the remote desktop:', err));
+    },
+  },
+  // the ISO library of Virtual Machines, a window of its own
+  'vm-iso-manager': {
+    id: 'vm-iso-manager',
+    icon: '#i-vm',
+    getTitle: () => t('vmm.iso_library', 'ISO library'),
+    fromClosed: false, // it opens from Virtual Machines, which is the pin
+    launch: () =>
+      import('../vm-manager.js')
+        .then((m) => {
+          m.initVmManager();
+          return m.openIsoManagerModal('catalog');
+        })
+        .catch((err) => console.error('Could not open the ISO library:', err)),
+  },
   'app-deploy': {
     id: 'app-deploy',
     icon: '#i-chip',

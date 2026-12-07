@@ -496,6 +496,7 @@ export function openVmEditModal(vmId, vmObj = null) {
     // Register in DockManager for window lifecycle (minimize & restore)
     if (window.DockManager && typeof window.DockManager.register === 'function') {
       window.DockManager.register('modal-vm-edit', modal, '#i-vm', `Edit: ${targetVm.name || 'VM Configuration'}`);
+      window.DockManager.forgetOnReload?.('modal-vm-edit'); // a form: not reopened after a reload
     }
 
     let onKeyDown = null;

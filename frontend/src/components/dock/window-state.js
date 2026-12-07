@@ -189,6 +189,42 @@ export function applySavedBounds(dragEl, winId) {
 
 let isWindowRestorationComplete = true;
 
+// A window reopened after a reload whose code still loads (a lazy chunk, the language) is not in the
+// dock yet: a save meanwhile (another window opening, the page hiding) keeps its entry, so a second
+// reload or a chunk that fails to load does not lose it. It leaves this list when it opens, or after
+// PENDING_MS.
+const PENDING_MS = 20000;
+/** @type {Map<string, {entry: any, minimize: boolean, timer: any}>} */
+const pendingRestore = new Map();
+
+function holdRestore(id, entry, minimize = Boolean(entry.minimized)) {
+  clearTimeout(pendingRestore.get(id)?.timer);
+  const timer = setTimeout(() => pendingRestore.delete(id), PENDING_MS);
+  pendingRestore.set(id, { entry, minimize, timer });
+}
+
+function dropPendingRestores() {
+  pendingRestore.forEach((held) => clearTimeout(held.timer));
+  pendingRestore.clear();
+}
+
+/** DockManager tells this when a window opens: a reopened one is no longer waited for, and one saved
+ *  minimised goes back to the dock once its opener has finished showing it. */
+export function restoredWindowOpened(id) {
+  const held = pendingRestore.get(id);
+  if (!held) return;
+  clearTimeout(held.timer);
+  pendingRestore.delete(id);
+  if (!held.minimize) return;
+  setTimeout(() => {
+    const win = DockManager.windows[id];
+    if (win && !win.closed && !win.minimized) DockManager.minimize(id);
+  }, 60);
+}
+
+// Windows that show one thing come back with it: the field of the saved entry that carries it
+const DATA_BOUND = { 'container-inspector': 'containerData', 'vm-console': 'vmData', 'vm-rdp': 'vmData' };
+
 export function setWindowRestorationComplete(val = true) {
   isWindowRestorationComplete = !!val;
 }
@@ -242,6 +278,10 @@ export function saveOpenWindowsState() {
             // every File Explorer window keeps its own folder
             const path = win.el?.dataset?.fmPath || win.el?.querySelector?.('.fm-path-input')?.value;
             if (path) stateObj.windows[id].activePath = path;
+          } else if (id === 'vm-console' || id === 'vm-rdp') {
+            // the virtual machine whose screen it shows (vm/console.js, vm/remote-desktop.js)
+            const vmId = win.el?._vmId || win.el?.dataset?.vmId;
+            if (vmId) stateObj.windows[id].vmData = { vmId, vmName: win.el._vmName || win.el.dataset?.vmName || '' };
           } else if (id === 'container-inspector') {
             const titleId = document.getElementById('ci-header-id');
             const titleName = document.getElementById('ci-header-title');
@@ -255,6 +295,9 @@ export function saveOpenWindowsState() {
         }
       });
     }
+    pendingRestore.forEach((held, id) => {
+      if (!stateObj.windows[id]) stateObj.windows[id] = held.entry; // still loading
+    });
 
     const notifPanel = document.getElementById('notif-center-panel');
     if (notifPanel && notifPanel.style.display !== 'none' && notifPanel.style.display !== '') {
@@ -324,56 +367,33 @@ export function restoreOpenWindowsState() {
           }
         }
       } else if (id === 'management') {
+        holdRestore(id, entry); // a window saved minimised is minimised once it opens
         if (KNOWN_APPS['management']?.launch) {
           KNOWN_APPS['management'].launch(entry.activePane === 'hub' ? null : entry.activePane);
         } else if (typeof window.openManagementWindow === 'function') {
           window.openManagementWindow(entry.activePane === 'hub' ? null : entry.activePane);
         }
-        if (entry.minimized) {
-          setTimeout(() => {
-            if (DockManager.windows['management']) {
-              DockManager.minimize('management');
-            }
-          }, 60);
-        }
       } else if (isFmWindowId(id)) {
+        holdRestore(id, entry, false); // File Explorer minimises its own window
         restoreFmWindow(id, entry);
       } else if (id === 'console') {
+        holdRestore(id, entry);
         if (KNOWN_APPS['console']?.launch) {
           KNOWN_APPS['console'].launch();
         } else {
           openConsoleWindow();
         }
-        if (entry.minimized) {
-          setTimeout(() => {
-            if (DockManager.windows['console']) {
-              DockManager.minimize('console');
-            }
-          }, 60);
-        }
       } else if (id === 'smart' || id === 'diagnostics') {
         // the diagnostics pop-up of a reading (it was saved as 'smart'): it needs its reading, so it
         // does not come back, and it never opens Drive Health in its place
-      } else if (id === 'container-inspector') {
-        // launch loads the inspector's module first; minimise only once its window is there
-        Promise.resolve(KNOWN_APPS['container-inspector']?.launch?.(entry.containerData)).then(() => {
-          if (entry.minimized) {
-            setTimeout(() => {
-              if (DockManager.windows['container-inspector']) {
-                DockManager.minimize('container-inspector');
-              }
-            }, 60);
-          }
-        });
+      } else if (DATA_BOUND[id]) {
+        // the container or machine it showed; launch loads the window's module first
+        if (!entry[DATA_BOUND[id]]) return;
+        holdRestore(id, entry);
+        KNOWN_APPS[id]?.launch?.(entry[DATA_BOUND[id]]);
       } else if (KNOWN_APPS[id] && typeof KNOWN_APPS[id].launch === 'function') {
+        holdRestore(id, entry);
         KNOWN_APPS[id].launch(entry.activePane);
-        if (entry.minimized) {
-          setTimeout(() => {
-            if (DockManager.windows[id]) {
-              DockManager.minimize(id);
-            }
-          }, 60);
-        }
       }
     });
 
@@ -420,7 +440,12 @@ function storedWindows() {
 
 // SET-12: signing out closes every window; a session that ran out leaves them open behind the
 // sign-in page, so the next person's sign-in closes what is not theirs
-KibotoEventBus.on?.('auth:logout', () => forgetWindows(DockManager, OPEN_WINDOWS_KEY));
+KibotoEventBus.on?.('auth:logout', () => {
+  dropPendingRestores();
+  forgetWindows(DockManager, OPEN_WINDOWS_KEY);
+});
 KibotoEventBus.on?.('session:user', (user) => {
-  if (user && !isMine(storedWindows())) forgetWindows(DockManager, OPEN_WINDOWS_KEY);
+  if (!user || isMine(storedWindows())) return;
+  dropPendingRestores();
+  forgetWindows(DockManager, OPEN_WINDOWS_KEY);
 });
