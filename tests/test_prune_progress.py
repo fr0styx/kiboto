@@ -23,7 +23,14 @@ class FakeDocker:
         ]
         self.containers = [
             {"Image": "ghcr.io/fr0styx/kiboto-toolkit:sha-new", "ImageID": "sha256:app", "State": "running"},
-            {"Image": "ghcr.io/fr0styx/kiboto-toolkit:sha-old", "ImageID": "sha256:rollback", "State": "exited"},
+            {
+                "Id": "c" * 64,
+                "Names": ["/old"],
+                "SizeRw": 40,
+                "Image": "ghcr.io/fr0styx/kiboto-toolkit:sha-old",
+                "ImageID": "sha256:rollback",
+                "State": "exited",
+            },
         ]
         self.deleted = []
         self.slow = slow
@@ -55,8 +62,9 @@ class FakeDocker:
             return 200, [{"Deleted": ref}]
         if method == "POST" and path.startswith("/images/prune"):
             return 200, {"ImagesDeleted": [], "SpaceReclaimed": 0}
-        if method == "POST" and path == "/containers/prune":
-            return 200, {"ContainersDeleted": ["c1"], "SpaceReclaimed": 40}
+        if method == "DELETE" and path.startswith("/containers/"):  # stopped ones go one by one (OS10-APPSVM-3)
+            self.deleted.append(path)
+            return 204, None
         if method == "POST" and path == "/volumes/prune":
             return 200, {"VolumesDeleted": ["v1", "v2"], "SpaceReclaimed": 60}
         if method == "POST" and path == "/networks/prune":

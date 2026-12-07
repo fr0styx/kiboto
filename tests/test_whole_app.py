@@ -206,7 +206,7 @@ def test_update_runs_part_by_part_as_a_job(app, monkeypatch, tmp_path):
     calls = []
     monkeypatch.setattr(
         "backend.services.container_mutator.docker_request",
-        lambda method, path, **kw: calls.append((method, path)) or (204, {}),
+        lambda method, path, **kw: calls.append((method, path)) or ((200, {}) if method == "GET" else (204, {})),
     )
     finished = threading.Event()
     seen = {}
@@ -247,6 +247,7 @@ def test_update_runs_part_by_part_as_a_job(app, monkeypatch, tmp_path):
     assert seen["error_params"] == {"app": "shop", "name": "shop-web-1", "reason": "pull failed"}
     # the part already updated is put back on its old container
     assert calls == [
+        ("GET", "/containers/old-shop-db-1/json"),  # the old one is there before the new one goes
         ("DELETE", "/containers/new-shop-db-1?v=false&force=true"),
         ("POST", "/containers/old-shop-db-1/rename?name=shop-db-1"),
         ("POST", "/containers/old-shop-db-1/start"),
@@ -255,7 +256,7 @@ def test_update_runs_part_by_part_as_a_job(app, monkeypatch, tmp_path):
     finished.clear()
     monkeypatch.setattr(
         "backend.services.container_mutator.docker_request",
-        lambda method, path, **kw: (404, {}) if "rename" in path else (204, {}),
+        lambda method, path, **kw: (404, {}) if "rename" in path else ((200, {}) if method == "GET" else (204, {})),
     )
     whole_app.start_app_update("shop")
     assert finished.wait(5) and "Could not put back: shop-db-1." in seen["error"]

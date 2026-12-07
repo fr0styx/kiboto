@@ -610,6 +610,8 @@ Virtual machines: the USB network adapter this NAS's own connection runs through
 
 VMs and apps: on Kiboto OS, VM backups and app archives now go to a storage pool, never the system disk, and a backup that does not fit says how many GB are missing before it starts. Backups written on the system disk before are moved to the pool once.
 
+Apps: Docker cleanup no longer removes the old versions kept for "Go back" or the images Settings -> Updates goes back to; "Go back" for an app whose old version is gone now keeps the app running instead of leaving it with no container.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

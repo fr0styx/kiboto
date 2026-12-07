@@ -50,6 +50,66 @@ def is_self_container(cid: str, name: str = "") -> bool:
     return bool(self_hostname and cid and (cid.startswith(self_hostname) or self_hostname.startswith(cid)))
 
 
+def _rollback_image(img: dict[str, Any]) -> bool:
+    """A kiboto-rollback:<build> image (self_updater): the version Settings -> Updates can go back to.
+    Nothing runs it, so a cleanup would take it as unused."""
+    from backend.services.self_updater import OLD_ROLLBACK_REPO, ROLLBACK_REPO
+
+    return any(str(t).startswith((ROLLBACK_REPO + ":", OLD_ROLLBACK_REPO + ":")) for t in img.get("RepoTags") or [])
+
+
+def _kept_for_going_back(cid: str, kept: set[str]) -> bool:
+    return any(len(k) >= 12 and (cid.startswith(k) or k.startswith(cid)) for k in kept)
+
+
+def prune_stopped_containers(timeout: float = 300.0) -> tuple[list[str], int]:
+    """Removes the stopped containers one by one: (their ids, the bytes freed). Unlike Docker's
+    /containers/prune it leaves the old containers an app's "Go back" needs (app_way_back), and
+    Kiboto's own (OS10-APPSVM-3)."""
+    from backend import product
+    from backend.services.app_way_back import kept_old_ids
+
+    filters = urllib.parse.quote(json.dumps({"status": ["exited", "created", "dead"]}))
+    status, listed = _docker_request("GET", f"/containers/json?all=true&size=true&filters={filters}", timeout=timeout)
+    if status != 200 or not isinstance(listed, list):
+        raise RuntimeError(f"could not list the stopped containers (HTTP {status})")
+    kept = kept_old_ids()
+    deleted, freed = [], 0
+    for c in listed:
+        cid = str(c.get("Id") or "")
+        name = str((c.get("Names") or [""])[0]).lstrip("/")
+        if c.get("State") in ("running", "paused", "restarting") or not cid or _kept_for_going_back(cid, kept):
+            continue
+        if is_self_container(cid, name) or product.is_part(name):
+            continue
+        st, _res = _docker_request("DELETE", f"/containers/{cid}?v=false", timeout=timeout)
+        if st == 204:
+            deleted.append(cid)
+            freed += int(c.get("SizeRw") or 0)
+    return deleted, freed
+
+
+def unused_images(all_images: bool, timeout: float = 60.0) -> list[dict[str, Any]]:
+    """The images no container uses (as `docker image prune`: any container, running or stopped, the
+    old ones kept for going back among them), newest first, without the kiboto-rollback images.
+    Only the untagged ones unless all_images."""
+    filters = urllib.parse.quote(json.dumps({"dangling": ["true"]}))
+    st_i, images = _docker_request(
+        "GET", "/images/json" + ("" if all_images else f"?filters={filters}"), timeout=timeout
+    )
+    st_c, containers = _docker_request("GET", "/containers/json?all=true", timeout=timeout)
+    if st_i != 200 or st_c != 200 or not isinstance(images, list) or not isinstance(containers, list):
+        raise RuntimeError("could not list images and containers")
+    in_use = {c.get("ImageID") for c in containers} | {c.get("Image") for c in containers}
+    unused = [
+        i
+        for i in images
+        if i.get("Id") not in in_use and not (set(i.get("RepoTags") or []) & in_use) and not _rollback_image(i)
+    ]
+    unused.sort(key=lambda i: i.get("Created", 0), reverse=True)  # children before their parents
+    return unused
+
+
 class CopyFailed(RuntimeError):
     """The copy of an app's set-up, asked for before removing it, could not be made."""
 
@@ -311,19 +371,24 @@ def prune_docker_system(
     # 1. Prune stopped containers
     if prune_containers:
         try:
-            status, res = _docker_request("POST", "/containers/prune", timeout=timeout)
-            if status == 200:
-                c_del = res.get("ContainersDeleted") or []
-                containers_deleted.extend(c_del)
-                reclaimed_bytes += res.get("SpaceReclaimed", 0)
+            c_del, freed = prune_stopped_containers(timeout=timeout)
+            containers_deleted.extend(c_del)
+            reclaimed_bytes += freed
         except Exception as e:
             logger.warning(f"[Docker Prune] Containers prune error: {e}")
 
     # 2. Prune images
     if prune_images or all_images:
         try:
-            dangling_flag = "false" if all_images else "true"
-            filters = urllib.parse.quote(json.dumps({"dangling": [dangling_flag]}))
+            if all_images:  # one by one: Docker's own sweep of every unused image takes the rollback images too
+                try:
+                    for img in unused_images(True, timeout=timeout):
+                        if _remove_image(img):
+                            images_deleted.append(str(img.get("Id") or ""))
+                except RuntimeError as e:
+                    logger.warning("[Docker Prune] Unused images not removed one by one: %s", e)
+            # only untagged images: a kiboto-rollback image is tagged
+            filters = urllib.parse.quote(json.dumps({"dangling": ["true"]}))
             status, res = _docker_request("POST", f"/images/prune?filters={filters}", timeout=timeout)
             if status == 200:
                 i_del = [
@@ -596,15 +661,10 @@ def _remove_images(job: dict[str, Any], unused: list[dict[str, Any]]) -> None:
 
 
 def _remove_unused_images(job: dict[str, Any], all_images: bool) -> None:
-    filters = urllib.parse.quote(json.dumps({"dangling": ["false" if all_images else "true"]}))
-    st_i, images = _docker_request("GET", "/images/json" + ("" if all_images else f"?filters={filters}"), timeout=60)
-    st_c, containers = _docker_request("GET", "/containers/json?all=true", timeout=60)
-    if st_i != 200 or st_c != 200 or not isinstance(images, list) or not isinstance(containers, list):
-        raise RuntimeError("could not list images and containers")
-    # Same rule as `docker image prune`: an image used by any container, running or stopped, stays.
-    in_use = {c.get("ImageID") for c in containers} | {c.get("Image") for c in containers}
-    unused = [i for i in images if i.get("Id") not in in_use and not (set(i.get("RepoTags") or []) & in_use)]
-    unused.sort(key=lambda i: i.get("Created", 0), reverse=True)  # children before their parents
+    # the sweep afterwards takes only untagged images: with "dangling": false it took the
+    # kiboto-rollback images too, which unused_images leaves (OS10-APPSVM-3)
+    filters = urllib.parse.quote(json.dumps({"dangling": ["true"]}))
+    unused = unused_images(all_images)
     _update(job, images_total=len(unused), images_done=0, images_phase="before")
     # the layers' size before and after is what was really freed: the images' own sizes count a
     # layer they share once for each of them
@@ -633,7 +693,6 @@ def _remove_unused_images(job: dict[str, Any], all_images: bool) -> None:
 
 def _run_prune_job(job: dict[str, Any], opts: dict[str, Any]) -> None:
     calls = {
-        "containers": ("/containers/prune", 300, "ContainersDeleted"),
         "volumes": ("/volumes/prune", 900, "VolumesDeleted"),
         "networks": ("/networks/prune", 120, "NetworksDeleted"),
         "build_cache": ("/build/prune?all=true", 1800, "CachesDeleted"),
@@ -652,6 +711,13 @@ def _run_prune_job(job: dict[str, Any], opts: dict[str, Any]) -> None:
         try:
             if step == "images":
                 _remove_unused_images(job, opts["all_images"])
+                continue
+            if step == "containers":  # one by one, leaving what "Go back" needs (OS10-APPSVM-3)
+                _update(job, message=f"Removing {names[step]}…")
+                deleted, freed = prune_stopped_containers()
+                with _PRUNE_LOCK:
+                    job["counts"][step] = len(deleted)
+                _set_step(job, step, "done", f"{len(deleted)} removed", freed)
                 continue
             path, timeout, field = calls[step]
             _update(job, message=f"Removing {names[step]}…")

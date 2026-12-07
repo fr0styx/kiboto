@@ -33,6 +33,11 @@ def put_back(done: list[dict[str, Any]]) -> list[str]:
     for res in reversed(done):
         name = str(res.get("target_name") or "")
         try:
+            # the old container first: when it is gone (removed by hand, or by a cleanup before
+            # 2.1.4), the new one stays, or the app would be left with no container at all
+            st, _ = docker_request("GET", f"/containers/{res['old_id']}/json")
+            if st != 200:
+                raise RuntimeError("its old container is gone" if st == 404 else f"its old container answered {st}")
             docker_request("DELETE", f"/containers/{res['new_id']}?v=false&force=true")
             st, _ = docker_request("POST", f"/containers/{res['old_id']}/rename?name={name}")
             if st != 204:
@@ -95,10 +100,63 @@ def _drop_guard(guard: Any) -> None:
         drop_guard(guard)
 
 
+def kept_old_ids() -> set[str]:
+    """The ids of the old containers kept for going back: Docker cleanup leaves them (OS10-APPSVM-3)."""
+    records = read_json(WAY_BACK_FILE, {}) or {}
+    return {
+        str(p["old_id"])
+        for r in records.values()
+        if isinstance(r, dict)
+        for p in r.get("parts") or []
+        if isinstance(p, dict) and p.get("old_id")
+    }
+
+
+def _containers_here() -> set[str] | None:
+    """The ids of every container Docker has, or None when Docker does not answer."""
+    from backend.services.container_mutator import docker_request
+
+    try:
+        st, listed = docker_request("GET", "/containers/json?all=true")
+    except _FAILS as e:
+        logger.debug("[Apps] Could not list containers to check the ways back: %s", e)
+        return None
+    if st != 200 or not isinstance(listed, list):
+        return None
+    return {str(c.get("Id") or "") for c in listed if isinstance(c, dict)} - {""}
+
+
+def _here(old_id: str, ids: set[str]) -> bool:
+    return len(old_id) >= 12 and any(i.startswith(old_id) or old_id.startswith(i) for i in ids if len(i) >= 12)
+
+
+@json_locked(lambda *a, **k: WAY_BACK_FILE)
+def _forget(apps: list[str]) -> None:
+    """Ways back whose old containers are gone: nothing is left to go back to."""
+    records = read_json(WAY_BACK_FILE, {}) or {}
+    for app in apps:
+        record = records.pop(app, None)
+        if isinstance(record, dict):
+            logger.warning("[Apps] %s can no longer go back: its old containers are gone", app)
+            drop_old(record.get("parts") or [])
+            _drop_guard(record.get("data_guard"))
+    atomic_write_json(WAY_BACK_FILE, records)
+
+
 def way_back(now: float | None = None) -> dict[str, dict[str, Any]]:
-    """The apps that can go back to the version before, with until when and the copy made first."""
+    """The apps that can go back to the version before, with until when and the copy made first.
+    One whose old containers are gone is left out and forgotten (OS10-APPSVM-3)."""
     at = time.time() if now is None else now
     records = read_json(WAY_BACK_FILE, {}) or {}
+    live = {a: r for a, r in records.items() if isinstance(r, dict) and r.get("until", 0) > at}
+    ids = _containers_here() if live else None
+    if ids is not None:
+        gone = [
+            a for a, r in live.items() if any(not _here(str(p.get("old_id") or ""), ids) for p in r.get("parts") or [])
+        ]
+        if gone:
+            _forget(gone)
+            live = {a: r for a, r in live.items() if a not in gone}
     return {
         app: {
             "until": r.get("until", 0),
@@ -107,8 +165,7 @@ def way_back(now: float | None = None) -> dict[str, dict[str, Any]]:
             # how its folders were kept before the update: "snapshot", "backup" or "" (from before)
             "data": str((r.get("data_guard") or {}).get("kind") or ("backup" if r.get("backup_id") else "")),
         }
-        for app, r in records.items()
-        if isinstance(r, dict) and r.get("until", 0) > at
+        for app, r in live.items()
     }
 
 

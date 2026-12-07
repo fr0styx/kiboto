@@ -125,8 +125,10 @@ def test_system_df_and_prune(client, auth_headers):
         assert data["images"]["unused_count"] == 1
 
     def mock_prune(method, path, body=None, timeout=60.0):
-        if "containers/prune" in path:
-            return 200, {"ContainersDeleted": ["c1", "c2"], "SpaceReclaimed": 5000000}
+        if path.startswith("/containers/json"):  # stopped containers go one by one (OS10-APPSVM-3)
+            return 200, [{"Id": f"c{n}" * 32, "State": "exited", "SizeRw": 2500000} for n in (1, 2)]
+        if method == "DELETE" and path.startswith("/containers/"):
+            return 204, None
         if "images/prune" in path:
             return 200, {"ImagesDeleted": [{"Deleted": "img1"}], "SpaceReclaimed": 250000000}
         if "volumes/prune" in path:
