@@ -10,7 +10,8 @@ import { wireTablist } from '../tab-a11y.js';
 import { trapFocus } from '../../utils.js';
 import { errorText, photosApi } from './api.js';
 
-/** @typedef {{tab?: string, section?: string, onChange?: (prefs: any) => void, onPeople?: () => void}} SheetOpts */
+/** `faces`: whether face recognition is on, as Photos last heard (left out when it does not know).
+ *  @typedef {{tab?: string, section?: string, faces?: boolean, onChange?: (prefs: any) => void, onPeople?: () => void}} SheetOpts */
 
 const SHEET = 'pa-settings';
 const on = (/** @type {boolean} */ v) => raw(v ? ' checked' : '');
@@ -237,7 +238,9 @@ export async function openSettings(/** @type {HTMLElement} */ win, /** @type {Sh
   };
   sheet.querySelector('[data-set-close]')?.addEventListener('click', close);
   untrap = trapFocus(sheet, close);
-  const people = st.me.people ? (await photosApi.people().catch(() => null))?.people || [] : [];
+  // no list of people while face recognition is off: the server refuses it (409) and there is no one to hide
+  const askPeople = st.me.people && opts.faces !== false;
+  const people = askPeople ? (await photosApi.people().catch(() => null))?.people || [] : [];
   const draw = (/** @type {string} */ section = '') => {
     sheet.querySelectorAll('[data-set-tab]').forEach((b) => {
       const sel = /** @type {HTMLElement} */ (b).dataset.setTab === tab;

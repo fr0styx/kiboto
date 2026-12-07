@@ -198,7 +198,13 @@ export async function showSettings(/** @type {{tab?: string, section?: string}} 
   const win = document.getElementById(WIN_ID);
   if (!win) return null;
   const m = await import('./settings.js');
-  return m.openSettings(win, { ...opts, onChange: (p) => applyPrefs(p), onPeople: () => setView('people') });
+  const faces = (ctx.faces || S.overview?.faces)?.enabled; // the People view's answer is the newer one
+  return m.openSettings(win, {
+    ...opts,
+    faces: typeof faces === 'boolean' ? faces : undefined,
+    onChange: (p) => applyPrefs(p),
+    onPeople: () => setView('people'),
+  });
 }
 
 const viewEl = () => /** @type {HTMLElement} */ ($('[data-pa-view]'));
@@ -545,6 +551,7 @@ const ctx = {
   turn,
   isCurrent,
   setView: (/** @type {string} */ v, /** @type {(() => void)|undefined} */ then) => setView(v, then),
+  /** @type {any} face recognition as the People view last read it (people.js) */ faces: null,
 };
 
 /** What the Folders view draws with (folders.js). */
@@ -635,6 +642,7 @@ export async function openPhotos(
   S.albums = null;
   const my = turn();
   const open = ++S.opens;
+  ctx.faces = null; // the overview read now is the newer word on face recognition
   try {
     S.overview = await photosApi.overview();
   } catch (err) {

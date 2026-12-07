@@ -152,6 +152,19 @@ describe('the sheet', () => {
     expect(sheet()).toBeNull();
   });
 
+  it('asks for the people to hide only while face recognition is on', async () => {
+    const asked = () => calls.filter(([m, u]) => m === 'GET' && u.startsWith('/api/photos/people')).length;
+    answers['/api/photos/overview'] = { ...overview(), faces: { enabled: false } };
+    await app.openPhotos({ settings: 'me' });
+    await vi.waitFor(() => expect(panel()?.querySelector('[data-sec="people"]')).toBeTruthy());
+    expect(asked()).toBe(0); // the server would refuse it (409) and the console would show an error
+    expect(panel().querySelector('[data-hide-pid]')).toBeNull();
+    answers['/api/photos/overview'] = { ...overview(), faces: { enabled: true } };
+    await app.openPhotos({ settings: 'me' });
+    await vi.waitFor(() => expect(panel()?.querySelector('[data-hide-pid="4"]')).toBeTruthy());
+    expect(asked()).toBe(1);
+  });
+
   it('says when the settings cannot be read', async () => {
     await app.openPhotos();
     answers['/api/photos/settings'] = new Error('settings down');
