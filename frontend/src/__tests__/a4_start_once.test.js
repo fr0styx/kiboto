@@ -1,10 +1,10 @@
 // "Start from this copy once" (A4) in the dialog of copies kept before updates.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api } from '../api.js';
-import { showDangerConfirm, showToast } from '../toast.js';
+import { showConfirmToast, showToast } from '../toast.js';
 import { renderBootEnvironmentsBox, openBootEnvironmentsDialog } from '../components/management/boot-envs-dialog.js';
 
-vi.mock('../toast.js', async (orig) => ({ ...(await orig()), showToast: vi.fn(), showDangerConfirm: vi.fn() }));
+vi.mock('../toast.js', async (orig) => ({ ...(await orig()), showToast: vi.fn(), showConfirmToast: vi.fn() }));
 
 const COPY = { name: '@kiboto-pre-2.1.1-1', kind: 'kiboto', before: '2.1.1', made_at: 1796040000, created: 'x' };
 const ENV = { root_fs: 'btrfs', supports_boot_envs: true, menu_entries: true, snapshots: [COPY], start_once: '' };
@@ -14,7 +14,7 @@ describe('start from a copy once', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.mocked(showToast).mockClear();
-    vi.mocked(showDangerConfirm).mockClear();
+    vi.mocked(showConfirmToast).mockClear();
     document.body.innerHTML = '';
   });
 
@@ -45,9 +45,14 @@ describe('start from a copy once', () => {
     const del = vi.spyOn(api, 'delete').mockResolvedValue(ENV);
     const dlg = await openBootEnvironmentsDialog();
     dlg.querySelector('[data-hbe-once]').click();
-    expect(showDangerConfirm).toHaveBeenCalledTimes(1);
+    expect(showConfirmToast).toHaveBeenCalledTimes(1);
+    // nothing is lost: the usual go-ahead, labelled as the button is, not the red of a delete
+    expect(vi.mocked(showConfirmToast).mock.calls[0][4]).toMatchObject({
+      destructive: false,
+      okText: 'Start from this copy once',
+    });
     expect(post).not.toHaveBeenCalled(); // nothing before the answer
-    await vi.mocked(showDangerConfirm).mock.calls[0][2]();
+    await vi.mocked(showConfirmToast).mock.calls[0][2]();
     expect(post).toHaveBeenCalledWith('/api/system/machine/boot-environments/start-once', { name: COPY.name });
     expect(dlg.querySelector('#hbe-once-note')).not.toBeNull();
     dlg.querySelector('[data-hbe-cancel-once]').click();
@@ -61,7 +66,7 @@ describe('start from a copy once', () => {
     vi.spyOn(api, 'post').mockRejectedValue(new Error('There is no such copy.'));
     const dlg = await openBootEnvironmentsDialog();
     dlg.querySelector('[data-hbe-once]').click();
-    await vi.mocked(showDangerConfirm).mock.calls[0][2]();
+    await vi.mocked(showConfirmToast).mock.calls[0][2]();
     expect(vi.mocked(showToast).mock.calls.at(-1)[1]).toBe('error');
   });
 });

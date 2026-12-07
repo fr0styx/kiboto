@@ -1,12 +1,13 @@
 // A copy that still holds private folders the running system lacks: the list says so and offers to
-// bring them back (asked first, as Make permanent is); the answer says what came back and what stayed.
+// bring them back (asked first, as Make permanent is, with the usual go-ahead in the button's own words);
+// the answer says what came back and what stayed.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const post = vi.fn();
-const showDangerConfirm = vi.fn((_title, _body, onConfirm) => onConfirm());
+const showConfirmToast = vi.fn((_title, _body, onConfirm) => onConfirm());
 const showToast = vi.fn();
 vi.mock('../api.js', () => ({ api: { get: vi.fn(), post, delete: vi.fn() } }));
-vi.mock('../toast.js', () => ({ showDangerConfirm, showToast }));
+vi.mock('../toast.js', () => ({ showConfirmToast, showToast }));
 
 const dlg = await import('../components/management/boot-envs-dialog.js');
 
@@ -22,7 +23,7 @@ describe('bringing private folders back from a copy', () => {
   beforeEach(() => {
     post.mockReset();
     showToast.mockClear();
-    showDangerConfirm.mockClear();
+    showConfirmToast.mockClear();
   });
 
   it('the list says what a copy holds and offers to bring it back', () => {
@@ -45,7 +46,12 @@ describe('bringing private folders back from a copy', () => {
     });
     dlg.bringBack('@kiboto-pre-rollback-1', show);
     await vi.waitFor(() => expect(show).toHaveBeenCalled());
-    expect(showDangerConfirm.mock.calls[0][0]).toBe('Bring these private folders back?');
+    expect(showConfirmToast.mock.calls[0][0]).toBe('Bring these private folders back?');
+    // nothing is deleted: the primary go-ahead, never a delete's red
+    expect(showConfirmToast.mock.calls[0][4]).toMatchObject({
+      destructive: false,
+      okText: 'Bring these private folders back',
+    });
     expect(post).toHaveBeenCalledWith('/api/system/machine/boot-environments/bring-back', {
       name: '@kiboto-pre-rollback-1',
     });

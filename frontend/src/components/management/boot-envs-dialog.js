@@ -7,7 +7,7 @@ import { formatDateTime } from '../../format.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { serverSaid } from '../../server-text.js';
-import { showConfirmToast, showDangerConfirm, showToast } from '../../toast.js';
+import { showConfirmToast, showToast } from '../../toast.js';
 
 const DLG_ID = 'machine-boot-envs-dialog';
 
@@ -96,9 +96,10 @@ export function folderLines(folders) {
   return { move: move.join(', '), stay: stay.join(', ') };
 }
 
-/** The copy's private folders go back into the running system, asked first as Make permanent is. */
+/** The copy's private folders go back into the running system, asked first as Make permanent is:
+ *  nothing is deleted, so the go-ahead is the usual one in the action's own words, never a delete's red. */
 export function bringBack(name, show) {
-  showDangerConfirm(
+  showConfirmToast(
     t('hbe.bring_title', 'Bring these private folders back?'),
     t(
       'hbe.bring_confirm',
@@ -122,7 +123,7 @@ export function bringBack(name, show) {
       }
     },
     undefined,
-    { icon: '📂' } // nothing is deleted: not the bin's icon
+    { destructive: false, okText: t('hbe.bring_btn', 'Bring these private folders back'), icon: '📂' } // not the bin's icon
   );
 }
 
@@ -427,7 +428,8 @@ export async function openBootEnvironmentsDialog() {
     const start = target?.closest('[data-hbe-once]');
     if (start) {
       const name = start.getAttribute('data-hbe-once') || '';
-      showDangerConfirm(
+      // nothing is deleted or lost for good: the usual go-ahead in the button's own words, as Make permanent
+      showConfirmToast(
         t('hbe.once_confirm_title', 'Start from this copy once?'),
         t(
           'hbe.once_confirm',
@@ -445,7 +447,7 @@ export async function openBootEnvironmentsDialog() {
           }
         },
         undefined,
-        { icon: '🔄' } // a start from the copy, once: nothing is deleted
+        { destructive: false, okText: t('hbe.once_start', 'Start from this copy once'), icon: '🔄' }
       );
       return;
     }

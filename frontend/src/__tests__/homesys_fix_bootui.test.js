@@ -104,6 +104,6 @@ describe('the Make permanent confirmation', () => {
     await dlg.confirmPromote('@kiboto-pre-x-1', vi.fn());
     expect(showConfirmToast.mock.calls.at(-1)[4]).toMatchObject({ allowHtml: true, icon: '📌', destructive: false });
     dlg.bringBack('@kiboto-pre-x-1', vi.fn());
-    expect(showDangerConfirm.mock.calls.at(-1)[4]).toMatchObject({ icon: '📂' });
+    expect(showConfirmToast.mock.calls.at(-1)[4]).toMatchObject({ icon: '📂', destructive: false });
   });
 });

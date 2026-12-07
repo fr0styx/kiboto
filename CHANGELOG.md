@@ -416,6 +416,8 @@ Tapping a video on a phone to show its controls no longer flashes a blue box ove
 
 GET /api/roles lists Kiboto's own roles and any custom ones; it was missing, so a client saw an empty list.
 
+Boot copies: "Start from this copy once" and "Bring these private folders back" ask with the usual go-ahead button in their own words; red stays for Delete.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
