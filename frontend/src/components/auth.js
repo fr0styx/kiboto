@@ -732,6 +732,7 @@ function saveLockTimeout(val) {
   window
     .fetch('/api/system/client-preferences', {
       method: 'POST',
+      // with the page key, or the server refuses the write (ADR 0025) and the time never reaches it
       headers: { 'Content-Type': 'application/json', ...pageHeaders() },
       body: JSON.stringify({ auto_lock_timeout_ms: parseInt(val, 10) }),
       credentials: 'include',

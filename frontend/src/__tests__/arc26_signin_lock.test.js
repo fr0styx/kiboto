@@ -5,7 +5,9 @@ const me = { current: { id: 'u1', username: 'alice' } };
 vi.mock('../api.js', async (orig) => ({
   ApiError: (await orig()).ApiError,
   auth: { setToken: vi.fn(), clearToken: vi.fn() },
-  pageHeaders: () => ({}),
+  // as api.js: the page key when the page has one
+  pageHeaders: () =>
+    localStorage.getItem('kiboto_page_key') ? { 'X-Kiboto-Page': localStorage.getItem('kiboto_page_key') } : {},
 }));
 vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 vi.mock('../components/session.js', () => ({
@@ -345,13 +347,16 @@ describe('sign-in and lock screen (auth.js)', () => {
   });
 
   it('remembers the auto-lock time and locks after it', async () => {
+    localStorage.setItem('kiboto_page_key', 'pk1');
     const sel = byId('lock-timeout-select');
     sel.value = '1000';
     sel.dispatchEvent(new Event('change'));
+    localStorage.removeItem('kiboto_page_key');
     expect(localStorage.getItem('kiboto_auto_lock_timeout_ms')).toBe('1000');
+    // with the page key: without it the server refuses the write (OS10-UI-12)
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/system/client-preferences',
-      expect.objectContaining({ method: 'POST' })
+      expect.objectContaining({ method: 'POST', headers: expect.objectContaining({ 'X-Kiboto-Page': 'pk1' }) })
     );
 
     vi.useFakeTimers();

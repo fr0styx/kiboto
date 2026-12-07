@@ -472,6 +472,8 @@ Age limits: a film's subtitles and details files are now held back with the film
 
 Remote desktop: keys typed into the machine no longer reach Kiboto, so Ctrl+Alt+L no longer locks Kiboto and typing "t" or "d" no longer opens Settings over the machine.
 
+Auto-lock: a changed lock time is saved on the server again and follows the person to their other browsers; it no longer logs a false security warning.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
