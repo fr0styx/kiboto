@@ -636,6 +636,8 @@ A snapshot asked of a locked or unmounted pool is refused instead of being taken
 
 Taking in a ZFS pool by a name that no attached drive carries now says so in words instead of failing with a server error.
 
+Locking an encrypted ZFS pool now makes its empty folder unwritable at once, not only at the next start, so apps can no longer write onto the system disk in its place.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

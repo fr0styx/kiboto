@@ -125,6 +125,20 @@ def test_allowing_changes_reopens_the_pool_and_writes_it_down(nas, tools):
     )
 
 
+def test_allowing_changes_writes_down_where_its_root_mounts(nas, tools, tmp_path, monkeypatch):
+    """VM trial T25-3: root_mounts stayed unset after a take-in until something asked."""
+    monkeypatch.setattr(reg.config, "POOL_PATH", str(tmp_path / "pools"))
+    (tmp_path / "pools").mkdir()
+    mp = str(tmp_path / "pools" / "tank")
+    _looked_at(nas)
+    tools.answers["zpool get -Hp -o value guid"] = (0, "4711\n", "")
+    tools.answers["zfs get -Hp -o value mountpoint tank"] = (0, f"{mp}\n", "")
+    tools.answers["zfs get -H -o value canmount,mountpoint tank"] = (0, f"on\n{mp}\n", "")
+    assert nas.allow_changes("tank")["status"] == "writable"
+    assert reg.find("tank")["root_mounts"] is True
+    assert tools.did("chattr") == [["chattr", "+i", mp]]  # nothing mounted on it here: kept unwritable
+
+
 def test_allowing_changes_passes_the_question_already_answered(nas, tools):
     _looked_at(nas)
     tools.answers["zpool get -Hp -o value guid"] = (0, "4711\n", "")

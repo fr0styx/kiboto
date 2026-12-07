@@ -2062,6 +2062,9 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             pool.id, "zfs", pool.fs_profile or "", guid, [], zmnt.strip() or f"/{pool.id}", origin="imported"
         )
         pool_registry.make_safe(row, self._run_cmd)  # one of this system's pools now: kept nosuid,nodev (DOOR-19)
+        # whether its root dataset mounts on its folder, written down now (root_mounts), and that empty
+        # folder unwritable while the pool is locked or away
+        pool_registry.protect_zfs(pool_registry.find(pool.id), self._run_cmd, self._pool_path)
         return {"status": "writable", "pool_id": pool.id}
 
     def import_pool(

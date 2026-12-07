@@ -482,6 +482,22 @@ def test_a_pool_taken_in_whose_root_mounts_there_is_locked_while_it_waits_for_it
     assert reg.find("tank")["root_mounts"] is True
 
 
+@pytest.mark.parametrize("origin", ["created", "imported"])
+def test_a_zfs_pool_locked_now_has_its_empty_folder_made_unwritable_at_once(
+    tmp_path, tools, storage, monkeypatch, origin
+):
+    """VM trial T25-3: after a lock the empty folder stayed writable until the next start."""
+    from backend.hardware.pal import pool_encryption
+
+    monkeypatch.setattr(pool_encryption, "encryption_status", lambda pid, do=None, **_kw: (True, False))
+    row = _row(tmp_path, name="tank", fs="zfs", profile="mirror", uuid="42", origin=origin)
+    mp = row["mountpoint"]
+    os.makedirs(mp)
+    tools.answers["zfs get -H -o value canmount,mountpoint tank"] = (0, f"on\n{mp}\n", "")
+    assert pool_encryption.lock_pool_here("tank", do=tools)["status"] == "locked"
+    assert tools.did("zfs unload-key") and tools.did("chattr") == [["chattr", "+i", mp]]
+
+
 def test_a_pool_taken_in_that_is_away_is_locked_by_what_was_seen_last(tmp_path, tools, storage):
     row = _row(tmp_path, name="tank", fs="zfs", profile="mirror", uuid="42", origin="imported")
     tools.answers["zpool get"] = (1, "", "no such pool")

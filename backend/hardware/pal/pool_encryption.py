@@ -393,6 +393,10 @@ def lock_pool_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
     k_code, k_out, k_err = do(["zfs", "unload-key", pool_id])
     if k_code != 0:
         raise RuntimeError(f"Pool {pool_id} key could not be unloaded: {(k_err or k_out)[:200]}")
+    from backend.hardware.pal import pool_registry
+
+    # its empty folder unwritable now, as at start, eject and export: else an app writes onto the system disk
+    pool_registry.protect_zfs(pool_registry.find(pool_id), lambda cmd: do(cmd))
     return {"status": "locked", "pool_id": pool_id}
 
 
