@@ -414,6 +414,8 @@ Sign-in lockout: a name typed at a WebDAV or SFTP sign-in can no longer start a 
 
 Tapping a video on a phone to show its controls no longer flashes a blue box over the whole player.
 
+GET /api/roles lists Kiboto's own roles and any custom ones; it was missing, so a client saw an empty list.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

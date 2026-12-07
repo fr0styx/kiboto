@@ -2022,6 +2022,31 @@ def get_role(role_id: str, db_path: str | None = None) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
+def list_roles(db_path: str | None = None) -> list[dict[str, Any]]:
+    """Every role: Kiboto's own (seeded on every start, so a fresh install has them) first, then the
+    household's custom ones."""
+    with users_db_session(db_path, readonly=True) as conn:
+        rows = conn.execute(
+            "SELECT id, name, description, scopes_json, is_system FROM roles ORDER BY is_system DESC, name"
+        ).fetchall()
+    out = []
+    for rid, name, description, scopes_json, is_system in rows:
+        try:
+            scopes = json.loads(scopes_json or "[]")
+        except ValueError:
+            scopes = []
+        out.append(
+            {
+                "id": str(rid),
+                "name": str(name or rid),
+                "description": str(description or ""),
+                "scopes": [s for s in scopes if isinstance(s, str)] if isinstance(scopes, list) else [],
+                "is_system": bool(is_system),
+            }
+        )
+    return out
+
+
 def _invite_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 

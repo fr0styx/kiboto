@@ -69,6 +69,7 @@ from backend.users_db import (
     get_user_by_id,
     get_user_by_username,
     get_user_mfa,
+    list_roles,
     list_user_sessions,
     list_users,
     log_security_event,
@@ -1563,6 +1564,13 @@ def get_users_list(request: Request):
     for u in users:
         u["home_place"] = _home_place(u)
     return {"users": users, "total": len(users)}
+
+
+@router.get("/roles", dependencies=[Depends(require_scope("users:read"))])
+def get_roles_list() -> dict[str, Any]:
+    """Kiboto's own roles, then the household's custom ones (id, name, description, scopes)."""
+    roles = list_roles()
+    return {"roles": roles, "total": len(roles)}
 
 
 def _home_place(user: dict[str, Any]) -> str:

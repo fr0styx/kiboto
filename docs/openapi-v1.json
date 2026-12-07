@@ -109495,6 +109495,39 @@
     ]
    }
   },
+  "/api/v1/roles": {
+   "get": {
+    "description": "Kiboto's own roles, then the household's custom ones (id, name, description, scopes).",
+    "operationId": "get_roles_list_api_v1_roles_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Roles List Api V1 Roles Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Roles List",
+    "tags": [
+     "Authentication & Security"
+    ],
+    "x-required-scopes": [
+     "users:read"
+    ]
+   }
+  },
   "/api/v1/samba/config": {
    "get": {
     "description": "Returns current smb.conf text.",
