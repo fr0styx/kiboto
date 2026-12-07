@@ -168,6 +168,8 @@ WebDAV: the WebDAV portal's web pages no longer open with Kiboto's sign-in cooki
 
 Single sign-on (OIDC and LDAP) settings can now be saved only by an administrator, and they can no longer give a role that can do more than the person saving them.
 
+The list of share links no longer shows an administrator the address of a link into another person's private folder until they open that folder with their own password; they can still stop the link.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

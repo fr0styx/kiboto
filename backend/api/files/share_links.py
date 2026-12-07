@@ -349,8 +349,11 @@ def list_share_links(
         res = dict(item)
         res.pop("password_hash", None)
         res.pop("created_by_id", None)
-        res["url"] = f"/api/fs/shared/{token}"
-        res["public_url"] = public_links.public_url(token)
+        if _sealed_for(item, principal):
+            res.update(token=sealed_id(token), url=None, public_url=None, path="", sealed=True)
+        else:
+            res["url"] = f"/api/fs/shared/{token}"
+            res["public_url"] = public_links.public_url(token)
         res["is_expired"] = bool(expired)
         res["limit_reached"] = bool(limit_reached)
         res["maker_deleted"] = maker_deleted
@@ -360,6 +363,31 @@ def list_share_links(
 
     results.sort(key=lambda x: x.get("created_at", 0), reverse=True)
     return results
+
+
+def sealed_id(token: str) -> str:
+    """What the list shows in place of a link's token when the link must not be opened from it: it
+    stops the link, and opens nothing. The colon is never in a token."""
+    import hashlib
+
+    return "sealed:" + hashlib.sha256(token.encode()).hexdigest()[:32]
+
+
+def _sealed_for(item: dict[str, Any], principal: AuthenticatedPrincipal) -> bool:
+    """A link into another person's private folder, whose folder is shut to this administrator: the
+    list shows its label, maker and end, and Stop sharing, but not its address. Its URL opened the
+    file as the maker, past the password an administrator gives for that folder (OS10-SEC-11)."""
+    from backend.services import private_pass
+
+    owner = private_pass.others_owner(str(item.get("path") or ""), principal)
+    return bool(owner) and not private_pass.has(principal, owner)
+
+
+def _link_token(links: dict[str, Any], given: str) -> str:
+    """The token a revoke names: the token itself, or the sealed id the list showed for it."""
+    if given in links or not given.startswith("sealed:"):
+        return given
+    return next((t for t in links if sealed_id(t) == given), given)
 
 
 _STOP_LINKS = ("files:write", "shares:user_write", "storage:admin")
@@ -374,6 +402,7 @@ async def revoke_share_link(
     """Revokes and deletes an existing share link."""
     async with _SHARE_LOCK:
         links = _load_share_links()
+        named, token = token, _link_token(links, token)
         if token not in links:
             raise HTTPException(status_code=404, detail="Share link not found")
         item = links[token]
@@ -383,7 +412,7 @@ async def revoke_share_link(
         del links[token]
         _save_share_links(_drop_long_expired(links, time.time()))
 
-    return {"status": "ok", "revoked": token}
+    return {"status": "ok", "revoked": named}  # as named: a sealed id never turns into the token
 
 
 def _closed(page: bool, request: Request, reason: str, status: int, detail: str, maker: str = "") -> Response:

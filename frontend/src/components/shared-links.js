@@ -45,6 +45,9 @@ function rowHtml(link, me) {
       ? t('links.received', 'Files received: {n}', { n: link.received_count || 0 })
       : t('links.opened', 'Downloads: {n}', { n: link.download_count || 0 }),
     makerLine(link, me),
+    link.sealed
+      ? t('links.sealed', "In another person's private folder: open that folder in the File Explorer to copy the link")
+      : '',
   ].filter(Boolean);
   const name = link.label || link.filename || link.path;
   return `
@@ -53,7 +56,7 @@ function rowHtml(link, me) {
         <div class="shared-link-name">${escapeHtml(name)}</div>
         <div class="shared-link-meta">${meta.map(escapeHtml).join(' · ')}</div>
       </div>
-      ${link.is_active ? `<button type="button" class="btn-pill-toggle is-small" data-link-copy>${escapeHtml(t('links.copy', 'Copy link'))}</button>` : ''}
+      ${link.is_active && !link.sealed ? `<button type="button" class="btn-pill-toggle is-small" data-link-copy>${escapeHtml(t('links.copy', 'Copy link'))}</button>` : ''}
       <button type="button" class="btn-pill-toggle is-small is-danger" data-link-stop>${escapeHtml(t('links.stop', 'Stop sharing'))}</button>
     </div>`;
 }

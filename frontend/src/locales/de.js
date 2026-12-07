@@ -14033,6 +14033,7 @@ export default {
   "seclog.terminal_allowed": "{user} hat mit dem Passwort eines Administrators ein Root-Terminal in einer App geöffnet",
   "srv.share_link_role": "Kinder und Gäste können keine Links für Außenstehende erstellen.",
   "links.by_kid": "Erstellt von {who}, einem Kind oder Gast: Kinder und Gäste erstellen keine Links, daher funktioniert er nicht mehr",
+  "links.sealed": "Im privaten Ordner einer anderen Person: Öffnen Sie diesen Ordner im Datei-Explorer, um den Link zu kopieren",
   "srv.block_own_self": "Das ist Ihre eigene Adresse: Eine Sperre würde Sie aus Kiboto aussperren. Sie kann hier nicht gesperrt werden.",
   "srv.block_own_proxy": "Das ist die Adresse des Reverse-Proxys: Eine Sperre würde alle dahinter sperren. Sie kann hier nicht gesperrt werden.",
   "srv.block_own_nas": "Das ist das NAS selbst: Eine Sperre würde Kiboto von den eigenen Diensten trennen. Sie kann hier nicht gesperrt werden.",

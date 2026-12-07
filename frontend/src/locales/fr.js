@@ -14033,6 +14033,7 @@ export default {
   "seclog.terminal_allowed": "{user} a ouvert un terminal root dans une app, avec le mot de passe d'un administrateur",
   "srv.share_link_role": "Les enfants et les invités ne peuvent pas créer de liens pour des personnes extérieures.",
   "links.by_kid": "Créé par {who}, un enfant ou un invité : les enfants et les invités ne créent pas de liens, il ne fonctionne donc plus",
+  "links.sealed": "Dans le dossier privé d'une autre personne : ouvrez ce dossier dans l'Explorateur de fichiers pour copier le lien",
   "srv.block_own_self": "C'est votre propre adresse : la bloquer vous couperait de Kiboto. Elle ne peut pas être bloquée ici.",
   "srv.block_own_proxy": "C'est l'adresse du proxy inverse : la bloquer bloquerait tous ceux qui passent par lui. Elle ne peut pas être bloquée ici.",
   "srv.block_own_nas": "C'est le NAS lui-même : le bloquer couperait Kiboto de ses propres services. Il ne peut pas être bloqué ici.",

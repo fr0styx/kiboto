@@ -87,6 +87,23 @@ describe('Links I shared (SET-01)', () => {
     expect(rows[2].querySelector('[data-link-stop]')).not.toBeNull();
   });
 
+  it('a link into a private folder that is shut shows no Copy, only Stop (OS10-SEC-11)', async () => {
+    const sealed = {
+      token: 'sealed:abc',
+      label: 'tax.pdf',
+      url: null,
+      created_by: 'bob',
+      is_active: true,
+      sealed: true,
+    };
+    api.get.mockResolvedValue([sealed]);
+    await renderSharedLinks(mount, { me: 'admin' });
+    const row = mount.querySelector('.shared-link');
+    expect(row.querySelector('[data-link-copy]')).toBeNull();
+    expect(row.querySelector('[data-link-stop]')).not.toBeNull();
+    expect(row.textContent).toContain("another person's private folder");
+  });
+
   it('copies the address that works from outside when there is one', async () => {
     api.get.mockResolvedValue(LINKS);
     await renderSharedLinks(mount);

@@ -14033,6 +14033,7 @@ export default {
   "seclog.terminal_allowed": "{user} 使用管理员密码在应用中打开了 root 终端",
   "srv.share_link_role": "儿童和访客不能创建给外部人员的链接。",
   "links.by_kid": "由 {who}（儿童或访客）创建：儿童和访客不能创建链接，因此它已失效",
+  "links.sealed": "在他人的私人文件夹中：请在文件资源管理器中打开该文件夹以复制链接",
   "srv.block_own_self": "这是你自己的地址：封锁它会把你挡在 Kiboto 之外。这里不能封锁它。",
   "srv.block_own_proxy": "这是反向代理的地址：封锁它会挡住代理后面的所有人。这里不能封锁它。",
   "srv.block_own_nas": "这是 NAS 本身：封锁它会让 Kiboto 连不上自己的服务。这里不能封锁它。",
