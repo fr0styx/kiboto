@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 
 from backend import door, legacy_names
 from backend.config import HOST_DEV, HOST_PROC, HOST_SYS, POOL_PATH, logger
-from backend.fsutil import atomic_write_json, child_path, read_small_file
+from backend.fsutil import atomic_write_json, child_path, held_path, read_small_file
 from backend.hardware import fs_quota
 from backend.hardware.pal import base as pal_base
 from backend.hardware.pal import pool_registry, pool_rules, system_disk, worm_locks
@@ -680,6 +680,30 @@ def _make_share_dir_in(adapter, full_path: str, parent: str, pfd: int) -> str:
     return "folder"
 
 
+_Run = Callable[[list[str]], tuple[int, str, str]]
+
+
+def _carry_changes(run: _Run, old: str, src: str, dst: str) -> None:
+    """What changed in the old folder (`src`: it, or the fd path it is held at) while it was copied,
+    copied into the share at `dst`, never over a newer file."""
+    code, _, err = run(["cp", "-a", "-u", "--reflink=auto", os.path.join(src, "."), dst])
+    if code:
+        logger.warning("[PAL] what changed in %s while it was copied was not all carried over: %s", old, err)
+
+
+_DIR_NOFOLLOW = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+
+
+def _same(a: os.stat_result, b: os.stat_result) -> bool:
+    return (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+
+
+def _same_entry(dir_fd: int, name: str, fd: int) -> None:
+    """`name` in the folder held by `dir_fd` is still the folder held by `fd` (OSError otherwise)."""
+    if not _same(os.lstat(name, dir_fd=dir_fd), os.fstat(fd)):
+        raise FileNotFoundError(f"{name} was replaced while it was being made")
+
+
 def _open_nofollow(folder: str, create: bool = False) -> int:
     """`folder` opened from the top one folder at a time, never through a link (OSError then);
     missing folders on the way made (0755, as makedirs did) when `create`."""
@@ -813,9 +837,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         """After the swap: what changed in the old folder while it was copied (a write that came in
         before the share was held, or between the hold and the rename) is copied into the share,
         never over a newer file. The old folder stays either way."""
-        code, _, err = self._run_cmd(["cp", "-a", "-u", "--reflink=auto", os.path.join(old, "."), path])
-        if code:
-            logger.warning("[PAL] what changed in %s while it was copied was not all carried over: %s", old, err)
+        _carry_changes(self._run_cmd, old, old, path)
 
     def convert_to_subvolume(self, path: str, before_swap: Callable[[], None] | None = None) -> str:
         """Makes a folder share a subvolume with the same name and files: a new subvolume gets a
@@ -824,30 +846,32 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         the caller keeps; on failure the share is left as it was. On ZFS it becomes a dataset."""
         if fs_of(path) == "zfs":
             return self._convert_to_dataset(path, before_swap)
+        # The new subvolume and the old folder stand beside the share, in a folder the web process may
+        # write in (a pool's top), under names it can guess. So the parent is held open, the copy is
+        # made into the new subvolume held open (never by its name: a link put there would have had
+        # root copy the share's files into a system folder), and the names are swapped only while
+        # each still is the folder that was made (OS10-DOOR-10).
+        parent, name = os.path.split(path.rstrip("/"))
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        new, old = f"{path}.subvolume-{stamp}", f"{path}.before-subvolume-{stamp}"
-        code, _, err = self._run_cmd(["btrfs", "subvolume", "create", new])
-        if code:
-            raise RuntimeError(f"The subvolume could not be made ({err}); nothing was changed.")
-        code, _, err = self._run_cmd(["cp", "-a", "--reflink=always", os.path.join(path, "."), new])
-        if code:
-            self._run_cmd(["btrfs", "subvolume", "delete", new])
-            raise RuntimeError(f"The files could not be copied over ({err}); nothing was changed.")
+        new_name, old_name = f"{name}.subvolume-{stamp}", f"{name}.before-subvolume-{stamp}"
+        new, old = os.path.join(parent, new_name), os.path.join(parent, old_name)
+        pfd = _open_nofollow(parent or "/")
         try:
-            if before_swap is not None:
-                before_swap()
-            os.rename(path, old)
-        except (OSError, RuntimeError):
-            self._run_cmd(["btrfs", "subvolume", "delete", new])
-            raise
-        try:
-            os.rename(new, path)
-        except OSError:
-            os.rename(old, path)
-            self._run_cmd(["btrfs", "subvolume", "delete", new])
-            raise
-        self._catch_up(old, path)
-        return old
+            at = held_path(pfd, parent)
+            code, _, err = self._run_cmd(["btrfs", "subvolume", "create", f"{at}/{new_name}"])
+            if code:
+                raise RuntimeError(f"The subvolume could not be made ({err}); nothing was changed.")
+            try:
+                nfd = os.open(new_name, _DIR_NOFOLLOW, dir_fd=pfd)
+            except OSError:  # replaced at once: whatever is there now is not deleted
+                logger.warning("[PAL] %s was replaced as it was made; it is left as it is", new)
+                raise
+            try:
+                return _fill_and_swap(self._run_cmd, (pfd, parent), name, (new_name, old_name), nfd, before_swap)
+            finally:
+                os.close(nfd)
+        finally:
+            os.close(pfd)
 
     def _convert_to_dataset(self, path: str, before_swap: Callable[[], None] | None = None) -> str:
         """A folder share on a ZFS pool becomes a dataset with the same name and files: a dataset
@@ -870,7 +894,23 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         code, _, err = self._run_cmd(["zfs", "create", tmp_ds])
         if code or not os.path.isdir(tmp_path):
             raise RuntimeError(f"The dataset could not be made ({err}); nothing was changed.")
-        code, _, err = self._run_cmd(["cp", "-a", os.path.join(path, "."), tmp_path])
+        # mounted exactly at its folder (a link put at that name before the mount would have laid it
+        # over the folder the link named), then copied into it held open, never by its name
+        if zfs_mounts().get(tmp_ds) != tmp_path:
+            self._run_cmd(["zfs", "destroy", "-r", tmp_ds])
+            raise RuntimeError("The dataset was not opened where it was made; nothing was changed.")
+        try:
+            tfd = _open_nofollow(tmp_path)
+            sfd = _open_nofollow(path)
+        except OSError:
+            self._run_cmd(["zfs", "destroy", "-r", tmp_ds])
+            raise
+        try:
+            src, dst = held_path(sfd, path), held_path(tfd, tmp_path)
+            code, _, err = self._run_cmd(["cp", "-a", os.path.join(src, "."), dst])
+        finally:
+            os.close(sfd)
+            os.close(tfd)
         if code:
             self._run_cmd(["zfs", "destroy", "-r", tmp_ds])
             raise RuntimeError(f"The files could not be copied over ({err}); nothing was changed.")
@@ -3083,3 +3123,61 @@ def _append_default_or_boot_pool(
                 parity_protected=False,
             )
         )
+
+
+def _drop_made(run: _Run, pfd: int, parent: str, nfd: int, made: str) -> None:
+    """The subvolume made for a conversion (held by `nfd`), deleted by its id: never by a name
+    someone could have put a link at."""
+    code, out, _ = run(["btrfs", "inspect-internal", "rootid", held_path(nfd, made)])
+    sid = (out or "").strip()
+    if code == 0 and sid.isdigit() and sid not in ("0", "5"):
+        code, _, err = run(["btrfs", "subvolume", "delete", "--subvolid", sid, held_path(pfd, parent)])
+        if code == 0:
+            return
+    logger.warning("[PAL] the subvolume made in %s for a conversion could not be removed", parent)
+
+
+def _fill_and_swap(
+    run: _Run,
+    held: tuple[int, str],
+    name: str,
+    names: tuple[str, str],
+    nfd: int,
+    before_swap: Callable[[], None] | None,
+) -> str:
+    """convert_to_subvolume's copy and swap: the share copied into the subvolume made (held by
+    `nfd`) from the share held open, then the names swapped by the parent held open (`held`: its fd
+    and path), each checked to still be the folder made; on failure the subvolume made goes."""
+    pfd, parent = held
+    new_name, old_name = names
+    path = os.path.join(parent, name)
+    sfd = os.open(name, _DIR_NOFOLLOW, dir_fd=pfd)
+    try:
+        src, dst = held_path(sfd, path), held_path(nfd, os.path.join(parent, new_name))
+        code, _, err = run(["cp", "-a", "--reflink=always", os.path.join(src, "."), dst])
+        if code:
+            _drop_made(run, pfd, parent, nfd, os.path.join(parent, new_name))
+            raise RuntimeError(f"The files could not be copied over ({err}); nothing was changed.")
+        try:
+            if before_swap is not None:
+                before_swap()
+            os.rename(name, old_name, src_dir_fd=pfd, dst_dir_fd=pfd)
+        except (OSError, RuntimeError):
+            _drop_made(run, pfd, parent, nfd, os.path.join(parent, new_name))
+            raise
+        try:
+            _same_entry(pfd, new_name, nfd)
+            os.rename(new_name, name, src_dir_fd=pfd, dst_dir_fd=pfd)
+            _same_entry(pfd, name, nfd)
+        except OSError:
+            with contextlib.suppress(OSError):
+                if _same(os.lstat(name, dir_fd=pfd), os.fstat(nfd)):
+                    os.rename(name, new_name, src_dir_fd=pfd, dst_dir_fd=pfd)
+            os.rename(old_name, name, src_dir_fd=pfd, dst_dir_fd=pfd)
+            _drop_made(run, pfd, parent, nfd, os.path.join(parent, new_name))
+            raise
+        moved = os.path.join(parent, old_name)
+        _carry_changes(run, moved, held_path(sfd, moved), held_path(nfd, path))
+    finally:
+        os.close(sfd)
+    return os.path.join(parent, old_name)

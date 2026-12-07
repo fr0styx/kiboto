@@ -232,6 +232,8 @@ Kiboto OS: off-site backups and restores write their progress only into plain fi
 
 Replication: a btrfs job's own snapshots are kept in a folder only the root service can change, and a link in place of a snapshot is refused instead of deleted through.
 
+Storage: converting a folder to a subvolume or dataset copies only into the new subvolume held open, and a link put in its place is refused instead of copied into.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

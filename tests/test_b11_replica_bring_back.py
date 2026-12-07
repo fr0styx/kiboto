@@ -91,7 +91,7 @@ def test_zfs_comes_back_as_a_new_dataset_beside_the_source(calls):
 
 
 def test_btrfs_comes_back_as_a_writable_subvolume_beside_the_source(calls, tmp_path, monkeypatch):
-    from backend.services import held_subvolume
+    from backend import held_subvolume
 
     deleted = []
     monkeypatch.setattr(held_subvolume, "delete_at", lambda fd, name, where: deleted.append(os.path.join(where, name)))

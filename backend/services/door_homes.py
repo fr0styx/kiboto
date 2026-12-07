@@ -22,9 +22,9 @@ import time
 from collections.abc import Iterator
 from typing import Any
 
-from backend import door_places, owned, places
+from backend import door_places, held_subvolume, owned, places
 from backend.hardware import fs_quota
-from backend.services import dir_fds, held_subvolume
+from backend.services import dir_fds
 
 _DIR = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
 

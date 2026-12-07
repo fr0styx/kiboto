@@ -15,10 +15,17 @@ from tests.test_b12a_snapshots_default import FakePal
 def _btrfs(calls, fail=()):
     """A stand-in for the btrfs and cp commands, on plain folders."""
 
+    ids: dict[str, str] = {}
+
     def run(cmd):
         calls.append(cmd)
         if any(cmd[: len(f)] == list(f) for f in fail):
             return 1, "", "refused"
+        if cmd[:3] == ["btrfs", "inspect-internal", "rootid"]:  # a made-up id per folder, for the delete
+            return 0, ids.setdefault(os.path.realpath(cmd[3]), str(300 + len(ids))) + "\n", ""
+        if cmd[:4] == ["btrfs", "subvolume", "delete", "--subvolid"]:
+            shutil.rmtree(next(p for p, i in ids.items() if i == cmd[4]), ignore_errors=True)
+            return 0, "", ""
         if cmd[:3] == ["btrfs", "subvolume", "snapshot"]:
             shutil.copytree(cmd[3], cmd[4], symlinks=True)
         elif cmd[:3] == ["btrfs", "subvolume", "create"]:
@@ -139,10 +146,10 @@ def test_a_failed_rename_leaves_the_folder(tmp_path, monkeypatch):
     monkeypatch.setattr(a, "_run_cmd", _btrfs([]))
     real = os.rename
 
-    def rename(src, dst):
+    def rename(src, dst, **kw):
         if ".subvolume-" in str(src):
             raise OSError("busy")
-        real(src, dst)
+        real(src, dst, **kw)
 
     monkeypatch.setattr(gl.os, "rename", rename)
     with pytest.raises(OSError):

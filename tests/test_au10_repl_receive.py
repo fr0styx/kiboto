@@ -71,7 +71,7 @@ def job_dir(tmp_path, monkeypatch):
 
 
 def test_a_link_named_like_a_snapshot_is_never_deleted_through(job_dir, monkeypatch):
-    from backend.services import held_subvolume
+    from backend import held_subvolume
 
     b, pool, tmp = job_dir
     victim = tmp / "share-snapshot"

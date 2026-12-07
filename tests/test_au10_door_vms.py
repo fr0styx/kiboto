@@ -7,9 +7,9 @@ import types
 
 import pytest
 
-from backend import config, door, door_places
+from backend import config, door, door_places, held_subvolume
 from backend.hardware.pal import pool_registry, system_disk
-from backend.services import held_subvolume, pool_places, vm_places
+from backend.services import pool_places, vm_places
 
 
 @pytest.fixture

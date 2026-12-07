@@ -342,8 +342,7 @@ def drop_here(name: str) -> bool:
     if not door.inside():
         replication_engine.run_tool(["btrfs", "subvolume", "delete", "--", path])
         return True
-    from backend import door_places
-    from backend.services import held_subvolume
+    from backend import door_places, held_subvolume
 
     dfd = door_places.held(top, also=(os.path.join(DATA_DIR, "vms"),))
     try:  # by its id, from the machines' folder held open: never through a link put in its place

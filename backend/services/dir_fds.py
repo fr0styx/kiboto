@@ -88,7 +88,7 @@ def lstat_at(dir_fd: int, name: str) -> os.stat_result | None:
 
 
 def child_path(fd: int, fallback: str) -> str:
-    """A path to the folder held by `fd` for a program this process starts: /proc/<our pid>/fd/<fd>
-    (a program's own /proc/self is not ours); `fallback` where there is no /proc."""
-    proc = f"/proc/{os.getpid()}/fd/{fd}"
-    return proc if os.path.isdir(proc) else fallback
+    """A path to the folder held by `fd` for a program this process starts (fsutil.held_path)."""
+    from backend.fsutil import held_path
+
+    return held_path(fd, fallback)

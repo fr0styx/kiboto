@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 import subprocess
 
-from backend.services import dir_fds
+from backend import fsutil
 
 _DIR = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
 BTRFS_TOP_INODE = 256  # every subvolume's top folder has this inode number
@@ -33,7 +33,7 @@ def subvolume_id(fd: int, where: str) -> str:
     """The id of the subvolume whose top is the folder held by `fd`; "" when it is not one."""
     if _top_inode(fd) != BTRFS_TOP_INODE:
         return ""
-    done = _btrfs(["inspect-internal", "rootid", dir_fds.child_path(fd, where)], 20)
+    done = _btrfs(["inspect-internal", "rootid", fsutil.held_path(fd, where)], 20)
     out = (done.stdout or "").strip() if done is not None and done.returncode == 0 else ""
     return out if out.isdigit() and out not in ("0", "5") else ""
 
@@ -49,5 +49,5 @@ def delete_at(dir_fd: int, name: str, where: str) -> bool:
         os.close(fd)
     if not sid:
         return False
-    done = _btrfs(["subvolume", "delete", "--subvolid", sid, dir_fds.child_path(dir_fd, where)])
+    done = _btrfs(["subvolume", "delete", "--subvolid", sid, fsutil.held_path(dir_fd, where)])
     return done is not None and done.returncode == 0

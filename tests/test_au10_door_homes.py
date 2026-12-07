@@ -114,7 +114,7 @@ def test_give_across_filesystems_copies_through_the_held_folders(homes, monkeypa
 
 
 def test_a_btrfs_home_is_deleted_by_its_id(homes, monkeypatch):
-    from backend.services import held_subvolume
+    from backend import held_subvolume
 
     (homes / "homes" / "eve").mkdir(parents=True)
     calls = []

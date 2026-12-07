@@ -643,7 +643,7 @@ class _Btrfs:
 
     def _delete_local(self, name: str) -> None:
         """This job's snapshot `name` here deleted by its id; ReplicationError when it is not one."""
-        from backend.services import held_subvolume
+        from backend import held_subvolume
 
         fd = self._held()
         if fd is None:
@@ -838,7 +838,8 @@ class _Btrfs:
         _within(dest, pool)
         if os.path.lexists(dest):
             raise ReplicationError(f"{dest} already exists, so it is not overwritten")
-        from backend.services import dir_fds, held_subvolume
+        from backend import held_subvolume
+        from backend.services import dir_fds
 
         top = os.path.dirname(self.snapdir)
         pfd = os.open(pool, _DIR_NOFOLLOW)

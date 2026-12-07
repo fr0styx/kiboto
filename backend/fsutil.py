@@ -580,6 +580,13 @@ def no_link_below(root: str, path: str) -> bool:
     return _inside(os.path.realpath(cur), real_root)
 
 
+def held_path(fd: int, fallback: str) -> str:
+    """A path to the folder held by `fd` for a program this process starts: /proc/<our pid>/fd/<fd>,
+    which no rename moves (a program's own /proc/self is not ours); `fallback` where there is no /proc."""
+    proc = f"/proc/{os.getpid()}/fd/{fd}"
+    return proc if os.path.isdir(proc) else fallback
+
+
 def child_path(parent: str, name: str) -> str:
     """parent/name for a single name (see single_name); never a path outside `parent`."""
     single_name(name)

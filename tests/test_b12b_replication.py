@@ -137,7 +137,7 @@ def fakes(tmp_path, monkeypatch):
     stamps = iter(f"20261027-{h:02d}00" for h in range(1, 24))
     monkeypatch.setattr(re_, "_stamp", lambda: next(stamps))
     monkeypatch.setattr(re_, "REPLICATION_JOBS_FILE", str(tmp_path / "jobs.json"))
-    from backend.services import held_subvolume
+    from backend import held_subvolume
 
     monkeypatch.setattr(held_subvolume, "_top_inode", lambda fd: 256)  # the stand-in's folders are subvolumes
     monkeypatch.setattr(re_, "REPLICATION_HISTORY_FILE", str(tmp_path / "history.json"))
