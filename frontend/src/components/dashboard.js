@@ -13,7 +13,7 @@ import { syncMiniPreviewTelemetry, applyDashboardLayout, persistDashboardLayout 
 let _events = null;
 const renderEventLog = (list) => (_events ||= import('./events.js')).then((m) => m.renderEventLog(list));
 import { checkAndTriggerSetupWizard } from './setup-wizard-gate.js';
-import { t } from '../i18n.js';
+import { t, textsComplete } from '../i18n.js';
 import { renderLightbar } from './led-control.js';
 import {
   applyDesktopTheme,
@@ -645,6 +645,53 @@ export function updateStreamlineBayChips(disks) {
 }
 
 let _defaultPwdWarned = false;
+let _defaultPwdAsking = false;
+const defaultPwdText = () =>
+  t(
+    'toast.default_pwd_alert',
+    'Security Warning: the default or first-time password is still active! Please change it in Settings.'
+  );
+
+/**
+ * The default or first-time password is still in use: one warning, in the reader's language. Not
+ * while the setup wizard is due (it opens by itself and replaces that password; "Remind me later"
+ * puts it off for this tab), and only when the server still says so: the figures the page has may
+ * be older than the password the wizard just saved.
+ * @param {Storage} [store]
+ * @param {number} [waitTextsMs] how long the rest of the language may take before it shows anyway
+ */
+export async function warnDefaultPassword(store = sessionStorage, waitTextsMs = 10000) {
+  if (_defaultPwdWarned || _defaultPwdAsking) return false;
+  try {
+    if (store.getItem('kiboto_wizard_dismissed') !== '1') return false;
+  } catch {
+    return false; // storage blocked: the wizard opens each time instead
+  }
+  _defaultPwdAsking = true;
+  try {
+    await Promise.race([textsComplete(), new Promise((r) => setTimeout(r, waitTextsMs))]);
+    const sec = await api.get('/api/security', { dedupe: false });
+    if (!sec?.is_default_password || _defaultPwdWarned) return false;
+    _defaultPwdWarned = true;
+    showToast(defaultPwdText(), 'error');
+    return true;
+  } catch {
+    return false;
+  } finally {
+    _defaultPwdAsking = false;
+  }
+}
+
+/** The password was replaced: an open warning goes (an error message stays until closed). */
+export function clearDefaultPwdWarning(doc = document) {
+  if (!_defaultPwdWarned) return;
+  _defaultPwdWarned = false;
+  const text = defaultPwdText();
+  for (const item of doc.querySelectorAll('#top-toast-container .top-toast-item')) {
+    if (item.querySelector('.tst-msg')?.textContent === text)
+      /** @type {HTMLElement | null} */ (item.querySelector('.top-toast-close'))?.click();
+  }
+}
 
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
@@ -743,17 +790,10 @@ export function applyStats(raw) {
     if (s.security && s.security.is_default_password) {
       const warnEl = document.getElementById('sec-default-pwd-warning');
       if (warnEl) warnEl.style.display = 'block';
-      if (!_defaultPwdWarned) {
-        _defaultPwdWarned = true;
-        showToast(
-          t(
-            'toast.default_pwd_alert',
-            'Security Warning: the default or first-time password is still active! Please change it in Settings.'
-          ),
-          'error'
-        );
-      }
+      warnDefaultPassword();
       checkAndTriggerSetupWizard(s);
+    } else if (s.security) {
+      clearDefaultPwdWarning();
     }
 
     setText($('nasName'), s.name);
