@@ -646,6 +646,8 @@ Links I shared: no longer listed in Start or File Explorer for guests, kids and 
 
 Duplicate files: no longer listed in Start for guests and other read-only people, who could see the list but not move any copy to the Recycle Bin.
 
+Start: storage administrators and backup operators no longer get Earlier versions pinned by default, as it only shows their own private folder. It stays in All apps, and pins you already changed are kept.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

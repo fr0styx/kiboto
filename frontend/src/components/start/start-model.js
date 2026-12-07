@@ -30,9 +30,10 @@ export const COMPACT_MAX = 12;
  */
 export const DEFAULT_PINS = {
   superadmin: ['fm', 'photos', 'videos', 'kib', 'containers', 'backup', 'management'],
-  storage_admin: ['fm', 'photos', 'videos', 'storage', 'drive-health', 'backup', 'versions', 'management'],
+  // Earlier versions shows only the person's own folder: pinned for adults, not for these two
+  storage_admin: ['fm', 'photos', 'videos', 'storage', 'drive-health', 'backup', 'management'],
   app_operator: ['fm', 'containers', 'management'],
-  backup_operator: ['fm', 'backup', 'versions', 'storage', 'management'],
+  backup_operator: ['fm', 'backup', 'storage', 'management'],
   auditor: ['activity', 'drive-health', 'management'],
   share_user: ['fm', 'photos', 'videos', 'calendar', 'kib', 'versions', 'management'],
   kid: ['photos', 'videos', 'fm'],
