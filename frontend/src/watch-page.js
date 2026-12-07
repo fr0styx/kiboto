@@ -563,7 +563,7 @@ async function join(token, name) {
 }
 
 export async function boot() {
-  await initI18n();
+  await initI18n({ full: true });
   const token = takeToken();
   if (token) {
     note(

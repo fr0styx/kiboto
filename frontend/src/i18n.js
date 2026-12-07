@@ -443,7 +443,10 @@ export function bindLanguageMenus(doc = document) {
   });
 }
 
-export function initI18n() {
+/** `full`: a page with no sign-in (a Watch-together invite, a console share link) needs its words
+ *  from the whole language, not only the sign-in screen's, so the language loads in full there. */
+export function initI18n({ full = false } = {}) {
+  if (full) _rest = true;
   let saved = null;
   try {
     saved = localStorage.getItem(STORAGE_KEY);

@@ -131,7 +131,7 @@ async function open(token, pin = '') {
 }
 
 export async function start() {
-  await initI18n();
+  await initI18n({ full: true });
   document.documentElement.lang = document.documentElement.lang || 'en';
   const token = takeToken();
   note([t('cshare.opening', 'Opening the screen…')]);

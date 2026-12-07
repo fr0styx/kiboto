@@ -526,6 +526,8 @@ SFTP and WebDAV: many account changes in a row (several people turned off or loc
 
 Storage: when a pool can't be ejected because programs still have files open on it, the message now names those programs, for example "sleep (14428)", not only their process numbers.
 
+Watch together and console share links: the guest pages show their words in the browser's language again instead of English.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
