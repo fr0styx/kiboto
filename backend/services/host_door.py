@@ -1397,6 +1397,25 @@ def _sysmove(name: str) -> Callable[..., Any]:
     return run
 
 
+def _sysmove_drop(kind: str, name: str, pool: str, which: str) -> Any:
+    """sysmove.drop (OS10-DOOR-11). Before the source on the system disk is deleted ("old"), its copy
+    on the pool must be marked finished and be the source's, compared file by file now: the mark and
+    the copy sit in a pool's top folder, which the web process may write, so neither a missing mark
+    nor a folder made there by hand lets root delete the source. A copy reached through a link (or
+    one that is the source itself) is refused."""
+    from backend.services import system_disk_move as sdm
+
+    if which == "old":
+        src, dst = sdm.pair(kind, name, pool)
+        if os.path.isdir(src) and os.path.isdir(dst):
+            if os.path.realpath(dst) != os.path.normpath(dst) or os.path.samefile(src, dst):
+                raise sdm.MoveRefused("The copy is not a folder of its own on the pool: the source stays.")
+            if (sdm._noted(dst) or {}).get("done") is not True:
+                raise sdm.MoveRefused("The copy is not marked finished: the source stays.")
+            sdm.same_tree(src, dst, sdm._skip(kind, dst))  # MoveRefused unless it is the source's, whole
+    return sdm.drop_here(kind=kind, name=name, pool=pool, which=which)
+
+
 def _vm_place(name: str) -> Callable[..., Any]:
     """vm_places' own function: a machine's folder as a dataset or subvolume of its own (ADR 0015);
     names are checked there and looked up under the machines' folder."""
@@ -1816,7 +1835,7 @@ OPERATIONS: dict[str, Operation] = {
         _sysmove("copy_here"), {"kind": TEXT, "name": TEXT, "pool": TEXT}, max_len=1024, at_once=1
     ),
     "sysmove.drop": Operation(
-        _sysmove("drop_here"), {"kind": TEXT, "name": TEXT, "pool": TEXT, "which": TEXT}, max_len=1024, at_once=1
+        _sysmove_drop, {"kind": TEXT, "name": TEXT, "pool": TEXT, "which": TEXT}, max_len=1024, at_once=1
     ),
     "sysmove.place": Operation(_sysmove("place_here"), {"pool": TEXT}, max_len=1024),
     "sysmove.halt": Operation(_sysmove("halt_here"), {}, at_once=1),

@@ -234,6 +234,8 @@ Replication: a btrfs job's own snapshots are kept in a folder only the root serv
 
 Storage: converting a folder to a subvolume or dataset copies only into the new subvolume held open, and a link put in its place is refused instead of copied into.
 
+Move from the system disk: the source is deleted only after its copy on the pool is marked finished and compared with it file by file; a copy made by hand or reached through a link is refused.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
