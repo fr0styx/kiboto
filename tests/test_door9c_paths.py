@@ -8,7 +8,7 @@ import time
 import pytest
 
 from backend import config, door
-from backend.hardware.pal import worm_locks
+from backend.hardware.pal import generic_linux, worm_locks
 from backend.hardware.pal_storage import GenericLinuxStorageAdapter, PlatformCapabilityError
 from backend.services import data_snapshot, nfs_engine
 from backend.services import native_update as nu
@@ -166,7 +166,7 @@ def test_a_lock_is_dropped_only_with_its_snapshot(locked):
         adapter._delete_snapshot_here("tank", "gov", break_glass=True, reason="space for a restore")["status"]
         == "deleted"
     )
-    assert worm_locks.lock_for("tank", str(pool), "gov") is None and _record() == {"locks": []}
+    assert worm_locks.lock_for("tank", str(pool), "gov") is None and _record()["locks"] == []
 
 
 def test_a_lock_file_beside_the_snapshots_can_only_add_a_lock(locked):
@@ -215,7 +215,7 @@ def test_lock_files_are_taken_into_the_door_record_once(tmp_path, monkeypatch):
     held = worm_locks.lock_for("tank", "", "a")
     assert held["retention_until"] <= time.time() + 3650 * 86400 + 5  # never longer than the page offers
     (snaps / ".a.worm.json").unlink()
-    assert worm_locks.adopt_at_start([str(tmp_path / "tank")]) is None and worm_locks.lock_for("tank", "", "a")
+    assert worm_locks.adopt_at_start([str(tmp_path / "tank")]) == 0 and worm_locks.lock_for("tank", "", "a")
     worm_locks.drop("tank", "", "a")
     assert worm_locks.lock_for("tank", "", "a") is None
 
@@ -240,5 +240,125 @@ def test_the_door_takes_the_lock_files_in_at_its_start(tmp_path, monkeypatch):
     monkeypatch.setattr(runtime, "native", lambda: True)
     host_door._worm_at_start()
     assert _record() == {"locks": []}
-    monkeypatch.setattr(worm_locks, "adopt_at_start", lambda tops: (_ for _ in ()).throw(OSError("read-only")))
+    monkeypatch.setattr(worm_locks, "adopt_at_start", lambda tops, **_kw: (_ for _ in ()).throw(OSError("read-only")))
     host_door._worm_at_start()  # said in the log; tried again at the next start
+
+
+# --- OS10-STORAGE-6: a lock keyed to the snapshot's own identity -----------------------------------------
+def _with_ids(adapter, calls):
+    """btrfs answers each subvolume's UUID from a file inside it, so the UUID moves with a rename."""
+    base = adapter._run_cmd
+
+    def run(cmd):
+        if cmd[:3] == ["btrfs", "subvolume", "show"]:
+            calls.append(cmd)
+            idf = os.path.join(cmd[3], ".id")
+            if not os.path.isfile(idf):
+                return 1, "", "not a subvolume"
+            with open(idf) as f:
+                return 0, f"x\n\tName: x\n\tUUID: {f.read()}\n\tParent UUID: -\n", ""
+        if cmd[:2] == ["btrfs", "subvolume"] and "snapshot" in cmd:
+            res = base(cmd)
+            with open(os.path.join(cmd[-1], ".id"), "w") as f:
+                f.write(f"uuid-{os.path.basename(cmd[-1])}")
+            return res
+        if cmd[:2] == ["btrfs", "subvolume"] and "delete" in cmd and os.path.isdir(cmd[-1]):
+            calls.append(cmd)
+            for n in os.listdir(cmd[-1]):
+                os.remove(os.path.join(cmd[-1], n))
+            os.rmdir(cmd[-1])
+            return 0, "", ""
+        return base(cmd)
+
+    adapter._run_cmd = run
+
+
+def test_a_locked_snapshot_renamed_first_is_still_refused(locked):
+    adapter, pool, calls = locked
+    _with_ids(adapter, calls)
+    adapter._create_snapshot_here("tank", "docs", "keep", worm_mode="compliance", retention_days=30)
+    assert worm_locks.lock_for("tank", str(pool), "keep")["ident"] == "uuid-keep"
+    snaps = pool / "@snapshots"
+    os.rename(snaps / "keep", snaps / "x")  # the web process can write that folder
+    os.remove(snaps / ".keep.worm.json")
+    with pytest.raises(PlatformCapabilityError, match="Compliance"):
+        adapter._delete_snapshot_here("tank", "x", break_glass=True, reason="tidying up")
+    assert os.path.isdir(snaps / "x") and not [c for c in calls if "delete" in c]
+    adapter._create_snapshot_here("tank", "docs", "plain")  # an unlocked one still goes
+    assert adapter._delete_snapshot_here("tank", "plain")["status"] == "deleted"
+
+
+def test_an_older_lock_gets_its_snapshots_identity_at_the_doors_start_only(locked):
+    adapter, pool, calls = locked
+    _with_ids(adapter, calls)
+    adapter._create_snapshot_here("tank", "docs", "old", worm_mode="compliance", retention_days=30)
+    adapter._create_snapshot_here("tank", "docs", "other")
+    worm_locks._save([{k: v for k, v in x.items() if k != "ident"} for x in worm_locks._load()])  # from before
+    snaps = pool / "@snapshots"
+    worm_locks.in_door("tank", str(pool), "other", str(snaps / ".other.worm.json"))  # a delete: names untrusted
+    assert "ident" not in worm_locks.lock_for("tank", str(pool), "old")
+    assert worm_locks.adopt_at_start([str(pool)], run=adapter._run_cmd) == 0
+    assert worm_locks.lock_for("tank", str(pool), "old")["ident"] == "uuid-old"
+    os.rename(snaps / "old", snaps / "y")
+    with pytest.raises(PlatformCapabilityError, match="Compliance"):
+        adapter._delete_snapshot_here("tank", "y")
+
+
+def test_a_pools_lock_files_are_taken_in_when_the_pool_first_appears(tmp_path, monkeypatch):
+    """A pool still locked (encrypted) at the door's first start is not missed for good."""
+    monkeypatch.setattr(worm_locks, "FOLDER", str(tmp_path / "door-worm"))
+    monkeypatch.setattr(worm_locks, "PATH", str(tmp_path / "door-worm" / "locks.json"))
+    monkeypatch.setenv(door.IN_DOOR, "1")
+    assert worm_locks.adopt_at_start([]) == 0 and _record() == {"locks": []}
+    top = tmp_path / "vault"
+    (top / "@snapshots").mkdir(parents=True)
+    meta = {"snapshot_name": "a", "worm_mode": "compliance", "retention_until": time.time() + 600}
+    (top / "@snapshots" / ".a.worm.json").write_text(json.dumps(meta))
+    meta_b = dict(meta, snapshot_name="b")
+    (top / "@snapshots" / ".b.worm.json").write_text(json.dumps(meta_b))
+    assert worm_locks.in_door("vault", str(top), "a", str(top / "@snapshots" / ".a.worm.json"))  # first seen here
+    os.remove(top / "@snapshots" / ".b.worm.json")
+    assert (
+        worm_locks.in_door("vault", str(top), "b", str(top / "@snapshots" / ".b.worm.json"))["worm_mode"]
+        == "compliance"
+    )
+    assert _record()["pools"] == [str(top)]
+    assert worm_locks.adopt_at_start([str(top)]) == 0  # once per pool
+
+
+def test_a_lock_follows_a_renamed_pool(locked, monkeypatch):
+    adapter, pool, calls = locked
+    from backend.hardware.pal import pool_encryption, pool_registry
+
+    worm_locks.add("tank", str(pool), "keep", "compliance", time.time() + 600, ident="1234")
+    monkeypatch.setattr(adapter, "_rename_pool", lambda pool_id, new_name: {"status": "renamed", "name": new_name})
+    monkeypatch.setattr(pool_registry, "rename", lambda old, new: None)
+    monkeypatch.setattr(pool_encryption, "move_key", lambda old, new, **_kw: None)
+    monkeypatch.setattr("backend.hardware.pal.generic_linux._not_for_luks", lambda *a, **_kw: None)
+    adapter._rename_pool_here("tank", "vault")
+    held = worm_locks.lock_for("vault", os.path.realpath(adapter.get_pool_path("vault")), "keep")
+    assert held and held["pool_id"] == "vault"
+    assert worm_locks.lock_for("elsewhere", "/none", "renamed", ident="1234")  # by its guid alone
+    worm_locks.rename_pool("nothing", "else", "/none")  # no lock on that pool: nothing written
+
+
+def test_a_zfs_snapshots_guid_is_its_identity(locked, monkeypatch):
+    adapter, pool, calls = locked
+    base = adapter._run_cmd
+    adapter._run_cmd = lambda cmd: (0, "987654321\n", "") if cmd[:2] == ["zfs", "get"] else base(cmd)
+    assert generic_linux._snapshot_ident(adapter._run_cmd, "tank/docs@keep", "") == "987654321"
+    adapter._run_cmd = lambda cmd: (1, "", "no such snapshot") if cmd[:2] == ["zfs", "get"] else base(cmd)
+    assert generic_linux._snapshot_ident(adapter._run_cmd, "tank/docs@keep", "") == ""
+    assert generic_linux._snapshot_ident(adapter._run_cmd, "", str(pool / "nothing-here")) == ""
+
+
+@pytest.mark.parametrize(
+    "out,code,want",
+    [
+        ("s\n\tName: s\n\tUUID: \t\tab-12\n\tParent UUID: \tcd-34\n", 0, "ab-12"),
+        ("s\n\tParent UUID: cd-34\n\tUUID: -\n", 0, ""),
+        ("", 1, ""),
+    ],
+)
+def test_a_btrfs_subvolumes_uuid_is_read_from_its_own_line(out, code, want):
+    assert worm_locks.btrfs_ident("/p", lambda cmd: (code, out, "")) == want

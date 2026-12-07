@@ -6,8 +6,13 @@ compliance lock be deleted, its ZFS hold released first: the very case the lock 
 door the locks are kept in root's own folder (PATH, 0600, in a folder only root may open): written
 when the door takes a locked snapshot, dropped only once that snapshot is deleted. A lock file found
 beside the snapshots still counts (it can only add a lock, never lift one), and those files are taken
-into root's record once, at the door's first start with no record. The file beside the snapshots is
-still written, for the page.
+into root's record once per pool, the first time the door sees that pool mounted (at its start, or
+when a pool unlocked later is first used). The file beside the snapshots is still written, for the
+page.
+
+A lock is also kept under the snapshot's own identity (the btrfs subvolume's UUID, the ZFS
+snapshot's guid), which no rename changes: a locked snapshot given another name, or on a pool that
+was renamed, is still refused.
 
 Outside the door (the web process, a host without the door, the tests) nothing here is read."""
 
@@ -17,6 +22,7 @@ import json
 import os
 import threading
 import time
+from collections.abc import Callable
 from typing import Any
 
 from backend import door
@@ -30,16 +36,27 @@ MAX_DAYS = 3650  # the longest lock the page offers
 _lock = threading.Lock()
 
 
-def _load() -> list[dict[str, Any]] | None:
-    """The locks recorded (well-formed ones only), or None while there is no record."""
+Runner = Callable[[list[str]], tuple[int, str, str]]
+
+
+def _load_doc() -> tuple[list[dict[str, Any]] | None, list[str]]:
+    """The locks recorded (well-formed ones only, None while there is no record) and the pools whose
+    lock files were taken in already."""
     if not os.path.lexists(PATH):
-        return None
+        return None, []
     try:
         doc = json.loads(read_small_file(PATH, 4 << 20) or b"{}")
     except ValueError:
         doc = {}
-    locks = doc.get("locks") if isinstance(doc, dict) else None
-    return [x for x in locks or [] if _well_formed(x)]
+    doc = doc if isinstance(doc, dict) else {}
+    pools = doc.get("pools")
+    return [x for x in doc.get("locks") or [] if _well_formed(x)], [
+        p for p in (pools if isinstance(pools, list) else []) if isinstance(p, str)
+    ]
+
+
+def _load() -> list[dict[str, Any]] | None:
+    return _load_doc()[0]
 
 
 def _well_formed(x: Any) -> bool:
@@ -51,42 +68,73 @@ def _well_formed(x: Any) -> bool:
     )
 
 
-def _save(locks: list[dict[str, Any]]) -> None:
+def _save(locks: list[dict[str, Any]], pools: list[str] | None = None) -> None:
     os.makedirs(FOLDER, mode=0o700, exist_ok=True)
     os.chmod(FOLDER, 0o700)
-    atomic_write_json(PATH, {"locks": locks})  # 0600
+    pools = _load_doc()[1] if pools is None else pools
+    atomic_write_json(PATH, {"locks": locks, **({"pools": sorted(set(pools))} if pools else {})})  # 0600
     os.chmod(PATH, 0o600)
 
 
-def _same(x: dict[str, Any], pool_id: str, pool_path: str, name: str) -> bool:
-    """The lock is this snapshot's: its name, on the pool by its name or by its folder."""
+def _same(x: dict[str, Any], pool_id: str, pool_path: str, name: str, ident: str = "") -> bool:
+    """The lock is this snapshot's: the same identity, or its name on the pool by the pool's name or
+    folder."""
+    if ident and x.get("ident") == ident:
+        return True
     return x["name"] == name and (x.get("pool_id") == pool_id or bool(pool_path) and x.get("pool_path") == pool_path)
 
 
-def add(pool_id: str, pool_path: str, name: str, mode: str, retention_until: float) -> None:
-    """Records a snapshot the door has just taken with a lock."""
+def btrfs_ident(path: str, run: Runner | None = None) -> str:
+    """A btrfs subvolume's own UUID, which a rename keeps ("" when it is none, unreadable, or no runner
+    was given: this module starts no program itself, the storage platform's runner does, ADR 0006)."""
+    if run is None:
+        return ""
+    code, out, _ = run(["btrfs", "subvolume", "show", path])
+    if code != 0:
+        return ""
+    lines = (line.strip().split(":", 1) for line in out.splitlines())
+    found = next((v.strip() for k, *rest in lines for v in rest if k == "UUID"), "")
+    return found if found not in ("", "-") else ""
+
+
+def add(pool_id: str, pool_path: str, name: str, mode: str, retention_until: float, ident: str = "") -> None:
+    """Records a snapshot the door has just taken with a lock, under its identity where known."""
     if mode not in MODES:
         return
     until = min(float(retention_until), time.time() + MAX_DAYS * 86400)
     entry = {"pool_id": pool_id, "pool_path": pool_path, "name": name, "mode": mode, "retention_until": until}
+    if ident:
+        entry["ident"] = ident
     with _lock:
         locks = [x for x in _load() or [] if not _same(x, pool_id, pool_path, name)]
         _save([*locks, entry])
 
 
-def lock_for(pool_id: str, pool_path: str, name: str) -> dict[str, Any] | None:
+def lock_for(pool_id: str, pool_path: str, name: str, ident: str = "") -> dict[str, Any] | None:
     """This snapshot's lock in root's record that still runs (compliance before governance), or None."""
     now = time.time()
-    found = [x for x in _load() or [] if _same(x, pool_id, pool_path, name) and x["retention_until"] > now]
+    found = [x for x in _load() or [] if _same(x, pool_id, pool_path, name, ident) and x["retention_until"] > now]
     return min(found, key=lambda x: MODES.index(x["mode"])) if found else None
 
 
-def drop(pool_id: str, pool_path: str, name: str) -> None:
+def drop(pool_id: str, pool_path: str, name: str, ident: str = "") -> None:
     """The snapshot is gone: its lock goes from root's record."""
     with _lock:
         locks = _load()
-        if locks is not None and any(_same(x, pool_id, pool_path, name) for x in locks):
-            _save([x for x in locks if not _same(x, pool_id, pool_path, name)])
+        if locks is not None and any(_same(x, pool_id, pool_path, name, ident) for x in locks):
+            _save([x for x in locks if not _same(x, pool_id, pool_path, name, ident)])
+
+
+def rename_pool(old_id: str, new_id: str, new_path: str) -> None:
+    """A pool was renamed: its locks follow it, by its new name and folder."""
+    with _lock:
+        locks = _load()
+        if not locks or not any(x.get("pool_id") == old_id for x in locks):
+            return
+        for x in locks:
+            if x.get("pool_id") == old_id:
+                x["pool_id"], x["pool_path"] = new_id, new_path
+        _save(locks)
 
 
 def from_file(meta_path: str) -> dict[str, Any] | None:
@@ -103,37 +151,67 @@ def from_file(meta_path: str) -> dict[str, Any] | None:
     return entry if _well_formed(entry) else None
 
 
-def in_door(pool_id: str, pool_path: str, name: str, meta_path: str) -> dict[str, Any] | None:
-    """In the host door, the snapshot's lock that still runs: root's own record first, else the
-    file beside the snapshots (it can only add a lock); in the metadata file's own form. None
-    outside the door, where the file alone is read as before."""
+def in_door(pool_id: str, pool_path: str, name: str, meta_path: str, ident: str = "") -> dict[str, Any] | None:
+    """In the host door, the snapshot's lock that still runs: root's own record first (by name or by
+    identity), else the file beside the snapshots (it can only add a lock); in the metadata file's
+    own form. None outside the door, where the file alone is read as before."""
     if not door.inside():
         return None
-    held = lock_for(pool_id, pool_path, name) or from_file(meta_path)
+    if pool_path:  # a pool unlocked after the door started: its lock files are taken in now
+        adopt_at_start([pool_path], known=False)
+    held = lock_for(pool_id, pool_path, name, ident) or from_file(meta_path)
     return {"worm_mode": held["mode"], "retention_until": held["retention_until"]} if held else None
 
 
-def adopt_at_start(pool_tops: list[str]) -> int | None:
-    """At the door's start with no record yet: the lock files beside the snapshots of the pools
-    mounted now become root's record (no lock longer than MAX_DAYS from now). How many were taken;
-    None when there was a record already."""
+def _lock_files(top: str, cap: float) -> list[dict[str, Any]]:
+    snaps = os.path.join(top, "@snapshots")
+    try:
+        names = [n for n in os.listdir(snaps) if n.startswith(".") and n.endswith(".worm.json")]
+    except OSError:
+        return []
+    found_all = []
+    for n in sorted(names):
+        found = from_file(os.path.join(snaps, n))
+        if found and found["name"] == n[1 : -len(".worm.json")]:
+            until = min(float(found["retention_until"]), cap)
+            found_all.append({"pool_id": os.path.basename(top), "pool_path": top, **found, "retention_until": until})
+    return found_all
+
+
+def _known(locks: list[dict[str, Any]], top: str, run: Runner | None) -> int:
+    """Gives the locks of this pool's btrfs snapshots that have no identity yet (recorded before the
+    identity was kept) the identity of the snapshot under that name now. How many were given one."""
+    given = 0
+    for x in locks:
+        if x.get("ident") or x.get("pool_path") != top:
+            continue
+        path = os.path.join(top, "@snapshots", x["name"])
+        ident = btrfs_ident(path, run) if os.path.isdir(path) and not os.path.islink(path) else ""
+        if ident:
+            x["ident"], given = ident, given + 1
+    return given
+
+
+def adopt_at_start(pool_tops: list[str], run: Runner | None = None, known: bool = True) -> int:
+    """The lock files beside the snapshots of each pool mounted now that the door has not seen yet
+    become part of root's record (no lock longer than MAX_DAYS from now): once per pool, so a pool
+    still locked at the door's first start is taken in when it first appears. At the door's start
+    (`known`) locks without an identity get one; never at a delete, where the names may have been
+    switched just before. How many locks were taken in now."""
     with _lock:
-        if _load() is not None:
-            return None
-        cap, locks = time.time() + MAX_DAYS * 86400, []
+        locks, pools = _load_doc()
+        fresh, taken, cap = locks is None, 0, time.time() + MAX_DAYS * 86400
+        locks = locks or []
         for top in pool_tops:
-            snaps = os.path.join(top, "@snapshots")
-            try:
-                names = [n for n in os.listdir(snaps) if n.startswith(".") and n.endswith(".worm.json")]
-            except OSError:
-                continue
-            for n in sorted(names):
-                found = from_file(os.path.join(snaps, n))
-                if found and found["name"] == n[1 : -len(".worm.json")]:
-                    pool_id = os.path.basename(top)
-                    until = min(float(found["retention_until"]), cap)
-                    locks.append({"pool_id": pool_id, "pool_path": top, **found, "retention_until": until})
-        _save(locks)
-        if locks:
-            logger.warning("[Door] Took %d snapshot lock(s) into the door's own record", len(locks))
-        return len(locks)
+            if top not in pools and os.path.isdir(os.path.join(top, "@snapshots")):
+                new = [
+                    y for y in _lock_files(top, cap) if not any(_same(x, y["pool_id"], top, y["name"]) for x in locks)
+                ]
+                locks, taken = locks + new, taken + len(new)
+                pools = [*pools, top]
+                fresh = True
+        if (known and sum(_known(locks, top, run) for top in pool_tops)) or fresh:
+            _save(locks, pools)
+        if taken:
+            logger.warning("[Door] Took %d snapshot lock(s) into the door's own record", taken)
+        return taken

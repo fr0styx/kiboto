@@ -210,6 +210,8 @@ Updated cryptography to 51.0.1, uvicorn to 0.55.0 and fastapi to 0.165.2.
 
 Virtual machines: an extra disk, disc image or shared folder attached to a machine now needs the person's own access to it, as in File Explorer; the right to manage machines no longer reaches other folders.
 
+A snapshot under a compliance lock can no longer be deleted after it was renamed or its pool was renamed, and lock files on a pool that was still locked at start are now taken into the system's own record when the pool appears.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

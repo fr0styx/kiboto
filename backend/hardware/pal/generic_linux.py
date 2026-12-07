@@ -265,6 +265,17 @@ def imported_members(fs_type: str, uuid: str, source: str, sys_root: str = "") -
     return members, (profiles[0] if len(profiles) == 1 else "")
 
 
+def _snapshot_ident(run: Callable[[list[str]], tuple[int, str, str]], zfs_name: str, path: str) -> str:
+    """A snapshot's identity, which no rename changes: the ZFS snapshot's guid, else the btrfs
+    subvolume's UUID ("" when neither can be read)."""
+    if zfs_name:
+        code, out, _ = run(["zfs", "get", "-Hp", "-o", "value", "guid", zfs_name])
+        return out.strip() if code == 0 and out.strip().isdigit() else ""
+    if not os.path.isdir(path) or os.path.islink(path):
+        return ""
+    return worm_locks.btrfs_ident(path, run)
+
+
 def _luks_members(row: dict[str, Any]) -> list[str] | None:
     """An encrypted pool's drives: the ones under its LUKS containers (the record's UUIDs, already
     switched by the replace or the copy), by their lasting names. None when one of them is not
@@ -1544,6 +1555,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         if res.get("status") == "renamed":
             old_n, new_n = str(res.get("pool_id") or pool_id), str(res.get("name") or new_name).strip()
             pool_registry.rename(old_n, new_n)
+            if door.inside():  # the locked snapshots' record follows the pool's new name and folder
+                worm_locks.rename_pool(old_n, new_n, os.path.realpath(self.get_pool_path(new_n)))
             from backend.hardware.pal import pool_encryption
 
             pool_encryption.move_key(old_n, new_n)
@@ -2392,7 +2405,10 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             days = min(retention_days, worm_locks.MAX_DAYS) if (retention_days and retention_days > 0) else 30
             retention_until = now + (days * 86400)
             if code == 0 and door.inside():  # root's own record decides; the file below is for the page
-                worm_locks.add(pool_id, os.path.realpath(root), snapshot_name, worm_mode, retention_until)
+                ident = _snapshot_ident(
+                    self._run_cmd, f"{dataset}@{zfs_snapshot_part(snapshot_name)}" if dataset else "", dest_path
+                )
+                worm_locks.add(pool_id, os.path.realpath(root), snapshot_name, worm_mode, retention_until, ident)
             worm_meta = {
                 "snapshot_name": snapshot_name,
                 "pool_id": pool_id,
@@ -2582,7 +2598,10 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         meta_path = os.path.normpath(os.path.join(snaps_dir, f".{snapshot_name}.worm.json"))
         if not meta_path.startswith(snaps_dir + os.sep):  # the normalised path is the one used below
             raise ValueError("Use a single name, without / and not . or ..")
-        held = worm_locks.in_door(pool_id, os.path.realpath(self.get_pool_path(pool_id)), snapshot_name, meta_path)
+        # by the snapshot's own identity too: a locked snapshot renamed first is still the locked one
+        ident = _snapshot_ident(self._run_cmd, zsnap["zfs"] if zsnap else "", target_path) if door.inside() else ""
+        pool_path = os.path.realpath(self.get_pool_path(pool_id))
+        held = worm_locks.in_door(pool_id, pool_path, snapshot_name, meta_path, ident)
 
         if held or os.path.isfile(meta_path):
             try:  # the file is the web process's: never read through a link, nor more than a lock file
@@ -2626,7 +2645,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         else:
             code, out, err = self._run_cmd(["btrfs", "subvolume", "delete", target_path])
         if code == 0 and door.inside():
-            worm_locks.drop(pool_id, os.path.realpath(self.get_pool_path(pool_id)), snapshot_name)
+            worm_locks.drop(pool_id, pool_path, snapshot_name, ident)
         if os.path.isfile(meta_path) and code == 0:
             with contextlib.suppress(OSError):
                 os.remove(meta_path)

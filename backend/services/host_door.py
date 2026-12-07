@@ -881,7 +881,10 @@ def _worm_at_start() -> None:
     if not runtime.native():
         return
     try:
-        worm_locks.adopt_at_start(door_places.live_pools())
+        from backend.hardware.pal_storage import get_storage_platform
+
+        run = getattr(get_storage_platform(), "_run_cmd", None)  # the platform starts btrfs, not this module
+        worm_locks.adopt_at_start(door_places.live_pools(), run=run)
     except (OSError, ValueError) as e:
         logger.warning("[Door] The door's record of locked snapshots was not made: %s", e)
 
