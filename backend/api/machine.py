@@ -1088,7 +1088,9 @@ async def promote_boot_environment(req: StartOnceRequest):
     """This copy becomes the main system at the next start; the current system is kept as a copy.
     The copy swaps itself in at that start (the running system can't be swapped while it runs).
     Kiboto never restarts the machine: the person does, when ready. `carried`: what the copy keeps
-    from today: `keys` (key files added to it) and `passwords` (accounts whose password is today's)."""
+    from today: `keys` (key files added to it) and `passwords` (accounts whose password is today's).
+    `folders`: people's private folders that move into it at that start (`move`) and those that stay
+    where they are because its place has something in it (`stay`)."""
     from backend import door
     from backend.config import logger
     from backend.services import boot_environments
@@ -1113,6 +1115,17 @@ async def promote_boot_environment(req: StartOnceRequest):
         **status,
         "previous_saved_as": res.get("previous_saved_as", ""),
         "carried": {k: list(carried.get(k) or []) for k in ("keys", "passwords")},
+        "folders": _folders(res.get("folders")),
+    }
+
+
+def _folders(raw: Any) -> dict[str, list[dict[str, str]]]:
+    """The door's answer on private folders, only the fields the page reads."""
+    raw = raw if isinstance(raw, dict) else {}
+    keys = ("path", "person", "why")
+    return {
+        part: [{k: str(f.get(k) or "") for k in keys} for f in raw.get(part) or [] if isinstance(f, dict)][:50]
+        for part in ("move", "stay")
     }
 
 

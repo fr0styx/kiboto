@@ -368,6 +368,10 @@ Shares: only people who manage shares are told which shares open people's privat
 
 Kiboto OS: no private folder is made on the system disk. A person added before the first storage pool gets their folder when that pool is made, and People says so until then; a folder made there earlier stays, with a warning.
 
+Kiboto OS: making a copy of the system the main system now moves people's private folders into it; a copy that still holds one is never deleted, and says whose folder it holds.
+
+Kiboto OS: after making a copy the main system, the boot menu lists every copy the page lists.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

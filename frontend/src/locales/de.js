@@ -14120,4 +14120,7 @@ export default {
   "pp.home_waits": "Der private Ordner dieser Person kommt mit dem ersten Speicherpool. Die Person kann sich schon anmelden; der Ordner wird auf dem Pool angelegt, sobald Sie unter Speicher einen anlegen.",
   "pp.home_system": "Der private Ordner dieser Person liegt auf der Systemfestplatte. Fällt sie aus, sind seine Dateien verloren: Verschieben Sie sie in einen Ordner auf einem Pool.",
   "srv.home_waits_for_pool": "Der private Ordner dieser Person kommt mit dem ersten Speicherpool: Kiboto legt keine privaten Ordner auf der Systemfestplatte an.",
+  "srv.boot_delete_holds_homes": "Diese Kopie enthält noch den privaten Ordner von {names}. Kiboto löscht einen privaten Ordner nie mit einer Kopie, daher bleibt die Kopie.",
+  "srv.boot_delete_holds": "Diese Kopie enthält noch {paths}, getrennt vom System. Kiboto löscht einen solchen Ordner nie mit einer Kopie, daher bleibt die Kopie.",
+  "srv.boot_delete_holds_some": "Diese Kopie enthält noch einen vom System getrennten Ordner, etwa einen privaten Ordner. Kiboto löscht einen solchen Ordner nie mit einer Kopie, daher bleibt die Kopie.",
 };

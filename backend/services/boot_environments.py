@@ -29,7 +29,7 @@ from typing import Any
 
 from backend.config import HOST_PROC, logger
 from backend.errors import SaidError
-from backend.services import boot_carry
+from backend.services import boot_carry, boot_nested
 
 BOOT_ENV_PREFIX = "kiboto-pre-"
 _COPY_NAME = re.compile(r"^@" + re.escape(BOOT_ENV_PREFIX) + r"[A-Za-z0-9._+-]{1,80}$")
@@ -298,9 +298,22 @@ def _copies(top: str) -> list[dict[str, Any]]:
                 "made_at": made,
                 "before": str(mark.get("before") or ""),
                 "kind": str(mark.get("kind") or ""),
+                # the private folders (subvolumes) the copy left out: a snapshot never takes them along
+                "nested": [str(p) for p in mark.get("nested") or [] if isinstance(p, str)][:50],
             }
         )
     return sorted(out, key=lambda c: c["made_at"], reverse=True)
+
+
+ROW_KEYS = ("name", "made_at", "before", "kind")
+
+
+def _row(c: dict[str, Any]) -> dict[str, Any]:
+    """A copy as the list in the web user's folder keeps it."""
+    row: dict[str, Any] = {k: c.get(k, "") for k in ROW_KEYS}
+    if c.get("nested"):
+        row["nested"] = list(c["nested"])
+    return row
 
 
 def to_prune(copies: list[dict[str, Any]], keep: int = MAX_BOOT_ENVS, once: str = "") -> list[dict[str, Any]]:
@@ -490,13 +503,13 @@ def _btrfs_copy(
                 logger.warning("[Boot envs] no copy of the system was kept: the system disk is almost full")
                 return {"ok": False, "skipped": True, "reason": "low_space"}
             runner([btrfs, "subvolume", "snapshot", os.path.join(top, root_subvol), os.path.join(top, name)])
+            left_out = boot_nested.nested(top, root_subvol, runner)
             copy = os.path.join(top, name)
             fstab = os.path.join(copy, "etc", "fstab")
             _write(fstab, _fstab_for(_read_first(fstab), root_subvol, name))
             os.makedirs(os.path.join(copy, "etc", "kiboto"), exist_ok=True)
-            _write(
-                os.path.join(copy, MARK), json.dumps({"name": name, "made_at": made, "kind": kind, "before": before})
-            )
+            mark = {"name": name, "made_at": made, "kind": kind, "before": before, "nested": left_out}
+            _write(os.path.join(copy, MARK), json.dumps(mark))
             pruned = []
             # the copy chosen to start once is kept until that start; a choice noted before this start
             # was used then (or GRUB cleared it) and keeps nothing any longer
@@ -554,10 +567,11 @@ WantedBy=multi-user.target
 """
 
 
-def finish_script(backup: str, mark: str) -> str:
+def finish_script(backup: str, mark: str, source: str = "") -> str:
     """The shell script the copy runs at the start after "Make permanent" (it may be a copy from
-    before this Kiboto version, so it carries everything it needs)."""
-    if not _COPY_NAME.fullmatch(backup) or "'" in mark:
+    before this Kiboto version, so it carries everything it needs). `source` is the copy made the
+    main system: private folders it still holds come along when the system lacks them."""
+    if not _COPY_NAME.fullmatch(backup) or "'" in mark or (source and not _COPY_NAME.fullmatch(source)):
         raise ValueError("bad rollback name")
     return f"""#!/bin/sh
 # Written by Kiboto: makes this copy the main system (@rootfs). Runs once, at the start that
@@ -567,8 +581,10 @@ R="${{KIBOTO_PROMOTE_ROOT:-}}"  # "" on the machine; a test's folder in tests
 PENDING="$R/{PENDING}"
 [ -f "$PENDING" ] || exit 0
 BACKUP='{backup}'
+SOURCE='{source}'
 TOP="$R/run/kiboto-promote-top"
 say() {{ echo "kiboto-promote: $*"; }}
+{boot_nested.FINISH_PART.strip()}
 # fstab ($1) with / on subvolume $2, written whole then renamed into place
 root_on() {{
   awk -v sv="$2" 'BEGIN {{ OFS = "\\t" }}
@@ -595,15 +611,20 @@ case "$here" in
     fi
     ;;
   /@rootfs)
-    # started again after a power cut that came after the exchange
-    [ -d "$TOP/{STAGED}" ] || {{ rm -f "$PENDING"; exit 0; }}
+    # started again after a power cut that came after the exchange: what is left is done now
+    [ -d "$TOP/{STAGED}" ] || [ -d "$TOP/$BACKUP" ] || {{ rm -f "$PENDING"; exit 0; }}
     ;;
   *)
     say "not started from the copy being made the main system ($here)"
     exit 0
     ;;
 esac
-mv -T "$TOP/{STAGED}" "$TOP/$BACKUP" || {{ say "the previous system could not be named $BACKUP"; exit 1; }}
+if [ -d "$TOP/{STAGED}" ]; then
+  mv -T "$TOP/{STAGED}" "$TOP/$BACKUP" || {{ say "the previous system could not be named $BACKUP"; exit 1; }}
+fi
+# people's private folders (subvolumes inside the system) come into the new system
+carry_all "$BACKUP"
+[ -n "$SOURCE" ] && [ -d "$TOP/$SOURCE" ] && carry_all "$SOURCE"
 root_on "$TOP/$BACKUP/etc/fstab" "$BACKUP"
 mkdir -p "$TOP/$BACKUP/etc/kiboto"
 printf '%s\\n' '{mark}' > "$TOP/$BACKUP/{MARK}"
@@ -661,7 +682,7 @@ def _list_into(staged: str, data_dir: str, copies: list[dict[str, Any]]) -> None
     path = boot_carry.inside(staged, _status_file(data_dir))
     if not os.path.isdir(os.path.dirname(path)):
         return
-    rows = [{k: c.get(k, "") for k in ("name", "made_at", "before", "kind")} for c in copies]
+    rows = [_row(c) for c in copies]
     try:
         _write(path, json.dumps({"copies": rows}, indent=1))
     except OSError:
@@ -733,6 +754,7 @@ def promote_copy(
     backup = f"@{BOOT_ENV_PREFIX}rollback-{_stamp(made)}"
     root = str(info["root_source"])
     carried: dict[str, list[str]] = {"keys": [], "passwords": []}
+    folders: dict[str, list[dict[str, str]]] = {"move": [], "stay": []}
     with _acquire_top_lock():
         os.makedirs(top, mode=0o700, exist_ok=True)
         runner(["mount", "-o", "subvolid=5", root, top])
@@ -757,6 +779,8 @@ def promote_copy(
                 _grub_modules_from(current, staged)
                 # today's keys it lacks and today's changed passwords go into it (OSIMAGE-2)
                 carried = boot_carry.carry_forward(staged, data_dir)
+                # people's private folders move into it at that start (boot_nested; the finish script)
+                folders = boot_nested.plan(top, "@rootfs", name, staged, runner)
                 # the menu the new main system needs: the copies, and the system that is main now
                 rollback = {
                     "name": backup,
@@ -765,7 +789,9 @@ def promote_copy(
                     "before": "",
                     "kver": _kernel(os.path.join(current, "boot"), current),
                 }
-                after = [rollback, *copies][:MAX_BOOT_ENVS]  # the copy made main stays a copy too
+                # the copy made main stays a copy too; every copy on the disk is listed, as in the
+                # page's list (cut to five here, the menu dropped the oldest copy the list showed)
+                after = [rollback, *copies]
                 # the list the page reads after the swap is the copy's own (its data folder is in it):
                 # written now as the disk will be then, since the copy's Kiboto may be too old to
                 # read the disk again at its start
@@ -774,7 +800,7 @@ def promote_copy(
                 _write(os.path.join(staged, GRUB_SCRIPT_IN_COPY), grub_script(top, disk, after, uuid_esp), 0o755)
                 mark = json.dumps({"name": backup, "made_at": made, "kind": "rollback", "before": ""})
                 os.makedirs(os.path.dirname(os.path.join(staged, FINISH_SCRIPT)), exist_ok=True)
-                _write(os.path.join(staged, FINISH_SCRIPT), finish_script(backup, mark), 0o755)
+                _write(os.path.join(staged, FINISH_SCRIPT), finish_script(backup, mark, name), 0o755)
                 os.makedirs(os.path.dirname(os.path.join(staged, FINISH_UNIT)), exist_ok=True)
                 _write(os.path.join(staged, FINISH_UNIT), FINISH_UNIT_TEXT)
                 wants = os.path.join(staged, FINISH_WANTS)
@@ -816,7 +842,7 @@ def promote_copy(
         raise
     _note(data_dir, "once", None)
     _note(data_dir, "promote", {"name": name, "at": time.time(), "backup": backup})
-    return {"ok": True, "promote": name, "previous_saved_as": backup, "carried": carried}
+    return {"ok": True, "promote": name, "previous_saved_as": backup, "carried": carried, "folders": folders}
 
 
 def promote_preview(
@@ -843,9 +869,10 @@ def promote_preview(
             if copy is None:
                 raise SaidError("There is no such copy.", "boot_once_unknown")
             seen = boot_carry.preview(os.path.join(top, name), data_dir)
+            folders = boot_nested.plan(top, "@rootfs", name, os.path.join(top, name), runner)
         finally:
             runner(["umount", top])
-    return {"name": name, "made_at": copy["made_at"], **seen}
+    return {"name": name, "made_at": copy["made_at"], **seen, "folders": folders}
 
 
 def _undo_promote(info: dict[str, Any], runner: Run, top: str, esp: str, grub_script_path: str, data_dir: str) -> bool:
@@ -999,6 +1026,13 @@ def start_once(
     return {"ok": True, "once": name}
 
 
+_HOLDS_UNKNOWN = (
+    "This copy still holds a folder kept apart from the system, such as a private folder. "
+    "Kiboto never deletes such a folder with a copy, so the copy stays.",
+    "boot_delete_holds_some",
+)
+
+
 def delete_copy(
     name: str,
     *,
@@ -1036,10 +1070,18 @@ def delete_copy(
         try:
             if name not in [c["name"] for c in _copies(top)]:
                 raise SaidError("There is no such copy.", "boot_once_unknown")
+            # never with a private folder inside (a system that was main before "Make permanent"
+            # carried them): btrfs refuses it half way, and Kiboto never deletes them
+            holds = boot_nested.nested(top, name, runner)
+            if holds:
+                sentence, key, params = boot_nested.holds_refusal(holds)
+                raise SaidError(sentence, key, **params)
             try:
                 runner([btrfs, "subvolume", "delete", os.path.join(top, name)])
             except subprocess.CalledProcessError as e:
                 why = str(e.stderr or e.output or e.returncode).strip()[:200]
+                if "not empty" in why.lower():  # one the list did not show: said plainly, never raw
+                    raise SaidError(*_HOLDS_UNKNOWN) from e
                 raise SaidError(f"The copy could not be deleted: {why}", "boot_delete_failed", why=why) from e
             kept = _copies(top)
             if info.get("menu_entries"):
@@ -1097,7 +1139,7 @@ def _read_status(data_dir: str) -> dict[str, Any]:
 def save_list(data_dir: str, kept: list[dict[str, Any]], once: dict[str, Any] | None = None) -> None:
     """The list the web process shows (it cannot open the disk's top level, nor the EFI partition
     where the one-time choice is: that is noted here too)."""
-    rows = [{"name": c["name"], "made_at": c["made_at"], "before": c["before"], "kind": c["kind"]} for c in kept]
+    rows = [_row(c) for c in kept]
     status = _read_status(data_dir)
     data: dict[str, Any] = {"copies": rows}
     keep_once = status.get("once") if once is None else once
@@ -1210,6 +1252,7 @@ def list_boot_environments(
                     "before": str(r.get("before") or ""),
                     "made_at": made,
                     "created": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(made)) if made else "",
+                    "nested": [boot_nested.label(p) for p in r.get("nested") or [] if isinstance(p, str)][:50],
                 }
             )
     return out

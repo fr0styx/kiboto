@@ -14120,4 +14120,7 @@ export default {
   "pp.home_waits": "Son dossier privé arrive avec le premier pool de stockage. Cette personne peut déjà se connecter ; le dossier est créé sur le pool quand vous en créez un dans Stockage.",
   "pp.home_system": "Son dossier privé est sur le disque système. Si ce disque tombe en panne, ses fichiers sont perdus : déplacez-les dans un dossier d'un pool.",
   "srv.home_waits_for_pool": "Le dossier privé de cette personne arrive avec le premier pool de stockage : Kiboto ne garde aucun dossier privé sur le disque système.",
+  "srv.boot_delete_holds_homes": "Cette copie contient encore le dossier privé de {names}. Kiboto ne supprime jamais un dossier privé avec une copie, la copie reste donc.",
+  "srv.boot_delete_holds": "Cette copie contient encore {paths}, à part du système. Kiboto ne supprime jamais un tel dossier avec une copie, la copie reste donc.",
+  "srv.boot_delete_holds_some": "Cette copie contient encore un dossier à part du système, comme un dossier privé. Kiboto ne supprime jamais un tel dossier avec une copie, la copie reste donc.",
 };

@@ -14120,4 +14120,7 @@ export default {
   "pp.home_waits": "Su carpeta privada llega con el primer grupo de almacenamiento. Ya puede iniciar sesión; la carpeta se crea en el grupo cuando crees uno en Almacenamiento.",
   "pp.home_system": "Su carpeta privada está en el disco del sistema. Si ese disco falla, sus archivos se pierden: muévelos a una carpeta de un grupo de almacenamiento.",
   "srv.home_waits_for_pool": "La carpeta privada de esta persona llega con el primer grupo de almacenamiento: Kiboto no guarda carpetas privadas en el disco del sistema.",
+  "srv.boot_delete_holds_homes": "Esta copia aún contiene la carpeta privada de {names}. Kiboto nunca borra una carpeta privada con una copia, así que la copia se queda.",
+  "srv.boot_delete_holds": "Esta copia aún contiene {paths}, separada del sistema. Kiboto nunca borra una carpeta así con una copia, así que la copia se queda.",
+  "srv.boot_delete_holds_some": "Esta copia aún contiene una carpeta separada del sistema, como una carpeta privada. Kiboto nunca borra una carpeta así con una copia, así que la copia se queda.",
 };

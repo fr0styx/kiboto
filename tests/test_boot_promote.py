@@ -439,6 +439,7 @@ def _bin(tmp_path: Path, fsroot: str) -> Path:
         "mount": "exit 0\n",
         "umount": "exit 0\n",
         "update-grub": 'echo ran >> "$KIBOTO_PROMOTE_ROOT/update-grub.log"\n',
+        "btrfs": "exit 1\n",  # no subvolumes inside (the private folders: test_homesys_bootenv)
         # GNU mv as it behaves: without -T a folder target is a folder to move INTO (the VM trial
         # found the finishing step exchanging @rootfs with a path inside the copy)
         "mv": (
