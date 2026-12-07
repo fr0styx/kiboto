@@ -226,7 +226,7 @@ def test_a_restore_keeps_owners_on_a_machine_read_only_but_for_its_folder(box):
     target = str(box.storage / "media" / "restored")
     assert _restore(box, target, run) == {"done": True}
     cmd = seen["cmd"]
-    assert "ProtectSystem=strict" in cmd and f"ReadWritePaths={target} {rd.RUN_DIR}" in cmd
+    assert "ProtectSystem=strict" in cmd and f'ReadWritePaths="{target}" "{rd.RUN_DIR}"' in cmd
     assert f"CapabilityBoundingSet={rd.RESTORE_CAPS}" in cmd and "User=kiboto" not in " ".join(cmd)
     # a backup holding a set-user-ID root program can't give one back through a root restore
     assert "RestrictSUIDSGID=yes" in cmd and "NoNewPrivileges=yes" in cmd and "ProtectKernelModules=yes" in cmd
@@ -241,6 +241,17 @@ def test_a_restore_keeps_owners_on_a_machine_read_only_but_for_its_folder(box):
     ]
     assert "RESTIC_CACHE_DIR" not in seen["env"] and "RESTIC_PASSWORD=the-key" in seen["env"]
     assert os.path.isdir(target) and not os.listdir(rd.ENV_DIR)
+
+
+def test_a_folder_with_a_space_stays_one_writable_path(box):
+    seen = {}
+    target = str(box.storage / "My Files" / "restore")
+    _restore(box, target, lambda cmd, timeout=0, **_kw: seen.update(cmd=cmd) or (0, ""))
+    writable = next(c for c in seen["cmd"] if c.startswith("ReadWritePaths="))
+    assert writable.startswith(f'ReadWritePaths="{target}" ')  # one path, not "/…/My" and "Files/restore"
+    assert os.path.isdir(target)
+    with pytest.raises(ValueError):
+        rd.systemd_quote("/mnt/storage/a\nb")
 
 
 def test_a_restore_goes_only_into_a_real_folder_on_the_storage(box):

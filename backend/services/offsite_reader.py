@@ -100,6 +100,14 @@ def location_args(location: str) -> list[str]:
     return []
 
 
+def systemd_quote(path: str) -> str:
+    """A path as one word of a systemd path list (ReadWritePaths=, BindReadOnlyPaths=): quoted, so a
+    space in it does not split it in two."""
+    from backend.services import user_scripts_door
+
+    return user_scripts_door.systemd_quote(path)
+
+
 def _env_text(values: dict[str, str]) -> str:
     lines = []
     for k, v in values.items():
@@ -233,7 +241,10 @@ def restore_with(
     cmd = ["systemd-run", "--wait", "--quiet", "--collect", "--unit", unit(repo_id, "restore")]
     cmd += ["--description", "Kiboto: restore from an off-site backup, keeping owners"]
     cmd += ["-p", f"CapabilityBoundingSet={RESTORE_CAPS}", "-p", "NoNewPrivileges=yes", "-p", "ProtectSystem=strict"]
-    cmd += ["-p", f"ReadWritePaths={real} {RUN_DIR}", "-p", "PrivateTmp=yes", "-p", f"RuntimeMaxSec={LIMIT_SECS}"]
+    # each path quoted: systemd splits the value at spaces, and "/mnt/storage/P/My Files" was two
+    # paths, one of which could have been a system folder made writable for the restore
+    writable = f"{systemd_quote(real)} {systemd_quote(RUN_DIR)}"
+    cmd += ["-p", f"ReadWritePaths={writable}", "-p", "PrivateTmp=yes", "-p", f"RuntimeMaxSec={LIMIT_SECS}"]
     cmd += _hardening()
     cmd += ["-p", f"EnvironmentFile={env_file}", "--working-directory", "/"]
     cmd += ["/bin/sh", "-c", 'r="$1"; shift; "$r" "$@" >"$KB_OUT.out" 2>"$KB_OUT.err"; echo $? >"$KB_OUT.code"']

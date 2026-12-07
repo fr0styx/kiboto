@@ -65,6 +65,9 @@ def _systemd_quote(path: str) -> str:
     return f'"{escaped}"'
 
 
+systemd_quote = _systemd_quote  # shared with offsite_reader's restore unit
+
+
 def read_state_no_link(path: str, owner_uid: int, max_bytes: int) -> dict[str, Any]:
     """Reads Kiboto's scripts JSON file without following symlinks and verifying ownership."""
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)

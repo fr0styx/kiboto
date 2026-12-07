@@ -220,6 +220,8 @@ Kiboto OS: making, keeping, giving or deleting a person's private folder refuses
 
 Kiboto OS: Make permanent refuses a copy whose accounts database has a link or anything but a plain file in its place, and no longer writes the copy's database through files the web process could have left there.
 
+Kiboto OS: the off-site restore's root service makes only the chosen folder writable, whatever its name holds.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -653,6 +655,8 @@ Duplicate files: no longer listed in Start for guests and other read-only people
 Start: storage administrators and backup operators no longer get Earlier versions pinned by default, as it only shows their own private folder. It stays in All apps, and pins you already changed are kept.
 
 Previous versions: when a file has none, people who cannot open Backup are now told to ask an administrator, instead of being sent to a Backup page they cannot open.
+
+Kiboto OS: restoring an off-site backup into a folder whose name has a space works; it failed before.
 
 #### New
 
