@@ -565,3 +565,21 @@ def test_a_kids_own_phone_uploads_are_their_camera_folder(monkeypatch):
     monkeypatch.setattr(video_ratings, "limit_for", lambda _u: {"country": "US", "max_age": 13, "unrated": False})
     check = video_ratings.gate("kid")
     assert check is not None and check(entry)
+
+
+def test_a_folder_ticked_photos_only_stays_out_of_videos(monkeypatch):
+    """FM-12: the per-folder "Photos only" tick leaves the folder's clips out of Videos (its sections and
+    lists all start from the visible list); "both" and "Videos only" keep them."""
+    from backend.services import media_folders
+
+    clips = [
+        {"path": "/mnt/vh/Family photos/clip.mp4", "left_out": False},
+        {"path": "/mnt/vh/Family photos 2/clip.mp4", "left_out": False},
+        {"path": "/mnt/vh/Films/a.mkv", "left_out": False},
+    ]
+    monkeypatch.setattr(video_catalog, "entries", lambda: clips)
+    monkeypatch.setattr(media_folders, "table", lambda: {"/mnt/vh/Family photos": "photos", "/mnt/vh/Films": "videos"})
+    shown = [e["path"] for e in video_catalog.visible(lambda _p: True)]
+    assert shown == ["/mnt/vh/Family photos 2/clip.mp4", "/mnt/vh/Films/a.mkv"]
+    monkeypatch.setattr(media_folders, "table", lambda: {})
+    assert len(video_catalog.visible(lambda _p: True)) == 3

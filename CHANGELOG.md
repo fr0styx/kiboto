@@ -454,6 +454,8 @@ Uploads: a large upload is refused up front when the pool lacks room for it twic
 
 Files: the Permissions dialog no longer says the change worked when the system refused it; it names the item that kept its rights.
 
+Videos: a folder set to "Photos only" no longer shows its clips in Videos.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

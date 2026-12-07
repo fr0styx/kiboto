@@ -199,8 +199,16 @@ def by_path(path: str) -> dict[str, Any] | None:
 
 
 def visible(readable: Callable[[str], bool]) -> list[dict[str, Any]]:
-    """The videos this person may open (their share rules, checked without touching the disks)."""
-    return [e for e in entries() if not e["left_out"] and readable(e["path"])]
+    """The videos this person may open (their share rules, checked without touching the disks), in
+    the folders Videos shows: a folder ticked "Photos only" is left out (FM-12)."""
+    from backend.services import media_folders
+
+    photos_only = tuple(d.rstrip("/") + "/" for d in media_folders.left_out("videos"))
+    return [
+        e
+        for e in entries()
+        if not e["left_out"] and not (photos_only and e["path"].startswith(photos_only)) and readable(e["path"])
+    ]
 
 
 def forget() -> None:
