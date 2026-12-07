@@ -396,6 +396,8 @@ Kiboto OS: when the drive key stored on the machine does not open its pool at a 
 
 Kiboto OS: the list of copies of the system says private folders are not part of a copy, and "Make permanent" names the private folders that move into it.
 
+Kiboto OS: a copy of the system that still holds people's private folders offers "Bring these private folders back": they move into the running system without rolling it back, only into an empty place.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

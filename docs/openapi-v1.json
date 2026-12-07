@@ -106716,6 +106716,48 @@
     ]
    }
   },
+  "/api/v1/system/machine/boot-environments/bring-back": {
+   "post": {
+    "description": "The private folders a copy of the system still holds go back into the running system, each into\nits empty place, without rolling the system back (a copy that was the main system before \"Make\npermanent\" moved them along). `moved`: the folders brought back; `stay`: those left in the copy,\nwith `why` (`not_empty`: the running system has something there; `same_place`: it has its own\nfolder there; `failed`: the move was refused, said in the log). Asked in the page first.",
+    "operationId": "bring_back_boot_folders_api_v1_system_machine_boot_environments_bring_back_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StartOnceRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Bring Back Boot Folders",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/boot-environments/delete": {
    "post": {
     "description": "Deletes a copy of the system kept before an update: on a full system disk, what it holds on to\ncomes free. Confirmed first.",

@@ -313,7 +313,16 @@ def _row(c: dict[str, Any]) -> dict[str, Any]:
     row: dict[str, Any] = {k: c.get(k, "") for k in ROW_KEYS}
     if c.get("nested"):
         row["nested"] = list(c["nested"])
+    if c.get("holds"):
+        row["holds"] = [dict(h) for h in c["holds"]]
     return row
+
+
+def _copies_seen(top: str, runner: Run) -> list[dict[str, Any]]:
+    """The copies with the folders each still holds (a system that was main before "Make permanent"
+    carried them): the page offers to bring them back, and they are why such a copy is not deleted."""
+    here = set(boot_nested.nested(top, "@rootfs", runner))
+    return [{**c, "holds": boot_nested.holds(top, c["name"], here, runner)} for c in _copies(top)]
 
 
 def to_prune(copies: list[dict[str, Any]], keep: int = MAX_BOOT_ENVS, once: str = "") -> list[dict[str, Any]]:
@@ -517,7 +526,7 @@ def _btrfs_copy(
             for old in to_prune(_copies(top), once=once):
                 runner([btrfs, "subvolume", "delete", os.path.join(top, old["name"])])
                 pruned.append(old["name"])
-            kept = _copies(top)
+            kept = _copies_seen(top, runner)
             if layout.get("menu_entries"):
                 uuid = (runner(["blkid", "-s", "UUID", "-o", "value", str(layout["root_source"])]).stdout or "").strip()
                 _write(grub_script_path, grub_script(top, uuid, kept, esp_uuid(runner)), 0o755)
@@ -704,14 +713,15 @@ def refresh_list(
             os.makedirs(top, mode=0o700, exist_ok=True)
             runner(["mount", "-o", "subvolid=5", str(info["root_source"]), top])
             try:
-                copies = _copies(top)
+                copies = _copies_seen(top, runner)
             finally:
                 runner(["umount", top])
     except subprocess.SubprocessError as e:
         logger.warning("[Boot envs] the system disk could not be read for the list of copies: %s", e)
         return False
     saved = _read_status(data_dir).get("copies")
-    if [c["name"] for c in copies] == [r.get("name") for r in saved or [] if isinstance(r, dict)]:
+    now = [(c["name"], _row(c).get("holds") or []) for c in copies]
+    if now == [(r.get("name"), r.get("holds") or []) for r in saved or [] if isinstance(r, dict)]:
         return False
     save_list(data_dir, copies)
     return True
@@ -1003,7 +1013,7 @@ def start_once(
     runner(["mount", "-o", "subvolid=5", root, top])
     menu_written = False
     try:
-        copies = _copies(top)
+        copies = _copies_seen(top, runner)
         if name not in [c["name"] for c in copies]:
             raise SaidError("There is no such copy.", "boot_once_unknown")
         if ONCE_MARK not in _read_first(grub_script_path):  # a menu written before this existed
@@ -1083,7 +1093,7 @@ def delete_copy(
                 if "not empty" in why.lower():  # one the list did not show: said plainly, never raw
                     raise SaidError(*_HOLDS_UNKNOWN) from e
                 raise SaidError(f"The copy could not be deleted: {why}", "boot_delete_failed", why=why) from e
-            kept = _copies(top)
+            kept = _copies_seen(top, runner)
             if info.get("menu_entries"):
                 disk = (runner(["blkid", "-s", "UUID", "-o", "value", root]).stdout or "").strip()
                 _write(grub_script_path, grub_script(top, disk, kept, esp_uuid(runner, esp)), 0o755)
@@ -1253,9 +1263,53 @@ def list_boot_environments(
                     "made_at": made,
                     "created": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(made)) if made else "",
                     "nested": [boot_nested.label(p) for p in r.get("nested") or [] if isinstance(p, str)][:50],
+                    "holds": _holds_of(r),
                 }
             )
     return out
+
+
+def _holds_of(row: dict[str, Any]) -> list[dict[str, Any]]:
+    """The folders a listed copy still holds, named for the page, each with whether it can come back."""
+    out = []
+    for h in row.get("holds") or []:
+        if isinstance(h, dict) and isinstance(h.get("path"), str):
+            out.append({**boot_nested.label(h["path"]), "back": bool(h.get("back"))})
+    return out[:50]
+
+
+def bring_back_folders(
+    name: str,
+    *,
+    layout: dict[str, Any] | None = None,
+    run_fn: Run | None = None,
+    top: str = TOP,
+    data_dir: str = "",
+) -> dict[str, Any]:
+    """Root: the private folders the copy `name` still holds go back into the running system, without
+    rolling it back (boot_nested.bring_back). The name is looked for on the disk itself."""
+    info = detect_root_layout() if layout is None else layout
+    runner = run_fn or _default_run
+    if info.get("root_fs") != "btrfs" or not info.get("root_source"):
+        raise SaidError("There is no such copy.", "boot_once_unknown")
+    if info.get("started_from_copy") or str(info.get("root_subvol") or "") != "@rootfs":
+        raise SaidError(
+            "This start is from a copy already. Restart to return to the current system first.", "boot_once_in_copy"
+        )
+    if not _COPY_NAME.fullmatch(name or ""):
+        raise SaidError("There is no such copy.", "boot_once_unknown")
+    with _acquire_top_lock():
+        os.makedirs(top, mode=0o700, exist_ok=True)
+        runner(["mount", "-o", "subvolid=5", str(info["root_source"]), top])
+        try:
+            if name not in [c["name"] for c in _copies(top)]:
+                raise SaidError("There is no such copy.", "boot_once_unknown")
+            res = boot_nested.bring_back(top, name, runner)
+            kept = _copies_seen(top, runner)
+        finally:
+            runner(["umount", top])
+    save_list(data_dir, kept)
+    return {"ok": True, "name": name, **res}
 
 
 def started_from(layout: dict[str, Any], mark_path: str = "/" + MARK) -> dict[str, Any] | None:

@@ -50,6 +50,34 @@ export function promoteConfirmHtml(seen) {
   return String(html`<p>${said}</p><ul>${rows}</ul>`);
 }
 
+/** The copy's private folders go back into the running system, asked first as Make permanent is. */
+export function bringBack(name, show) {
+  showDangerConfirm(
+    t('hbe.bring_title', 'Bring these private folders back?'),
+    t(
+      'hbe.bring_confirm',
+      'The private folders this copy holds move into the running system, each into its empty place. Nothing is copied or deleted, and the system is not rolled back. A folder whose place has something in it stays in the copy.'
+    ),
+    async () => {
+      try {
+        const res = await api.post('/api/system/machine/boot-environments/bring-back', { name });
+        show(res);
+        const moved = folderNames(res?.moved);
+        const stay = folderNames(res?.stay);
+        if (moved) showToast(t('hbe.bring_done', 'Brought back: {names}', { names: moved }), 'success');
+        if (stay) showToast(t('hbe.bring_stay', 'Still in the copy: {names}', { names: stay }), 'warning');
+      } catch (err) {
+        showToast(
+          t('hbe.bring_failed', "Couldn't bring the folders back: {why}", {
+            why: serverSaid(err?.body, err?.message || ''),
+          }),
+          'error'
+        );
+      }
+    }
+  );
+}
+
 /** Whose folders (a person's name, else the folder's path), for a line. */
 export function folderNames(list) {
   return (Array.isArray(list) ? list : [])
@@ -173,6 +201,15 @@ export function renderBootEnvironmentsBox(env) {
           </button>`
         );
       }
+      // private folders a copy still holds (a system that was main before "Make permanent") come back
+      // into the running system without rolling it back
+      if (raw === 'btrfs' && !env.started_from && (s.holds || []).some((h) => h.back)) {
+        buttons.push(
+          html`<button type="button" class="btn-pill-toggle is-small" data-hbe-bring="${s.name}">
+            ${t('hbe.bring_btn', 'Bring these private folders back')}
+          </button>`
+        );
+      }
       // a full system disk frees what a copy holds on to only when the copy goes (the low-space alert says so)
       if (raw === 'btrfs' && !env.started_from && !pending && !chosen) {
         buttons.push(
@@ -187,6 +224,25 @@ export function renderBootEnvironmentsBox(env) {
           s.nested?.length
             ? html`<p class="cpool-xs-bold-muted" data-hbe-nested>
                 ${t('hbe.nested_note', 'Private folders are not part of this copy: they stay with the main system.')}
+              </p>`
+            : null
+        }
+        ${
+          s.holds?.length
+            ? html`<p class="hbe-notice" role="status" data-hbe-holds>
+                ${
+                  s.holds.some((h) => h.back)
+                    ? t(
+                        'hbe.holds_note',
+                        'This copy still holds the private folders of {names}. Bring them back before deleting the copy.',
+                        { names: folderNames(s.holds) }
+                      )
+                    : t(
+                        'hbe.holds_kept',
+                        'This copy still holds the private folders of {names}. The running system has something in their places, so they stay in the copy.',
+                        { names: folderNames(s.holds) }
+                      )
+                }
               </p>`
             : null
         }
@@ -333,6 +389,11 @@ export async function openBootEnvironmentsDialog() {
           );
         }
       });
+      return;
+    }
+    const bring = target?.closest('[data-hbe-bring]');
+    if (bring) {
+      bringBack(bring.getAttribute('data-hbe-bring') || '', show);
       return;
     }
     const del = target?.closest('[data-hbe-delete]');

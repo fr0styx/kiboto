@@ -10,12 +10,15 @@ has an empty folder where each of them is. So:
   and also the ones a copy still holds that the running system lacks (a copy that was the main
   system before this existed). Only an empty folder is replaced: a place with anything in it keeps
   what is there, and the subvolume stays where it is and is named in the answer;
-- a copy that still holds one is never deleted, and the refusal says whose folder it holds.
+- a copy that still holds one is never deleted, and the refusal says whose folder it holds;
+- an administrator brings such folders back into the running system without rolling it back
+  (bring_back: the same rule, only into an empty place, one rename each).
 
 Root runs all of this; nothing here reads a pool's drives."""
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import shutil
@@ -112,6 +115,58 @@ def plan(top: str, current: str, source: str, new_root: str, runner: Run) -> dic
     return {"move": move, "stay": stay}
 
 
+def holds(top: str, name: str, here: set[str], runner: Run) -> list[dict[str, Any]]:
+    """The folders the copy `name` still holds, each with whether it can be brought back now (the
+    running system, whose own ones are `here`, has an empty folder or nothing in its place)."""
+    out: list[dict[str, Any]] = []
+    for rel in nested(top, name, runner):
+        back = rel not in here and _empty_place(os.path.join(top, "@rootfs", rel))
+        out.append({"path": rel, "back": back})
+    return out
+
+
+def _inside(path: str, root: str) -> bool:
+    """`path`'s folder is really inside `root` (no link on the way leads elsewhere)."""
+    real = os.path.realpath(os.path.dirname(path))
+    base = os.path.realpath(root)
+    return real == base or real.startswith(base + os.sep)
+
+
+def bring_back(top: str, name: str, runner: Run) -> dict[str, list[dict[str, str]]]:
+    """Root: the folders the copy `name` holds go into the running system (@rootfs), each into the same
+    place, without rolling the system back. Only into an empty folder or a missing place; one rename
+    on the same disk each (os.rename never copies); anything else stays in the copy and is said.
+    Run again after a power cut, it finishes what is left: a folder moved is no longer in the copy."""
+    here = set(nested(top, "@rootfs", runner))
+    system = os.path.join(top, "@rootfs")
+    moved: list[dict[str, str]] = []
+    stay: list[dict[str, str]] = []
+    for rel in nested(top, name, runner):
+        item = label(rel)
+        src, dst = os.path.join(top, name, rel), os.path.join(system, rel)
+        if rel in here:
+            stay.append({**item, "why": "same_place"})
+            continue
+        if not _empty_place(dst) or not _inside(dst, system):
+            stay.append({**item, "why": "not_empty"})
+            continue
+        try:
+            if os.path.isdir(dst):
+                os.rmdir(dst)  # refused by the kernel unless it is empty
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            os.rename(src, dst)
+        except OSError as e:
+            logger.warning("[Boot envs] %s stays in %s: %s", item["path"], name, e)
+            if not os.path.lexists(dst):
+                with contextlib.suppress(OSError):
+                    os.mkdir(dst)  # its empty place, as it was
+            stay.append({**item, "why": "failed"})
+            continue
+        logger.warning("[Boot envs] brought %s back from %s", item["path"], name)
+        moved.append(item)
+    return {"moved": moved, "stay": stay}
+
+
 def holds_refusal(rels: list[str]) -> tuple[str, str, dict[str, Any]]:
     """Why a copy that still holds folders is not deleted: (sentence, key, params) for SaidError."""
     items = [label(r) for r in rels]
@@ -120,15 +175,15 @@ def holds_refusal(rels: list[str]) -> tuple[str, str, dict[str, Any]]:
     if people:
         names = ", ".join(people + others)
         return (
-            f"This copy still holds the private folder of {names}. "
-            "Kiboto never deletes a private folder with a copy, so the copy stays.",
+            f"This copy still holds the private folder of {names}. Bring it back first (Bring these private "
+            "folders back): Kiboto never deletes a private folder with a copy.",
             "boot_delete_holds_homes",
             {"names": names},
         )
     paths = ", ".join(others)
     return (
-        f"This copy still holds {paths}, kept apart from the system. "
-        "Kiboto never deletes such a folder with a copy, so the copy stays.",
+        f"This copy still holds {paths}, kept apart from the system. Bring it back first (Bring these "
+        "private folders back): Kiboto never deletes such a folder with a copy.",
         "boot_delete_holds",
         {"paths": paths},
     )

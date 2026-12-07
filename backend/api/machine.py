@@ -1119,14 +1119,43 @@ async def promote_boot_environment(req: StartOnceRequest):
     }
 
 
-def _folders(raw: Any) -> dict[str, list[dict[str, str]]]:
+def _folders(raw: Any, parts: tuple[str, ...] = ("move", "stay")) -> dict[str, list[dict[str, str]]]:
     """The door's answer on private folders, only the fields the page reads."""
     raw = raw if isinstance(raw, dict) else {}
     keys = ("path", "person", "why")
     return {
         part: [{k: str(f.get(k) or "") for k in keys} for f in raw.get(part) or [] if isinstance(f, dict)][:50]
-        for part in ("move", "stay")
+        for part in parts
     }
+
+
+@router.post("/system/machine/boot-environments/bring-back", dependencies=[Depends(require_scope("system:config"))])
+async def bring_back_boot_folders(req: StartOnceRequest):
+    """The private folders a copy of the system still holds go back into the running system, each into
+    its empty place, without rolling the system back (a copy that was the main system before "Make
+    permanent" moved them along). `moved`: the folders brought back; `stay`: those left in the copy,
+    with `why` (`not_empty`: the running system has something there; `same_place`: it has its own
+    folder there; `failed`: the move was refused, said in the log). Asked in the page first."""
+    from backend import door
+    from backend.config import logger
+    from backend.services import boot_environments
+
+    if not machine_key.active():
+        raise HTTPException(status_code=404, detail="Not found")
+    if boot_environments.running_from_copy():
+        sentence, said_as = boot_environments.FROM_COPY_SAID
+        raise ApiError(409, sentence, "boot_bring_back", text=said(said_as))
+    try:
+        res = await asyncio.to_thread(door.via, "boot.bring_back", boot_environments.bring_back_folders, name=req.name)
+    except ValueError as e:
+        raise ApiError(409, str(e), "boot_bring_back", text=getattr(e, "text", None)) from e
+    except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+        logger.warning("[Boot envs] bringing folders back from %s failed: %s", req.name, e)
+        raise ApiError(
+            500, "The folders could not be brought back. They are still in the copy.", "boot_bring_back"
+        ) from e
+    status = await asyncio.to_thread(boot_environments.boot_environment_status)
+    return {**status, **_folders(res, ("moved", "stay"))}
 
 
 class SshAdminKeysRequest(BaseModel):

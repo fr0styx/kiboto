@@ -1273,6 +1273,13 @@ def _boot_promote_copy(name: str) -> dict[str, Any]:
     return boot_environments.promote_copy(name, data_dir=DATA_DIR)
 
 
+def _boot_bring_back(name: str) -> dict[str, Any]:
+    """The private folders a copy still holds go back into the running system (no rollback)."""
+    from backend.services import boot_environments
+
+    return boot_environments.bring_back_folders(name, data_dir=DATA_DIR)
+
+
 def _boot_promote_preview(name: str) -> dict[str, Any]:
     """Reads only: what "Make permanent" of this copy would put back and keep (OSIMAGE-2)."""
     from backend.services import boot_environments
@@ -1812,6 +1819,7 @@ OPERATIONS: dict[str, Operation] = {
     "boot.promote_copy": Operation(_boot_promote_copy, {"name": TEXT}, max_len=96),
     "boot.promote_preview": Operation(_boot_promote_preview, {"name": TEXT}, max_len=96),
     "boot.delete_copy": Operation(_boot_delete_copy, {"name": TEXT}, max_len=96),
+    "boot.bring_back": Operation(_boot_bring_back, {"name": TEXT}, max_len=96),
 }
 
 

@@ -13,6 +13,7 @@ export default {
   "err.bad_request": "Le serveur n'a pas pu traiter cette demande.",
   "err.bad_signin_hours": "Ces heures de connexion ne peuvent pas être utilisées.",
   "err.bad_timezone": "Kiboto ne connaît pas ce fuseau horaire.",
+  "err.boot_bring_back": "Les dossiers n'ont pas pu être récupérés. Ils sont toujours dans la copie.",
   "err.boot_promote": "La copie n’a pas pu devenir le système principal. Le prochain démarrage utilise le système actuel.",
   "err.busy": "C’est occupé pour le moment. Réessayez une fois terminé.",
   "err.busy_jobs": "Quelque chose tourne encore et serait interrompu.",

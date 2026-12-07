@@ -13,6 +13,7 @@ export default {
   "err.bad_request": "El servidor no pudo usar esa solicitud.",
   "err.bad_signin_hours": "Ese horario de inicio de sesión no se puede usar.",
   "err.bad_timezone": "Kiboto no conoce esa zona horaria.",
+  "err.boot_bring_back": "No se pudieron recuperar las carpetas. Siguen en la copia.",
   "err.boot_promote": "No se pudo convertir la copia en el sistema principal. El próximo arranque usará el sistema actual.",
   "err.busy": "Está ocupado ahora mismo. Vuelve a intentarlo cuando termine.",
   "err.busy_jobs": "Aún hay algo en marcha que esto interrumpiría.",

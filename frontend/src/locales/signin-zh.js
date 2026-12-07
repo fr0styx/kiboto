@@ -13,6 +13,7 @@ export default {
   "err.bad_request": "服务器无法处理该请求。",
   "err.bad_signin_hours": "这些登录时段无法使用。",
   "err.bad_timezone": "Kiboto 不认识这个时区。",
+  "err.boot_bring_back": "无法取回这些文件夹。它们仍在副本中。",
   "err.boot_promote": "无法把这个副本设为主系统。下次启动将使用当前系统。",
   "err.busy": "现在正忙。请等它完成后再试。",
   "err.busy_jobs": "还有任务在运行，这样做会中断它。",
