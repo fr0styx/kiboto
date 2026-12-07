@@ -692,6 +692,8 @@ kiboto reset-admin at the console now really signs the administrator out everywh
 
 When the homes folder has been replaced by a link, deleting a person or changing their storage limit is refused before anything changes, and says which link; before, the account could be deleted with its folder left behind.
 
+A virtual machine whose folder can't be made is no longer left in the list without one; a link in place of the machines' folder is refused before anything is created.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

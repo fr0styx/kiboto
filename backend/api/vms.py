@@ -839,6 +839,14 @@ def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(
         raise HTTPException(status_code=400, detail=f"Virtual machine '{req.name}' already exists.")
     if req.preset == "cloud" and not req.cloud_init:
         raise HTTPException(status_code=400, detail="A cloud image needs a user and an SSH key or password.")
+    from backend.services import vm_places, vm_view
+
+    link = vm_places.link_in_place()
+    if link:
+        raise vm_view.refusal(
+            409, f"{link} is a link, not a folder: nothing was changed.", "place_not_a_folder",
+            "srv.place_not_a_folder", {"path": link},
+        )  # fmt: skip
 
     new_vm = _new_vm_record(req)
     budget = vm_host.budget_now(vms)
@@ -858,11 +866,12 @@ def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(
     if new_vm.get("preset") == "cloud" or req.cloud_init:  # the page sends cloud_init with the image's disk
         _cloud_seed(new_vm, req.cloud_init)
 
+    try:  # a dataset or subvolume of its own on Kiboto OS (ADR 0015), before the machine is recorded
+        vm_places.make_own(new_vm["id"])
+    except (OSError, ValueError) as e:
+        raise _vm_failure("The machine's folder was not made, so the machine was not created", e) from e
     vms.append(new_vm)
     vm_qemu._save_vms(vms)
-    from backend.services import vm_places
-
-    vm_places.make_own(new_vm["id"])  # a dataset or subvolume of its own on Kiboto OS (ADR 0015)
 
     add_event(
         "info",
@@ -870,8 +879,6 @@ def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(
         f"VM '{req.name}' created ({new_vm['vcpus']} vCPUs, {new_vm['ram_gb']} GB RAM).",
         event_text("vm_created", name=req.name, cpus=new_vm["vcpus"], gb=new_vm["ram_gb"]),
     )
-    from backend.services import vm_view
-
     return vm_view.full(new_vm, False)
 
 

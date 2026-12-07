@@ -124,6 +124,19 @@ def _pal() -> Any:
 # ---- a new machine's folder ----
 
 
+def _through_door() -> bool:
+    from backend import door
+
+    return os.geteuid() != 0 and door.available()
+
+
+def link_in_place() -> str:
+    """Kiboto OS: the machines' folder when a link stands in its place, else "". The root service
+    refuses such a link (never follows it), so a new machine is refused before it is recorded."""
+    place = os.path.normpath(pool_places.vms_root(DATA_DIR))
+    return place if _through_door() and os.path.islink(place) else ""
+
+
 def make_own(vm_id: str) -> str:
     """A new machine's folder, a dataset or subvolume of its own where Kiboto runs the pools; a
     plain folder elsewhere or when that fails (never fails the machine's creation). Its kind."""
