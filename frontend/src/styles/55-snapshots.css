@@ -53,15 +53,11 @@
 .invite-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-space-2); font-size: var(--kb-fs-sm); }
 .invite-row.is-used { opacity: 0.6; }
 .invite-role { font-weight: 700; }
-.invite-form, .invite-accept { display: flex; flex-wrap: wrap; gap: var(--kb-space-2); align-items: flex-end; }
-.invite-accept { flex-direction: column; align-items: stretch; }
-.invite-form label, .invite-accept label { display: flex; flex-direction: column; gap: 2px; font-size: var(--kb-fs-xs); color: var(--muted); }
-.invite-form input, .invite-form select, .invite-accept input { min-height: var(--kb-btn-h); padding: 0 var(--kb-space-2); border-radius: var(--kb-radius-sm); border: 1px solid var(--kb-line-strong); background: var(--kb-shade-30); color: var(--fg); font-size: var(--kb-fs-sm); }
+.invite-form { display: flex; flex-wrap: wrap; gap: var(--kb-space-2); align-items: flex-end; }
+.invite-form label { display: flex; flex-direction: column; gap: 2px; font-size: var(--kb-fs-xs); color: var(--muted); }
+.invite-form input, .invite-form select { min-height: var(--kb-btn-h); padding: 0 var(--kb-space-2); border-radius: var(--kb-radius-sm); border: 1px solid var(--kb-line-strong); background: var(--kb-shade-30); color: var(--fg); font-size: var(--kb-fs-sm); }
 .invite-link { margin-top: var(--kb-space-2); padding: var(--kb-space-2); border-radius: var(--kb-radius-sm); background: rgba(var(--brand-rgb), 0.08); font-size: var(--kb-fs-sm); }
 .invite-link code { display: block; margin: var(--kb-space-1) 0; word-break: break-all; }
-.invite-landing { width: min(420px, calc(100vw - 32px)); padding: var(--kb-space-5); border-radius: var(--kb-radius); border: 1px solid var(--kb-line-strong); background: var(--card); color: var(--fg); z-index: 1000000; }
-.invite-landing::backdrop { background: var(--lt-b-000000b2, rgba(0, 0, 0, 0.7)); }
-.invite-error { color: var(--crit); font-size: var(--kb-fs-sm); }
 
 /* Immich (Batch 6) */
 .immich-card { margin-bottom: var(--kb-space-4); padding: var(--kb-space-3); border-radius: var(--kb-radius); border: 1px solid var(--kb-line-strong); }

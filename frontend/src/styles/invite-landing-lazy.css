@@ -1,0 +1,10 @@
+/* The sign-up form an invite link opens over the sign-in screen. It loads with invites.js, before anyone is
+   signed in, so it cannot live in the management styles (which load only after sign-in). */
+.invite-landing { width: min(420px, calc(100vw - 32px)); padding: var(--kb-space-5); border-radius: var(--kb-radius); border: 1px solid var(--kb-line-strong); background: var(--card); color: var(--fg); z-index: 1000000; }
+.invite-landing::backdrop { background: var(--lt-b-000000b2, var(--kb-shade-40)); }
+.invite-landing h2 { margin: 0 0 var(--kb-space-1); font-size: var(--kb-fs-lg); }
+.invite-landing p { margin: 0 0 var(--kb-space-3); color: var(--muted); font-size: var(--kb-fs-sm); }
+.invite-accept { display: flex; flex-direction: column; align-items: stretch; gap: var(--kb-space-2); }
+.invite-accept label { display: flex; flex-direction: column; gap: 2px; font-size: var(--kb-fs-xs); color: var(--muted); }
+.invite-accept input { min-height: var(--kb-btn-h); padding: 0 var(--kb-space-2); border-radius: var(--kb-radius-sm); border: 1px solid var(--kb-line-strong); background: var(--kb-shade-30); color: var(--fg); font-size: var(--kb-fs-sm); }
+.invite-error { margin: 0; color: var(--crit); font-size: var(--kb-fs-sm); }

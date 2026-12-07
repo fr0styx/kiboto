@@ -20,9 +20,16 @@ def test_without_the_list_only_length_and_the_default_count(monkeypatch):
     assert password_policy.password_problem("qwerty123")
 
 
-def test_accepting_an_invite_refuses_a_common_password(client):
-    r = client.post("/api/invite/not-a-real-token/accept", json={"username": "sam", "password": "qwerty123"})
+def test_accepting_an_invite_refuses_a_common_password(client, auth_headers):
+    made = client.post("/api/invites", json={"role_id": "kid", "days": 3}, headers=auth_headers)
+    assert made.status_code == 200, made.text
+    r = client.post(f"/api/invite/{made.json()['token']}/accept", json={"username": "sam", "password": "qwerty123"})
     assert r.status_code == 400 and "most used" in r.json()["detail"]
+
+
+def test_a_dead_invite_link_says_so_before_the_password(client):
+    r = client.post("/api/invite/not-a-real-token/accept", json={"username": "sam", "password": "qwerty123"})
+    assert r.status_code == 404 and "not valid" in r.json()["detail"]
 
 
 def test_a_new_sftp_user_refuses_a_common_password(client, auth_headers, monkeypatch):

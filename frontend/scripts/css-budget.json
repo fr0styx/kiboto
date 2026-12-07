@@ -3,7 +3,7 @@
   "buttonClasses": 76,
   "inlineStyles": 969,
   "emojiIcons": 2,
-  "colours": 2503,
+  "colours": 2502,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -146,7 +146,7 @@
     "frontend/src/styles/52-jobs-centre.css": 3,
     "frontend/src/styles/53-getting-started.css": 2,
     "frontend/src/styles/54-empty-state.css": 3,
-    "frontend/src/styles/55-snapshots.css": 2,
+    "frontend/src/styles/55-snapshots.css": 1,
     "frontend/src/styles/56-phone.css": 4,
     "frontend/src/styles/57-light-surfaces.css": 9,
     "frontend/src/styles/59-icons.css": 6,

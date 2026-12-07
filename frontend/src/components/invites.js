@@ -6,6 +6,7 @@ import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { ApiError } from '../api.js';
 import { showToast } from '../toast.js';
+import '../styles/invite-landing-lazy.css';
 
 export const ROLES = () => [
   ['share_user', t('invite.role_member', 'Family member')],

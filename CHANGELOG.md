@@ -576,6 +576,10 @@ Files: download managers and players that check a file with a HEAD request first
 
 Fans: Kiboto no longer announces "disk fans at full speed" for a drive without a temperature reading when it can only read the fans (a container without access to the fan controls).
 
+People: the sign-up form an invite link opens is styled again; before, it showed as plain unstyled text over the sign-in screen.
+
+People: an invite link that is no longer valid now says so first, instead of asking for a better password.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

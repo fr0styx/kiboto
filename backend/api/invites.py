@@ -142,10 +142,13 @@ def accept(token: str, req: AcceptIn, request: Request):
     _limit(request)
     from backend.password_policy import password_problem
 
+    inv = lookup_invite(token)  # a dead link says so first, not that the password needs work
+    if not inv:
+        raise HTTPException(status_code=404, detail="This invite link is not valid any more.")
     problem = password_problem(req.password)
     if problem:
         raise ApiError(400, problem, error="weak_password", text=getattr(problem, "text", None))
-    extras = invite_extras(lookup_invite(token) or {})
+    extras = invite_extras(inv)
     try:
         user = accept_invite(token, req.username, req.display_name or req.username, req.password)
     except LookupError:

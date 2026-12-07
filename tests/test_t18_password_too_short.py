@@ -15,8 +15,10 @@ def _too_short(r):
     assert "at least" in body["detail"]
 
 
-def test_accepting_an_invite_with_a_short_password_says_it_is_too_short(client):
-    r = client.post("/api/invite/not-a-real-token/accept", json={"username": "sam", "password": "short"})
+def test_accepting_an_invite_with_a_short_password_says_it_is_too_short(client, auth_headers):
+    made = client.post("/api/invites", json={"role_id": "kid", "days": 3}, headers=auth_headers)
+    assert made.status_code == 200, made.text
+    r = client.post(f"/api/invite/{made.json()['token']}/accept", json={"username": "sam", "password": "short"})
     _too_short(r)
 
 
