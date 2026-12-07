@@ -334,7 +334,7 @@ def _mount_zfs_pool_datasets(pool_id: str, do: Run) -> None:
     """Mounts only unmounted canmount=on datasets belonging to `pool_id` (never touches other pools)."""
     l_code, l_out, l_err = do(["zfs", "list", "-H", "-o", "name,mounted,canmount", "-r", pool_id])
     if l_code != 0:
-        m_code, m_out, m_err = do(["zfs", "mount", pool_id])
+        m_code, m_out, m_err = do(["zfs", "mount", "-o", "nosuid,nodev", pool_id])
         if m_code != 0:
             logger.warning("[Storage] zfs mount %s after unlock: %s", pool_id, (m_err or m_out or l_err)[:200])
         return
@@ -349,7 +349,7 @@ def _mount_zfs_pool_datasets(pool_id: str, do: Run) -> None:
             and mounted != "yes"
             and canmount == "on"
         ):
-            m_code, m_out, m_err = do(["zfs", "mount", ds_name])
+            m_code, m_out, m_err = do(["zfs", "mount", "-o", "nosuid,nodev", ds_name])  # DOOR-19
             if m_code != 0:
                 logger.warning("[Storage] zfs mount %s after unlock: %s", ds_name, (m_err or m_out)[:200])
 

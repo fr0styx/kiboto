@@ -565,6 +565,31 @@ def _open_nofollow(folder: str, create: bool = False) -> int:
     return fd
 
 
+def _running_containers() -> list[dict[str, Any]]:
+    """Docker's running containers with their mounts; none when Docker does not answer."""
+    from backend.docker_client import docker_request
+
+    try:
+        status, found = docker_request("GET", "/containers/json", timeout=10)
+    except (OSError, RuntimeError):  # no Docker here: the open-files check still runs
+        return []
+    return found if status == 200 and isinstance(found, list) else []
+
+
+def _mounted_again(p: dict[str, Any], run: Callable[[list[str]], tuple[int, str, str]]) -> None:
+    """An erase that stopped before any drive was erased: a pool it unmounted is mounted again, so
+    it is not left registered but unreachable (and the erase can be tried again)."""
+    mp = str(p.get("mountpoint") or "")
+    row = pool_registry.find(str(p.get("pool") or ""))
+    if not mp or not row or os.path.ismount(mp) or p.get("kind") == "zfs":
+        return
+    why = pool_registry.bring_back(row, run)
+    if why:
+        logger.warning("[Storage] %s stays unmounted after the stopped erase: %s", p.get("name"), why)
+    else:
+        logger.warning("[Storage] %s is mounted again: nothing was erased", p.get("name"))
+
+
 class GenericLinuxStorageAdapter(StoragePlatformAdapter):
     """
     Generic Linux Storage Platform Adapter.
@@ -1423,6 +1448,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 # chosen on the Protection page (B5)
                 "-O",
                 f"{pool_registry.DEBIAN_SCRUB}=disable",
+                *(a for k, v in pool_registry.ZFS_SAFE.items() for a in ("-O", f"{k}={v}")),  # DOOR-19
                 *enc_args,
                 "-m",
                 target_mount,
@@ -1435,7 +1461,14 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             self._must_luks(cmd, "mkfs.btrfs", name, luks)
 
             # Mount with modern zstd compression and fast noatime
-            mount_cmd = ["mount", "-o", BTRFS_MOUNT_OPTIONS, "--", resolved_disks[0], target_mount]
+            mount_cmd = [
+                "mount",
+                "-o",
+                pool_registry.safe_options(BTRFS_MOUNT_OPTIONS),
+                "--",
+                resolved_disks[0],
+                target_mount,
+            ]
             self._must_luks(mount_cmd, "mount", name, luks)
 
             # Create default subvolumes for shares and snapshots
@@ -1444,7 +1477,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
 
         elif fs_lower == "ext4":
             self._must_luks(["mkfs.ext4", "-F", "-L", name, resolved_disks[0]], "mkfs.ext4", name, luks)
-            self._must_luks(["mount", "--", resolved_disks[0], target_mount], "mount", name, luks)
+            mount_cmd = ["mount", "-o", pool_registry.safe_options(), "--", resolved_disks[0], target_mount]
+            self._must_luks(mount_cmd, "mount", name, luks)
 
         pool_registry.record(
             name,
@@ -1761,10 +1795,14 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         from backend.hardware.pal import pool_erase
 
         self._no_merged_folder(self.resolve_pool(pool_id))
+        p: dict[str, Any] = {}
         try:
             p = pool_erase.plan(self.resolve_pool(pool_id), self._run_cmd)
+            pool_erase.holders(p, self._run_cmd, _running_containers())
             erased = pool_erase.execute(p, self._run_cmd)
         except pool_erase.EraseRefused as e:
+            if p and not e.erased:
+                _mounted_again(p, self._run_cmd)
             raise RuntimeError(_said_plainly(e, pool_id)) from e
         logger.warning("[Storage] pool %s deleted, drives erased: %s", p["pool"], erased)
         pool_registry.forget(p["pool"])
@@ -1876,12 +1914,14 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         if code != 0 and _used_elsewhere(err or out):
             code, out, err = self._run_cmd(["zpool", "import", "-f", guid])
         if code != 0:
-            self._run_cmd(["zpool", "import", "-o", "readonly=on", "-o", "cachefile=none", "-f", guid])  # as it was
+            safe = ",".join(pool_registry.SAFE_OPTIONS)
+            self._run_cmd(["zpool", "import", "-o", "readonly=on", "-o", "cachefile=none", "-o", safe, "-f", guid])
             raise RuntimeError(f"{pool.name} could not be opened for changes: {(err or out).strip()}")
         _c, zmnt, _e = self._run_cmd(["zfs", "get", "-Hp", "-o", "value", "mountpoint", pool.id])
-        pool_registry.record(
+        row = pool_registry.record(
             pool.id, "zfs", pool.fs_profile or "", guid, [], zmnt.strip() or f"/{pool.id}", origin="imported"
         )
+        pool_registry.make_safe(row, self._run_cmd)  # one of this system's pools now: kept nosuid,nodev (DOOR-19)
         return {"status": "writable", "pool_id": pool.id}
 
     def import_pool(
@@ -1940,8 +1980,18 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                     "message": f"OpenZFS pool '{pool_id}' successfully imported.",
                 }
             # A pool from elsewhere is opened for reading only and is not kept across a restart:
-            # nothing on it changes until the person allows changes (allow_changes).
-            cmd = ["zpool", "import", "-o", "readonly=on", "-o", "cachefile=none"]
+            # nothing on it changes until the person allows changes (allow_changes). Its datasets are
+            # mounted without set-user-ID files or devices (DOOR-19), for this import only.
+            cmd = [
+                "zpool",
+                "import",
+                "-o",
+                "readonly=on",
+                "-o",
+                "cachefile=none",
+                "-o",
+                ",".join(pool_registry.SAFE_OPTIONS),
+            ]
             code, out, err = self._run_cmd(cmd + (["-f"] if force else []) + [guid or pool_id])
             if code != 0:
                 why = (err or out).strip()
@@ -1967,9 +2017,10 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             made = not os.path.isdir(mnt)
             os.makedirs(mnt, exist_ok=True)
             pool_registry.protect(mnt, self._run_cmd)
-            code, out, err = self._run_cmd(["mount", "-L", pool_id, "--", mnt])
+            safe = ["-o", pool_registry.safe_options()]  # DOOR-19
+            code, out, err = self._run_cmd(["mount", *safe, "-L", pool_id, "--", mnt])
             if code != 0:
-                code, out, err = self._run_cmd(["mount", "--", f"/dev/disk/by-label/{pool_id}", mnt])
+                code, out, err = self._run_cmd(["mount", *safe, "--", f"/dev/disk/by-label/{pool_id}", mnt])
             if code != 0 and made:  # no such pool: the folder made for it does not stay behind, locked
                 pool_registry.unprotect(mnt, self._run_cmd)
                 with contextlib.suppress(OSError):

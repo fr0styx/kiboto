@@ -14081,4 +14081,5 @@ export default {
   "fanb.none": "Aucun ventilateur que Kiboto pourrait piloter n'a été trouvé sur ce PC.",
   "fan.bios": "GÉRÉS PAR LA CARTE",
   "fan.bios_title": "Kiboto lit seulement les ventilateurs de ce PC ; les réglages de la carte les pilotent.",
+  "srv.no_pool_yet": "Créez d'abord un pool de stockage. Kiboto ne garde ni machines virtuelles, ni images d'installation, ni apps sur le disque système.",
 };

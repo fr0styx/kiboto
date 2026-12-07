@@ -31,9 +31,10 @@ class EraseRefused(Exception):
     """The erase would not be certain; nothing was changed. The message is for the person; what the
     tool itself said is `detail`, for the log (never in the message: it reads as a fault of theirs)."""
 
-    def __init__(self, message: str, detail: str = ""):
+    def __init__(self, message: str, detail: str = "", erased: list[str] | None = None):
         super().__init__(message)
         self.detail = (detail or "").strip()[:400]
+        self.erased = list(erased or [])  # drives already erased when it stopped
 
 
 def kind_of(pool: Any) -> str:
@@ -201,6 +202,34 @@ def plan(pool: Any, run: Run) -> dict[str, Any]:
     }
 
 
+def holders(p: dict[str, Any], run: Run, containers: list[dict[str, Any]]) -> None:
+    """Refuses (EraseRefused) while something holds the pool: a running app with a folder on it
+    (`containers`, Docker's list of running ones) or another program with files open there. Checked
+    before the pool is stopped: unmounted under a running app, its drives stay busy and can't be
+    erased, and the pool would be left neither mounted nor deleted."""
+    mp = str(p.get("mountpoint") or "").rstrip("/")
+    if not mp:
+        return
+    apps = sorted(
+        str((c.get("Names") or ["/?"])[0]).lstrip("/")
+        for c in containers
+        if any(
+            str(m.get("Source") or "").rstrip("/") in (mp,) or str(m.get("Source") or "").startswith(mp + "/")
+            for m in c.get("Mounts") or []
+        )
+    )
+    code, out, _err = run(["fuser", "-m", mp])
+    others = len(out.split()) if code == 0 else 0
+    if apps:
+        raise EraseRefused(
+            f"{p['name']} is in use by the apps {', '.join(apps)}. Stop them, then delete the pool again."
+        )
+    if others:
+        raise EraseRefused(
+            f"{p['name']} is in use: {others} programs have files open on it. Close them, then delete the pool again."
+        )
+
+
 def execute(p: dict[str, Any], run: Run) -> list[str]:
     """Stops the pool, then erases each confirmed drive's signatures. Returns the drives erased."""
     kind, name = p["kind"], p["pool"]
@@ -223,7 +252,8 @@ def execute(p: dict[str, Any], run: Run) -> list[str]:
             run(["mdadm", "--zero-superblock", dev])
         code, out, err = run(["wipefs", "-a", dev])
         if code != 0:
-            raise EraseRefused(f"{dev} was not erased; the drives before it were.", err or out)
+            said = "the drives before it were" if erased else "no drive was"
+            raise EraseRefused(f"{dev} was not erased; {said}.", err or out, erased)
         erased.append(dev)
     for disk in p.get("whole_disks") or []:  # after its partitions: the table that named them
         run(["wipefs", "-a", disk])

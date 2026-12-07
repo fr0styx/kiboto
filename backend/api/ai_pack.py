@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from backend.api.pool_first import pool_first
 from backend.auth import KIB_MANAGE, require_scope
 from backend.services import ai_pack
 
@@ -26,7 +27,7 @@ async def pack_status():
     return await asyncio.to_thread(lambda: ai_pack.status(get_rag_engine().get_config()))
 
 
-@router.post("/ai/pack/install", dependencies=[Depends(require_scope(KIB_MANAGE))])
+@router.post("/ai/pack/install", dependencies=[Depends(require_scope(KIB_MANAGE)), Depends(pool_first)])
 def pack_install(req: PackInstallRequest | None = None):
     req = req or PackInstallRequest()
 

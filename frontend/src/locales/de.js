@@ -14081,4 +14081,5 @@ export default {
   "fanb.none": "Auf diesem PC wurde kein Lüfter gefunden, den Kiboto steuern könnte.",
   "fan.bios": "VOM BOARD GESTEUERT",
   "fan.bios_title": "Kiboto liest die Lüfter dieses PCs nur; die Einstellungen des Boards steuern sie.",
+  "srv.no_pool_yet": "Legen Sie zuerst einen Speicherpool an. Kiboto legt keine virtuellen Maschinen, Installationsabbilder oder Apps auf der Systemfestplatte ab.",
 };

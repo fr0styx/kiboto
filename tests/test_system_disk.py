@@ -131,6 +131,10 @@ def test_the_routes(box, client, auth_headers, monkeypatch):
     monkeypatch.setattr(samba, "get_storage_platform", lambda: adapter)
     monkeypatch.setattr(storage, "get_storage_platform", lambda: adapter)
     monkeypatch.setattr(samba_engine, "validate_share", lambda share: None)
+    # no shares yet, without reading the host's own Samba settings (unreadable on a Mac)
+    engine = type("Engine", (), {"get_share": lambda self, n: None, "list_shares": lambda self: []})()
+    monkeypatch.setattr(samba, "get_samba_engine", lambda: engine)
+    monkeypatch.setattr(samba_engine, "get_samba_engine", lambda: engine)
     r = client.post(
         "/api/samba/shares", headers=auth_headers, json={"name": "loose", "path": os.path.join(box.main, "loose")}
     )

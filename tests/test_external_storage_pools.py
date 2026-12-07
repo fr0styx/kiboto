@@ -208,7 +208,17 @@ def test_import_pool_zfs():
     assert res["status"] == "imported"
     assert res["pool_id"] == "ext_das_vault"
     # a pool Kiboto has no record of is opened for reading only, and never forced unasked
-    assert recorded_cmds[0] == ["zpool", "import", "-o", "readonly=on", "-o", "cachefile=none", "ext_das_vault"]
+    assert recorded_cmds[0] == [
+        "zpool",
+        "import",
+        "-o",
+        "readonly=on",
+        "-o",
+        "cachefile=none",
+        "-o",
+        "nosuid,nodev",
+        "ext_das_vault",
+    ]
     assert res["read_only"] is True
 
 

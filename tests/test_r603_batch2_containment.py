@@ -242,9 +242,9 @@ def test_pool_encryption_per_pool_mount_and_luks_rollback(tmp_path, monkeypatch)
         return 0, "", ""
 
     pool_encryption._mount_zfs_pool_datasets("tank", fake_do)
-    assert ["zfs", "mount", "tank"] in cmds
-    assert ["zfs", "mount", "tank/docs"] in cmds
-    assert ["zfs", "mount", "tank/photos"] not in cmds
+    assert ["zfs", "mount", "-o", "nosuid,nodev", "tank"] in cmds
+    assert ["zfs", "mount", "-o", "nosuid,nodev", "tank/docs"] in cmds
+    assert ["zfs", "mount", "-o", "nosuid,nodev", "tank/photos"] not in cmds
     assert not any(c == ["zfs", "mount", "-a"] for c in cmds)
 
     # LUKS mid-loop failure rolls back luksAddKey on already-updated drives

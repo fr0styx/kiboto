@@ -14081,4 +14081,5 @@ export default {
   "fanb.none": "No fan Kiboto could drive was found on this PC.",
   "fan.bios": "RUN BY THE BOARD",
   "fan.bios_title": "Kiboto only reads the fans on this PC; the board's own settings run them.",
+  "srv.no_pool_yet": "Make a storage pool first. Kiboto keeps no virtual machines, installer images or apps on the system disk.",
 };

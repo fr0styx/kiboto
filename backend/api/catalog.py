@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
 
+from backend.api.pool_first import pool_first
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
 
@@ -206,7 +207,9 @@ async def post_docker_catalog_source_toggle(source_id: str, req: AppSourceToggle
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.post("/docker/catalog/sideload", dependencies=[Depends(require_scope("containers:manage"))])
+@router.post(
+    "/docker/catalog/sideload", dependencies=[Depends(require_scope("containers:manage")), Depends(pool_first)]
+)
 async def post_docker_catalog_sideload(req: AppSideloadRequest):
     """Sideloads an application from a URL (e.g. GitHub raw zett-app.json / compose) or direct manifest content.
     Unraid templates, CasaOS and Umbrel apps (or a GitHub folder of their app stores) are converted and
@@ -384,7 +387,9 @@ def _install_folders_need_admin(req: AppDeployRequest | None, principal: Any) ->
     return operator_mounts.reasons(principal, paths=paths)
 
 
-@router.post("/docker/catalog/{app_id}/deploy", dependencies=[Depends(require_scope("containers:manage"))])
+@router.post(
+    "/docker/catalog/{app_id}/deploy", dependencies=[Depends(require_scope("containers:manage")), Depends(pool_first)]
+)
 async def post_docker_catalog_deploy(
     app_id: str,
     req: AppDeployRequest | None = None,

@@ -142,6 +142,8 @@ Videos in private folders are never looked up on TMDb, and a year alone in a nam
 
 The DLNA media server never shows or plays anything in a person's private folder, whatever folder is picked.
 
+Every storage pool is now mounted without set-user-ID files or device nodes (ZFS pools by their setuid and devices properties), so a file on a share or written by an app can't be used to gain root or reach the drives.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -331,6 +333,10 @@ A refused terminal into an app with host powers now says why it closed.
 The Activity rows for an administrator's password given for an app change now show the address it came from.
 
 On a PC that isn't a Zettlab board, Kiboto now only reads the fans until you turn fan control on in the fan window and choose which fans cool the drives; the others are never written, and each fan gets the board's own settings back when Kiboto stops driving it.
+
+On Kiboto OS, virtual machines, installer images and apps now wait for a storage pool ("Make a storage pool first") instead of filling the system disk.
+
+Deleting a storage pool is refused while apps or programs still use it, instead of leaving it unmounted but not deleted; an erase that stops before any drive is erased mounts the pool again.
 
 #### New
 

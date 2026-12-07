@@ -140,17 +140,24 @@ def test_btrfs_is_scanned_then_mounted_by_its_id(tmp_path, tools):
     assert reg.bring_back(row, tools) == ""
     names = [c[0] + " " + c[1] for c in tools.ran]
     assert names.index("btrfs device") < names.index("mount -o")
-    assert tools.did("mount") == [["mount", "-o", "noatime", "--", "UUID=u-1", row["mountpoint"]]]
+    assert tools.did("mount") == [["mount", "-o", "noatime,nosuid,nodev", "--", "UUID=u-1", row["mountpoint"]]]
     assert tools.did("chattr +i")  # the new folder is closed before anything is mounted on it
 
 
 def test_a_mirror_with_a_drive_gone_comes_up_read_only(tmp_path, tools):
     row = _row(tmp_path, options="noatime")
     tools.answers["findmnt"] = (1, "", "")
-    tools.answers["mount -o noatime -- UUID"] = (32, "", "fsconfig() failed")
+    tools.answers["mount -o noatime,nosuid,nodev -- UUID"] = (32, "", "fsconfig() failed")
     assert reg.bring_back(row, tools) == ""
-    assert tools.did("mount")[-1] == ["mount", "-o", "noatime,degraded,ro", "--", "UUID=u-1", row["mountpoint"]]
-    tools.answers["mount -o noatime,degraded,ro"] = (32, "", "still no")
+    assert tools.did("mount")[-1] == [
+        "mount",
+        "-o",
+        "noatime,nosuid,nodev,degraded,ro",
+        "--",
+        "UUID=u-1",
+        row["mountpoint"],
+    ]
+    tools.answers["mount -o noatime,nosuid,nodev,degraded,ro"] = (32, "", "still no")
     assert "fsconfig" in reg.bring_back(row, tools)
 
 
@@ -159,7 +166,7 @@ def test_a_pool_without_a_second_copy_is_not_forced(tmp_path, tools):
     tools.answers["findmnt"] = (1, "", "")
     tools.answers["mount"] = (32, "", "can't find UUID=e-1")
     assert "can't find" in reg.bring_back(row, tools)
-    assert tools.did("mount") == [["mount", "--", "UUID=e-1", row["mountpoint"]]]
+    assert tools.did("mount") == [["mount", "-o", "nosuid,nodev", "--", "UUID=e-1", row["mountpoint"]]]
 
 
 def test_zfs_is_imported_by_its_id(tmp_path, tools):
@@ -187,7 +194,7 @@ def test_start_brings_back_all_but_the_ejected(tmp_path, tools):
     _row(tmp_path, name="away", fs="ext4", profile="single", uuid="e-2")
     reg.set_ejected("away", True)
     tools.answers["findmnt"] = (1, "", "")
-    tools.answers["mount -- UUID=e-1"] = (32, "", "can't find UUID=e-1")
+    tools.answers["mount -o nosuid,nodev -- UUID=e-1"] = (32, "", "can't find UUID=e-1")
     done = reg.bring_back_all(tools)
     assert done == {"media": "", "docs": "can't find UUID=e-1"}
 
@@ -268,7 +275,7 @@ def test_an_ejected_pool_is_away_on_purpose_and_can_be_found_again(nas, tools, t
     tools.answers["findmnt -rno UUID -M"] = (1, "", "")
     res = nas.import_pool("docs", fs_type="ext4")
     assert res["status"] == "imported" and res["mountpoint"] == str(mp)
-    assert tools.did("mount -- UUID=e-1") and reg.find("docs")["ejected"] is False
+    assert tools.did("mount -o nosuid,nodev -- UUID=e-1") and reg.find("docs")["ejected"] is False
     tools.answers["mount"] = (32, "", "can't find UUID=e-1")
     with pytest.raises(RuntimeError, match="docs could not be mounted: can't find"):
         nas.import_pool("docs", fs_type="ext4")
@@ -512,10 +519,10 @@ def test_debians_monthly_scrub_is_turned_off_once_on_each_zfs_pool_at_start(tmp_
     tools.answers["findmnt"] = (0, "u-1", "")
     tools.answers["zfs get -H -o value org.debian:periodic-scrub"] = (0, "-\n", "")
     assert reg.bring_back_all(tools) == {"tank": "", "media": ""}
-    assert tools.did("zfs set") == [["zfs", "set", "org.debian:periodic-scrub=disable", "tank"]]
+    assert tools.did("zfs set org.debian") == [["zfs", "set", "org.debian:periodic-scrub=disable", "tank"]]
     tools.answers["zfs get -H -o value org.debian:periodic-scrub"] = (0, "disable\n", "")
     reg.bring_back_all(tools)
-    assert len(tools.did("zfs set")) == 1  # already off: nothing written
+    assert len(tools.did("zfs set org.debian")) == 1  # already off: nothing written
 
 
 def test_a_new_zfs_pool_is_made_with_debians_scrub_off(nas, tools, tmp_path):

@@ -770,6 +770,7 @@ export default {
   "srv.nfs_force_on_homes": "An NFS share that holds people's private folders must map every client to the file server's user (all_squash, 65534 and 100).",
   "srv.nfs_no_server": "This install has no NFS server, so folders can't be shared over NFS here.",
   "srv.nfs_unsafe": "NFS clients may not act as root or as a system account. Choose root_squash or all_squash, and user and group numbers from 1000 (or the file server's own, 65534 and 100).",
+  "srv.no_pool_yet": "Make a storage pool first. Kiboto keeps no virtual machines, installer images or apps on the system disk.",
   "srv.note_too_long": "A note holds at most {max} bytes.",
   "srv.operator_mounts_need_admin": "{app} would reach {reasons}. An administrator's password is needed to allow it.",
   "srv.os_not_yet": "This is not available on Kiboto OS yet.",

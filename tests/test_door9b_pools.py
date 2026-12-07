@@ -164,7 +164,7 @@ def test_a_record_names_its_device_after_the_options_end(monkeypatch, tmp_path):
     run = _runner([(["findmnt"], (1, "", ""))])
     row = {"name": "media", "fs_type": "ext4", "uuid": "e-1", "mountpoint": str(tmp_path / "media")}
     reg.bring_back(row, run)
-    assert ["mount", "--", "UUID=e-1", str(tmp_path / "media")] in run.calls
+    assert ["mount", "-o", "nosuid,nodev", "--", "UUID=e-1", str(tmp_path / "media")] in run.calls
 
 
 def test_the_system_ids_are_what_the_system_runs_from():
@@ -235,4 +235,4 @@ def test_new_and_imported_pools_name_their_device_after_the_options_end(store):
     a._run_cmd = run
     (store / "docs").mkdir()
     a._import_pool_here("docs", fs_type="ext4", target_mount=str(store / "docs"))
-    assert ["mount", "-L", "docs", "--", str(store / "docs")] in run.calls
+    assert ["mount", "-o", "nosuid,nodev", "-L", "docs", "--", str(store / "docs")] in run.calls

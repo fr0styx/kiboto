@@ -21,6 +21,10 @@ ON_SYSTEM_DISK = (
     "share_system_disk",
 )
 NO_POOL = ("Make a storage pool first. Kiboto keeps no shared folders on the system disk.", "share_no_pool")
+NO_POOL_YET = (
+    "Make a storage pool first. Kiboto keeps no virtual machines, installer images or apps on the system disk.",
+    "no_pool_yet",
+)
 
 
 def applies() -> bool:
@@ -40,6 +44,43 @@ def first_pool() -> str:
         if not row.get("ejected") and mp and os.path.ismount(mp):
             return mp
     return ""
+
+
+def waits_for_pool() -> bool:
+    """A managed host with no pool yet: virtual machines, installer images and apps are refused
+    (NO_POOL_YET) rather than put on the system disk, where the first machine kept them for good."""
+    return applies() and not first_pool()
+
+
+def left_behind() -> dict[str, Any]:
+    """What was put on the system disk before there was a pool and stayed there now that there is
+    one: {"vms": machines in the data folder, "apps": apps' folders in the main storage folder}.
+    Empty where nothing stayed (or elsewhere than a managed host)."""
+    if not applies() or not first_pool():
+        return {}
+    from backend import config, places
+
+    found: dict[str, Any] = {}
+    vms = os.path.join(config.DATA_DIR, "vms")
+    if os.path.realpath(places.recorded("vms") or "/") == os.path.realpath(vms):
+        found["vms"] = len(_folders(vms, skip=("isos",)))
+    apps = os.path.join(config.POOL_PATH, "appdata")
+    if on_it(apps):
+        found["apps"] = sorted(_folders(apps))
+    return {k: v for k, v in found.items() if v}
+
+
+def _folders(path: str, skip: tuple[str, ...] = ()) -> list[str]:
+    """The folders in `path` that are a machine or an app: hidden ones (.backups) and the shared
+    disk bases (_bases), which go with their machines, are not counted."""
+    try:
+        return [
+            e
+            for e in os.listdir(path)
+            if e not in skip and not e.startswith((".", "_")) and os.path.isdir(os.path.join(path, e))
+        ]
+    except OSError:
+        return []
 
 
 def on_it(path: str, rows: list[dict[str, Any]] | None = None) -> bool:

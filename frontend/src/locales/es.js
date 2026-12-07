@@ -14081,4 +14081,5 @@ export default {
   "fanb.none": "No se encontró en este PC ningún ventilador que Kiboto pueda controlar.",
   "fan.bios": "LOS LLEVA LA PLACA",
   "fan.bios_title": "Kiboto solo lee los ventiladores de este PC; los ajustes de la propia placa los controlan.",
+  "srv.no_pool_yet": "Primero crea un grupo de almacenamiento. Kiboto no guarda máquinas virtuales, imágenes de instalación ni apps en el disco del sistema.",
 };

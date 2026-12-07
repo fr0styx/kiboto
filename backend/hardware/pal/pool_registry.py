@@ -22,6 +22,8 @@ from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, locked_json
 
 Runner = Callable[[list[str]], tuple[int, str, str]]
+ST_NOSUID = getattr(os, "ST_NOSUID", 2)
+ST_NODEV = getattr(os, "ST_NODEV", 4)  # Linux's value where Python doesn't name it
 KINDS = ("zfs", "btrfs", "ext4", "xfs")  # xfs: only ever imported, never made
 BTRFS_SURVIVES_A_DRIVE = ("raid1", "raid1c3", "raid1c4", "raid10")
 
@@ -33,6 +35,11 @@ _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,254}")
 _UUID = re.compile(r"[0-9A-Za-z][0-9A-Za-z-]{0,63}")  # a guid or UUID: never an option
 _OPTION = re.compile(r"[a-z0-9_]+(=[A-Za-z0-9_:./-]+)?")
 _UNSAFE_OPTIONS = {"suid", "dev", "exec"}  # the defaults: never asked for by name in a record
+# No set-user-ID files and no device nodes on any pool (DOOR-19): a file put on a share or written
+# by an app can't become a way to root or to the drives. Apps get their devices from the host's
+# /dev and run from Docker's own folder on the system disk, so none of the app catalog needs either.
+SAFE_OPTIONS = ("nosuid", "nodev")
+ZFS_SAFE = {"setuid": "off", "devices": "off"}
 _UNSAFE_OPTION_NAMES = {"subvol", "subvolid"}  # another part of a btrfs (the system disk's own) is no pool
 _SYSTEM_DIRS = (
     "/bin",
@@ -381,6 +388,43 @@ def unprotect(mountpoint: str, run: Runner) -> None:
         run(["chattr", "-i", mountpoint])
 
 
+def safe_options(options: str = "") -> str:
+    """Mount options with nosuid and nodev added (DOOR-19)."""
+    have = [o for o in str(options or "").split(",") if o]
+    return ",".join(have + [o for o in SAFE_OPTIONS if o not in have])
+
+
+def _mount_flags(mountpoint: str) -> int | None:
+    try:
+        return os.statvfs(mountpoint).f_flag
+    except OSError:
+        return None
+
+
+def make_safe(row: dict[str, Any], run: Runner) -> bool:
+    """A pool that is there gets nosuid and nodev if it lacks them (DOOR-19): a ZFS pool by its own
+    setuid and devices properties (kept by the pool, so Debian's import at boot honours them too),
+    any other by a remount of its folder. True when something was changed now."""
+    if row.get("fs_type") == "zfs":
+        name = str(row.get("name") or "")
+        code, out, _ = run(["zfs", "get", "-H", "-o", "property,value", ",".join(ZFS_SAFE), name])
+        have = {k.strip(): v.strip() for k, _, v in (line.partition("\t") for line in out.splitlines())}
+        if code != 0 or all(have.get(k) == v for k, v in ZFS_SAFE.items()):
+            return False
+        code, _, err = run(["zfs", "set", *(f"{k}={v}" for k, v in ZFS_SAFE.items()), name])
+        if code != 0:
+            logger.warning("[Storage] %s could not be set to allow no set-user-ID files or devices: %s", name, err)
+        return code == 0
+    mp = str(row.get("mountpoint") or "")
+    flags = _mount_flags(mp) if mp and os.path.ismount(mp) else None
+    if flags is None or (flags & ST_NOSUID and flags & ST_NODEV):
+        return False
+    code, _, err = run(["mount", "-o", "remount," + ",".join(SAFE_OPTIONS), "--", mp])
+    if code != 0:
+        logger.warning("[Storage] %s could not be remounted without set-user-ID files or devices: %s", mp, err)
+    return code == 0
+
+
 LUKS_LOCKED = "locked (encrypted)"  # a pool on LUKS drives waiting for its key: not a failure (B16)
 
 
@@ -398,6 +442,7 @@ def bring_back(row: dict[str, Any], run: Runner, force: bool = False) -> str:
         # Debian's zfs-import-cache imports Kiboto's pools at boot: one that stays locked (encrypted,
         # no automatic unlock) has its empty folder made unwritable here (nothing when it is mounted)
         protect_zfs(row, run)
+        make_safe(row, run)
         return ""
     if not row.get("uuid"):
         return "its record has no id to find it by"
@@ -408,6 +453,8 @@ def bring_back(row: dict[str, Any], run: Runner, force: bool = False) -> str:
             # the system that used it last is the one whose settings were just brought back here
             code, out, err = run(["zpool", "import", "-f", row["uuid"]])
         protect_zfs(row, run)  # imported but locked (encrypted) or not mounted
+        if code == 0:
+            make_safe(row, run)
         return "" if code == 0 else (err or out or "zpool import failed").strip()
     mp = row["mountpoint"]
     try:
@@ -422,12 +469,12 @@ def bring_back(row: dict[str, Any], run: Runner, force: bool = False) -> str:
             return LUKS_LOCKED
     if row["fs_type"] == "btrfs":
         run(["btrfs", "device", "scan"])  # all drives of a pool must be known before it mounts
-    cmd = ["mount"] + (["-o", row["options"]] if row.get("options") else []) + ["--", f"UUID={row['uuid']}", mp]
+    cmd = ["mount", "-o", safe_options(row.get("options") or ""), "--", f"UUID={row['uuid']}", mp]
     code, out, err = run(cmd)
     if code != 0 and row["fs_type"] == "btrfs" and row.get("profile") in BTRFS_SURVIVES_A_DRIVE:
         # A mirror with a drive gone is what a mirror is for: its files stay readable. Read-only, so
         # nothing is written that the repair would have to sort out; the pool then shows as degraded.
-        opts = ",".join(x for x in (row.get("options"), "degraded", "ro") if x)
+        opts = ",".join((safe_options(row.get("options") or ""), "degraded", "ro"))
         code2, _out2, _err2 = run(["mount", "-o", opts, "--", f"UUID={row['uuid']}", mp])
         if code2 == 0:
             logger.warning("[Storage] Pool %s is mounted read-only with a drive missing", row["name"])

@@ -26,6 +26,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from backend import legacy_names
+from backend.api.pool_first import pool_first
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import DATA_DIR, HOST_PROC, POOL_PATH, VM_ISO_DIR, logger
 from backend.confirmations import require_confirmation
@@ -538,7 +539,7 @@ def _write_and_hash_chunk(f, data: bytes, hasher) -> None:
     hasher.update(data)
 
 
-@router.post("/isos/upload", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
+@router.post("/isos/upload", dependencies=[Depends(require_scope("vms:manage", "system:config")), Depends(pool_first)])
 async def upload_iso_file(
     request: Request,
     filename: str | None = None,
@@ -649,7 +650,10 @@ def get_official_catalog():
     return vm_catalog.with_local_state(vm_host.scan_isos(), vm_host.scan_disk_images())
 
 
-@router.post("/catalog/{catalog_id}/download", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
+@router.post(
+    "/catalog/{catalog_id}/download",
+    dependencies=[Depends(require_scope("vms:manage", "system:config")), Depends(pool_first)],
+)
 def download_official_iso(
     catalog_id: str,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
@@ -812,7 +816,7 @@ def _cloud_seed(new_vm: dict[str, Any], raw: dict[str, Any] | None) -> None:
     new_vm["cloud_init_user"] = settings["user"]
 
 
-@router.post("", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
+@router.post("", dependencies=[Depends(require_scope("vms:manage", "system:config")), Depends(pool_first)])
 @vm_qemu.locked
 def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Provisions a new virtual machine with dynamic headroom validation and volume mappings.

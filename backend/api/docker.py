@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from backend.api.pool_first import pool_first
 from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, require_scope, session_cookie
 from backend.config import docker_sock, logger
 from backend.confirmations import confirm_or_raise, require_confirmation
@@ -784,7 +785,7 @@ async def post_docker_stack_preview(stack_name: str, req: StackSaveRequest):
 
 @router.post(
     "/docker/stacks/{stack_name}/create",
-    dependencies=[Depends(require_scope("containers:manage"))],
+    dependencies=[Depends(require_scope("containers:manage")), Depends(pool_first)],
 )
 async def post_docker_stack_create(
     stack_name: str,
@@ -806,7 +807,7 @@ async def post_docker_stack_create(
 
 @router.post(
     "/docker/stacks/{stack_name}/apply",
-    dependencies=[Depends(require_scope("containers:manage"))],
+    dependencies=[Depends(require_scope("containers:manage")), Depends(pool_first)],
 )
 async def post_docker_stack_apply(
     stack_name: str,

@@ -181,6 +181,8 @@ def get_storage_pools() -> dict[str, Any]:
         "is_busy": adapter.is_storage_busy(),
         "pools": [_with_erasable(p.model_dump(), p, adapter) for p in pools],
         "system_disk_kept_free": system_disk.applies(),  # no shares there: Setup asks for a pool
+        # machines and apps' folders put on the system disk before there was a pool (APPSVM-4)
+        "left_on_system_disk": system_disk.left_behind(),
     }
 
 
