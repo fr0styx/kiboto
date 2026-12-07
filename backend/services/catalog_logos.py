@@ -1,7 +1,7 @@
 """App catalog logos through Kiboto (SEC-38).
 
-The catalog's logos live on cdn.jsdelivr.net (the dashboard-icons set) and, for some catalog
-sources, on raw.githubusercontent.com. The browser used to load them from there, so opening
+The catalog's logos live on raw.githubusercontent.com (the dashboard-icons set, and some catalog
+sources) and, for older catalog sources and installed apps' labels, on cdn.jsdelivr.net. The browser used to load them from there, so opening
 the catalog told those services which apps someone was looking at. Now the browser asks
 Kiboto (/api/docker/catalog/logo), which fetches each logo once, keeps it in DATA_DIR, and
 serves the copy. Only those two hosts, https, and raster images up to 512 KB; anything else
@@ -31,7 +31,8 @@ TIMEOUT = 8.0
 KNOWN_SECS = 60.0  # how long the catalog's list of logo addresses is kept
 MISS_RELOAD_SECS = 5.0  # an address not on the list: the list is read again, but not on every request
 _known: dict[str, Any] = {"at": 0.0, "urls": frozenset()}
-MISS_SECS = 24 * 3600  # a logo that couldn't be fetched isn't asked for again for a day
+MISS_SECS = 24 * 3600  # a logo that isn't there (or isn't a small picture) isn't asked for again for a day
+RETRY_SECS = 600  # one the host couldn't hand out just then (no network, a timeout, 403/429/5xx): ten minutes
 TYPES = {  # what the server says it is -> the bytes it must start with
     "image/png": b"\x89PNG\r\n\x1a\n",
     "image/jpeg": b"\xff\xd8\xff",
@@ -112,6 +113,22 @@ def _valid(data: bytes, ctype: str) -> bool:
     return bool(magic) and len(data) <= MAX_BYTES and data.startswith(magic)
 
 
+def _lasting(error: Exception | None) -> bool:
+    """Whether a failed fetch says the logo isn't there, rather than that the host couldn't hand it out
+    just then (jsDelivr answers 403 for files it hasn't cached, PK-3)."""
+    if not isinstance(error, urllib.error.HTTPError):
+        return False
+    return error.code < 500 and error.code not in (403, 408, 429)
+
+
+def _mark_miss(path: str, secs: float) -> None:
+    """Notes a logo as not there for `secs` (the file's age is what logo() reads)."""
+    with open(path, "w", encoding="utf-8"):
+        pass
+    at = time.time() - MISS_SECS + secs
+    os.utime(path, (at, at))
+
+
 def logo(url: str, fetcher: Callable[[str], tuple[bytes, str]] | None = None) -> tuple[bytes, str] | None:
     """The cached logo for url (fetched the first time), or None when there is none to show."""
     fetcher = fetcher or fetch
@@ -128,14 +145,14 @@ def logo(url: str, fetcher: Callable[[str], tuple[bytes, str]] | None = None) ->
     if os.path.exists(miss) and time.time() - os.path.getmtime(miss) < MISS_SECS:
         return None
     os.makedirs(cache_dir(), exist_ok=True)
+    failed: Exception | None = None
     try:
         data, ctype = fetcher(url)
     except Exception as e:
         logger.debug(f"catalog logo not fetched: {type(e).__name__}")
-        data, ctype = b"", ""
+        data, ctype, failed = b"", "", e
     if not _valid(data, ctype):
-        with open(miss, "w", encoding="utf-8"):
-            pass
+        _mark_miss(miss, RETRY_SECS if failed is not None and not _lasting(failed) else MISS_SECS)
         return None
     _write(f"{base}.{ctype.split('/')[1]}", data)
     return data, ctype

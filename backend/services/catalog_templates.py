@@ -23,7 +23,9 @@ Each template is deployed by backend/services/app_catalog.py through the Docker 
                     no port is mapped, the app answers on its own default_port
   address_bound     True when env (the app's or a companion's) uses {{host}} or {{port}}: the address
                     people open the app at, filled in from the installing browser (app_catalog.with_address)
-  logo              icon name from the dashboard-icons set (cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons)
+  logo              icon name from the dashboard-icons set (github.com/homarr-labs/dashboard-icons, png/);
+                    or a full https address on GitHub when the set has none (tests/test_pk3_catalog_logos.py
+                    checks that every one is published)
 
 Every template here was deployed on a real host and its web UI answered before it was added
 (scripts/verify_catalog.py repeats that check).
@@ -142,7 +144,7 @@ CURATED_APP_CATALOG: list[dict[str, Any]] = [
         "volumes": {"media": "/media"},
         "share_folders": {"media": "Media library"},
         "media_library": "/media",
-        "logo": "minidlna",
+        "logo": "dlna",  # the set has no MiniDLNA (ReadyMedia) icon
     },
     {
         "id": "plex",
@@ -1561,7 +1563,7 @@ MORE_APPS: list[dict[str, Any]] = [
         "setup": "ai-pack",
         "env": {},
         "volumes": {"models": "/models"},
-        "logo": "openvino",
+        "logo": "cpu",  # the set has no OpenVINO icon: a chip, for the Intel GPU it runs on
     },
     {
         "id": "ollama",
@@ -3078,7 +3080,8 @@ MORE_APPS: list[dict[str, Any]] = [
         "env": {"Java_Xms": "256m", "Java_Xmx": "1g"},
         "volumes": {},
         "tags": ["grammar", "writing"],
-        "logo": "languagetool",
+        # the dashboard-icons set has no LanguageTool icon; the selfh.st set (also on GitHub) has
+        "logo": "https://raw.githubusercontent.com/selfhst/icons/main/png/languagetool.png",
     },
     {
         "id": "kopia",
@@ -3550,8 +3553,10 @@ MORE_APPS: list[dict[str, Any]] = [
 
 CURATED_APP_CATALOG.extend(MORE_APPS)
 
-# Icons come from the dashboard-icons set (Apache-2.0); a missing icon falls back to an emoji
-ICON_URL = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/{}.png"
+# Icons come from the dashboard-icons set (Apache-2.0); a missing icon falls back to an emoji.
+# From GitHub itself: jsDelivr refuses every file of the set it has not cached already ("package size
+# exceeded the configured limit of 50 MB"), so some logos went missing at random (PK-3).
+ICON_URL = "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/{}.png"
 for _app in CURATED_APP_CATALOG:
     if _app.get("logo") and not str(_app["logo"]).startswith("http"):
         _app["logo"] = ICON_URL.format(_app["logo"])
