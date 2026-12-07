@@ -14070,4 +14070,5 @@ export default {
   "shpriv.no_browser": "这里无法使用文件夹选择器。",
   "ci.term_needs_admin": "[终端被拒绝：这个应用的终端需要管理员的密码。请重新打开终端来输入。]",
   "ci.term_refused": "[终端被拒绝：{reason}]",
+  "srv.video_rating_limit_move": "你的年龄限制不允许复制、移动或重命名此视频。",
 };

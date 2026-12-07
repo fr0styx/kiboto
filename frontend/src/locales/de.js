@@ -14070,4 +14070,5 @@ export default {
   "shpriv.no_browser": "Die Ordnerauswahl ist hier nicht verfügbar.",
   "ci.term_needs_admin": "[Terminal abgelehnt: Für das Terminal dieser App ist das Passwort eines Administrators nötig. Öffnen Sie das Terminal erneut, um es einzugeben.]",
   "ci.term_refused": "[Terminal abgelehnt: {reason}]",
+  "srv.video_rating_limit_move": "Ihre Altersgrenze erlaubt nicht, dieses Video zu kopieren, zu verschieben oder umzubenennen.",
 };

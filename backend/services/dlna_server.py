@@ -34,7 +34,7 @@ from urllib.parse import urlsplit
 
 from backend.config import logger
 from backend.services import dlna_xml
-from backend.services.dlna_content import FEATURES, Library, NoSuchObject, mime_of, source_protocols
+from backend.services.dlna_content import FEATURES, Library, NoSuchObject, left_out, mime_of, source_protocols
 from backend.services.dlna_relay import read_preface
 from backend.services.dlna_ssdp import CONNECTION_MANAGER, CONTENT_DIRECTORY, REGISTRAR, SERVER
 
@@ -96,10 +96,13 @@ def byte_range(header: str | None, size: int) -> tuple[int, int] | str | None:
 
 def resolve(path: str, folders: list[str]) -> str | None:
     """The real path of a file to stream, when it still lies inside a picked folder once symbolic
-    links are followed (fsutil.resolve_within also refuses app folders and encrypted files)."""
+    links are followed (fsutil.resolve_within also refuses app folders and encrypted files), and
+    not in a private folder."""
     from backend.fsutil import resolve_within
 
     real = resolve_within(path, folders)
+    if real and left_out(real):  # a link from a picked folder into a private one (FM-15)
+        return None
     return real if real and os.path.isfile(real) else None
 
 

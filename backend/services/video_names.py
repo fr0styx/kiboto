@@ -9,7 +9,8 @@ waking a drive. The order of the guess:
 3. a home video: phone and camera names (VID_20240512_…, PXL_…, IMG_1234.MOV, GOPR…), a date as
    the name, or a DCIM / Camera / Home videos folder;
 4. a film: "Title (2019)" or "Title.2019.1080p", a .nfo next to it in Kib's index (movie.nfo or
-   the video's own name), or a Movies / Films folder;
+   the video's own name), or a Movies / Films folder; a year alone ("Emma birthday 2019") is not
+   enough (FM-10);
 5. anything else is a home video (camera clips and the like rarely carry a year).
 
 A home video also says why it is one (`home_by`): "folder" (an administrator marked its folder as
@@ -55,6 +56,8 @@ _DATE_NAME = re.compile(r"(?<!\d)((?:19|20)\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-
 # the season folders media_sidecars knows (its next-episode search walks the same ones)
 _SEASON_DIR = re.compile(r"^(season|staffel|saison|temporada|series)[ ._-]*\d+$|^s\d{1,2}$|^specials$", re.I)
 _CAMERA_EXTS = {".mts", ".m2ts", ".3gp", ".mod", ".tod"}
+_BRACKET_YEAR = re.compile(r"[(\[](?:19|20)\d\d[)\]]")
+_DOTTED_YEAR = re.compile(r"^[^\s_]+\.[^\s_]*(?:19|20)\d\d(?:\.|$)")
 _FOLDER_YEAR = re.compile(r"^(.*?)[ ._-]*[(\[]((?:19|20)\d\d)[)\]]\s*$")
 _EP_REST = re.compile(r"(?:[sS]\d{1,2}[ ._-]?[eE]\d{1,3}(?:[-eE]+\d{1,3})?|(?<![a-z\d])\d{1,2}x\d{2,3})(.*)$", re.I)
 _LEADING_NUMBER = re.compile(r"^(?:e|ep|episode)?[ ._-]*(\d{1,3})(?![\dx])[ ._-]*(.*)$", re.I)
@@ -171,6 +174,16 @@ def _film(parts: list[str], stem: str) -> dict[str, Any]:
     return {"kind": "film", "title": title, "year": year}
 
 
+def _film_named(parts: list[str], stem: str, year: int) -> bool:
+    """More than a year in the name says film (FM-10): the year in brackets ("Title (2019)"), a
+    release tag ("1080p", "BluRay"), a release-style name with dots ("Title.2019"), or a folder
+    named with the same year ("Title (2019)/title.mkv"). A year alone, as in "Emma birthday 2019",
+    is a home video's name as often as a film's."""
+    if _BRACKET_YEAR.search(stem) or _QUALITY.search(stem) or _DOTTED_YEAR.search(stem):
+        return True
+    return len(parts) >= 2 and folder_title(parts[-2])[1] == year
+
+
 def classify(
     path: str, overrides: dict[str, str] | None = None, nfo: Collection[str] | None = None, mtime: float | None = None
 ) -> dict[str, Any]:
@@ -195,7 +208,8 @@ def classify(
         if out is None and not (_CAMERA_NAME.match(stem) or home_date(stem) or _under(parts, _HOME_DIRS)):
             own_nfo = f"{folder}/{stem}.nfo".lower() in nfo or f"{folder}/movie.nfo".lower() in nfo
             film = _film(parts, stem)
-            if film["year"] or own_nfo or (_under(parts, _FILM_DIRS) and ext.lower() not in _CAMERA_EXTS):
+            named = bool(film["year"]) and _film_named(parts, stem, film["year"])
+            if named or own_nfo or (_under(parts, _FILM_DIRS) and ext.lower() not in _CAMERA_EXTS):
                 out = film
             elif _under(parts, _SHOW_DIRS) and len(parts) >= 3:
                 out = _episode(parts, stem, forced=True)

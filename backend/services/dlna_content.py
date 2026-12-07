@@ -1,7 +1,7 @@
 """Kiboto's DLNA media server: what it shows (ContentDirectory:1, as DIDL-Lite).
 
-Only the folders an administrator picked, and in them only the videos Kib's file index already
-holds (indexed_files, modality "video"): no folder is listed and no file is opened to browse, so a
+Only the folders an administrator picked, never anything in a person's private folder (FM-15),
+and in them only the videos Kib's file index already holds (indexed_files, modality "video"): no folder is listed and no file is opened to browse, so a
 TV going through the folders never wakes a sleeping drive. Only playing a film reads its drive.
 
 Objects: "0" is the top, one folder per picked folder ("d<n>", in the order they were picked), a
@@ -107,9 +107,10 @@ def cached_duration(path: str, size: int, mtime_ns: int) -> float | None:
     return float(value) if isinstance(value, (int, float)) and value > 0 else None
 
 
-def left_out(path: str) -> bool:
-    """Hidden files and folders, app folders, Recycle Bins, encrypted folders and people's private
-    folders (DLNA has no sign-in, so no password opens them: FM-25a) are never shown."""
+def left_out(path: str, private: Callable[[str], bool] | None = None) -> bool:
+    """Hidden files and folders, app folders, Recycle Bins and encrypted folders are never shown, nor
+    anything in a person's private folder, whatever folder was picked (FM-15: a TV or a guest's phone
+    signs in to nothing and keeps no age limit). `private`: file_activity.private_check, made once."""
     from backend import places
     from backend.fsutil import ENCRYPTED_HIDDEN_NAMES, ENCRYPTED_ROOT, is_protected
 
@@ -118,7 +119,13 @@ def left_out(path: str) -> bool:
         return True
     if any(path == r or path.startswith(r.rstrip("/") + "/") for r in places.homes_roots(resolve=False)):
         return True  # read from the recorded place, not the disk: a TV browsing wakes no drive
-    return path.startswith(ENCRYPTED_ROOT + "/") or is_protected(path)
+    if path.startswith(ENCRYPTED_ROOT + "/") or is_protected(path):
+        return True
+    if private is None:
+        from backend.services.file_activity import private_check
+
+        private = private_check()
+    return private(path)
 
 
 def inside(path: str, folder: str) -> bool:
@@ -165,6 +172,14 @@ class Library:
         self.folders = picked
         self.rows = rows
         self.duration = duration
+        self._private: Callable[[str], bool] | None = None
+
+    def left_out(self, path: str) -> bool:
+        if self._private is None:
+            from backend.services.file_activity import private_check
+
+            self._private = private_check()
+        return left_out(path, self._private)
 
     # --- ids ------------------------------------------------------------------------------------------
     def folder_id(self, n: int, path: str) -> str:
@@ -190,7 +205,7 @@ class Library:
         if not rel or "\x00" in rel or any(p in ("", ".", "..") for p in parts) or os.path.normpath(rel) != rel:
             raise NoSuchObject(oid)
         path = f"{base}/{rel}"
-        if left_out(path):
+        if self.left_out(path):
             raise NoSuchObject(oid)
         return n, path
 
@@ -206,7 +221,7 @@ class Library:
     def _usable(self, row: tuple) -> Video | None:
         file_id, path, parent, name, size, mtime_ns = row
         path, parent = str(path), str(parent)
-        if left_out(path) or mime_of(path) is None or self.root_of(path) is None:
+        if self.left_out(path) or mime_of(path) is None or self.root_of(path) is None:
             return None
         return Video(int(file_id), path, parent.rstrip("/") or "/", str(name), int(size or 0), int(mtime_ns or 0))
 
@@ -288,7 +303,7 @@ class Library:
         listed: list[tuple[tuple, str]] = []
         for name, kids in below.items():
             path = f"{folder}/{name}"
-            if left_out(path):
+            if self.left_out(path):
                 continue
             listed.append(((0, natural(name)), self._container(self.folder_id(n, path), oid, name, len(kids))))
         listed += [((1, natural(v.name)), self._item(v, base)) for v in here]
@@ -335,7 +350,7 @@ class Library:
         counts: dict[str, int] = {}
         for parent, count in rows:
             parent = str(parent)
-            if left_out(parent):
+            if self.left_out(parent):
                 continue
             for w in watched:
                 if inside(parent, w):
@@ -345,7 +360,7 @@ class Library:
             parent = str(parent)
             if len(out) >= limit:
                 break
-            if left_out(parent) or any(o["path"] == parent for o in out):
+            if self.left_out(parent) or any(o["path"] == parent for o in out):
                 continue
             out.append({"path": parent, "name": os.path.basename(parent) or parent, "videos": int(count)})
         return out[:limit]

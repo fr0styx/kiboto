@@ -3,7 +3,8 @@ Posters, backdrops and plots from TMDb (api.themoviedb.org, image.tmdb.org) for 
 art of their own, only for a person who turned it on with their own API key (media_online.py).
 
 What is sent: the title and year read from the file name (for an episode the show's title,
-season and episode number) and the key. Never the path, the file or anything about the person.
+season and episode number) and the key. Never the path, the file or anything about the person,
+and nothing for a video in a private folder.
 Answers and pictures are kept in data/cache/tmdb, shared by everyone on the NAS (they say nothing
 about who asked), so a film is looked up once.
 """
@@ -53,7 +54,10 @@ def cache_dir() -> str:
 def query_for(path: str) -> dict[str, Any]:
     """What would be asked for this file: title and year, or show, season and episode."""
     from backend.services import media_sidecars
+    from backend.services.file_activity import private_check
 
+    if private_check()(path):  # nothing from a private folder is sent (FM-10)
+        return {"kind": "movie", "title": "", "year": None}
     d = media_sidecars.details(path)
     if d.get("season") is not None and d.get("episode") is not None and d.get("show"):
         return {"kind": "tv", "title": d["show"], "season": d["season"], "episode": d["episode"]}
@@ -191,7 +195,8 @@ def lookup_later(path: str, username: str) -> bool:
     """Starts a lookup in the background (the player shows local details meanwhile)."""
     from backend.services import media_online
 
-    if media_online.credentials(username, "tmdb") is None or _cached(query_for(path)) is not None:
+    query = query_for(path)
+    if media_online.credentials(username, "tmdb") is None or not query.get("title") or _cached(query) is not None:
         return False
     threading.Thread(target=lookup, args=(path, username), name="tmdb", daemon=True).start()
     return True

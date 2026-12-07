@@ -136,6 +136,12 @@ Cloud drive sign-ins (rclone) get a sealed copy, and settings backups carry that
 
 A removed person's cloud sign-ins, home-folder limit record, file-server account number and Kib folder entries are all removed, and a restart brings none of them back.
 
+People with an age limit can't copy, move, rename or zip a video their limit refuses.
+
+Videos in private folders are never looked up on TMDb, and a year alone in a name no longer makes a clip a film.
+
+The DLNA media server never shows or plays anything in a person's private folder, whatever folder is picked.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

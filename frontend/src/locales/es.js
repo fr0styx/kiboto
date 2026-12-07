@@ -14070,4 +14070,5 @@ export default {
   "shpriv.no_browser": "El selector de carpetas no está disponible aquí.",
   "ci.term_needs_admin": "[terminal rechazado: el terminal de esta app necesita la contraseña de un administrador. Vuelve a abrir el terminal para escribirla.]",
   "ci.term_refused": "[terminal rechazado: {reason}]",
+  "srv.video_rating_limit_move": "Tu límite de edad no permite copiar, mover ni cambiar el nombre de este vídeo.",
 };

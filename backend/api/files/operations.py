@@ -98,6 +98,7 @@ async def rename_item(req: RenameRequest, principal: AuthenticatedPrincipal, lis
     if not dst.startswith(os.path.normpath(parent_canonical).rstrip(os.sep) + os.sep):
         raise ApiError(400, "Invalid new name", "bad_name", text=said("fm_bad_name"))  # never out of its folder
     await asyncio.to_thread(check_user_path_access, dst, principal, write=True)
+    await asyncio.to_thread(_refuse_rated, [target_unresolved], principal)
     if os.path.lexists(dst):
         raise ApiError(400, "Destination already exists", "name_taken", text=said("fm_name_taken", name=new_name))
     await asyncio.to_thread(_observe, "rename", target_unresolved, principal, new_path=dst)
@@ -253,6 +254,13 @@ async def _delete_in_remote(target: str, principal: AuthenticatedPrincipal) -> d
     }
 
 
+def _refuse_rated(paths: list[str], principal: AuthenticatedPrincipal) -> None:
+    """A video over the person's age limit is not copied, moved or renamed (FM-9)."""
+    from backend.api.files.media_player import refuse_rated_copies
+
+    refuse_rated_copies(paths, principal)
+
+
 def ask_before_leaving_encryption(sources: list[str], destination_dir: str, confirmed: bool) -> None:
     """Files from an open encrypted folder into a cloud folder that doesn't encrypt them: the page
     asks first (409 leaves_encryption), then sends the request again with leave_encryption_ok."""
@@ -321,6 +329,9 @@ async def fs_transfer(req: FsTransferRequest, principal: AuthenticatedPrincipal 
 
         if req.action == "move" and not is_admin and os.path.basename(src.rstrip("/")) == "homes":
             raise HTTPException(status_code=403, detail="Cannot move root homes directory.")
+    await asyncio.to_thread(
+        _refuse_rated, [resolve_within(s, ALLOWED_BROWSE_ROOTS) or s for s in req.sources], principal
+    )
     ask_before_leaving_encryption(req.sources, dest_canonical, req.leave_encryption_ok)
 
     carried: list[tuple[str, str]] = []
@@ -405,6 +416,7 @@ async def fs_transfer_async(
         if req.action == "move" and not is_admin and os.path.basename(src.rstrip("/")) == "homes":
             raise HTTPException(status_code=403, detail="Cannot move root homes directory.")
         clean_sources.append(src_canonical)
+    await asyncio.to_thread(_refuse_rated, clean_sources, principal)
     ask_before_leaving_encryption(clean_sources, dest_canonical, req.leave_encryption_ok)
 
     names = req.target_names
@@ -459,6 +471,7 @@ async def fs_archive_create(
             raise HTTPException(status_code=403, detail=f"Source path {src} is outside allowed folders.")
         await asyncio.to_thread(check_user_path_access, src, principal)
         clean_sources.append(src_canonical)
+    await asyncio.to_thread(_refuse_rated, clean_sources, principal)  # an archive is a copy too
     ask_before_leaving_encryption(clean_sources, dest_canonical, req.leave_encryption_ok)
 
     task = transfer_manager.submit_archive_create(

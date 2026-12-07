@@ -20,7 +20,7 @@ import os
 import sqlite3
 import threading
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from backend.ignored_errors import ignored
@@ -130,6 +130,12 @@ def in_private(path: str, homes: str | None = None) -> bool:
     homes = homes if homes is not None else _homes()
     norm = os.path.normpath(path)
     return _under(norm, homes) or any(_under(norm, d) for d, _holds in other_homes(homes))
+
+
+def private_check() -> Callable[[str], bool]:
+    """in_private with the homes folder looked up once, for a check of many paths (no drive read)."""
+    homes = _homes()
+    return lambda path: in_private(path, homes)
 
 
 def mask_private(path: str, homes: str) -> str:

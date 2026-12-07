@@ -61,6 +61,51 @@ def check_rating(path: str, principal: AuthenticatedPrincipal) -> None:
         )
 
 
+MAX_CHECKED = 20000  # files looked at below one folder; past that the index's videos alone are checked
+
+
+def refuse_rated_copies(paths: list[str], principal: AuthenticatedPrincipal) -> None:
+    """403 for a person with an age limit who copies, moves or renames a video their limit refuses,
+    or a folder holding one (FM-9): the limit goes by the video's name and folder, so a new name, a
+    copy or a move into a "Home videos" folder would let them play it. Nothing for everyone else."""
+    from backend.services import video_ratings
+
+    if principal.is_system:
+        return
+    check = video_ratings.path_check(principal.username or "")
+    if check is None:
+        return
+    for path in paths:
+        if any(not check(video) for video in _videos_in(os.path.normpath(str(path)))):
+            raise ApiError(
+                403,
+                "Your age limit doesn't allow copying, moving or renaming this video.",
+                "video_rating_limit_move",
+                text=said("video_rating_limit_move"),
+            )
+
+
+def _videos_in(path: str) -> list[str]:
+    """The videos a path is or holds: the index's (no drive read) and, below a folder, those on disk
+    up to MAX_CHECKED files (a video not in the index yet)."""
+    from backend.services import video_catalog, video_library
+
+    if not os.path.isdir(path):
+        return [path] if video_library.is_video(path) else []
+    top = path.rstrip("/") + "/"
+    found = {e["path"] for e in video_catalog.entries() if str(e.get("path") or "").startswith(top)}
+    seen = 0
+    for root, _dirs, names in os.walk(path):
+        for name in names:
+            seen += 1
+            if seen > MAX_CHECKED:
+                return sorted(found)
+            full = os.path.join(root, name)
+            if video_library.is_video(full):
+                found.add(full)
+    return sorted(found)
+
+
 def url(route: str, **params: Any) -> str:
     return f"/api{route}?" + urlencode({k: v for k, v in params.items() if v is not None})
 

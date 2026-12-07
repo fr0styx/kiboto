@@ -11,7 +11,7 @@ oldest pictures go first when it is reached.
 
 What is sent: the title and year (or the show's name) and the key, to api.themoviedb.org; the
 picture's name to image.tmdb.org; the show's name to api.tvmaze.com. Never a path or anything about
-a person. Only those three hosts are ever asked (every address is built here from fixed host names,
+a person, and nothing from a person's private folder. Only those three hosts are ever asked (every address is built here from fixed host names,
 and a redirect elsewhere is refused). TMDb's and TVmaze's limits are kept by spacing requests; an
 answer of "too many requests" pauses fetching for as long as the service asks.
 """
@@ -437,10 +437,13 @@ def _save(conn: sqlite3.Connection, k: str, kind: str, got: dict[str, Any], now:
 
 def wanted(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """The titles the index holds: films by title and year, shows by name (with a year when a
-    folder gave one). Home videos are never looked up."""
+    folder gave one). Home videos are never looked up, nor anything in a private folder (FM-10)."""
     out: dict[str, dict[str, Any]] = {}
+    from backend.services.file_activity import private_check
+
+    private = private_check()  # their names are about the person ("Emma birthday 2019")
     for e in entries:
-        if e.get("left_out"):
+        if e.get("left_out") or private(str(e.get("path") or "")):
             continue
         k = qkey_of(e)
         if not k:
