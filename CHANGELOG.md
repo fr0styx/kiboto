@@ -222,6 +222,8 @@ Kiboto OS: Make permanent refuses a copy whose accounts database has a link or a
 
 Kiboto OS: the off-site restore's root service makes only the chosen folder writable, whatever its name holds.
 
+Kiboto OS: making or removing a virtual machine's own folder refuses a machines' folder that is not on a mounted pool or has a link in its place.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

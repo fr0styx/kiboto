@@ -34,7 +34,32 @@ class PlaceRefused(ValueError):
 
 
 def root() -> str:
-    return os.path.realpath(pool_places.vms_root(DATA_DIR))
+    from backend import door
+
+    place = pool_places.vms_root(DATA_DIR)
+    return _door_root(place) if door.inside() else os.path.realpath(place)
+
+
+def _door_root(place: str) -> str:
+    """Inside the host door: the machines' folder only where it may be (the data folder's own `vms`,
+    or a folder on a pool the kernel has mounted now, never one pools.json names), and only when no
+    link is on the way to it. The web process can rename what is in a pool's top folder and in the
+    data folder, so a link put in its place would have had root make folders and hand them to
+    Kiboto's user wherever it pointed (PlaceRefused then)."""
+    from backend import door_places
+
+    norm = os.path.normpath(place)
+    default = os.path.normpath(os.path.join(DATA_DIR, "vms"))
+    if norm != default and not any(norm == p or norm.startswith(p + "/") for p in door_places.live_pools()):
+        raise PlaceRefused("The machines' folder is not on a pool here.")
+    try:
+        fd = door_places.held(norm, also=(default,))
+    except FileNotFoundError:
+        return norm  # not made yet: make_here makes it, from its parent held open
+    except OSError as e:
+        raise PlaceRefused("The machines' folder is not where it was recorded.") from e
+    os.close(fd)
+    return norm
 
 
 def path_of(vm_id: Any) -> str:
@@ -144,7 +169,7 @@ def _give_to_web_user(path: str) -> None:
         pw = pwd.getpwnam(web_user.USER)
     except KeyError:
         return  # the web process runs as root here
-    os.chown(path, pw.pw_uid, pw.pw_gid)
+    os.chown(path, pw.pw_uid, pw.pw_gid, follow_symlinks=False)  # a link put in its place keeps its target
 
 
 # ---- an existing machine moved in, on a person's yes ----
@@ -298,8 +323,9 @@ def drop_here(name: str) -> bool:
     machine = _is_vm_id(name)
     if not machine and not RESTORED.fullmatch(name or ""):
         raise PlaceRefused("Only a machine's own dataset or a copy brought back is removed.")
-    path = os.path.join(root(), name)
-    if os.path.dirname(os.path.realpath(path)) != root():
+    top = root()
+    path = os.path.join(top, name)
+    if os.path.dirname(os.path.realpath(path)) != top:
         raise PlaceRefused("That is not in the machines' folder.")
     now = kind(path)
     if now not in ("dataset", "subvolume"):
@@ -310,6 +336,19 @@ def drop_here(name: str) -> bool:
         from backend.hardware.pal.generic_linux import zfs_dataset_at
 
         replication_engine.run_tool(["zfs", "destroy", "-r", "--", zfs_dataset_at(path)])
-    else:
+        return True
+    from backend import door
+
+    if not door.inside():
         replication_engine.run_tool(["btrfs", "subvolume", "delete", "--", path])
+        return True
+    from backend import door_places
+    from backend.services import held_subvolume
+
+    dfd = door_places.held(top, also=(os.path.join(DATA_DIR, "vms"),))
+    try:  # by its id, from the machines' folder held open: never through a link put in its place
+        if not held_subvolume.delete_at(dfd, name, top):
+            raise PlaceRefused("That is not a dataset or subvolume of its own.")
+    finally:
+        os.close(dfd)
     return True

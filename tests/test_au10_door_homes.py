@@ -3,6 +3,7 @@
 (OS10-DOOR-13)."""
 
 import os
+import types
 
 import pytest
 
@@ -106,24 +107,27 @@ def test_give_across_filesystems_copies_through_the_held_folders(homes, monkeypa
     (root / "dan").mkdir(parents=True)
     (root / "dan" / "a.txt").write_text("dan")
     calls = []
-    monkeypatch.setattr(door_homes, "_ids", lambda fd: (fd, 2))  # each folder on a filesystem of its own
+    monkeypatch.setattr(door_homes, "_same_fs", lambda a, b: False)  # each folder on a filesystem of its own
     monkeypatch.setattr(door_homes, "_ok", lambda args, timeout=60: calls.append(args) or args[0] == "cp")
     assert us.retire_in_door("dan", "give", "ana")["files"] == "given"
     assert any(c[:3] == ["cp", "-a", "--"] for c in calls)
 
 
 def test_a_btrfs_home_is_deleted_by_its_id(homes, monkeypatch):
+    from backend.services import held_subvolume
+
     (homes / "homes" / "eve").mkdir(parents=True)
     calls = []
-    monkeypatch.setattr(door_homes, "_ids", lambda fd: (1, 256))  # a subvolume's top
+    monkeypatch.setattr(held_subvolume, "_top_inode", lambda fd: 256)  # a subvolume's top
 
-    class Done:
-        returncode, stdout = 0, "261\n"
+    def btrfs(args, timeout=120):
+        calls.append(args)
+        return types.SimpleNamespace(returncode=0, stdout="261\n")
 
-    monkeypatch.setattr(door_homes, "_run", lambda args, timeout=60: Done())
-    monkeypatch.setattr(door_homes, "_ok", lambda args, timeout=60: calls.append(args) or True)
+    monkeypatch.setattr(held_subvolume, "_btrfs", btrfs)
     assert us.retire_in_door("eve", "delete") == {"files": "deleted"}
-    assert calls and calls[0][:5] == ["btrfs", "subvolume", "delete", "--subvolid", "261"]
+    assert calls[0][:2] == ["inspect-internal", "rootid"]
+    assert calls[1][:4] == ["subvolume", "delete", "--subvolid", "261"]
 
 
 def test_a_zfs_home_is_destroyed_and_renamed_by_its_dataset(homes, monkeypatch):

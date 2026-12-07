@@ -24,7 +24,7 @@ from typing import Any
 
 from backend import door_places, owned, places
 from backend.hardware import fs_quota
-from backend.services import dir_fds
+from backend.services import dir_fds, held_subvolume
 
 _DIR = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
 
@@ -152,20 +152,6 @@ def _dataset_of(fd: int, fallback: str) -> str | None:
     return None
 
 
-def _ids(fd: int) -> tuple[int, int]:
-    st = os.fstat(fd)
-    return st.st_dev, st.st_ino
-
-
-def _subvolume_id(fd: int, fallback: str) -> str:
-    """The btrfs subvolume id of the held folder when it is a subvolume's top (inode 256), else ""."""
-    if _ids(fd)[1] != 256:
-        return ""
-    done = _run(["btrfs", "inspect-internal", "rootid", dir_fds.child_path(fd, fallback)], 20)
-    out = (done.stdout or "").strip() if done is not None and done.returncode == 0 else ""
-    return out if out.isdigit() and out not in ("0", "5") else ""
-
-
 def _remove(hfd: int, root: str, name: str) -> None:
     """The folder `name` in the held homes folder deleted: its own ZFS dataset, its btrfs subvolume
     (by id, so no link is followed), or the folder and what is in it."""
@@ -173,15 +159,13 @@ def _remove(hfd: int, root: str, name: str) -> None:
     fd = os.open(name, _DIR, dir_fd=hfd)
     try:
         dataset = _dataset_of(fd, where)
-        subvolume = "" if dataset else _subvolume_id(fd, where)
     finally:
         os.close(fd)
     if dataset:
         if not _ok(["zfs", "destroy", "-r", "--", dataset]):
             raise OSError(f"Could not delete {where}")
         return
-    at = dir_fds.child_path(hfd, root)
-    if subvolume and _ok(["btrfs", "subvolume", "delete", "--subvolid", subvolume, at], 60):
+    if held_subvolume.delete_at(hfd, name, root):
         return
     shutil.rmtree(name, dir_fd=hfd)  # refuses a link in the folder's place
 
@@ -206,6 +190,10 @@ def _rename(hfd: int, root: str, name: str, new: str) -> None:
     os.rename(name, new, src_dir_fd=hfd, dst_dir_fd=hfd)
 
 
+def _same_fs(a: int, b: int) -> bool:
+    return os.fstat(a).st_dev == os.fstat(b).st_dev
+
+
 def _give(hfd: int, root: str, name: str, username: str, give_to: str) -> str:
     """What is in the folder moved into a new folder "From <name>" in `give_to`'s folder; where."""
     dest_home, _ = make(give_to)
@@ -220,7 +208,7 @@ def _give(hfd: int, root: str, name: str, username: str, give_to: str) -> str:
         tfd = os.open(into, _DIR, dir_fd=dfd)
         sfd = os.open(name, _DIR, dir_fd=hfd)
         try:
-            if _ids(sfd)[0] == _ids(tfd)[0]:
+            if _same_fs(sfd, tfd):
                 for entry in os.listdir(sfd):
                     os.rename(entry, entry, src_dir_fd=sfd, dst_dir_fd=tfd)
             else:  # another subvolume or dataset: copied (links stay links, nothing is followed), then deleted
