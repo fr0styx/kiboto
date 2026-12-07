@@ -458,7 +458,32 @@ function ensureContainerTermView() {
   return _termView;
 }
 
-export function connectContainerTerminalWs(cid) {
+/** The admin password dialog's words for a terminal (or a command) into an app with host powers. */
+const HOST_POWER_WORDS = () => ({
+  title: t('ci.term_pw_title', 'Open a root terminal?'),
+  allow: t('ci.term_pw_open', 'Open'),
+  serverBody: true,
+});
+
+/**
+ * A permit for one terminal into the container: an app with host powers asks for an
+ * administrator's password first (SEC-3). '' when the dialog was cancelled or the server refused.
+ * @param {string} cid
+ */
+export async function terminalPermit(cid) {
+  try {
+    const res = await withElevationPassword(
+      (extra) => api.post(`/api/docker/containers/${encodeURIComponent(cid)}/terminal/permit`, { ...extra }),
+      HOST_POWER_WORDS()
+    );
+    return String(res?.permit || '');
+  } catch (err) {
+    if (/** @type {any} */ (err)?.error !== 'cancelled') console.warn('[ContainerTerminal] No permit:', err);
+    return '';
+  }
+}
+
+export async function connectContainerTerminalWs(cid) {
   if (typeof WebSocket === 'undefined') return;
   if (_activeTermWs) {
     try {
@@ -475,9 +500,15 @@ export function connectContainerTerminalWs(cid) {
     _termViewCid = cid;
   }
 
+  const permit = await terminalPermit(cid);
+  if (_termViewCid !== cid || _activeTermWs) return; // another app's terminal, or another open, since
+  if (!permit) {
+    view.writeln(`\x1b[90m${t('ci.term_not_opened', '[terminal not opened]')}\x1b[0m`);
+    return;
+  }
   const proto = typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const host = typeof window !== 'undefined' ? window.location.host : '127.0.0.1:8082';
-  const wsUrl = `${proto}//${host}/api/docker/containers/${encodeURIComponent(cid)}/terminal/ws`;
+  const wsUrl = `${proto}//${host}/api/docker/containers/${encodeURIComponent(cid)}/terminal/ws?permit=${encodeURIComponent(permit)}`;
 
   try {
     const ws = new WebSocket(wsUrl);
@@ -562,7 +593,11 @@ export async function executeTerminalCmd() {
   const timestamp = formatTime(new Date(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   view.writeln(`\x1b[90m[${timestamp}]\x1b[0m \x1b[32;1m$\x1b[0m ${cmd}`);
   try {
-    const res = await api.post(`/api/docker/containers/${_activeCid}/exec`, { cmd });
+    const at = _activeCid;
+    const res = await withElevationPassword(
+      (extra) => api.post(`/api/docker/containers/${at}/exec`, { cmd, ...extra }),
+      HOST_POWER_WORDS()
+    );
     view.write(String(res.output || t('ci.term_no_output', '(no output)')).replace(/\r?\n/g, '\r\n'));
     view.write('\r\n');
   } catch (err) {

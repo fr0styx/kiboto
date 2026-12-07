@@ -335,6 +335,14 @@ def _fresh_share_link_tries(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_terminal_permits(monkeypatch):
+    """No terminal permit one test was given is still there for the next (terminal_gate._permits)."""
+    from backend.services import terminal_gate
+
+    monkeypatch.setattr(terminal_gate, "_permits", {})
+
+
+@pytest.fixture(autouse=True)
 def _fresh_docker_proxy_grants(monkeypatch):
     """No container one test created through the Docker proxy is known to the next (_GRANTED)."""
     from backend import docker_proxy

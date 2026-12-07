@@ -14012,4 +14012,13 @@ export default {
   "fwhome.failed": "无法保存家庭网络：{why}",
   "srv.fw_home_bad": "不是家庭网络：{nets}。请输入类似 198.51.100.0/24 的网络。",
   "srv.fw_home_self": "你正从一个将不再属于家庭网络的网络连接。请添加它，或先勾选“Kiboto（本页面）”，否则你会把自己挡在外面。",
+  "elev.admin_name": "一位管理员的用户名",
+  "elev.admin_password": "该管理员的密码",
+  "elev.admin_code": "其第二步登录验证码（如有）",
+  "ci.term_pw_title": "打开 root 终端？",
+  "ci.term_pw_open": "打开",
+  "ci.term_not_opened": "[终端未打开]",
+  "srv.terminal_needs_password": "进入 {app} 的终端就是这台机器上的 root shell（{reasons}）。需要管理员密码才能打开。",
+  "srv.operator_mounts_need_admin": "{app} 将能访问 {reasons}。需要管理员密码才能允许。",
+  "seclog.admin_pw_for": "{user} 为应用更改输入了管理员的密码",
 };

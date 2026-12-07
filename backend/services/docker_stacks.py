@@ -890,17 +890,22 @@ def start_stack_apply(
     owner: str | None = None,
     reauth: Any = None,
     on_done: Any = None,
+    mounts_check: Any = None,
 ) -> dict[str, Any]:
     """Saves the file (the old one is kept) and applies it as a job; on failure the containers and
     the file go back as they were. `on_done(result)` is called when the job ends (Git-backed apps,
     ADR 0011). On Kiboto OS a part that asks for full control of the machine
     needs an admin's password (`reauth`): the root service allows exactly the containers this file
     makes, before anything is saved (elevation_password.PasswordNeeded / PasswordRefused). One
-    apply of an app at a time: a second one while the first runs raises ApplyRunning."""
+    apply of an app at a time: a second one while the first runs raises ApplyRunning.
+    `mounts_check(bodies)` sees the containers the file makes before anything is saved, and may
+    refuse them (operator_mounts.require for someone who is not an administrator)."""
     claim_apply(stack_name)
     started = False
     try:
-        out = _start_stack_apply(stack_name, compose_yaml, env_content, elevated_ok, owner, reauth, on_done)
+        out = _start_stack_apply(
+            stack_name, compose_yaml, env_content, elevated_ok, owner, reauth, on_done, mounts_check
+        )
         started = True
         return out
     finally:
@@ -916,6 +921,7 @@ def _start_stack_apply(
     owner: str | None,
     reauth: Any,
     on_done: Any,
+    mounts_check: Any = None,
 ) -> dict[str, Any]:
     from backend.services import compose_apply
     from backend.services.app_catalog import pull_image_blocking
@@ -931,6 +937,8 @@ def _start_stack_apply(
 
     todo = {st["service"]: st["action"] for st in preview["steps"]}
     made = [sv["body"] for sv in inputs["built"]["services"] if todo.get(sv["name"]) in ("new", "replace")]
+    if mounts_check is not None:
+        mounts_check(made)
     elevation_password.allow(made, reauth)  # the same bodies the job sends, so the same digests
     saved = save_stack_config(stack_name, inputs["compose"], inputs["env"])
     if not saved.get("success"):

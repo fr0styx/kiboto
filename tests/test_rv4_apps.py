@@ -354,7 +354,7 @@ def test_the_apply_job_frees_the_app_before_it_ends(monkeypatch, tmp_path):
 def test_the_routes_answer_409_while_an_apply_runs(client, auth_headers, monkeypatch):
     monkeypatch.setattr(docker_stacks, "preview_stack_apply", lambda n, c, e=None: {"steps": [], "elevated": []})
 
-    def running(*a):
+    def running(*a, **_kw):
         raise docker_stacks.ApplyRunning("An apply of shop is running.", "apply_running", app="shop")
 
     monkeypatch.setattr(docker_stacks, "start_stack_apply", running)

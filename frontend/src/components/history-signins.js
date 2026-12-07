@@ -48,6 +48,7 @@ const WORDS = {
   'admin.account.disabled': ['seclog.admin_off', 'The built-in admin account was turned off'],
   'api_token.created': ['seclog.token_made', '{user} made an access token'],
   'docker.elevation_allowed': ['seclog.elevation', '{user} typed the admin password to change apps'],
+  'docker.admin_password_for': ['seclog.admin_pw_for', "{user} gave an administrator's password for an app change"],
   'machine.ssh_admin_keys': ['seclog.ssh_keys', '{user} changed the SSH keys for the machine'],
   'nfs.exports_made_safe': ['seclog.nfs_safe', 'Kiboto stopped NFS clients acting as root on some shares'],
   'public_links.close_port': ['seclog.close_port', '{user} closed the router port for public links'],

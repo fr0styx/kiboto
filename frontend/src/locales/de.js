@@ -14012,4 +14012,13 @@ export default {
   "fwhome.failed": "Das Heimnetz konnte nicht gespeichert werden: {why}",
   "srv.fw_home_bad": "Kein Heimnetz: {nets}. Geben Sie ein Netz wie 198.51.100.0/24 ein.",
   "srv.fw_home_self": "Sie sind aus einem Netz verbunden, das dann kein Heimnetz mehr wäre. Fügen Sie es hinzu oder kreuzen Sie zuerst „Kiboto (diese Seite)“ an, sonst sperren Sie sich aus.",
+  "elev.admin_name": "Benutzername eines Administrators",
+  "elev.admin_password": "Passwort des Administrators",
+  "elev.admin_code": "Code ihres zweiten Anmeldeschritts, falls vorhanden",
+  "ci.term_pw_title": "Root-Terminal öffnen?",
+  "ci.term_pw_open": "Öffnen",
+  "ci.term_not_opened": "[Terminal nicht geöffnet]",
+  "srv.terminal_needs_password": "Ein Terminal in {app} ist eine Root-Shell auf diesem Rechner ({reasons}). Zum Öffnen ist das Passwort eines Administrators nötig.",
+  "srv.operator_mounts_need_admin": "{app} würde auf {reasons} zugreifen. Dafür ist das Passwort eines Administrators nötig.",
+  "seclog.admin_pw_for": "{user} hat für eine App-Änderung das Passwort eines Administrators eingegeben",
 };

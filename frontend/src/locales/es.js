@@ -14012,4 +14012,13 @@ export default {
   "fwhome.failed": "No se pudo guardar la red doméstica: {why}",
   "srv.fw_home_bad": "No es una red doméstica: {nets}. Escribe una red como 198.51.100.0/24.",
   "srv.fw_home_self": "Estás conectado desde una red que dejaría de ser la de casa. Añádela o marca primero «Kiboto (esta página)», o te quedarás fuera.",
+  "elev.admin_name": "Nombre de usuario de un administrador",
+  "elev.admin_password": "Contraseña del administrador",
+  "elev.admin_code": "Código de su segundo paso de inicio de sesión, si lo tiene",
+  "ci.term_pw_title": "¿Abrir una terminal de root?",
+  "ci.term_pw_open": "Abrir",
+  "ci.term_not_opened": "[terminal no abierta]",
+  "srv.terminal_needs_password": "Una terminal en {app} es una consola de root en esta máquina ({reasons}). Hace falta la contraseña de un administrador para abrirla.",
+  "srv.operator_mounts_need_admin": "{app} llegaría a {reasons}. Hace falta la contraseña de un administrador para permitirlo.",
+  "seclog.admin_pw_for": "{user} escribió la contraseña de un administrador para un cambio de app",
 };

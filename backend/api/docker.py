@@ -1,5 +1,6 @@
 # Kiboto - Docker Container & Stack Management API Router
 import asyncio
+import functools
 import json
 import os
 import re
@@ -426,6 +427,8 @@ class DockerContainerRecreateRequest(BaseModel):
     # Kiboto OS: an admin's password (and code) when the container asks for full control of the machine
     current_password: str = Field(default="", max_length=256)
     mfa_code: str = Field(default="", max_length=32)
+    # someone who is not an administrator: the administrator whose password it is (operator_mounts)
+    admin_name: str = Field(default="", max_length=128)
 
 
 @router.post(
@@ -441,12 +444,12 @@ async def post_docker_container_recreate(
     if not container_id or not re.match(r"^[a-zA-Z0-9_.-]{1,128}$", container_id):
         raise HTTPException(status_code=400, detail="Invalid container ID or name")
     from backend import confirmations
-    from backend.api.elevation_auth import check_person
-    from backend.services import elevation_password
+    from backend.api.elevation_auth import check_for
+    from backend.services import elevation_password, operator_mounts
     from backend.services.container_mutator import ElevationNeeded, recreate_container
 
     reauth = (
-        await asyncio.to_thread(check_person, principal, req.current_password, req.mfa_code)
+        await asyncio.to_thread(check_for, principal, req.current_password, req.mfa_code, req.admin_name)
         if req.current_password
         else None
     )
@@ -474,9 +477,12 @@ async def post_docker_container_recreate(
             grace_period_seconds=req.grace_period_seconds,
             approve_elevated=approved,
             reauth=reauth,
+            mounts_check=functools.partial(operator_mounts.require, principal, reauth),
         )
         elevation_password.used(reauth)
         return res
+    except operator_mounts.AdminNeeded as e:
+        return operator_mounts.answer(req.name or container_id, e.reasons)
     except elevation_password.PasswordNeeded as e:
         return elevation_password.answer(req.name or container_id, e.reasons, principal.user_id or "")
     except elevation_password.PasswordRefused as e:  # the root service did not take the password
@@ -666,6 +672,8 @@ class StackSaveRequest(BaseModel):
     # Kiboto OS, applying: an admin's password (and code) when a part asks for full control of the machine
     current_password: str = Field(default="", max_length=256)
     mfa_code: str = Field(default="", max_length=32)
+    # someone who is not an administrator: the administrator whose password it is (operator_mounts)
+    admin_name: str = Field(default="", max_length=128)
 
 
 class StackActionRequest(BaseModel):
@@ -809,9 +817,9 @@ async def post_docker_stack_apply(
     """Applies the file as a job; host-level access needs a confirmation (Apps decision 4b)."""
     if not stack_name or not re.match(r"^[a-zA-Z0-9_.-]{1,128}$", stack_name):
         raise HTTPException(status_code=400, detail="Invalid stack name")
-    from backend.api.elevation_auth import check_person
+    from backend.api.elevation_auth import check_for
     from backend.confirmations import confirm_or_raise
-    from backend.services import elevation_password
+    from backend.services import elevation_password, operator_mounts
     from backend.services.compose_apply import ComposeError
     from backend.services.docker_stacks import ApplyRunning, preview_stack_apply, start_stack_apply
 
@@ -822,21 +830,26 @@ async def post_docker_stack_apply(
         if elevated:
             confirm_or_raise(request, principal, "docker.stack.apply.elevated", stack_name)
         reauth = (
-            await asyncio.to_thread(check_person, principal, req.current_password, req.mfa_code)
+            await asyncio.to_thread(check_for, principal, req.current_password, req.mfa_code, req.admin_name)
             if req.current_password
             else None
         )
         started = await asyncio.to_thread(
-            start_stack_apply,
-            stack_name,
-            req.compose_yaml,
-            req.env_content,
-            elevated,
-            getattr(principal, "username", None),
-            reauth,
+            functools.partial(
+                start_stack_apply,
+                stack_name,
+                req.compose_yaml,
+                req.env_content,
+                elevated,
+                getattr(principal, "username", None),
+                reauth,
+                mounts_check=functools.partial(operator_mounts.require, principal, reauth),
+            )
         )
         elevation_password.used(reauth)
         return started
+    except operator_mounts.AdminNeeded as e:
+        return operator_mounts.answer(stack_name, e.reasons)
     except elevation_password.PasswordNeeded as e:
         return elevation_password.answer(stack_name, e.reasons, getattr(principal, "user_id", "") or "")
     except elevation_password.PasswordRefused as e:  # the root service did not take the password
@@ -981,14 +994,77 @@ async def get_check_port(port: int, proto: str = "tcp"):
     return {"port": port, "proto": proto, "available": available, "in_use_by": in_use_by}
 
 
-class ContainerExecRequest(BaseModel):
+class HostPowersPassword(BaseModel):
+    """An administrator's password (and code), for a terminal or a command into an app with host powers."""
+
+    current_password: str = Field(default="", max_length=256)
+    mfa_code: str = Field(default="", max_length=32)
+    # someone who is not an administrator: the administrator whose password it is
+    admin_name: str = Field(default="", max_length=128)
+
+
+class ContainerExecRequest(HostPowersPassword):
     cmd: str
 
 
-@router.post("/docker/containers/{container_id}/exec", dependencies=[Depends(require_scope("containers:exec"))])
-async def post_docker_container_exec(container_id: str, req: ContainerExecRequest):
+async def _host_powers_refusal(container_id: str, req: HostPowersPassword, principal: Any) -> Any:
+    """None when a shell may be opened in this container; otherwise the answer to send instead: the
+    409 asking for an administrator's password, for an app with host powers (SEC-3). A wrong
+    password is the 403 the dialog shows."""
+    from backend.api.elevation_auth import check_for
+    from backend.services import operator_mounts, terminal_gate
+
+    reasons = await asyncio.to_thread(terminal_gate.host_powers, container_id)
+    if not reasons:
+        return None
+    if req.current_password:
+        reauth = await asyncio.to_thread(check_for, principal, req.current_password, req.mfa_code, req.admin_name)
+        if await asyncio.to_thread(operator_mounts.admin_confirmed, reauth):
+            from backend.users_db import log_security_event
+
+            await asyncio.to_thread(
+                log_security_event,
+                "container.terminal.allowed",
+                "success",
+                actor_id=principal.user_id,
+                actor_username=principal.username,
+                details={"container": container_id, "reasons": reasons, "allowed_by": reauth.user_id},
+            )
+            return None
+    return terminal_gate.answer(container_id, reasons, principal)
+
+
+@router.post(
+    "/docker/containers/{container_id}/terminal/permit", dependencies=[Depends(require_scope("containers:exec"))]
+)
+async def post_docker_terminal_permit(
+    container_id: str,
+    req: HostPowersPassword | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+):
+    """A permit for one terminal into this container ({"permit"}, used within a minute by the
+    WebSocket). An app with host powers asks for an administrator's password first (409)."""
     if not container_id or not re.match(r"^[a-zA-Z0-9_.-]{1,128}$", container_id):
         raise HTTPException(status_code=400, detail="Invalid container ID or name")
+    from backend.services import terminal_gate
+
+    refused = await _host_powers_refusal(container_id, req or HostPowersPassword(), principal)
+    if refused is not None:
+        return refused
+    return {"permit": terminal_gate.issue(principal.user_id, container_id)}
+
+
+@router.post("/docker/containers/{container_id}/exec", dependencies=[Depends(require_scope("containers:exec"))])
+async def post_docker_container_exec(
+    container_id: str,
+    req: ContainerExecRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+):
+    if not container_id or not re.match(r"^[a-zA-Z0-9_.-]{1,128}$", container_id):
+        raise HTTPException(status_code=400, detail="Invalid container ID or name")
+    refused = await _host_powers_refusal(container_id, req, principal)
+    if refused is not None:
+        return refused
     from backend.services.compose_synthesizer import execute_in_container
 
     res = await asyncio.to_thread(execute_in_container, container_id, req.cmd)
@@ -1073,6 +1149,14 @@ async def websocket_docker_terminal(websocket: WebSocket, container_id: str):
         return
     if not principal:
         await websocket.close(code=1008, reason="Unauthorized")
+        return
+    from backend.services import terminal_gate
+
+    # an app with host powers: only with the permit an administrator's password gave (SEC-3)
+    if await asyncio.to_thread(terminal_gate.host_powers, container_id) and not terminal_gate.take(
+        websocket.query_params.get("permit") or "", principal.user_id, container_id
+    ):
+        await websocket.close(code=1008, reason="An administrator's password is needed for this app's terminal")
         return
 
     await websocket.accept()

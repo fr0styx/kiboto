@@ -193,7 +193,7 @@ def test_a_stack_apply_asks_for_the_password_then_passes_it(client, auth_headers
     monkeypatch.setattr(docker_stacks, "preview_stack_apply", lambda *a: {"elevated": [], "steps": []})
     seen = []
 
-    def start(name, yaml, env, elevated, owner=None, reauth=None):
+    def start(name, yaml, env, elevated, owner=None, reauth=None, **_kw):
         seen.append(reauth)
         if reauth is None:
             raise elevation_password.PasswordNeeded(["bind /var/run/docker.sock"])

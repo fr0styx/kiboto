@@ -14012,4 +14012,13 @@ export default {
   "fwhome.failed": "Impossible d’enregistrer le réseau domestique : {why}",
   "srv.fw_home_bad": "Pas un réseau domestique : {nets}. Saisissez un réseau comme 198.51.100.0/24.",
   "srv.fw_home_self": "Vous êtes connecté depuis un réseau qui ne serait plus celui de la maison. Ajoutez-le, ou cochez d’abord « Kiboto (cette page) », sinon vous vous enfermeriez dehors.",
+  "elev.admin_name": "Nom d'utilisateur d'un administrateur",
+  "elev.admin_password": "Mot de passe de l'administrateur",
+  "elev.admin_code": "Code de sa deuxième étape de connexion, s'il en a une",
+  "ci.term_pw_title": "Ouvrir un terminal root ?",
+  "ci.term_pw_open": "Ouvrir",
+  "ci.term_not_opened": "[terminal non ouvert]",
+  "srv.terminal_needs_password": "Un terminal dans {app} est un shell root sur cette machine ({reasons}). Le mot de passe d'un administrateur est nécessaire pour l'ouvrir.",
+  "srv.operator_mounts_need_admin": "{app} atteindrait {reasons}. Le mot de passe d'un administrateur est nécessaire pour l'autoriser.",
+  "seclog.admin_pw_for": "{user} a saisi le mot de passe d'un administrateur pour une modification d'app",
 };

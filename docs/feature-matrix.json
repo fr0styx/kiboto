@@ -776,7 +776,7 @@
           "beside": "no",
           "linux": "no",
           "os": "yes",
-          "note": "Allowing an app full control (privileged, the Docker socket, the host's network, NET_ADMIN) and setting SSH keys ask for an administrator's password, checked against the root service's own copy, which the web page can't change. A VPN or DNS app asks once at install; its updates then wait for an administrator. Tried in tests, not yet on a virtual machine."
+          "note": "Allowing an app full control (privileged, the Docker socket, the host's network, NET_ADMIN) and setting SSH keys ask for an administrator's password, checked against the root service's own copy, which the web page can't change. A VPN or DNS app asks once at install; its updates then wait for an administrator. A terminal or a single command into an app with such powers asks for an administrator's password too (other apps' terminals open as before). Someone who is not an administrator (the AppOperator role) gives an app another person's private folder, the virtual machines' disks or a whole pool only with an administrator's name and password typed on their screen; the apps' folder and the folders they may write stay free. Tried in tests, not yet on a virtual machine."
         },
         {
           "name": "A locked-out administrator gets back in from the console",

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1227 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1228 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -319,6 +319,7 @@ request and response schemas.
 | `POST` | `/api/v1/docker/containers/{container_id}/ports` | `containers:manage` | Post Docker Container Ports |
 | `POST` | `/api/v1/docker/containers/{container_id}/recreate` | `containers:manage` | Post Docker Container Recreate |
 | `POST` | `/api/v1/docker/containers/{container_id}/resources` | `containers:manage` | Post Docker Container Resources |
+| `POST` | `/api/v1/docker/containers/{container_id}/terminal/permit` | `containers:exec` | A permit for one terminal into this container ({"permit"}, used within a minute by the WebSocket) |
 | `POST` | `/api/v1/docker/containers/{container_id}/update-image` | `containers:manage` | Updates one container to its newest image |
 | `POST` | `/api/v1/docker/convert/run` | `containers:manage` | A `docker run ...` command as a Compose file: {compose, warnings, service} |
 | `POST` | `/api/v1/docker/git-hook/{token}` | public | A push says the repository changed: Kiboto looks (at most every 30 seconds) and does what the app's choice says |

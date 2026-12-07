@@ -3,6 +3,7 @@ person saw, change how it follows, stop following; and the webhook a push may ca
 default, home network only)."""
 
 import asyncio
+import functools
 import ipaddress
 import re
 from typing import Any
@@ -54,6 +55,7 @@ class GitApply(BaseModel):
     commit: str = Field(min_length=1, max_length=64)
     current_password: str = Field(default="", max_length=256)
     mfa_code: str = Field(default="", max_length=32)
+    admin_name: str = Field(default="", max_length=128)  # not an administrator: whose password it is
 
 
 def _name_ok(app: str) -> None:
@@ -112,9 +114,9 @@ async def post_app_git_apply(
     """Applies the commit the person saw, as a job (followed like other applies). 409 git_moved:
     the branch moved since; host-level access needs a confirmation, and on Kiboto OS a password."""
     _name_ok(app)
-    from backend.api.elevation_auth import check_person
+    from backend.api.elevation_auth import check_for
     from backend.confirmations import confirm_or_raise
-    from backend.services import elevation_password, git_stacks
+    from backend.services import elevation_password, git_stacks, operator_mounts
 
     try:
         found = await asyncio.to_thread(git_stacks.check_pending, app, body.commit)
@@ -122,15 +124,25 @@ async def post_app_git_apply(
         if elevated:
             confirm_or_raise(request, principal, "docker.stack.apply.elevated", app)
         reauth = (
-            await asyncio.to_thread(check_person, principal, body.current_password, body.mfa_code)
+            await asyncio.to_thread(check_for, principal, body.current_password, body.mfa_code, body.admin_name)
             if body.current_password
             else None
         )
         started = await asyncio.to_thread(
-            git_stacks.apply, app, body.commit, elevated, getattr(principal, "username", None), reauth
+            functools.partial(
+                git_stacks.apply,
+                app,
+                body.commit,
+                elevated,
+                getattr(principal, "username", None),
+                reauth,
+                mounts_check=functools.partial(operator_mounts.require, principal, reauth),
+            )
         )
         elevation_password.used(reauth)
         return started
+    except operator_mounts.AdminNeeded as e:
+        return operator_mounts.answer(app, e.reasons)
     except elevation_password.PasswordNeeded as e:
         return elevation_password.answer(app, e.reasons, getattr(principal, "user_id", "") or "")
     except elevation_password.PasswordRefused as e:

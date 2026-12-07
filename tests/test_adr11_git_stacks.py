@@ -47,7 +47,7 @@ def repo(monkeypatch, tmp_path):
         state["details_reads"] += 1
         return state["details"]
 
-    def start(app, compose, env, elevated_ok, owner=None, reauth=None, on_done=None):
+    def start(app, compose, env, elevated_ok, owner=None, reauth=None, on_done=None, **_kw):
         state["applied"].append(compose)
         res = {"ok": state["ok"], "error": "" if state["ok"] else "web stopped (exit code 1)."}
         if on_done:

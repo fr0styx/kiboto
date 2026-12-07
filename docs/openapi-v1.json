@@ -1118,6 +1118,12 @@
    },
    "AppDeployRequest": {
     "properties": {
+     "admin_name": {
+      "default": "",
+      "maxLength": 128,
+      "title": "Admin Name",
+      "type": "string"
+     },
      "container_name": {
       "anyOf": [
        {
@@ -4255,8 +4261,26 @@
    },
    "ContainerExecRequest": {
     "properties": {
+     "admin_name": {
+      "default": "",
+      "maxLength": 128,
+      "title": "Admin Name",
+      "type": "string"
+     },
      "cmd": {
       "title": "Cmd",
+      "type": "string"
+     },
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "mfa_code": {
+      "default": "",
+      "maxLength": 32,
+      "title": "Mfa Code",
       "type": "string"
      }
     },
@@ -8333,6 +8357,12 @@
    },
    "DockerContainerRecreateRequest": {
     "properties": {
+     "admin_name": {
+      "default": "",
+      "maxLength": 128,
+      "title": "Admin Name",
+      "type": "string"
+     },
      "binds": {
       "anyOf": [
        {
@@ -29906,6 +29936,12 @@
    },
    "GitApply": {
     "properties": {
+     "admin_name": {
+      "default": "",
+      "maxLength": 128,
+      "title": "Admin Name",
+      "type": "string"
+     },
      "commit": {
       "maxLength": 64,
       "minLength": 1,
@@ -30831,6 +30867,31 @@
      "canary_id"
     ],
     "title": "HostKeepRequest",
+    "type": "object"
+   },
+   "HostPowersPassword": {
+    "description": "An administrator's password (and code), for a terminal or a command into an app with host powers.",
+    "properties": {
+     "admin_name": {
+      "default": "",
+      "maxLength": 128,
+      "title": "Admin Name",
+      "type": "string"
+     },
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "mfa_code": {
+      "default": "",
+      "maxLength": 32,
+      "title": "Mfa Code",
+      "type": "string"
+     }
+    },
+    "title": "HostPowersPassword",
     "type": "object"
    },
    "HttpsIn": {
@@ -54794,6 +54855,12 @@
    },
    "StackSaveRequest": {
     "properties": {
+     "admin_name": {
+      "default": "",
+      "maxLength": 128,
+      "title": "Admin Name",
+      "type": "string"
+     },
      "compose_yaml": {
       "title": "Compose Yaml",
       "type": "string"
@@ -74509,6 +74576,69 @@
     ],
     "x-required-scopes": [
      "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/containers/{container_id}/terminal/permit": {
+   "post": {
+    "description": "A permit for one terminal into this container ({\"permit\"}, used within a minute by the\nWebSocket). An app with host powers asks for an administrator's password first (409).",
+    "operationId": "post_docker_terminal_permit_api_v1_docker_containers__container_id__terminal_permit_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "container_id",
+      "required": true,
+      "schema": {
+       "title": "Container Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/HostPowersPassword"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Docker Terminal Permit",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:exec"
     ]
    }
   },

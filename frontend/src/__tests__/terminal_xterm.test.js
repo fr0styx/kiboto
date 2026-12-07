@@ -153,12 +153,28 @@ describe('container terminal over WebSocket', () => {
     vi.stubGlobal('WebSocket', FakeWs);
   });
 
+  /** The server's answers to the permit request, in order. */
+  function answers(...bodies) {
+    const sent = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, init) => {
+        sent.push({ url: String(url), body: init?.body ? JSON.parse(init.body) : null });
+        const [status, body] = bodies.shift() || [200, { permit: 'p1' }];
+        return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+      })
+    );
+    return sent;
+  }
+
   it('uses binary frames, sends its size, and pipes keystrokes as bytes', async () => {
+    const sent = answers([200, { permit: 'p1' }]);
     const mod = await import('../components/container-modal.js');
     mod.initContainerModal();
-    mod.connectContainerTerminalWs('abc123');
+    await mod.connectContainerTerminalWs('abc123');
+    expect(sent[0].url).toBe('/api/docker/containers/abc123/terminal/permit');
     const ws = sockets[0];
-    expect(ws.url).toContain('/api/docker/containers/abc123/terminal/ws');
+    expect(ws.url).toContain('/api/docker/containers/abc123/terminal/ws?permit=p1');
     expect(ws.binaryType).toBe('arraybuffer');
 
     await new Promise((r) => setTimeout(r, 0));
@@ -172,6 +188,43 @@ describe('container terminal over WebSocket', () => {
     term.emitData('\x1b');
     expect(ws.sent.at(-1)).toBeInstanceOf(Uint8Array);
     expect(new TextDecoder().decode(ws.sent.at(-1))).toBe('\x1b');
+  });
+
+  it("asks for an administrator's password before a terminal into an app with host powers", async () => {
+    const asked = {
+      error: 'elevation_needs_password',
+      detail: 'A terminal into web is a root shell on this machine (privileged).',
+      app: 'web',
+      reasons: ['privileged'],
+      code_needed: false,
+      admin_name_needed: true,
+    };
+    const sent = answers([409, asked], [200, { permit: 'p2' }]);
+    const mod = await import('../components/container-modal.js');
+    mod.initContainerModal();
+    const opening = mod.connectContainerTerminalWs('web');
+    await vi.waitFor(() => expect(document.getElementById('elevation-admin-name')).not.toBeNull());
+    expect(document.querySelector('.fw-why').textContent).toContain('root shell');
+    /** @type {HTMLInputElement} */ (document.getElementById('elevation-admin-name')).value = 'sam';
+    /** @type {HTMLInputElement} */ (document.getElementById('elevation-password')).value = 'pw';
+    /** @type {HTMLButtonElement} */ (document.getElementById('elevation-allow')).click();
+    await opening;
+    expect(sent[1].body).toEqual({ current_password: 'pw', mfa_code: '', admin_name: 'sam' });
+    expect(sockets.at(-1).url).toContain('permit=p2');
+  });
+
+  it('opens no terminal when the password dialog is cancelled', async () => {
+    answers([409, { error: 'elevation_needs_password', app: 'web', reasons: ['privileged'] }]);
+    const mod = await import('../components/container-modal.js');
+    mod.initContainerModal();
+    const before = sockets.length;
+    const opening = mod.connectContainerTerminalWs('web2');
+    await vi.waitFor(() => expect(document.getElementById('elevation-password')).not.toBeNull());
+    /** @type {HTMLButtonElement} */ (
+      [...document.querySelectorAll('#elevation-password-overlay button')].find((b) => b.id !== 'elevation-allow')
+    ).click();
+    await opening;
+    expect(sockets.length).toBe(before);
   });
 });
 

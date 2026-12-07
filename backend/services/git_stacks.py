@@ -381,9 +381,10 @@ def apply(
     owner: str | None = None,
     reauth: Any = None,
     then: Callable[[dict[str, Any]], Any] | None = None,
+    mounts_check: Callable[[list[dict[str, Any]]], None] | None = None,
 ) -> dict[str, Any]:
     """Applies the commit the person saw, as a job. When the branch moved since, SaidError
-    (git_moved): the page looks again and asks again."""
+    (git_moved): the page looks again and asks again. `mounts_check` as for start_stack_apply."""
     from backend.services import docker_stacks
 
     got = _pending_files(app, commit)
@@ -402,7 +403,9 @@ def apply(
 
     started: dict[str, Any] = {}
     try:
-        started = docker_stacks.start_stack_apply(app, got["compose"], None, elevated_ok, owner, reauth, on_done=done)
+        started = docker_stacks.start_stack_apply(
+            app, got["compose"], None, elevated_ok, owner, reauth, on_done=done, mounts_check=mounts_check
+        )
     finally:
         if not started:  # refused before the job started: the extra files go back
             _put_back_also(base, before)

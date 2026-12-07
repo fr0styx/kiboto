@@ -547,6 +547,10 @@ def _rollback_recreate_container(
         logger.error(f"[Rollback] Failed to restart original container: {e}")
 
 
+def _no_check(_bodies: list[dict[str, Any]]) -> None:
+    """No check of the containers' folders (an administrator's own change, Kiboto's own)."""
+
+
 def recreate_container(
     cid: str,
     name: str | None = None,
@@ -563,17 +567,15 @@ def recreate_container(
     approve_elevated: bool = False,
     starting_ok: bool = False,
     reauth: Any = None,
+    mounts_check: Any = None,
 ) -> dict[str, Any]:
     """
     With starting_ok, a health check still "starting" when the grace period ends is accepted
     (only "unhealthy" fails): an update must not go back because an app takes a minute to warm up.
     `reauth` (elevation_password.Reauth): the person's password, when the container asks for full
-    control of the machine on Kiboto OS.
-    Safely reconfigures and mutates a container using the Atomic Clone-and-Recreate pattern.
-    Supports updating container name, image tag, environment variables, mounts / binds,
-    network mode, port bindings, and restart policy.
-    Includes automated rollback to guarantee zero data loss and uninterrupted availability
-    if creation, startup, or liveness verification of the updated container encounters an error.
+    control of the machine on Kiboto OS; `mounts_check(bodies)` may refuse the new one first.
+    Changes a container's name, image, environment, mounts, network, ports or restart policy by
+    clone-and-recreate; the old one comes back if the new one fails to be made, start or stay up.
     """
     # Step 1: Pre-flight inspect
     inspect_data = fetch_container_raw_inspect(cid)
@@ -622,6 +624,7 @@ def recreate_container(
     from backend import docker_proxy
     from backend.services import elevation_password
 
+    (mounts_check or _no_check)([create_body])  # operator_mounts: before anything is stopped
     # Kiboto OS: full control of the machine only with an admin's password, asked before anything
     # is stopped (PasswordNeeded / PermissionError leave the container as it is)
     elevation_password.allow([create_body], reauth)

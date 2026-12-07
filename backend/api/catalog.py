@@ -299,6 +299,8 @@ class AppDeployRequest(BaseModel):
     # device…) is installed only with an admin's password, checked by the root service too
     current_password: str | None = Field(default=None, max_length=1024)
     mfa_code: str | None = Field(default=None, max_length=64)
+    # someone who is not an administrator: the administrator whose password it is (operator_mounts)
+    admin_name: str = Field(default="", max_length=128)
 
 
 @router.get(
@@ -343,17 +345,43 @@ async def _install_reauth(app_id: str, req: AppDeployRequest | None, principal: 
     """(the person's confirmation, the answer to send instead): an app that needs an admin's
     password on Kiboto OS is asked for it before the install starts (409), as a stack apply is."""
     from backend.api.elevation_auth import reauth_from
-    from backend.services import app_catalog, elevation_password
+    from backend.services import app_catalog, elevation_password, operator_mounts
 
     if app_id == "ai-pack":
         return None, None
     password = (req.current_password if req else "") or ""
-    if password:
-        return await asyncio.to_thread(reauth_from, principal, password, req.mfa_code if req else ""), None
+    reauth = (
+        await asyncio.to_thread(reauth_from, principal, password, req.mfa_code if req else "", req.admin_name)
+        if password and req
+        else None
+    )
+    found = await asyncio.to_thread(_install_folders_need_admin, req, principal)
+    if found and not await asyncio.to_thread(operator_mounts.admin_confirmed, reauth):
+        return None, operator_mounts.answer(app_id, found)
+    if reauth is not None:
+        return reauth, None
     name, reasons = await asyncio.to_thread(app_catalog.password_reasons_for, app_id)
     if reasons:
         return None, elevation_password.answer(name, reasons, getattr(principal, "user_id", "") or "")
     return None, None
+
+
+def _install_folders_need_admin(req: AppDeployRequest | None, principal: Any) -> list[str]:
+    """The folders an install is given (where it keeps its data, the shared folders it is handed)
+    that someone who is not an administrator may give only with an administrator's password."""
+    if req is None:
+        return []
+    from backend.services import operator_mounts
+    from backend.services.app_catalog import share_mounts
+
+    paths = [req.storage_root] if req.storage_root else []
+    if req.share_folders:
+        try:
+            mounts = share_mounts()
+        except (OSError, ValueError, RuntimeError, AttributeError):
+            mounts = {}
+        paths += [mounts[n] for n in req.share_folders.values() if n in mounts]
+    return operator_mounts.reasons(principal, paths=paths)
 
 
 @router.post("/docker/catalog/{app_id}/deploy", dependencies=[Depends(require_scope("containers:manage"))])

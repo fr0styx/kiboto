@@ -14012,4 +14012,13 @@ export default {
   "fwhome.failed": "Couldn't save the home network: {why}",
   "srv.fw_home_bad": "Not a home network: {nets}. Type a network like 198.51.100.0/24.",
   "srv.fw_home_self": "You are connected from a network that would no longer be home. Add it, or tick \"Kiboto (this page)\" first, or you would shut yourself out.",
+  "elev.admin_name": "An administrator's user name",
+  "elev.admin_password": "The administrator's password",
+  "elev.admin_code": "Their second sign-in step code, if they have one",
+  "ci.term_pw_title": "Open a root terminal?",
+  "ci.term_pw_open": "Open",
+  "ci.term_not_opened": "[terminal not opened]",
+  "srv.terminal_needs_password": "A terminal into {app} is a root shell on this machine ({reasons}). An administrator's password is needed to open it.",
+  "srv.operator_mounts_need_admin": "{app} would reach {reasons}. An administrator's password is needed to allow it.",
+  "seclog.admin_pw_for": "{user} gave an administrator's password for an app change",
 };

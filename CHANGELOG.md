@@ -106,6 +106,10 @@ Wrong passwords tried through WebDAV or SFTP now count against the same account 
 
 Kiboto OS no longer takes a public network as home for the firewall by itself: an administrator is asked at sign-in which network is home, and a machine that recorded one before shows a warning on the Security page until the owner chooses.
 
+A terminal or a command into an app with host powers (Docker socket, privileged, host processes) now asks for an administrator's password first.
+
+App operators who are not administrators give an app another person's private folder, the virtual machines' disks or a whole pool only with an administrator's password.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

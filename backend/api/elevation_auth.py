@@ -65,7 +65,44 @@ def check_person(principal: Any, password: str, code: str) -> Reauth:
     return Reauth(user_id=user["id"], password=password, code=code, recovery=recovery)
 
 
-def reauth_from(principal: Any, password: str | None, code: str | None) -> Reauth | None:
+def check_for(principal: Any, password: str, code: str, admin_name: str = "") -> Reauth:
+    """An administrator's password for this person's request: their own (check_person), or, when
+    they name an administrator, that administrator's, typed by them on this person's screen. A
+    name that is not an active local administrator is answered as a wrong password is."""
+    from backend.api.auth import lockout_remaining, register_failure
+    from backend.auth import AuthenticatedPrincipal
+    from backend.errors import ApiError, said
+    from backend.services import admin_verifiers
+    from backend.users_db import get_user_by_username, log_security_event
+
+    name = (admin_name or "").strip()
+    if not name or name.lower() == str(getattr(principal, "username", "") or "").lower():
+        return check_person(principal, password, code)
+    asker = f"elevation-for:{getattr(principal, 'user_id', '')}"
+    if lockout_remaining(asker) > 0:
+        raise ApiError(
+            429, "Too many wrong passwords: wait a few minutes.", "rate_limited", text=said("elevation_wait")
+        )
+    admin = get_user_by_username(name)
+    if not admin or admin.get("status") != "active" or not admin_verifiers.is_admin(admin):
+        register_failure(asker, is_ip=False)
+        raise ApiError(403, "The password or the code is not right.", "reauth_failed", text=said("elevation_reauth"))
+    stand_in = AuthenticatedPrincipal(
+        {"user_id": admin["id"], "username": admin["username"], "role_id": admin.get("role_id"), "scopes": []}
+    )
+    reauth = check_person(stand_in, password, code)
+    log_security_event(
+        "docker.admin_password_for",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=getattr(principal, "username", None),
+        details={"admin": admin["username"]},
+    )
+    return reauth
+
+
+def reauth_from(principal: Any, password: str | None, code: str | None, admin_name: str = "") -> Reauth | None:
     """The person's confirmation when a password came with the request (checked here first), else
-    None: the change then answers with what needs a password, when something does."""
-    return check_person(principal, password, code or "") if password else None
+    None: the change then answers with what needs a password, when something does. With an
+    administrator's name, that administrator's password (check_for)."""
+    return check_for(principal, password, code or "", admin_name) if password else None

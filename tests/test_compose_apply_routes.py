@@ -122,7 +122,7 @@ def test_routes(client, auth_headers, monkeypatch):
     from backend.services.compose_apply import ComposeError
 
     monkeypatch.setattr(ds, "preview_stack_apply", lambda n, c, e=None: {"steps": [], "elevated": []})
-    monkeypatch.setattr(ds, "start_stack_apply", lambda *a: {"status": "started", "job": "job:1", "steps": []})
+    monkeypatch.setattr(ds, "start_stack_apply", lambda *a, **_kw: {"status": "started", "job": "job:1", "steps": []})
     body = {"compose_yaml": FILE, "env_content": ""}
     assert client.post("/api/docker/stacks/shop/preview", json=body, headers=auth_headers).json() == {
         "steps": [],
@@ -151,7 +151,9 @@ def test_host_access_needs_a_confirmation(client, auth_headers, monkeypatch):
     )
     started = []
     monkeypatch.setattr(
-        ds, "start_stack_apply", lambda *a: started.append(a) or {"status": "started", "job": "job:2", "steps": []}
+        ds,
+        "start_stack_apply",
+        lambda *a, **_kw: started.append(a) or {"status": "started", "job": "job:2", "steps": []},
     )
     body = {"compose_yaml": FILE, "env_content": ""}
     r = client.post("/api/docker/stacks/shop/apply", json=body, headers=auth_headers)
