@@ -266,6 +266,9 @@ def check_versions(gh: GitHub) -> list[str]:
     return behind
 
 
+_EMPTY_ZIP = b"PK\x05\x06" + b"\x00" * 18
+
+
 def scan_run(gh: GitHub, run: dict[str, Any], ignore: list[re.Pattern[str]]) -> tuple[dict[str, list[str]], int]:
     """Notices in a run's annotations and logs, each with the jobs that printed it."""
     notices: dict[str, list[str]] = {}
@@ -283,7 +286,13 @@ def scan_run(gh: GitHub, run: dict[str, Any], ignore: list[re.Pattern[str]]) -> 
             job["name"],
             find_notices([a["message"] for a in anns if a.get("annotation_level") in ("notice", "warning")], ignore),
         )
-    archive = zipfile.ZipFile(io.BytesIO(gh.call("GET", f"/repos/{gh.repo}/actions/runs/{run['id']}/logs", raw=True)))
+    try:
+        logs = gh.call("GET", f"/repos/{gh.repo}/actions/runs/{run['id']}/logs", raw=True)
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (404, 410):  # a run that never started, or whose logs expired, has none
+            raise
+        logs = b""
+    archive = zipfile.ZipFile(io.BytesIO(logs or _EMPTY_ZIP))
     for name in sorted(archive.namelist()):
         if name.count("/") != 1:  # per-step files only; the top-level ones repeat them
             continue
@@ -329,9 +338,11 @@ def main(argv: list[str] | None = None) -> int:
         run = gh.call("GET", f"/repos/{repo}/actions/runs/{args.run_id}")
     else:
         runs = gh.call(
-            "GET", f"/repos/{repo}/actions/workflows/{CI_WORKFLOW}/runs?branch=main&status=completed&per_page=1"
+            "GET", f"/repos/{repo}/actions/workflows/{CI_WORKFLOW}/runs?branch=main&status=completed&per_page=10"
         )
-        run = (runs.get("workflow_runs") or [None])[0]
+        # a run GitHub could not start (startup_failure) has no jobs and no logs to read
+        started = [r for r in runs.get("workflow_runs") or [] if r.get("conclusion") != "startup_failure"]
+        run = (started or [None])[0]
 
     behind = check_versions(gh)
     notices, job_count = scan_run(gh, run, ignore) if run else ({}, 0)

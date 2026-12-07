@@ -235,3 +235,46 @@ def test_a_newer_rclone_than_the_one_kiboto_ships_is_said_not_raised(monkeypatch
     assert behind and f"{shipped} → {newer}" in behind[0] and "pin.env" in behind[0]
     assert not [line for line in cn.check_versions(GH(shipped)) if line.startswith("rclone ")]
     assert (ROOT / "packaging" / "rclone" / "pin.env").read_text() == pin
+
+
+def test_a_run_without_logs_is_scanned_by_its_jobs_and_never_started_runs_are_passed_over(monkeypatch):
+    """A run GitHub could not start (startup_failure) has no logs: the log download answers 404.
+    It is passed over when picking the run to scan, and a 404 on the logs never stops the job."""
+    import urllib.error
+
+    class FakeGitHub:
+        repo = "o/r"
+
+        def __init__(self):
+            self.paths = []
+
+        def call(self, method, path, data=None, raw=False):
+            self.paths.append(path)
+            if path.endswith("/logs"):
+                raise urllib.error.HTTPError(path, 404, "Not Found", {}, None)
+            if "/jobs" in path:
+                return {"jobs": [{"id": 7, "name": "test", "conclusion": "success"}]}
+            if "/workflows/" in path:
+                return {
+                    "workflow_runs": [
+                        {"id": 2, "conclusion": "startup_failure"},
+                        {"id": 1, "conclusion": "success", "html_url": "u", "head_sha": "abc"},
+                    ]
+                }
+            if path.endswith("/releases/latest"):
+                return {"tag_name": "v1"}
+            return None
+
+    gh = FakeGitHub()
+    notices, ran = cn.scan_run(gh, {"id": 1}, [])
+    assert notices == {} and ran == 1
+
+    scanned = []
+    monkeypatch.setattr(cn, "GitHub", lambda token, repo: gh)
+    monkeypatch.setattr(cn, "check_versions", lambda g: [])
+    monkeypatch.setattr(cn, "scan_run", lambda g, run, ignore: (scanned.append(run["id"]), ({}, 0))[1])
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    cn.main(["--no-issue"])
+    assert scanned == [1]
