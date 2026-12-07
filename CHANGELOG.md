@@ -410,6 +410,8 @@ Videos: reading a very long video name (from a lookup or a play request) no long
 
 Sign-in lockout: a name typed at a WebDAV or SFTP sign-in can no longer start a line of its own in the log.
 
+Tapping a video on a phone to show its controls no longer flashes a blue box over the whole player.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -3,7 +3,8 @@
 .kbp-player [hidden] { display: none; }
 /* the places other modules fill among the controls: Watch together, Cast (player/slots.js) */
 .kbp-slot { display: inline-flex; align-items: center; gap: 4px; }
-.kbp-player { isolation: isolate; touch-action: manipulation; }
+/* no blue tap flash over the whole player on phones (Chrome/Android); keyboard focus keeps its ring */
+.kbp-player { isolation: isolate; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .kbp-player:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: -2px; }
 
 /* art: a blurred backdrop behind the picture until it plays */
