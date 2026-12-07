@@ -170,6 +170,8 @@ Single sign-on (OIDC and LDAP) settings can now be saved only by an administrato
 
 The list of share links no longer shows an administrator the address of a link into another person's private folder until they open that folder with their own password; they can still stop the link.
 
+A share link to a single file now stops working when its file is replaced by a link to another file, instead of serving that other file.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

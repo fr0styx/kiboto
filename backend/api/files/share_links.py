@@ -237,6 +237,7 @@ async def create_share_link(
         "path": target_path,
         "is_dir": is_dir,
         "filename": os.path.basename(real_target),
+        "real": real_target,  # what it is now: a link put in its place later is refused (OS10-SEC-12)
         "label": req.label or os.path.basename(real_target),
         "created_by": principal.username,
         "created_by_id": principal.user_id,  # the maker is this account, never a later one of the same name
@@ -263,6 +264,7 @@ async def create_share_link(
 
     sanitized = dict(link_data)
     sanitized.pop("password_hash", None)
+    sanitized.pop("real", None)
     sanitized["url"] = f"/api/fs/shared/{token}"
     sanitized["public_url"] = public_links.public_url(token)  # from anywhere, when that is on (NFEAT-2)
     return sanitized
@@ -349,6 +351,7 @@ def list_share_links(
         res = dict(item)
         res.pop("password_hash", None)
         res.pop("created_by_id", None)
+        res.pop("real", None)
         if _sealed_for(item, principal):
             res.update(token=sealed_id(token), url=None, public_url=None, path="", sealed=True)
         else:
@@ -619,6 +622,51 @@ def zip_entry(fp: str, arcname: str) -> zipfile.ZipInfo:
     return info
 
 
+def _replaced(item: dict[str, Any], real_target: str) -> bool:
+    """The link's file or folder is no longer what it shared: the path now leads somewhere else (a
+    link put in its place, served with the maker's rights, OS10-SEC-12). A link made before the
+    real path was stored is refused when its last step is a link."""
+    real = item.get("real")
+    if real:
+        return os.path.normpath(str(real)) != real_target
+    return os.path.islink(str(item.get("path") or ""))
+
+
+def _held_file(real_target: str) -> int:
+    """The shared file opened without following a link at its last step; 410 when it can't be, or
+    is no plain file (swapped for a link or a folder since the check)."""
+    import stat
+
+    try:
+        fd = os.open(real_target, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
+    except OSError:
+        raise HTTPException(status_code=410, detail="The shared file was replaced. Ask for a new link.") from None
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise HTTPException(status_code=410, detail="The shared file was replaced. Ask for a new link.")
+    return fd
+
+
+class HeldFile(FileResponse):
+    """A file served from the file descriptor opened after the checks, not from its path again, so
+    nothing swapped in between is read. Linux reaches the held file at /proc/self/fd/N (ranges
+    still work); elsewhere (tests on other systems) the path. The descriptor is closed when sent."""
+
+    def __init__(self, fd: int, path: str, **kw: Any) -> None:
+        self._fd = fd
+        held = f"/proc/self/fd/{fd}"
+        super().__init__(held if os.path.exists(held) else path, stat_result=os.fstat(fd), **kw)
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        # never pathsend: a server would open the path after the descriptor is closed
+        ext = {k: v for k, v in (scope.get("extensions") or {}).items() if k != "http.response.pathsend"}
+        try:
+            await super().__call__({**scope, "extensions": ext}, receive, send)
+        finally:
+            with contextlib.suppress(OSError):
+                os.close(self._fd)
+
+
 def open_no_link(path: str) -> IO[bytes]:
     """Opens a file to read without following a link at its last step (O_NOFOLLOW): a link swapped in
     after the check fails to open (OSError) instead of being read through (OS9-FILESMEDIA-1)."""
@@ -779,6 +827,8 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
 
     if resolve_within(real_target, ALLOWED_BROWSE_ROOTS) is None:
         raise HTTPException(status_code=403, detail="Target path is outside allowed system roots")
+    if _replaced(item, real_target):
+        raise HTTPException(status_code=410, detail="The shared file was replaced. Ask for a new link.")
     if not _share_creator_can_read(item.get("created_by"), real_target):
         raise HTTPException(status_code=410, detail="This share link is no longer available")
 
@@ -844,15 +894,20 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
             media_type="application/zip",
             headers={"Content-Disposition": f'attachment; filename="{base_name}.zip"'},
         )
-    else:
-        media_type = mimetypes.guess_type(real_target)[0] or "application/octet-stream"
-        fname = os.path.basename(real_target)
-        return FileResponse(
-            real_target,
-            media_type=media_type,
-            filename=fname,
-            headers={"Content-Disposition": f'inline; filename="{fname}"', **_user_file_headers(media_type)},
-        )
+    return _one_file(real_target)
+
+
+def _one_file(real_target: str) -> "HeldFile":
+    """A single shared file, served from what was opened after the checks (OS10-SEC-12)."""
+    media_type = mimetypes.guess_type(real_target)[0] or "application/octet-stream"
+    fname = os.path.basename(real_target)
+    return HeldFile(
+        _held_file(real_target),
+        real_target,
+        media_type=media_type,
+        filename=fname,
+        headers={"Content-Disposition": f'inline; filename="{fname}"', **_user_file_headers(media_type)},
+    )
 
 
 @router.post("/fs/shared/{token}/upload")
