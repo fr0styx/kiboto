@@ -893,6 +893,7 @@ export function initManagement() {
   }
 
   function showHub() {
+    KibotoEventBus.emit('mgmt:page-shown'); // a search typed before gives way to the page (OS10-UI-13)
     const earlyStyle = document.getElementById('kiboto-mgmt-early-style');
     if (earlyStyle) earlyStyle.remove();
     renderStatusSummary(); // UX-1: what needs attention comes first
@@ -1255,6 +1256,7 @@ export function initManagement() {
   }
 
   function showSection(targetId, specificPane = null, subTabId = null) {
+    KibotoEventBus.emit('mgmt:page-shown');
     const earlyStyle = document.getElementById('kiboto-mgmt-early-style');
     if (earlyStyle) earlyStyle.remove();
     let desiredSubPane = specificPane;

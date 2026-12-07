@@ -7,6 +7,7 @@
 import { t } from '../../i18n.js';
 import { html } from '../../html.js';
 import { imeSafe } from '../search-match.js';
+import { KibotoEventBus } from '../../event-bus.js';
 import { openStart } from '../start/start-button.js';
 import { mayFind, needsAdvanced, openSettingsResult, searchSettings, settingsEntries } from './settings-index.js';
 import '../../styles/settings-search-lazy.css';
@@ -195,6 +196,13 @@ export function mountWindowSearch(input, doc = document) {
       if (on) pane.scrollTop = 0;
       echo();
     },
+  });
+  // a page opened while words are typed (the sidebar, a Start result, a link): the results give way to it, and
+  // the page shown before the search is not put back over it (OS10-UI-13)
+  KibotoEventBus.on('mgmt:page-shown', () => {
+    if (!input.value.trim()) return;
+    was.clear();
+    api.clear();
   });
   const q = doc.createElement('p');
   q.className = 'sset-query';

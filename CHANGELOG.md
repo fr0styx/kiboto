@@ -482,6 +482,8 @@ Storage: the Create pool button now shows on a machine with no pool, also when a
 
 Notifications: when a change can't be saved, the switches go back to what is saved, and a later save no longer sends the refused change.
 
+Settings: opening a page from the sidebar while a search is typed now clears the search, and clearing the field no longer shows a different page than the one marked.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

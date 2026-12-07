@@ -111,6 +111,32 @@ describe('where the field lives', () => {
     expect(document.getElementById('management-detail-container').style.display).toBe('block');
   });
 
+  it('a page opened while words are typed clears the search and stays shown (OS10-UI-13)', () => {
+    document.body.innerHTML = `<div class="mgmt-sidebar-search"><input id="mgmt-search-input"></div>
+      <section id="mgmt-content-pane"><div id="management-hub-view" style="display: grid;"></div><div id="management-detail-container" style="display: none;"></div></section>`;
+    const input = /** @type {HTMLInputElement} */ (document.getElementById('mgmt-search-input'));
+    mountWindowSearch(input);
+    const hub = document.getElementById('management-hub-view');
+    const detail = document.getElementById('management-detail-container');
+    input.value = 'smb';
+    input.dispatchEvent(new Event('input'));
+    expect(hub.style.display).toBe('none');
+    // Storage clicked in the sidebar: showSection says so first, then shows the page
+    KibotoEventBus.emit('mgmt:page-shown');
+    detail.style.display = 'block';
+    expect(document.getElementById('mgmt-search-view').hidden).toBe(true);
+    expect(input.value).toBe('');
+    expect(hub.style.display).toBe('none'); // the Overview from before the search is not put back
+    expect(detail.style.display).toBe('block');
+    input.value = 'smb';
+    input.dispatchEvent(new Event('input'));
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+    expect(detail.style.display).toBe('block'); // clearing now brings back Storage
+    KibotoEventBus.emit('mgmt:page-shown'); // nothing typed: nothing to do
+    expect(detail.style.display).toBe('block');
+  });
+
   it('on the phone the results take the tiles’ place', () => {
     document.body.innerHTML = `<input id="p"><div id="r" hidden></div><nav class="tiles"></nav>`;
     const input = /** @type {HTMLInputElement} */ (document.getElementById('p'));
