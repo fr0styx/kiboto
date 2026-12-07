@@ -1203,6 +1203,9 @@ export async function fetchAndRenderStorageTopology(container) {
       container.replaceChildren(none);
     } else {
       renderStructuredPoolsTopology(container, data);
+      if (data.left_on_system_disk && Object.keys(data.left_on_system_disk).length) {
+        import('./system-disk-move.js').then((m) => m.renderMoveCard(container, data)).catch(() => {});
+      }
     }
     if (platformData?.can_look_for_pools) {
       const row = document.createElement('p');

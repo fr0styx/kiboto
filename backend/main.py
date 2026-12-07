@@ -735,6 +735,10 @@ def _start_app_names() -> None:
 
         try:
             pool_places.settle()  # homes on the first pool, once there is one
+            from backend.services import system_disk_move
+
+            # a move from the system disk cut off by a restart (APPSVM-4), beside the start
+            threading.Thread(target=system_disk_move.settle, daemon=True, name="system-disk-move").start()
             from backend.services import snapshot_service
 
             snapshot_service.homes_snapshots()  # and a snapshot of each person's folder, hourly (B8b)

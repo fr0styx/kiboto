@@ -1339,6 +1339,18 @@ def _replication(name: str) -> Callable[..., Any]:
     return run
 
 
+def _sysmove(name: str) -> Callable[..., Any]:
+    """system_disk_move's own function: what stayed on the system disk moved to a pool (APPSVM-4);
+    the folders are worked out there from a kind, a name and a pool the kernel has mounted."""
+
+    def run(**kw: Any) -> Any:
+        from backend.services import system_disk_move
+
+        return getattr(system_disk_move, name)(**kw)
+
+    return run
+
+
 def _vm_place(name: str) -> Callable[..., Any]:
     """vm_places' own function: a machine's folder as a dataset or subvolume of its own (ADR 0015);
     names are checked there and looked up under the machines' folder."""
@@ -1754,6 +1766,14 @@ OPERATIONS: dict[str, Operation] = {
     "vm.place_make": Operation(_vm_place("make_here"), {"vm_id": TEXT}, max_len=64),
     "vm.place_convert": Operation(_vm_place("convert_here"), {"vm_id": TEXT}, max_len=64),
     "vm.place_drop": Operation(_vm_place("drop_here"), {"name": TEXT}, max_len=128),
+    "sysmove.copy": Operation(
+        _sysmove("copy_here"), {"kind": TEXT, "name": TEXT, "pool": TEXT}, max_len=1024, at_once=1
+    ),
+    "sysmove.drop": Operation(
+        _sysmove("drop_here"), {"kind": TEXT, "name": TEXT, "pool": TEXT, "which": TEXT}, max_len=1024, at_once=1
+    ),
+    "sysmove.place": Operation(_sysmove("place_here"), {"pool": TEXT}, max_len=1024),
+    "sysmove.halt": Operation(_sysmove("halt_here"), {}, at_once=1),
     "firstrun.notice": Operation(_firstrun("notice"), {}),
     "firstrun.clear": Operation(_firstrun("clear"), {}),
     "console.refresh": Operation(_console_refresh, {}),
@@ -1940,7 +1960,12 @@ def _serve_one(conn: socket.socket, uids: set[int]) -> None:
             request = json.loads(data) if len(data) <= MAX_REQUEST else None
         except ValueError:
             request = None
-        conn.sendall(json.dumps(handle(request, uid), default=str).encode() + b"\n")
+        answer = json.dumps(handle(request, uid), default=str).encode() + b"\n"
+        try:
+            conn.sendall(answer)
+        except (BrokenPipeError, ConnectionResetError):  # the caller went away (a restart) meanwhile
+            name = str(request.get("op"))[:60] if isinstance(request, dict) else "?"
+            logger.warning("[Door] %s finished after its caller had gone; the answer was not sent", name)
 
 
 def listen(path: str = door.SOCK) -> socket.socket:

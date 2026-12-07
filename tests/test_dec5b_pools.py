@@ -202,9 +202,11 @@ def test_what_stayed_on_the_system_disk_is_named_once_there_is_a_pool(os_host, m
     assert system_disk.left_behind() == {}  # no pool yet: nothing to move to
     rows.append({"name": "tank", "mountpoint": str(pool)})
     monkeypatch.setattr(places, "recorded", lambda kind: str(tmp_path / "data" / "vms") if kind == "vms" else "")
-    assert system_disk.left_behind() == {"vms": 1, "apps": ["jellyfin"]}
+    (tmp_path / "storage" / "appdata" / "jellyfin" / "db").write_bytes(b"x" * 9000)
+    left = system_disk.left_behind()
+    assert left == {"vms": 1, "apps": ["jellyfin"], "bytes": left["bytes"]} and left["bytes"] >= 9000
     monkeypatch.setattr(places, "recorded", lambda kind: str(pool / "vms"))
-    assert system_disk.left_behind() == {"apps": ["jellyfin"]}
+    assert system_disk.left_behind()["apps"] == ["jellyfin"] and "vms" not in system_disk.left_behind()
     assert system_disk._folders(str(tmp_path / "nowhere")) == []
 
 

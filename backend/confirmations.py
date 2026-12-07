@@ -40,6 +40,7 @@ ACTIONS: dict[str, str] = {
     "storage.drive.copy_to_spare": "Copy the failing drive {target}. The pool keeps its copies while it runs; keep the server on until it has finished",
     "storage.drive.copy_to_spare_auto": "Let Kiboto copy a drive that needs attention now onto a spare that passed its check, by itself. The copy keeps both drives busy for hours",
     "storage.pool.grow": "Add drives to storage pool {target}. The pool copies onto them while it stays in use",
+    "storage.system_disk_move": "Move the virtual machines, installer images and apps kept on the system disk to the pool {target}",
     "storage.pool.lock": "Lock encrypted storage pool {target} and unmount its shares",
     "storage.pool.rotate_key": "Rotate the recovery key for encrypted storage pool {target}",
     "storage.pool.aux_add": "Add a cache, write log, or hot spare drive to ZFS pool {target}",

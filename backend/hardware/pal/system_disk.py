@@ -61,13 +61,30 @@ def left_behind() -> dict[str, Any]:
     from backend import config, places
 
     found: dict[str, Any] = {}
+    size = 0
     vms = os.path.join(config.DATA_DIR, "vms")
     if os.path.realpath(places.recorded("vms") or "/") == os.path.realpath(vms):
         found["vms"] = len(_folders(vms, skip=("isos",)))
+        size += allocated(vms) if found["vms"] else 0
     apps = os.path.join(config.POOL_PATH, "appdata")
     if on_it(apps):
         found["apps"] = sorted(_folders(apps))
-    return {k: v for k, v in found.items() if v}
+        size += sum(allocated(os.path.join(apps, a)) for a in found["apps"])
+    found = {k: v for k, v in found.items() if v}
+    # the room a move to a pool needs (APPSVM-4), so the pool list offers only pools it fits on
+    return {**found, "bytes": size} if found else {}
+
+
+def allocated(path: str) -> int:
+    """The room the files under `path` take on disk (sparse disks count what they hold)."""
+    total = 0
+    for top, _dirs, files in os.walk(path):
+        for f in files:
+            try:
+                total += os.lstat(os.path.join(top, f)).st_blocks * 512
+            except OSError:
+                continue
+    return total
 
 
 def _folders(path: str, skip: tuple[str, ...] = ()) -> list[str]:

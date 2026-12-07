@@ -42,6 +42,11 @@ const ACTIONS = {
     'Add the chosen drives to storage pool {target}? The pool stays in use while it copies onto them.',
     false,
   ],
+  'storage.system_disk_move': [
+    'Move them',
+    'Move the virtual machines, installer images and apps kept on the system disk to storage pool {target}? Each app stops while its folder moves.',
+    false,
+  ],
   'storage.pool.lock': [
     'Lock the pool',
     'Lock storage pool {target}? Its shares will be unmounted until you unlock it again.',

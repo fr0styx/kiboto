@@ -1,0 +1,642 @@
+"""What stayed on the system disk moves to a pool only when an administrator asks (APPSVM-4): copied,
+compared, switched over, and only then deleted at the source; a step that fails is rolled back."""
+
+import json
+import os
+import shutil
+from pathlib import Path
+
+import pytest
+
+from backend import config, places
+from backend.services import system_disk_move as mv
+
+REAL_RUN = mv._run  # the box replaces it with a pretend copy
+
+
+class Docker:
+    """Pretend Docker: containers by name with their mounts; recreate rewrites them."""
+
+    def __init__(self):
+        self.containers = {}
+        self.calls = []
+        self.fail_remake = False
+
+    def add(self, name, source, running=True, labels=None):
+        self.containers[name] = {"source": source, "running": running, "labels": labels or {}}
+
+    def request(self, method, path, body=None, timeout=0, **_kw):
+        self.calls.append((method, path))
+        if path.startswith("/containers/json"):
+            return 200, [
+                {
+                    "Id": f"id-{n}",
+                    "Names": [f"/{n}"],
+                    "State": "running" if c["running"] else "exited",
+                    "Labels": c["labels"],
+                    "Mounts": [{"Type": "bind", "Source": c["source"]}],
+                }
+                for n, c in self.containers.items()
+            ]
+        name = path.split("/")[2]
+        if path.endswith("/stop?t=20") or path.endswith("/stop?t=10"):
+            self.containers[name]["running"] = False
+        elif path.endswith("/start"):
+            self.containers[name]["running"] = True
+        return 204, None
+
+    def inspect(self, name):
+        c = self.containers[name]
+        return {"HostConfig": {"Binds": [f"{c['source']}:/config:rw"]}, "State": {"Running": c["running"]}}
+
+    def recreate(self, cid, binds, **_kw):
+        if self.fail_remake:
+            raise RuntimeError("the new container did not start")
+        self.containers[cid].update(source=binds[0].split(":")[0], running=True)
+        return {"target_name": cid}
+
+
+@pytest.fixture
+def box(tmp_path, monkeypatch):
+    from backend import docker_client, runtime
+    from backend.services import compose_synthesizer, container_mutator, vm_places, vm_qemu, vm_store, vm_tools
+
+    data, storage = tmp_path / "data", tmp_path / "storage"
+    pool = storage / "tank"
+    pool.mkdir(parents=True)
+    monkeypatch.setattr(config, "DATA_DIR", str(data))
+    monkeypatch.setattr(config, "POOL_PATH", str(storage))
+    monkeypatch.setattr(runtime, "managed_host", lambda: True)
+    monkeypatch.setattr(mv, "_pools_here", lambda: [os.path.realpath(pool)])
+    recorded = {"vms": str(data / "vms")}
+    monkeypatch.setattr(places, "recorded", lambda kind: recorded.get(kind, ""))
+    monkeypatch.setattr(places, "record", lambda kind, path: recorded.__setitem__(kind, path))
+    # machines: one off, its disk on a backing file named by its full path; the list in vms.json
+    vm = data / "vms" / "vm-1"
+    vm.mkdir(parents=True)
+    (vm / "base.qcow2").write_bytes(b"QFI\xfbbase")
+    (vm / "disk.qcow2").write_bytes(b"QFI\xfbchild")
+    (data / "vms" / "isos").mkdir()
+    machines = [
+        {"id": "vm-1", "name": "Den", "disk_path": str(vm / "disk.qcow2"), "iso_path": str(storage / "isos" / "d.iso")}
+    ]
+    monkeypatch.setattr(vm_store, "VMS_CONFIG_FILE", str(data / "vms.json"))
+    (data / "vms.json").write_text(json.dumps(machines))
+    running = set()
+    monkeypatch.setattr(vm_qemu, "load_vms", lambda: json.loads((data / "vms.json").read_text()))
+    monkeypatch.setattr(vm_qemu, "is_machine_running", lambda vm_id: vm_id in running)
+    monkeypatch.setattr(
+        vm_tools, "header_refs", lambda p: [("backing", str(vm / "base.qcow2"))] if p.endswith("disk.qcow2") else []
+    )
+    (storage / "isos").mkdir()
+    (storage / "isos" / "d.iso").write_bytes(b"iso")
+    app = storage / "appdata" / "jellyfin"
+    app.mkdir(parents=True)
+    (app / "config.xml").write_text("<x/>")
+    docker = Docker()
+    docker.add("jellyfin", str(app))
+    monkeypatch.setattr(docker_client, "docker_request", docker.request)
+    monkeypatch.setattr(compose_synthesizer, "fetch_container_raw_inspect", docker.inspect)
+    monkeypatch.setattr(container_mutator, "recreate_container", docker.recreate)
+    ran = []
+    made = []
+
+    def run(cmd, stoppable=True):
+        ran.append(cmd)
+        if cmd[0] == "cp":
+            _cp(cmd[-2], cmd[-1])
+
+    def make(path):
+        os.mkdir(path)
+        made.append(path)
+        return "subvolume"
+
+    monkeypatch.setattr(mv, "_run", run)
+    monkeypatch.setattr(mv, "_make", make)
+    monkeypatch.setattr(vm_places, "_give_to_web_user", lambda path: None)
+    monkeypatch.setattr(mv.shutil, "disk_usage", lambda p: shutil._ntuple_diskusage(100 << 30, 0, 100 << 30))
+    box = type("Box", (), {})()
+    box.data, box.storage, box.pool, box.vm, box.app = data, storage, pool, vm, app
+    box.recorded, box.running, box.docker, box.ran, box.made = recorded, running, docker, ran, made
+    return box
+
+
+def _cp(src, dst):
+    """cp -a as the move runs it: a folder's files into a folder that is there ("src/."), or one
+    entry to a new name."""
+    if os.path.isdir(src):
+        shutil.copytree(src, dst, symlinks=True, dirs_exist_ok=True)
+    else:
+        shutil.copy2(src, dst, follow_symlinks=False)
+
+
+def _real(p):
+    return os.path.realpath(str(p))
+
+
+def test_the_plan_names_each_thing_and_the_room_it_needs(box):
+    p = mv.plan(str(box.pool))
+    assert [(i["kind"], i["name"], i["problem"]) for i in p["items"]] == [
+        ("vms", "vms", ""),
+        ("isos", "storage", ""),
+        ("app", "jellyfin", ""),
+    ]
+    assert p["needed_bytes"] == sum(i["bytes"] for i in p["items"]) and p["fits"] is True
+    box.running.add("vm-1")
+    box.docker.add("jellyfin", str(box.app), labels={"com.docker.compose.project.working_dir": "/x"})
+    p = mv.plan(str(box.pool))
+    assert "Den" in p["items"][0]["problem"] and "Compose" in p["items"][2]["problem"]
+    with pytest.raises(mv.MoveRefused):
+        mv.plan(str(box.storage))  # not a pool
+
+
+def test_everything_moves_and_every_path_follows(box):
+    doc = {
+        "pool": _real(box.pool),
+        "items": [
+            {"kind": k, "name": n, "state": "planned"}
+            for k, n in (("vms", "vms"), ("isos", "storage"), ("app", "jellyfin"))
+        ],
+    }
+    mv._write(doc)
+    assert mv._go(doc) == []
+    pool = _real(box.pool)
+    assert not (box.data / "vms").exists() and os.path.isfile(f"{pool}/vms/vm-1/disk.qcow2")
+    assert box.recorded["vms"] == f"{pool}/vms"
+    machine = json.loads((box.data / "vms.json").read_text())[0]
+    assert machine["disk_path"] == f"{pool}/vms/vm-1/disk.qcow2" and machine["iso_path"] == f"{pool}/vms/isos/d.iso"
+    rebase = next(c for c in box.ran if c[0] == "qemu-img")
+    assert rebase[-2] == f"{pool}/vms/vm-1/base.qcow2" and rebase[rebase.index("-F") + 1] == "qcow2"
+    assert os.path.isfile(f"{pool}/vms/isos/d.iso") and not (box.storage / "isos").exists()
+    assert box.docker.containers["jellyfin"] == {"source": f"{pool}/appdata/jellyfin", "running": True, "labels": {}}
+    assert not box.app.exists() and not os.path.exists(mv.journal_file())
+
+
+def test_a_copy_that_differs_is_rolled_back_and_the_source_stays(box, monkeypatch):
+    def bad_copy(cmd, stoppable=True):
+        _cp(cmd[-2], cmd[-1])
+        with open(os.path.join(cmd[-1], "config.xml"), "w") as f:
+            f.write("changed")
+
+    monkeypatch.setattr(mv, "_run", bad_copy)
+    doc = {"pool": _real(box.pool), "items": [{"kind": "app", "name": "jellyfin", "state": "planned"}]}
+    problems = mv._go(doc)
+    assert problems and "differs" in problems[0]
+    assert (box.app / "config.xml").read_text() == "<x/>" and not (box.pool / "appdata" / "jellyfin").exists()
+    assert not os.path.exists(str(box.pool / "appdata" / "jellyfin") + mv.PART)
+    assert box.docker.containers["jellyfin"]["running"] is True  # started again as it was
+
+
+def test_an_app_that_wont_start_at_its_new_place_goes_back(box):
+    box.docker.fail_remake = True
+    doc = {"pool": _real(box.pool), "items": [{"kind": "app", "name": "jellyfin", "state": "planned"}]}
+    assert mv._go(doc)
+    assert box.docker.containers["jellyfin"] == {"source": str(box.app), "running": True, "labels": {}}
+    assert box.app.is_dir() and not (box.pool / "appdata" / "jellyfin").exists()
+
+
+def test_a_machine_started_meanwhile_stops_the_machines_move(box):
+    box.running.add("vm-1")
+    doc = {"pool": _real(box.pool), "items": [{"kind": "vms", "name": "vms", "state": "planned"}]}
+    assert "started" in mv._go(doc)[0]
+    assert (box.vm / "disk.qcow2").is_file() and not (box.pool / "vms").exists()
+    from backend.services import vm_store
+
+    assert "vm-1" not in vm_store.MOVING  # let go again
+
+
+def test_a_move_cut_off_by_a_restart_is_finished_or_rolled_back(box):
+    pool = _real(box.pool)
+    mv.copy_here("app", "jellyfin", pool)  # copied, then the machine restarted
+    mv.copy_here("isos", "storage", pool)
+    mv._write(
+        {
+            "pool": pool,
+            "items": [
+                {
+                    "kind": "app",
+                    "name": "jellyfin",
+                    "state": "copied",
+                    "containers": [],
+                    "running": ["jellyfin"],
+                    "remade": [],
+                },
+                {"kind": "isos", "name": "storage", "state": "switched"},
+            ],
+        }
+    )
+    assert mv.settle() == []
+    assert box.app.is_dir() and not (box.pool / "appdata" / "jellyfin").exists()  # rolled back
+    assert not (box.storage / "isos").exists() and os.path.isfile(f"{pool}/vms/isos/d.iso")  # finished
+    assert not os.path.exists(mv.journal_file()) and mv.settle() == []
+
+
+def test_the_source_goes_only_once_its_copy_is_proven(box):
+    pool = _real(box.pool)
+    with pytest.raises(mv.MoveRefused):
+        mv.drop_here("app", "jellyfin", pool, "old")  # no copy on the pool yet
+    os.makedirs(f"{pool}/appdata/jellyfin")
+    (box.pool / "appdata" / "jellyfin" / "other").write_text("not a copy")
+    assert mv.drop_here("app", "jellyfin", pool, "new") is False  # not an exact copy: it stays
+    assert (box.pool / "appdata" / "jellyfin" / "other").exists()
+    with pytest.raises(mv.MoveRefused):
+        mv.copy_here("app", "jellyfin", pool)  # the place is taken
+    (box.pool / "vms" / "isos").mkdir(parents=True)
+    (box.pool / "vms" / "isos" / "d.iso").write_bytes(b"other")
+    with pytest.raises(mv.MoveRefused):
+        mv.copy_here("isos", "storage", pool)  # an image of the same name
+
+
+@pytest.mark.parametrize(
+    ("kind", "name"), [("vms", "other"), ("app", "../etc"), ("app", ""), ("isos", "boot"), ("homes", "sam")]
+)
+def test_only_known_things_move(box, kind, name):
+    with pytest.raises(mv.MoveRefused):
+        mv.pair(kind, name, _real(box.pool))
+
+
+def test_a_folder_on_a_pool_is_not_a_source(box, monkeypatch):
+    monkeypatch.setattr(config, "POOL_PATH", str(box.pool))
+    with pytest.raises(mv.MoveRefused):
+        mv.pair("app", "jellyfin", _real(box.pool))
+    with pytest.raises(mv.MoveRefused):
+        mv.pair("app", "jellyfin", str(box.data))  # not a pool
+
+
+def test_the_compare_finds_every_difference(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    (a / "d").mkdir(parents=True)
+    (a / "f").write_text("1")
+    os.symlink("f", a / "l")
+    shutil.copytree(a, b, symlinks=True)
+    assert mv.same_tree(str(a), str(b)) == 1
+    os.remove(b / "l")
+    os.symlink("d", b / "l")
+    with pytest.raises(mv.MoveRefused, match="points elsewhere"):
+        mv.same_tree(str(a), str(b))
+    os.remove(b / "l")
+    with pytest.raises(mv.MoveRefused, match="missing"):
+        mv.same_tree(str(a), str(b))
+    os.symlink("f", b / "l")
+    shutil.rmtree(b / "d")
+    (b / "d").write_text("")
+    with pytest.raises(mv.MoveRefused, match="kind"):
+        mv.same_tree(str(a), str(b))
+
+
+def test_it_starts_only_when_asked_and_when_it_fits(box, monkeypatch):
+    monkeypatch.setattr(mv.shutil, "disk_usage", lambda p: shutil._ntuple_diskusage(1 << 30, 0, 1 << 20))
+    with pytest.raises(mv.MoveRefused, match="space"):
+        mv.start(str(box.pool))
+    monkeypatch.setattr(mv.shutil, "disk_usage", lambda p: shutil._ntuple_diskusage(100 << 30, 0, 100 << 30))
+
+    class Now:
+        def __init__(self, target, **_kw):
+            self.target = target
+
+        def start(self):
+            self.target()
+
+    monkeypatch.setattr(mv.threading, "Thread", Now)
+    res = mv.start(str(box.pool), owner="sam")
+    assert res["job_id"] and not box.app.exists() and not (box.data / "vms").exists()
+    with pytest.raises(mv.MoveRefused, match="Nothing"):
+        mv.start(str(box.pool))
+
+
+@pytest.mark.real_confirmations
+def test_the_routes_where_the_page_calls_them(box, monkeypatch, client, auth_headers):
+    from backend.hardware.pal import pool_registry
+
+    monkeypatch.setattr(
+        pool_registry, "find", lambda n: {"name": n, "mountpoint": str(box.pool)} if n == "tank" else None
+    )
+    url = "/api/storage/system-disk/move/{}"  # as frontend/src/components/system-disk-move.js calls it
+    res = client.get(url.format("tank"), headers=auth_headers)
+    assert res.status_code == 200 and res.json()["fits"] is True, res.text
+    assert client.get(url.format("nope"), headers=auth_headers).status_code == 404
+    assert client.post(url.format("tank"), headers=auth_headers, json={}).status_code == 428  # asks first
+    assert box.app.is_dir()
+    monkeypatch.setattr(mv, "plan", lambda pool: (_ for _ in ()).throw(mv.MoveRefused("no")))
+    assert client.get(url.format("tank"), headers=auth_headers).status_code == 409
+
+
+def test_the_routes_answer_a_refusal_with_409(box, monkeypatch):
+    from fastapi import HTTPException
+
+    from backend.api import storage
+    from backend.hardware.pal import pool_registry
+
+    monkeypatch.setattr(pool_registry, "find", lambda n: {"name": n, "mountpoint": str(box.pool)})
+    monkeypatch.setattr(mv, "start", lambda pool, owner=None: (_ for _ in ()).throw(mv.MoveRefused("busy")))
+    with pytest.raises(HTTPException) as e:
+        storage.post_system_disk_move("tank", type("P", (), {"username": "sam"})())
+    assert e.value.status_code == 409
+
+
+def test_the_doors_record_moves_with_the_machines(box, monkeypatch, tmp_path):
+    from backend import door, door_places
+
+    monkeypatch.setattr(door_places, "PATH", str(tmp_path / "door" / "places.json"))
+    monkeypatch.setattr(door_places, "FOLDER", str(tmp_path / "door"))
+    monkeypatch.setattr(door_places, "checked", lambda kind, path: os.path.realpath(path) if kind == "vms" else "")
+    monkeypatch.setattr(door, "inside", lambda: True)
+    with pytest.raises(mv.MoveRefused):
+        mv.place_here(_real(box.pool))  # the machines are not there yet
+    os.makedirs(f"{_real(box.pool)}/vms")
+    assert mv.place_here(_real(box.pool)) == f"{_real(box.pool)}/vms"
+    assert door_places.recorded("vms") == f"{_real(box.pool)}/vms"
+    with pytest.raises(ValueError):
+        door_places.set_place("homes", "/etc")
+
+
+# --- found in a trial on a test machine -------------------------------------------------------------------
+
+
+def test_each_machine_gets_a_place_of_its_own_and_the_copy_takes_no_acl_from_the_pool(box, monkeypatch):
+    """Copied into a pool with a default ACL, a disk read as r-- for the machines' group: each entry
+    must have its source's rights, and each machine a subvolume or dataset as a new one gets."""
+    acls = {}  # path -> {name: value}: the copy inherits the pool's default ACL, the source has none
+
+    def get(path, name):
+        return acls.get(os.path.realpath(path), {}).get(name)
+
+    def drop(path, name):
+        acls.get(os.path.realpath(path), {}).pop(name, None)
+
+    def run(cmd, stoppable=True):
+        box.ran.append(cmd)
+        if cmd[0] == "cp":
+            _cp(cmd[-2], cmd[-1])
+            for top, dirs, files in os.walk(cmd[-1]):
+                for e in [""] + dirs + files:
+                    acls[os.path.realpath(os.path.join(top, e))] = {mv.ACLS[0]: b"group::r-x,mask::rw-"}
+
+    monkeypatch.setattr(mv, "_acl", get)
+    monkeypatch.setattr(mv, "_drop_acl", drop)
+    monkeypatch.setattr(mv, "_run", run)
+    pool = _real(box.pool)
+    os.chmod(box.vm / "disk.qcow2", 0o660)
+    mv.copy_here("vms", "vms", pool)
+    disk = f"{pool}/vms/vm-1/disk.qcow2"
+    assert get(disk, mv.ACLS[0]) is None and get(f"{pool}/vms/vm-1", mv.ACLS[0]) is None
+    assert mv._rights(disk) == mv._rights(str(box.vm / "disk.qcow2"))  # as the machine's own disk was
+    assert box.made == [f"{pool}/vms", f"{pool}/vms/vm-1"]  # the machines' folder and each machine's
+    assert json.loads(Path(mv.mark_of(f"{pool}/vms")).read_text()) == {"done": True, "changed": ["vm-1/disk.qcow2"]}
+
+
+def test_the_compare_checks_owners_rights_and_acls(tmp_path, monkeypatch):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    (a / "disk").write_text("x")
+    shutil.copytree(a, b)
+    os.chmod(b / "disk", 0o600)
+    os.chmod(a / "disk", 0o660)
+    with pytest.raises(mv.MoveRefused, match="rights"):
+        mv.same_tree(str(a), str(b))
+    os.chmod(b / "disk", 0o660)
+    monkeypatch.setattr(mv, "_acl", lambda p, n: b"acl" if str(p).startswith(str(b)) and n == mv.ACLS[0] else None)
+    with pytest.raises(mv.MoveRefused, match="rights"):
+        mv.same_tree(str(a), str(b))
+    assert mv.same_tree(str(a), str(a)) == 1
+
+
+@pytest.mark.skipif(not hasattr(os, "getxattr") or not shutil.which("setfacl"), reason="Linux ACL tools")
+def test_a_real_default_acl_on_the_pool_is_not_carried_into_the_copy(tmp_path):
+    import subprocess
+
+    src, pool = tmp_path / "src", tmp_path / "pool"
+    (src / "vm-1").mkdir(parents=True)
+    (src / "vm-1" / "disk.qcow2").write_text("disk")
+    os.chmod(src / "vm-1" / "disk.qcow2", 0o660)
+    pool.mkdir()
+    if subprocess.run(["setfacl", "-d", "-m", "g::r-x,m::rwx", str(pool)], check=False).returncode:
+        pytest.skip("this file system keeps no ACLs")
+    copy = pool / "vms"
+    copy.mkdir()
+    subprocess.run(["cp", "-a", "--", str(src / "vm-1"), str(copy / "vm-1")], check=True)
+    mv.unshare_acls(str(src), str(copy))
+    assert mv._rights(str(copy / "vm-1" / "disk.qcow2")) == mv._rights(str(src / "vm-1" / "disk.qcow2"))
+    assert mv.same_tree(str(src), str(copy)) == 4
+
+
+def test_a_running_machine_stops_the_whole_move_before_anything_moves(box, monkeypatch):
+    box.running.add("vm-1")
+    with pytest.raises(mv.MoveRefused, match="Den"):
+        mv.start(str(box.pool))
+    assert box.app.is_dir() and box.docker.containers["jellyfin"]["running"] is True
+    assert not os.path.exists(mv.journal_file()) and not box.ran
+    assert mv.plan(str(box.pool))["items"][0]["running"] == ["Den"]
+
+
+def test_kibotos_own_compose_file_follows_the_folder_and_goes_back_with_a_rollback(box):
+    old = str(box.app)
+    compose = f"services:\n  jellyfin:\n    volumes:\n      - {old}:/config\n      - {old}/cache:/cache:ro\n      - {old}x:/other\n"
+    (box.app / "docker-compose.yml").write_text(compose)
+    (box.app / ".env").write_text(f"CONFIG={old}\n")
+    pool = _real(box.pool)
+    new = f"{pool}/appdata/jellyfin"
+    box.docker.fail_remake = True
+    doc = {"pool": pool, "items": [{"kind": "app", "name": "jellyfin", "state": "planned"}]}
+    assert mv._go(doc)  # did not start at its new place: rolled back
+    assert (box.app / "docker-compose.yml").read_text() == compose and not os.path.exists(new)
+    assert not os.path.exists(mv.mark_of(new))  # the changed copy went too
+    box.docker.fail_remake = False
+    doc = {"pool": pool, "items": [{"kind": "app", "name": "jellyfin", "state": "planned"}]}
+    assert mv._go(doc) == []
+    moved = Path(f"{new}/docker-compose.yml").read_text()
+    assert f"- {new}:/config" in moved and f"- {new}/cache:/cache:ro" in moved and f"- {old}x:/other" in moved
+    assert Path(f"{new}/.env").read_text() == f"CONFIG={new}\n"
+    assert not box.app.exists() and not os.path.exists(mv.mark_of(new))
+
+
+def test_only_the_files_the_move_may_change_are_left_out_of_the_compare(box):
+    pool = _real(box.pool)
+    new = f"{pool}/appdata/jellyfin"
+    shutil.copytree(box.app, new)
+    (box.pool / "appdata" / "jellyfin" / "config.xml").write_text("someone else's")
+    mv._note(new, True, ["config.xml", "docker-compose.yml"])
+    assert mv._skip("app", new) == frozenset({"docker-compose.yml"})
+    assert mv.drop_here("app", "jellyfin", pool, "new") is False  # config.xml differs: it stays
+    mv._note(new, False)
+    assert mv._skip("app", new) == frozenset()
+
+
+def test_a_cut_off_machines_copy_is_removed_only_when_all_it_holds_came_from_the_source(box):
+    pool = _real(box.pool)
+    dst = f"{pool}/vms"
+    os.makedirs(f"{dst}/vm-1")
+    (box.pool / "vms" / "vm-1" / "disk.qcow2").write_bytes(b"QFI")  # half copied
+    mv._note(dst, False)
+    assert mv.drop_here("vms", "vms", pool, "new") is True and not os.path.exists(dst)
+    os.makedirs(f"{dst}/vm-9")
+    mv._note(dst, False)
+    assert mv.drop_here("vms", "vms", pool, "new") is False and os.path.isdir(f"{dst}/vm-9")  # not from here
+    with pytest.raises(mv.MoveRefused, match="not on the pool"):
+        mv.drop_here("vms", "vms", pool, "old")  # not done: the source stays
+    shutil.rmtree(dst)
+    os.makedirs(f"{dst}/vm-1")
+    mv._note(dst, False)
+    mv.copy_here("vms", "vms", pool)  # a copy cut off before is removed first, then made again
+    assert os.path.isfile(f"{dst}/vm-1/disk.qcow2") and mv._noted(dst)["done"] is True
+
+
+def test_a_copy_that_fails_removes_what_it_made(box, monkeypatch):
+    pool = _real(box.pool)
+
+    def broken(cmd, stoppable=True):
+        if cmd[0] == "cp":
+            raise RuntimeError("cp failed: no room")
+
+    monkeypatch.setattr(mv, "_run", broken)
+    with pytest.raises(RuntimeError):
+        mv.copy_here("vms", "vms", pool)
+    assert not os.path.exists(f"{pool}/vms") and not os.path.exists(mv.mark_of(f"{pool}/vms"))
+    with pytest.raises(RuntimeError):
+        mv.copy_here("app", "jellyfin", pool)
+    assert not os.path.exists(f"{pool}/appdata/jellyfin{mv.PART}")
+    assert not mv._COPYING.locked()
+
+
+def test_a_copy_left_running_by_a_restart_is_stopped_before_the_rollback(monkeypatch):
+    import threading
+
+    assert mv.halt_here() == {"stopped": False}
+    monkeypatch.setattr(mv, "_run", REAL_RUN)
+    seen = []
+
+    def copying():
+        with mv._COPYING:
+            try:
+                mv._run(["sleep", "30"])
+            except mv.MoveRefused as e:
+                seen.append(str(e))
+
+    t = threading.Thread(target=copying)
+    t.start()
+    for _ in range(200):
+        if mv._PROCS:
+            break
+        threading.Event().wait(0.01)
+    assert mv.halt_here() == {"stopped": True}
+    t.join(5)
+    assert seen == ["The copy was stopped."] and not mv._PROCS and not mv._HALT.is_set()
+
+
+def test_settle_stops_the_doors_copy_first_and_says_so(box, monkeypatch, caplog):
+    calls = []
+    monkeypatch.setattr(mv, "halt_here", lambda: calls.append("halt") or {"stopped": True})
+    mv._write(
+        {
+            "pool": _real(box.pool),
+            "items": [
+                {
+                    "kind": "app",
+                    "name": "jellyfin",
+                    "state": "stopped",
+                    "containers": ["jellyfin"],
+                    "running": ["jellyfin"],
+                    "remade": [],
+                }
+            ],
+        }
+    )
+    box.docker.containers["jellyfin"]["running"] = False
+    with caplog.at_level("WARNING"):
+        assert mv.settle() == []
+    assert calls == ["halt"] and "stopped" in caplog.text
+    assert box.docker.containers["jellyfin"]["running"] is True and not os.path.exists(mv.journal_file())
+
+
+def test_a_copy_that_cant_be_stopped_leaves_the_journal_and_no_new_move_starts(box, monkeypatch):
+    def stuck():
+        raise RuntimeError("The copy under way did not stop.")
+
+    monkeypatch.setattr(mv, "halt_here", stuck)
+    journal = {"pool": _real(box.pool), "items": [{"kind": "app", "name": "jellyfin", "state": "copied"}]}
+    mv._write(journal)
+    assert mv.settle() == ["The copy under way did not stop."]
+    with pytest.raises(mv.MoveRefused, match="cut off before"):
+        mv.start(str(box.pool))
+    assert mv._journal() == journal
+
+
+def test_without_docker_the_apps_wait_and_the_rest_can_move(box, monkeypatch):
+    from backend import docker_client
+
+    def gone(*a, **k):
+        raise RuntimeError("Docker socket not reachable")
+
+    monkeypatch.setattr(docker_client, "docker_request", gone)
+    items = mv.plan(str(box.pool))["items"]
+    assert [i["problem"] for i in items if i["kind"] == "app"] == ["Docker did not answer: apps can't be moved now."]
+    assert all(not i["problem"] for i in items if i["kind"] != "app")
+
+
+def test_the_door_does_not_trip_over_a_caller_that_went_away(monkeypatch, caplog):
+    from backend.services import host_door
+
+    class Conn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def settimeout(self, t):
+            pass
+
+        def recv(self, n):
+            return b'{"op": "sysmove.copy", "args": {}}\n'
+
+        def sendall(self, data):
+            raise BrokenPipeError(32, "Broken pipe")
+
+    monkeypatch.setattr(host_door, "peer_uid", lambda conn: 999)
+    monkeypatch.setattr(host_door, "handle", lambda request, uid: {"ok": True, "result": {}})
+    with caplog.at_level("WARNING"):
+        host_door._serve_one(Conn(), {999})
+    assert "sysmove.copy finished after its caller had gone" in caplog.text
+
+
+def test_the_compose_rewrite_takes_either_form_of_the_old_path_and_nothing_longer(tmp_path):
+    (tmp_path / "docker-compose.yml").write_text(
+        "- /mnt/storage/appdata/den:/a\n- /var/lib/kiboto/storage/appdata/den/x:/b\n"
+        "- /mnt/storage/appdata/denx:/c\n- '/var/lib/kiboto/storage/appdata/den'\n"
+    )
+    olds = ["/var/lib/kiboto/storage/appdata/den", "/mnt/storage/appdata/den"]
+    assert mv._rewrite_compose(str(tmp_path), olds, "/mnt/storage/tank/appdata/den") == ["docker-compose.yml"]
+    assert (tmp_path / "docker-compose.yml").read_text() == (
+        "- /mnt/storage/tank/appdata/den:/a\n- /mnt/storage/tank/appdata/den/x:/b\n"
+        "- /mnt/storage/appdata/denx:/c\n- '/mnt/storage/tank/appdata/den'\n"
+    )
+    assert mv._rewrite_compose(str(tmp_path), olds, "/elsewhere") == []  # nothing left to change
+
+
+def test_an_app_folder_is_found_by_either_path_docker_holds(box, monkeypatch, tmp_path):
+    link = tmp_path / "linked"
+    os.symlink(box.storage, link)
+    monkeypatch.setattr(config, "POOL_PATH", str(link))
+    box.docker.add("jellyfin", str(link / "appdata" / "jellyfin"))  # Docker holds the path through the link
+    doc = {"pool": _real(box.pool), "items": [{"kind": "app", "name": "jellyfin", "state": "planned"}]}
+    assert mv._go(doc) == []
+    assert box.docker.containers["jellyfin"]["source"] == f"{_real(box.pool)}/appdata/jellyfin"
+    assert not box.app.exists()
+
+
+def test_the_old_folder_stays_while_anything_still_uses_it(box, monkeypatch):
+    real = mv._containers_using
+    calls = []
+
+    def using(src):
+        calls.append(src)
+        found = real(src)
+        return found if len(calls) == 1 else [{"name": "late-comer", "running": True}]
+
+    monkeypatch.setattr(mv, "_containers_using", using)
+    doc = {"pool": _real(box.pool), "items": [{"kind": "app", "name": "jellyfin", "state": "planned"}]}
+    mv._write(doc)
+    problems = mv._go(doc)
+    assert problems and "late-comer" in problems[0]
+    assert box.app.is_dir() and doc["items"][0]["state"] == "switched"  # finished at the next start
+    assert os.path.exists(mv.journal_file())

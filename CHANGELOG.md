@@ -356,6 +356,8 @@ Photos: a Timeline | Folders switch. Folders shows the folders Photos reads as a
 
 "This wasn't me" in My activity lists your passkeys, access tokens and shared folders password, each with a link to remove or change it; failed sign-ins now show there too.
 
+On Kiboto OS, virtual machines, installer images and apps put on the system disk before there was a pool can be moved to a pool from the pool list: each machine gets its own subvolume or dataset, each file keeps its rights and is compared before the old copy is deleted, an app's own Compose file follows its folder, and a move cut off by a restart is finished or rolled back at the next start.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

@@ -105297,6 +105297,106 @@
     ]
    }
   },
+  "/api/v1/storage/system-disk/move/{pool_name}": {
+   "get": {
+    "description": "What would move from the system disk to this pool (APPSVM-4): each thing, the room it needs,\nthe pool's free space, and whether it fits.",
+    "operationId": "get_system_disk_move_api_v1_storage_system_disk_move__pool_name__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_name",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$",
+       "title": "Pool Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get System Disk Move Api V1 Storage System Disk Move  Pool Name  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get System Disk Move",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   },
+   "post": {
+    "description": "Moves what stayed on the system disk to this pool, as a job: machines (all off), installer\nimages and apps, one at a time; each copied and compared before its source is deleted.",
+    "operationId": "post_system_disk_move_api_v1_storage_system_disk_move__pool_name__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_name",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$",
+       "title": "Pool Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post System Disk Move Api V1 Storage System Disk Move  Pool Name  Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post System Disk Move",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/storage/time-machine": {
    "get": {
     "description": "Shares R3: the folders Macs back up to, with their size limits, where Kiboto runs the shares.",

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1233 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1235 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1203,6 +1203,8 @@ request and response schemas.
 | `GET` | `/api/v1/storage/smart/failure-predictions` | any of `storage:read`, `system:view` | Every drive's failure outlook, from its Drive Health verdict and how drives with the same counters fared in Backblaze's fleet (the separa… |
 | `GET` | `/api/v1/storage/smart/schedule` | any of `storage:read`, `system:view` | Returns current SMART test schedule, intervals, and last execution timestamps, plus short_test_when / extended_test_when: {every, day, da… |
 | `POST` | `/api/v1/storage/smart/schedule` | `storage:admin` | Configures automated Short and Extended SMART test schedules |
+| `GET` | `/api/v1/storage/system-disk/move/{pool_name}` | `storage:admin` | What would move from the system disk to this pool (APPSVM-4): each thing, the room it needs, the pool's free space, and whether it fits |
+| `POST` | `/api/v1/storage/system-disk/move/{pool_name}` | `storage:admin` | Moves what stayed on the system disk to this pool, as a job: machines (all off), installer images and apps, one at a time; each copied an… |
 | `GET` | `/api/v1/storage/time-machine` | `shares:manage` | Shares R3: the folders Macs back up to, with their size limits, where Kiboto runs the shares |
 | `GET` | `/api/v1/storage/unraid-api/status` | any of `storage:read`, `system:view` | Array, disks, shares and parity check from the Unraid API (the API link, D5) |
 | `GET` | `/api/v1/storage/zfs/arc` | `storage:read` | Returns live OpenZFS ARC and L2ARC cache telemetry and current memory cap |

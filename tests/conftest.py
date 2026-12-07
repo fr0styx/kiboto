@@ -978,3 +978,12 @@ def _photo_settings_apart(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(photo_settings, "_house_file", lambda: str(base / "photo_household.json"))
     monkeypatch.setattr(media_folders, "_file", lambda: str(base / "media_folder_apps.json"))
     monkeypatch.setattr(photo_folders, "_add", lambda path, **_kw: True)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_system_disk_move(monkeypatch):
+    """No move one test started stays busy for the next (system_disk_move._BUSY, _PROCS)."""
+    from backend.services import system_disk_move
+
+    monkeypatch.setattr(system_disk_move, "_BUSY", set())
+    monkeypatch.setattr(system_disk_move, "_PROCS", [])

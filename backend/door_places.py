@@ -105,6 +105,18 @@ def adopt_at_start() -> dict[str, str] | None:
         return doc
 
 
+def set_place(kind: str, path: str) -> str:
+    """A place moved by the door itself (system_disk_move: the machines from the data folder to a
+    pool). Only a place that passes the check; returns it."""
+    real = checked(kind, path)
+    if not real:
+        raise ValueError(f"{path} is not a place for {kind}")
+    with _lock:
+        _save({**(_load() or {}), kind: real})
+    logger.warning("[Door] The %s place is %s now", kind, real)
+    return real
+
+
 def _has_machines(folder: str) -> bool:
     try:
         return any(e != "isos" and os.path.isdir(os.path.join(folder, e)) for e in os.listdir(folder))

@@ -50,6 +50,7 @@
  "backend/services/sftp_engine.py": 1,
  "backend/services/sftp_front.py": 1,
  "backend/services/ssh_admin.py": 1,
+ "backend/services/system_disk_move.py": 1,
  "backend/services/tiering.py": 1,
  "backend/services/udev_rules.py": 1,
  "backend/services/user_scripts.py": 2,

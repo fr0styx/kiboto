@@ -2440,3 +2440,42 @@ def get_live_disk_io() -> dict[str, Any]:
         "total_write_mb_s": float(res.get("total_write_mb_s", 0.0)),
         "disks": list(res.get("disks") or []),
     }
+
+
+def _move_pool(pool_name: str) -> str:
+    from backend.hardware.pal import pool_registry
+
+    row = pool_registry.find(pool_name)
+    if not row or row.get("ejected") or not row.get("mountpoint"):
+        raise HTTPException(status_code=404, detail="No such pool here.")
+    return str(row["mountpoint"])
+
+
+@router.get("/system-disk/move/{pool_name}", dependencies=[Depends(require_scope("storage:admin"))])
+def get_system_disk_move(pool_name: Annotated[str, Path(pattern=POOL_NAME_PATTERN)]) -> dict[str, Any]:
+    """What would move from the system disk to this pool (APPSVM-4): each thing, the room it needs,
+    the pool's free space, and whether it fits."""
+    from backend.services import system_disk_move
+
+    try:
+        return system_disk_move.plan(_move_pool(pool_name))
+    except system_disk_move.MoveRefused as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None
+
+
+@router.post(
+    "/system-disk/move/{pool_name}",
+    dependencies=[Depends(require_scope("storage:admin")), Depends(require_confirmation("storage.system_disk_move"))],
+)
+def post_system_disk_move(
+    pool_name: Annotated[str, Path(pattern=POOL_NAME_PATTERN)],
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Moves what stayed on the system disk to this pool, as a job: machines (all off), installer
+    images and apps, one at a time; each copied and compared before its source is deleted."""
+    from backend.services import system_disk_move
+
+    try:
+        return system_disk_move.start(_move_pool(pool_name), owner=principal.username)
+    except system_disk_move.MoveRefused as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None
