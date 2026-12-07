@@ -10,6 +10,7 @@ import contextlib
 import fcntl
 import json
 import logging
+import math
 import os
 import time
 from collections.abc import Callable, Iterator
@@ -69,7 +70,7 @@ def remaining(key: str) -> int:
 
     def read(data):
         entry = data.get(key) or {}
-        return max(0, int(entry.get("locked_until", 0) - time.time())), False
+        return max(0, math.ceil(entry.get("locked_until", 0) - time.time())), False  # up: 0.4 s left is still locked
 
     try:
         return _with_store(read)
@@ -215,7 +216,7 @@ def door_wait(name: str) -> int:
 
     def read(data):
         now = time.time()
-        return max(int((data.get(k) or {}).get("locked_until", 0) - now) for k in keys), False
+        return max(math.ceil((data.get(k) or {}).get("locked_until", 0) - now) for k in keys), False
 
     try:
         return max(0, int(_with_store(read) or 0))

@@ -196,6 +196,8 @@ Apps: an app's "Web UI" and "Open the web page" links now lead only to a web pag
 
 SFTP: when wrong SFTP passwords lock a name, SFTP now forgets that name's sign-in within a few seconds, so the right password no longer keeps working from SFTP's own memory while the name is locked.
 
+Sign-in: a lock with under a second left now still refuses the name at WebDAV and SFTP, instead of ending a second early.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
