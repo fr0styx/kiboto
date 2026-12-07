@@ -78,3 +78,58 @@ def test_every_caller_uses_it(runs):
     assert all(c[:4] == ["smartctl", "-n", "standby", "-i"] for c in calls)
     assert not any("hdparm" in c[0] for c in calls)
     assert disks.Z_STATE.cached_smart_data["sdt"][1] == "standby"  # the rest of the app sees it
+
+
+# --- a disk with no spin state (a virtual machine's) counts as awake ------------------------------
+
+
+@pytest.fixture
+def vm_sys(tmp_path, monkeypatch):
+    """A fake /sys with a QEMU disk behind SCSI (sdq) and a real-looking one (sdr)."""
+    for name, model in (("sdq", "QEMU HARDDISK"), ("sdr", "WDC WD40EFRX")):
+        (tmp_path / "block" / name / "device").mkdir(parents=True)
+        (tmp_path / "block" / name / "device" / "model").write_text(model + "\n", encoding="utf-8")
+    monkeypatch.setattr(_config, "HOST_SYS", str(tmp_path))
+    monkeypatch.setattr(rag_standby, "_get_unraid_disks_and_shares", lambda: ({}, {}))
+    return tmp_path
+
+
+def test_a_virtual_disk_is_never_asked_and_never_asleep(runs, vm_sys):
+    calls, answer = runs  # smartctl says "STANDBY" for every disk it is asked about
+    for name in ("vda", "/dev/vdb", "xvda", "sdq", "nvme0n1"):
+        assert power_state.never_sleeps(name) and power_state.probe(name) == power_state.ACTIVE
+    assert not [c for c in calls if c[0] == "smartctl"]
+    assert not power_state.never_sleeps("sdr") and not power_state.never_sleeps("")
+    assert power_state.probe("sdr") == power_state.STANDBY  # a real disk is still asked
+
+
+def test_a_stale_standby_reading_of_a_virtual_disk_holds_no_folder_up(runs, monkeypatch, vm_sys):
+    """A VM trial: listing a folder on a virtio disk answered 428 folder.wake ("disk asleep")."""
+    for name in ("vdb", "sdq", "sdr"):
+        monkeypatch.setitem(rag_standby.Z_STATE.cached_smart_data, name, (None, "standby"))
+    assert rag_standby.is_backing_disk_in_standby("vdb") is False
+    assert rag_standby.is_backing_disk_in_standby("sdq") is False
+    assert rag_standby.is_backing_disk_in_standby("vdb,vdc", check_smartctl=True) is False
+    assert rag_standby.is_backing_disk_in_standby("sdr") is True  # a real disk's reading still counts
+    from backend.api.files import browse
+
+    folder = vm_sys / "share"
+    folder.mkdir()
+    monkeypatch.setattr(browse, "_contained", lambda path, must_exist=False: str(folder))
+    monkeypatch.setattr(rag_standby, "resolve_path_backing_dev", lambda path: "vdb")
+    assert browse.folder_asleep(str(folder)) is False
+    monkeypatch.setattr(rag_standby, "resolve_path_backing_dev", lambda path: "sdr")
+    assert browse.folder_asleep(str(folder)) is True
+
+
+def test_drive_health_reads_a_virtual_disk_without_asking_its_sleep(runs, monkeypatch, vm_sys):
+    calls, answer = runs
+    monkeypatch.setattr(disks, "_resolve_dev_path", lambda name, **_kw: f"/dev/{name}")
+    monkeypatch.setattr(disks, "_get_smart_device_type", lambda name, is_nvme=False, **_kw: "sat")
+    monkeypatch.setattr(disks.smart_read, "run", lambda args, **_kw: subprocess.run(["smartctl", *args]))
+    monkeypatch.setattr(disks, "log_smart_metrics", lambda *a, **_kw: None)
+    detail = disks.fetch_disk_smart_detail("vdb")
+    assert detail.get("is_standby") is not True and detail.get("health") != "STANDBY"
+    smartctl = [c for c in calls if c[0] == "smartctl"]
+    assert smartctl and not any("standby" in c for c in smartctl)
+    assert disks.Z_STATE.cached_smart_data.get("vdb", (None, None))[1] != "standby"

@@ -180,7 +180,9 @@ def is_backing_disk_in_standby(dev_name: str, check_smartctl: bool = False, unkn
         return unknown == power_state.DEFER
     if "," in dev_name:
         return any(_disk_reports_standby(d) for d in dev_name.split(",") if d)
-    if not dev_name or dev_name.startswith(("nvme", "loop", "ram", "zram")):
+    if not dev_name or power_state.never_sleeps(dev_name):
+        # a virtual machine's disk too: what the SMART readers once cached for it as "standby" was
+        # smartctl's answer for a disk with no spin state, and every folder on it asked to wake it
         return False
 
     cached = Z_STATE.cached_smart_data.get(dev_name)

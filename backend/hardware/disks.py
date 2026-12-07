@@ -1509,10 +1509,14 @@ def fetch_disk_smart_detail(dev_name: str, wake_if_standby: bool = False):
     clean_name = dev_name.removeprefix("/dev/").removeprefix("/host/dev/")
     is_nvme = clean_name.startswith("nvme")
     dtype = _get_smart_device_type(dev_name, is_nvme)
+    from backend.hardware import power_state
+
+    # a disk with a sleep to ask about: smartctl's "SLEEP mode" for a virtual disk is no spin state
+    sleeps = not power_state.never_sleeps(clean_name)
 
     # If caller didn't explicitly request a wake, probe with -n standby to avoid spinning up platters.
     cached_temp, cached_health = Z_STATE.cached_smart_data.get(dev_name, (None, None))
-    if not is_nvme and not wake_if_standby:
+    if sleeps and not wake_if_standby:
         try:
             r_sb = smart_read.run(["-n", "standby", "-i", "-d", dtype, dev], timeout=6)
             sb_out = ((r_sb.stdout or "") + " " + (r_sb.stderr or "")).upper()
@@ -1521,18 +1525,18 @@ def fetch_disk_smart_detail(dev_name: str, wake_if_standby: bool = False):
         except Exception:
             ignored("backend.hardware.disks.fetch_disk_smart_detail")
 
-    if not is_nvme and wake_if_standby:
+    if sleeps and wake_if_standby:
         _wake_hdd(dev, clean_name)
 
     doc = None
     cmd_j = ["smartctl", "-x", "-j", "-d", dtype]
-    if not is_nvme and not wake_if_standby:
+    if sleeps and not wake_if_standby:
         cmd_j.extend(["-n", "standby"])
     cmd_j.append(dev)
 
     try:
         rj = smart_read.run(cmd_j[1:], timeout=25)
-        if not is_nvme and not wake_if_standby:
+        if sleeps and not wake_if_standby:
             out_sb = ((rj.stdout or "") + " " + (rj.stderr or "")).upper()
             if is_standby_out(rj.returncode, out_sb):
                 return _standby_smart_detail(dev_name, cached_temp)
@@ -1542,7 +1546,7 @@ def fetch_disk_smart_detail(dev_name: str, wake_if_standby: bool = False):
         doc = None
 
     cmd_raw = ["smartctl", "-x", "-d", dtype]
-    if not is_nvme and not wake_if_standby:
+    if sleeps and not wake_if_standby:
         cmd_raw.extend(["-n", "standby"])
     cmd_raw.append(dev)
     try:

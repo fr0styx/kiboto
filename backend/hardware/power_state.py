@@ -11,7 +11,7 @@ the SMART poller's last reading: rag_standby.is_backing_disk_in_standby). What a
 place means is the caller's choice, said out loud: DEFER (count it as asleep: leave it alone, the
 AI index and file listings) or CHECK (count it as awake: the ransomware guard looks anyway).
 
-NVMe, loop, RAM and zram devices never sleep.
+NVMe, loop, RAM and zram devices and a virtual machine's disks never sleep (never_sleeps).
 """
 
 from __future__ import annotations
@@ -19,8 +19,9 @@ from __future__ import annotations
 import os
 import time
 
+from backend import config
 from backend.hardware import smart_read
-from backend.hardware.smart_power import smartctl_power
+from backend.hardware.smart_power import smartctl_power, virtual_disk
 from backend.proc import TIMED_OUT
 from backend.state import Z_STATE
 
@@ -45,13 +46,21 @@ def dev_path(name: str) -> str:
     return host if os.path.exists(host) else f"/dev/{name}"
 
 
+def never_sleeps(dev: str) -> bool:
+    """A device with no sleep to ask about: NVMe, loop, RAM, or a virtual machine's disk by name
+    (virtio vd*, Xen xvd*) or by model (a QEMU, VMware, VirtualBox or Hyper-V disk behind SCSI or
+    SATA, named sd*). Such a disk counts as awake: smartctl's answer for it is no spin state."""
+    name = dev_name(dev)
+    return bool(name) and (name.startswith(NEVER_SLEEP) or virtual_disk(name, config.HOST_SYS))
+
+
 def probe(dev: str, device_type: str | None = None, max_age: float = PROBE_TTL_S, path: str | None = None) -> str:
     """STANDBY, ACTIVE, UNREACHABLE or UNKNOWN (smartctl couldn't be run or didn't finish), asked
     without waking the disk. A reading at most max_age seconds old is reused (0: ask now)."""
     name = dev_name(dev)
     if not name:
         return UNKNOWN
-    if name.startswith(NEVER_SLEEP):
+    if never_sleeps(name):
         return ACTIVE
     now = time.monotonic()
     hit = _PROBES.get(name)
