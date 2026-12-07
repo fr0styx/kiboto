@@ -226,7 +226,7 @@ describe('a household app', () => {
     expect(jf.querySelector('img').getAttribute('src')).toBe('/api/apps/jellyfin/logo?v=1');
     expect(jf.querySelector('.kb-start-state').dataset.shape).toBe('run');
     expect(jf.querySelector('.kb-start-state').textContent).toBe('Running');
-    expect(jf.getAttribute('aria-label')).toBe('jellyfin, Running, opens in a new tab');
+    expect(jf.getAttribute('aria-label')).toBe('jellyfin, Docker app, Running, opens in a new tab');
     expect(tile('docker:gitea').querySelector('img')).toBeNull();
     expect(tile('docker:gitea').querySelector('.kb-start-state').textContent).toBe('Not running');
     expect(tile('docker:broken').querySelector('img')).toBeNull(); // only Kiboto's own logo address
@@ -278,11 +278,67 @@ describe('a household app', () => {
     replies['/api/apps/mine'] = { apps: [app('jellyfin'), app('immich')] };
     await openStart();
     expect(tile('docker:immich').querySelector('.kb-start-new').textContent).toBe('New');
-    expect(tile('docker:immich').getAttribute('aria-label')).toBe('immich, Running, New, opens in a new tab');
+    expect(tile('docker:immich').getAttribute('aria-label')).toBe(
+      'immich, Docker app, Running, New, opens in a new tab'
+    );
     tile('docker:immich').click();
     await openStart();
     expect(tile('docker:immich').querySelector('.kb-start-new')).toBeNull();
     expect(model.readSeen().fresh).toEqual([]);
+  });
+});
+
+describe('the Docker app chip (APPBADGE-1)', () => {
+  const chip = (el) => el?.querySelector('.kb-start-chip') || null;
+
+  it('a household app carries it after its name in Pinned, Recent and All apps; Kiboto’s own apps never', async () => {
+    localStorage.setItem(model.PINS_STORE, JSON.stringify(['fm', 'docker:jellyfin', 'management']));
+    localStorage.setItem(model.RECENT_STORE, JSON.stringify({ on: true, apps: ['docker:jellyfin', 'photos'] }));
+    replies['/api/apps/mine'] = { apps: [app('jellyfin')] };
+    await openStart();
+    for (const nav of ['pinned', 'recent', 'all']) {
+      const jf = tile('docker:jellyfin', nav);
+      expect(chip(jf).textContent).toBe('Docker app');
+      // the chip comes right after the name, on the name's line
+      expect(chip(jf).previousElementSibling.classList.contains('kb-start-name')).toBe(true);
+      expect(jf.querySelector('.kb-start-nl .kb-start-name').textContent).toBe('jellyfin');
+    }
+    expect(chip(tile('fm', 'pinned'))).toBeNull();
+    expect(chip(tile('photos', 'recent'))).toBeNull();
+    expect(chip(tile('management', 'all'))).toBeNull();
+    expect($$('.kb-start-chip').length).toBe(3); // only the household app's three tiles
+    $('.kb-start-view').click(); // Groups
+    expect(chip(tile('docker:jellyfin')).textContent).toBe('Docker app');
+    expect(chip(tile('fm'))).toBeNull();
+  });
+
+  it('a machine carries none', async () => {
+    replies['/api/vms?launcher=1'] = [{ id: 'vm1', name: 'Windows', state: 'running', console: true }];
+    await openStart();
+    expect(chip(tile('vm:vm1'))).toBeNull();
+  });
+
+  it('search results: the app’s option has it and is named with it, once; File Explorer’s has none', async () => {
+    replies['/api/apps/mine'] = { apps: [app('jellyfin')] };
+    await openStart();
+    type('jelly');
+    const opt = $$('.kb-start-opt').find((o) => o.querySelector('.kb-start-name')?.textContent === 'jellyfin');
+    expect(chip(opt).textContent).toBe('Docker app');
+    expect(opt.getAttribute('aria-label')).toBe('jellyfin, Docker app, Running, opens in a new tab');
+    type('file explorer');
+    const fm = $$('.kb-start-opt').find((o) => o.querySelector('.kb-start-name')?.textContent === 'File Explorer');
+    expect(fm).toBeTruthy();
+    expect(chip(fm)).toBeNull();
+    expect(fm.hasAttribute('aria-label')).toBe(false); // named by its text, as before
+  });
+
+  it('the tile’s accessible name says it once, right after the name', async () => {
+    replies['/api/apps/mine'] = { apps: [app('Plex')] };
+    await openStart();
+    const label = tile('docker:Plex').getAttribute('aria-label');
+    expect(label.startsWith('Plex, Docker app, ')).toBe(true);
+    expect(label.split('Docker app').length - 1).toBe(1);
+    expect(src.nameHtml({ name: 'Photos' }).toString()).toBe('<span class="kb-start-name">Photos</span>');
   });
 });
 

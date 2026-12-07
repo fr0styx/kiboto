@@ -145,6 +145,10 @@
 .phone-all-text .kb-start-sub {
   justify-content: flex-start;
 }
+/* name and "Docker app" chip on one line: a long name is cut, the chip and the ⋯ button stay */
+.phone-all-text .kb-start-nl {
+  flex: 0 0 auto;
+}
 .phone-all-more {
   flex: 0 0 auto;
   width: 48px;

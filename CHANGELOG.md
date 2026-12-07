@@ -416,6 +416,8 @@ Kiboto OS: the list of copies of the system says private folders are not part of
 
 Kiboto OS: a copy of the system that still holds people's private folders offers "Bring these private folders back": they move into the running system without rolling it back, only into an empty place.
 
+Start menu and the phone's All apps: Docker apps the household installed carry a small "Docker app" chip after their name, so they are told apart from Kiboto's own apps.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

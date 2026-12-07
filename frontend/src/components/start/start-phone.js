@@ -38,7 +38,7 @@ import {
   writeView,
   englishName,
 } from './start-model.js';
-import { householdSource, resetSources, vmSource } from './start-sources.js';
+import { householdSource, nameHtml, resetSources, vmSource } from './start-sources.js';
 import '../../styles/start-lazy.css';
 import '../../styles/start-phone-lazy.css';
 
@@ -222,7 +222,7 @@ function rowHtml(item) {
   const label = item.label ? item.label() : item.name;
   return html`<li class="phone-all-row">
     <button type="button" class="phone-all-open" data-key="${item.key}" aria-label="${label}">
-      ${iconHtml(item)}<span class="phone-all-text"><span class="kb-start-name">${item.name}</span>${item.extraHtml ? item.extraHtml() : ''}</span>
+      ${iconHtml(item)}<span class="phone-all-text">${nameHtml(item)}${item.extraHtml ? item.extraHtml() : ''}</span>
     </button>
     <button type="button" class="phone-all-more" data-more="${item.key}" aria-haspopup="dialog" aria-label="${t('stm.ph_more', 'More for {name}', { name: item.name })}">
       <span aria-hidden="true">⋯</span>

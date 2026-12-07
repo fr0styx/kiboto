@@ -326,6 +326,33 @@ describe('entries per person', () => {
     await vi.waitFor(() => expect(vmManager.openVmConsole).toHaveBeenCalledWith('vm1', 'Den PC', 'gui'));
   });
 
+  it('a household app has the Docker app chip after its name in Pinned, A–Z and search; Kiboto’s own apps none', async () => {
+    const key = 'docker:a-very-long-media-server-name';
+    localStorage.setItem(PINS_STORE, JSON.stringify(['fm', key, 'management']));
+    replies['/api/apps/mine'] = { apps: [app('a-very-long-media-server-name')] };
+    await show();
+    const rows = $$(`.phone-all-home .phone-all-open[data-key="${key}"]`);
+    expect(rows.length).toBe(2); // Pinned and the A–Z list
+    for (const r of rows) {
+      const nl = r.querySelector('.phone-all-text > .kb-start-nl');
+      expect(nl.children[0].className).toBe('kb-start-name');
+      expect(nl.children[1].className).toBe('kb-start-chip');
+      expect(nl.children[1].textContent).toBe('Docker app');
+      expect(r.getAttribute('aria-label')).toBe(
+        'a-very-long-media-server-name, Docker app, Running, opens in a new tab'
+      );
+      // the ⋯ button stays beside the row, not inside it
+      expect(r.nextElementSibling.classList.contains('phone-all-more')).toBe(true);
+      expect(r.querySelector('.phone-all-more')).toBeNull();
+    }
+    expect(row('fm').querySelector('.kb-start-chip')).toBeNull();
+    expect(row('management').querySelector('.kb-start-chip')).toBeNull();
+    type('media');
+    const found = () => $$('.phone-all-open').find((b) => b.dataset.key === key && !b.closest('.phone-all-home'));
+    await vi.waitFor(() => expect(found()).toBeTruthy());
+    expect(found().querySelector('.kb-start-chip').textContent).toBe('Docker app');
+  });
+
   it("opens a Kiboto app through Start's own way in", async () => {
     await show();
     row('fm').click();

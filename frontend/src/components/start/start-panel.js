@@ -45,7 +45,7 @@ import {
   writeView,
   englishName,
 } from './start-model.js';
-import { householdSource, resetSources, vmSource } from './start-sources.js';
+import { householdSource, nameHtml, resetSources, vmSource } from './start-sources.js';
 import { cancelDrag, wireReorder } from './start-reorder.js';
 import '../../styles/start-lazy.css';
 
@@ -179,7 +179,7 @@ function tileHtml(item) {
   const label = item.label ? item.label() : item.name;
   return html`<li>
     <button type="button" class="kb-start-tile" data-key="${item.key}" tabindex="-1" aria-label="${label}">
-      ${iconHtml(item)}<span class="kb-start-name">${item.name}</span>${extra}
+      ${iconHtml(item)}${nameHtml(item)}${extra}
     </button>
   </li>`;
 }
@@ -566,8 +566,10 @@ function hideResults() {
 
 function optionHtml(item, i) {
   const line = item.extraHtml ? item.extraHtml() : item.sub ? html`<span class="kb-start-line">${item.sub}</span>` : '';
-  return html`<div role="option" class="kb-start-opt" id="kb-start-opt-${i}" data-i="${i}" aria-selected="${i === _active ? 'true' : 'false'}">
-    ${iconHtml(item)}<span class="kb-start-opt-text"><span class="kb-start-name">${item.name}</span>${line}</span>
+  // an entry with its own label (a household app, a machine) is named by it, as its tile is
+  const label = item.label ? html` aria-label="${item.label()}"` : '';
+  return html`<div role="option" class="kb-start-opt" id="kb-start-opt-${i}" data-i="${i}" aria-selected="${i === _active ? 'true' : 'false'}"${label}>
+    ${iconHtml(item)}<span class="kb-start-opt-text">${nameHtml(item)}${line}</span>
   </div>`;
 }
 

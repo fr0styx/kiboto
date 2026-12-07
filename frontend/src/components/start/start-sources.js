@@ -62,6 +62,23 @@ function stateHtml(state) {
   >`;
 }
 
+/** The word a household app carries after its name, telling it apart from Kiboto's own apps. */
+export const dockerWord = () => t('stm.docker_app', 'Docker app');
+
+/**
+ * An entry's name, with its chip after it when it has one (a household app: "Docker app"). Name and
+ * chip share a line where they can: a long name is cut, never the chip. Rows name the entry in their
+ * own aria-label (label()), which says the chip's word too, once.
+ * @param {{name: string, chip?: () => string}} item
+ */
+export function nameHtml(item) {
+  const chip = item.chip ? item.chip() : '';
+  if (!chip) return html`<span class="kb-start-name">${item.name}</span>`;
+  return html`<span class="kb-start-nl"
+    ><span class="kb-start-name">${item.name}</span><span class="kb-start-chip">${chip}</span></span
+  >`;
+}
+
 /* ---------- the household's apps ---------- */
 
 const _apps = { list: /** @type {any[] | null} */ (null), at: 0, busy: /** @type {Promise<boolean> | null} */ (null) };
@@ -333,10 +350,11 @@ function appItem(app, ctx, hidden) {
     group: groupOf(app, ctx),
     listed: !mine && !off, // still found by search, with a mark saying why it is not listed
     iconHtml: () => logoHtml(app),
+    chip: dockerWord, // every household app is a Docker app; Kiboto's own entries carry none
     extraHtml: () =>
       html`<span class="kb-start-sub">${stateHtml(app.state)}${isNew ? html`<span class="kb-start-new">${t('stm.new', 'New')}</span>` : ''}${mark ? html`<span class="kb-start-mark">${mark}</span>` : ''}</span>`,
     label: () =>
-      [app.name, st.text, isNew ? t('stm.new', 'New') : '', mark, t('stm.new_tab', 'opens in a new tab')]
+      [app.name, dockerWord(), st.text, isNew ? t('stm.new', 'New') : '', mark, t('stm.new_tab', 'opens in a new tab')]
         .filter(Boolean)
         .join(', '),
     open: () => openApp(app, ctx),

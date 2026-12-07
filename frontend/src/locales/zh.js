@@ -13514,6 +13514,7 @@ export default {
   "stm.st_problem": "因问题已停止",
   "stm.new": "新",
   "stm.new_tab": "在新标签页中打开",
+  "stm.docker_app": "Docker 应用",
   "stm.start_open": "启动并打开",
   "stm.starting_tab": "正在启动 {name}…",
   "stm.started": "{name} 已在运行。再选一次即可打开。",

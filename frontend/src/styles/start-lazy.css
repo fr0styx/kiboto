@@ -318,6 +318,58 @@
   color: var(--muted);
 }
 
+/* a household app's "Docker app" chip after its name (APPBADGE-1), quiet like the hidden mark. In a
+   row the name gives way first: it is cut with an ellipsis and the chip keeps its whole word (the
+   row's aria-label still says the whole name). In a tile the chip goes under the two-line name. */
+.kb-start-nl {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.kb-start-nl .kb-start-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kb-start-chip {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--kb-line-14);
+  color: var(--muted);
+  font-size: var(--kb-fs-xs);
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.kb-start-opt-text .kb-start-nl {
+  flex: 0 0 auto;
+}
+.kb-start-grid .kb-start-nl {
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 4px;
+}
+.kb-start-grid .kb-start-nl .kb-start-name {
+  white-space: normal;
+  text-overflow: clip;
+}
+.kb-start-grid .kb-start-chip {
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: 8px;
+  white-space: normal; /* a word too wide for a narrow tile wraps inside its pill */
+}
+@media (forced-colors: active) {
+  .kb-start-chip {
+    border-color: CanvasText;
+  }
+}
+
 /* search results: a listbox; the active option is marked with a ring, not colour alone */
 .kb-start-results {
   display: flex;

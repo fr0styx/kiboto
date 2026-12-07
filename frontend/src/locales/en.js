@@ -13514,6 +13514,7 @@ export default {
   "stm.st_problem": "Stopped with a problem",
   "stm.new": "New",
   "stm.new_tab": "opens in a new tab",
+  "stm.docker_app": "Docker app",
   "stm.start_open": "Start and open",
   "stm.starting_tab": "Starting {name}…",
   "stm.started": "{name} is running now. Choose it again to open it.",
