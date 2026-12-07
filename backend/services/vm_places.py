@@ -245,14 +245,17 @@ def convert_here(vm_id: str) -> dict[str, Any]:
 
 def forget_kept(vm: dict[str, Any]) -> bool:
     """After the machine's first good scheduled backup: the folder kept from its move goes. Only a
-    folder of that name directly in the machines' folder. True when one was removed."""
+    folder of that name directly in the machines' folder, and only this machine's own (a copy that
+    took the note over must never remove the original's: OS10-APPSVM-7). True when one was removed."""
     from backend.services import vm_qemu
 
     kept = str(vm.get("place_kept") or "")
     if not kept:
         return False
     real = os.path.realpath(kept)
-    if os.path.dirname(real) == root() and KEPT.fullmatch(os.path.basename(real)) and os.path.isdir(real):
+    name = os.path.basename(real)
+    own = name.startswith(f"{vm.get('id')}.before-")
+    if os.path.dirname(real) == root() and own and KEPT.fullmatch(name) and os.path.isdir(real):
         shutil.rmtree(real, ignore_errors=True)
     vm_qemu.save_fields(str(vm["id"]), {}, drop=("place_kept",))
     return True

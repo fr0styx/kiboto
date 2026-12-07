@@ -612,6 +612,8 @@ VMs and apps: on Kiboto OS, VM backups and app archives now go to a storage pool
 
 Apps: Docker cleanup no longer removes the old versions kept for "Go back" or the images Settings -> Updates goes back to; "Go back" for an app whose old version is gone now keeps the app running instead of leaving it with no container.
 
+VMs: a clone or a backup restored as a new machine no longer takes over the original's notes: its first backup can no longer remove the original's kept folder, it starts even when the original's restore was cut off, and a full copy of a linked clone is backed up like any machine.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

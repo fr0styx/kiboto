@@ -139,6 +139,16 @@ def _disks(vm: dict[str, Any]) -> list[dict[str, Any]]:
 # ---- clone ----
 
 
+# Fields a clone never takes over (OS10-APPSVM-7): the running state, notes about the original's
+# own folder (a kept folder the copy's first good backup would remove, a restore cut off that would
+# stop the copy from starting), and a linked clone's base, which a full copy no longer reads (_link
+# sets it again for a linked one): every backup plan refused a full copy of a linked clone.
+_NOT_COPIED = (
+    "vnc_port", "start_again", "shutdown_asked_at", "loadvm_next_start", "cloning", "last_error",
+    "place_kept", "replaced_kept", "restore_kept", "disk_base", "linked_clone",
+)  # fmt: skip
+
+
 def clone(
     vm: dict[str, Any], vms: list[dict[str, Any]], name: str, linked: bool, running: bool, owner: str | None, save
 ) -> dict[str, Any]:
@@ -150,9 +160,7 @@ def clone(
             "Shut the machine down first: its disks must hold still while they are copied.", "srv.vmx_must_be_off"
         )
     name = _unique(name, vms)
-    new = {
-        k: v for k, v in vm.items() if k not in ("vnc_port", "start_again", "shutdown_asked_at", "loadvm_next_start")
-    }
+    new = {k: v for k, v in vm.items() if k not in _NOT_COPIED}
     new.update(
         id=f"vm-{uuid.uuid4().hex[:8]}", name=name, mac=_mac(), state="stopped", autostart=False, ip_address="",
         uptime_seconds=0, last_error=None, created_at=int(time.time()), cloned_from=vm.get("id"),
