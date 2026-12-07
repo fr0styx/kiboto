@@ -13,11 +13,13 @@ The danger is erasing a drive that is not in the pool, so nothing here guesses:
 drives (decision A): mkfs.btrfs, blkid and wipefs work on files.
 """
 
+import contextlib
 import os
 import re
 from collections.abc import Callable
 from typing import Any
 
+from backend.hardware import blockdev
 from backend.hardware.pal import pool_registry
 
 Run = Callable[[list[str]], tuple[int, str, str]]
@@ -25,6 +27,7 @@ Run = Callable[[list[str]], tuple[int, str, str]]
 ERASABLE_KINDS = ("zfs", "btrfs", "md", "ext4")
 # the small partition ZFS makes beside its own when it is given a whole drive
 ZFS_RESERVED = "6a945a3b-1dd2-11b2-99a6-080020736631"
+PROC = "/proc"  # where the programs holding a pool are read from (tests point it at a tree of their own)
 
 
 class EraseRefused(Exception):
@@ -202,6 +205,51 @@ def plan(pool: Any, run: Run) -> dict[str, Any]:
     }
 
 
+def _places_of(mp: str, mountinfo: str) -> list[str]:
+    """Every path the pool's file system shows at: its own mount point and any bind mount of it
+    elsewhere (the same device in the mount table). Paths below them are on the pool too."""
+    rows = blockdev.read_mounts(mountinfo)
+    own = next((m["majmin"] for m in rows if m["mountpoint"].rstrip("/") == mp), "")
+    return sorted({mp} | {m["mountpoint"].rstrip("/") for m in rows if own and m["majmin"] == own} - {""})
+
+
+def _on(path: str, places: list[str]) -> bool:
+    path = path.removesuffix(" (deleted)")
+    return any(path == pl or path.startswith(pl + "/") for pl in places)
+
+
+def _links(pid_dir: str) -> list[str]:
+    """Where a program stands, runs from and has files open or mapped: what keeps a file system busy."""
+    names = [os.path.join(pid_dir, n) for n in ("cwd", "root", "exe")]
+    with contextlib.suppress(OSError):  # gone, or not ours to read: its fds are not counted
+        names += [os.path.join(pid_dir, "fd", fd) for fd in os.listdir(os.path.join(pid_dir, "fd"))]
+    out = []
+    for name in names:
+        try:
+            out.append(os.readlink(name))
+        except OSError:  # a kernel thread has none; a program can end while we look
+            continue
+    with contextlib.suppress(OSError):  # no maps to read (a kernel thread, or it ended)
+        with open(os.path.join(pid_dir, "maps"), encoding="utf-8", errors="replace") as f:
+            out += [line.split(None, 5)[5].strip() for line in f if len(line.split(None, 5)) == 6]
+    return out
+
+
+def programs_on(mp: str, proc: str = "") -> list[int]:
+    """The programs holding files on the pool mounted at `mp`, read from /proc itself (the image has
+    no fuser): each one's working folder, root, program file, open files and mapped files. This
+    process is left out."""
+    proc = proc or PROC
+    places = _places_of(os.path.realpath(mp).rstrip("/") or mp, os.path.join(proc, "self", "mountinfo"))
+    try:
+        pids = sorted(int(n) for n in os.listdir(proc) if n.isdigit())
+    except OSError:
+        return []
+    return [
+        pid for pid in pids if pid != os.getpid() and any(_on(x, places) for x in _links(os.path.join(proc, str(pid))))
+    ]
+
+
 def holders(p: dict[str, Any], run: Run, containers: list[dict[str, Any]]) -> None:
     """Refuses (EraseRefused) while something holds the pool: a running app with a folder on it
     (`containers`, Docker's list of running ones) or another program with files open there. Checked
@@ -218,8 +266,7 @@ def holders(p: dict[str, Any], run: Run, containers: list[dict[str, Any]]) -> No
             for m in c.get("Mounts") or []
         )
     )
-    code, out, _err = run(["fuser", "-m", mp])
-    others = len(out.split()) if code == 0 else 0
+    others = len(programs_on(mp))
     if apps:
         raise EraseRefused(
             f"{p['name']} is in use by the apps {', '.join(apps)}. Stop them, then delete the pool again."

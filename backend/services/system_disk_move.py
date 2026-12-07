@@ -619,7 +619,6 @@ def _running_machines() -> list[str]:
 def plan(pool: str) -> dict[str, Any]:
     """What would move to `pool` (a pool's folder), how much room it needs and whether it fits.
     Each item: kind, name, bytes, and "problem" when it can't move now."""
-    from backend import places
     from backend.hardware.pal import system_disk
 
     if not system_disk.applies():
@@ -629,7 +628,7 @@ def plan(pool: str) -> dict[str, Any]:
         raise MoveRefused("That is not a storage pool mounted here.")
     items: list[dict[str, Any]] = []
     vms = os.path.join(config.DATA_DIR, "vms")
-    if os.path.realpath(places.recorded("vms") or "/") == os.path.realpath(vms) and os.path.isdir(vms):
+    if system_disk.machines_in(vms) and os.path.isdir(vms):
         running = _running_machines()
         problem = f"Shut these machines down first: {', '.join(running)}." if running else ""
         items.append({"kind": "vms", "name": "vms", "bytes": allocated(vms), "problem": problem, "running": running})

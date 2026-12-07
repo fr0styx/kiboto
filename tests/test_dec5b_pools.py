@@ -210,6 +210,24 @@ def test_what_stayed_on_the_system_disk_is_named_once_there_is_a_pool(os_host, m
     assert system_disk._folders(str(tmp_path / "nowhere")) == []
 
 
+def test_machines_count_as_left_behind_before_the_machines_page_records_their_place(os_host, monkeypatch, tmp_path):
+    from backend import door, places
+
+    system_disk, rows, pool = os_host
+    rows.append({"name": "tank", "mountpoint": str(pool)})
+    monkeypatch.setattr(places, "recorded", lambda kind: "")  # GET /api/vms not visited yet
+    vms = tmp_path / "data" / "vms"
+    os.makedirs(vms / "isos")
+    assert system_disk.machines_in(str(vms)) is False  # no machine there: new ones go on the pool
+    assert "vms" not in system_disk.left_behind()
+    os.makedirs(vms / "vm-1")
+    assert system_disk.machines_in(str(vms)) is True  # the machines code keeps them here, as vms_root does
+    assert system_disk.left_behind()["vms"] == 1
+    assert system_disk.machines_in(str(tmp_path / "data" / "missing")) is False
+    monkeypatch.setattr(door, "inside", lambda: True)  # the door never chooses from the pool list
+    assert system_disk.machines_in(str(tmp_path / "data" / "missing")) is True
+
+
 # --- a pool erased while something holds it ---------------------------------------------------------------
 
 
@@ -217,14 +235,16 @@ def _held_plan():
     return {"pool": "tank", "name": "tank", "kind": "btrfs", "drives": ["/dev/sdb"], "mountpoint": "/mnt/pools/tank"}
 
 
-def test_an_erase_is_refused_before_the_pool_stops_while_apps_or_programs_hold_it():
+def test_an_erase_is_refused_before_the_pool_stops_while_apps_or_programs_hold_it(monkeypatch):
     from backend.hardware.pal import pool_erase as pe
 
     calls = []
+    held = {"pids": [4242, 4343]}
+    monkeypatch.setattr(pe, "programs_on", lambda mp, **_kw: held["pids"] if mp == "/mnt/pools/tank" else [])
 
     def run(cmd):
         calls.append(cmd)
-        return (0, "4242 4343" if cmd[0] == "fuser" else "", "")
+        return (0, "", "")
 
     apps = [
         {"Names": ["/den-photos"], "Mounts": [{"Source": "/mnt/pools/tank/appdata/photos"}]},
@@ -234,9 +254,60 @@ def test_an_erase_is_refused_before_the_pool_stops_while_apps_or_programs_hold_i
         pe.holders(_held_plan(), run, apps)
     with pytest.raises(pe.EraseRefused, match="2 programs"):
         pe.holders(_held_plan(), run, apps[1:])
-    assert not [c for c in calls if c[0] in ("umount", "wipefs")]
-    pe.holders(_held_plan(), lambda cmd: (1, "", ""), [])  # nothing holds it
+    assert not [c for c in calls if c[0] in ("umount", "wipefs", "fuser")]  # fuser is not on the image
+    held["pids"] = []
+    pe.holders(_held_plan(), run, [])  # nothing holds it
     pe.holders({**_held_plan(), "mountpoint": ""}, run, apps)  # nothing mounted to hold
+
+
+def _proc_tree(root, mountinfo, programs):
+    """A pretend /proc: `programs` maps a pid to {"cwd"/"root"/"exe": path, "fd": [paths], "maps": [paths]}."""
+    (root / "self").mkdir(parents=True)
+    (root / "self" / "mountinfo").write_text(mountinfo)
+    (root / "sys").mkdir()  # not a program
+    for pid, has in programs.items():
+        d = root / str(pid)
+        (d / "fd").mkdir(parents=True)
+        for name in ("cwd", "root", "exe"):
+            if name in has:
+                os.symlink(has[name], d / name)
+        for n, path in enumerate(has.get("fd") or []):
+            os.symlink(path, d / "fd" / str(n))
+        lines = [f"7f00-7f01 r--p 00000000 08:01 12 {p}" for p in has.get("maps") or []]
+        (d / "maps").write_text("\n".join([*lines, "7f02-7f03 rw-p 00000000 00:00 0"]) + "\n")
+
+
+def test_the_programs_holding_a_pool_are_read_from_proc_without_fuser(tmp_path, monkeypatch):
+    from backend.hardware.pal import pool_erase as pe
+
+    mountinfo = (
+        "21 1 8:2 / / rw - ext4 /dev/sda2 rw\n"
+        "40 21 0:44 / /mnt/pools/tank rw - btrfs /dev/sdb rw\n"
+        "41 21 0:44 /photos /srv/photos rw - btrfs /dev/sdb rw\n"  # the same pool, shown elsewhere
+        "42 21 0:45 / /mnt/pools/tankette rw - btrfs /dev/sdc rw\n"
+    )
+    proc = tmp_path / "proc"
+    _proc_tree(
+        proc,
+        mountinfo,
+        {
+            101: {"cwd": "/mnt/pools/tank/photos", "root": "/", "exe": "/usr/bin/bash"},
+            102: {"cwd": "/", "fd": ["/dev/null", "/mnt/pools/tank/db.sqlite (deleted)"]},
+            103: {"cwd": "/", "fd": ["socket:[1234]"], "maps": ["/mnt/pools/tank/lib/libx.so"]},
+            104: {"cwd": "/srv/photos/2026"},  # through the bind mount
+            105: {"exe": "/mnt/pools/tank/bin/tool"},
+            106: {"cwd": "/mnt/pools/tankette", "fd": ["/mnt/pools/tanker/x"]},  # other pools only
+            107: {},  # a kernel thread: nothing to read
+            os.getpid(): {"cwd": "/mnt/pools/tank"},  # Kiboto itself is not counted
+        },
+    )
+    assert pe.programs_on("/mnt/pools/tank/", proc=str(proc)) == [101, 102, 103, 104, 105]
+    assert pe.programs_on("/mnt/pools/tankette", proc=str(proc)) == [106]
+    assert pe.programs_on("/mnt/pools/elsewhere", proc=str(proc)) == []  # not mounted: its own path only
+    assert pe.programs_on("/mnt/pools/tank", proc=str(tmp_path / "no-proc")) == []
+    monkeypatch.setattr(pe, "PROC", str(proc))  # holders reads the same tree
+    with pytest.raises(pe.EraseRefused, match="5 programs have files open"):
+        pe.holders(_held_plan(), lambda cmd: (0, "", ""), [])
 
 
 def test_an_erase_that_stops_before_any_drive_mounts_the_pool_again(tmp_path, monkeypatch):

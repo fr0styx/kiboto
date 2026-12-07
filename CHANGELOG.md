@@ -346,6 +346,10 @@ Deleting a storage pool is refused while apps or programs still use it, instead 
 
 Kiboto OS: the drive keys sealed to the machine are now in one place that every copy of the system mounts, so starting a copy from before an update after a key was rotated, renewed or replaced still opens the pools with today's key. They move once at a start, and only after each key has opened its pool from the new place; the old copy is removed at the following start.
 
+Storage: deleting a pool is refused again while a program has files open on it; the check no longer needs a tool that Kiboto OS does not include.
+
+Storage: moving what stayed on the system disk to a pool now lists the virtual machines even before the Virtual machines page has been opened.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -150,6 +150,18 @@ def test_the_plan_names_each_thing_and_the_room_it_needs(box):
         mv.plan(str(box.storage))  # not a pool
 
 
+def test_the_plan_names_the_machines_before_their_place_is_written_down(box):
+    from backend.services import pool_places
+
+    box.recorded.clear()  # the machines page has not been opened since the pool was made
+    assert [i["kind"] for i in mv.plan(str(box.pool))["items"]] == ["vms", "isos", "app"]
+    # the same answer the machines code gives once it writes the place down
+    assert pool_places.vms_root(str(box.data)) == str(box.data / "vms")
+    shutil.rmtree(box.vm)
+    box.recorded.clear()
+    assert [i["kind"] for i in mv.plan(str(box.pool))["items"]] == ["isos", "app"]  # no machine to move
+
+
 def test_everything_moves_and_every_path_follows(box):
     doc = {
         "pool": _real(box.pool),

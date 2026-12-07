@@ -205,6 +205,9 @@ def _no_system_disk_lookup(monkeypatch):
     monkeypatch.setattr(pool_live, "system_devices", lambda run: set())
     monkeypatch.setattr(pool_live, "system_uuids", lambda run: set())
     monkeypatch.setattr(pool_live, "live_members", lambda run: (set(), set()))
+    from backend.hardware.pal import pool_erase  # nor the programs running on it
+
+    monkeypatch.setattr(pool_erase, "PROC", os.path.join(ROOT, "no-such-proc"))
 
 
 @pytest.fixture(autouse=True)

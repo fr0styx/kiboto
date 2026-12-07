@@ -58,12 +58,12 @@ def left_behind() -> dict[str, Any]:
     Empty where nothing stayed (or elsewhere than a managed host)."""
     if not applies() or not first_pool():
         return {}
-    from backend import config, places
+    from backend import config
 
     found: dict[str, Any] = {}
     size = 0
     vms = os.path.join(config.DATA_DIR, "vms")
-    if os.path.realpath(places.recorded("vms") or "/") == os.path.realpath(vms):
+    if machines_in(vms):
         found["vms"] = len(_folders(vms, skip=("isos",)))
         size += allocated(vms) if found["vms"] else 0
     apps = os.path.join(config.POOL_PATH, "appdata")
@@ -73,6 +73,24 @@ def left_behind() -> dict[str, Any]:
     found = {k: v for k, v in found.items() if v}
     # the room a move to a pool needs (APPSVM-4), so the pool list offers only pools it fits on
     return {**found, "bytes": size} if found else {}
+
+
+def machines_in(vms: str) -> bool:
+    """Whether the virtual machines are kept in `vms`, the data folder's machines folder: where the
+    place is written down, that place; before it is (the machines page writes it on its first visit),
+    the place the machines code would choose (services/pool_places.vms_root): the data folder while
+    it holds a machine, and always inside the host door, which never chooses from the pool list."""
+    from backend import door, places
+
+    known = places.recorded("vms")
+    if known:
+        return os.path.realpath(known) == os.path.realpath(vms)
+    if door.inside():
+        return True
+    try:
+        return any(e != "isos" and os.path.isdir(os.path.join(vms, e)) for e in os.listdir(vms))
+    except OSError:
+        return False
 
 
 def allocated(path: str) -> int:
