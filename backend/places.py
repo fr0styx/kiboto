@@ -31,6 +31,15 @@ def record(kind: str, path: str) -> None:
     atomic_write_json(_file(), data)
 
 
+@json_locked(lambda *a, **k: _file())
+def forget(kinds: list[str]) -> None:
+    """These places are chosen again, as at the first pool (places_gone: the pool they were on is gone)."""
+    data = read_json(_file(), {}) if os.path.exists(_file()) else {}
+    if not isinstance(data, dict) or not any(k in data for k in kinds):
+        return
+    atomic_write_json(_file(), {k: v for k, v in data.items() if k not in kinds})
+
+
 def homes_root() -> str:
     return recorded("homes") or os.path.join(getattr(config, "POOL_PATH", "/mnt/user"), "homes")
 

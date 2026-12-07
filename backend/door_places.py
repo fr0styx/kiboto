@@ -188,3 +188,14 @@ def live_pools(mountinfo: str = "/proc/self/mountinfo") -> list[str]:
 def sources(mountinfo: str = "/proc/self/mountinfo", pool_kinds_only: bool = True) -> list[tuple[str, str]]:
     """(mount point, source) of each mount the kernel lists: of a pool's kind only, by default."""
     return [(mp, src) for mp, fstype, src in _mounts(mountinfo) if not pool_kinds_only or fstype in POOL_KINDS]
+
+
+def drop(kinds: list[str]) -> list[str]:
+    """These places are no longer recorded (places_gone: the pool they were on is gone); the next pool
+    made, taken in or unlocked through the door gets them (fill_from_pool). Returns those dropped."""
+    with _lock:
+        doc = _load()
+        gone = [k for k in kinds if doc and k in doc]
+        if doc is not None and gone:
+            _save({k: v for k, v in doc.items() if k not in gone})
+    return gone

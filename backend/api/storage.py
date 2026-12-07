@@ -1107,13 +1107,17 @@ def erase_storage_pool(
     its id; one that cannot be confirmed refuses the whole erase (S29)."""
     adapter = _erase_guard(pool_id, req, principal)
     try:
-        return adapter.erase_pool(pool_id)
+        done = adapter.erase_pool(pool_id)
     except PlatformCapabilityError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except RuntimeError as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
+    from backend.services import places_gone
+
+    places_gone.repair("erase")  # places and home folders that named it wait for the next pool
+    return done
 
 
 @router.post(

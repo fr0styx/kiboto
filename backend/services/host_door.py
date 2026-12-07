@@ -229,6 +229,20 @@ def _let_in_after(op: Callable[..., Any]) -> Callable[..., Any]:
     return run
 
 
+def _places_after(op: Callable[..., Any]) -> Callable[..., Any]:
+    """A pool erased: the places in the door's own record that named it are cleared at once
+    (places_gone), so nothing of root's is made where the pool was; the next pool gets them."""
+
+    def run(**kw: Any) -> Any:
+        done = op(**kw)
+        from backend.services import places_gone
+
+        places_gone.repair("erase")
+        return done
+
+    return run
+
+
 def _new_pool(kw: dict[str, Any]) -> None:
     """A new pool: its name and kind, a mount point inside the pool root, and drives that are
     whole, unmounted and in no pool or array (disk_safety). Whether a drive's old data may be
@@ -850,6 +864,12 @@ def _places_at_start() -> None:
         door_places.adopt_at_start()
     except (OSError, ValueError) as e:
         logger.warning("[Door] The door's record of the homes, apps and machines places was not made: %s", e)
+    from backend.services import places_gone
+
+    try:  # a place on a pool erased earlier is chosen again on the next pool
+        places_gone.repair()
+    except (OSError, ValueError) as e:
+        logger.warning("[Door] Places on a pool that is gone were not checked: %s", e)
 
 
 def _worm_at_start() -> None:
@@ -1561,7 +1581,7 @@ OPERATIONS: dict[str, Operation] = {
     ),
     "storage.export_pool": Operation(_storage("export_pool"), {"pool_id": TEXT, "force": ON}, max_len=128),
     "storage.destroy_pool": Operation(_storage("destroy_pool"), {"pool_id": TEXT}, max_len=128),
-    "storage.erase_pool": Operation(_storage("erase_pool"), {"pool_id": TEXT}, max_len=128),
+    "storage.erase_pool": Operation(_places_after(_storage("erase_pool")), {"pool_id": TEXT}, max_len=128),
     "storage.allow_changes": Operation(_storage("allow_changes"), {"pool_id": TEXT}, max_len=128),
     "storage.replace_plan": Operation(_storage("replace_plan"), {"pool_id": TEXT}, max_len=128),
     # which drives "Delete and erase drives" would erase: their labels are root's to read

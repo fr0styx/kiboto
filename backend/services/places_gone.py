@@ -1,0 +1,138 @@
+"""Places and home folder records that name a pool which is no longer there, put right.
+
+On a machine set up for Kiboto people's homes, the apps' data and the virtual machines go on the
+first pool, written down once so they never move (pool_places, apps_place, door_places). Erasing
+that pool left those records naming it: people added afterwards were given folders on the gone
+pool, the next pool was never used for them, and an earlier admin's folder kept waiting for ever.
+So, right after a pool is erased and at every start (a pool erased before this existed):
+
+- each place (homes, apps, machines) recorded on a pool Kiboto no longer knows is cleared, so the
+  next pool is chosen for it as the first pool was;
+- each person's home folder record on such a pool goes back to "comes with the first pool" (an
+  empty record): the next pool makes the folder, as it does for anyone added before there was one.
+
+A path is on a gone pool when it is inside the storage folder (where pools are made and taken in)
+but under none of the pools the record of pools names (away and ejected ones too: their places
+stay), it is not in the data folder, and nothing is there (a folder that exists is never forgotten). When the record of pools can't be read, or names a pool without
+its folder, nothing changes. Each process puts right its own records: the web process its files
+and the accounts, the host door its own record (ADR 0006). It reads the record of pools and the
+system disk only: no pool's drives."""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+from collections.abc import Callable
+
+from backend import config, door
+from backend.config import logger
+
+
+def _pool_folders() -> list[str] | None:
+    """The folder of every pool in the record of pools; None when that can't be told."""
+    from backend.hardware.pal import pool_registry
+
+    try:  # read here: load() answers "no pools" for a file it can't read
+        with open(pool_registry._file(), encoding="utf-8") as f:
+            rows = json.load(f)
+    except FileNotFoundError:
+        rows = []  # no pool was ever made: anything recorded on a pool names one that is gone
+    except (OSError, ValueError) as e:
+        logger.warning("[Places] The record of pools could not be read, so no place was checked: %s", e)
+        return None
+    if not isinstance(rows, list):
+        return None
+    folders = []
+    for row in rows:
+        if not isinstance(row, dict) or row.get("fs_type") not in pool_registry.KINDS:
+            continue
+        mp = str(row.get("mountpoint") or "")
+        if not mp.startswith("/"):
+            return None  # a pool whose folder is not known: nothing can be said to be off every pool
+        folders.append(os.path.normpath(mp))
+    return folders
+
+
+def _under(path: str, root: str) -> bool:
+    return path == root or path.startswith(root.rstrip("/") + "/")
+
+
+def gone_test(pools: list[str]) -> Callable[[str], bool]:
+    """Whether a recorded path is on a pool that is no longer there (see the note above)."""
+    data = os.path.normpath(config.DATA_DIR)
+    storage = os.path.normpath(config.POOL_PATH)
+
+    def gone(path: str) -> bool:
+        if not isinstance(path, str) or not path.startswith("/"):
+            return False
+        norm = os.path.normpath(path)
+        if norm == storage or not _under(norm, storage):  # pools are made and taken in inside it
+            return False
+        if _under(norm, data) or any(_under(norm, p) for p in pools):
+            return False
+        return not os.path.lexists(norm)
+
+    return gone
+
+
+def _homes_back(gone: Callable[[str], bool]) -> list[str]:
+    """People's home folder records on a gone pool, emptied: their folder comes with the next pool.
+    The record from before there was any pool (the storage folder's homes) already waits for it."""
+    from backend import users_db
+
+    first = os.path.normpath(os.path.join(config.POOL_PATH, "homes"))
+    back = []
+    for person in users_db.list_users():
+        home = str(person.get("home_directory") or "")
+        if home and os.path.dirname(os.path.normpath(home)) != first and gone(home):
+            back.append(person)
+    if back:
+        with users_db.users_db_session() as conn:
+            conn.executemany("UPDATE users SET home_directory = '' WHERE id = ?", [(p["id"],) for p in back])
+    return [str(p.get("username") or "") for p in back]
+
+
+def _web_places(gone: Callable[[str], bool]) -> list[str]:
+    from backend import places
+    from backend.services import apps_place
+
+    kinds = [k for k in ("homes", "vms") if gone(places.recorded(k))]
+    if kinds:
+        places.forget(kinds)
+    if gone(apps_place.recorded()):
+        apps_place.forget()
+        kinds.append("apps")
+    return kinds
+
+
+def repair(why: str = "start") -> dict[str, list[str]]:
+    """Clears what names a gone pool (this process's own records). Returns what was put right:
+    {"places": [...], "homes": [names]}. Says it in the log once (the next run finds nothing)."""
+    from backend.hardware.pal import system_disk
+
+    if not system_disk.applies():
+        return {}
+    pools = _pool_folders()
+    if pools is None:
+        return {}
+    gone = gone_test(pools)
+    try:
+        if door.inside():
+            from backend import door_places
+
+            done = {"places": door_places.drop([k for k in door_places.KINDS if gone(door_places.recorded(k))])}
+        else:
+            done = {"places": _web_places(gone), "homes": _homes_back(gone)}
+    except (OSError, ValueError, sqlite3.Error) as e:  # never the erase's answer: tried again at the next start
+        logger.warning("[Places] Places on a pool that is gone were not put right: %s", e)
+        return {}
+    if any(done.values()):
+        logger.warning(
+            "[Places] Put right after %s: places on a pool that is gone cleared (%s); home folders that "
+            "come with the next pool now (%s)",
+            "a pool was erased" if why == "erase" else "a pool was erased earlier",
+            ", ".join(done.get("places") or []) or "none",
+            ", ".join(done.get("homes") or []) or "none",
+        )
+    return done

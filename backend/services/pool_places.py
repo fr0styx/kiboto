@@ -18,6 +18,9 @@ from backend.hardware.pal import system_disk
 
 
 def settle() -> dict[str, object]:
+    from backend.services import places_gone
+
+    places_gone.repair()  # a pool erased earlier: what named it waits for this one (or the next)
     if not system_disk.applies() or places.recorded("homes"):
         return {}
     pool = system_disk.first_pool()

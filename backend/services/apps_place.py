@@ -51,6 +51,12 @@ def root() -> tuple[str, bool]:
     return chosen, True
 
 
+def forget() -> None:
+    """The apps' folder is chosen again on the next pool (places_gone: the pool it was on is gone)."""
+    if os.path.exists(_file()):
+        atomic_write_json(_file(), {})
+
+
 def roots() -> list[str]:
     """Every folder apps keep their data in, resolved: the one written down, the one chosen now and
     the main storage folder's `appdata`. The root service's rule for an app's own folder

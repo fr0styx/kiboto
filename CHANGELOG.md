@@ -376,6 +376,8 @@ Kiboto OS: a power cut during the start that makes a copy the main system no lon
 
 Kiboto OS: a copy of the system whose description could not be read is listed as of a kind not known, not as a copy before package updates.
 
+Kiboto OS: erasing a pool no longer leaves people's private folders, the apps' data or the virtual machines recorded on it; people's folders are made on the next pool.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
