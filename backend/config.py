@@ -4,6 +4,7 @@ import logging
 import os
 import secrets
 import socket
+import stat
 import time
 
 from backend.ignored_errors import ignored
@@ -203,15 +204,30 @@ def _secret_key_from_file() -> str:
     return ""
 
 
+def _read_key(path: str) -> str:
+    """The key in the data folder, read as root reads a file the web user could swap (OS10-DOOR-15):
+    root's processes (the host door, the pools service, apt's hook) import this module, so a FIFO
+    there must not hang them, nor a link to an endless device fill their memory. OSError when it is
+    not a small plain file."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(path, flags)  # as fsutil.read_small_file, kept here: fsutil imports this module
+    try:
+        raw = os.read(fd, 4097) if stat.S_ISREG(os.fstat(fd).st_mode) else None
+    finally:
+        os.close(fd)
+    if raw is None or len(raw) > 4096:
+        raise OSError(f"{os.path.basename(path)} is not a small plain file")
+    return raw.decode("utf-8", "replace").strip()
+
+
 def _get_or_create_secret_key() -> str:
     env_key = os.environ.get("SECRET_KEY", "").strip() or _secret_key_from_file()
     if env_key:
         return env_key
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL  # never over an existing key (ARC-20)
-    if os.path.exists(SECRET_KEY_FILE):
+    if os.path.lexists(SECRET_KEY_FILE):  # a link counts: it is never replaced, and never followed
         try:
-            with open(SECRET_KEY_FILE, encoding="utf-8") as f:
-                k = f.read().strip()
+            k = _read_key(SECRET_KEY_FILE)
         except OSError as e:
             # It seals the two-factor secrets and backup passphrases: replacing it would lose them.
             raise RuntimeError(

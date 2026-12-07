@@ -1270,7 +1270,7 @@ def apt_hook_text(prefix: str, data_dir: str) -> str:
     py = os.path.join(prefix, "current", "venv", "bin", "python")
     cur = os.path.join(prefix, "current")
     cmd = (
-        f"if [ -x {py} ]; then cd {cur} && DATA_DIR={data_dir} {py} -m backend.services.boot_environments "
+        f"if [ -x {py} ]; then cd {cur} && DATA_DIR={data_dir} timeout 120 {py} -m backend.services.boot_environments "
         f"before-apt >/dev/null 2>&1; fi; true"
     )
     return (

@@ -238,6 +238,8 @@ Move from the system disk: the source is deleted only after its copy on the pool
 
 Cloud drives: the root service makes a drive's cache folders only through real folders in the data folder, and a link put in place of one is refused instead of followed.
 
+Settings: the secret key is read only from a small plain file, so a link, FIFO or endless file in its place no longer hangs the root service or apt; apt's hook gives up after two minutes.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
