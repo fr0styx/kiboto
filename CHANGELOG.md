@@ -642,6 +642,8 @@ Desktop: virtual machine consoles, remote desktops and windows still loading sta
 
 Transfers: opened from Start or the top bar, the panel now shows your copies and moves right away, without opening File Explorer first, and pressing the Start entry again closes it.
 
+Links I shared: no longer listed in Start or File Explorer for guests, kids and others who cannot make share links, where it only showed an error or an empty list.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

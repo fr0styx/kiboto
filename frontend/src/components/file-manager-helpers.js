@@ -15,7 +15,8 @@ import { signedUrl, SHORT_URL_SECS } from '../signed-url.js';
 import { thumbKind, previewUrl } from './viewer-kit.js';
 import { canPlayHere, describeMedia, mediaInfoUrl } from './media-support.js';
 import { showToast } from '../toast.js';
-import { canMakeLinks } from './fm-view-prefs.js';
+import { canMakeLinks, currentUser } from './fm-view-prefs.js';
+import { canOpen } from '../route-access.js';
 
 import { formatDateTime } from '../format.js';
 import { isCompact } from '../device.js';
@@ -433,10 +434,14 @@ export class FmSidebarTree {
           <span class="fm-tree-icon" aria-hidden="true">🕘</span>
           <span class="fm-tree-label">${escapeHtml(t('fmrec.recent', 'Recent'))}</span>
         </div>
-        <div class="fm-tree-item" data-shared-links role="button" tabindex="0">
+        ${
+          canOpen('links', currentUser()) // Start's rule: only for people who can make and list links
+            ? `<div class="fm-tree-item" data-shared-links role="button" tabindex="0">
           <span class="fm-tree-icon" aria-hidden="true">🔗</span>
           <span class="fm-tree-label">${escapeHtml(t('links.title', 'Links I shared'))}</span>
-        </div>
+        </div>`
+            : ''
+        }
         <div class="fm-tree-item" data-photos-app role="button" tabindex="0">
           <span class="fm-tree-icon" aria-hidden="true">📷</span>
           <span class="fm-tree-label">${escapeHtml(t('photos.title', 'Photos'))}</span>

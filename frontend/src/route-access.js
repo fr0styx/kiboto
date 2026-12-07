@@ -12,6 +12,8 @@ export const ROUTE_SCOPES = {
   'apps/catalog': ['containers:manage'],
   'apps/map': ['containers:read', 'containers:manage'],
   duplicates: ['shares:read', 'storage:read', 'system:read'], // the server's rule (backend/api/media.py)
+  // listing one's links (backend/api/files/share_links.py _OWN_LINKS); making one: ROUTE_ALSO
+  links: ['files:read', 'shares:user_write', 'storage:read', 'storage:admin'],
   storage: ['storage:read'],
   drives: ['storage:read', 'hardware:read'],
   shares: ['shares:manage', 'storage:admin'],
@@ -36,6 +38,17 @@ export const ROUTE_SCOPES = {
   // the Photos and Videos apps (their desktop icons): the servers' READ (backend/api/photos_app.py, videos.py)
   photos: ['shares:read', 'storage:read', 'system:view'],
   videos: ['shares:read', 'storage:read', 'system:view'],
+};
+
+// place -> and also any of these: a tool that needs a second right to be of use
+export const ROUTE_ALSO = {
+  links: ['files:write', 'shares:user_write', 'storage:admin'], // making a link (share_links.py)
+};
+
+// place -> roles it is never for: kids and guests make no links (share_links.py NO_LINK_ROLES), so
+// their list could only stay empty
+export const ROUTE_ROLES_OUT = {
+  links: ['kid', 'guest'],
 };
 
 /** The server's rule (backend/auth.py has_scope): "*", "*:read" for reads, "area:*", exact. */
@@ -100,10 +113,10 @@ export function currentUser() {
 }
 
 export function canOpen(route, user) {
-  const need = ROUTE_SCOPES[route];
-  if (!need) return true;
   if (!user) return true; // not known yet: shown until the account is
-  return need.some((s) => hasScope(user.scopes, s));
+  const any = (/** @type {string[] | undefined} */ need) => !need || need.some((s) => hasScope(user.scopes, s));
+  if (ROUTE_ROLES_OUT[route]?.includes(String(user.role_id || ''))) return false;
+  return any(ROUTE_SCOPES[route]) && any(ROUTE_ALSO[route]);
 }
 
 /** Hides launcher tiles, tabs, Mission Control's sidebar entries and anything else marked
