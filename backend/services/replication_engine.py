@@ -564,6 +564,29 @@ def _within(path: str, root: str) -> None:
         raise ValueError(f"{path} is outside its pool")
 
 
+_DIR_NOFOLLOW = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+
+
+def _private_dir(parent_fd: int, name: str, create: bool) -> int | None:
+    """A folder of root's own (0700) in the folder held by `parent_fd`, held open: made when `create`,
+    taken over when someone else made it; None when it is not there. A link in its place is refused."""
+    if create:
+        with contextlib.suppress(FileExistsError):
+            os.mkdir(name, 0o700, dir_fd=parent_fd)
+    try:
+        fd = os.open(name, _DIR_NOFOLLOW, dir_fd=parent_fd)
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        raise ReplicationError(f"{name} is not a folder, so nothing is done in it") from e
+    if os.geteuid() == 0:
+        st = os.fstat(fd)
+        if st.st_uid != 0 or st.st_mode & 0o077:
+            os.fchown(fd, 0, 0)
+            os.fchmod(fd, 0o700)
+    return fd
+
+
 class _Btrfs:
     raw = False  # btrfs sends are never raw: a copy of a pool on LUKS lands unencrypted unless its target is
     has_base = False  # both sides have the last copy's snapshot (check)
@@ -582,11 +605,77 @@ class _Btrfs:
         if not side.remote:
             _within(self.tgt, target)
 
+    # This job's snapshots here live in <pool>/.kiboto-repl/<id8>. The pool's top folder is one the
+    # web process may write in, so a link put in place of either folder, or of a snapshot in it, would
+    # have had root snapshot into, send or delete whatever it pointed at (another pool's share, a
+    # share's read-only snapshot, Docker's subvolumes). Both folders are root's own (0700) and are
+    # held open without following a link; snapshots are made into, sent and deleted (by their id)
+    # from the folder held, never by a path looked up again.
+    def _held(self, create: bool = False) -> int | None:
+        """This job's folder of snapshots held open (made when `create`); None when it is not there."""
+        top = os.path.dirname(self.snapdir)
+        try:
+            pfd = os.open(os.path.dirname(top), _DIR_NOFOLLOW)
+        except FileNotFoundError:
+            return None
+        try:
+            rfd = _private_dir(pfd, os.path.basename(top), create)
+        finally:
+            os.close(pfd)
+        if rfd is None:
+            return None
+        try:
+            return _private_dir(rfd, os.path.basename(self.snapdir), create)
+        finally:
+            os.close(rfd)
+
     def _local(self) -> list[str]:
         try:
-            return [n for n in os.listdir(self.snapdir) if n.startswith(_tag(self.job))]
-        except OSError:
+            fd = self._held()
+        except (OSError, ReplicationError):
             return []
+        if fd is None:
+            return []
+        try:
+            return [n for n in os.listdir(fd) if n.startswith(_tag(self.job))]
+        finally:
+            os.close(fd)
+
+    def _delete_local(self, name: str) -> None:
+        """This job's snapshot `name` here deleted by its id; ReplicationError when it is not one."""
+        from backend.services import held_subvolume
+
+        fd = self._held()
+        if fd is None:
+            return
+        try:
+            if not held_subvolume.delete_at(fd, name, self.snapdir):
+                raise ReplicationError(f"{os.path.join(self.snapdir, name)} could not be deleted")
+        except OSError as e:  # a link or no folder in its place
+            raise ReplicationError(f"{os.path.join(self.snapdir, name)} is not a snapshot of this job") from e
+        finally:
+            os.close(fd)
+
+    @contextlib.contextmanager
+    def _snap_paths(self, *names: str):
+        """Paths to this job's snapshots here that no rename moves (each held open; links refused)."""
+        from backend.services import dir_fds
+
+        fd = self._held()
+        if fd is None:
+            raise ReplicationError(f"{self.snapdir} is not there")
+        held: list[int] = []
+        try:
+            for name in names:
+                try:
+                    held.append(os.open(name, _DIR_NOFOLLOW, dir_fd=fd))
+                except OSError as e:
+                    raise ReplicationError(f"{os.path.join(self.snapdir, name)} is not a snapshot of this job") from e
+            yield [dir_fds.child_path(h, os.path.join(self.snapdir, n)) for h, n in zip(held, names, strict=True)]
+        finally:
+            for h in held:
+                os.close(h)
+            os.close(fd)
 
     def _remote(self, tag: str = "", strict: bool = False) -> list[str]:
         try:
@@ -645,8 +734,25 @@ class _Btrfs:
         self.side.run(["mkdir", "-p", "--", self.tgt])
 
     def snapshot(self, snap: str) -> None:
-        os.makedirs(self.snapdir, exist_ok=True)
-        _run(["btrfs", "subvolume", "snapshot", "-r", "--", self.src, os.path.join(self.snapdir, snap)])
+        from backend.services import dir_fds
+
+        fd = self._held(create=True)
+        if fd is None:
+            raise ReplicationError(f"{self.snapdir} could not be made")
+        try:
+            _run(
+                [
+                    "btrfs",
+                    "subvolume",
+                    "snapshot",
+                    "-r",
+                    "--",
+                    self.src,
+                    f"{dir_fds.child_path(fd, self.snapdir)}/{snap}",
+                ]
+            )
+        finally:
+            os.close(fd)
 
     def mine(self) -> list[str]:
         """This job's snapshots here."""
@@ -659,18 +765,19 @@ class _Btrfs:
         return [n for n in self._local() if n not in there]
 
     def drop(self, snap: str) -> None:
-        _run(["btrfs", "subvolume", "delete", "--", os.path.join(self.snapdir, snap)])
+        self._delete_local(snap)
 
     def send(self, snap: str) -> int:
         """Sends the snapshot `snap` (made by snapshot, after check), from the last base when both
         sides have it; a receive that stopped leaves nothing behind."""
         base = self.job.get("last_snapshot")
         path = os.path.join(self.snapdir, snap)
-        send = ["btrfs", "send", *(["-p", os.path.join(self.snapdir, str(base))] if self.has_base else []), "--", path]
         try:
-            return _pipe(
-                send, self.side.cmd(["btrfs", "receive", "--", self.tgt]), self.job.get("bandwidth_limit_kbps")
-            )
+            with self._snap_paths(snap, *([str(base)] if self.has_base else [])) as held:
+                send = ["btrfs", "send", *(["-p", held[1]] if self.has_base else []), "--", held[0]]
+                return _pipe(
+                    send, self.side.cmd(["btrfs", "receive", "--", self.tgt]), self.job.get("bandwidth_limit_kbps")
+                )
         except ReplicationError:
             self._drop_partial(snap, path)
             raise
@@ -685,9 +792,9 @@ class _Btrfs:
                 self.side.run(["btrfs", "subvolume", "delete", "--", got])
             except ReplicationError as e:
                 logger.warning("[Replication] the half-made copy %s could not be removed: %s", got, e)
-        if os.path.isdir(path):
+        if snap in self._local():
             try:
-                _run(["btrfs", "subvolume", "delete", "--", path])
+                self._delete_local(snap)
             except ReplicationError as e:
                 logger.warning("[Replication] the snapshot %s for a failed copy could not be removed: %s", path, e)
 
@@ -731,21 +838,45 @@ class _Btrfs:
         _within(dest, pool)
         if os.path.lexists(dest):
             raise ReplicationError(f"{dest} already exists, so it is not overwritten")
-        stage = os.path.join(os.path.dirname(self.snapdir), "restore-" + _stamp())
-        os.makedirs(stage)
-        got = os.path.realpath(os.path.join(stage, snap))
-        _within(got, stage)
+        from backend.services import dir_fds, held_subvolume
+
+        top = os.path.dirname(self.snapdir)
+        pfd = os.open(pool, _DIR_NOFOLLOW)
+        try:
+            rfd = _private_dir(pfd, os.path.basename(top), True)
+        finally:
+            os.close(pfd)
+        if rfd is None:
+            raise ReplicationError(f"{top} could not be made")
+        name_ = "restore-" + _stamp()
+        stage = os.path.join(top, name_)
+        try:
+            os.mkdir(name_, 0o700, dir_fd=rfd)
+            sfd = os.open(name_, _DIR_NOFOLLOW, dir_fd=rfd)
+        except OSError:
+            os.close(rfd)
+            raise
         try:
             send = self.side.cmd(["btrfs", "send", "--", os.path.join(self.tgt, snap)])
             # -C: the receiving side is shut in the stage folder, whatever paths the stream names
-            _pipe(send, ["btrfs", "receive", "-C", "--", stage], self.job.get("bandwidth_limit_kbps"))
-            _run(["btrfs", "subvolume", "snapshot", "--", got, dest])
+            _pipe(
+                send,
+                ["btrfs", "receive", "-C", "--", dir_fds.child_path(sfd, stage)],
+                self.job.get("bandwidth_limit_kbps"),
+            )
+            gfd = os.open(snap, _DIR_NOFOLLOW, dir_fd=sfd)  # what was received, never a link it left
+            try:
+                _run(["btrfs", "subvolume", "snapshot", "--", dir_fds.child_path(gfd, os.path.join(stage, snap)), dest])
+            finally:
+                os.close(gfd)
         finally:
-            if os.path.isdir(got):  # the received copy goes, whether or not it was made writable
-                with contextlib.suppress(ReplicationError):
-                    _run(["btrfs", "subvolume", "delete", "--", got])
-            if os.path.isdir(stage) and not os.listdir(stage):
-                os.rmdir(stage)
+            if dir_fds.lstat_at(sfd, snap) is not None:  # the received copy goes, made writable or not
+                with contextlib.suppress(OSError):
+                    held_subvolume.delete_at(sfd, snap, stage)
+            os.close(sfd)
+            with contextlib.suppress(OSError):
+                os.rmdir(name_, dir_fd=rfd)  # only when empty
+            os.close(rfd)
         return dest
 
     def open_copy(self, snap: str) -> str:
@@ -777,7 +908,7 @@ class _Btrfs:
     def prune(self, keep: "int | dict[str, int]", newest: str) -> int:
         n = 0
         for name in _prune(self._local(), keep, newest):
-            _run(["btrfs", "subvolume", "delete", "--", os.path.join(self.snapdir, name)])
+            self._delete_local(name)
             n += 1
         for name in _prune(self._remote(), keep, newest):
             self.side.run(["btrfs", "subvolume", "delete", "--", os.path.join(self.tgt, name)])

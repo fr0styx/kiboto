@@ -1,5 +1,8 @@
 """A copy brought back from the replica never takes the stream's own mount point or rights
-(OS10-DOOR-5): received without them, refused when it would still open outside its pool."""
+(OS10-DOOR-5): received without them, refused when it would still open outside its pool. A btrfs
+job's own snapshots are made, sent and deleted from folders held open (OS10-DOOR-9)."""
+
+import os
 
 import pytest
 
@@ -48,3 +51,62 @@ def test_a_copy_that_would_open_outside_its_pool_is_destroyed(calls, monkeypatch
 )
 def test_inside_its_pool_by_the_words(path, top, ok):
     assert re_._inside_folder(path, top) is ok
+
+
+# --- a btrfs job's own snapshots, held open (OS10-DOOR-9) ------------------------------------------
+
+
+@pytest.fixture
+def job_dir(tmp_path, monkeypatch):
+    import types
+
+    pool = tmp_path / "pool"
+    (pool / "photos").mkdir(parents=True)
+    (tmp_path / "usb").mkdir()
+    adapter = types.SimpleNamespace(get_pool_path=lambda p: str(tmp_path / p))
+    job = {"id": "abcdef12-0000", "source_pool": "pool", "source_dataset": "photos", "target_pool": "usb"}
+    monkeypatch.setattr(re_, "_tag", lambda job: "kiboto-repl-abcdef12-")
+    side = types.SimpleNamespace(remote=False, run=lambda argv, timeout=600: "")
+    return re_._Btrfs(job, side, adapter), pool, tmp_path  # type: ignore[arg-type]
+
+
+def test_a_link_named_like_a_snapshot_is_never_deleted_through(job_dir, monkeypatch):
+    from backend.services import held_subvolume
+
+    b, pool, tmp = job_dir
+    victim = tmp / "share-snapshot"
+    victim.mkdir()
+    (pool / ".kiboto-repl" / "abcdef12").mkdir(parents=True)
+    os.symlink(victim, pool / ".kiboto-repl" / "abcdef12" / "kiboto-repl-abcdef12-20261201-010000")
+    ran = []
+    monkeypatch.setattr(held_subvolume, "_btrfs", lambda args, timeout=120: ran.append(args))
+    with pytest.raises(re_.ReplicationError, match="not a snapshot"):
+        b.drop("kiboto-repl-abcdef12-20261201-010000")
+    assert victim.is_dir() and not ran
+
+
+def test_a_link_in_place_of_the_job_folders_is_refused(job_dir, monkeypatch):
+    b, pool, tmp = job_dir
+    elsewhere = tmp / "elsewhere"
+    elsewhere.mkdir()
+    os.symlink(elsewhere, pool / ".kiboto-repl")
+    ran = []
+    monkeypatch.setattr(re_, "_run", lambda argv, timeout=600: ran.append(argv) or "")
+    with pytest.raises(re_.ReplicationError, match="not a folder"):
+        b.snapshot("kiboto-repl-abcdef12-20261201-010000")
+    assert b.mine() == [] and not ran and os.listdir(elsewhere) == []
+
+
+def test_snapshots_go_into_the_held_folder_and_root_takes_it_over(job_dir, monkeypatch):
+    b, pool, _ = job_dir
+    (pool / ".kiboto-repl").mkdir(mode=0o777)
+    os.chmod(pool / ".kiboto-repl", 0o777)  # made by someone else, open to all
+    taken = []
+    monkeypatch.setattr(re_.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(re_.os, "fchown", lambda fd, u, g: taken.append((u, g)))
+    ran = []
+    monkeypatch.setattr(re_, "_run", lambda argv, timeout=600: ran.append(argv) or os.makedirs(argv[-1]) or "")
+    b.snapshot("kiboto-repl-abcdef12-20261201-010000")
+    assert taken and oct((pool / ".kiboto-repl").stat().st_mode & 0o777) == "0o700"
+    assert ran[0][:5] == ["btrfs", "subvolume", "snapshot", "-r", "--"]
+    assert b.mine() == ["kiboto-repl-abcdef12-20261201-010000"]

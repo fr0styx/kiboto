@@ -39,6 +39,9 @@ class Adapter:
 @pytest.fixture
 def calls(monkeypatch):
     seen = {"run": [], "pipe": [], "remote": []}
+    from backend.services import dir_fds
+
+    monkeypatch.setattr(dir_fds, "child_path", lambda fd, fallback: fallback)  # the same paths on every machine
     monkeypatch.setattr(re_, "_tag", lambda job: TAG)
 
     def run(argv, timeout=600):
@@ -87,7 +90,11 @@ def test_zfs_comes_back_as_a_new_dataset_beside_the_source(calls):
     assert not any("destroy" in a for a in calls["run"] + calls["remote"])
 
 
-def test_btrfs_comes_back_as_a_writable_subvolume_beside_the_source(calls, tmp_path):
+def test_btrfs_comes_back_as_a_writable_subvolume_beside_the_source(calls, tmp_path, monkeypatch):
+    from backend.services import held_subvolume
+
+    deleted = []
+    monkeypatch.setattr(held_subvolume, "delete_at", lambda fd, name, where: deleted.append(os.path.join(where, name)))
     snap = f"{TAG}20261201-010000"
     out = re_.bring_back(JOB, snap, Adapter("btrfs", str(tmp_path)))
     dest = os.path.join(str(tmp_path), "photos.restored-x")
@@ -97,7 +104,7 @@ def test_btrfs_comes_back_as_a_writable_subvolume_beside_the_source(calls, tmp_p
     assert recv[:4] == ["btrfs", "receive", "-C", "--"] and "/.kiboto-repl/restore-" in recv[4]
     stage_got = os.path.join(recv[4], snap)
     assert ["btrfs", "subvolume", "snapshot", "--", stage_got, dest] in calls["run"]
-    assert ["btrfs", "subvolume", "delete", "--", stage_got] in calls["run"]
+    assert deleted == [stage_got]  # by its id, from the stage folder held open (held_subvolume)
 
 
 def test_a_btrfs_copy_of_a_whole_pool_comes_back_inside_it(calls, tmp_path):

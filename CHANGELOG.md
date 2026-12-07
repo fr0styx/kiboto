@@ -230,6 +230,8 @@ Replication: a copy brought back from the replica no longer takes the mount poin
 
 Kiboto OS: off-site backups and restores write their progress only into plain files of Kiboto's own, refuse a link or anything else in their place, and see no devices.
 
+Replication: a btrfs job's own snapshots are kept in a folder only the root service can change, and a link in place of a snapshot is refused instead of deleted through.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

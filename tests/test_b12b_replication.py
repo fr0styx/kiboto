@@ -73,13 +73,22 @@ import json, os, shutil, sys
 args = [a for a in sys.argv[1:] if a != "--"]
 with open(os.environ["FAKE_LOG"], "a") as f:
     f.write(json.dumps(["btrfs", *args]) + "\n")
+ids = os.path.join(os.environ["FAKE_STATE"], "subvolume-ids.json")
 if args[:2] == ["subvolume", "snapshot"]:
     os.makedirs(args[-1])
+elif args[:2] == ["inspect-internal", "rootid"]:  # a made-up id per folder, kept for the delete
+    known = json.load(open(ids)) if os.path.exists(ids) else {}
+    known.setdefault(os.path.realpath(args[-1]), str(300 + len(known)))
+    json.dump(known, open(ids, "w"))
+    print(known[os.path.realpath(args[-1])])
+elif args[:3] == ["subvolume", "delete", "--subvolid"]:
+    known = json.load(open(ids))
+    shutil.rmtree(next(p for p, i in known.items() if i == args[3]))
 elif args[:2] == ["subvolume", "delete"]:
     shutil.rmtree(args[-1])
 elif args[0] == "send":
-    parent = os.path.basename(args[args.index("-p") + 1]) if "-p" in args else ""
-    sys.stdout.write(json.dumps({"name": os.path.basename(args[-1]), "parent": parent}) + "\n")
+    parent = os.path.basename(os.path.realpath(args[args.index("-p") + 1])) if "-p" in args else ""
+    sys.stdout.write(json.dumps({"name": os.path.basename(os.path.realpath(args[-1])), "parent": parent}) + "\n")
 elif args[0] == "receive":
     head = json.loads(sys.stdin.readline())
     if head["parent"] and not os.path.isdir(os.path.join(args[-1], head["parent"])):
@@ -128,6 +137,9 @@ def fakes(tmp_path, monkeypatch):
     stamps = iter(f"20261027-{h:02d}00" for h in range(1, 24))
     monkeypatch.setattr(re_, "_stamp", lambda: next(stamps))
     monkeypatch.setattr(re_, "REPLICATION_JOBS_FILE", str(tmp_path / "jobs.json"))
+    from backend.services import held_subvolume
+
+    monkeypatch.setattr(held_subvolume, "_top_inode", lambda fd: 256)  # the stand-in's folders are subvolumes
     monkeypatch.setattr(re_, "REPLICATION_HISTORY_FILE", str(tmp_path / "history.json"))
 
     def calls(prog=None):
