@@ -684,6 +684,8 @@ Kiboto OS: restoring an off-site backup into a folder whose name has a space wor
 
 Replication to a btrfs pool deletes its old snapshots again, as many as the job keeps; before, none were deleted and they piled up.
 
+Making a share snapshot-ready works again: on btrfs it always stopped saying the read-only hold could not be lifted, and on ZFS that the folder above the share was not a dataset.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

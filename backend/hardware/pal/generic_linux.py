@@ -129,8 +129,14 @@ SNAPSHOT_VIEWS = os.path.join(tempfile.gettempdir(), "kiboto-snapshot-views")
 
 
 def zfs_mounts(mounts: str = "/proc/mounts") -> dict[str, str]:
-    """Mounted ZFS datasets: dataset name -> mount point."""
-    return {dev: mnt for dev, mnt, fs in _mount_rows(mounts) if fs == "zfs"}
+    """Mounted ZFS datasets: dataset name -> mount point. A bind mount of a folder in a dataset (the
+    read-only hold over a share while it is converted) is listed under the dataset's name too, after
+    the dataset's own mount: the first one is the dataset's, so a bind never stands in for it."""
+    found: dict[str, str] = {}
+    for dev, mnt, fs in _mount_rows(mounts):
+        if fs == "zfs":
+            found.setdefault(dev, mnt)
+    return found
 
 
 def zfs_snapshot_named(items: list[dict[str, Any]], name: str) -> dict[str, Any] | None:
@@ -3128,13 +3134,41 @@ def _append_default_or_boot_pool(
 def _drop_made(run: _Run, pfd: int, parent: str, nfd: int, made: str) -> None:
     """The subvolume made for a conversion (held by `nfd`), deleted by its id: never by a name
     someone could have put a link at."""
+    from backend import held_subvolume
+
     code, out, _ = run(["btrfs", "inspect-internal", "rootid", held_path(nfd, made)])
     sid = (out or "").strip()
     if code == 0 and sid.isdigit() and sid not in ("0", "5"):
-        code, _, err = run(["btrfs", "subvolume", "delete", "--subvolid", sid, held_path(pfd, parent)])
+        try:  # btrfs-progs deletes by id only given a subvolume's top (DOOR-9)
+            tfd, top = held_subvolume.held_top(pfd, parent)
+        except OSError:
+            tfd, top = os.open(".", _DIR_NOFOLLOW, dir_fd=pfd), parent  # let btrfs say why
+        try:
+            code, _, err = run(["btrfs", "subvolume", "delete", "--subvolid", sid, held_path(tfd, top)])
+        finally:
+            os.close(tfd)
         if code == 0:
             return
     logger.warning("[PAL] the subvolume made in %s for a conversion could not be removed", parent)
+
+
+def _copy_share(run: _Run, held: tuple[int, str], name: str, dst: str) -> os.stat_result:
+    """The share copied from itself held open into `dst` (the new subvolume's held path); returns what
+    the share was (its stat), RuntimeError when the copy failed. The share is let go of at once: held
+    inside the read-only mount over it, it kept that mount busy, so the hold could never be lifted
+    before the swap (DOOR-10 found in a trial)."""
+    pfd, parent = held
+    sfd = os.open(name, _DIR_NOFOLLOW, dir_fd=pfd)
+    try:
+        was = os.fstat(sfd)
+        code, _, err = run(
+            ["cp", "-a", "--reflink=always", os.path.join(held_path(sfd, os.path.join(parent, name)), "."), dst]
+        )
+    finally:
+        os.close(sfd)
+    if code:
+        raise RuntimeError(f"The files could not be copied over ({err}); nothing was changed.")
+    return was
 
 
 def _fill_and_swap(
@@ -3147,23 +3181,27 @@ def _fill_and_swap(
 ) -> str:
     """convert_to_subvolume's copy and swap: the share copied into the subvolume made (held by
     `nfd`) from the share held open, then the names swapped by the parent held open (`held`: its fd
-    and path), each checked to still be the folder made; on failure the subvolume made goes."""
+    and path), each checked to still be the folder made; on failure the subvolume made goes. Once the
+    hold is lifted the share is opened again and must be the very folder copied (the read-only mount
+    over it is the same folder), or nothing is swapped."""
     pfd, parent = held
     new_name, old_name = names
-    path = os.path.join(parent, name)
-    sfd = os.open(name, _DIR_NOFOLLOW, dir_fd=pfd)
+    path, made = os.path.join(parent, name), os.path.join(parent, new_name)
     try:
-        src, dst = held_path(sfd, path), held_path(nfd, os.path.join(parent, new_name))
-        code, _, err = run(["cp", "-a", "--reflink=always", os.path.join(src, "."), dst])
-        if code:
-            _drop_made(run, pfd, parent, nfd, os.path.join(parent, new_name))
-            raise RuntimeError(f"The files could not be copied over ({err}); nothing was changed.")
+        was = _copy_share(run, held, name, held_path(nfd, made))
+        if before_swap is not None:
+            before_swap()
+        sfd = os.open(name, _DIR_NOFOLLOW, dir_fd=pfd)
+    except (OSError, RuntimeError):
+        _drop_made(run, pfd, parent, nfd, made)
+        raise
+    try:
         try:
-            if before_swap is not None:
-                before_swap()
+            if not _same(os.fstat(sfd), was):
+                raise FileNotFoundError(f"{path} was replaced while it was copied; nothing was changed")
             os.rename(name, old_name, src_dir_fd=pfd, dst_dir_fd=pfd)
-        except (OSError, RuntimeError):
-            _drop_made(run, pfd, parent, nfd, os.path.join(parent, new_name))
+        except OSError:
+            _drop_made(run, pfd, parent, nfd, made)
             raise
         try:
             _same_entry(pfd, new_name, nfd)
@@ -3174,7 +3212,7 @@ def _fill_and_swap(
                 if _same(os.lstat(name, dir_fd=pfd), os.fstat(nfd)):
                     os.rename(name, new_name, src_dir_fd=pfd, dst_dir_fd=pfd)
             os.rename(old_name, name, src_dir_fd=pfd, dst_dir_fd=pfd)
-            _drop_made(run, pfd, parent, nfd, os.path.join(parent, new_name))
+            _drop_made(run, pfd, parent, nfd, made)
             raise
         moved = os.path.join(parent, old_name)
         _carry_changes(run, moved, held_path(sfd, moved), held_path(nfd, path))
