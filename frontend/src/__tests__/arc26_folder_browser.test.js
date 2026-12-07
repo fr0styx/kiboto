@@ -169,10 +169,14 @@ describe('folder picker', () => {
     $('btn-copy-dst').value = '/mnt/user/keep/';
     window.openFolderBrowser('/mnt/user/media/', picked);
     await vi.waitFor(() => expect(rows().length).toBe(4));
+    const seen = vi.fn();
+    KibotoEventBus.addEventListener('folder_selected', seen);
     $('fb-select').click();
+    KibotoEventBus.removeEventListener('folder_selected', seen);
     expect(picked).toHaveBeenCalledWith('/mnt/user/media/');
     expect(err).toHaveBeenCalled();
     expect($('btn-copy-dst').value).toBe('/mnt/user/keep/');
+    expect(seen).not.toHaveBeenCalled(); // the card copy's destination is not saved from another dialog
   });
 
   it('makes a new folder, refusing names with slashes or dots', async () => {

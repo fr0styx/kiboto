@@ -266,7 +266,8 @@ window.addEventListener('DOMContentLoaded', () => {
         } catch (err) {
           console.error(err);
         }
-        KibotoEventBus.dispatchEvent(new CustomEvent('folder_selected', { detail: selected }));
+        // the folder is the caller's alone: 'folder_selected' is the card copy's destination, and
+        // sending it here saved another dialog's folder there ("Button configuration saved")
         return;
       }
       const field = copyDst();

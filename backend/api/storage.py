@@ -205,7 +205,7 @@ def _with_erasable(row: dict[str, Any], pool: Any, adapter: Any) -> dict[str, An
 
 
 @router.get("/shares", dependencies=[Depends(require_scope("storage:read", "shares:read", "system:view"))])
-def get_storage_shares() -> dict[str, Any]:
+def get_storage_shares(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
     """
     Returns network shares (Samba, NFS, WebDAV) with comment, security level,
     cache tiering settings, and live disk usage statistics.
@@ -213,13 +213,13 @@ def get_storage_shares() -> dict[str, Any]:
     adapter = get_storage_platform()
     shares = adapter.list_shares()
     observer = adapter.get_capabilities().is_observer_mode
-    opens = {} if observer else _opens_private_folders()
-    return {
-        "platform": adapter.get_platform_type().value,
-        "is_observer_mode": observer,
-        # a share made before the rule that opens people's private folders as one account (FM-25a)
-        "shares": [{**s.model_dump(), "opens_private": opens.get(s.name, [])} for s in shares],
-    }
+    rows = [s.model_dump() for s in shares]
+    # a share made before the rule that opens people's private folders as one account (FM-25a):
+    # said only to those who can fix it; the others never see the warning and can do nothing about it
+    if principal.has_scope("shares:manage"):
+        opens = {} if observer else _opens_private_folders()
+        rows = [{**r, "opens_private": opens.get(r["name"], [])} for r in rows]
+    return {"platform": adapter.get_platform_type().value, "is_observer_mode": observer, "shares": rows}
 
 
 def _opens_private_folders() -> dict[str, list[str]]:

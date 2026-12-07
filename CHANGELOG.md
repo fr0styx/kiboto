@@ -360,6 +360,10 @@ Activity: a terminal opened into an app with full control of the machine now rea
 
 Activity: a wrong administrator's password typed for an app change is now recorded under the person who typed it, not under the administrator.
 
+Picking a folder in a dialog no longer changes the card copy destination or shows "Button configuration saved".
+
+Shares: only people who manage shares are told which shares open people's private folders.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -155,6 +155,21 @@ def test_the_shares_page_warns_and_unforce_fixes_both(client, auth_headers, shar
     assert json.loads(rows[-1][0])["share"] == "old"
 
 
+def test_only_people_who_manage_shares_are_told_a_share_opens_private_folders(client, shares_page, monkeypatch):
+    import secrets
+
+    from backend.users_db import create_user
+
+    name = f"bk{secrets.token_hex(3)}"
+    create_user(name, name, "GoodPass123!", role_id="backup_operator")  # reads shares, can't change them
+    token = client.post("/api/auth/login", json={"username": name, "password": "GoodPass123!"}).json()["token"]
+    asked = []
+    monkeypatch.setattr(share_homes_fix, "exposing", lambda: asked.append(1) or {"old": ["smb", "nfs"]})
+    r = client.get("/api/storage/shares", headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 200 and r.json()["shares"][0]["name"] == "old"
+    assert "opens_private" not in r.json()["shares"][0] and not asked  # not even looked for
+
+
 def test_narrowing_needs_a_folder_inside_that_holds_no_private_folder(client, auth_headers, shares_page):
     smb, nfs = shares_page
     post = lambda body: client.post("/api/storage/shares/old/private-fix", json=body, headers=auth_headers)  # noqa: E731
