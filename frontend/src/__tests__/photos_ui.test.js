@@ -262,7 +262,8 @@ describe('the Photos and Videos desktop icons', () => {
       'fm-desktop-icon': { left: 304, top: 189 },
       'rb-desktop-icon': { left: 164, top: 189 },
     };
-    localStorage.setItem('kiboto_desktop_icon_positions_v3', JSON.stringify(saved));
+    const { stampGrid } = await import('../components/dock/icon-grid.js');
+    localStorage.setItem('kiboto_desktop_icon_positions_v3', JSON.stringify(stampGrid({ ...saved })));
     Object.defineProperty(window, 'innerHeight', { value: 1000, configurable: true });
     Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true });
     initDraggableDesktopIcons();
@@ -284,8 +285,8 @@ describe('the Photos and Videos desktop icons', () => {
     Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true });
     initDraggableDesktopIcons();
     const pos = (id) => [document.getElementById(id).style.left, document.getElementById(id).style.top].join(',');
-    expect(pos('photos-desktop-icon')).toBe('164px,77px');
-    expect(pos('videos-desktop-icon')).toBe('164px,189px');
+    expect(pos('photos-desktop-icon')).toBe('180px,77px');
+    expect(pos('videos-desktop-icon')).toBe('180px,189px');
   });
 });
 

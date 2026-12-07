@@ -3,6 +3,7 @@
  * Photos and Videos tiles for the roles that may open them. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { KibotoEventBus } from '../event-bus.js';
+import { stampGrid } from '../components/dock/icon-grid.js';
 
 const STORE = 'kiboto_desktop_icon_positions_v3';
 const IDS = [
@@ -43,8 +44,8 @@ describe('desktop icons a person cannot open', () => {
     expect(pos('management-desktop-icon')).toBe('24px,77px');
     expect(pos('fm-desktop-icon')).toBe('24px,189px');
     expect(pos('rb-desktop-icon')).toBe('24px,301px');
-    expect(pos('photos-desktop-icon')).toBe('164px,77px');
-    expect(pos('videos-desktop-icon')).toBe('164px,189px');
+    expect(pos('photos-desktop-icon')).toBe('180px,77px');
+    expect(pos('videos-desktop-icon')).toBe('180px,189px');
     // their saved spots are the defaults: they close up again with whatever the person sees
     expect(saved()['fm-desktop-icon']).toEqual({ left: 24, top: 413 });
     expect(saved()['vm-desktop-icon']).toBeUndefined();
@@ -75,7 +76,7 @@ describe('desktop icons a person cannot open', () => {
       'fm-desktop-icon': { left: 444, top: 301 },
       'vm-desktop-icon': { left: 584, top: 413 }, // hidden now: kept for when it shows again
     };
-    localStorage.setItem(STORE, JSON.stringify(chosen));
+    localStorage.setItem(STORE, JSON.stringify(stampGrid({ ...chosen })));
     desktop();
     initDraggableDesktopIcons();
     expect(pos('fm-desktop-icon')).toBe('444px,301px');
@@ -106,16 +107,16 @@ describe('desktop icons a person cannot open', () => {
     initDraggableDesktopIcons();
     // on a low screen Drive Health and the display icon do not fit under the others and take the
     // second column's first rows, so Photos and Videos are drawn lower
-    expect(pos('photos-desktop-icon')).not.toBe('164px,77px');
+    expect(pos('photos-desktop-icon')).not.toBe('180px,77px');
     for (const id of HIDDEN) document.getElementById(id).hidden = true;
-    await vi.waitFor(() => expect(pos('photos-desktop-icon')).toBe('164px,77px'));
-    expect(pos('videos-desktop-icon')).toBe('164px,189px');
-    expect(saved()['photos-desktop-icon']).toEqual({ left: 164, top: 77 }); // its default, not where it was drawn
+    await vi.waitFor(() => expect(pos('photos-desktop-icon')).toBe('180px,77px'));
+    expect(pos('videos-desktop-icon')).toBe('180px,189px');
+    expect(saved()['photos-desktop-icon']).toEqual({ left: 180, top: 77 }); // its default, not where it was drawn
   });
 
   it('are left out when someone aligns the icons to the grid, and keep their spots', async () => {
     const { initDraggableDesktopIcons } = await import('../components/dock/desktop-icons.js');
-    localStorage.setItem(STORE, JSON.stringify({ 'vm-desktop-icon': { left: 584, top: 413 } }));
+    localStorage.setItem(STORE, JSON.stringify(stampGrid({ 'vm-desktop-icon': { left: 584, top: 413 } })));
     desktop();
     initDraggableDesktopIcons();
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {

@@ -335,14 +335,14 @@ describe('desktop icons on a low window', () => {
     ];
     document.body.innerHTML = `<div id="desktop-icons-container">${ids.map((id) => `<div class="chassis-hero-box" id="${id}"><span class="icon-text">${id}</span></div>`).join('')}</div>`;
     localStorage.removeItem('kiboto_desktop_icon_positions_v3');
-    // the lowest place is 608 here: 83 px under the Recycle Bin's 525, which is 90 px tall
-    Object.defineProperty(window, 'innerHeight', { value: 814, configurable: true });
+    // the lowest place is 608 here: 83 px under the Recycle Bin's 525, which is 92 px tall
+    Object.defineProperty(window, 'innerHeight', { value: 770, configurable: true });
     Object.defineProperty(window, 'innerWidth', { value: 1366, configurable: true });
     initDraggableDesktopIcons();
     const pos = (id) => [document.getElementById(id).style.left, document.getElementById(id).style.top].join(',');
     expect(pos('rb-desktop-icon')).toBe('24px,525px');
-    expect(pos('dh-desktop-icon')).toBe('164px,77px');
-    expect(pos('chassis-desktop-icon')).toBe('164px,189px');
+    expect(pos('dh-desktop-icon')).toBe('180px,77px');
+    expect(pos('chassis-desktop-icon')).toBe('180px,189px');
   });
 });
 

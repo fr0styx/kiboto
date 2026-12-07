@@ -13,6 +13,7 @@ import { t } from '../i18n.js';
 import { advancedOn, isAdvancedSection } from '../advanced.js';
 import { canOpen, currentUser } from '../route-access.js';
 import { NO_ACCESS, mark } from '../hide-marks.js';
+import { PITCH_X, PITCH_Y, ORIGIN_X, ORIGIN_Y, GRID_MARK, stampGrid } from './dock/icon-grid.js';
 export const SHORTCUTS_STORAGE_KEY = 'kiboto_custom_desktop_shortcuts_v1'; // gitleaks:allow (a storage key name)
 export const POSITIONS_STORAGE_KEY = 'kiboto_desktop_icon_positions_v3'; // gitleaks:allow (a storage key name)
 
@@ -215,10 +216,7 @@ export function isShortcutActive(id) {
  * Calculates next available grid slot on desktop to prevent overlapping
  */
 export function calculateNextAvailablePosition() {
-  const GRID_X = 140;
-  const GRID_Y = 112;
-  const OFFSET_X = 24;
-  const OFFSET_Y = 77;
+  const [GRID_X, GRID_Y, OFFSET_X, OFFSET_Y] = [PITCH_X, PITCH_Y, ORIGIN_X, ORIGIN_Y]; // dock/icon-grid.js
   const maxH = typeof window !== 'undefined' ? window.innerHeight : 900;
   const maxRows = Math.max(3, Math.floor((maxH - OFFSET_Y - 70) / GRID_Y));
 
@@ -424,6 +422,8 @@ export function addDesktopShortcut(shortcutDef) {
   try {
     const rawPos = localStorage.getItem(POSITIONS_STORAGE_KEY);
     const posObj = rawPos ? JSON.parse(rawPos) : {};
+    // the first spot saved is on today's grid (spots saved before are moved onto it at load)
+    if (!Object.keys(posObj).some((k) => k !== GRID_MARK)) stampGrid(posObj);
     posObj[shortcutDef.id] = nextPos;
     localStorage.setItem(POSITIONS_STORAGE_KEY, JSON.stringify(posObj));
   } catch (e) {}

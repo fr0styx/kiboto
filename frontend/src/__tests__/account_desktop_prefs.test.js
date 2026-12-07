@@ -267,7 +267,8 @@ describe('desktop icons from the account', () => {
   it('are drawn inside a smaller window, and the spots the person chose are kept as chosen', async () => {
     document.body.innerHTML = ICONS;
     const far = { 'fm-desktop-icon': { left: 2400, top: 1300 } }; // placed on a large screen
-    store.setItem('kiboto_desktop_icon_positions_v3', JSON.stringify(far));
+    const { stampGrid } = await import('../components/dock/icon-grid.js');
+    store.setItem('kiboto_desktop_icon_positions_v3', JSON.stringify(stampGrid({ ...far })));
     const { initDraggableDesktopIcons } = await import('../components/dock/desktop-icons.js');
     initDraggableDesktopIcons();
     const el = document.getElementById('fm-desktop-icon');
@@ -282,13 +283,14 @@ describe('desktop icons from the account', () => {
     document.body.innerHTML = ICONS;
     const { initDraggableDesktopIcons } = await import('../components/dock/desktop-icons.js');
     initDraggableDesktopIcons();
-    const spots = { 'management-desktop-icon': { left: 24, top: 77 }, 'fm-desktop-icon': { left: 304, top: 189 } };
+    const spots = { 'management-desktop-icon': { left: 24, top: 77 }, 'fm-desktop-icon': { left: 336, top: 189 } };
+    const { stampGrid } = await import('../components/dock/icon-grid.js');
     followAccountDesktop({
       id: ANNA,
-      preferences: { desktop: { kiboto_desktop_icon_positions_v3: JSON.stringify(spots) } },
+      preferences: { desktop: { kiboto_desktop_icon_positions_v3: JSON.stringify(stampGrid(spots)) } },
     });
     const el = document.getElementById('fm-desktop-icon');
-    expect(el.style.left).toBe('304px');
+    expect(el.style.left).toBe('336px');
     expect(el.style.top).toBe('189px');
   });
 });

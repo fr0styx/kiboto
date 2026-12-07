@@ -18,6 +18,19 @@ import { DockManager } from './dock-manager.js';
 import { initDesktopLasso } from './lasso.js';
 import { restoreWindowsAfterWiden } from './window-state.js';
 import { isCompact } from '../../device.js';
+import {
+  ICON_W,
+  ICON_H,
+  PITCH_X,
+  PITCH_Y,
+  ORIGIN_X,
+  ORIGIN_Y,
+  colLeft,
+  rowTop,
+  snapToGrid,
+  migrateSaved,
+  stampGrid,
+} from './icon-grid.js';
 
 export function initDraggableDesktopIcons() {
   const storageKey = 'kiboto_desktop_icon_positions_v3'; // gitleaks:allow (a storage key name)
@@ -25,29 +38,34 @@ export function initDraggableDesktopIcons() {
     try {
       const raw = localStorage.getItem(storageKey);
       const parsed = raw ? JSON.parse(raw) : null;
-      return parsed && typeof parsed === 'object' ? parsed : {};
+      const saved = parsed && typeof parsed === 'object' ? parsed : {};
+      // spots saved on the older, narrower grid move onto this one once (the account keeps them so)
+      if (migrateSaved(saved)) localStorage.setItem(storageKey, JSON.stringify(saved));
+      return saved;
     } catch (e) {
       return {};
     }
   };
   let savedPositions = readSaved();
+  const persist = () => localStorage.setItem(storageKey, JSON.stringify(stampGrid(savedPositions)));
 
   // Initialize stored custom shortcuts into DOM
   initDesktopShortcuts();
 
-  // Desktop icons arranged vertically with equal spacing (25px top navbar gap, 25px gap between icons, pitch = 112px)
+  // Desktop icons on one grid (icon-grid.js): the same gap beside and below each icon
+  const slot = (col, row) => ({ defaultLeft: colLeft(col), defaultTop: rowTop(row) });
   const defaultIconConfigs = [
-    { id: 'management-desktop-icon', defaultLeft: 24, defaultTop: 77 },
-    { id: 'containers-desktop-icon', defaultLeft: 24, defaultTop: 189 },
-    { id: 'vm-desktop-icon', defaultLeft: 24, defaultTop: 301 },
-    { id: 'fm-desktop-icon', defaultLeft: 24, defaultTop: 413 },
-    { id: 'rb-desktop-icon', defaultLeft: 24, defaultTop: 525 },
-    { id: 'dh-desktop-icon', defaultLeft: 24, defaultTop: 637 },
-    { id: 'chassis-desktop-icon', defaultLeft: 24, defaultTop: 749 },
+    { id: 'management-desktop-icon', ...slot(0, 0) },
+    { id: 'containers-desktop-icon', ...slot(0, 1) },
+    { id: 'vm-desktop-icon', ...slot(0, 2) },
+    { id: 'fm-desktop-icon', ...slot(0, 3) },
+    { id: 'rb-desktop-icon', ...slot(0, 4) },
+    { id: 'dh-desktop-icon', ...slot(0, 5) },
+    { id: 'chassis-desktop-icon', ...slot(0, 6) },
     // the apps' icons start a second column; a desktop already arranged gets them in a free spot
     // (refreshIconPositions: icons someone placed keep theirs), its other icons stay where they are
-    { id: 'photos-desktop-icon', defaultLeft: 164, defaultTop: 77 },
-    { id: 'videos-desktop-icon', defaultLeft: 164, defaultTop: 189 },
+    { id: 'photos-desktop-icon', ...slot(1, 0) },
+    { id: 'videos-desktop-icon', ...slot(1, 1) },
   ];
 
   // An icon the person can't open (their role, or Advanced off) is hidden (hide-marks.js): it takes no
@@ -110,6 +128,16 @@ export function initDraggableDesktopIcons() {
     }, 100);
   };
 
+  // where an icon stands: its left/top as set (a hovered or dragged icon is scaled, which moves the
+  // box the browser reports by a few pixels), else where the browser draws it
+  const standsAt = (el) => {
+    const left = parseFloat(el.style.left);
+    const top = parseFloat(el.style.top);
+    if (Number.isFinite(left) && Number.isFinite(top)) return { left, top };
+    const rect = el.getBoundingClientRect();
+    return { left: rect.left, top: rect.top };
+  };
+
   const isPositionOccupied = (left, top, placedList, excludeId) => {
     return placedList.some((p) => {
       if (excludeId && p.id === excludeId) return false;
@@ -118,10 +146,7 @@ export function initDraggableDesktopIcons() {
   };
 
   const findNextFreeSlot = (startLeft, startTop, placedList, maxLeft, maxTop, excludeId) => {
-    const GRID_X = 140;
-    const GRID_Y = 112;
-    const OFFSET_X = 24;
-    const OFFSET_Y = 77;
+    const [GRID_X, GRID_Y, OFFSET_X, OFFSET_Y] = [PITCH_X, PITCH_Y, ORIGIN_X, ORIGIN_Y];
     const startCol = Math.max(0, Math.round((startLeft - OFFSET_X) / GRID_X));
     const startRow = Math.max(0, Math.round((startTop - OFFSET_Y) / GRID_Y));
     const maxRows = Math.max(3, Math.floor((maxTop - OFFSET_Y) / GRID_Y) + 1);
@@ -157,24 +182,16 @@ export function initDraggableDesktopIcons() {
 
   const alignGrid = () => {
     if (isCompact()) return;
-    const GRID_X = 140;
-    const GRID_Y = 112;
-    const OFFSET_X = 24;
-    const OFFSET_Y = 77;
     const icons = getAllIconElements();
     const placedInGrid = [];
-    const maxLeft = Math.max(24, window.innerWidth - 136 - 10);
-    const maxTop = Math.max(77, window.innerHeight - 136 - 70);
+    const maxLeft = Math.max(ORIGIN_X, window.innerWidth - ICON_W - 10);
+    const maxTop = Math.max(ORIGIN_Y, window.innerHeight - ICON_H - 70);
 
     icons.forEach(({ id, el }) => {
-      const rect = el.getBoundingClientRect();
-      let snapLeft = OFFSET_X + Math.round((rect.left - OFFSET_X) / GRID_X) * GRID_X;
-      let snapTop = OFFSET_Y + Math.round((rect.top - OFFSET_Y) / GRID_Y) * GRID_Y;
-
-      if (snapLeft < OFFSET_X) snapLeft = OFFSET_X;
-      if (snapTop < OFFSET_Y) snapTop = OFFSET_Y;
-      snapLeft = Math.min(maxLeft, snapLeft);
-      snapTop = Math.min(maxTop, snapTop);
+      const here = standsAt(el);
+      const spot = snapToGrid(here.left, here.top, maxLeft, maxTop);
+      let snapLeft = spot.left;
+      let snapTop = spot.top;
 
       if (isPositionOccupied(snapLeft, snapTop, placedInGrid, id)) {
         const freeSlot = findNextFreeSlot(snapLeft, snapTop, placedInGrid, maxLeft, maxTop, id);
@@ -187,7 +204,7 @@ export function initDraggableDesktopIcons() {
       el.style.top = snapTop + 'px';
       savedPositions[id] = { left: snapLeft, top: snapTop };
     });
-    localStorage.setItem(storageKey, JSON.stringify(savedPositions));
+    persist();
     KibotoEventBus.emit('desktop-prefs:changed');
     hideMenu();
   };
@@ -211,23 +228,23 @@ export function initDraggableDesktopIcons() {
       if (b.id === 'vm-desktop-icon') return 1;
       return a.name.localeCompare(b.name);
     });
-    let currentY = 77;
-    let currentX = 24;
-    const GAP = 25;
+    // down the grid's columns, a new column when the next row would reach the dock
     const maxH = typeof window !== 'undefined' ? window.innerHeight - 100 : 700;
+    let col = 0;
+    let row = 0;
     items.forEach((item) => {
-      const rect = item.el.getBoundingClientRect();
-      const height = rect.height > 0 ? rect.height : 87;
-      if (currentY + height > maxH) {
-        currentX += 140;
-        currentY = 77;
+      if (row > 0 && rowTop(row) + ICON_H > maxH) {
+        col += 1;
+        row = 0;
       }
-      item.el.style.left = `${currentX}px`;
-      item.el.style.top = `${currentY}px`;
-      savedPositions[item.id] = { left: currentX, top: currentY };
-      currentY += height + GAP;
+      const left = colLeft(col);
+      const top = rowTop(row);
+      item.el.style.left = `${left}px`;
+      item.el.style.top = `${top}px`;
+      savedPositions[item.id] = { left, top };
+      row += 1;
     });
-    localStorage.setItem(storageKey, JSON.stringify(savedPositions));
+    persist();
     KibotoEventBus.emit('desktop-prefs:changed');
     hideMenu();
   };
@@ -456,7 +473,7 @@ export function initDraggableDesktopIcons() {
       if (!ids.has(cfg.id) && document.getElementById(cfg.id)) return;
       const row = rows[cfg.defaultLeft] || 0;
       rows[cfg.defaultLeft] = row + 1;
-      spots[cfg.id] = { shownLeft: cfg.defaultLeft, shownTop: 77 + row * 112 };
+      spots[cfg.id] = { shownLeft: cfg.defaultLeft, shownTop: rowTop(row) };
     });
     return spots;
   };
@@ -540,7 +557,7 @@ export function initDraggableDesktopIcons() {
     // Icons someone has placed keep their spot; a new icon (Drive Health, say) takes a free one
     iconsToProcess.sort((a, b) => (savedPositions[a.id] ? 0 : 1) - (savedPositions[b.id] ? 0 : 1));
 
-    iconsToProcess.forEach(({ id, el, defaultLeft = 24, defaultTop = 77, shownLeft, shownTop }) => {
+    iconsToProcess.forEach(({ id, el, defaultLeft = ORIGIN_X, defaultTop = ORIGIN_Y, shownLeft, shownTop }) => {
       const saved = savedPositions[id];
       // a saved spot that is the icon's own default was never chosen (every icon's spot is kept
       // once it is drawn): such an icon closes up with the others the person sees
@@ -552,11 +569,11 @@ export function initDraggableDesktopIcons() {
       const curLeft = chosen ? saved.left : (shownLeft ?? defaultLeft);
       const curTop = chosen ? saved.top : (shownTop ?? defaultTop);
 
-      const maxLeft = Math.max(24, window.innerWidth - (el.offsetWidth || 136) - 10);
-      const maxTop = Math.max(77, window.innerHeight - (el.offsetHeight || 136) - 70);
+      const maxLeft = Math.max(ORIGIN_X, window.innerWidth - (el.offsetWidth || ICON_W) - 10);
+      const maxTop = Math.max(ORIGIN_Y, window.innerHeight - (el.offsetHeight || ICON_H) - 70);
 
-      let clampedLeft = Math.max(24, Math.min(maxLeft, curLeft));
-      let clampedTop = Math.max(77, Math.min(maxTop, curTop));
+      let clampedLeft = Math.max(ORIGIN_X, Math.min(maxLeft, curLeft));
+      let clampedTop = Math.max(ORIGIN_Y, Math.min(maxTop, curTop));
       const squeezed = clampedLeft !== curLeft || clampedTop !== curTop; // this screen is too small for the spot
 
       // An icon pushed up from below the window lands off the grid, where the test for icons a
@@ -598,7 +615,7 @@ export function initDraggableDesktopIcons() {
 
     if (hasChanges) {
       try {
-        localStorage.setItem(storageKey, JSON.stringify(savedPositions));
+        persist();
         KibotoEventBus.emit('desktop-prefs:changed');
       } catch (err) {
         console.error('Failed to update desktop icon positions after collision resolution', err);
@@ -627,9 +644,7 @@ export function initDraggableDesktopIcons() {
 
       startX = e.clientX;
       startY = e.clientY;
-      const rect = el.getBoundingClientRect();
-      initLeft = rect.left;
-      initTop = rect.top;
+      ({ left: initLeft, top: initTop } = standsAt(el));
       didDrag = false;
       dragThresholdPassed = false;
 
@@ -643,10 +658,10 @@ export function initDraggableDesktopIcons() {
         }
         if (dragThresholdPassed) {
           mEvt.preventDefault();
-          const curMaxLeft = Math.max(24, window.innerWidth - (el.offsetWidth || 136) - 10);
-          const curMaxTop = Math.max(77, window.innerHeight - (el.offsetHeight || 136) - 70);
-          const newLeft = Math.max(24, Math.min(curMaxLeft, initLeft + dx));
-          const newTop = Math.max(77, Math.min(curMaxTop, initTop + dy));
+          const curMaxLeft = Math.max(ORIGIN_X, window.innerWidth - (el.offsetWidth || ICON_W) - 10);
+          const curMaxTop = Math.max(ORIGIN_Y, window.innerHeight - (el.offsetHeight || ICON_H) - 70);
+          const newLeft = Math.max(ORIGIN_X, Math.min(curMaxLeft, initLeft + dx));
+          const newTop = Math.max(ORIGIN_Y, Math.min(curMaxTop, initTop + dy));
           el.style.left = `${newLeft}px`;
           el.style.top = `${newTop}px`;
         }
@@ -658,14 +673,14 @@ export function initDraggableDesktopIcons() {
 
         if (dragThresholdPassed) {
           el.classList.remove('dragging');
-          const finalRect = el.getBoundingClientRect();
-          let finalLeft = Math.round(finalRect.left);
-          let finalTop = Math.round(finalRect.top);
+          const dropped = standsAt(el);
+          let finalLeft = Math.round(dropped.left);
+          let finalTop = Math.round(dropped.top);
 
-          const maxLeft = Math.max(24, window.innerWidth - (el.offsetWidth || 136) - 10);
-          const maxTop = Math.max(77, window.innerHeight - (el.offsetHeight || 136) - 70);
-          finalLeft = Math.max(24, Math.min(maxLeft, finalLeft));
-          finalTop = Math.max(77, Math.min(maxTop, finalTop));
+          const maxLeft = Math.max(ORIGIN_X, window.innerWidth - (el.offsetWidth || ICON_W) - 10);
+          const maxTop = Math.max(ORIGIN_Y, window.innerHeight - (el.offsetHeight || ICON_H) - 70);
+          finalLeft = Math.max(ORIGIN_X, Math.min(maxLeft, finalLeft));
+          finalTop = Math.max(ORIGIN_Y, Math.min(maxTop, finalTop));
 
           // Check if dropped position collides with any other visible icon
           const otherIcons = getAllIconElements().filter((item) => item.id !== id);
@@ -684,7 +699,7 @@ export function initDraggableDesktopIcons() {
 
           savedPositions[id] = { left: finalLeft, top: finalTop };
           try {
-            localStorage.setItem(storageKey, JSON.stringify(savedPositions));
+            persist();
             KibotoEventBus.emit('desktop-prefs:changed');
           } catch (err) {
             console.error('Failed to save desktop icon position', err);

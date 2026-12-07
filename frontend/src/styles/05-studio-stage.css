@@ -178,8 +178,11 @@ body.drawer-is-open .chassis-workbench-stage {
   top: 77px;
   left: 24px;
   z-index: 30;
+  /* the icon box: the same as ICON_W and ICON_H in components/dock/icon-grid.js, which spaces the
+     icons by one gap sideways and down */
   width: 136px;
   max-width: 136px;
+  height: 92px;
   display: flex;
   flex-direction: column;
   align-items: center;
