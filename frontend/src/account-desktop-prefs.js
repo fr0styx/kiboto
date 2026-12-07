@@ -11,7 +11,7 @@
  * uploaded about a second after it is made. A change made in another browser shows at the next
  * sign-in or page load (open browsers are not updated live).
  */
-import { auth } from './api.js';
+import { auth, pageHeaders } from './api.js';
 import { KibotoEventBus } from './event-bus.js';
 
 /** The names kept with the account; the same list as backend/services/desktop_prefs.py. */
@@ -174,7 +174,11 @@ async function send(changes, person, { keepalive = false } = {}) {
   try {
     const res = await window.fetch('/api/auth/me/preferences', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...pageHeaders(),
+      },
       credentials: 'include',
       body: JSON.stringify({ desktop: changes }),
       keepalive,

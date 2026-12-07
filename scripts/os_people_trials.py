@@ -41,10 +41,16 @@ def sh(cmd, timeout=120):
     return (r.stdout + r.stderr).strip()
 
 
+# sign-in answers' page keys, by session token: an older release sends none
+PAGE_KEYS: dict[str, str] = {}
+
+
 def call(method, path, body=None, token="", extra=None, raw=None):
     head = {"Origin": API, **(extra or {})}
     if token:
         head["Authorization"] = "Bearer " + token
+        if token in PAGE_KEYS:  # a session token's changes need its page key too (ADR 0025)
+            head["X-Kiboto-Page"] = PAGE_KEYS[token]
     if raw is not None:
         data, head["Content-Type"] = raw, "application/octet-stream"
     else:
@@ -74,7 +80,10 @@ def confirmed(method, path, body, token):
 
 def sign_in(user, password):
     out = call("POST", "/api/auth/login", {"username": user, "password": password})[1]
-    return out.get("access_token") or out.get("token") or ""
+    token = out.get("access_token") or out.get("token") or ""
+    if token and out.get("page_key"):
+        PAGE_KEYS[token] = out["page_key"]
+    return token
 
 
 def smb(share, user, password, commands):

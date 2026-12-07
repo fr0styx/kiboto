@@ -533,7 +533,7 @@ export function initSetupWizard() {
       const loginBody = me?.username ? { username: me.username, password: newPwd } : { password: newPwd };
       const loginRes = await api.post('/api/auth/login', loginBody);
       if (loginRes && loginRes.token) {
-        auth.setToken(loginRes.token);
+        auth.setToken(loginRes.token, { pageKey: loginRes.page_key }); // gitleaks:allow (field names, not a secret)
       }
     } catch (authErr) {
       console.warn('[SetupWizard] Re-auth failed after password change', authErr);

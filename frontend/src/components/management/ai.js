@@ -4,7 +4,7 @@
  */
 import '../../styles/ai-workspace-lazy.css';
 import { KibotoEventBus } from '../../event-bus.js';
-import { api, auth } from '../../api.js';
+import { api, auth, pageHeaders } from '../../api.js';
 import { showToast, showConfirmToast, showPromptToast } from '../../toast.js';
 import { escapeHtml, copyText } from '../../utils.js';
 import { html } from '../../html.js';
@@ -4433,6 +4433,7 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
         };
         const token = auth.getToken();
         if (token) streamHeaders['Authorization'] = `Bearer ${token}`;
+        Object.assign(streamHeaders, pageHeaders());
 
         if (_aiActiveAbortController) {
           _aiActiveAbortController.abort();

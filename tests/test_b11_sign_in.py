@@ -4,6 +4,7 @@ providers, plaintext directory sign-in and a proxy that can reach any account.""
 
 import pytest
 
+from backend import page_key
 from backend.services import ldap_auth, oidc, safe_defaults_advisor
 from backend.users_db import create_user, get_user_by_username
 
@@ -34,8 +35,12 @@ def test_a_sign_in_started_in_another_browser_is_refused(client, sso):
 def test_the_same_browser_signs_in_and_the_cookie_is_cleared(client, sso):
     client.cookies.set("kb_sso_state", "abc123", path="/api")
     res = client.get("/api/auth/oidc/callback?code=c&state=abc123", follow_redirects=False)
-    assert res.status_code == 303 and res.headers["location"] == "/"
+    # the page key rides in the fragment, which the browser keeps to itself (ADR 0025)
+    assert res.status_code == 303 and res.headers["location"].startswith("/#kiboto-page=")
     assert any("kb_sso_state=" in c and "Max-Age=0" in c for c in res.headers.get_list("set-cookie"))
+    session = next(c for c in res.headers.get_list("set-cookie") if c.startswith("kiboto_session="))
+    token = session.split("=", 1)[1].split(";", 1)[0]
+    assert res.headers["location"] == f"/#kiboto-page={page_key.for_session(token)}"
 
 
 def test_without_the_cookie_the_sign_in_is_refused(client, sso):

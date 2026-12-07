@@ -73,6 +73,7 @@ export default {
   "err.outside_signin_hours": "Esta cuenta no puede iniciar sesión a esta hora.",
   "err.over_quota": "Eso superaría tu espacio.",
   "err.own_account": "Para tu propia cuenta, usa Mi cuenta.",
+  "err.page_key_missing": "El inicio de sesión de esta página ha caducado. Vuelve a iniciar sesión.",
   "err.passkey_failed": "La llave de acceso no funcionó. Vuelve a intentarlo o inicia sesión con tu contraseña.",
   "err.password_change_required": "Cambia tu contraseña antes de continuar.",
   "err.payload_too_large": "Es demasiado grande para enviarlo.",

@@ -73,6 +73,7 @@ export default {
   "err.outside_signin_hours": "Dieses Konto kann sich zu dieser Zeit nicht anmelden.",
   "err.over_quota": "Damit würde Ihr Speicherplatz überschritten.",
   "err.own_account": "Für Ihr eigenes Konto verwenden Sie „Mein Konto“.",
+  "err.page_key_missing": "Die Anmeldung dieser Seite ist abgelaufen. Melden Sie sich erneut an.",
   "err.passkey_failed": "Der Passkey hat nicht funktioniert. Versuchen Sie es erneut oder melden Sie sich mit Ihrem Passwort an.",
   "err.password_change_required": "Ändern Sie Ihr Passwort, bevor Sie fortfahren.",
   "err.payload_too_large": "Das ist zu groß zum Senden.",

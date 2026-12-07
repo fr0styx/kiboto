@@ -148,6 +148,8 @@ SFTP: every wrong password now reaches the sign-in lockout, also right after a g
 
 Companion: the install files and Unraid templates no longer give Kiboto's own container the Docker socket. A second small container, kiboto-docker, holds it and lets Kiboto make only the Docker calls it needs, keeping its own log of containers made with host access. Kiboto's own update takes kiboto-docker to the same version, and Kiboto says at start when the two differ. Installs made before keep working until they are moved (see the installation guide).
 
+Kiboto's sign-in cookie alone no longer changes anything: every change, and every terminal or console connection, also needs a page key that only Kiboto's own page holds. An app at another port of the same address that receives the cookie can't act as the person. Pages signed in before the update keep working until their session ends; reading and downloads follow in a later step.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

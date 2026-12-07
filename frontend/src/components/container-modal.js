@@ -483,6 +483,18 @@ export async function terminalPermit(cid) {
   }
 }
 
+let _termOpening = 0;
+
+/** A single-use ticket for the terminal's WebSocket: the sign-in cookie alone opens none (ADR 0025). */
+async function terminalTicket() {
+  try {
+    const res = await api.post('/api/auth/ticket');
+    return (res && res.ticket) || '';
+  } catch (_) {
+    return '';
+  }
+}
+
 const HOST_POWER_REFUSAL = "An administrator's password is needed for this app's terminal";
 
 /**
@@ -501,6 +513,7 @@ export function termClosedWords(event) {
 
 export async function connectContainerTerminalWs(cid) {
   if (typeof WebSocket === 'undefined') return;
+  const opening = ++_termOpening;
   if (_activeTermWs) {
     try {
       _activeTermWs.close();
@@ -522,9 +535,13 @@ export async function connectContainerTerminalWs(cid) {
     view.writeln(`\x1b[90m${t('ci.term_not_opened', '[terminal not opened]')}\x1b[0m`);
     return;
   }
+  // the ticket last: it is single-use and short-lived, so a slow password dialog can't outlast it
+  const ticket = await terminalTicket();
+  if (opening !== _termOpening || _activeTermWs) return; // another terminal was asked for meanwhile
   const proto = typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const host = typeof window !== 'undefined' ? window.location.host : '127.0.0.1:8082';
-  const wsUrl = `${proto}//${host}/api/docker/containers/${encodeURIComponent(cid)}/terminal/ws?permit=${encodeURIComponent(permit)}`;
+  const query = `?permit=${encodeURIComponent(permit)}` + (ticket ? `&ticket=${encodeURIComponent(ticket)}` : '');
+  const wsUrl = `${proto}//${host}/api/docker/containers/${encodeURIComponent(cid)}/terminal/ws${query}`;
 
   try {
     const ws = new WebSocket(wsUrl);

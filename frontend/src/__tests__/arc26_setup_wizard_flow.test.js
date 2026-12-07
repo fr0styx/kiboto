@@ -136,7 +136,7 @@ describe('first-run wizard', () => {
       new_password: 'Chosen-Pass-1',
     });
     expect(api.post).toHaveBeenCalledWith('/api/auth/login', { username: 'admin', password: 'Chosen-Pass-1' });
-    expect(auth.setToken).toHaveBeenCalledWith('NEW');
+    expect(auth.setToken).toHaveBeenCalledWith('NEW', expect.anything());
     const cfg = api.post.mock.calls.find((c) => c[0] === '/api/notifications/config')[1];
     expect(cfg).toMatchObject({ enabled: true, apprise_urls: ['mailto://a', 'ntfy://alerts'] });
     expect(state.stats.security.is_default_password).toBe(false);

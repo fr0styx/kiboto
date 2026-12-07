@@ -25,11 +25,16 @@ SECRET = "/root/upgrade-admin"
 PROOF = "/root/upgrade-proof"
 failed = 0
 
+# sign-in answers' page keys, by session token: an older release sends none
+PAGE_KEYS: dict[str, str] = {}
+
 
 def call(method, path, body=None, token="", extra=None, timeout=300):
     head = {"Content-Type": "application/json", "Origin": API, **(extra or {})}
     if token:
         head["Authorization"] = "Bearer " + token
+        if token in PAGE_KEYS:  # a session token's changes need its page key too (ADR 0025)
+            head["X-Kiboto-Page"] = PAGE_KEYS[token]
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(API + path, data=data, headers=head, method=method)
     try:
@@ -55,7 +60,10 @@ def confirmed(method, path, body, token):
 
 def sign_in(password):
     code, out = call("POST", "/api/auth/login", {"username": "admin", "password": password})
-    return code, out.get("access_token") or out.get("token") or ""
+    token = out.get("access_token") or out.get("token") or ""
+    if token and out.get("page_key"):
+        PAGE_KEYS[token] = out["page_key"]
+    return code, token
 
 
 def say(ok, what, detail=""):

@@ -41,23 +41,32 @@ image_of() { docker inspect "$NAME" --format '{{.Image}}'; }
 PW="Upgrade-Admin-Pass-1"
 login() {
   curl -fsS -H "Content-Type: application/json" -d "{\"username\":\"$1\",\"password\":\"$2\"}" \
-    "http://127.0.0.1:$PORT/api/auth/login" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])'
+    "http://127.0.0.1:$PORT/api/auth/login" |
+    python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["token"], d.get("page_key") or "-")'
+}
+# a session's changes need its page key beside the token (ADR 0025); older versions send none ("-")
+sign_in_as() {
+  out=$(login "$1" "$2") || return 1
+  TOKEN=${out%% *}
+  PAGE=${out#* }
 }
 api() {
   if [ -n "${3:-}" ]; then
-    curl -fsS -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -X "$1" "http://127.0.0.1:$PORT$2" -d "$3"
+    curl -fsS -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -H "X-Kiboto-Page: $PAGE" \
+      -X "$1" "http://127.0.0.1:$PORT$2" -d "$3"
   else
-    curl -fsS -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -X "$1" "http://127.0.0.1:$PORT$2"
+    curl -fsS -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -H "X-Kiboto-Page: $PAGE" \
+      -X "$1" "http://127.0.0.1:$PORT$2"
   fi
 }
 SEEDED=""
 seed() {
-  TOKEN=$(login admin "$PW") || fail "could not sign in to the old image"
+  sign_in_as admin "$PW" || fail "could not sign in to the old image"
   # older versions ask for a new password at the first sign-in, whatever the environment says
   body=$(printf '{"current_password":"%s","new_password":"%s"}' "$PW" "$PW-2")
   if api POST /api/security "$body" >/dev/null 2>&1; then
     PW="$PW-2"
-    TOKEN=$(login admin "$PW") || fail "could not sign in after changing the password"
+    sign_in_as admin "$PW" || fail "could not sign in after changing the password"
   fi
   if api POST /api/users '{"username":"upgrade-user","password":"Upgrade-Pass-123","role_id":"share_user"}' >/dev/null; then
     SEEDED="$SEEDED user"
@@ -70,7 +79,7 @@ seed() {
 verify() {
   case "$SEEDED" in *user*) login upgrade-user Upgrade-Pass-123 >/dev/null || fail "the account made before the update can't sign in ($1)";; esac
   case "$SEEDED" in *job*)
-    TOKEN=$(login admin "$PW") || fail "admin can't sign in ($1)"
+    sign_in_as admin "$PW" || fail "admin can't sign in ($1)"
     api GET /api/backup/schedule | grep -q "Upgrade check" || fail "the backup job made before the update is gone ($1)";;
   esac
 }

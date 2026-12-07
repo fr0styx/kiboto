@@ -4072,6 +4072,7 @@ export default {
   "err.invalid_mfa_code": "该登录验证码错误或已过期。",
   "err.invalid_mfa_token": "登录步骤已过期，请重新开始。",
   "err.csrf_blocked": "出于安全原因请求被拦截。请刷新页面后重试。",
+  "err.page_key_missing": "此页面的登录已失效。请重新登录。",
   "err.account_disabled": "此帐户已停用。",
   "err.vm_start_failed": "虚拟机未能启动。",
   "err.user_exists": "已存在同名用户。",

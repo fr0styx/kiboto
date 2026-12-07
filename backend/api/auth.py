@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
 import backend.config as config
-from backend import legacy_names
+from backend import legacy_names, page_key
 from backend.auth import (
     NON_SESSION_FLAGS,
     SESSION_COOKIE,
@@ -493,6 +493,8 @@ def _build_session_response(
     response_data = {
         "status": "ok",
         "token": token,
+        # the page keeps it and sends it with every call: the cookie alone is refused (ADR 0025)
+        "page_key": page_key.for_session(token),
         "user": {
             "id": user["id"],
             "username": user["username"],

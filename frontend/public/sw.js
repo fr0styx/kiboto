@@ -108,7 +108,9 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== SHELL_CACHE).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(keys.filter((k) => k !== SHELL_CACHE && k !== PAGE_KEY_CACHE).map((k) => caches.delete(k)))
+      )
       .then(() => caches.open(SHELL_CACHE).then((cache) => dropOldAssets(cache)))
       .catch(() => {})
       .then(() => self.clients.claim())
@@ -145,9 +147,25 @@ self.addEventListener('fetch', (event) => {
 // an empty file, the file goes whole to POST /api/fs/inbox, which lands in Phone uploads too.
 const PIECE = 4 * 1024 * 1024;
 const PIECE_TRIES = 3;
+// The page key (ADR 0025): the sign-in cookie alone changes nothing. Kiboto's page keeps a copy in
+// this origin's cache storage, where this worker reads it; a program at another port can't.
+const PAGE_KEY_CACHE = 'kiboto-page-key';
+const PAGE_KEY_URL = '/__kiboto_page_key';
+let keyHeaders = {};
+
+async function readPageKey() {
+  try {
+    const store = self.caches && (await self.caches.open(PAGE_KEY_CACHE));
+    const res = store && (await store.match(PAGE_KEY_URL));
+    const key = res ? (await res.text()).trim() : '';
+    return key ? { 'X-Kiboto-Page': key } : {};
+  } catch (e) {
+    return {};
+  }
+}
 
 function post(url, body, type, more = {}) {
-  const headers = { 'Content-Type': type, ...more };
+  const headers = { 'Content-Type': type, ...keyHeaders, ...more };
   return fetch(url, { method: 'POST', body, credentials: 'same-origin', headers });
 }
 
@@ -160,6 +178,7 @@ function postJson(url, data, more = {}) {
 function refusedTo(res) {
   if (!res) return '';
   if (res.status === 401) return '/?shared=login';
+  if (res.status === 403 && res.headers && res.headers.get('X-Kiboto-Page-Refused')) return '/?shared=login';
   return res.status === 423 ? '/?shared=locked' : '';
 }
 
@@ -180,7 +199,7 @@ async function pieceSha(blob) {
 }
 
 async function sendPiece(id, index, blob) {
-  const headers = { 'Content-Type': 'application/octet-stream' };
+  const headers = { 'Content-Type': 'application/octet-stream', ...keyHeaders };
   const sha = await pieceSha(blob);
   if (sha) headers['X-Chunk-SHA256'] = sha;
   const url = `/api/fs/upload/chunk?upload_id=${encodeURIComponent(id)}&chunk_index=${index}`;
@@ -211,7 +230,7 @@ async function sendInPieces(folder, name, body) {
     const res = await sendPiece(init.upload_id, i, body.slice(i * PIECE, Math.min(body.size, (i + 1) * PIECE)));
     if (!res || !res.ok) {
       const gone = `/api/fs/upload/${encodeURIComponent(init.upload_id)}`;
-      fetch(gone, { method: 'DELETE', credentials: 'same-origin' }).catch(() => {}); // its pieces and quota go
+      fetch(gone, { method: 'DELETE', credentials: 'same-origin', headers: keyHeaders }).catch(() => {}); // its pieces and quota go
       return res;
     }
   }
@@ -240,6 +259,7 @@ async function receiveShare(request) {
     const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
     items.push([`Shared note ${stamp}.txt`, new Blob([text], { type: 'text/plain' }), 'text/plain']);
   }
+  keyHeaders = await readPageKey();
   const folder = items.length ? await phoneFolder() : '';
   if (folder && typeof folder !== 'string') return Response.redirect(refusedTo(folder), 303);
   for (const [name, body, type] of items) {

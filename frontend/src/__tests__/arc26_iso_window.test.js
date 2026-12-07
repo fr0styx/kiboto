@@ -7,6 +7,7 @@ import { showToast } from '../toast.js';
 vi.mock('../api.js', () => ({
   api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
   auth: { hasToken: vi.fn().mockReturnValue(true), getToken: vi.fn(() => 'x') },
+  pageHeaders: () => ({ 'X-Kiboto-Page': 'pk' }),
 }));
 vi.mock('../toast.js', () => ({
   showToast: vi.fn(),
@@ -78,6 +79,7 @@ describe('ISO library window', () => {
     const xhr = xhrs.at(-1);
     expect(xhr.url).toBe('/api/vms/isos/upload');
     expect(xhr.headers['x-filename']).toBe('debian.iso');
+    expect(xhr.headers['X-Kiboto-Page']).toBe('pk'); // the page key goes with the upload (ADR 0025)
     expect(q('#upload-filename').textContent).toBe('debian.iso');
 
     const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);

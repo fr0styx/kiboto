@@ -168,13 +168,15 @@ describe('container terminal over WebSocket', () => {
   }
 
   it('uses binary frames, sends its size, and pipes keystrokes as bytes', async () => {
-    const sent = answers([200, { permit: 'p1' }]);
+    const sent = answers([200, { permit: 'p1' }], [200, { ticket: 'zst_one' }]);
     const mod = await import('../components/container-modal.js');
     mod.initContainerModal();
     await mod.connectContainerTerminalWs('abc123');
     expect(sent[0].url).toBe('/api/docker/containers/abc123/terminal/permit');
+    // a single-use ticket, asked for with the page key after the permit, opens it: the cookie alone opens none (ADR 0025)
+    expect(sent[1].url).toBe('/api/auth/ticket');
     const ws = sockets[0];
-    expect(ws.url).toContain('/api/docker/containers/abc123/terminal/ws?permit=p1');
+    expect(ws.url).toContain('/api/docker/containers/abc123/terminal/ws?permit=p1&ticket=zst_one');
     expect(ws.binaryType).toBe('arraybuffer');
 
     await new Promise((r) => setTimeout(r, 0));

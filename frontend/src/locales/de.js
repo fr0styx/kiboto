@@ -4072,6 +4072,7 @@ export default {
   "err.invalid_mfa_code": "Dieser Anmeldecode ist falsch oder abgelaufen.",
   "err.invalid_mfa_token": "Der Anmeldeschritt ist abgelaufen. Bitte neu beginnen.",
   "err.csrf_blocked": "Die Anfrage wurde aus Sicherheitsgründen blockiert. Laden Sie die Seite neu und versuchen Sie es erneut.",
+  "err.page_key_missing": "Die Anmeldung dieser Seite ist abgelaufen. Melden Sie sich erneut an.",
   "err.account_disabled": "Dieses Konto ist deaktiviert.",
   "err.vm_start_failed": "Die virtuelle Maschine ist nicht gestartet.",
   "err.user_exists": "Jemand mit diesem Namen existiert bereits.",

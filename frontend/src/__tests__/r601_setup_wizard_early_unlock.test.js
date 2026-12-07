@@ -83,7 +83,7 @@ describe('Batch 1.1 Setup Wizard Step 2 unlock & restore shortcut', () => {
         new_password: 'StrongPass123!',
       });
     });
-    expect(setToken).toHaveBeenCalledWith('new-tok');
+    expect(setToken).toHaveBeenCalledWith('new-tok', expect.anything());
     expect(stateObj.latestStats.security.is_default_password).toBe(false);
     expect(apiGet).toHaveBeenCalledWith('/api/storage/platform');
   });
@@ -94,7 +94,7 @@ describe('Batch 1.1 Setup Wizard Step 2 unlock & restore shortcut', () => {
     const nextBtn = document.getElementById('setup-wizard-next');
     nextBtn.click();
     nextBtn.click();
-    await vi.waitFor(() => expect(setToken).toHaveBeenCalledWith('new-tok'));
+    await vi.waitFor(() => expect(setToken).toHaveBeenCalledWith('new-tok', expect.anything()));
     for (const id of ['setup-current-pwd', 'setup-new-pwd', 'setup-confirm-pwd'])
       expect(/** @type {HTMLInputElement} */ (document.getElementById(id)).readOnly).toBe(true);
   });

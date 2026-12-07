@@ -35,10 +35,11 @@ def admin_can_write():
     journeys make changes, so the admin sets the same password once."""
     import urllib.request
 
-    def call(path, body, token=None):
+    def call(path, body, token=None, key=""):
         headers = {"Content-Type": "application/json", "Origin": BASE}
         if token:
             headers["Authorization"] = f"Bearer {token}"
+            headers["X-Kiboto-Page"] = key  # a session token's changes need its page key (ADR 0025)
         req = urllib.request.Request(BASE + path, data=json.dumps(body).encode(), headers=headers)
         with urllib.request.urlopen(req, timeout=10) as r:
             return json.loads(r.read() or b"{}")
@@ -49,7 +50,8 @@ def admin_can_write():
         pytest.fail(f"the admin can't sign in: {e}")
     if login.get("must_change_password"):
         uid = login["user"]["id"]
-        call(f"/api/users/{uid}/password", {"new_password": PASSWORD, "current_password": PASSWORD}, login.get("token"))
+        body = {"new_password": PASSWORD, "current_password": PASSWORD}
+        call(f"/api/users/{uid}/password", body, login.get("token"), login.get("page_key") or "")
 
 
 def _tab_to(page, element_id, limit=40, back=False):
@@ -72,15 +74,31 @@ def _tab_to_sel(page, selector, limit=40):
 
 
 ORIGIN = {"Origin": BASE}  # a cookie session's writes must come from the server's own pages (SEC-17)
+# page keys of sessions signed in through _post rather than the page (whose own storage keeps it)
+_PAGE_KEYS = {}
+
+
+def _writes(page):
+    """Headers for a write with the page's cookie: same origin, and the session's page key (ADR 0025)."""
+    key = _PAGE_KEYS.get(id(page), "")
+    if not key:
+        try:
+            key = page.evaluate("() => localStorage.getItem('kiboto_page_key') || ''")
+        except Exception:
+            key = ""  # a blank page has no storage of Kiboto's
+    return {**ORIGIN, "X-Kiboto-Page": key} if key else dict(ORIGIN)
 
 
 def _post(page, path, data=None):
-    return page.request.post(BASE + path, data=data or {}, headers=ORIGIN)
+    r = page.request.post(BASE + path, data=data or {}, headers=_writes(page))
+    if path == "/api/auth/login" and r.ok:
+        _PAGE_KEYS[id(page)] = r.json().get("page_key") or ""
+    return r
 
 
 def _confirmed(page, action, target):
     r = _post(page, "/api/confirmations", {"action": action, "target": target})
-    return {"X-Confirm-Token": r.json()["token"], **ORIGIN}
+    return {"X-Confirm-Token": r.json()["token"], **_writes(page)}
 
 
 def _delete_user(page, username):

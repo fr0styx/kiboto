@@ -6,7 +6,7 @@ import { OLD_BACKUP_MAGIC, OLD_SETTINGS_EXT, OLD_THEME_FORMAT, settingKey } from
 import { changeOwnPassword } from './own-password.js';
 import { isAdministrator } from '../admin-only.js';
 import { onManagementDom } from '../management-dom.js';
-import { api, auth, ApiError, apiFetch } from '../api.js';
+import { api, auth, ApiError, apiFetch, pageHeaders } from '../api.js';
 import { state, ZOOM_PROFILES } from '../state.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { applyDesktopTheme, applyLcdTheme, setScreenLayoutStyle, hexToRgb, getContrastRatio } from './dashboard.js';
@@ -2020,6 +2020,7 @@ export function initSystemTab() {
             headers: {
               'Content-Type': 'application/json',
               ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+              ...pageHeaders(),
             },
             body: JSON.stringify(prefs),
           });

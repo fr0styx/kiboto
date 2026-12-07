@@ -17,7 +17,7 @@ class Channel {
 globalThis.BroadcastChannel = /** @type {any} */ (Channel);
 
 const profile = { current: /** @type {any} */ (null) };
-vi.mock('../api.js', () => ({ auth: { setToken: vi.fn(), clearToken: vi.fn() } }));
+vi.mock('../api.js', () => ({ auth: { setToken: vi.fn(), clearToken: vi.fn() }, pageHeaders: () => ({}) }));
 vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 vi.mock('../components/session.js', () => ({
   fetchCurrentProfile: vi.fn(async () => profile.current),

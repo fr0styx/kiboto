@@ -1,7 +1,7 @@
 // Installer images: the official catalog, downloads and uploads.
 // Part of vm-manager.js, split out by ARC-5.
 
-import { api } from '../../api.js';
+import { api, pageHeaders } from '../../api.js';
 import { escapeHtml, trapFocus } from '../../utils.js';
 import { showToast, showConfirmToast } from '../../toast.js';
 import { t } from '../../i18n.js';
@@ -382,6 +382,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
 
     xhr.open('POST', '/api/vms/isos/upload');
     xhr.setRequestHeader('x-filename', file.name);
+    for (const [name, value] of Object.entries(pageHeaders())) xhr.setRequestHeader(name, value);
     xhr.withCredentials = true;
     xhr.send(file);
   }

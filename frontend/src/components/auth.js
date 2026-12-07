@@ -2,7 +2,7 @@
  * Kiboto Authentication & Lock Screen Component
  * Handles Dual-Mode Login, MFA/TOTP Challenge Interception, and Inactivity Auto-Lock.
  */
-import { ApiError, auth } from '../api.js';
+import { ApiError, auth, pageHeaders } from '../api.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { t } from '../i18n.js';
 import { state } from '../state.js';
@@ -538,7 +538,7 @@ export function finishSignIn(data) {
     sayLock('unlocked');
     KibotoEventBus.emit('auth:unlocked');
   }
-  if (data.token) auth.setToken(data.token);
+  if (data.token) auth.setToken(data.token, { pageKey: data.page_key });
   if (data.user) setCurrentUser(data.user);
   if (data.previous_signin)
     import('./last-signin.js').then((m) => m.sayLastSignIn(data.previous_signin)).catch(() => {});
@@ -637,7 +637,7 @@ async function submitMfaChallenge() {
   try {
     const res = await window.fetch(_unlockStep ? '/api/auth/unlock' : '/api/auth/mfa/challenge', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...pageHeaders() },
       credentials: 'include',
       body: JSON.stringify(payload),
     });
@@ -645,7 +645,7 @@ async function submitMfaChallenge() {
     const data = await res.json();
     if (res.ok && data.status === 'ok') {
       _unlockStep = false;
-      if (data.token) auth.setToken(data.token);
+      if (data.token) auth.setToken(data.token, { pageKey: data.page_key });
       if (data.user) setCurrentUser(data.user);
 
       document.documentElement.classList.remove('auth-required');
@@ -751,7 +751,9 @@ function clearLockState() {
 /** The server locks this session too: until it is unlocked, it answers the lock screen's own
  * requests only, in every tab, including one opened later. */
 function tellServerLocked() {
-  window.fetch('/api/auth/lock', { method: 'POST', credentials: 'include', keepalive: true }).catch(() => {});
+  window
+    .fetch('/api/auth/lock', { method: 'POST', credentials: 'include', keepalive: true, headers: pageHeaders() })
+    .catch(() => {});
 }
 
 /** Another tab said it unlocked, or this one is back in front: the desktop opens here only when
@@ -857,7 +859,7 @@ export async function unlockDesktop() {
     // the same person, the same session: only their password (and second step) unlocks it
     const res = await window.fetch('/api/auth/unlock', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...pageHeaders() },
       body: JSON.stringify({ password }),
       credentials: 'include',
     });

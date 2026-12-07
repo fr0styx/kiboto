@@ -25,7 +25,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, 
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from backend import legacy_names
+from backend import legacy_names, page_key
 from backend.api.pool_first import pool_first
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import DATA_DIR, HOST_PROC, POOL_PATH, VM_ISO_DIR, logger
@@ -1408,6 +1408,8 @@ def _ws_credential(websocket: WebSocket) -> tuple[str | None, bool]:
         or session_cookie(websocket.cookies)
         or websocket.cookies.get("zat_token")
     )
+    if page_key.websocket_refused(cookie or "", bool(cookie)):
+        return None, True  # a sign-in cookie alone opens no console: the page asks for a ticket (ADR 0025)
     return cookie, bool(cookie)
 
 

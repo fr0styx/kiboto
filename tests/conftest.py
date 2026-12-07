@@ -533,6 +533,19 @@ def _auto_confirm_destructive_actions(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _page_key_sent(request, monkeypatch):
+    """Most API tests sign in and call with the cookie (or the sign-in token as Bearer), as a page
+    does; treat them as sending the page key. Tests marked @pytest.mark.real_page_key run the real
+    check (ADR 0025)."""
+    if request.node.get_closest_marker("real_page_key"):
+        return
+    from backend import page_key
+
+    monkeypatch.setattr(page_key, "write_refused", lambda *a, **k: False)
+    monkeypatch.setattr(page_key, "websocket_refused", lambda *a, **k: False)
+
+
+@pytest.fixture(autouse=True)
 def _no_busy_work_before_updates(monkeypatch):
     """Jobs other tests leave in the job manager don't hold up an update test (NREL-14); the test
     for that sets busy_work itself."""

@@ -40,6 +40,27 @@ function waitForSignIn(ms) {
 // in memory, sent as a Bearer header.
 const LEGACY_TOKEN_KEY = 'kiboto_token';
 const SESSION_HINT_KEY = 'kiboto_signed_in';
+// The page key (ADR 0025): the sign-in answer's second secret, sent with every call beside the
+// cookie. Browsers send the cookie to every port of this address; this storage stays with this one.
+const PAGE_KEY_KEY = 'kiboto_page_key';
+export const PAGE_KEY_HEADER = 'X-Kiboto-Page';
+// a copy for the service worker (files shared from the phone's share sheet), which can't read localStorage
+const PAGE_KEY_CACHE = 'kiboto-page-key';
+const PAGE_KEY_URL = '/__kiboto_page_key';
+
+export function keepPageKeyForWorker(key, store = typeof caches !== 'undefined' ? caches : null) {
+  if (!store) return Promise.resolve(false);
+  return store
+    .open(PAGE_KEY_CACHE)
+    .then(async (c) => {
+      if (key) await c.put(PAGE_KEY_URL, new Response(key));
+      else await c.delete(PAGE_KEY_URL);
+    })
+    .then(
+      () => true,
+      () => false
+    );
+}
 let _memoryToken = null;
 // Bumped at every sign-in: a 401 for a request sent before it is stale and must not sign the user out.
 let _authEpoch = 0;
@@ -74,9 +95,13 @@ _ls((ls) => {
 
 export const auth = {
   getToken: () => _memoryToken,
-  setToken: (token, { memory = false } = {}) => {
+  setToken: (token, { memory = false, pageKey = '' } = {}) => {
     _authEpoch += 1;
     if (memory) _memoryToken = token;
+    if (pageKey) {
+      _ls((ls) => ls.setItem(PAGE_KEY_KEY, pageKey));
+      keepPageKeyForWorker(pageKey);
+    }
     _ls((ls) => ls.setItem(SESSION_HINT_KEY, '1'));
     _bumpCacheEpoch(true);
   },
@@ -88,8 +113,11 @@ export const auth = {
     _ls((ls) => {
       ls.removeItem(SESSION_HINT_KEY);
       ls.removeItem(LEGACY_TOKEN_KEY);
+      ls.removeItem(PAGE_KEY_KEY);
     });
+    keepPageKeyForWorker('');
   },
+  getPageKey: () => _ls((ls) => ls.getItem(PAGE_KEY_KEY)) || '',
   hasToken: () => !!_memoryToken || _ls((ls) => ls.getItem(SESSION_HINT_KEY) === '1') === true,
 };
 
@@ -110,6 +138,30 @@ export const auth = {
     /* non-browser context */
   }
 })();
+
+/** The page key header for a call made without api.request (a raw fetch, an upload). */
+export function pageHeaders() {
+  const key = auth.getPageKey();
+  return key ? { [PAGE_KEY_HEADER]: key } : {};
+}
+
+// After single sign-on the server sends the page key in the URL fragment, which never leaves the
+// browser: keep it and take it out of the address bar.
+export function adoptPageKeyFromUrl(win = typeof window !== 'undefined' ? window : null) {
+  try {
+    const m = /(?:^#|&)kiboto-page=([A-Za-z0-9]+)/.exec(win.location.hash || '');
+    if (!m) return false;
+    _ls((ls) => ls.setItem(PAGE_KEY_KEY, m[1]));
+    keepPageKeyForWorker(m[1]);
+    let rest = win.location.hash.replace(m[0], '').replace(/^&/, '');
+    if (rest && !rest.startsWith('#')) rest = `#${rest}`;
+    win.history.replaceState(null, '', win.location.pathname + win.location.search + rest);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+adoptPageKeyFromUrl();
 
 /**
  * Error thrown for non-2xx responses. The backend answers with
@@ -188,6 +240,16 @@ async function _askToConfirm(info) {
   return false;
 }
 
+/** The server refused the cookie without this page's key: the page must sign in again. */
+async function _pageKeyRefused(res) {
+  try {
+    const body = await res.clone().json();
+    return Boolean(body && body.error === 'page_key_missing');
+  } catch (e) {
+    return false;
+  }
+}
+
 /**
  * @param {string} endpoint
  * @param {{ method?: string, headers?: Record<string, string>, body?: any, signal?: AbortSignal, timeout?: number,
@@ -213,6 +275,7 @@ async function request(endpoint, options = {}) {
   if (token && !config.headers['Authorization']) {
     config.headers['Authorization'] = `Bearer ${token}`;
   }
+  Object.assign(config.headers, pageHeaders());
 
   const isBinary =
     (typeof FormData !== 'undefined' && config.body instanceof FormData) ||
@@ -274,7 +337,7 @@ async function request(endpoint, options = {}) {
     // Sent before the latest sign-in: the new session is fine.
     throw new ApiError('Unauthorized', { status: 401, error: 'unauthorized' });
   }
-  if (res.status === 401) {
+  if (res.status === 401 || (res.status === 403 && (await _pageKeyRefused(res)))) {
     const isLcd =
       typeof window !== 'undefined' &&
       (window.location.search.includes('mode=lcd') ||
@@ -325,7 +388,11 @@ async function request(endpoint, options = {}) {
       if (!ok) throw new ApiError('Cancelled', { status: 428, error: 'cancelled' });
       const tokenRes = await window.fetch('/api/confirmations', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...pageHeaders(),
+        },
         body: JSON.stringify({ action: info.action, target: info.target || '' }),
       });
       if (!tokenRes.ok) throw await ApiError.from(tokenRes);

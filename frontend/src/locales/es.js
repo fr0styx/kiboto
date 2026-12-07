@@ -4072,6 +4072,7 @@ export default {
   "err.invalid_mfa_code": "Ese código de inicio de sesión es incorrecto o ha caducado.",
   "err.invalid_mfa_token": "El paso de inicio de sesión caducó. Empieza de nuevo.",
   "err.csrf_blocked": "La solicitud se bloqueó por seguridad. Recarga la página e inténtalo de nuevo.",
+  "err.page_key_missing": "El inicio de sesión de esta página ha caducado. Vuelve a iniciar sesión.",
   "err.account_disabled": "Esta cuenta está desactivada.",
   "err.vm_start_failed": "La máquina virtual no arrancó.",
   "err.user_exists": "Ya existe alguien con ese nombre.",

@@ -64,9 +64,15 @@ describe('the share step after an install (A8)', () => {
 
 // ---- the service worker's share target ----
 
-function worker(fetchImpl, crypto) {
+function worker(fetchImpl, crypto, caches) {
   const src = fs.readFileSync('frontend/public/sw.js', 'utf8');
-  const self = { addEventListener() {}, navigator: { language: 'en' }, location: { origin: 'http://x' }, crypto };
+  const self = {
+    addEventListener() {},
+    navigator: { language: 'en' },
+    location: { origin: 'http://x' },
+    crypto,
+    caches,
+  };
   const FakeResponse = { redirect: (url, status) => ({ url, status }) };
   return new Function('self', 'fetch', 'Response', `${src}; return { receiveShare, PIECE };`)(
     self,
@@ -175,5 +181,43 @@ describe('the share sheet (F19)', () => {
     expect(back.url).toBe('/?shared=1&failed=0');
     expect(note.calls[1][0]).toBe('/api/fs/upload/init');
     expect(JSON.parse(note.calls[1][2].body).filename).toMatch(/^Shared note .*\.txt$/);
+  });
+});
+
+describe('the share sheet and the page key (ADR 0025)', () => {
+  const kept = (key) => ({
+    open: async (name) => ({
+      match: async (url) =>
+        name === 'kiboto-page-key' && url === '/__kiboto_page_key' && key ? { text: async () => key } : null,
+    }),
+  });
+
+  it('sends the page key the page kept for it with every change', async () => {
+    const { f, calls } = server();
+    const back = await worker(f, undefined, kept('pk1')).receiveShare(share([fakeFile('a.jpg', 3)]));
+    expect(back).toEqual({ url: '/?shared=1&failed=0', status: 303 });
+    const writes = calls.filter(([, method]) => method !== 'GET');
+    expect(writes.length).toBeGreaterThan(0);
+    for (const [, , init] of writes) expect(init.headers['X-Kiboto-Page']).toBe('pk1');
+  });
+
+  it('without a kept key it sends none, and a refusal for it asks for a sign-in', async () => {
+    const refused = {
+      ...answer(403, { error: 'page_key_missing' }),
+      headers: { get: (h) => (h === 'X-Kiboto-Page-Refused' ? 'missing' : null) },
+    };
+    const { f, calls } = server({ '/api/fs/upload/init': refused });
+    const back = await worker(f, undefined, kept('')).receiveShare(share([fakeFile('a.jpg', 3)]));
+    expect(back).toEqual({ url: '/?shared=login', status: 303 });
+    expect(calls.find(([u]) => u === '/api/fs/upload/init')[2].headers['X-Kiboto-Page']).toBeUndefined();
+    const broken = {
+      open: async () => {
+        throw new Error('no cache storage');
+      },
+    };
+    const plain = server();
+    expect((await worker(plain.f, undefined, broken).receiveShare(share([fakeFile('b.jpg', 3)]))).url).toBe(
+      '/?shared=1&failed=0'
+    );
   });
 });

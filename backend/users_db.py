@@ -19,7 +19,7 @@ import uuid
 from contextlib import contextmanager
 from typing import Any, Optional
 
-from backend import config, legacy_names
+from backend import config, legacy_names, page_key
 from backend.config import DATA_DIR, logger
 from backend.ignored_errors import ignored
 from backend.logging_config import correlation_id_ctx
@@ -1207,7 +1207,7 @@ def create_user_session(
     db_path: str | None = None,
 ) -> str:
     _bump_people()  # the devices list follows (SET-19)
-    raw_token = secrets.token_urlsafe(32)
+    raw_token = page_key.new_token()  # its cookie works only beside the page key (ADR 0025)
     token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
     now = time.time()

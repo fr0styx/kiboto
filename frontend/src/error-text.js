@@ -68,6 +68,7 @@ const MESSAGES = {
   invalid_mfa_code: () => t('err.invalid_mfa_code', 'That sign-in code is wrong or has expired.'),
   invalid_mfa_token: () => t('err.invalid_mfa_token', 'The sign-in step expired. Start again.'),
   csrf_blocked: () => t('err.csrf_blocked', 'The request was blocked for safety. Reload the page and try again.'),
+  page_key_missing: () => t('err.page_key_missing', "This page's sign-in has run out. Sign in again."),
   account_disabled: () => t('err.account_disabled', 'This account is turned off.'),
   vm_start_failed: () => t('err.vm_start_failed', "The virtual machine didn't start."),
   user_exists: () => t('err.user_exists', 'Someone with that name already exists.'),

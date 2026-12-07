@@ -73,6 +73,7 @@ export default {
   "err.outside_signin_hours": "Ce compte ne peut pas se connecter à cette heure.",
   "err.over_quota": "Cela dépasserait votre espace.",
   "err.own_account": "Pour votre propre compte, utilisez Mon compte.",
+  "err.page_key_missing": "La connexion de cette page a expiré. Reconnectez-vous.",
   "err.passkey_failed": "La clé d’accès n’a pas fonctionné. Réessayez ou connectez-vous avec votre mot de passe.",
   "err.password_change_required": "Changez votre mot de passe avant de continuer.",
   "err.payload_too_large": "C'est trop volumineux pour être envoyé.",

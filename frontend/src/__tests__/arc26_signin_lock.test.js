@@ -5,6 +5,7 @@ const me = { current: { id: 'u1', username: 'alice' } };
 vi.mock('../api.js', async (orig) => ({
   ApiError: (await orig()).ApiError,
   auth: { setToken: vi.fn(), clearToken: vi.fn() },
+  pageHeaders: () => ({}),
 }));
 vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 vi.mock('../components/session.js', () => ({
@@ -146,7 +147,7 @@ describe('sign-in and lock screen (auth.js)', () => {
       password: 'pw',
       remember_me: true,
     });
-    expect(auth.setToken).toHaveBeenCalledWith('T');
+    expect(auth.setToken).toHaveBeenCalledWith('T', expect.anything());
     expect(setCurrentUser).toHaveBeenCalledWith({ id: 'u3', scopes: ['*'] });
     expect(shown('login-overlay')).toBe('none');
     expect(document.documentElement.classList.contains('has-auth-session')).toBe(true);
@@ -208,7 +209,7 @@ describe('sign-in and lock screen (auth.js)', () => {
     form.dispatchEvent(new Event('submit', { cancelable: true }));
     await vi.waitFor(() => expect(loggedIn).toHaveBeenCalled());
     expect(JSON.parse(fetchMock.mock.calls.at(-1)[1].body)).toEqual({ mfa_token: 'M', recovery_code: 'abcd-efgh' });
-    expect(auth.setToken).toHaveBeenCalledWith('T2');
+    expect(auth.setToken).toHaveBeenCalledWith('T2', expect.anything());
   });
 
   it('goes back from the second step to the password', async () => {

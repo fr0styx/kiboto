@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from backend import page_key
 from backend.api.pool_first import pool_first
 from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, require_scope, session_cookie
 from backend.config import docker_sock, logger
@@ -1104,6 +1105,8 @@ async def _authenticate_ws(websocket: WebSocket, required_scopes: tuple = ("cont
 
     if not validate_websocket_origin(websocket, is_cookie_auth=is_cookie_auth):
         return None
+    if page_key.websocket_refused(token, is_cookie_auth):
+        return None  # a sign-in cookie alone opens no terminal: the page asks for a ticket (ADR 0025)
 
     from backend.users_db import validate_scoped_api_token, validate_user_session
 

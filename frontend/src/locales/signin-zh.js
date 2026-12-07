@@ -73,6 +73,7 @@ export default {
   "err.outside_signin_hours": "这个账户现在不能登录。",
   "err.over_quota": "这会超出你的空间配额。",
   "err.own_account": "你自己的账户请在“我的账户”中设置。",
+  "err.page_key_missing": "此页面的登录已失效。请重新登录。",
   "err.passkey_failed": "通行密钥无效。请重试，或用密码登录。",
   "err.password_change_required": "继续之前请先修改密码。",
   "err.payload_too_large": "内容太大，无法发送。",

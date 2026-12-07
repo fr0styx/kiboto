@@ -4072,6 +4072,7 @@ export default {
   "err.invalid_mfa_code": "Ce code de connexion est incorrect ou a expiré.",
   "err.invalid_mfa_token": "L'étape de connexion a expiré. Recommencez.",
   "err.csrf_blocked": "La demande a été bloquée par sécurité. Rechargez la page et réessayez.",
+  "err.page_key_missing": "La connexion de cette page a expiré. Reconnectez-vous.",
   "err.account_disabled": "Ce compte est désactivé.",
   "err.vm_start_failed": "La machine virtuelle n'a pas démarré.",
   "err.user_exists": "Quelqu'un porte déjà ce nom.",

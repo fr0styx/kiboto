@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlparse
 from fastapi import Depends, HTTPException, Request
 from starlette.requests import HTTPConnection
 
-from backend import config
+from backend import config, page_key
 from backend.config import SESSION_TTL, SESSIONS_FILE, logger
 from backend.errors import ApiError, error_response
 from backend.fsutil import atomic_write_json
@@ -946,6 +946,21 @@ async def auth_middleware(request: Request, call_next):
         ):
             logger.warning("[Auth] Blocked cross-site %s %s from %s", request.method, path, client_host)
             return error_response(403, "Cross-site request blocked.", error="csrf_blocked")
+        # The page key (APPSVM-1, ADR 0025): a session token alone, as the cookie a program at
+        # another port of this address also receives or copied into a Bearer header, changes nothing.
+        if page_key.write_refused(request.method, path, token, request.headers):
+            logger.warning(
+                "[Auth] Refused %s %s from %s: a session token came without its page key",
+                request.method,
+                path,
+                client_host,
+            )
+            return error_response(
+                403,
+                "This page's sign-in has run out. Sign in again.",
+                error=page_key.REFUSED,
+                headers={page_key.REFUSED_HEADER: "missing"},  # read by the service worker, which has no body parser
+            )
 
         request.state.session = sess
         request.state.user = sess

@@ -1,5 +1,6 @@
 """OpenID Connect sign-in endpoints (M6)."""
 
+import json
 import urllib.parse
 from typing import Any
 
@@ -40,6 +41,14 @@ class OidcSettings(BaseModel):
 
 def _base(request: Request) -> str:
     return request_base_url(request)
+
+
+def _page_key_of(body: bytes | memoryview) -> str:
+    try:
+        key = json.loads(bytes(body)).get("page_key", "")
+    except (ValueError, AttributeError):
+        return ""
+    return key if isinstance(key, str) and key.isalnum() else ""
 
 
 def _fail(message: str) -> RedirectResponse:
@@ -97,7 +106,9 @@ def sso_callback(request: Request, code: str = "", state: str = "", error: str =
     from backend.api.auth import _build_session_response
 
     session = _build_session_response(user, False, request, method="oidc")
-    resp = RedirectResponse("/", status_code=303)
+    # the page key travels in the fragment, which the browser keeps to itself (ADR 0025)
+    key = _page_key_of(session.body)
+    resp = RedirectResponse(f"/#kiboto-page={key}" if key else "/", status_code=303)
     for k, v in session.raw_headers:
         if k.lower() == b"set-cookie":
             resp.raw_headers.append((k, v))

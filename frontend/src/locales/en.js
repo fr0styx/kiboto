@@ -4072,6 +4072,7 @@ export default {
   "err.invalid_mfa_code": "That sign-in code is wrong or has expired.",
   "err.invalid_mfa_token": "The sign-in step expired. Start again.",
   "err.csrf_blocked": "The request was blocked for safety. Reload the page and try again.",
+  "err.page_key_missing": "This page's sign-in has run out. Sign in again.",
   "err.account_disabled": "This account is turned off.",
   "err.vm_start_failed": "The virtual machine didn't start.",
   "err.user_exists": "Someone with that name already exists.",
