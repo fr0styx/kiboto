@@ -103,28 +103,43 @@ def _on_a_pool(path: str, pools: list[str]) -> bool:
     return any(real == p or real.startswith(p + "/") for p in pools)
 
 
+def _pool_here(pool: str) -> str:
+    """The pool's folder as the list of pools mounted here names it (never the caller's own
+    string), or MoveRefused."""
+    real = os.path.realpath(pool or "/")
+    for p in _pools_here():
+        if p == real:
+            return p
+    raise MoveRefused("That is not a storage pool mounted here.")
+
+
+def _inside(path: str, root: str) -> str:
+    """`path` written plainly (no "..", no double slash) when that is inside `root`, not `root`
+    itself; MoveRefused otherwise. Every folder the move reads or writes is the value this returns."""
+    plain = os.path.normpath(path)
+    if not plain.startswith(os.path.normpath(root) + "/"):
+        raise MoveRefused(ONLY_THESE)
+    return plain
+
+
 def pair(kind: str, name: str, pool: str) -> tuple[str, str]:
     """(source on the system disk, place on the pool) for one thing, or MoveRefused."""
-    pools = _pools_here()
-    real = os.path.realpath(pool or "/")
-    if real not in pools:
-        raise MoveRefused("That is not a storage pool mounted here.")
+    real = _pool_here(pool)
     if kind == "vms" and name == "vms":
-        src, dst = os.path.join(config.DATA_DIR, "vms"), os.path.join(real, "vms")
+        base, top = config.DATA_DIR, real
+        src, dst = os.path.join(base, "vms"), os.path.join(real, "vms")
     elif kind == "isos" and name in ISO_SOURCES:
-        base = config.POOL_PATH if name == "storage" else config.DATA_DIR
+        base, top = config.POOL_PATH if name == "storage" else config.DATA_DIR, real
         src, dst = os.path.join(base, "isos"), os.path.join(real, "vms", "isos")
     elif kind == "app" and APP_NAME.fullmatch(name or ""):
-        apps = os.path.realpath(os.path.join(config.POOL_PATH, "appdata"))
-        src = os.path.normpath(os.path.join(apps, name))
-        dst = os.path.normpath(os.path.join(real, "appdata", name))
-        if not src.startswith(apps + "/") or not dst.startswith(real + "/appdata/"):
-            raise MoveRefused(ONLY_THESE)
+        base, top = os.path.realpath(os.path.join(config.POOL_PATH, "appdata")), os.path.join(real, "appdata")
+        src, dst = os.path.join(base, name), os.path.join(top, name)
     else:
         raise MoveRefused(ONLY_THESE)
-    if _on_a_pool(src, pools) or os.path.islink(src):
+    src, dst = _inside(src, base), _inside(dst, top)
+    if _on_a_pool(src, _pools_here()) or os.path.islink(src):
         raise MoveRefused("That folder is not on the system disk.")
-    return os.path.realpath(src), dst
+    return _inside(os.path.realpath(src), os.path.realpath(base)), dst
 
 
 def _plain_way(pool: str, dst: str) -> None:
@@ -528,6 +543,7 @@ def _copy_folder(kind: str, name: str, src: str, dst: str) -> list[str]:
 def copy_here(kind: str, name: str, pool: str) -> dict[str, Any]:
     """The door's operation: one thing copied to the pool, compared file by file (rights too), then
     in its place there. The source is left as it is. {"bytes", "changed"}."""
+    pool = _pool_here(pool)
     src, dst = pair(kind, name, pool)
     _plain_way(pool, dst)
     if not os.path.isdir(src):
@@ -596,6 +612,7 @@ def _drop_new(kind: str, src: str, dst: str) -> bool:
 def drop_here(kind: str, name: str, pool: str, which: str) -> bool:
     """The door's operation. "old": the source, once its copy is in place on the pool. "new": the
     copy (a rollback), only while the source is there and the copy is the source's. True when removed."""
+    pool = _pool_here(pool)
     src, dst = pair(kind, name, pool)
     _plain_way(pool, dst)
     shutil.rmtree(dst + PART, ignore_errors=True)
@@ -621,6 +638,7 @@ def drop_here(kind: str, name: str, pool: str, which: str) -> bool:
 
 def place_here(pool: str) -> str:
     """The door's operation: its own record of the machines' place is the pool's vms folder."""
+    pool = _pool_here(pool)
     _src, dst = pair("vms", "vms", pool)
     _plain_way(pool, dst)
     if not os.path.isdir(dst):
@@ -682,9 +700,7 @@ def plan(pool: str) -> dict[str, Any]:
 
     if not system_disk.applies():
         raise MoveRefused("Only on a machine set up for Kiboto.")
-    real = os.path.realpath(pool or "/")
-    if real not in _pools_here():
-        raise MoveRefused("That is not a storage pool mounted here.")
+    real = _pool_here(pool)
     items: list[dict[str, Any]] = []
     vms = os.path.join(config.DATA_DIR, "vms")
     if system_disk.machines_in(vms) and os.path.isdir(vms):

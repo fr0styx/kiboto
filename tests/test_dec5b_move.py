@@ -767,3 +767,37 @@ def test_backing_file_names_are_followed_only_inside_the_copy(tmp_path, monkeypa
         ("raw", "/new/vm-1/raw.img"),
     ]
     assert "link.qcow2" not in seen and "pipe" not in seen  # a link or a pipe is never opened
+
+
+# --- every folder is checked against the root it must be under (code scanning) ---------------------------
+
+
+def test_a_folder_outside_its_root_is_refused(tmp_path):
+    root = str(tmp_path / "root")
+    assert mv._inside(f"{root}/a//b/./c", root) == f"{root}/a/b/c"
+    for path in (root, f"{root}/", f"{root}/../other", f"{root}/a/../../other", f"{root}x/a", "/etc"):
+        with pytest.raises(mv.MoveRefused):
+            mv._inside(path, root)
+
+
+def test_the_pool_is_the_folder_the_list_of_pools_names(box):
+    pool = _real(box.pool)
+    assert mv._pool_here(f"{box.pool}/") == pool and mv._pool_here(f"{box.storage}/x/../tank") == pool
+    for wrong in ("", str(box.storage), f"{pool}/vms", "/etc"):
+        with pytest.raises(mv.MoveRefused, match="not a storage pool"):
+            mv._pool_here(wrong)
+    assert mv.pair("app", "jellyfin", f"{box.pool}/") == (_real(box.app), f"{pool}/appdata/jellyfin")
+
+
+@pytest.mark.parametrize("pool", ["", "/etc", "storage", "storage/tank/vms"])
+def test_every_door_operation_refuses_a_place_that_is_not_a_pool(box, pool):
+    where = str(box.storage / pool.removeprefix("storage/")) if pool.startswith("storage") else pool
+    with pytest.raises(mv.MoveRefused, match="not a storage pool"):
+        mv.copy_here("app", "jellyfin", where)
+    with pytest.raises(mv.MoveRefused, match="not a storage pool"):
+        mv.drop_here("app", "jellyfin", where, "old")
+    with pytest.raises(mv.MoveRefused, match="not a storage pool"):
+        mv.place_here(where)
+    with pytest.raises(mv.MoveRefused, match="not a storage pool"):
+        mv.plan(where)
+    assert box.app.is_dir() and not box.ran and os.listdir(box.pool) == []
