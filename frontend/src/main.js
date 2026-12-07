@@ -90,7 +90,7 @@ import { installDialogChrome } from './dialog-chrome.js';
 import { initDesktopContextMenu } from './components/desktop-context-menu.js';
 import { initKibBuddy } from './components/kib-buddy.js';
 import { initDesktopDragAndDrop } from './components/desktop-drag-drop.js';
-import { initI18n } from './i18n.js';
+import { initI18n, loadRestOfLanguage, textsComplete } from './i18n.js';
 import { initA11y } from './a11y.js';
 
 import './i18n.js';
@@ -310,6 +310,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (state.isVmConsoleDirect) {
     initVmConsoleDirectStyles();
     setWindowRestorationComplete(true);
+    if (auth.hasToken()) loadRestOfLanguage(); // signed in: the whole language, not only the sign-in words
     initI18n();
     initAuth();
     const vmModule = import('./components/vm-manager.js');
@@ -337,6 +338,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (state.isLcdDirect) {
     initLcdDirectStyles();
     setWindowRestorationComplete(true);
+    loadRestOfLanguage(); // the front panel needs no sign-in
     initI18n();
     initDashboardClicks();
     initFanControl();
@@ -350,8 +352,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   setWindowRestorationComplete(false);
+  // before sign-in only the sign-in screen's words of a language other than English load (UI-19);
+  // a session that is signed in already loads the whole language at once
+  if (auth.hasToken()) loadRestOfLanguage();
   const textsReady = initI18n();
-  whenTextsReady(textsReady); // windows build their markup once the language is in
+  whenTextsReady(textsReady.then(textsComplete)); // windows build their markup once the whole language is in
   initDockSystem();
   installDialogChrome();
   installWindowFocus(DockManager);
@@ -521,6 +526,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   KibotoEventBus.on('auth:login', () => {
+    loadRestOfLanguage(); // the rest of the language after the sign-in screen's words (UI-19)
     fetchDashboardLayout();
     tick();
     startSSE();

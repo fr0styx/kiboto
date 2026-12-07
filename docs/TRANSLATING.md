@@ -3,7 +3,10 @@
 Kiboto speaks English, German, Spanish, French and Chinese. Every text people read has a key in
 all five files under `frontend/src/locales/`, and `npm run lint:i18n` checks them. `en-boot.js` and
 `en-late.js` are made from `en.js` by `node frontend/scripts/build-en-boot.mjs`: run it after
-changing English text, never edit them by hand (a test checks they match).
+changing English text, never edit them by hand (a test checks they match). The same command makes
+`signin-de.js`, `signin-zh.js`, `signin-fr.js` and `signin-es.js`: the sign-in screen's words in
+each language, which a browser loads before anyone signs in (the rest of the language follows the
+sign-in). Run it after changing a sign-in or lock screen text in any language.
 
 ## How to write
 

@@ -58,6 +58,7 @@ describe('English keys built at run time (en-late)', () => {
   it('a German user never loads it: German has every key already', async () => {
     vi.resetModules();
     const m = await import('../i18n.js');
+    await m.loadRestOfLanguage(); // signed in: the whole language (UI-19)
     await m.setLanguage('de');
     expect(m.t('dh.f.attribute_failing.title', 'x')).not.toBe('x');
   });

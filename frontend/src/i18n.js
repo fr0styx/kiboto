@@ -24,6 +24,16 @@ const LOADERS = {
   es: () => import('./locales/es.js'),
 };
 
+// The sign-in screen's words in each other language (UI-19, made by build-en-boot.mjs): before anyone
+// is signed in only these load, so a German or Chinese browser's first load stays within the budget
+// that English has. The rest of the language follows once someone is signed in (loadRestOfLanguage).
+const SIGNIN_LOADERS = {
+  de: () => import('./locales/signin-de.js'),
+  zh: () => import('./locales/signin-zh.js'),
+  fr: () => import('./locales/signin-fr.js'),
+  es: () => import('./locales/signin-es.js'),
+};
+
 const loadEnBoot = () => import('./locales/en-boot.js');
 // keys built at run time (alerts, job titles, drive findings): right after the page opens
 const loadEnLate = () => import('./locales/en-late.js');
@@ -36,6 +46,12 @@ let _enBootLoading = null;
 let _hadNonEnglish = false;
 
 const _loading = {};
+const _signinLoading = {};
+// languages whose TRANSLATIONS hold only the sign-in screen's words so far
+const _partial = {};
+// someone is signed in: languages load in full from now on
+let _rest = false;
+let _completeWaiters = [];
 
 function _ensureEnBoot() {
   if (_enBoot) return Promise.resolve(true);
@@ -54,14 +70,15 @@ function _ensureEnBoot() {
   return _enBootLoading;
 }
 
-/** Loads a language's strings (once). Resolves to false for unknown languages. */
+/** Loads a language's strings in full (once). Resolves to false for unknown languages. */
 export function loadLanguage(lang) {
-  if (TRANSLATIONS[lang]) return Promise.resolve(true);
+  if (TRANSLATIONS[lang] && !_partial[lang]) return Promise.resolve(true);
   if (!LOADERS[lang]) return Promise.resolve(false);
   if (!_loading[lang]) {
     _loading[lang] = LOADERS[lang]()
       .then((mod) => {
         TRANSLATIONS[lang] = mod.default;
+        delete _partial[lang];
         return true;
       })
       .catch((err) => {
@@ -71,6 +88,68 @@ export function loadLanguage(lang) {
       });
   }
   return _loading[lang];
+}
+
+/** Loads only the sign-in screen's words of a language (once); the whole language where it has no
+ *  such part, or when that part can't be loaded. */
+function loadSignIn(lang) {
+  if (TRANSLATIONS[lang]) return Promise.resolve(true);
+  if (!SIGNIN_LOADERS[lang]) return loadLanguage(lang);
+  if (!_signinLoading[lang]) {
+    _signinLoading[lang] = SIGNIN_LOADERS[lang]()
+      .then((mod) => {
+        if (!TRANSLATIONS[lang]) {
+          TRANSLATIONS[lang] = mod.default;
+          _partial[lang] = true;
+        }
+        return true;
+      })
+      .catch(() => {
+        delete _signinLoading[lang];
+        return loadLanguage(lang);
+      });
+  }
+  return _signinLoading[lang];
+}
+
+/** Whether only the sign-in screen's words of `lang` are in so far. */
+export function languagePartial(lang = _currentLang) {
+  return Boolean(_partial[lang]);
+}
+
+function _wakeComplete() {
+  if (_partial[_currentLang]) return;
+  const waiting = _completeWaiters;
+  _completeWaiters = [];
+  waiting.forEach((resolve) => resolve(undefined));
+}
+
+/** Resolves once the language in use is in full: at once for English or a language loaded whole;
+ *  for the sign-in part, after someone signed in and the rest arrived (windows wait for this). */
+export function textsComplete() {
+  if (!_partial[_currentLang]) return Promise.resolve();
+  return new Promise((resolve) => _completeWaiters.push(resolve));
+}
+
+/** The rest of the language in use, once it is in: the page shows it, and parts drawn in code are
+ *  told (kiboto:lang-changed) so they draw themselves again. */
+function _fillRest(lang) {
+  if (!_partial[lang]) return Promise.resolve(true);
+  return loadLanguage(lang).then((ok) => {
+    if (ok && _currentLang === lang && typeof document !== 'undefined') {
+      applyTranslations();
+      window.dispatchEvent(new CustomEvent('kiboto:lang-changed', { detail: { lang } }));
+    }
+    if (!ok) delete _partial[lang]; // the sign-in words stay; nothing waits for ever
+    _wakeComplete();
+    return ok;
+  });
+}
+
+/** Someone is signed in (or the page needs no sign-in): the whole language loads from now on. */
+export function loadRestOfLanguage() {
+  _rest = true;
+  return _fillRest(_currentLang);
 }
 
 export function isSupportedLanguage(lang) {
@@ -101,7 +180,7 @@ function _browserLanguage() {
   if (lang === 'en') {
     _ensureEnBoot();
   } else {
-    loadLanguage(lang);
+    loadSignIn(lang);
   }
 })();
 
@@ -229,7 +308,8 @@ export function t(key, fallback = '', params = null) {
       str = enDict[key];
     } else {
       str = fallback || key;
-      if (!enDict && (_currentLang !== 'en' || !fallback)) _fetchEnglishForMisses();
+      // not while only the sign-in words are in: the rest of the language comes after sign-in
+      if (!enDict && !_partial[_currentLang] && (_currentLang !== 'en' || !fallback)) _fetchEnglishForMisses();
     }
   }
 
@@ -255,7 +335,7 @@ export async function setLanguage(lang, { remember = true } = {}) {
     _whenIdle(() => loadEnglishLate());
   } else {
     if (lang !== 'en') _hadNonEnglish = true;
-    if (!(await loadLanguage(lang))) {
+    if (!(await (_rest ? loadLanguage(lang) : loadSignIn(lang)))) {
       lang = 'en';
       await _ensureEnBoot();
     }
@@ -271,6 +351,8 @@ export async function setLanguage(lang, { remember = true } = {}) {
 
   // Dispatch custom event for components that dynamically generate content
   window.dispatchEvent(new CustomEvent('kiboto:lang-changed', { detail: { lang } }));
+  if (_rest && _partial[lang]) _fillRest(lang); // signed in while this part loaded
+  _wakeComplete();
 }
 
 function _collectI18nNodes(root, attr) {

@@ -11,6 +11,7 @@ describe('English only for missing keys (PERF-9)', () => {
     vi.resetModules();
     localStorage.setItem('kiboto_language', 'de');
     const m = await import('../i18n.js');
+    await m.loadRestOfLanguage(); // signed in: the whole language (UI-19)
     await m.setLanguage('de');
     expect(m.TRANSLATIONS.de).toBeDefined();
     expect(m.TRANSLATIONS.en).toBeUndefined();

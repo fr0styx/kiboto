@@ -296,6 +296,8 @@ Photos: a Timeline | Folders switch. Folders shows the folders Photos reads as a
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.
 
+Before sign-in, a browser in German, Chinese, French or Spanish loads only the sign-in screen's words of its language; the rest follows after sign-in, so the first load stays within the size budget English has.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

@@ -42,8 +42,10 @@ if (typeof HTMLCanvasElement !== 'undefined') {
 }
 
 // English strings load lazily in the app (first-load budget); tests read them right away
-const { loadLanguage } = await import('../i18n.js');
+const { loadLanguage, loadRestOfLanguage } = await import('../i18n.js');
 await loadLanguage('en');
+// tests run as someone signed in: a language loads whole, not only its sign-in words (UI-19)
+await loadRestOfLanguage();
 
 // A timer or promise a test file left behind can still log after its last test. Vitest sends
 // each console line to the main process, and a line sent while the worker is closing fails the
