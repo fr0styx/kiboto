@@ -436,6 +436,8 @@ A role change that only gives someone more access reloads the file server's sett
 
 After a pool is erased or exported, the network shares on it are left out of Samba's settings until the pool is back, instead of pointing at folders that are gone.
 
+Share links, app backup downloads and data exports of files or folders named in Chinese, Polish or with emoji now download instead of failing.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

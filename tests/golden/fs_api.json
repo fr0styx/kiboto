@@ -2549,7 +2549,7 @@
    "body": {
     "text": "alpha"
    },
-   "disposition": "inline; filename=\"a.txt\"",
+   "disposition": "inline; filename=\"a.txt\"; filename*=UTF-8''a.txt",
    "label": "shared file",
    "status": 200
   },
@@ -2578,7 +2578,7 @@
      "sub/b.txt"
     ]
    },
-   "disposition": "attachment; filename=\"sub.zip\"",
+   "disposition": "attachment; filename=\"sub.zip\"; filename*=UTF-8''sub.zip",
    "label": "shared zip",
    "status": 200
   },

@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, refuse_unless_person
 from backend.confirmations import confirm_or_raise, require_confirmation
+from backend.disposition import disposition
 from backend.services import user_data
 
 router = APIRouter(tags=["users"])
@@ -85,7 +86,7 @@ def export_user_data(
     return Response(
         json.dumps(data, ensure_ascii=False, indent=1, default=str),
         media_type="application/json",
-        headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"},
+        headers={"Content-Disposition": disposition(name), "Cache-Control": "no-store"},
     )
 
 

@@ -14,6 +14,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from backend.auth import require_scope
 from backend.config import CLIENT_PREFS_FILE, DATA_DIR, logger
 from backend.confirmations import require_confirmation
+from backend.disposition import disposition
 from backend.errors import ApiError
 from backend.fsutil import atomic_write_json, read_json, single_name
 from backend.hardware.pal import pool_rules
@@ -484,7 +485,7 @@ async def download_app_backup(backup_id: str):
     return StreamingResponse(
         iter_file(),
         media_type="application/gzip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": disposition(filename)},
     )
 
 

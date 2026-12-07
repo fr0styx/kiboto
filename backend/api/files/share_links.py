@@ -22,6 +22,7 @@ from backend.api.files.common import _contained, _user_file_headers
 from backend.api.files.media_player import check_rating
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
+from backend.disposition import disposition
 from backend.errors import ApiError, said
 from backend.fsutil import atomic_write_json, prune_download, read_json, resolve_within
 from backend.passwords import hash_password, verify_password
@@ -892,7 +893,7 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
         return StreamingResponse(
             _folder_zip(real_target, slot, age_ok),
             media_type="application/zip",
-            headers={"Content-Disposition": f'attachment; filename="{base_name}.zip"'},
+            headers={"Content-Disposition": disposition(f"{base_name}.zip")},
         )
     return _one_file(real_target)
 
@@ -906,7 +907,7 @@ def _one_file(real_target: str) -> "HeldFile":
         real_target,
         media_type=media_type,
         filename=fname,
-        headers={"Content-Disposition": f'inline; filename="{fname}"', **_user_file_headers(media_type)},
+        headers={"Content-Disposition": disposition(fname, "inline"), **_user_file_headers(media_type)},
     )
 
 
