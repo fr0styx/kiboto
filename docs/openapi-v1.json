@@ -127213,7 +127213,7 @@
   },
   "/api/v1/vms/{vm_id}/disk/resize": {
    "post": {
-    "description": "Expands a virtual machine virtual disk (qcow2/raw) using qemu-img resize.\nDynamically notifies hypervisor via QMP block_resize if the VM is running.",
+    "description": "Grows a machine's disk (qcow2/raw): with qemu-img while it is off, through QEMU (QMP\nblock_resize) while it runs. The new size is saved only once the disk has grown.",
     "operationId": "resize_vm_disk_api_v1_vms__vm_id__disk_resize_post",
     "parameters": [
      {
@@ -127533,7 +127533,7 @@
   },
   "/api/v1/vms/{vm_id}/resize-disk": {
    "post": {
-    "description": "Expands a virtual machine virtual disk (qcow2/raw) using qemu-img resize.\nDynamically notifies hypervisor via QMP block_resize if the VM is running.",
+    "description": "Grows a machine's disk (qcow2/raw): with qemu-img while it is off, through QEMU (QMP\nblock_resize) while it runs. The new size is saved only once the disk has grown.",
     "operationId": "resize_vm_disk_api_v1_vms__vm_id__resize_disk_post",
     "parameters": [
      {

@@ -504,6 +504,8 @@ Kiboto OS: "Install the tested versions" is no longer offered or run while the m
 
 Apps: kiboto-docker and kiboto-fan-watchdog are part of Kiboto. They can no longer be stopped, paused, removed, edited or updated from the list of apps, and "Update all" leaves them out; stopping kiboto-docker used to cut Kiboto off from Docker.
 
+VMs: a disk can now be made bigger while its machine runs; it always failed with a locked-file error before.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

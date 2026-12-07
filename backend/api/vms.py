@@ -1821,6 +1821,52 @@ def get_vm_screenshot(vm_id: VmId):
     return Response(content=got[0], media_type=got[1], headers={"Cache-Control": "no-store"})
 
 
+def _create_disk(disk_path: str, disk_fmt: str, new_gb: int) -> None:
+    """A disk file that was not made yet, made at its new size."""
+    try:
+        qemu_img = shutil.which("qemu-img") or "/usr/bin/qemu-img"
+        if os.path.exists(qemu_img) or shutil.which(qemu_img):
+            subprocess.run(
+                [qemu_img, "create", "-f", disk_fmt, disk_path, f"{new_gb}G"],
+                check=True,
+                capture_output=True,
+                timeout=300,
+            )
+        else:
+            with open(disk_path, "wb") as f:
+                f.truncate(new_gb * 1024 * 1024 * 1024)
+    except Exception as e:
+        raise _vm_failure("The disk image was not created", e) from e
+
+
+def _grow_disk_file(vm_id: str, disk_path: str, disk_fmt: str, new_gb: int, device: str) -> None:
+    """Grows the disk's file to new_gb. A running machine's QEMU holds the image's write lock, so
+    qemu-img can't open it: QMP block_resize grows it through QEMU itself, and its answer is checked
+    (OS10-APPSVM-4). Raises before anything is saved when it fails."""
+    running = vm_qemu._is_qemu_process_alive(vm_id)
+    if not os.path.exists(disk_path):
+        _create_disk(disk_path, disk_fmt, new_gb)
+    elif not running:
+        qemu_img = shutil.which("qemu-img") or "/usr/bin/qemu-img"
+        if not (os.path.exists(qemu_img) or shutil.which(qemu_img)):
+            raise _vm_failure("The disk was not resized", "qemu-img was not found")
+        try:
+            subprocess.run(
+                [qemu_img, "resize", "-f", disk_fmt, disk_path, f"{new_gb}G"],
+                check=True,
+                capture_output=True,
+                timeout=300,
+                text=True,
+            )
+        except subprocess.CalledProcessError as e:
+            raise _vm_failure("The disk was not resized", e) from e
+    if running:
+        res = vm_qemu._qmp_command(vm_id, "block_resize", {"device": device, "size": new_gb * 1024**3}) or {}
+        if "error" in res:
+            err = res["error"]
+            raise _vm_failure("The disk was not resized", str(err.get("desc") if isinstance(err, dict) else err))
+
+
 @router.post("/{vm_id}/disk/resize", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
 @router.post("/{vm_id}/resize-disk", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
 def resize_vm_disk(
@@ -1828,10 +1874,8 @@ def resize_vm_disk(
     req: VmDiskResizeRequest,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
-    """
-    Expands a virtual machine virtual disk (qcow2/raw) using qemu-img resize.
-    Dynamically notifies hypervisor via QMP block_resize if the VM is running.
-    """
+    """Grows a machine's disk (qcow2/raw): with qemu-img while it is off, through QEMU (QMP
+    block_resize) while it runs. The new size is saved only once the disk has grown."""
     vms = vm_qemu._load_vms()
     target_vm = next((v for v in vms if v["id"] == vm_id), None)
     if not target_vm:
@@ -1845,6 +1889,7 @@ def resize_vm_disk(
         disk_path = target_vm.get("disk_path") or os.path.join(vm_dir, "disk.qcow2")
         target_vm["disk_path"] = disk_path
         current_size_gb = int(target_vm.get("disk_size_gb", 32) or 32)
+        said_fmt = target_vm.get("disk_format")
     else:
         sdisks = target_vm.get("secondary_disks", [])
         if disk_index - 1 >= len(sdisks):
@@ -1853,6 +1898,11 @@ def resize_vm_disk(
         # the file the machine's start makes for it (an unnamed disk is extra_disk_N, never disk.qcow2)
         disk_path = sdisk.get("path") or vm_qemu.extra_disk_path(vm_dir, sdisk, disk_index - 1)
         current_size_gb = int(sdisk.get("size_gb", 20) or 20)
+        said_fmt = sdisk.get("format")
+    # the record's format, as the machine's start reads it, not only the file's extension
+    disk_fmt = str(said_fmt or "")
+    if disk_fmt not in vm_store._DISK_FORMATS:
+        disk_fmt = "raw" if disk_path.endswith((".raw", ".img")) else "qcow2"
 
     if req.new_size_gb <= current_size_gb:
         raise HTTPException(
@@ -1860,41 +1910,9 @@ def resize_vm_disk(
             detail=f"Target disk size ({req.new_size_gb} GB) must be larger than current size ({current_size_gb} GB). Disk shrinking is not supported.",
         )
 
-    disk_fmt = "raw" if disk_path.endswith((".raw", ".img")) else "qcow2"
-    if not os.path.exists(disk_path):
-        # Create empty placeholder if it didn't exist yet
-        try:
-            qemu_img = shutil.which("qemu-img") or "/usr/bin/qemu-img"
-            if os.path.exists(qemu_img) or shutil.which(qemu_img):
-                subprocess.run(
-                    [qemu_img, "create", "-f", disk_fmt, disk_path, f"{req.new_size_gb}G"],
-                    check=True,
-                    capture_output=True,
-                    timeout=300,
-                )
-            else:
-                with open(disk_path, "wb") as f:
-                    f.truncate(req.new_size_gb * 1024 * 1024 * 1024)
-        except Exception as e:
-            raise _vm_failure("The disk image was not created", e) from e
-    else:
-        qemu_img = shutil.which("qemu-img") or "/usr/bin/qemu-img"
-        if os.path.exists(qemu_img) or shutil.which(qemu_img):
-            try:
-                subprocess.run(
-                    [qemu_img, "resize", "-f", disk_fmt, disk_path, f"{req.new_size_gb}G"],
-                    check=True,
-                    capture_output=True,
-                    timeout=300,
-                    text=True,
-                )
-            except subprocess.CalledProcessError as e:
-                raise _vm_failure("The disk was not resized", e) from e
-
-    if vm_qemu._is_qemu_process_alive(vm_id):
-        new_bytes = req.new_size_gb * 1024 * 1024 * 1024
-        device_tag = "drive0" if disk_index == 0 else f"sdisk{disk_index - 1}"
-        vm_qemu._qmp_command(vm_id, "block_resize", {"device": device_tag, "size": new_bytes})
+    _grow_disk_file(
+        vm_id, disk_path, disk_fmt, req.new_size_gb, "drive0" if disk_index == 0 else f"sdisk{disk_index - 1}"
+    )
 
     if disk_index == 0:
         vm_qemu.save_fields(vm_id, {"disk_size_gb": req.new_size_gb})

@@ -1529,13 +1529,13 @@ request and response schemas.
 | `GET` | `/api/v1/vms/{vm_id}/desktop` | any of `vms:read`, `system:config` | The machine's desktop settings: RDP port, sound, the SPICE app, whether an account is remembered, and whether this person may use it (`re… |
 | `PUT` | `/api/v1/vms/{vm_id}/desktop` | any of `vms:manage`, `system:config` | Changes them; SPICE is used from the machine's next start |
 | `POST` | `/api/v1/vms/{vm_id}/desktop/ticket` | any of `vms:write`, `vms:manage`, `vms:console`, `system:config` | A single-use ticket (60 seconds) for one remote desktop session with this machine |
-| `POST` | `/api/v1/vms/{vm_id}/disk/resize` | any of `vms:manage`, `system:config` | Expands a virtual machine virtual disk (qcow2/raw) using qemu-img resize |
+| `POST` | `/api/v1/vms/{vm_id}/disk/resize` | any of `vms:manage`, `system:config` | Grows a machine's disk (qcow2/raw): with qemu-img while it is off, through QEMU (QMP block_resize) while it runs |
 | `POST` | `/api/v1/vms/{vm_id}/eject` | any of `vms:manage`, `system:config` | Takes the installer disc out and boots from the disk: at once in a running machine (the monitor's eject), and for every start after |
 | `GET` | `/api/v1/vms/{vm_id}/error` | any of `vms:read`, `system:config` | Returns the last recorded QEMU error or startup failure log for a virtual machine |
 | `POST` | `/api/v1/vms/{vm_id}/export` | any of `vms:manage`, `system:config` | Writes the machine into the ISO folder's exports as an OVA (for VMware, VirtualBox, Proxmox) or qcow2 disks, as a job ({"job_id", "path"}) |
 | `GET` | `/api/v1/vms/{vm_id}/place` | any of `vms:read`, `system:config` | Whether the machine has a dataset or subvolume of its own, and whether it can be moved into one |
 | `POST` | `/api/v1/vms/{vm_id}/place/move` | any of `vms:manage`, `system:config` | Moves a machine that is off into a dataset or subvolume of its own (a person's yes), as a job |
-| `POST` | `/api/v1/vms/{vm_id}/resize-disk` | any of `vms:manage`, `system:config` | Expands a virtual machine virtual disk (qcow2/raw) using qemu-img resize |
+| `POST` | `/api/v1/vms/{vm_id}/resize-disk` | any of `vms:manage`, `system:config` | Grows a machine's disk (qcow2/raw): with qemu-img while it is off, through QEMU (QMP block_resize) while it runs |
 | `POST` | `/api/v1/vms/{vm_id}/restart` | any of `vms:manage`, `system:config` | Restarts the target virtual machine |
 | `GET` | `/api/v1/vms/{vm_id}/screenshot` | any of `vms:read`, `system:config` | A picture of the machine's screen, for its card (asked every few seconds while shown) |
 | `DELETE` | `/api/v1/vms/{vm_id}/snapshot-schedule` | any of `vms:manage`, `system:config` | Remove the scheduled snapshot policy for a VM |

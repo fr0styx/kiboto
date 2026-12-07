@@ -1,6 +1,7 @@
 """VM console tickets (single use, per VM, expiring; sessions and tokens need a console scope)
 and disk resizing (grow only, primary or secondary disk, live VMs told through the monitor)."""
 
+import os
 import subprocess
 import time
 
@@ -133,7 +134,11 @@ def vm(tmp_path, monkeypatch):
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(vms_api.subprocess, "run", run)
-    monkeypatch.setattr(vms_api.vm_qemu, "_qmp_command", lambda vm_id, cmd, args: qmp.append((cmd, args)) or {})
+    monkeypatch.setattr(
+        vms_api.vm_qemu,
+        "_qmp_command",
+        lambda vm_id, cmd, args, **_kw: qmp.append((cmd, args)) or rec.get("qmp_answer", {}),
+    )
     rec.update(runs=runs, qmp=qmp, saved=saved)
     return rec
 
@@ -174,4 +179,38 @@ def test_resize_failure_changes_nothing(client, auth_headers, vm):
     assert client.post("/api/vms/vm-1/disk/resize", json={"new_size_gb": 64}, headers=auth_headers).status_code == 500
     assert vm["saved"] == []
     r = client.post("/api/vms/vm-1/disk/resize", json={"new_size_gb": 64, "disk_index": 1}, headers=auth_headers)
+    assert r.status_code == 500 and vm["saved"] == []
+
+
+def test_a_running_machines_disk_grows_through_qemu_only(client, auth_headers, vm):
+    """OS10-APPSVM-4: QEMU holds the image's write lock, so qemu-img can't resize it while it runs."""
+    vm["running"] = True
+    r = client.post("/api/vms/vm-1/disk/resize", json={"new_size_gb": 64}, headers=auth_headers)
+    assert r.status_code == 200
+    assert vm["runs"] == []
+    assert vm["qmp"] == [("block_resize", {"device": "drive0", "size": 64 * 1024**3})]
+    assert vm["saved"][-1] == {"disk_size_gb": 64}
+
+
+def test_a_refused_block_resize_saves_nothing(client, auth_headers, vm):
+    vm.update(running=True, qmp_answer={"error": {"class": "GenericError", "desc": "Cannot grow device"}})
+    r = client.post("/api/vms/vm-1/disk/resize", json={"new_size_gb": 64}, headers=auth_headers)
+    assert r.status_code == 500 and "not resized" in r.json()["detail"]
+    assert vm["saved"] == []
+
+
+def test_the_records_disk_format_is_used(client, auth_headers, vm):
+    vm["disk_format"] = "raw"  # a raw disk named .qcow2 (an import kept its name)
+    assert client.post("/api/vms/vm-1/disk/resize", json={"new_size_gb": 64}, headers=auth_headers).status_code == 200
+    assert vm["runs"][-1][1:4] == ["resize", "-f", "raw"]
+    vm.update(disk_format="vmdk; rm", disk_size_gb=64)  # never a format the start would refuse
+    assert client.post("/api/vms/vm-1/disk/resize", json={"new_size_gb": 80}, headers=auth_headers).status_code == 200
+    assert vm["runs"][-1][1:4] == ["resize", "-f", "qcow2"]
+
+
+def test_without_qemu_img_nothing_is_saved(client, auth_headers, vm, monkeypatch):
+    monkeypatch.setattr(vms_api.shutil, "which", lambda n: None)
+    real = os.path.exists
+    monkeypatch.setattr(vms_api.os.path, "exists", lambda p: False if str(p).endswith("qemu-img") else real(p))
+    r = client.post("/api/vms/vm-1/disk/resize", json={"new_size_gb": 64}, headers=auth_headers)
     assert r.status_code == 500 and vm["saved"] == []
