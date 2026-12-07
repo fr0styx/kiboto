@@ -11,7 +11,7 @@ def test_the_first_admins_home_is_under_this_installs_storage(tmp_path, monkeypa
     users_db.init_users_db(db)
     admin = users_db.get_user_by_username("admin", db_path=db)
     assert admin["home_directory"] == "/mnt/storage/homes/admin"
-    assert users_db._default_home("ana") == "/mnt/storage/homes/ana"  # everyone else is made the same way
+    assert users_db.default_home("ana") == "/mnt/storage/homes/ana"  # everyone else is made the same way
 
 
 def test_an_admin_given_unraids_path_on_another_system_is_moved(tmp_path, monkeypatch):

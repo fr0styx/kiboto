@@ -8,8 +8,11 @@ So, right after a pool is erased and at every start (a pool erased before this e
 
 - each place (homes, apps, machines) recorded on a pool Kiboto no longer knows is cleared, so the
   next pool is chosen for it as the first pool was;
-- each person's home folder record on such a pool goes back to "comes with the first pool" (an
-  empty record): the next pool makes the folder, as it does for anyone added before there was one.
+- each person's home folder record on such a pool goes back to where a new person's folder would
+  go: the storage folder's homes ("comes with the first pool", which the page shows) while no pool
+  holds homes, so the next pool makes the folder as it does for anyone added before there was one.
+  An empty record, which an erase by an earlier version left (the page said neither "waits" nor a
+  pool, and the next pool made the folder but left the record empty), is put right the same way.
 
 A path is on a gone pool when it is inside the storage folder (where pools are made and taken in)
 but under none of the pools the record of pools names (away and ejected ones too: their places
@@ -77,19 +80,23 @@ def gone_test(pools: list[str]) -> Callable[[str], bool]:
 
 
 def _homes_back(gone: Callable[[str], bool]) -> list[str]:
-    """People's home folder records on a gone pool, emptied: their folder comes with the next pool.
-    The record from before there was any pool (the storage folder's homes) already waits for it."""
+    """People's home folder records on a gone pool (or empty), set to where a new person's folder
+    goes (the places were cleared first): the storage folder's homes, so it comes with the next pool,
+    or the pool that holds homes now. The record from before there was any pool already waits."""
     from backend import users_db
 
     first = os.path.normpath(os.path.join(config.POOL_PATH, "homes"))
-    back = []
+    back, rows = [], []
     for person in users_db.list_users():
         home = str(person.get("home_directory") or "")
-        if home and os.path.dirname(os.path.normpath(home)) != first and gone(home):
-            back.append(person)
-    if back:
+        if not home or (os.path.dirname(os.path.normpath(home)) != first and gone(home)):
+            new = users_db.default_home(str(person["username"]))
+            if new != home:  # already where a new person's folder goes: nothing to put right
+                back.append(person)
+                rows.append((new, person["id"]))
+    if rows:
         with users_db.users_db_session() as conn:
-            conn.executemany("UPDATE users SET home_directory = '' WHERE id = ?", [(p["id"],) for p in back])
+            conn.executemany("UPDATE users SET home_directory = ? WHERE id = ?", rows)
     return [str(p.get("username") or "") for p in back]
 
 
@@ -123,7 +130,8 @@ def repair(why: str = "start") -> dict[str, list[str]]:
 
             done = {"places": door_places.drop([k for k in door_places.KINDS if gone(door_places.recorded(k))])}
         else:
-            done = {"places": _web_places(gone), "homes": _homes_back(gone)}
+            cleared = _web_places(gone)  # first: a home record goes where a new person's would
+            done = {"places": cleared, "homes": _homes_back(gone)}
     except (OSError, ValueError, sqlite3.Error) as e:  # never the erase's answer: tried again at the next start
         logger.warning("[Places] Places on a pool that is gone were not put right: %s", e)
         return {}

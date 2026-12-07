@@ -103,8 +103,8 @@ def test_erasing_the_only_pool_clears_what_named_it(box, caplog):
         done = places_gone.repair("erase")
     assert sorted(done["places"]) == ["apps", "homes", "vms"] and done["homes"] == [sam]
     assert places.recorded("homes") == places.recorded("vms") == "" and apps_place.recorded() == ""
-    assert get_user_by_username(sam)["home_directory"] == ""
-    # their folder comes with the next pool, as anyone's added before there was one
+    # their folder comes with the next pool, as anyone's added before there was one: never an empty record
+    assert get_user_by_username(sam)["home_directory"] == os.path.join(box.main, "homes", sam)
     assert system_disk.home_place(user_spaces.home_of(sam)) == "waits"
     assert "Put right after a pool was erased" in caplog.text
     # said once: the next run finds nothing
@@ -128,6 +128,38 @@ def test_people_added_after_the_erase_wait_for_the_next_pool_and_delete_says_no_
     assert user_spaces.retire_home(zoe, "delete") == {"files": "none"}
 
 
+def test_the_next_pool_makes_the_folder_and_the_record_names_it(box):
+    """A trial erased the only pool and made a new one: the record stayed empty, neither "waits" nor
+    the new pool."""
+    sam = _settled_on_tank(box)
+    box.erase(box.tank)
+    box.pools_are()
+    places_gone.repair("erase")
+    tank2 = os.path.join(box.main, "tank2")
+    os.makedirs(tank2)
+    box.mounted.add(tank2)
+    box.pools_are(box.row("tank2", tank2))
+    out = pool_places.settle()  # when the new pool is made
+    assert sam in out["made"]
+    assert get_user_by_username(sam)["home_directory"] == os.path.join(tank2, "homes", sam)
+    assert os.path.isdir(os.path.join(tank2, "homes", sam))
+    assert system_disk.home_place(user_spaces.home_of(sam)) == ""  # on a pool
+    assert pool_places.settle() == {}  # nothing left to do at the next start
+
+
+def test_an_empty_record_on_a_settled_pool_names_it_and_gets_its_folder(box):
+    """What an erase by an earlier version left behind once the next pool was made: the folder may be
+    there, the record is empty. The next start writes the pool's path and makes a missing folder."""
+    sam = _settled_on_tank(box)
+    with users_db_session() as conn:
+        conn.execute("UPDATE users SET home_directory = '' WHERE username = ?", (sam,))
+    out = pool_places.settle()
+    assert out == {"made": [sam]}
+    assert get_user_by_username(sam)["home_directory"] == os.path.join(box.tank, "homes", sam)
+    assert os.path.isdir(os.path.join(box.tank, "homes", sam))
+    assert pool_places.settle() == {}
+
+
 def test_a_record_left_by_an_earlier_erase_gets_its_folder_on_the_next_pool(box):
     sam = _settled_on_tank(box)
     box.erase(box.tank)
@@ -140,6 +172,7 @@ def test_a_record_left_by_an_earlier_erase_gets_its_folder_on_the_next_pool(box)
     assert out["homes"] == os.path.join(tank2, "homes") and sam in out["made"]
     assert os.path.isdir(os.path.join(tank2, "homes", sam))
     assert user_spaces.home_of(sam) == os.path.join(tank2, "homes", sam)
+    assert get_user_by_username(sam)["home_directory"] == os.path.join(tank2, "homes", sam)
     assert system_disk.home_place(user_spaces.home_of(sam)) == ""
 
 

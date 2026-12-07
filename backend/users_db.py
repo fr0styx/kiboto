@@ -419,7 +419,7 @@ def _forget_first_time_password() -> None:
         logger.warning(f"Could not remove the first-time password file: {e}")
 
 
-def _default_home(username: str) -> str:
+def default_home(username: str) -> str:
     """Where a person's home folder is made: in the storage folder of this install, or where
     places.py says (the first pool of a machine set up for Kiboto)."""
     from backend import places
@@ -461,9 +461,7 @@ def _fix_unraid_homes(conn: Any) -> int:
     )
     for row in rows.fetchall():
         if row["home_directory"] == UNRAID_HOMES + row["username"] and not os.path.exists(row["home_directory"]):
-            conn.execute(
-                "UPDATE users SET home_directory = ? WHERE id = ?", (_default_home(row["username"]), row["id"])
-            )
+            conn.execute("UPDATE users SET home_directory = ? WHERE id = ?", (default_home(row["username"]), row["id"]))
             fixed += 1
     if fixed:
         logger.info("[Users] %s home folder record(s) moved from Unraid's path to %s/homes", fixed, config.POOL_PATH)
@@ -525,7 +523,7 @@ def migrate_legacy_data(db_path: str | None = None) -> None:
                     "superadmin",
                     "active",
                     1 if generated or verify_password("admin", password_hash) else 0,
-                    _default_home(admin_username),
+                    default_home(admin_username),
                     now,
                     now,
                 ),
@@ -749,7 +747,7 @@ def create_user(
     user_id = user_id or str(uuid.uuid4())
     pwd_hash = prehashed or hash_password(password)
 
-    resolved_home = home_directory or _default_home(username_clean)
+    resolved_home = home_directory or default_home(username_clean)
 
     with users_db_session(db_path) as conn:
         # Check role exists

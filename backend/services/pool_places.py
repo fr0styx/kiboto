@@ -20,9 +20,12 @@ from backend.hardware.pal import system_disk
 def settle() -> dict[str, object]:
     from backend.services import places_gone
 
-    places_gone.repair()  # a pool erased earlier: what named it waits for this one (or the next)
-    if not system_disk.applies() or places.recorded("homes"):
+    fixed = places_gone.repair()  # a pool erased earlier: what named it waits for this one (or the next)
+    if not system_disk.applies():
         return {}
+    if places.recorded("homes"):
+        # records put right just now that name the pool holding homes: their folders are made there now
+        return {"made": make_waiting_homes()} if fixed.get("homes") else {}
     pool = system_disk.first_pool()
     if not pool:
         return {}

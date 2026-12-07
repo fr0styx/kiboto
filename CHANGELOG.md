@@ -398,6 +398,8 @@ Boot copies: why Delete is unavailable is now shown under the button, also on to
 
 Boot copies: Make permanent's confirmation uses the normal (not red) button.
 
+After the only pool is erased and a new one made, people's private folders are made on the new pool and their accounts name it again.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
