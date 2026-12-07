@@ -12248,6 +12248,7 @@ export default {
   "cshare.again": "Open it again",
   "cshare.pin_needed": "Type the PIN you were given.",
   "cshare.opening": "Opening the screen…",
+  "cshare.screen": "Screen",
   "srv.vmshare_signin": "Sign in again first.",
   "srv.vmshare_wait": "Too many wrong passwords: wait a few minutes.",
   "srv.vmshare_password": "That password isn't right.",

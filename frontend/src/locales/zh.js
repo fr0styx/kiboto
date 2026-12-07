@@ -12248,6 +12248,7 @@ export default {
   "cshare.again": "重新打开",
   "cshare.pin_needed": "请输入你收到的 PIN。",
   "cshare.opening": "正在打开屏幕…",
+  "cshare.screen": "屏幕",
   "srv.vmshare_signin": "请先重新登录。",
   "srv.vmshare_wait": "密码错误次数过多：请等几分钟。",
   "srv.vmshare_password": "密码不正确。",

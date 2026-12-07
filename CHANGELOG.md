@@ -552,6 +552,8 @@ Error messages are no longer hidden behind an open dialog's blurred backdrop.
 
 The default-password warning no longer appears in English during first-run setup or stays after it; it shows once, in your language, only if setup was put off.
 
+The console share page names its screen in your language for screen readers.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

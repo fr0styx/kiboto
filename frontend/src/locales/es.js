@@ -12248,6 +12248,7 @@ export default {
   "cshare.again": "Abrir de nuevo",
   "cshare.pin_needed": "Escribe el PIN que te dieron.",
   "cshare.opening": "Abriendo la pantalla…",
+  "cshare.screen": "Pantalla",
   "srv.vmshare_signin": "Primero vuelve a iniciar sesión.",
   "srv.vmshare_wait": "Demasiadas contraseñas incorrectas: espera unos minutos.",
   "srv.vmshare_password": "Esa contraseña no es correcta.",

@@ -12248,6 +12248,7 @@ export default {
   "cshare.again": "Rouvrir",
   "cshare.pin_needed": "Saisissez le code PIN qui vous a été donné.",
   "cshare.opening": "Ouverture de l’écran…",
+  "cshare.screen": "Écran",
   "srv.vmshare_signin": "Reconnectez-vous d’abord.",
   "srv.vmshare_wait": "Trop de mots de passe erronés : attendez quelques minutes.",
   "srv.vmshare_password": "Ce mot de passe n’est pas bon.",
