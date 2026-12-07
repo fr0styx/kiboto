@@ -6,6 +6,7 @@ computers on the home network."""
 import asyncio
 import json
 import os
+import pathlib
 import socket
 import struct
 import subprocess
@@ -834,3 +835,33 @@ def test_routes_add_a_server_on_kiboto_os(place, monkeypatch):
     assert asyncio.run(api.remove_server("nas2"))["deleted"] == "nas2" and remote_meta.server("nas2") is None
     monkeypatch.setattr(net_discover, "discover", lambda: [{"address": "10.0.0.2"}])
     assert asyncio.run(api.discover()) == {"machines": [{"address": "10.0.0.2"}]}
+
+
+@pytest.mark.parametrize("key", ["type", "TYPE", " Type "])
+def test_a_setting_named_type_never_replaces_the_checked_kind(place, key):
+    from backend.services import rclone_engine
+
+    eng = rclone_engine.RcloneEngine("Alex")
+    with pytest.raises(ValueError, match="not one Kiboto takes"):
+        eng.create_remote("box1", "webdav", {"url": "https://dav.example.com", key: "alias", "remote": "/"})
+    with pytest.raises(ValueError, match="not one Kiboto takes"):
+        eng.test_remote_config("webdav", {"url": "https://dav.example.com", key: "alias"})
+    assert not os.path.exists(eng.config_file) or "alias" not in pathlib.Path(eng.config_file).read_text()
+
+
+def test_a_persons_drive_of_a_kind_kiboto_does_not_set_up_is_not_mounted(place, monkeypatch):
+    from backend.services import rclone_engine
+
+    eng = rclone_engine.RcloneEngine("Alex")
+    conf(
+        pathlib.Path(eng.config_file),
+        {"whole": {"type": "alias", "remote": "/"}, "enc": {"type": "crypt", "remote": "/etc"}},
+    )
+    monkeypatch.setattr(rclone_engine, "_through_door", lambda: False)
+    monkeypatch.setattr(rclone_engine, "ensure_fuse_device", lambda: pytest.fail("mounted anyway"))
+    with pytest.raises(ValueError, match="kind 'alias'"):
+        eng.mount_remote("whole")
+    with pytest.raises(ValueError, match="wraps one of your other drives"):
+        eng.mount_remote("enc")
+    with pytest.raises(ValueError, match="no drive named"):
+        eng.mount_remote("gone")

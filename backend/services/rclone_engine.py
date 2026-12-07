@@ -213,8 +213,9 @@ def check_remote(remote_type: str, parameters: dict[str, Any]) -> None:
     if remote_type not in REMOTE_TYPES:
         raise ValueError(f"Kiboto does not set up drives of the kind {remote_type!r}.")
     for key, value in (parameters or {}).items():
-        k = str(key).lower()
-        if k == "ssh" or "command" in k or "\n" in str(value) or "\n" in k:
+        k = str(key).strip().lower()
+        # "type" is the kind of drive itself, checked above: a setting named so would replace it
+        if k in ("ssh", "type") or "command" in k or "\n" in str(value) or "\n" in k:
             raise ValueError(f"The setting {key!r} is not one Kiboto takes for a drive.")
     if remote_type == "crypt" and not _WRAPPED.match(str((parameters or {}).get("remote") or "")):
         raise ValueError("An encrypted drive wraps one of your other drives (name:folder).")
@@ -792,8 +793,8 @@ class RcloneEngine:
             cfg.set(name, "type", remote_type)
 
             for k, v in parameters.items():
-                if v is None or v == "":
-                    continue
+                if v is None or v == "" or str(k).strip().lower() == "type":
+                    continue  # the kind is the one checked above, never a setting's
                 if str(v) == MASKED:
                     continue  # the masked value from list_remotes: keep what is stored
                 # If password field, obscure it (unless it is the stored, already obscured value)
@@ -928,7 +929,7 @@ class RcloneEngine:
         cfg.set(test_sec, "type", remote_type)
 
         for k, v in parameters.items():
-            if v is None or v == "":
+            if v is None or v == "" or str(k).strip().lower() == "type":
                 continue
             if k.lower() in ("pass", "password"):
                 v = self._obscure_password(str(v))
@@ -1001,6 +1002,21 @@ class RcloneEngine:
                 with contextlib.suppress(OSError):
                     os.unlink(tmp_conf)
 
+    def _check_stored_kind(self, name: str) -> None:
+        """A person's own drive is mounted only if its stored kind is one Kiboto sets up for people
+        (REMOTE_TYPES), and an encrypted one only over another of their drives: the mount runs as
+        root in the door, so a settings file that says otherwise is refused, not trusted."""
+        from backend.services import rclone_conf
+
+        cfg = rclone_conf.read(self.config_file)
+        if not cfg.has_section(name):
+            raise ValueError(f"There is no drive named {name!r}.")
+        kind = cfg.get(name, "type", fallback="")
+        if kind not in REMOTE_TYPES:
+            raise ValueError(f"Kiboto does not mount drives of the kind {kind!r}.")
+        if kind == "crypt" and not _WRAPPED.match(cfg.get(name, "remote", fallback="")):
+            raise ValueError("An encrypted drive wraps one of your other drives (name:folder).")
+
     def mount_remote(
         self,
         name: str,
@@ -1027,6 +1043,8 @@ class RcloneEngine:
                 )
             )
         with self._lock:
+            if self.owner:
+                self._check_stored_kind(name)
             ensure_fuse_device()
             mount_path = os.path.join(self.remotes_dir, name)
 
