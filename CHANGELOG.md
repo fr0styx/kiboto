@@ -458,6 +458,8 @@ Files: the Permissions dialog no longer says the change worked when the system r
 
 Videos: a folder set to "Photos only" no longer shows its clips in Videos.
 
+Casting and Watch together: stopping a cast, turning casting off, removing a guest or ending a session now stops its live conversion, so a TV that ignores Stop no longer keeps the NAS busy.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

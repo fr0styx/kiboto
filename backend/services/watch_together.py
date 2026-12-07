@@ -159,6 +159,20 @@ def start(path: str, film: dict[str, Any], principal: Any, now: float | None = N
     return session
 
 
+def guest_viewer(session: Session, pid: str) -> str:
+    """A guest's live conversion, as video_compat knows it."""
+    return f"{(session.principal.username or '').lower()}|watch-{session.id}-{pid}"
+
+
+def _halt_stream(session: Session, pid: str) -> None:
+    """A guest's converted stream stops when they are removed or the session ends: it was checked
+    only when it started, and would hold a conversion slot while their browser kept pulling (FM-14)."""
+    from backend.services import video_compat
+
+    if pid != "host":
+        video_compat.halt_viewer(guest_viewer(session, pid))
+
+
 def end(sid: str, why: str = "host", actor: str = "") -> bool:
     """Ends a session: everyone's channel closes, the link stops, and Funnel's path goes when unused."""
     with _lock:
@@ -166,6 +180,8 @@ def end(sid: str, why: str = "host", actor: str = "") -> bool:
     if session is None:
         return False
     _send(session, {"type": "ended", "why": why})
+    for pid in list(session.people):
+        _halt_stream(session, pid)
     audit("watch.end", actor=actor, session=sid, why=why, people=len(session.people) - 1)
     if session.outside:
         withdraw_if_unused()
@@ -348,6 +364,7 @@ def remove(session: Session, pid: str, actor: str) -> bool:
         session.banned.add(person.secret_hash)
         session.people.pop(pid, None)
     _send(session, {"type": "removed"}, only=pid)
+    _halt_stream(session, pid)
     audit("watch.remove", actor=actor, session=session.id, person=pid)
     _send_people(session)
     return True

@@ -439,7 +439,7 @@ def watch_compat(request: Request, start: float = 0.0) -> Response:
     try:
         session, person = _guest(request)
         target = video_target(session.path, session.principal)
-        viewer = f"{(session.principal.username or '').lower()}|watch-{session.id}-{person.id}"
+        viewer = wt.guest_viewer(session, person.id)
         try:
             opts = video_compat.options(video_compat.FULL)
             return compat_response(target, start, opts, viewer, f"watch-{session.id}")

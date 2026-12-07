@@ -241,7 +241,7 @@ def get_cast_media(token: str, name: str, request: Request, start: float = 0.0):
     if request.method == "HEAD":
         return StreamingResponse(iter(()), media_type="video/mp4", headers=headers)
     try:
-        live = video_compat.open_stream(c.target, max(0.0, start), cast_session.options(c), f"cast|{c.id}")
+        live = video_compat.open_stream(c.target, max(0.0, start), cast_session.options(c), cast_session.viewer(c))
     except video_compat.Busy as e:
         raise ApiError(
             503, "Too many videos are being converted right now.", "video_busy", text=said("media_busy")

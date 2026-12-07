@@ -431,6 +431,18 @@ def open_stream(
     return live
 
 
+def halt_viewer(viewer: str) -> bool:
+    """Stops a viewer's live conversion now, which frees its slot: a cast stopped, turned off or run
+    out, a Watch together guest removed or their session ended (FM-14). Its address is checked only
+    when a stream starts, so a TV that ignores Stop would otherwise keep pulling it for hours."""
+    with _viewers_lock:
+        live = _viewers.pop(viewer, None)
+    if live is None:
+        return False
+    live.halt()
+    return True
+
+
 def stream_start(path: str, start: float, mode: str = FULL) -> float:
     """Where a live stream asked for at `start` really begins, found without converting or taking
     a slot: the asked second (FULL), or the keyframe before it a copied stream lands on (COPY),

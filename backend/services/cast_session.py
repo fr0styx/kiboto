@@ -331,10 +331,17 @@ def _close(c: Cast) -> None:
         c.airplay = None
 
 
+def viewer(c: Cast) -> str:
+    """The cast's live conversion, as video_compat knows it."""
+    return f"cast|{c.id}"
+
+
 def _forget(c: Cast, tell_device: bool = True) -> None:
-    """Stops the film on the device (best effort) and forgets the cast and its address."""
+    """Stops the film on the device (best effort), stops its live conversion and forgets the cast and
+    its address."""
     with _lock:
         _sessions.pop(c.id, None)
+    video_compat.halt_viewer(viewer(c))  # its slot is free even when the device ignores the stop (FM-14)
     with c.lock:
         if tell_device:
             try:

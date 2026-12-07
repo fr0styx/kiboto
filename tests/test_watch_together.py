@@ -596,3 +596,31 @@ def test_the_host_takes_the_sessions_conversion_over_from_a_guest(monkeypatch, t
         for live in lives:
             live.done.wait(5)
     assert video_compat._groups == {}
+
+
+def test_removing_a_guest_or_ending_stops_their_converted_stream(client, auth_headers, film, monkeypatch):
+    """FM-14: a guest's live conversion is checked only when it starts; removing them or ending the
+    session stops it, so their slot is free again. The host's own stream is left alone."""
+    from backend.services import video_compat
+
+    halted = []
+    monkeypatch.setattr(video_compat, "halt_viewer", lambda viewer, **_kw: halted.append(viewer) or True)
+    s = _start(client, auth_headers, film)
+    client.cookies.clear()
+    ana = _join(client, s["token"]).json()["me"]
+    client.cookies.clear()
+    bo = _join(client, s["token"], name="Bo").json()["me"]
+    assert client.delete(f"/api/watch/sessions/{s['id']}/people/{ana}", headers=auth_headers).status_code == 200
+    assert halted == [f"admin|watch-{s['id']}-{ana}"]
+    assert wt.end(s["id"])
+    assert halted == [f"admin|watch-{s['id']}-{ana}", f"admin|watch-{s['id']}-{bo}"]
+
+
+def test_halting_a_viewer_frees_its_live_conversion(monkeypatch):
+    from backend.services import video_compat
+
+    monkeypatch.setattr(video_compat, "_viewers", {})
+    live = video_compat.LiveStream("admin|watch-x-p1")
+    video_compat._viewers["admin|watch-x-p1"] = live
+    assert video_compat.halt_viewer("admin|watch-x-p1") and live.stop.is_set()
+    assert video_compat._viewers == {} and not video_compat.halt_viewer("admin|watch-x-p1")

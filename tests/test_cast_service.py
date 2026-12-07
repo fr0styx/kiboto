@@ -423,6 +423,28 @@ def test_a_lost_device_turning_off_and_expiry_end_casts(home, tmp_path, monkeypa
     assert not cast_session._sessions and cast._found["devices"] == {}
 
 
+def test_every_end_of_a_cast_stops_its_live_conversion(home, tmp_path, monkeypatch):
+    """FM-14: stop, expiry and casting off each stop the cast's live conversion, so a TV that ignores
+    Stop no longer holds a conversion slot."""
+    from backend.services import video_compat
+
+    halted = []
+    monkeypatch.setattr(video_compat, "halt_viewer", lambda viewer, **_kw: halted.append(viewer) or True)
+    film = tmp_path / "a.mp4"
+    film.write_bytes(b"x")
+    s = cast_session.start(_ids()["chromecast"], str(film), "a.mp4", "admin")
+    cast_session.stop(s["id"], "admin", False)
+    assert halted == [f"cast|{s['id']}"]
+    s = cast_session.start(_ids()["chromecast"], str(film), "a.mp4", "admin")
+    cast_session._sessions[s["id"]].expires = 0
+    with pytest.raises(KeyError):
+        cast_session.status(s["id"], "admin", False)
+    assert halted[-1] == f"cast|{s['id']}"
+    s = cast_session.start(_ids()["chromecast"], str(film), "a.mp4", "admin")
+    cast.save(False)
+    assert halted[-1] == f"cast|{s['id']}" and len(halted) == 3
+
+
 def test_no_address_of_its_own_is_said(home, tmp_path, monkeypatch):
     monkeypatch.setitem(CC_RAW, "via", "")
     monkeypatch.setattr(cast_find, "via", lambda ip: "")
