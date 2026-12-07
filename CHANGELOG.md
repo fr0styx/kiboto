@@ -178,6 +178,8 @@ Files sent through a send-me-files link into a person's own folder now count aga
 
 Files: zipping, copying, moving or archiving the homes folder or the pool above it now asks for each other person's private folder first; share links on them are refused, and the homes folder can't be renamed or deleted in Files.
 
+Files and search: another person's private folder opened through its snapshot folders (btrfs `@snapshots`, ZFS .zfs/snapshot) now asks for the administrator's own password, like the folder itself.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

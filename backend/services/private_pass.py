@@ -95,6 +95,31 @@ def clear() -> None:
         _passes.clear()
 
 
+SNAPSHOT_HOME = "homes."  # btrfs: <pool>/@snapshots/homes.<person>@auto-<time> is one person's folder
+
+
+def live_paths(path: str, homes: str) -> list[str]:
+    """Where the files a snapshot path shows live now (FM-2): <dataset>/.zfs/snapshot/<snap>/rest is
+    <dataset>/rest; <pool>/@snapshots/homes.<person>@<tag>/rest is that person's folder; another
+    <pool>/@snapshots/<share>@<tag>/rest is the share's. A list of snapshots stands for what they copy,
+    whole. The path itself comes last; outside the snapshot areas it is the only one."""
+    parts = path.split("/")
+    for i, part in enumerate(parts):
+        base = "/".join(parts[:i]) or "/"
+        if part == ".zfs":
+            tail = parts[i + 3 :] if len(parts) > i + 2 and parts[i + 1] == "snapshot" else []
+            return [os.path.join(base, *tail), path]
+        if part == "@snapshots":
+            name = parts[i + 1].split("@", 1)[0] if len(parts) > i + 1 else ""
+            tail = parts[i + 2 :]
+            if name.startswith(SNAPSHOT_HOME) and name[len(SNAPSHOT_HOME) :]:
+                return [os.path.join(homes, name[len(SNAPSHOT_HOME) :], *tail), path]
+            if name:
+                return [os.path.join(base, name, *tail), os.path.join(base, "@shares", name, *tail), path]
+            return [base, path]
+    return [path]
+
+
 def _seen(path: str, resolve: bool) -> list[str]:
     raw = os.path.normpath(str(path or "")).replace("\\", "/")
     if not raw.startswith("/"):
@@ -104,30 +129,33 @@ def _seen(path: str, resolve: bool) -> list[str]:
 
 def others_owner(path: str, principal: Any, resolve: bool = True) -> str:
     """Whose private folder path is in, when it is someone else's ("" otherwise, and for the
-    folder that holds everyone's, which only lists names)."""
+    folder that holds everyone's, which only lists names). A snapshot of a private folder is that
+    folder too (FM-2)."""
     from backend import places
 
     me = str(getattr(principal, "username", "") or "").lower()
     roots = places.homes_roots(resolve=resolve)
-    for p in _seen(path, resolve):
-        for root in roots:
-            if p.startswith(root.rstrip("/") + "/"):
-                owner = p[len(root) :].strip("/").split("/", 1)[0].lower()
-                if owner and owner != me:
-                    return owner
+    for seen in _seen(path, resolve):
+        for p in live_paths(seen, roots[0]):
+            for root in roots:
+                if p.startswith(root.rstrip("/") + "/"):
+                    owner = p[len(root) :].strip("/").split("/", 1)[0].lower()
+                    if owner and owner != me and owner != ".zfs":
+                        return owner
     return ""
 
 
 def holds_homes(path: str, resolve: bool = True) -> bool:
-    """The path is a homes folder or a folder above one (the pool, /mnt): zipping, copying or sharing
-    it carries every person's private folder along (FM-1)."""
+    """The path is a homes folder, a folder above one (the pool, /mnt), or a snapshot of one: zipping,
+    copying or sharing it carries every person's private folder along (FM-1, FM-2)."""
     from backend import places
 
     roots = places.homes_roots(resolve=resolve)
-    for p in _seen(path, resolve):
-        above = p.rstrip("/") + "/"
-        if any(root == p or root.startswith(above) for root in roots):
-            return True
+    for seen in _seen(path, resolve):
+        for p in live_paths(seen, roots[0]):
+            above = p.rstrip("/") + "/"
+            if any(root == p or root.startswith(above) for root in roots):
+                return True
     return False
 
 
