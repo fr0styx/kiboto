@@ -508,6 +508,8 @@ VMs: a disk can now be made bigger while its machine runs; it always failed with
 
 VMs: on Kiboto OS a linked clone of a machine in its own dataset or subvolume is now refused at once with a plain reason (make a full clone), and no longer leaves an empty dataset behind each time.
 
+Apps: the copy made before an update now also keeps a database the app reaches by its name only (such as DB_HOST=db), so "Go back with data" puts the database back too.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

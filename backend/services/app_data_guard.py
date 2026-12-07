@@ -185,8 +185,9 @@ def _within(inner: str, outer: str) -> bool:
 
 def tied_parts(project: str, chosen: list[dict[str, Any]], others: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Of `others` (the rest of a Compose project), the parts tied to the `chosen` ones, directly or
-    through each other: one waits for the other (depends_on, either way), or they share a folder of
-    their own or a named volume. A part of the project that only sits beside them is not one."""
+    through each other: one waits for the other (depends_on, either way), one names the other as a
+    host in an address variable (DB_HOST=db), or they share a folder of their own or a named volume.
+    A part of the project that only sits beside them is not one."""
     if not others:
         return []
     from_file = _file_depends(project)
@@ -205,10 +206,34 @@ def tied_parts(project: str, chosen: list[dict[str, Any]], others: list[dict[str
     return tied[len(chosen) :]
 
 
+# environment variables that hold another part's address: DB_HOST=db, DATABASE_URL=postgres://u@db/x
+_ADDRESS_KEY = re.compile(r"HOST|URL|URI|ADDR|SERVER|DSN|CONN|ENDPOINT", re.I)
+_HOST_SPLIT = re.compile(r"[^A-Za-z0-9_.-]+")
+
+
+def _hosts_named(info: dict[str, Any]) -> set[str]:
+    """The host names a part's address variables name (lower case)."""
+    found: set[str] = set()
+    for entry in (info.get("Config") or {}).get("Env") or []:
+        key, _, value = str(entry).partition("=")
+        if value and _ADDRESS_KEY.search(key):
+            found |= {t.lower() for t in _HOST_SPLIT.split(value) if t}
+    return found
+
+
+def _names_host(part: dict[str, Any], other: dict[str, Any]) -> bool:
+    """`part` reaches `other` by its service or container name: a database linked by host name only,
+    with no depends_on and folders of its own (OS10-APPSVM-8)."""
+    names = {n.lower() for n in (_service(other), _name(other)) if n}
+    return bool(names & _hosts_named(part))
+
+
 def _tie(
     part: dict[str, Any], member: dict[str, Any], names: set[str], from_file: dict[str, set[str]], places: dict
 ) -> bool:
     if _waits_for(part, from_file) & names or _service(part) in _waits_for(member, from_file):
+        return True
+    if _names_host(part, member) or _names_host(member, part):
         return True
     return _overlap(places[id(part)], places[id(member)])
 
