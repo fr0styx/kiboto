@@ -696,6 +696,8 @@ A virtual machine whose folder can't be made is no longer left in the list witho
 
 The message shown when a home folder is a link, not a folder, now appears in the person's language on the sign-in and invite screens.
 
+A linked VM copy on ZFS that fails half-way no longer leaves a stray dataset and snapshot behind.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

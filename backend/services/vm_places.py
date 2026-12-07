@@ -366,16 +366,35 @@ def _zfs_link(vm_id: str, new_id: str, src: str) -> str:
     if not top or own != f"{top}/{vm_id}":
         raise PlaceRefused("The machine's dataset is not one of the machines' dataset's own.")
     snap = f"{own}@{LINK_TAG}{new_id}"
+    clone = f"{top}/{new_id}"
     replication_engine.run_tool(["zfs", "snapshot", "--", snap])
     try:
-        replication_engine.run_tool(["zfs", "clone", "--", snap, f"{top}/{new_id}"])
+        replication_engine.run_tool(["zfs", "clone", "--", snap, clone])
     except (OSError, RuntimeError):
+        _drop_half_clone(clone, snap)
         try:
             replication_engine.run_tool(["zfs", "destroy", "--", snap])
         except (OSError, RuntimeError) as e:
             logger.warning("[VMs] snapshot %s of a linked copy that was not made stays: %s", snap, e)
         raise
     return snap
+
+
+def _drop_half_clone(clone: str, snap: str) -> None:
+    """`zfs clone` can make the dataset and still fail (it could not be mounted, say); that clone holds
+    the snapshot, so it goes first, but only when it is the clone of this very snapshot."""
+    from backend.services import replication_engine
+
+    try:
+        origin = replication_engine.run_tool(["zfs", "get", "-H", "-o", "value", "origin", "--", clone]).strip()
+    except (OSError, RuntimeError):
+        return  # no such dataset: the clone was never made
+    if origin != snap:
+        return
+    try:
+        replication_engine.run_tool(["zfs", "destroy", "--", clone])
+    except (OSError, RuntimeError) as e:
+        logger.warning("[VMs] half-made linked copy %s stays: %s", clone, e)
 
 
 def _tidy_copy(folder: str) -> None:

@@ -221,6 +221,39 @@ def test_a_clone_that_fails_takes_its_snapshot_away(door, monkeypatch):
     assert not (door["root"] / "vm-b").exists()
 
 
+def test_a_clone_made_but_not_mounted_goes_with_its_snapshot(door, monkeypatch):
+    snap = "tank/vms/vm-a@kiboto-linked-vm-b"
+
+    def run_tool(cmd, timeout=600, **_kw):
+        door["calls"].append(cmd)
+        if cmd[1] == "clone":
+            raise replication_engine.ReplicationError("filesystem successfully created, but not mounted")
+        return snap + "\n" if cmd[:2] == ["zfs", "get"] else ""
+
+    monkeypatch.setattr(replication_engine, "run_tool", run_tool)
+    with pytest.raises(replication_engine.ReplicationError):
+        vm_places.link_here("vm-a", "vm-b")
+    assert [c for c in door["calls"] if c[:2] == ["zfs", "destroy"]] == [
+        ["zfs", "destroy", "--", "tank/vms/vm-b"],
+        ["zfs", "destroy", "--", snap],
+    ]
+
+
+def test_a_failed_clone_never_destroys_a_dataset_it_did_not_make(door, monkeypatch):
+    def run_tool(cmd, timeout=600, **_kw):
+        door["calls"].append(cmd)
+        if cmd[1] == "clone":
+            raise replication_engine.ReplicationError("dataset already exists")
+        return "-\n" if cmd[:2] == ["zfs", "get"] else ""
+
+    monkeypatch.setattr(replication_engine, "run_tool", run_tool)
+    with pytest.raises(replication_engine.ReplicationError):
+        vm_places.link_here("vm-a", "vm-b")
+    assert [c for c in door["calls"] if c[:2] == ["zfs", "destroy"]] == [
+        ["zfs", "destroy", "--", "tank/vms/vm-a@kiboto-linked-vm-b"]
+    ]
+
+
 @pytest.mark.parametrize(
     "case",
     ["running", "unknown", "same", "unmanaged", "there", "folder", "foreign"],
