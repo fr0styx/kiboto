@@ -546,6 +546,8 @@ Settings search scrolls to and highlights cards that appear a moment after their
 
 The calendar shows next January's events in December, and December's in January.
 
+A desktop icon dropped under the Getting started panel moves to the next free spot instead of hiding where it cannot be picked up.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -177,6 +177,55 @@ describe('the desktop icon grid', () => {
   });
 });
 
+describe('an icon let go under Getting started', () => {
+  it('takes the next free slot instead of hiding under the panel, out of reach', async () => {
+    const { initDraggableDesktopIcons } = await import('../components/dock/desktop-icons.js');
+    const ids = ['management-desktop-icon', 'containers-desktop-icon'];
+    desktop(ids);
+    const card = document.createElement('div');
+    card.className = 'getting-started-card';
+    document.body.appendChild(card);
+    initDraggableDesktopIcons();
+    const panel = { left: 196, top: 72, right: 576, bottom: 472, width: 380, height: 400 };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+      if (this === card) return /** @type {DOMRect} */ (panel);
+      const left = parseInt(this.style.left, 10) || 0;
+      const top = parseInt(this.style.top, 10) || 0;
+      return /** @type {DOMRect} */ ({
+        left,
+        top,
+        width: ICON_W,
+        height: ICON_H,
+        right: left + ICON_W,
+        bottom: top + ICON_H,
+      });
+    });
+    const el = document.getElementById('management-desktop-icon');
+    const dropAt = (left, top) => {
+      const from = spot('management-desktop-icon');
+      el.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerType: 'mouse',
+          button: 0,
+          clientX: from.left + 5,
+          clientY: from.top + 5,
+        })
+      );
+      const move = { clientX: left + 5, clientY: top + 5, cancelable: true };
+      document.dispatchEvent(new PointerEvent('pointermove', move));
+      document.dispatchEvent(new PointerEvent('pointerup', {}));
+    };
+    dropAt(colLeft(2), rowTop(1));
+    const at = spot('management-desktop-icon');
+    expect(at).toEqual({ left: colLeft(2), top: rowTop(4) }); // down its column, the first slot below the panel
+    expect(at.top).toBeGreaterThanOrEqual(panel.bottom);
+    expect(saved()['management-desktop-icon']).toEqual(at);
+    card.hidden = true; // with the panel closed, the spot is kept
+    dropAt(colLeft(2), rowTop(1));
+    expect(spot('management-desktop-icon')).toEqual({ left: colLeft(2), top: rowTop(1) });
+  });
+});
+
 describe('moving an icon without a mouse (OS10-UI-16)', () => {
   const ids = ['management-desktop-icon', 'containers-desktop-icon', 'photos-desktop-icon'];
   const pointer = (type, x, y, extra = {}) =>

@@ -682,19 +682,40 @@ export function initDraggableDesktopIcons() {
     top: Math.max(ORIGIN_Y, window.innerHeight - (el.offsetHeight || ICON_H) - 70),
   });
 
-  /** An icon let go where it stands: kept inside the screen, moved to a free slot when it is on another, saved. */
+  /** The boxes of panels drawn over the desktop icons (Getting started): an icon let go under one
+   *  would be out of reach, as the panel takes the pointer. */
+  const panelsOverIcons = () =>
+    [...document.querySelectorAll('.getting-started-card')]
+      .filter((p) => !(/** @type {HTMLElement} */ (p).hidden))
+      .map((p) => p.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0);
+  const underPanel = (left, top, panels) =>
+    panels.some((r) => left < r.right && left + ICON_W > r.left && top < r.bottom && top + ICON_H > r.top);
+  /** The grid's slots under those panels, as taken spots, so a free slot is never one of them. */
+  const slotsUnder = (panels, max) => {
+    const taken = [];
+    for (let left = ORIGIN_X; left <= max.left; left += PITCH_X)
+      for (let top = ORIGIN_Y; top <= max.top; top += PITCH_Y)
+        if (underPanel(left, top, panels)) taken.push({ id: '@panel', left, top });
+    return taken;
+  };
+
+  /** An icon let go where it stands: kept inside the screen, moved to a free slot when it is on
+   *  another or under a panel, saved. */
   const settleIcon = (el, id) => {
     const dropped = standsAt(el);
     const max = maxSpot(el);
     let finalLeft = Math.max(ORIGIN_X, Math.min(max.left, Math.round(dropped.left)));
     let finalTop = Math.max(ORIGIN_Y, Math.min(max.top, Math.round(dropped.top)));
+    const panels = panelsOverIcons();
     const otherPositions = getAllIconElements()
       .filter((item) => item.id !== id)
       .map((item) => {
         const r = item.el.getBoundingClientRect();
         return { id: item.id, left: Math.round(r.left), top: Math.round(r.top) };
-      });
-    if (isPositionOccupied(finalLeft, finalTop, otherPositions, id)) {
+      })
+      .concat(slotsUnder(panels, max));
+    if (underPanel(finalLeft, finalTop, panels) || isPositionOccupied(finalLeft, finalTop, otherPositions, id)) {
       ({ left: finalLeft, top: finalTop } = findNextFreeSlot(
         finalLeft,
         finalTop,
