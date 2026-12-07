@@ -123,8 +123,30 @@ def sso_settings(request: Request) -> dict[str, Any]:
     return cfg
 
 
-@router.put("/settings", dependencies=[Depends(require_scope("users:write", "system:config"))])
-def sso_save_settings(req: OidcSettings, request: Request) -> dict[str, Any]:
+def _roles_within(principal: AuthenticatedPrincipal, changes: dict[str, Any]) -> None:
+    """403 when sign-in settings would give a role the caller could not give themselves: the
+    default role, a mapped role, or administrator groups (always superadmin). A user manager made
+    their own provider hand out superadmin (OS10-SEC-9); creating a person checks the same (SEC-4)."""
+    from backend.api.auth import role_within
+
+    scopes = list(getattr(principal, "scopes", None) or [])
+    wanted = [changes.get("default_role"), *(changes.get("role_map") or {}).values()]
+    if changes.get("admin_groups"):
+        wanted.append("superadmin")
+    for role in wanted:
+        if role and not role_within(scopes, str(role)):
+            raise HTTPException(
+                status_code=403, detail="Sign-in settings can't give a role that can do more than you can."
+            )
+
+
+# saving sign-in settings decides who becomes what: an administrator's change (system:config), not a
+# user manager's (OS10-SEC-9)
+@router.put("/settings", dependencies=[Depends(require_scope("system:config"))])
+def sso_save_settings(
+    req: OidcSettings, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    _roles_within(principal, req.model_dump())
     try:
         cfg = oidc.save_config(req.model_dump())
     except oidc.OidcError as e:
@@ -160,10 +182,13 @@ def ldap_settings() -> dict[str, Any]:
     return ldap_auth.masked_config()
 
 
-@ldap_router.put("/settings", dependencies=[Depends(require_scope("users:write", "system:config"))])
-def ldap_save_settings(req: LdapSettings) -> dict[str, Any]:
+@ldap_router.put("/settings", dependencies=[Depends(require_scope("system:config"))])
+def ldap_save_settings(
+    req: LdapSettings, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
     from backend.services import ldap_auth
 
+    _roles_within(principal, req.model_dump())
     try:
         return ldap_auth.save_config(req.model_dump())
     except ldap_auth.LdapError as e:

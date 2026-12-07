@@ -602,7 +602,7 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/auth/ldap/settings` | any of `users:write`, `system:config` | Ldap Settings |
-| `PUT` | `/api/v1/auth/ldap/settings` | any of `users:write`, `system:config` | Ldap Save Settings |
+| `PUT` | `/api/v1/auth/ldap/settings` | `system:config` | Ldap Save Settings |
 | `POST` | `/api/v1/auth/ldap/test` | any of `users:write`, `system:config` | Ldap Test |
 
 ### MCP
@@ -977,7 +977,7 @@ request and response schemas.
 | `GET` | `/api/v1/auth/oidc/config` | signed in | Whether to show the single sign-on button, and its label (public) |
 | `GET` | `/api/v1/auth/oidc/login` | signed in | Sso Login |
 | `GET` | `/api/v1/auth/oidc/settings` | any of `users:write`, `system:config` | Sso Settings |
-| `PUT` | `/api/v1/auth/oidc/settings` | any of `users:write`, `system:config` | Sso Save Settings |
+| `PUT` | `/api/v1/auth/oidc/settings` | `system:config` | Sso Save Settings |
 
 ### Smart Media & AI RAG Engine
 

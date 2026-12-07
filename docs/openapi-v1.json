@@ -78810,7 +78810,6 @@
      "LDAP"
     ],
     "x-required-scopes": [
-     "users:write",
      "system:config"
     ]
    }
@@ -79516,7 +79515,6 @@
      "Single sign-on"
     ],
     "x-required-scopes": [
-     "users:write",
      "system:config"
     ]
    }

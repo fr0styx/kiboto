@@ -166,6 +166,8 @@ Sign-in: an app at another port of the NAS's address can no longer read through 
 
 WebDAV: the WebDAV portal's web pages no longer open with Kiboto's sign-in cookie alone; they ask for the portal's own sign-in.
 
+Single sign-on (OIDC and LDAP) settings can now be saved only by an administrator, and they can no longer give a role that can do more than the person saving them.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
