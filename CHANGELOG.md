@@ -682,6 +682,8 @@ Previous versions: when a file has none, people who cannot open Backup are now t
 
 Kiboto OS: restoring an off-site backup into a folder whose name has a space works; it failed before.
 
+Replication to a btrfs pool deletes its old snapshots again, as many as the job keeps; before, none were deleted and they piled up.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
