@@ -120,7 +120,7 @@ def test_someone_who_leaves_leaves_their_groups_even_beside_an_old_member(family
 
 def test_the_routes_list_save_and_remove_groups(family, client, auth_headers, monkeypatch):
     refreshed = []
-    monkeypatch.setattr("backend.services.samba_engine.refresh_access", lambda: refreshed.append(1))
+    monkeypatch.setattr("backend.services.samba_engine.refresh_access", lambda **_kw: refreshed.append(1))
     res = client.get("/api/groups", headers=auth_headers)
     assert res.status_code == 200
     assert res.json()["groups"] == [{"name": "family", "members": ["gr_anna", "gr_ben"]}]
@@ -173,7 +173,7 @@ def test_the_route_forgets_the_levels_after_the_share_goes(client, auth_headers,
     )
     monkeypatch.setattr(storage_api, "get_storage_platform", lambda: fake)
     refreshed = []
-    monkeypatch.setattr("backend.services.samba_engine.refresh_access", lambda: refreshed.append(1))
+    monkeypatch.setattr("backend.services.samba_engine.refresh_access", lambda **_kw: refreshed.append(1))
     res = client.delete("/api/storage/shares/media", headers=auth_headers)
     assert res.status_code == 200, res.text
     assert gone == ["media"] and "media" not in share_access.load_config()["shares"] and refreshed

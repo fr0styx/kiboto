@@ -17,7 +17,7 @@ from backend.users_db import create_user, delete_user, get_user_by_username
 @pytest.fixture
 def refreshed(monkeypatch):
     calls = []
-    monkeypatch.setattr(samba_engine, "refresh_access", lambda: calls.append(1))
+    monkeypatch.setattr(samba_engine, "refresh_access", lambda **_kw: calls.append(1))
     return calls
 
 

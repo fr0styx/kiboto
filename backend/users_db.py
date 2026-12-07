@@ -970,7 +970,8 @@ def update_user_profile(
         if status is not None:
             _bump_people()
             _network_follows_status(user_id, status == "active")
-        _refresh_samba_access()  # their SMB access follows the new role or status (SEC-28)
+        # their SMB access follows the new role or status (SEC-28): a restart only for a loss (ROLESMB-1)
+        _refresh_samba_access(by_person=True)
     if changed and (display_name is not None or email is not None or role_id is not None):
         _people_changed()  # the family sign-in for other apps follows (SET-19)
     if changed and was and status is None and role_id is not None and role_id != was["role_id"]:
@@ -1043,8 +1044,13 @@ def _samba_engine() -> Any:
     return _SAMBA_ENGINE_GETTER() if _SAMBA_ENGINE_GETTER is not None else None
 
 
-def _refresh_samba_access() -> None:
-    if _SAMBA_REFRESH_HOOK is not None:
+def _refresh_samba_access(by_person: bool = False) -> None:
+    """by_person: a person's role or status changed (samba_engine.refresh_access)."""
+    if _SAMBA_REFRESH_HOOK is None:
+        return
+    if by_person:
+        _SAMBA_REFRESH_HOOK(by_person=True)
+    else:
         _SAMBA_REFRESH_HOOK()
 
 

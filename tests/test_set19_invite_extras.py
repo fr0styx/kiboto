@@ -22,7 +22,7 @@ def folders(monkeypatch, tmp_path):
         ],
     )
     refreshed = []
-    monkeypatch.setattr("backend.services.samba_engine.refresh_access", lambda: refreshed.append(1))
+    monkeypatch.setattr("backend.services.samba_engine.refresh_access", lambda **_kw: refreshed.append(1))
     return refreshed
 
 

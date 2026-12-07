@@ -24,7 +24,7 @@ def switched(monkeypatch):
             return True
 
     monkeypatch.setattr(samba_engine, "get_samba_engine", lambda: Engine())
-    monkeypatch.setattr(samba_engine, "refresh_access", lambda: calls.append("refresh"))
+    monkeypatch.setattr(samba_engine, "refresh_access", lambda **_kw: calls.append("refresh"))
     return calls
 
 

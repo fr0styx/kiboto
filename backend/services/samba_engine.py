@@ -336,6 +336,67 @@ def what_changed(old: str, new: str) -> dict[str, Any]:
     }
 
 
+def _ranks(section: str) -> tuple[dict[str, int], int, list[str]] | None:
+    """Who may do what in a section: (the people it names, each 1 to read or 2 to write; everyone
+    else's level, 0 for none; the other lines). None when it names nobody (Samba's own default:
+    anyone with an account), which can't be weighed person by person."""
+    valid, readers, read_only, off, rest = None, set(), True, False, []  # Samba's default: read only
+    for line in _without_audit(section).splitlines():
+        key, _, value = line.partition(" = ")
+        if key == "valid users":
+            valid = set(value.split())
+        elif key == "read list":
+            readers = set(value.split())
+        elif key == "read only":
+            read_only = value == "yes"
+        elif key == "available":
+            off = value == "no"
+        else:
+            rest.append(line)
+    top = 1 if read_only else 2
+    if off:  # a share nobody may open (access_lines)
+        return {}, 0, rest
+    if valid is None:
+        return None
+    if valid == {"%S"}:  # the private folders: each person their own, guests only reading theirs
+        return dict.fromkeys(readers, 1), top, rest
+    return {p: 1 if p in readers else top for p in valid}, 0, rest
+
+
+def loses_access(old: str, new: str) -> bool | None:
+    """Whether a new smb.conf takes anything from anyone (ROLESMB-1): a shared folder or private
+    folder someone may no longer open, or may only read where they wrote. None when a section also
+    changed in another way (a path, a module, blocked addresses), which this does not weigh."""
+    was, now = conf_sections(old), conf_sections(new)
+    if was.get("global") != now.get("global"):
+        return None
+    for name, section in was.items():
+        if name == "global" or now.get(name) == section:
+            continue
+        if name not in now:
+            return True  # gone: whoever had it has lost it
+        a, b = _ranks(section), _ranks(now[name])
+        if a is None or b is None or a[2] != b[2]:
+            return None
+        if a[1] > b[1] or any(a[0].get(p, a[1]) > b[0].get(p, b[1]) for p in {*a[0], *b[0]}):
+            return True
+    return False
+
+
+def _what_to_close(old: str, new: str, by_person: bool) -> dict[str, Any] | None:
+    """What reload_service closes for new settings (what_changed). A change of a person's role or
+    status (by_person) follows what it does to Samba access: if it takes anything from anyone the
+    file server starts again, so lost access ends at once (None); if it only gives (or changes
+    nothing Samba checks), a reload, which drops nobody, not even from their private folder."""
+    changed = what_changed(old, new)
+    if not by_person:
+        return changed
+    lost = loses_access(old, new)
+    if lost is None:  # something else changed too: closed as any change is
+        return changed
+    return None if lost else {"shares": [], "ips": changed["ips"], "homes": False}
+
+
 def accounts_file_replaced() -> bool:
     """Whether Samba's list of accounts (passdb.tdb) is another file than at the last look. A
     settings restore or a takeover puts a new file in its place, and the running file server
@@ -612,8 +673,9 @@ class SambaEngine:
             return True
         return False
 
-    def generate_and_save_conf(self) -> str:
-        """Generates the full smb.conf text and saves it to disk."""
+    def generate_and_save_conf(self, *, by_person: bool = False) -> str:
+        """Generates the full smb.conf text and saves it to disk. by_person: after a change of a
+        person's role or status, which decides by their access whether Samba restarts (_what_to_close)."""
         glob = self._DEFAULT_GLOBAL_CONFIG.strip()
         if not any(getattr(s, "guest_ok", False) for s in self._shares.values()):
             # B11 (SEC-22): no guest share, so a wrong password is refused, never mapped to guest
@@ -727,7 +789,7 @@ class SambaEngine:
         full_conf = "\n".join(conf_lines)
         try:
             with open(SAMBA_CONF_FILE, encoding="utf-8") as f:
-                now: dict[str, Any] | None = what_changed(f.read(), full_conf)  # for reload_service: what to close
+                now: dict[str, Any] | None = _what_to_close(f.read(), full_conf, by_person)  # for reload_service
         except OSError:
             now = None  # no settings before: nothing is known, the server is restarted
         # settings written twice before one reload: what the first writing changed still counts
@@ -1376,13 +1438,17 @@ def _reload_in_place(client: Any, cid: str, changed: dict[str, Any], env: list[s
     return said.status_code == 200 and said.json().get("ExitCode") == 0
 
 
-def refresh_access() -> None:
+def refresh_access(*, by_person: bool = False) -> None:
     """Rewrites smb.conf and reloads Samba after share access or the people change (SEC-28).
-    Nothing to do where Kiboto manages no shares (Unraid, TrueNAS)."""
+    Nothing to do where Kiboto manages no shares (Unraid, TrueNAS). by_person: a person's role or
+    status changed; Samba restarts only when that takes access from someone (ROLESMB-1)."""
     try:
         engine = get_samba_engine()
         if engine.list_shares():
-            engine.generate_and_save_conf()
+            if by_person:
+                engine.generate_and_save_conf(by_person=True)
+            else:
+                engine.generate_and_save_conf()
             engine.reload_service()
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, sqlite3.Error):
         ignored("backend.services.samba_engine.refresh_access")
@@ -1399,8 +1465,11 @@ def _users_db_samba_engine() -> Any:
     return get_samba_engine()
 
 
-def _users_db_refresh_access() -> None:
-    refresh_access()
+def _users_db_refresh_access(by_person: bool = False) -> None:
+    if by_person:
+        refresh_access(by_person=True)
+    else:
+        refresh_access()
 
 
 from backend import users_db as _users_db_for_samba  # noqa: E402

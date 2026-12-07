@@ -38,7 +38,7 @@ PEOPLE = [
 def data(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
     refreshed = []
-    monkeypatch.setattr("backend.services.samba_engine.refresh_access", lambda: refreshed.append(1))
+    monkeypatch.setattr("backend.services.samba_engine.refresh_access", lambda **_kw: refreshed.append(1))
     sa.save_config({"default_level": "none", "shares": {"media": {"users": {"carl": "none"}}}})
     return tmp_path, refreshed
 

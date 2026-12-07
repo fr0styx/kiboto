@@ -4,7 +4,7 @@ from backend import users_db
 
 
 def test_people_and_sign_ins_move_the_count(monkeypatch):
-    monkeypatch.setattr("backend.services.samba_engine.refresh_access", lambda: None)
+    monkeypatch.setattr("backend.services.samba_engine.refresh_access", lambda **_kw: None)
     start = users_db.people_rev()
     user = users_db.create_user("rev_ida", "Ida", "Some-Pass-12345", role_id="kid")
     after_add = users_db.people_rev()
