@@ -117,3 +117,14 @@ def test_the_copys_database_is_put_back_whole_with_its_owner_and_mode(two):
     assert conn.execute("SELECT count(*) FROM sessions").fetchone()[0] == 0
     conn.close()
     assert not [n for n in os.listdir(db.parent) if ".carry-" in n]  # no half-written file left
+
+
+def test_passkeys_and_tokens_removed_since_stay_removed_and_the_second_step_is_todays(two):
+    tmp, data, copy = two
+    boot_carry.carry_forward(str(copy), str(data), keys_dir=str(tmp / "no-keys"))
+    conn = sqlite3.connect(_copy_db(copy, data))
+    assert [r[0] for r in conn.execute("SELECT id FROM passkeys")] == ["pk-kept"]
+    assert [r[0] for r in conn.execute("SELECT token_id FROM api_tokens")] == ["tk-kept"]
+    mfa = dict(conn.execute("SELECT username, mfa_secret FROM users").fetchall())
+    assert mfa == {"sam": "TODAYSECRET", "old": ""}  # an account only the copy has keeps its own
+    conn.close()

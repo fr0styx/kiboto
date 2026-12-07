@@ -9,7 +9,9 @@ So root, while it stages the copy (boot_environments.promote_copy), carries forw
 - every key file there is today that the copy lacks (add only: nothing in the copy is removed or
   replaced);
 - the password of every account that is in both and whose password changed since, and it signs
-  everyone out of the copy (its sessions are that day's).
+  everyone out of the copy (its sessions are that day's);
+- what was taken away since stays away (OS10-OS-2): a passkey removed or an API token revoked since
+  is taken out of the copy, and each account in both keeps today's second sign-in step.
 Everything else goes back to that day: accounts made since are gone, accounts deleted since are back,
 and roles and access are as they were. preview() lists these for the confirmation before anything
 is done. Root runs this; nothing here wakes a drive (the system disk only)."""
@@ -73,6 +75,7 @@ class NotPlain(ValueError):
 _READ = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
 _DIR = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
 _ACCOUNT_KEYS = ("id", "username", "password_hash", "role_id", "status", "must_change_password")
+_MFA = ("mfa_enabled", "mfa_secret", "mfa_recovery_codes_json")  # gitleaks:allow (column names)
 
 
 def _copy_out(dir_fd: int, name: str, dest: str) -> bool:
@@ -115,6 +118,22 @@ def _read_accounts(db: str) -> dict[str, dict[str, Any]]:
     return {str(r[0]): dict(zip(_ACCOUNT_KEYS, r, strict=True)) for r in rows}
 
 
+def _read_rest(db: str) -> dict[str, Any]:
+    """What else today's database says that a copy must not undo: the passkeys and API tokens there
+    are now (one removed or revoked since stays gone), and each account's second sign-in step."""
+    out: dict[str, Any] = {"passkeys": None, "tokens": None, "mfa": {}}
+    conn = sqlite3.connect(db)
+    try:
+        for key, query in (("passkeys", "SELECT id FROM passkeys"), ("tokens", "SELECT token_id FROM api_tokens")):
+            with contextlib.suppress(sqlite3.Error):  # a database from before passkeys or tokens
+                out[key] = {str(r[0]) for r in conn.execute(query).fetchall()}
+        with contextlib.suppress(sqlite3.Error):
+            out["mfa"] = {str(r[0]): tuple(r[1:]) for r in conn.execute(f"SELECT id, {', '.join(_MFA)} FROM users")}
+    finally:
+        conn.close()
+    return out
+
+
 def _open_parent(db: str) -> int | None:
     try:
         return os.open(os.path.dirname(db) or ".", os.O_RDONLY | os.O_DIRECTORY)
@@ -126,13 +145,17 @@ def accounts(db: str) -> dict[str, dict[str, Any]]:
     """The accounts in a users database, by id ({} when there is none). Read from a copy of its files,
     so neither the running database nor the copy's is touched; NotPlain when one of them is not a
     plain file."""
+    return _today(db)[0]
+
+
+def _today(db: str) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
     dfd = _open_parent(db)
     if dfd is None:
-        return {}
+        return {}, {}
     try:
         with tempfile.TemporaryDirectory(prefix="kb-carry-") as tmp:
             got = _db_out(dfd, os.path.basename(db), tmp)
-            return _read_accounts(got) if got else {}
+            return (_read_accounts(got), _read_rest(got)) if got else ({}, {})
     finally:
         os.close(dfd)
 
@@ -193,9 +216,27 @@ def _put_back(dir_fd: int, name: str, src: str, like: os.stat_result | None, mod
     os.rename(tmp, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
 
 
-def carry_passwords(copy_root: str, data_dir: str, now: dict[str, dict[str, Any]]) -> list[str]:
+def _undo_since(conn: sqlite3.Connection, both: set[str], rest: dict[str, Any]) -> None:
+    """In the copy's database: passkeys and API tokens there are no longer today removed (a lost phone's
+    passkey, a token revoked), and today's second sign-in step for the accounts in both."""
+    for table, col, keep in (("passkeys", "id", rest.get("passkeys")), ("api_tokens", "token_id", rest.get("tokens"))):
+        if keep is None:
+            continue  # today's database has no such table: nothing to compare
+        with contextlib.suppress(sqlite3.OperationalError):  # the copy's has none
+            ids = [str(r[0]) for r in conn.execute(f"SELECT {col} FROM {table}").fetchall()]  # noqa: S608 (fixed names)
+            for gone in [i for i in ids if i not in keep]:
+                conn.execute(f"DELETE FROM {table} WHERE {col} = ?", (gone,))  # noqa: S608 (fixed names)
+    mfa = rest.get("mfa") or {}
+    with contextlib.suppress(sqlite3.OperationalError):  # a copy from before the second step
+        for i in both & mfa.keys():
+            conn.execute(f"UPDATE users SET {' = ?, '.join(_MFA)} = ? WHERE id = ?", (*mfa[i], i))  # noqa: S608
+
+
+def carry_passwords(
+    copy_root: str, data_dir: str, now: dict[str, dict[str, Any]], rest: dict[str, Any] | None = None
+) -> list[str]:
     """Writes today's password of every account in both whose password changed since into the copy's
-    database and signs everyone out of the copy.
+    database, takes out what was removed since (_undo_since), and signs everyone out of the copy.
     The database is changed in root's own folder and put back as a new file: the copy's data folder
     is the web process's, so nothing there is opened by name or written through. Returns the names
     carried; NotPlain when the copy's database or its -wal or -shm is not a plain file."""
@@ -217,6 +258,7 @@ def carry_passwords(copy_root: str, data_dir: str, now: dict[str, dict[str, Any]
                         "UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ?",
                         (now[i]["password_hash"], now[i]["must_change_password"] or 0, i),
                     )
+                _undo_since(conn, set(then.keys() & now.keys()), rest or {})
                 with contextlib.suppress(sqlite3.OperationalError):  # a database from before sessions were kept
                     conn.execute("DELETE FROM sessions")
                 conn.commit()
@@ -233,13 +275,14 @@ def carry_passwords(copy_root: str, data_dir: str, now: dict[str, dict[str, Any]
 
 
 def carry_forward(copy_root: str, data_dir: str, keys_dir: str | None = None) -> dict[str, list[str]]:
-    """Root, on the staged copy: today's keys it lacks and today's changed passwords go into it."""
+    """Root, on the staged copy: today's keys it lacks and today's changed passwords go into it;
+    passkeys and tokens removed since stay removed."""
     keys_dir = KEYS_DIR if keys_dir is None else keys_dir
     keys = carry_keys(keys_dir, inside(copy_root, keys_dir)) if os.path.isdir(keys_dir) else []
     passwords: list[str] = []
     if data_dir:
-        now = accounts(os.path.join(data_dir, USERS_DB))
-        passwords = carry_passwords(copy_root, data_dir, now) if now else []
+        now, rest = _today(os.path.join(data_dir, USERS_DB))
+        passwords = carry_passwords(copy_root, data_dir, now, rest) if now else []
     return {"keys": keys, "passwords": passwords}
 
 

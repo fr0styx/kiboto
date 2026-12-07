@@ -242,6 +242,8 @@ Settings: the secret key is read only from a small plain file, so a link, FIFO o
 
 Console reset: the root service keeps its own hash of the one-time password it made, and no longer copies a password hash or second step from the accounts database.
 
+Make permanent: a passkey removed or an API token revoked since the copy was made stays removed, and each account keeps today's second sign-in step.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
