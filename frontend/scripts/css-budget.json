@@ -3,7 +3,7 @@
   "buttonClasses": 76,
   "inlineStyles": 969,
   "emojiIcons": 2,
-  "colours": 2507,
+  "colours": 2503,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -57,6 +57,7 @@
   },
   "coloursPerFile": {
     "frontend/index.html": 25,
+    "frontend/src/components/account-security.js": 4,
     "frontend/src/components/auth.js": 7,
     "frontend/src/components/chassis-visualizer.js": 98,
     "frontend/src/components/container-modal.js": 7,
@@ -85,7 +86,7 @@
     "frontend/src/components/metrics-view.js": 4,
     "frontend/src/components/phone-backup.js": 2,
     "frontend/src/components/remote-access.js": 2,
-    "frontend/src/components/settings.js": 26,
+    "frontend/src/components/settings.js": 18,
     "frontend/src/components/setup-wizard.js": 4,
     "frontend/src/components/stack-modal.js": 17,
     "frontend/src/components/terminal-view.js": 22,

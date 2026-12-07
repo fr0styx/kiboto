@@ -556,6 +556,8 @@ The console share page names its screen in your language for screen readers.
 
 "Ask me later" on the home-network question at the end of setup now holds when the page is reloaded.
 
+On a phone, Sign out and the password form in Settings > My account did nothing; they work now.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -10,6 +10,8 @@ import { fetchAndRenderNotificationConfig } from './notifications.js';
 /** @returns {boolean} true when the administrator's part was loaded too */
 export function loadSecurityPane() {
   const adminToo = !hideAdminOnly(document.getElementById('mgmt-pane-security'));
+  // "turn off the default admin": settings.js wires it only at the desktop, never on a phone
+  import('../account-security.js').then((m) => m.installAccountSecurity()).catch(() => {});
   if (adminToo) {
     import('../guard-panel.js').then((m) => m.renderGuardPanel()).catch(() => {});
     import('../activity-settings.js').then((m) => m.renderActivitySettings()).catch(() => {}); // syslog, alerts
@@ -28,6 +30,8 @@ export function loadSecurityPane() {
 export function loadAccountPane() {
   const adminToo = !hideAdminOnly(document.getElementById('mgmt-pane-account'));
   import('../users.js').then((m) => m.loadAccountParts()).catch(() => {});
+  // the password form and Sign out: settings.js wires them only at the desktop, never on a phone
+  import('../account-security.js').then((m) => m.installAccountSecurity()).catch(() => {});
   import('./user-data.js').then((m) => m.installMyData()).catch(() => {}); // your data (B8)
   import('../my-activity.js').then((m) => m.renderMyActivity()).catch(() => {}); // their own sign-ins and changes
   import('./media-online.js').then((m) => m.installMediaOnline()).catch(() => {}); // the player's TMDb and OpenSubtitles
