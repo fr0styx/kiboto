@@ -118,6 +118,16 @@ describe('the end of setup', () => {
     expect(document.getElementById('setup-wizard-modal').classList.contains('open')).toBe(false);
   });
 
+  it('"Ask me later" at the end of setup holds through a reload of that tab (VM trial 18)', async () => {
+    /** @type {any} */ (window).openGettingStarted = vi.fn();
+    const { askHomeThenGettingStarted } = await import('../components/setup-wizard.js');
+    const { askHomeOnKeptSession } = await import('../components/first-password.js');
+    await askHomeThenGettingStarted(); // the question, put off
+    expect(sessionStorage.getItem('kiboto_home_asked')).toBe('1');
+    expect(askHomeOnKeptSession({ id: 'u1', username: 'sam', scopes: ['*'] })).toBeNull(); // the reload
+    expect(askHomeNetworkAtSignIn).toHaveBeenCalledTimes(1);
+  });
+
   it('setup is done even when the question cannot load', async () => {
     askHomeNetworkAtSignIn.mockRejectedValueOnce(new Error('offline'));
     /** @type {any} */ (window).openGettingStarted = vi.fn();

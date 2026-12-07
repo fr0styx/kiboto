@@ -554,6 +554,8 @@ The default-password warning no longer appears in English during first-run setup
 
 The console share page names its screen in your language for screen readers.
 
+"Ask me later" on the home-network question at the end of setup now holds when the page is reloaded.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

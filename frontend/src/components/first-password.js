@@ -39,8 +39,12 @@ const ASKED = 'kiboto_home_asked';
 // a locked session, or a step after signing in that opens itself: the wizard, an own password, two-step setup
 const DUE_FIRST = ['session_locked', 'is_default_password', 'must_change_password', 'mfa_setup_required']; // gitleaks:allow (field names, not a secret)
 
-/** A public network seen at the first start: which network is home (OSIMAGE-9); nothing loads otherwise. */
-function askWhichNetworkIsHome(store = sessionStorage) {
+/**
+ * A public network seen at the first start: which network is home (OSIMAGE-9); nothing loads
+ * otherwise. The one way it is asked, at sign-in, on a kept session and at the end of setup, so
+ * each marks this tab as asked: "Ask me later" and a reload does not ask again.
+ */
+export function askWhichNetworkIsHome(store = sessionStorage) {
   try {
     store.setItem(ASKED, '1'); // a reload of this tab does not ask again
   } catch {

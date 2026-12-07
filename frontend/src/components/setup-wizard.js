@@ -693,8 +693,9 @@ export function rememberedAtSignIn() {
  */
 export async function askHomeThenGettingStarted() {
   try {
-    const m = await import('./home-network.js');
-    await m.askHomeNetworkAtSignIn();
+    // asked as at sign-in, so this tab is marked asked: a reload after "Ask me later" does not ask again
+    const m = await import('./first-password.js');
+    await m.askWhichNetworkIsHome();
   } catch {
     /* the question could not load: setup is done all the same */
   }
