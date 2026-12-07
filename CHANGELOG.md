@@ -690,6 +690,8 @@ Moving an app or the installer images off the system disk finishes again; it sto
 
 kiboto reset-admin at the console now really signs the administrator out everywhere; a session from before the reset kept working until Kiboto restarted.
 
+When the homes folder has been replaced by a link, deleting a person or changing their storage limit is refused before anything changes, and says which link; before, the account could be deleted with its folder left behind.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

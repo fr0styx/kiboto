@@ -14127,6 +14127,7 @@ export default {
   "seclog.private_refused": "{user} 输入了错误的密码，试图打开另一个人的私人文件夹",
   "err.not_private": "那不是另一个人的私人文件夹。",
   "srv.share_covers_homes": "这个文件夹里有各人的私人文件夹。请选择 homes 文件夹之外的文件夹：每个人已经可以访问自己的私人文件夹。",
+  "srv.place_not_a_folder": "{path} 是链接，不是文件夹：没有做任何更改。",
   "srv.share_force_on_homes": "包含私人文件夹的共享不能以同一个用户或组打开文件：请清空 force user 和 force group。",
   "srv.nfs_covers_homes": "这个文件夹里有各人的私人文件夹。请为 NFS 共享选择 homes 文件夹之外的文件夹。",
   "srv.nfs_force_on_homes": "包含私人文件夹的 NFS 共享必须把每个客户端映射为文件服务器的用户（all_squash、65534 和 100）。",

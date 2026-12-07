@@ -1457,12 +1457,23 @@ def _quota_enforcement(user: dict[str, Any]) -> dict[str, Any] | None:
     return enforcement(user.get("home_directory") or home_of(user.get("username") or ""))
 
 
+def _quota_link_refusal(before: dict[str, Any], quota_bytes: int | None) -> str:
+    """A changed limit goes to the person's folder through the root service: the link it would refuse,
+    found before the account is changed (see user_spaces.homes_link_refusal), or ""."""
+    if quota_bytes is None or quota_bytes == before.get("storage_quota_bytes") or not before.get("username"):
+        return ""
+    from backend.services.user_spaces import homes_link_refusal
+
+    return homes_link_refusal(before["username"])
+
+
 def _apply_quota(username: str, quota_bytes: int) -> None:
+    from backend.door import DoorError
     from backend.services.user_spaces import set_quota
 
     try:
         set_quota(username, quota_bytes)
-    except OSError as e:
+    except (OSError, DoorError) as e:
         logger.warning("[Users] %s: the new limit didn't reach the filesystem: %s", username, e)
 
 
@@ -1760,6 +1771,9 @@ def update_user_endpoint(user_id: str, data: UserUpdateRequest, request: Request
     refused = admin_copy.role_change(before, role_to_set, current["id"], data.current_password or "")
     if refused is not None:  # Kiboto OS: the root service's copy follows who is an administrator
         return refused
+    link = _quota_link_refusal(before, quota_to_set)
+    if link:
+        return _not_a_folder(link)
     ok = update_user_profile(
         user_id=user_id,
         display_name=data.display_name,
@@ -1909,12 +1923,24 @@ async def _confirm_person_delete(
     confirm_or_raise(request, principal, "users.delete_files" if files == "delete" else "users.delete", user_id)
 
 
+def _not_a_folder(path: str) -> JSONResponse:
+    """The homes folder (or a person's folder in it) is a link the root service refuses: said before
+    anything is changed."""
+    from backend.errors import said
+
+    return error_response(
+        409, f"{path} is a link, not a folder: nothing was changed.", error="place_not_a_folder",
+        text=said("place_not_a_folder", path=path),
+    )  # fmt: skip
+
+
 def _retire_files(target: dict[str, Any], files: str, give_to: str, home: str) -> dict[str, Any]:
+    from backend.door import DoorError
     from backend.services.user_spaces import retire_home
 
     try:
         return retire_home(target["username"], files, give_to, home)
-    except OSError:
+    except (OSError, DoorError):  # the account is gone already: never a 500 for its folder
         logger.warning("[Users] the files of %s could not be handled", target.get("username"), exc_info=True)
         return {"files": "error", "error": "The folder could not be moved or deleted. The server log says why."}
 
@@ -2029,6 +2055,12 @@ def delete_user_endpoint(
     from backend.services.user_spaces import home_of
 
     home = home_of(target["username"]) if target else ""
+    if target:
+        from backend.services.user_spaces import homes_link_refusal
+
+        link = homes_link_refusal(target["username"], home)
+        if link:
+            return _not_a_folder(link)
     files_done: dict[str, Any] = {"files": "none"}
     links_gone = 0
     left: list[str] = []

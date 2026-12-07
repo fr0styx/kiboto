@@ -147,6 +147,21 @@ def _default_home(username: str, home: str | None) -> bool:
     return home is None or os.path.normpath(home) == usual
 
 
+def homes_link_refusal(username: str, home: str | None = None) -> str:
+    """Kiboto OS: the link in place of the homes folder or of the person's usual folder in it, or "".
+    The root service refuses such a link (never follows it) and so can't reach the folder: this is asked
+    before anything changes: an account is never deleted with its folder left behind, nor a limit
+    stored that no folder gets. A folder chosen by hand is not the root service's (`home`)."""
+    if not _through_door() or not _default_home(username, home):
+        return ""
+    root = os.path.normpath(homes_root())
+    try:
+        mine = _within(root, username.lower())
+    except ValueError:
+        return ""
+    return next((p for p in (root, mine) if os.path.islink(p)), "")
+
+
 def retire_home(username: str, files: str, give_to: str = "", home: str | None = None) -> dict[str, Any]:
     """What happens to a removed person's folder (Users decision 7): "keep" renames it to
     <name>-former-<date>, so the name starts empty if it is used again; "give" moves what is in it

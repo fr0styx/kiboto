@@ -14127,6 +14127,7 @@ export default {
   "seclog.private_refused": "{user} a saisi un mauvais mot de passe pour ouvrir le dossier privé d'une autre personne",
   "err.not_private": "Ce n'est pas le dossier privé d'une autre personne.",
   "srv.share_covers_homes": "Ce dossier contient les dossiers privés des personnes. Choisissez un dossier en dehors du dossier homes : chaque personne accède déjà à son propre dossier privé.",
+  "srv.place_not_a_folder": "{path} est un lien, pas un dossier : rien n'a été modifié.",
   "srv.share_force_on_homes": "Un partage qui contient des dossiers privés ne peut pas ouvrir les fichiers sous un seul utilisateur ou groupe : videz force user et force group.",
   "srv.nfs_covers_homes": "Ce dossier contient les dossiers privés des personnes. Choisissez un dossier en dehors du dossier homes pour un partage NFS.",
   "srv.nfs_force_on_homes": "Un partage NFS qui contient des dossiers privés doit associer chaque client à l'utilisateur du serveur de fichiers (all_squash, 65534 et 100).",

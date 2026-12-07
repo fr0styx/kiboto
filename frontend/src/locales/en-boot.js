@@ -804,6 +804,7 @@ export default {
   "srv.photo_too_large": "This picture is too large to open here. Download it to view it.",
   "srv.photo_undo_changed": "The file changed after it was turned, so it was left as it is.",
   "srv.photo_undo_gone": "This change can no longer be undone.",
+  "srv.place_not_a_folder": "{path} is a link, not a folder: nothing was changed.",
   "srv.pool_used_elsewhere": "{pool} was last used by another system.",
   "srv.power_host_shuts": "{host}’s UPS service ({kind}) switches the NAS off. Before that, Kiboto stops its apps and saves what is in memory.",
   "srv.power_host_silent": "{host}’s UPS service does not answer, so nothing switches the NAS off when the battery runs out. Turn it on in {host}’s UPS settings.",

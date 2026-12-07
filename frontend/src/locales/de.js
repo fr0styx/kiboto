@@ -14127,6 +14127,7 @@ export default {
   "seclog.private_refused": "{user} hat ein falsches Passwort eingegeben, um den privaten Ordner einer anderen Person zu öffnen",
   "err.not_private": "Das ist nicht der private Ordner einer anderen Person.",
   "srv.share_covers_homes": "Dieser Ordner enthält die privaten Ordner von Personen. Wählen Sie einen Ordner außerhalb des Ordners „homes“: Jede Person erreicht ihren eigenen privaten Ordner bereits.",
+  "srv.place_not_a_folder": "{path} ist eine Verknüpfung, kein Ordner: Es wurde nichts geändert.",
   "srv.share_force_on_homes": "Eine Freigabe, die private Ordner von Personen enthält, darf Dateien nicht als ein Benutzer oder eine Gruppe öffnen: Leeren Sie „force user“ und „force group“.",
   "srv.nfs_covers_homes": "Dieser Ordner enthält die privaten Ordner von Personen. Wählen Sie für eine NFS-Freigabe einen Ordner außerhalb des Ordners „homes“.",
   "srv.nfs_force_on_homes": "Eine NFS-Freigabe, die private Ordner enthält, muss jeden Client dem Benutzer des Dateiservers zuordnen (all_squash, 65534 und 100).",

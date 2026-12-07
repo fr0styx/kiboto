@@ -14127,6 +14127,7 @@ export default {
   "seclog.private_refused": "{user} escribió una contraseña incorrecta para abrir la carpeta privada de otra persona",
   "err.not_private": "Esa no es la carpeta privada de otra persona.",
   "srv.share_covers_homes": "Esta carpeta contiene las carpetas privadas de las personas. Elige una carpeta fuera de la carpeta homes: cada persona ya llega a su propia carpeta privada.",
+  "srv.place_not_a_folder": "{path} es un enlace, no una carpeta: no se ha cambiado nada.",
   "srv.share_force_on_homes": "Un recurso compartido que contiene carpetas privadas no puede abrir los archivos como un solo usuario o grupo: deja vacíos force user y force group.",
   "srv.nfs_covers_homes": "Esta carpeta contiene las carpetas privadas de las personas. Elige una carpeta fuera de la carpeta homes para un recurso NFS.",
   "srv.nfs_force_on_homes": "Un recurso NFS que contiene carpetas privadas debe asignar cada cliente al usuario del servidor de archivos (all_squash, 65534 y 100).",

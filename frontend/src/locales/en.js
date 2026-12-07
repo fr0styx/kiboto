@@ -14127,6 +14127,7 @@ export default {
   "seclog.private_refused": "{user} gave a wrong password to open another person's private folder",
   "err.not_private": "That is not another person's private folder.",
   "srv.share_covers_homes": "This folder holds people's private folders. Choose a folder outside the homes folder: each person reaches their own private folder already.",
+  "srv.place_not_a_folder": "{path} is a link, not a folder: nothing was changed.",
   "srv.share_force_on_homes": "A share that holds people's private folders can't open files as one user or group: clear force user and force group.",
   "srv.nfs_covers_homes": "This folder holds people's private folders. Choose a folder outside the homes folder for an NFS share.",
   "srv.nfs_force_on_homes": "An NFS share that holds people's private folders must map every client to the file server's user (all_squash, 65534 and 100).",
