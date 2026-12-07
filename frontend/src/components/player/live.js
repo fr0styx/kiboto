@@ -62,6 +62,10 @@ export async function streamStart(url, asked, fetchImpl = globalThis.fetch) {
   }
 }
 
+const SKIP_MIN_S = 0.25; // a gap this small is not worth a seek
+const SKIP_MAX_S = 10; // key frames are seconds apart; more means the start probe was wrong
+const SKIP_WAIT_MS = 15000;
+
 /**
  * @param {{media: any, urlFor: (start: number) => string, onStatus: (kind: string, detail?: any) => void,
  *   fetchImpl?: FetchLike, delays?: number[], debounceMs?: number, timers?: any}} o
@@ -102,12 +106,41 @@ export function createLiveSource(o) {
     }
     onStatus('loading', { at });
     streamStart(url, at, fetchImpl).then((s) => {
-      if (alive && my === seq && s !== offset) {
+      if (!alive || my !== seq) return;
+      if (s !== offset) {
         offset = s;
         onStatus('offset', { offset });
       }
+      // a copied stream starts at the key frame before the asked time: go on from the asked frame once
+      // it has arrived, instead of showing again the seconds already seen ("it goes back a few frames")
+      if (at - s > SKIP_MIN_S && at - s < SKIP_MAX_S) skipAhead(my, at - s);
     });
   }
+
+  /** Moves the restarted stream to `gap` seconds in once that part is loaded (gives up after a while). */
+  function skipAhead(my, gap) {
+    let wait = null;
+    const done = () => {
+      media.removeEventListener?.('progress', tryIt);
+      media.removeEventListener?.('timeupdate', tryIt);
+      timers.clearTimeout(wait);
+    };
+    function tryIt() {
+      if (!alive || my !== seq || (media.currentTime || 0) >= gap) return done();
+      const b = media.buffered;
+      if (b && b.length && b.end(b.length - 1) >= gap + 0.3) {
+        media.currentTime = gap;
+        done();
+      }
+    }
+    media.addEventListener?.('progress', tryIt);
+    media.addEventListener?.('timeupdate', tryIt);
+    wait = timers.setTimeout(done, SKIP_WAIT_MS);
+    tryIt();
+  }
+
+  /** Where the viewer is in the file now (the restarted stream's clock plus where it started). */
+  const here = () => offset + (Number(media.currentTime) || 0);
 
   function schedule(fn, ms) {
     timers.clearTimeout(timer);
@@ -143,6 +176,9 @@ export function createLiveSource(o) {
     /** The media element failed: find out whether the NAS is busy (retry) or the file can't be converted. */
     async failed() {
       if (!alive) return;
+      // a stream that broke mid-film goes on from where the viewer is, not from where it last started
+      // (a hiccup sent them back by everything watched since their last seek)
+      target = Math.max(target, here());
       const status = await streamStatus(urlFor(target), fetchImpl);
       if (!alive) return;
       if (status === 503 || status === 0 || status === 429) {

@@ -376,6 +376,51 @@ describe('live conversion: seeks and a busy NAS', () => {
   });
 });
 
+describe('live conversion: picks up where the viewer is', () => {
+  function mediaWithClock() {
+    const m = fakeMedia();
+    const on = {};
+    Object.assign(m, {
+      currentTime: 0,
+      buffered: { length: 0, end: () => 0 },
+      addEventListener: (k, f) => (on[k] = on[k] || new Set()).add(f),
+      removeEventListener: (k, f) => on[k]?.delete(f),
+      emit: (k) => [...(on[k] || [])].forEach((f) => f()),
+      listeners: (k) => (on[k] ? on[k].size : 0),
+    });
+    return m;
+  }
+
+  it('a copied stream that starts at the key frame before goes on from the asked frame once it has arrived', async () => {
+    resetHeadProbe();
+    const media = mediaWithClock();
+    const fetchImpl = vi.fn(async () => ({ status: 200, ok: true, json: async () => ({ start: 57 }) }));
+    const url = (s) => `/api/fs/stream/compat?path=%2Fv%2Fa.mkv&start=${s}&mode=copy`;
+    const live = createLiveSource({ media, urlFor: url, onStatus: () => {}, fetchImpl });
+    live.start(60);
+    await vi.waitFor(() => expect(live.offset).toBe(57));
+    media.emit('progress'); // nothing loaded yet: stays
+    expect(media.currentTime).toBe(0);
+    media.buffered = { length: 1, end: () => 4 };
+    media.emit('progress');
+    expect(media.currentTime).toBe(3); // 57 + 3: the frame asked for, not three seconds before it
+    expect(media.listeners('progress')).toBe(0);
+    resetHeadProbe();
+  });
+
+  it('a stream that breaks mid-film starts again from where the viewer is, not from the last seek', async () => {
+    resetHeadProbe();
+    const media = mediaWithClock();
+    const fetchImpl = vi.fn(async () => ({ status: 200, ok: true, json: async () => ({ start: 600 }) }));
+    const live = createLiveSource({ media, urlFor: (s) => `/c?start=${s}`, onStatus: () => {}, fetchImpl });
+    live.start(600);
+    media.currentTime = 900; // fifteen minutes watched since the resume at 10:00
+    await live.failed();
+    expect(live.target).toBe(1500);
+    resetHeadProbe();
+  });
+});
+
 describe('resume, progress and what plays next', () => {
   beforeEach(() => _test.reset());
 
