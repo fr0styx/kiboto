@@ -79,7 +79,7 @@ export async function fetchCurrentProfile() {
         return data;
       }
       setCurrentUser(data);
-      promptRequiredMfa(data);
+      if (!data.choose_own_password) promptRequiredMfa(data); // the own password comes first, as at sign-in
       return data;
     }
   } catch (err) {

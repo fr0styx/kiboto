@@ -1369,6 +1369,9 @@ def get_current_user_profile(request: Request):
         "mfa_enabled": bool(user.get("mfa_enabled")),
         "idp_type": user.get("idp_type", "local"),
         "must_change_password": bool(user.get("must_change_password")) or is_def_pwd,
+        # the person's own "choose a password" step, as the sign-in answer gives it: a page load on a kept
+        # session opens the dialog again (must_change_password above also counts the default password)
+        "choose_own_password": bool(user.get("must_change_password")),
         "avatar_url": user.get("avatar_url", ""),
         "home_directory": user.get("home_directory", ""),
         "storage_quota_bytes": user.get("storage_quota_bytes", 0),

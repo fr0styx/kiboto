@@ -25,6 +25,18 @@ export async function chooseOwnPassword(user) {
   return true;
 }
 
+/**
+ * A page load on a kept session while the person still has to choose their own password: every
+ * call but that one is refused until then, so the dialog opens again (it opened only at sign-in).
+ * @param {any} me what /api/auth/me said
+ */
+export function ownPasswordOnKeptSession(me) {
+  if (!me?.choose_own_password || me.session_locked) return false;
+  if (me.is_default_password && canConfigure({ user: me })) return false; // the setup wizard comes first
+  chooseOwnPassword(me);
+  return true;
+}
+
 /** Runs the step after signing in; wizard and mfa are the callers' own dialogs. */
 export function afterSignIn(data, { wizard, mfa }) {
   const step = signInStep(data);

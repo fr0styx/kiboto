@@ -8,7 +8,8 @@ vi.mock('../toast.js', () => ({ showToast }));
 const askHomeNetworkAtSignIn = vi.fn(() => Promise.resolve(null));
 vi.mock('../components/home-network.js', () => ({ askHomeNetworkAtSignIn }));
 
-const { signInStep, afterSignIn, chooseOwnPassword } = await import('../components/first-password.js');
+const { signInStep, afterSignIn, chooseOwnPassword, ownPasswordOnKeptSession } =
+  await import('../components/first-password.js');
 const owner = { id: 'u1', username: 'mum', scopes: ['*'] };
 const kid = { id: 'u2', username: 'zoe', scopes: ['files:read'] };
 
@@ -52,5 +53,18 @@ describe('what comes after signing in (SET-19)', () => {
     afterSignIn({ is_default_password: true, user: owner }, steps); // the wizard first; asked at the next sign-in
     await new Promise((r) => setTimeout(r, 0));
     expect(askHomeNetworkAtSignIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('a page load on a kept session opens the own-password dialog again while it is due', async () => {
+    expect(ownPasswordOnKeptSession({ ...kid, choose_own_password: true })).toBe(true);
+    await vi.waitFor(() => expect(showResetPasswordModal).toHaveBeenCalledWith('u2', 'zoe'));
+    showResetPasswordModal.mockClear();
+    expect(ownPasswordOnKeptSession({ ...kid, choose_own_password: false, must_change_password: true })).toBe(false);
+    expect(ownPasswordOnKeptSession({ ...kid, choose_own_password: true, session_locked: true })).toBe(false);
+    // the owner with the default password gets the setup wizard, not this dialog
+    expect(ownPasswordOnKeptSession({ ...owner, choose_own_password: true, is_default_password: true })).toBe(false);
+    expect(ownPasswordOnKeptSession(null)).toBe(false);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(showResetPasswordModal).not.toHaveBeenCalled();
   });
 });

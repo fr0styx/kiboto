@@ -582,6 +582,8 @@ People: an invite link that is no longer valid now says so first, instead of ask
 
 Settings no longer opens on a status box that says only "Permission denied" for kids and guests: they start on their first page, and the desktop stops asking for fan, light and screen settings their account cannot read.
 
+Sign-in: a person asked to choose their own password gets the dialog again after reloading the page. Before, it opened only right after signing in, and a reload left them on a desktop where everything was refused.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

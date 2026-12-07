@@ -629,6 +629,7 @@ class GetCurrentUserProfileResponse(_Doc):
     advanced: bool
     ai: GetCurrentUserProfileResponseAi
     avatar_url: str | None = None
+    choose_own_password: bool | None = None
     display_name: str
     email: str
     home_directory: str | None = None

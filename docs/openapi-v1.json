@@ -22242,6 +22242,17 @@
       ],
       "title": "Avatar Url"
      },
+     "choose_own_password": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Choose Own Password"
+     },
      "display_name": {
       "title": "Display Name",
       "type": "string"
