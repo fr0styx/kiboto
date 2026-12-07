@@ -201,7 +201,6 @@ export function initSettings() {
   const suiteBtn = $('suite-toolkit-btn') || $('toolkit-suite-btn');
   const closeBtn = $('drawer-close-btn');
   const overlay = $('drawer-overlay') || document.querySelector('.drawer-backdrop');
-  const drawer = $('led-drawer') || document.querySelector('.slide-drawer');
 
   // --- Drawer Tabs Switching ---
   const dynamicTitle = $('drawer-dynamic-title');
@@ -833,18 +832,10 @@ export function initSettings() {
       return;
     }
 
+    // No letter keys here: the old T/D drawer key fired inside Remote desktop and on any focused tile (OS10-UI-3).
     if (e.key === 'Escape') {
       KibotoEventBus.emit('modal:smart:close');
       closeDrawer();
-    } else if (e.key === 't' || e.key === 'T' || e.key === 'd' || e.key === 'D') {
-      if (toggleBtn && (toggleBtn.classList.contains('hidden') || toggleBtn.style.display === 'none')) {
-        return;
-      }
-      if (drawer && drawer.classList.contains('open')) {
-        closeDrawer();
-      } else {
-        openDrawer();
-      }
     }
   });
 

@@ -598,6 +598,8 @@ Desktop: a dock button chosen with the keyboard keeps focus when the dock redraw
 
 Kiboto OS install: Debian's daily security-fix job no longer fails while Kiboto installs (it could start in the middle of the install and find apt busy), so a new machine no longer shows a failed service or a "security fixes did not install" warning; the job runs again on its own schedule afterwards.
 
+Pressing T or D no longer opens the Hardware page, so typing in a Remote desktop session, on a photo or on the desktop stays where it is.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
