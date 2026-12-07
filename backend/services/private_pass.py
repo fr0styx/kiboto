@@ -95,26 +95,63 @@ def clear() -> None:
         _passes.clear()
 
 
+def _seen(path: str, resolve: bool) -> list[str]:
+    raw = os.path.normpath(str(path or "")).replace("\\", "/")
+    if not raw.startswith("/"):
+        return []
+    return [raw, os.path.realpath(raw)] if resolve else [raw]
+
+
 def others_owner(path: str, principal: Any, resolve: bool = True) -> str:
     """Whose private folder path is in, when it is someone else's ("" otherwise, and for the
     folder that holds everyone's, which only lists names)."""
     from backend import places
 
-    raw = os.path.normpath(str(path or "")).replace("\\", "/")
-    if not raw.startswith("/"):
-        return ""
-    seen = [raw]
-    if resolve:
-        seen.append(os.path.realpath(raw))
     me = str(getattr(principal, "username", "") or "").lower()
     roots = places.homes_roots(resolve=resolve)
-    for p in seen:
+    for p in _seen(path, resolve):
         for root in roots:
             if p.startswith(root.rstrip("/") + "/"):
                 owner = p[len(root) :].strip("/").split("/", 1)[0].lower()
                 if owner and owner != me:
                     return owner
     return ""
+
+
+def holds_homes(path: str, resolve: bool = True) -> bool:
+    """The path is a homes folder or a folder above one (the pool, /mnt): zipping, copying or sharing
+    it carries every person's private folder along (FM-1)."""
+    from backend import places
+
+    roots = places.homes_roots(resolve=resolve)
+    for p in _seen(path, resolve):
+        above = p.rstrip("/") + "/"
+        if any(root == p or root.startswith(above) for root in roots):
+            return True
+    return False
+
+
+def people(resolve: bool = True) -> list[str]:
+    """The names of the private folders in the homes folders (lowercase)."""
+    from backend import places
+
+    names: set[str] = set()
+    for root in places.homes_roots(resolve=resolve):
+        try:
+            with os.scandir(root) as it:
+                names.update(e.name.lower() for e in it if not e.name.startswith(".") and e.is_dir())
+        except OSError:
+            continue
+    return sorted(names)
+
+
+def shut_inside(path: str, principal: Any) -> str:
+    """For a folder that holds the private folders (holds_homes): the first other person whose folder
+    is still shut to this administrator, as if the path were inside it; "" when none is (FM-1)."""
+    if not from_request(principal) or not holds_homes(path):
+        return ""
+    me = str(getattr(principal, "username", "") or "").lower()
+    return next((o for o in people() if o != me and not has(principal, o)), "")
 
 
 def shut_to(path: str, principal: Any, resolve: bool = True) -> str:

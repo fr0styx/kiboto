@@ -29,6 +29,7 @@ from backend.passwords import hash_password, verify_password
 from backend.rate_limit import rate_limit
 from backend.services import outside_page, public_links
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access, user_can_access_path
+from backend.services.private_pass import holds_homes
 
 router = APIRouter()
 
@@ -211,6 +212,11 @@ async def create_share_link(
     # a public link hands the folder to anyone with the link: it needs write there (B11, SEC-30)
     await asyncio.to_thread(check_user_path_access, target_path, principal, write=True)
     real_target = _contained(target_path, must_exist=True)
+    if await asyncio.to_thread(holds_homes, real_target):  # every person's private folder would go out (FM-1)
+        raise HTTPException(
+            status_code=403,
+            detail="This folder holds everyone's private folders. Share a folder inside it instead.",
+        )
     # a video above the maker's own age limit can't be handed out (OS9-FILESMEDIA-2)
     await asyncio.to_thread(check_rating, real_target, principal)
 
@@ -482,7 +488,10 @@ def _creator(created_by: str) -> AuthenticatedPrincipal | None:
 
 def _share_creator_can_read(created_by: str | None, real_target: str) -> bool:
     """A link works only while the person who made it is active and can still read the item.
-    Links saved before creators were recorded (no created_by) keep working."""
+    Links saved before creators were recorded (no created_by) keep working; none serves a folder
+    that holds the private folders (FM-1)."""
+    if holds_homes(real_target):
+        return False
     if not created_by:
         return True
     creator = _creator(created_by)

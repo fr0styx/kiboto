@@ -170,6 +170,19 @@ def _refuse_private_without_pass(req_path: str, principal: AuthenticatedPrincipa
         raise private_pass.refusal(owner, raw)
 
 
+def refuse_private_inside(req_path: str, principal: AuthenticatedPrincipal) -> None:
+    """Zipping, copying, moving or archiving a folder that holds the private folders (the homes
+    folder, the pool above it, a snapshot of them) asks for each other person's folder first, as if
+    it were inside it (FM-1). Listing it stays open; only the names show."""
+    from backend.services import private_pass
+
+    raw = str(req_path or "").strip()
+    path = raw if os.path.isabs(raw) else (resolve_within(raw, ALLOWED_BROWSE_ROOTS) if raw else "")
+    owner = private_pass.shut_inside(path or "", principal)
+    if owner:
+        raise private_pass.refusal(owner, raw)
+
+
 def refuse_encrypted_mount(path: str) -> None:
     """An open encrypted folder is locked or taken off in Shares, never deleted, renamed or moved:
     its readable files would go to a Recycle Bin outside the encryption (NREL-2)."""
@@ -189,9 +202,9 @@ SYSTEM_FOLDERS = ("appdata", "system", "domains", "isos")
 def refuse_system_folder(path: str) -> None:
     """Files never deletes, renames or moves a mounted drive, pool or remote (its folder in /mnt),
     the system's folders at a pool's top (appdata, system, domains and isos: every app's
-    settings, Docker's disk, the virtual machines' disks), or a folder that holds Kiboto's own
-    data. Renaming appdata stopped every app and Kiboto itself at once. What is inside them, and
-    copying from them, stay as they were."""
+    settings, Docker's disk, the virtual machines' disks), a folder that holds Kiboto's own data,
+    or the homes folder. Renaming appdata stopped every app and Kiboto itself at once. What is
+    inside them, and copying from them, stay as they were."""
     if not path:
         return
     from backend.fsutil import protected_dirs
@@ -200,7 +213,10 @@ def refuse_system_folder(path: str) -> None:
     parts = real.split(os.sep)
     top = len(parts) == 4 and parts[1] == "mnt" and parts[3].lower() in SYSTEM_FOLDERS
     holds_ours = any(d == real or d.startswith(real + os.sep) for d in protected_dirs())
-    if top or holds_ours or os.path.ismount(real):
+    from backend.services.private_pass import holds_homes
+
+    # the homes folder, or one above it: everyone's private folders would go along (FM-1)
+    if top or holds_ours or holds_homes(path) or os.path.ismount(real):
         raise HTTPException(
             status_code=403,
             detail="This is one of the system's own folders, or a drive. It can't be deleted, renamed or moved here.",

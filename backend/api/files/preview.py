@@ -27,7 +27,7 @@ from backend.errors import ApiError, said
 from backend.fsutil import prune_download, resolve_within
 from backend.logging_config import one_line, sanitize_string
 from backend.services import media_info, photo_formats, remote_guard, thumb_prefetch, thumbs, video_compat
-from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access
+from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access, refuse_private_inside
 
 router = APIRouter()
 READ_SCOPES = ("shares:read", "storage:read", "system:view")
@@ -647,6 +647,7 @@ def zip_download(path_list: list[str], principal: AuthenticatedPrincipal) -> Str
 
     for p in path_list:
         check_user_path_access(p, principal)
+        refuse_private_inside(p, principal)  # the homes folder or the pool: each private folder asks (FM-1)
         check_rating(p, principal)  # a video named on its own, over the age limit: refused
         target = _contained(p, must_exist=True)
         if resolve_within(target, ALLOWED_BROWSE_ROOTS) is None:

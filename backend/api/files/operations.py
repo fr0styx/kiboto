@@ -25,6 +25,7 @@ from backend.services.path_access import (
     ALLOWED_BROWSE_ROOTS,
     check_user_path_access,
     refuse_encrypted_mount,
+    refuse_private_inside,
     refuse_system_folder,
 )
 from backend.state import add_event, event_text
@@ -326,6 +327,7 @@ async def fs_transfer(req: FsTransferRequest, principal: AuthenticatedPrincipal 
         if src_canonical is None:
             raise HTTPException(status_code=403, detail=f"Source path {src} is outside allowed folders.")
         await asyncio.to_thread(check_user_path_access, src, principal, write=req.action == "move")
+        await asyncio.to_thread(refuse_private_inside, src, principal)
 
         if req.action == "move" and not is_admin and os.path.basename(src.rstrip("/")) == "homes":
             raise HTTPException(status_code=403, detail="Cannot move root homes directory.")
@@ -413,6 +415,7 @@ async def fs_transfer_async(
         if src_canonical is None:
             raise HTTPException(status_code=403, detail=f"Source path {src} is outside allowed folders.")
         await asyncio.to_thread(check_user_path_access, src, principal, write=req.action == "move")
+        await asyncio.to_thread(refuse_private_inside, src, principal)
         if req.action == "move" and not is_admin and os.path.basename(src.rstrip("/")) == "homes":
             raise HTTPException(status_code=403, detail="Cannot move root homes directory.")
         clean_sources.append(src_canonical)
@@ -470,6 +473,7 @@ async def fs_archive_create(
         if src_canonical is None:
             raise HTTPException(status_code=403, detail=f"Source path {src} is outside allowed folders.")
         await asyncio.to_thread(check_user_path_access, src, principal)
+        await asyncio.to_thread(refuse_private_inside, src, principal)
         clean_sources.append(src_canonical)
     await asyncio.to_thread(_refuse_rated, clean_sources, principal)  # an archive is a copy too
     ask_before_leaving_encryption(clean_sources, dest_canonical, req.leave_encryption_ok)
