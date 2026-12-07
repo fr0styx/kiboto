@@ -187,6 +187,8 @@
 .vset-row-text .vapp-note.is-top { margin: 0; }
 .vset-row-act { flex: none; }
 .vset-points { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text); }
+.vset-prefs { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.vset-prefs .vonl-field { margin-top: 6px; }
 .vlib-btns { display: inline-flex; flex-wrap: wrap; gap: 8px; }
 .vonl { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
 .vonl-card { padding: 14px 16px; border-radius: 12px; border: 1px solid var(--kb-line-10); background: var(--kb-shade-25); }
@@ -239,6 +241,7 @@
   .vonl-person { flex-direction: column; align-items: stretch; }
   .vset-jump, .vset-row .btn-pill-toggle, .vapp-set-btn { min-height: 44px; }
   .vset-row { flex-direction: column; align-items: stretch; }
+  .vset-prefs { flex-direction: column; }
 }
 
 /* phones: the Settings button keeps only its gear (its name stays for screen readers) */

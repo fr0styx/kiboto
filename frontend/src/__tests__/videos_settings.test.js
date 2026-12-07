@@ -40,6 +40,7 @@ vi.mock('../toast.js', () => ({
 
 const app = await import('../components/videos/videos-app.js');
 const set = await import('../components/videos/videos-settings.js');
+const prefs = await import('../components/player/prefs.js');
 
 const FOLDER = {
   path: '/mnt/user/media/Films',
@@ -139,12 +140,12 @@ describe('what each person sees', () => {
   it('an administrator: household sections in order, then For you, then Privacy', () => {
     const body = render(ADMIN);
     expect(ids(body, '.vset-group.is-house [data-vset-sec]')).toEqual(['folders', 'online', 'limits', 'sharing']);
-    expect(ids(body, '.vset-group.is-you [data-vset-sec]')).toEqual(['yours']);
+    expect(ids(body, '.vset-group.is-you [data-vset-sec]')).toEqual(['playback', 'yours']);
     expect(ids(body, '[data-vset-sec]').at(-1)).toBe('privacy');
     const jumps = [...body.querySelectorAll('[data-vset-jump]')].map(
       (b) => /** @type {HTMLElement} */ (b).dataset.vsetJump
     );
-    expect(jumps).toEqual(['folders', 'online', 'limits', 'sharing', 'yours', 'privacy']);
+    expect(jumps).toEqual(['folders', 'online', 'limits', 'sharing', 'playback', 'yours', 'privacy']);
     expect(body.querySelector('.vset-nav')?.getAttribute('aria-label')).toBe('On this page');
     // every section is named by its heading for screen readers
     for (const sec of body.querySelectorAll('[data-vset-sec]')) {
@@ -197,14 +198,13 @@ describe('what each person sees', () => {
     expect(set.ownLimitText(null)).toBe('');
   });
 
-  it('a guest with nothing of their own sees no For you group', () => {
+  it('a guest sees the folders, their own playback choices and Privacy', () => {
     const body = render({
       lib: lib({ can_manage: false, can_set_online: false, can_set_limits: false, adult: false }),
       online: null,
       ratings: null,
     });
-    expect(body.querySelector('.vset-group.is-you')).toBeNull();
-    expect(ids(body, '[data-vset-sec]')).toEqual(['folders', 'privacy']);
+    expect(ids(body, '[data-vset-sec]')).toEqual(['folders', 'playback', 'privacy']);
   });
 
   it('someone who sets age limits but not the online keys', () => {
@@ -315,5 +315,64 @@ describe('loading and reading again', () => {
     await vi.advanceTimersByTimeAsync(4000);
     expect(body.querySelector('[data-vlib-status]')?.textContent).toContain('Reading Films');
     bound.destroy();
+  });
+});
+
+describe('playback and subtitles, for each person', () => {
+  afterEach(() => {
+    delete (/** @type {any} */ (globalThis).kibotoUser);
+    localStorage.clear();
+  });
+
+  it("shows the person's player choices and keeps a change with their account", async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const user = { id: 7, preferences: { player: { subSize: 'l', subBg: 'box', quality: '720', surround: true } } };
+    /** @type {any} */ (globalThis).kibotoUser = user;
+    const d = {
+      lib: lib({ can_manage: false, can_set_online: false, can_set_limits: false }),
+      online: null,
+      ratings: null,
+    };
+    const body = render(d);
+    const sel = (name) => /** @type {HTMLSelectElement} */ (body.querySelector(`[data-vset-pref="${name}"]`));
+    expect(sel('subSize').value).toBe('l');
+    expect(sel('subBg').value).toBe('box');
+    expect(sel('subPos').value).toBe('bottom');
+    expect(sel('quality').value).toBe('720');
+    expect([...sel('quality').options].map((o) => o.textContent)).toEqual([
+      'Automatic',
+      'Original',
+      '1080p',
+      '720p',
+      'Phone (small)',
+    ]);
+    const box = /** @type {HTMLInputElement} */ (body.querySelector('[data-vset-pref="surround"]'));
+    expect(box.checked).toBe(true);
+    expect(sel('subSize').closest('label')?.textContent).toContain('Subtitle size');
+
+    const bound = set.bindSettings({ body, get: vi.fn(), data: d, reload: vi.fn() });
+    sel('quality').value = 'auto';
+    sel('quality').dispatchEvent(new Event('change', { bubbles: true }));
+    sel('subPos').value = 'top';
+    sel('subPos').dispatchEvent(new Event('change', { bubbles: true }));
+    box.checked = false;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(body.querySelector('[data-vset-pref-said]')?.textContent).toBe('Saved.');
+    const now = prefs.loadPrefs();
+    expect([now.quality, now.subPos, now.surround, now.subSize]).toEqual([null, 'top', false, 'l']);
+    await vi.advanceTimersByTimeAsync(prefs.SEND_DELAY_MS);
+    const sent = calls.filter((c) => c[0] === 'PUT' && c[1] === '/api/auth/me/preferences');
+    expect(sent.length).toBe(1);
+    expect(sent[0][2].player).toMatchObject({ quality: null, subPos: 'top', surround: false, subSize: 'l' });
+    bound.destroy();
+  });
+
+  it('savePref turns each control into the choice the player keeps', () => {
+    const save = vi.fn((x) => x);
+    const el = (name, value, checked = false) => /** @type {any} */ ({ dataset: { vsetPref: name }, value, checked });
+    expect(set.savePref(el('quality', 'phone'), save)).toEqual({ quality: 'phone' });
+    expect(set.savePref(el('quality', 'auto'), save)).toEqual({ quality: null });
+    expect(set.savePref(el('surround', '', true), save)).toEqual({ surround: true });
+    expect(set.savePref(el('subBg', 'none'), save)).toEqual({ subBg: 'none' });
   });
 });

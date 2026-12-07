@@ -6,8 +6,9 @@
  *   read and sort them, videos-library.js), Online details & artwork and Age limits & family (for
  *   administrators, videos-online.js), and Sharing at home (DLNA and casting live in Settings →
  *   Network; Watch together starts from the player).
- * - For you: your own online accounts (My account), your age limit when an administrator set one,
- *   and Watch together.
+ * - For you: Playback and subtitles (the player's own choices, kept with the account so they follow
+ *   the person to every device: player/prefs.js), your own online accounts (My account), your age
+ *   limit when an administrator set one, and Watch together.
  *
  * Then Privacy, in plain words, for everyone. A setting that lives in another app is a short row with
  * a button that opens that place, never a copy. GET /api/videos/library (and, for administrators,
@@ -18,6 +19,9 @@ import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { bindLibrary, foldersHtml } from './videos-library.js';
 import { bindOnline, limitsHtml, loadOnline, subsHtml, tmdbHtml } from './videos-online.js';
+import { loadPrefs, savePrefs, SUB_BGS, SUB_POSITIONS, SUB_SIZES } from '../player/prefs.js';
+
+export const QUALITIES = ['auto', 'original', '1080', '720', 'phone'];
 
 /** Where each "Open" button leads: [Settings section, pane or the card to scroll to]. */
 export const PLACES = /** @type {Record<string, [string, string]>} */ ({
@@ -163,6 +167,63 @@ function yourBody(lib) {
   return rows.length ? html`<ul class="vset-rows" role="list">${rows}</ul>` : '';
 }
 
+const PREF_NAMES = () => ({
+  subSize: {
+    s: t('player.size_s', 'Small'),
+    m: t('player.size_m', 'Medium'),
+    l: t('player.size_l', 'Large'),
+    xl: t('player.size_xl', 'Extra large'),
+  },
+  subBg: {
+    shadow: t('player.bg_shadow', 'Shadow'),
+    box: t('player.bg_box', 'Dark box'),
+    none: t('player.bg_none', 'None'),
+  },
+  subPos: {
+    bottom: t('player.pos_bottom', 'Bottom'),
+    raised: t('player.pos_raised', 'Higher'),
+    top: t('player.pos_top', 'Top'),
+  },
+  quality: {
+    auto: t('player.q_auto', 'Automatic'),
+    original: t('player.q_original', 'Original'),
+    1080: '1080p',
+    720: '720p',
+    phone: t('player.q_phone', 'Phone (small)'),
+  },
+});
+
+function prefSelect(name, label, values, current) {
+  const names = PREF_NAMES()[name];
+  return html`<label class="vonl-field is-inline vset-pref"><span>${label}</span>
+    <select class="vapp-select" data-vset-pref="${name}">
+      ${values.map((v) => html`<option value="${v}" ${String(current) === v ? 'selected' : ''}>${names[v]}</option>`)}
+    </select></label>`;
+}
+
+/** The person's player choices; p = player/prefs.js loadPrefs(). */
+export function playbackHtml(p) {
+  return html`<div class="vonl-card">
+    <p class="vapp-note is-top">${t('vset.play_note', 'These follow you to every device. The player also remembers the languages, volume and speed you pick last.')}</p>
+    <div class="vset-prefs">
+      ${prefSelect('subSize', t('vset.sub_size', 'Subtitle size'), SUB_SIZES, p.subSize)}
+      ${prefSelect('subBg', t('vset.sub_bg', 'Subtitle background'), SUB_BGS, p.subBg)}
+      ${prefSelect('subPos', t('vset.sub_pos', 'Subtitle position'), SUB_POSITIONS, p.subPos)}
+      ${prefSelect('quality', t('vset.quality', 'Quality when the NAS converts a video'), QUALITIES, p.quality || 'auto')}
+    </div>
+    <label class="vonl-check"><input type="checkbox" data-vset-pref="surround" ${p.surround ? 'checked' : ''}> ${t('player.surround', 'Keep surround sound (5.1)')}</label>
+    <p class="vonl-status" role="status" aria-live="polite" data-vset-pref-said></p>
+  </div>`;
+}
+
+/** Keeps one player choice (the select's or the box's value) with the person's account. */
+export function savePref(el, save = savePrefs) {
+  const name = el.dataset.vsetPref || '';
+  if (name === 'surround') return save({ surround: Boolean(/** @type {HTMLInputElement} */ (el).checked) });
+  if (name === 'quality') return save({ quality: el.value === 'auto' ? null : el.value });
+  return save({ [name]: el.value });
+}
+
 function privacyBody() {
   const points = [
     t(
@@ -203,7 +264,9 @@ export function sectionsFor(d) {
     });
   if (lib.can_set_online)
     house.push({ id: 'sharing', title: t('vset.sharing', 'Sharing at home'), body: sharingBody() });
-  const you = [];
+  const you = [
+    { id: 'playback', title: t('vset.playback', 'Playback and subtitles'), body: playbackHtml(d.prefs || loadPrefs()) },
+  ];
   const own = yourBody(lib);
   if (own) you.push({ id: 'yours', title: t('vset.yours', 'Your account'), body: own });
   return { house, you };
@@ -287,13 +350,23 @@ export function bindSettings(host) {
     else if (d.vsetPlace) openPlace(d.vsetPlace);
   }
 
+  function onChange(e) {
+    const el = /** @type {HTMLSelectElement} */ (e.target);
+    if (!el.matches?.('[data-vset-pref]')) return;
+    savePref(el);
+    const said = host.body.querySelector('[data-vset-pref-said]');
+    if (said) said.textContent = t('vonl.saved', 'Saved.');
+  }
+
   host.body.addEventListener('click', onClick);
+  host.body.addEventListener('change', onChange);
   return {
     destroy() {
       alive = false;
       lib?.destroy();
       online.destroy();
       host.body.removeEventListener('click', onClick);
+      host.body.removeEventListener('change', onChange);
     },
   };
 }

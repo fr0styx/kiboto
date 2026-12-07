@@ -13903,4 +13903,10 @@ export default {
   "vset.house_note_ro": "Lo pone quien gestiona este NAS. Ves las carpetas que puedes abrir.",
   "vset.you": "Para ti",
   "vset.you_note": "Solo tu cuenta. Nadie más ve ni cambia esto.",
+  "vset.play_note": "Estos ajustes te acompañan en todos tus dispositivos. El reproductor también recuerda los idiomas, el volumen y la velocidad que elegiste por última vez.",
+  "vset.sub_size": "Tamaño de los subtítulos",
+  "vset.sub_bg": "Fondo de los subtítulos",
+  "vset.sub_pos": "Posición de los subtítulos",
+  "vset.quality": "Calidad cuando el NAS convierte un vídeo",
+  "vset.playback": "Reproducción y subtítulos",
 };

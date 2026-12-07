@@ -13903,4 +13903,10 @@ export default {
   "vset.house_note_ro": "由管理这台 NAS 的人设置。你可以看到自己可以打开的文件夹。",
   "vset.you": "为你",
   "vset.you_note": "只针对你的账户。其他人看不到也无法更改。",
+  "vset.play_note": "这些设置会在你的所有设备上生效。播放器还会记住你上次选择的语言、音量和速度。",
+  "vset.sub_size": "字幕大小",
+  "vset.sub_bg": "字幕背景",
+  "vset.sub_pos": "字幕位置",
+  "vset.quality": "NAS 转换视频时的画质",
+  "vset.playback": "播放和字幕",
 };
