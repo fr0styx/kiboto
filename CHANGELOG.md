@@ -484,6 +484,8 @@ Notifications: when a change can't be saved, the switches go back to what is sav
 
 Settings: opening a page from the sidebar while a search is typed now clears the search, and clearing the field no longer shows a different page than the one marked.
 
+About: the update controls are shown to administrators only, and Search no longer lists them for family members, guests and share users.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

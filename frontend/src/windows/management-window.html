@@ -3229,8 +3229,8 @@
               </details>
             </div>
 
-            <!-- Software update, after This server -->
-            <div class="drawer-card ab-box-2">
+            <!-- Software update, after This server: for administrators (the server refuses everyone else) -->
+            <div class="drawer-card ab-box-2" data-admin-only>
               <div class="ab-row-4">
                 <div>
                   <span class="card-head-title ab-fs14-bold-strong" data-i18n="updates.title">Updates</span>
@@ -3435,7 +3435,7 @@
                   <button type="button" id="btn-tz-apply-custom" class="btn-pill-toggle lng-x-2" data-i18n="tz.use_zone">Use it</button>
                 </div>
 
-                <label class="tz-server-row" id="tz-server-row" hidden>
+                <label class="tz-server-row" id="tz-server-row" data-admin-only hidden>
                   <input type="checkbox" id="tz-apply-server">
                   <span data-i18n="tz.apply_server">Also the server and the front screen: schedules, logs and alerts follow it</span>
                 </label>
