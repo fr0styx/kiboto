@@ -493,10 +493,13 @@ def _a_trial_record_of_its_own(monkeypatch, tmp_path):
 @pytest.fixture(autouse=True)
 def _a_syslog_place_of_its_own(monkeypatch, tmp_path):
     """Where the activity's syslog copy got to is a file in the data folder, which the whole run
-    shares: one test's place would make another's watcher resend old entries."""
+    shares: one test's place would make another's watcher resend old entries. The watcher's state
+    starts fresh too: a poll in one test left the real time it last wrote that file, and the next
+    test's writes at a fake time of 1000 then looked too soon (random-order nightly)."""
     from backend.services import activity_watch
 
     monkeypatch.setattr(activity_watch, "MARKS_FILE", str(tmp_path / "activity_marks.json"))
+    monkeypatch.setattr(activity_watch, "_state", activity_watch._initial_state())
 
 
 @pytest.fixture(autouse=True)

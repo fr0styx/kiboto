@@ -44,9 +44,7 @@ def _quiet(monkeypatch):
     fresh = Sender()
     monkeypatch.setattr(activity_watch, "SENDER", fresh)
     monkeypatch.setattr(syslog_forward, "SENDER", fresh)
-    activity_watch._state.update(thread=None, last={}, polls=0)
-    yield
-    activity_watch._state.update(thread=None, last={})
+    monkeypatch.setattr(activity_watch, "_state", activity_watch._initial_state())
 
 
 class _NoThread:

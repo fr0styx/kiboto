@@ -49,14 +49,13 @@ _FAILED_SIGNINS = (
     "smb.login.failure",
 )
 
-_state: dict[str, Any] = {
-    "thread": None,
-    "stop": threading.Event(),
-    "last": {},
-    "polls": 0,
-    "saved": {},
-    "saved_at": 0.0,
-}
+
+def _initial_state() -> dict[str, Any]:
+    """The watcher's state at start: no thread, no place in the stores, nothing written yet."""
+    return {"thread": None, "stop": threading.Event(), "last": {}, "polls": 0, "saved": {}, "saved_at": 0.0}
+
+
+_state: dict[str, Any] = _initial_state()
 
 
 def _defaults() -> dict[str, Any]:

@@ -177,7 +177,7 @@ def watcher(monkeypatch):
     monkeypatch.setattr(activity_watch, "SENDER", fresh)
     monkeypatch.setattr(activity_watch, "_spawn", lambda stop_event: _NoThread())
     monkeypatch.setattr(activity_watch, "STATE_FILE", activity_watch.MARKS_FILE.replace("marks", "settings"))
-    monkeypatch.setattr(activity_watch, "_state", {**activity_watch._state, "thread": None, "last": {}, "saved": {}})
+    monkeypatch.setattr(activity_watch, "_state", activity_watch._initial_state())  # nothing from another test
     return fresh
 
 
