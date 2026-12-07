@@ -11,6 +11,11 @@ HOST_APPDATA = "/mnt/user/appdata/kiboto"  # Unraid's appdata folder on a new in
 MANAGED_LABEL = "com.kiboto.managed"  # on what Kiboto installs: it stops only its own apps on a power cut
 APP_LABEL = "com.kiboto.app"  # on an app's own network (NSEC-10)
 FOLLOW_TAG_LABEL = "kiboto.image.follow-tag"  # a pinned image whose updates follow its tag
+# Containers that are part of Kiboto beside its own (docker-compose.yml): the Docker allow-list
+# proxy (docker_box.CONTAINER, which a test keeps equal) and the fan watchdog. Kiboto reaches Docker
+# only through the first, so stopping or recreating it from the list of apps cuts Kiboto off.
+PART_CONTAINERS = ("kiboto-docker", "kiboto-fan-watchdog")
+PART_OF_KIBOTO = "Part of Kiboto; it is updated with Kiboto, not from the list of apps."
 
 
 def managed_labels() -> dict[str, str]:
@@ -20,3 +25,9 @@ def managed_labels() -> dict[str, str]:
 
 def follow_tag_labels() -> dict[str, str]:
     return {FOLLOW_TAG_LABEL: "1"}
+
+
+def is_part(name: str | None) -> bool:
+    """A container that ships with Kiboto (PART_CONTAINERS): never stopped, removed, recreated or
+    updated from the list of apps."""
+    return str(name or "").lstrip("/").lower() in PART_CONTAINERS

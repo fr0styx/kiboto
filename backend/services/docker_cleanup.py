@@ -100,6 +100,10 @@ def destroy_container(
     # 2. Check self-protection
     if is_self_container(full_id, cname):
         raise ValueError("Safety lock: Cannot destroy Kiboto's own container.")
+    from backend import product
+
+    if product.is_part(cname):
+        raise ValueError(product.PART_OF_KIBOTO)
 
     # 2b. Auto-archive app data & config on uninstall (Feature 21a: never delete without archive)
     archive_record = None

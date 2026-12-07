@@ -196,6 +196,10 @@ def is_kiboto_own(cid: str, name: str) -> bool:
     clean = (name or "").lstrip("/").lower()
     if clean in (NAME_RESPONDER, f"{legacy_names.OLD_NAS_NAME}-name") or legacy_names.is_app_container(clean):
         return True
+    from backend import product
+
+    if product.is_part(clean):  # the Docker proxy and the fan watchdog ship with Kiboto
+        return True
     from backend import runtime
 
     host = runtime.own_container_hostname()
@@ -717,6 +721,13 @@ def is_kiboto_itself(container_id: str, name: str = "") -> bool:
 KIBOTO_ITSELF = "This is Kiboto itself. It is restarted from Settings, not from the list of apps."
 
 
+def is_kiboto_part(container_id: str) -> bool:
+    """A container that ships with Kiboto (product.PART_CONTAINERS), named or by an id the list knows."""
+    from backend import product
+
+    return any(product.is_part(k) for k in _keys_of(container_id))
+
+
 def container_action(container_id: str, action: str) -> dict[str, Any]:
     global _CACHED_CONTAINERS, _LAST_DOCKER_POLL
     # Sanitize container_id or name: alphanumeric, underscore, hyphen, dot, 1-128 chars
@@ -731,6 +742,12 @@ def container_action(container_id: str, action: str) -> dict[str, Any]:
     # its own page (SET-07). Delete, update and recreate always refused.
     if action in ("stop", "restart", "pause") and is_kiboto_itself(container_id):
         return {"success": False, "error": KIBOTO_ITSELF}
+    # Kiboto reaches Docker through kiboto-docker: stopped or paused from here, it cannot be
+    # started again from here (OS10-APPSVM-1)
+    if action in ("stop", "restart", "pause") and is_kiboto_part(container_id):
+        from backend import product
+
+        return {"success": False, "error": product.PART_OF_KIBOTO}
 
     sock_path = docker_sock()
     if not os.path.exists(sock_path):

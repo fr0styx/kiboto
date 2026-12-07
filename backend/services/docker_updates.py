@@ -16,7 +16,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Optional
 
-from backend import legacy_names
+from backend import legacy_names, product
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json
 from backend.services.container_mutator import _docker_request, pull_container_image, recreate_container
@@ -297,6 +297,11 @@ def _check_image_of(c: dict) -> dict[str, Any]:
     if policy == "off":
         res["status"] = "policy_off"
         return res
+    if product.is_part(name):
+        # kiboto-docker runs Kiboto's own :latest: it shows "update available" as soon as a release
+        # is out, before Kiboto's own update recreates it (OS10-APPSVM-1)
+        res["status"] = "with_kiboto"
+        return res
 
     from backend.services.image_ref import name_and_tag, split_ref
 
@@ -515,6 +520,8 @@ def _update_claimed(
             "Cannot update the active Kiboto container from within the app. "
             "Please update via Docker Compose or host CLI."
         )
+    if product.is_part(orig_name):
+        raise ValueError(product.PART_OF_KIBOTO)
 
     img = inspect_data.get("Config", {}).get("Image", "")
     if not img:
@@ -615,6 +622,9 @@ def update_all_containers() -> dict[str, Any]:
     for name, _cinfo in unique_candidates.items():
         if legacy_names.is_app_container(name):
             skipped.append({"name": name, "reason": "Self-recreation protected"})
+            continue
+        if product.is_part(name):  # never seen as an update (_check_image_of); kept out all the same
+            skipped.append({"name": name, "reason": product.PART_OF_KIBOTO})
             continue
 
         try:

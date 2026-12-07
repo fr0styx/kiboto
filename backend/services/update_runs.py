@@ -98,7 +98,7 @@ def apps_of(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 def candidates(only: list[str] | None = None) -> list[tuple[str, dict[str, Any]]]:
     """The apps with a new version, from the last check (one is made when there was none yet), as
     (app, {"stack", "parts"}); Kiboto itself is never among them."""
-    from backend import legacy_names
+    from backend import legacy_names, product
     from backend.services.docker_updates import check_all_container_updates, get_cached_update_status
 
     status = get_cached_update_status()
@@ -107,7 +107,10 @@ def candidates(only: list[str] | None = None) -> list[tuple[str, dict[str, Any]]
     entries = {
         str(e.get("name")): e
         for e in (status.get("containers") or {}).values()
-        if e.get("has_update") and e.get("name") and not legacy_names.is_app_container(str(e.get("name")))
+        if e.get("has_update")
+        and e.get("name")
+        and not legacy_names.is_app_container(str(e.get("name")))
+        and not product.is_part(str(e.get("name")))
     }
     apps = sorted(apps_of(list(entries.values())).items())
     return [(a, info) for a, info in apps if only is None or a in only]

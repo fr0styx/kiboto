@@ -14,7 +14,7 @@ import time
 import urllib.parse
 from typing import Any, Optional
 
-from backend import legacy_names, runtime
+from backend import legacy_names, product, runtime
 from backend.config import docker_sock, logger
 from backend.ignored_errors import ignored
 from backend.services.compose_synthesizer import fetch_container_raw_inspect
@@ -596,6 +596,8 @@ def recreate_container(
             "Cannot recreate the active Kiboto container from within the app. "
             "Container modifications must be configured in Docker Compose or your host template."
         )
+    if product.is_part(orig_name):
+        raise ValueError(product.PART_OF_KIBOTO)
 
     target_name = name.strip().lstrip("/") if (name and name.strip()) else orig_name
     target_image = image.strip() if (image and image.strip()) else config.get("Image", "")
