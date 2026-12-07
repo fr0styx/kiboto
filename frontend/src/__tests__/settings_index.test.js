@@ -17,6 +17,8 @@ import {
   openSettingsResult,
   anchorOf,
   rowOf,
+  waitForAnchor,
+  isDrawn,
 } from '../components/settings-search/settings-index.js';
 
 const html = readManagementHtml();
@@ -114,6 +116,17 @@ describe('matching', () => {
     for (const q of ['ip', 'dhcp']) expect(names(q)[0]).toBe('Network');
   });
 
+  it('lists a page once, not again as its tab or heading, with the same capitals', () => {
+    const count = (q, name) => names(q).filter((n) => n.toLowerCase() === name).length;
+    expect(count('network', 'network')).toBe(1);
+    expect(count('shared folders', 'shared folders')).toBe(1);
+    expect(find('virtual machines').filter((i) => i.name.toLowerCase() === 'virtual machines')).toEqual([
+      expect.objectContaining({ kind: 'p', name: 'Virtual machines' }),
+    ]);
+    expect(settingsEntries().filter((i) => /Virtual Machines/.test(`${i.name} ${i.path}`))).toEqual([]);
+    expect(names('history')).toContain('History'); // a tab named unlike its page stays
+  });
+
   it('ignores case and accents, and puts pages before their settings', () => {
     expect(names('NETWORK')[0]).toBe('Network');
     expect(names('nétwork')[0]).toBe('Network');
@@ -151,6 +164,15 @@ describe('what each person may find', () => {
     expect(names('lights')).not.toContain('Lights');
     document.body.innerHTML = `<button class="mgmt-inner-tab" data-tab-target="mgmt-pane-hardware-led"></button>`;
     expect(names('lights')).toContain('Lights');
+  });
+
+  it('finds Quieter at night only where the machine has fans to quiet', () => {
+    const fans = (hidden) =>
+      `<button class="mgmt-inner-tab" data-tab-target="mgmt-pane-unraid" data-tab-panes="mgmt-pane-unraid mgmt-pane-hardware-fans"${hidden ? ' hidden' : ''}></button>`;
+    document.body.innerHTML = fans(false);
+    expect(names('quiet')).toContain('Quieter at night');
+    document.body.innerHTML = fans(true);
+    expect(names('quiet')).not.toContain('Quieter at night');
   });
 
   it('lists an Advanced setting while the switch is off, marked, and points to the switch', async () => {
@@ -203,6 +225,42 @@ describe('opening a result in a lazy page', () => {
     const page = all.find((i) => i.kind === 'p' && i.name === 'Storage');
     expect(await openSettingsResult(page)).toBeNull();
     expect(window.openManagementWindow).toHaveBeenLastCalledWith('mgmt-sec-storage', null);
+  });
+
+  it('waits for a card code draws later (hidden and empty at first), then scrolls to it', async () => {
+    document.body.innerHTML = `<div id="mgmt-pane-security" class="mgmt-tab-pane"><section id="firewall-card" hidden></section></div>`;
+    window.openManagementWindow = vi.fn();
+    window.matchMedia = vi.fn(() => ({ matches: true }));
+    const card = document.getElementById('firewall-card');
+    card.scrollIntoView = vi.fn();
+    let done = false;
+    const pending = openSettingsResult(settingsEntries().find((i) => i.anchor === '#firewall-card')).then((row) => {
+      done = true;
+      return row;
+    });
+    card.hidden = false; // shown, but still empty: not yet
+    await vi.waitFor(() => expect(card.hidden).toBe(false));
+    await Promise.resolve();
+    expect(done).toBe(false);
+    card.innerHTML = '<h3>Firewall</h3>';
+    const row = await pending;
+    expect(row).toBe(card);
+    expect(card.classList.contains('sset-hit')).toBe(true);
+    expect(card.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it('gives a card that is there but never drawn after the wait, without highlighting it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    document.body.innerHTML = `<div id="mgmt-pane-security" class="mgmt-tab-pane"><section id="firewall-card" hidden></section></div>`;
+    const item = settingsEntries().find((i) => i.anchor === '#firewall-card');
+    const pending = waitForAnchor(item);
+    vi.advanceTimersByTime(7000);
+    expect(await pending).toBe(document.getElementById('firewall-card'));
+    vi.useRealTimers();
+    expect(isDrawn(document.getElementById('firewall-card'))).toBe(false);
+    document.body.innerHTML = `<div><input id="x"><img id="y"><p id="z"> </p></div>`;
+    expect(['x', 'y', 'z'].map((id) => isDrawn(document.getElementById(id)))).toEqual([true, true, false]);
+    expect(isDrawn(null)).toBe(false);
   });
 
   it('highlights the row a control sits in, or the card itself', () => {

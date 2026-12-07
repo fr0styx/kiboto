@@ -35,6 +35,7 @@ const RANK = { p: 0, t: 1, g: 2, s: 3 };
  * @property {number} flags
  */
 
+const sameName = (a, b) => Boolean(b) && fold(a).trim() === fold(b).trim();
 const localWords = (key, english) => [...new Set([...words(t(key, english)), ...words(english)])];
 
 /** Every entry of the index, in the current language. */
@@ -66,6 +67,10 @@ export function settingsEntries() {
     const id = `${pane}|${key}|${anchor}`;
     if (!name || seen.has(`${name}|${path}`)) continue;
     seen.add(`${name}|${path}`);
+    // a tab or heading named like its page, or a heading named like its tab, is that place again:
+    // the page's or the tab's own entry stands for it ("Network" once, not as page and heading)
+    if ((kind === 't' || kind === 'g') && sameName(name, page)) continue;
+    if (kind === 'g' && sameName(name, tab)) continue;
     const more =
       kind === 'p' && pageWords[String(key)] ? pageWords[String(key)] : kind === 't' && tabWords[String(pane)];
     out.push({
@@ -149,22 +154,32 @@ export function anchorOf(item, doc = document) {
   return pane.querySelector(item.anchor || `[data-i18n="${item.key}"]`);
 }
 
-/** Resolves with the entry's element when it appears (a lazy page, a pane drawn by code), or null. */
+/** Whether an anchor is drawn: shown, and a card or mount code fills has its content (the Firewall
+ *  card is in the markup hidden and empty until its code has asked the server). */
+export function isDrawn(el) {
+  if (!el || el.closest('[hidden]')) return false;
+  return (
+    el.matches('input, select, textarea, button, img') || el.childElementCount > 0 || Boolean(el.textContent?.trim())
+  );
+}
+
+/** Resolves with the entry's element once it is drawn (a lazy page, a card drawn by code), or null
+ *  when it never appears; an element that is there but never drawn within `ms` is given as it is. */
 export function waitForAnchor(item, doc = document, ms = 6000) {
   const now = anchorOf(item, doc);
-  if (now || (item.kind !== 's' && item.kind !== 'g')) return Promise.resolve(now);
+  if (isDrawn(now) || (item.kind !== 's' && item.kind !== 'g')) return Promise.resolve(now);
   return new Promise((resolve) => {
     const obs = new MutationObserver(() => {
       const el = anchorOf(item, doc);
-      if (el) finish(el);
+      if (isDrawn(el)) finish(el);
     });
-    const timer = setTimeout(() => finish(null), ms);
+    const timer = setTimeout(() => finish(anchorOf(item, doc)), ms);
     function finish(/** @type {Element | null} */ el) {
       obs.disconnect();
       clearTimeout(timer);
       resolve(el);
     }
-    obs.observe(doc.body, { childList: true, subtree: true });
+    obs.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
   });
 }
 

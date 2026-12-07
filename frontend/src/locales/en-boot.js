@@ -317,7 +317,6 @@ export default {
   "mgmt.ups_btn_simulate": "Practice run",
   "mgmt.ups_drawer_desc": "Manage UPS drivers, battery thresholds, and automated atomic powerdown policies.",
   "mgmt.ups_sec_title": "Power",
-  "mgmt.vms_title": "Virtual Machines",
   "mgmt.wallpaper_theme_default": "Default desktop theme",
   "mgmt.wallpaper_upload": "Upload an image",
   "mgx.disks": "{count, plural, one {# Disk} other {# Disks}} ({disabled} disabled, {invalid} invalid)",

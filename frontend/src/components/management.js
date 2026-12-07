@@ -1368,7 +1368,7 @@ export function initManagement() {
       sectionName = t('mgmt.network_sec_title', 'Network & Sharing');
       fetchAndRenderNetworkTopology();
     } else if (targetId === 'mgmt-sec-vms') {
-      sectionName = t('mgmt.vms_title', 'Virtual Machines');
+      sectionName = t('mgmt.vms_title', 'Virtual machines');
       fetchAndRenderMgmtVms();
     } else {
       if (targetId === 'mgmt-sec-hardware' || targetId === 'mgmt-sec-services') {

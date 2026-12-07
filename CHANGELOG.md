@@ -542,6 +542,8 @@ The Jobs centre names app updates, virtual machine work, system disk moves and o
 
 Photo settings no longer lets the Photos sidebar and buttons show through its text.
 
+Settings search scrolls to and highlights cards that appear a moment after their page opens, such as Firewall and the syslog copy, and lists Network, Shared folders and Virtual machines once each.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
