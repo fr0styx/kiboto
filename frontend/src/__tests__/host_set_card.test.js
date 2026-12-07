@@ -95,6 +95,13 @@ describe('Kernel, ZFS and Docker', () => {
     expect(el('hset-status').textContent).toBe('As tested with this Kiboto.');
   });
 
+  it('offers no install while started from a copy of the system (OS10-OS-4)', async () => {
+    state = { ...state, security: { from_copy: true } };
+    await renderHostSetCard();
+    expect(el('hset-docker').textContent).toContain(' to ');
+    expect(el('hset-apply')).toBeNull();
+  });
+
   it('checks Debian, says why something did not work, and stays quiet when the person says no', async () => {
     state = { ...state, move: [], packages: [] };
     await renderHostSetCard();

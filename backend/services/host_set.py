@@ -214,6 +214,10 @@ def start(do: Run | None = None) -> bool:
 def _start_here(do: Run | None = None) -> bool:
     do = do or run
     package_work.refuse_while_updating()  # one at a time with a Kiboto update (ValueError, said)
+    from backend.services.boot_environments import FROM_COPY_SAID, running_from_copy
+
+    if running_from_copy():  # installed into the copy, it is gone at the next start (OS10-OS-4)
+        raise ValueError(FROM_COPY_SAID[0])
     st = status(do)
     if not st.get("managed") or st["running"] or not st["move"]:
         return False

@@ -296,3 +296,19 @@ def test_only_installed_packages_are_held_again(managed):
     assert "zfs-zed" not in result["moved"]
     holds = [c for c in m.seen if c[:2] == ["apt-mark", "hold"]]
     assert holds and all("zfs-zed" not in c for c in holds)
+
+
+def test_nothing_is_installed_while_started_from_a_copy(managed, client, auth_headers, monkeypatch):
+    """OS10-OS-4: started from a copy of the system, the tested versions would go into the copy and be gone at the
+    next start; the page and the door both refuse, and the card offers no button."""
+    from backend.services import boot_environments
+
+    m = Machine(OLD_DOCKER, offered=TESTED)
+    monkeypatch.setattr(host_set, "run", m)
+    monkeypatch.setattr(boot_environments, "running_from_copy", lambda: True)
+    r = client.post("/api/system/host-set/apply", headers=auth_headers)
+    assert r.status_code == 409 and r.json()["error"] == "from_copy"
+    assert r.json()["text"]["msg_key"] == "srv.system_from_copy"
+    with pytest.raises(ValueError, match="copy of the system"):
+        host_set._start_here(m)
+    assert not any(c[:1] == ["systemd-run"] for c in m.seen)

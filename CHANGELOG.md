@@ -500,6 +500,8 @@ Apps: a terminal that closed while Kiboto was locked opens again after unlocking
 
 Share links: people outside the household now get a page in their language, not raw data, when a link is locked after wrong passwords, gets too many requests, points to a moved file, is above an age limit or is a folder too large to download.
 
+Kiboto OS: "Install the tested versions" is no longer offered or run while the machine is started from a copy of the system, where the install would be lost at the next start.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -124,7 +124,8 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
     mount.innerHTML = '';
     return st;
   }
-  const canMove = Boolean(st.move?.length) && !st.running;
+  // not from a copy of the system: what it installs there is gone at the next start (OS10-OS-4)
+  const canMove = Boolean(st.move?.length) && !st.running && !st.security?.from_copy;
   mount.innerHTML = html`<div class="fw-head">
       <div>
         <h3 class="account-h" id="hset-title">${t('hset.title', 'Kernel, ZFS and Docker')}</h3>

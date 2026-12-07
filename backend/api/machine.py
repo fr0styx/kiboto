@@ -317,6 +317,10 @@ async def apply_host_set(
 
     if not machine_key.active():
         raise HTTPException(status_code=404, detail="Not found")
+    from backend.services.boot_environments import FROM_COPY_SAID, running_from_copy
+
+    if running_from_copy():  # installed into the copy, it is gone at the next start (OS10-OS-4)
+        raise ApiError(409, FROM_COPY_SAID[0], "from_copy", text=said(FROM_COPY_SAID[1]))
     confirm_or_raise(request, principal, "system.host_set", host_basics.host_name())
     try:
         started = await asyncio.to_thread(host_set.start)
