@@ -119,6 +119,7 @@ OPT_OUT = {
     "backend/services/activity_watch.py": 1,  # the activity it alerts about is in Activity already, names and all
     "backend/services/alert_rules.py": 2,
     "backend/services/copy_engine.py": 4,
+    "backend/services/docker_box.py": 1,  # writes its own entry (kiboto-docker is another version)
     "backend/services/drive_alerts.py": 1,
     "backend/services/frigate_events.py": 1,
     "backend/services/malware_scan.py": 1,

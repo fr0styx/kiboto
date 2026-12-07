@@ -125,8 +125,12 @@ def _rollback_container(
     failed_id: str | None = None,
     snapshot: str | None = None,
     data_dir: str | None = None,
+    box: bool = False,
 ):
-    """Removes a failed new container (if any), restores the data snapshot and the previous container."""
+    """Removes a failed new container (if any), restores the data snapshot and the previous container
+    (and the previous kiboto-docker container, when `box`: it was recreated with this update)."""
+    if box:
+        _restore_docker_box()
     if failed_id:
         _docker_request("POST", f"/containers/{failed_id}/stop?t=5")
         _docker_request("DELETE", f"/containers/{failed_id}?force=true")
@@ -224,6 +228,8 @@ _REASONS = (
     (r"could not snapshot the data folder: (?P<error>.*)", "snapshot"),
     (r"could not restore the earlier data: (?P<error>.*)", "restore"),
     (r"could not keep the current version aside", "keep_aside"),
+    (r"could not keep the kiboto-docker container aside", "box_aside"),
+    (r"the new version's kiboto-docker container did not start", "box_not_started"),
     (r"the new version's container could not be created", "create"),
     (r"could not connect network (?P<network>.+)", "network"),
     (r"the new version did not start", "not_started"),
@@ -266,6 +272,87 @@ def _image_config(image_ref: str) -> dict[str, Any]:
     if st == 200 and isinstance(data, dict):
         return dict(data.get("Config") or {})
     return {}
+
+
+BOX_START_SECS = 30  # how long a new kiboto-docker container has to be running steadily
+BOX_STEADY_SECS = 3
+
+
+def _image_id(image_ref: str) -> str:
+    st, data = _docker_request("GET", f"/images/{image_ref}/json")
+    return str(data.get("Id") or "") if st == 200 and isinstance(data, dict) else ""
+
+
+def _box_runs(cid: str) -> bool:
+    """The new kiboto-docker container keeps running for BOX_STEADY_SECS (its proxy needs no more)."""
+    deadline = time.time() + BOX_START_SECS
+    since: float | None = None
+    while time.time() < deadline:
+        st, data = _docker_request("GET", f"/containers/{cid}/json")
+        state = (data.get("State") or {}) if st == 200 and isinstance(data, dict) else {}
+        if state.get("Status") in ("exited", "dead"):
+            return False
+        if state.get("Running"):
+            since = since or time.time()
+            if time.time() - since >= BOX_STEADY_SECS:
+                return True
+        else:
+            since = None
+        time.sleep(1)
+    return False
+
+
+def _swap_docker_box(image: str) -> tuple[bool, str]:
+    """Recreates the kiboto-docker container (OSIMAGE-14) on `image`, the update's own image, so it
+    and Kiboto stay one version; the old one is kept aside until Kiboto's update holds. (True, "")
+    once recreated; (False, "") where there is none or it runs that image already; (False, why) when
+    it could not be, and it is back as it was."""
+    from backend.services.docker_box import CONTAINER as box
+
+    st, info = _docker_request("GET", f"/containers/{box}/json")
+    if st != 200 or not isinstance(info, dict):
+        return False, ""
+    new_id = _image_id(image)
+    if new_id and info.get("Image") == new_id:
+        return False, ""
+    old_ref = str(info.get("Image") or "")
+    plan, extra = build_recreate_plan(info, _image_config(old_ref) if old_ref else {}, image)
+    aside = f"{box}-rollback"
+    _docker_request("DELETE", f"/containers/{aside}?force=true")
+    logger.info("[SelfUpdater Helper] Recreating '%s' with image '%s' too...", box, image)
+    _docker_request("POST", f"/containers/{box}/stop?t=10")
+    st, _res = _docker_request("POST", f"/containers/{box}/rename?name={aside}")
+    if st not in (200, 204):
+        _docker_request("POST", f"/containers/{box}/start")
+        return False, "could not keep the kiboto-docker container aside"
+    st, res = _docker_request("POST", f"/containers/create?name={box}", body=plan)
+    cid = str(res.get("Id") or "") if st in (200, 201) and isinstance(res, dict) else ""
+    ok = bool(cid)
+    if ok:
+        for net_name, endpoint in extra.items():
+            body = {"Container": cid, "EndpointConfig": endpoint}
+            ok = ok and _docker_request("POST", f"/networks/{net_name}/connect", body=body)[0] in (200, 201, 204)
+    ok = ok and _docker_request("POST", f"/containers/{cid}/start")[0] in (200, 204) and _box_runs(cid)
+    if not ok:
+        _restore_docker_box()
+        return False, "the new version's kiboto-docker container did not start"
+    return True, ""
+
+
+def _restore_docker_box() -> None:
+    """The kiboto-docker container from before the update back in its place, running."""
+    from backend.services.docker_box import CONTAINER as box
+
+    aside = f"{box}-rollback"
+    st, _ = _docker_request("GET", f"/containers/{aside}/json")
+    if st != 200:
+        return
+    _docker_request("POST", f"/containers/{box}/stop?t=5")
+    _docker_request("DELETE", f"/containers/{box}?force=true")
+    _docker_request("POST", f"/containers/{aside}/rename?name={box}")
+    st_start, _ = _docker_request("POST", f"/containers/{box}/start")
+    if st_start not in (200, 204):
+        logger.critical("[SelfUpdater Helper] Could not start the earlier '%s' again (status=%s)", box, st_start)
 
 
 def _endpoint_settings(net: dict[str, Any], container_id: str) -> dict[str, Any]:
@@ -464,6 +551,24 @@ def _wait_until_healthy(cid: str, dwell: float | None = None) -> tuple[bool, str
     return False, "timed out waiting for the app to report ok"
 
 
+def _docker_box_first(target: str, image: str, data_dir: str | None, revert_undo: str | None) -> bool:
+    """The kiboto-docker container (OSIMAGE-14) goes to the update's image before Kiboto does, so the
+    new Kiboto finds its own version there at start; it goes back with Kiboto if the update does not
+    hold. True when it was recreated. When it can't be, nothing is updated: a revert's data goes back
+    (`revert_undo`, the snapshot taken just before), Kiboto starts again, and the helper stops."""
+    box, why = _swap_docker_box(image)
+    if not why:
+        return box
+    logger.error("[SelfUpdater Helper] %s; not updating.", why)
+    if revert_undo and data_dir:
+        from backend.services.data_snapshot import restore_snapshot
+
+        restore_snapshot(revert_undo, data_dir)
+    _docker_request("POST", f"/containers/{target}/start")
+    write_update_result(data_dir, "not_applied", why, to_image=image)
+    sys.exit(1)
+
+
 def apply_update_from_helper(
     target: str,
     image: str,
@@ -553,10 +658,14 @@ def apply_update_from_helper(
             write_update_result(data_dir, "not_applied", f"could not restore the earlier data: {e}", to_image=image)
             sys.exit(1)
 
+    box = _docker_box_first(target, image, data_dir, snapshot if restore_from else None)
+
     logger.info("[SelfUpdater Helper] Renaming '%s' to '%s' for rollback protection...", target, rollback_name)
     st_ren, res_ren = _docker_request("POST", f"/containers/{target}/rename?name={rollback_name}")
     if st_ren not in (200, 204):
         logger.error(f"[SelfUpdater Helper] Failed to rename container for rollback: status={st_ren}, res={res_ren}")
+        if box:
+            _restore_docker_box()
         _docker_request("POST", f"/containers/{target}/start")
         write_update_result(data_dir, "not_applied", "could not keep the current version aside", to_image=image)
         sys.exit(1)
@@ -565,7 +674,7 @@ def apply_update_from_helper(
     st_create, res_create = _docker_request("POST", f"/containers/create?name={target}", body=create_body)
     if st_create not in (200, 201) or not isinstance(res_create, dict) or not res_create.get("Id"):
         logger.error("[SelfUpdater Helper] Failed to recreate container: status=%s, res=%s.", st_create, res_create)
-        _rollback_container(target, rollback_name)
+        _rollback_container(target, rollback_name, box=box)
         write_update_result(data_dir, "rolled_back", "the new version's container could not be created", to_image=image)
         sys.exit(1)
     new_cid = res_create["Id"]
@@ -576,7 +685,7 @@ def apply_update_from_helper(
         )
         if st_net not in (200, 201, 204):
             logger.error(f"[SelfUpdater Helper] Could not connect network '{net_name}': status={st_net}, res={res_net}")
-            _rollback_container(target, rollback_name, failed_id=new_cid, snapshot=snapshot, data_dir=data_dir)
+            _rollback_container(target, rollback_name, failed_id=new_cid, snapshot=snapshot, data_dir=data_dir, box=box)
             write_update_result(data_dir, "rolled_back", f"could not connect network {net_name}", to_image=image)
             sys.exit(1)
 
@@ -584,19 +693,23 @@ def apply_update_from_helper(
     st_start, _ = _docker_request("POST", f"/containers/{new_cid}/start")
     if st_start not in (200, 204):
         logger.error("[SelfUpdater Helper] Failed to start updated container: status=%s.", st_start)
-        _rollback_container(target, rollback_name, failed_id=new_cid, snapshot=snapshot, data_dir=data_dir)
+        _rollback_container(target, rollback_name, failed_id=new_cid, snapshot=snapshot, data_dir=data_dir, box=box)
         write_update_result(data_dir, "rolled_back", "the new version did not start", to_image=image)
         sys.exit(1)
 
     healthy, why = _wait_until_healthy(new_cid, ok_dwell)
     if not healthy:
         logger.error("[SelfUpdater Helper] Updated container is not healthy (%s). Rolling back...", why)
-        _rollback_container(target, rollback_name, failed_id=new_cid, snapshot=snapshot, data_dir=data_dir)
+        _rollback_container(target, rollback_name, failed_id=new_cid, snapshot=snapshot, data_dir=data_dir, box=box)
         write_update_result(data_dir, "rolled_back", why, to_image=image)
         sys.exit(1)
 
     logger.info("[SelfUpdater Helper] '%s' is %s. Removing the rollback container...", target, why)
     _docker_request("DELETE", f"/containers/{rollback_name}?v=false")
+    if box:
+        from backend.services.docker_box import CONTAINER as box_name
+
+        _docker_request("DELETE", f"/containers/{box_name}-rollback?v=false")
     if snapshot and old_image_ref and data_dir:
         _protect_rollback_image(old_image_ref, _container_build(inspect_data, ""), data_dir)
     write_update_result(data_dir, "reverted" if restore_from else "updated", why, to_image=image)

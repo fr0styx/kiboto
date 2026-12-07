@@ -8,6 +8,7 @@ This document provides complete, step-by-step instructions for installing and ru
 1. [Prerequisites & System Requirements](#prerequisites--system-requirements)
 2. [Default Credentials & Initial Access](#default-credentials--initial-access)
 3. [Deployment Options](#deployment-options)
+   - [Docker access: the kiboto-docker container](#docker-access-the-kiboto-docker-container)
    - [Option A: Unraid OS (Docker Template)](#option-a-unraid-os-docker-template)
    - [Option B: Ubuntu / Debian / Generic Linux (Docker Compose)](#option-b-ubuntu--debian--generic-linux-docker-compose)
    - [Option C: FygoOS / Fygos NAS (App Center & Compose Stack)](#option-c-fygoos--fygos-nas-app-center--compose-stack)
@@ -125,6 +126,67 @@ your compose file or Unraid template and recreate the container.
 
 ## Deployment Options
 
+### Docker access: the kiboto-docker container
+
+Kiboto runs your apps, and its Samba, SFTP and WebDAV helpers, as Docker containers. Its own container
+does not get the host's Docker socket. A second small container, **kiboto-docker**, runs from the same
+image, holds the socket and offers Kiboto only the Docker calls it uses, through an allow-list proxy
+(`backend/docker_proxy.py`) on a socket in `/run/kiboto-docker`, a folder both containers share:
+
+```yaml
+  kiboto-docker:
+    image: ghcr.io/fr0styx/kiboto:latest
+    container_name: kiboto-docker
+    restart: unless-stopped
+    command: ["python3", "-m", "backend.docker_proxy"]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /run/kiboto-docker:/run/kiboto-docker
+      - kiboto-docker-audit:/var/log/kiboto-docker   # declare it under the file's top-level volumes:
+      - ./data:/app/data:ro                          # the same folder as Kiboto's /app/data
+      - /mnt/storage:/mnt/storage:ro                 # the same storage folder Kiboto has
+    environment:
+      - KIBOTO_DOCKER_PROXY_SOCK=/run/kiboto-docker/docker.sock
+      - POOL_PATH=/mnt/storage
+      - PYTHONDONTWRITEBYTECODE=1
+    tmpfs:
+      - /tmp
+    mem_limit: 128m
+```
+
+and, in Kiboto's own service, instead of `/var/run/docker.sock`:
+
+```yaml
+    volumes:
+      - /run/kiboto-docker:/run/kiboto-docker
+    environment:
+      - KIBOTO_DOCKER_SOCK=/run/kiboto-docker/docker.sock
+    depends_on:
+      - kiboto-docker
+```
+
+`docker-compose.yml`, `docker-compose.linux.yml` and the Unraid templates already have both. Update
+kiboto-docker together with Kiboto (`docker compose pull && docker compose up -d`, or both containers
+in Unraid's Docker tab).
+
+**What this changes, plainly.** The proxy refuses the Docker calls Kiboto never makes (swarm, plugins,
+secrets, building, loading or exporting images, committing containers) and writes every container made
+with host access to its own log (`docker logs kiboto-docker`, and the `kiboto-docker-audit` volume),
+which Kiboto can't change. It does **not** make Kiboto less than root on the host: Kiboto still creates
+and starts containers, an app you approve may have host access (privileged, the host's network, the
+Docker socket), and Kiboto's own container has raw disks and `SYS_ADMIN` for SMART, fans and mounts.
+Whoever controls Kiboto, an administrator's account included, can still become root on this machine.
+Treat Kiboto's web page like an SSH login to the host.
+
+An install made before keeps working with the socket in Kiboto's own container (its proxy then runs
+inside that container, as before). To move: add kiboto-docker, give Kiboto the two lines above and
+remove its `/var/run/docker.sock` line.
+
 ### Option A: Unraid OS (Docker Template)
 
 Kiboto integrates directly with Unraid's DockerMan subsystem and device assignment.
@@ -134,7 +196,10 @@ Kiboto integrates directly with Unraid's DockerMan subsystem and device assignme
    ```bash
    mkdir -p /boot/config/plugins/dockerMan/templates-user
    cp unraid/kiboto.xml /boot/config/plugins/dockerMan/templates-user/my-kiboto.xml
+   cp unraid/kiboto-docker.xml /boot/config/plugins/dockerMan/templates-user/my-kiboto-docker.xml
    ```
+   Add **kiboto-docker** first ([Docker access](#docker-access-the-kiboto-docker-container)): it holds
+   the Docker socket, and the kiboto template's **Docker Socket** field stays empty.
 
 2. **Add Container via WebUI**:
    - In the Unraid WebUI, navigate to **Docker** → **Add Container**.
@@ -179,6 +244,7 @@ Recommended for custom DIY homelab builds (Jonsbo N1/N2/N3/N4, Fractal Node 804,
          - PORT=8082
          - WEB_PASSWORD=   # empty: a first-time password is generated (saved in the data folder)
          - DATA_DIR=/app/data
+         - KIBOTO_DOCKER_SOCK=/run/kiboto-docker/docker.sock
          - STORAGE_POOL_PATH=/mnt/storage
          - HOST_PROC=/host/proc
          - HOST_SYS=/host/sys
@@ -192,7 +258,9 @@ Recommended for custom DIY homelab builds (Jonsbo N1/N2/N3/N4, Fractal Node 804,
          - /sys:/host/sys:rw
          - /dev:/host/dev:rw
          - /etc/localtime:/etc/localtime:ro
-         - /var/run/docker.sock:/var/run/docker.sock:ro
+         - /run/kiboto-docker:/run/kiboto-docker   # Docker, through kiboto-docker (add that service, see above)
+       depends_on:
+         - kiboto-docker
        tmpfs:
          - /host/sys/firmware:ro
          - /host/sys/kernel/debug:ro
@@ -264,8 +332,11 @@ FygoOS provides a modern, turnkey private cloud OS with native Docker support.
          - /etc/localtime:/etc/localtime:ro
          - /vol1:/mnt/storage:rw
          - /vol1/appdata/kiboto/data:/app/data:rw
-         - /var/run/docker.sock:/var/run/docker.sock:ro
+         - /run/kiboto-docker:/run/kiboto-docker   # Docker, through kiboto-docker (add that service, see above)
+       depends_on:
+         - kiboto-docker
        environment:
+         - KIBOTO_DOCKER_SOCK=/run/kiboto-docker/docker.sock
          - PORT=8082
          - WEB_PASSWORD=   # empty: a first-time password is generated (saved in the data folder)
          - NAS_NAME=FygoNAS
@@ -311,7 +382,9 @@ TrueNAS SCALE (Dragonfish & Electric Eel) supports custom Docker Compose applica
 4. Add Host Paths:
    - `/mnt/tank` → `/mnt/storage`
    - `/mnt/tank/appdata/kiboto/data` → `/app/data`
-   - `/var/run/docker.sock` → `/var/run/docker.sock`
+   - `/run/kiboto-docker` → `/run/kiboto-docker`, with the variable `KIBOTO_DOCKER_SOCK=/run/kiboto-docker/docker.sock`
+     (add kiboto-docker as a second custom app first, with the settings in [Docker access](#docker-access-the-kiboto-docker-container);
+     only it gets `/var/run/docker.sock`)
    - `/proc` → `/host/proc` (Read-only)
    - `/sys` → `/host/sys` (Read-write)
    - `/dev` → `/host/dev` (Read-write)
@@ -339,6 +412,7 @@ On **UGOS (Ugreen NAS OS)**, **FygoOS**, **ZettOS** and **Proxmox VE**, Kiboto w
        environment:
          - PORT=8082
          - KIBOTO_OBSERVER_ADAPTER=ugos   # Explicitly set adapter or use 'auto'
+         - KIBOTO_DOCKER_SOCK=/run/kiboto-docker/docker.sock
          - UPDATE_CHANNEL=stable
        volumes:
          - /proc:/host/proc:ro
@@ -346,7 +420,9 @@ On **UGOS (Ugreen NAS OS)**, **FygoOS**, **ZettOS** and **Proxmox VE**, Kiboto w
          - /dev:/host/dev:rw
          - /volume1:/mnt/storage:rw
          - /volume1/docker/kiboto/data:/app/data:rw
-         - /var/run/docker.sock:/var/run/docker.sock:ro
+         - /run/kiboto-docker:/run/kiboto-docker   # Docker, through kiboto-docker (add that service, see above)
+       depends_on:
+         - kiboto-docker
        cap_add:
          - SYS_RAWIO
          - SYS_ADMIN
@@ -369,9 +445,25 @@ On **UGOS (Ugreen NAS OS)**, **FygoOS**, **ZettOS** and **Proxmox VE**, Kiboto w
 
 ### Option F: Standalone Docker CLI (`docker run`)
 
-For rapid testing on any Linux host without Docker Compose:
+For rapid testing on any Linux host without Docker Compose. First the container that holds the Docker
+socket ([Docker access](#docker-access-the-kiboto-docker-container)), then Kiboto:
 
 ```bash
+docker run -d \
+  --name kiboto-docker \
+  --restart unless-stopped \
+  --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+  --memory 128m \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v /run/kiboto-docker:/run/kiboto-docker \
+  -v kiboto-docker-audit:/var/log/kiboto-docker \
+  -v $(pwd)/data:/app/data:ro \
+  -v /mnt/storage:/mnt/storage:ro \
+  -e KIBOTO_DOCKER_PROXY_SOCK=/run/kiboto-docker/docker.sock \
+  -e POOL_PATH=/mnt/storage \
+  -e PYTHONDONTWRITEBYTECODE=1 \
+  ghcr.io/fr0styx/kiboto:latest python3 -m backend.docker_proxy
+
 docker run -d \
   --name kiboto \
   --restart unless-stopped \
@@ -381,7 +473,8 @@ docker run -d \
   -v /sys:/host/sys:rw \
   -v /dev:/host/dev:rw \
   -v /etc/localtime:/etc/localtime:ro \
-  -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v /run/kiboto-docker:/run/kiboto-docker \
+  -e KIBOTO_DOCKER_SOCK=/run/kiboto-docker/docker.sock \
   -v $(pwd)/data:/app/data:rw \
   -v /mnt/storage:/mnt/storage:rw \
   -e PORT=8082 \
@@ -604,9 +697,14 @@ cd ~/kiboto
 docker compose pull
 docker compose up -d
 ```
+This updates kiboto-docker too. The in-app updater does the same: it recreates kiboto-docker on
+the new image first, then Kiboto, and puts both back if the new Kiboto does not hold. The two must
+run the same version: at every start Kiboto asks kiboto-docker which version it runs, and when they
+differ it says so in its health answer (`/api/health`, check `docker_box`), in the log and as an
+alert, with the fix (update kiboto-docker too). Docker keeps working meanwhile.
 
 ### Upgrading via Unraid
-In the Unraid WebUI, navigate to **Docker**, click **Check for Updates**, and click **Update** next to `kiboto`. On an install made before the product's rename, whose container keeps its earlier name, edit the container once and set **Repository** to `ghcr.io/fr0styx/kiboto:latest`: the earlier image name stops with Kiboto 2.2, and Unraid would then find no more updates.
+In the Unraid WebUI, navigate to **Docker**, click **Check for Updates**, and click **Update** next to `kiboto` and next to `kiboto-docker` (or use Kiboto's own update, which takes both along). On an install made before the product's rename, whose container keeps its earlier name, edit the container once and set **Repository** to `ghcr.io/fr0styx/kiboto:latest`: the earlier image name stops with Kiboto 2.2, and Unraid would then find no more updates.
 
 ### Snapshots, pinning a version and going back by hand
 - **Every update is snapshotted.** Before the data is touched, Kiboto copies its settings and databases (not the AI index) to `data/backups/pre-update/<date>-from-<version+commit>/`. The in-app updater does this when it stops the old version; an update from the Unraid Docker tab or `docker compose pull` gets one when the new version first starts. The newest three are kept, plus the newest one taken from a Stable build.
@@ -618,8 +716,8 @@ In the Unraid WebUI, navigate to **Docker**, click **Check for Updates**, and cl
 
 ## Troubleshooting & FAQ
 
-#### Q: The WebUI shows "Permission Denied" on `/var/run/docker.sock`
-**A**: Check that the socket is mounted (`-v /var/run/docker.sock:/var/run/docker.sock`) and that the container runs as root (the default) or as a user in the host's `docker` group:
+#### Q: The WebUI shows "Permission Denied" on `/var/run/docker.sock`, or Kiboto says it has no Docker
+**A**: With the kiboto-docker container: check it runs (`docker ps --filter name=kiboto-docker`, `docker logs kiboto-docker`) and that both containers share `/run/kiboto-docker`, with `KIBOTO_DOCKER_SOCK=/run/kiboto-docker/docker.sock` set for Kiboto. Only kiboto-docker gets the socket (`-v /var/run/docker.sock:/var/run/docker.sock`); it runs as root (the default) or as a user in the host's `docker` group:
 ```bash
 ls -l /var/run/docker.sock      # usually root:docker, mode 660
 getent group docker             # the group id to pass with --group-add

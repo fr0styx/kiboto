@@ -45,6 +45,7 @@ LINKS: tuple[tuple[str, str], ...] = (
     ("alert_unsent", "alerts"),
     ("api_access_", "settings"),
     ("app_", "apps"),
+    ("docker_box_", "apps"),  # the kiboto-docker container is another version than Kiboto
     ("apps_back", "apps"),  # apps started again after a restore, or waiting for an OK
     ("prune_", "apps"),
     ("stack_", "apps"),

@@ -14,7 +14,7 @@
   <img src="docs/img/ui-screenshot.png" width="90%" alt="The Kiboto web desktop with File Explorer open on a photo folder">
 </div>
 
-Kiboto comes in two editions. **Kiboto Companion** is one container on the system you already have
+Kiboto comes in two editions. **Kiboto Companion** is a container on the system you already have
 (Unraid, TrueNAS SCALE, Proxmox, FygoOS, UGOS, ZettOS or any Linux with Docker). **Kiboto OS**, in beta,
 is the whole system of the machine, installed from a USB stick on Debian 13. Both run on any NAS or
 homelab server, and drive the front screen, fans and light bar of Zettlab boxes and the fans of Aoostar
@@ -65,8 +65,13 @@ docker compose -f docker-compose.linux.yml up -d
 Open `http://<server-ip>:8082` and sign in as `admin`. There is no default password: Kiboto makes a
 first-time password and saves it as `initial-admin-password` in the data folder, readable by root only,
 unless you set `WEB_PASSWORD`. You choose your own at first sign-in. On Unraid use
-[`unraid/kiboto.xml`](unraid/kiboto.xml); every platform is in the
-**[installation guide](docs/INSTALLATION.md)**.
+[`unraid/kiboto.xml`](unraid/kiboto.xml) and [`unraid/kiboto-docker.xml`](unraid/kiboto-docker.xml); every
+platform is in the **[installation guide](docs/INSTALLATION.md)**.
+
+The install file starts a second small container, `kiboto-docker`, which holds the host's Docker socket so
+Kiboto's own container has none. It lets Kiboto make only the Docker calls it needs and logs every
+container made with host access. Kiboto can still run apps with host access, so it stays root-equivalent
+on the host: treat its web page like an SSH login ([SECURITY.md](SECURITY.md)).
 
 ## Updates
 

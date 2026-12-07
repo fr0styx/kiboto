@@ -146,6 +146,8 @@ Every storage pool is now mounted without set-user-ID files or device nodes (ZFS
 
 SFTP: every wrong password now reaches the sign-in lockout, also right after a good sign-in. Kiboto ships its own rclone, one pinned version checked against its makers' signed checksums, and no longer uses Debian's older one.
 
+Companion: the install files and Unraid templates no longer give Kiboto's own container the Docker socket. A second small container, kiboto-docker, holds it and lets Kiboto make only the Docker calls it needs, keeping its own log of containers made with host access. Kiboto's own update takes kiboto-docker to the same version, and Kiboto says at start when the two differ. Installs made before keep working until they are moved (see the installation guide).
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

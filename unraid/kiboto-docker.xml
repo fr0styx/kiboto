@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>kiboto-docker</Name>
+  <!-- every release moves :latest once its checks pass; Kiboto's own update recreates this container too, and Kiboto says at start when the two run different versions -->
+  <Repository>ghcr.io/fr0styx/kiboto:latest</Repository>
+  <Registry>https://ghcr.io/v2/fr0styx/kiboto</Registry>
+  <Network>none</Network>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/fr0styx/kiboto/blob/main/SECURITY.md</Support>
+  <Project>https://github.com/fr0styx/kiboto</Project>
+  <Overview>Holds the host's Docker socket for Kiboto, so the kiboto container needs none. Kiboto reaches Docker only through this container's allow-list proxy: it refuses the Docker calls Kiboto never makes and keeps its own log of every container made with host access. Kiboto can still make containers, and an app you approve may have host access, so this narrows what Kiboto can do with Docker but does not make it less than root on this server. Needs no ports.</Overview>
+  <Category>Tools:</Category>
+  <Icon>https://raw.githubusercontent.com/fr0styx/kiboto/main/static/img/icon.png</Icon>
+  <ExtraParams>--restart unless-stopped --memory 128m --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true --health-cmd "python3 -S -I -c 'import os, stat, sys; sys.exit(0 if stat.S_ISSOCK(os.stat(\"/run/kiboto-docker/docker.sock\").st_mode) else 1)'"</ExtraParams>
+  <PostArgs>python3 -m backend.docker_proxy</PostArgs>
+  <Config Name="Docker Socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="rw" Description="The host's Docker socket: only this container has it" Type="Path" Display="advanced" Required="true">/var/run/docker.sock</Config>
+  <Config Name="Proxy Folder" Target="/run/kiboto-docker" Default="/run/kiboto-docker" Mode="rw" Description="Where it puts its socket for Kiboto (the same folder as the kiboto container's Docker Proxy Folder)" Type="Path" Display="advanced" Required="true">/run/kiboto-docker</Config>
+  <Config Name="Audit Log" Target="/var/log/kiboto-docker" Default="/mnt/user/appdata/kiboto-docker/log" Mode="rw" Description="Its own log of containers made with host access, outside Kiboto's app data" Type="Path" Display="advanced" Required="true">/mnt/user/appdata/kiboto-docker/log</Config>
+  <Config Name="Kiboto Data (read-only)" Target="/app/data" Default="/mnt/user/appdata/kiboto/data" Mode="ro" Description="The kiboto container's app data folder, read only: to know Kiboto's own folders, which no app may be given" Type="Path" Display="advanced" Required="true">/mnt/user/appdata/kiboto/data</Config>
+  <Config Name="Storage Pool (read-only)" Target="/mnt/user" Default="/mnt/user" Mode="ro" Description="To tell where a folder given to an app really leads" Type="Path" Display="advanced" Required="true">/mnt/user</Config>
+  <Config Name="KIBOTO_DOCKER_PROXY_SOCK" Target="KIBOTO_DOCKER_PROXY_SOCK" Default="/run/kiboto-docker/docker.sock" Mode="" Description="" Type="Variable" Display="advanced" Required="true">/run/kiboto-docker/docker.sock</Config>
+  <Config Name="POOL_PATH" Target="POOL_PATH" Default="/mnt/user" Mode="" Description="" Type="Variable" Display="advanced" Required="true">/mnt/user</Config>
+  <Config Name="PYTHONDONTWRITEBYTECODE" Target="PYTHONDONTWRITEBYTECODE" Default="1" Mode="" Description="" Type="Variable" Display="advanced" Required="true">1</Config>
+</Container>

@@ -77,6 +77,28 @@ def _proxy_of_the_door(wait: float = 5.0) -> bool:
     return True
 
 
+def _proxy_container(wait: float = 10.0) -> bool:
+    """The Companion's kiboto-docker container (OSIMAGE-14) holds the Docker socket; Kiboto's own
+    container has none and uses that container's allow-list proxy at KIBOTO_DOCKER_SOCK. True when
+    that socket is there (waited for a moment: both containers start together)."""
+    sock = legacy_names.getenv("KIBOTO_DOCKER_SOCK")
+    if not sock:
+        return False
+    end = time.monotonic() + wait
+    while not os.path.exists(sock):
+        if time.monotonic() >= end:
+            logger.warning(
+                "[Main] No Docker: the kiboto-docker container's socket %s is not there; is it running?", sock
+            )
+            return False
+        time.sleep(0.2)
+    logger.info("[Main] Docker API calls go through the kiboto-docker container's allow-list proxy at %s", sock)
+    from backend.services import docker_box
+
+    docker_box.check(sock, DATA_DIR)  # the same version as Kiboto, or it says so and how to fix it
+    return True
+
+
 def _start_docker_proxy(supervise) -> None:
     """Runs the Docker API allow-list proxy as its own process and points the app at it (SEC-09)."""
     import subprocess
@@ -87,6 +109,7 @@ def _start_docker_proxy(supervise) -> None:
     if legacy_names.getenv("KIBOTO_DOCKER_PROXY", "on") == "off" or test_mode():
         return
     if not os.path.exists(RAW_DOCKER_SOCK):
+        _proxy_container()  # the Companion's own: the socket is in kiboto-docker, not here
         return
     if _proxy_of_the_door():
         return

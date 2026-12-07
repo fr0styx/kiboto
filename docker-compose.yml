@@ -26,8 +26,12 @@ services:
       - ./data:/app/data
       - /boot/config/network.cfg:/boot/config/network.cfg:ro # Unraid network config (optional on Linux)
       - /var/local/emhttp:/var/local/emhttp:ro               # Unraid array status (optional on Linux)
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Docker: through the kiboto-docker container below, which holds the socket (OSIMAGE-14)
+      - /run/kiboto-docker:/run/kiboto-docker
+    depends_on:
+      - kiboto-docker
     environment:
+      - KIBOTO_DOCKER_SOCK=/run/kiboto-docker/docker.sock
       - LCD_FPS=${LCD_FPS:-10}
       - PORT=8082
       - WEBDAV_PORT=${WEBDAV_PORT:-8084}
@@ -80,6 +84,48 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # Holds the Docker socket, so Kiboto's own container needs none (OSIMAGE-14). Kiboto reaches Docker
+  # only through this container's allow-list proxy (backend/docker_proxy.py), on a socket in
+  # /run/kiboto-docker, a folder both containers share. It refuses the Docker calls Kiboto never
+  # makes (swarm, plugins, secrets, building, loading or exporting images, …) and writes every
+  # container with host access to its own log, which Kiboto can't change. What stays: Kiboto still
+  # creates containers, and an app you approve may have host access, so whoever controls Kiboto
+  # can still become root on this machine (Kiboto's own container has raw disks and SYS_ADMIN too).
+  # It runs the same version as Kiboto: Kiboto's own update recreates it too, `docker compose pull`
+  # then `docker compose up -d` updates both, and Kiboto says at start when the two differ.
+  kiboto-docker:
+    image: ghcr.io/fr0styx/kiboto:latest
+    container_name: kiboto-docker
+    restart: unless-stopped
+    command: ["python3", "-m", "backend.docker_proxy"]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /run/kiboto-docker:/run/kiboto-docker                 # its socket for Kiboto
+      - kiboto-docker-audit:/var/log/kiboto-docker            # its own log of containers with host access
+      - ./data:/app/data:ro                                   # to know Kiboto's own folders, never given to apps
+      - ${STORAGE_POOL_PATH:-/mnt/user}:/mnt/user:ro   # to tell where a folder given to an app really leads
+    environment:
+      - KIBOTO_DOCKER_PROXY_SOCK=/run/kiboto-docker/docker.sock
+      - POOL_PATH=/mnt/user
+      - PYTHONDONTWRITEBYTECODE=1
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "python3", "-S", "-I", "-c", "import os, stat, sys; sys.exit(0 if stat.S_ISSOCK(os.stat('/run/kiboto-docker/docker.sock').st_mode) else 1)"]
+      interval: 60s
+      timeout: 5s
+    mem_limit: 128m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   # Puts the fans in a safe state if the app is killed while it controls them (docs/FAN_WATCHDOG.md)
   fan-watchdog:
     image: ghcr.io/fr0styx/kiboto:latest
@@ -101,3 +147,6 @@ services:
     healthcheck:
       disable: true     # it serves no web page; the image's check is for the app
     mem_limit: 128m
+
+volumes:
+  kiboto-docker-audit:

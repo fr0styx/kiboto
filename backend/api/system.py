@@ -117,6 +117,11 @@ def _health_checks() -> dict[str, str]:
             _DB_CHECK.update(state="failed", at=now)
     checks["database"] = _DB_CHECK["state"]
     checks["data_dir"] = "ok" if os.access(config.DATA_DIR, os.W_OK) else "failed"
+    from backend.services import docker_box
+
+    box = docker_box.health_check()
+    if box:  # the kiboto-docker container: "other_version" says so without making Kiboto degraded
+        checks["docker_box"] = box
     return checks
 
 

@@ -39,7 +39,7 @@ See [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) for what Kiboto defends against
 - Change the initial `admin` password on first login (1.9.2 and later enforce this).
 - Don't publish the web UI (port 8082) or WebDAV (port 8084) to the internet; use a VPN or a reverse proxy with its own authentication.
 - Leave WebDAV off unless you need it. Give WebDAV users their own accounts.
-- Mount the Docker socket only into Kiboto, and never `chmod 666` it. Kiboto reaches it through its allow-list proxy (see below).
+- Mount the Docker socket only into the kiboto-docker container, never into Kiboto's own, and never `chmod 666` it. Kiboto reaches Docker through that container's allow-list proxy (see below).
 - Keep the appdata folder private: it holds the session-signing key and password hashes.
 - HTTPS is built in: the web port serves https:// with a certificate from this NAS's own certificate
   authority (made at the first start, kept in the appdata folder's `tls/local`). The authority is
@@ -129,6 +129,18 @@ a built-in app after its security review, and the updater. Recreating a containe
 the access it already had; a change that adds host access, or runs a different image
 with it, needs an administrator and a confirmation. Each one is logged to
 `data/docker-proxy-audit.log`. Set `KIBOTO_DOCKER_PROXY=off` to bypass the proxy.
+
+In the Companion's install files (`docker-compose.yml`, `docker-compose.linux.yml`, the Unraid
+templates) that process runs in a container of its own, `kiboto-docker`, and only that container
+has the host's Docker socket; Kiboto's container reaches Docker through the proxy's socket in
+`/run/kiboto-docker`. Its log of containers made with host access is kept in its own volume and
+printed to `docker logs kiboto-docker`, where Kiboto can't change it. What remains, plainly: the
+"confirmed flows" above are Kiboto's own code, so whoever controls Kiboto (an attacker inside the
+web process, or any administrator) can still ask for a container with host access and become root
+on the host. Kiboto's own container also keeps raw disks, `/dev` and `SYS_ADMIN`. The separate
+container narrows what Kiboto can do with Docker and keeps a record Kiboto can't rewrite; it is
+not a sandbox. An install made before keeps the socket in Kiboto's container until it is moved
+(docs/INSTALLATION.md, "Docker access").
 
 **Kiboto's own data folder** (`users.db`, `secret.key`, backup settings) can't be
 opened, listed, copied, shared or served over WebDAV and SFTP by anyone, even when the

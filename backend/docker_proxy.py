@@ -19,6 +19,14 @@ Docker socket, "/", /etc, /boot, /root, /proc, /sys, /dev, /var/lib/docker, /usr
 
 Run with `python -m backend.docker_proxy`. backend.main starts it under the
 supervisor and points the app at it via KIBOTO_DOCKER_SOCK.
+
+In the Companion's install files it runs in a container of its own, kiboto-docker
+(OSIMAGE-14): that container holds the Docker socket, Kiboto's own container has
+none and reaches Docker only through this proxy's socket in a folder both share. The
+audit log then goes to that container's own folder (AUDIT_DIR), which Kiboto can't
+write, and each elevated request is printed to its log (`docker logs kiboto-docker`).
+It answers VERSION_PATH itself with the build it runs: Kiboto asks at start and says so when
+the two containers differ (backend/services/docker_box.py).
 """
 
 import asyncio
@@ -44,6 +52,12 @@ LISTEN = legacy_names.getenv("KIBOTO_DOCKER_PROXY_SOCK", "/run/kiboto/docker.soc
 ELEVATED_HEADER = "x-kiboto-elevated"
 ELEVATION_TICKET_HEADER = "x-kiboto-elevation-ticket"
 TICKET_KEY_PATH = "/run/kiboto-door/docker-ticket.key"
+# the kiboto-docker container's own folder for the audit log; where it is missing (the proxy runs
+# beside Kiboto, in its container or under the host door) the log goes to Kiboto's data folder
+AUDIT_DIR = "/var/log/kiboto-docker"
+# answered by the proxy itself, never passed to Docker: the build it runs, so Kiboto can tell at start
+# whether the kiboto-docker container is the same version as itself (backend/services/docker_box.py)
+VERSION_PATH = "/_kiboto/version"
 _EPHEMERAL_TICKET_KEY = secrets.token_bytes(32)
 _USED_TICKET_NONCES: dict[str, float] = {}
 _BUILTIN_ELEVATED_IMAGES = (
@@ -758,13 +772,36 @@ def judge_request(
     return True, "", [], None
 
 
+def own_version() -> str:
+    """This build as both containers of one image say it: the version and the image's commit."""
+    from backend import __version__
+
+    commit = os.environ.get("BUILD_COMMIT", "").strip()[:12]
+    return f"{__version__}+{commit}" if commit else __version__
+
+
+def _version_answer() -> bytes:
+    body = json.dumps({"version": own_version()}).encode()
+    return (
+        f"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n"
+    ).encode("latin-1") + body
+
+
+def _audit_dir() -> str:
+    if os.path.isdir(AUDIT_DIR):
+        return AUDIT_DIR
+    return os.environ.get("DATA_DIR", "/app/data")
+
+
 def _audit(method: str, target: str, reasons: list[str], body: bytes | None) -> None:
-    data_dir = os.environ.get("DATA_DIR", "/app/data")
+    data_dir = _audit_dir()
     try:
         parsed = json.loads(body or b"{}")
     except ValueError:
         parsed = {}
     entry = {"ts": time.time(), "method": method, "target": target, "image": parsed.get("Image"), "reasons": reasons}
+    if data_dir == AUDIT_DIR:  # its own container: its log is a second record Kiboto can't change
+        print(f"[DockerProxy] elevated {json.dumps(entry)}", flush=True)
     try:
         # root appends to a file in the web user's folder: never through a link left in its place,
         # never blocked by a FIFO, and only to its own plain file (one the web user put there instead
@@ -1008,6 +1045,9 @@ async def handle(client_r: asyncio.StreamReader, client_w: asyncio.StreamWriter,
             client_w.write(_refusal(400, "bad request line"))
             return
         method = method.upper()
+        if method == "GET" and target == VERSION_PATH:
+            client_w.write(_version_answer())
+            return
         headers: dict[str, str] = {}
         out_lines = [lines[0]]
         for line in lines[1:]:

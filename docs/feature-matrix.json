@@ -805,7 +805,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Kiboto OS follows the Stable and Beta channels; the container can also follow Edge. On Kiboto OS, running install.sh again updates through the same updater, with its copy first and its way back."
+          "note": "Kiboto OS follows the Stable and Beta channels; the container can also follow Edge. On Kiboto OS, running install.sh again updates through the same updater, with its copy first and its way back. Beside Unraid or Linux the update takes the kiboto-docker container (it holds the Docker socket) to the same version, and Kiboto says at start when the two differ."
         },
         {
           "id": "system_updates",
