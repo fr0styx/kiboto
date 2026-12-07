@@ -38,7 +38,7 @@ describe('messages at the top on a phone', () => {
     const rule = css.slice(css.indexOf(':root body.phone-shell #top-toast-container {'));
     expect(rule).toMatch(/top: calc\(var\(--phone-top-h[^;]*!important/);
     expect(rule).toMatch(/bottom: auto !important/);
-    expect(rule).toMatch(/z-index: 10070 !important/); // the tabs are at 10050
+    expect(rule).toMatch(/z-index: var\(--z-toast, 200000\) !important/); // the tabs are at 10050
   });
 
   it('wins over the tablet and stacked sheets, which load later at the same weight', () => {

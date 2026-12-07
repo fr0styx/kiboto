@@ -1301,7 +1301,7 @@
     transform: translateX(-50%) !important;
     width: 92vw !important;
     max-width: 92vw !important;
-    z-index: var(--z-toast, 10000) !important;
+    z-index: var(--z-toast, 200000) !important;
   }
 
   #top-toast-container .top-toast-item,

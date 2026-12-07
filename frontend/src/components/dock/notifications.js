@@ -184,7 +184,7 @@ export function showDockToast(msg, targetId = null) {
     container.style.left = leftPos != null ? `${leftPos}px` : '50%';
     container.style.transform = 'translateX(-50%)';
   }
-  container.style.zIndex = 'var(--z-toast, 10000)';
+  container.style.zIndex = 'var(--z-toast, 200000)';
   container.style.display = 'flex';
   container.style.flexDirection = 'column';
   container.style.alignItems = 'center';

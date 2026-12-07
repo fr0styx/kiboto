@@ -76,7 +76,9 @@
   --z-palette: 8100;
   --z-modal-backdrop: 9000;
   --z-modal: 9100;
-  --z-toast: 10000;
+  /* messages: in front of every dialog and its blurred backdrop (some sit at 10030-100001), but
+     never over the lock screen (999990) or the sign-in screen (999999) */
+  --z-toast: 200000;
   --z-confirm-backdrop: 11000;
   --z-confirm-modal: 11001;
 }

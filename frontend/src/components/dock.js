@@ -230,7 +230,7 @@ export function initDockSystem() {
     toastContainer = document.createElement('div');
     toastContainer.id = 'global-toast-container';
     toastContainer.style.cssText =
-      'position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:var(--z-toast, 10000);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;';
+      'position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:var(--z-toast, 200000);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;';
     document.body.appendChild(toastContainer);
   }
 
