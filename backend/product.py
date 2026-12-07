@@ -11,3 +11,12 @@ HOST_APPDATA = "/mnt/user/appdata/kiboto"  # Unraid's appdata folder on a new in
 MANAGED_LABEL = "com.kiboto.managed"  # on what Kiboto installs: it stops only its own apps on a power cut
 APP_LABEL = "com.kiboto.app"  # on an app's own network (NSEC-10)
 FOLLOW_TAG_LABEL = "kiboto.image.follow-tag"  # a pinned image whose updates follow its tag
+
+
+def managed_labels() -> dict[str, str]:
+    """The label that marks a container or network as Kiboto's (old names are only read: legacy_names)."""
+    return {MANAGED_LABEL: "1"}
+
+
+def follow_tag_labels() -> dict[str, str]:
+    return {FOLLOW_TAG_LABEL: "1"}

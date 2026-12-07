@@ -278,6 +278,8 @@ Share-link, send-files, invite, phone sign-in and WebDAV portal pages use the la
 
 A long upload pauses while the desktop is locked and carries on by itself after unlocking, instead of failing.
 
+Apps: containers and networks Kiboto installs now carry only Kiboto's own label names; an app installed before gets them the next time it is updated or changed.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

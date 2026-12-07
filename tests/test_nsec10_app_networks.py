@@ -59,9 +59,7 @@ def test_an_app_gets_its_own_network_with_kiboto_on_it(docker):
     assert docker.networks["kiboto-app-frigate"]["Labels"] == {
         "com.kiboto.managed": "1",
         "com.kiboto.app": "frigate",
-        legacy_names.OLD_MANAGED_LABEL: "1",  # an older version, after a rollback, knows only these
-        legacy_names.OLD_APP_LABEL: "frigate",
-    }
+    }  # the old names are only read, never written
     assert "kiboto-app-frigate" in docker.me["NetworkSettings"]["Networks"]
     creates = [c for c in docker.calls if c[1] == "/networks/create"]
     assert app_networks.private_network("frigate") == "kiboto-app-frigate"  # the second install reuses it

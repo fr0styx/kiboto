@@ -407,7 +407,7 @@ def _recreate_payload(cloned_exposed_ports: Any, config: Any, env: Any, new_host
         "Entrypoint": config.get("Entrypoint"),
         "WorkingDir": config.get("WorkingDir"),
         "User": config.get("User"),
-        "Labels": config.get("Labels", {}),
+        "Labels": legacy_names.relabeled(config.get("Labels")),  # a container made before: the new names
         "ExposedPorts": cloned_exposed_ports,
         "StopSignal": config.get("StopSignal"),
         "StopTimeout": config.get("StopTimeout"),

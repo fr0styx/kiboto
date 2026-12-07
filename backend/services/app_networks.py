@@ -77,7 +77,7 @@ def private_network(app_id: str) -> str | None:
             old_status, _ = docker_client.request("GET", f"/networks/{urllib.parse.quote(old)}")
             if old_status == 200:
                 return old if (me is None or _join(me, old)) else None
-            labels = {**legacy_names.managed_labels(), APP_LABEL: str(app_id), legacy_names.OLD_APP_LABEL: str(app_id)}
+            labels = {**product.managed_labels(), APP_LABEL: str(app_id)}
             body = {"Name": name, "Driver": "bridge", "Labels": labels}
             status, _ = docker_client.request("POST", "/networks/create", body=body)
             if status not in (200, 201, 409):
@@ -99,7 +99,7 @@ def rejoin() -> int:
     joined = 0
     try:
         nets: list = []
-        for label in (APP_LABEL, legacy_names.OLD_APP_LABEL):  # networks made before carry the old one
+        for label in legacy_names.with_old_label(APP_LABEL):  # networks made before carry the old one
             query = urllib.parse.quote(json.dumps({"label": [label]}))
             status, some = docker_client.request("GET", f"/networks?filters={query}")
             if status == 200 and isinstance(some, list):

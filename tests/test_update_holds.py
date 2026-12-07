@@ -207,13 +207,13 @@ def test_daily_holds_a_database_major_jump(files, monkeypatch):
 
 
 def _pinned_db(monkeypatch, old_tag):
-    from backend import legacy_names
+    from backend import product
     from backend.services import compose_synthesizer
 
     inspect = {
         "Id": "c-db",
         "Name": "/shop-db",
-        "Config": {"Image": f"postgres:{old_tag}@{DIGEST_A}", "Labels": legacy_names.follow_tag_labels()},
+        "Config": {"Image": f"postgres:{old_tag}@{DIGEST_A}", "Labels": product.follow_tag_labels()},
         "State": {"Running": True},
     }
     monkeypatch.setattr(compose_synthesizer, "fetch_container_raw_inspect", lambda cid: inspect)

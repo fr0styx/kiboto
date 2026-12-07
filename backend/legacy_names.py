@@ -4,8 +4,9 @@ one-time moves and the compatibility of installs made before still need. Goes in
 
 Two kinds of names:
 - what installs made before still use and Kiboto still accepts until 2.2: the environment
-  variables, the image's and repository's earlier name, container labels (new containers carry
-  both, for a rollback), sidecar and app container names, the session cookie;
+  variables, the image's and repository's earlier name, the labels of containers and networks made
+  before (Docker can't relabel one in place: a container gets the new labels when Kiboto makes it
+  again, on an update or a change), sidecar and app container names, the session cookie;
 - what was stored under the old name and is renamed where it is, the first time Kiboto meets it:
   files and folders on disk, app definitions, ZFS marks, replication snapshots on both sides,
   restic tags and hosts, the search index's ids, and the encryption constants (databases encrypted
@@ -21,8 +22,8 @@ ENV_PREFIX = "KIBOTO_"
 OLD_ENV_PREFIX = "ZETTNAS_"
 OLD_IMAGE_REPO = "fr0styx/zettnas-toolkit"  # CI also publishes and signs every image under this name
 OLD_GITHUB_REPO = "fr0styx/zettnas-toolkit"  # images signed before the repo's rename carry this identity
-OLD_MANAGED_LABEL = "com.zettnas.managed"  # new containers carry both (an older version, after a
-OLD_APP_LABEL = "com.zettnas.app"  # rollback, knows only these)
+OLD_MANAGED_LABEL = "com.zettnas.managed"  # read on what was made before, never written
+OLD_APP_LABEL = "com.zettnas.app"
 OLD_APP_NETWORK_PREFIX = "zettnas-app-"  # an app's network made before keeps its name
 OLD_FOLLOW_TAG_LABEL = "zettnas.image.follow-tag"
 OLD_AI_PACK = "zettnas-ai"  # an AI pack made before keeps its container, models folder and model names
@@ -78,24 +79,41 @@ OLD_SHARE_COMMENT = "ZettNAS Primary Storage Pool"
 OLD_SFTP_BANNER = "Welcome to ZettNAS Secure SFTP Storage"
 
 
-def managed_labels() -> dict[str, str]:
-    """The labels that mark a container or network as Kiboto's: the new one and, until 2.2, the old."""
+def _label_moves() -> dict[str, str]:
+    """Each old label and the label it became."""
     from backend import product
 
-    return {product.MANAGED_LABEL: "1", OLD_MANAGED_LABEL: "1"}
+    return {
+        OLD_MANAGED_LABEL: product.MANAGED_LABEL,
+        OLD_APP_LABEL: product.APP_LABEL,
+        OLD_FOLLOW_TAG_LABEL: product.FOLLOW_TAG_LABEL,
+    }
+
+
+def with_old_label(label: str) -> tuple[str, ...]:
+    """A label and, until 2.2, its old name: what a Docker filter looks for (a filter can't say "either")."""
+    old = next((o for o, new in _label_moves().items() if new == label), None)
+    return (label, old) if old else (label,)
+
+
+def relabeled(labels: dict | None) -> dict:
+    """A container's labels as Kiboto makes it again: an old label becomes the new one (a new one
+    already there wins). The one-time move of a container made before; Docker can't relabel in place."""
+    moves = _label_moves()
+    labels = dict(labels or {})
+    out = {k: v for k, v in labels.items() if k not in moves}
+    for old, new in moves.items():
+        if old in labels:
+            out.setdefault(new, labels[old])
+    return out
 
 
 def is_managed(labels: dict | None) -> bool:
+    """Installed by Kiboto: the label, or its old name on a container made before."""
     from backend import product
 
     labels = labels or {}
     return labels.get(product.MANAGED_LABEL) == "1" or labels.get(OLD_MANAGED_LABEL) == "1"
-
-
-def follow_tag_labels() -> dict[str, str]:
-    from backend import product
-
-    return {product.FOLLOW_TAG_LABEL: "1", OLD_FOLLOW_TAG_LABEL: "1"}
 
 
 def follows_tag(labels: dict | None) -> bool:

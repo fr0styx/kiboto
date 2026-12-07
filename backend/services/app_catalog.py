@@ -10,7 +10,7 @@ import urllib.request
 from collections.abc import Iterator
 from typing import Any, Optional
 
-from backend import legacy_names
+from backend import legacy_names, product
 from backend.config import DATA_DIR, docker_sock, logger
 from backend.fsutil import atomic_write_json, json_locked, read_json
 from backend.hardware.docker_stats import UnixHTTPConnection
@@ -1570,11 +1570,11 @@ def _deploy_companions(
             "Labels": {
                 "com.docker.compose.project": service_name,
                 "com.docker.compose.service": s_name,
-                **legacy_names.managed_labels(),
+                **product.managed_labels(),
             },
         }
         if "@" in image:
-            body["Labels"].update(legacy_names.follow_tag_labels())
+            body["Labels"].update(product.follow_tag_labels())
         if host_cfg_cmd:
             body["Cmd"] = host_cfg_cmd
         st, resp = _docker_request("POST", f"/containers/create?name={cname}", body=body)
@@ -2131,7 +2131,7 @@ def _deploy_steps(
         "Labels": {
             "com.docker.compose.project": service_name,
             "com.docker.compose.service": service_name,
-            **legacy_names.managed_labels(),  # Kiboto stops only its own apps on a power cut (REL-10)
+            **product.managed_labels(),  # Kiboto stops only its own apps on a power cut (REL-10)
             "net.unraid.docker.managed": "dockerman",
             "net.unraid.docker.webui": f"{app.get('webui_scheme', 'http')}://[IP]:[PORT:{port}]{(app.get('webui_path') or '/')}",
             "net.unraid.docker.icon": app.get("logo")
@@ -2140,7 +2140,7 @@ def _deploy_steps(
     }
 
     if "@" in image_name:
-        create_body["Labels"].update(legacy_names.follow_tag_labels())
+        create_body["Labels"].update(product.follow_tag_labels())
     if network_name:
         create_body["HostConfig"]["NetworkMode"] = network_name
     _apply_runtime_options(create_body, app)

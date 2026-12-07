@@ -13,7 +13,7 @@ import re
 import urllib.parse
 from typing import Any
 
-from backend import legacy_names
+from backend import legacy_names, product
 from backend.config import logger
 
 OCC = "php /var/www/html/occ"
@@ -42,7 +42,7 @@ def office_container() -> dict[str, Any] | None:
     from backend.services import docker_client
 
     found: list = []
-    for label in legacy_names.managed_labels():  # made before the rebrand: only the old label
+    for label in legacy_names.with_old_label(product.MANAGED_LABEL):  # made before the rebrand: only the old one
         query = urllib.parse.quote(json.dumps({"label": [f"{label}=1"]}))
         try:
             status, some = docker_client.request("GET", f"/containers/json?all=1&filters={query}")

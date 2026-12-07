@@ -50,12 +50,12 @@ def ensure_joined(me: dict[str, Any], docker: Docker) -> None:
     """On the default bridge: NETWORK exists and Kiboto's container is on it (both kept)."""
     if not on_default_bridge(me):
         return
-    from backend import legacy_names
+    from backend import product
 
     code, _ = docker("GET", f"/networks/{NETWORK}")
     if code == 404:
         made, resp = docker(
-            "POST", "/networks/create", {"Name": NETWORK, "Driver": "bridge", "Labels": legacy_names.managed_labels()}
+            "POST", "/networks/create", {"Name": NETWORK, "Driver": "bridge", "Labels": product.managed_labels()}
         )
         if made not in (200, 201, 409):
             raise RuntimeError(f"the network {NETWORK} could not be made: {resp}")

@@ -29,7 +29,7 @@ import urllib.request
 from collections.abc import Iterator
 from typing import Any
 
-from backend import legacy_names
+from backend import legacy_names, product
 from backend.config import logger
 
 CONTAINER = "kiboto-ai"
@@ -390,10 +390,10 @@ def create_body(
     labels = {
         _label(name): preset,
         STYLE_LABEL: "ollama" if is_ollama else "openai_v3",
-        **legacy_names.managed_labels(),
+        **product.managed_labels(),
     }  # no Unraid label: Unraid's stop list
     if "@" in image:
-        labels.update(legacy_names.follow_tag_labels())
+        labels.update(product.follow_tag_labels())
     mount_target = "/root/.ollama" if is_ollama else "/models"
     host_cfg: dict[str, Any] = {
         "Binds": [f"{models_dir}:{mount_target}:rw"],
