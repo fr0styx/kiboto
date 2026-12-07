@@ -19,12 +19,15 @@ import {
   fingerprint,
   forgetUpload,
   lanes,
+  lockedOut,
   pageHidden,
   pieceSha,
   remember,
   retryable,
   timing,
+  whenUnlocked,
   whenVisible,
+  whileUnlocked,
 } from './fm-upload-resume.js';
 
 export const CHUNK_SIZE = 16 * 1024 * 1024;
@@ -62,13 +65,16 @@ export function isNameTaken(err) {
 
 /**
  * Sends a request again after a failure the network or a busy server caused (2, 5, 15, 30 s),
- * never while the page is hidden. `already` asks the server whether it arrived after all.
+ * never while the page is hidden or the desktop is locked. A refusal because the desktop locked
+ * is not a failure: the request waits for the unlock (UI-14). `already` asks the server whether it
+ * arrived after all.
  * @param {() => Promise<any>} send resolves with a fetch Response
  * @param {() => boolean} isCancelled
  * @param {() => Promise<boolean>} [already]
  */
 export async function withRetries(send, isCancelled, already = async () => false) {
-  for (let attempt = 0; ; attempt++) {
+  for (let attempt = 0; ;) {
+    await whenUnlocked();
     let err;
     try {
       const res = await send();
@@ -77,9 +83,17 @@ export async function withRetries(send, isCancelled, already = async () => false
     } catch (e) {
       err = e;
     }
-    if (isCancelled() || !retryable(err) || attempt >= timing.waits.length) throw err;
+    if (isCancelled()) throw err;
+    if (lockedOut(err)) {
+      await whenUnlocked();
+      if (await already()) return { ok: true };
+      continue;
+    }
+    if (!retryable(err) || attempt >= timing.waits.length) throw err;
     await timing.sleep(timing.waits[attempt]);
+    attempt++;
     await whenVisible();
+    await whenUnlocked();
     if (await already()) return { ok: true };
   }
 }
@@ -173,20 +187,22 @@ export async function sendOne(file, dir, onConflict, onProgress, isCancelled, op
   }
   const total = Math.max(1, Math.ceil(file.size / piece));
   const fp = await fingerprint(file);
-  const found = await findUnfinished(file, dir, fp, total);
+  const found = await whileUnlocked(() => findUnfinished(file, dir, fp, total));
   let id = found?.upload_id || '';
   if (!id) {
-    const init = await api.post('/api/fs/upload/init', {
-      filename: file.name,
-      destination_dir: dir,
-      total_size: file.size,
-      chunk_size: piece,
-      total_chunks: total,
-      on_conflict: onConflict,
-      fingerprint: fp || undefined,
-      last_modified: file.lastModified || undefined,
-      sort_by_date: opts.sortByDate || undefined,
-    });
+    const init = await whileUnlocked(() =>
+      api.post('/api/fs/upload/init', {
+        filename: file.name,
+        destination_dir: dir,
+        total_size: file.size,
+        chunk_size: piece,
+        total_chunks: total,
+        on_conflict: onConflict,
+        fingerprint: fp || undefined,
+        last_modified: file.lastModified || undefined,
+        sort_by_date: opts.sortByDate || undefined,
+      })
+    );
     if (init && init.status === 'already_there') return { already: true };
     if (!init || !init.upload_id) throw new Error(t('fm.upload_no_start', 'The upload could not be started.'));
     id = init.upload_id;
@@ -201,7 +217,7 @@ export async function sendOne(file, dir, onConflict, onProgress, isCancelled, op
     }
     throw err;
   }
-  await api.post('/api/fs/upload/complete', { upload_id: id });
+  await whileUnlocked(() => api.post('/api/fs/upload/complete', { upload_id: id }));
   forgetUpload(id);
   return { already: false };
 }

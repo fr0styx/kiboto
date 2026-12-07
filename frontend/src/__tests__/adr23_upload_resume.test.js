@@ -229,6 +229,62 @@ describe('pieces that survive (sendOne)', () => {
     ).toEqual({ ok: true });
   });
 
+  it('pauses while the desktop is locked and carries on by itself after unlocking (UI-14)', async () => {
+    const root = document.documentElement;
+    const send = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        root.classList.add('is-desktop-locked'); // the auto-lock came while this piece was on its way
+        return refused(423, 'session_locked');
+      })
+      .mockResolvedValue(ok);
+    const already = vi.fn(async () => false);
+    const done = withRetries(send, () => false, already);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(send).toHaveBeenCalledTimes(1); // nothing is sent while the lock screen shows
+    root.classList.remove('is-desktop-locked');
+    expect(await done).toBe(ok);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(already).toHaveBeenCalledTimes(1); // it asks whether the piece arrived after all
+    expect(resume.timing.sleep).not.toHaveBeenCalled(); // the lock is not counted as a failure
+  });
+
+  it('a locked desktop starts nothing, and the last steps wait for the unlock too', async () => {
+    const root = document.documentElement;
+    root.classList.add('is-desktop-locked');
+    let completes = 0;
+    vi.spyOn(api, 'post').mockImplementation(async (url) => {
+      if (url === '/api/fs/upload/find') return null;
+      if (url === '/api/fs/upload/init') return { upload_id: 'u7' };
+      if (url === '/api/fs/upload/complete' && ++completes === 1) {
+        root.classList.add('is-desktop-locked');
+        throw new ApiError('locked', { status: 423, error: 'session_locked' });
+      }
+      return { status: 'ok' };
+    });
+    const postRaw = vi.spyOn(api, 'postRaw').mockResolvedValue(ok);
+    const done = sendOne(new File(['0123456789'], 'clip.mov'), DIR, 'ask', vi.fn(), () => false, { piece: 4 });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(postRaw).not.toHaveBeenCalled();
+    root.classList.remove('is-desktop-locked');
+    await vi.waitFor(() => expect(completes).toBe(1));
+    expect(resume.desktopLocked()).toBe(true);
+    root.classList.remove('is-desktop-locked');
+    expect(await done).toEqual({ already: false });
+    expect(completes).toBe(2);
+    expect(postRaw).toHaveBeenCalledTimes(3);
+  });
+
+  it('a 423 without the lock screen counts as a failed try', async () => {
+    const send = vi.fn().mockResolvedValue(refused(423, 'session_locked'));
+    await expect(withRetries(send, () => false)).rejects.toMatchObject({ status: 423 });
+    expect(send).toHaveBeenCalledTimes(1);
+    await expect(resume.whileUnlocked(() => Promise.reject(new ApiError('x', { status: 423 })))).rejects.toMatchObject({
+      status: 423,
+    });
+  });
+
   it('phones send 4 MB pieces', async () => {
     expect(pieceSize()).toBe(CHUNK_SIZE);
     document.body.classList.add('mobile-mode');

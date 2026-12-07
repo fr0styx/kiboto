@@ -5,7 +5,9 @@
  * a failed piece is tried again after 2, 5, 15 and 30 seconds, and not while the page is hidden;
  * the unfinished uploads (names, sizes, ids and folders, never contents) are kept in this
  * browser so the next visit can ask for the same files again; while uploading with the page in
- * front the screen is kept on, with a button to let it turn off.
+ * front the screen is kept on, with a button to let it turn off. When the desktop locks (by itself
+ * after a while, or by hand) the upload pauses, and it carries on by itself once it is unlocked:
+ * the server refuses a locked session's requests, and those refusals are not counted as failures.
  */
 import { t } from '../i18n.js';
 
@@ -120,6 +122,47 @@ export function whenVisible() {
     };
     document.addEventListener('visibilitychange', on);
   });
+}
+
+/** Whether the desktop is locked: the server refuses this session's requests until it is unlocked. */
+export function desktopLocked() {
+  return typeof document !== 'undefined' && document.documentElement.classList.contains('is-desktop-locked');
+}
+
+/** Resolves once the desktop is unlocked (at once when it is not locked). */
+export function whenUnlocked() {
+  if (!desktopLocked()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const watch = new MutationObserver(() => {
+      if (desktopLocked()) return;
+      watch.disconnect();
+      resolve(undefined);
+    });
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  });
+}
+
+/** The server's "this session is locked" while the lock screen shows: wait for the unlock, then go on. */
+export function lockedOut(err) {
+  return Boolean(err) && Number(err.status) === 423 && desktopLocked();
+}
+
+/**
+ * Runs `call` once the desktop is unlocked, and again after the next unlock when the server refused
+ * it because the desktop locked meanwhile.
+ * @template T
+ * @param {() => Promise<T>} call
+ * @returns {Promise<T>}
+ */
+export async function whileUnlocked(call) {
+  for (;;) {
+    await whenUnlocked();
+    try {
+      return await call();
+    } catch (err) {
+      if (!lockedOut(err)) throw err;
+    }
+  }
 }
 
 /** Whether a failed request is worth sending again: the network went, the server was busy or

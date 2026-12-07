@@ -153,6 +153,7 @@ def test_the_page_info_only_for_a_live_invite(api):
         "accepted": False,
         "invite_url": "https://login.tailscale.com/admin/invite/code100",
         "kiboto_url": "https://attic.example-tailnet.ts.net/",
+        "languages_of": ["gran"],
     }
     data = fa._state()
     data["invites"][token]["expires"] = time.time() - 1
@@ -240,3 +241,24 @@ def test_the_invite_pages_speak_the_visitors_language(client, api):
     gone = client.get("/api/fs/shared/join/" + "y" * 32, headers={"Accept-Language": "fr"})
     assert gone.status_code == 404 and '<html lang="fr">' in gone.text and "Cette invitation" in gone.text
     assert "script-src" in gone.headers["content-security-policy"]
+
+
+def test_the_invite_page_falls_back_to_the_invited_persons_then_the_senders_language(client, api, monkeypatch):
+    """A browser that asks for none of Kiboto's languages: the invited person's own, else the sender's."""
+    import backend.users_db as users_db
+
+    chosen = {"gran": None, "den": "de"}
+
+    def get(name, *_a, **_kw):
+        if name not in chosen:
+            return None
+        return {"username": name, "preferences": {"desktop": {"kiboto_language": chosen[name]} if chosen[name] else {}}}
+
+    monkeypatch.setattr(users_db, "get_user_by_username", get)
+    fa.save_key(KEY)
+    fa.invite("u1", "gran", "Gran", actor="den")
+    res = client.get(f"/api/fs/shared/join/{_token()}", headers={"Accept-Language": "ja"})
+    assert res.status_code == 200 and '<html lang="de">' in res.text
+    chosen["gran"] = "es"
+    res = client.get(f"/api/fs/shared/join/{_token()}", headers={"Accept-Language": "ja"})
+    assert '<html lang="es">' in res.text

@@ -1244,14 +1244,15 @@
         </div>
 
           <div id="mgmt-sec-activity" class="mgmt-detail-card" style="display: none;">
-            <!-- SET-27: History (what happened) first; Right now (the charts) with Advanced on -->
+            <!-- SET-27: History (what happened) first, then Right now (the charts) for everyone (UI-16);
+                 only its expert details (load, each device's figures, zoom) wait for Advanced -->
             <div class="mgmt-sticky-subnav">
               <div class="mgmt-inner-tabs" role="tablist">
                 <button class="mgmt-inner-tab active" role="tab" aria-selected="true" data-tab-target="mgmt-pane-events" id="mgmt-tab-history">
                   <svg class="ic ic-14"><use href="#i-clock"/></svg>
                   <span data-i18n="act.tab_history">History</span>
                 </button>
-                <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-metrics" id="mgmt-tab-now" data-advanced-tab>
+                <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-metrics" id="mgmt-tab-now">
                   <svg class="ic ic-14"><use href="#i-cpu"/></svg>
                   <span data-i18n="act.tab_now">Right now</span>
                 </button>
@@ -1286,7 +1287,7 @@
                   <div class="act-time-head">
                     <h3 class="account-h" id="act-time-title" data-i18n="act.over_time">Over time</h3>
                     <div class="act-time-tools">
-                      <button type="button" id="metrics-reset-zoom-btn" class="btn-pill-toggle is-small" hidden title="Reset Zoom View" data-i18n-title="ui.reset_zoom_view" data-i18n="mgmt.reset_zoom">Reset zoom</button>
+                      <button type="button" id="metrics-reset-zoom-btn" class="btn-pill-toggle is-small" hidden data-advanced-only title="Reset Zoom View" data-i18n-title="ui.reset_zoom_view" data-i18n="mgmt.reset_zoom">Reset zoom</button>
                       <select id="metrics-range-select" aria-label="Time range" data-i18n-aria-label="metrics.range_label" class="tz-select-input act-range">
                         <option value="1h" data-i18n="mgmt.range_1h">Last hour</option>
                         <option value="6h" data-i18n="mgmt.range_6h">Last 6 hours</option>
@@ -1303,13 +1304,13 @@
                     <button type="button" class="metrics-device-btn" data-metric-group="network"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg> <span data-i18n="mgmt.network_bandwidth">Network</span></button>
                     <button type="button" class="metrics-device-btn" data-metric-group="fans"><svg class="ic" aria-hidden="true"><use href="#i-fan"/></svg> <span data-i18n="mgmt.cooling_fans">Fans</span></button>
                   </div>
-                  <div id="metrics-device-summary-strip" class="metrics-device-summary-strip" tabindex="0" role="region" aria-label="Devices" data-i18n-aria-label="metrics.devices_label" data-side-scroll>
+                  <div id="metrics-device-summary-strip" class="metrics-device-summary-strip" data-advanced-only tabindex="0" role="region" aria-label="Devices" data-i18n-aria-label="metrics.devices_label" data-side-scroll>
                     <!-- Live per-device indicators dynamically populated -->
                   </div>
                   <div class="act-chart">
                     <canvas id="metricsChart"></canvas>
                   </div>
-                  <p class="act-zoom-hint"><span data-i18n="mgmt.zoom_hint">Drag to pan • Ctrl + scroll to zoom</span></p>
+                  <p class="act-zoom-hint" data-advanced-only><span data-i18n="mgmt.zoom_hint">Drag to pan • Ctrl + scroll to zoom</span></p>
                 </section>
               </div>
             </div>

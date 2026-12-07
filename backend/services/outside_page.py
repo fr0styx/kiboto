@@ -3,16 +3,21 @@ stopped, or asks for its password. A browser gets a small page in the visitor's 
 Accept-Language, among Kiboto's five) instead of the API's JSON; the strings are outside.* in the
 locale files, copied to backend/locales by frontend/scripts/server-locales.mjs. The send-files page,
 a family member's invite, the WebDAV portal and the cloud sign-in on a phone use language() and
-say() the same way."""
+say() the same way. A browser that asks for none of the five gets the language the link's maker
+chose for Kiboto (their account's language), then English."""
 
 from __future__ import annotations
 
 import html
+import sqlite3
 from typing import Any
 
 from fastapi.responses import HTMLResponse
 
 from backend import i18n
+
+# the browser's name for the language setting, kept with the account (services/desktop_prefs.py)
+LANGUAGE_PREF = "kiboto_language"
 
 _STYLE = (
     "body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:#0b0f14;color:#e5e7eb;display:flex;"
@@ -56,13 +61,36 @@ REASONS: dict[str, tuple[str, str, str, str]] = {
 }
 
 
-def language(headers: Any) -> str:
-    """The first of Kiboto's languages the visitor's browser asks for; English when none."""
+def language(headers: Any, *makers: str) -> str:
+    """The first of Kiboto's languages the visitor's browser asks for; when it asks for none of
+    them, the language the first of `makers` (account names: who made the link, who invited) chose
+    for Kiboto; English when none of them chose one."""
     for part in str(headers.get("accept-language") or "").split(","):
         code = part.split(";")[0].strip().lower()[:2]
         if code in i18n.LANGS:
             return code
+    for name in makers:
+        lang = person_language(name)
+        if lang:
+            return lang
     return "en"
+
+
+def person_language(username: str) -> str:
+    """The language a person chose for Kiboto (kept with their account's desktop settings); "" when
+    they chose none, or there is no such account."""
+    if not username:
+        return ""
+    from backend.users_db import get_user_by_username
+
+    try:
+        user = get_user_by_username(str(username))
+    except (OSError, ValueError, sqlite3.Error):
+        return ""
+    prefs = (user or {}).get("preferences")
+    desktop = prefs.get("desktop") if isinstance(prefs, dict) else None
+    chosen = str((desktop or {}).get(LANGUAGE_PREF) or "").strip().strip('"') if isinstance(desktop, dict) else ""
+    return chosen if chosen in i18n.LANGS else ""
 
 
 def say(lang: str, key: str, english: str, **params: Any) -> str:
@@ -89,17 +117,17 @@ def message(lang: str, title: str, text: str, status: int) -> HTMLResponse:
     return _page(lang, title, f"<h1>{html.escape(title)}</h1><p>{html.escape(text)}</p>", status)
 
 
-def notice(headers: Any, reason: str, status: int) -> HTMLResponse:
+def notice(headers: Any, reason: str, status: int, maker: str = "") -> HTMLResponse:
     """The page for a link that can't be opened (REASONS)."""
-    lang = language(headers)
+    lang = language(headers, maker)
     title_key, title_en, text_key, text_en = REASONS[reason]
     title = i18n.t(title_key, title_en, None, lang)
     return message(lang, title, i18n.t(text_key, text_en, None, lang), status)
 
 
-def password_form(headers: Any, wrong: bool = False) -> HTMLResponse:
+def password_form(headers: Any, wrong: bool = False, maker: str = "") -> HTMLResponse:
     """The link's password form; after a wrong password it says so and asks again."""
-    lang = language(headers)
+    lang = language(headers, maker)
     title = i18n.t("outside.link_title", "Shared file", None, lang)
     prompt = i18n.t("outside.pw_prompt", "This shared item is protected by a password.", None, lang)
     label = i18n.t("outside.pw_label", "Password", None, lang)

@@ -193,10 +193,10 @@ def _gone(lang: str) -> Response:
 @router.get("/fs/shared/join/{token}", dependencies=[Depends(rate_limit("family.join", 60, 60, per="ip"))])
 async def family_join_page(token: str, request: Request) -> Response:
     """The invite page a family member opens: get the Tailscale app, sign in, accept (public; the token is the credential)."""
-    lang = outside_page.language(request.headers)
     info = await asyncio.to_thread(family_access.page_info, token)
     if info is None:
-        return _gone(lang)
+        return _gone(outside_page.language(request.headers))
+    lang = await asyncio.to_thread(outside_page.language, request.headers, *info.get("languages_of", []))
     return _page(token, info, lang)
 
 

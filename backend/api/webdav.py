@@ -459,9 +459,9 @@ async def webdav_proxy_subpath(request: Request, path: str):
 
     # Target directory -> Render Kiboto WebDAV Cloud Portal UI
     if os.path.isdir(abs_target):
-        page = render_webdav_portal(
-            clean_path, root_path, user_info["username"], outside_page.language(request.headers)
-        )
+        # the browser's language; when it asks for none of Kiboto's, the one this person chose for Kiboto
+        lang = await asyncio.to_thread(outside_page.language, request.headers, user_info["username"])
+        page = render_webdav_portal(clean_path, root_path, user_info["username"], lang)
         return HTMLResponse(page, status_code=200)
 
     # Target file -> Direct line-rate serving with FileResponse (inline preview or raw attachment download)

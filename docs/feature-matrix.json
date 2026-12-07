@@ -484,7 +484,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Large files go in pieces checked one by one and kept for 72 hours since the last piece, through a restart of the server; the page tries again when the network comes back and carries on when it is in front again, and a file chosen again continues where it stopped. On phones, Add photos sends to the person's own Phone uploads folder, keeps the screen on while sending and can sort photos into year and month folders (off unless ticked); files sent from Android's share sheet to the installed Kiboto go to the same folder, in pieces the same way. For backups in the background the guide names PhotoSync over WebDAV, the Immich app and an iPhone Shortcut with a folder-limited token; Kiboto has no phone app."
+          "note": "Large files go in pieces checked one by one and kept for 72 hours since the last piece, through a restart of the server; the page tries again when the network comes back and carries on when it is in front again, an upload pauses while the desktop is locked and carries on by itself after unlocking, and a file chosen again continues where it stopped. On phones, Add photos sends to the person's own Phone uploads folder, keeps the screen on while sending and can sort photos into year and month folders (off unless ticked); files sent from Android's share sheet to the installed Kiboto go to the same folder, in pieces the same way. For backups in the background the guide names PhotoSync over WebDAV, the Immich app and an iPhone Shortcut with a folder-limited token; Kiboto has no phone app."
         },
         {
           "name": "Apps from the catalog (Docker)",

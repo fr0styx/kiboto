@@ -225,6 +225,7 @@ def invite(user_id: str, username: str, name: str, actor: str = "", opener: Open
             "expires": now + INVITE_DAYS * 86400,
             "accepted": False,
             "login": "",
+            "by": actor,  # who sent it: the invite page is in their language when the browser asks for none of Kiboto's
         }
         _save(data)
     _audit("family_access.invite", username, actor)
@@ -351,6 +352,8 @@ def page_info(token: str) -> dict[str, Any] | None:
         "accepted": bool(item.get("accepted")),
         "invite_url": "" if item.get("accepted") else str(item.get("invite_url") or ""),
         "kiboto_url": str(addr),
+        # whose language the page falls back to: the invited person's own, then the sender's
+        "languages_of": [n for n in (str(item.get("username") or ""), str(item.get("by") or "")) if n],
     }
 
 

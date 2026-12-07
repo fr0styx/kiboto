@@ -1029,8 +1029,9 @@ def _oauth_words(lang: str, provider: str) -> dict[str, str]:
 @router.get("/remotes/oauth/mobile-page", response_class=HTMLResponse)
 async def get_mobile_oauth_page(sid: str, request: Request):
     """Serves a mobile-optimized authorization companion page when scanning the QR code."""
-    lang = outside_page.language(request.headers)
     session = _ACTIVE_OAUTH_SESSIONS.get(sid)
+    # the phone's language; when it asks for none of Kiboto's, the language of whoever started it
+    lang = await asyncio.to_thread(outside_page.language, request.headers, str((session or {}).get("owner") or ""))
     if not session:
         title = outside_page.say(lang, "outside.phone_expired_title", "This sign-in has ended")
         text = outside_page.say(

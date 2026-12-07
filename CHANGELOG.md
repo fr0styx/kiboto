@@ -272,6 +272,10 @@ Videos: the Library button is now Settings, with the gear, and opens one Video s
 
 Photos no longer asks you to type a folder path ("Pick a folder"); an empty library points to Folders, and administrators to Photo settings.
 
+Share-link, send-files, invite, phone sign-in and WebDAV portal pages use the language the link's maker chose when the visitor's browser asks for none of Kiboto's languages.
+
+A long upload pauses while the desktop is locked and carries on by itself after unlocking, instead of failing.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
@@ -287,6 +291,10 @@ Photos: a gear opens Photo settings, with For me (how Photos opens and sorts, Pe
 Settings → My account and Kib's folder list lead to Photo settings.
 
 Photos: a Timeline | Folders switch. Folders shows the folders Photos reads as a tree with breadcrumbs, says when Kib is still reading a folder, and shows a sleeping drive's small copies without waking it. The choice is kept for each person.
+
+#### Changed
+
+Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

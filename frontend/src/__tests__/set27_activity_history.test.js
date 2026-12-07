@@ -6,7 +6,7 @@ import { applyAdvanced } from '../components/management/overview.js';
 
 const doc = () => new DOMParser().parseFromString(markup, 'text/html');
 
-describe('Activity opens on History; Right now is for Advanced (SET-27 Activity 2)', () => {
+describe('Activity opens on History; Right now is for everyone (SET-27 Activity 2, UI-16)', () => {
   it("the event log is Activity's first tab, and left Settings", () => {
     const d = doc();
     const act = /** @type {HTMLElement} */ (d.getElementById('mgmt-sec-activity'));
@@ -16,7 +16,9 @@ describe('Activity opens on History; Right now is for Advanced (SET-27 Activity 
     expect(tabs).toEqual(['mgmt-pane-events', 'mgmt-pane-metrics']);
     expect(act.querySelector('#mgmt-pane-events #events-list')).not.toBeNull();
     expect(d.getElementById('mgmt-sec-system-group')?.querySelector('[data-tab-target="mgmt-pane-events"]')).toBeNull();
-    expect(act.querySelector('#mgmt-tab-now')?.hasAttribute('data-advanced-tab')).toBe(true);
+    // Right now shows with Advanced off too: a new owner saw only History (UI-16)
+    const now = /** @type {HTMLElement} */ (act.querySelector('#mgmt-tab-now'));
+    expect(now.hasAttribute('data-advanced-tab') || now.hasAttribute('data-advanced-only')).toBe(false);
   });
 
   it('links open History; Activity is no longer an Advanced page', () => {
@@ -27,12 +29,16 @@ describe('Activity opens on History; Right now is for Advanced (SET-27 Activity 
     expect(ADVANCED_SECTIONS).not.toContain('mgmt-sec-activity');
   });
 
-  it('Right now hides with Advanced off and comes back with it on', () => {
-    document.body.innerHTML = '<button id="now" data-advanced-tab></button>';
-    const now = /** @type {HTMLElement} */ (document.getElementById('now'));
+  it('Right now stays with Advanced off; only its expert details go', () => {
+    const d = doc();
+    document.body.innerHTML = d.getElementById('mgmt-sec-activity')?.outerHTML || '';
     applyAdvanced(false);
-    expect(now.hidden).toBe(true);
-    applyAdvanced(true);
-    expect(now.hidden).toBe(false);
+    expect(/** @type {HTMLElement} */ (document.getElementById('mgmt-tab-now')).hidden).toBe(false);
+    for (const id of ['metrics-device-summary-strip', 'metrics-reset-zoom-btn']) {
+      expect(document.getElementById(id)?.hasAttribute('data-advanced-only')).toBe(true);
+    }
+    expect(document.querySelector('.act-zoom-hint')?.hasAttribute('data-advanced-only')).toBe(true);
+    expect(document.getElementById('right-now')?.hasAttribute('data-advanced-only')).toBe(false);
+    expect(document.getElementById('metricsChart')?.closest('[data-advanced-only]')).toBeNull();
   });
 });

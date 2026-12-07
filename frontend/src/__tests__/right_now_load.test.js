@@ -28,6 +28,7 @@ describe('Right now: the load', () => {
     expect(tile.title).toBe('Load (1, 5, 15 min): 0.10 · 0.20 · 0.30'); // the whole line on hover
     expect(tile.querySelector('.right-now-tile-value').textContent).toBe('0.10');
     expect(tile.querySelector('.right-now-tile-sub').textContent).toBe('5 and 15 min: 0.20 · 0.30');
+    expect(tile.hasAttribute('data-advanced-only')).toBe(true); // an expert's figure (UI-16)
     renderRightNow(document.getElementById('right-now'), { cpu: { util: 3 } }, []);
     expect(document.querySelector('.right-now-load')).toBeNull();
   });

@@ -363,10 +363,11 @@ async def revoke_share_link(
     return {"status": "ok", "revoked": token}
 
 
-def _closed(page: bool, request: Request, reason: str, status: int, detail: str) -> Response:
-    """A link that can't be opened: a page for a browser (OS9-UI-7), else the API's error."""
+def _closed(page: bool, request: Request, reason: str, status: int, detail: str, maker: str = "") -> Response:
+    """A link that can't be opened: a page for a browser (OS9-UI-7), else the API's error. The page is
+    in the visitor's language, else in the language of the link's maker."""
     if page:
-        return outside_page.notice(request.headers, reason, status)
+        return outside_page.notice(request.headers, reason, status, maker)
     raise HTTPException(status_code=status, detail=detail)
 
 
@@ -666,9 +667,10 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
 
     item = links[token]
     now = time.time()
+    maker = str(item.get("created_by") or "")  # the page's language when the browser asks for none of Kiboto's
 
     if item.get("expires_at") and now > item["expires_at"]:
-        return _closed(page, request, "expired", 410, "Share link has expired")
+        return _closed(page, request, "expired", 410, "Share link has expired", maker)
     if await asyncio.to_thread(_maker_deleted, item):  # kept for an administrator, but stopped
         return _closed(page, request, "gone", 410, "This share link is no longer available")
 
@@ -687,10 +689,10 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
                 "expires_at": item.get("expires_at"),
                 "max_upload_mb": item.get("max_upload_mb"),
             }
-        return upload_links.page(token, item, outside_page.language(request.headers))
+        return upload_links.page(token, item, outside_page.language(request.headers, maker))
 
     if item.get("max_downloads") and item.get("download_count", 0) >= item["max_downloads"]:
-        return _closed(page, request, "used_up", 410, "Download limit reached for this share link")
+        return _closed(page, request, "used_up", 410, "Download limit reached for this share link", maker)
 
     client_ip = _get_client_ip(request)
 
@@ -699,7 +701,7 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
         await _check_share_rate_limit(client_ip)
         if not provided_pwd:
             if page:
-                return outside_page.password_form(request.headers)
+                return outside_page.password_form(request.headers, maker=maker)
             raise HTTPException(
                 status_code=401,
                 detail="Password required to access this share",
@@ -710,7 +712,7 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
             await _count_link_failure(token, item)
             await _record_failed_share_attempt(client_ip)
             if page:  # the form again, saying the password was wrong
-                return outside_page.password_form(request.headers, wrong=True)
+                return outside_page.password_form(request.headers, wrong=True, maker=maker)
             raise HTTPException(status_code=401, detail="Incorrect password for this share link")
         await _reset_share_rate_limit(client_ip)
 

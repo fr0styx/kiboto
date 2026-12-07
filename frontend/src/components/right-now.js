@@ -141,6 +141,7 @@ export function rightNowTiles(stats) {
       t('now.load_sub', '5 and 15 min: {rest}', { rest: l.slice(1).join(' · ') })
     );
     box.classList.add('right-now-load');
+    box.toggleAttribute('data-advanced-only', true); // an expert's figure: shown with Advanced on (UI-16)
     box.title = load;
     out.push(box);
   }
