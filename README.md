@@ -11,7 +11,7 @@
     <img src="https://img.shields.io/badge/Status-Beta-f2a93b?style=flat-square" alt="Beta">
   </p>
   <p><a href="https://kiboto.net">kiboto.net</a> · <a href="docs/FEATURES.md">Features</a> · <a href="docs/INSTALLATION.md">Install</a> · <a href="CHANGELOG.md">What's new</a></p>
-  <img src="docs/img/ui-screenshot.png" width="90%" alt="The Kiboto web desktop with File Explorer open on a photo folder">
+  <img src="docs/img/ui-screenshot.png" width="90%" alt="The Kiboto web desktop with File Explorer open on a photo folder and the Start menu open">
 </div>
 
 Kiboto comes in two editions. **Kiboto Companion** is a container on the system you already have
