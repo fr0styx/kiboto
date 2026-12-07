@@ -11,7 +11,10 @@ So root, while it stages the copy (boot_environments.promote_copy), carries forw
 - the password of every account that is in both and whose password changed since, and it signs
   everyone out of the copy (its sessions are that day's);
 - what was taken away since stays away (OS10-OS-2): a passkey removed or an API token revoked since
-  is taken out of the copy, and each account in both keeps today's second sign-in step.
+  is taken out of the copy, and each account in both keeps today's second sign-in step;
+- root's own copies of what the accounts say (OS10-OS-1): the administrators' password checks and
+  second steps (admin_verifiers, admin_second_steps) and the file server's passwords, as they are
+  today, so a password changed since works neither for root work nor on the file shares.
 Everything else goes back to that day: accounts made since are gone, accounts deleted since are back,
 and roles and access are as they were. preview() lists these for the confirmation before anything
 is done. Root runs this; nothing here wakes a drive (the system disk only)."""
@@ -274,15 +277,69 @@ def carry_passwords(
     return sorted(str(now[i]["username"]) for i in moved)
 
 
+def _root_files(copy_root: str, data_dir: str) -> list[tuple[str, str]]:
+    """Root's own copies of what the accounts say (the administrators' password checks, the second
+    sign-in steps, and the file server's passwords), as (today's file, its place in the copy): a copy
+    keeps today's, as the accounts do. A copy from before the file server's accounts left the data
+    folder moves them from there at its start: they go there."""
+    from backend.services import admin_second_steps, admin_verifiers, samba_host
+
+    passdb = os.path.join(samba_host.PRIVATE_DIR, "passdb.tdb")
+    into = passdb
+    if not os.path.isdir(inside(copy_root, samba_host.PRIVATE_DIR)) and data_dir:
+        into = os.path.join(data_dir, "samba", "private", "passdb.tdb")
+    same = (admin_verifiers.PATH, admin_verifiers.SEEDED, admin_second_steps.PATH, admin_second_steps.SEEDED)
+    return [*((p, p) for p in same), (passdb, into)]
+
+
+def _read_today(path: str, dest: str) -> bool:
+    """Root's own file at `path` copied to `dest` (only a plain file); False when there is none."""
+    try:
+        src = os.open(os.path.dirname(path), os.O_RDONLY | os.O_DIRECTORY)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    try:
+        return _copy_out(src, os.path.basename(path), dest)
+    finally:
+        os.close(src)
+
+
+def carry_root_files(copy_root: str, pairs: list[tuple[str, str]]) -> list[str]:
+    """Each of root's files as it is today (each pair: today's file, its place in the copy), in the
+    copy: copied in (root's, 0600) where it is there today, taken out of the copy where it is not
+    (filled again from the carried accounts at the copy's first start). Only into a folder the copy
+    has already. Returns the places in the copy that changed."""
+    done = []
+    for today, path in pairs:
+        folder, name = os.path.split(path)
+        dfd = _copy_folder(copy_root, folder)
+        if dfd is None:
+            continue  # the copy keeps these elsewhere, or not at all: it makes its own at its start
+        try:
+            with tempfile.TemporaryDirectory(prefix="kb-carry-") as tmp:
+                here = os.path.join(tmp, name)
+                if _read_today(today, here):
+                    _put_back(dfd, name, here, None)
+                    done.append(path)
+                elif dir_fds.lstat_at(dfd, name) is not None:
+                    os.unlink(name, dir_fd=dfd)
+                    done.append(path)
+        finally:
+            os.close(dfd)
+    return done
+
+
 def carry_forward(copy_root: str, data_dir: str, keys_dir: str | None = None) -> dict[str, list[str]]:
-    """Root, on the staged copy: today's keys it lacks and today's changed passwords go into it;
-    passkeys and tokens removed since stay removed."""
+    """Root, on the staged copy: today's keys it lacks, today's changed passwords, and root's own
+    password checks and second steps go into it; passkeys and tokens removed since stay removed."""
     keys_dir = KEYS_DIR if keys_dir is None else keys_dir
     keys = carry_keys(keys_dir, inside(copy_root, keys_dir)) if os.path.isdir(keys_dir) else []
     passwords: list[str] = []
     if data_dir:
         now, rest = _today(os.path.join(data_dir, USERS_DB))
         passwords = carry_passwords(copy_root, data_dir, now, rest) if now else []
+        if now:
+            carry_root_files(copy_root, _root_files(copy_root, data_dir))
     return {"keys": keys, "passwords": passwords}
 
 

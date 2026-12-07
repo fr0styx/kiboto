@@ -244,6 +244,8 @@ Console reset: the root service keeps its own hash of the one-time password it m
 
 Make permanent: a passkey removed or an API token revoked since the copy was made stays removed, and each account keeps today's second sign-in step.
 
+Make permanent: the root service's administrator password checks, second sign-in steps and the file shares' passwords follow today's accounts, so a password changed since the copy was made is refused.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

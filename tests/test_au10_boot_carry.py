@@ -128,3 +128,52 @@ def test_passkeys_and_tokens_removed_since_stay_removed_and_the_second_step_is_t
     mfa = dict(conn.execute("SELECT username, mfa_secret FROM users").fetchall())
     assert mfa == {"sam": "TODAYSECRET", "old": ""}  # an account only the copy has keeps its own
     conn.close()
+
+
+def test_roots_own_checks_follow_today(two):
+    tmp, data, copy = two
+    Path(admin_verifiers.PATH).parent.mkdir(parents=True)
+    Path(admin_verifiers.PATH).write_text('{"u1": "today"}')
+    Path(admin_verifiers.SEEDED).write_text("1")
+    Path(samba_host.PRIVATE_DIR).mkdir()
+    Path(samba_host.PRIVATE_DIR, "passdb.tdb").write_bytes(b"today's smb")
+    in_copy = Path(boot_carry.inside(str(copy), admin_verifiers.PATH))
+    in_copy.parent.mkdir(parents=True)
+    in_copy.write_text('{"u1": "leaked"}')
+    Path(boot_carry.inside(str(copy), admin_second_steps.PATH)).write_text('{"u1": "old phone"}')
+    copy_private = Path(boot_carry.inside(str(copy), samba_host.PRIVATE_DIR))
+    copy_private.mkdir(parents=True)
+    (copy_private / "passdb.tdb").write_bytes(b"that day's smb")
+    boot_carry.carry_forward(str(copy), str(data), keys_dir=str(tmp / "no-keys"))
+    assert in_copy.read_text() == '{"u1": "today"}' and oct(in_copy.stat().st_mode & 0o777) == "0o600"
+    assert Path(boot_carry.inside(str(copy), admin_verifiers.SEEDED)).read_text() == "1"
+    assert not Path(boot_carry.inside(str(copy), admin_second_steps.PATH)).exists()  # none today: filled again
+    assert (copy_private / "passdb.tdb").read_bytes() == b"today's smb"
+
+
+def test_a_copy_from_before_the_file_servers_move_gets_todays_passwords_in_its_data_folder(two):
+    tmp, data, copy = two
+    Path(samba_host.PRIVATE_DIR).mkdir()
+    Path(samba_host.PRIVATE_DIR, "passdb.tdb").write_bytes(b"today's smb")
+    old_place = Path(boot_carry.inside(str(copy), str(data / "samba" / "private")))
+    old_place.mkdir(parents=True)
+    (old_place / "passdb.tdb").write_bytes(b"that day's smb")
+    boot_carry.carry_forward(str(copy), str(data), keys_dir=str(tmp / "no-keys"))
+    assert (old_place / "passdb.tdb").read_bytes() == b"today's smb"
+    # a folder the copy does not have is not made
+    assert not Path(boot_carry.inside(str(copy), samba_host.PRIVATE_DIR)).exists()
+    assert not Path(boot_carry.inside(str(copy), admin_verifiers.PATH)).parent.exists()
+
+
+def test_a_link_on_the_way_into_the_copy_is_refused(two):
+    tmp, data, copy = two
+    elsewhere = tmp / "elsewhere"
+    elsewhere.mkdir()
+    folder = Path(boot_carry.inside(str(copy), os.path.dirname(admin_verifiers.PATH)))
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    folder.symlink_to(elsewhere)
+    Path(admin_verifiers.PATH).parent.mkdir(parents=True)
+    Path(admin_verifiers.PATH).write_text("{}")
+    with pytest.raises(OSError):
+        boot_carry.carry_root_files(str(copy), [(admin_verifiers.PATH, admin_verifiers.PATH)])
+    assert os.listdir(elsewhere) == []
