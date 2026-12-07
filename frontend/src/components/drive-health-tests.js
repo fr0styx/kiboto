@@ -17,6 +17,12 @@ export function passedOf(h) {
   return /pass|without error/i.test(status) || (/complet/i.test(status) && !/fail|error/i.test(status));
 }
 
+/** Was a run stopped before it finished (aborted by hand, by a restart or by the drive): it says
+ *  nothing about the drive, so it is neither passed nor failed. */
+export function abortedOf(h) {
+  return Boolean(h.aborted) || /abort|interrupt/i.test(String(h.status || ''));
+}
+
 /**
  * Kiboto's runs and the drive's own log as one list, newest first. A log entry within two
  * powered-on hours of one of Kiboto's runs of the same kind is that run: Kiboto's has more to say.
@@ -26,6 +32,7 @@ export function mergeTests(runs, log) {
     source: 'kiboto',
     long: isLong(r.test_type),
     passed: passedOf(r),
+    aborted: abortedOf(r),
     status: r.status || '',
     ts: r.ts || null,
     hours: Number(r.power_on_hours) || null,
@@ -39,6 +46,7 @@ export function mergeTests(runs, log) {
       source: 'drive',
       long: isLong(e.type),
       passed: passedOf(e),
+      aborted: abortedOf(e),
       status: e.status || '',
       ts: null,
       hours: Number(e.lifetime_hours) || null,
@@ -60,7 +68,11 @@ export function durationText(secs) {
 
 function testRow(r) {
   const kind = r.long ? t('dh.test_long', 'Long test') : t('dh.test_short', 'Short test');
-  const result = r.passed ? t('dh.test_passed', 'Passed') : r.status || t('dh.test_failed', 'Failed');
+  const result = r.passed
+    ? t('dh.test_passed', 'Passed')
+    : r.aborted
+      ? t('dh.test_stopped', 'Stopped before it finished')
+      : r.status || t('dh.test_failed', 'Failed');
   const when = r.ts
     ? formatDateTime(r.ts, undefined, '')
     : r.hours
@@ -71,10 +83,13 @@ function testRow(r) {
     r.tempStart != null && r.tempEnd != null
       ? t('dhp.test_temps', '{a}→{b} °C', { a: Math.round(r.tempStart), b: Math.round(r.tempEnd) })
       : '',
-    !r.passed && r.lba && r.lba !== '-' ? t('dhp.test_lba', 'first error at block {lba}', { lba: r.lba }) : '',
+    !r.passed && !r.aborted && r.lba && r.lba !== '-'
+      ? t('dhp.test_lba', 'first error at block {lba}', { lba: r.lba })
+      : '',
     r.source === 'drive' ? t('dhp.test_from_drive', "from the drive's own log") : '',
   ].filter(Boolean);
-  return `<li class="dh-test ${r.passed ? 'is-ok' : 'is-now'}"><span>${escapeHtml(kind)}</span><span>${escapeHtml(result)}</span><span class="dh-when">${escapeHtml(when)}</span>${
+  const tone = r.passed ? 'is-ok' : r.aborted ? 'is-stopped' : 'is-now';
+  return `<li class="dh-test ${tone}"><span>${escapeHtml(kind)}</span><span>${escapeHtml(result)}</span><span class="dh-when">${escapeHtml(when)}</span>${
     extra.length ? `<span class="dh-test-extra">${escapeHtml(extra.join(' · '))}</span>` : ''
   }</li>`;
 }

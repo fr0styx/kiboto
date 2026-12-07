@@ -704,6 +704,8 @@ Virtual machines: "Why it stopped" shows the last lines of the machine's log one
 
 Virtual machines: starting with the NAS no longer starts a machine whose USB or PCI device another running machine uses, or one that needs more memory than is really free; the activity log says why, and the other machines still start.
 
+Drive Health: an NVMe self-test that was stopped before it finished (by a restart or a reset) no longer raises a hardware failure alert or marks a healthy drive "Replace now"; the test list shows it as stopped.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

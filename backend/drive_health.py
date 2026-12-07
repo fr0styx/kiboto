@@ -207,16 +207,40 @@ def _read_logs(r: dict[str, Any], doc: dict[str, Any]) -> None:
         r["nvme_error_log"] = log
 
 
+# An NVMe drive's self-test result (NVMe base specification, Self-test Result, bits 3:0): 0 completed
+# without error; 1 aborted by a Device Self-test command, 2 by a controller reset, 3 by removing the
+# namespace, 4 by a Format NVM command, 8 for an unknown reason, 9 by a sanitize; 5 a fatal or
+# unknown error, 6 a segment failed (which one unknown), 7 one or more segments failed; 15 unused.
+# A test that was stopped says nothing about the drive: counting it as failed called a healthy
+# drive "Replace now" after a restart cut its test off.
+NVME_TEST_ABORTED = frozenset({1, 2, 3, 4, 8, 9})
+NVME_TEST_FAILED = frozenset({5, 6, 7})
+
+
+def nvme_test_passed(code: Any) -> bool | None:
+    """True, False, or None when the test was stopped before it finished (aborted) or there is no
+    code. Any other code than 0 or an aborted kind counts as failed, as it always did."""
+    if not isinstance(code, int) or isinstance(code, bool):
+        return None
+    code &= 0x0F  # the upper bits of the byte are not the result
+    if code in NVME_TEST_ABORTED:
+        return None
+    return code == 0
+
+
 def _self_tests(doc: dict[str, Any]) -> list[dict[str, Any]]:
-    """The drive's own self-test log, newest first: kind, passed, hours when run."""
+    """The drive's own self-test log, newest first: kind, passed (None when it was stopped before it
+    finished: aborted says nothing about the drive), hours when run."""
     out = []
     ata = (((doc.get("ata_smart_self_test_log") or {}).get("standard") or {}).get("table")) or []
     for t in ata:
         st = t.get("status") or {}
+        aborted = isinstance(st.get("value"), int) and (st["value"] >> 4) in (1, 2)  # by the host, by a reset
         out.append(
             {
                 "kind": "long" if "extended" in str((t.get("type") or {}).get("string", "")).lower() else "short",
-                "passed": st.get("passed"),
+                "passed": None if aborted else st.get("passed"),
+                "aborted": aborted,
                 "status": st.get("string") or "",
                 "hours": t.get("lifetime_hours"),
                 "lba_first_error": t.get("lba"),
@@ -229,7 +253,8 @@ def _self_tests(doc: dict[str, Any]) -> list[dict[str, Any]]:
         out.append(
             {
                 "kind": "long" if (t.get("self_test_code") or {}).get("value") == 2 else "short",
-                "passed": code == 0 if isinstance(code, int) else None,
+                "passed": nvme_test_passed(code),
+                "aborted": isinstance(code, int) and (code & 0x0F) in NVME_TEST_ABORTED,
                 "status": res.get("string") or "",
                 "hours": t.get("power_on_hours"),
                 "lba_first_error": t.get("lba"),
@@ -419,9 +444,9 @@ def _rules_own_verdict(out: list[dict[str, Any]], r: dict[str, Any]) -> None:
                 attributes=r["failing_attributes"],
             )
         )
-    drive_tests = r.get("self_tests") or []
-    if drive_tests and drive_tests[0].get("passed") is False:
-        t = drive_tests[0]
+    # the newest test that ran to its end: one stopped before it finished changes nothing
+    t = next((x for x in r.get("self_tests") or [] if not x.get("aborted")), None)
+    if t and t.get("passed") is False:
         status = t.get("status") or "a read error"
         out.append(
             _f(
@@ -876,7 +901,8 @@ def _rules_age(
                 power_on_hours=hours,
             )
         )
-    last_test = (tests or [None])[0]
+    # Kiboto's newest run that ran to its end: one stopped before it finished tested nothing
+    last_test = next((x for x in tests or [] if str(x.get("status") or "").upper() != "ABORTED"), None)
     if last_test is None or (now - float(last_test.get("ts") or 0)) > TEST_STALE_DAYS * 86400:
         out.append(
             _f(

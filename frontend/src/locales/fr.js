@@ -5230,6 +5230,7 @@ export default {
   "dh.test_short": "Test court",
   "dh.test_passed": "Réussi",
   "dh.test_failed": "Échoué",
+  "dh.test_stopped": "Arrêté avant la fin",
   "dh.r_model": "Modèle",
   "dh.r_serial": "Numéro de série",
   "dh.r_hours": "Heures de fonctionnement",

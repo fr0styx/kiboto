@@ -1004,10 +1004,16 @@ def _parse_self_test_log(doc: Any) -> Any:
                 if isinstance(res_obj, dict):
                     res_str = res_obj.get("string", "Completed")
                     res_val = res_obj.get("value", 0)
+                    aborted = isinstance(res_val, int) and (res_val & 0x0F) in drive_health.NVME_TEST_ABORTED
+                    passed = drive_health.nvme_test_passed(res_val) is True
                 else:
                     res_str = str(res_obj)
-                    res_val = 0 if "error" not in res_str.lower() and "fail" not in res_str.lower() else 1
-                passed = res_val == 0
+                    low_res = res_str.lower()
+                    aborted = "abort" in low_res
+                    passed = not ("error" in low_res or "fail" in low_res)
+                # a test stopped before it finished (aborted) is neither passed nor failed: it
+                # counted as failed, and a restart that cut a test off raised "Hardware Failure"
+                passed = passed and not aborted
                 poh = entry.get("power_on_hours", entry.get("lifetime_hours", "-"))
                 failing_lba = entry.get("failing_lba", entry.get("lba_first_error", "-")) or "-"
                 log_entries.append(
@@ -1016,6 +1022,7 @@ def _parse_self_test_log(doc: Any) -> Any:
                         "type": t_str or "Self-test",
                         "status": res_str,
                         "passed": passed,
+                        "aborted": aborted,
                         "lifetime_hours": poh,
                         "remaining_pct": 0,
                         "lba_first_error": failing_lba,
@@ -1120,6 +1127,8 @@ def _parse_self_test_info(doc: dict | None, raw_text: str):
                 polling_mins["extended"] = int(m_p.group(1).strip())
 
     log_entries = _parse_self_test_log(doc)
+    if not in_progress and log_entries and log_entries[0].get("aborted"):
+        is_aborted = True  # an NVMe drive says so only in its log (the ATA status above says it itself)
 
     # Fallback to text parsing if log_entries is still empty
     if not log_entries:

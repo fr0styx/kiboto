@@ -328,6 +328,33 @@ describe('self-tests and the schedule', () => {
     expect(rows2.map((r) => r.source)).toEqual(['kiboto', 'drive']);
   });
 
+  it('a run stopped before it finished is neither passed nor failed (Drive Health B11)', () => {
+    const stopped = [
+      { ts: NOW, test_type: 'short', status: 'ABORTED', passed: false, power_on_hours: 4210, lba_first_error: '-' },
+    ];
+    const log = [
+      {
+        num: 1,
+        type: 'Short',
+        status: 'Aborted: Controller Reset',
+        passed: false,
+        aborted: true,
+        lifetime_hours: 4100,
+      },
+    ];
+    const rows = T.mergeTests(stopped, log);
+    expect(rows.map((r) => r.aborted)).toEqual([true, true]);
+    const box = el(T.testRowsHtml(rows));
+    const items = [...box.querySelectorAll('.dh-test')];
+    expect(items.map((n) => n.children[1].textContent)).toEqual([
+      'Stopped before it finished',
+      'Stopped before it finished',
+    ]);
+    expect(items.every((n) => n.classList.contains('is-stopped') && !n.classList.contains('is-now'))).toBe(true);
+    // a real failure still reads as one
+    expect(T.abortedOf({ status: 'Completed: read failure', passed: false })).toBe(false);
+  });
+
   it('says how long a run took, the temperatures and where it failed', () => {
     const box = el(T.testRowsHtml(T.mergeTests(RUNS, LOG)));
     const extras = [...box.querySelectorAll('.dh-test-extra')].map((n) => n.textContent);

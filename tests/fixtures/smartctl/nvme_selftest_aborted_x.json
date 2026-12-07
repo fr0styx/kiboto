@@ -1,0 +1,105 @@
+{
+  "json_format_version": [
+    1,
+    0
+  ],
+  "smartctl": {
+    "version": [
+      7,
+      4
+    ],
+    "argv": [
+      "smartctl",
+      "-x",
+      "-j",
+      "-d",
+      "nvme",
+      "/dev/nvme0n1"
+    ],
+    "exit_status": 0
+  },
+  "device": {
+    "name": "/dev/nvme0n1",
+    "info_name": "/dev/nvme0n1",
+    "type": "nvme",
+    "protocol": "NVMe"
+  },
+  "model_name": "Example NVMe 1TB",
+  "serial_number": "NVSELF0001",
+  "firmware_version": "2B2QEXM7",
+  "nvme_version": {
+    "string": "1.4",
+    "value": 66560
+  },
+  "user_capacity": {
+    "blocks": 1953525168,
+    "bytes": 1000204886016
+  },
+  "smart_support": {
+    "available": true,
+    "enabled": true
+  },
+  "smart_status": {
+    "passed": true,
+    "nvme": {
+      "value": 0
+    }
+  },
+  "nvme_smart_health_information_log": {
+    "critical_warning": 0,
+    "temperature": 41,
+    "available_spare": 100,
+    "available_spare_threshold": 10,
+    "percentage_used": 2,
+    "data_units_read": 21234567,
+    "data_units_written": 18210987,
+    "host_reads": 312345678,
+    "host_writes": 298765432,
+    "controller_busy_time": 1345,
+    "power_cycles": 98,
+    "power_on_hours": 4210,
+    "unsafe_shutdowns": 7,
+    "media_errors": 0,
+    "num_err_log_entries": 0,
+    "warning_temp_time": 0,
+    "critical_comp_time": 0
+  },
+  "temperature": {
+    "current": 41
+  },
+  "power_cycle_count": 98,
+  "power_on_time": {
+    "hours": 4210
+  },
+  "nvme_self_test_log": {
+    "nsid": -1,
+    "current_self_test_operation": {
+      "value": 0,
+      "string": "No self-test in progress"
+    },
+    "table": [
+      {
+        "self_test_code": {
+          "value": 1,
+          "string": "Short"
+        },
+        "self_test_result": {
+          "value": 2,
+          "string": "Aborted: Controller Reset"
+        },
+        "power_on_hours": 4210
+      },
+      {
+        "self_test_code": {
+          "value": 2,
+          "string": "Extended"
+        },
+        "self_test_result": {
+          "value": 0,
+          "string": "Completed without error"
+        },
+        "power_on_hours": 3890
+      }
+    ]
+  }
+}

@@ -5230,6 +5230,7 @@ export default {
   "dh.test_short": "快速测试",
   "dh.test_passed": "通过",
   "dh.test_failed": "失败",
+  "dh.test_stopped": "未完成即已停止",
   "dh.r_model": "型号",
   "dh.r_serial": "序列号",
   "dh.r_hours": "通电时间（小时）",
