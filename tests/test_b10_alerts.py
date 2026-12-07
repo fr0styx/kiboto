@@ -75,7 +75,7 @@ def test_personal_routes_run_while_shared_channels_are_off(monkeypatch):
 
     routed = []
     monkeypatch.setattr(notifications, "load_notification_config", lambda: {"enabled": False, "push_enabled": False})
-    monkeypatch.setattr(notifications, "_route_to_people", lambda cfg, *a: routed.append(a))
+    monkeypatch.setattr(notifications, "_route_to_people", lambda cfg, *a, **k: routed.append(a))
     res = notifications.send_notification(title="Disk", message="m", level="critical", event_type="smart")
     assert routed and res.get("reason") == "disabled"
 

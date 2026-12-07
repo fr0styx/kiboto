@@ -256,13 +256,14 @@ def note(item: dict[str, Any], name: str, size: int, ip: str) -> None:
     if in_a_home(str(item.get("path") or "")):
         # what arrives in a private folder is never in the household's event log, and no file name
         # is written anywhere (OS10-SEC-15): only the maker is told, the size and the folder
-        from backend.services.notifications import notify_person
+        from backend.services.notifications import alert_text, notify_person
 
         notify_person(
             str(item.get("created_by") or ""),
             "Files received",
             f"A file ({size:,} bytes) arrived in {label} through your send-me-files link.",
             "info",
+            text=alert_text("files_home", size=f"{size:,}", folder=label),
         )
         logger.info("[UploadLink] a file (%s bytes) arrived in a private folder from %s", size, ip)
         return

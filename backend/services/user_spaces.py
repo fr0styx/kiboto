@@ -477,7 +477,7 @@ def _home_asleep(home: str) -> bool:
 
 def _tell_near_full(name: str, used: int, quota: int, role: str) -> None:
     from backend import i18n
-    from backend.services.notifications import alert_language, alert_text, send_notification
+    from backend.services.notifications import alert_text, person_language, send_notification
 
     pct = min(100, round(100 * used / quota))
     params = {"name": name, "pct": pct, "used": _size(used), "quota": _size(quota)}
@@ -491,7 +491,7 @@ def _tell_near_full(name: str, used: int, quota: int, role: str) -> None:
     )
     if role in ("superadmin", "admin"):
         return  # an administrator has the alert above
-    lang = alert_language()
+    lang = person_language(name)  # theirs, else the household's (OS10-UI-8)
     try:
         from backend.services import web_push
 

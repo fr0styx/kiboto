@@ -109,14 +109,21 @@ def ref(key: str, default: str, params: dict[str, Any] | None = None) -> dict[st
 
 
 def resolve(params: dict[str, Any] | None, lang: str = "en") -> dict[str, Any]:
-    """params with each ref() turned into its text in lang."""
+    """params with each ref() turned into its text in lang; a list of them becomes one line each,
+    marked with a dash (the changes in a message to a person)."""
     out = {}
     for k, v in (params or {}).items():
         if isinstance(v, dict) and "key" in v:
-            out[k] = t(str(v["key"]), str(v.get("default") or ""), resolve(v.get("params"), lang), lang)
+            out[k] = _said(v, lang)
+        elif isinstance(v, list) and v and all(isinstance(x, dict) and "key" in x for x in v):
+            out[k] = "\n".join(f"- {_said(x, lang)}" for x in v)
         else:
             out[k] = v
     return out
+
+
+def _said(ref_value: dict[str, Any], lang: str) -> str:
+    return t(str(ref_value["key"]), str(ref_value.get("default") or ""), resolve(ref_value.get("params"), lang), lang)
 
 
 def text(key: str, default: str, params: dict[str, Any] | None = None, lang: str = "en") -> str:

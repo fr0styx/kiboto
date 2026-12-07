@@ -12,7 +12,7 @@ import { showToast } from '../toast.js';
 import { bringToFront } from './dock.js';
 import { zoneCatalog } from '../time-zones.js';
 import { currentLocale } from '../format.js';
-import { t } from '../i18n.js';
+import { getLanguage, t } from '../i18n.js';
 import { announceA11y } from '../a11y.js';
 
 let _wizardInitialized = false;
@@ -627,6 +627,8 @@ export function initSetupWizard() {
 
         // 3. The server's name and time zone, a first shared folder, another person (UX-17)
         await saveSetupExtras();
+        // the household's alerts start in the owner's language (OS10-UI-8)
+        if (firstRun) await seedAlertLanguage();
 
         // 4. Save Notification Webhook if provided (needs the new session)
         const notifUrl = (/** @type {HTMLInputElement} */
@@ -778,6 +780,21 @@ export async function saveSetupExtras() {
         'warning'
       );
     }
+  }
+}
+
+/** At setup the household's alerts take the administrator's language, unless one other than English
+ *  was chosen already (OS10-UI-8). Settings → Notifications changes it later. */
+export async function seedAlertLanguage(lang = getLanguage()) {
+  if (!lang || lang === 'en') return false;
+  try {
+    const current = await api.get('/api/notifications/config');
+    if (!current || (current.language && current.language !== 'en')) return false;
+    await api.post('/api/notifications/config', { ...current, language: lang });
+    return true;
+  } catch (err) {
+    console.warn('[SetupWizard] The alert language was not set:', err);
+    return false;
   }
 }
 

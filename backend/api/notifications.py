@@ -7,6 +7,7 @@ from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_u
 from backend.services.notifications import (
     load_notification_config,
     mask_notification_config,
+    person_language,
     save_notification_config,
     test_notification,
     test_single_channel,
@@ -149,18 +150,21 @@ def _check_urls(cfg: dict[str, Any] | None) -> None:
 
 
 @router.post("/test", dependencies=[Depends(require_scope("system:config"))])
-def trigger_test_notification(custom_cfg: dict[str, Any] | None = None):
-    """Dispatch an immediate test alert across all configured channels."""
+def trigger_test_notification(
+    custom_cfg: dict[str, Any] | None = None, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Dispatch an immediate test alert across all configured channels, in the language of who
+    sent it (else the household's)."""
     _check_urls(custom_cfg)
-    res = test_notification(custom_cfg)
+    res = test_notification(custom_cfg, lang=person_language(principal.username))
     return res
 
 
 @router.post("/test-channel", dependencies=[Depends(require_scope("system:config"))])
-def trigger_test_channel(req: TestChannelRequest):
+def trigger_test_channel(req: TestChannelRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Test a specific notification channel with latency telemetry and detailed diagnostic feedback."""
     _check_urls(req.config if isinstance(req.config, dict) else None)
-    return test_single_channel(req.channel, req.config)
+    return test_single_channel(req.channel, req.config, lang=person_language(principal.username))
 
 
 class MyAlertsIn(BaseModel):

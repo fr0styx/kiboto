@@ -18,7 +18,9 @@ def links(tmp_path, pool_tree, monkeypatch):
     told = []
     from backend.services import notifications
 
-    monkeypatch.setattr(notifications, "notify_person", lambda who, title, msg, level="warning": told.append(who))
+    monkeypatch.setattr(
+        notifications, "notify_person", lambda who, title, msg, level="warning", **_kw: told.append(who)
+    )
     return {"dir": os.path.join(pool_tree, "media"), "told": told}
 
 
@@ -101,7 +103,7 @@ def test_the_maker_message_names_the_link(monkeypatch):
     from backend.services import notifications
 
     monkeypatch.setattr(
-        notifications, "notify_person", lambda who, title, msg, level="warning": sent.append((who, msg))
+        notifications, "notify_person", lambda who, title, msg, level="warning", **_kw: sent.append((who, msg))
     )
     share_links._tell_link_maker({"created_by": "dana", "path": "/mnt/pool/media/holiday.mp4"})
     assert sent[0][0] == "dana" and "holiday.mp4" in sent[0][1]

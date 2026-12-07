@@ -80,7 +80,15 @@ def remove_device(
 @router.post("/test", dependencies=[Depends(require_scope("system:config", "users:read", "system:view"))])
 def test_push(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
     refuse_unless_person(principal)
-    res = web_push.notify("Kiboto test", "Notifications reach this device.", users=[principal.username])
+    from backend.services.notifications import alert_text, in_language, person_language
+
+    title, body = in_language(
+        "Kiboto test",
+        "Notifications reach this device.",
+        alert_text("test_push"),
+        person_language(principal.username),
+    )
+    res = web_push.notify(title, body, users=[principal.username])
     if not res:
         raise HTTPException(status_code=404, detail="No device of yours has notifications turned on.")
     return {"sent": res}

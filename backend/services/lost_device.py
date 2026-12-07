@@ -50,20 +50,37 @@ def carry_out(
     }
 
 
-def _notice(admin: str, done: dict[str, Any]) -> str:
-    what = []
-    if done["sessions_ended"]:
-        what.append("signed you out on every device")
-    if done["two_step_off"]:
-        what.append("turned off your two-step sign-in, so you can set it up on a new phone")
-    if done.get("passkeys_removed"):
-        what.append("removed your passkeys, so you can add them again on the devices you still have")
-    if done.get("alert_devices_removed"):
-        what.append("stopped alerts on your devices, so allow them again on the ones you still have")
-    if not what:
-        return ""
+# what was done, one line each in the message to the person (alert.lost_device.<key>)
+_CHANGES = (
+    ("sessions_ended", "signed_out", "You were signed out on every device."),
+    ("two_step_off", "two_step", "Your two-step sign-in was turned off, so you can set it up on a new phone."),
+    (
+        "passkeys_removed",
+        "passkeys",
+        "Your passkeys were removed, so you can add them again on the devices you still have.",
+    ),
+    (
+        "alert_devices_removed",
+        "alerts",
+        "Alerts to your devices were stopped, so allow them again on the ones you still have.",
+    ),
+)
+
+
+def _notice(admin: str, done: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """The message to the person in English and its text keys, so it reaches them in their own
+    language (OS10-UI-8); ("", {}) when nothing was done."""
+    from backend import i18n
+    from backend.services.notifications import alert_text
+
+    lines = [(f"alert.lost_device.{key}", english) for field, key, english in _CHANGES if done.get(field)]
+    if not lines:
+        return "", {}
     when = time.strftime("%Y-%m-%d %H:%M")
-    return f"{admin} {' and '.join(what)} on {when}. If you did not ask for this, tell them."
+    english = "\n".join(f"- {line}" for _key, line in lines)
+    message = f"{admin} changed how you sign in on {when}:\n{english}\nIf you did not ask for this, tell {admin}."
+    changes = [i18n.ref(key, line) for key, line in lines]
+    return message, alert_text("lost_device", admin=admin, when=when, changes=changes)
 
 
 def record(target: dict[str, Any], admin_id: str, admin: str, ip: str, done: dict[str, Any]) -> bool:
@@ -102,7 +119,8 @@ def record(target: dict[str, Any], admin_id: str, admin: str, ip: str, done: dic
             f"{admin} removed the passkeys of {who}.",
             event_text("lost_device_passkeys", admin=admin, user=who),
         )
-    message = _notice(admin, done)
+    message, text = _notice(admin, done)
     if not message:
         return False
-    return bool(notify_person(who, "Your sign-in was changed", message))  # it catches its own sending errors
+    # it catches its own sending errors
+    return bool(notify_person(who, "Your sign-in was changed", message, text=text))

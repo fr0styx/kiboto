@@ -127,15 +127,24 @@ def _link_failed(token: str, now: float) -> bool:
 
 
 def _tell_link_maker(item: dict[str, Any]) -> None:
-    from backend.services.notifications import notify_person
+    from backend import i18n
+    from backend.services.notifications import alert_text, notify_person
 
-    label = item.get("label") or os.path.basename(str(item.get("path") or "")) or "a share link"
+    named = item.get("label") or os.path.basename(str(item.get("path") or ""))
+    label = named or "a file or folder"
     logger.warning("[ShareLink] %s locked after %s wrong passwords", label, LINK_FAIL_LIMIT)
+    minutes = LINK_LOCK_S // 60
     notify_person(
         str(item.get("created_by") or ""),
         "A share link was locked",
         f"Your share link for {label} got {LINK_FAIL_LIMIT} wrong passwords within an hour, so it is locked "
-        f"for {LINK_LOCK_S // 60} minutes. If you did not expect this, delete the link or give it a longer password.",
+        f"for {minutes} minutes. If you did not expect this, delete the link or give it a longer password.",
+        text=alert_text(
+            "link_locked",
+            label=named or i18n.ref("alert.link_locked.unnamed", label),
+            n=LINK_FAIL_LIMIT,
+            minutes=minutes,
+        ),
     )
 
 

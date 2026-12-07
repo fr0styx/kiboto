@@ -100,7 +100,7 @@ def test_a_lost_phone_takes_its_passkeys_and_alerts_with_it(client, auth_headers
     assert r.status_code == 200, r.text
     assert r.json()["passkeys_removed"] == 1 and r.json()["alert_devices_removed"] == 1
     assert passkeys.list_for(user["id"]) == [] and list(subs._load_subs()) == ["https://push.example/2"]
-    assert "removed your passkeys" in told[-1] and "stopped alerts" in told[-1]
+    assert "Your passkeys were removed" in told[-1] and "Alerts to your devices were stopped" in told[-1]
     nothing = client.post(
         f"/api/users/{user['id']}/lost-device",
         json={"current_password": "admin", "sign_out": False},

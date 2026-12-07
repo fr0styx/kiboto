@@ -17,7 +17,7 @@ def told(monkeypatch):
     sent = []
     monkeypatch.setattr(
         "backend.services.notifications.notify_person",
-        lambda who, title, msg, level="warning": sent.append((who, title, msg)) or True,
+        lambda who, title, msg, level="warning", **_kw: sent.append((who, title, msg)) or True,
     )
     return sent
 
@@ -42,7 +42,7 @@ def test_signing_out_everywhere_needs_the_own_password_and_tells_the_person(clie
     body = r.json()
     assert body["sessions_ended"] >= 1 and body["two_step_off"] is False and body["told"] is True
     assert client.get("/api/auth/me", headers=kid_headers).status_code == 401
-    assert told and told[-1][0] == "ld_kid" and "signed you out on every device" in told[-1][2]
+    assert told and told[-1][0] == "ld_kid" and "You were signed out on every device." in told[-1][2]
 
 
 def test_turning_off_the_two_step_code_for_a_new_phone(client, auth_headers, told):

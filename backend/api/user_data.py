@@ -59,7 +59,7 @@ def _log(event: str, principal: AuthenticatedPrincipal, request: Request, detail
 
 
 def _tell_the_person(user: dict[str, Any], principal: AuthenticatedPrincipal) -> None:
-    from backend.services.notifications import notify_person
+    from backend.services.notifications import alert_text, notify_person
 
     when = time.strftime("%Y-%m-%d %H:%M")
     with contextlib.suppress(Exception):
@@ -67,6 +67,7 @@ def _tell_the_person(user: dict[str, Any], principal: AuthenticatedPrincipal) ->
             user.get("username", ""),
             "Your data was downloaded",
             f"{principal.username} downloaded a copy of your chats, Kib log and search data on {when}.",
+            text=alert_text("data_downloaded", admin=principal.username, when=when),
         )
 
 

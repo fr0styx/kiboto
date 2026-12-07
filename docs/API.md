@@ -747,7 +747,7 @@ request and response schemas.
 | `POST` | `/api/v1/notifications/frigate/test` | `system:config` | Whether Frigate answers at the saved address, its version and its cameras |
 | `GET` | `/api/v1/notifications/notifications/me` | signed in | This person's own alerts: where they go and which kinds (Batch 6) |
 | `PUT` | `/api/v1/notifications/notifications/me` | signed in | Put My Alerts |
-| `POST` | `/api/v1/notifications/test` | `system:config` | Dispatch an immediate test alert across all configured channels |
+| `POST` | `/api/v1/notifications/test` | `system:config` | Dispatch an immediate test alert across all configured channels, in the language of who sent it (else the household's) |
 | `POST` | `/api/v1/notifications/test-channel` | `system:config` | Test a specific notification channel with latency telemetry and detailed diagnostic feedback |
 
 ### Offsite backup

@@ -23,7 +23,7 @@ def _me(client, headers):
 def test_an_admin_download_of_someone_elses_data_tells_them(client, auth_headers, monkeypatch):
     told = []
     monkeypatch.setattr(
-        notifications, "notify_person", lambda u, title, msg, level="warning": told.append((u, msg)) or True
+        notifications, "notify_person", lambda u, title, msg, level="warning", **_kw: told.append((u, msg)) or True
     )
     kid = create_user("kid_export", "Kid", "GoodPass123!", role_id="kid")
     res = client.get(f"/api/users/{kid['id']}/export", headers=auth_headers)

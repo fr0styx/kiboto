@@ -131,8 +131,13 @@ def alert_text(alert: str, **params: Any) -> dict[str, Any]:
 
 def in_household_language(title: str, message: str, text: dict[str, Any]) -> tuple[str, str]:
     """title and message in alert_language(), from text's keys; unchanged in English."""
-    lang = alert_language()
-    if lang == "en":
+    return in_language(title, message, text, alert_language())
+
+
+def in_language(title: str, message: str, text: dict[str, Any] | None, lang: str) -> tuple[str, str]:
+    """title and message in lang, from text's keys ({title_key, msg_key, params}); unchanged in
+    English or without keys."""
+    if not text or lang == "en":
         return title, message
     from backend import i18n
 
@@ -150,6 +155,14 @@ def alert_language() -> str:
 
     lang = str(load_notification_config().get("language") or "en")
     return lang if lang in LANGS else "en"
+
+
+def person_language(username: str) -> str:
+    """The language a message to one person is written in (OS10-UI-8): the one they chose for
+    Kiboto, else the household's alert language."""
+    from backend.services.outside_page import person_language as chosen
+
+    return chosen(username) or alert_language()
 
 
 def load_notification_config() -> dict[str, Any]:
@@ -459,6 +472,7 @@ def send_notification(
         _record_in_log(str(title), str(message), level, event_type, dedup_key, text, cfg)
     if not deliver:
         return {"dispatched": False, "reason": "recorded only"}
+    english = (str(title), str(message))
     if text:
         title, message = in_household_language(str(title), str(message), text)
 
@@ -507,7 +521,7 @@ def send_notification(
             return {"dispatched": False, "reason": "queued"}  # already waiting for a retry
 
     # Each person's own alerts (Batch 6), whether or not the shared channels are on (REL-6)
-    _route_to_people(cfg, str(title), str(message), level, event_type)
+    _route_to_people(cfg, *english, level, event_type, text=text)
     if shared_off:
         return {"dispatched": False, "reason": "disabled"}
 
@@ -623,15 +637,20 @@ def _dispatch_shared(cfg: dict[str, Any], title: str, message: str, level: str, 
     return {"dispatched": any(results.values()), "channels": results}
 
 
-def test_notification(custom_cfg: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Send an immediate test alert across all configured channels."""
+def test_notification(custom_cfg: dict[str, Any] | None = None, lang: str = "") -> dict[str, Any]:
+    """Send an immediate test alert across all configured channels, in `lang` (who pressed Send
+    test), else the household's language (OS10-UI-8)."""
     cfg = custom_cfg if custom_cfg is not None else load_notification_config()
     existing = load_notification_config()
     cfg = unmask_notification_config(cfg, existing)
     results = {}
 
-    title = "Kiboto Test Notification"
-    message = "This is a test alert from your Kiboto. All notification routes are functioning normally!"
+    title, message = in_language(
+        "Kiboto test alert",
+        "This is a test alert from your Kiboto. Alerts reach you this way.",
+        alert_text("test"),
+        lang or alert_language(),
+    )
     level = "normal"
 
     if cfg.get("unraid_notify", True):
@@ -658,14 +677,20 @@ def test_notification(custom_cfg: dict[str, Any] | None = None) -> dict[str, Any
     return {"status": "ok", "tested_channels": results}
 
 
-def test_single_channel(channel: str, channel_cfg: dict[str, Any]) -> dict[str, Any]:
-    """Test an individual notification channel and return status and latency in ms."""
+def test_single_channel(channel: str, channel_cfg: dict[str, Any], lang: str = "") -> dict[str, Any]:
+    """Test an individual notification channel and return status and latency in ms; the message is
+    in `lang`, else the household's language (OS10-UI-8)."""
     existing = load_notification_config()
     full_cfg = unmask_notification_config(channel_cfg, existing)
 
     t0 = time.perf_counter()
-    title = f"Kiboto Test: {channel.upper()}"
-    message = f"Connection to {channel.capitalize()} tested successfully from Kiboto!"
+    name = channel.capitalize()
+    title, message = in_language(
+        f"Kiboto test: {name}",
+        f"Kiboto reached {name}.",
+        alert_text("test_channel", channel=name),
+        lang or alert_language(),
+    )
     level = "info"
 
     success = False
@@ -1007,11 +1032,15 @@ def mail_only(cfg: dict[str, Any], to: str) -> dict[str, Any]:
     }
 
 
-def notify_person(username: str, title: str, message: str, level: str = "warning") -> bool:
+def notify_person(
+    username: str, title: str, message: str, level: str = "warning", text: dict[str, Any] | None = None
+) -> bool:
     """Tells one person about something done to their account (B11, SEC-30): on their own alert
-    route if they set one, else to their account email when mail is set up. False when neither."""
+    route if they set one, else to their account email when mail is set up. False when neither.
+    `text` ({title_key, msg_key, params}) writes it in their language, else the household's (OS10-UI-8)."""
     if not username:
         return False
+    title, message = in_language(title, message, text, person_language(username))
     cfg = load_notification_config()
     route = get_routes().get(username) or {}
     email = route.get("email") or ""
@@ -1033,15 +1062,20 @@ def notify_person(username: str, title: str, message: str, level: str = "warning
     return sent
 
 
-def _route_to_people(cfg: dict[str, Any], title: str, message: str, level: str, event_type: str) -> list[str]:
-    """Sends an alert to everyone who asked for this kind, at this level or above."""
+def _route_to_people(
+    cfg: dict[str, Any], title: str, message: str, level: str, event_type: str, text: dict[str, Any] | None = None
+) -> list[str]:
+    """Sends an alert to everyone who asked for this kind, at this level or above, each in their own
+    language when the alert has its text keys (OS10-UI-8); title and message are the English."""
     sent = []
     rank = _LEVEL_RANK.get(level, 0)
+    english = (title, message)
     for username, r in get_routes().items():
         if event_type not in r.get("events", []) or rank < _LEVEL_RANK.get(r.get("min_level", "warning"), 1):
             continue
         if not may_receive(username, event_type):
             continue
+        title, message = in_language(*english, text, person_language(username)) if text else english
         try:
             if r.get("ntfy_topic"):
                 _dispatch_ntfy({**cfg, "ntfy_topic": r["ntfy_topic"]}, title, message, level)

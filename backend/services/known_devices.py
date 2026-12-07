@@ -131,15 +131,16 @@ def previous_signin(user_id: str, db_path: str | None = None) -> dict[str, Any] 
 
 
 def tell_person(username: str, device: str, ip: str) -> None:
-    """A push to the person's own devices, in the household's language; never blocks the sign-in."""
+    """A push to the person's own devices, in their language, else the household's (OS10-UI-8); never
+    blocks the sign-in."""
 
     def _send() -> None:
         try:
             from backend import i18n
             from backend.services import web_push
-            from backend.services.notifications import alert_language
+            from backend.services.notifications import person_language
 
-            lang = alert_language()
+            lang = person_language(username)
             params = {"device": device, "ip": ip or "?"}
             web_push.notify(
                 i18n.text("alert.new_device.title", "New sign-in to your account", params, lang),

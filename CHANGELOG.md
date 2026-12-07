@@ -602,6 +602,8 @@ Pressing T or D no longer opens the Hardware page, so typing in a Remote desktop
 
 A phone turned sideways keeps the phone layout with its tabs, and turning it back shows the same page; tablets and touch laptops keep the desktop.
 
+Messages to one person (a locked share link, a download of their data, a changed sign-in, files received, a new sign-in, a full space) are written in their own language, else the household's; test alerts and the test push are translated; setup sets the household's alert language from the administrator's.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

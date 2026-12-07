@@ -105523,7 +105523,7 @@
   },
   "/api/v1/notifications/test": {
    "post": {
-    "description": "Dispatch an immediate test alert across all configured channels.",
+    "description": "Dispatch an immediate test alert across all configured channels, in the language of who\nsent it (else the household's).",
     "operationId": "trigger_test_notification_api_v1_notifications_test_post",
     "requestBody": {
      "content": {
