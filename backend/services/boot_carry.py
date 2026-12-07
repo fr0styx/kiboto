@@ -18,10 +18,14 @@ from __future__ import annotations
 
 import contextlib
 import os
+import secrets
 import shutil
 import sqlite3
+import stat
 import tempfile
 from typing import Any
+
+from backend.services import dir_fds
 
 KEYS_DIR = "/etc/kiboto/keys"
 USERS_DB = "users.db"
@@ -61,26 +65,76 @@ def carry_keys(now_dir: str, copy_dir: str) -> list[str]:
     return added
 
 
+class NotPlain(ValueError):
+    """A file root was to read or replace in a data folder is not a plain file (a link, a pipe, a
+    device): the web process may have put it there, so nothing is done through it."""
+
+
+_READ = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+_DIR = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+_ACCOUNT_KEYS = ("id", "username", "password_hash", "role_id", "status", "must_change_password")
+
+
+def _copy_out(dir_fd: int, name: str, dest: str) -> bool:
+    """`name` in the folder held by `dir_fd` copied to `dest`: opened without following a link and
+    never blocking, and only a plain file (NotPlain otherwise). False when there is none."""
+    try:
+        fd = os.open(name, _READ, dir_fd=dir_fd)
+    except FileNotFoundError:
+        return False
+    except OSError as e:  # a link in its place (ELOOP)
+        raise NotPlain(f"{name} is not a plain file") from e
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise NotPlain(f"{name} is not a plain file")
+        with os.fdopen(os.dup(fd), "rb") as src, open(dest, "wb") as out:
+            shutil.copyfileobj(src, out)
+    finally:
+        os.close(fd)
+    return True
+
+
+def _db_out(dir_fd: int, name: str, tmp: str) -> str:
+    """A users database and its -wal and -shm copied into `tmp` (root's own folder) from the folder
+    held by `dir_fd`; its path there, or "" when there is none."""
+    if not _copy_out(dir_fd, name, os.path.join(tmp, USERS_DB)):
+        return ""
+    for suffix in ("-wal", "-shm"):
+        _copy_out(dir_fd, name + suffix, os.path.join(tmp, USERS_DB + suffix))
+    return os.path.join(tmp, USERS_DB)
+
+
+def _read_accounts(db: str) -> dict[str, dict[str, Any]]:
+    conn = sqlite3.connect(db)
+    try:
+        rows = conn.execute(f"SELECT {', '.join(_ACCOUNT_KEYS)} FROM users").fetchall()
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+    return {str(r[0]): dict(zip(_ACCOUNT_KEYS, r, strict=True)) for r in rows}
+
+
+def _open_parent(db: str) -> int | None:
+    try:
+        return os.open(os.path.dirname(db) or ".", os.O_RDONLY | os.O_DIRECTORY)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+
+
 def accounts(db: str) -> dict[str, dict[str, Any]]:
     """The accounts in a users database, by id ({} when there is none). Read from a copy of its files,
-    so neither the running database nor the copy's is touched."""
-    if not os.path.isfile(db):
+    so neither the running database nor the copy's is touched; NotPlain when one of them is not a
+    plain file."""
+    dfd = _open_parent(db)
+    if dfd is None:
         return {}
-    with tempfile.TemporaryDirectory(prefix="kb-carry-") as tmp:
-        for suffix in ("", "-wal", "-shm"):
-            if os.path.isfile(db + suffix):
-                shutil.copyfile(db + suffix, os.path.join(tmp, USERS_DB + suffix))
-        conn = sqlite3.connect(os.path.join(tmp, USERS_DB))
-        try:
-            rows = conn.execute(
-                "SELECT id, username, password_hash, role_id, status, must_change_password FROM users"
-            ).fetchall()
-        except sqlite3.Error:
-            return {}
-        finally:
-            conn.close()
-    keys = ("id", "username", "password_hash", "role_id", "status", "must_change_password")
-    return {str(r[0]): dict(zip(keys, r, strict=True)) for r in rows}
+    try:
+        with tempfile.TemporaryDirectory(prefix="kb-carry-") as tmp:
+            got = _db_out(dfd, os.path.basename(db), tmp)
+            return _read_accounts(got) if got else {}
+    finally:
+        os.close(dfd)
 
 
 def changes(then: dict[str, dict[str, Any]], now: dict[str, dict[str, Any]]) -> dict[str, list[str]]:
@@ -108,30 +162,73 @@ def changes(then: dict[str, dict[str, Any]], now: dict[str, dict[str, Any]]) -> 
     }
 
 
-def carry_passwords(copy_db: str, now: dict[str, dict[str, Any]]) -> list[str]:
-    """Writes today's password of every account in both whose password changed since into the copy's
-    database, and signs everyone out of the copy. Returns the names carried."""
-    if not os.path.isfile(copy_db):
-        return []
-    then = accounts(copy_db)
-    moved = [i for i in then.keys() & now.keys() if then[i]["password_hash"] != now[i]["password_hash"]]
-    owner = os.stat(copy_db)
-    conn = sqlite3.connect(copy_db, timeout=15)
+def _copy_folder(copy_root: str, folder: str) -> int | None:
+    """A folder of the copy held open, reached from the copy's top without following a link (an
+    absolute link inside the copy points into the running system); None when it is not there."""
     try:
-        for i in moved:
-            conn.execute(
-                "UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ?",
-                (now[i]["password_hash"], now[i]["must_change_password"] or 0, i),
-            )
-        with contextlib.suppress(sqlite3.OperationalError):  # a database from before sessions were kept
-            conn.execute("DELETE FROM sessions")
-        conn.commit()
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    finally:
-        conn.close()
-    for suffix in ("-wal", "-shm"):  # root made them: the web process must still write them
+        return dir_fds.open_dir_nofollow(copy_root, folder.lstrip("/"))
+    except FileNotFoundError:
+        return None
+
+
+def _put_back(dir_fd: int, name: str, src: str, like: os.stat_result | None, mode: int = 0o600) -> None:
+    """`src` becomes `name` in the folder held by `dir_fd`: written to a new file there (never through
+    one that is there) with `like`'s owner and mode (root's and `mode` without one), then renamed over."""
+    tmp = f".{name}.carry-{secrets.token_hex(6)}"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600, dir_fd=dir_fd)
+    try:
+        with open(src, "rb") as f, os.fdopen(os.dup(fd), "wb") as out:
+            shutil.copyfileobj(f, out)
+            out.flush()
+            os.fsync(out.fileno())
+        if like is not None:
+            os.fchown(fd, like.st_uid, like.st_gid)
+        os.fchmod(fd, stat.S_IMODE(like.st_mode) if like is not None else mode)
+    except OSError:
+        os.close(fd)
         with contextlib.suppress(OSError):
-            os.chown(copy_db + suffix, owner.st_uid, owner.st_gid)
+            os.unlink(tmp, dir_fd=dir_fd)
+        raise
+    os.close(fd)
+    os.rename(tmp, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+
+
+def carry_passwords(copy_root: str, data_dir: str, now: dict[str, dict[str, Any]]) -> list[str]:
+    """Writes today's password of every account in both whose password changed since into the copy's
+    database and signs everyone out of the copy.
+    The database is changed in root's own folder and put back as a new file: the copy's data folder
+    is the web process's, so nothing there is opened by name or written through. Returns the names
+    carried; NotPlain when the copy's database or its -wal or -shm is not a plain file."""
+    dfd = _copy_folder(copy_root, data_dir)
+    if dfd is None:
+        return []
+    try:
+        with tempfile.TemporaryDirectory(prefix="kb-carry-") as tmp:
+            db = _db_out(dfd, USERS_DB, tmp)
+            if not db:
+                return []
+            owner = os.stat(USERS_DB, dir_fd=dfd, follow_symlinks=False)
+            then = _read_accounts(db)
+            moved = [i for i in then.keys() & now.keys() if then[i]["password_hash"] != now[i]["password_hash"]]
+            conn = sqlite3.connect(db, timeout=15)
+            try:
+                for i in moved:
+                    conn.execute(
+                        "UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ?",
+                        (now[i]["password_hash"], now[i]["must_change_password"] or 0, i),
+                    )
+                with contextlib.suppress(sqlite3.OperationalError):  # a database from before sessions were kept
+                    conn.execute("DELETE FROM sessions")
+                conn.commit()
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # all of it in the database file
+            finally:
+                conn.close()
+            for suffix in ("-wal", "-shm"):  # that day's, now in the file: gone first, never applied to it
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(USERS_DB + suffix, dir_fd=dfd)
+            _put_back(dfd, USERS_DB, db, owner)
+    finally:
+        os.close(dfd)
     return sorted(str(now[i]["username"]) for i in moved)
 
 
@@ -142,7 +239,7 @@ def carry_forward(copy_root: str, data_dir: str, keys_dir: str | None = None) ->
     passwords: list[str] = []
     if data_dir:
         now = accounts(os.path.join(data_dir, USERS_DB))
-        passwords = carry_passwords(inside(copy_root, os.path.join(data_dir, USERS_DB)), now) if now else []
+        passwords = carry_passwords(copy_root, data_dir, now) if now else []
     return {"keys": keys, "passwords": passwords}
 
 
@@ -150,6 +247,9 @@ def preview(copy_root: str, data_dir: str, keys_dir: str | None = None) -> dict[
     """What making the copy at `copy_root` the main system would put back and keep (read only)."""
     keys_dir = KEYS_DIR if keys_dir is None else keys_dir
     keys = missing_keys(keys_dir, inside(copy_root, keys_dir)) if os.path.isdir(keys_dir) else []
-    then = accounts(inside(copy_root, os.path.join(data_dir, USERS_DB))) if data_dir else {}
-    now = accounts(os.path.join(data_dir, USERS_DB)) if data_dir else {}
+    try:
+        then = accounts(inside(copy_root, os.path.join(data_dir, USERS_DB))) if data_dir else {}
+        now = accounts(os.path.join(data_dir, USERS_DB)) if data_dir else {}
+    except NotPlain:
+        then = now = {}  # making it permanent refuses such a copy (carry_passwords)
     return {"accounts": changes(then, now) if then and now else None, "keys": keys}

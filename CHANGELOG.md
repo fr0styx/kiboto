@@ -218,6 +218,8 @@ Compliance locks of a renamed pool keep the pool's own folder even when the pool
 
 Kiboto OS: making, keeping, giving or deleting a person's private folder refuses a link put in place of the homes folder or of the person's folder, and the root service no longer takes the web process's pool list for where the pools are.
 
+Kiboto OS: Make permanent refuses a copy whose accounts database has a link or anything but a plain file in its place, and no longer writes the copy's database through files the web process could have left there.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
