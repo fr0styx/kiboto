@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { iconsAtBuildTime } from './frontend/scripts/icons-build.mjs';
 import { mgmtSectionsPlugin } from './frontend/scripts/mgmt-sections-build.mjs';
+import { settingsIndexPlugin } from './frontend/scripts/settings-index-build.mjs';
 
 // HTML comments are notes for us, not bytes for the browser (FE-01 first-load budget); stripped
 // until none is left, since one pass over "<!<!-- -->-- -->" would leave a "<!--" behind
@@ -33,7 +34,7 @@ const HERE = import.meta.url.startsWith('file:') ? dirname(fileURLToPath(import.
 export default defineConfig({
   root: 'frontend',
   // emoji in index.html and the window templates become icons at build time (PERF-8)
-  plugins: [mgmtSectionsPlugin(), iconsAtBuildTime(), stripHtmlComments()],
+  plugins: [mgmtSectionsPlugin(), settingsIndexPlugin(), iconsAtBuildTime(), stripHtmlComments()],
   build: {
     outDir: '../static',
     emptyOutDir: false,

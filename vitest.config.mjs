@@ -1,8 +1,9 @@
 import { defineConfig } from 'vitest/config';
 import { mgmtSectionsPlugin } from './frontend/scripts/mgmt-sections-build.mjs';
+import { settingsIndexPlugin } from './frontend/scripts/settings-index-build.mjs';
 
 export default defineConfig({
-  plugins: [mgmtSectionsPlugin({ iconize: false })],
+  plugins: [mgmtSectionsPlugin({ iconize: false }), settingsIndexPlugin()],
   test: {
     environment: 'jsdom',
     globals: true,

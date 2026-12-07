@@ -13861,4 +13861,5 @@ export default {
   "jobs.d.slow_parity": "A parity check is running, so this takes longer.",
   "jobs.d.slow_rebuild": "A drive is being rebuilt, so this takes longer.",
   "jobs.d.slow_check": "A storage check is running, so this takes longer.",
+  "sset.adv_hint": "Turn on “Show advanced tools” at the foot of the sidebar to see this.",
 };

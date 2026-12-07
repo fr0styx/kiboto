@@ -13,3 +13,12 @@ declare module 'virtual:mgmt-section/*' {
   const html: string;
   export default html;
 }
+// "Search settings": the index read from management-window.html (frontend/scripts/settings-index-build.mjs)
+declare module 'virtual:settings-index' {
+  /** [section, pane, page key, page English, tab key, tab English, route, flags] */
+  export const places: Array<[string, string, string, string, string, string, string, number]>;
+  /** [kind, key, English, description key, description English, place, anchor, flags] */
+  export const entries: Array<[string, string, string, string, string, number, string, number]>;
+  /** mount id -> [place, flags] */
+  export const mounts: Record<string, [number, number]>;
+}

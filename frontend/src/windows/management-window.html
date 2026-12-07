@@ -413,10 +413,10 @@
                 </div>
 
                 <!-- Hidden elements for test and script compatibility -->
-                <select id="wallpaper-select" style="display: none;"><option value="" data-i18n="mw.default_gradient">Default gradient</option></select>
-                <button type="button" class="btn-pill-toggle" id="wallpaper-clear-btn" data-i18n="mw.set_active_wallpaper" style="display: none;">Set active wallpaper</button>
-                <button type="button" class="btn-pill-toggle" id="wallpaper-rename-btn" data-i18n="mw.rename" style="display: none;">Rename</button>
-                <button type="button" class="btn-pill-toggle" id="wallpaper-delete-btn" data-i18n="mw.delete" style="display: none;">Delete</button>
+                <select id="wallpaper-select" data-search-skip style="display: none;"><option value="" data-i18n="mw.default_gradient">Default gradient</option></select>
+                <button type="button" class="btn-pill-toggle" id="wallpaper-clear-btn" data-search-skip data-i18n="mw.set_active_wallpaper" style="display: none;">Set active wallpaper</button>
+                <button type="button" class="btn-pill-toggle" id="wallpaper-rename-btn" data-search-skip data-i18n="mw.rename" style="display: none;">Rename</button>
+                <button type="button" class="btn-pill-toggle" id="wallpaper-delete-btn" data-search-skip data-i18n="mw.delete" style="display: none;">Delete</button>
               </div>
             </div>
           </div>
@@ -3278,7 +3278,7 @@
                       <span id="btn-apply-update-icon">⚡</span>
                       <span id="btn-apply-update-text" data-i18n="updates.btn_install_now">Install update now</span>
                     </button>
-                    <button id="btn-revert-system-update" type="button" class="btn-pill-toggle ab-strong-box" style="display: none;">
+                    <button id="btn-revert-system-update" type="button" data-search-skip class="btn-pill-toggle ab-strong-box" style="display: none;">
                       <span aria-hidden="true">↩</span>
                       <span id="btn-revert-update-text" data-sample>Revert to previous version</span>
                     </button>
@@ -3792,7 +3792,7 @@
                       <button type="button" id="btn-ai-relearn-failed" class="btn-pill-toggle is-small" style="color: var(--kb-text-strong);">
                         <span aria-hidden="true">🔁</span> <span data-i18n="ai.relearn_failed_btn">Try the failed files again</span>
                       </button>
-                      <button type="button" id="btn-ai-close-learning-results" class="btn-pill-toggle is-small">✕</button>
+                      <button type="button" id="btn-ai-close-learning-results" data-search-skip class="btn-pill-toggle is-small">✕</button>
                     </div>
                   </div>
                   <div class="aix-grid-4">
@@ -3823,7 +3823,7 @@
 
                   <div class="aix-row-13" hidden>
                     <div class="aix-grow" id="ai-watched-folders-dropdown-container">
-                      <button type="button" class="ai-watched-dropdown-btn" id="btn-ai-watched-folders-dropdown" aria-expanded="false" style="width: 100%; min-height: 38px; padding: 6px 12px; font-size: var(--kb-fs-xs); display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer; text-align: left;">
+                      <button type="button" class="ai-watched-dropdown-btn" id="btn-ai-watched-folders-dropdown" data-search-skip aria-expanded="false" style="width: 100%; min-height: 38px; padding: 6px 12px; font-size: var(--kb-fs-xs); display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer; text-align: left;">
                         <div class="aix-row-14">
                           <span aria-hidden="true">📁</span>
                           <span class="aix-bold" id="ai-watched-dropdown-summary" data-sample>Select Watched Folders for RAG...</span>
