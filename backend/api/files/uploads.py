@@ -412,12 +412,25 @@ def _hold_quota(principal: AuthenticatedPrincipal, folder: str, filename: str, s
     except QuotaExceeded as e:
         raise ApiError(507, str(e), error="over_quota") from None
     try:
+        _room_for(folder, 2 * size)  # its pieces, then the file they are joined into (FM-10)
+    except ApiError:
+        release_upload(principal.username, upload_id)
+        raise
+
+
+def _room_for(folder: str, need: int) -> None:
+    """507 unless `need` more bytes fit in the folder with UPLOAD_FREE_FLOOR left over. A chunked
+    upload needs its size twice: the pieces stay until the file joined from them is complete."""
+    try:
         free = shutil.disk_usage(folder).free
     except OSError:
-        free = None
-    if free is not None and free - size < UPLOAD_FREE_FLOOR:
-        release_upload(principal.username, upload_id)
-        raise ApiError(507, "Not enough free space for this file.", error="disk_full")
+        return
+    if free - need < UPLOAD_FREE_FLOOR:
+        raise ApiError(
+            507,
+            "Not enough free space for this file. While it arrives it needs twice its size free, plus 1 GB.",
+            error="disk_full",
+        )
 
 
 def _open_session(req: UploadInitRequest, principal: AuthenticatedPrincipal, folder: str, filename: str) -> dict:
@@ -621,6 +634,9 @@ async def fs_upload_chunk(
     others = sum(b for i, b in upload_info["chunk_bytes"].items() if i != chunk_index)
     allowed = min(UPLOAD_CHUNK_SIZE, int(upload_info["total_size"]) - others)
     chunk_path = os.path.join(staging_dir, f"chunk_{chunk_index:06d}")
+    # what is still to come, and the joined copy at the end, must fit (FM-10)
+    total = int(upload_info["total_size"])
+    await asyncio.to_thread(_room_for, staging_dir, total - others + total)
     written, sha = await _receive_piece(request, chunk_path, allowed)
     await asyncio.to_thread(upload_sessions.add_chunk, upload_id, chunk_index, written, sha)
     return {"status": "ok", "chunk_index": chunk_index, "sha256": sha}
@@ -688,6 +704,7 @@ async def fs_upload_complete(
     final_target = os.path.join(target_dir, filename)
     await asyncio.to_thread(check_user_path_access, final_target, principal, write=True)
     temp_assembly = upload_info["temp_path"]
+    await asyncio.to_thread(_room_for, staging_dir, int(upload_info["total_size"]))  # the joined copy (FM-10)
 
     try:
         # joining and hashing every byte happens in a thread, not on the event loop (NPERF-3)

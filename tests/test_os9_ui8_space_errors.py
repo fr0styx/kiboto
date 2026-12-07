@@ -44,3 +44,35 @@ def test_a_full_disk_and_a_quota_are_told_apart(client, auth_headers, updir, mon
     monkeypatch.setattr(user_spaces, "check_upload", over)
     quota = _init(client, auth_headers, updir, 10)
     assert quota.status_code == 507 and quota.json()["error"] == "over_quota"
+
+
+def test_a_chunked_upload_needs_twice_its_size_free_until_it_is_joined(client, auth_headers, updir, monkeypatch):
+    """FM-10: the pieces stay until the file joined from them is complete, so init, each piece and
+    the end each refuse while what is still to come does not fit with the 1 GB floor left over."""
+    from backend.api import fs as fs_api
+    from backend.api.files.uploads import UPLOAD_FREE_FLOOR
+
+    free = [UPLOAD_FREE_FLOOR + 15]
+    monkeypatch.setattr(fs_api.shutil, "disk_usage", lambda p: shutil._ntuple_diskusage(10**12, 0, free[0]))
+    tight = _init(client, auth_headers, updir, 10)  # 10 fits once, not twice
+    assert tight.status_code == 507 and tight.json()["error"] == "disk_full", tight.text
+    free[0] = UPLOAD_FREE_FLOOR + 20
+    up = _init(client, auth_headers, updir, 10)
+    assert up.status_code == 200, up.text
+    uid = up.json()["upload_id"]
+    free[0] = UPLOAD_FREE_FLOOR + 19
+    piece = client.post(
+        f"/api/fs/upload/chunk?upload_id={uid}&chunk_index=0", content=b"0123456789", headers=auth_headers
+    )
+    assert piece.status_code == 507 and piece.json()["error"] == "disk_full", piece.text
+    free[0] = UPLOAD_FREE_FLOOR + 20
+    piece = client.post(
+        f"/api/fs/upload/chunk?upload_id={uid}&chunk_index=0", content=b"0123456789", headers=auth_headers
+    )
+    assert piece.status_code == 200, piece.text
+    free[0] = UPLOAD_FREE_FLOOR + 9  # the pieces arrived; the joined copy no longer fits
+    end = client.post("/api/fs/upload/complete", json={"upload_id": uid}, headers=auth_headers)
+    assert end.status_code == 507 and end.json()["error"] == "disk_full", end.text
+    free[0] = UPLOAD_FREE_FLOOR + 10
+    end = client.post("/api/fs/upload/complete", json={"upload_id": uid}, headers=auth_headers)
+    assert end.status_code == 200, end.text

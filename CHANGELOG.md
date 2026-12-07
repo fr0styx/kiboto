@@ -450,6 +450,8 @@ Photos: the upgrade no longer turns on adding phone and import folders by themse
 
 Videos: clips a kid sends with the phone uploader now count as home videos from their camera folder, so their age limit no longer hides them.
 
+Uploads: a large upload is refused up front when the pool lacks room for it twice (its pieces and the joined file) plus 1 GB, instead of filling the pool and failing at the end.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
