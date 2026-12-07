@@ -540,6 +540,8 @@ Kiboto OS: on a network with public addresses, "Which network is home?" is now a
 
 The Jobs centre names app updates, virtual machine work, system disk moves and other jobs instead of showing an internal word such as app_update.
 
+Photo settings no longer lets the Photos sidebar and buttons show through its text.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
