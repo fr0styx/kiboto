@@ -32,6 +32,15 @@ def applies() -> bool:
 
 
 def _pool_rows() -> list[dict[str, Any]]:
+    """The pools, oldest first. Inside the host door, the pools the kernel has mounted now
+    (door_places.live_pools), never the list the web process writes: a row it added naming a system
+    folder would make root take that folder for a pool's (ADR 0006)."""
+    from backend import door
+
+    if door.inside():
+        from backend import door_places
+
+        return [{"mountpoint": mp} for mp in door_places.live_pools()]
     from backend.hardware.pal import pool_registry
 
     return pool_registry.load()

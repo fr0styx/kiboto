@@ -216,6 +216,8 @@ Taking in a btrfs, ext4 or XFS pool by its name now refuses a filesystem of the 
 
 Compliance locks of a renamed pool keep the pool's own folder even when the pool comes back locked, a lock file is no longer written for a snapshot that failed, the main storage folder is never taken in as a pool's locks, and ZFS locks taken in from lock files are now tied to their snapshot's identity.
 
+Kiboto OS: making, keeping, giving or deleting a person's private folder refuses a link put in place of the homes folder or of the person's folder, and the root service no longer takes the web process's pool list for where the pools are.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

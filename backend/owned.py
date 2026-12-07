@@ -328,16 +328,21 @@ def with_grant(raw: bytes, mode: int, uid: int) -> bytes:
     return struct.pack("<I", 2) + body
 
 
-def grant_web_user(folder: str) -> bool:
+def grant_web_user(folder: str | int) -> bool:
     """Kiboto's own user may read and write `folder`, and what is made in it: for a folder Kiboto has
     just made as a ZFS dataset or btrfs subvolume of its own (a homes folder, a person's home), which
     takes no access list from the folder it is in, so a person's own home was shut to the page (403).
-    Written on an open handle, never through a link; nothing where that user does not exist."""
+    Written on an open handle, never through a link; nothing where that user does not exist.
+    `folder` may be a folder held open already (an fd, left open)."""
     try:
         uid = pwd.getpwnam(WEB_USER).pw_uid
     except KeyError:
         return False
-    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))
+    fd = (
+        os.dup(folder)
+        if isinstance(folder, int)
+        else os.open(folder, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))
+    )
     try:
         mode = stat.S_IMODE(os.fstat(fd).st_mode)
         for attr in (ACL_XATTR, ACL_DEFAULT_XATTR):

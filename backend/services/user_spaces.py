@@ -261,7 +261,11 @@ def _kiboto_into(folder: str) -> None:
 
 def make_home(username: str) -> tuple[str, bool]:
     """The person's folder, made when it is not there; (where, whether a subvolume or dataset)."""
+    from backend import door
+
     home = home_of(username)
+    if door.inside():  # root works in the homes folder held open, never by a path (door_homes)
+        return _make_in_door(username, home)
     created = False
     if not os.path.isdir(home):
         _refuse_on_system_disk(home)  # the door's side asks too
@@ -287,6 +291,20 @@ def make_home(username: str) -> tuple[str, bool]:
 
             owned.to_person(home, smb_accounts.uid_of(username))
     return home, bool(created)
+
+
+def _make_in_door(username: str, home: str) -> tuple[str, bool]:
+    from backend.services import door_homes
+
+    if door_homes.exists(username):
+        return home, False
+    _refuse_on_system_disk(home)
+    home, created = door_homes.make(username)
+    if _serves_files():  # on Kiboto's own file server each person has their own account
+        from backend.services import smb_accounts
+
+        owned.to_person(home, smb_accounts.uid_of(username))  # never through a link on the way
+    return home, created
 
 
 def apply_fs_quota(home: str, quota_bytes: int) -> bool:
@@ -356,7 +374,10 @@ def retire_in_door(username: str, files: str, give_to: str = "") -> dict[str, An
         raise ValueError(f"files must be one of {', '.join(FILE_CHOICES)}")
     if files == "give" and not (name.fullmatch(give_to or "") and get_user_by_username(give_to)):
         raise ValueError("a folder is given to a person who has an account here")
-    return retire_home(username, files, give_to, home=_within(homes_root(), username.lower()))
+    from backend.services import door_homes
+
+    done, new = door_homes.retire(username, files, give_to)  # by name in the homes folder held open
+    return _with_snapshots(done, username.lower(), files, new)
 
 
 def home_in_door(username: str, quota_bytes: int, only_limit: bool = False) -> dict[str, Any]:
@@ -370,10 +391,15 @@ def home_in_door(username: str, quota_bytes: int, only_limit: bool = False) -> d
         raise ValueError("files.home is for a person who has an account here")
     if not 0 <= quota_bytes < 1 << 60:
         raise ValueError("quota_bytes must be a size in bytes")
-    fresh = not only_limit and not os.path.isdir(home_of(username))
+    from backend.services import door_homes
+
+    fresh = not only_limit and not door_homes.exists(username)
     home, created = (home_of(username), False) if only_limit else make_home(username)
+    quota = None
     # a new home always gets its limit, 0 too: a ZFS limit kept for an account number reused is cleared
-    quota = fs_quota.apply(home, quota_bytes) if quota_bytes or only_limit or fresh else None
+    if quota_bytes or only_limit or fresh:
+        with door_homes.held_home(username) as at:  # the folder held open, never a link put in its place
+            quota = fs_quota.apply(at, quota_bytes)
     return {"home": home, "subvolume": created, "quota": quota}
 
 

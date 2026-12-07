@@ -26,8 +26,10 @@ def test_the_web_process_asks_the_door_for_the_usual_folder(monkeypatch, tmp_pat
 def test_the_door_checks_the_name_the_person_the_choice_and_who_gets_it(monkeypatch, tmp_path):
     done = []
     people = {"ben"}
-    monkeypatch.setattr(us, "retire_home", lambda u, f, g="", home=None: done.append((u, f, g, home)) or {"files": f})
-    monkeypatch.setattr(us, "homes_root", lambda: str(tmp_path))
+    from backend.services import door_homes
+
+    monkeypatch.setattr(door_homes, "retire", lambda u, f, g="": done.append((u, f, g)) or ({"files": f}, ""))
+    monkeypatch.setattr(us, "_with_snapshots", lambda d, person, files, new="": d)
     monkeypatch.setattr("backend.users_db.get_user_by_username", lambda u: {"username": u} if u in people else None)
     for bad in ("../etc", "-rf", "", "a/b"):
         with pytest.raises(ValueError):
@@ -39,7 +41,7 @@ def test_the_door_checks_the_name_the_person_the_choice_and_who_gets_it(monkeypa
     with pytest.raises(ValueError):
         us.retire_in_door("anna", "give", "nobody")
     assert us.retire_in_door("Anna", "give", "ben") == {"files": "give"}
-    assert done == [("Anna", "give", "ben", str(tmp_path / "anna"))]  # the door's own path
+    assert done == [("Anna", "give", "ben")]  # by name in the door's own homes folder (door_homes)
 
 
 def test_the_operation_is_registered():

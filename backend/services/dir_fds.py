@@ -77,3 +77,18 @@ def drop_stage(dir_fd: int, name: str, fd: int) -> None:
     if same:
         with contextlib.suppress(OSError):
             os.rmdir(name, dir_fd=dir_fd)
+
+
+def lstat_at(dir_fd: int, name: str) -> os.stat_result | None:
+    """What `name` is inside `dir_fd`, not following a link; None when there is nothing."""
+    try:
+        return os.lstat(name, dir_fd=dir_fd)
+    except FileNotFoundError:
+        return None
+
+
+def child_path(fd: int, fallback: str) -> str:
+    """A path to the folder held by `fd` for a program this process starts: /proc/<our pid>/fd/<fd>
+    (a program's own /proc/self is not ours); `fallback` where there is no /proc."""
+    proc = f"/proc/{os.getpid()}/fd/{fd}"
+    return proc if os.path.isdir(proc) else fallback

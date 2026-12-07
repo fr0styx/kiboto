@@ -77,6 +77,44 @@ def checked(kind: str, path: object) -> str:
     return in_storage(path) or ""
 
 
+def held(path: str, also: tuple[str, ...] = ()) -> int:
+    """A place (or a folder in one) opened for the door to work in: reached from / one folder at a
+    time without following a link, and only inside the storage folders (or one of `also`, exact
+    folders root's own settings name, such as the data folder's `vms`). The web process may rename
+    what it finds in a pool's top folder, so a place recorded as a real path may have had a link put
+    in its place since: that is refused (OSError), never followed. The caller closes the fd."""
+    if not isinstance(path, str) or not path.startswith("/") or "\x00" in path:
+        raise ValueError("not a place")
+    norm = os.path.normpath(path)
+    for root in [getattr(config, "POOL_PATH", "") or "", *(getattr(config, "ALLOWED_BROWSE_ROOTS", []) or [])]:
+        top = os.path.normpath(root) if root else ""
+        if top and top != "/" and (norm == top or norm.startswith(top + "/")):
+            norm = os.path.realpath(top) + norm[len(top) :]  # the storage root as root set it up
+            break
+    exact = {os.path.normpath(a) for a in also}
+    if norm in exact:  # its parent is root's setting (the data folder): only the last part is the web user's
+        norm = os.path.join(os.path.realpath(os.path.dirname(norm)), os.path.basename(norm))
+    elif in_storage(norm) != norm:
+        raise PermissionError(f"{path} is not a folder inside the storage folders")
+    return _open_real(norm)
+
+
+def _open_real(path: str) -> int:
+    """The folder at `path` opened from / one folder at a time with O_NOFOLLOW (as dir_fds.open_dir_nofollow does,
+    kept here: this module sits a layer below the services)."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open("/", flags)
+    try:
+        for part in [p for p in path.split("/") if p]:
+            nxt = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+    except OSError:
+        os.close(fd)
+        raise
+    return fd
+
+
 def _save(doc: dict[str, str]) -> None:
     os.makedirs(FOLDER, mode=0o700, exist_ok=True)
     os.chmod(FOLDER, 0o700)
