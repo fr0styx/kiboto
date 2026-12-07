@@ -998,6 +998,7 @@ export default {
   "snap.load_failed": "Snapshot schedules could not be loaded.",
   "snap.saved": "Snapshots scheduled.",
   "snap.taken": "Snapshot {name} taken.",
+  "snap.taken_homes": "Snapshots taken: {n}",
   "snap.failed": "The snapshot failed: {why}",
   "snap.up": "Up one folder",
   "snap.restore_copy": "Restore a copy",

@@ -1010,6 +1010,7 @@ export default {
   "snap.load_failed": "No se pudieron cargar las programaciones.",
   "snap.saved": "Instantáneas programadas.",
   "snap.taken": "Instantánea {name} creada.",
+  "snap.taken_homes": "Instantáneas creadas: {n}",
   "snap.failed": "La instantánea falló: {why}",
   "snap.up": "Subir una carpeta",
   "snap.restore_copy": "Restaurar una copia",

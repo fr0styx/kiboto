@@ -1010,6 +1010,7 @@ export default {
   "snap.load_failed": "无法加载快照计划。",
   "snap.saved": "已设置定时快照。",
   "snap.taken": "已创建快照 {name}。",
+  "snap.taken_homes": "已创建快照：{n}",
   "snap.failed": "快照失败：{why}",
   "snap.up": "上一级文件夹",
   "snap.restore_copy": "恢复副本",

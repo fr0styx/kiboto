@@ -388,6 +388,8 @@ Kiboto OS: making a copy the main system names each person once in its confirmat
 
 Storage: ejecting a pool on Kiboto OS now checks first for programs that still have files open on it and names them, as it does elsewhere, instead of failing later with a plain busy error.
 
+Snapshots: "Snapshot now" on Private folders now says how many snapshots were taken, instead of a message with a blank where a name should be.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

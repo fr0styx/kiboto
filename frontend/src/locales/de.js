@@ -1010,6 +1010,7 @@ export default {
   "snap.load_failed": "Die Snapshot-Pläne konnten nicht geladen werden.",
   "snap.saved": "Snapshots geplant.",
   "snap.taken": "Snapshot {name} erstellt.",
+  "snap.taken_homes": "Erstellte Snapshots: {n}",
   "snap.failed": "Der Snapshot ist fehlgeschlagen: {why}",
   "snap.up": "Eine Ebene höher",
   "snap.restore_copy": "Kopie wiederherstellen",

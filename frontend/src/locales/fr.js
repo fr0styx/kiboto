@@ -1016,6 +1016,7 @@ export default {
   "snap.load_failed": "Impossible de charger les planifications d'instantanés.",
   "snap.saved": "Instantanés planifiés.",
   "snap.taken": "Instantané {name} pris.",
+  "snap.taken_homes": "Instantanés pris : {n}",
   "snap.failed": "L'instantané a échoué : {why}",
   "snap.up": "Dossier parent",
   "snap.restore_copy": "Restaurer une copie",

@@ -139,9 +139,7 @@ export async function renderSnapshotSchedules(mount) {
     b.addEventListener('click', async () => {
       const res = await runSnapshotNow(b.dataset.snapRun);
       showToast(
-        res.ok
-          ? t('snap.taken', 'Snapshot {name} taken.', { name: res.name })
-          : t('snap.failed', 'The snapshot failed: {why}', { why: res.detail || '' }),
+        res.ok ? takenText(res) : t('snap.failed', 'The snapshot failed: {why}', { why: res.detail || '' }),
         res.ok ? 'success' : 'error'
       );
       renderSnapshotSchedules(mount);
@@ -153,6 +151,12 @@ export async function renderSnapshotSchedules(mount) {
       renderSnapshotSchedules(mount);
     })
   );
+}
+
+/** The toast after "Snapshot now": the private folders take one snapshot per person and name none. */
+export function takenText(res) {
+  if (Array.isArray(res.taken)) return t('snap.taken_homes', 'Snapshots taken: {n}', { n: res.taken.length });
+  return t('snap.taken', 'Snapshot {name} taken.', { name: res.name });
 }
 
 /** "Snapshot now": {ok, name, detail}. A snapshot not taken is an error answer whose detail says why. */
