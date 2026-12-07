@@ -14115,4 +14115,9 @@ export default {
   "hbe.back_keys": "Keys added since that are kept: {n}",
   "hbe.back_same": "No account changed since this copy was made.",
   "hbe.back_unknown": "Kiboto could not compare this copy's accounts with today's.",
+  "people.mark_home_waits": "Folder comes with the first pool",
+  "people.mark_home_system": "Folder on the system disk",
+  "pp.home_waits": "Their private folder comes with the first storage pool. They can sign in now; the folder is made on the pool when you make one under Storage.",
+  "pp.home_system": "Their private folder is on the system disk. If that disk fails, its files are lost: move them into a folder on a pool.",
+  "srv.home_waits_for_pool": "This person's private folder comes with the first storage pool: Kiboto keeps no private folders on the system disk.",
 };

@@ -366,6 +366,8 @@ Picking a folder in a dialog no longer changes the card copy destination or show
 
 Shares: only people who manage shares are told which shares open people's private folders.
 
+Kiboto OS: no private folder is made on the system disk. A person added before the first storage pool gets their folder when that pool is made, and People says so until then; a folder made there earlier stays, with a warning.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

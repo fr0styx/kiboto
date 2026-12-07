@@ -14115,4 +14115,9 @@ export default {
   "hbe.back_keys": "Clés ajoutées depuis qui sont gardées : {n}",
   "hbe.back_same": "Aucun compte n’a changé depuis cette copie.",
   "hbe.back_unknown": "Kiboto n’a pas pu comparer les comptes de cette copie avec ceux d’aujourd’hui.",
+  "people.mark_home_waits": "Dossier créé avec le premier pool",
+  "people.mark_home_system": "Dossier sur le disque système",
+  "pp.home_waits": "Son dossier privé arrive avec le premier pool de stockage. Cette personne peut déjà se connecter ; le dossier est créé sur le pool quand vous en créez un dans Stockage.",
+  "pp.home_system": "Son dossier privé est sur le disque système. Si ce disque tombe en panne, ses fichiers sont perdus : déplacez-les dans un dossier d'un pool.",
+  "srv.home_waits_for_pool": "Le dossier privé de cette personne arrive avec le premier pool de stockage : Kiboto ne garde aucun dossier privé sur le disque système.",
 };

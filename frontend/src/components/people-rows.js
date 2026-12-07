@@ -15,11 +15,13 @@ export function personStatus(u) {
   return t('people.not_signed_in', 'Not signed in now');
 }
 
-/** The marks after the name: two-step sign-in, a storage limit. */
+/** The marks after the name: two-step sign-in, a storage limit, a private folder not on a pool. */
 export function personMarks(u, quotaText) {
   const marks = [];
   if (u.mfa_enabled) marks.push(t('people.mark_two_step', 'Two-step'));
   if (u.storage_quota_bytes > 0) marks.push(t('people.mark_limit', 'Limit {size}', { size: quotaText }));
+  if (u.home_place === 'waits') marks.push(t('people.mark_home_waits', 'Folder comes with the first pool'));
+  if (u.home_place === 'system_disk') marks.push(t('people.mark_home_system', 'Folder on the system disk'));
   return marks;
 }
 

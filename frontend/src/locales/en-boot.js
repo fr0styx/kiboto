@@ -744,6 +744,7 @@ export default {
   "srv.ha_second_unreachable": "The second NAS did not answer, so it may still use the name.",
   "srv.ha_too_many_folders": "At most 20 folders can be kept in step.",
   "srv.ha_unreachable": "The other NAS did not answer.",
+  "srv.home_waits_for_pool": "This person's private folder comes with the first storage pool: Kiboto keeps no private folders on the system disk.",
   "srv.iscsi_bad_allow": "That is not an address such as 192.168.1.20 or 192.168.1.0/24.",
   "srv.iscsi_bad_folder": "That folder is not one of the NAS's shared folders.",
   "srv.iscsi_bad_name": "The name can have small letters, digits and hyphens, up to 31 characters, and starts with a letter or a digit.",

@@ -14115,4 +14115,9 @@ export default {
   "hbe.back_keys": "保留的此后新增密钥：{n}",
   "hbe.back_same": "自此副本创建以来，没有账户发生变化。",
   "hbe.back_unknown": "Kiboto 无法将此副本的账户与今天的账户进行比较。",
+  "people.mark_home_waits": "文件夹将随第一个存储池创建",
+  "people.mark_home_system": "文件夹在系统盘上",
+  "pp.home_waits": "此人的私人文件夹将随第一个存储池一起创建。他们现在就可以登录；你在“存储”中创建存储池后，文件夹会建在该存储池上。",
+  "pp.home_system": "此人的私人文件夹在系统盘上。系统盘一旦损坏，里面的文件就会丢失：请把它们移到某个存储池中的文件夹。",
+  "srv.home_waits_for_pool": "此人的私人文件夹将随第一个存储池一起创建：Kiboto 不会把私人文件夹放在系统盘上。",
 };

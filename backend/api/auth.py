@@ -1560,7 +1560,20 @@ def remove_group(name: str) -> dict[str, Any]:
 @router.get("/users", dependencies=[Depends(require_scope("users:read"))])
 def get_users_list(request: Request):
     users = list_users()
+    for u in users:
+        u["home_place"] = _home_place(u)
     return {"users": users, "total": len(users)}
+
+
+def _home_place(user: dict[str, Any]) -> str:
+    """On a managed host: whether the person's private folder waits for the first pool, or is on
+    the system disk (system_disk.home_place); "" otherwise. Reads no pool's drives."""
+    from backend import places
+    from backend.hardware.pal import system_disk
+
+    name = str(user.get("username") or "").lower()
+    home = str(user.get("home_directory") or "") or (os.path.join(places.homes_root(), name) if name else "")
+    return system_disk.home_place(home)
 
 
 @router.post("/users", dependencies=[Depends(require_scope("users:write"))])
@@ -1602,10 +1615,12 @@ def create_new_user(
             user_id=new_id,
             prehashed=new_hash,
         )
-        try:
-            from backend.services.user_spaces import ensure_home
+        from backend.services import user_spaces
 
-            ensure_home(new_user["username"], int(data.storage_quota_bytes or 0))
+        try:
+            user_spaces.ensure_home(new_user["username"], int(data.storage_quota_bytes or 0))
+        except user_spaces.HomeWaits:
+            logger.info("[Users] %s's private folder is made with the first storage pool", new_user["username"])
         except Exception:
             logger.warning("[Users] could not create the private folder", exc_info=True)
         log_security_event(

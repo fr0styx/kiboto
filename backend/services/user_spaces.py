@@ -220,8 +220,30 @@ def _through_door() -> bool:
     return os.geteuid() != 0 and door.available()
 
 
+class HomeWaits(OSError):
+    """On a managed host before any pool: the person's folder is made on the first pool, never on
+    the system disk (system_disk.home_place). An OSError, so every caller that handles a folder it
+    could not make handles this too."""
+
+    def __init__(self, home: str) -> None:
+        from backend.hardware.pal import system_disk
+
+        super().__init__(system_disk.HOME_WAITS[0])
+        self.home = home
+        self.text = {"msg_key": f"srv.{system_disk.HOME_WAITS[1]}", "params": {}}
+
+
+def _refuse_on_system_disk(home: str) -> None:
+    from backend.hardware.pal import system_disk
+
+    if system_disk.home_place(home) == "waits":
+        raise HomeWaits(home)
+
+
 def ensure_home(username: str, quota_bytes: int = 0) -> dict[str, Any]:
-    """Creates the person's folder (a Btrfs subvolume when the pool is Btrfs) and applies the quota."""
+    """Creates the person's folder (a Btrfs subvolume when the pool is Btrfs) and applies the quota.
+    Raises HomeWaits on a managed host that has no pool yet."""
+    _refuse_on_system_disk(home_of(username))
     if _through_door():
         from backend import door
 
@@ -242,6 +264,7 @@ def make_home(username: str) -> tuple[str, bool]:
     home = home_of(username)
     created = False
     if not os.path.isdir(home):
+        _refuse_on_system_disk(home)  # the door's side asks too
         homes = os.path.dirname(home)
         if not os.path.isdir(homes):
             # a dataset of its own on a ZFS pool: each home under it can then be one, with its own limit
@@ -303,6 +326,10 @@ def set_quota(username: str, quota_bytes: int) -> bool:
     """A changed limit reaches the filesystem too, not only the account (FEAT-10)."""
     home = home_of(username)
     if not os.path.isdir(home):
+        from backend.hardware.pal import system_disk
+
+        if system_disk.home_place(home) == "waits":
+            return False  # the account keeps the limit: the folder made on the first pool gets it
         return bool(ensure_home(username, quota_bytes)["fs_quota"])
     if _through_door():
         from backend import door

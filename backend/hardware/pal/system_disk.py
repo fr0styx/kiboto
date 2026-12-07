@@ -136,6 +136,36 @@ def new_share_problem(path: str) -> tuple[str, str] | None:
     return ON_SYSTEM_DISK if on_it(path) else None
 
 
+HOME_WAITS = (
+    "This person's private folder comes with the first storage pool: "
+    "Kiboto keeps no private folders on the system disk.",
+    "home_waits_for_pool",
+)
+
+
+def _under_a_pool(path: str, rows: list[dict[str, Any]]) -> bool:
+    """By the path's words alone (reads no disk: a pool's drives may be asleep)."""
+    norm = os.path.normpath(path)
+    for row in rows:
+        mp = os.path.normpath(row.get("mountpoint") or "/")
+        if not row.get("ejected") and mp != "/" and (norm == mp or norm.startswith(mp + "/")):
+            return True
+    return False
+
+
+def home_place(home: str) -> str:
+    """Where a person's private folder stands on a managed host: "waits" when it is not made and
+    would be on the system disk (it is made on the first pool once there is one), "system_disk" when
+    it was made there before this rule (it stays, with a warning, as a shared folder does), "" when it
+    is on a pool or the host is not managed. The one check every place that makes a home asks."""
+    if not home or not applies():
+        return ""
+    rows = _pool_rows()
+    if _under_a_pool(home, rows) or not on_it(home, rows):
+        return ""
+    return "system_disk" if os.path.isdir(home) else "waits"
+
+
 def default_folder(name: str) -> str:
     """Where a new share goes when no folder was chosen: on the first pool ("" before there is one)."""
     pool = first_pool()

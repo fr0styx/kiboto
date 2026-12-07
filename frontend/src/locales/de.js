@@ -14115,4 +14115,9 @@ export default {
   "hbe.back_keys": "Seitdem hinzugekommene Schlüssel, die erhalten bleiben: {n}",
   "hbe.back_same": "Seit dieser Kopie hat sich kein Konto geändert.",
   "hbe.back_unknown": "Kiboto konnte die Konten dieser Kopie nicht mit den heutigen vergleichen.",
+  "people.mark_home_waits": "Ordner kommt mit dem ersten Pool",
+  "people.mark_home_system": "Ordner auf der Systemfestplatte",
+  "pp.home_waits": "Der private Ordner dieser Person kommt mit dem ersten Speicherpool. Die Person kann sich schon anmelden; der Ordner wird auf dem Pool angelegt, sobald Sie unter Speicher einen anlegen.",
+  "pp.home_system": "Der private Ordner dieser Person liegt auf der Systemfestplatte. Fällt sie aus, sind seine Dateien verloren: Verschieben Sie sie in einen Ordner auf einem Pool.",
+  "srv.home_waits_for_pool": "Der private Ordner dieser Person kommt mit dem ersten Speicherpool: Kiboto legt keine privaten Ordner auf der Systemfestplatte an.",
 };

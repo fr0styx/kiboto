@@ -26,6 +26,12 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(pool_registry, "load", lambda: [dict(r) for r in rows])
     real = os.path.ismount
     monkeypatch.setattr(os.path, "ismount", lambda p: str(p) == str(tank) or real(p))
+    # settle makes the folders waiting for the pool: no btrfs, zfs or file server of this machine (rule 21)
+    monkeypatch.setattr(user_spaces, "_btrfs", lambda args, **_kw: False)
+    monkeypatch.setattr(user_spaces.fs_quota, "zfs_child_dataset", lambda *a, **_kw: None)
+    monkeypatch.setattr(user_spaces, "_serves_files", lambda: False)
+    monkeypatch.setattr(user_spaces, "_through_door", lambda: False)
+    monkeypatch.setattr(user_spaces.owned, "grant_web_user", lambda *a, **_kw: None)
     return type("Box", (), {"main": str(main), "tank": str(tank), "rows": rows})
 
 

@@ -14115,4 +14115,9 @@ export default {
   "hbe.back_keys": "Claves añadidas desde entonces que se conservan: {n}",
   "hbe.back_same": "Ninguna cuenta ha cambiado desde que se hizo esta copia.",
   "hbe.back_unknown": "Kiboto no pudo comparar las cuentas de esta copia con las de hoy.",
+  "people.mark_home_waits": "La carpeta llega con el primer grupo",
+  "people.mark_home_system": "Carpeta en el disco del sistema",
+  "pp.home_waits": "Su carpeta privada llega con el primer grupo de almacenamiento. Ya puede iniciar sesión; la carpeta se crea en el grupo cuando crees uno en Almacenamiento.",
+  "pp.home_system": "Su carpeta privada está en el disco del sistema. Si ese disco falla, sus archivos se pierden: muévelos a una carpeta de un grupo de almacenamiento.",
+  "srv.home_waits_for_pool": "La carpeta privada de esta persona llega con el primer grupo de almacenamiento: Kiboto no guarda carpetas privadas en el disco del sistema.",
 };

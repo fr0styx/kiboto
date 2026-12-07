@@ -59,6 +59,7 @@ export function personPageHtml(user, { me, roleName }) {
     </section>
     <section class="pp-section" aria-labelledby="pp-data-h">
       <h4 class="pp-h" id="pp-data-h">${h('pp.data', 'Their data')}</h4>
+      ${homeLine(user, h)}
       <div data-pp-data-anchor></div>
     </section>
     ${
@@ -72,6 +73,15 @@ export function personPageHtml(user, { me, roleName }) {
       </div>
     </section>`
     }`;
+}
+
+/** On a managed host: a private folder that waits for the first pool, or one on the system disk. */
+function homeLine(user, h) {
+  if (user.home_place === 'waits')
+    return `<p class="pp-line" data-pp-home role="status">${h('pp.home_waits', 'Their private folder comes with the first storage pool. They can sign in now; the folder is made on the pool when you make one under Storage.')}</p>`;
+  if (user.home_place === 'system_disk')
+    return `<p class="pp-line" data-pp-home role="status">${h('pp.home_system', 'Their private folder is on the system disk. If that disk fails, its files are lost: move them into a folder on a pool.')}</p>`;
+  return '';
 }
 
 /** The devices list, read from the server (never the session secrets). */

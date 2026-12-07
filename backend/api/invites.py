@@ -151,10 +151,12 @@ def accept(token: str, req: AcceptIn, request: Request):
         raise HTTPException(status_code=404, detail="This invite link is not valid any more.") from None
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
-    try:
-        from backend.services.user_spaces import ensure_home
+    from backend.services import user_spaces
 
-        ensure_home(user["username"], int(user.get("storage_quota_bytes") or 0))
+    try:
+        user_spaces.ensure_home(user["username"], int(user.get("storage_quota_bytes") or 0))
+    except user_spaces.HomeWaits:
+        logger.info("[Invites] %s's private folder is made with the first storage pool", user["username"])
     except Exception:
         logger.warning("[Invites] could not create the private folder", exc_info=True)
     _give_extras(user, extras)

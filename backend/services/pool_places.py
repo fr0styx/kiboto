@@ -3,8 +3,9 @@
 The first admin is made at the first start, before there is any pool, and was given a home folder
 in the storage folder, which on such a machine is the system disk (hardware/pal/system_disk.py).
 Once a pool exists, homes go on it: the place is written down (places.py), and the records of home
-folders that were never used (missing or empty) follow it. A home folder with files in it stays.
-Settled at every start and after a pool is made.
+folders that were never used (missing or empty) follow it, and the folders of people added before
+the pool are made there (until then they wait: user_spaces makes none on the system disk). A home
+folder with files in it stays. Settled at every start and after a pool is made.
 
 Virtual machines (their disks, snapshots and settings files) and installer images go on the first
 pool the same way, unless machines were already made in the data folder: those stay."""
@@ -28,7 +29,33 @@ def settle() -> dict[str, object]:
     places.record("homes", new)
     moved = move_unused_homes(os.path.join(config.POOL_PATH, "homes"), new)
     logger.info("[Users] Home folders are made in %s from now on (%s record(s) moved there)", new, moved)
-    return {"homes": new, "moved": moved}
+    return {"homes": new, "moved": moved, "made": make_waiting_homes()}
+
+
+def make_waiting_homes() -> list[str]:
+    """The private folders of people added before there was a pool, made on it now (they were never
+    made on the system disk). Returns whose. One that fails is said in the log and made the next
+    time it is needed (Files, WebDAV)."""
+    from backend.services import user_spaces
+    from backend.users_db import list_users
+
+    root = os.path.normpath(places.homes_root())
+    made = []
+    for person in list_users():
+        name = str(person.get("username") or "")
+        home = os.path.normpath(str(person.get("home_directory") or "") or os.path.join(root, name.lower()))
+        # only folders the pool is to hold: a record pointing elsewhere was chosen by hand, or has files
+        if not name or os.path.dirname(home) != root or os.path.isdir(home):
+            continue
+        try:
+            user_spaces.ensure_home(name, int(person.get("storage_quota_bytes") or 0))
+        except (OSError, RuntimeError, ValueError) as e:  # RuntimeError: the host door refused it
+            logger.warning("[Users] The private folder of %s was not made on the new pool: %s", name, e)
+            continue
+        made.append(name)
+    if made:
+        logger.info("[Users] Private folders made on the first pool: %s", ", ".join(made))
+    return made
 
 
 def _has_machines(folder: str) -> bool:
