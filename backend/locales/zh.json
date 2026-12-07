@@ -657,6 +657,8 @@
  "ev.vlan_removed.title": "VLAN 已删除",
  "ev.vm_autostart_failed.msg": "{name} 设置为随 NAS 启动，但未能启动：{reason}",
  "ev.vm_autostart_failed.title": "虚拟机未能启动",
+ "ev.vm_autostart_held.msg": "{name} 设置为随 NAS 启动，但未能启动：{device} 正被运行中的 {vm} 使用。",
+ "ev.vm_autostart_held.title": "虚拟机未能启动",
  "ev.vm_cloned.msg": "{name} 已克隆为 {copy}。",
  "ev.vm_cloned.title": "虚拟机已克隆",
  "ev.vm_created.msg": "已创建 {name}（{cpus} 个 vCPU，{gb} GB 内存）。",

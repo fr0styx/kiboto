@@ -1608,28 +1608,17 @@ async def _shut_down(vm_id: str, target_vm: dict[str, Any]) -> dict[str, Any]:
 
 
 def _start_checks(vm_id: str, target_vm: dict[str, Any]) -> None:
-    """Refuses a start that cannot go well: a USB or PCI device another running machine holds,
-    not enough memory or disk space. Each says why."""
-    from backend.services import vm_clone, vm_devices, vm_view
+    """Refuses a start that cannot go well: disks still being copied, a USB or PCI device another
+    running machine holds, not enough memory or disk space. Each says why. The automatic starts use
+    the same checks (vm_start_checks)."""
+    from backend.services import vm_start_checks, vm_view
 
-    if vm_clone.still_copying(target_vm):
-        raise vm_view.refusal(
-            409,
-            "Its disks are still being copied. It can start when the job is done.",
-            "vm_still_copying",
-            vm_view.SRV + "vmx_still_copying",
-        )
-    vms = vm_qemu._load_vms()
-    held = vm_devices.conflict(target_vm, vms, vm_qemu._is_qemu_process_alive)
-    if held:
-        raise vm_view.refusal(409, held["text"], "vm_device_in_use", held["text_key"], held["params"])
-    total = vm_host._get_host_memory_bytes()
-    others = [v for v in vms if v.get("id") != vm_id]
-    refusal = vm_host.start_refusal(
-        target_vm, vms, total, vm_host.disk_free_bytes(), vm_host.real_available_bytes(others, total)
-    )
-    if refusal:
-        raise ShownServerError(refusal, status_code=409, error="vm_start_refused")
+    problem = vm_start_checks.start_problem(target_vm, vm_qemu._load_vms(), vm_qemu._is_qemu_process_alive)
+    if not problem:
+        return
+    if not problem["text_key"]:
+        raise ShownServerError(problem["text"], status_code=409, error=problem["slug"])
+    raise vm_view.refusal(409, problem["text"], problem["slug"], problem["text_key"], problem["params"])
 
 
 def start_warnings(target_vm: dict[str, Any]) -> list[dict[str, Any]]:

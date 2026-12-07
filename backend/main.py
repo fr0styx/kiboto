@@ -470,23 +470,36 @@ def start_vm_now(vm: dict, vms: list) -> str:
     """Starts one machine as "start with the NAS" does: '' when it runs, else why not (also told
     in the activity log). Autostart and the shared start order (ADR 0012) both use it."""
     from backend.api import vms as vms_api
-    from backend.services import vm_host, vm_qemu
+    from backend.services import vm_qemu, vm_start_checks
 
     vm_id = str(vm.get("id"))
     logger.info("[VM Autostart] Starting VM '%s' (ID: %s)...", vm.get("name"), vm_id)
-    why = vm_host.start_refusal(vm, vms_api._load_vms(), vm_host._get_host_memory_bytes(), vm_host.disk_free_bytes())
+    # the checks the VM page's Start makes: devices in use, real free memory, disk space, a copy
+    problem = vm_start_checks.start_problem(vm, vms_api._load_vms(), vms_api._is_qemu_process_alive)
+    why = problem["text"] if problem else ""
     ok, err = (False, why) if why else vms_api._start_qemu(vm, vms_api._get_qemu_vnc_port(vms, vm_id))
     if ok:
         vm_qemu.save_fields(vm_id, {"state": "running"}, ("start_again", "shutdown_asked_at"))
         return ""
     # a failed automatic start was in the server log only (SET-14)
     name = str(vm.get("name") or vm_id)
-    add_event(
-        "warning",
-        "Virtual machine did not start",
-        f"{name} was set to start with the NAS and did not start: {err}",
-        event_text("vm_autostart_failed", name=name, reason=str(err or "")),
-    )
+    logger.warning("[VM Autostart] %s did not start: %s", name, err)
+    if problem and problem["slug"] == "vm_device_in_use":
+        held = problem["params"]
+        add_event(
+            "warning",
+            "Virtual machine did not start",
+            f"{name} was set to start with the NAS and did not start: {held['device']} is in use by "
+            f"{held['vm']}, which is running.",
+            event_text("vm_autostart_held", name=name, device=held["device"], vm=held["vm"]),
+        )
+    else:
+        add_event(
+            "warning",
+            "Virtual machine did not start",
+            f"{name} was set to start with the NAS and did not start: {err}",
+            event_text("vm_autostart_failed", name=name, reason=str(err or "")),
+        )
     return str(err or "it did not start")
 
 
@@ -499,10 +512,31 @@ def start_vm_in_turn(vm_id: str) -> str:
     vm = next((v for v in vms if str(v.get("id")) == vm_id), None)
     if not vm:
         return "no such machine"
-    why = start_vm_now(vm, vms)
+    try:
+        why = start_vm_now(vm, vms)
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as e:  # the walk goes on to the next
+        logger.warning("[Start order] Could not start %s: %s", vm.get("name") or vm_id, e)
+        return f"it could not be started: {e}"
     if not why and vm.get("start_again"):
         vm_qemu.save_fields(vm_id, {}, ("start_again",))
     return why
+
+
+def _autostart_one(vm: dict, vms: list) -> None:
+    """One machine of "start with the NAS": started after its wait unless it runs already."""
+    import time
+
+    from backend.api import vms as vms_api
+    from backend.services import vm_qemu
+
+    vm_id = str(vm.get("id"))
+    again = bool(vm.get("start_again"))
+    if vm.get("state") != "running" and not vms_api._is_qemu_process_alive(vm_id):
+        time.sleep(min(600, max(0, int(vm.get("autostart_delay_s") or 0))))
+        if not start_vm_now(vm, vms):
+            return
+    if again:
+        vm_qemu.save_fields(vm_id, {}, ("start_again",))  # asked once, not at every start
 
 
 def autostart_vms():
@@ -523,14 +557,10 @@ def autostart_vms():
         vms = vms_api._load_vms()
         # "Start with the NAS" in its order and with its wait, and what Kiboto itself shut down
         for vm in vm_qemu.autostart_plan(vms, skip=start_order.vm_ids()):
-            vm_id = str(vm.get("id"))
-            again = bool(vm.get("start_again"))
-            if vm.get("state") != "running" and not vms_api._is_qemu_process_alive(vm_id):
-                time.sleep(min(600, max(0, int(vm.get("autostart_delay_s") or 0))))
-                if not start_vm_now(vm, vms):
-                    continue
-            if again:
-                vm_qemu.save_fields(vm_id, {}, ("start_again",))  # asked once, not at every start
+            try:
+                _autostart_one(vm, vms)
+            except (OSError, ValueError, RuntimeError, KeyError, TypeError) as e:  # never keeps the next ones back
+                logger.warning("[VM Autostart] Could not start %s: %s", vm.get("name") or vm.get("id"), e)
     except Exception as e:
         logger.warning(f"[VM Autostart] Error starting autostart VMs: {e}")
 

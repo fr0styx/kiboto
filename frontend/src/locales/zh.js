@@ -6019,6 +6019,8 @@ export default {
   "ev.vm_state.msg": "{name}：已执行 {action}。",
   "ev.vm_autostart_failed.title": "虚拟机未能启动",
   "ev.vm_autostart_failed.msg": "{name} 设置为随 NAS 启动，但未能启动：{reason}",
+  "ev.vm_autostart_held.title": "虚拟机未能启动",
+  "ev.vm_autostart_held.msg": "{name} 设置为随 NAS 启动，但未能启动：{device} 正被运行中的 {vm} 使用。",
   "ev.vm_state.title": "虚拟机",
   "ev.vm_turned_off.msg": "{name} 未在 {secs} 秒内关机，已被强制关闭。",
   "ev.vm_turned_off.title": "虚拟机已强制关闭",

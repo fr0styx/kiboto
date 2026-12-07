@@ -6019,6 +6019,8 @@ export default {
   "ev.vm_state.msg": "{name} : {action} effectué.",
   "ev.vm_autostart_failed.title": "La machine virtuelle n’a pas démarré",
   "ev.vm_autostart_failed.msg": "{name} devait démarrer avec le NAS et n’a pas démarré : {reason}",
+  "ev.vm_autostart_held.title": "La machine virtuelle n’a pas démarré",
+  "ev.vm_autostart_held.msg": "{name} devait démarrer avec le NAS et n’a pas démarré : {device} est utilisé par {vm}, qui est en marche.",
   "ev.vm_state.title": "Machine virtuelle",
   "ev.vm_turned_off.msg": "{name} ne s’est pas arrêtée en {secs} secondes et a été éteinte.",
   "ev.vm_turned_off.title": "Machine virtuelle éteinte",

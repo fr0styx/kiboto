@@ -657,6 +657,8 @@
  "ev.vlan_removed.title": "VLAN eliminada",
  "ev.vm_autostart_failed.msg": "{name} debía iniciarse con el NAS y no se ha iniciado: {reason}",
  "ev.vm_autostart_failed.title": "La máquina virtual no se ha iniciado",
+ "ev.vm_autostart_held.msg": "{name} debía iniciarse con el NAS y no se ha iniciado: {device} lo está usando {vm}, que está en marcha.",
+ "ev.vm_autostart_held.title": "La máquina virtual no se ha iniciado",
  "ev.vm_cloned.msg": "{name} se clonó como {copy}.",
  "ev.vm_cloned.title": "Máquina virtual clonada",
  "ev.vm_created.msg": "Se creó {name} ({cpus} vCPU, {gb} GB de memoria).",
