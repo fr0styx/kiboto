@@ -197,6 +197,7 @@ export default {
   "signin.verifying": "Vérification…",
   "srv.outside_hours_daily": "Vous pouvez vous connecter tous les jours de {start} à {end} (heure du serveur).",
   "srv.outside_hours_days": "Vous pouvez vous connecter ces jours-ci de {start} à {end} : {days} (heure du serveur).",
+  "srv.place_not_a_folder": "{path} est un lien, pas un dossier : rien n'a été modifié.",
   "srv.pw_common": "Ce mot de passe fait partie des 10 000 plus utilisés : il est deviné en premier. Choisissez-en un autre.",
   "srv.pw_default": "Choisissez un mot de passe autre que celui par défaut.",
   "srv.pw_leaked": "Ce mot de passe figure dans des fuites de données connues ({times, plural, one {# fois} other {{count} fois}}) : il est essayé tôt lors des attaques. Choisissez-en un autre.",

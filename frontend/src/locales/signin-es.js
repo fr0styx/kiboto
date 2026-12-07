@@ -197,6 +197,7 @@ export default {
   "signin.verifying": "Comprobando…",
   "srv.outside_hours_daily": "Puedes iniciar sesión todos los días de {start} a {end} (hora del servidor).",
   "srv.outside_hours_days": "Puedes iniciar sesión estos días de {start} a {end}: {days} (hora del servidor).",
+  "srv.place_not_a_folder": "{path} es un enlace, no una carpeta: no se ha cambiado nada.",
   "srv.pw_common": "Esa contraseña es una de las 10.000 más usadas, así que se adivina primero. Elige otra.",
   "srv.pw_default": "Elige una contraseña distinta de la predeterminada.",
   "srv.pw_leaked": "Esa contraseña aparece en filtraciones de datos conocidas ({times, plural, one {# vez} other {{count} veces}}), así que se prueba pronto en los ataques. Elige otra.",

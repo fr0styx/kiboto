@@ -143,7 +143,10 @@ def test_a_zfs_home_is_destroyed_and_renamed_by_its_dataset(homes, monkeypatch):
 
 def test_the_limit_is_set_on_the_held_folder(homes, monkeypatch):
     seen = []
-    monkeypatch.setattr(fs_quota, "apply", lambda path, limit, **_kw: seen.append(path) or {"enforced": False})
+    # the folder held open reaches apply as /proc/self/fd/N on Linux: seen as the folder it is, while it is held
+    monkeypatch.setattr(
+        fs_quota, "apply", lambda path, limit, **_kw: seen.append(os.path.realpath(path)) or {"enforced": False}
+    )
     us.home_in_door("ana", 10)
     us.home_in_door("ben", 5, only_limit=True)  # not made: the tools find nothing
     assert len(seen) == 2 and os.path.realpath(seen[0]) == os.path.realpath(homes / "homes" / "ana")

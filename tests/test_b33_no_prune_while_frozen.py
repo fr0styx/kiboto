@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from unittest.mock import MagicMock
 
 from backend.services import ransomware_guard, replication_engine, snapshot_service
@@ -106,7 +107,15 @@ def test_a_btrfs_source_with_subvolumes_of_its_own_is_refused(monkeypatch, tmp_p
         return tree["value"][folder]
 
     monkeypatch.setattr(replication_engine.os, "scandir", scandir)
-    monkeypatch.setattr(replication_engine, "_run", lambda argv, timeout=600: "")
+
+    def run(argv, timeout=600):
+        # the snapshot lands where it is asked for: in the job's folder held open (/proc/self/fd/N/<name>
+        # on Linux), which the send then opens by name
+        if argv[:3] == ["btrfs", "subvolume", "snapshot"]:
+            os.mkdir(argv[-1])
+        return ""
+
+    monkeypatch.setattr(replication_engine, "_run", run)
     monkeypatch.setattr(replication_engine, "_pipe", lambda send, recv, limit=None: 7)
     engine = replication_engine._Btrfs(job, _Side(), SimpleNamespace(get_pool_path=lambda pid: str(tmp_path)))
     src = engine.src

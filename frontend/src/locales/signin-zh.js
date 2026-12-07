@@ -197,6 +197,7 @@ export default {
   "signin.verifying": "正在验证…",
   "srv.outside_hours_daily": "你可以在每天 {start} 至 {end} 登录（服务器时间）。",
   "srv.outside_hours_days": "你可以在这些日子的 {start} 至 {end} 登录：{days}（服务器时间）。",
+  "srv.place_not_a_folder": "{path} 是链接，不是文件夹：没有做任何更改。",
   "srv.pw_common": "这个密码属于最常用的 10,000 个密码之一，会被最先猜到。请换一个。",
   "srv.pw_default": "请选择一个不同于默认密码的密码。",
   "srv.pw_leaked": "这个密码出现在已知的数据泄露中（{times, plural, other {{count} 次}}），攻击时会被优先尝试。请换一个。",

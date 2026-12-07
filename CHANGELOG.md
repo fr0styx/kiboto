@@ -694,6 +694,8 @@ When the homes folder has been replaced by a link, deleting a person or changing
 
 A virtual machine whose folder can't be made is no longer left in the list without one; a link in place of the machines' folder is refused before anything is created.
 
+The message shown when a home folder is a link, not a folder, now appears in the person's language on the sign-in and invite screens.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -71,8 +71,10 @@ elif cmd == "destroy":
 FAKE_BTRFS = r"""
 import json, os, shutil, sys
 args = [a for a in sys.argv[1:] if a != "--"]
+# a folder held open reaches here as /proc/<pid>/fd/N (Linux): logged as the folder it is, since that fd
+# is closed by the time a test reads the log
 with open(os.environ["FAKE_LOG"], "a") as f:
-    f.write(json.dumps(["btrfs", *args]) + "\n")
+    f.write(json.dumps(["btrfs", *[os.path.realpath(a) if a.startswith("/proc/") else a for a in args]]) + "\n")
 ids = os.path.join(os.environ["FAKE_STATE"], "subvolume-ids.json")
 if args[:2] == ["subvolume", "snapshot"]:
     os.makedirs(args[-1])

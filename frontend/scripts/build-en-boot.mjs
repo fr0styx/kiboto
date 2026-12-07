@@ -144,6 +144,7 @@ export const SIGNIN_SERVER_KEYS = [
   'srv.pw_default',
   'srv.pw_common',
   'srv.pw_leaked',
+  'srv.place_not_a_folder',
 ];
 const signinPath = (rootDir, lang) => path.join(rootDir, `frontend/src/locales/signin-${lang}.js`);
 

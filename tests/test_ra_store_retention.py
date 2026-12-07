@@ -157,6 +157,11 @@ def test_a_btrfs_copy_that_stops_half_way_leaves_nothing_behind(tmp_path, monkey
     monkeypatch.setenv("PATH", f"{bindir}:{os.environ.get('PATH', '')}")
     monkeypatch.setenv("FAKE_LOG", str(tmp_path / "log"))
     monkeypatch.setenv("FAKE_RECV_HALF", "1")
+    monkeypatch.setenv("FAKE_STATE", str(tmp_path / "state"))  # the stand-in keeps its subvolume ids there
+    (tmp_path / "state").mkdir()
+    from backend import held_subvolume
+
+    monkeypatch.setattr(held_subvolume, "_top_inode", lambda fd: 256)  # the stand-in's folders are subvolumes
     monkeypatch.setattr(re_, "_stamp", lambda: "20261201-100000")
     (tmp_path / "pools" / "data" / "photos").mkdir(parents=True)
     job = t._job(source_pool="data", source_dataset="photos", target_pool="usb", target_dataset="replica")

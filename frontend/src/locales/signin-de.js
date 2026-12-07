@@ -197,6 +197,7 @@ export default {
   "signin.verifying": "Wird geprüft…",
   "srv.outside_hours_daily": "Sie können sich jeden Tag von {start} bis {end} anmelden (Zeit des Servers).",
   "srv.outside_hours_days": "Sie können sich an diesen Tagen von {start} bis {end} anmelden: {days} (Zeit des Servers).",
+  "srv.place_not_a_folder": "{path} ist eine Verknüpfung, kein Ordner: Es wurde nichts geändert.",
   "srv.pw_common": "Dieses Passwort gehört zu den 10.000 meistgenutzten und wird daher zuerst erraten. Bitte wählen Sie ein anderes.",
   "srv.pw_default": "Bitte wählen Sie ein anderes Passwort als das voreingestellte.",
   "srv.pw_leaked": "Dieses Passwort taucht in bekannten Datenlecks auf ({times, plural, one {#-mal} other {{count}-mal}}) und wird daher bei Angriffen früh ausprobiert. Bitte wählen Sie ein anderes.",
