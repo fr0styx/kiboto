@@ -77,6 +77,17 @@ def test_any_other_refusal_is_said_as_it_is(nas, tools):
         nas.import_pool("tank", fs_type="zfs", force=True)  # force does not turn it into the other question
 
 
+NO_SUCH = (1, "", "cannot import 'dt25none': no such pool available")
+
+
+def test_a_pool_that_is_not_there_is_said_plainly(nas, tools):
+    """VM trial T25-1: a name no attached drive carries answered 500, logged as an error."""
+    tools.answers["zpool import"] = NO_SUCH
+    with pytest.raises(LookupError, match="No ZFS pool named dt25none was found on the drives attached here"):
+        nas.import_pool("dt25none", fs_type="zfs")
+    assert reg.find("dt25none") is None
+
+
 def test_a_pool_ejected_here_comes_back_as_it_was(nas, tools):
     reg.record("tank", "zfs", "mirror", "4711", [], "/mnt/tank")
     reg.set_ejected("tank", True)
@@ -188,6 +199,16 @@ def test_the_import_route_names_the_question(routed, tools):
     assert r.status_code == 200 and r.json()["read_only"] is True
     r = client.post("/api/storage/pools/import", json={"pool_id": "tank", "guid": "not-a-number"}, headers=headers)
     assert r.status_code == 422
+
+
+def test_the_import_route_says_a_missing_pool_in_words_not_500(routed, tools, caplog):
+    client, headers = routed
+    tools.answers["zpool import"] = NO_SUCH
+    with caplog.at_level("INFO"):
+        r = client.post("/api/storage/pools/import", json={"pool_id": "dt25none", "fs_type": "zfs"}, headers=headers)
+    assert r.status_code == 404, r.text
+    assert "No ZFS pool named dt25none was found" in r.json()["detail"]
+    assert not [rec for rec in caplog.records if rec.levelname == "ERROR" and "dt25none" in rec.getMessage()]
 
 
 def test_the_allow_changes_route(routed, tools, nas, monkeypatch):

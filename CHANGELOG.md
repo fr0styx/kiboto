@@ -634,6 +634,8 @@ A snapshot asked of one pool is no longer taken of another pool's folder with th
 
 A snapshot asked of a locked or unmounted pool is refused instead of being taken of another pool's folder with the same name, and a pool whose top ZFS dataset does not mount no longer gets a folder of snapshots or lock files on the system disk.
 
+Taking in a ZFS pool by a name that no attached drive carries now says so in words instead of failing with a server error.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

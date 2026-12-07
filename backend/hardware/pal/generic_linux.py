@@ -187,6 +187,7 @@ NO_LOCK_HERE = (
     "{pool}'s own folder is not on the pool (its top dataset does not mount there), so a locked snapshot "
     "of {share} can't be kept. Take the snapshot without a lock."
 )
+NO_SUCH_ZFS_POOL = "No ZFS pool named {pool} was found on the drives attached here, so nothing was taken in."
 ZFS_HOLD_TAG = "kiboto-worm"  # a hold stops zfs destroy, even by root, until released
 
 
@@ -2136,6 +2137,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 why = (err or out).strip()
                 if not force and _used_elsewhere(why):
                     raise PoolUsedElsewhere(f"{pool_id} was last used by another system.")
+                if "no such pool" in why.lower():  # a name no attached drive carries: not a fault of the system
+                    raise LookupError(NO_SUCH_ZFS_POOL.format(pool=pool_id))
                 raise RuntimeError(f"Failed to import zpool '{pool_id}': {why}")
             try:
                 enc, locked = pool_encryption.zfs_encryption_status(pool_id, do=self._run_cmd)

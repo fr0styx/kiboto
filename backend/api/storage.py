@@ -1243,6 +1243,8 @@ def import_storage_pool(req: StoragePoolImportRequest) -> dict[str, Any]:
         raise ApiError(409, str(e), "pool_used_elsewhere", text=said("pool_used_elsewhere", pool=req.pool_id)) from e
     except PlatformCapabilityError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
+    except LookupError as e:  # no such pool on the drives attached: the name asked for, not a fault here
+        raise HTTPException(status_code=404, detail=str(e)) from e
     except Exception as e:
         logger.error(f"[StorageAPI] Error importing pool '{one_line(req.pool_id)}': {one_line(e)}")
         raise HTTPException(status_code=500, detail=str(e)) from e
