@@ -85,7 +85,11 @@ export function loadPrefs(storage = globalThis.localStorage, user = undefined) {
   } catch {
     saved = {};
   }
-  return { ...DEFAULTS, ...saved, ...accountPrefs(who) };
+  const out = { ...DEFAULTS, ...saved, ...accountPrefs(who) };
+  // "Automatic" is kept as null: an account that says so wins over this browser's older pick (FM-25)
+  const kept = holderOf(who)?.preferences?.player;
+  if (kept && typeof kept === 'object' && 'quality' in kept && kept.quality == null) out.quality = null;
+  return out;
 }
 
 /** Sends the account's copy a moment after the last change (only for the person signed in). */

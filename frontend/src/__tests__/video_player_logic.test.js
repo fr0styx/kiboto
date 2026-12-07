@@ -508,4 +508,12 @@ describe('per-person player settings', () => {
     expect(syncFor(p, '/a.mkv')).toBe(-0.5);
     expect(loadPrefs(storage, { id: 'u2' }).subSize).toBe('m');
   });
+
+  it('"Automatic" quality picked on another device wins over this browser\'s older pick (FM-25)', () => {
+    const store = new Map([['kiboto_player:u3', JSON.stringify({ quality: '720' })]]);
+    const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+    expect(loadPrefs(storage, { id: 'u3', preferences: { player: { quality: null } } }).quality).toBeNull();
+    expect(loadPrefs(storage, { id: 'u3', preferences: { player: { quality: '1080' } } }).quality).toBe('1080');
+    expect(loadPrefs(storage, { id: 'u3', preferences: {} }).quality).toBe('720'); // never synced: this browser's
+  });
 });
