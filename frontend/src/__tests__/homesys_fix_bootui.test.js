@@ -6,9 +6,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const get = vi.fn();
 const post = vi.fn();
 const showDangerConfirm = vi.fn();
+const showConfirmToast = vi.fn();
 const showToast = vi.fn();
 vi.mock('../api.js', () => ({ api: { get, post, delete: vi.fn() } }));
-vi.mock('../toast.js', () => ({ showDangerConfirm, showToast }));
+vi.mock('../toast.js', () => ({ showConfirmToast, showDangerConfirm, showToast }));
 
 const dlg = await import('../components/management/boot-envs-dialog.js');
 
@@ -33,13 +34,20 @@ describe('Delete on a copy that holds private folders', () => {
     const del = document.querySelector('[data-hbe-delete]');
     expect(del?.hasAttribute('disabled')).toBe(true);
     expect(del?.getAttribute('title')).toContain('Bring its private folders back first');
+    // the reason is text on the page too (a tooltip never shows on touch), and the button's description
+    const why = document.querySelector('[data-hbe-delete-why]');
+    expect(why?.textContent).toContain('Bring its private folders back first');
+    expect(del?.getAttribute('aria-describedby')).toBe(why?.id);
     // the bring-back comes first
     const buttons = [...document.querySelectorAll('.hbe-copy button')];
     expect(buttons.indexOf(document.querySelector('[data-hbe-bring]'))).toBeLessThan(buttons.indexOf(del));
     document.body.innerHTML = String(dlg.renderBootEnvironmentsBox(env([{ ...sam, back: false }])));
     expect(document.querySelector('[data-hbe-delete]')?.getAttribute('title')).toContain('cannot come back');
+    expect(document.querySelector('[data-hbe-delete-why]')?.textContent).toContain('cannot come back');
     document.body.innerHTML = String(dlg.renderBootEnvironmentsBox(env([])));
     expect(document.querySelector('[data-hbe-delete]')?.hasAttribute('disabled')).toBe(false);
+    expect(document.querySelector('[data-hbe-delete]')?.hasAttribute('aria-describedby')).toBe(false);
+    expect(document.querySelector('[data-hbe-delete-why]')).toBeNull();
   });
 
   it('a click on it asks nothing and sends nothing', async () => {
@@ -94,7 +102,7 @@ describe('the Make permanent confirmation', () => {
   it('asks without the bin icon', async () => {
     get.mockResolvedValue({ name: 'c', accounts: null, keys: [] });
     await dlg.confirmPromote('@kiboto-pre-x-1', vi.fn());
-    expect(showDangerConfirm.mock.calls.at(-1)[4]).toMatchObject({ allowHtml: true, icon: '📌' });
+    expect(showConfirmToast.mock.calls.at(-1)[4]).toMatchObject({ allowHtml: true, icon: '📌', destructive: false });
     dlg.bringBack('@kiboto-pre-x-1', vi.fn());
     expect(showDangerConfirm.mock.calls.at(-1)[4]).toMatchObject({ icon: '📂' });
   });

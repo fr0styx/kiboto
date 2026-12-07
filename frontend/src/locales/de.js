@@ -14138,6 +14138,7 @@ export default {
   "hbe.holds_note": "Diese Kopie enthält noch die privaten Ordner von {names}. Holen Sie sie zurück, bevor Sie die Kopie löschen.",
   "hbe.holds_kept": "Diese Kopie enthält noch die privaten Ordner von {names}. Im laufenden System liegt an ihren Plätzen schon etwas, daher bleiben sie in der Kopie.",
   "hbe.copy_unknown": "Eine Kopie des Systems, deren Art unbekannt ist",
+  "hbe.when_unknown": "Datum unbekannt",
   "hbe.back_remade": "Seitdem gelöschte und neu angelegte Konten: Nach dem Neustart ist jedes wieder das Konto, das diese Kopie hatte: {names}",
   "hbe.from_current": "{name} (aus dem aktuellen System)",
   "hbe.from_current_older": "{name} (aus dem aktuellen System; der ältere bleibt in dieser Kopie)",

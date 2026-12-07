@@ -14138,6 +14138,7 @@ export default {
   "hbe.holds_note": "这个副本中仍有 {names} 的私人文件夹。删除副本前，请先把它们取回。",
   "hbe.holds_kept": "这个副本中仍有 {names} 的私人文件夹。正在运行的系统在它们的位置上已有内容，所以它们留在副本中。",
   "hbe.copy_unknown": "一份系统副本，类型未知",
+  "hbe.when_unknown": "日期未知",
   "hbe.back_remade": "此后删除并重新创建的账户：重启后，每个都会变回这份副本中的账户：{names}",
   "hbe.from_current": "{name}（来自当前系统）",
   "hbe.from_current_older": "{name}（来自当前系统；较旧的那个留在这份副本中）",

@@ -7,7 +7,7 @@ import { formatDateTime } from '../../format.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { serverSaid } from '../../server-text.js';
-import { showDangerConfirm, showToast } from '../../toast.js';
+import { showConfirmToast, showDangerConfirm, showToast } from '../../toast.js';
 
 const DLG_ID = 'machine-boot-envs-dialog';
 
@@ -144,21 +144,27 @@ export async function confirmPromote(name, onConfirm) {
   } catch {
     seen = null; // said in the question: the accounts could not be compared
   }
-  showDangerConfirm(
+  // a confirmed change, not a loss: nothing is deleted (the current system is kept as a copy), so the
+  // go-ahead is the usual one, never the red of a delete
+  showConfirmToast(
     t('hbe.promote_confirm_title', 'Make this copy the main system?'),
     promoteConfirmHtml(seen),
     onConfirm,
     undefined,
     {
       allowHtml: true,
+      destructive: false,
+      okText: t('hbe.promote_btn', 'Make permanent'),
       icon: '📌', // the copy is kept as the main system: nothing is deleted, so not the bin's icon
     }
   );
 }
 
+/** When a copy was made; a copy whose mark has no date says so (it is listed first and never pruned). */
 function when(seconds, fallback) {
   const n = Number(seconds) || 0;
-  return n ? formatDateTime(new Date(n * 1000), undefined, fallback || '') : fallback || '';
+  const unknown = fallback || t('hbe.when_unknown', 'date not known');
+  return n ? formatDateTime(new Date(n * 1000), undefined, unknown) : unknown;
 }
 
 /** A filesystem by the name people know it by (U14): "btrfs" read as a typo, "zfs" as a code. */
@@ -228,10 +234,11 @@ export function renderBootEnvironmentsBox(env) {
     const canChoose = raw === 'btrfs' && env.menu_entries !== false && !env.started_from;
     const pending = env.promote_pending || '';
     const canPromote = canChoose && !env.start_once && !pending;
-    list = snaps.map((s) => {
+    list = snaps.map((s, i) => {
       const chosen = env.start_once && env.start_once === s.name;
       const promoting = pending && pending === s.name;
       const buttons = [];
+      let refusal = null; // why Delete is refused, as text under the buttons: a tooltip never shows on touch
       if (chosen || promoting) {
         buttons.push(
           html`<button type="button" class="btn-pill-toggle is-small" data-hbe-cancel-once>
@@ -273,12 +280,15 @@ export function renderBootEnvironmentsBox(env) {
             'hbe.delete_held_stuck',
             'This copy holds private folders that cannot come back while their places in the running system have something in them, so it is not deleted.'
           );
+        const whyId = `hbe-del-why-${i}`;
+        if (why) refusal = html`<p class="cpool-xs-bold-muted" id="${whyId}" data-hbe-delete-why>${why}</p>`;
         buttons.push(
           html`<button
             type="button"
             class="btn-pill-toggle is-small"
             data-hbe-delete="${s.name}"
             title="${why}"
+            ${why ? html`aria-describedby="${whyId}"` : ''}
             ${held ? 'disabled' : ''}
           >
             ${t('hbe.delete_btn', 'Delete')}
@@ -319,7 +329,7 @@ export function renderBootEnvironmentsBox(env) {
             ? html`<p class="hbe-once-chosen">${t('hbe.promote_chosen', 'Becomes the main system at the next start')}</p>`
             : null
         }
-        ${buttons.length ? html`<div class="kb-bundle-pills">${buttons}</div>` : null}
+        ${buttons.length ? html`<div class="kb-bundle-pills">${buttons}</div>` : null} ${refusal}
       </div>`;
     });
   }

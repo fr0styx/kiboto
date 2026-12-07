@@ -14138,6 +14138,7 @@ export default {
   "hbe.holds_note": "Cette copie contient encore les dossiers privés de {names}. Récupérez-les avant de supprimer la copie.",
   "hbe.holds_kept": "Cette copie contient encore les dossiers privés de {names}. Le système en marche a déjà quelque chose à leur place, ils restent donc dans la copie.",
   "hbe.copy_unknown": "Une copie du système, de type inconnu",
+  "hbe.when_unknown": "date inconnue",
   "hbe.back_remade": "Comptes supprimés puis recréés depuis : après le redémarrage, chacun redevient le compte qu'avait cette copie : {names}",
   "hbe.from_current": "{name} (du système actuel)",
   "hbe.from_current_older": "{name} (du système actuel ; l'ancien reste dans cette copie)",

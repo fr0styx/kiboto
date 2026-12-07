@@ -14138,6 +14138,7 @@ export default {
   "hbe.holds_note": "This copy still holds the private folders of {names}. Bring them back before deleting the copy.",
   "hbe.holds_kept": "This copy still holds the private folders of {names}. The running system has something in their places, so they stay in the copy.",
   "hbe.copy_unknown": "A copy of the system, of a kind not known",
+  "hbe.when_unknown": "date not known",
   "hbe.back_remade": "Accounts deleted and made again since: after the restart each is the account this copy had: {names}",
   "hbe.from_current": "{name} (from the current system)",
   "hbe.from_current_older": "{name} (from the current system; the older one stays in this copy)",

@@ -14138,6 +14138,7 @@ export default {
   "hbe.holds_note": "Esta copia aún contiene las carpetas privadas de {names}. Recupéralas antes de borrar la copia.",
   "hbe.holds_kept": "Esta copia aún contiene las carpetas privadas de {names}. El sistema en marcha ya tiene algo en sus lugares, así que se quedan en la copia.",
   "hbe.copy_unknown": "Una copia del sistema de tipo desconocido",
+  "hbe.when_unknown": "fecha desconocida",
   "hbe.back_remade": "Cuentas eliminadas y creadas de nuevo desde entonces: tras el reinicio, cada una es la cuenta que tenía esta copia: {names}",
   "hbe.from_current": "{name} (del sistema actual)",
   "hbe.from_current_older": "{name} (del sistema actual; la más antigua se queda en esta copia)",

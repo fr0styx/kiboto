@@ -392,6 +392,12 @@ Snapshots: "Snapshot now" on Private folders now says how many snapshots were ta
 
 Two-way sync's preview lists the files it would copy again with rclone 1.76, which colours its log.
 
+Boot copies: a copy whose record is damaged is no longer the first one removed; it is kept until you delete it and shows "date not known".
+
+Boot copies: why Delete is unavailable is now shown under the button, also on touch screens.
+
+Boot copies: Make permanent's confirmation uses the normal (not red) button.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

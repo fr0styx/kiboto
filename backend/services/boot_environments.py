@@ -19,6 +19,7 @@ import calendar
 import contextlib
 import glob
 import json
+import math
 import os
 import re
 import shutil
@@ -251,7 +252,7 @@ def _zfs_copies(dataset: str, runner: Run) -> list[dict[str, Any]]:
             made = 0.0
         kind = "apt" if snap["name"].startswith(f"{BOOT_ENV_PREFIX}{APT_TAG}-") else "kiboto"
         out.append({**snap, "made_at": made, "kind": kind})
-    return sorted(out, key=lambda c: c["made_at"], reverse=True)
+    return _newest_first(out)
 
 
 def _zfs_snapshot(
@@ -263,7 +264,7 @@ def _zfs_snapshot(
     zfs_bin = shutil.which("zfs") or "/usr/sbin/zfs"
     made = time.time() if now is None else now
     if kind == "apt":
-        newest = next(iter(_zfs_copies(dataset, runner)), None)
+        newest = _newest_dated(_zfs_copies(dataset, runner))
         if newest and made - newest["made_at"] < APT_GAP_S:
             return {"ok": False, "skipped": True, "reason": "recent_copy", "name": newest["name"]}
     target = f"{dataset}@{name}"
@@ -293,7 +294,9 @@ def _copies(top: str) -> list[dict[str, Any]]:
             mark = None
         if not isinstance(mark, dict):
             mark = {}
-        made = float(mark.get("made_at") or 0) or os.path.getmtime(os.path.join(top, name))
+        # no date in the mark is a date not known (0): never the folder's time, which is the system's own
+        # (a snapshot keeps it) and listed the copy as the oldest, the first to be pruned
+        made = _when_made(mark.get("made_at"))
         out.append(
             {
                 "name": name,
@@ -306,7 +309,26 @@ def _copies(top: str) -> list[dict[str, Any]]:
                 "nested": [str(p) for p in mark.get("nested") or [] if isinstance(p, str)][:50],
             }
         )
-    return sorted(out, key=lambda c: c["made_at"], reverse=True)
+    return _newest_first(out)
+
+
+def _when_made(value: Any) -> float:
+    """A mark's made_at as seconds, 0 when it says nothing usable."""
+    try:
+        made = float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return made if made > 0 and math.isfinite(made) else 0.0
+
+
+def _newest_first(copies: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Newest first, a copy of a date not known before all (it may be the newest: it is never guessed)."""
+    return sorted(copies, key=lambda c: c.get("made_at") or float("inf"), reverse=True)
+
+
+def _newest_dated(copies: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The newest copy whose date is known (apt's hook waits APT_GAP_S after it)."""
+    return next((c for c in copies if c.get("made_at")), None)
 
 
 ROW_KEYS = ("name", "made_at", "before", "kind")
@@ -336,8 +358,9 @@ def to_prune(copies: list[dict[str, Any]], keep: int = MAX_BOOT_ENVS, once: str 
     every 12 hours, and after a few days they had pushed it out: the one copy most wanted when an
     update goes wrong. The copy chosen to start once (`once`) stays too, until that start (A15). The
     system that was main before "Make permanent" (a rollback copy) stays until the owner deletes it,
-    and does not count among the `keep` (OSIMAGE-2: it was pruned two days later)."""
-    others = [c for c in copies if c.get("kind") != "rollback"]
+    and does not count among the `keep` (OSIMAGE-2: it was pruned two days later). Nor does a copy
+    of a date not known (its mark empty or unreadable): only the owner deletes it, never a prune."""
+    others = [c for c in copies if c.get("kind") != "rollback" and c.get("made_at")]
     newest_kiboto = next((c for c in others if c.get("kind") == "kiboto"), None)
     chosen = next((c for c in others if once and c.get("name") == once), None)
     kept = [c for c in (newest_kiboto, chosen) if c is not None]
@@ -377,7 +400,8 @@ def _kernel(boot: str, root: str = "") -> str:
 
 
 def _label(copy: dict[str, Any]) -> str:
-    when = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(copy["made_at"]))
+    made = copy.get("made_at") or 0
+    when = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(made)) if made else "date not known"
     if copy["kind"] == "kiboto" and copy["before"]:
         return f"Before Kiboto {copy['before']} ({when})"
     if copy["kind"] == "rollback":
@@ -530,7 +554,7 @@ def _btrfs_copy(
         try:
             made = time.time() if now is None else now
             if kind == "apt":
-                newest = next(iter(_copies(top)), None)
+                newest = _newest_dated(_copies(top))
                 if newest and made - newest["made_at"] < APT_GAP_S:
                     return {"ok": False, "skipped": True, "reason": "recent_copy", "name": newest["name"]}
             if free_bytes(top) < COPY_ROOM_BYTES:
@@ -1295,7 +1319,7 @@ def list_boot_environments(
     out = []
     for r in rows:
         if isinstance(r, dict) and str(r.get("name") or "").startswith("@" + BOOT_ENV_PREFIX):
-            made = float(r.get("made_at") or 0)
+            made = _when_made(r.get("made_at"))
             out.append(
                 {
                     "name": str(r["name"]),

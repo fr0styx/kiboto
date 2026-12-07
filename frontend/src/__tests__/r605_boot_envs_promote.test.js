@@ -3,14 +3,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const apiGet = vi.fn();
 const apiPost = vi.fn();
 const apiDelete = vi.fn();
-const showDangerConfirm = vi.fn((_title, _body, onConfirm) => onConfirm());
+const showConfirmToast = vi.fn((_title, _body, onConfirm) => onConfirm());
 const showToast = vi.fn();
 
 vi.mock('../api.js', () => ({
   api: { get: apiGet, post: apiPost, delete: apiDelete },
 }));
 vi.mock('../toast.js', () => ({
-  showDangerConfirm,
+  showConfirmToast,
+  showDangerConfirm: vi.fn(),
   showToast,
 }));
 
@@ -20,7 +21,7 @@ describe('boot-envs-dialog permanent rollback (Batch 5)', () => {
     apiGet.mockReset();
     apiPost.mockReset();
     apiDelete.mockReset();
-    showDangerConfirm.mockClear();
+    showConfirmToast.mockClear();
     showToast.mockClear();
   });
 
@@ -48,7 +49,7 @@ describe('boot-envs-dialog permanent rollback (Batch 5)', () => {
     promoteBtn.click();
     await new Promise((r) => setTimeout(r, 0));
 
-    expect(showDangerConfirm).toHaveBeenCalledTimes(1);
+    expect(showConfirmToast).toHaveBeenCalledTimes(1);
     expect(apiPost).toHaveBeenCalledWith('/api/system/machine/boot-environments/promote', {
       name: '@kiboto-pre-20261201-010203',
     });
@@ -83,14 +84,15 @@ describe('boot-envs-dialog permanent rollback (Batch 5)', () => {
     };
     apiGet.mockResolvedValueOnce(seen);
     const onConfirm = vi.fn();
-    showDangerConfirm.mockImplementationOnce(() => {});
+    showConfirmToast.mockImplementationOnce(() => {});
     await confirmPromote('@kiboto-pre-20261201-010203', onConfirm);
     expect(apiGet).toHaveBeenCalledWith(
       '/api/system/machine/boot-environments/promote-preview?name=%40kiboto-pre-20261201-010203',
       { dedupe: false }
     );
-    const [, body, , , opts] = showDangerConfirm.mock.calls[0];
-    expect(opts).toEqual({ allowHtml: true, icon: '📌' });
+    const [, body, , , opts] = showConfirmToast.mock.calls[0];
+    // a confirmed change, not a delete: the usual go-ahead, named for what it does
+    expect(opts).toEqual({ allowHtml: true, destructive: false, okText: 'Make permanent', icon: '📌' });
     expect(body).toContain('go back to how they were then');
     expect(body).toContain('Accounts made since, gone after the restart: den');
     expect(body).toContain('Accounts deleted since, back after the restart: old-kid');
@@ -104,8 +106,8 @@ describe('boot-envs-dialog permanent rollback (Batch 5)', () => {
     );
     expect(promoteConfirmHtml(null)).toContain('could not compare this copy&#039;s accounts');
     apiGet.mockRejectedValueOnce(new Error('older door'));
-    showDangerConfirm.mockImplementationOnce(() => {});
+    showConfirmToast.mockImplementationOnce(() => {});
     await confirmPromote('@kiboto-pre-x', onConfirm);
-    expect(showDangerConfirm.mock.calls[1][1]).toContain('could not compare');
+    expect(showConfirmToast.mock.calls[1][1]).toContain('could not compare');
   });
 });

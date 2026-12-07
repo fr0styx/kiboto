@@ -27,3 +27,12 @@ describe('a copy of a kind not known', () => {
     expect(document.querySelector('.hbe-copy strong')?.textContent).toBe('Before package updates');
   });
 });
+
+describe('a copy of a date not known', () => {
+  it('says so instead of a blank or 1970', () => {
+    const page = { ...env('unknown'), snapshots: [{ name: '@kiboto-pre-x-1', kind: 'unknown', made_at: 0 }] };
+    document.body.innerHTML = String(dlg.renderBootEnvironmentsBox(page));
+    expect(document.querySelector('.hbe-copy p')?.textContent).toContain('date not known');
+    expect(document.querySelector('.hbe-copy p')?.textContent).not.toContain('1970');
+  });
+});

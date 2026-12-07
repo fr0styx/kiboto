@@ -197,10 +197,37 @@ def test_a_copy_with_an_empty_or_unreadable_mark_is_of_a_kind_not_known(tmp_path
     assert kinds.pop("@kiboto-pre-packages-20261129-000000") == "apt"
     assert set(kinds.values()) == {be.UNKNOWN_KIND}
     unknown = {"name": "x", "made_at": 0, "kind": be.UNKNOWN_KIND, "before": ""}
-    assert be._label(unknown) == "A copy of the system, of a kind not known (1970-01-01 00:00 UTC)"
+    assert be._label(unknown) == "A copy of the system, of a kind not known (date not known)"
     assert be._label({**unknown, "kind": "apt"}).startswith("Before package updates")
     assert be._label({**unknown, "kind": "kiboto"}).startswith("Before a Kiboto update")
     assert be._label({**unknown, "kind": "kiboto", "before": "2.1.3"}).startswith("Before Kiboto 2.1.3")
+
+
+def test_a_copy_of_a_date_not_known_is_never_pruned_and_lists_first(tmp_path):
+    """A 0-byte mark was dated by its folder's time (the system's own, which a snapshot keeps): it
+    sorted as the oldest copy and was the first one pruned."""
+    top = tmp_path / "top"
+    empty = "@kiboto-pre-packages-20261206-000000"
+    (top / empty / be.MARK).parent.mkdir(parents=True)
+    (top / empty / be.MARK).write_bytes(b"")
+    os.utime(top / empty, (1.0, 1.0))  # the folder's time is the system's, long ago
+    for i in range(be.MAX_BOOT_ENVS + 2):
+        name = f"@kiboto-pre-packages-2026120{i}-120000"
+        (top / name / be.MARK).parent.mkdir(parents=True)
+        mark = {"made_at": 1_764_000_000 + i * 3600, "kind": "apt", "before": "packages"}
+        (top / name / be.MARK).write_text(json.dumps(mark), encoding="utf-8")
+    copies = be._copies(str(top))
+    assert copies[0]["name"] == empty and copies[0]["made_at"] == 0
+    gone = {c["name"] for c in be.to_prune(copies)}
+    assert empty not in gone
+    assert len(gone) == 2  # the two oldest dated copies; the undated one does not count among the kept
+    assert be._newest_dated(copies) is copies[1]
+
+
+def test_a_date_that_says_nothing_is_a_date_not_known():
+    for value in (None, "", "soon", -5, float("nan"), float("inf"), [1]):
+        assert be._when_made(value) == 0.0
+    assert be._when_made("12.5") == 12.5
 
 
 def test_root_writes_each_file_onto_the_disk_before_renaming_it(tmp_path, monkeypatch):
