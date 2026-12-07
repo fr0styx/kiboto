@@ -3,6 +3,7 @@ copy (/etc/kiboto/admin-verifiers.json), never the accounts database the web pro
 The copy changes only through the door, which checks each change itself; a machine from before it
 is filled once from the accounts database (trust on first use); the Companion keeps no copy."""
 
+import io
 import json
 import os
 import uuid
@@ -182,7 +183,10 @@ def test_the_console_reset_copies_that_one_password(copy, monkeypatch, tmp_path)
     )
     note = tmp_path / "note"
     note.write_text("u1")
-    assert av.main(["console-sync", str(note)]) == 0
+    monkeypatch.setattr("sys.stdin", io.StringIO(NEWER + "\n"))  # the one-time password root made
+    from backend.services import console_reset
+
+    assert console_reset.main(["sync", str(note)]) == 0
     assert av.verify_here("u1", NEWER) and "u2" not in stored()["admins"]
 
 

@@ -213,16 +213,11 @@ def test_an_unreadable_copy_is_never_read_as_no_step(steps):
         admin_second_steps.check_here("adm", "")
 
 
-def test_the_console_reset_copies_what_the_database_says(steps, tmp_path):
+def test_the_console_reset_takes_the_second_step_out_of_the_copy(steps):
     assert turn_on("adm", password=RIGHT)["ok"]
-    note = tmp_path / "note"
-    note.write_text("adm")
-    assert admin_second_steps.main(["console-sync", str(note)]) == 0  # --clear-2fa: gone from the database
-    assert "adm" not in copy_of_steps()
-    assert admin_second_steps.main(["console-sync", str(note)]) == 1  # nothing to change
-    steps["people"] = {"adm": {"secret": NEW_SECRET, "codes": []}}
-    assert admin_second_steps.console_sync_here("adm") is True and copy_of_steps()["adm"]["secret"] == NEW_SECRET
-    assert admin_second_steps.main(["console-sync", str(tmp_path / "missing")]) == 1
+    steps["people"] = {"adm": {"secret": NEW_SECRET, "codes": []}}  # what the database says is never copied
+    assert admin_second_steps.console_clear_here("adm") is True and "adm" not in copy_of_steps()
+    assert admin_second_steps.console_clear_here("adm") is False  # nothing to change
 
 
 def gone(user_id):

@@ -50,12 +50,16 @@ cd "$CODE"
 note=$(mktemp)
 chown "$owner" "$note"
 trap 'rm -f "$note"' EXIT
-runuser -u "$owner" -- env DATA_DIR="$DATA" POOL_PATH=/mnt/storage "$CODE/venv/bin/python" -m backend.reset_admin --note-for-root "$note" "$@"
-# the root service's own copy of the administrators' passwords gets the new one (as root)
+py() { env DATA_DIR="$DATA" POOL_PATH=/mnt/storage "$CODE/venv/bin/python" "$@"; }
+# root makes the one-time password and keeps its own hash of it: never a hash or note the data's
+# owner wrote decides what the root service's copy accepts
+pw=$(py -m backend.services.console_reset new-password) || { echo "Kiboto could not make a one-time password." >&2; exit 1; }
+printf '%s\n' "$pw" | runuser -u "$owner" -- env DATA_DIR="$DATA" POOL_PATH=/mnt/storage "$CODE/venv/bin/python" -m backend.reset_admin --note-for-root "$note" --password-stdin "$@"
+clear=""
+for a in "$@"; do case "$a" in --clear-2fa) clear=--clear-2fa ;; esac; done
+# the root service's own copy of the administrators' passwords gets the new one (as root), and with
+# --clear-2fa loses that administrator's second sign-in step
 if [ -s "$note" ]; then
-  env DATA_DIR="$DATA" POOL_PATH=/mnt/storage "$CODE/venv/bin/python" -m backend.services.admin_verifiers console-sync "$note" \
+  printf '%s\n' "$pw" | py -m backend.services.console_reset sync "$note" ${clear:+"$clear"} \
     || echo "The root service's copy of the password was not updated: allowing apps full control may refuse it." >&2
-  # and of the second sign-in step (gone after --clear-2fa); nothing to change is not an error
-  env DATA_DIR="$DATA" POOL_PATH=/mnt/storage "$CODE/venv/bin/python" -m backend.services.admin_second_steps console-sync "$note" \
-    >/dev/null 2>&1 || true
 fi

@@ -18,7 +18,9 @@ comes, and an empty accounts database then takes nobody without a password.
 A machine set up before the copy existed gets it filled from the accounts database once, when the
 door starts, if the copy never existed (SEEDED says it was done): until that start the accounts
 database is trusted as it always was (trust on first use). `kiboto reset-admin` at the console
-copies the one password it sets (console_sync_here, run as root).
+sets the one password it made (console_sync_here, run as root from console_reset): root makes the
+one-time password itself and keeps its own hash of it, never a hash the web user's account wrote
+(OS10-DOOR-16).
 
 On the Companion (no root service, not Kiboto OS) nothing here applies."""
 
@@ -219,13 +221,22 @@ def _seed(admins: dict[str, dict[str, str]]) -> bool:
     return True
 
 
-def console_sync_here(user_id: str) -> bool:
+def console_sync_here(user_id: str, password: str) -> bool:
     """Root, after `kiboto reset-admin` at the console: the one administrator it reset gets the new
-    password in the copy (someone at the machine as root asked for it)."""
+    one-time password in the copy (someone at the machine as root asked for it). Root made that
+    password and hashes it itself; the accounts database (the web user's file) only has to hold it
+    for that administrator, so neither a hash written there nor the note's account id lets anyone
+    else's password into the copy."""
+    from backend.passwords import hash_password, verify_password  # gitleaks:allow (function names)
+
     admins = _from_database()
-    if user_id not in admins:
+    found = admins.get(user_id)
+    if not password or not found or not verify_password(password, str(found.get("hash") or "")):
+        logger.warning(
+            "[Console] The root service's copy of the password was not set: the accounts database does not hold it"
+        )
         return False
-    entry = {"username": admins[user_id].get("username", ""), "hash": admins[user_id]["hash"], "at": int(time.time())}
+    entry = {"username": found.get("username", ""), "hash": hash_password(password), "at": int(time.time())}
     with _write:
         doc = _load()
         doc["admins"][user_id] = entry
@@ -314,13 +325,6 @@ def _admins_in_database() -> dict[str, dict[str, str]]:
 
 
 def main(argv: list[str]) -> int:
-    if argv[:1] == ["console-sync"] and len(argv) == 2:  # root, from packaging/kiboto-cli.sh
-        try:
-            with open(argv[1], encoding="utf-8") as f:
-                user_id = f.read(128).strip()
-        except OSError:
-            return 1
-        return 0 if user_id and console_sync_here(user_id) else 1
     try:
         req = json.loads(sys.stdin.read(4096) or "{}")
     except ValueError:

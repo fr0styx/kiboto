@@ -39,6 +39,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--user", default="", help="the administrator's sign-in name (needed when there are several)")
     p.add_argument("--clear-2fa", action="store_true", help="also turn off their two-factor sign-in")
     p.add_argument("--note-for-root", default="", help=argparse.SUPPRESS)  # set by packaging/kiboto-cli.sh
+    p.add_argument("--password-stdin", action="store_true", help=argparse.SUPPRESS)  # root made it (kiboto-cli.sh)
     return p
 
 
@@ -74,7 +75,8 @@ def pick(admins: list[dict[str, Any]], name: str) -> tuple[dict[str, Any] | None
 
 def _note_for_root(note: str, user_id: str) -> None:
     """Kiboto OS: `kiboto reset-admin` then copies this one password to the root service's own
-    copy of the administrators' passwords (admin_verifiers.console_sync_here), as root."""
+    copy of the administrators' passwords (console_reset, as root), which
+    checks the account against the one-time password it made."""
     if not note:
         return
     try:
@@ -82,6 +84,17 @@ def _note_for_root(note: str, user_id: str) -> None:
             f.write(user_id)
     except OSError as e:
         sys.stderr.write(f"The root service was not told about the new password: {e}\n")
+
+
+def _given_password(err: TextIO) -> str:
+    """The one-time password root made (packaging/kiboto-cli.sh), so root keeps its own hash of it."""
+    from backend.password_policy import password_problem
+
+    given = sys.stdin.readline(256).strip()
+    if not given or password_problem(given):
+        err.write("The one-time password handed over is not one Kiboto takes.\n")
+        return ""
+    return given
 
 
 def run(argv: list[str], out: TextIO = sys.stdout, err: TextIO = sys.stderr, euid: int | None = None) -> int:
@@ -104,7 +117,9 @@ def run(argv: list[str], out: TextIO = sys.stdout, err: TextIO = sys.stderr, eui
     if user is None:
         err.write(why + "\n")
         return 1
-    password = new_password()
+    password = _given_password(err) if args.password_stdin else new_password()
+    if not password:
+        return 1
     update_user_password(user["id"], password, revoke_tokens=True)
     with users_db_session() as conn:
         conn.execute(

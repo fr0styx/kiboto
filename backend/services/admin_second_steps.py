@@ -24,8 +24,9 @@ nothing for has no second step for the root service, and planting one adds a ste
 
 A machine set up before the copy existed gets it filled from the accounts database once, when the
 door starts and the copy never existed (SEEDED): until then the database is trusted as it always
-was. `kiboto reset-admin --clear-2fa` at the console copies what the database says for the one
-account it reset (console_sync_here, run as root).
+was. `kiboto reset-admin --clear-2fa` at the console takes the one account it reset out of the copy
+(console_clear_here, run as root): never what the database says then, which the web user's account
+could have changed (OS10-DOOR-16).
 
 A web process that has been taken over still sees the codes typed into it, as it sees passwords:
 the door cannot change that (ADR 0006). On the Companion (no root service) nothing here applies."""
@@ -311,18 +312,17 @@ def seed_once_here() -> bool:
         return _seed(_from_database())
 
 
-def console_sync_here(user_id: str) -> bool:
-    """Root, after `kiboto reset-admin` at the console: the account's second step as the database
-    has it now (gone after --clear-2fa). Someone at the machine as root asked for it."""
-    people = _from_database(one=user_id)
+def console_clear_here(user_id: str) -> bool:
+    """Root, after `kiboto reset-admin --clear-2fa` at the console (admin_verifiers checked the account
+    against the one-time password root made): that account has no second step in the copy."""
     with _write:
         doc = _load()
-        if user_id in people:
-            doc["people"][user_id] = people[user_id]
-        elif doc["people"].pop(user_id, None) is None:
+        if doc["people"].pop(user_id, None) is None:
             return False
         _save(doc)
-    logger.warning("[Console] The root service's copy of %s's second sign-in step was set at the console", user_id)
+    logger.warning(
+        "[Console] The root service's copy of %s's second sign-in step was taken out at the console", user_id
+    )
     return True
 
 
@@ -372,16 +372,6 @@ def _in_database(one: str = "") -> dict[str, dict[str, Any]]:
 
 
 def main(argv: list[str]) -> int:
-    if argv[:1] == ["console-sync"] and len(argv) == 2:  # root, from packaging/kiboto-cli.sh
-        try:
-            with open(argv[1], encoding="utf-8") as f:
-                user_id = f.read(128).strip()
-        except OSError:
-            return 1
-        try:
-            return 0 if user_id and console_sync_here(user_id) else 1
-        except (OSError, RuntimeError, ValueError):
-            return 1
     try:
         req = json.loads(sys.stdin.read(4096) or "{}")
     except ValueError:

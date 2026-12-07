@@ -121,4 +121,4 @@ def test_the_reset_account_is_noted_for_the_root_services_copy(own_db, tmp_path)
     code, _, _ = _run("--note-for-root", str(note))
     assert code == 0 and note.read_text() == _admins(own_db)[0]["id"]
     script = (ROOT / "packaging" / "kiboto-cli.sh").read_text()
-    assert "--note-for-root" in script and "admin_verifiers console-sync" in script
+    assert "--note-for-root" in script and "console_reset sync" in script
