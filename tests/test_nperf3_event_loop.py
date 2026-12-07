@@ -43,7 +43,6 @@ BASELINE = {
     "backend/api/files/share_links.py": 1,
     "backend/api/files/uploads.py": 5,
     "backend/api/media.py": 2,
-    "backend/api/remotes.py": 1,
     "backend/api/system.py": 1,
     "backend/api/vms.py": 6,
     "backend/api/webdav.py": 5,

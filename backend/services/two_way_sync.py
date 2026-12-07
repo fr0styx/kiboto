@@ -1,8 +1,8 @@
 """Two-way sync between a folder here and a cloud folder, with a dry run first (FEAT-06).
 
 rclone bisync keeps both sides the same: a file added, changed or deleted on either side goes to
-the other. A file changed on both sides since the last run is kept twice, as name..path1 (this
-NAS) and name..path2 (the cloud), so nothing is lost silently.
+the other. A file changed on both sides since the last run is kept twice, as name.path1 (this
+NAS) and name.path2 (the cloud), so nothing is lost silently.
 
 Nothing runs until someone has seen what it would do: a new or changed pair is first run with
 --dry-run and the planned copies, deletions and conflicts are shown; only after that is approved
@@ -20,7 +20,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from backend import owned
+from backend import owned, rclone_bin
 from backend.config import DATA_DIR, RCLONE_CONFIG_FILE, logger
 from backend.fsutil import atomic_write_json, json_locked, read_json
 from backend.proc import run_bounded
@@ -121,9 +121,12 @@ def delete_pair(pair_id: str) -> bool:
     return found
 
 
+CONFLICT_FLAGS_SINCE = (1, 66, 0)  # the rclone that has --conflict-loser and --conflict-suffix
+
+
 def command(pair: dict[str, Any], dry_run: bool) -> list[str]:
     cmd = [
-        "rclone",
+        rclone_bin.path(),
         "bisync",
         pair["local"],
         pair["remote"],
@@ -135,6 +138,11 @@ def command(pair: dict[str, Any], dry_run: bool) -> list[str]:
         str(pair.get("max_delete") or 25),
         "-v",
     ]
+    if (rclone_bin.version(cmd[0]) or (0, 0, 0)) >= CONFLICT_FLAGS_SINCE:
+        # a file changed on both sides is kept twice, as name.path1 and name.path2 (rclone 1.66 and
+        # later would number them name.conflict1, name.conflict2, which says less; older ones have no
+        # such flags and name them name..path1 and name..path2)
+        cmd += ["--conflict-loser", "pathname", "--conflict-suffix", "path"]
     if not pair.get("baseline"):
         cmd.append("--resync")  # the first run: _newer_wins has made both sides equal before it
     if dry_run:
@@ -149,7 +157,13 @@ _COUNT = {
     "delete_local": re.compile(r"-\s+Path1\s+Queue delete\s+-\s+(.+)$"),
     "conflicts": re.compile(r"New or changed in both paths\s+-\s+(.+)$"),
 }
-_SKIPPED = re.compile(r"NOTICE: (.+?): Skipped (?:copy|update modification time) as --dry-run is set")
+# rclone 1.60 said "Skipped copy" or "Skipped update modification time"; 1.66 and later (Kiboto's own
+# rclone, SFTP-1) say "Skipped copy (or update modification time)"
+_SKIPPED = re.compile(
+    r"NOTICE: (.+?): Skipped (?:copy|update modification time|copy \(or update modification time\)) as --dry-run is set"
+)
+# a --resync from 1.66 on: "- Path2  Resync is copying files to  - Path1", then the same from Path1
+_RESYNC_PHASE = re.compile(r"-\s+Path([12])\s+Resync is copying files to\s+-\s+Path[12]")
 
 
 def parse(text: str) -> dict[str, Any]:
@@ -158,9 +172,10 @@ def parse(text: str) -> dict[str, Any]:
     phase = None
     for raw in (text or "").splitlines():
         line = raw.strip()
-        if "Copying unique Path2 files to Path1" in line:
+        resync = _RESYNC_PHASE.search(line)
+        if "Copying unique Path2 files to Path1" in line or resync and resync.group(1) == "2":
             phase = "to_local"
-        elif "Resynching Path1 to Path2" in line:
+        elif "Resynching Path1 to Path2" in line or resync and resync.group(1) == "1":
             phase = "to_remote"
         m = _SKIPPED.search(line)
         if m and phase:
@@ -198,10 +213,11 @@ def _blocked(pair: dict[str, Any]) -> str | None:
 def _newer_wins(pair: dict[str, Any], run: Callable) -> str | None:
     """Before a first run (or one after bisync lost track): each side's newer files are copied to
     the other, nothing is deleted. bisync --resync then finds them equal, so it can't overwrite edits
-    made in the cloud with this NAS's older copy, which it would otherwise do (NREL-12; the rclone in
-    the image predates --resync-mode newer). Returns why it failed, or None."""
+    made in the cloud with this NAS's older copy, which it would otherwise do (NREL-12; written for an
+    rclone before --resync-mode newer, and kept: it works the same with every version). Returns why it
+    failed, or None."""
     for src, dst in ((pair["local"], pair["remote"]), (pair["remote"], pair["local"])):
-        cmd = ["rclone", "copy", src, dst, "--update", "--config", RCLONE_CONFIG_FILE, "-v"]
+        cmd = [rclone_bin.path(), "copy", src, dst, "--update", "--config", RCLONE_CONFIG_FILE, "-v"]
         res = run(cmd, timeout=RUN_TIMEOUT, capture_output=True, text=True, **_as_the_folder(pair))
         if res.returncode != 0:
             text = (res.stdout or "") + (res.stderr or "")

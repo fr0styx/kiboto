@@ -2,6 +2,7 @@
 
 import subprocess
 
+from backend import rclone_bin
 from backend.services import two_way_sync as tws
 
 PAIR = {"id": "p", "local": "/mnt/user/Docs", "remote": "gdrive:docs", "baseline": False, "max_delete": 25}
@@ -15,9 +16,9 @@ def test_a_first_run_copies_newer_files_both_ways_first():
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     assert tws._run(dict(PAIR), False, run)["ok"]
-    assert calls[0][:4] == ["rclone", "copy", "/mnt/user/Docs", "gdrive:docs"] and "--update" in calls[0]
-    assert calls[1][:4] == ["rclone", "copy", "gdrive:docs", "/mnt/user/Docs"] and "--update" in calls[1]
-    assert calls[2][:2] == ["rclone", "bisync"] and "--resync" in calls[2]
+    assert calls[0][:4] == [rclone_bin.path(), "copy", "/mnt/user/Docs", "gdrive:docs"] and "--update" in calls[0]
+    assert calls[1][:4] == [rclone_bin.path(), "copy", "gdrive:docs", "/mnt/user/Docs"] and "--update" in calls[1]
+    assert calls[2][:2] == [rclone_bin.path(), "bisync"] and "--resync" in calls[2]
     assert all("--delete" not in " ".join(c) for c in calls[:2])
 
 

@@ -103,7 +103,11 @@ app and from WebDAV (port 8084 and /webdav), their SFTP connections are closed b
 sign-in, and Kiboto's Samba denies them. rclone serves WebDAV and SFTP on loopback ports
 only; Kiboto answers on 8084 and the SFTP port and passes each request on, so the
 addresses clients use stay the same (SEC-34). SFTP sign-ins are counted per account, which
-is locked after repeated failures (shared with WebDAV), not per address. Loopback and the networks in `KIBOTO_TRUSTED_IPS`
+is locked after repeated failures (shared with WebDAV), not per address. Every wrong SFTP
+password reaches that count, also right after a good sign-in: Kiboto ships its own rclone, one
+pinned version from rclone's releases checked against the makers' signed checksums when the image
+is built, and SFTP refuses to start with an rclone older than 1.75, which answered such passwords
+from its own cache without asking Kiboto. Loopback and the networks in `KIBOTO_TRUSTED_IPS`
 (comma-separated, for example `192.168.1.10,10.0.0.0/24`) are never blocked. If you
 lock yourself out, run
 `docker exec kiboto python3 -m backend.services.ip_block --unblock <address>`.

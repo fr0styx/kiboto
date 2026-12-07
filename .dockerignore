@@ -25,3 +25,4 @@
 **/.fuse_hidden*
 **/.DS_Store
 frontend/src/__tests__/
+packaging/bin/

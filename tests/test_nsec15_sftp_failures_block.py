@@ -116,6 +116,7 @@ def test_main_gives_rclone_the_log(monkeypatch, tmp_path):
     )
     monkeypatch.setattr("backend.hardware.pal_storage.get_storage_platform", no_platform)
     monkeypatch.setattr(sf, "rclone_command", lambda internal, cache: ["rclone"])
+    monkeypatch.setattr("backend.rclone_bin.why_not_for_sftp", lambda binary="", **_kw: "")  # new enough
     monkeypatch.setattr(sf, "internal_port", lambda p: 1)
     monkeypatch.setattr(sf.asyncio, "run", lambda coro: coro.close() or 0)
     assert sf.main(["2222", str(tmp_path)]) == 0

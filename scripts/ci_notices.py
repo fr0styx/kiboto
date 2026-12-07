@@ -5,8 +5,8 @@ Run by .github/workflows/ci-notices.yml after each CI run on main and weekly. It
   * scans a CI run's logs and annotations for "newer version available", deprecation and
     similar notices (lint warnings and known noise are skipped);
   * compares each action in .github/workflows to its latest release;
-  * compares versions Dependabot does not update (Trivy's `version:` input, .nvmrc) to the
-    latest releases.
+  * compares versions Dependabot does not update (Trivy's `version:` input, .nvmrc, the rclone
+    Kiboto ships in packaging/rclone/pin.env) to the latest releases. Nothing is raised by itself.
 
 The findings go to the job summary and to one issue titled "CI update notices", which is
 updated when they change and closed when there are none. Accepted notices can be silenced
@@ -223,6 +223,12 @@ def latest_node(major: int) -> str | None:
     return max(same, key=lambda v: version_tuple(v) or (0,)) if same else None
 
 
+def rclone_pin(pin_text: str) -> str | None:
+    """The rclone version Kiboto ships (RCLONE_VERSION in packaging/rclone/pin.env)."""
+    m = re.search(r"^RCLONE_VERSION=(v[\d.]+)\s*$", pin_text, re.M)
+    return m.group(1) if m else None
+
+
 def check_versions(gh: GitHub) -> list[str]:
     behind: list[str] = []
     seen: set[tuple[str, str]] = set()
@@ -241,6 +247,15 @@ def check_versions(gh: GitHub) -> list[str]:
         latest = gh.latest_release("aquasecurity/trivy")
         if latest and is_behind(trivy.split()[0], latest):
             behind.append(f"Trivy {trivy} → {latest} (set `version:` on trivy-action in ci.yml)")
+    pin = ROOT / "packaging" / "rclone" / "pin.env"
+    rclone = rclone_pin(pin.read_text()) if pin.exists() else None
+    if rclone:
+        latest = gh.latest_release("rclone/rclone")
+        if latest and is_behind(rclone, latest):
+            behind.append(
+                f"rclone {rclone} → {latest} (packaging/rclone/pin.env: the version and both SHA-256, "
+                "after reading its changelog; never raised by itself)"
+            )
     nvmrc = ROOT / ".nvmrc"
     if nvmrc.exists():
         current = nvmrc.read_text().strip()

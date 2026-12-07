@@ -14,7 +14,7 @@ import httpx
 import pytest
 from starlette.testclient import TestClient
 
-from backend import legacy_names
+from backend import legacy_names, runtime
 from backend.services import ip_block, sftp_engine, sftp_front, webdav_engine, webdav_front
 
 CLIENT = ("203.0.113.9", 50000)
@@ -295,10 +295,18 @@ def test_the_sftp_front_stops_rclone_when_it_is_stopped(tmp_path, monkeypatch):
     """The whole script, with a stand-in for rclone that just waits."""
     port = _free_port()
     fake = tmp_path / "rclone"
-    fake.write_text("#!/bin/sh\nexec sleep 60\n")
+    fake.write_text('#!/bin/sh\n[ "$1" = version ] && { echo "rclone v1.76.0"; exit 0; }\nexec sleep 60\n')
     fake.chmod(0o755)
-    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "DATA_DIR": str(tmp_path / "data")}
-    proc = subprocess.Popen([sys.executable, sftp_front.__file__, str(port), str(tmp_path / "cache")], env=env)
+    env = {**os.environ, "DATA_DIR": str(tmp_path / "data")}
+    # the script as it runs, with Kiboto's own rclone (packaging/bin) replaced by the stand-in
+    start = (
+        "import sys; sys.path.insert(0, sys.argv[1]); from backend import rclone_bin; rclone_bin.OWN = sys.argv[2];"
+        " from backend.services import sftp_front; sys.exit(sftp_front.main(sys.argv[3:]))"
+    )
+    root = os.path.dirname(os.path.dirname(os.path.abspath(sftp_front.__file__)))
+    proc = subprocess.Popen(
+        [sys.executable, "-c", start, os.path.dirname(root), str(fake), str(port), str(tmp_path / "cache")], env=env
+    )
     try:
         # until the script listens (its stop handler is in place by then); a busy machine can take
         # seconds, and a stop sent before that ends it by the signal, not cleanly
@@ -357,7 +365,34 @@ def test_a_current_sidecar_is_kept(monkeypatch):
     monkeypatch.setattr("backend.services.container_mutator._docker_request", docker)
     monkeypatch.setattr(sftp_engine, "docker_sock", lambda: __file__)
     assert sftp_engine.get_sftp_engine()._start_sidecar(2222)
-    assert calls == [("GET", f"/containers/{legacy_names.OLD_SFTP}/json"), ("GET", "/containers/kiboto-sftp/json")]
+    assert calls[:2] == [("GET", f"/containers/{legacy_names.OLD_SFTP}/json"), ("GET", "/containers/kiboto-sftp/json")]
+    assert all(method == "GET" for method, _path in calls)  # nothing stopped, removed or made
+
+
+def test_a_sidecar_from_before_an_update_is_made_again(monkeypatch):
+    """Kiboto's image changed: the sidecar would keep the old version's programs, its rclone too (SFTP-1)."""
+    calls = []
+    own = set(runtime.own_container_refs())
+
+    def docker(method, path, body=None, **kw):
+        calls.append((method, path))
+        if path == f"/containers/{legacy_names.OLD_SFTP}/json":
+            return 404, {}
+        if path == "/containers/kiboto-sftp/json":
+            return 200, {
+                "Image": "sha256:old",
+                "State": {"Running": True},
+                "Config": {"Cmd": sftp_engine._front_cmd(2222)},
+            }
+        if path.removeprefix("/containers/").removesuffix("/json") in own:
+            return 200, {"Image": "sha256:new", "Config": {"Image": "kiboto:test"}, "HostConfig": {"Binds": []}}
+        return (204, {}) if path.endswith("/start") else (201, {})
+
+    monkeypatch.setattr("backend.services.container_mutator._docker_request", docker)
+    monkeypatch.setattr(sftp_engine, "docker_sock", lambda: __file__)
+    assert sftp_engine.get_sftp_engine()._start_sidecar(2222)
+    assert ("DELETE", "/containers/kiboto-sftp?force=true") in calls
+    assert any(path.startswith("/containers/create") for _m, path in calls)
 
 
 def test_a_sidecar_made_before_the_rebrand_is_replaced(monkeypatch):
@@ -421,4 +456,5 @@ def test_the_sftp_front_stops_a_killed_rclone_as_a_failure(blocks, tmp_path, mon
             return -9
 
     monkeypatch.setattr(sftp_front.subprocess, "Popen", lambda cmd, **kw: Rclone())
+    monkeypatch.setattr("backend.rclone_bin.why_not_for_sftp", lambda binary="", **_kw: "")  # new enough
     assert sftp_front.main([str(_free_port()), str(tmp_path / "cache")]) == 1

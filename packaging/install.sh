@@ -32,9 +32,10 @@ HELD="zfs-dkms zfsutils-linux zfs-zed"
 FOLLOWS="docker.io"
 # held by versions before 2.0.7, and again with KIBOTO_SECURITY_UPDATES=0: given back on uninstall
 KERNEL="linux-image-amd64 linux-headers-amd64"
-# what Kiboto drives: disks and SMART, the three kinds of pool, sharing, apps, virtual machines
+# what Kiboto drives: disks and SMART, the three kinds of pool, sharing, apps, virtual machines.
+# rclone is not Debian's: Kiboto brings its own, checked, in packaging/bin of its version (SFTP-1)
 TOOLS="mokutil smartmontools hdparm nvme-cli sg3-utils usbutils btrfs-progs e2fsprogs parted gdisk cryptsetup-bin fuse3 gocryptfs mergerfs \
-rclone restic samba nfs-kernel-server nfs-common docker.io docker-cli qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf swtpm \
+restic samba nfs-kernel-server nfs-common docker.io docker-cli qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf swtpm \
 systemd-timesyncd tgt nftables libtss2-esys-3.0.2-0t64 libtss2-rc0t64 libtss2-mu-4.0.1-0t64 \
 python3-venv ca-certificates curl acl sudo unattended-upgrades pciutils"
 
@@ -382,6 +383,7 @@ code() {
   for part in backend static app.py requirements.lock packaging build.env; do
     [ -e "$src/$part" ] && cp -a "$src/$part" "$rel/"
   done
+  [ -x "$rel/packaging/bin/rclone" ] || say "This version brings no rclone of its own (packaging/bin/rclone): cloud drives, WebDAV and SFTP need it."
   # the Python environment is kept by its requirements, as an update keeps it (native_update.lock_key):
   # versions with the same requirements share one
   key=$( (cat "$rel/requirements.lock"; printf '|py%s' "$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')") | sha256sum | cut -c1-16)

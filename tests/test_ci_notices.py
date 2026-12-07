@@ -212,3 +212,26 @@ def test_the_download_artifact_deprecation_is_accepted_as_node_prints_it():
         "(Use `node --trace-deprecation ...` to show where the warning was created)",
     ]
     assert cn.find_notices(printed, ignore) == []
+
+
+def test_a_newer_rclone_than_the_one_kiboto_ships_is_said_not_raised(monkeypatch):
+    """SFTP-1: the weekly notices flag a newer rclone release; the pin stays as it is."""
+    pin = (ROOT / "packaging" / "rclone" / "pin.env").read_text()
+    shipped = cn.rclone_pin(pin)
+    assert shipped and cn.version_tuple(shipped)
+    assert cn.rclone_pin("RCLONE_SHA256_AMD64=ab\n") is None
+    major, minor, _patch = cn.version_tuple(shipped)
+
+    class GH:
+        def __init__(self, newest):
+            self.newest = newest
+
+        def latest_release(self, repo):
+            return self.newest if repo == "rclone/rclone" else None
+
+    monkeypatch.setattr(cn, "latest_node", lambda major: None)
+    newer = f"v{major}.{minor + 1}.0"
+    behind = [line for line in cn.check_versions(GH(newer)) if line.startswith("rclone ")]
+    assert behind and f"{shipped} → {newer}" in behind[0] and "pin.env" in behind[0]
+    assert not [line for line in cn.check_versions(GH(shipped)) if line.startswith("rclone ")]
+    assert (ROOT / "packaging" / "rclone" / "pin.env").read_text() == pin

@@ -106,12 +106,13 @@ def internal_port(public: int) -> int:
 
 
 def rclone_command(internal: int, cache_dir: str) -> list[str]:
+    from backend import rclone_bin
     from backend.config import POOL_PATH
     from backend.fsutil import protected_rclone_excludes
     from backend.services.webdav_front import auth_proxy_command
 
     return [
-        "rclone",
+        rclone_bin.path(),  # Kiboto's own, new enough that every wrong password reaches the proxy (SFTP-1)
         "serve",
         "sftp",
         "--addr",
@@ -213,6 +214,12 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     port, cache_dir = int(argv[0]), argv[1]
+    from backend import rclone_bin
+
+    why = rclone_bin.why_not_for_sftp()
+    if why:  # an older rclone answers wrong passwords itself: they would never reach the lockout
+        print(f"Kiboto SFTP: {why}", file=sys.stderr)
+        return 1
     internal = internal_port(port)
     os.makedirs(cache_dir, exist_ok=True)
     os.chmod(cache_dir, 0o700)  # files on their way in wait here: nobody else's, whatever rclone's umask

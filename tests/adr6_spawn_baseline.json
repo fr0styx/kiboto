@@ -24,6 +24,7 @@
  "backend/machine_key.py": 1,
  "backend/main.py": 1,
  "backend/proc.py": 1,
+ "backend/rclone_bin.py": 1,
  "backend/services/ai_pack.py": 1,
  "backend/services/as_data_owner.py": 1,
  "backend/services/copy_engine.py": 7,

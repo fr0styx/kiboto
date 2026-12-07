@@ -15,6 +15,21 @@ COPY vite.config.mjs ./
 RUN npm run build
 
 # =========================================================================
+# Stage 1b: Kiboto's own rclone (SFTP-1)
+# =========================================================================
+# rclone from its makers, the one version pinned in packaging/rclone/pin.env, not Debian's older
+# package: SFTP's sign-ins then reach Kiboto's lockout on every wrong password. fetch.sh checks the
+# release's signed checksums with gpgv against rclone's release key before the program is kept. It
+# runs on the build machine for both processors (nothing of the download runs but its version check).
+FROM --platform=$BUILDPLATFORM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS rclone-fetch
+ARG TARGETARCH
+ARG APT_DAY=""
+RUN echo "Debian packages of ${APT_DAY:-the cached day}" && apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gpgv unzip \
+    && rm -rf /var/lib/apt/lists/*
+COPY packaging/rclone/ /fetch/
+RUN sh /fetch/fetch.sh "$TARGETARCH" /out
+
+# =========================================================================
 # Stage 2: Production runtime image
 # =========================================================================
 # Debian 13, the system Kiboto OS runs on, with Debian's own Python (3.13): the Python environment in
@@ -64,7 +79,7 @@ RUN echo "Debian packages of ${APT_DAY:-the cached day}" && apt-get update && ap
     && rm -rf /var/lib/apt/lists/* \
     && python3 -m venv /opt/kiboto/venv \
     && test -d "$KIBOTO_SITE"
-# Core: disks, SMART, UPS, USB, cloud remotes (OPS-11), btrfs and software RAID (REL-4, D2), XFS project quotas (FEAT-10)
+# Core: disks, SMART, UPS, USB, btrfs and software RAID (REL-4, D2), XFS project quotas (FEAT-10)
 RUN echo "Debian packages of ${APT_DAY:-the cached day}" && apt-get update && apt-get install -y --no-install-recommends \
     smartmontools \
     btrfs-progs \
@@ -77,7 +92,6 @@ RUN echo "Debian packages of ${APT_DAY:-the cached day}" && apt-get update && ap
     usbutils \
     iputils-ping \
     iproute2 \
-    rclone \
     restic \
     fuse3 \
     gocryptfs \
@@ -202,6 +216,9 @@ COPY app.py .
 COPY backend/ ./backend/
 # the units and the install script of a machine of its own: a version taken from this image brings them
 COPY packaging/ ./packaging/
+# Kiboto's own rclone goes with its code (backend/rclone_bin.py): an update and the install script
+# copy packaging/ to a machine of its own, so the same checked program runs there too
+COPY --from=rclone-fetch /out/rclone ./packaging/bin/rclone
 COPY static/ ./static/
 
 # Persist build commit into filesystem for non-Docker-socket runtime inspection

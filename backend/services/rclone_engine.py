@@ -581,7 +581,9 @@ class RcloneEngine:
             logger.warning("[RCLONE] Failed creating directories: %s", e)
 
     def _get_rclone_bin(self) -> str:
-        rclone_bin = shutil.which("rclone")
+        from backend import rclone_bin as own_rclone
+
+        rclone_bin = shutil.which(own_rclone.path())  # Kiboto's own rclone, not Debian's (SFTP-1)
         if not rclone_bin:
             raise RuntimeError("rclone binary not found in system PATH.")
         return rclone_bin

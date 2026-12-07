@@ -13,6 +13,7 @@ import subprocess
 from datetime import datetime
 from typing import Any
 
+from backend import rclone_bin
 from backend.services import remote_guard
 
 SEARCH_SECS = 20
@@ -37,7 +38,7 @@ def command(root: str, query: str, recursive: bool) -> list[str]:
     folder)."""
     spec = remote_guard.rclone_spec(root)
     where, conf = spec if spec else (root, "")
-    cmd = ["rclone", "lsjson", *(["--config", conf] if conf else []), "--no-mimetype", "--ignore-case"]
+    cmd = [rclone_bin.path(), "lsjson", *(["--config", conf] if conf else []), "--no-mimetype", "--ignore-case"]
     cmd += ["--recursive", "--max-depth", str(MAX_DEPTH)] if recursive else ["--max-depth", "1"]
     cmd += ["--include", f"*{glob_escape(query)}*", "--fast-list", "--", where]
     return cmd

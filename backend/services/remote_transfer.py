@@ -18,7 +18,7 @@ import os
 import subprocess
 from typing import Any
 
-from backend import owned
+from backend import owned, rclone_bin
 from backend.services import remote_guard
 
 logger = logging.getLogger("Kiboto.CloudCopy")
@@ -58,7 +58,10 @@ def _exists(path: str, conf: str, run: Any) -> bool:
     if end is None or not end[1]:
         return os.path.lexists(path)
     res = run(
-        ["rclone", "lsjson", "--stat", "--config", conf, "--", end[0]], capture_output=True, text=True, timeout=60
+        [rclone_bin.path(), "lsjson", "--stat", "--config", conf, "--", end[0]],
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
     return res.returncode == 0
 
@@ -90,7 +93,10 @@ def _is_dir(path: str, conf: str, run: Any) -> bool:
     if end is None or not end[1]:
         return os.path.isdir(path) and not os.path.islink(path)
     res = run(
-        ["rclone", "lsjson", "--stat", "--config", conf, "--", end[0]], capture_output=True, text=True, timeout=60
+        [rclone_bin.path(), "lsjson", "--stat", "--config", conf, "--", end[0]],
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
     try:
         return bool(json.loads(res.stdout or "{}").get("IsDir"))
@@ -130,7 +136,18 @@ def run_one(verb: str, src: str, target: str, conf: str, progress: Any, popen: A
         raise RuntimeError("This place can't be reached by the cloud copy")
     if verb in ("copy", "copyto") and getattr(progress, "moving", False):
         verb = "move" if verb == "copy" else "moveto"
-    cmd = ["rclone", verb, "--config", conf, "--use-json-log", "--stats", "1s", "--stats-log-level", "NOTICE", "-v"]
+    cmd = [
+        rclone_bin.path(),
+        verb,
+        "--config",
+        conf,
+        "--use-json-log",
+        "--stats",
+        "1s",
+        "--stats-log-level",
+        "NOTICE",
+        "-v",
+    ]
     cmd += ["--retries", "3", *(["--delete-empty-src-dirs"] if verb == "move" else []), "--", a[0], b[0]]
     landed = "" if remote_guard.is_remote(target) else (target if verb in ("copy", "move") else os.path.dirname(target))
     if landed:

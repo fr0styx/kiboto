@@ -8,6 +8,7 @@ import time
 
 import pytest
 
+from backend import rclone_bin
 from backend.services import rclone_engine
 
 
@@ -49,7 +50,7 @@ def test_a_listing_that_fails_or_is_not_json(tmp_path, monkeypatch):
     assert eng.list_remote_files("oldnas", "Photos") == []
 
 
-@pytest.mark.skipif(shutil.which("rclone") is None, reason="rclone is not installed here")
+@pytest.mark.skipif(shutil.which(rclone_bin.path()) is None, reason="rclone is not installed here")
 def test_a_dry_run_counts_the_files_it_would_copy_and_the_copy_then_leaves_none(tmp_path, monkeypatch):
     src, dst = tmp_path / "old", tmp_path / "new"
     (src / "sub").mkdir(parents=True)

@@ -195,7 +195,9 @@ class WebdavEngine:
 
             ensure_fuse_device()
 
-            rclone_bin = shutil.which("rclone")
+            from backend import rclone_bin as own_rclone
+
+            rclone_bin = shutil.which(own_rclone.path())  # Kiboto's own rclone (SFTP-1)
             if not rclone_bin:
                 msg = "rclone binary not found in container PATH."
                 logger.error(f"[WEBDAV] {msg}")

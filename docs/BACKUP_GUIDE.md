@@ -130,7 +130,7 @@ both directions, every few hours.
   what would come here, what would be deleted and what changed on both sides.
 - **The first run only copies.** Files that exist on one side are copied to the other; nothing
   is deleted.
-- **Changed on both sides?** Both are kept, as `name..path1` (this NAS) and `name..path2` (the
+- **Changed on both sides?** Both are kept, as `name.path1` (this NAS) and `name.path2` (the
   cloud). Keep the one you want and delete the other.
 - **A mass delete stops it.** If more than a quarter of the files would be deleted (a mistake,
   or ransomware on a PC that syncs into the folder), the run stops, nothing is deleted on the

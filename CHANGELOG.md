@@ -144,6 +144,8 @@ The DLNA media server never shows or plays anything in a person's private folder
 
 Every storage pool is now mounted without set-user-ID files or device nodes (ZFS pools by their setuid and devices properties), so a file on a share or written by an app can't be used to gain root or reach the drives.
 
+SFTP: every wrong password now reaches the sign-in lockout, also right after a good sign-in. Kiboto ships its own rclone, one pinned version checked against its makers' signed checksums, and no longer uses Debian's older one.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -363,6 +365,8 @@ On Kiboto OS, virtual machines, installer images and apps put on the system disk
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.
 
 Before sign-in, a browser in German, Chinese, French or Spanish loads only the sign-in screen's words of its language; the rest follows after sign-in, so the first load stays within the size budget English has.
+
+Two-way sync names the two copies of a file changed on both sides name.path1 and name.path2 (was name..path1 and name..path2).
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

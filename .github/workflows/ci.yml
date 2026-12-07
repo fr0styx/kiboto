@@ -119,25 +119,25 @@ jobs:
           # The exact, hash-checked set the image ships, then the test tools (ARCH-13)
           pip install --require-hashes -r requirements.lock
           pip install --require-hashes -r requirements-dev.lock
-          # restic: the offsite backup restore drill (Batch 6); rclone: the two-way sync tests, which
-          # skip without it (NARC-10)
+          # restic: the offsite backup restore drill (Batch 6)
           # when Ubuntu's package server cannot be reached (it failed three runs in a row on 11 Nov
-          # 2026), the same versions come from the projects' own releases, checked against their sums
-          if ! (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 restic rclone); then
-            echo "::warning::Ubuntu's package server did not answer: restic and rclone come from their releases"
+          # 2026), the same version comes from the project's own release, checked against its sums
+          if ! (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 restic); then
+            echo "::warning::Ubuntu's package server did not answer: restic comes from its release"
             set -e
             cd /tmp
             curl -fsSL --retry 3 -O https://github.com/restic/restic/releases/download/v0.18.1/restic_0.18.1_linux_amd64.bz2
             curl -fsSL --retry 3 -o restic.sums https://github.com/restic/restic/releases/download/v0.18.1/SHA256SUMS
             grep " restic_0.18.1_linux_amd64.bz2$" restic.sums | sha256sum -c -
             bunzip2 -f restic_0.18.1_linux_amd64.bz2 && sudo install -m 755 restic_0.18.1_linux_amd64 /usr/local/bin/restic
-            curl -fsSL --retry 3 -O https://github.com/rclone/rclone/releases/download/v1.60.1/rclone-v1.60.1-linux-amd64.zip
-            curl -fsSL --retry 3 -o rclone.sums https://github.com/rclone/rclone/releases/download/v1.60.1/SHA256SUMS
-            grep " rclone-v1.60.1-linux-amd64.zip$" rclone.sums | sha256sum -c -
-            unzip -oq rclone-v1.60.1-linux-amd64.zip && sudo install -m 755 rclone-v1.60.1-linux-amd64/rclone /usr/local/bin/rclone
             cd "$GITHUB_WORKSPACE"
-            restic version && rclone version | head -1
+            restic version
           fi
+          # rclone: the one Kiboto ships (packaging/rclone/pin.env), checked against its makers' signed
+          # sums, where Kiboto looks for it (backend/rclone_bin.py): the two-way sync tests, which skip
+          # without it (NARC-10), and the SFTP sign-in test run it
+          sh packaging/rclone/fetch.sh amd64 packaging/bin
+          packaging/bin/rclone version | head -1
           python scripts/check_lock_versions.py
 
       - name: Run Pytest Suite with Coverage
@@ -192,7 +192,8 @@ jobs:
       - name: Install Python and git from Debian
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends -o Acquire::Retries=3 python3 python3-venv ca-certificates git
+          apt-get install -y -qq --no-install-recommends -o Acquire::Retries=3 python3 python3-venv ca-certificates git gpgv
+          # gpgv: Debian 13's, the one the image's rclone stage checks the makers' signature with
 
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -215,6 +216,7 @@ jobs:
         shell: bash
         env:
           TESTING: "1"
+          KIBOTO_NEEDS_GPGV: "1"  # the rclone signature test may not skip here
         run: |
           set -o pipefail
           if ! /venv/bin/python -m pytest -n 4 --dist loadgroup -p no:cacheprovider -q -rfE -o addopts= --ignore-glob='tests/test_e2e_*' --deselect tests/test_rag_eval_baseline.py::test_search_stays_fast 2>&1 | tee /tmp/kb-unit-debian.log; then

@@ -7,9 +7,10 @@ import time
 
 import pytest
 
+from backend import rclone_bin
 from backend.services import two_way_sync as tws
 
-HAVE_RCLONE = shutil.which("rclone") is not None
+HAVE_RCLONE = shutil.which(rclone_bin.path()) is not None  # Kiboto's own rclone (SFTP-1)
 REAL_BLOCKED = tws._blocked
 
 
@@ -57,10 +58,15 @@ def test_a_new_place_means_a_new_preview_and_first_run(store):
     assert moved["state"] == "new" and moved["baseline"] is False and moved["preview"] is None
 
 
-def test_the_command():
+def test_the_command(monkeypatch):
     pair = {"local": "/mnt/user/a", "remote": "r:b", "max_delete": 10}
+    monkeypatch.setattr(rclone_bin, "version", lambda binary="": (1, 75, 0))
     cmd = tws.command(pair, dry_run=True)
-    assert cmd[:4] == ["rclone", "bisync", "/mnt/user/a", "r:b"] and "--resync" in cmd and "--dry-run" in cmd
+    assert cmd[:4] == [rclone_bin.path(), "bisync", "/mnt/user/a", "r:b"] and "--resync" in cmd and "--dry-run" in cmd
+    assert cmd[cmd.index("--conflict-suffix") + 1] == "path" and cmd[cmd.index("--conflict-loser") + 1] == "pathname"
+    # an older rclone has no such flags, and would refuse the whole run if given them
+    monkeypatch.setattr(rclone_bin, "version", lambda binary="": (1, 60, 1))
+    assert "--conflict-loser" not in tws.command(pair, dry_run=True)
     assert cmd[cmd.index("--max-delete") + 1] == "10"
     assert "--resync" not in tws.command({**pair, "baseline": True}, dry_run=False)
 
@@ -79,6 +85,22 @@ NOTICE: - WARNING  New or changed in both paths        - both.txt
     assert (s["to_remote"], s["to_local"], s["delete_remote"], s["delete_local"], s["conflicts"]) == (1, 1, 1, 0, 1)
     assert s["files"]["to_remote"] == ["a.txt"] and s["too_many_deletes"] is False
     assert tws.parse("ERROR : Safety abort: too many deletes (>25%, 3 of 4)")["too_many_deletes"] is True
+
+
+def test_parse_the_output_of_newer_rclone():
+    """rclone 1.66 and later (Kiboto's own, SFTP-1) word a --resync dry run differently."""
+    text = """
+INFO  : Copying Path2 files to Path1
+INFO  : - Path2    Resync is copying files to         - Path1
+NOTICE: only-cloud.txt: Skipped copy as --dry-run is set (size 5)
+INFO  : - Path1    Resync is copying files to         - Path2
+NOTICE: only-here.txt: Skipped copy as --dry-run is set (size 3)
+NOTICE: both.txt: Skipped copy (or update modification time) as --dry-run is set (size 9)
+INFO  : Resync updating listings
+"""
+    s = tws.parse(text)
+    assert s["files"]["to_local"] == ["only-cloud.txt"]
+    assert s["files"]["to_remote"] == ["only-here.txt", "both.txt"]
 
 
 def test_approve_needs_a_good_recent_preview(store):
@@ -142,7 +164,8 @@ def test_real_bisync_preview_first_run_and_conflict_copies(store):
     assert second["last_result"] == "ok", second.get("last_summary")
     assert second["last_summary"]["conflicts"] == 1
     names = set(os.listdir(a))
-    assert {"only-here.txt..path1", "only-here.txt..path2", "new-in-cloud.txt"} <= names
+    sep = "." if (rclone_bin.version() or (0, 0, 0)) >= tws.CONFLICT_FLAGS_SINCE else ".."
+    assert {f"only-here.txt{sep}path1", f"only-here.txt{sep}path2", "new-in-cloud.txt"} <= names
 
 
 @pytest.mark.skipif(not HAVE_RCLONE, reason="needs rclone")

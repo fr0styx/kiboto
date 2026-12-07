@@ -70,6 +70,19 @@ def stop_unit_here() -> bool:
     return run(["systemctl", "stop", UNIT], timeout=30)[0] == 0
 
 
+def _same_image(sidecar: dict[str, Any], docker: Any) -> bool:
+    """Whether the sidecar runs Kiboto's own image. One made before an update keeps that version's
+    programs, its rclone among them (SFTP-1), so it is made again. True when Kiboto's own container
+    can't be read (nothing to compare with)."""
+    theirs = str(sidecar.get("Image") or "")
+    for ref in runtime.own_container_refs():
+        code, info = docker("GET", f"/containers/{ref}/json")
+        if code == 200 and isinstance(info, dict):
+            mine = str(info.get("Image") or "")
+            return not mine or not theirs or mine == theirs
+    return True
+
+
 def _front_cmd(port: int) -> list[str]:
     """The sidecar's command: the front on the SFTP port, rclone behind it on loopback."""
     return ["python3", SIDECAR_FRONT, str(port), "/app/data/sftp/cache"]
@@ -347,7 +360,9 @@ Match Group sftpusers
             if code == 200:
                 is_running = bool(c_data.get("State", {}).get("Running", False))
                 # same port and command; an older sidecar ran rclone on the open port (SEC-34)
-                current = c_data.get("Config", {}).get("Cmd", []) == _front_cmd(port)
+                current = c_data.get("Config", {}).get("Cmd", []) == _front_cmd(port) and _same_image(
+                    c_data, _docker_request
+                )
                 if is_running and current:
                     logger.info("[SFTP] Sidecar kiboto-sftp already running on port %s", port)
                     return True

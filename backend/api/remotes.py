@@ -488,8 +488,10 @@ async def _start_session(req: OAuthStartRequest, owner: str, admin: bool | None 
     by_admin = not owner if admin is None else bool(admin)
     await _free_auth_port(owner, by_admin)
 
-    rclone_bin = shutil.which("rclone") or "/usr/bin/rclone"
-    if not os.path.exists(rclone_bin):
+    from backend import rclone_bin as own_rclone
+
+    rclone_bin = shutil.which(own_rclone.path())  # Kiboto's own rclone (SFTP-1)
+    if not rclone_bin:
         raise HTTPException(status_code=500, detail="rclone binary not found on system.")
 
     # "--" ends the options: a client id such as "--log-file=..." stays a value, not an rclone option
