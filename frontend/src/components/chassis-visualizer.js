@@ -6,6 +6,8 @@ import { locateSaid } from './locate-text.js';
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { KibotoEventBus } from '../event-bus.js';
+import { advancedOn } from '../advanced.js';
+import { ADVANCED_OFF, mark } from '../hide-marks.js';
 import { announceA11y } from '../a11y.js';
 import { showToast, showConfirmToast, showDangerConfirm, showPromptToast } from '../toast.js';
 import '../state.js';
@@ -1192,7 +1194,11 @@ export async function fetchAndRenderStorageTopology(container) {
     if (btnCreatePool) {
       btnCreatePool.style.display = canCreatePools ? 'inline-flex' : 'none';
       // with no pool yet it is the first thing to do, not an advanced tool (#71)
-      btnCreatePool.toggleAttribute('data-advanced-only', Array.isArray(data?.pools) && data.pools.length > 0);
+      const advancedOnly = Array.isArray(data?.pools) && data.pools.length > 0;
+      btnCreatePool.toggleAttribute('data-advanced-only', advancedOnly);
+      // the Advanced switch may have hidden it already (a Settings page loaded first): that mark follows too,
+      // or the button stays hidden with no pool, even with Advanced on (OS10-UI-10)
+      mark(btnCreatePool, ADVANCED_OFF, advancedOnly && !advancedOn());
       btnCreatePool.onclick = () => openCreateStoragePoolModal(() => fetchAndRenderStorageTopology(container));
     }
 

@@ -478,6 +478,8 @@ Error messages: a refusal because something is busy or not set up is no longer d
 
 Photo settings: with a keyboard or a screen reader the focus now stays on the switch you changed, Tab stays inside the sheet, Escape closes it and the focus returns to the gear.
 
+Storage: the Create pool button now shows on a machine with no pool, also when another Settings page was opened first.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
