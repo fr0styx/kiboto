@@ -5,7 +5,9 @@ through Funnel too) has a file picker and nothing else: the folder's contents ar
 served. Each file is streamed to disk (no temporary copy elsewhere) as a hidden part file, then
 gets its own name, never overwriting one that is there. Limits: the link's total size, enough free
 disk, a per-address rate, its expiry and password like any share link, and the person who made it
-must still be able to write to the folder. Each file that arrives is noted in the activity log.
+must still be able to write to the folder, and in the maker's own home a file counts against
+their quota. Each file that arrives is noted in the activity log, except in a private folder,
+where only the maker is told, without the file's name.
 """
 
 import asyncio
@@ -177,15 +179,32 @@ def room(key: str, item: dict[str, Any], size: int, folder: str) -> Iterator[Non
         if size + FREE_MARGIN > free - sum(_ARRIVING.values()):
             raise ApiError(507, "The NAS doesn't have room for that file.", error="disk_full")
         _ARRIVING[key] = held + size
+    maker, hold = str(item.get("created_by") or ""), "upload-link-" + secrets.token_hex(8)
     try:
+        _within_quota(maker, folder, size, hold)
         yield
     finally:
+        from backend.services.user_spaces import release_upload
+
+        release_upload(maker, hold)
         with _ARRIVING_LOCK:
             left = _ARRIVING.get(key, 0) - size
             if left > 0:
                 _ARRIVING[key] = left
             else:
                 _ARRIVING.pop(key, None)
+
+
+def _within_quota(maker: str, folder: str, size: int, hold: str) -> None:
+    """Into the maker's own home, a file counts against the maker's quota like their own upload,
+    held until it lands. Outsiders filled the pool past it where Kiboto keeps the limit itself
+    (OS10-SEC-15). 413, as for a link with no room left: the sender is told the same."""
+    from backend.services.user_spaces import QuotaExceeded, check_upload
+
+    try:
+        check_upload(maker, os.path.join(folder, ".kb-upload"), size, key=hold)
+    except QuotaExceeded:
+        raise HTTPException(status_code=413, detail="This link has no room left for that file.") from None
 
 
 async def receive(item: dict[str, Any], folder: str, request: Request) -> tuple[str, int]:
@@ -222,10 +241,31 @@ async def receive(item: dict[str, Any], folder: str, request: Request) -> tuple[
             await asyncio.to_thread(os.remove, part)
 
 
+def in_a_home(path: str) -> bool:
+    """The folder is, or is inside, a person's private folder."""
+    from backend import places
+
+    real = os.path.realpath(str(path or ""))
+    return any(real.startswith(root.rstrip("/") + "/") for root in places.homes_roots())
+
+
 def note(item: dict[str, Any], name: str, size: int, ip: str) -> None:
     from backend.state import add_event, event_text
 
     label = item.get("label") or os.path.basename(str(item.get("path") or ""))
+    if in_a_home(str(item.get("path") or "")):
+        # what arrives in a private folder is never in the household's event log, and no file name
+        # is written anywhere (OS10-SEC-15): only the maker is told, the size and the folder
+        from backend.services.notifications import notify_person
+
+        notify_person(
+            str(item.get("created_by") or ""),
+            "Files received",
+            f"A file ({size:,} bytes) arrived in {label} through your send-me-files link.",
+            "info",
+        )
+        logger.info("[UploadLink] a file (%s bytes) arrived in a private folder from %s", size, ip)
+        return
     add_event(
         "info",
         "Files received",
