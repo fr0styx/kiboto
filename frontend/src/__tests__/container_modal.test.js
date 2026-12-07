@@ -132,6 +132,17 @@ describe('Container Inspector & Docker Compose Viewer - Phase 2', () => {
     expect(tabs[7].dataset.tab).toBe('edit');
   });
 
+  it('offers no web page link for a label that is not an http(s) address (OS10-APPSVM-12)', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url.includes('/details')) return { ...mockContainerDetails, webui_url: 'javascript:alert(1)' };
+      return {};
+    });
+    await openContainerInspector('c11122233344', 'jellyfin');
+    const portsContent = document.getElementById('ci-ports-content');
+    expect(portsContent.innerHTML).not.toContain('Web page found');
+    expect(portsContent.innerHTML).not.toContain('javascript:');
+  });
+
   it('opens inspector, fetches container details, and populates Overview, Ports, Mounts, and Env tabs', async () => {
     vi.spyOn(api, 'get').mockImplementation(async (url) => {
       if (url.includes('/details')) return mockContainerDetails;

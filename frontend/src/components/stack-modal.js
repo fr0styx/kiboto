@@ -22,6 +22,12 @@ let _activeStackName = null;
 let _activeStackDetails = null;
 let _fromCopilot = false; // compose text came from an AI answer (AI-22)
 
+/** A part's web page on this machine, or '' (only http and https: a label could hold any scheme). */
+export function webUrlOf(c) {
+  const url = c && c.webui_url ? String(c.webui_url).replace('[HOST]', window.location.hostname) : '';
+  return /^https?:\/\//i.test(url) ? url : '';
+}
+
 export function initStackModal() {
   if (document.getElementById('stack-inspector-overlay')) return;
 
@@ -590,7 +596,7 @@ function renderServicesList(containers) {
         </div>
 
         <div class="stk-row-7">
-          ${c.webui_url ? `<a href="${escapeHtml(c.webui_url.replace('[HOST]', window.location.hostname))}" target="_blank" rel="noopener noreferrer" class="btn-pill-toggle" style="font-size: var(--kb-fs-xs); padding: 2px 8px; text-decoration: none;">${ico('🌐')} ${t('stk.webui', 'Web UI')}</a>` : ''}
+          ${webUrlOf(c) ? `<a href="${escapeHtml(webUrlOf(c))}" target="_blank" rel="noopener noreferrer" class="btn-pill-toggle" style="font-size: var(--kb-fs-xs); padding: 2px 8px; text-decoration: none;">${ico('🌐')} ${t('stk.webui', 'Web UI')}</a>` : ''}
           <button class="btn-pill-toggle stack-inspect-container-btn is-small" data-cid="${escapeHtml(c.id)}">${ico('🔍')} ${t('stk.inspect', 'Container details')}</button>
         </div>
       </div>

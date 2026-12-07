@@ -206,6 +206,10 @@ def is_kiboto_own(cid: str, name: str) -> bool:
     return bool(host and cid and (cid.startswith(host) or host.startswith(cid)))
 
 
+# an app's web page on this machine: http(s)://[IP] or [HOST], a port or [PORT:n], then any path
+_WEBUI_HERE = re.compile(r"https?://\[(?:IP|HOST)\](?::(?:\d{1,5}|\[PORT:\d{1,5}\]))?(?:[/?#]\S*)?", re.I)
+
+
 def _parse_ports_and_webui(
     raw_ports: list,
     labels: dict,
@@ -259,8 +263,12 @@ def _parse_ports_and_webui(
     webui_url: str | None = None
     primary_port: int | None = None
 
-    # Heuristic 1: Unraid WebUI label (if present, replace [IP] with [HOST])
+    # Heuristic 1: Unraid WebUI label (if present, replace [IP] with [HOST]), only when it points at
+    # this machine: a template, a Compose file or a Git commit sets it, and "Open" must not lead to
+    # another host's look-alike sign-in page (OS10-APPSVM-12)
     unraid_webui = labels.get("net.unraid.docker.webui")
+    if unraid_webui and not _WEBUI_HERE.fullmatch(str(unraid_webui)):
+        unraid_webui = None
     if unraid_webui:
         match = re.search(r"\[PORT:(\d+)\]", unraid_webui)
         target_priv = int(match.group(1)) if match else None

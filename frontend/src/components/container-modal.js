@@ -1018,7 +1018,9 @@ function renderPortsTab(details) {
 
   const currentHost =
     typeof window !== 'undefined' && window.location.hostname ? window.location.hostname : 'localhost';
-  const webUrl = details.webui_url ? details.webui_url.replace('[HOST]', currentHost) : null;
+  const found = details.webui_url ? String(details.webui_url).replace('[HOST]', currentHost) : '';
+  // only a web address: a label could hold javascript: or any other scheme (OS10-APPSVM-12)
+  const webUrl = /^https?:\/\//i.test(found) ? found : null;
   const isHostNet =
     details.overview?.network_mode === 'host' ||
     (details.ports || []).some((p) => p.ip === 'host' || p.is_host_network);

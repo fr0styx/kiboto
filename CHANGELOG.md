@@ -192,6 +192,8 @@ Apps: someone who manages apps but is not an administrator now needs an administ
 
 Apps: a Compose file can no longer set the labels Compose and Kiboto keep for themselves; one could point "remove without a copy" at another app's folder.
 
+Apps: an app's "Web UI" and "Open the web page" links now lead only to a web page on this NAS; an app's label could point them at another site.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
