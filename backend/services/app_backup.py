@@ -72,27 +72,111 @@ def _format_bytes(num_bytes: int) -> str:
     return f"{num_f:.1f} PB"
 
 
-def get_app_backup_base_dir() -> str:
-    """
-    Returns the root directory where application archives are stored.
-    Prefers /mnt/user/appdata/.backups on NAS platforms, falls back to DATA_DIR/app_backups.
-    """
-    nas_appdata = os.path.join(POOL_PATH, "appdata")
-    if os.path.exists(nas_appdata) and os.access(nas_appdata, os.W_OK):
-        path = os.path.join(nas_appdata, ".backups")
+class NoBackupRoom(ValueError):
+    """A backup can't be written: on a managed host its folder would be on the system disk (no pool
+    yet), or the pool has too little free space. Said before anything is written (OS10-APPSVM-2)."""
+
+
+BACKUP_SPARE = 256 * 1024 * 1024  # left free on the pool beyond what the backup itself takes
+NO_POOL_FOR_BACKUPS = "Kiboto keeps no backups on the system disk: add a storage pool first, then back up again."
+
+
+def _pool_backup_base(kind: str) -> str:
+    """On a managed host, the backups' folder on a pool: `<machines' folder>/.backups` for kind "vms",
+    `<apps' folder>/.backups` for "appdata" (ADR 0015: on the same pool as what they copy). When that
+    folder is still on the system disk (machines kept from before a pool), the first pool's. "" before
+    there is a pool."""
+    from backend.hardware.pal import system_disk
+
+    if kind == "vms":
+        from backend.services import vm_places
+
+        root = vm_places.root()
     else:
-        path = os.path.join(DATA_DIR, "app_backups")
+        from backend.services import apps_place
+
+        root = apps_place.root()[0]
+    if root and not system_disk.on_it(root):
+        return os.path.join(root, ".backups")
+    pool = system_disk.first_pool()
+    return os.path.join(pool, kind, ".backups") if pool else ""
+
+
+def _backup_base(kind: str, old_name: str) -> str:
+    """The backups' folder for `kind`: on a managed host the pool's (_pool_backup_base, made here),
+    or there before a pool the data folder's, which is never written to (check_backup_room refuses
+    it) but still names the folder the guards keep apps away from. Elsewhere <main storage>/<kind>/
+    .backups when that folder is there and writable, else the data folder's."""
+    from backend.hardware.pal import system_disk
+
+    if system_disk.applies():
+        pool = _pool_backup_base(kind)
+        if not pool:
+            return os.path.join(DATA_DIR, old_name)
+        os.makedirs(pool, exist_ok=True)
+        return pool
+    top = os.path.join(POOL_PATH, kind)
+    if os.path.exists(top) and os.access(top, os.W_OK):
+        path = os.path.join(top, ".backups")
+    else:
+        path = os.path.join(DATA_DIR, old_name)
     os.makedirs(path, exist_ok=True)
     return path
 
 
-def get_app_backup_dir(app_name: str) -> str:
-    """Returns the dedicated folder for a specific application's backup archives."""
+def _nearest_folder(path: str) -> str:
+    path = os.path.abspath(path)
+    while not os.path.isdir(path) and os.path.dirname(path) != path:
+        path = os.path.dirname(path)
+    return path
+
+
+def check_backup_room(base: str, need: int = 0) -> None:
+    """NoBackupRoom when a backup of about `need` bytes can't be written in `base`: on a managed host
+    a folder on the system disk (SQLite, the journal, apt and boot copies share it, and it dies with
+    the backups on it), or anywhere too little free space, with how much is missing."""
+    from backend.hardware.pal import system_disk
+
+    if system_disk.on_it(base):
+        raise NoBackupRoom(NO_POOL_FOR_BACKUPS)
+    if need <= 0:
+        return
+    free = shutil.disk_usage(_nearest_folder(base)).free
+    want = int(need) + BACKUP_SPARE
+    if free < want:
+        missing = max(1, -(-(want - free) // 1024**3))
+        raise NoBackupRoom(
+            f"Not enough free space for this backup: about {_format_bytes(want)} is needed and "
+            f"{_format_bytes(free)} is free, so {missing} GB more is needed. Make room on the pool, then try again."
+        )
+
+
+def get_app_backup_base_dir() -> str:
+    """The root directory where application archives are stored (_backup_base)."""
+    return _backup_base("appdata", "app_backups")
+
+
+def get_app_backup_dir(app_name: str, need: int = 0) -> str:
+    """The folder for one application's archives, once check_backup_room allows `need` bytes there."""
     clean_name = (app_name or "unknown").strip().lstrip("/").replace(" ", "_")
     base = get_app_backup_base_dir()
+    check_backup_room(base, need)
     app_dir = os.path.join(base, clean_name)
     os.makedirs(app_dir, exist_ok=True)
     return app_dir
+
+
+def folders_bytes(folders: list[str]) -> int:
+    """What a list of folders (or files) takes on disk: the most an archive of them writes."""
+    from backend.hardware.pal import system_disk
+
+    total = 0
+    for f in folders:
+        try:
+            total += system_disk.allocated(f) if os.path.isdir(f) else os.lstat(f).st_blocks * 512
+        except OSError:
+            continue
+    return total
 
 
 def get_app_backups_registry() -> list[dict[str, Any]]:
@@ -830,7 +914,8 @@ def create_stack_backup(
     compose_yaml = _stack_compose(details, every)
     appdata_mounts, skipped_mounts = _sort_mounts(inspects, before_update=data_only)
     names = [str(i.get("Name", "")).lstrip("/") for i in inspects]
-    backup_dir = get_app_backup_dir(stack)
+    need = folders_bytes([str(m.get("source") or "") for m in appdata_mounts])
+    backup_dir = get_app_backup_dir(stack, need)  # refused before anything is written (OS10-APPSVM-2)
     ts = time.strftime("%Y%m%d_%H%M%S")
     backup_id = f"abk_{stack}_{uuid.uuid4().hex[:8]}"
     archive_filename = f"{stack}_{reason}_{ts}.tar.gz"
@@ -938,7 +1023,8 @@ def create_app_backup(
     # before an update (data_only) a shared folder is left as it is
     appdata_mounts, skipped_mounts = _sort_mounts([inspect_data], before_update=data_only)
 
-    backup_dir = get_app_backup_dir(cname)
+    need = folders_bytes([str(m.get("source") or "") for m in appdata_mounts])
+    backup_dir = get_app_backup_dir(cname, need)  # refused before anything is written (OS10-APPSVM-2)
     ts = time.strftime("%Y%m%d_%H%M%S")
     backup_id = f"abk_{cname}_{uuid.uuid4().hex[:8]}"
     archive_filename = f"{cname}_{reason}_{ts}.tar.gz"
@@ -1356,19 +1442,15 @@ def restore_app_backup(backup_id: str, recreate_container: bool = True) -> dict[
 
 
 def get_vm_backup_base_dir() -> str:
-    """Returns root directory where VM disk and config archives are stored."""
-    nas_vm_backups = os.path.join(POOL_PATH, "vms", ".backups")
-    if os.path.exists(os.path.join(POOL_PATH, "vms")) and os.access(os.path.join(POOL_PATH, "vms"), os.W_OK):
-        path = nas_vm_backups
-    else:
-        path = os.path.join(DATA_DIR, "vm_backups")
-    os.makedirs(path, exist_ok=True)
-    return path
+    """The root directory where VM disk and config archives are stored (_backup_base)."""
+    return _backup_base("vms", "vm_backups")
 
 
-def get_vm_backup_dir(vm_name: str) -> str:
+def get_vm_backup_dir(vm_name: str, need: int = 0) -> str:
+    """The folder for one machine's backups, once check_backup_room allows `need` bytes there."""
     clean_name = (vm_name or "unknown_vm").strip().replace(" ", "_")
     base = get_vm_backup_base_dir()
+    check_backup_room(base, need)
     d = os.path.join(base, clean_name)
     os.makedirs(d, exist_ok=True)
     return d
@@ -1434,7 +1516,7 @@ def create_vm_backup(
     vname = custom_name or raw_name
     vm_dir = target_vm.get("vm_dir") or os.path.join(pool_places.vms_root(DATA_DIR), vm_id)
 
-    backup_dir = get_vm_backup_dir(vname)
+    backup_dir = get_vm_backup_dir(vname, folders_bytes([vm_dir]))
     ts = time.strftime("%Y%m%d_%H%M%S")
     backup_id = f"vbk_{vname}_{uuid.uuid4().hex[:8]}"
     archive_filename = f"{vname}_{reason}_{ts}.tar.gz"

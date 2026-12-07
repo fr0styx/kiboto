@@ -2453,6 +2453,7 @@ async def backup_virtual_machine(
     /vms/jobs/{job_id}). A running machine keeps running: its disks are copied from a snapshot,
     the guest's files frozen for that moment when its agent answers."""
     from backend.services import vm_backup
+    from backend.services.app_backup import NoBackupRoom
 
     vms = await asyncio.to_thread(vm_qemu._load_vms)
     target = next((v for v in vms if v["id"] == vm_id), None)
@@ -2464,6 +2465,8 @@ async def backup_virtual_machine(
         started = await asyncio.to_thread(vm_backup.start, target, reason, principal.username, running)
     except vm_backup.BackupBusy as e:
         raise HTTPException(status_code=409, detail=e.said) from e
+    except NoBackupRoom as e:
+        raise HTTPException(status_code=507, detail=str(e)) from e
     return {"status": "started", **started}
 
 

@@ -141,6 +141,15 @@ def _vars_file(vm_id: str) -> str | None:
 # ---- the job ----
 
 
+def backup_bytes(vm: dict[str, Any]) -> int:
+    """About what a backup of the machine writes: what its disks hold, and its firmware settings."""
+    from backend.services.app_backup import folders_bytes
+
+    files = [d["path"] for d in disks_of(vm)]
+    vars_file = _vars_file(str(vm["id"]))
+    return folders_bytes([*files, *([vars_file] if vars_file else [])])
+
+
 def start(
     vm: dict[str, Any], reason: str = "on-demand", owner: str | None = None, running: bool = False
 ) -> dict[str, Any]:
@@ -149,6 +158,10 @@ def start(
     from backend.services.jobs import job_manager
 
     vm_id = str(vm["id"])
+    name = str(vm.get("name") or vm_id)
+    clean = re.sub(r"[^A-Za-z0-9_-]", "_", name)
+    # the pool's folder and its free space are checked before the job exists (OS10-APPSVM-2)
+    folder = get_vm_backup_dir(clean, backup_bytes(vm))
     with _LOCK:
         if vm_id in _RUNNING:
             raise BackupBusy(vm_id)
@@ -156,7 +169,6 @@ def start(
             raise BackupBusy(vm_id, "The machine is being moved or restored; back it up when that is done.")
         _RUNNING.add(vm_id)
     stop = threading.Event()
-    name = str(vm.get("name") or vm_id)
     job = job_manager.register(
         "vm_backup",
         f"Back up {name}",
@@ -165,9 +177,8 @@ def start(
         title_id="jobs.t.vm_backup",
         title_params={"name": name},
     )
-    clean = re.sub(r"[^A-Za-z0-9_-]", "_", name)
     backup_id = f"vbk_{clean}_{uuid.uuid4().hex[:8]}"
-    dest = os.path.join(get_vm_backup_dir(clean), f"{clean}_{reason}_{time.strftime('%Y%m%d_%H%M%S')}")
+    dest = os.path.join(folder, f"{clean}_{reason}_{time.strftime('%Y%m%d_%H%M%S')}")
     args = (job.id, dict(vm), backup_id, dest, reason, running, stop)
     threading.Thread(target=_run, args=args, daemon=True, name=f"vm-backup-{vm_id}").start()
     return {"job_id": job.id, "backup_id": backup_id}

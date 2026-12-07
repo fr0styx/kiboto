@@ -433,7 +433,7 @@ class AppRestoreRequest(BaseModel):
 )
 async def backup_container_app(container_id: str, req: AppBackupRequest | None = None):
     """Takes an on-demand backup of an installed container app's data and synthesized compose config."""
-    from backend.services.app_backup import create_app_backup
+    from backend.services.app_backup import NoBackupRoom, create_app_backup
 
     reason = req.reason if req else "on-demand"
     custom_name = req.custom_name if req else None
@@ -441,6 +441,8 @@ async def backup_container_app(container_id: str, req: AppBackupRequest | None =
         record = await asyncio.to_thread(create_app_backup, container_id, reason=reason, custom_name=custom_name)
         # the folders left out, and why: the page says so beside "backed up"
         return {"status": "ok", "backup": record, "skipped": record.get("skipped_mounts") or []}
+    except NoBackupRoom as e:  # no pool, or not enough room on it: said before anything is written
+        raise HTTPException(status_code=507, detail=str(e)) from e
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve)) from ve
     except Exception as e:

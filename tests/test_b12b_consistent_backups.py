@@ -187,7 +187,7 @@ def vm(tmp_path, monkeypatch):
     (vm_dir / "disk.qcow2").write_bytes(b"disk")
     (tmp_path / "vms.json").write_text(json.dumps([{"id": "vm1", "name": "win", "vm_dir": str(vm_dir)}]))
     monkeypatch.setattr(app_backup, "DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(app_backup, "get_vm_backup_dir", lambda name: str(tmp_path / "out"))
+    monkeypatch.setattr(app_backup, "get_vm_backup_dir", lambda name, *_a, **_kw: str(tmp_path / "out"))
     monkeypatch.setattr(app_backup, "save_app_backup_record", lambda record: None)
     (tmp_path / "out").mkdir()
     qmp = SimpleNamespace(alive=True, running=True, stop={"return": {}}, sent=[])

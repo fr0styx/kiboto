@@ -608,6 +608,8 @@ Messages to one person (a locked share link, a download of their data, a changed
 
 Virtual machines: the USB network adapter this NAS's own connection runs through can no longer be given to a machine (the NAS would drop off the network); the device picker marks it and the start refuses it.
 
+VMs and apps: on Kiboto OS, VM backups and app archives now go to a storage pool, never the system disk, and a backup that does not fit says how many GB are missing before it starts. Backups written on the system disk before are moved to the pool once.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

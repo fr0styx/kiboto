@@ -434,6 +434,12 @@ def _startup_schedulers() -> Any:
         grace_start()  # D9: what is in a bin now keeps 30 days from this first start
     except Exception as e:
         logger.warning(f"[Main] Could not start the Recycle Bin grace period: {e}")
+    try:
+        from backend.services import backup_place_move
+
+        backup_place_move.start_in_background()  # backups written on the system disk before (OS10-APPSVM-2)
+    except (ImportError, RuntimeError) as e:
+        logger.warning("[Main] Could not start moving backups off the system disk: %s", e)
     supervise("BackupScheduler", backup_scheduler_daemon, beat_every=60)
 
     from backend.services.scheduler import scheduler_daemon
