@@ -43,6 +43,8 @@ export const ROUTE_SCOPES = {
 // place -> and also any of these: a tool that needs a second right to be of use
 export const ROUTE_ALSO = {
   links: ['files:write', 'shares:user_write', 'storage:admin'], // making a link (share_links.py)
+  // Duplicates' one action, moving a copy to the Recycle Bin (backend/api/files/operations.py fs_delete)
+  duplicates: ['shares:manage', 'shares:user_write', 'storage:write', 'storage:admin'],
 };
 
 // place -> roles it is never for: kids and guests make no links (share_links.py NO_LINK_ROLES), so

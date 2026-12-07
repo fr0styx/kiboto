@@ -269,7 +269,7 @@ describe('opening an entry', () => {
     expect(ROUTE_SCOPES['apps/map']).toEqual(['containers:read', 'containers:manage']);
     expect(canOpen('apps/map', { scopes: ['shares:read'] })).toBe(false);
     expect(canOpen('apps/map', { scopes: ['containers:read'] })).toBe(true);
-    expect(canOpen('duplicates', { scopes: ['shares:read'] })).toBe(true);
+    expect(canOpen('duplicates', { scopes: ['shares:read', 'shares:user_write'] })).toBe(true);
     expect(canOpen('duplicates', { scopes: [] })).toBe(false);
   });
 });

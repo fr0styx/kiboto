@@ -644,6 +644,8 @@ Transfers: opened from Start or the top bar, the panel now shows your copies and
 
 Links I shared: no longer listed in Start or File Explorer for guests, kids and others who cannot make share links, where it only showed an error or an empty list.
 
+Duplicate files: no longer listed in Start for guests and other read-only people, who could see the list but not move any copy to the Recycle Bin.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
