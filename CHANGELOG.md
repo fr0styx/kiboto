@@ -282,6 +282,8 @@ Apps: containers and networks Kiboto installs now carry only Kiboto's own label 
 
 Kiboto OS: changes to shared folders are saved again when the file server's settings folder had been made by the system; it is given back to Kiboto at start.
 
+Kiboto OS: no more warning at start that the service files were not checked, and no half-written service file left behind after a power cut.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

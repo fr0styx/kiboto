@@ -412,6 +412,36 @@ def keep_debian(rel: str, path: str | None = None) -> str:
     return "written"
 
 
+def _may_write(folder: str) -> bool:
+    return os.access(folder, os.W_OK)
+
+
+def _drop_part(dst: str) -> None:
+    """The part an earlier write of a service file left beside it (cut off by a power cut or a kill)."""
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(dst + ".new")
+
+
+def _put_unit(dst: str, text: str) -> None:
+    """A service file written whole beside its place and renamed over it; a part an earlier write
+    left goes first, and this one's own part when it fails."""
+    part = dst + ".new"
+    _drop_part(dst)
+    done = False
+    try:
+        fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(part, dst)
+        done = True
+    finally:
+        if not done:
+            with contextlib.suppress(OSError):
+                os.unlink(part)
+
+
 def ensure_units(rel: str, run: Any = None, unit_dir: str | None = None, door_current: Any = None) -> list[str]:
     """The service files of the running version where an update made by an older one left older
     ones, or none (the host door's came after install.sh had run). The door is (re)started at each
@@ -419,7 +449,8 @@ def ensure_units(rel: str, run: Any = None, unit_dir: str | None = None, door_cu
     next start. Returns the files that changed."""
     unit_dir = unit_dir or UNIT_DIR  # read now, not when the module was loaded
     run = run or _run
-    changed = []
+    changed, waiting = [], []
+    may_write = _may_write(unit_dir)  # not the web process without root: the update helper (root) writes them
     for name in UNITS:
         src = os.path.join(rel, "packaging", name)
         try:
@@ -434,13 +465,19 @@ def ensure_units(rel: str, run: Any = None, unit_dir: str | None = None, door_cu
         try:
             with open(dst, encoding="utf-8") as f:
                 have = f.read()
-        except OSError:
+        except FileNotFoundError:
             have = ""
-        if have != want:
-            with open(dst + ".new", "w", encoding="utf-8") as f:
-                f.write(want)
-            os.replace(dst + ".new", dst)
+        except OSError:
+            continue  # one this process may not read is not its to replace
+        if not may_write:
+            waiting += [name] if have != want else []
+        elif have == want:
+            _drop_part(dst)
+        else:
+            _put_unit(dst, want)
             changed.append(name)
+    if waiting:
+        logger.info("[Update] service files root puts in place at the next update: %s", " ".join(waiting))
     if changed:
         run(["systemctl", "daemon-reload"], timeout=60)
         run(["systemctl", "enable", "-q", *changed], timeout=60)
