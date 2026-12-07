@@ -93,6 +93,20 @@ def new_pool_mount(value: str | None) -> str:
     return real
 
 
+# Folders door_mount_target made itself, so a refused or failed take-in removes only those and
+# never a folder that was there before (an empty one included).
+_MADE_FOR_TAKE_IN: set[str] = set()
+
+
+def made_for_take_in(path: str) -> bool:
+    """Whether door_mount_target made this folder for the take-in now under way (asked once)."""
+    real = os.path.realpath(path)
+    if real in _MADE_FOR_TAKE_IN:
+        _MADE_FOR_TAKE_IN.discard(real)
+        return True
+    return False
+
+
 def door_mount_target(path: str) -> str:
     """Where the host door mounts a pool it makes or takes in: a folder directly in the storage
     root, which only root may change, made by root through the storage root opened without
@@ -110,8 +124,9 @@ def door_mount_target(path: str) -> str:
         top = os.fstat(fd)
         if top.st_uid != os.geteuid() or top.st_mode & 0o022:
             raise ValueError(f"{root} may be changed by others, so no pool is mounted in it.")
-        with contextlib.suppress(FileExistsError):  # an existing folder is checked just below
+        with contextlib.suppress(FileExistsError):  # an existing folder is checked just below, and never removed
             os.mkdir(name, 0o755, dir_fd=fd)
+            _MADE_FOR_TAKE_IN.add(real)
         made = os.stat(name, dir_fd=fd, follow_symlinks=False)
         if not stat.S_ISDIR(made.st_mode) or made.st_uid != os.geteuid():
             raise ValueError(f"{real} is not a folder only root may change, so no pool is mounted on it.")

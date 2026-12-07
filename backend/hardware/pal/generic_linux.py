@@ -2160,7 +2160,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             self._run_cmd(["btrfs", "device", "scan"])
             mnt = target_mount or os.path.join(self._pool_path, pool_id)
             # made for this take-in: here, or a moment ago by the host door (door_mount_target)
-            made = not os.path.isdir(mnt) or pool_registry.unclaimed_folder(mnt)
+            made = not os.path.isdir(mnt) or (pool_rules.made_for_take_in(mnt) and pool_registry.unclaimed_folder(mnt))
             os.makedirs(mnt, exist_ok=True)
             pool_registry.protect(mnt, self._run_cmd)
             safe = ["-o", pool_registry.safe_options()]  # DOOR-19

@@ -318,6 +318,9 @@ def _fresh_hardware_state():
     from backend.services import copy_engine
 
     copy_engine._EJECTED_SLOTS.clear()  # a slot one test ejected skipped the next test's card (random order)
+    from backend.hardware.pal import pool_rules
+
+    pool_rules._MADE_FOR_TAKE_IN.clear()  # a folder one test's door made is not the next test's
     Z_STATE.critical_alert_at = 0.0
     Z_STATE.thermal_watchdog_engaged = False
     Z_STATE.cached_smart_data.clear()
