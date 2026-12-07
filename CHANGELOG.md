@@ -594,6 +594,8 @@ Desktop: the Start button on the dock, and Ctrl/Cmd+K, open Start while the Sett
 
 Start menu: a right-click on an item opens only that item's menu; before, the desktop menu opened beside it.
 
+Desktop: a dock button chosen with the keyboard keeps focus when the dock redraws, so Enter opens it; before, a window opening or closing could drop focus to the page.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

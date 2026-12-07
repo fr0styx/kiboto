@@ -425,6 +425,12 @@ export const DockManager = {
     if (!dock || !dockContainer) return;
 
     dock.classList.add('active');
+    // replaceChildren below takes every button out of the page for a moment, which drops keyboard focus
+    // to the page; the button that had it gets it back after the redraw
+    const before = Array.from(dock.querySelectorAll('.dock-item'));
+    const had = before.find((b) => b === document.activeElement || b.contains(document.activeElement)) || null;
+    const hadAt = had ? before.indexOf(had) : -1;
+    const hadWindow = had ? had.getAttribute('data-window-id') : null;
     const frag = document.createDocumentFragment();
 
     let hoverTimeout = null;
@@ -1202,9 +1208,17 @@ export const DockManager = {
     updateNotificationBadge();
 
     const dockButtons = Array.from(dock.querySelectorAll('.dock-item'));
+    const back = !had
+      ? null
+      : had.isConnected
+        ? had
+        : dockButtons.find((b) => hadWindow && b.getAttribute('data-window-id') === hadWindow) ||
+          dockButtons[hadAt] ||
+          null;
     dockButtons.forEach((btn, idx) => {
-      btn.setAttribute('tabindex', idx === 0 ? '0' : '-1');
+      btn.setAttribute('tabindex', (back ? btn === back : idx === 0) ? '0' : '-1');
     });
+    if (back) back.focus({ preventScroll: true });
 
     if (dock.classList.contains('dock-magnify-enabled')) {
       dock.querySelectorAll('.dock-item').forEach((item) => {
