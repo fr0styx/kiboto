@@ -2093,9 +2093,12 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                     "This install has no NFS server, so folders can't be shared over NFS here.", "nfs_no_server"
                 )
         full_path = self._not_on_the_system_disk(_samba_validate_share_path(path or self._default_share_folder(name)))
+        if export_smb and _SAMBA_PROVIDER.get("share_config_cls") is not None:
+            _samba_share_config_cls().refuse_new_path(full_path)  # private folders: their own share only (FM-25a)
         if export_nfs:  # refuse bad NFS settings before anything is created
             rule_cls = _nfs_export_rule_cls()
             rule_cls.refuse_unsafe(nfs_squash or "all_squash", nfs_anonuid, nfs_anongid)  # never root for a client
+            rule_cls.refuse_new_path(full_path)
             try:
                 rule_cls(
                     name=name,

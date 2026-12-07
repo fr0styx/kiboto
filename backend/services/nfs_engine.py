@@ -113,6 +113,13 @@ class NfsExportRule(BaseModel):
 
     refuse_unsafe = staticmethod(refuse_unsafe)  # for the storage adapter, which can't import services
 
+    @staticmethod
+    def refuse_new_path(path: str) -> None:
+        """For the storage adapter: SaidError when a new export would hold private folders."""
+        from backend.services.share_homes import refuse_new_nfs
+
+        refuse_new_nfs(path)
+
     # Every field ends up in exports(5) syntax, where a line break starts a new export.
     @field_validator("path")
     @classmethod
@@ -271,8 +278,11 @@ class NfsEngine:
 
     def add_or_update_export(self, rule: NfsExportRule) -> None:
         """Adds or updates an export rule and applies changes to host exportfs. SaidError for
-        settings that would let a client act as root."""
+        settings that would let a client act as root, or newly reach into private folders."""
         refuse_unsafe(rule.squash, rule.anonuid, rule.anongid)
+        from backend.services import share_homes
+
+        share_homes.refuse_nfs(rule, self._exports.get(rule.name), (FILE_SERVER_UID, FILE_SERVER_GID))  # FM-25a
         self._exports[rule.name] = rule
         self._save_exports()
         self.apply_exports()

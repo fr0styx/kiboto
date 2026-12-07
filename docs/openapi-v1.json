@@ -54582,6 +54582,28 @@
     "title": "ShareLimitRequest",
     "type": "object"
    },
+   "SharePrivateFix": {
+    "properties": {
+     "action": {
+      "description": "'narrow' (a folder inside the share's own) or 'unforce'",
+      "maxLength": 16,
+      "title": "Action",
+      "type": "string"
+     },
+     "path": {
+      "default": "",
+      "description": "For 'narrow': the folder the share points at now",
+      "maxLength": 4096,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "title": "SharePrivateFix",
+    "type": "object"
+   },
    "SmartScheduleUpdateRequest": {
     "properties": {
      "enabled": {
@@ -104941,6 +104963,66 @@
     "x-required-scopes": [
      "shares:manage",
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/shares/{name}/private-fix": {
+   "post": {
+    "description": "Fixes a share made before the rule that opens people's private folders (FM-25a): point it at\na folder inside its own that holds none, or stop opening its files as one account.",
+    "operationId": "fix_share_private_folders_api_v1_storage_shares__name__private_fix_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SharePrivateFix"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Fix Share Private Folders Api V1 Storage Shares  Name  Private Fix Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fix Share Private Folders",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "shares:manage"
     ]
    }
   },

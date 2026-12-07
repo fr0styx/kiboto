@@ -933,6 +933,9 @@ def _refresh_share_access() -> None:
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as e:
         logger.warning("Shares R4: the share lists were not folded: %s", e)
     refresh_access()
+    from backend.services import share_homes_fix
+
+    share_homes_fix.warn_at_start()  # shares made before FM-25a that open people's private folders
 
 
 @asynccontextmanager

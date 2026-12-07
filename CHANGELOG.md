@@ -124,6 +124,8 @@ Administrators give their own password to open another person's private folder; 
 
 API tokens no longer open another person's private folder.
 
+A network share or NFS export can no longer be made over the homes folder or inside a person's private folder, which went around the private-folder password. Shares made before keep working and show a warning with a fix on the Shares page.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

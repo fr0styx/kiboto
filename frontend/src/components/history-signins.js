@@ -59,6 +59,7 @@ const WORDS = {
   ],
   'machine.ssh_admin_keys': ['seclog.ssh_keys', '{user} changed the SSH keys for the machine'],
   'nfs.exports_made_safe': ['seclog.nfs_safe', 'Kiboto stopped NFS clients acting as root on some shares'],
+  'shares.private_fixed': ['seclog.share_private_fixed', "{user} fixed a share that opened people's private folders"],
   'public_links.close_port': ['seclog.close_port', '{user} closed the router port for public links'],
   'samba.session_disconnect': ['seclog.smb_disconnect', '{user} disconnected a file-sharing session'],
   'scripts.run': ['seclog.script_run', '{user} ran a script'],

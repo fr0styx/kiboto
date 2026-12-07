@@ -1735,6 +1735,24 @@ export function shareProtocolTags(s, services = {}) {
   return out.join('\n      ');
 }
 
+/** A share made before FM-25a that opens people's private folders: a warning and, for an administrator, its fixes. */
+export function sharePrivateWarning(s, canManageShares) {
+  if (!Array.isArray(s.opens_private) || !s.opens_private.length) return '';
+  const name = escapeHtml(s.name);
+  const fixes = canManageShares
+    ? `<div class="cv-row-2">
+        <button type="button" class="btn-share-private-narrow btn-pill-toggle is-small" data-share-name="${name}" data-path="${escapeHtml(s.mountpoint || '')}">${escapeHtml(t('shpriv.narrow', 'Point at a folder inside it'))}</button>
+        <button type="button" class="btn-share-private-unforce btn-pill-toggle is-small" data-share-name="${name}">${escapeHtml(t('shpriv.unforce', 'Stop opening as one account'))}</button>
+      </div>`
+    : '';
+  return `<div class="share-away share-private" role="alert">${escapeHtml(
+    t(
+      'shpriv.warning',
+      "This share holds people's private folders and opens every file as one account, so everyone who may use it can read them. Kiboto keeps serving it as it is until it is fixed."
+    )
+  )}${fixes}</div>`;
+}
+
 function buildShareCardInner(s, canManageShares) {
   const usedStr = formatBytes(s.used_bytes);
   const totalStr = formatBytes(s.total_bytes);
@@ -1765,6 +1783,7 @@ function buildShareCardInner(s, canManageShares) {
       }
     </div>
 
+    ${sharePrivateWarning(s, canManageShares)}
     ${
       s.on_system_disk && !s.pool_away
         ? `<div class="share-away share-system-disk" role="status">${escapeHtml(t('share.on_system_disk', 'This folder is on the system disk. If that disk fails, its files are lost: move them into a folder on a pool.'))}</div>`
@@ -1870,6 +1889,19 @@ function bindSharesGridEvents(grid, container) {
     if (activityBtn) {
       e.stopPropagation();
       import('./share-activity.js').then((m) => m.openShareActivity(activityBtn.dataset.shareName)); // Activity, part B
+      return;
+    }
+
+    const privateBtn = e.target.closest('.btn-share-private-narrow, .btn-share-private-unforce');
+    if (privateBtn) {
+      e.stopPropagation();
+      const sName = privateBtn.dataset.shareName;
+      const again = () => fetchAndRenderNetworkShares(container);
+      import('./share-private-fix.js').then((m) =>
+        privateBtn.classList.contains('btn-share-private-narrow')
+          ? m.askNarrow(sName, privateBtn.dataset.path || '', again)
+          : m.askUnforce(sName, again)
+      );
       return;
     }
 

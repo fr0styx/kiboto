@@ -1,0 +1,118 @@
+"""Network shares that reach into people's private folders (FM-25a).
+
+An administrator opens another person's private folder in Files only after giving their own
+password again. A network share whose folder is the homes folder, holds it, or lies inside one
+person's folder would go around that, above all when the file server opens every file in it as
+one account (SMB "force user"/"force group", or NFS clients mapped to one user): then whoever
+may use the share reads everyone's private files.
+
+So a share or export may not newly cover the homes, nor newly force one account on a folder
+that covers them. The private folders Kiboto shares itself ([homes] and each person's own
+versions) are written by the file server's settings, never stored as shares, and are not
+judged here. Shares made before the rule are not deleted or changed: they keep being served,
+show a warning with a fix on the Shares page, and are named once in the log at start.
+"""
+
+import os
+from typing import Any
+
+from backend.errors import SaidError
+
+SMB_COVERS = (
+    "This folder holds people's private folders. Choose a folder outside the homes folder: "
+    "each person reaches their own private folder already."
+)
+SMB_FORCES = (
+    "A share that holds people's private folders can't open files as one user or group: "
+    "clear force user and force group."
+)
+NFS_COVERS = "This folder holds people's private folders. Choose a folder outside the homes folder for an NFS share."
+NFS_FORCES = (
+    "An NFS share that holds people's private folders must map every client to the file "
+    "server's user (all_squash, 65534 and 100)."
+)
+
+
+def real_path(path: str) -> str:
+    return os.path.realpath(str(path or "")) if str(path or "").startswith("/") else ""
+
+
+def covers(path: str) -> bool:
+    """Whether a share of this folder reaches into people's private folders: it is the homes
+    folder, holds it, or lies inside it (one person's folder or a folder in it)."""
+    from backend import places
+
+    real = real_path(path)
+    if not real:
+        return False
+    for root in places.homes_roots():
+        root = root.rstrip("/") or "/"
+        if real == root or real.startswith(root + "/"):
+            return True
+        if real == "/" or root.startswith(real.rstrip("/") + "/"):
+            return True
+    return False
+
+
+def smb_forces(share: Any) -> bool:
+    """The file server opens every file of this share as one user or group."""
+    return bool(
+        str(getattr(share, "force_user", "") or "").strip() or str(getattr(share, "force_group", "") or "").strip()
+    )
+
+
+def nfs_forces(rule: Any, file_server: tuple[int, int]) -> bool:
+    """NFS clients act as someone other than the file server's own user (its uid and gid given by
+    nfs_engine): their own numbers (root_squash) or one chosen user, such as a folder's owner."""
+    uid, gid = file_server
+    return (
+        str(getattr(rule, "squash", "") or "") != "all_squash"
+        or int(getattr(rule, "anonuid", uid)) != uid
+        or int(getattr(rule, "anongid", gid)) != gid
+    )
+
+
+def _judge(new: Any, before: Any, forces: Any, covers_said: tuple[str, str], forces_said: tuple[str, str]) -> None:
+    if not covers(new.path):
+        return
+    was_covering = before is not None and covers(before.path)
+    if not was_covering:
+        raise SaidError(*covers_said)
+    if forces(new) and not forces(before):
+        raise SaidError(*forces_said)
+
+
+def refuse_smb(share: Any, before: Any = None) -> None:
+    """SaidError when saving this share would newly reach into people's private folders, or
+    newly open them as one account. A share that already did keeps what it had (its other
+    settings can still be changed, and a moved pool still moves it) until it is fixed."""
+    _judge(share, before, smb_forces, (SMB_COVERS, "share_covers_homes"), (SMB_FORCES, "share_force_on_homes"))
+
+
+def refuse_nfs(rule: Any, before: Any, file_server: tuple[int, int]) -> None:
+    """The same for an NFS export."""
+
+    def forces(r: Any) -> bool:
+        return nfs_forces(r, file_server)
+
+    _judge(rule, before, forces, (NFS_COVERS, "nfs_covers_homes"), (NFS_FORCES, "nfs_force_on_homes"))
+
+
+def smb_exposes(share: Any) -> bool:
+    """This share opens people's private folders to whoever may use it."""
+    return covers(share.path) and smb_forces(share)
+
+
+def nfs_exposes(rule: Any, file_server: tuple[int, int]) -> bool:
+    return covers(rule.path) and nfs_forces(rule, file_server)
+
+
+def refuse_new_smb(path: str) -> None:
+    """For a share about to be made (before its folder is): SaidError when it would cover homes."""
+    if covers(path):
+        raise SaidError(SMB_COVERS, "share_covers_homes")
+
+
+def refuse_new_nfs(path: str) -> None:
+    if covers(path):
+        raise SaidError(NFS_COVERS, "nfs_covers_homes")

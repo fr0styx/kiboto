@@ -210,11 +210,61 @@ def get_storage_shares() -> dict[str, Any]:
     """
     adapter = get_storage_platform()
     shares = adapter.list_shares()
+    observer = adapter.get_capabilities().is_observer_mode
+    opens = {} if observer else _opens_private_folders()
     return {
         "platform": adapter.get_platform_type().value,
-        "is_observer_mode": adapter.get_capabilities().is_observer_mode,
-        "shares": [s.model_dump() for s in shares],
+        "is_observer_mode": observer,
+        # a share made before the rule that opens people's private folders as one account (FM-25a)
+        "shares": [{**s.model_dump(), "opens_private": opens.get(s.name, [])} for s in shares],
     }
+
+
+def _opens_private_folders() -> dict[str, list[str]]:
+    from backend.services import share_homes_fix as share_homes
+
+    try:
+        return share_homes.exposing()
+    except (OSError, ValueError, RuntimeError) as e:
+        logger.debug("[Storage] Private folder check skipped: %s", one_line(e))
+        return {}
+
+
+class SharePrivateFix(BaseModel):
+    action: str = Field(..., max_length=16, description="'narrow' (a folder inside the share's own) or 'unforce'")
+    path: str = Field(default="", max_length=4096, description="For 'narrow': the folder the share points at now")
+
+
+@router.post("/shares/{name}/private-fix", dependencies=[Depends(require_scope("shares:manage"))])
+def fix_share_private_folders(
+    name: str,
+    req: SharePrivateFix,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Fixes a share made before the rule that opens people's private folders (FM-25a): point it at
+    a folder inside its own that holds none, or stop opening its files as one account."""
+    from backend.errors import SaidError
+    from backend.services import share_homes_fix as share_homes
+    from backend.users_db import log_security_event
+
+    if get_storage_platform().get_capabilities().is_observer_mode:
+        raise HTTPException(status_code=403, detail="Shares on this platform are managed by the host.")
+    try:
+        done = share_homes.fix(name, req.action, req.path)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=f"Share '{one_line(name)}' not found") from e
+    except SaidError as e:
+        raise ApiError(400, str(e), "invalid_share", text=e.text) from e
+    log_security_event(
+        "shares.private_fixed",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=client_ip(request),
+        details={"share": name, "action": req.action, "path": req.path, "over": done},
+    )
+    return {"name": name, "action": req.action, "changed": done, "opens_private": share_homes.exposing().get(name, [])}
 
 
 @router.get("/overview", dependencies=[Depends(require_scope("storage:read", "system:view"))])

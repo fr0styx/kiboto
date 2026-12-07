@@ -99,6 +99,13 @@ class SambaShareConfig(BaseModel):
     previous_versions: bool = False  # Windows Previous Versions from scheduled snapshots
     recycle_bin: bool = True  # what is deleted over SMB goes to the share's Recycle Bin (REL-15)
 
+    @staticmethod
+    def refuse_new_path(path: str) -> None:
+        """For the storage adapter: SaidError when a new share would hold private folders (FM-25a)."""
+        from backend.services.share_homes import refuse_new_smb
+
+        refuse_new_smb(path)
+
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 _PRINCIPAL = re.compile(r"^[@+&]{0,2}[A-Za-z0-9][A-Za-z0-9._ -]{0,63}$")
@@ -576,6 +583,9 @@ class SambaEngine:
         if not clean_name or reserved or clean_name.lower().startswith("homes."):
             raise SaidError("Share name cannot be empty, invalid or reserved", "share_bad_name")
         share.name = clean_name
+        from backend.services import share_homes
+
+        share_homes.refuse_smb(share, self._shares.get(clean_name))  # people's private folders (FM-25a)
 
         # Ensure directory exists if possible
         try:

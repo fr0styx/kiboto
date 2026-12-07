@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, require_scope
 from backend.confirmations import require_confirmation
-from backend.errors import SaidError
+from backend.errors import ApiError, SaidError
 from backend.hardware.pal_storage import (
     PlatformType,
     StoragePlatformDetector,
@@ -67,6 +67,8 @@ def create_or_update_samba_share(share: SambaShareConfig) -> SambaShareConfig:
         saved = engine.add_or_update_share(share)
         nas_name.refresh()  # a Time Machine share is announced to Macs (FEAT-09)
         return saved
+    except SaidError as e:  # in the reader's language (a share over private folders, FM-25a)
+        raise ApiError(400, str(e), "invalid_share", text=e.text) from e
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 

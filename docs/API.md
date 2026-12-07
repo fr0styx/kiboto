@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1230 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1231 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1198,6 +1198,7 @@ request and response schemas.
 | `PUT` | `/api/v1/storage/shares/{name}/compression` | any of `shares:manage`, `storage:admin` | Change a share's compression; it applies to data written from now on (FEAT-15) |
 | `GET` | `/api/v1/storage/shares/{name}/limit` | any of `storage:read`, `shares:manage` | A shared folder's size limit as chosen (B14) |
 | `PUT` | `/api/v1/storage/shares/{name}/limit` | any of `shares:manage`, `storage:admin` | Changes a shared folder's size limit (B14): set in its filesystem where it can hold one, else kept for Kiboto's own uploads; the answer s… |
+| `POST` | `/api/v1/storage/shares/{name}/private-fix` | `shares:manage` | Fixes a share made before the rule that opens people's private folders (FM-25a): point it at a folder inside its own that holds none, or… |
 | `PUT` | `/api/v1/storage/shares/{name}/time-machine` | `shares:manage` | Shares R3: changes a folder's Mac-backup size limit, or stops Mac backups to it, keeping every other setting of the share (the share rout… |
 | `GET` | `/api/v1/storage/smart/failure-predictions` | any of `storage:read`, `system:view` | Every drive's failure outlook, from its Drive Health verdict and how drives with the same counters fared in Backblaze's fleet (the separa… |
 | `GET` | `/api/v1/storage/smart/schedule` | any of `storage:read`, `system:view` | Returns current SMART test schedule, intervals, and last execution timestamps, plus short_test_when / extended_test_when: {every, day, da… |
