@@ -116,6 +116,8 @@ def test_the_person_not_told_when_nothing_was_done(client, auth_headers, told):
         "status": "ok",
         "sessions_ended": 0,
         "two_step_off": False,
+        "passkeys_removed": 0,
+        "alert_devices_removed": 0,
         "told": False,
     }
     assert not told

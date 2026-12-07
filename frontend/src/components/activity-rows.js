@@ -176,7 +176,7 @@ export function entryRow(row, { mine = false, actions = true, admin = false } = 
           ? html`<div class="actlog-actions">
               ${row.person ? html`<button type="button" class="btn-pill-toggle is-small" data-act="person">${t('actlog.only_person', 'Only this person')}</button>` : ''}
               ${row.address ? html`<button type="button" class="btn-pill-toggle is-small" data-act="address">${t('actlog.only_address', 'Only this address')}</button>` : ''}
-              ${admin && isAddress(row.address) ? html`<button type="button" class="btn-pill-toggle is-small is-danger" data-act="block">${t('actlog.block', 'Block this address')}</button>` : ''}
+              ${admin && isAddress(row.address) && !row.no_block ? html`<button type="button" class="btn-pill-toggle is-small is-danger" data-act="block">${t('actlog.block', 'Block this address')}</button>` : ''}
             </div>`
           : ''
       }

@@ -94,15 +94,21 @@ def _read_new(path: str) -> list[dict[str, str]]:
 def check_once(path: str = AUTH_LOG) -> int:
     """Counts the new failures; returns how many there were."""
     from backend.services import ip_block
-    from backend.users_db import log_security_event
+    from backend.users_db import get_user_by_username, log_security_event
 
     failures = new_failures(path)
     for f in failures:
         if ip_block.record_auth_failure(f["ip"], "SMB"):
             log_security_event("auth.lockout", "failure", actor_ip=f["ip"], details={"service": "SMB"})
     for (ip, user), count in Counter((f["ip"], f["user"]) for f in failures).items():
+        who = get_user_by_username(user) if user else None  # the person sees it in My activity
         log_security_event(
-            "smb.login.failure", "failure", actor_username=user or None, actor_ip=ip, details={"count": count}
+            "smb.login.failure",
+            "failure",
+            actor_id=who["id"] if who else None,
+            actor_username=user or None,
+            actor_ip=ip,
+            details={"count": count},
         )
     return len(failures)
 

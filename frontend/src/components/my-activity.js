@@ -2,10 +2,13 @@
  * My activity (Settings → My account): every person's own sign-ins, with the device and the
  * address, and the changes they made, newest first. The server reads the account from the
  * session (/api/activity/mine), so nobody sees anyone else's entries. "This wasn't me" leads to
- * what already helps: a new password, and signing out every other device.
+ * what already helps: a new password, and signing out every other device; and it lists what else
+ * signs in as the person (passkeys, access tokens, the shared folders password), each with a link
+ * to where it is removed or changed.
  */
 import { api } from '../api.js';
 import { t } from '../i18n.js';
+import { formatDateTime } from '../format.js';
 import { html } from '../html.js';
 import { dayLabel } from './events.js';
 import { entryRow } from './activity-rows.js';
@@ -39,7 +42,81 @@ export function goToDevices(doc = document) {
   return Boolean(devices);
 }
 
-const GO = { password: goToPassword, signout: signOutOthers, devices: goToDevices };
+/** Puts an element of My account (or another pane) in view, focusing it when it takes focus. */
+function bringIntoView(id, doc = document) {
+  const found = /** @type {HTMLElement | null} */ (doc.getElementById(id));
+  found?.scrollIntoView?.({ block: 'center' });
+  found?.focus?.();
+  return Boolean(found);
+}
+
+export const goToPasskeys = (doc = document) => bringIntoView('passkeys-card', doc);
+export const goToSmbPassword = (doc = document) => bringIntoView('btn-smb-password', doc);
+
+/** Access tokens live under Connections: that pane opens first. */
+export async function goToTokens(doc = document) {
+  await Promise.resolve(/** @type {any} */ (globalThis).openManagementSection?.('mgmt-pane-connections')).catch(
+    () => {}
+  );
+  return bringIntoView('api-tokens-list', doc);
+}
+
+const GO = {
+  password: goToPassword,
+  signout: signOutOthers,
+  devices: goToDevices,
+  passkeys: goToPasskeys,
+  tokens: goToTokens,
+  smb: goToSmbPassword,
+};
+
+const lastUsed = (when) =>
+  when
+    ? t('actlog.ways_used', 'last used {when}', { when: formatDateTime(when) })
+    : t('actlog.ways_unused', 'never used');
+
+/** The rows of "Also signs in as you": passkeys, tokens, the shared folders password. */
+export function waysInHtml(ways) {
+  const row = (what, go, label) =>
+    html`<li class="actlog-way"><span>${what}</span> <button type="button" class="btn-pill-toggle is-small" data-go="${go}">${label}</button></li>`;
+  const out = [];
+  for (const k of ways?.passkeys || [])
+    out.push(
+      row(
+        t('actlog.way_passkey', 'Passkey "{name}", {used}', { name: k.name || '—', used: lastUsed(k.last_used_at) }),
+        'passkeys',
+        t('actlog.way_remove', 'Remove')
+      )
+    );
+  for (const k of ways?.tokens || [])
+    out.push(
+      row(
+        t('actlog.way_bearer', 'Access token "{name}", {used}', {
+          name: k.name || '—',
+          used: lastUsed(k.last_used_at),
+        }),
+        'tokens',
+        t('actlog.way_remove', 'Remove')
+      )
+    );
+  if (ways?.smb === 'own')
+    out.push(
+      row(
+        t('actlog.way_smb_own', 'Your shared folders password (SMB)'),
+        'smb',
+        t('actlog.way_smb_new', 'Make a new one')
+      )
+    );
+  else if (ways?.smb)
+    out.push(
+      row(
+        t('actlog.way_smb_account', 'Your account password also opens the shared folders (SMB)'),
+        'password',
+        t('actlog.new_password', 'Choose a new password')
+      )
+    );
+  return out.join('');
+}
 
 /** Runs one of the "go" buttons, after `before` (opening My account) when there is one. */
 export async function goTo(go, before = null) {
@@ -78,6 +155,11 @@ export async function renderMyActivity(host = document.getElementById('my-activi
         <button type="button" class="btn-pill-toggle" data-go="password">${t('actlog.new_password', 'Choose a new password')}</button>
         <button type="button" class="btn-pill-toggle is-danger" data-go="signout">${t('users.sign_out_others', 'Sign out everywhere else')}</button>
       </div>
+      <details class="actlog-ways-box">
+        <summary>${t('actlog.ways_title', 'What else signs in as you')}</summary>
+        <p class="kb-sub actlog-ways-msg">${t('actlog.ways_intro', 'These also sign in as you. Remove or change any you did not set up:')}</p>
+        <ul class="actlog-ways"></ul>
+      </details>
     </div>`;
   const list = /** @type {HTMLElement} */ (host.querySelector('.actlog-list'));
   const msg = /** @type {HTMLElement} */ (host.querySelector('.actlog-msg'));
@@ -136,6 +218,25 @@ export async function renderMyActivity(host = document.getElementById('my-activi
     if (go) goTo(go, opts.before);
   };
   older.addEventListener('click', () => load(true));
+  const ways = /** @type {HTMLDetailsElement} */ (host.querySelector('.actlog-ways-box'));
+  ways.addEventListener('toggle', () => {
+    if (ways.open && !ways.dataset.loaded) loadWaysIn(ways);
+  });
   await load(false);
   return { load };
+}
+
+/** Fills "What else signs in as you" once, when it is first opened. */
+export async function loadWaysIn(box) {
+  box.dataset.loaded = '1';
+  const ul = /** @type {HTMLElement} */ (box.querySelector('.actlog-ways'));
+  const msg = /** @type {HTMLElement} */ (box.querySelector('.actlog-ways-msg'));
+  try {
+    const rows = waysInHtml(await api.get('/api/auth/me/ways-in'));
+    ul.innerHTML = rows;
+    if (!rows) msg.textContent = t('actlog.ways_none', 'Nothing else: only your password signs in as you.');
+  } catch (err) {
+    delete box.dataset.loaded; // the next opening tries again
+    msg.textContent = t('actlog.ways_failed', "Couldn't load the list: {error}", { error: err?.message || '' });
+  }
 }

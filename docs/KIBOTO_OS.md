@@ -92,8 +92,10 @@ beside `install.sh`, while Kiboto OS is in beta on the
    machine to try again. The whole log is in `/var/log/kiboto-install.log`.
 
 Root may sign in over SSH with that password from the home network (an address of a private network,
-not a global IPv6 address) until the first sign-in to Kiboto's page; a key, or the machine's own
-screen, signs in from anywhere. That turns
+or a global IPv6 address inside a prefix the machine's own network card is on; any other global
+address is refused) until the first sign-in to Kiboto's page; a key, or the machine's own screen,
+signs in from anywhere. A small timer, `kiboto-ssh-lan.timer`, keeps that list of the machine's own
+IPv6 prefixes current every five minutes and turns itself off after the first sign-in. That turns
 password sign-in over SSH off; keys put on the image still sign in, and Settings, This machine has
 the switch to turn passwords back on. **SSH keys** on the same card puts your public keys on an
 administrator account of their own, `kibadmin` (no password, may use `sudo`), never on root's;

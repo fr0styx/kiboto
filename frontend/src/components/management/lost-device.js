@@ -1,6 +1,7 @@
 // "Lost phone or tablet?" in a person's edit dialog (Users decision 8, SET-19 stage 2): sign them
 // out on every device and, if asked, turn off their two-step code so they can set it up on a new
-// phone. The server asks for the administrator's own password and tells the person.
+// phone, and remove their passkeys (ticked: a passkey on the lost phone still signs in). Their alerts
+// stop on every device. The server asks for the administrator's own password and tells the person.
 import { api } from '../../api.js';
 import { escapeHtml } from '../../utils.js';
 import { t } from '../../i18n.js';
@@ -12,6 +13,8 @@ export function lostDeviceHtml(name) {
     <p class="usr-xs-muted">${escapeHtml(t('lost.help', 'Sign {name} out on every device. If their two-step code was on that phone, turn it off too, so they can set it up on a new one. They are told.', { name }))}</p>
     <label class="lost-row"><input type="checkbox" data-lost-sign-out checked> ${escapeHtml(t('lost.sign_out', 'Sign out on every device'))}</label>
     <label class="lost-row"><input type="checkbox" data-lost-two-step> ${escapeHtml(t('lost.two_step', 'Turn off two-step sign-in'))}</label>
+    <label class="lost-row"><input type="checkbox" data-lost-passkeys checked> ${escapeHtml(t('lost.passkeys', 'Remove their passkeys'))}</label>
+    <p class="usr-xs-muted">${escapeHtml(t('lost.alerts_note', 'Alerts stop on all their devices too; they allow them again on the ones they still have.'))}</p>
     <label class="lost-row">${escapeHtml(t('lost.own_pw', 'Your own password'))} <input type="password" class="tz-text-input" autocomplete="current-password" data-lost-pw></label>
     <button type="button" class="btn-pill-toggle is-small is-danger" data-lost-go>${escapeHtml(t('lost.go', 'Do this now'))}</button>`;
 }
@@ -28,7 +31,19 @@ export function lostDoneText(r, name, signedOut) {
     );
   else if (signedOut) parts.push(t('lost.done_none', '{name} was not signed in anywhere.', { name }));
   if (r.two_step_off) parts.push(t('lost.done_two_step', 'Two-step sign-in is off for {name}.', { name }));
-  if (r.sessions_ended || r.two_step_off) {
+  if (r.passkeys_removed)
+    parts.push(
+      t('lost.done_passkeys', 'Passkeys removed: {n}.', {
+        n: r.passkeys_removed,
+      })
+    );
+  if (r.alert_devices_removed)
+    parts.push(
+      t('lost.done_alerts', 'Devices that no longer get alerts: {n}.', {
+        n: r.alert_devices_removed,
+      })
+    );
+  if (r.sessions_ended || r.two_step_off || r.passkeys_removed || r.alert_devices_removed) {
     parts.push(
       r.told
         ? t('lost.done_told', 'They were told.')
@@ -43,8 +58,9 @@ export async function submitLostDevice(box, user) {
   const pw = /** @type {HTMLInputElement} */ (box.querySelector('[data-lost-pw]'));
   const signOut = /** @type {HTMLInputElement} */ (box.querySelector('[data-lost-sign-out]')).checked;
   const twoStep = /** @type {HTMLInputElement} */ (box.querySelector('[data-lost-two-step]')).checked;
-  if (!signOut && !twoStep) {
-    showToast(t('lost.choose', 'Choose at least one of the two.'), 'error');
+  const passkeys = Boolean(/** @type {HTMLInputElement | null} */ (box.querySelector('[data-lost-passkeys]'))?.checked);
+  if (!signOut && !twoStep && !passkeys) {
+    showToast(t('lost.choose_one', 'Choose at least one thing to do.'), 'error');
     return null;
   }
   const password = pw.value;
@@ -54,6 +70,7 @@ export async function submitLostDevice(box, user) {
       current_password: password,
       sign_out: signOut,
       turn_off_two_step: twoStep,
+      remove_passkeys: passkeys,
     });
     showToast(lostDoneText(r, user.username, signOut), 'success');
     return r;

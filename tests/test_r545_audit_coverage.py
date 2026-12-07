@@ -177,7 +177,7 @@ def test_lost_device_service(monkeypatch) -> None:
     monkeypatch.setattr("backend.users_db.disable_user_mfa", lambda uid: True)
     monkeypatch.setattr("backend.services.mfa_policy.forget", lambda uid: forgotten.append(uid))
     done = lost_device.carry_out({"id": "u2", "username": "alice"}, sign_out=True, turn_off_two_step=True)
-    assert done == {"sessions_ended": 1, "two_step_off": True}
+    assert done == {"sessions_ended": 1, "two_step_off": True, "passkeys_removed": 0, "alert_devices_removed": 0}
     assert revoked == ["u2"] and forgotten == ["u2"]
 
     events = []

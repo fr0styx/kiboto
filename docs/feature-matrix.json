@@ -725,7 +725,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Kids and guests make no links for outsiders (download, send-me-files or album links); a link one of them made before stops working and stays listed for an administrator. Guests only read, their own private folder included: in the page, over SMB, WebDAV and SFTP, and they restore no earlier versions into it."
+          "note": "Kids and guests make no links for outsiders (download, send-me-files or album links); a link one of them made before stops working and stays listed for an administrator. Guests only read, their own private folder included: in the page, over SMB, WebDAV and SFTP, and they restore no earlier versions into it. For a lost phone or tablet an administrator signs the person out everywhere, removes their passkeys (ticked by default) and can turn off their two-step code; their alerts stop on all their devices."
         },
         {
           "name": "Start menu: every app in one place, one search, and All apps on phones",
@@ -937,7 +937,8 @@
           "name": "Server name, time zone and the SSH switch",
           "beside": "host",
           "linux": "host",
-          "os": "yes"
+          "os": "yes",
+          "note": "On Kiboto OS, until the first sign-in to Kiboto's page, the install's root password signs in over SSH only from the home network: private, CGNAT, link-local and ULA addresses, and global IPv6 addresses inside a prefix the machine's own network card is on (followed every five minutes). Other addresses need a key. Tried in tests, not yet on a virtual machine."
         },
         {
           "id": "ntp_sync",
@@ -1017,7 +1018,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Activity is an app of its own, found in the Start menu and under Settings → Security; it is on nobody's desktop or dock until they add it there. In it, administrators and Auditors see one newest-first timeline: every sign-in, every change made through Kiboto (who, which device and address, what, and whether it worked; never what was typed), file activity and system events, filtered by person, device or address, kind, what set it off and date, grouped by person or address, and saved as CSV or JSON. An administrator can block an address from an entry. Each person sees their own sign-ins and changes in the app and under My account, with a way to choose a new password and sign out other devices. Sign-ins and changes are kept a year, files and events 90 days, on the app-data disk; an alert comes before the size cap drops anything early. A copy can go to a syslog server (RFC 5424 over UDP, TCP or TLS, off by default), and chosen kinds of activity can send alerts. Private home folders never show. Tried in tests, not yet on a real machine."
+          "note": "Activity is an app of its own, found in the Start menu and under Settings → Security; it is on nobody's desktop or dock until they add it there. In it, administrators and Auditors see one newest-first timeline: every sign-in, every change made through Kiboto (who, which device and address, what, and whether it worked; never what was typed), file activity and system events, filtered by person, device or address, kind, what set it off and date, grouped by person or address, and saved as CSV or JSON. An administrator can block an address from an entry, except the reader's own address, the reverse proxy's and the NAS's own, which are refused. Each person sees their own sign-ins (failed ones too) and changes in the app and under My account, with a way to choose a new password and sign out other devices, and a list of what else signs in as them (passkeys, access tokens, the shared folders password) with a link to remove or change each. Sign-ins and changes are kept a year, files and events 90 days, on the app-data disk; an alert comes before the size cap drops anything early. A copy can go to a syslog server (RFC 5424 over UDP, TCP or TLS, off by default), and chosen kinds of activity can send alerts. Private home folders never show. Tried in tests, not yet on a real machine."
         },
         {
           "id": "kernel_diagnostics",

@@ -141,6 +141,8 @@ describe('activity rows', () => {
     line.click();
     expect(details.hidden).toBe(true);
     expect(entryRow(signin, { admin: false }).querySelector('[data-act="block"]')).toBeNull();
+    // the reader's own address, the reverse proxy's and the NAS's can't be blocked: no button
+    expect(entryRow({ ...signin, no_block: 'nas' }, { admin: true }).querySelector('[data-act="block"]')).toBeNull();
     expect(entryRow(signin, { actions: false }).querySelector('.actlog-actions')).toBeNull();
     expect(entryRow({ ...change, result: 'warning' }).querySelector('.kb-tag--warn')).not.toBeNull();
     const mine = entryRow(change, { mine: true });

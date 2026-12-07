@@ -891,6 +891,8 @@ export default {
   "ev.iso_uploaded.title": "ISO uploaded",
   "ev.log_cleared.msg": "{who} cleared the event log.",
   "ev.log_cleared.title": "Event log cleared",
+  "ev.lost_device_passkeys.msg": "{admin} removed the passkeys of {user}.",
+  "ev.lost_device_passkeys.title": "Passkeys removed",
   "ev.lost_device_signed_out.msg": "{admin} signed {user} out on every device.",
   "ev.lost_device_signed_out.title": "Signed out everywhere",
   "ev.lost_device_two_step.msg": "{admin} turned off two-step sign-in for {user}.",

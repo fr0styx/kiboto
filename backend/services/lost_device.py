@@ -19,9 +19,14 @@ def sessions_of(user_id: str) -> list[dict[str, Any]]:
     ]
 
 
-def carry_out(target: dict[str, Any], sign_out: bool, turn_off_two_step: bool) -> dict[str, Any]:
-    """Signs the person out on every device and/or turns off their two-step code."""
-    from backend.services import mfa_policy
+def carry_out(
+    target: dict[str, Any], sign_out: bool, turn_off_two_step: bool, remove_passkeys: bool = False
+) -> dict[str, Any]:
+    """Signs the person out on every device and/or turns off their two-step code and/or removes
+    their passkeys (a passkey on the lost phone still signs in). The browsers and phones that get
+    the person's alerts always stop getting them: the lost one among them would show alerts on its
+    lock screen. The person allows alerts again on the devices they still have."""
+    from backend.services import mfa_policy, passkeys, web_push
     from backend.users_db import disable_user_mfa, get_user_mfa, list_user_sessions, revoke_all_sessions_for_user
 
     ended = 0
@@ -32,7 +37,17 @@ def carry_out(target: dict[str, Any], sign_out: bool, turn_off_two_step: bool) -
     if turn_off_two_step and (get_user_mfa(target["id"]) or {}).get("mfa_enabled"):
         two_step_off = bool(disable_user_mfa(target["id"]))
         mfa_policy.forget(target["id"])
-    return {"sessions_ended": ended, "two_step_off": two_step_off}
+    passkeys_removed = 0
+    if remove_passkeys:
+        passkeys_removed = len(passkeys.list_for(target["id"]))
+        passkeys.forget_user(target["id"])
+    alerts_removed = web_push.forget_person(str(target.get("username") or ""))
+    return {
+        "sessions_ended": ended,
+        "two_step_off": two_step_off,
+        "passkeys_removed": passkeys_removed,
+        "alert_devices_removed": alerts_removed,
+    }
 
 
 def _notice(admin: str, done: dict[str, Any]) -> str:
@@ -41,6 +56,10 @@ def _notice(admin: str, done: dict[str, Any]) -> str:
         what.append("signed you out on every device")
     if done["two_step_off"]:
         what.append("turned off your two-step sign-in, so you can set it up on a new phone")
+    if done.get("passkeys_removed"):
+        what.append("removed your passkeys, so you can add them again on the devices you still have")
+    if done.get("alert_devices_removed"):
+        what.append("stopped alerts on your devices, so allow them again on the ones you still have")
     if not what:
         return ""
     when = time.strftime("%Y-%m-%d %H:%M")
@@ -75,6 +94,13 @@ def record(target: dict[str, Any], admin_id: str, admin: str, ip: str, done: dic
             "Two-step sign-in turned off",
             f"{admin} turned off two-step sign-in for {who}.",
             event_text("lost_device_two_step", admin=admin, user=who),
+        )
+    if done.get("passkeys_removed"):
+        add_event(
+            "warning",
+            "Passkeys removed",
+            f"{admin} removed the passkeys of {who}.",
+            event_text("lost_device_passkeys", admin=admin, user=who),
         )
     message = _notice(admin, done)
     if not message:

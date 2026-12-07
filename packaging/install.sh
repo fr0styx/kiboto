@@ -830,6 +830,8 @@ uninstall() {
   # the firewall's rules stay loaded after its unit stops
   nft delete table inet kiboto 2>/dev/null || true
   if command -v update-grub >/dev/null 2>&1; then update-grub >/dev/null 2>&1 || true; fi
+  systemctl disable --now kiboto-ssh-lan.timer 2>/dev/null || true
+  rm -f /etc/systemd/system/kiboto-ssh-lan.timer /etc/systemd/system/kiboto-ssh-lan.service /usr/local/sbin/kiboto-ssh-lan
   rm -f /etc/sudoers.d/kiboto-admin /etc/ssh/sshd_config.d/kiboto.conf /etc/issue.d/kiboto-secure-boot.issue
   if [ -f /etc/ssh/sshd_config.d/00-kiboto-sign-in.conf ]; then
     rm -f /etc/ssh/sshd_config.d/00-kiboto-sign-in.conf

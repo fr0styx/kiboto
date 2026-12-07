@@ -114,6 +114,12 @@ Kids and guests can no longer make download or "send me files" links for outside
 
 Guests only read their own private folder, over SMB, in Files and through restoring an earlier version too.
 
+Blocking an address by hand is refused for your own address, the reverse proxy's and the NAS's own, and Activity shows no block button on them.
+
+Lost phone or tablet also removes the person's passkeys (ticked by default) and stops their alerts on every device.
+
+Kiboto OS: before setup is done, the install's root password over SSH is also accepted from the machine's own global IPv6 network; other global addresses are still refused.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -309,6 +315,8 @@ Photos: a gear opens Photo settings, with For me (how Photos opens and sorts, Pe
 Settings → My account and Kib's folder list lead to Photo settings.
 
 Photos: a Timeline | Folders switch. Folders shows the folders Photos reads as a tree with breadcrumbs, says when Kib is still reading a folder, and shows a sleeping drive's small copies without waking it. The choice is kept for each person.
+
+"This wasn't me" in My activity lists your passkeys, access tokens and shared folders password, each with a link to remove or change it; failed sign-ins now show there too.
 
 #### Changed
 

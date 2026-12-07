@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1228 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1229 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -123,6 +123,7 @@ request and response schemas.
 | `GET` | `/api/v1/auth/me` | signed in | Get Current User Profile |
 | `PUT` | `/api/v1/auth/me/preferences` | signed in | The signed-in person's own settings (B11, UX-23); only the keys sent change |
 | `POST` | `/api/v1/auth/me/smb-password` | signed in ⏱ | A password for the network shares only, shown once (B11, SEC-28): with two-factor sign-in on, the account password no longer opens SMB, w… |
+| `GET` | `/api/v1/auth/me/ways-in` | signed in | What else signs in as this person besides the password, for "This wasn't me": their passkeys, their access tokens, and whether the shared… |
 | `POST` | `/api/v1/auth/mfa/challenge` | public ⏱ | Mfa Challenge |
 | `POST` | `/api/v1/auth/mfa/disable` | signed in ⏱ | Disable Mfa |
 | `POST` | `/api/v1/auth/mfa/enable` | signed in ⏱ | Enable Mfa |

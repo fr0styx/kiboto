@@ -9,6 +9,7 @@ from backend.users_db import create_user
 ANY_SIGNED_IN = {
     # their own account, sign-in and devices
     "/api/v1/auth/me": "their own account",
+    "/api/v1/auth/me/ways-in": "their own passkeys, tokens and shared folders password, names only (UI-11)",
     "/api/v1/snapshots/mine": "their own private folder's snapshots (E3)",
     "/api/v1/snapshots/mine/{name}/browse": "one of their own private folder's snapshots, checked in the route (E3)",
     "/api/v1/auth/mfa/status": "their own two-factor state",

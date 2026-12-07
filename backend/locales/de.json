@@ -496,6 +496,8 @@
  "ev.iso_uploaded.title": "ISO hochgeladen",
  "ev.log_cleared.msg": "{who} hat das Ereignisprotokoll geleert.",
  "ev.log_cleared.title": "Ereignisprotokoll geleert",
+ "ev.lost_device_passkeys.msg": "{admin} hat die Passkeys von {user} entfernt.",
+ "ev.lost_device_passkeys.title": "Passkeys entfernt",
  "ev.lost_device_signed_out.msg": "{admin} hat {user} auf allen Geräten abgemeldet.",
  "ev.lost_device_signed_out.title": "Überall abgemeldet",
  "ev.lost_device_two_step.msg": "{admin} hat die zweistufige Anmeldung für {user} ausgeschaltet.",

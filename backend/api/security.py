@@ -2,9 +2,10 @@
 
 import ipaddress
 import threading
+from collections.abc import Callable
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
@@ -57,15 +58,65 @@ def list_ip_blocks() -> list[dict[str, Any]]:
 
 
 @router.post("/ip-blocks", dependencies=[Depends(require_scope("system:config"))])
-def add_ip_block(req: BlockRequest) -> dict[str, Any]:
+def add_ip_block(req: BlockRequest, request: Request) -> dict[str, Any]:
     try:
         ipaddress.ip_address(req.ip)
     except ValueError:
         raise HTTPException(status_code=400, detail="Not an IP address") from None
+    kind = own_address_judge(request)(req.ip)
+    if kind:
+        from backend.errors import ApiError, said
+
+        raise ApiError(
+            400, OWN_ADDRESS_WORDS[kind], "block_own_address", text=said(f"block_own_{kind}"), extra={"kind": kind}
+        )
     seconds = int(req.hours * 3600) if req.hours else None
     if not ip_block.block(req.ip, req.reason, seconds=seconds):
         raise HTTPException(status_code=400, detail="Loopback and trusted addresses can't be blocked")
     return {"status": "ok"}
+
+
+OWN_ADDRESS_WORDS = {
+    "self": "This is your own address: blocking it would shut you out of Kiboto. It can't be blocked here.",
+    "proxy": "This is the reverse proxy's address: blocking it would block everyone behind the proxy. "
+    "It can't be blocked here.",
+    "nas": "This is the NAS itself: blocking it would cut Kiboto off from its own services. It can't be blocked here.",
+}
+
+
+def own_address_judge(request: Request) -> Callable[[str], str]:
+    """A judge of addresses that are never blocked by hand: "self" for the address this request
+    is counted under, "proxy" for the reverse proxy's (a configured trusted proxy, or the peer this
+    request came through when that peer is a proxy), "nas" for an address of this machine's own
+    interfaces; "" for any other. This machine's addresses are read once per judge."""
+    from backend.auth import client_ip, counter_ip, is_ip_in_trusted_proxies
+    from backend.services import ssrf_guard
+
+    def addr(text: str) -> Any:
+        try:
+            return ipaddress.ip_address(str(text or "").split("%")[0])
+        except ValueError:
+            return None
+
+    mine = {addr(client_ip(request)), addr(counter_ip(request))} - {None}
+    peer = addr(request.client.host if request.client else "")
+    behind_proxy = peer is not None and peer not in mine
+    nas: set[Any] | None = None
+
+    def kind(ip: str) -> str:
+        nonlocal nas
+        a = addr(ip)
+        if a is None:
+            return ""
+        if a in mine:
+            return "self"
+        if is_ip_in_trusted_proxies(str(a)) or (behind_proxy and a == peer):
+            return "proxy"
+        if nas is None:
+            nas = {addr(x) for x in ssrf_guard.own_addresses()} - {None}
+        return "nas" if a in nas else ""
+
+    return kind
 
 
 @router.delete("/ip-blocks/{ip}", dependencies=[Depends(require_scope("system:config"))])

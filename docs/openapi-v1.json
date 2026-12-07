@@ -35166,6 +35166,11 @@
       "title": "Current Password",
       "type": "string"
      },
+     "remove_passkeys": {
+      "default": false,
+      "title": "Remove Passkeys",
+      "type": "boolean"
+     },
      "sign_out": {
       "default": true,
       "title": "Sign Out",
@@ -62658,7 +62663,7 @@
   },
   "/api/v1/activity": {
    "get": {
-    "description": "Everything Kiboto recorded, newest first: changes, sign-ins and security events, file\nactivity and the event log, filtered and paged on the server.",
+    "description": "Everything Kiboto recorded, newest first: changes, sign-ins and security events, file\nactivity and the event log, filtered and paged on the server. An entry whose address is the\nreader's own, the reverse proxy's or the NAS's says so in `no_block` (it can't be blocked).",
     "operationId": "activity_api_v1_activity_get",
     "parameters": [
      {
@@ -67298,6 +67303,32 @@
     "x-rate-limit": {
      "description": "Wrong passwords lock this for the account for a while."
     }
+   }
+  },
+  "/api/v1/auth/me/ways-in": {
+   "get": {
+    "description": "What else signs in as this person besides the password, for \"This wasn't me\": their\npasskeys, their access tokens, and whether the shared folders (SMB) take a password of\ntheir own or the account password. Names and dates only, never a secret.",
+    "operationId": "my_ways_in_api_v1_auth_me_ways_in_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "My Ways In",
+    "tags": [
+     "Authentication & Security"
+    ]
    }
   },
   "/api/v1/auth/mfa/challenge": {

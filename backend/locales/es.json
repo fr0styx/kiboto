@@ -496,6 +496,8 @@
  "ev.iso_uploaded.title": "ISO subida",
  "ev.log_cleared.msg": "{who} vació el registro de eventos.",
  "ev.log_cleared.title": "Registro de eventos vaciado",
+ "ev.lost_device_passkeys.msg": "{admin} quitó las llaves de acceso de {user}.",
+ "ev.lost_device_passkeys.title": "Llaves de acceso quitadas",
  "ev.lost_device_signed_out.msg": "{admin} cerró la sesión de {user} en todos sus dispositivos.",
  "ev.lost_device_signed_out.title": "Sesión cerrada en todas partes",
  "ev.lost_device_two_step.msg": "{admin} desactivó el inicio de sesión en dos pasos de {user}.",

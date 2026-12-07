@@ -32,7 +32,8 @@ if [ -n "$root_dev" ]; then
   rmdir /target/mnt/kiboto-top 2>/dev/null || true
 fi
 
-# The root password signs in only from the home network (private, CGNAT, link-local and ULA addresses):
+# The root password signs in only from the home network (private, CGNAT, link-local and ULA addresses,
+# and the machine's own global IPv6 network: kiboto-ssh-lan, further down):
 # until setup has finished nothing guards SSH, and a global IPv6 address is reachable from outside;
 # a key, or the machine's own console, signs in from anywhere. "Match all" ends the block, so sshd's
 # own settings after this file are global again.
@@ -180,3 +181,59 @@ TimeoutStartSec=10800
 WantedBy=multi-user.target
 UNIT
 in-target systemctl enable kiboto-firstboot.service
+
+# A home network with its own global IPv6 addresses (most IPv6 providers) counts as home too: until
+# setup has finished, kiboto-ssh-lan adds the on-link global prefixes of the machine's own network
+# interfaces (not container bridges or tunnels; nothing shorter than /48) to kiboto.conf's Match Address line, at start
+# and every five minutes, so a prefix the provider changes follows. Routes through a gateway, that
+# is everyone outside, are never added. After the first sign-in to Kiboto it puts the line back and
+# turns its timer off.
+mkdir -p /target/usr/local/sbin
+cat > /target/usr/local/sbin/kiboto-ssh-lan <<'LANSSH'
+#!/bin/sh
+# Written by Kiboto's install image: see /etc/ssh/sshd_config.d/kiboto.conf
+set -u
+CONF=${KIBOTO_SSH_CONF:-/etc/ssh/sshd_config.d/kiboto.conf}
+DONE=${KIBOTO_SSH_DONE:-/etc/ssh/sshd_config.d/00-kiboto-sign-in.conf}
+BASE="127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,169.254.0.0/16,::1,fe80::/10,fc00::/7"
+[ -f "$CONF" ] || exit 0
+lan=""
+if [ ! -e "$DONE" ]; then
+  lan=$(ip -6 route show table main 2>/dev/null | grep -v ' via ' \
+    | grep -Ev ' dev (lo|docker[0-9]*|br-[0-9a-f]+|veth[^ ]*|virbr[0-9]*|cni[0-9]*|podman[0-9]*|wg[^ ]*|tun[^ ]*|tap[^ ]*|tailscale[^ ]*|zt[^ ]*)( |$)' \
+    | awk '{print $1}' | grep -E '^[23][0-9a-fA-F]{3}:[0-9a-fA-F:]*/(4[89]|[5-9][0-9]|1[01][0-9]|12[0-8])$' \
+    | sort -u | paste -sd, -)
+fi
+want="Match Address $BASE${lan:+,$lan}"
+have=$(grep -m1 '^Match Address ' "$CONF" || true)
+if [ "$have" != "$want" ]; then
+  awk -v want="$want" '/^Match Address /{print want; next} {print}' "$CONF" > "$CONF.new" && mv "$CONF.new" "$CONF"
+  systemctl try-reload-or-restart ssh.service >/dev/null 2>&1 || true
+fi
+if [ -e "$DONE" ]; then
+  systemctl disable --now kiboto-ssh-lan.timer >/dev/null 2>&1 || true
+fi
+exit 0
+LANSSH
+chmod 755 /target/usr/local/sbin/kiboto-ssh-lan
+cat > /target/etc/systemd/system/kiboto-ssh-lan.service <<'UNIT'
+[Unit]
+Description=Kiboto: the root password over SSH from this machine's own IPv6 network until setup is done
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kiboto-ssh-lan
+UNIT
+cat > /target/etc/systemd/system/kiboto-ssh-lan.timer <<'UNIT'
+[Unit]
+Description=Kiboto: follow this machine's own IPv6 network for SSH until setup is done
+
+[Timer]
+OnBootSec=20s
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+UNIT
+in-target systemctl enable kiboto-ssh-lan.timer

@@ -44,6 +44,7 @@ describe('Lost phone or tablet? (SET-19, Users decision 8)', () => {
       current_password: 'Mum-Pass-123',
       sign_out: true,
       turn_off_two_step: true,
+      remove_passkeys: true,
     });
     expect(/** @type {HTMLInputElement} */ (box.querySelector('[data-lost-pw]')).value).toBe('');
     expect(showToast).toHaveBeenCalledWith(
@@ -55,9 +56,10 @@ describe('Lost phone or tablet? (SET-19, Users decision 8)', () => {
   it('asks for a choice before sending anything', async () => {
     const box = /** @type {HTMLElement} */ (installLostDeviceFor(modal, lea));
     /** @type {HTMLInputElement} */ (box.querySelector('[data-lost-sign-out]')).checked = false;
+    /** @type {HTMLInputElement} */ (box.querySelector('[data-lost-passkeys]')).checked = false;
     expect(await submitLostDevice(box, lea)).toBeNull();
     expect(post).not.toHaveBeenCalled();
-    expect(showToast).toHaveBeenCalledWith('Choose at least one of the two.', 'error');
+    expect(showToast).toHaveBeenCalledWith('Choose at least one thing to do.', 'error');
   });
 
   it('a refusal (a wrong password) is said as the server says it', async () => {
@@ -77,5 +79,14 @@ describe('Lost phone or tablet? (SET-19, Users decision 8)', () => {
     expect(lostDoneText({ sessions_ended: 0, two_step_off: true, told: true }, 'lea', false)).toBe(
       'Two-step sign-in is off for lea. They were told.'
     );
+  });
+
+  it('removes their passkeys by default and says what went, alerts included', () => {
+    const box = /** @type {HTMLElement} */ (installLostDeviceFor(modal, lea));
+    expect(/** @type {HTMLInputElement} */ (box.querySelector('[data-lost-passkeys]')).checked).toBe(true);
+    expect(box.textContent).toContain('Alerts stop on all their devices too');
+    expect(
+      lostDoneText({ sessions_ended: 0, passkeys_removed: 2, alert_devices_removed: 1, told: true }, 'lea', false)
+    ).toBe('Passkeys removed: 2. Devices that no longer get alerts: 1. They were told.');
   });
 });

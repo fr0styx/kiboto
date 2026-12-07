@@ -671,6 +671,7 @@ async def login(req: LoginRequest, request: Request):
         log_security_event(
             "auth.login.failure",
             "failure",
+            actor_id=user["id"] if user else None,  # the person sees it in My activity (UI-11)
             actor_username=named,
             actor_ip=ip,
             actor_user_agent=request.headers.get("user-agent", ""),
@@ -1323,6 +1324,31 @@ def _ai_for(user: dict[str, Any]) -> dict[str, bool]:
     return ai_access.for_role(str(user.get("role_id") or ""))
 
 
+@router.get("/auth/me/ways-in")
+def my_ways_in(request: Request):
+    """What else signs in as this person besides the password, for "This wasn't me": their
+    passkeys, their access tokens, and whether the shared folders (SMB) take a password of
+    their own or the account password. Names and dates only, never a secret."""
+    user = _get_authenticated_user(request)
+    if not user or not _is_person_session(user):
+        return error_response(403, "Only a person signed in to Kiboto can see this.", error="session_required")
+    from backend.services import passkeys
+    from backend.users_db import list_user_api_tokens
+
+    keys = [{k: p.get(k) for k in ("id", "name", "created_at", "last_used_at")} for p in passkeys.list_for(user["id"])]
+    tokens = [
+        {
+            "id": str(t.get("token_id")),
+            "name": t.get("name") or "",
+            "created_at": t.get("created_at"),
+            "last_used_at": t.get("last_used_at"),
+        }
+        for t in list_user_api_tokens(user["id"])
+    ]
+    own_smb = bool((get_user_mfa(user["id"]) or {}).get("mfa_enabled"))
+    return {"passkeys": keys, "tokens": tokens, "smb": "own" if own_smb else "account"}
+
+
 def _locked_profile(user: dict[str, Any], is_def_pwd: bool) -> dict[str, Any]:
     """The desktop is locked on this session (backend/session_lock.py): only what the lock screen
     shows (name, picture, role); the rest of the account is read again once it is unlocked. A new
@@ -1942,6 +1968,7 @@ class LostDeviceRequest(BaseModel):
     current_password: str = Field(default="", max_length=256)
     sign_out: bool = True
     turn_off_two_step: bool = False
+    remove_passkeys: bool = False  # the page ticks it by default
 
 
 def _person_below(user_id: str, principal: AuthenticatedPrincipal) -> dict[str, Any]:
@@ -1977,9 +2004,9 @@ async def person_lost_device(
     if principal.user_id == user_id:
         return error_response(400, "For your own account, use My account.", error="own_account")
     target = _person_below(user_id, principal)
-    if not (data.sign_out or data.turn_off_two_step):
+    if not (data.sign_out or data.turn_off_two_step or data.remove_passkeys):
         return error_response(
-            400, "Choose what to do: sign out, turn off two-step sign-in, or both.", error="nothing_chosen"
+            400, "Choose what to do: sign out, turn off two-step sign-in or remove passkeys.", error="nothing_chosen"
         )
     caller = _get_authenticated_user(request)
     if not caller or not _is_person_session(caller):
@@ -2000,7 +2027,7 @@ async def person_lost_device(
         )
         if refused is not None:
             return refused
-    done = lost_device.carry_out(target, data.sign_out, data.turn_off_two_step)
+    done = lost_device.carry_out(target, data.sign_out, data.turn_off_two_step, data.remove_passkeys)
     told = lost_device.record(target, principal.user_id, principal.username, _client_ip(request), done)
     return {"status": "ok", **done, "told": told}
 

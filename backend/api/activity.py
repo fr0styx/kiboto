@@ -69,13 +69,24 @@ def _filters(
 
 @router.get("/activity", dependencies=[AUDIT])
 def activity(
+    request: Request,
     f: activity_timeline.Filters = Depends(_filters),
     cursor: str = Query("", max_length=80),
     limit: int = Query(100, ge=1, le=activity_timeline.MAX_LIMIT),
 ) -> dict[str, Any]:
     """Everything Kiboto recorded, newest first: changes, sign-ins and security events, file
-    activity and the event log, filtered and paged on the server."""
-    return activity_timeline.page(f, limit=limit, cursor=cursor)
+    activity and the event log, filtered and paged on the server. An entry whose address is the
+    reader's own, the reverse proxy's or the NAS's says so in `no_block` (it can't be blocked)."""
+    from backend.api.security import own_address_judge
+
+    out = activity_timeline.page(f, limit=limit, cursor=cursor)
+    judge = own_address_judge(request)
+    for item in out.get("items") or []:
+        if isinstance(item, dict) and item.get("address"):
+            kind = judge(str(item["address"]))
+            if kind:
+                item["no_block"] = kind
+    return out
 
 
 @router.get("/activity/groups", dependencies=[AUDIT])

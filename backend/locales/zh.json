@@ -496,6 +496,8 @@
  "ev.iso_uploaded.title": "ISO 已上传",
  "ev.log_cleared.msg": "{who} 清空了事件日志。",
  "ev.log_cleared.title": "事件日志已清空",
+ "ev.lost_device_passkeys.msg": "{admin} 已移除 {user} 的通行密钥。",
+ "ev.lost_device_passkeys.title": "通行密钥已移除",
  "ev.lost_device_signed_out.msg": "{admin} 已让 {user} 在所有设备上退出登录。",
  "ev.lost_device_signed_out.title": "已在所有设备上退出",
  "ev.lost_device_two_step.msg": "{admin} 已为 {user} 关闭两步登录。",
