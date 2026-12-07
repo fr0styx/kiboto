@@ -110,14 +110,20 @@ class TestV13Features(unittest.TestCase):
         self.assertIn("Unsupported action", res_bad_act["error"])
 
     def test_system_profile_and_docker_endpoints(self):
+        from conftest import _reset_admin_password
         from starlette.testclient import TestClient
 
         import backend.config as config
         from app import app
+        from backend.api import auth as auth_api
         from backend.passwords import hash_password
 
         saved_hash = config.STORED_PASSWORD_HASH
         config.STORED_PASSWORD_HASH = hash_password("admin")
+        # as the client fixture does: another test in this worker may have changed the admin's
+        # password or left failed sign-ins counted, and sign-in checks the account's own hash
+        _reset_admin_password()
+        auth_api._failures.clear()
 
         client = TestClient(app)
         login_resp = client.post("/api/auth/login", json={"password": "admin"})
