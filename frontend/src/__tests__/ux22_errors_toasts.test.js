@@ -18,7 +18,7 @@ describe("UX-22: errors in the person's language", () => {
   it('translates by code elsewhere and keeps the server words as details', async () => {
     await setLanguage('de');
     const msg = explain('A share named Photos already exists.', 'conflict');
-    expect(msg).toContain('Das kollidiert mit etwas');
+    expect(msg).toContain('Das ist gerade nicht möglich'); // not worded as a name clash (OS10-UI-6)
     expect(msg).not.toContain('Photos');
     expect(detailsFor(msg)).toBe('A share named Photos already exists.');
     expect(explain('boom', 'some_new_code', { code: 500 })).toBe('Auf dem Server ist ein Fehler aufgetreten.');

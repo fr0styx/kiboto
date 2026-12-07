@@ -8,7 +8,10 @@ import { serverSaid } from './server-text.js';
 const NEXT_STEP = {
   forbidden: () => t('err.next_forbidden', 'Ask the owner of this server if you need access.'),
   not_found: () => t('err.next_not_found', 'Refresh the page: it may have been moved or deleted.'),
-  conflict: () => t('err.next_conflict', 'Choose another name, or refresh to see the current state.'),
+  // most refusals with 409 are not about a name (busy, already running, a setting missing): only a name clash
+  // asks for another name (OS10-UI-6)
+  conflict: () => t('err.next_conflict', 'Refresh to see the current state, then try again.'),
+  user_exists: () => t('err.next_name', 'Choose another name.'),
   payload_too_large: () =>
     t('err.next_too_large', 'Try a smaller file, or upload from File Explorer, which sends large files in parts.'),
   rate_limited: () => t('err.next_rate_limited', 'Wait a minute, then try again.'),
@@ -53,7 +56,7 @@ const MESSAGES = {
   forbidden: () => t('err.forbidden', "You don't have permission to do that."),
   not_found: () => t('err.not_found', "That wasn't found."),
   method_not_allowed: () => t('err.bad_request', "The server couldn't use that request."),
-  conflict: () => t('err.conflict', 'That clashes with something that already exists.'),
+  conflict: () => t('err.conflict', "That can't be done right now."),
   payload_too_large: () => t('err.payload_too_large', 'That is too large to send.'),
   unsupported_media_type: () => t('err.unsupported', "The server can't use that kind of file."),
   validation_error: () => t('err.validation_error', "Some of the values aren't valid."),

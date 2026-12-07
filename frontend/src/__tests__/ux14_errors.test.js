@@ -25,7 +25,10 @@ describe('errors say what happened and what to do (UX-14)', () => {
     expect(e.message).toContain('deadbeef');
     expect(e.error).toBe('internal_error');
     const c = await ApiError.from(res(409, { error: 'conflict', detail: 'A share named media exists' }));
-    expect(c.message).toBe('A share named media exists. Choose another name, or refresh to see the current state.');
+    expect(c.message).toBe('A share named media exists. Refresh to see the current state, then try again.');
+    // a plain 409 is not worded as a name clash; a name clash asks for another name (OS10-UI-6)
+    const u = await ApiError.from(res(409, { error: 'user_exists', detail: 'A user named sam exists' }));
+    expect(u.message).toBe('A user named sam exists. Choose another name.');
     const plain = await ApiError.from({
       status: 502,
       statusText: 'Bad Gateway',

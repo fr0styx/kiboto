@@ -474,6 +474,8 @@ Remote desktop: keys typed into the machine no longer reach Kiboto, so Ctrl+Alt+
 
 Auto-lock: a changed lock time is saved on the server again and follows the person to their other browsers; it no longer logs a false security warning.
 
+Error messages: a refusal because something is busy or not set up is no longer described as a name clash that asks you to choose another name.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
