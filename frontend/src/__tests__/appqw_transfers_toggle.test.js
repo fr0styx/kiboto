@@ -1,0 +1,44 @@
+/**
+ * Transfers opened from Start, the top bar or a link: the panel connects to the live list itself
+ * (before, only a File Explorer window connected it, so it stayed empty), and Start's entry closes
+ * it again like the File Explorer's button.
+ */
+import { describe, it, expect, vi } from 'vitest';
+
+class FakeSource {
+  static all = /** @type {FakeSource[]} */ ([]);
+  constructor(url) {
+    this.url = url;
+    this.readyState = 1;
+    FakeSource.all.push(this);
+  }
+  addEventListener() {}
+  close() {
+    this.readyState = 2;
+  }
+}
+
+vi.stubGlobal('EventSource', FakeSource);
+const { transferCenter } = await import('../components/transfer-center.js');
+const { ROUTES } = await import('../router.js');
+
+describe('the Transfers panel on its own', () => {
+  it('opening it connects to the live list once; closing it keeps the stream', () => {
+    expect(transferCenter.source).toBeNull();
+    expect(transferCenter.toggle()).toBe(true);
+    expect(FakeSource.all).toHaveLength(1);
+    expect(FakeSource.all[0].url).toContain('/api/fs/transfers/stream');
+    expect(transferCenter.toggle()).toBe(false);
+    expect(transferCenter.toggle(true)).toBe(true);
+    expect(FakeSource.all).toHaveLength(1); // the open stream is reused
+    transferCenter.toggle(false);
+  });
+
+  it("Start's entry opens it and, pressed again, closes it", async () => {
+    transferCenter.toggle(false);
+    await ROUTES.transfers();
+    expect(transferCenter.isOpen).toBe(true);
+    await ROUTES.transfers();
+    expect(transferCenter.isOpen).toBe(false);
+  });
+});

@@ -247,7 +247,7 @@ describe('opening an entry', () => {
     await vi.waitFor(() => {
       expect(tools.openOwnVersions).toHaveBeenCalled();
       expect(tools.openSharedLinks).toHaveBeenCalled();
-      expect(tools.toggle).toHaveBeenCalledWith(true);
+      expect(tools.toggle).toHaveBeenCalledWith();
       expect(tools.openNetworkMap).toHaveBeenCalled();
     });
     const w = /** @type {any} */ (window);

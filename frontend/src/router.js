@@ -46,7 +46,8 @@ export const ROUTES = {
   bin: () => window.openRecycleBin?.(),
   versions: () => tool(import('./components/snapshot-browser.js'), (m) => m.openOwnVersions()),
   links: () => tool(import('./components/shared-links.js'), (m) => m.openSharedLinks()),
-  transfers: () => tool(import('./components/transfer-center.js'), (m) => m.transferCenter.toggle(true)),
+  // pressed again, Transfers closes, as File Explorer's button does
+  transfers: () => tool(import('./components/transfer-center.js'), (m) => m.transferCenter.toggle()),
   duplicates: () => tool(import('./components/management/duplicates.js'), (m) => m.openDuplicates()),
   'apps/map': () => tool(import('./components/container-network-map.js'), (m) => m.openNetworkMap()),
   jobs: () => /** @type {any} */ (window).openJobsCentre?.(),

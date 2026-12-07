@@ -185,13 +185,18 @@ class TransferCenter {
     return !!(this.host && this.host.classList.contains('open') && this.host.style.display !== 'none');
   }
 
+  /** Opens or closes the panel. Opening it connects to the live list: from Start, the top bar or a
+   * link no File Explorer window has done that yet, and the panel stayed empty. */
   toggle(show = null) {
     const host = this.ensureDom();
     const open = show === null ? !this.isOpen : show;
     host.style.display = open ? 'flex' : 'none';
     host.classList.toggle('open', open);
     document.querySelectorAll('.fm-btn-transfers-toggle').forEach((b) => b.classList.toggle('active', open));
-    if (open) this.render();
+    if (open) {
+      this.connect();
+      this.render();
+    }
     return open;
   }
 

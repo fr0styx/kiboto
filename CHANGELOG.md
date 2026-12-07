@@ -640,6 +640,8 @@ Locking an encrypted ZFS pool now makes its empty folder unwritable at once, not
 
 Desktop: virtual machine consoles, remote desktops and windows still loading stay open after the page is refreshed, and minimised windows come back minimised.
 
+Transfers: opened from Start or the top bar, the panel now shows your copies and moves right away, without opening File Explorer first, and pressing the Start entry again closes it.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
