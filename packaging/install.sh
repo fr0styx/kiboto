@@ -54,6 +54,66 @@ apt_mark() {
   done
 }
 
+# Debian's daily package jobs (apt-daily reads the package lists, apt-daily-upgrade installs the
+# security fixes) are held while Kiboto installs. unattended-upgrade ends with an error when another
+# apt holds dpkg's lock, and that failure stayed on the machine: a red service, and Kiboto's own
+# "security fixes did not install" warning on a machine just installed. Stopping the timers is not
+# enough: apt restarts both when it is itself updated, which the install may do, and a daily run the
+# machine missed while it was off (Persistent=true) then starts at once, in the middle of the install.
+# Masked for this start only (--runtime: a power cut gives them back), given back at the end, also
+# when the install stops; only a timer that ran before is started again.
+DEBIAN_JOBS="apt-daily.timer apt-daily-upgrade.timer"
+DEBIAN_RUNS="apt-daily.service apt-daily-upgrade.service"
+JOBS_SINCE=""  # when the hold began (seconds since 1970); empty while nothing is held
+JOBS_HELD=""   # the timers that ran before the hold
+hold_debian_jobs() {
+  [ -z "$JOBS_SINCE" ] || return 0
+  command -v systemctl >/dev/null 2>&1 || return 0
+  JOBS_SINCE=$(date +%s)
+  JOBS_HELD=""
+  for t in $DEBIAN_JOBS; do
+    if systemctl is-active -q "$t" 2>/dev/null; then JOBS_HELD="$JOBS_HELD $t"; fi
+  done
+  trap at_exit EXIT
+  # shellcheck disable=SC2086
+  systemctl mask --runtime -q --now $DEBIAN_JOBS >/dev/null 2>&1 || true
+  # a run that started before the hold finishes first (it holds dpkg's lock, or takes it soon)
+  i=0
+  # shellcheck disable=SC2086
+  while systemctl is-active -q $DEBIAN_RUNS 2>/dev/null && [ "$i" -lt "${KIBOTO_JOBS_WAIT:-120}" ]; do
+    [ "$i" = 0 ] && say "Waiting for Debian's daily package job to finish..."
+    i=$((i + 1))
+    sleep 5
+  done
+}
+
+# The timers back as they were. A daily run that failed while the install held apt is cleared, with
+# what it logged said in the install's output; a failure from before the hold stays for everyone to see.
+release_debian_jobs() {
+  [ -n "$JOBS_SINCE" ] || return 0
+  # shellcheck disable=SC2086
+  systemctl unmask --runtime -q $DEBIAN_JOBS >/dev/null 2>&1 || true
+  for u in $DEBIAN_RUNS; do
+    systemctl is-failed -q "$u" 2>/dev/null || continue
+    at=$(systemctl show -p InactiveEnterTimestamp --timestamp=unix --value "$u" 2>/dev/null | tr -dc 0-9)
+    if [ -n "$at" ] && [ "$at" -ge "$JOBS_SINCE" ]; then
+      say "Debian's $u failed while Kiboto was being installed (apt was busy with the install); it runs again on its own timer. What it logged:"
+      journalctl -u "$u" -n 15 --no-pager 2>/dev/null | sed 's/^/  /' || true
+      systemctl reset-failed "$u" 2>/dev/null || true
+    fi
+  done
+  # shellcheck disable=SC2086
+  [ -z "$JOBS_HELD" ] || systemctl start $JOBS_HELD >/dev/null 2>&1 || true
+  JOBS_SINCE=""
+}
+
+# however the install ends: the unsigned offline package source goes, Debian's timers come back
+OFFLINE_APT_LIST=""
+at_exit() {
+  [ -z "$OFFLINE_APT_LIST" ] || rm -f "$OFFLINE_APT_LIST"
+  release_debian_jobs
+}
+
 # Secure Boot: the firmware's own switch (an EFI variable whose last byte is 1 when it is on)
 secure_boot_on() {
   v=$(ls "${KIBOTO_EFIVARS:-/sys/firmware/efi/efivars}"/SecureBoot-* 2>/dev/null | head -1)
@@ -295,7 +355,7 @@ packages() {
     # unsigned (a folder on the install medium): used for this install only, and gone afterwards,
     # also when the install stops, so it never stays a source apt trusts without a signature
     printf 'deb [trusted=yes] file://%s/apt ./\n' "$OFFLINE_CACHE" > "$OFFLINE_APT_LIST"
-    trap 'rm -f /etc/apt/sources.list.d/kiboto-offline.list' EXIT
+    trap at_exit EXIT
   fi
   contrib_sources
   if [ -n "$OFFLINE_APT_LIST" ] && { [ "${KIBOTO_OFFLINE_ONLY:-0}" = "1" ] || ! apt_get update -qq 2>/dev/null; }; then
@@ -352,7 +412,7 @@ packages() {
   apt_mark hold $HELD
   if [ -n "$OFFLINE_APT_LIST" ]; then
     rm -f "$OFFLINE_APT_LIST"
-    trap - EXIT
+    OFFLINE_APT_LIST=""
   fi
 }
 
@@ -867,18 +927,20 @@ case "${1:-}" in
   --from)
     [ -n "${2:-}" ] || die "say where Kiboto's code is: --from <folder>"
     must_be_this_machine; hand_off_if_managed --from "$2"; must_be_fresh; mark_started_if_new; stay_on_debian13
-    packages; docker_setup; mark_started; code "$2"; service "$PREFIX/current"; wait_up; network_to_networkd; say_where
+    hold_debian_jobs; packages; docker_setup; mark_started; code "$2"
+    service "$PREFIX/current"; wait_up; network_to_networkd; say_where; release_debian_jobs
     rm -f "$ETC/install-started" ;;
   --image | "")
     image=${2:-$KIBOTO_IMAGE}
     [ -n "$image" ] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
     must_be_a_digest "$image"; must_be_this_machine; hand_off_if_managed --image "$image" "${3:-}"
     must_be_fresh; mark_started_if_new; stay_on_debian13
-    packages; docker_setup; must_be_signed_before_unpacking "$image" "${3:-}"
+    hold_debian_jobs; packages; docker_setup; must_be_signed_before_unpacking "$image" "${3:-}"
     mark_started; code_from_image "$image"; must_be_signed "$image" "${3:-}"
     service "$PREFIX/current"; wait_up; network_to_networkd; say_where
     # Kiboto runs from the files copied out of the image: the image itself (about 1.9 GB) can go
     docker rmi "$image" >/dev/null 2>&1 || true
+    release_debian_jobs
     rm -f "$ETC/install-started" ;;
   --uninstall) uninstall "${2:-}" ;;
   *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;

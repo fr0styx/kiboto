@@ -253,7 +253,8 @@ if [ "$rc" != 0 ]; then
   exit 1
 fi
 
-# one check: a name, and a command run in the machine that must succeed
+# one check: a name, and a command run in the machine that must succeed (SHOW: lines of its output
+# said when it fails)
 check() {
   what=$1; shift
   if out=$($SSH "$@" 2>&1); then
@@ -261,8 +262,19 @@ check() {
   else
     failed=$((failed + 1))
     say "  FAILED  $what"
-    printf '%s\n' "$out" | hide | tail -6 | sed 's/^/            /'
+    printf '%s\n' "$out" | hide | tail -"${SHOW:-6}" | sed 's/^/            /'
   fi
+}
+# the machine's failed services (those whose names match $1 left out), and when one of Debian's daily
+# package jobs is among them, what it logged: its failure is otherwise gone with the next restart
+failed_units() {
+  printf '%s' "f=\$(systemctl --failed --no-legend --plain | grep -v '${1:-^$}'); test -z \"\$f\" && exit 0; echo \"\$f\"; \
+for u in apt-daily-upgrade apt-daily; do case \"\$f\" in *\$u.service*) echo \"-- journalctl -u \$u:\"; journalctl -u \$u -n 30 --no-pager | cut -c1-200;; esac; done; exit 1"
+}
+check_failed_units() {
+  SHOW=45
+  check "$1" "$(failed_units "${2:-}")"
+  SHOW=6
 }
 look() {
   check "Kiboto's service is running" "systemctl is-active -q kiboto"
@@ -275,10 +287,10 @@ look() {
     # Secure Boot, before the step at the screen: ZFS is built and signed but may not load yet
     check "ZFS waits for the Secure Boot key: queued, code kept, not loaded" "mokutil --list-new | grep -q 'DKMS module signing key' && test -s /etc/kiboto/secure-boot-code && test \"\$(stat -c %a /etc/kiboto/secure-boot-code)\" = 600 && ! lsmod | grep -q '^zfs '"
     check "the screen says what is left to do" "grep -q 'Enroll MOK' /etc/issue.d/kiboto-secure-boot.issue"
-    check "no other service of the machine has failed" "test -z \"\$(systemctl --failed --no-legend --plain | grep -v zfs)\" || { systemctl --failed --no-legend --plain; false; }"
+    check_failed_units "no other service of the machine has failed" zfs
     return 0
   fi
-  check "no service of the machine has failed" "test -z \"\$(systemctl --failed --no-legend --plain)\" || { systemctl --failed --no-legend --plain; false; }"
+  check_failed_units "no service of the machine has failed"
   check "ZFS is loaded and its tools answer" "modprobe zfs && zpool list >/dev/null && zfs version | head -2"
   check "btrfs, ext4 and the drive tools are there" "for t in mkfs.btrfs mkfs.ext4 smartctl hdparm nft; do command -v \$t >/dev/null || { echo \"missing: \$t\"; exit 1; }; done"
   check "Docker runs" "docker info >/dev/null"

@@ -596,6 +596,8 @@ Start menu: a right-click on an item opens only that item's menu; before, the de
 
 Desktop: a dock button chosen with the keyboard keeps focus when the dock redraws, so Enter opens it; before, a window opening or closing could drop focus to the page.
 
+Kiboto OS install: Debian's daily security-fix job no longer fails while Kiboto installs (it could start in the middle of the install and find apt busy), so a new machine no longer shows a failed service or a "security fixes did not install" warning; the job runs again on its own schedule afterwards.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

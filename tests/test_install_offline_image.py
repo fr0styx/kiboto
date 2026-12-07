@@ -67,5 +67,17 @@ def test_without_a_manifest_nothing_from_the_cache_is_unpacked(tmp_path):
 def test_the_unsigned_offline_apt_source_does_not_stay():
     body = _fn("packages")
     assert "trusted=yes" in body
-    assert "trap 'rm -f /etc/apt/sources.list.d/kiboto-offline.list' EXIT" in body  # also when it stops
-    assert body.rstrip().endswith('rm -f "$OFFLINE_APT_LIST"\n    trap - EXIT\n  fi\n}'.rstrip())
+    assert "trap at_exit EXIT" in body  # also when it stops
+    assert body.rstrip().endswith('rm -f "$OFFLINE_APT_LIST"\n    OFFLINE_APT_LIST=""\n  fi\n}'.rstrip())
+
+
+def test_the_offline_apt_source_goes_however_the_install_ends(tmp_path):
+    listed = tmp_path / "kiboto-offline.list"
+    listed.write_text("deb [trusted=yes] file:///x ./\n")
+    script = (
+        _fn("release_debian_jobs")
+        + _fn("at_exit")
+        + f'JOBS_SINCE=""\nOFFLINE_APT_LIST={listed}\ntrap at_exit EXIT\nexit 3\n'
+    )
+    done = subprocess.run(["sh", "-c", script], capture_output=True, text=True, env=dict(os.environ))
+    assert done.returncode == 3 and not listed.exists()

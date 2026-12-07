@@ -53,7 +53,7 @@ def test_it_installs_this_checkouts_script_from_a_checked_debian():
 def test_every_check_runs_before_and_after_a_restart_and_a_failed_one_fails_the_run():
     text = _script()
     look = text[text.index("look() {") : text.index("\n}\n", text.index("look() {"))]
-    checks = re.findall(r'^  check "([^"]+)"', look, re.M)
+    checks = re.findall(r'^  check(?:_failed_units)? "([^"]+)"', look, re.M)
     assert len(checks) >= 14
     for wanted in (
         "Kiboto's service is running",
@@ -247,3 +247,37 @@ def test_after_the_update_people_use_their_folders_and_shared_folders():
     for check in ("opens her own folder", "over SMB", "NFS only", "1 MB limit holds over SMB", "Recycle Bin"):
         assert check in trials, check
     assert "secrets.token_urlsafe" in trials and "print(p" not in trials and "print(pw" not in trials
+
+
+@pytest.mark.skipif(not shutil.which("sh"), reason="no shell")
+def test_a_failed_daily_package_job_shows_what_it_logged(tmp_path):
+    """apt-daily-upgrade failed once on a fresh install (7 Dec) and the restart wiped its state: the
+    check now prints that unit's journal with the list of failed services."""
+    text = _script()
+    fn = text[text.index("failed_units() {") : text.index("\n}\n", text.index("failed_units() {")) + 3]
+    look = text[text.index("look() {") : text.index("\n}\n", text.index("look() {"))]
+    assert 'check_failed_units "no other service of the machine has failed" zfs' in look
+    assert 'check_failed_units "no service of the machine has failed"\n' in look
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "systemctl").write_text('#!/bin/sh\nprintf "%s" "$FAILED"\n')
+    (bin_ / "journalctl").write_text('#!/bin/sh\necho "logged: $*"\n')
+    for f in ("systemctl", "journalctl"):
+        os.chmod(bin_ / f, 0o755)
+
+    def run(failed: str, *skip: str) -> tuple[int, str]:
+        cmd = subprocess.run(
+            ["sh", "-c", fn + 'failed_units "$@"', "sh", *skip], capture_output=True, text=True, check=True
+        ).stdout
+        env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "FAILED": failed}
+        done = subprocess.run(["sh", "-c", cmd], capture_output=True, text=True, env=env, check=False)
+        return done.returncode, done.stdout
+
+    assert run("") == (0, "")
+    assert run("zfs-mount.service loaded failed failed\n", "zfs") == (0, "")
+    rc, out = run("apt-daily-upgrade.service loaded failed failed\nzfs-mount.service loaded failed failed\n", "zfs")
+    assert rc == 1 and "zfs-mount" not in out
+    assert "apt-daily-upgrade.service loaded failed failed" in out
+    assert "logged: -u apt-daily-upgrade -n 30 --no-pager" in out and "-u apt-daily -n" not in out
+    rc, out = run("smbd.service loaded failed failed\n")
+    assert rc == 1 and "smbd.service" in out and "logged" not in out
