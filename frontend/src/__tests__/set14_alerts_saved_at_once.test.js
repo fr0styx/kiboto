@@ -46,6 +46,20 @@ describe('alert settings are saved at once', () => {
     expect(n.SAVED_AT_ONCE).toContain('notif-master-enabled');
   });
 
+  it('a refused save puts the switch back and the next save does not send it (OS10-UI-11)', async () => {
+    await n.saveNotificationsConfig({ quiet: true }); // saved: master off, SMART on
+    const master = document.getElementById('notif-master-enabled');
+    master.checked = true;
+    api.post.mockRejectedValueOnce(new Error('webhook address refused'));
+    await n.saveNotificationsConfig({ quiet: true });
+    expect(showToast).toHaveBeenLastCalledWith('webhook address refused', 'error');
+    expect(master.checked).toBe(false); // shows what is saved
+    const smart = document.getElementById('notif-toggle-smart');
+    smart.checked = false;
+    await n.saveNotificationsConfig({ quiet: true });
+    expect(api.post.mock.calls.at(-1)[1]).toMatchObject({ enabled: false, notify_on_smart: false });
+  });
+
   it('every field on the Notifications page saves itself (OS9-UI-3)', () => {
     const html = readIndexHtml();
     const start = html.indexOf('id="mgmt-pane-notifications"');

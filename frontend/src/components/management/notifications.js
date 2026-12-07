@@ -178,9 +178,11 @@ export function installSaveAtOnce(root = document, wait = 500) {
   }
 }
 
-export async function saveNotificationsConfig({ quiet = false } = {}) {
-  if (!_notificationConfig) _notificationConfig = {};
-  const cfg = _notificationConfig;
+/** Saves the form. It changes a copy: a refused save leaves the last saved settings as they were and shows
+ *  them again, so a switch never looks off while it is on, and the next save doesn't send it (OS10-UI-11).
+ *  `base`: the settings to start from (a channel dialog's changes), else the last saved ones. */
+export async function saveNotificationsConfig({ quiet = false, base = null } = {}) {
+  const cfg = { ...(base || _notificationConfig || {}) };
 
   cfg.enabled = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-master-enabled'))?.checked);
   cfg.notify_on_smart = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-smart'))?.checked);
@@ -225,6 +227,7 @@ export async function saveNotificationsConfig({ quiet = false } = {}) {
     );
   } catch (err) {
     console.error('Failed to save notification settings:', err);
+    renderNotificationConfigUI(); // back to what is saved
     showToast(err.message || t('notif.save_fail', 'Failed to save the notification settings'), 'error');
   }
 }
@@ -427,8 +430,8 @@ export function saveCurrentChannelModal() {
   const modal = document.getElementById('modal-notification-channel');
   if (!modal) return;
   const channel = modal.dataset.currentChannel;
-  if (!_notificationConfig) _notificationConfig = {};
-  const cfg = _notificationConfig;
+  const cfg = { ...(_notificationConfig || {}) }; // saved only if the server takes it
+
   const enabled = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-modal-channel-enable'))?.checked);
 
   if (channel === 'discord') {
@@ -469,6 +472,6 @@ export function saveCurrentChannelModal() {
     cfg.apprise_urls = rawLines.map((l) => l.trim()).filter(Boolean);
   }
 
-  saveNotificationsConfig();
+  saveNotificationsConfig({ base: cfg });
   modal.style.display = 'none';
 }

@@ -480,6 +480,8 @@ Photo settings: with a keyboard or a screen reader the focus now stays on the sw
 
 Storage: the Create pool button now shows on a machine with no pool, also when another Settings page was opened first.
 
+Notifications: when a change can't be saved, the switches go back to what is saved, and a later save no longer sends the refused change.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
