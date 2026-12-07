@@ -11,7 +11,7 @@ import { showToast } from '../toast.js';
 import { fetchCurrentProfile, getCurrentUser, setCurrentUser, promptRequiredMfa } from './session.js';
 import { flushDesktopPrefs } from '../account-desktop-prefs.js';
 import { openSetupWizard } from './setup-wizard-gate.js';
-import { afterSignIn } from './first-password.js';
+import { afterSignIn, askHomeOnKeptSession } from './first-password.js';
 import { passkeysAvailable } from '../passkeys-check.js';
 import { listenLockSync, sayLock } from './lock-sync.js';
 
@@ -270,8 +270,9 @@ export function initAuth() {
     }
   });
 
-  // Try fetching current profile if we have active session
-  fetchCurrentProfile();
+  // Try fetching current profile if we have active session; an administrator on a kept session is
+  // asked which network is home when the first start saw a public one (OS10-OS-3)
+  fetchCurrentProfile().then((me) => askHomeOnKeptSession(me));
   keepNetworkFromLink();
 }
 

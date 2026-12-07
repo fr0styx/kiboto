@@ -135,7 +135,12 @@ describe('first-run wizard', () => {
       current_password: 'admin',
       new_password: 'Chosen-Pass-1',
     });
-    expect(api.post).toHaveBeenCalledWith('/api/auth/login', { username: 'admin', password: 'Chosen-Pass-1' });
+    // no sign-in form on this page: kept long, as the form's own default (OS10-OS-3)
+    expect(api.post).toHaveBeenCalledWith('/api/auth/login', {
+      username: 'admin',
+      password: 'Chosen-Pass-1',
+      remember_me: true,
+    });
     expect(auth.setToken).toHaveBeenCalledWith('NEW', expect.anything());
     const cfg = api.post.mock.calls.find((c) => c[0] === '/api/notifications/config')[1];
     expect(cfg).toMatchObject({ enabled: true, apprise_urls: ['mailto://a', 'ntfy://alerts'] });

@@ -31,11 +31,40 @@ export function afterSignIn(data, { wizard, mfa }) {
   if (step === 'wizard') wizard();
   else if (step === 'own_password') chooseOwnPassword(data.user);
   else if (step === 'mfa') mfa(data);
-  else if (canConfigure(data)) {
-    // a public network seen at the first start: which network is home (OSIMAGE-9); nothing loads otherwise
-    import('./home-network.js').then((m) => m.askHomeNetworkAtSignIn()).catch(() => {});
-  }
+  else if (canConfigure(data)) askWhichNetworkIsHome();
   return step;
+}
+
+const ASKED = 'kiboto_home_asked';
+// a locked session, or a step after signing in that opens itself: the wizard, an own password, two-step setup
+const DUE_FIRST = ['session_locked', 'is_default_password', 'must_change_password', 'mfa_setup_required']; // gitleaks:allow (field names, not a secret)
+
+/** A public network seen at the first start: which network is home (OSIMAGE-9); nothing loads otherwise. */
+function askWhichNetworkIsHome(store = sessionStorage) {
+  try {
+    store.setItem(ASKED, '1'); // a reload of this tab does not ask again
+  } catch {
+    /* storage blocked */
+  }
+  return import('./home-network.js').then((m) => m.askHomeNetworkAtSignIn()).catch(() => null);
+}
+
+/**
+ * An administrator back on a kept session (a page load, no password typed): the same question, so a
+ * public-address network is not left blocked until the next sign-in, days later (OS10-OS-3). Not
+ * while a step after signing in is due (it opens itself), and once per tab: "Ask me later" holds
+ * until the tab is closed.
+ * @param {any} me what /api/auth/me said
+ */
+export function askHomeOnKeptSession(me, store = sessionStorage) {
+  if (!me || DUE_FIRST.some((step) => me[step])) return null;
+  if (!canConfigure({ user: me })) return null;
+  try {
+    if (store.getItem(ASKED) === '1') return null;
+  } catch {
+    /* storage blocked: asked on each load, as at sign-in */
+  }
+  return askWhichNetworkIsHome(store);
 }
 
 function canConfigure(data) {

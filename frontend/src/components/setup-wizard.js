@@ -530,7 +530,11 @@ export function initSetupWizard() {
     // 2. Re-authenticate with the new password: the change signed this session out. If that fails,
     // the next steps can't be saved: say so instead of going on signed out.
     try {
-      const loginBody = me?.username ? { username: me.username, password: newPwd } : { password: newPwd };
+      // as long as the sign-in before it: "Keep me signed in" holds through the wizard (OS10-OS-3)
+      const remember_me = rememberedAtSignIn();
+      const loginBody = me?.username
+        ? { username: me.username, password: newPwd, remember_me }
+        : { password: newPwd, remember_me };
       const loginRes = await api.post('/api/auth/login', loginBody);
       if (loginRes && loginRes.token) {
         auth.setToken(loginRes.token, { pageKey: loginRes.page_key }); // gitleaks:allow (field names, not a secret)
@@ -664,7 +668,7 @@ export function initSetupWizard() {
         );
         if (restoreAfter) openRestoreAfterSetup();
         else if (drivesAfter) lookOnDrivesAfterSetup();
-        else if (typeof window.openGettingStarted === 'function') window.openGettingStarted();
+        else askHomeThenGettingStarted();
       } catch (err) {
         setErr(err.message || 'Failed to update password. Check current password.');
         stepper.show(2);
@@ -674,6 +678,27 @@ export function initSetupWizard() {
       }
     });
   }
+}
+
+/** "Keep me signed in" as it was ticked on the sign-in form (ticked when the form has none, as there). */
+export function rememberedAtSignIn() {
+  const box = /** @type {HTMLInputElement | null} */ (document.getElementById('login-remember-me'));
+  return box ? box.checked : true;
+}
+
+/**
+ * The end of setup: which network is home, when the first start saw a public one (OS10-OS-3). The
+ * wizard is the first sign-in, so without this the shares stayed blocked on such a network until
+ * the next sign-in, days later. Getting started opens after the question is answered or put off.
+ */
+export async function askHomeThenGettingStarted() {
+  try {
+    const m = await import('./home-network.js');
+    await m.askHomeNetworkAtSignIn();
+  } catch {
+    /* the question could not load: setup is done all the same */
+  }
+  if (typeof window.openGettingStarted === 'function') window.openGettingStarted();
 }
 
 /** A machine set up for Kiboto keeps a copy of its settings on its pools: after the system disk was
