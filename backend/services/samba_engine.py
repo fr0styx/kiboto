@@ -13,6 +13,7 @@ import re
 import socket
 import sqlite3
 import subprocess
+from collections.abc import Callable
 from typing import Any, Optional
 
 from pydantic import BaseModel, Field
@@ -433,6 +434,18 @@ def _both(first: dict[str, Any] | None, second: dict[str, Any] | None) -> dict[s
     }
 
 
+def _away_test() -> Callable[[str], bool]:
+    """Whether a share's folder is on a pool that was erased or exported (places_gone.away_test):
+    smb.conf then names no folder of a pool that is gone, and the share comes back with its pool."""
+    from backend.services import places_gone
+
+    try:
+        return places_gone.away_test()
+    except (OSError, RuntimeError, ValueError) as e:
+        logger.warning("[SambaEngine] Could not tell which pools are here; every share is written: %s", e)
+        return lambda _path: False
+
+
 def _serves_files() -> bool:
     """Whether the shared folders are Kiboto's own to make (not Unraid's or another host's)."""
     from backend.hardware.pal_storage import get_storage_platform
@@ -737,7 +750,11 @@ class SambaEngine:
         except Exception:
             logger.debug("[SambaEngine] homes section skipped", exc_info=True)
 
+        away = _away_test()
         for share in self._shares.values():
+            if away(share.path):  # its pool was erased or exported: left out, kept in the record
+                logger.info("[SambaEngine] Share '%s' left out: its pool is not here (%s)", share.name, share.path)
+                continue
             try:
                 validate_share(share)
             except ValueError as e:

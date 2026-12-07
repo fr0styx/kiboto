@@ -420,6 +420,8 @@ Boot copies: "Start from this copy once" and "Bring these private folders back" 
 
 A role change that only gives someone more access reloads the file server's settings instead of restarting it, so nobody's network share connection drops; a change that takes access away still restarts it.
 
+After a pool is erased or exported, the network shares on it are left out of Samba's settings until the pool is back, instead of pointing at folders that are gone.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

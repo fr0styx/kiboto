@@ -34,6 +34,13 @@ from backend.config import logger
 
 def _pool_folders() -> list[str] | None:
     """The folder of every pool in the record of pools; None when that can't be told."""
+    found = _pools()
+    return None if found is None else found[0]
+
+
+def _pools() -> tuple[list[str], list[str]] | None:
+    """The folder of every pool in the record of pools, and of those taken away on purpose
+    (exported: ejected); None when that can't be told."""
     from backend.hardware.pal import pool_registry
 
     try:  # read here: load() answers "no pools" for a file it can't read
@@ -46,7 +53,7 @@ def _pool_folders() -> list[str] | None:
         return None
     if not isinstance(rows, list):
         return None
-    folders = []
+    folders, ejected = [], []
     for row in rows:
         if not isinstance(row, dict) or row.get("fs_type") not in pool_registry.KINDS:
             continue
@@ -54,7 +61,9 @@ def _pool_folders() -> list[str] | None:
         if not mp.startswith("/"):
             return None  # a pool whose folder is not known: nothing can be said to be off every pool
         folders.append(os.path.normpath(mp))
-    return folders
+        if row.get("ejected"):
+            ejected.append(os.path.normpath(mp))
+    return folders, ejected
 
 
 def _under(path: str, root: str) -> bool:
@@ -77,6 +86,26 @@ def gone_test(pools: list[str]) -> Callable[[str], bool]:
         return not os.path.lexists(norm)
 
     return gone
+
+
+def away_test() -> Callable[[str], bool]:
+    """Whether a shared folder's path is on a pool that is not here: erased or removed (no longer in
+    the record of pools) or exported, and nothing is there. Samba leaves such a share out of its
+    settings (samba_engine); Kiboto keeps the share's record, so it comes back with its pool. A pool
+    still in the record that is only locked or not mounted yet keeps its shares, as its places stay."""
+    from backend.hardware.pal import system_disk
+
+    if not system_disk.applies():
+        return _never
+    found = _pools()
+    if found is None:
+        return _never
+    pools, ejected = found
+    return gone_test([p for p in pools if p not in ejected])
+
+
+def _never(_path: str) -> bool:
+    return False
 
 
 def _homes_back(gone: Callable[[str], bool]) -> list[str]:

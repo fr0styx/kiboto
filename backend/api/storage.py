@@ -1117,7 +1117,16 @@ def erase_storage_pool(
     from backend.services import places_gone
 
     places_gone.repair("erase")  # places and home folders that named it wait for the next pool
+    _samba_follows_pools()
     return done
+
+
+def _samba_follows_pools() -> None:
+    """A pool erased, exported or taken in: Samba's settings are written again, so no share names a
+    folder of a pool that is gone, and the shares of one that came back are served again."""
+    from backend.services.samba_engine import refresh_access
+
+    refresh_access()
 
 
 @router.post(
@@ -1137,7 +1146,9 @@ def export_storage_pool(pool_id: PoolId, req: StoragePoolExportRequest = Storage
             detail=f"Pool export is disabled on {adapter.get_platform_type().value} in Observer Mode.",
         )
     try:
-        return adapter.export_pool(pool_id=pool_id, force=req.force)
+        done = adapter.export_pool(pool_id=pool_id, force=req.force)
+        _samba_follows_pools()
+        return done
     except PlatformCapabilityError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
     except LookupError as e:
@@ -1207,6 +1218,7 @@ def import_storage_pool(req: StoragePoolImportRequest) -> dict[str, Any]:
         from backend.services import moved_in, offsite_backup
 
         moved_in.fit_if_pending(also=offsite_backup.refit_paths)  # settings from another install wait for it
+        _samba_follows_pools()
         return done
     except PoolUsedElsewhere as e:
         raise ApiError(409, str(e), "pool_used_elsewhere", text=said("pool_used_elsewhere", pool=req.pool_id)) from e
