@@ -553,9 +553,7 @@ def startup_system():
 
     users_db.on_status_change(_family_signin_follows_status)  # sign-in to other apps follows a person's status
     users_db.on_people_change(_family_signin_follows_people)  # ... and every other change to the people (SET-19)
-    from backend.services import file_sign_ins
-
-    users_db.on_sign_in_change(file_sign_ins.forget)  # SFTP and WebDAV forget the sign-ins rclone keeps
+    _sign_ins_followed()
     from backend.services.supervisor import install_os_thread_names
 
     install_os_thread_names()  # threads show their names in top and /proc
@@ -785,6 +783,16 @@ def _start_app_names() -> None:
         except (OSError, ValueError, RuntimeError) as e:
             logger.error("[Main] A trial of network settings could not be settled: %s", e)
         threading.Thread(target=_machine_at_start, name="MachineTools", daemon=True).start()
+
+
+def _sign_ins_followed() -> None:
+    """SFTP and WebDAV forget the sign-ins rclone keeps when a person's sign-in changes, and when a
+    name is locked after wrong passwords (services/file_sign_ins)."""
+    from backend import users_db
+    from backend.services import file_sign_ins, login_lockout
+
+    users_db.on_sign_in_change(file_sign_ins.forget)
+    login_lockout.on_lock(file_sign_ins.locked)
 
 
 def _door_first() -> None:

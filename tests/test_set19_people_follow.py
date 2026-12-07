@@ -28,6 +28,8 @@ def heard(monkeypatch):
     monkeypatch.setattr(users_db, "_PEOPLE_HOOKS", [lambda: calls.append(1)])
     monkeypatch.setattr(users_db, "_people_timer", None)
     monkeypatch.setattr("backend.services.samba_engine.refresh_access", lambda: None)
+    # SFTP's own restart after a sign-in change (file_sign_ins) waits on a timer too; this counts only the people's
+    monkeypatch.setattr("backend.services.file_sign_ins.forget", lambda username="": None)
     return calls
 
 

@@ -337,9 +337,7 @@ Match Group sftpusers
         filtered = [u for u in users if u.get("username") != username]
         if len(filtered) == len(users):
             return False
-        atomic_write_json(SFTP_USERS_FILE, filtered)
-        if self.get_config().get("enabled"):  # rclone keeps a sign-in for minutes: the account would still open
-            threading.Thread(target=self.forget_sign_ins, name="SftpForget", daemon=True).start()
+        atomic_write_json(SFTP_USERS_FILE, filtered)  # the route makes the servers forget it (file_sign_ins)
         return True
 
     def _start_sidecar(self, port: int) -> bool:

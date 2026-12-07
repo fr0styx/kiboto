@@ -161,4 +161,7 @@ async def delete_sftp_user(username: str):
     ok = await asyncio.to_thread(engine.delete_user, username)
     if not ok:
         raise HTTPException(status_code=404, detail="User not found")
+    from backend.services import file_sign_ins
+
+    file_sign_ins.forget(username)  # rclone keeps a sign-in for minutes: the account would still open
     return {"status": "ok", "deleted": True}

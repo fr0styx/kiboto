@@ -935,6 +935,7 @@ def update_user_profile(
             assert_remaining_superadmin_guard(conn, user_id, action="disable")
         elif role_id is not None and role_id != "superadmin":
             assert_remaining_superadmin_guard(conn, user_id, action="demote")
+        was = conn.execute("SELECT username, role_id FROM users WHERE id = ?", (user_id,)).fetchone()
 
         updates = ["updated_at = ?"]
         params: list[Any] = [now]
@@ -974,6 +975,8 @@ def update_user_profile(
         _refresh_samba_access()  # their SMB access follows the new role or status (SEC-28)
     if changed and (display_name is not None or email is not None or role_id is not None):
         _people_changed()  # the family sign-in for other apps follows (SET-19)
+    if changed and was and status is None and role_id is not None and role_id != was["role_id"]:
+        _sign_in_changed(was["username"])  # SFTP and WebDAV serve by role: all storage, or a home folder
     return changed
 
 
@@ -1170,6 +1173,7 @@ def disable_admin_user(admin_identifier: str = "admin", db_path: str | None = No
         conn.execute("DELETE FROM sessions WHERE user_id = ?", (admin_id,))
 
     _evict_user_caches(admin_id)
+    _sign_in_changed(admin["username"])
 
     log_security_event(
         "admin.account.disabled",

@@ -330,6 +330,16 @@ def _no_container_bridges(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_sign_in_forgetting(monkeypatch):
+    """No lockout hook a started app registered (login_lockout._LOCK_HOOKS), and no restart of SFTP
+    and WebDAV one test asked for still waiting (file_sign_ins._waiting)."""
+    from backend.services import file_sign_ins, login_lockout
+
+    monkeypatch.setattr(login_lockout, "_LOCK_HOOKS", [])
+    monkeypatch.setattr(file_sign_ins, "_waiting", None)
+
+
+@pytest.fixture(autouse=True)
 def _fresh_share_link_tries(monkeypatch):
     """No share link stays locked by the wrong passwords one test sent (share_links._LINK_PWD_TRIES)."""
     from backend.api.files import share_links

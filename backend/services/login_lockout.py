@@ -9,12 +9,15 @@ updated under an exclusive file lock.
 import contextlib
 import fcntl
 import json
+import logging
 import os
 import time
 from collections.abc import Callable
 from typing import Any
 
 from backend.fsutil import atomic_write_json
+
+logger = logging.getLogger(__name__)
 
 FREE_ATTEMPTS = 5
 MAX_LOCK_SECS = 15 * 60
@@ -76,14 +79,44 @@ def register_failure(key: str, free: int = FREE_ATTEMPTS, cap: int = MAX_LOCK_SE
         entry["count"] = int(entry.get("count", 0)) + 1
         entry["last_seen"] = now
         over = entry["count"] - free
+        newly = False
         if over >= 0:
+            newly = float(entry.get("locked_until") or 0) <= now
             entry["locked_until"] = now + min(cap, 2**over * 5)
-        return entry["count"], True
+        return (entry["count"], newly), True
 
     try:
-        return int(_with_store(bump) or 0)
+        count, newly = _with_store(bump) or (0, False)
     except OSError:
         return 0
+    if newly and key.startswith(DOOR_PREFIXES):
+        _locked(key.partition(":")[2])
+    return int(count)
+
+
+# the keys door_wait reads: a lock on one of them refuses that name at WebDAV and SFTP
+DOOR_PREFIXES = ("account:", "webdav:")
+_LOCK_HOOKS: list[Callable[[str], object]] = []
+
+
+def on_lock(hook: Callable[[str], object]) -> None:
+    """Registers hook(name), called when a name is newly locked at WebDAV and SFTP: for the servers
+    that keep sign-ins of their own (file_sign_ins), which this module must not import. Only the
+    Kiboto process registers one; the auth proxy rclone runs for each sign-in has none."""
+    if hook not in _LOCK_HOOKS:
+        _LOCK_HOOKS.append(hook)
+
+
+def _locked(name: str) -> None:
+    from backend.settings import test_mode
+
+    if test_mode():  # as users_db's sign-in hooks: the servers of the machine running the tests are left alone
+        return
+    for hook in list(_LOCK_HOOKS):
+        try:
+            hook(name)
+        except (OSError, RuntimeError, ValueError, KeyError):  # a lockout is counted whatever a hook does
+            logger.warning("[Lockout] a server did not forget the sign-in of %s", name, exc_info=True)
 
 
 def account_key(name: str) -> str:

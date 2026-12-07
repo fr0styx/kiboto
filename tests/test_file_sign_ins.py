@@ -2,13 +2,17 @@
 keeps a sign-in for minutes, keyed on the name: tried on Kiboto OS, after a password change SFTP
 still took the old password and refused the new one."""
 
+import asyncio
+import logging
+import subprocess
 import threading
+import types
 
 import pytest
 
 from backend import users_db
 from backend.errors import SaidError
-from backend.services import file_sign_ins, sftp_engine, webdav_engine
+from backend.services import file_sign_ins, login_lockout, sftp_engine, webdav_engine
 
 
 class Server:
@@ -35,11 +39,63 @@ def test_the_servers_that_are_on_start_again_and_a_refusal_is_only_noted(monkeyp
 
     ran = []
     monkeypatch.setattr(file_sign_ins, "again", lambda: ran.append(1))
+    monkeypatch.setattr(file_sign_ins, "SETTLE_SECS", 0)
     file_sign_ins.forget("kim")
     for thread in threading.enumerate():
         if thread.name == "FileSignInsForget":
             thread.join(5)
     assert ran == [1]
+
+
+def test_a_restart_that_fails_any_way_is_logged_and_never_raised(monkeypatch, caplog):
+    timeout = subprocess.TimeoutExpired(["systemctl"], 30)
+    monkeypatch.setattr(sftp_engine, "get_sftp_engine", lambda: Server(fails=timeout))
+    monkeypatch.setattr(webdav_engine, "get_webdav_engine", lambda: Server(on=False))
+    with caplog.at_level(logging.WARNING, logger=file_sign_ins.__name__):
+        assert file_sign_ins.again() == []
+    assert "sftp was not started again" in caplog.text
+
+
+class Timers:
+    """threading.Timer as file_sign_ins uses it, started by hand."""
+
+    def __init__(self):
+        self.made = []
+
+    def Timer(self, secs, fn):
+        timers = self
+
+        class T:
+            name, daemon = "", False
+
+            def start(self):
+                timers.made.append(fn)
+
+        return T()
+
+
+def test_a_burst_of_changes_is_one_restart_and_a_change_during_it_asks_for_another(monkeypatch):
+    timers = Timers()
+    monkeypatch.setattr(file_sign_ins, "threading", types.SimpleNamespace(Timer=timers.Timer))
+    ran = []
+    monkeypatch.setattr(file_sign_ins, "again", lambda: ran.append(1))
+    for n in range(10):  # ten lockouts in a second
+        file_sign_ins.forget(f"p{n}")
+    assert len(timers.made) == 1 and ran == []
+    timers.made[0]()
+    assert ran == [1]
+    file_sign_ins.forget("p0")  # after the restart began: one more
+    assert len(timers.made) == 2
+
+
+def test_with_sftp_and_webdav_off_nothing_starts(monkeypatch):
+    off = sftp_engine.SFTPEngine()
+    monkeypatch.setattr(off, "get_config", lambda: {"enabled": False})
+    monkeypatch.setattr(off, "_stop", lambda: pytest.fail("stopped"))
+    monkeypatch.setattr(off, "_start", lambda: pytest.fail("started"))
+    monkeypatch.setattr(sftp_engine, "get_sftp_engine", lambda: off)
+    monkeypatch.setattr(webdav_engine, "get_webdav_engine", lambda: Server(on=False))
+    assert file_sign_ins.again() == []
 
 
 @pytest.mark.parametrize("which", ["sftp", "webdav"])
@@ -67,17 +123,21 @@ def test_forgetting_starts_only_a_server_that_is_on_and_keeps_its_setting(monkey
 
 
 def test_removing_an_sftp_account_forgets_its_sign_in(monkeypatch, tmp_path):
+    from fastapi import HTTPException
+
+    from backend.api import sftp as sftp_api
+
     engine = sftp_engine.SFTPEngine()
     monkeypatch.setattr(sftp_engine, "SFTP_USERS_FILE", str(tmp_path / "users.json"))
     monkeypatch.setattr(engine, "list_users", lambda mask_passwords=True: [{"username": "cam"}, {"username": "dee"}])
-    monkeypatch.setattr(engine, "get_config", lambda: {"enabled": True})
+    monkeypatch.setattr(sftp_api, "get_sftp_engine", lambda: engine)
     forgot = []
-    monkeypatch.setattr(engine, "forget_sign_ins", lambda: forgot.append(1) or True)
-    assert engine.delete_user("cam") is True
-    for thread in threading.enumerate():
-        if thread.name == "SftpForget":
-            thread.join(5)
-    assert forgot == [1] and engine.delete_user("nobody") is False
+    monkeypatch.setattr(file_sign_ins, "forget", lambda name="", **_kw: forgot.append(name))
+    assert asyncio.run(sftp_api.delete_sftp_user("cam")) == {"status": "ok", "deleted": True}
+    assert forgot == ["cam"]
+    with pytest.raises(HTTPException):
+        asyncio.run(sftp_api.delete_sftp_user("nobody"))
+    assert forgot == ["cam"]
 
 
 @pytest.fixture
@@ -121,3 +181,99 @@ def test_a_person_turned_off_is_heard_and_a_hook_that_fails_is_only_noted(heard,
     users_db.on_sign_in_change(broken)
     users_db._network_follows_status("u1", False)
     assert heard == ["ana"]
+
+
+def test_the_default_admin_turned_off_and_a_new_role_are_heard(tmp_path, heard, monkeypatch):
+    db = str(tmp_path / "users.db")
+    users_db.init_users_db(db)
+    users_db.create_user("sam", "Sam", "a-Long-unique-pw-91", role_id="superadmin", db_path=db)
+    kim = users_db.create_user("kim", "Kim", "a-Long-unique-pw-92", role_id="superadmin", db_path=db)
+    monkeypatch.setattr(users_db, "test_mode", lambda: False)
+    monkeypatch.setattr(users_db, "_STATUS_HOOKS", [])
+    monkeypatch.setattr(users_db, "_PEOPLE_HOOKS", [])
+    assert users_db.disable_admin_user("sam", db_path=db)["disabled"] is True
+    assert heard == ["sam"]
+    assert users_db.update_user_profile(kim["id"], role_id="share_user", db_path=db)
+    assert heard == ["sam", "kim"]
+    assert users_db.update_user_profile(kim["id"], role_id="share_user", display_name="Kim B", db_path=db)
+    assert heard == ["sam", "kim"]  # the same role: nothing to forget
+
+
+@pytest.fixture
+def locks(monkeypatch, tmp_path):
+    monkeypatch.setattr(login_lockout, "_path", lambda: str(tmp_path / "auth_lockout.json"))
+    monkeypatch.setattr("backend.settings.test_mode", lambda: False)
+    said = []
+    login_lockout.on_lock(said.append)
+    login_lockout.on_lock(said.append)  # once only
+    return said
+
+
+def test_a_name_newly_locked_at_webdav_and_sftp_is_heard_once(locks):
+    for _ in range(login_lockout.ACCOUNT_FREE_ATTEMPTS - 1):
+        login_lockout.door_failure("Sam", True)
+    assert locks == []
+    login_lockout.door_failure("Sam", True)
+    assert locks == ["sam"] and login_lockout.door_wait("sam") > 0
+    login_lockout.door_failure("Sam", True)  # still locked: no new lock
+    assert locks == ["sam"]
+    for _ in range(login_lockout.FREE_ATTEMPTS):
+        login_lockout.door_failure("cam", False)  # an SFTP-only name
+        login_lockout.register_failure("192.0.2.7")  # an address: SFTP does not read it
+    assert locks == ["sam", "cam"]
+
+
+def test_a_hook_that_fails_does_not_stop_the_lockout(locks):
+    def broken(name):
+        raise RuntimeError("no")
+
+    login_lockout.on_lock(broken)
+    for _ in range(login_lockout.FREE_ATTEMPTS):
+        login_lockout.door_failure("dee", False)
+    assert locks == ["dee"] and login_lockout.door_wait("dee") > 0
+
+
+def test_a_web_sign_in_lockout_is_heard(locks, monkeypatch):
+    from backend.api import auth
+
+    monkeypatch.setattr(auth, "_failures", {})
+    monkeypatch.setattr(auth, "log_security_event", lambda *a, **_kw: None)
+    for _ in range(auth._FREE_ATTEMPTS_ACCOUNT):
+        auth._register_failure("account:sam")
+    assert locks == ["sam"]
+
+
+def test_in_test_mode_a_lock_restarts_nothing(monkeypatch, tmp_path):
+    monkeypatch.setattr(login_lockout, "_path", lambda: str(tmp_path / "auth_lockout.json"))
+    login_lockout.on_lock(lambda name: pytest.fail("heard"))
+    for _ in range(login_lockout.FREE_ATTEMPTS):
+        login_lockout.door_failure("eve", False)
+
+
+def test_only_a_name_that_signs_in_restarts_the_servers(monkeypatch):
+    forgot = []
+    monkeypatch.setattr(file_sign_ins, "forget", lambda name="", **_kw: forgot.append(name))
+    monkeypatch.setattr(
+        users_db, "get_user_by_username", lambda name, **_kw: {"username": "sam"} if name == "sam" else None
+    )
+    sftp = types.SimpleNamespace(list_users=lambda **_kw: [{"username": "Cam"}])
+    monkeypatch.setattr(sftp_engine, "get_sftp_engine", lambda: sftp)
+    for name in ("sam", "cam", "made-up"):
+        file_sign_ins.locked(name)
+    assert forgot == ["sam", "cam"]
+
+    def unreadable(**_kw):
+        raise OSError("gone")
+
+    sftp.list_users = unreadable
+    file_sign_ins.locked("made-up")  # can't tell: forgotten, the safe side
+    assert forgot == ["sam", "cam", "made-up"]
+
+
+def test_kiboto_listens_for_changed_and_locked_sign_ins(monkeypatch):
+    from backend import main
+
+    monkeypatch.setattr(users_db, "_SIGN_IN_HOOKS", [])
+    main._sign_ins_followed()
+    assert [file_sign_ins.forget] == users_db._SIGN_IN_HOOKS
+    assert [file_sign_ins.locked] == login_lockout._LOCK_HOOKS
