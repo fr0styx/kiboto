@@ -212,4 +212,26 @@ describe('giving the keyboard back from the remote desktop', () => {
     expect(document.activeElement).not.toBe(screen);
     expect(q('[data-rdp-hint]').hidden).toBe(true);
   });
+
+  it("keys typed into the machine never reach Kiboto's own shortcuts (OS10-UI-3)", async () => {
+    await connected();
+    const heard = vi.fn();
+    window.addEventListener('keydown', heard);
+    document.addEventListener('keyup', heard);
+    try {
+      for (const el of [q('.vm-rdp-screen'), q('[data-rdp-keys]')]) {
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true, cancelable: true }));
+        el.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'l', ctrlKey: true, altKey: true, bubbles: true, cancelable: true })
+        );
+        el.dispatchEvent(new KeyboardEvent('keyup', { key: 't', bubbles: true }));
+      }
+      expect(heard).not.toHaveBeenCalled();
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }));
+      expect(heard).toHaveBeenCalledTimes(1); // the rest of the page still has its shortcuts
+    } finally {
+      window.removeEventListener('keydown', heard);
+      document.removeEventListener('keyup', heard);
+    }
+  });
 });

@@ -495,6 +495,7 @@ function windowKeyboard(G, win, screen) {
     held.delete(sym);
     session?.client.sendKeyEvent(0, sym);
   };
+  keepKeysInside(screen);
   screen.addEventListener('mousedown', () => {
     screen.focus();
     resumeAudio(G);
@@ -510,6 +511,15 @@ function windowKeyboard(G, win, screen) {
   watchWindowBlur();
   keyboards.set(win, keyboard);
   return keyboard;
+}
+
+/**
+ * Keys typed into the machine stay there: Guacamole only cancels their default, so they still bubbled up to
+ * Kiboto's own shortcuts (Ctrl+Alt+L locked Kiboto from inside the machine, Ctrl+Alt+arrows moved windows,
+ * a typed "t" opened Settings). They stop at the element, as the VNC screen's do.
+ */
+function keepKeysInside(el) {
+  for (const type of ['keydown', 'keyup', 'keypress']) el.addEventListener(type, (e) => e.stopPropagation());
 }
 
 let windowBlurWatched = false;
@@ -580,6 +590,7 @@ const INPUT_KEYS = {
  */
 function wirePhoneKeys(win) {
   const field = /** @type {HTMLInputElement} */ (win.querySelector('[data-rdp-keys]'));
+  keepKeysInside(field);
   let composing = false;
   field.addEventListener('compositionstart', () => {
     composing = true;
