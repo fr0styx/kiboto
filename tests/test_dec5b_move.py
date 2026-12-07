@@ -688,3 +688,82 @@ def test_the_rewritten_compose_file_keeps_its_mode(tmp_path):
     mv._rewrite_compose(str(tmp_path), ["/mnt/storage/appdata/den"], "/mnt/storage/tank/appdata/den")
     assert oct(os.stat(tmp_path / "compose.yml").st_mode & 0o777) == "0o640"
     assert (tmp_path / "compose.yml").read_text() == "- /mnt/storage/tank/appdata/den:/a\n"
+
+
+@pytest.mark.parametrize("where", ["appdata", "appdata/jellyfin"])
+def test_an_app_is_never_copied_through_a_link_on_the_pool(box, tmp_path, where):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (box.pool / where).parent.mkdir(parents=True, exist_ok=True)
+    os.symlink(elsewhere, box.pool / where)
+    pool = _real(box.pool)
+    with pytest.raises(mv.MoveRefused, match="is a link"):
+        mv.copy_here("app", "jellyfin", pool)
+    with pytest.raises(mv.MoveRefused, match="is a link"):
+        mv.drop_here("app", "jellyfin", pool, "new")
+    assert os.listdir(elsewhere) == [] and box.app.is_dir()
+
+
+def test_machines_and_images_are_never_copied_through_a_link_on_the_pool(box, tmp_path):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    os.symlink(elsewhere, box.pool / "vms")
+    pool = _real(box.pool)
+    for kind, name in (("vms", "vms"), ("isos", "storage")):
+        with pytest.raises(mv.MoveRefused, match="is a link"):
+            mv.copy_here(kind, name, pool)
+        with pytest.raises(mv.MoveRefused, match="is a link"):
+            mv.drop_here(kind, name, pool, "old")
+    with pytest.raises(mv.MoveRefused, match="is a link"):
+        mv.place_here(pool)
+    assert os.listdir(elsewhere) == [] and (box.vm / "disk.qcow2").is_file()
+
+
+def test_the_way_down_is_checked_from_the_pools_top(tmp_path):
+    pool = tmp_path / "tank"
+    (pool / "appdata").mkdir(parents=True)
+    mv._plain_way(str(pool), _real(pool / "appdata" / "den"))  # not there yet: fine
+    for dst in (_real(pool), _real(tmp_path / "other")):
+        with pytest.raises(mv.MoveRefused):
+            mv._plain_way(str(pool), dst)
+
+
+def test_backing_file_names_are_followed_only_inside_the_copy(tmp_path, monkeypatch):
+    from backend.services import vm_tools
+
+    src, copy = _real(tmp_path / "old"), _real(tmp_path / "copy")
+    outside = tmp_path / "outside"
+    (outside / "d").mkdir(parents=True)
+    (outside / "d" / "base.qcow2").write_bytes(b"QFI\xfbx")
+    os.makedirs(f"{copy}/vm-1")
+    Path(f"{copy}/vm-1/base.qcow2").write_bytes(b"QFI\xfbbase")
+    Path(f"{copy}/vm-1/raw.img").write_bytes(b"raw")
+    os.symlink(outside / "d", f"{copy}/linked")  # a folder link copied from the source
+    os.mkfifo(f"{copy}/vm-1/pipe")
+    for n in ("good", "escape", "via-link", "pipe-ref", "raw-ref"):
+        Path(f"{copy}/vm-1/{n}.qcow2").write_bytes(b"QFI\xfbchild")
+    os.symlink(outside / "d" / "base.qcow2", f"{copy}/vm-1/link.qcow2")
+    refs = {
+        "good": f"{src}/vm-1/base.qcow2",
+        "escape": f"{src}/../outside/d/base.qcow2",
+        "via-link": f"{src}/linked/base.qcow2",
+        "pipe-ref": f"{src}/vm-1/pipe",
+        "raw-ref": f"{src}/vm-1/raw.img",
+        "link": f"{src}/vm-1/base.qcow2",
+    }
+    seen = []
+
+    def header_refs(p):
+        seen.append(os.path.basename(p))
+        stem = os.path.basename(p).removesuffix(".qcow2")
+        return [("backing", refs[stem])] if stem in refs else []
+
+    monkeypatch.setattr(vm_tools, "header_refs", header_refs)
+    ran = []
+    monkeypatch.setattr(mv, "_run", lambda cmd, stoppable=True: ran.append(cmd))
+    assert sorted(mv._rebase(copy, src, "/new")) == ["vm-1/good.qcow2", "vm-1/raw-ref.qcow2"]
+    assert [(c[c.index("-F") + 1], c[-2]) for c in sorted(ran, key=lambda c: c[-1])] == [
+        ("qcow2", "/new/vm-1/base.qcow2"),
+        ("raw", "/new/vm-1/raw.img"),
+    ]
+    assert "link.qcow2" not in seen and "pipe" not in seen  # a link or a pipe is never opened

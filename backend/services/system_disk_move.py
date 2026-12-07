@@ -48,6 +48,8 @@ MARK = ".kiboto-move.json"
 MARGIN = 1 << 30  # room kept free on the pool beyond what moves
 APP_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 ISO_SOURCES = ("storage", "data")
+ONLY_THESE = "Kiboto moves only machines, installer images and apps' folders."
+LINKED = "A folder on the pool on the way to that place is a link: Kiboto copies only into the pool's own folders."
 HELD_SAID = "The machine is being moved to a storage pool; start it when that is done."
 _LOCK = threading.Lock()
 _BUSY: set[str] = set()  # the job moving now
@@ -113,12 +115,33 @@ def pair(kind: str, name: str, pool: str) -> tuple[str, str]:
         base = config.POOL_PATH if name == "storage" else config.DATA_DIR
         src, dst = os.path.join(base, "isos"), os.path.join(real, "vms", "isos")
     elif kind == "app" and APP_NAME.fullmatch(name or ""):
-        src, dst = os.path.join(config.POOL_PATH, "appdata", name), os.path.join(real, "appdata", name)
+        apps = os.path.realpath(os.path.join(config.POOL_PATH, "appdata"))
+        src = os.path.normpath(os.path.join(apps, name))
+        dst = os.path.normpath(os.path.join(real, "appdata", name))
+        if not src.startswith(apps + "/") or not dst.startswith(real + "/appdata/"):
+            raise MoveRefused(ONLY_THESE)
     else:
-        raise MoveRefused("Kiboto moves only machines, installer images and apps' folders.")
+        raise MoveRefused(ONLY_THESE)
     if _on_a_pool(src, pools) or os.path.islink(src):
         raise MoveRefused("That folder is not on the system disk.")
     return os.path.realpath(src), dst
+
+
+def _plain_way(pool: str, dst: str) -> None:
+    """Every folder from the pool's top down to `dst` that is there is the pool's own folder, never a
+    link (root would follow it anywhere), so what the door writes or deletes there stays on the pool.
+    MoveRefused otherwise."""
+    top = os.path.realpath(pool)
+    rel = os.path.relpath(dst, top)
+    if rel in (".", "") or rel.startswith(".."):
+        raise MoveRefused(LINKED)
+    here = top
+    for part in rel.split(os.sep):
+        here = os.path.join(here, part)
+        if os.path.islink(here):
+            raise MoveRefused(LINKED)
+    if not os.path.realpath(dst).startswith(top + "/"):
+        raise MoveRefused(LINKED)
 
 
 # ---- the root side: copy, compare, delete ----
@@ -281,6 +304,15 @@ def halt_here() -> dict[str, Any]:
     return {"stopped": True}
 
 
+def _magic(path: str) -> bytes | None:
+    """A regular file's first four bytes, opened without following a link; None for anything else."""
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    try:
+        return os.read(fd, 4) if stat.S_ISREG(os.fstat(fd).st_mode) else None
+    finally:
+        os.close(fd)
+
+
 def _rebase(copy: str, src: str, dst: str) -> list[str]:
     """A qcow2 in the copy whose header names its backing file by its full path under `src` names
     the same file under `dst` (only the header changes). The files renamed, relative to the copy."""
@@ -290,16 +322,25 @@ def _rebase(copy: str, src: str, dst: str) -> list[str]:
     for top, _dirs, files in os.walk(copy):
         for f in files:
             path = os.path.join(top, f)
+            if os.path.islink(path) or not os.path.isfile(path):
+                continue  # a link copied from the source may lead anywhere
             try:
                 refs = vm_tools.header_refs(path)
             except OSError:
                 continue
             for kind, ref in refs:
-                if kind != "backing" or not os.path.isabs(ref) or not (ref == src or ref.startswith(src + "/")):
+                if kind != "backing" or not os.path.isabs(ref):
                     continue
-                there = os.path.join(copy, os.path.relpath(ref, src))
-                with open(there, "rb") as b:
-                    fmt = "qcow2" if b.read(4) == b"QFI\xfb" else "raw"
+                ref = os.path.normpath(ref)
+                if not ref.startswith(src + "/"):
+                    continue
+                there = os.path.normpath(os.path.join(copy, os.path.relpath(ref, src)))
+                if not there.startswith(copy + "/") or os.path.realpath(there) != there:
+                    continue  # outside the copy, or reached through a link
+                magic = _magic(there)
+                if magic is None:
+                    continue
+                fmt = "qcow2" if magic == b"QFI\xfb" else "raw"
                 _run(["qemu-img", "rebase", "-u", "-F", fmt, "-b", dst + ref[len(src) :], path])
                 done.append(os.path.relpath(path, copy))
     return done
@@ -488,6 +529,7 @@ def copy_here(kind: str, name: str, pool: str) -> dict[str, Any]:
     """The door's operation: one thing copied to the pool, compared file by file (rights too), then
     in its place there. The source is left as it is. {"bytes", "changed"}."""
     src, dst = pair(kind, name, pool)
+    _plain_way(pool, dst)
     if not os.path.isdir(src):
         raise MoveRefused("There is nothing there to move.")
     if not _COPYING.acquire(blocking=False):
@@ -555,6 +597,7 @@ def drop_here(kind: str, name: str, pool: str, which: str) -> bool:
     """The door's operation. "old": the source, once its copy is in place on the pool. "new": the
     copy (a rollback), only while the source is there and the copy is the source's. True when removed."""
     src, dst = pair(kind, name, pool)
+    _plain_way(pool, dst)
     shutil.rmtree(dst + PART, ignore_errors=True)
     if which == "old":
         if not os.path.isdir(dst) or (_noted(dst) or {}).get("done") is False:
@@ -579,6 +622,7 @@ def drop_here(kind: str, name: str, pool: str, which: str) -> bool:
 def place_here(pool: str) -> str:
     """The door's operation: its own record of the machines' place is the pool's vms folder."""
     _src, dst = pair("vms", "vms", pool)
+    _plain_way(pool, dst)
     if not os.path.isdir(dst):
         raise MoveRefused("The machines are not on the pool yet.")
     if door.inside():

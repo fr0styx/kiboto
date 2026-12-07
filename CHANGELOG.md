@@ -160,6 +160,8 @@ A cloud drive's settings can no longer change the kind of drive it is, and a per
 
 Moving apps to a pool: rewriting an app's Compose file during the move no longer writes through a link found in the app's folder.
 
+Moving to a pool: the move now refuses when a folder on the pool on the way to the new place is a link, and the machines' disk renaming no longer follows links in the copy.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
