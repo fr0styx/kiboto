@@ -139,6 +139,21 @@ describe('opening and closing', () => {
     expect(panel.toggleStart(ctx())).toBe(true);
   });
 
+  it('opens while the Settings window is open: an ordinary window despite its old modal marking', () => {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div id="management-modal-overlay" class="smart-modal-backdrop" role="dialog" aria-modal="true">' +
+        '<div class="smart-modal-window management-window" id="management-window">Settings</div></div>'
+    );
+    expect(panel.mayOpen()).toBe(true);
+    expect(panel.toggleStart(ctx())).toBe(true);
+    expect(panel.isOpen()).toBe(true);
+    // a real modal dialog over Settings still keeps Start shut
+    panel.toggleStart(ctx());
+    document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-modal="true" id="m2">x</div>');
+    expect(panel.toggleStart(ctx())).toBe(false);
+  });
+
   it('never opens while a native <dialog> is modal; one opened with show() does not stop it', () => {
     document.body.insertAdjacentHTML('beforeend', '<dialog id="dlg" open><button>ok</button></dialog>');
     const dlg = $('#dlg');

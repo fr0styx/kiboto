@@ -590,6 +590,8 @@ Files: the "/" and › buttons in the path bar are at least 24 px wide, so they 
 
 Snapshots: deleting a snapshot checks its lock file by the same normalised path it then reads, so the check and the read can never disagree.
 
+Desktop: the Start button on the dock, and Ctrl/Cmd+K, open Start while the Settings window is open; before, they did nothing until Settings was closed.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

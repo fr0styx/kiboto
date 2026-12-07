@@ -110,6 +110,10 @@ function nativeModal(d) {
   }
 }
 
+// The Settings window still carries its old modal-dialog marking, yet it is an ordinary window beside
+// the others (the hardware drawer skips it too); Start opens over it like over any other window.
+const NOT_MODAL = '#management-modal-overlay';
+
 /** Start never opens over the lock screen, the sign-in page or a modal dialog. */
 export function mayOpen() {
   const root = document.documentElement;
@@ -117,7 +121,7 @@ export function mayOpen() {
   if (['lock-overlay', 'login-overlay'].some((id) => shown(document.getElementById(id)))) return false;
   if (Array.from(document.querySelectorAll('dialog[open]')).some(nativeModal)) return false;
   const modal = document.querySelectorAll('[role="dialog"][aria-modal="true"], #confirm-toast-modal.open');
-  return !Array.from(modal).some(shown);
+  return !Array.from(modal).some((el) => !el.matches(NOT_MODAL) && shown(el));
 }
 
 /* ---------- entries ---------- */
