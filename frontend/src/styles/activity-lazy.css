@@ -13,7 +13,7 @@
 .actlog-main { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .actlog-what { font-weight: 600; color: var(--kb-text-strong); overflow-wrap: anywhere; }
 .actlog-more, .actlog-sub { font-size: var(--kb-fs-xs); color: var(--muted); overflow-wrap: anywhere; }
-.actlog-more { font-family: var(--kb-font-mono, monospace); }
+.actlog-more { font-family: var(--font-mono); }
 .actlog-tags { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 /* the tags are written in sentence case ("Sign-ins"), like the chips: the plain tag's capitals stay off */
 .actlog .kb-tag--plain { text-transform: none; }

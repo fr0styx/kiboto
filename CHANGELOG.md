@@ -260,6 +260,8 @@ The stacked-view button no longer shows on a wide screen with a mouse, where pre
 
 Several buttons, borders and window shadows that used a colour that was never defined now draw with the theme's colours.
 
+Borders, focus outlines, tints, warning colours and shadows that drew a fixed colour in every theme now follow the chosen theme.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

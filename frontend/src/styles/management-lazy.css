@@ -327,7 +327,7 @@
 .udg-check { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: var(--kb-fs-xs); color: var(--muted); }
 /* Backup: Are your files safe? (SET-21) */
 .bk-verdict { margin-bottom: 16px; padding: 14px 16px; border: 1px solid var(--kb-line-7); border-radius: 14px; background: var(--kb-glaze-3); display: flex; flex-direction: column; gap: 8px; }
-.bk-verdict-line { margin: 0; font-size: var(--kb-fs-md, 15px); }
+.bk-verdict-line { margin: 0; font-size: var(--kb-fs-title); }
 .bk-verdict-icon { display: inline-flex; width: 1.4em; justify-content: center; font-weight: 800; }
 .bk-verdict-line.is-fine .bk-verdict-icon { color: var(--kb-text-accent); }
 .bk-verdict-line.is-failed .bk-verdict-icon { color: var(--kb-text-crit); }
@@ -561,7 +561,7 @@
 .net-link { color: var(--kb-text-accent); font-weight: 600; }
 /* Network: This NAS at home and one row per port (SET-24 m) */
 .net-home { margin-bottom: 14px; }
-.net-home-line { margin: 0 0 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--kb-fs-md, 15px); }
+.net-home-line { margin: 0 0 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--kb-fs-title); }
 .net-home-hint { margin: 0 0 8px; font-size: var(--kb-fs-xs); color: var(--muted); }
 :is(.net-home-details, .net-port-details) > summary { cursor: pointer; font-size: var(--kb-fs-xs); color: var(--muted); }
 .net-dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0; font-size: var(--kb-fs-xs); }
@@ -576,7 +576,7 @@
 .net-port-speed { color: var(--muted); font-variant-numeric: tabular-nums; }
 .net-port-details { grid-column: 1 / -1; }
 .net-port-empty { color: var(--muted); font-size: var(--kb-fs-xs); }
-.account-h { margin: 0; font-size: var(--kb-fs-md, 15px); color: var(--c-text); }
+.account-h { margin: 0; font-size: var(--kb-fs-title); color: var(--c-text); }
 
 /* SET-24: Away from home's cards */
 .away-section { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; }
@@ -602,7 +602,7 @@
 .ddns-field { display: flex; flex-direction: column; gap: 3px; font-size: var(--kb-fs-xs); color: var(--muted); }
 .ddns-field input, .ddns-field select { min-height: 36px; }
 .ddns-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.ddns-error { color: var(--kb-text-danger, var(--crit)); font-size: var(--kb-fs-xs); }
+.ddns-error { color: var(--kb-text-crit); font-size: var(--kb-fs-xs); }
 /* Firewall card (audit A13) */
 .fw-card { margin-top: 12px; }
 /* Wake-on-LAN on the Power page: one line per wired port, its switch, state and address */
@@ -620,7 +620,7 @@
 .fw-row { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--kb-fs-sm); cursor: pointer; }
 .fw-note { color: var(--muted); font-size: var(--kb-fs-xs); }
 .fw-rules pre { max-height: 220px; overflow: auto; font-size: var(--kb-fs-xs); }
-.fw-error { color: var(--kb-text-danger, var(--crit)); font-size: var(--kb-fs-xs); }
+.fw-error { color: var(--kb-text-crit); font-size: var(--kb-fs-xs); }
 .fw-trial { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; padding: 10px; border: 1px solid var(--kb-line); border-radius: var(--kb-radius); }
 .fw-trial p { flex: 1 1 100%; margin: 0; font-size: var(--kb-fs-sm); }
 /* one line per pool: its name, then when its settings copy was written */
@@ -804,7 +804,7 @@
 .scr-out { margin: 0; padding: 8px; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid currentColor; border-radius: 6px; }
 
 /* a shared folder whose pool is away: it shows empty, and says why */
-.share-away { margin: 6px 0; padding: 8px 10px; border-radius: 8px; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-warn, var(--warn)); background: var(--kb-warn-bg, rgba(245, 158, 11, 0.1)); }
+.share-away { margin: 6px 0; padding: 8px 10px; border-radius: 8px; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-warn, var(--warn)); background: color-mix(in srgb, var(--warn) 10%, transparent); }
 
 /* === Upgraded Modal Dialog Surface System & Network Diagnostics UI (UX overhaul) === */
 dialog.drive-guide:modal {

@@ -42,7 +42,7 @@
 .smb-pw-box { margin-top: 12px; padding: 12px; border-radius: 8px; border: 1px solid var(--kb-line-8); background: var(--kb-shade-20); }
 .smb-pw-note { font-size: var(--kb-fs-sm); color: var(--kb-text-soft); margin: 0 0 8px; }
 .smb-pw-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.smb-pw-value { font-family: var(--kb-font-mono, ui-monospace, monospace); font-size: var(--kb-fs); user-select: all; color: var(--kb-text-strong); }
+.smb-pw-value { font-family: var(--font-mono); font-size: var(--kb-fs); user-select: all; color: var(--kb-text-strong); }
 
 /* The mgmt-pane-calendar pane: classes instead of inline styles (NUX-15), same look */
 #mgmt-pane-calendar .cal-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
@@ -634,9 +634,9 @@
 /* The mgmt-pane-storage-shares pane: classes instead of inline styles (NUX-15), same look */
 #mgmt-pane-storage-shares .sshr-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 #mgmt-pane-storage-shares .sshr-row-2 { display: flex; align-items: center; gap: 8px; }
-#mgmt-pane-storage-shares .sshr-row-box { margin: 0 16px 12px 16px; padding: 10px 14px; background: var(--kb-glaze-3); border: 1px solid var(--border, var(--kb-line-8)); border-radius: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+#mgmt-pane-storage-shares .sshr-row-box { margin: 0 16px 12px 16px; padding: 10px 14px; background: var(--kb-glaze-3); border: 1px solid var(--kb-line-8); border-radius: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 #mgmt-pane-storage-shares .sshr-row-3 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-#mgmt-pane-storage-shares .sshr-box { background: transparent; border-color: var(--border, var(--kb-line-15)); color: var(--text, var(--kb-text)); }
+#mgmt-pane-storage-shares .sshr-box { background: transparent; border-color: var(--kb-line-15); color: var(--text, var(--kb-text)); }
 
 /* The mgmt-pane-users pane: classes instead of inline styles (NUX-15), same look */
 :is(#mgmt-pane-users, #mgmt-pane-account) .usr-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }

@@ -22,7 +22,7 @@
 #app-deploy-modal-overlay [data-tone="crit"]:not(#adm-conflict-banner, input) { color: var(--kb-text-crit); }
 #app-deploy-modal-overlay [data-tone="warn"]:not(#adm-conflict-banner, input) { color: var(--kb-text-warn); }
 #app-deploy-modal-overlay [data-tone="plain"]:not(#adm-conflict-banner, input) { color: var(--kb-text-soft); }
-#adm-deploy-logs { font-family: var(--kb-font-mono, monospace); }
+#adm-deploy-logs { font-family: var(--font-mono); }
 /* the install dialog: the server's checks of this machine, the template's trust facts, the apps it works with */
 .adm-extra { padding: 10px 12px; font-size: var(--kb-fs-xs); line-height: 1.45; border-radius: 8px; }
 .adm-precheck[data-tone="warn"] { border: 1px solid var(--warn); }

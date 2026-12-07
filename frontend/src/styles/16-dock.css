@@ -357,7 +357,7 @@ body:has(.os-dock-container.dock-pos-left) .kib-buddy-label { left: auto; right:
 .kib-buddy:hover .kib-buddy-light, .kib-buddy:focus-visible .kib-buddy-light { animation-duration: 0.9s; }
 .kib-buddy:hover .kib-buddy-label, .kib-buddy:focus-visible .kib-buddy-label { opacity: 1; transform: none; }
 .kib-buddy.is-tapped .kib-buddy-body { animation: kib-buddy-tap 0.45s ease-out; }
-.kib-buddy:focus-visible { outline: 2px solid var(--accent, #4fd8c4); outline-offset: 2px; }
+.kib-buddy:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 @keyframes kib-buddy-bob {
   0%, 100% { transform: translateY(0) rotate(-2deg) scale(1.02, 0.97); }
   25% { transform: translateY(-4px) rotate(0deg) scale(1, 1); }

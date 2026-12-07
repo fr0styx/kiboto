@@ -50,7 +50,7 @@
 }
 
 .topo-pool-title-wrap .pool-icon {
-  color: var(--accent, var(--lt-t-3bf58bff, #3bf58b));
+  color: var(--kb-text-accent);
 }
 
 .topo-pool-name {

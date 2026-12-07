@@ -54,7 +54,7 @@
 
 .fm-tree-item.active {
   background: rgba(var(--c-primary-rgb), 0.18);
-  color: var(--accent, var(--kb-text-accent));
+  color: var(--kb-text-accent);
   font-weight: 600;
 }
 
@@ -139,7 +139,7 @@
   position: absolute;
   pointer-events: none;
   z-index: 100;
-  border: 1px solid var(--accent, #4fd8c4);
+  border: 1px solid var(--brand);
   background: rgba(var(--c-primary-text-rgb), 0.16);
   border-radius: 3px;
   box-shadow: 0 0 10px rgba(var(--c-primary-text-rgb), 0.25);

@@ -80,7 +80,7 @@
   align-items: center;
   justify-content: center;
   background: var(--kb-glaze-5);
-  border: 1px solid var(--border, var(--kb-line-10));
+  border: 1px solid var(--kb-line-10);
   border-radius: 6px;
   color: var(--kb-text-muted);
   cursor: pointer;
@@ -106,7 +106,7 @@
   padding: 0 8px;
   font-size: var(--kb-fs-xs);
   background: var(--lt-b-050b0c66, rgba(5, 11, 12, 0.4));
-  border: 1px solid var(--border, var(--kb-line-8));
+  border: 1px solid var(--kb-line-8);
   border-radius: 6px;
   color: var(--kb-text-bright);
   box-sizing: border-box;
@@ -115,7 +115,7 @@
 }
 
 .ai-search-input:focus {
-  border-color: var(--accent, #4fd8c4);
+  border-color: var(--brand);
 }
 
 .ai-chat-threads-scroll {

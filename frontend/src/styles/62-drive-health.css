@@ -9,7 +9,7 @@
   width: 100%; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 10px; align-items: start; text-align: left;
   padding: 10px 12px; border-radius: 10px; border: 1px solid var(--track); background: var(--card); color: var(--kb-text); cursor: pointer;
 }
-.dh-card:hover, .dh-card.is-selected { border-color: var(--accent, var(--ok2)); background: var(--card-hi); }
+.dh-card:hover, .dh-card.is-selected { border-color: var(--ok2); background: var(--card-hi); }
 .dh-card-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .dh-card-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dh-card-meta, .dh-sub, .dh-when, .dh-hint { color: var(--muted); font-size: var(--kb-fs-xs, 12px); }
@@ -37,7 +37,7 @@
 .dh-findings, .dh-tests { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .dh-finding { padding: 10px 12px; border-radius: 10px; background: var(--card); border-left: 4px solid var(--muted); }
 .dh-finding.is-watch { border-left-color: var(--warn); }
-.dh-finding.is-soon { border-left-color: var(--orange, #f97316); }
+.dh-finding.is-soon { border-left-color: var(--warn); }
 .dh-finding.is-now { border-left-color: var(--crit); }
 .dh-findings.is-info .dh-finding { opacity: 0.8; }
 .dh-finding-title { font-weight: 700; }
@@ -65,7 +65,7 @@
 .dh-schedule:empty { display: none; }
 .dh-life { margin: var(--kb-space-1) 0 0; font-size: var(--kb-fs-sm); }
 .dh-chart-label { margin: var(--kb-space-2) 0 2px; font-size: var(--kb-fs-xs); color: var(--muted); }
-.dh-chart { display: block; color: var(--accent, var(--kb-text-accent)); }
+.dh-chart { display: block; color: var(--kb-text-accent); }
 .dh-chart.is-rising { color: var(--warn); }
 .dh-chart-line { stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .dh-chart-dot { fill: currentColor; }
@@ -81,7 +81,7 @@
 }
 .dh-dialog h3 { margin: 0 0 4px; font-size: 16px; }
 .dh-choice { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--track); cursor: pointer; }
-.dh-choice:has(input:checked) { border-color: var(--accent, var(--ok2)); }
+.dh-choice:has(input:checked) { border-color: var(--ok2); }
 .dh-choice:has(input:disabled) { opacity: 0.55; cursor: default; }
 .dh-choice span { display: flex; flex-direction: column; gap: 2px; }
 .dh-choice small { color: var(--muted); }
@@ -153,7 +153,7 @@ th[aria-sort] .dh-sort { text-decoration: underline; text-underline-offset: 3px;
 .dh-tl-day h5 { margin: 0 0 4px; font-size: var(--kb-fs-xs); color: var(--muted); font-weight: 600; }
 .dh-tl-event { display: grid; grid-template-columns: 4.5em 7em minmax(0, 1fr); gap: 8px; padding: 6px 10px; border-left: 3px solid var(--track); background: var(--card); border-radius: 0 8px 8px 0; margin-bottom: 4px; font-size: var(--kb-fs-sm, 13px); }
 .dh-tl-event.is-verdict, .dh-tl-event.is-first_error, .dh-tl-event.is-temperature { border-left-color: var(--warn); }
-.dh-tl-event.is-test { border-left-color: var(--accent, var(--ok2)); }
+.dh-tl-event.is-test { border-left-color: var(--ok2); }
 .dh-tl-time { color: var(--muted); font-variant-numeric: tabular-nums; }
 .dh-tl-kind { font-weight: 600; }
 .dh-timeline + .btn-pill-toggle { margin-top: 6px; }
@@ -168,7 +168,7 @@ th[aria-sort] .dh-sort { text-decoration: underline; text-underline-offset: 3px;
 /* Charts with axes (drive-charts.js timeChart) */
 .dh-range { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
 .dh-tchart { margin: 10px 0 14px; }
-.dh-tc { display: block; overflow: visible; color: var(--accent, var(--kb-text-accent)); border-radius: 6px; }
+.dh-tc { display: block; overflow: visible; color: var(--kb-text-accent); border-radius: 6px; }
 .dh-tc:focus-visible { outline: 2px solid var(--kb-text-accent); outline-offset: 2px; }
 .dh-tchart.is-rising .dh-tc { color: var(--warn); }
 .dh-tc-grid line { stroke: var(--track); stroke-width: 1; }
@@ -189,7 +189,7 @@ th[aria-sort] .dh-sort { text-decoration: underline; text-underline-offset: 3px;
 .dhr-cards { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
 .dhr-card { padding: 10px 12px; border-radius: 10px; background: var(--card); border-left: 4px solid var(--track); }
 .dhr-card.is-watch { border-left-color: var(--warn); }
-.dhr-card.is-soon { border-left-color: var(--orange, var(--warn)); }
+.dhr-card.is-soon { border-left-color: var(--warn); }
 .dhr-card h5 { margin: 0 0 6px; font-size: var(--kb-fs-sm, 13px); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .dhr-card dl { margin: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); }
 .dhr-card dt { color: var(--muted); font-weight: 600; }

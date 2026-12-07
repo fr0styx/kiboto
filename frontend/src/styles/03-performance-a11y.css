@@ -63,7 +63,7 @@
 .window-resizing {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  background: var(--card-solid, var(--card)) !important;
+  background: var(--card) !important;
 }
 
 #screen,

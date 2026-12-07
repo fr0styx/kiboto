@@ -41,7 +41,7 @@
 
 /* Add a person, in three steps (SET-19) */
 .ap-backdrop { position: fixed; inset: 0; z-index: 10050; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--lt-b-0000008c, rgba(0, 0, 0, 0.55)); }
-.ap-dialog { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: 16px; border: 1px solid var(--kb-line-12); background: var(--kb-surface-2, var(--bg-2, var(--lt-b-101a1cff, #101a1c))); color: var(--c-text); }
+.ap-dialog { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: 16px; border: 1px solid var(--kb-line-12); background: var(--lt-b-101a1cff, #101a1c); color: var(--c-text); }
 .ap-step, .ap-line, .ap-sub { margin: 0; font-size: var(--kb-fs-xs); color: var(--muted); }
 .ap-body { display: flex; flex-direction: column; gap: 10px; }
 .ap-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); color: var(--muted); }

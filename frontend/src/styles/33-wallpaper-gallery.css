@@ -45,14 +45,14 @@
 }
 
 .btn-primary-accent {
-  background: rgba(var(--ok2-rgb, 51, 205, 184), 0.15) !important;
+  background: rgba(var(--c-primary-rgb), 0.15) !important;
   color: var(--ok2) !important;
-  border-color: rgba(var(--ok2-rgb, 51, 205, 184), 0.35) !important;
+  border-color: rgba(var(--c-primary-rgb), 0.35) !important;
   font-weight: 600;
 }
 
 .btn-primary-accent:hover {
-  background: rgba(var(--ok2-rgb, 51, 205, 184), 0.25) !important;
+  background: rgba(var(--c-primary-rgb), 0.25) !important;
   border-color: var(--ok2) !important;
 }
 

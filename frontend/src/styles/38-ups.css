@@ -362,12 +362,12 @@
 }
 
 body.theme-amber .input-modern:focus {
-  border-color: var(--accent-amber, #f59e0b);
+  border-color: var(--warn);
   box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25);
 }
 
 body.theme-emerald .input-modern:focus {
-  border-color: var(--accent-emerald, #10b981);
+  border-color: var(--ok);
   box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
 }
 
