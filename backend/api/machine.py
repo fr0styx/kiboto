@@ -1087,7 +1087,8 @@ async def preview_promote_boot_environment(
 async def promote_boot_environment(req: StartOnceRequest):
     """This copy becomes the main system at the next start; the current system is kept as a copy.
     The copy swaps itself in at that start (the running system can't be swapped while it runs).
-    Kiboto never restarts the machine: the person does, when ready. `carried`: what the copy keeps
+    Kiboto never restarts the machine: the person does, when ready. `promote`: the copy chosen to
+    become the main system at the next start. `carried`: what the copy keeps
     from today: `keys` (key files added to it) and `passwords` (accounts whose password is today's).
     `folders`: people's private folders that move into it at that start (`move`) and those that stay
     where they are because its place has something in it (`stay`)."""
@@ -1113,6 +1114,7 @@ async def promote_boot_environment(req: StartOnceRequest):
     carried = res.get("carried") if isinstance(res.get("carried"), dict) else {}
     return {
         **status,
+        "promote": str(res.get("promote") or req.name),  # an older root service did not say it
         "previous_saved_as": res.get("previous_saved_as", ""),
         "carried": {k: list(carried.get(k) or []) for k in ("keys", "passwords")},
         "folders": _folders(res.get("folders")),

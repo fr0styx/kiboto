@@ -42,7 +42,7 @@ describe('private folders and copies of the system', () => {
       },
     });
     expect(body).toContain('move into it at the restart: sam, /var/lib/machines');
-    expect(body).toContain('stay where they are, in a copy: ann');
+    expect(body).toContain('stay where they are: ann');
     const none = dlg.promoteConfirmHtml({ accounts: null, folders: { move: [], stay: [] } });
     expect(none).not.toContain('Private folders');
     expect(dlg.folderNames(null)).toBe('');

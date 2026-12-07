@@ -90,7 +90,7 @@ describe('boot-envs-dialog permanent rollback (Batch 5)', () => {
       { dedupe: false }
     );
     const [, body, , , opts] = showDangerConfirm.mock.calls[0];
-    expect(opts).toEqual({ allowHtml: true });
+    expect(opts).toEqual({ allowHtml: true, icon: '📌' });
     expect(body).toContain('go back to how they were then');
     expect(body).toContain('Accounts made since, gone after the restart: den');
     expect(body).toContain('Accounts deleted since, back after the restart: old-kid');

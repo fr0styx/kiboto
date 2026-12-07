@@ -296,7 +296,13 @@ def test_making_a_copy_permanent_keeps_todays_keys_and_passwords(disk):
 def test_the_confirmation_lists_what_goes_back(disk):
     _today_and_then(disk)
     seen = be.promote_preview(COPY, layout=dict(LAYOUT), run_fn=disk.run, top=str(disk.top), data_dir=str(disk.data))
-    assert seen["accounts"] == {"added": ["den"], "removed": ["old-kid"], "password": ["sam"], "role": ["pat"]}
+    assert seen["accounts"] == {
+        "added": ["den"],
+        "removed": ["old-kid"],
+        "remade": [],
+        "password": ["sam"],
+        "role": ["pat"],
+    }
     assert seen["keys"] == ["pools/tank.cred"] and seen["name"] == COPY and seen["made_at"] == 1764550923
     assert disk.calls[0][:3] == ["mount", "-o", "subvolid=5"] and disk.calls[-1][0] == "umount"
     assert not (disk.top / be.STAGED).exists()  # it only reads

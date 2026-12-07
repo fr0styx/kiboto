@@ -106804,7 +106804,7 @@
   },
   "/api/v1/system/machine/boot-environments/promote": {
    "post": {
-    "description": "This copy becomes the main system at the next start; the current system is kept as a copy.\nThe copy swaps itself in at that start (the running system can't be swapped while it runs).\nKiboto never restarts the machine: the person does, when ready. `carried`: what the copy keeps\nfrom today: `keys` (key files added to it) and `passwords` (accounts whose password is today's).\n`folders`: people's private folders that move into it at that start (`move`) and those that stay\nwhere they are because its place has something in it (`stay`).",
+    "description": "This copy becomes the main system at the next start; the current system is kept as a copy.\nThe copy swaps itself in at that start (the running system can't be swapped while it runs).\nKiboto never restarts the machine: the person does, when ready. `promote`: the copy chosen to\nbecome the main system at the next start. `carried`: what the copy keeps\nfrom today: `keys` (key files added to it) and `passwords` (accounts whose password is today's).\n`folders`: people's private folders that move into it at that start (`move`) and those that stay\nwhere they are because its place has something in it (`stay`).",
     "operationId": "promote_boot_environment_api_v1_system_machine_boot_environments_promote_post",
     "requestBody": {
      "content": {

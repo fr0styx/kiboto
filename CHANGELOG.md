@@ -380,6 +380,10 @@ Kiboto OS: erasing a pool no longer leaves people's private folders, the apps' d
 
 Kiboto OS: after the file server's accounts moved to a new folder, network sign-ins no longer fail as an unknown user until a restart.
 
+Kiboto OS: a copy of the system that still holds private folders says Delete is refused until they are brought back, before you try.
+
+Kiboto OS: making a copy the main system names each person once in its confirmation, and says which copy their private folder is in.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -85,15 +85,21 @@ def accounts(db: str) -> dict[str, dict[str, Any]]:
 
 def changes(then: dict[str, dict[str, Any]], now: dict[str, dict[str, Any]]) -> dict[str, list[str]]:
     """The accounts that differ between the copy (`then`) and today, by name: made since (gone after),
-    deleted since (back after), password changed since (today's is kept), role or access changed."""
+    deleted since (back after), deleted and made again under the same name since (the copy's own
+    account is back after; each such name once, here only), password changed since (today's is
+    kept), role or access changed."""
 
     def names(ids: Any, side: dict[str, dict[str, Any]]) -> list[str]:
         return sorted(str(side[i]["username"]) for i in ids)
 
     both = then.keys() & now.keys()
+    added = names(now.keys() - then.keys(), now)
+    removed = names(then.keys() - now.keys(), then)
+    remade = sorted(set(added) & set(removed))
     return {
-        "added": names(now.keys() - then.keys(), now),
-        "removed": names(then.keys() - now.keys(), then),
+        "added": [n for n in added if n not in remade],
+        "removed": [n for n in removed if n not in remade],
+        "remade": remade,
         "password": names([i for i in both if then[i]["password_hash"] != now[i]["password_hash"]], now),
         "role": names(
             [i for i in both if (then[i]["role_id"], then[i]["status"]) != (now[i]["role_id"], now[i]["status"])],

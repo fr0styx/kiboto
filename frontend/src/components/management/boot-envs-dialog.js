@@ -29,6 +29,12 @@ export function promoteConfirmHtml(seen) {
   if (acc) {
     row(acc.added, 'hbe.back_added', 'Accounts made since, gone after the restart: {names}');
     row(acc.removed, 'hbe.back_removed', 'Accounts deleted since, back after the restart: {names}');
+    // one name, once: deleted and made again since, so the copy's own account of that name comes back
+    row(
+      acc.remade,
+      'hbe.back_remade',
+      'Accounts deleted and made again since: after the restart each is the account this copy had: {names}'
+    );
     row(acc.role, 'hbe.back_role', 'Accounts whose role or access goes back: {names}');
     row(acc.password, 'hbe.back_sign_in', "Accounts that keep today's password: {names}");
     if (!rows.length) rows.push(html`<li>${t('hbe.back_same', 'No account changed since this copy was made.')}</li>`);
@@ -37,17 +43,57 @@ export function promoteConfirmHtml(seen) {
   }
   if (seen?.keys?.length)
     rows.push(html`<li>${t('hbe.back_keys', 'Keys added since that are kept: {n}', { n: seen.keys.length })}</li>`);
-  const move = folderNames(seen?.folders?.move);
-  const stay = folderNames(seen?.folders?.stay);
+  const { move, stay } = folderLines(seen?.folders);
   if (move)
     rows.push(
       html`<li>${t('hbe.folders_move', 'Private folders that move into it at the restart: {names}', { names: move })}</li>`
     );
   if (stay)
     rows.push(
-      html`<li>${t('hbe.folders_stay', 'Private folders that stay where they are, in a copy: {names}', { names: stay })}</li>`
+      html`<li>${t('hbe.folders_stay', 'Private folders that stay where they are: {names}', { names: stay })}</li>`
     );
   return String(html`<p>${said}</p><ul>${rows}</ul>`);
+}
+
+/**
+ * Make permanent's folders for the confirmation, each person once with where their folder is: the
+ * current system's or this copy's that moves in (saying when this copy's older one stays in it),
+ * then those that stay, in the current system (kept as a copy afterwards) or in this copy.
+ * @param {any} folders the preview's {move, stay}, each item {path, person, from, why}
+ */
+export function folderLines(folders) {
+  const list = (x) => (Array.isArray(x) ? x : []);
+  const who = (f) => f?.person || f?.path || '';
+  const now = (f) => f?.from === '@rootfs';
+  const moving = new Set(list(folders?.move).map(who).filter(Boolean));
+  const stays = list(folders?.stay).filter(who);
+  const move = list(folders?.move)
+    .filter(who)
+    .map((f) => {
+      const name = who(f);
+      if (!f?.from) return name; // an older root service says nothing of where it is
+      if (!now(f)) return t('hbe.from_copy', '{name} (from this copy)', { name });
+      if (stays.some((o) => who(o) === name && !now(o)))
+        return t('hbe.from_current_older', '{name} (from the current system; the older one stays in this copy)', {
+          name,
+        });
+      return t('hbe.from_current', '{name} (from the current system)', { name });
+    });
+  const stay = [];
+  for (const name of new Set(stays.map(who))) {
+    if (moving.has(name)) continue;
+    const mine = stays.filter((f) => who(f) === name);
+    const inNow = mine.some(now);
+    const inCopy = mine.some((f) => f?.from && !now(f));
+    if (!inNow && !inCopy) stay.push(name);
+    else if (inNow && inCopy)
+      stay.push(
+        t('hbe.stay_both', '{name} (in the current system, kept as a copy, and an older one in this copy)', { name })
+      );
+    else if (inNow) stay.push(t('hbe.stay_current', '{name} (in the current system, kept as a copy)', { name }));
+    else stay.push(t('hbe.stay_copy', '{name} (in this copy)', { name }));
+  }
+  return { move: move.join(', '), stay: stay.join(', ') };
 }
 
 /** The copy's private folders go back into the running system, asked first as Make permanent is. */
@@ -74,7 +120,9 @@ export function bringBack(name, show) {
           'error'
         );
       }
-    }
+    },
+    undefined,
+    { icon: '📂' } // nothing is deleted: not the bin's icon
   );
 }
 
@@ -103,6 +151,7 @@ export async function confirmPromote(name, onConfirm) {
     undefined,
     {
       allowHtml: true,
+      icon: '📌', // the copy is kept as the main system: nothing is deleted, so not the bin's icon
     }
   );
 }
@@ -213,9 +262,25 @@ export function renderBootEnvironmentsBox(env) {
         );
       }
       // a full system disk frees what a copy holds on to only when the copy goes (the low-space alert says so)
+      // a copy that holds private folders is refused (409): said here first, with the bring-back above
       if (raw === 'btrfs' && !env.started_from && !pending && !chosen) {
+        const held = (s.holds || []).length > 0;
+        let why = '';
+        if (held && (s.holds || []).some((h) => h.back))
+          why = t('hbe.delete_held', 'Bring its private folders back first: a copy that holds them is not deleted.');
+        else if (held)
+          why = t(
+            'hbe.delete_held_stuck',
+            'This copy holds private folders that cannot come back while their places in the running system have something in them, so it is not deleted.'
+          );
         buttons.push(
-          html`<button type="button" class="btn-pill-toggle is-small" data-hbe-delete="${s.name}">
+          html`<button
+            type="button"
+            class="btn-pill-toggle is-small"
+            data-hbe-delete="${s.name}"
+            title="${why}"
+            ${held ? 'disabled' : ''}
+          >
             ${t('hbe.delete_btn', 'Delete')}
           </button>`
         );
@@ -368,7 +433,9 @@ export async function openBootEnvironmentsDialog() {
               'error'
             );
           }
-        }
+        },
+        undefined,
+        { icon: '🔄' } // a start from the copy, once: nothing is deleted
       );
       return;
     }
@@ -399,6 +466,7 @@ export async function openBootEnvironmentsDialog() {
       return;
     }
     const del = target?.closest('[data-hbe-delete]');
+    if (del?.hasAttribute('disabled')) return; // it holds private folders: its title says why
     if (del) {
       // the server asks for the confirmation itself (428), in the person's language
       api
