@@ -446,6 +446,8 @@ After a pool is erased or exported, the network shares on it are left out of Sam
 
 Share links, app backup downloads and data exports of files or folders named in Chinese, Polish or with emoji now download instead of failing.
 
+Photos: the upgrade no longer turns on adding phone and import folders by themselves for installs set up after October; only installs set up from this version on start with it on.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

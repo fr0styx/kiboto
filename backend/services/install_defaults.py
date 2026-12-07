@@ -75,12 +75,15 @@ def _photos_add_no_folders() -> None:
 
 
 # Steps added after the first B11 release, run once each: on an upgraded install they keep
-# what it had; on a new install they only get recorded as done.
+# what it had; on a new install they only get recorded as done. "New" is the start that made
+# users.db: every step is recorded then, so a step still missing on a later start means an install
+# set up before the step existed, after B11 too (FM-4).
 STEPS = {"ai_search": _keep_ai_search, "photos_auto_add": _photos_add_no_folders}
 
 
-def apply_steps() -> list[str]:
-    """Runs the steps this install has not had yet; returns their names."""
+def apply_steps(existing_install: bool = False) -> list[str]:
+    """Runs the steps this install has not had yet; returns their names. existing_install: users.db
+    was there before this start."""
     path = _marker()
     with locked_json(path):
         data = read_json(path, {}) or {}
@@ -91,7 +94,7 @@ def apply_steps() -> list[str]:
         for name, step in STEPS.items():
             if name in done:
                 continue
-            if data.get("existing"):
+            if data.get("existing") or existing_install:
                 step()
             done.append(name)
             ran.append(name)

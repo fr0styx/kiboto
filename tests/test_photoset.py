@@ -1,6 +1,7 @@
 """Photo settings (For me and Household), the Folders view, which app shows each folder, the
 extra kinds of photo, folders photos arrive in, and album links' default end."""
 
+import json
 import os
 
 import pytest
@@ -440,3 +441,18 @@ def test_a_new_album_link_ends_after_30_days_by_default(client, auth_headers, li
     link = client.post(f"/api/photos/shared-albums/{aid}/link", json={}, headers=auth_headers).json()
     assert link["has_password"] is False
     assert link["expires_at"] == 1_800_000_000.0 + 30 * 86400
+
+
+def test_an_install_set_up_after_b11_keeps_adding_no_folders_on_the_upgrade(tmp_path, monkeypatch):
+    """FM-4: only the start that made users.db is a new install; a later start with the step missing
+    is an install set up before it (marker existing: false, users.db there)."""
+    from backend import config
+
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(install_defaults, "STEPS", {"photos_auto_add": install_defaults.STEPS["photos_auto_add"]})
+    install_defaults.apply_once(existing_install=False)
+    with open(install_defaults._marker(), "w", encoding="utf-8") as f:
+        json.dump({"existing": False, "at": 1.0, "steps": ["ai_search"]}, f)
+    assert install_defaults.apply_steps(existing_install=True) == ["photos_auto_add"]
+    assert photo_settings.household()["auto_add"] is False
+    assert install_defaults.apply_steps(existing_install=True) == []  # once
