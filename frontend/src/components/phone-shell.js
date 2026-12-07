@@ -114,7 +114,10 @@ export function statusHtml() {
 export function launcherHtml() {
   const health = `<section class="phone-health" aria-label="${escapeHtml(t('overview.status_label', 'Status'))}" data-i18n-aria-label="overview.status_label" hidden></section>`;
   const title = `<h2 id="phone-settings-title" class="phone-settings-title" data-i18n="mgmt.sidebar_system">${escapeHtml(t('mgmt.sidebar_system', 'Settings'))}</h2>`;
-  return `${health}${statusHtml()}<div class="phone-widgets" id="phone-widgets"></div><section class="phone-settings" aria-labelledby="phone-settings-title">${title}<nav class="phone-launcher-grid" data-i18n-aria-label="mgmt.sidebar_system" aria-label="${escapeHtml(t('mgmt.sidebar_system', 'Settings'))}">${TILES()
+  // "Search settings" (SET-20): its code loads when the field is first used (wireSettingsSearch)
+  const label = escapeHtml(t('mgmt.sidebar_search', 'Search settings'));
+  const search = `<div class="phone-settings-search" role="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="phone-settings-search" role="combobox" aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="${label}" aria-label="${label}" data-i18n-placeholder="mgmt.sidebar_search" data-i18n-aria-label="mgmt.sidebar_search"></div><div class="phone-settings-results" id="phone-settings-results" hidden></div>`;
+  return `${health}${statusHtml()}<div class="phone-widgets" id="phone-widgets"></div><section class="phone-settings" aria-labelledby="phone-settings-title">${title}${search}<nav class="phone-launcher-grid" data-i18n-aria-label="mgmt.sidebar_system" aria-label="${escapeHtml(t('mgmt.sidebar_system', 'Settings'))}">${TILES()
     .map(
       ([route, name, icon, key]) =>
         `<button type="button" class="phone-tile" data-phone-open="${route}"${isAdvancedRoute(route) && !advancedOn() ? ' hidden data-advanced-off' : ''}><svg class="ic" aria-hidden="true"><use href="${icon}"/></svg><span data-i18n="${key}">${escapeHtml(name)}</span></button>`
@@ -500,6 +503,18 @@ export function followTopBar(bar) {
   }
 }
 
+/** The Settings list's search field: its code and index load on first focus. */
+export function wireSettingsSearch(shell) {
+  const input = /** @type {HTMLInputElement | null} */ (shell.querySelector('#phone-settings-search'));
+  const host = /** @type {HTMLElement | null} */ (shell.querySelector('#phone-settings-results'));
+  if (!input || !host) return;
+  const load = () =>
+    import('./settings-search/settings-search.js')
+      .then((m) => m.mountPhoneSearch(input, host, shell.querySelector('.phone-launcher-grid')))
+      .catch((err) => console.error('Search settings did not load:', err));
+  input.addEventListener('focus', load, { once: true });
+}
+
 export function enablePhoneShell(on) {
   if (on) ensureResponsiveStyles();
   document.body.classList.toggle('phone-shell', on);
@@ -529,6 +544,7 @@ export function enablePhoneShell(on) {
   import('./session.js') // the account may be known already
     .then((m) => hideUnusable(shell, m.getCurrentUser()))
     .catch(() => {});
+  wireSettingsSearch(shell);
   // the All apps code starts loading while the finger is still on its tab
   shell.addEventListener('pointerdown', (e) => {
     if (/** @type {HTMLElement} */ (e.target).closest?.('[data-phone-tab="all"]')) warmPhoneApps();

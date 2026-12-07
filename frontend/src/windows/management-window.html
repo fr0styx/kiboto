@@ -21,10 +21,14 @@
       <aside class="mgmt-sidebar" id="mgmt-sidebar" aria-label="Management Navigation" data-i18n-aria-label="ui.management_navigation">
         <nav class="mgmt-sidebar-nav" aria-label="Management Navigation" data-i18n-aria-label="mgmt.nav_label">
           <!-- SET-17/18 (X1, X2): the sidebar as approved; Files, Apps and Kib's chat open as windows of their own -->
-          <button class="mgmt-sidebar-item" data-mgmt-action="search" title="Search settings" data-i18n-title="mgmt.sidebar_search">
-            <svg class="mgmt-sidebar-svg"><use href="#i-search"/></svg>
-            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_search">Search settings</span>
-          </button>
+          <!-- SET-20: every page, tab and setting by name (settings-search/), Ctrl/Cmd+F from anywhere in the window -->
+          <div class="mgmt-sidebar-search" role="search">
+            <label class="mgmt-search-label" for="mgmt-search-input" title="Search settings" data-i18n-title="mgmt.sidebar_search">
+              <svg class="mgmt-sidebar-svg" aria-hidden="true"><use href="#i-search"/></svg>
+              <span class="sr-only" data-i18n="mgmt.sidebar_search">Search settings</span>
+            </label>
+            <input type="search" id="mgmt-search-input" class="mgmt-search-input" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-keyshortcuts="Control+F Meta+F" autocomplete="off" spellcheck="false" placeholder="Search settings" data-i18n-placeholder="mgmt.sidebar_search">
+          </div>
           <button class="mgmt-sidebar-item active" aria-current="page" data-mgmt-target="management-hub-view" title="Overview" data-i18n-title="mgmt.sidebar_overview">
             <svg class="mgmt-sidebar-svg"><use href="#i-grid"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_overview">Overview</span>

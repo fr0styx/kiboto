@@ -13861,5 +13861,9 @@ export default {
   "jobs.d.slow_parity": "Hay una comprobación de paridad en curso, así que tarda más.",
   "jobs.d.slow_rebuild": "Se está reconstruyendo un disco, así que tarda más.",
   "jobs.d.slow_check": "Hay una comprobación del almacenamiento en curso, así que tarda más.",
+  "sset.try_start": "Buscar en archivos y apps",
+  "sset.none": "Ningún ajuste coincide con «{q}».",
+  "sset.count": "Resultados: {n}",
+  "sset.adv_note": "Visible con «Herramientas avanzadas»",
   "sset.adv_hint": "Active «Herramientas avanzadas» al pie de la barra lateral para ver esto.",
 };

@@ -13861,5 +13861,9 @@ export default {
   "jobs.d.slow_parity": "Eine Paritätsprüfung läuft, daher dauert es länger.",
   "jobs.d.slow_rebuild": "Ein Laufwerk wird wiederhergestellt, daher dauert es länger.",
   "jobs.d.slow_check": "Eine Speicherprüfung läuft, daher dauert es länger.",
+  "sset.try_start": "Stattdessen Dateien und Apps durchsuchen",
+  "sset.none": "Keine Einstellung passt zu „{q}“.",
+  "sset.count": "Treffer: {n}",
+  "sset.adv_note": "Sichtbar mit „Erweiterte Werkzeuge“",
   "sset.adv_hint": "Schalten Sie „Erweiterte Werkzeuge“ unten in der Seitenleiste ein, um dies zu sehen.",
 };

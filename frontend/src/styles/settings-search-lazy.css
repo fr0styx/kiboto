@@ -1,0 +1,113 @@
+/* "Search settings" (SET-20): the results list in the Settings window and on the phone's Settings
+   list, and the highlight on the setting a result opened. Loads with settings-search.js. Only the
+   shared tokens: no colour of its own. */
+.sset-view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 2px 12px;
+}
+.sset-view[hidden],
+.sset-empty[hidden] {
+  display: none;
+}
+.sset-query {
+  display: none;
+  margin: 0;
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+/* the tablet's icon rail shows the field as its magnifier: the words typed show here instead */
+@media (min-width: 769px) and (max-width: 1024px) {
+  body:not(.mobile-mode) .sset-query {
+    display: block;
+  }
+}
+.sset-status {
+  margin: 0;
+  font-size: var(--kb-fs-xs);
+  color: var(--muted);
+}
+.sset-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sset-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: var(--kb-fs-sm);
+}
+.sset-row:hover {
+  background: var(--kb-glaze-8);
+}
+/* the active option: a ring, not colour alone */
+.sset-row[aria-selected='true'] {
+  border-color: var(--focus-ring);
+  background: var(--kb-glaze-10);
+}
+.sset-name {
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+.sset-path,
+.sset-desc,
+.sset-note {
+  font-size: var(--kb-fs-xs);
+  color: var(--muted);
+  line-height: 1.4;
+}
+.sset-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sset-note {
+  font-style: italic;
+}
+.sset-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: var(--kb-fs-sm);
+  color: var(--kb-text-strong);
+}
+.sset-empty-text {
+  margin: 0;
+}
+/* the setting a result opened: a ring for a moment that fades; with less motion it only shows */
+.sset-hit {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+  border-radius: 8px;
+  animation: sset-hit-fade 2.6s ease-out forwards;
+}
+.sset-hit.is-still {
+  animation: none;
+}
+@keyframes sset-hit-fade {
+  0%,
+  70% {
+    outline-color: var(--focus-ring);
+  }
+  100% {
+    outline-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sset-hit {
+    animation: none;
+  }
+}

@@ -716,6 +716,27 @@ export function showPanes(card, panes) {
   });
 }
 
+/**
+ * The sidebar's "Search settings" field: its code and index load on first focus; Ctrl/Cmd+F anywhere
+ * in the window puts the focus in it.
+ * @param {HTMLElement} win
+ */
+export function wireSettingsSearch(win) {
+  const input = /** @type {HTMLInputElement | null} */ (win.querySelector('#mgmt-search-input'));
+  if (!input || input.dataset.ssetWired) return;
+  input.dataset.ssetWired = '1';
+  const load = () => import('./settings-search/settings-search.js').then((m) => m.mountWindowSearch(input));
+  input.addEventListener('focus', () => load().catch((err) => console.error('Search settings did not load:', err)), {
+    once: true,
+  });
+  win.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 'f') return;
+    e.preventDefault();
+    input.focus();
+    input.select();
+  });
+}
+
 export function initManagement() {
   window.__updateManagementTelemetry = updateManagementTelemetry;
   // the Kib window loads on first use (AI decision 1)
@@ -1491,11 +1512,6 @@ export function initManagement() {
         if (typeof window.openFileManager === 'function') window.openFileManager();
         return;
       }
-      if (item.dataset.mgmtAction === 'search') {
-        // "Search settings" (X2): Spotlight finds pages and tabs; its own settings field comes with SET-20
-        /** @type {any} */ (window).openSpotlight?.();
-        return;
-      }
       if (targetId === 'management-hub-view') {
         showHub();
       } else if (targetId) {
@@ -1505,6 +1521,7 @@ export function initManagement() {
     });
   });
 
+  wireSettingsSearch(win); // "Search settings" (SET-20): its code loads when the field is first used
   installAdvancedSwitch(); // "Show advanced tools": expert details and tools; it hides no page (X1)
   installSidebarGroups();
   installHealthSignal(); // the anonymous weekly report (on by default, opt-out), last on General (SET-23)

@@ -44,6 +44,7 @@ LAZY = {
         os.path.join(COMPONENTS, "start", "start-phone.js"),
     ],
     "start-phone-lazy.css": [os.path.join(COMPONENTS, "start", "start-phone.js")],
+    "settings-search-lazy.css": [os.path.join(COMPONENTS, "settings-search", "settings-search.js")],
     "bundles-lazy.css": [
         os.path.join(COMPONENTS, "catalog-bundles.js"),
         os.path.join(COMPONENTS, "zero-vpn-dialog.js"),

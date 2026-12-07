@@ -51,6 +51,11 @@ body.phone-shell .file-manager-window { background-color: var(--bg); backdrop-fi
 .phone-launcher[data-view="settings"] > :not(.phone-settings) { display: none; }
 .phone-launcher:not([data-view="settings"]) .phone-settings { display: none; }
 .phone-settings-title { margin: 0 0 var(--kb-space-3); font-size: var(--kb-fs-lg, 18px); }
+/* "Search settings" above the list (SET-20): the results take the tiles' place while it has words */
+.phone-settings-search { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 0 var(--kb-space-3); padding: 0 12px; border: 1px solid var(--kb-line-14); border-radius: 10px; background: var(--kb-glaze-5); color: var(--muted); }
+.phone-settings-search:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.phone-settings-search input { flex: 1; min-width: 0; padding: 10px 0; border: 0; background: transparent; outline: none; color: var(--kb-text-strong); font: inherit; font-size: 16px; }
+.phone-settings-results[hidden] { display: none; }
 html.has-auth-session body.phone-shell #phone-widgets #desktop-widgets-container {
   visibility: visible; pointer-events: auto; position: relative !important; inset: auto !important;
   height: auto !important; max-height: none !important; margin: var(--kb-space-3) 0 0;

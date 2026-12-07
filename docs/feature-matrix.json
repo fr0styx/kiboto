@@ -726,6 +726,13 @@
           "note": "The Start button is the first item of the dock, for everyone; Ctrl+K (Cmd+K on a Mac) opens it too, with its search box ready. It lists every app the person may open in one place: Kiboto's own apps, the household's installed apps and the virtual machines they may use, A to Z or in groups (Files & media, Installed apps, Virtual machines, Tools, Storage & backup, System), each person's choice. Pinned apps sit on top; each person pins, unpins and reorders them from an app's menu (right-click or Shift+F10), and can add an app to the desktop or the dock from there. Its one search finds apps, Settings pages, actions and typed commands, and has a row that searches the files; the magnifier in the dock is gone. Recent stays off until a person turns it on, lists only apps, and Clear empties it. Administrators set the default pins for each role under Settings → Appearance → Desktop (a person's own pins still win), move a household app to another group, and show or hide an app in everyone's Start; each person can hide an app from their own Start. On a phone the Apps tab is All apps, the same list with a search field and a letter picker; a tablet held upright gets Start as a sheet from the bottom. Pins, the view and Recent are kept with the person's account. Tried in tests, not yet on a real machine."
         },
         {
+          "name": "Search settings: every page, tab and setting by name",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "The first row of the Settings sidebar is a search field, and the same sits at the top of the phone's Settings list; Ctrl+F (Cmd+F on a Mac) anywhere in Settings puts the cursor in it. It finds every page, tab and setting by its name in the person's language (and in English), by the line under it, and by the words people type for it (2FA, SMB, IP, fan, update). Each result says where the setting lives (page and tab) with a line about it; arrow keys and Enter, or a click, open it there, scrolled into view and briefly highlighted (without movement when the device asks for less motion). A person finds only what their rights let them open; something shown only with Show advanced tools is listed with that note and leads to the switch. With no match it offers the Start menu's search for files and apps. The list is read from the Settings window's own markup when Kiboto is built, so a new setting is found without anyone adding it. Tried in tests, not yet on a real machine."
+        },
+        {
           "id": "desktop_follows_person",
           "name": "Each person's desktop on every browser and address",
           "beside": "yes",

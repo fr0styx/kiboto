@@ -13861,5 +13861,9 @@ export default {
   "jobs.d.slow_parity": "正在进行奇偶校验，所以需要更长时间。",
   "jobs.d.slow_rebuild": "正在重建一块硬盘，所以需要更长时间。",
   "jobs.d.slow_check": "正在进行存储检查，所以需要更长时间。",
+  "sset.try_start": "改为搜索文件和应用",
+  "sset.none": "没有与“{q}”匹配的设置。",
+  "sset.count": "结果：{n}",
+  "sset.adv_note": "打开“显示高级工具”后可见",
   "sset.adv_hint": "在侧边栏底部打开“显示高级工具”，你就能看到它。",
 };

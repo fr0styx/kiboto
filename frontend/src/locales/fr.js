@@ -13861,5 +13861,9 @@ export default {
   "jobs.d.slow_parity": "Une vérification de parité est en cours, cela prend donc plus de temps.",
   "jobs.d.slow_rebuild": "Un disque est en cours de reconstruction, cela prend donc plus de temps.",
   "jobs.d.slow_check": "Une vérification du stockage est en cours, cela prend donc plus de temps.",
+  "sset.try_start": "Rechercher plutôt dans les fichiers et les apps",
+  "sset.none": "Aucun réglage ne correspond à « {q} ».",
+  "sset.count": "Résultats : {n}",
+  "sset.adv_note": "Visible avec « Outils avancés »",
   "sset.adv_hint": "Activez « Outils avancés » en bas de la barre latérale pour voir ceci.",
 };

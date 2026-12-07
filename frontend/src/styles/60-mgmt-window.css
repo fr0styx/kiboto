@@ -1,3 +1,38 @@
+/* "Search settings" (SET-20): the first row of the sidebar is a search field */
+.mgmt-sidebar-search {
+  display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 8px; margin-bottom: 4px;
+  border: 1px solid var(--kb-line-14); border-radius: 8px; background: var(--kb-glaze-5); color: var(--kb-text-muted);
+  box-sizing: border-box; position: relative;
+}
+.mgmt-sidebar-search:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.mgmt-search-label { display: flex; align-items: center; cursor: pointer; }
+.mgmt-search-input {
+  flex: 1; min-width: 0; padding: 7px 0; border: 0; background: transparent; outline: none;
+  color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm);
+}
+/* small screens: in the strip of names (23-, 24-*.css) the field is its first entry; in the tablet's
+   icon rail it is its magnifier, and the words typed show above the results (settings-search-lazy.css) */
+@media (max-width: 768px) {
+  /* its magnifier until used, so the page names keep the strip's room */
+  #management-modal-overlay .mgmt-sidebar-search {
+    flex: 0 0 40px; margin: 0; min-height: 30px; justify-content: center; padding: 0; border-color: transparent; background: transparent;
+  }
+  #management-modal-overlay .mgmt-sidebar-search .mgmt-search-input { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0; }
+  #management-modal-overlay .mgmt-sidebar-search:focus-within,
+  #management-modal-overlay .mgmt-sidebar-search.has-query {
+    flex-basis: 150px; justify-content: flex-start; padding: 0 8px; border-color: var(--kb-line-14); background: var(--kb-glaze-5);
+  }
+  #management-modal-overlay .mgmt-sidebar-search:focus-within .mgmt-search-input,
+  #management-modal-overlay .mgmt-sidebar-search.has-query .mgmt-search-input { position: static; width: 100%; height: auto; opacity: 1; }
+}
+@media (min-width: 769px) and (max-width: 1024px) {
+  body.mobile-mode #management-modal-overlay .mgmt-sidebar-search { flex: 0 0 150px; margin: 0; min-height: 30px; }
+  body:not(.mobile-mode) #management-modal-overlay .mgmt-sidebar-search {
+    width: 48px; height: 44px; justify-content: center; padding: 0; margin: 0; border-color: transparent; background: transparent;
+  }
+  body:not(.mobile-mode) #management-modal-overlay .mgmt-search-input { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0; }
+}
+
 /* Mission Control follows its own width, not the screen's (ARC-12). On a desktop the window
    can be made narrow; phones and tablets keep their own layouts (23-, 24-*.css), so these
    rules start above the tablet breakpoint. */
@@ -25,6 +60,12 @@
     .mgmt-advanced-row { justify-content: center; align-items: center; height: 40px; margin: 8px 0 0; padding: 0; border-radius: 6px; bottom: -10px; }
     .mgmt-advanced-row:has(input:checked) { background: var(--kb-glaze-5); }
     .mgmt-advanced-icon { display: block; }
+    /* the search field is its magnifier; while it is used the sidebar takes its full width again */
+    .mgmt-sidebar-search { justify-content: center; padding: 0; border-color: transparent; background: transparent; }
+    .mgmt-sidebar-search .mgmt-search-input { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0; }
+    .mgmt-sidebar:has(.mgmt-sidebar-search:focus-within, .mgmt-sidebar-search.has-query) { width: 236px; min-width: 236px; }
+    .mgmt-sidebar-search:focus-within, .mgmt-sidebar-search.has-query { justify-content: flex-start; padding: 0 8px; border-color: var(--kb-line-14); background: var(--kb-glaze-5); }
+    .mgmt-sidebar-search:focus-within .mgmt-search-input, .mgmt-sidebar-search.has-query .mgmt-search-input { position: static; width: 100%; height: auto; opacity: 1; }
   }
 
   @container mgmtpane (max-width: 560px) {

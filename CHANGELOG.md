@@ -262,6 +262,8 @@ Several buttons, borders and window shadows that used a colour that was never de
 
 Borders, focus outlines, tints, warning colours and shadows that drew a fixed colour in every theme now follow the chosen theme.
 
+Settings: "Search settings" now works. It is a search field at the top of the sidebar (and above the page list on a phone; Ctrl+F or Cmd+F inside Settings) that finds any page, tab or single setting by name as you type, also by words such as 2FA, SMB, fan or DHCP. Choosing a result opens it where it lives and highlights it. Settings that show only with "Show advanced tools" are listed and marked; choosing one points to that switch.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

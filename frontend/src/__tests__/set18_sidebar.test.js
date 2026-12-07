@@ -12,8 +12,9 @@ const nav = () => html.slice(html.indexOf('<nav class="mgmt-sidebar-nav"'), html
 describe('the sidebar (SET-18)', () => {
   it('has the approved entries in order, Calendar kept, Files and Apps gone', () => {
     const keys = [...nav().matchAll(/class="mgmt-sidebar-text" data-i18n="([a-z_.]+)"/g)].map((m) => m[1]);
+    // the first row is the search field (SET-20), not an entry
+    expect(nav().indexOf('id="mgmt-search-input"')).toBeLessThan(nav().indexOf('mgmt-sidebar-item'));
     expect(keys).toEqual([
-      'mgmt.sidebar_search',
       'mgmt.sidebar_overview',
       'mgmt.sidebar_activity',
       'mgmt.sidebar_calendar',

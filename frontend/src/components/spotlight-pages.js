@@ -1,6 +1,6 @@
 /**
- * Spotlight finds the Settings pages (SET-20, Overview 6a): "Search settings" in the sidebar opens
- * Spotlight, which knew apps and commands but no page. Each page is found by its name and by the
+ * Spotlight finds the Settings pages (SET-20, Overview 6a): Start's search knew apps and commands
+ * but no page; Settings' own field finds single settings too (settings-search/). Each page is found by its name and by the
  * household's own words for it, in the person's language and in English. Loaded when Spotlight
  * first opens, so the first load carries none of it.
  */
