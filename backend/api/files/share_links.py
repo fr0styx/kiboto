@@ -433,6 +433,13 @@ def _closed(page: bool, request: Request, reason: str, status: int, detail: str,
     raise HTTPException(status_code=status, detail=detail)
 
 
+def _page_or_raise(page: bool, request: Request, reason: str, exc: HTTPException, maker: str = "") -> Response:
+    """A refusal made for the API: for a browser, the page in the visitor's language instead of raw JSON (OS10-UI-5)."""
+    if page:
+        return outside_page.notice(request.headers, reason, exc.status_code, maker)
+    raise exc
+
+
 @router.post("/fs/shared/{token}")
 @router.post("/shared/{token}")
 async def access_shared_file_with_password(token: str, request: Request, info: bool = False):
@@ -761,17 +768,54 @@ async def _album_answer(token: str, item: dict, info: bool):
     return Response(content=page, media_type="text/html", headers=headers)
 
 
+def _upload_info(token: str, item: dict[str, Any]) -> dict[str, Any]:
+    """A send-me-files link's info: the documented fields, with nothing of the folder's contents."""
+    return {
+        "token": token,
+        "kind": "upload",
+        "filename": item.get("label") or "",
+        "label": item.get("label") or "",
+        "is_dir": True,
+        "size_bytes": 0,
+        "download_count": 0,
+        "max_downloads": None,
+        "has_password": bool(item.get("has_password")),
+        "expires_at": item.get("expires_at"),
+        "max_upload_mb": item.get("max_upload_mb"),
+    }
+
+
+def _file_info(token: str, item: dict[str, Any], real_target: str, is_dir: bool) -> dict[str, Any]:
+    """A file or folder link's info, for the page before the download."""
+    size = 0
+    if not is_dir:
+        with contextlib.suppress(OSError):
+            size = os.path.getsize(real_target)
+    return {
+        "token": token,
+        "filename": item.get("filename", os.path.basename(real_target)),
+        "label": item.get("label"),
+        "is_dir": is_dir,
+        "size_bytes": size,
+        "has_password": bool(item.get("has_password")),
+        "expires_at": item.get("expires_at"),
+        "download_count": item.get("download_count", 0),
+        "max_downloads": item.get("max_downloads"),
+    }
+
+
 async def _serve_shared_item(token: str, request: Request, info: bool, provided_pwd: str):
     from backend.rate_limit import hit as _rl_hit
 
-    wait = _rl_hit(f"share.access:{_get_client_ip(request)}", 120, 60)
-    if wait:
-        raise HTTPException(
-            status_code=429, detail=f"Too many requests. Try again in {wait}s.", headers={"Retry-After": str(wait)}
-        )
-    links = _load_share_links()
     # a browser gets a page in the visitor's language instead of the API's JSON (OS9-UI-7)
     page = outside_page.wants_page(request.headers) and not info
+    wait = _rl_hit(f"share.access:{_get_client_ip(request)}", 120, 60)
+    if wait:
+        busy = HTTPException(
+            status_code=429, detail=f"Too many requests. Try again in {wait}s.", headers={"Retry-After": str(wait)}
+        )
+        return _page_or_raise(page, request, "busy", busy)
+    links = _load_share_links()
     if token not in links:
         return _closed(page, request, "missing", 404, "Share link not found or revoked")
 
@@ -786,19 +830,7 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
 
     if item.get("kind") == "upload":  # a send-me-files page: the folder itself is never shown (NFEAT-2)
         if info:
-            return {  # the documented fields of a link's info, with nothing of the folder's contents
-                "token": token,
-                "kind": "upload",
-                "filename": item.get("label") or "",
-                "label": item.get("label") or "",
-                "is_dir": True,
-                "size_bytes": 0,
-                "download_count": 0,
-                "max_downloads": None,
-                "has_password": bool(item.get("has_password")),
-                "expires_at": item.get("expires_at"),
-                "max_upload_mb": item.get("max_upload_mb"),
-            }
+            return _upload_info(token, item)
         return upload_links.page(token, item, outside_page.language(request.headers, maker))
 
     if item.get("max_downloads") and item.get("download_count", 0) >= item["max_downloads"]:
@@ -807,8 +839,14 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
     client_ip = _get_client_ip(request)
 
     if item.get("has_password"):
-        _refuse_if_link_locked(token)
-        await _check_share_rate_limit(client_ip)
+        try:
+            _refuse_if_link_locked(token)
+        except HTTPException as e:
+            return _page_or_raise(page, request, "locked", e, maker)
+        try:
+            await _check_share_rate_limit(client_ip)
+        except HTTPException as e:
+            return _page_or_raise(page, request, "busy", e, maker)
         if not provided_pwd:
             if page:
                 return outside_page.password_form(request.headers, maker=maker)
@@ -833,38 +871,26 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
     try:
         real_target = _contained(target_path, must_exist=True)
     except HTTPException:
-        raise HTTPException(status_code=404, detail="Underlying shared file or folder is no longer available") from None
+        moved = HTTPException(status_code=404, detail="Underlying shared file or folder is no longer available")
+        return _page_or_raise(page, request, "file_gone", moved, maker)
 
     if resolve_within(real_target, ALLOWED_BROWSE_ROOTS) is None:
-        raise HTTPException(status_code=403, detail="Target path is outside allowed system roots")
+        outside = HTTPException(status_code=403, detail="Target path is outside allowed system roots")
+        return _page_or_raise(page, request, "gone", outside, maker)
     if _replaced(item, real_target):
-        raise HTTPException(status_code=410, detail="The shared file was replaced. Ask for a new link.")
+        swapped = HTTPException(status_code=410, detail="The shared file was replaced. Ask for a new link.")
+        return _page_or_raise(page, request, "gone", swapped, maker)
     if not _share_creator_can_read(item.get("created_by"), real_target):
-        raise HTTPException(status_code=410, detail="This share link is no longer available")
+        return _closed(page, request, "gone", 410, "This share link is no longer available", maker)
 
     is_dir = os.path.isdir(real_target)
     age_ok = await asyncio.to_thread(_maker_age_check, item.get("created_by"))
     if age_ok is not None and not is_dir and not age_ok(real_target):
-        raise HTTPException(
-            status_code=403, detail="This video is not allowed by the age limit of the person who shared it."
-        )
+        detail = "This video is not allowed by the age limit of the person who shared it."
+        return _closed(page, request, "age_limit", 403, detail, maker)
 
     if info:
-        size = 0
-        if not is_dir:
-            with contextlib.suppress(OSError):
-                size = os.path.getsize(real_target)
-        return {
-            "token": token,
-            "filename": item.get("filename", os.path.basename(real_target)),
-            "label": item.get("label"),
-            "is_dir": is_dir,
-            "size_bytes": size,
-            "has_password": bool(item.get("has_password")),
-            "expires_at": item.get("expires_at"),
-            "download_count": item.get("download_count", 0),
-            "max_downloads": item.get("max_downloads"),
-        }
+        return _file_info(token, item, real_target, is_dir)
 
     if is_dir:
         base_name = os.path.basename(real_target) or "shared_folder"
@@ -872,16 +898,16 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
         try:
             await asyncio.to_thread(_folder_size_capped, real_target, SHARE_ZIP_LIMIT)
         except ValueError:
-            raise HTTPException(
-                status_code=400, detail="Shared folder exceeds maximum download size limit (5 GB)."
-            ) from None
+            detail = "Shared folder exceeds maximum download size limit (5 GB)."
+            return _closed(page, request, "too_big", 400, detail, maker)
         slot = _share_zip_slot()
         if not slot:
-            raise HTTPException(
+            busy = HTTPException(
                 status_code=429,
                 detail="Too many folder downloads at once. Try again in a minute.",
                 headers={"Retry-After": "60"},
             )
+            return _page_or_raise(page, request, "busy", busy, maker)
 
     async with _SHARE_LOCK:
         cur_links = _load_share_links()
@@ -891,7 +917,7 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
             if cur.get("max_downloads") and cur.get("download_count", 0) >= cur["max_downloads"]:
                 if is_dir:
                     _release_share_zip_slot(slot)
-                raise HTTPException(status_code=410, detail="Download limit reached for this share link")
+                return _closed(page, request, "used_up", 410, "Download limit reached for this share link", maker)
             cur["download_count"] = cur.get("download_count", 0) + 1
             try:
                 _save_share_links(cur_links)

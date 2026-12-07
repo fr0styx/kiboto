@@ -58,6 +58,37 @@ REASONS: dict[str, tuple[str, str, str, str]] = {
         "outside.link_ask_new",
         "Ask the person who sent it for a new link.",
     ),
+    # OS10-UI-5: these answered raw JSON before
+    "locked": (
+        "outside.link_locked_title",
+        "This link is locked for a while",
+        "outside.link_locked",
+        "Too many wrong passwords were typed. Try again later, or ask the person who sent it.",
+    ),
+    "busy": (
+        "outside.link_busy_title",
+        "Please wait a moment",
+        "outside.link_busy",
+        "Too many requests reached this link just now. Wait a few minutes, then open it again.",
+    ),
+    "file_gone": (
+        "outside.link_file_gone_title",
+        "The shared item is no longer here",
+        "outside.link_file_gone",
+        "It was moved or deleted. Ask the person who sent it for a new link.",
+    ),
+    "too_big": (
+        "outside.link_too_big_title",
+        "This folder is too large to download",
+        "outside.link_too_big",
+        "Folders over 5 GB can't be downloaded through a link. Ask the person who sent it to share smaller parts.",
+    ),
+    "age_limit": (
+        "outside.link_age_limit_title",
+        "This video can't be opened",
+        "outside.link_age_limit",
+        "It is above the age limit of the person who shared it.",
+    ),
 }
 
 
