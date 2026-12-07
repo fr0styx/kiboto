@@ -1856,13 +1856,12 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             if c_mnt == 0 and o_mnt.strip() and o_mnt.strip() != "none":
                 target_mount = o_mnt.strip()
 
-        # Check for active file handles holding the mountpoint
+        # The programs holding files on it, read from /proc itself: Kiboto OS has no fuser
+        from backend.hardware.pal import pool_erase
+
         active_handles = []
         if os.path.exists(target_mount):
-            c_fu, o_fu, _ = self._run_cmd(["fuser", "-m", target_mount])
-            if c_fu == 0 and o_fu.strip():
-                pids = o_fu.strip().split()
-                active_handles.extend([f"PID {p}" for p in pids[:10]])
+            active_handles = [f"PID {p}" for p in pool_erase.programs_on(target_mount)[:10]]
 
         if active_handles and not force:
             raise RuntimeError(

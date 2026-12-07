@@ -92,8 +92,6 @@ def test_export_pool_zfs_success(monkeypatch, tmp_path):
             return 0, "pool: ext_backup_pool state: ONLINE", ""
         if cmd[:2] == ["zfs", "get"]:
             return 0, str(tmp_path / "ext_backup_pool"), ""
-        if cmd[0] == "fuser":
-            return 1, "", ""  # No active handles
         if cmd[0] in ("sync", "zpool"):
             return 0, "", ""
         return 0, "", ""
@@ -111,15 +109,27 @@ def test_export_pool_zfs_success(monkeypatch, tmp_path):
 
 
 def test_export_pool_busy_without_force(monkeypatch, tmp_path):
+    """The programs holding the pool are read from /proc (a pretend one here), never with fuser:
+    Kiboto OS has no fuser, so the check never saw a busy pool there."""
+    from backend.hardware.pal import pool_erase
+
     adapter = GenericLinuxStorageAdapter()
     mount_dir = tmp_path / "busy_pool"
     mount_dir.mkdir()
+    mp = os.path.realpath(mount_dir)
+    proc = tmp_path / "proc"
+    (proc / "self").mkdir(parents=True)
+    (proc / "self" / "mountinfo").write_text(f"40 21 0:44 / {mp} rw - xfs /dev/sdb rw\n")
+    for pid, held in ((1234, f"{mp}/a.db"), (5678, f"{mp}/b"), (9012, "/elsewhere/c")):
+        (proc / str(pid) / "fd").mkdir(parents=True)
+        os.symlink(held, proc / str(pid) / "fd" / "3")
+    monkeypatch.setattr(pool_erase, "PROC", str(proc))
+    ran = []
 
     def mock_run_cmd(cmd):
+        ran.append(cmd)
         if cmd[:2] == ["zpool", "status"]:
             return 1, "", "no such pool"
-        if cmd[0] == "fuser":
-            return 0, "1234 5678", ""  # 2 active process handles
         return 0, "", ""
 
     adapter._run_cmd = mock_run_cmd
@@ -127,13 +137,15 @@ def test_export_pool_busy_without_force(monkeypatch, tmp_path):
     _listed(adapter, "busy_pool", "xfs", str(mount_dir))
 
     # Without force: should raise RuntimeError
-    with pytest.raises(RuntimeError, match="has 2 active process"):
+    with pytest.raises(RuntimeError, match="has 2 active process.*PID 1234, PID 5678"):
         adapter.export_pool("busy_pool", force=False)
+    assert not [c for c in ran if c[0] in ("fuser", "umount")]
 
     # With force: should succeed
     res = adapter.export_pool("busy_pool", force=True)
     assert res["status"] == "exported"
     assert res["safe_to_disconnect"] is True
+    assert not [c for c in ran if c[0] == "fuser"]
 
 
 def test_unraid_export_pool_guardrails():

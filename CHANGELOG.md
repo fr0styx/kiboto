@@ -386,6 +386,8 @@ Kiboto OS: a copy of the system that still holds private folders says Delete is 
 
 Kiboto OS: making a copy the main system names each person once in its confirmation, and says which copy their private folder is in.
 
+Storage: ejecting a pool on Kiboto OS now checks first for programs that still have files open on it and names them, as it does elsewhere, instead of failing later with a plain busy error.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
