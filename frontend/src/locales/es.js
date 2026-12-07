@@ -14027,6 +14027,7 @@ export default {
   "srv.terminal_needs_password": "Una terminal en {app} es una consola de root en esta máquina ({reasons}). Hace falta la contraseña de un administrador para abrirla.",
   "srv.operator_mounts_need_admin": "{app} llegaría a {reasons}. Hace falta la contraseña de un administrador para permitirlo.",
   "seclog.admin_pw_for": "{user} escribió la contraseña de un administrador para un cambio de app",
+  "seclog.terminal_allowed": "{user} abrió una terminal de root en una app, con la contraseña de un administrador",
   "srv.share_link_role": "Los niños y los invitados no pueden crear enlaces para personas de fuera.",
   "links.by_kid": "Creado por {who}, un niño o invitado: los niños y los invitados no crean enlaces, así que ya no funciona",
   "srv.block_own_self": "Esta es tu propia dirección: bloquearla te dejaría fuera de Kiboto. No se puede bloquear aquí.",

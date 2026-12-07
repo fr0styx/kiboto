@@ -271,7 +271,7 @@ def test_routes_ask_for_the_password_and_only_on_kiboto_os(client, auth_headers,
     assert res.status_code == 403 and res.json()["error"] == "reauth_failed"
     from backend.api import elevation_auth
 
-    monkeypatch.setattr(elevation_auth, "check_person", lambda principal, password, code: None)
+    monkeypatch.setattr(elevation_auth, "check_person", lambda principal, password, code, **_kw: None)
     seen = []
     monkeypatch.setattr(vm_pci, "set_iommu", lambda on, user, password, code: seen.append(on) or {"on": on})
     ok = client.post("/api/vms/devices/iommu", json={"on": True, "current_password": "x"}, headers=auth_headers)

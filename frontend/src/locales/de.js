@@ -14027,6 +14027,7 @@ export default {
   "srv.terminal_needs_password": "Ein Terminal in {app} ist eine Root-Shell auf diesem Rechner ({reasons}). Zum Öffnen ist das Passwort eines Administrators nötig.",
   "srv.operator_mounts_need_admin": "{app} würde auf {reasons} zugreifen. Dafür ist das Passwort eines Administrators nötig.",
   "seclog.admin_pw_for": "{user} hat für eine App-Änderung das Passwort eines Administrators eingegeben",
+  "seclog.terminal_allowed": "{user} hat mit dem Passwort eines Administrators ein Root-Terminal in einer App geöffnet",
   "srv.share_link_role": "Kinder und Gäste können keine Links für Außenstehende erstellen.",
   "links.by_kid": "Erstellt von {who}, einem Kind oder Gast: Kinder und Gäste erstellen keine Links, daher funktioniert er nicht mehr",
   "srv.block_own_self": "Das ist Ihre eigene Adresse: Eine Sperre würde Sie aus Kiboto aussperren. Sie kann hier nicht gesperrt werden.",

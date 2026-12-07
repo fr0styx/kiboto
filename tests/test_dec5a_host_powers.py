@@ -294,4 +294,48 @@ def test_an_administrators_password_for_someone_else_is_logged_with_the_address(
         ).fetchall()
     assert {r[0] for r in rows} == {"docker.admin_password_for", "docker.elevation_allowed"}
     assert all(r[2] for r in rows)  # the request's address, as on every other row
-    assert any(r[0] == "docker.admin_password_for" and r[1] == name for r in rows)
+    assert all(r[1] == name for r in rows)  # the person who typed it, not the administrator
+
+
+def _rows_since(first, kinds):
+    from backend.users_db import users_db_session
+
+    marks = ",".join("?" for _ in kinds)
+    with users_db_session() as conn:
+        return conn.execute(
+            "SELECT event_type, status, actor_username, actor_ip, details_json FROM security_audit_log"
+            f" WHERE id > ? AND event_type IN ({marks}) ORDER BY id",
+            (first, *kinds),
+        ).fetchall()
+
+
+def _last_id():
+    from backend.users_db import users_db_session
+
+    with users_db_session() as conn:
+        return conn.execute("SELECT COALESCE(MAX(id), 0) FROM security_audit_log").fetchone()[0]
+
+
+def test_a_wrong_administrators_password_is_logged_under_who_tried(client, monkeypatch):
+    import json
+
+    _container(monkeypatch, PRIVILEGED)
+    name, headers = _login(client)
+    first = _last_id()
+    url = "/api/docker/containers/web/terminal/permit"
+    wrong = client.post(url, headers=headers, json={"current_password": "nope", "admin_name": "admin"})
+    assert wrong.status_code == 403
+    rows = _rows_since(first, ("docker.elevation_allowed",))
+    assert [(r[0], r[1], r[2]) for r in rows] == [("docker.elevation_allowed", "failure", name)]
+    assert json.loads(rows[0][4]) == {"why": "reauth", "admin": "admin"}
+
+
+def test_a_terminal_opened_with_a_password_is_logged_with_the_address(client, auth_headers, monkeypatch):
+    _container(monkeypatch, PRIVILEGED)
+    first = _last_id()
+    ok = client.post(
+        "/api/docker/containers/web/terminal/permit", headers=auth_headers, json={"current_password": "admin"}
+    )
+    assert ok.status_code == 200
+    rows = _rows_since(first, ("container.terminal.allowed",))
+    assert len(rows) == 1 and rows[0][2] == "admin" and rows[0][3]  # the request's address

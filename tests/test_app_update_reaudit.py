@@ -92,7 +92,7 @@ def test_the_update_button_asks_for_a_password_and_passes_it_on(client, auth_hea
     monkeypatch.setattr(docker_updates, "update_single_container", update)
     r = client.post("/api/docker/containers/portainer/update-image", headers=auth_headers)
     assert r.status_code == 409 and r.json()["error"] == elevation_password.ERROR
-    monkeypatch.setattr(elevation_auth, "check_person", lambda p, pw, code: elevation_password.Reauth("u1", pw))
+    monkeypatch.setattr(elevation_auth, "check_person", lambda p, pw, code, **_kw: elevation_password.Reauth("u1", pw))
     r = client.post(
         "/api/docker/containers/portainer/update-image", json={"current_password": "pw"}, headers=auth_headers
     )

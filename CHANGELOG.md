@@ -356,6 +356,10 @@ Snapshots: a snapshot of a plain folder on a Btrfs pool now says in plain words 
 
 Snapshots: a ZFS snapshot can be deleted by the name ZFS shows for it, and a name that matches no snapshot is said plainly.
 
+Activity: a terminal opened into an app with full control of the machine now reads as a sentence and shows the address it came from.
+
+Activity: a wrong administrator's password typed for an app change is now recorded under the person who typed it, not under the administrator.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

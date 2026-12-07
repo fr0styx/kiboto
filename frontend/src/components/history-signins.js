@@ -49,6 +49,10 @@ const WORDS = {
   'api_token.created': ['seclog.token_made', '{user} made an access token'],
   'docker.elevation_allowed': ['seclog.elevation', '{user} typed the admin password to change apps'],
   'docker.admin_password_for': ['seclog.admin_pw_for', "{user} gave an administrator's password for an app change"],
+  'container.terminal.allowed': [
+    'seclog.terminal_allowed',
+    "{user} opened a root terminal in an app, with an administrator's password",
+  ],
   'files.private_folder.opened': [
     'seclog.private_opened',
     "{user} gave their password to open another person's private folder",

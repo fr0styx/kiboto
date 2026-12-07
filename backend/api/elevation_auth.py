@@ -10,10 +10,12 @@ from backend.auth import CLIENT_IP_CTX, CLIENT_UA_CTX
 from backend.services.elevation_password import Reauth
 
 
-def check_person(principal: Any, password: str, code: str) -> Reauth:
+def check_person(principal: Any, password: str, code: str, asker: Any = None) -> Reauth:
     """The person's password (and code) checked here before the root service is asked: the same
     rules as for SSH keys (a lockout per account, a passkey-only account is asked for an app code,
-    a recovery code is used up only once the change is made). ApiError when it is not right."""
+    a recovery code is used up only once the change is made). ApiError when it is not right.
+    `asker`: someone else typing this administrator's password (check_for); the log names them,
+    who tried, with the administrator in the detail."""
     from backend.api.auth import lockout_remaining, register_failure
     from backend.errors import ApiError, said
     from backend.passwords import verify_password
@@ -32,14 +34,17 @@ def check_person(principal: Any, password: str, code: str) -> Reauth:
         )
 
     def note(status: str, why: str = "") -> None:
+        details: dict[str, Any] = {"why": why} if why else {}
+        if asker is not None:
+            details["admin"] = user.get("username")
         log_security_event(
             "docker.elevation_allowed",
             status,
-            actor_id=user["id"],
-            actor_username=user.get("username"),
+            actor_id=getattr(asker, "user_id", None) if asker is not None else user["id"],
+            actor_username=getattr(asker, "username", None) if asker is not None else user.get("username"),
             actor_ip=CLIENT_IP_CTX.get(),  # the request's address, as the other rows have it
             actor_user_agent=CLIENT_UA_CTX.get(),
-            details={"why": why} if why else {},
+            details=details,
         )
 
     ok = bool(password) and verify_password(password, user.get("password_hash", ""))
@@ -93,7 +98,7 @@ def check_for(principal: Any, password: str, code: str, admin_name: str = "") ->
     stand_in = AuthenticatedPrincipal(
         {"user_id": admin["id"], "username": admin["username"], "role_id": admin.get("role_id"), "scopes": []}
     )
-    reauth = check_person(stand_in, password, code)
+    reauth = check_person(stand_in, password, code, asker=principal)
     log_security_event(
         "docker.admin_password_for",
         "success",

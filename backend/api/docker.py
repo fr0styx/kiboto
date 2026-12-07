@@ -15,7 +15,15 @@ from pydantic import BaseModel, Field
 
 from backend import page_key
 from backend.api.pool_first import pool_first
-from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, require_scope, session_cookie
+from backend.auth import (
+    CLIENT_IP_CTX,
+    CLIENT_UA_CTX,
+    AuthenticatedPrincipal,
+    client_ip,
+    get_current_principal,
+    require_scope,
+    session_cookie,
+)
 from backend.config import docker_sock, logger
 from backend.confirmations import confirm_or_raise, require_confirmation
 from backend.errors import ApiError, said
@@ -1030,6 +1038,8 @@ async def _host_powers_refusal(container_id: str, req: HostPowersPassword, princ
                 "success",
                 actor_id=principal.user_id,
                 actor_username=principal.username,
+                actor_ip=CLIENT_IP_CTX.get(),  # the request's address, as the other rows have it
+                actor_user_agent=CLIENT_UA_CTX.get(),
                 details={"container": container_id, "reasons": reasons, "allowed_by": reauth.user_id},
             )
             return None

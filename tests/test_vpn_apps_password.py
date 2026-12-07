@@ -40,7 +40,7 @@ def test_a_catalog_install_asks_before_it_starts_then_passes_the_password_on(
     r = client.post("/api/docker/catalog/wg-easy/deploy", json={}, headers=auth_headers)
     assert r.status_code == 409 and r.json()["error"] == elevation_password.ERROR
     assert r.json()["reasons"] == ["cap NET_ADMIN"] and seen == []
-    monkeypatch.setattr(elevation_auth, "check_person", lambda p, pw, code: elevation_password.Reauth("u1", pw))
+    monkeypatch.setattr(elevation_auth, "check_person", lambda p, pw, code, **_kw: elevation_password.Reauth("u1", pw))
     r = client.post("/api/docker/catalog/wg-easy/deploy", json={"current_password": "pw"}, headers=auth_headers)
     assert r.status_code == 200 and seen and seen[0].user_id == "u1"
 
@@ -83,7 +83,7 @@ def test_the_tailscale_route_asks_then_passes_the_password_on(kiboto_os, monkeyp
     monkeypatch.setattr(remote_access, "connect", connect)
     r = client.post("/api/network/remote-access/connect", json={}, headers=auth_headers)
     assert r.status_code == 409 and r.json()["app"] == "Tailscale"
-    monkeypatch.setattr(elevation_auth, "check_person", lambda p, pw, code: elevation_password.Reauth("u1", pw))
+    monkeypatch.setattr(elevation_auth, "check_person", lambda p, pw, code, **_kw: elevation_password.Reauth("u1", pw))
     r = client.post("/api/network/remote-access/connect", json={"current_password": "pw"}, headers=auth_headers)
     assert r.status_code == 200 and seen[-1].user_id == "u1"
 

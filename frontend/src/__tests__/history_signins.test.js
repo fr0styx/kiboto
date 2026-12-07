@@ -53,6 +53,9 @@ describe('History -> Sign-ins (Activity report section 4, row 5)', () => {
       'kim confirmed: Delete the account'
     );
     expect(signinSentence({ event_type: 'redfish.enabled' })).toBe('Someone turned on Redfish management');
+    expect(signinSentence({ event_type: 'container.terminal.allowed', actor_username: 'kim' })).toBe(
+      "kim opened a root terminal in an app, with an administrator's password"
+    );
   });
 
   it('the chip shows for an administrator and switches History to the Activity timeline of sign-ins', async () => {
