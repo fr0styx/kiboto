@@ -1214,7 +1214,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "On the D4 the kernel keeps the fans, and Kiboto shows them."
+          "note": "On the D4 the kernel keeps the fans, and Kiboto shows them. On a PC that isn't a Zettlab board Kiboto only reads the fans until you turn fan control on and choose which fans cool the drives; when it stops, each fan gets the board's own settings back."
         },
         {
           "id": "light_bar",

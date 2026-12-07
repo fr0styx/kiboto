@@ -19,6 +19,7 @@ from backend.config import (
     HOST_SYS,
     logger,
 )
+from backend.hardware import fan_board
 from backend.hardware.cpu import _find_hwmon
 from backend.ignored_errors import ignored
 from backend.state import Z_STATE
@@ -515,6 +516,19 @@ def host_runs_fans(hw: str | None = None) -> bool:
         return False
 
 
+def known_board(hw: str | None) -> bool:
+    """A fan device Kiboto drives as its own (STORAGE-4): a Zettlab fan driver, or any fan device of
+    a Zettlab or Aoostar machine. On any other PC Kiboto only reads the fans until an administrator
+    turns fan control on and maps them (fan_board.py)."""
+    return fan_board.known_driver(hw) or is_zettlab_appliance()
+
+
+def _hwmon_mode(hw: str) -> str:
+    if host_runs_fans(hw):
+        return "host"
+    return "bios" if fan_board.driven(known_board(hw)) == set() else "hwmon"
+
+
 def _same_kind(hw: str) -> list[str]:
     """Other fan devices of the same driver as `hw`, in order: a D4 has two pwm-fan devices with a
     fan each, and only the first was read (#71)."""
@@ -540,7 +554,7 @@ def read_fans():
     hw = _find_hwmon()
     fans = []
     if hw:
-        Z_STATE.fan_driver_mode = "host" if host_runs_fans(hw) else "hwmon"
+        Z_STATE.fan_driver_mode = _hwmon_mode(hw)
         for dev in [hw, *_same_kind(hw)]:
             for f in sorted(glob.glob(os.path.join(dev, "fan*_input"))):
                 try:
@@ -862,45 +876,7 @@ def set_fan_pwm(profile, manual_pct=60, custom_pwms=None, ctrl_cpu_fan=False, ze
         Z_STATE.fan_driver_mode = "host"
         return False
     if hw:
-        Z_STATE.fan_driver_mode = "hwmon"
-        applied = 0
-        available_pwms = sorted(glob.glob(os.path.join(hw, "pwm[1-9]")))
-        cleanup_stale_fan_trackers({os.path.basename(p) for p in available_pwms})
-
-        if custom_pwms:
-            targets = {}
-            for p in available_pwms:
-                key = os.path.basename(p)
-                if key == "pwm3" and not ctrl_cpu_fan:
-                    continue
-                targets[p] = custom_pwms.get(key, 67)
-        else:
-            pct_map = {"quiet": 67, "balanced": 120, "performance": 155, "full": FAN_MAX_PWM}
-            raw = pct_map.get(profile, int((manual_pct / 100.0) * FAN_MAX_PWM))
-            targets = {p: raw for p in available_pwms if not (os.path.basename(p) == "pwm3" and not ctrl_cpu_fan)}
-
-        # CPU fan: hand back to firmware when we are not controlling it.
-        pwm3_enable_file = os.path.join(hw, "pwm3_enable")
-        if not ctrl_cpu_fan and _read_sysfs(pwm3_enable_file) not in (None, "2"):
-            _write_sysfs(pwm3_enable_file, 2)
-
-        for path, val in targets.items():
-            key = os.path.basename(path)
-            allow_zero_channel = zero_rpm_allowed and (key in ("pwm1", "pwm2"))
-            val = clamp_fan_pwm(val, allow_zero=allow_zero_channel)
-            # Claim manual mode for channels we drive (pwm3 may have been handed to
-            # firmware). On this driver pwm1/2_enable are read-only and always 1.
-            enable_file = f"{path}_enable"
-            if _read_sysfs(enable_file) not in (None, "1") and _is_writable(enable_file):
-                _write_sysfs(enable_file, 1)
-            if os.path.exists(path) and _write_sysfs(path, val):
-                applied += 1
-
-        if applied:
-            if Z_STATE.fans_released:
-                logger.info("[FANS] Software fan control resumed.")
-            Z_STATE.fans_released = False
-        return applied > 0
+        return _set_hwmon(hw, profile, manual_pct, custom_pwms, ctrl_cpu_fan, zero_rpm_allowed)
 
     # Fallback to direct Userspace MMIO on supported appliances
     mmio = get_mmio_fan_controller()
@@ -939,6 +915,60 @@ def set_fan_pwm(profile, manual_pct=60, custom_pwms=None, ctrl_cpu_fan=False, ze
         Z_STATE.fans_released = False
         return True
     return False
+
+
+def _hwmon_targets(available_pwms, profile, manual_pct, custom_pwms, ctrl_cpu_fan, driven):
+    """{pwm file: speed} for the channels Kiboto drives. On a known board (`driven` None) pwm1 and
+    pwm2 are the drive zones and pwm3 the CPU fan; on another PC only the mapped channels, each at
+    the drive curve's speed (the faster zone), and pwm3 is no special fan there."""
+    pct_map = {"quiet": 67, "balanced": 120, "performance": 155, "full": FAN_MAX_PWM}
+    raw = pct_map.get(profile, int((manual_pct / 100.0) * FAN_MAX_PWM))
+    if driven is not None:
+        drives = max(custom_pwms.get("pwm1", 67), custom_pwms.get("pwm2", 67)) if custom_pwms else raw
+        return {p: drives for p in available_pwms if os.path.basename(p) in driven}
+    return {
+        p: (custom_pwms.get(os.path.basename(p), 67) if custom_pwms else raw)
+        for p in available_pwms
+        if not (os.path.basename(p) == "pwm3" and not ctrl_cpu_fan)
+    }
+
+
+def _set_hwmon(hw, profile, manual_pct, custom_pwms, ctrl_cpu_fan, zero_rpm_allowed):
+    driven = fan_board.driven(known_board(hw))
+    fan_board.hand_back(hw, driven, _write_sysfs)  # fans no longer driven get the board's settings back
+    if driven == set():
+        Z_STATE.fan_driver_mode = "bios"  # another PC, control off: Kiboto only reads its fans
+        return False
+    Z_STATE.fan_driver_mode = "hwmon"
+    applied = 0
+    available_pwms = sorted(glob.glob(os.path.join(hw, "pwm[1-9]")))
+    cleanup_stale_fan_trackers({os.path.basename(p) for p in available_pwms})
+    targets = _hwmon_targets(available_pwms, profile, manual_pct, custom_pwms, ctrl_cpu_fan, driven)
+
+    # CPU fan of a known board: hand back to firmware when we are not controlling it.
+    pwm3_enable_file = os.path.join(hw, "pwm3_enable")
+    if driven is None and not ctrl_cpu_fan and _read_sysfs(pwm3_enable_file) not in (None, "2"):
+        _write_sysfs(pwm3_enable_file, 2)
+
+    for path, val in targets.items():
+        key = os.path.basename(path)
+        allow_zero_channel = zero_rpm_allowed and driven is None and (key in ("pwm1", "pwm2"))
+        val = clamp_fan_pwm(val, allow_zero=allow_zero_channel)
+        if driven is not None:  # another PC: the board's mode and speed, put back when control ends
+            fan_board.remember(hw, key)
+        # Claim manual mode for channels we drive (pwm3 may have been handed to
+        # firmware). On this driver pwm1/2_enable are read-only and always 1.
+        enable_file = f"{path}_enable"
+        if _read_sysfs(enable_file) not in (None, "1") and _is_writable(enable_file):
+            _write_sysfs(enable_file, 1)
+        if os.path.exists(path) and _write_sysfs(path, val):
+            applied += 1
+
+    if applied:
+        if Z_STATE.fans_released:
+            logger.info("[FANS] Software fan control resumed.")
+        Z_STATE.fans_released = False
+    return applied > 0
 
 
 def _read_sysfs(path):
@@ -984,14 +1014,20 @@ def failsafe_release_fans(reason="shutdown", lock=False):
     if host_runs_fans(hw):
         return False  # the machine's own fan service keeps them safe
     if hw:
+        # every fan Kiboto took over gets the board's own mode and speed back (STORAGE-4)
+        handed = set(fan_board.hand_back(hw, set(), _write_sysfs))
+        if not known_board(hw):  # another PC: Kiboto wrote no other fan
+            Z_STATE.fans_released = True
+            _tell_watchdog_released()
+            return bool(handed)
         failsafe = max(FAN_MIN_PWM, min(FAN_MAX_PWM, FAN_FAILSAFE_PWM))
         logger.warning("[FANS] Failsafe engaged (%s): disk fans -> PWM %s, CPU fan -> firmware auto.", reason, failsafe)
         for path in sorted(glob.glob(os.path.join(hw, "pwm[1-9]"))):
             enable_file = f"{path}_enable"
             if _is_writable(enable_file):
-                if _read_sysfs(enable_file) != "2":
+                if os.path.basename(path) not in handed and _read_sysfs(enable_file) != "2":
                     _write_sysfs(enable_file, 2)
-            else:
+            else:  # no firmware mode (the Zettlab disk fans): pinned at a safe speed, as before
                 _write_sysfs(path, failsafe)
         Z_STATE.fans_released = True
         _tell_watchdog_released()

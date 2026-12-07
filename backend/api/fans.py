@@ -14,9 +14,11 @@ from backend.config import (
     FAN_ZERO_RPM_STOP_DELAY,
 )
 from backend.fsutil import atomic_write_json, json_locked, read_json
+from backend.hardware import cpu, fan_board
 from backend.hardware.fans import (
     PRESET_CURVES,
     get_acoustic_sweep_status,
+    known_board,
     sanitize_curve_points,
     start_acoustic_sweep,
     stop_acoustic_sweep,
@@ -239,3 +241,29 @@ def put_quiet_night(req: QuietNightIn) -> dict[str, Any]:
         return quiet_night.save(req.enabled, req.start, req.end)
     except SaidError as e:
         raise ApiError(400, str(e), "invalid_settings", text=e.text) from e
+
+
+class FanBoardIn(BaseModel):
+    on: bool = False
+    channel_map: dict[str, str] = Field(default_factory=dict, max_length=9)
+
+
+def _board() -> dict[str, Any]:
+    hw = cpu._find_hwmon()
+    return fan_board.status(hw, known_board(hw))
+
+
+@router.get("/fans/board", dependencies=[Depends(require_scope("hardware:read", "system:view"))])
+def get_fan_board() -> dict[str, Any]:
+    """Fan control on PCs Kiboto doesn't know (STORAGE-4): there it only reads the fans until an
+    administrator turns control on and says which fans cool the drives."""
+    return _board()
+
+
+@router.put("/fans/board", dependencies=[Depends(require_scope("hardware:fans"))])
+def put_fan_board(req: FanBoardIn) -> dict[str, Any]:
+    try:
+        fan_board.save(req.on, req.channel_map)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    return _board()

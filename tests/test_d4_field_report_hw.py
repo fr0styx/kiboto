@@ -33,6 +33,7 @@ def test_both_fans_of_two_pwm_fan_devices_are_read_in_order(tmp_path, monkeypatc
     _fan_device(tmp_path, 1, 2980)
     _fan_device(tmp_path, 2, 1200, name="nct6775")  # another driver: not one of these fans
     monkeypatch.setattr(fans, "_find_hwmon", lambda: first)
+    monkeypatch.setattr(fans, "is_zettlab_appliance", lambda: True)  # a D4: a board Kiboto knows
     monkeypatch.delenv(fans.FAN_HOST_ENV, raising=False)
     assert fans.read_fans() == [3010, 2980]
     assert Z_STATE.fan_driver_mode == "hwmon"

@@ -322,6 +322,13 @@ export function updateFanCurveWorkstation(s) {
         'Direct MMIO Memory Access (Userspace Fallback - No kernel module needed)'
       );
       fanStatusBadge.dataset.tone = 'ok';
+    } else if (fc.driver_mode === 'bios') {
+      fanStatusBadge.textContent = t('fan.bios', 'RUN BY THE BOARD');
+      fanStatusBadge.title = t(
+        'fan.bios_title',
+        "Kiboto only reads the fans on this PC; the board's own settings run them."
+      );
+      fanStatusBadge.dataset.tone = 'plain';
     } else if (fc.driver_mode === 'host') {
       fanStatusBadge.textContent = t('fan.host', 'RUN BY YOUR SYSTEM');
       fanStatusBadge.title = t('fan.host_title', 'Your system runs the fans; Kiboto only shows their speed.');
@@ -461,6 +468,7 @@ export function setZoneFilter(filterKey) {
 }
 
 export function initFanControl() {
+  import('./fan-board.js').then((m) => m.initFanBoard()).catch(() => {});
   const colZ1 = $('fan-col-zone1');
   const colZ2 = $('fan-col-zone2');
   const colCpu = $('fan-col-cpu');

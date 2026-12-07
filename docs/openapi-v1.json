@@ -9702,6 +9702,25 @@
     "title": "FanAcousticSweepRequest",
     "type": "object"
    },
+   "FanBoardIn": {
+    "properties": {
+     "channel_map": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 9,
+      "title": "Channel Map",
+      "type": "object"
+     },
+     "on": {
+      "default": false,
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "title": "FanBoardIn",
+    "type": "object"
+   },
    "FanConfigRequest": {
     "properties": {
      "cpu_curve_points": {
@@ -78368,6 +78387,83 @@
      }
     },
     "summary": "Post Fans",
+    "tags": [
+     "Thermal & Fan Control"
+    ],
+    "x-required-scopes": [
+     "hardware:fans"
+    ]
+   }
+  },
+  "/api/v1/fans/board": {
+   "get": {
+    "description": "Fan control on PCs Kiboto doesn't know (STORAGE-4): there it only reads the fans until an\nadministrator turns control on and says which fans cool the drives.",
+    "operationId": "get_fan_board_api_v1_fans_board_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Fan Board Api V1 Fans Board Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Fan Board",
+    "tags": [
+     "Thermal & Fan Control"
+    ],
+    "x-required-scopes": [
+     "hardware:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "operationId": "put_fan_board_api_v1_fans_board_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FanBoardIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Fan Board Api V1 Fans Board Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Fan Board",
     "tags": [
      "Thermal & Fan Control"
     ],

@@ -50,11 +50,12 @@ function spinning(stats) {
  */
 /**
  * Whether Kiboto drives the fans: not when there is no fan control, nor when the machine runs them
- * itself ("host"), where Kiboto's own speeds and labels would mislead (#71).
+ * itself ("host"), nor on a PC whose board's own settings run them ("bios"), where Kiboto's own
+ * speeds and labels would mislead (#71).
  * @param {{driver_mode?: string} | null | undefined} fc
  */
 export function kibotoRunsFans(fc) {
-  return Boolean(fc?.driver_mode) && fc?.driver_mode !== 'none' && fc?.driver_mode !== 'host';
+  return Boolean(fc?.driver_mode) && !['none', 'host', 'bios'].includes(fc?.driver_mode || '');
 }
 
 export function coolingStatus(stats) {

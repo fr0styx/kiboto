@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1231 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1233 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1378,6 +1378,8 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/fans` | any of `hardware:read`, `system:view` | Get Fans |
 | `POST` | `/api/v1/fans` | `hardware:fans` | Post Fans |
+| `GET` | `/api/v1/fans/board` | any of `hardware:read`, `system:view` | Fan control on PCs Kiboto doesn't know (STORAGE-4): there it only reads the fans until an administrator turns control on and says which f… |
+| `PUT` | `/api/v1/fans/board` | `hardware:fans` | Put Fan Board |
 | `GET` | `/api/v1/fans/calibrate/acoustic` | any of `hardware:read`, `system:view` | Returns the live progress, state, and stability results of the acoustic sweep |
 | `POST` | `/api/v1/fans/calibrate/acoustic` | any of `hardware:fans`, `hardware:*`, `system:config` | Initiates an automated acoustic fan calibration sweep from 58 to 183 PWM at 5-second intervals to map RPM stability and chassis harmonic… |
 | `POST` | `/api/v1/fans/calibrate/acoustic/stop` | any of `hardware:fans`, `hardware:*`, `system:config` | Aborts the acoustic calibration sweep and immediately restores normal fan curves |

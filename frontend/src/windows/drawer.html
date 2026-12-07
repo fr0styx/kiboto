@@ -598,6 +598,18 @@
         <button type="button" id="btn-curve-recommended" class="btn-pill-toggle is-small" data-i18n="fan.use_recommended">Use the recommended curve (Balanced)</button>
       </div>
 
+      <div class="draggable-card drawer-card" id="fan-board-card" data-fan-card-id="fan-card-board" hidden>
+        <div class="card-headline">
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="fanb.title">Fans on this PC</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <label class="switch">
+            <input type="checkbox" id="fan-board-toggle" aria-label="Let Kiboto drive the fans you choose" data-i18n-aria-label="fanb.on">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        <div class="card-instruction" data-i18n="fanb.desc">Kiboto drives fans by itself only on boards it knows. On this PC it only reads them, and the board's own settings run them. To let Kiboto drive some, turn this on and choose which fans cool the drives; the others stay with the board.</div>
+        <div id="fan-board-channels"></div>
+      </div>
+
       <div class="draggable-card drawer-card" data-fan-card-id="fan-card-cpu-toggle">
         <div class="card-headline">
           <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.control_cpu_fan">Control CPU fan</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>

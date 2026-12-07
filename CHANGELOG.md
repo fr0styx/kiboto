@@ -330,6 +330,8 @@ A refused terminal into an app with host powers now says why it closed.
 
 The Activity rows for an administrator's password given for an app change now show the address it came from.
 
+On a PC that isn't a Zettlab board, Kiboto now only reads the fans until you turn fan control on in the fan window and choose which fans cool the drives; the others are never written, and each fan gets the board's own settings back when Kiboto stops driving it.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
