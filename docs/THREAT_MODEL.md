@@ -58,6 +58,14 @@ or the apps you install.
 - **Admins are root-equivalent.** Anyone with container, VM, raw-storage or system
   configuration rights can gain root. Give those roles only to people you'd give the
   root password.
+- **The Companion asks no password for apps with host powers.** On Kiboto OS, starting an app
+  with host powers (privileged, the Docker socket, the host's processes or network, system
+  folders) or opening a terminal into one asks for an administrator's password, which the root
+  service checks itself (see "A machine Kiboto runs" below). The Companion, Kiboto as an app on
+  another system such as Unraid, does not ask, and that is on purpose: the host's own Docker page
+  can already start the same kind of app with no password, so a password step in Kiboto would add
+  a prompt without closing anything. There, an administrator of Kiboto can make such an app and
+  open a root shell on the host.
 - **The local network is trusted for discovery.** SMB, NFS and WebDAV use passwords,
   but traffic on the LAN is only as private as your network unless you use SMB
   encryption or HTTPS through a reverse proxy.

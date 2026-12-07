@@ -142,6 +142,11 @@ container narrows what Kiboto can do with Docker and keeps a record Kiboto can't
 not a sandbox. An install made before keeps the socket in Kiboto's container until it is moved
 (docs/INSTALLATION.md, "Docker access").
 
+The Companion asks no administrator password before it starts an app with host powers or opens a
+terminal into one; Kiboto OS does ask (see "A machine Kiboto runs" below). This is on purpose: on
+the Companion the host's own Docker page can already start the same kind of app with no password,
+so the step would add a prompt without closing anything.
+
 **Kiboto's own data folder** (`users.db`, `secret.key`, backup settings) can't be
 opened, listed, copied, shared or served over WebDAV and SFTP by anyone, even when the
 host shows it inside a shared folder (on Unraid, `/mnt/user/appdata/kiboto`).
