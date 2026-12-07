@@ -228,6 +228,8 @@ Kiboto OS: off-site backups and restores run with the machine's keys, password f
 
 Replication: a copy brought back from the replica no longer takes the mount point, sharing or set-user-ID rights its stream carries, and one that would open outside its pool is refused.
 
+Kiboto OS: off-site backups and restores write their progress only into plain files of Kiboto's own, refuse a link or anything else in their place, and see no devices.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

@@ -36,7 +36,7 @@ def box(tmp_path, monkeypatch):
 def test_the_root_service_builds_the_command_with_one_extra_right(box):
     seen = {}
 
-    def run(cmd, timeout=0):
+    def run(cmd, timeout=0, **_kw):
         seen["cmd"] = cmd
         env_file = next(c.split("=", 1)[1] for c in cmd if c.startswith("EnvironmentFile="))
         seen["env"] = Path(env_file).read_text()
@@ -65,49 +65,49 @@ def test_the_root_service_builds_the_command_with_one_extra_right(box):
 def test_only_folders_in_the_storage_folder_are_read(box, paths):
     box.repo["paths"] = paths
     with pytest.raises(ValueError, match="Not reading"):
-        ob.read_here("usb", run=lambda cmd, timeout=0: (0, ""))
+        ob.read_here("usb", run=lambda cmd, timeout=0, **_kw: (0, ""))
 
 
 def test_a_link_out_of_the_storage_folder_is_refused(box):
     (box.storage / "tank" / "sneaky").symlink_to("/etc")
     box.repo["paths"] = [str(box.storage / "tank" / "sneaky")]
     with pytest.raises(ValueError):
-        ob.read_here("usb", run=lambda cmd, timeout=0: (0, ""))
+        ob.read_here("usb", run=lambda cmd, timeout=0, **_kw: (0, ""))
 
 
 def test_a_key_that_is_a_link_or_not_kibotos_is_refused(box, monkeypatch):
     os.remove(box.keys / "usb")
     (box.keys / "usb").symlink_to("/etc/hostname")
     with pytest.raises(OSError):
-        ob.read_here("usb", run=lambda cmd, timeout=0: (0, ""))
+        ob.read_here("usb", run=lambda cmd, timeout=0, **_kw: (0, ""))
     os.remove(box.keys / "usb")
     (box.keys / "usb").write_text("k")
     import pwd
 
     monkeypatch.setattr(pwd, "getpwnam", lambda name: types.SimpleNamespace(pw_uid=os.getuid() + 1, pw_gid=0))
     with pytest.raises(ValueError, match="Kiboto's own file"):
-        ob.read_here("usb", run=lambda cmd, timeout=0: (0, ""))
+        ob.read_here("usb", run=lambda cmd, timeout=0, **_kw: (0, ""))
 
 
 def test_rclone_locations_and_line_breaks_stay_with_kiboto(box):
     box.repo["location"] = "rclone:cloud:backup"
     with pytest.raises(ValueError, match="rclone"):
-        ob.read_here("usb", run=lambda cmd, timeout=0: (0, ""))
+        ob.read_here("usb", run=lambda cmd, timeout=0, **_kw: (0, ""))
     with pytest.raises(ValueError, match="line break"):
         rd._env_text({"A": "one\ntwo"})
 
 
 def test_a_service_that_did_not_start_is_logged(box, caplog):
-    ob.read_here("usb", run=lambda cmd, timeout=0: (1, "Failed to start transient service unit"))
-    assert "did not start" in caplog.text
+    ob.read_here("usb", run=lambda cmd, timeout=0, **_kw: (1, "Failed to start transient service unit"))
+    assert "ended with code 1" in caplog.text
 
 
 def test_stop_asks_systemd_for_this_backup_only():
     seen = []
-    assert rd.stop_here("usb", run=lambda cmd, timeout=0: seen.append(cmd) or (0, "")) is True
+    assert rd.stop_here("usb", run=lambda cmd, timeout=0, **_kw: seen.append(cmd) or (0, "")) is True
     assert seen == [["systemctl", "stop", "kiboto-offsite-read-usb", "kiboto-offsite-restore-usb"]]
     with pytest.raises(ValueError):
-        rd.stop_here("../etc", run=lambda cmd, timeout=0: (0, ""))
+        rd.stop_here("../etc", run=lambda cmd, timeout=0, **_kw: (0, ""))
 
 
 def _on_os(monkeypatch):
@@ -221,7 +221,7 @@ def _restore(box, target, run, in_storage=None):
 def test_a_restore_keeps_owners_on_a_machine_read_only_but_for_its_folder(box):
     seen = {}
 
-    def run(cmd, timeout=0):
+    def run(cmd, timeout=0, **_kw):
         seen["cmd"] = cmd
         env_file = next(c.split("=", 1)[1] for c in cmd if c.startswith("EnvironmentFile="))
         seen["env"] = Path(env_file).read_text()
@@ -230,7 +230,7 @@ def test_a_restore_keeps_owners_on_a_machine_read_only_but_for_its_folder(box):
     target = str(box.storage / "media" / "restored")
     assert _restore(box, target, run) == {"done": True}
     cmd = seen["cmd"]
-    assert "ProtectSystem=strict" in cmd and f'ReadWritePaths="{target}" "{rd.RUN_DIR}"' in cmd
+    assert "ProtectSystem=strict" in cmd and f'ReadWritePaths="{target}"' in cmd
     assert f"CapabilityBoundingSet={rd.RESTORE_CAPS}" in cmd and "User=kiboto" not in " ".join(cmd)
     # a backup holding a set-user-ID root program can't give one back through a root restore
     assert "RestrictSUIDSGID=yes" in cmd and "NoNewPrivileges=yes" in cmd and "ProtectKernelModules=yes" in cmd
@@ -252,14 +252,14 @@ def test_a_folder_with_a_space_stays_one_writable_path(box):
     target = str(box.storage / "My Files" / "restore")
     _restore(box, target, lambda cmd, timeout=0, **_kw: seen.update(cmd=cmd) or (0, ""))
     writable = next(c for c in seen["cmd"] if c.startswith("ReadWritePaths="))
-    assert writable.startswith(f'ReadWritePaths="{target}" ')  # one path, not "/…/My" and "Files/restore"
+    assert writable == f'ReadWritePaths="{target}"'  # one path, not "/…/My" and "Files/restore"
     assert os.path.isdir(target)
     with pytest.raises(ValueError):
         rd.systemd_quote("/mnt/storage/a\nb")
 
 
 def test_a_restore_goes_only_into_a_real_folder_on_the_storage(box):
-    never = lambda cmd, timeout=0: pytest.fail("restic must not run")  # noqa: E731
+    never = lambda cmd, timeout=0, **_kw: pytest.fail("restic must not run")  # noqa: E731
     with pytest.raises(ValueError, match="on the storage"):
         _restore(box, "/etc/restored", never)
     (box.storage / "media").mkdir()
@@ -272,10 +272,10 @@ def test_a_restore_goes_only_into_a_real_folder_on_the_storage(box):
 
 
 def test_a_restore_that_did_not_start_is_logged_and_stop_stops_both(box, caplog):
-    _restore(box, str(box.storage / "media" / "r2"), lambda cmd, timeout=0: (1, "Failed to start"))
-    assert "did not start" in caplog.text
+    _restore(box, str(box.storage / "media" / "r2"), lambda cmd, timeout=0, **_kw: (1, "Failed to start"))
+    assert "ended with code 1" in caplog.text
     seen = []
-    rd.stop_here("usb", run=lambda cmd, timeout=0: seen.append(cmd) or (0, ""))
+    rd.stop_here("usb", run=lambda cmd, timeout=0, **_kw: seen.append(cmd) or (0, ""))
     assert seen == [["systemctl", "stop", "kiboto-offsite-read-usb", "kiboto-offsite-restore-usb"]]
 
 
@@ -341,3 +341,66 @@ def test_lines_written_just_before_the_end_are_still_read(tmp_path):
     lines = []
     assert rd._follow(str(out), lines.append, EndsAsItLooks()) == ['{"message_type":"summary","snapshot_id":"abc"}\n']
     assert lines == ['{"message_type":"summary","snapshot_id":"abc"}\n']
+
+
+def test_restics_output_goes_to_files_the_root_service_opened(box):
+    seen = {}
+
+    def run(cmd, timeout=0, stdout=-1, stderr=-1):
+        seen["cmd"] = cmd
+        os.write(stdout, b'{"message_type":"summary"}\n')
+        os.write(stderr, b"warning\n")
+        return 3, ""
+
+    assert ob.read_here("usb", run=run) == {"done": True}
+    cmd = seen["cmd"]
+    assert cmd[:3] == ["systemd-run", "--wait", "--pipe"] and "/bin/sh" not in cmd and "PrivateDevices=yes" in cmd
+    base = rd.out_base("usb")
+    assert Path(base + ".out").read_text() == '{"message_type":"summary"}\n'
+    assert Path(base + ".err").read_text() == "warning\n" and Path(base + ".code").read_text() == "3\n"
+    # the web process's own empty .out (it follows it) is written into, not replaced
+    inode = os.stat(base + ".out").st_ino
+    ob.read_here("usb", run=lambda cmd, timeout=0, stdout=-1, **_kw: os.write(stdout, b"x\n") and (0, ""))
+    assert os.stat(base + ".out").st_ino == inode and Path(base + ".out").read_text() == "x\n"
+
+
+@pytest.mark.parametrize("end", [".out", ".err", ".code"])
+def test_a_link_or_pipe_in_the_run_folder_is_refused_not_written(box, end):
+    canary = box.tmp / "canary"
+    canary.write_text("root's")
+    os.makedirs(rd.RUN_DIR, exist_ok=True)
+    base = rd.out_base("usb")
+    os.symlink(canary, base + end)
+    never = lambda cmd, timeout=0, **_kw: (0, "")  # noqa: E731
+    with pytest.raises(ValueError, match="Kiboto's own"):
+        ob.read_here("usb", run=never)
+    assert canary.read_text() == "root's"
+    os.remove(base + end)
+    os.mkfifo(base + end)
+    with pytest.raises(ValueError, match="Kiboto's own"):
+        ob.read_here("usb", run=never)
+
+
+def test_a_run_folder_that_is_a_link_is_refused(box):
+    elsewhere = box.tmp / "elsewhere"
+    elsewhere.mkdir()
+    os.symlink(elsewhere, rd.RUN_DIR)
+    with pytest.raises(ValueError, match="output folder"):
+        ob.read_here("usb", run=lambda cmd, timeout=0, **_kw: (0, ""))
+    assert os.listdir(elsewhere) == []
+
+
+def test_the_default_runner_hands_the_files_to_systemd_run(monkeypatch, tmp_path):
+    import subprocess
+
+    seen = {}
+
+    def fake(cmd, **kw):
+        seen.update(kw)
+        return types.SimpleNamespace(returncode=4)
+
+    monkeypatch.setattr(subprocess, "run", fake)
+    assert rd._piped(["systemd-run"], 5, 7, 8) == (4, "")
+    assert seen["stdout"] == 7 and seen["stderr"] == 8 and seen["stdin"] == subprocess.DEVNULL
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: (_ for _ in ()).throw(OSError("no systemd-run")))
+    assert rd._piped(["systemd-run"], 5, 7, 8)[0] == 127

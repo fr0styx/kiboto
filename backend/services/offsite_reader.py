@@ -10,7 +10,8 @@ itself from the backup's record: only folders inside the storage folder, and the
 Kiboto's file backups carry; nothing the web process sends becomes an argument. The key is read by
 the root service without following links and handed over in a root-only environment file. restic
 writes the backup as Kiboto's user, so it stays the web process's to read, and its output goes to
-files Kiboto's user opens itself (the shell's redirect, never the root service)."""
+files in Kiboto's user's run folder that the root service opens without following a link and
+hands to the unit (systemd-run --pipe)."""
 
 from __future__ import annotations
 
@@ -131,8 +132,7 @@ def read_with(
     in out_base(repo_id) + ".code"."""
     from backend.services.web_user import USER
 
-    if run is None:
-        from backend.services.host_basics import run
+    run = run or _piped
     import pwd
 
     if not _ID.match(repo_id or ""):
@@ -146,7 +146,6 @@ def read_with(
     restic = shutil.which("restic") or "/usr/bin/restic"
     env = {k: v for k, v in restic_env.items() if k in ENV_KEYS or k in SECRET_KEYS}
     env["RESTIC_PASSWORD"] = _read_no_link(key_file, who.pw_uid)
-    env["KB_OUT"] = out_base(repo_id)
     env["HOME"] = DATA_DIR
     os.makedirs(ENV_DIR, mode=0o700, exist_ok=True)
     env_file = os.path.join(ENV_DIR, f"{repo_id}.env")
@@ -154,21 +153,114 @@ def read_with(
     with os.fdopen(fd, "w") as f:
         f.write(_env_text(env))
     args = [*extra, "backup", "--json", "--host", marks[0], "--tag", marks[1], "--exclude", ".RecycleBin", "--", *paths]
-    cmd = ["systemd-run", "--wait", "--quiet", "--collect", "--unit", unit(repo_id)]
+    cmd = ["systemd-run", "--wait", "--pipe", "--quiet", "--collect", "--unit", unit(repo_id)]
     cmd += ["--description", "Kiboto: off-site backup, reading every file of its folders"]
     cmd += ["-p", f"User={USER}", "-p", f"Group={who.pw_gid}", "-p", f"AmbientCapabilities={CAPS}"]
     cmd += ["-p", f"CapabilityBoundingSet={CAPS}", "-p", "NoNewPrivileges=yes", "-p", f"RuntimeMaxSec={LIMIT_SECS}"]
     cmd += _hardening()
-    cmd += ["-p", f"EnvironmentFile={env_file}", "--working-directory", "/"]
-    cmd += ["/bin/sh", "-c", 'r="$1"; shift; "$r" "$@" >"$KB_OUT.out" 2>"$KB_OUT.err"; echo $? >"$KB_OUT.code"']
-    cmd += ["kiboto-offsite", restic, *args]
-    try:
-        code, said = run(cmd, timeout=LIMIT_SECS + 120)
-    finally:
-        os.remove(env_file)
-    if code != 0 and "code=exited" not in said:  # a restic that ended badly is in .code; this is systemd
-        logger.warning("[Offsite] the reading backup of %s did not start: %s", repo_id, said[:200])
+    cmd += ["-p", f"EnvironmentFile={env_file}", "--working-directory", "/", restic, *args]
+    _run_into_files(repo_id, cmd, env_file, (who.pw_uid, who.pw_gid), run, "reading backup")
     return {"done": True}
+
+
+def _run_into_files(
+    repo_id: str, cmd: list[str], env_file: str, owner: tuple[int, int], run: Callable[..., Any], what: str
+) -> None:
+    """Runs the unit with restic's output and errors on files the root service opened itself in
+    Kiboto's user's run folder (_outputs), passed to it (systemd-run --pipe), and writes restic's exit
+    code beside them. Never a root shell's redirect into a folder the web process may write in: a link
+    put there in place of a file would have had root write restic's output into a disk or any file."""
+    out, err = _outputs(repo_id, owner)
+    try:
+        code, said = run(cmd, timeout=LIMIT_SECS + 120, stdout=out, stderr=err)
+    finally:
+        os.close(out)
+        os.close(err)
+        os.remove(env_file)
+    _write_code(repo_id, code, owner)
+    if code != 0:  # restic's own words are in .err; this says only that it ended badly
+        logger.warning("[Offsite] the %s of %s ended with code %s %s", what, repo_id, code, said[:200])
+
+
+def _piped(cmd: list[str], timeout: float, stdout: int, stderr: int) -> tuple[int, str]:
+    """systemd-run --pipe with the unit's output on the files given: (the unit's exit code, "")."""
+    import subprocess
+
+    try:
+        done = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, timeout=timeout, check=False)  # noqa: S603
+        return done.returncode, ""
+    except (OSError, subprocess.SubprocessError) as e:
+        return 127, str(e)
+
+
+_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+
+
+def _run_dir(owner: tuple[int, int]) -> int:
+    """Kiboto's user's run folder (RUN_DIR), opened without following a link and only when it is
+    that user's; made for it when it is not there."""
+    try:
+        fd = os.open(RUN_DIR, _DIR_FLAGS)
+    except FileNotFoundError:
+        os.mkdir(RUN_DIR, 0o700)
+        fd = os.open(RUN_DIR, _DIR_FLAGS)
+        os.fchown(fd, *owner)
+    except OSError as e:
+        raise ValueError("Not running: restic's output folder is not Kiboto's own.") from e
+    if os.fstat(fd).st_uid != owner[0]:
+        os.close(fd)
+        raise ValueError("Not running: restic's output folder is not Kiboto's own.")
+    return fd
+
+
+def _out_file(dir_fd: int, name: str, owner: tuple[int, int]) -> int:
+    """`name` in the run folder opened for writing: made new (and given to Kiboto's user), or the one
+    Kiboto's user made there, emptied; never a link, a pipe, a device or a file with a second name."""
+    try:
+        fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600, dir_fd=dir_fd)
+    except FileExistsError:
+        fd = -1
+    if fd >= 0:
+        try:
+            os.fchown(fd, *owner)
+        except OSError:
+            os.close(fd)
+            raise
+        return fd
+    flags = os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(name, flags, dir_fd=dir_fd)
+    except OSError as e:
+        raise ValueError("Not running: restic's output file is not Kiboto's own.") from e
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != owner[0] or st.st_nlink != 1:
+        os.close(fd)
+        raise ValueError("Not running: restic's output file is not Kiboto's own.")
+    os.ftruncate(fd, 0)
+    return fd
+
+
+def _outputs(repo_id: str, owner: tuple[int, int]) -> tuple[int, int]:
+    dfd = _run_dir(owner)
+    try:
+        out = _out_file(dfd, f"{repo_id}.out", owner)
+        try:
+            return out, _out_file(dfd, f"{repo_id}.err", owner)
+        except (OSError, ValueError):
+            os.close(out)
+            raise
+    finally:
+        os.close(dfd)
+
+
+def _write_code(repo_id: str, code: int, owner: tuple[int, int]) -> None:
+    dfd = _run_dir(owner)
+    try:
+        fd = _out_file(dfd, f"{repo_id}.code", owner)
+    finally:
+        os.close(dfd)
+    with os.fdopen(fd, "w") as f:
+        f.write(f"{code}\n")
 
 
 # What restic never needs to see, hidden from both units: it reads with the right to read any file,
@@ -207,6 +299,7 @@ def _hardening() -> list[str]:
         "RestrictNamespaces=yes",
         "LockPersonality=yes",
         "ProtectProc=invisible",
+        "PrivateDevices=yes",  # no disk or other device, whatever restic is pointed at
         "InaccessiblePaths=" + " ".join(HIDDEN),
     )
     return [arg for p in props for arg in ("-p", p)]
@@ -234,8 +327,7 @@ def restore_with(
     rights over files, keeping owners and modes, on a machine read-only but for that folder."""
     from backend.services.web_user import USER
 
-    if run is None:
-        from backend.services.host_basics import run
+    run = run or _piped
     import pwd
 
     snapshot, inside, target = restore
@@ -255,7 +347,6 @@ def restore_with(
     env = {k: v for k, v in restic_env.items() if k in ENV_KEYS or k in SECRET_KEYS}
     env.pop("RESTIC_CACHE_DIR", None)
     env["RESTIC_PASSWORD"] = _read_no_link(key_file, who.pw_uid)
-    env["KB_OUT"] = out_base(repo_id)
     env["HOME"] = "/tmp"
     os.makedirs(ENV_DIR, mode=0o700, exist_ok=True)
     env_file = os.path.join(ENV_DIR, f"{repo_id}.restore.env")
@@ -263,23 +354,17 @@ def restore_with(
     with os.fdopen(fd, "w") as f:
         f.write(_env_text(env))
     args = [*extra, "--no-lock", "--no-cache", "restore", "--json", f"--target={real}", f"--include={inside}", snapshot]
-    cmd = ["systemd-run", "--wait", "--quiet", "--collect", "--unit", unit(repo_id, "restore")]
+    cmd = ["systemd-run", "--wait", "--pipe", "--quiet", "--collect", "--unit", unit(repo_id, "restore")]
     cmd += ["--description", "Kiboto: restore from an off-site backup, keeping owners"]
     cmd += ["-p", f"CapabilityBoundingSet={RESTORE_CAPS}", "-p", "NoNewPrivileges=yes", "-p", "ProtectSystem=strict"]
-    # each path quoted: systemd splits the value at spaces, and "/mnt/storage/P/My Files" was two
-    # paths, one of which could have been a system folder made writable for the restore
-    writable = f"{systemd_quote(real)} {systemd_quote(RUN_DIR)}"
+    # quoted: systemd splits the value at spaces, and "/mnt/storage/P/My Files" was two paths, one of
+    # which could have been a system folder made writable for the restore. Its output goes to files
+    # the root service opened (_run_into_files), so the run folder need not be writable.
+    writable = systemd_quote(real)
     cmd += ["-p", f"ReadWritePaths={writable}", "-p", "PrivateTmp=yes", "-p", f"RuntimeMaxSec={LIMIT_SECS}"]
     cmd += _hardening()
-    cmd += ["-p", f"EnvironmentFile={env_file}", "--working-directory", "/"]
-    cmd += ["/bin/sh", "-c", 'r="$1"; shift; "$r" "$@" >"$KB_OUT.out" 2>"$KB_OUT.err"; echo $? >"$KB_OUT.code"']
-    cmd += ["kiboto-offsite", restic, *args]
-    try:
-        code, said = run(cmd, timeout=LIMIT_SECS + 120)
-    finally:
-        os.remove(env_file)
-    if code != 0 and "code=exited" not in said:
-        logger.warning("[Offsite] the restore from %s did not start: %s", repo_id, said[:200])
+    cmd += ["-p", f"EnvironmentFile={env_file}", "--working-directory", "/", restic, *args]
+    _run_into_files(repo_id, cmd, env_file, (who.pw_uid, who.pw_gid), run, "restore")
     return {"done": True}
 
 
