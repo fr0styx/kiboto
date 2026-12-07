@@ -112,6 +112,54 @@ def test_delete_and_restore_in_the_pool_named(box):
     assert res["target"] == os.path.join(box.main, "media", "@shares", "music")
 
 
+def test_a_plain_btrfs_folder_is_said_plainly(box):
+    a = box.adapter
+    ran = a._run_cmd
+
+    def run(cmd):
+        if cmd[:3] == ["btrfs", "subvolume", "snapshot"]:
+            return 1, "", "ERROR: Not a Btrfs subvolume: Invalid argument"
+        return ran(cmd)
+
+    a._run_cmd = run
+    res = a.create_snapshot("media", "music", "music@auto-1")
+    assert res["status"] == "error" and "ERROR" not in res["output"]
+    assert res["output"].startswith("music is a plain folder, not a Btrfs subvolume of its own")
+    assert "Make it snapshot-ready" in res["output"]
+    os.makedirs(os.path.join(box.main, "media", "homes", "den"))
+    res = a.create_snapshot("media", "homes.den", "homes.den@auto-1")  # a private folder: no such button
+    assert res["output"] == "homes.den is a plain folder, not a Btrfs subvolume of its own, so it can't have snapshots."
+
+
+def test_a_zfs_snapshot_is_deleted_by_the_name_zfs_shows_too(box):
+    import json
+
+    from backend.hardware.pal.base import PlatformCapabilityError
+
+    a = box.adapter
+    for name in ("photos@a1", "tank/photos@a1", "photos@auto-1"):  # zfs list's names, and Kiboto's own
+        n = len(box.ran)
+        assert a.delete_snapshot("tank", name)["status"] == "deleted"
+        assert box.ran[n:][-1] == ["zfs", "destroy", "tank/photos@a1"]
+    ran = a._run_cmd
+
+    def run(cmd):
+        if cmd[:3] == ["btrfs", "subvolume", "delete"] and not os.path.exists(cmd[-1]):
+            return 1, "", "ERROR: Could not statfs: No such file or directory"
+        return ran(cmd)
+
+    a._run_cmd = run
+    res = a.delete_snapshot("tank", "photos@gone")  # neither ZFS's nor btrfs's: said plainly
+    assert res["status"] == "error" and res["message"] == "There is no snapshot named photos@gone on this pool."
+    # a lock is kept under Kiboto's own name: ZFS's name for the snapshot does not get round it
+    meta = os.path.join(box.main, "tank", "@snapshots", ".photos@auto-1.worm.json")
+    os.makedirs(os.path.dirname(meta), exist_ok=True)
+    with open(meta, "w", encoding="utf-8") as f:
+        json.dump({"worm_mode": "compliance", "retention_until": 4102444800.0}, f)  # locked until 2100
+    with pytest.raises(PlatformCapabilityError, match="photos@auto-1"):
+        a.delete_snapshot("tank", "photos@a1")
+
+
 def test_pool_paths_and_the_snapshot_flag(box, monkeypatch):
     a = box.adapter
     assert a.get_pool_path("tank") == os.path.join(box.main, "tank")

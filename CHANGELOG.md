@@ -350,6 +350,12 @@ Storage: deleting a pool is refused again while a program has files open on it; 
 
 Storage: moving what stayed on the system disk to a pool now lists the virtual machines even before the Virtual machines page has been opened.
 
+Snapshots: "Snapshot now" on Private folders no longer says a snapshot was taken when none could be; it says why.
+
+Snapshots: a snapshot of a plain folder on a Btrfs pool now says in plain words that the folder must be made snapshot-ready first.
+
+Snapshots: a ZFS snapshot can be deleted by the name ZFS shows for it, and a name that matches no snapshot is said plainly.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -133,6 +133,17 @@ def zfs_mounts(mounts: str = "/proc/mounts") -> dict[str, str]:
     return {dev: mnt for dev, mnt, fs in _mount_rows(mounts) if fs == "zfs"}
 
 
+def zfs_snapshot_named(items: list[dict[str, Any]], name: str) -> dict[str, Any] | None:
+    """A pool's ZFS snapshot (from _zfs_snapshots) by the name Kiboto gave it, or by the name ZFS
+    knows it by ("tank/photos@x", or "photos@x" when only one dataset has it), as `zfs list` shows."""
+    own = next((s for s in items if s["name"] == name), None)
+    if own or "@" not in name:
+        return own
+    full = next((s for s in items if s.get("zfs") == name), None)
+    tail = [s for s in items if str(s.get("zfs") or "").rsplit("/", 1)[-1] == name]
+    return full or (tail[0] if len(tail) == 1 else None)
+
+
 def zfs_dataset_at(path: str, mounts: str = "/proc/mounts") -> str:
     """The ZFS dataset mounted exactly at path ("" when there is none)."""
     path = os.path.realpath(path)
@@ -165,6 +176,12 @@ def own_usage(path: str, run) -> tuple[int, int] | None:
 
 
 ZFS_NAME_PROP = "org.kiboto:name"  # the snapshot's own name: ZFS names can't hold its "@"
+# btrfs's "ERROR: Not a Btrfs subvolume: Invalid argument", in plain words: a folder made before shares
+# were subvolumes of their own has no snapshots; "Make it snapshot-ready" (NREL-5) makes it one
+NOT_A_SUBVOLUME = (
+    "{name} is a plain folder, not a Btrfs subvolume of its own, so it can't have snapshots. "
+    'Use "Make it snapshot-ready" on its snapshot schedule to turn it into one.'
+)
 ZFS_HOLD_TAG = "kiboto-worm"  # a hold stops zfs destroy, even by root, until released
 
 
@@ -2366,6 +2383,9 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 cmd.append("-r")
             cmd.extend([src_path, dest_path])
             code, out, err = self._run_cmd(cmd)
+            if code and "not a btrfs subvolume" in f"{err} {out}".lower():
+                said = NOT_A_SUBVOLUME.format(name=subvol_name)
+                out, err = "", said.split(". ")[0] + "." if subvol_name.startswith("homes.") else said
 
         now = time.time()
         retention_until = None
@@ -2555,6 +2575,9 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         break_glass: bool = False,
         reason: str = "",
     ) -> dict[str, Any]:
+        zsnap = zfs_snapshot_named(self._zfs_snapshots(pool_id), snapshot_name)
+        if zsnap:  # its own name from here on: the lock below is kept under it
+            snapshot_name = zsnap["name"]
         snaps_dir = os.path.join(self.get_pool_path(pool_id), "@snapshots")
         target_path = child_path(snaps_dir, snapshot_name)  # never a live subvolume via ../ (WORM)
         meta_path = os.path.join(snaps_dir, f".{snapshot_name}.worm.json")
@@ -2596,7 +2619,6 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             except Exception as e:
                 logger.warning(f"[PAL] Security audit log error: {e}")
 
-        zsnap = next((s for s in self._zfs_snapshots(pool_id) if s["name"] == snapshot_name), None)
         if zsnap:
             self._release_view(zsnap["zfs"])  # a mounted snapshot can't be destroyed
             for tag in (ZFS_HOLD_TAG, legacy_names.OLD_ZFS_HOLD):  # fails when there was no hold
@@ -2618,8 +2640,11 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             "path": target_path,
             "code": code,
         }
-        if code != 0:
-            res["message"] = (err or out or "").strip() or "The snapshot could not be deleted."
+        said = (err or out or "").strip()
+        if code not in (0, 127) and not zsnap and not os.path.lexists(target_path):  # not btrfs's "Could not statfs"
+            res["message"] = f"There is no snapshot named {snapshot_name} on this pool."
+        elif code != 0:
+            res["message"] = said or "The snapshot could not be deleted."
         return res
 
     def restore_snapshot(self, pool_id: str, snapshot_name: str, target_subvol: str = "") -> dict[str, Any]:

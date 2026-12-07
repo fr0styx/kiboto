@@ -562,8 +562,16 @@ def take_now(share: str, pal: Any = None) -> dict[str, Any]:
     except (OSError, RuntimeError, ValueError) as e:
         _note_result(share, {"ok": False, "detail": str(e)[:200]})
         raise
+    if share == HOMES and res.get("ok") and not res.get("taken"):  # nothing was taken: not "taken"
+        res = {**res, "ok": False, "detail": NONE_OF_THE_HOMES}
     _note_result(share, res)
     return res
+
+
+# "Snapshot now" on the private folders when none is a subvolume or dataset of its own (_homes)
+NONE_OF_THE_HOMES = (
+    "None was taken: no private folder here is a subvolume or dataset of its own, so none can have snapshots."
+)
 
 
 # --- browse and restore -------------------------------------------------------

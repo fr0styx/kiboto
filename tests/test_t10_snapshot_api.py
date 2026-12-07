@@ -79,3 +79,17 @@ def test_snapshot_now_that_was_taken_answers_as_before(client, auth_headers, mon
     monkeypatch.setattr(snapshots_api.snaps, "take", lambda share, *a, **_kw: taken)
     r = client.post("/api/snapshots/schedules/photos/run", headers=auth_headers)
     assert r.status_code == 200 and r.json() == taken
+
+
+def test_snapshot_now_on_the_private_folders_that_took_none_is_a_409(client, auth_headers, monkeypatch):
+    none = {"share": "homes", "name": "", "ok": True, "taken": [], "detail": ""}
+    monkeypatch.setattr(snapshot_service, "take", lambda share, *a, **_kw: none)
+    noted = []
+    monkeypatch.setattr(snapshot_service, "_note_result", lambda share, res, *a, **_kw: noted.append(res))
+    r = client.post("/api/snapshots/schedules/homes/run", headers=auth_headers)
+    assert r.status_code == 409 and r.json()["detail"] == snapshot_service.NONE_OF_THE_HOMES
+    assert noted[-1]["ok"] is False  # the schedule's row says so too, not "ok"
+    some = {**none, "taken": ["sam"]}
+    monkeypatch.setattr(snapshot_service, "take", lambda share, *a, **_kw: some)
+    r = client.post("/api/snapshots/schedules/homes/run", headers=auth_headers)
+    assert r.status_code == 200 and r.json()["taken"] == ["sam"]
