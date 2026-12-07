@@ -537,6 +537,8 @@
  "ev.net_trial.title": "正在试用新的网络设置",
  "ev.pool_not_opened.msg": "此设备上保存的密钥未能打开存储池 {pool}，它仍处于锁定状态。它的密钥已被更改，可能是在系统的另一个副本中更改的。请用它的恢复密钥解锁。",
  "ev.pool_not_opened.title": "已保存的密钥未能打开存储池",
+ "ev.pool_not_opened_keys.msg": "系统盘上存放此设备已保存磁盘密钥的位置在本次启动时没有挂载，因此没有加密存储池通过其保存的密钥打开。请用各存储池的恢复密钥解锁，然后重启设备以找回已保存的密钥。",
+ "ev.pool_not_opened_keys.title": "未找到已保存的磁盘密钥",
  "ev.power_night_no_clock.msg": "未关机：无法设置唤醒时钟。",
  "ev.power_night_no_clock.title": "电源计划",
  "ev.power_night_off.msg": "夜间关机；将于 {wake} 唤醒。",

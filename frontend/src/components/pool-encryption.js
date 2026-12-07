@@ -283,7 +283,7 @@ function pendingNoticeHtml(until) {
  * Opens the unlock dialog for a locked encrypted ZFS pool.
  * @param {string} poolId
  * @param {string} [poolName]
- * @param {{ autoUnlock?: boolean }} [opts]
+ * @param {{ autoUnlock?: boolean, storeMissing?: boolean }} [opts]
  * @param {() => void} [done]
  */
 export function openUnlockPoolDialog(poolId, poolName = '', opts = {}, done = () => {}) {
@@ -301,6 +301,16 @@ export function openUnlockPoolDialog(poolId, poolName = '', opts = {}, done = ()
     <p class="dr-intro">
       ${t('pe.unlock_intro', 'Enter the 24-character recovery key to unlock this pool and mount its shared folders.')}
     </p>
+    ${
+      opts.storeMissing
+        ? html`<p class="dr-intro" id="pe-keys-unseen">
+            ${t(
+              'pe.keys_unseen_note',
+              'Auto-unlock could not open this pool: the place on the system disk that holds this machine’s stored drive keys did not mount at this start. Unlock it with its recovery key, then restart the machine to bring the stored keys back.'
+            )}
+          </p>`
+        : ''
+    }
     ${
       opts.autoUnlock
         ? html`<div class="cpool-box">
@@ -322,10 +332,14 @@ export function openUnlockPoolDialog(poolId, poolName = '', opts = {}, done = ()
           placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
         />
       </div>
-      <label class="pg-choice">
-        <input type="checkbox" id="pe-unlock-remember" ${opts.autoUnlock ? 'checked' : ''} />
-        <span>${t('pe.remember_machine', 'Remember on this machine (auto-unlock at boot)')}</span>
-      </label>
+      ${
+        opts.storeMissing
+          ? ''
+          : html`<label class="pg-choice">
+              <input type="checkbox" id="pe-unlock-remember" ${opts.autoUnlock ? 'checked' : ''} />
+              <span>${t('pe.remember_machine', 'Remember on this machine (auto-unlock at boot)')}</span>
+            </label>`
+      }
       <p class="fw-error" id="pe-unlock-error" role="alert" hidden></p>
       <div class="drive-guide-actions">
         <button type="submit" class="btn-pill-toggle is-primary" id="pe-unlock-submit">

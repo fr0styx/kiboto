@@ -216,6 +216,14 @@ def _no_system_disk_lookup(monkeypatch):
     monkeypatch.setattr(pool_live, "system_devices", lambda run: set())
     monkeypatch.setattr(pool_live, "system_uuids", lambda run: set())
     monkeypatch.setattr(pool_live, "live_members", lambda run: (set(), set()))
+    from backend.services import shared_keys  # nor this machine's fstab and mounts for the keys' place
+
+    real_missing = shared_keys.mount_missing
+    monkeypatch.setattr(
+        shared_keys,
+        "mount_missing",
+        lambda fstab_text=None, mounts_text=None: real_missing(fstab_text or "", mounts_text or ""),
+    )
     from backend.hardware.pal import pool_erase  # nor the programs running on it
 
     monkeypatch.setattr(pool_erase, "PROC", os.path.join(ROOT, "no-such-proc"))

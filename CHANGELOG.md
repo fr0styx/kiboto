@@ -626,6 +626,8 @@ Video player: a film the NAS converts while it plays no longer stops and jumps b
 
 A ZFS pool taken in (as every pool is after a move from the Companion) now has its empty folder locked while it is locked or away at start, so apps no longer start fresh on the system disk under it.
 
+When the system disk's place for stored drive keys does not mount at start, the start-up step now fails visibly, one notification is sent, the Storage page says why encrypted pools stayed locked, and no key is stored until a restart brings the place back.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

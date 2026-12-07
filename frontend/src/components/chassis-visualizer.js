@@ -953,7 +953,7 @@ function bindTopologyTreeEvents(tree, container) {
       openUnlockPoolDialog(
         unlockBtn.dataset.poolId,
         unlockBtn.dataset.poolName,
-        { autoUnlock: unlockBtn.dataset.autoUnlock === '1' },
+        { autoUnlock: unlockBtn.dataset.autoUnlock === '1', storeMissing: unlockBtn.dataset.storeMissing === '1' },
         () => fetchAndRenderStorageTopology(container)
       );
       return;
@@ -4063,7 +4063,11 @@ export function openRenameStoragePoolModal(poolId, currentName, onSuccess) {
 export function encryptionBadgeHtml(pool) {
   if (!pool || !pool.encrypted) return '';
   if (pool.locked) {
-    return `<span class="topo-status-pill status-degraded">${escapeHtml(t('pe.badge_locked', 'Locked'))}</span>`;
+    // the stored keys' place did not mount at this start: why auto-unlock left it locked
+    const unseen = pool.keys_unseen
+      ? ` <span class="topo-status-pill status-degraded" title="${escapeHtml(storeMissingNote())}">${escapeHtml(t('pe.keys_unseen_badge', 'Stored keys not found'))}</span>`
+      : '';
+    return `<span class="topo-status-pill status-degraded">${escapeHtml(t('pe.badge_locked', 'Locked'))}</span>${unseen}`;
   }
   const waiting =
     Number(pool.key_rotation_until) * 1000 > Date.now()
@@ -4072,13 +4076,22 @@ export function encryptionBadgeHtml(pool) {
   return `<span class="topo-parity-badge">${escapeHtml(t('pe.badge_encrypted', 'Encrypted'))}</span>${waiting}`;
 }
 
+/** Why a locked pool did not open by itself when the stored keys' place did not mount. */
+export function storeMissingNote() {
+  return t(
+    'pe.keys_unseen_note',
+    'Auto-unlock could not open this pool: the place on the system disk that holds this machine’s stored drive keys did not mount at this start. Unlock it with its recovery key, then restart the machine to bring the stored keys back.'
+  );
+}
+
 /** Unlock or Encryption management button for an encrypted pool card. */
 export function encryptionButtonHtml(pool, isObserver = false) {
   if (!pool || !pool.encrypted || isObserver) return '';
   const name = escapeHtml(poolName(pool.name) || pool.id);
   const auto = pool.auto_unlock ? '1' : '0';
   if (pool.locked) {
-    return `<button class="btn-pool-unlock btn-pill-toggle is-primary" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}" data-auto-unlock="${auto}">${escapeHtml(t('pe.unlock', 'Unlock'))}</button>`;
+    const unseen = pool.keys_unseen ? ' data-store-missing="1"' : '';
+    return `<button class="btn-pool-unlock btn-pill-toggle is-primary" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}" data-auto-unlock="${auto}"${unseen}>${escapeHtml(t('pe.unlock', 'Unlock'))}</button>`;
   }
   const until = Number(pool.key_rotation_until) || 0;
   return `<button class="btn-pool-encryption btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}" data-auto-unlock="${auto}" data-key-rotation-until="${until}">${escapeHtml(t('pe.encryption_btn', 'Encryption'))}</button>`;

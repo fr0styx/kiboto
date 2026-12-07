@@ -1,7 +1,8 @@
 """Brings Kiboto's pools back at boot, before Docker and the file servers start (the unit
 kiboto-pools.service): `python -m backend.services.pools_at_boot`. Debian imports a ZFS pool by itself;
-nothing else mounts a btrfs or ext4 pool. Exit code 1 when a pool could not be brought back, or its
-automatic unlock failed, so the unit shows as failed; Kiboto itself still starts and lists that pool as missing."""
+nothing else mounts a btrfs or ext4 pool. Exit code 1 when a pool could not be brought back, its
+automatic unlock failed, or the drive keys' shared place did not mount, so the unit shows as failed;
+Kiboto itself still starts and lists that pool as missing."""
 
 import subprocess
 import sys
@@ -91,8 +92,9 @@ def _keys_said() -> str:
     return said
 
 
-def _note_refused(opened: dict[str, str]) -> None:
-    """The pools whose stored key opened nothing, for Kiboto to say when it starts."""
+def _note_refused(opened: dict[str, str], place_missing: bool = False) -> None:
+    """The pools whose stored key opened nothing, and a keys' place that did not mount, for Kiboto
+    to say when it starts."""
     import time
 
     from backend import config
@@ -101,7 +103,7 @@ def _note_refused(opened: dict[str, str]) -> None:
 
     refused = {p: why for p, why in opened.items() if why == pool_encryption.STORED_KEY_REFUSED}
     try:
-        shared_keys.note_refused(config.DATA_DIR, refused, time.time())
+        shared_keys.note_refused(config.DATA_DIR, refused, time.time(), place_missing)
     except OSError as e:
         print(f"The pools whose stored key opened nothing could not be noted: {e}")
 
@@ -115,8 +117,13 @@ def main() -> int:
     from backend.hardware.pal import pool_encryption
 
     print(f"Drive keys: {_keys_said()}")  # before the pools are opened with them (STORAGE-12)
+    from backend.services import shared_keys
+
+    # fstab names the keys' shared place but it did not mount: every pool comes up as if its
+    # auto-unlock were off. A failure of the unit, a line in Kiboto's activity and a notification
+    place_missing = shared_keys.mount_missing()
     opened = pool_encryption.unlock_all_at_boot() or {}
-    _note_refused(opened)
+    _note_refused(opened, place_missing)
     adopt_zfs_marks()
     from backend.services import web_user
 
@@ -131,7 +138,7 @@ def main() -> int:
     # a pool on LUKS drives waiting for its key is not a failure (unlock_all_at_boot opened those it
     # could); an automatic unlock that failed is, so the unit does not show success
     away = any(why and why != pool_registry.LUKS_LOCKED for why in done.values())
-    return 1 if away or any(_unlock_failed(v) for v in opened.values()) else 0
+    return 1 if away or place_missing or any(_unlock_failed(v) for v in opened.values()) else 0
 
 
 if __name__ == "__main__":

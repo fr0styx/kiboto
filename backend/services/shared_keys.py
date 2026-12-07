@@ -301,15 +301,19 @@ def _boot_id() -> str:
         return ""
 
 
-def note_refused(data_dir: str, refused: dict[str, str], at: float) -> None:
-    """Root at boot: the pools whose stored key opened nothing, for Kiboto to say. The note goes to
+def note_refused(data_dir: str, refused: dict[str, str], at: float, place_missing: bool = False) -> None:
+    """Root at boot: the pools whose stored key opened nothing, and whether the shared place of the
+    keys did not mount (so no stored key was there at all), for Kiboto to say. The note goes to
     whoever owns the data folder (owner-only, 0600), so the web process under its own user reads it."""
     folder = os.path.join(data_dir, "storage")
     note = os.path.join(folder, REFUSED_NOTE)
-    if not refused and not os.path.exists(note):
+    if not refused and not place_missing and not os.path.exists(note):
         return
     os.makedirs(folder, exist_ok=True)
-    atomic_write_json(note, {"at": at, "boot": _boot_id(), "refused": refused})
+    doc: dict[str, Any] = {"at": at, "boot": _boot_id(), "refused": refused}
+    if place_missing:
+        doc["place_missing"] = True
+    atomic_write_json(note, doc)
     _to_the_data_owner(data_dir, (folder, note))
 
 
@@ -330,21 +334,28 @@ def _to_the_data_owner(data_dir: str, paths: tuple[str, ...]) -> None:
 
 def report_refused(data_dir: str) -> list[str]:
     """Kiboto at start: an event and a notification, once per start of the machine, for each pool
-    whose stored key did not open it. Returns those pools."""
+    whose stored key did not open it, and one when the keys' shared place did not mount. Returns
+    those pools."""
     note = read_json(os.path.join(data_dir, "storage", REFUSED_NOTE), {}) or {}
-    refused = note.get("refused") if isinstance(note, dict) else None
-    if not isinstance(refused, dict) or not refused:
+    note = note if isinstance(note, dict) else {}
+    got = note.get("refused")
+    refused: dict[str, Any] = got if isinstance(got, dict) else {}
+    place_missing = note.get("place_missing") is True
+    if not refused and not place_missing:
         return []
     # said once per start of the machine: Kiboto restarted alone starts the boot step again, which
     # notes the same refusal anew, and that must not say it twice
     boot = str(note.get("boot") or "")
     at = f"{boot}:{','.join(sorted(str(p) for p in refused))}" if boot else str(note.get("at") or "")
+    at += ":keys" if place_missing else ""
     seen = os.path.join(data_dir, "storage", REPORTED)
     with contextlib.suppress(OSError), open(seen, encoding="utf-8") as f:
         if f.read().strip() == at:
             return []
     from backend.state import add_event, event_text
 
+    if place_missing:
+        _say_place_missing(at)
     pools = sorted(str(p) for p in refused)
     for pool in pools:
         title = "Stored key did not open a pool"
@@ -370,3 +381,30 @@ def report_refused(data_dir: str) -> list[str]:
     with contextlib.suppress(OSError), open(seen, "w", encoding="utf-8") as f:
         f.write(at)
     return pools
+
+
+def _say_place_missing(at: str) -> None:
+    """The keys' shared place did not mount at this start: one event and one notification."""
+    from backend.state import add_event, event_text
+
+    title = "Stored drive keys not found"
+    message = (
+        "The place on the system disk that holds this machine's stored drive keys did not mount at this "
+        "start, so no encrypted pool was opened by its stored key. Unlock each pool with its recovery "
+        "key, and restart the machine to bring the stored keys back."
+    )
+    add_event("error", title, message, event_text("pool_not_opened_keys"))
+    try:
+        from backend.services.notifications import send_notification
+
+        send_notification(
+            title,
+            message,
+            level="warning",
+            event_type="storage",
+            dedup_key=f"stored-keys-place-{at}",
+            record=False,
+            text=event_text("pool_not_opened_keys"),
+        )
+    except (OSError, RuntimeError, ValueError, TypeError) as e:  # a failing channel never stops the start
+        logger.warning("[Keys] Could not send the notification for the stored keys' place: %s", e)

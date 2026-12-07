@@ -172,6 +172,11 @@ def get_storage_pools() -> dict[str, Any]:
     """
     adapter = get_storage_platform()
     pools = adapter.list_pools()
+    rows = [_with_erasable(p.model_dump(), p, adapter) for p in pools]
+    if any(r.get("encrypted") for r in rows) and _keys_unseen():
+        for r in rows:  # why auto-unlock is off: the stored keys' place did not mount (OS10-STORAGE-9)
+            if r.get("encrypted"):
+                r["keys_unseen"] = True
     return {
         "platform": adapter.get_platform_type().value,
         "is_observer_mode": adapter.get_capabilities().is_observer_mode,
@@ -179,11 +184,25 @@ def get_storage_pools() -> dict[str, Any]:
         "can_trigger_scrub": bool(adapter.get_capabilities().can_trigger_scrub),
         "can_export_pools": bool(adapter.get_capabilities().can_export_pools),
         "is_busy": adapter.is_storage_busy(),
-        "pools": [_with_erasable(p.model_dump(), p, adapter) for p in pools],
+        "pools": rows,
         "system_disk_kept_free": system_disk.applies(),  # no shares there: Setup asks for a pool
         # machines and apps' folders put on the system disk before there was a pool (APPSVM-4)
         "left_on_system_disk": system_disk.left_behind(),
     }
+
+
+def _keys_unseen() -> bool:
+    """fstab names the shared place of the stored drive keys but it is not mounted at this start: no
+    stored key can be read, and one stored now would be hidden again at the next start that mounts it."""
+    from backend.services import shared_keys
+
+    return shared_keys.mount_missing()
+
+
+KEYS_UNSEEN = (
+    "This machine's stored drive keys are not available at this start: their place on the system disk "
+    "did not mount. No key can be stored now. Restart the machine, then try again."
+)
 
 
 def _with_erasable(row: dict[str, Any], pool: Any, adapter: Any) -> dict[str, Any]:
@@ -1524,6 +1543,8 @@ def unlock_storage_pool(pool_id: PoolId, req: StoragePoolUnlockRequest) -> dict[
     from backend.hardware.pal import pool_encryption
 
     _require_manageable_pool_adapter()
+    if req.remember and not req.use_saved and _keys_unseen():
+        raise HTTPException(status_code=409, detail=KEYS_UNSEEN)
     try:
         return pool_encryption.unlock_pool(
             pool_id,
@@ -1669,6 +1690,8 @@ def set_storage_pool_auto_unlock(
 
     _require_manageable_pool_adapter()
     _check_admin_password(principal, req.current_password)
+    if req.enabled and _keys_unseen():
+        raise HTTPException(status_code=409, detail=KEYS_UNSEEN)
     try:
         if req.strict_pcr7 or req.recovery_key_confirmed:
             return pool_encryption.set_auto_unlock(

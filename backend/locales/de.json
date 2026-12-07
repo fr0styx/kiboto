@@ -537,6 +537,8 @@
  "ev.net_trial.title": "Neue Netzwerkeinstellungen im Test",
  "ev.pool_not_opened.msg": "Der auf diesem Gerät gespeicherte Schlüssel hat den Pool {pool} nicht geöffnet, er bleibt gesperrt. Sein Schlüssel wurde geändert, vielleicht von einer anderen Kopie des Systems aus. Entsperren Sie ihn mit seinem Wiederherstellungsschlüssel.",
  "ev.pool_not_opened.title": "Gespeicherter Schlüssel hat einen Pool nicht geöffnet",
+ "ev.pool_not_opened_keys.msg": "Der Ort auf dem Systemlaufwerk, der die gespeicherten Laufwerksschlüssel dieses Geräts enthält, wurde bei diesem Start nicht eingehängt, daher wurde kein verschlüsselter Pool mit seinem gespeicherten Schlüssel geöffnet. Entsperren Sie jeden Pool mit seinem Wiederherstellungsschlüssel und starten Sie das Gerät neu, um die gespeicherten Schlüssel zurückzubringen.",
+ "ev.pool_not_opened_keys.title": "Gespeicherte Laufwerksschlüssel nicht gefunden",
  "ev.power_night_no_clock.msg": "Nicht ausgeschaltet: Die Weckuhr ließ sich nicht stellen.",
  "ev.power_night_no_clock.title": "Zeitplan",
  "ev.power_night_off.msg": "Schaltet für die Nacht aus; wacht um {wake} auf.",

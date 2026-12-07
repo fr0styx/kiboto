@@ -938,6 +938,8 @@ export default {
   "ev.net_trial.title": "Trying new network settings",
   "ev.pool_not_opened.msg": "The key stored on this machine did not open pool {pool}, so it stayed locked. Its key was changed, perhaps from another copy of the system. Unlock it with its recovery key.",
   "ev.pool_not_opened.title": "Stored key did not open a pool",
+  "ev.pool_not_opened_keys.msg": "The place on the system disk that holds this machine's stored drive keys did not mount at this start, so no encrypted pool was opened by its stored key. Unlock each pool with its recovery key, and restart the machine to bring the stored keys back.",
+  "ev.pool_not_opened_keys.title": "Stored drive keys not found",
   "ev.power_night_no_clock.msg": "Not switched off: the wake-up clock could not be set.",
   "ev.power_night_no_clock.title": "Power schedule",
   "ev.power_night_off.msg": "Switching off for the night; waking at {wake}.",

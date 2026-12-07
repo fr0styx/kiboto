@@ -79,6 +79,30 @@ describe('Pool encryption UI', () => {
     });
   });
 
+  it('says why a locked pool did not open by itself when the stored keys were not found', async () => {
+    const pool = { id: 'vault', name: 'vault', encrypted: true, locked: true, auto_unlock: false };
+    expect(encryptionBadgeHtml(pool)).not.toContain('Stored keys not found');
+    const unseen = { ...pool, keys_unseen: true };
+    expect(encryptionBadgeHtml(unseen)).toContain('Stored keys not found');
+    expect(encryptionBadgeHtml(unseen)).toContain('did not mount at this start');
+    expect(encryptionButtonHtml(unseen, false)).toContain('data-store-missing="1"');
+    expect(encryptionButtonHtml(pool, false)).not.toContain('data-store-missing');
+
+    vi.mocked(api.post).mockResolvedValue({ status: 'unlocked' });
+    const done = vi.fn();
+    const dlg = openUnlockPoolDialog('vault', 'vault', { autoUnlock: false, storeMissing: true }, done);
+    expect(dlg.querySelector('#pe-keys-unseen')?.textContent).toContain('restart the machine');
+    expect(dlg.querySelector('#pe-unlock-remember')).toBeNull(); // a key stored now would be hidden again
+    /** @type {HTMLInputElement} */ (dlg.querySelector('#pe-unlock-key')).value = 'AAAA-BBBB-CCCC-DDDD-EEEE-FFFF';
+    dlg.querySelector('#pe-unlock-form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenCalledWith('/api/storage/pools/vault/unlock', {
+      recovery_key: 'AAAA-BBBB-CCCC-DDDD-EEEE-FFFF',
+      remember: false,
+      use_saved: false,
+    });
+  });
+
   it('says when the machine recovery key could not be kept on the pool after an unlock', async () => {
     vi.mocked(api.post).mockResolvedValue({ status: 'unlocked', box_failed: true });
     const done = vi.fn();

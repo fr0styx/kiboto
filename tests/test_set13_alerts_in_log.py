@@ -126,7 +126,7 @@ OPT_OUT = {
     "backend/services/ransomware_guard.py": 1,
     "backend/services/security_alerts.py": 1,
     "backend/services/self_updater.py": 1,
-    "backend/services/shared_keys.py": 1,  # writes its own entry (a stored key that opened nothing)
+    "backend/services/shared_keys.py": 2,  # writes its own entries (a stored key that opened nothing; the keys place missing)
     "backend/services/ups_watchdog.py": 3,
 }
 
