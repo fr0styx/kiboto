@@ -198,6 +198,8 @@ SFTP: when wrong SFTP passwords lock a name, SFTP now forgets that name's sign-i
 
 Sign-in: a lock with under a second left now still refuses the name at WebDAV and SFTP, instead of ending a second early.
 
+Lock screen: screen readers and the Tab key can no longer reach widgets and buttons behind the lock screen.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

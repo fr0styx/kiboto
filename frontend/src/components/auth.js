@@ -740,12 +740,33 @@ function saveLockTimeout(val) {
     .catch(() => {});
 }
 
+const LOCK_INERT = 'data-lock-inert';
+
+/**
+ * While locked, everything but the lock and sign-in screens is inert: the CSS only stops it being drawn, and parts
+ * that set their own visibility (the phone's Home widgets) were still read by screen readers and reached with Tab
+ * behind the lock screen (OS10-UI-15). Only what the lock made inert is let go again.
+ */
+export function setBehindLockInert(on, body = document.body) {
+  for (const el of Array.from(body.children)) {
+    if (el.id === 'lock-overlay' || el.id === 'login-overlay') continue;
+    if (on && !el.hasAttribute('inert')) {
+      el.setAttribute('inert', '');
+      el.setAttribute(LOCK_INERT, '');
+    } else if (!on && el.hasAttribute(LOCK_INERT)) {
+      el.removeAttribute('inert');
+      el.removeAttribute(LOCK_INERT);
+    }
+  }
+}
+
 /** The lock screen's state ends in this tab (unlocked, switched account, signed out). */
 function clearLockState() {
   _isLocked = false;
   sessionStorage.removeItem('kiboto_desktop_locked');
   document.documentElement.classList.remove('is-desktop-locked');
   document.body.classList.remove('desktop-locked');
+  setBehindLockInert(false);
   clearInterval(_clockInterval);
 }
 
@@ -815,6 +836,7 @@ export function lockDesktop(opts) {
   sessionStorage.setItem('kiboto_desktop_locked', 'true');
   document.documentElement.classList.add('is-desktop-locked');
   document.body.classList.add('desktop-locked');
+  setBehindLockInert(true);
   lockOverlay.style.display = 'flex';
   lockOverlay.style.opacity = '1';
 

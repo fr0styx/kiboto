@@ -224,6 +224,24 @@ describe('sign-in and lock screen (auth.js)', () => {
     expect(shown('login-step-mfa')).toBe('none');
   });
 
+  it('while locked only the lock and sign-in screens can be reached (OS10-UI-15)', async () => {
+    const dock = byId('os-dock-container');
+    const own = document.createElement('div');
+    own.setAttribute('inert', ''); // made inert by something else: stays so
+    document.body.appendChild(own);
+    A.lockDesktop();
+    expect(dock.inert || dock.hasAttribute('inert')).toBe(true);
+    expect(byId('lock-overlay').hasAttribute('inert')).toBe(false);
+    expect(byId('login-overlay').hasAttribute('inert')).toBe(false);
+    byId('lock-password').value = 'pw';
+    fetchMock.mockResolvedValueOnce(res({ status: 'ok', locked: false }));
+    await A.unlockDesktop();
+    await vi.waitFor(() => expect(A.isDesktopLocked()).toBe(false));
+    expect(dock.hasAttribute('inert')).toBe(false);
+    expect(own.hasAttribute('inert')).toBe(true);
+    own.remove();
+  });
+
   it('locks, refuses a wrong password, and unlocks', async () => {
     const locked = vi.fn();
     KibotoEventBus.on('auth:locked', locked);
