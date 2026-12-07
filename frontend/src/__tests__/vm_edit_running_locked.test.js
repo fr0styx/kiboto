@@ -23,11 +23,12 @@ describe('VM edit on a running machine (VMs report 25)', () => {
         return { memory_budget: { safe_slider_max_gb: 16 }, cpu_capacity: { host_threads: 8 } };
       if (url.startsWith('/api/vms/isos')) return [];
       if (url === '/api/vms/usb-devices') return usbDevs;
+      if (url === '/api/vms/v1') return { id: 'v1', name: 'web', state, vcpus: 2, ram_gb: 4 }; // read fresh (VM R1)
       return {};
     });
     vmState.telemetry = { memory_budget: { safe_slider_max_gb: 16 }, cpu_capacity: { host_threads: 8 } };
     vmState.list = [{ id: 'v1', name: 'web', state, vcpus: 2, ram_gb: 4 }];
-    openVmEditModal('v1');
+    await openVmEditModal('v1');
     await flush();
   }
 

@@ -10,3 +10,59 @@ export const vmState = {
   /** @type {null | (() => Promise<unknown>)} reads the list again and redraws; set by the window */
   reload: null,
 };
+
+/** The fields the light list carries (backend/services/vm_view.py: _LIGHT_KEYS, then ip, network,
+ *  stats and held): one it leaves out is no longer true, the rest of the record stays. */
+export const LIGHT_FIELDS = [
+  'id',
+  'name',
+  'state',
+  'os_family',
+  'acceleration',
+  'uptime_seconds',
+  'shutdown_waited_seconds',
+  'turn_off_offered',
+  'ip',
+  'ip_address',
+  'network',
+  'stats',
+  'held',
+];
+
+/**
+ * Lays the light list (state, address, network, numbers) over the full records kept, by id. The
+ * light reply carries only those fields: it used to replace the list, and the cards lost their
+ * description, size and devices, and Settings opened from such a record saved its devices away.
+ * A machine not seen before, or whose state changed (its error, boot and guest tools with it), is
+ * listed in `fresh`, to be read in full; a machine gone from the reply is dropped.
+ * @param {any[]} kept
+ * @param {any[]} light
+ * @returns {{ list: any[], fresh: string[] }}
+ */
+export function mergeLight(kept, light) {
+  const byId = new Map((kept || []).map((v) => [v.id, v]));
+  const fresh = [];
+  const list = light
+    .filter((v) => v && v.id)
+    .map((v) => {
+      const had = byId.get(v.id);
+      if (!had || had.state !== v.state) fresh.push(v.id);
+      if (!had) return v;
+      for (const k of LIGHT_FIELDS) if (!(k in v)) delete had[k]; // the server left it out: gone
+      return Object.assign(had, v);
+    });
+  return { list, fresh };
+}
+
+/** Puts a machine's full record (GET /api/vms/{id}) in the list in place of the one kept (the same
+ *  object, so the dialogs holding it see the new one; no field of the old one is left behind). */
+export function keepFull(vm) {
+  if (!vm || !vm.id) return null;
+  const had = vmState.list.find((v) => v.id === vm.id);
+  if (had) {
+    for (const k of Object.keys(had)) delete had[k];
+    return Object.assign(had, vm);
+  }
+  vmState.list.push(vm);
+  return vm;
+}

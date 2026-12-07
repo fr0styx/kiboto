@@ -119,6 +119,7 @@ export default {
   "err.validation_error": "部分输入值无效。",
   "err.vm_failed": "虚拟机无法完成这个操作。",
   "err.vm_force_off_failed": "虚拟机仍在运行。请稍后再试。",
+  "err.vm_settings_changed": "自从打开这台机器的设置以来，它的设备、共享或磁盘已更改。",
   "err.vm_start_failed": "虚拟机未能启动。",
   "err.vm_start_refused": "虚拟机暂时无法启动。",
   "err.watch_role": "儿童和访客不能发起“一起看”。",

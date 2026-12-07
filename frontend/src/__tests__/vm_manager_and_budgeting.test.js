@@ -51,6 +51,14 @@ vi.mock('../toast.js', () => ({
   showPromptToast: vi.fn(),
 }));
 
+/** Settings reads the machine on its own before it opens (VM R1): answer that read with `vm`. */
+function serveVm(vm) {
+  const before = api.get.getMockImplementation();
+  api.get.mockImplementation((url) =>
+    url === `/api/vms/${vm.id}` ? Promise.resolve({ ...vm }) : before ? before(url) : Promise.resolve([])
+  );
+}
+
 describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
   beforeEach(() => {
     // a console an earlier test opened would keep reporting its connection into this one
@@ -999,7 +1007,8 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       initVmManager();
       await loadVmDashboard();
 
-      openVmEditModal('vm-edit-vols');
+      serveVm(vmState.list.find((v) => v.id === 'vm-edit-vols'));
+      await openVmEditModal('vm-edit-vols');
 
       const modal = document.getElementById('modal-vm-edit');
       expect(modal).not.toBeNull();
@@ -1060,8 +1069,9 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
         boot_order: 'disk',
       };
 
-      // 1. Invoking with vmObj directly (Mission Control flow)
-      openVmEditModal('vm-external-123', mockVm);
+      // 1. Invoking with vmObj (Mission Control flow): the machine is still read fresh (VM R1)
+      serveVm(mockVm);
+      await openVmEditModal('vm-external-123', mockVm);
       const modal = document.getElementById('modal-vm-edit');
       expect(modal).not.toBeNull();
       expect(modal.querySelector('.smart-modal-title').textContent).toContain('external-alpine');
@@ -1172,7 +1182,8 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
         usb_passthrough: [{ vendor_id: '10c4', product_id: 'ea60', description: 'Zigbee Gateway' }],
       };
 
-      openVmEditModal('vm-edit-adv', existingVm);
+      serveVm(existingVm);
+      await openVmEditModal('vm-edit-adv', existingVm);
       const editModal = document.getElementById('modal-vm-edit');
       expect(editModal).not.toBeNull();
 
@@ -1217,7 +1228,8 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
         state: 'stopped',
         usb_passthrough: [],
       };
-      openVmEditModal('vm-usb-view-test', vmObj);
+      serveVm(vmObj);
+      await openVmEditModal('vm-usb-view-test', vmObj);
       const editModal = document.getElementById('modal-vm-edit');
       expect(editModal).not.toBeNull();
 
@@ -1276,7 +1288,8 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       };
 
       // 1. Verify Edit Modal
-      openVmEditModal('vm-controls-test', mockVm);
+      serveVm(mockVm);
+      await openVmEditModal('vm-controls-test', mockVm);
       const editModal = document.getElementById('modal-vm-edit');
       expect(editModal).not.toBeNull();
       expect(editModal.classList.contains('open')).toBe(true);

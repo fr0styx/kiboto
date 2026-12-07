@@ -119,6 +119,7 @@ export default {
   "err.validation_error": "Einige Angaben sind ungültig.",
   "err.vm_failed": "Die virtuelle Maschine konnte das nicht ausführen.",
   "err.vm_force_off_failed": "Die virtuelle Maschine läuft noch. Versuchen Sie es gleich noch einmal.",
+  "err.vm_settings_changed": "Die Geräte, Freigaben oder Datenträger dieser Maschine haben sich geändert, seit ihre Einstellungen geöffnet wurden.",
   "err.vm_start_failed": "Die virtuelle Maschine ist nicht gestartet.",
   "err.vm_start_refused": "Die virtuelle Maschine kann noch nicht starten.",
   "err.watch_role": "Kinder und Gäste können „Gemeinsam ansehen“ nicht starten.",

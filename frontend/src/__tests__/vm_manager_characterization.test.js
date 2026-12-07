@@ -68,6 +68,8 @@ vi.mock('../api.js', () => {
     if (url.includes('bridge') || url.includes('network')) return { bridges: FIXTURES.bridges };
     if (url.includes('kvm') || url.includes('diagnos')) return FIXTURES.kvm;
     if (url.includes('telemetry') || url.includes('host')) return FIXTURES.telemetry;
+    const one = FIXTURES.vms.find((v) => url === `/api/vms/${v.id}`); // a machine read on its own (Settings, VM R1)
+    if (one) return one;
     if (url.includes('/vms')) return { vms: FIXTURES.vms, telemetry: FIXTURES.telemetry };
     return {};
   };

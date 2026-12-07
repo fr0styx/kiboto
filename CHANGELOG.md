@@ -698,6 +698,8 @@ The message shown when a home folder is a link, not a folder, now appears in the
 
 A linked VM copy on ZFS that fails half-way no longer leaves a stray dataset and snapshot behind.
 
+Virtual machines: saving Settings a few seconds after the page opened no longer removes the machine's USB and PCI devices, shared folders and extra disks, and the cards keep their description and size.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

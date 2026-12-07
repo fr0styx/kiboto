@@ -10,7 +10,7 @@ import { t } from '../../i18n.js';
 // An icon next to translated words: screen readers skip it (UX-35)
 const ico = (e) => `<span aria-hidden="true">${e}</span>`;
 import { makeDraggable, bringToFront } from '../dock.js';
-import { vmState } from './state.js';
+import { keepFull, vmState } from './state.js';
 import { asDialog, askBeforeDiscard } from './dialog-a11y.js';
 import { usbUseNote, confirmUsbUse } from './usb-use.js';
 import { usbEntryCard, usbPickValue, sameUsbDevice } from './usb-entries.js';
@@ -168,7 +168,43 @@ export function disksFromRows(rows) {
   return { disks, grow };
 }
 
-export function openVmEditModal(vmId, vmObj = null) {
+/** How many of each list the dialog was drawn with: the server refuses the save when its stored
+ *  machine has a different number, so a dialog drawn from a partial record cannot empty them. */
+export function seenCounts(vm) {
+  const n = (k) => (Array.isArray(vm?.[k]) ? vm[k].length : 0);
+  return {
+    usb_passthrough: n('usb_passthrough'),
+    pci_passthrough: n('pci_passthrough'),
+    host_shares: n('host_shares'),
+    secondary_disks: n('secondary_disks'),
+  };
+}
+
+/**
+ * Opens a machine's settings, always from its full record read just now (GET /api/vms/{id}): the
+ * list may hold only the light refresh's fields, and a save from those emptied the machine's
+ * devices, shares and extra disks (VM R1). When that read fails nothing opens, so nothing is saved.
+ * `vmObj` only names the machine in the message then.
+ */
+export async function openVmEditModal(vmId, vmObj = null) {
+  const [fresh, , tel] = await Promise.all([
+    api.get(`/api/vms/${vmId}`).catch(() => null),
+    loadIsos(),
+    vmState.telemetry ? Promise.resolve(vmState.telemetry) : api.get('/api/vms/telemetry').catch(() => null),
+  ]);
+  if (tel) vmState.telemetry = tel;
+  const targetVm = fresh && fresh.id === vmId ? keepFull(fresh) : null;
+  if (!targetVm) {
+    const name = vmObj?.name || vmState.list.find((v) => v.id === vmId)?.name || vmId;
+    showToast(
+      t('vmd.edit_unread', 'Could not read the settings of {name} just now, so they did not open. Try again.', {
+        name,
+      }),
+      'error'
+    );
+    return null;
+  }
+
   let modal = document.getElementById('modal-vm-edit');
   if (!modal) {
     modal = document.createElement('div');
@@ -178,8 +214,6 @@ export function openVmEditModal(vmId, vmObj = null) {
   } else {
     modal.className = 'smart-modal-backdrop';
   }
-
-  let targetVm = vmObj || vmState.list.find((v) => v.id === vmId);
 
   const renderModal = (targetVm) => {
     const isRunning = targetVm.state === 'running';
@@ -1042,7 +1076,7 @@ export function openVmEditModal(vmId, vmObj = null) {
           submitBtn.disabled = true;
           submitBtn.textContent = t('ui.saving', 'Saving…');
 
-          await api.put(`/api/vms/${vmId}`, payload);
+          await api.put(`/api/vms/${vmId}`, { ...payload, seen_counts: seenCounts(targetVm) });
           // a bigger size grows the disk's file (and tells a running machine), one disk at a time
           for (const g of grow) await api.post(`/api/vms/${vmId}/disk/resize`, g);
 
@@ -1055,8 +1089,14 @@ export function openVmEditModal(vmId, vmObj = null) {
           loadVmDashboard();
           window.dispatchEvent(new CustomEvent('vm-updated', { detail: { id: vmId } }));
         } catch (err) {
+          const changed = err?.status === 409 && err?.error === 'vm_settings_changed';
           showToast(
-            t('toast.failed_to_update_vm', 'Failed to update VM: {error}', { error: err.message || 'Error' }),
+            changed
+              ? t(
+                  'vmd.changed_since',
+                  'This machine’s devices, shares or disks changed since this window opened. Close it and open Settings again.'
+                )
+              : t('toast.failed_to_update_vm', 'Failed to update VM: {error}', { error: err.message || 'Error' }),
             'error'
           );
         } finally {
@@ -1069,36 +1109,7 @@ export function openVmEditModal(vmId, vmObj = null) {
     }
   };
 
-  if (targetVm) {
-    if (!vmState.list.some((v) => v.id === targetVm.id)) vmState.list.push(targetVm);
-    renderModal(targetVm);
-    loadIsos().then(() => fillIsoSelect(document.getElementById('vm-edit-iso'), targetVm.iso_path || ''));
-    return;
-  }
-
-  // Graceful auto-fetch when called outside of standalone VM Manager window
-  Promise.all([
-    api.get(`/api/vms/${vmId}`).catch(() => null),
-    loadIsos(),
-    !vmState.telemetry ? api.get('/api/vms/telemetry').catch(() => null) : Promise.resolve(vmState.telemetry),
-  ])
-    .then(([direct, isos, tel]) => {
-      if (tel) vmState.telemetry = tel;
-      if (Array.isArray(isos)) vmState.isos = isos;
-      if (direct && direct.id) {
-        if (!vmState.list.some((v) => v.id === direct.id)) vmState.list.push(direct);
-        renderModal(direct);
-      } else {
-        showToast(t('toast.virtual_machine_not_found', "Virtual machine '{vmId}' not found", { vmId: vmId }), 'error');
-      }
-    })
-    .catch((err) => {
-      showToast(
-        t('toast.virtual_machine_not_found_2', "Virtual machine '{vmId}' not found: {error}", {
-          vmId: vmId,
-          error: err.message || 'Error',
-        }),
-        'error'
-      );
-    });
+  renderModal(targetVm);
+  fillIsoSelect(document.getElementById('vm-edit-iso'), targetVm.iso_path || '');
+  return modal;
 }

@@ -132,6 +132,8 @@ const MESSAGES = {
   firewall_not_loaded: () => t('err.firewall_not_loaded', "The firewall rules couldn't be loaded."),
   vm_failed: () => t('err.vm_failed', "The virtual machine couldn't do that."),
   vm_start_refused: () => t('err.vm_start_refused', "The virtual machine can't start yet."),
+  vm_settings_changed: () =>
+    t('err.vm_settings_changed', "This machine's devices, shares or disks changed since its settings were opened."),
   vm_force_off_failed: () =>
     t('err.vm_force_off_failed', 'The virtual machine is still running. Try again in a moment.'),
   faces_off: () => t('err.faces_off', 'People in photos is off on this NAS.'),

@@ -201,6 +201,14 @@ class VmUpdateRequest(BaseModel):
     autostart_order: int | None = Field(None, ge=0, le=999)
     autostart_delay_s: int | None = Field(None, ge=0, le=600)
     clipboard_channel: bool | None = None
+    seen_counts: dict[str, int] | None = Field(
+        None,
+        description=(
+            "How many USB devices, PCI devices, host shares and extra disks the page's form was drawn "
+            "with; a save that sends one of those lists is refused (409) when the stored machine has a "
+            "different number. Leave it out to skip the check."
+        ),
+    )
 
 
 SNAPSHOT_NAME_PATTERN = r"^[a-zA-Z0-9_-]{1,64}$"
@@ -1082,6 +1090,7 @@ def update_vm(
     target_vm = next((v for v in vms if v["id"] == vm_id), None)
     if not target_vm:
         raise HTTPException(status_code=404, detail="Virtual machine not found.")
+    refuse_unseen_lists(target_vm, req)
 
     is_running = vm_qemu._is_qemu_process_alive(vm_id) or target_vm.get("state") == "running"
     vm_store.new_disks_problem(req.secondary_disks or [], target_vm.get("secondary_disks"))
@@ -1173,6 +1182,28 @@ def update_vm(
     from backend.services import vm_view
 
     return vm_view.full(target_vm, target_vm.get("state") in vm_qemu.ALIVE_STATES)
+
+
+_LISTS = ("usb_passthrough", "pci_passthrough", "host_shares", "secondary_disks")
+
+
+def refuse_unseen_lists(stored: dict[str, Any], req: VmUpdateRequest) -> None:
+    """409 when a save replaces a machine's devices, shares or extra disks from a form drawn with a
+    different number of them than are stored (VM R1: a form drawn from the light list sent them all
+    empty, and the machine lost them). A list not sent already changes nothing, and one sent empty
+    by a form that saw the stored entries removes them as asked; without seen_counts (scripts, older
+    pages) nothing is checked."""
+    seen = req.seen_counts
+    if seen is None:
+        return
+    for key in _LISTS:
+        had = stored.get(key)
+        if getattr(req, key) is not None and int(seen.get(key, 0)) != (len(had) if isinstance(had, list) else 0):
+            raise ApiError(
+                409,
+                "This machine's devices, shares or disks changed since the form was opened: open it again.",
+                "vm_settings_changed",
+            )
 
 
 def usb_checked(raw: list[dict[str, Any]], had: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:

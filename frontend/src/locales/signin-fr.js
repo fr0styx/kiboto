@@ -119,6 +119,7 @@ export default {
   "err.validation_error": "Certaines valeurs ne sont pas valides.",
   "err.vm_failed": "La machine virtuelle n’a pas pu le faire.",
   "err.vm_force_off_failed": "La machine virtuelle tourne encore. Réessayez dans un instant.",
+  "err.vm_settings_changed": "Les périphériques, partages ou disques de cette machine ont changé depuis l’ouverture de ses réglages.",
   "err.vm_start_failed": "La machine virtuelle n'a pas démarré.",
   "err.vm_start_refused": "La machine virtuelle ne peut pas encore démarrer.",
   "err.watch_role": "Les enfants et les invités ne peuvent pas lancer Regarder ensemble.",

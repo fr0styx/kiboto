@@ -42,10 +42,11 @@ async function openEdit(vm, groups = GROUPS) {
   api.get.mockImplementation((url) => {
     if (url === '/api/vms/iommu-groups') return Promise.resolve(groups);
     if (url === '/api/vms/usb-devices') return Promise.resolve([]);
+    if (url === `/api/vms/${vm.id}`) return Promise.resolve({ ...vm }); // Settings reads the machine fresh (VM R1)
     return Promise.resolve([]);
   });
   api.put.mockResolvedValue({ ...vm });
-  openVmEditModal(vm.id, vm);
+  await openVmEditModal(vm.id, vm);
   await flush();
   await flush();
   return document.getElementById('modal-vm-edit');

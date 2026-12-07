@@ -14,7 +14,7 @@ import { showToast, showConfirmToast } from '../toast.js';
 import { t } from '../i18n.js';
 import { kvmWords, cpuShareWords } from './vm/host-words.js';
 import { makeDraggable, bringToFront } from './dock.js';
-import { vmState } from './vm/state.js';
+import { keepFull, mergeLight, vmState } from './vm/state.js';
 import { openKvmDiagnosticsModal, openVmConnectModal } from './vm/connect-modal.js';
 import { copyToClipboard, openVmConsole, openVmConsoleSeparateWindow } from './vm/console.js';
 import { openVmCreateWizard } from './vm/create-wizard.js';
@@ -258,7 +258,13 @@ export async function refreshLight() {
   const reads = [api.get('/api/vms?light=1')];
   if (_ticks % TELEMETRY_EVERY === 0 || needsWatching(vmState.list)) reads.push(api.get('/api/vms/telemetry'));
   const [list, tel] = await Promise.all(reads);
-  if (Array.isArray(list)) vmState.list = list;
+  if (Array.isArray(list)) {
+    // laid over the full records, never in their place (VM R1): Settings opens from these
+    const merged = mergeLight(vmState.list, list);
+    vmState.list = merged.list;
+    const full = await Promise.all(merged.fresh.map((id) => api.get(`/api/vms/${id}`).catch(() => null)));
+    full.forEach(keepFull);
+  }
   if (tel) {
     vmState.telemetry = tel;
     renderTelemetry(tel);

@@ -7,7 +7,8 @@ import { html, raw } from '../../html.js';
 import { escapeHtml } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
-import { vmState } from './state.js';
+import { api } from '../../api.js';
+import { keepFull, vmState } from './state.js';
 import { openVmDialog } from './dialog.js';
 import { historyOf, LIST_EVERY_MS } from './live.js';
 import {
@@ -108,8 +109,11 @@ function factsHtml(vm) {
   return html`<dl class="vmx-facts-list">${rows.map((r) => html`<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`)}</dl>`;
 }
 
-/** Opens the details dialog for a machine. */
-export function openVmDetails(vmId) {
+/** Opens the details dialog for a machine, from its full record read just now (the list may hold
+ *  only the light refresh's fields); the list's record when that read fails (nothing is saved here). */
+export async function openVmDetails(vmId) {
+  const got = await api.get(`/api/vms/${vmId}`).catch(() => null);
+  if (got?.id === vmId) keepFull(got);
   const find = () => vmState.list.find((v) => v.id === vmId) || { id: vmId, name: vmId };
   const render = () => {
     const vm = find();
