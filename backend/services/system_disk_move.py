@@ -34,6 +34,7 @@ import re
 import shutil
 import stat
 import subprocess
+import tempfile
 import threading
 from typing import Any
 
@@ -304,6 +305,27 @@ def _rebase(copy: str, src: str, dst: str) -> list[str]:
     return done
 
 
+def _replace_text(path: str, text: str) -> None:
+    """`path` written whole with `text`, keeping its owner and mode. The new text goes into a file
+    made new beside it (never one of the names the copied folder may hold, which could be a link
+    to a file elsewhere), then takes the old one's place."""
+    st = os.lstat(path)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".kiboto-compose-")
+    done = False
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape") as f:
+            f.write(text)
+            os.fchmod(f.fileno(), stat.S_IMODE(st.st_mode))
+            with contextlib.suppress(PermissionError):
+                os.fchown(f.fileno(), st.st_uid, st.st_gid)
+        os.replace(tmp, path)
+        done = True
+    finally:
+        if not done:  # failed: the new file goes
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(tmp)
+
+
 def _rewrite_compose(copy: str, olds: list[str], new: str) -> list[str]:
     """An app's own Compose file (and its .env) in the copy names the new folder wherever it named
     the old one, so applying it again keeps the app where it is now. Written whole, with the
@@ -320,14 +342,7 @@ def _rewrite_compose(copy: str, olds: list[str], new: str) -> list[str]:
         changed = pattern.sub(lambda _m: new, text)
         if changed == text:
             continue
-        st = os.lstat(path)
-        tmp = path + PART
-        with open(tmp, "w", encoding="utf-8", errors="surrogateescape") as f:
-            f.write(changed)
-        os.chmod(tmp, stat.S_IMODE(st.st_mode))
-        with contextlib.suppress(PermissionError):
-            os.chown(tmp, st.st_uid, st.st_gid)
-        os.replace(tmp, path)
+        _replace_text(path, changed)
         done.append(name)
     return done
 

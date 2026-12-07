@@ -158,6 +158,8 @@ Snapshots: deleting a snapshot no longer reads its lock file through a link plac
 
 A cloud drive's settings can no longer change the kind of drive it is, and a person's own drive is mounted only if it is a kind Kiboto offers.
 
+Moving apps to a pool: rewriting an app's Compose file during the move no longer writes through a link found in the app's folder.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

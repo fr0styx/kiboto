@@ -652,3 +652,39 @@ def test_the_old_folder_stays_while_anything_still_uses_it(box, monkeypatch):
     assert problems and "late-comer" in problems[0]
     assert box.app.is_dir() and doc["items"][0]["state"] == "switched"  # finished at the next start
     assert os.path.exists(mv.journal_file())
+
+
+def test_the_compose_rewrite_never_writes_through_a_link_the_app_folder_holds(box, tmp_path):
+    outside = tmp_path / "outside.txt"
+    outside.write_text("someone else's file\n")
+    os.symlink(outside, box.app / ("docker-compose.yml" + mv.PART))  # named like the old temporary file
+    (box.app / "docker-compose.yml").write_text(f"volumes:\n  - {box.app}:/config\n")
+    pool = _real(box.pool)
+    assert mv.copy_here("app", "jellyfin", pool)["changed"] == ["docker-compose.yml"]
+    new = f"{pool}/appdata/jellyfin"
+    assert outside.read_text() == "someone else's file\n"
+    assert Path(f"{new}/docker-compose.yml").read_text() == f"volumes:\n  - {new}:/config\n"
+    assert os.path.islink(f"{new}/docker-compose.yml{mv.PART}")  # copied as the link it was
+    assert not [n for n in os.listdir(new) if n.startswith(".kiboto-compose-")]
+
+
+def test_a_compose_rewrite_that_fails_leaves_no_new_file_behind(tmp_path, monkeypatch):
+    (tmp_path / "compose.yml").write_text("- /mnt/storage/appdata/den:/a\n")
+    os.chmod(tmp_path / "compose.yml", 0o640)
+
+    def refuse(a, b):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(mv.os, "replace", refuse)
+    with pytest.raises(OSError, match="disk full"):
+        mv._rewrite_compose(str(tmp_path), ["/mnt/storage/appdata/den"], "/mnt/storage/tank/appdata/den")
+    assert sorted(os.listdir(tmp_path)) == ["compose.yml"]
+    assert (tmp_path / "compose.yml").read_text() == "- /mnt/storage/appdata/den:/a\n"
+
+
+def test_the_rewritten_compose_file_keeps_its_mode(tmp_path):
+    (tmp_path / "compose.yml").write_text("- /mnt/storage/appdata/den:/a\n")
+    os.chmod(tmp_path / "compose.yml", 0o640)
+    mv._rewrite_compose(str(tmp_path), ["/mnt/storage/appdata/den"], "/mnt/storage/tank/appdata/den")
+    assert oct(os.stat(tmp_path / "compose.yml").st_mode & 0o777) == "0o640"
+    assert (tmp_path / "compose.yml").read_text() == "- /mnt/storage/tank/appdata/den:/a\n"
