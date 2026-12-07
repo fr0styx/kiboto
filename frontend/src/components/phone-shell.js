@@ -18,7 +18,7 @@ import { t } from '../i18n.js';
 import { ROUTES } from '../router.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { watchDom } from '../dom-watch.js';
-import { COMPACT_QUERY, PHONE_QUERY } from '../device.js';
+import { COMPACT_QUERY, PHONE_QUERY, SHORT_TOUCH_QUERY, isPhone } from '../device.js';
 import { api } from '../api.js';
 // the status box is drawn by the Overview's own code, loaded when a box is drawn: it was part of
 // every first page load, on a desktop too (SET-12)
@@ -586,15 +586,20 @@ export function enablePhoneShell(on) {
 export function initPhoneShell() {
   const mq = window.matchMedia ? window.matchMedia(PHONE_QUERY) : null;
   const cq = window.matchMedia ? window.matchMedia(COMPACT_QUERY) : null;
+  // a phone turned sideways keeps the shell, so turning it back finds the same page (OS10-UI-4)
+  const sq = window.matchMedia ? window.matchMedia(SHORT_TOUCH_QUERY) : null;
   const apply = () => {
     const signedIn = !document.documentElement.classList.contains('auth-required');
-    const phone = Boolean(mq && mq.matches) && signedIn;
+    const phone = isPhone() && signedIn;
     enablePhoneShell(phone);
     setCompactBack(Boolean(cq && cq.matches) && !phone && signedIn);
   };
   apply();
+  // the stylesheet's "hide the desktop until the shell decides" for a phone on its side ends here
+  document.documentElement.classList.add('phone-checked');
   mq?.addEventListener?.('change', apply);
   cq?.addEventListener?.('change', apply);
+  sq?.addEventListener?.('change', apply);
   // signing in or out switches the shell at once (the desktop never shows in between)
   new MutationObserver(apply).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   KibotoEventBus.on('stats:updated', (stats) => {

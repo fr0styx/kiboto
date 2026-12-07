@@ -9,6 +9,14 @@
   html.has-auth-session body:not(.lcd-direct) #os-dock-container,
   html.has-auth-session body:not(.lcd-direct) .getting-started-card { visibility: hidden; pointer-events: none; }
 }
+/* ... and on a phone turned sideways (OS10-UI-4), until phone-shell.js has decided: a tablet whose
+   keyboard leaves a short page keeps its desktop, which this query alone cannot tell */
+@media (pointer: coarse) and (max-height: 500px) {
+  html.has-auth-session:not(.phone-checked) body:not(.lcd-direct) #desktop-widgets-container,
+  html.has-auth-session:not(.phone-checked) body:not(.lcd-direct) #desktop-icons-container,
+  html.has-auth-session:not(.phone-checked) body:not(.lcd-direct) #os-dock-container,
+  html.has-auth-session:not(.phone-checked) body:not(.lcd-direct) .getting-started-card { visibility: hidden; pointer-events: none; }
+}
 body.phone-shell #desktop-widgets-container,
 body.phone-shell #desktop-icons-container,
 body.phone-shell #os-dock-container,

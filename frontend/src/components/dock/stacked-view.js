@@ -6,7 +6,7 @@
 // layout lives in the responsive stylesheets, which a desktop never loads up front: turning the
 // view on loads them first, so the screen is never left without its layout.
 import { t } from '../../i18n.js';
-import { COMPACT_MAX, RESPONSIVE_QUERY, TABLET_MAX, ensureResponsiveStyles } from '../../device.js';
+import { COMPACT_MAX, RESPONSIVE_QUERY, TABLET_MAX, ensureResponsiveStyles, isPhone } from '../../device.js';
 
 export const STACKED_STORE = 'kiboto_mobile_mode';
 
@@ -39,7 +39,8 @@ export function stackedViewAtStart() {
     writeStore(null);
     stored = null;
   }
-  return stored === '1' || (stored === null && window.innerWidth <= COMPACT_MAX);
+  // a phone opened on its side starts stacked too, as it does upright (OS10-UI-4)
+  return stored === '1' || (stored === null && (window.innerWidth <= COMPACT_MAX || isPhone()));
 }
 
 /**

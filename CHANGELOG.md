@@ -600,6 +600,8 @@ Kiboto OS install: Debian's daily security-fix job no longer fails while Kiboto 
 
 Pressing T or D no longer opens the Hardware page, so typing in a Remote desktop session, on a photo or on the desktop stays where it is.
 
+A phone turned sideways keeps the phone layout with its tabs, and turning it back shows the same page; tablets and touch laptops keep the desktop.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

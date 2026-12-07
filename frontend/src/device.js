@@ -2,7 +2,8 @@
 //
 // compact: windows fill the screen and are not dragged (a narrow window, the phone shell, or
 //   the "mobile mode" someone chose in the dock). CSS: @media (max-width: 768px).
-// phone: the phone shell with its launcher and tabs. CSS: body.phone-shell.
+// phone: the phone shell with its launcher and tabs. CSS: body.phone-shell. A narrow screen, or a
+//   phone turned sideways: a finger as the pointer on a short screen (OS10-UI-4).
 // touch: the main pointer is a finger, at any width; controls get touch-sized targets
 //   (styles/61-touch.css). A portrait tablet is not compact, but it is touch.
 
@@ -15,6 +16,10 @@ export const BREAKPOINTS = [PHONE_MAX, COMPACT_MAX, TABLET_MAX];
 export const PHONE_QUERY = '(max-width: 600px)';
 export const COMPACT_QUERY = '(max-width: 768px)';
 export const TOUCH_QUERY = '(pointer: coarse)';
+// A phone on its side is 844-932 px wide but under 500 px tall; a tablet or a touch laptop is taller
+// than that either way round, so it keeps the desktop.
+export const PHONE_MAX_HEIGHT = 500;
+export const SHORT_TOUCH_QUERY = `(pointer: coarse) and (max-height: ${PHONE_MAX_HEIGHT}px)`;
 
 const body = () => (typeof document !== 'undefined' ? document.body : null);
 const matches = (query) => typeof window !== 'undefined' && Boolean(window.matchMedia?.(query).matches);
@@ -25,8 +30,22 @@ export function isCompact() {
   return typeof window !== 'undefined' && window.innerWidth <= COMPACT_MAX;
 }
 
+/** The device's own short side is a phone's. A tablet whose on-screen keyboard leaves a short page
+ *  still has a tall screen, so typing on it never turns the desktop into the phone shell. */
+function phoneSizedScreen() {
+  const s = typeof window !== 'undefined' ? window.screen : null;
+  if (!s || !s.width || !s.height) return true; // nothing to go on: the page's own height decides
+  return Math.min(s.width, s.height) <= PHONE_MAX_HEIGHT;
+}
+
+/** A phone turned sideways: touch, a short page and a phone-sized screen. */
+export function isShortTouch() {
+  return matches(SHORT_TOUCH_QUERY) && phoneSizedScreen();
+}
+
+/** The phone shell's screens: narrow, or a phone on its side (the shell stays as it turns). */
 export function isPhone() {
-  return matches(PHONE_QUERY);
+  return matches(PHONE_QUERY) || isShortTouch();
 }
 
 export function isTouch() {
