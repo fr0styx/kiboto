@@ -171,10 +171,33 @@ def read_with(
     return {"done": True}
 
 
+# What restic never needs to see, hidden from both units: it reads with the right to read any file,
+# and a folder of the backup swapped for a link while it runs (the web process may rename what is in
+# a share) would have let it read these into a backup the web process can open. "-": a path that is
+# not on this machine is skipped.
+HIDDEN = (
+    "/etc/kiboto",  # the data key, the pools' keys, root's password checks and second steps
+    "/etc/shadow",
+    "/etc/gshadow",
+    "/etc/ssh",  # the machine's own SSH keys
+    "-/root",
+    "-/etc/credstore",
+    "-/etc/credstore.encrypted",
+    "-/var/lib/systemd/credential.secret",
+    "-/var/lib/kiboto-door",  # the host door's own records and work
+    "-/var/lib/kiboto-samba",  # the file server's accounts and passwords
+    "-/var/lib/docker",  # the apps' containers and their secrets
+    "-/run/kiboto-door",
+    "-/run/kiboto-offsite",  # other backups' settings files, with their keys
+    "-/run/credentials",
+)
+
+
 def _hardening() -> list[str]:
     """What both units get on top of their rights: no set-user-ID or set-group-ID file can be made
     (a restore runs as root with the right to change owners, so a backup holding a set-user-ID root
-    program would otherwise give one back), and no kernel, cgroup, namespace or clock changes."""
+    program would otherwise give one back), no kernel, cgroup, namespace or clock changes, no other
+    process's details, and the machine's secrets (HIDDEN) out of sight."""
     props = (
         "RestrictSUIDSGID=yes",
         "ProtectKernelModules=yes",
@@ -183,6 +206,8 @@ def _hardening() -> list[str]:
         "ProtectClock=yes",
         "RestrictNamespaces=yes",
         "LockPersonality=yes",
+        "ProtectProc=invisible",
+        "InaccessiblePaths=" + " ".join(HIDDEN),
     )
     return [arg for p in props for arg in ("-p", p)]
 

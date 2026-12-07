@@ -224,6 +224,8 @@ Kiboto OS: the off-site restore's root service makes only the chosen folder writ
 
 Kiboto OS: making or removing a virtual machine's own folder refuses a machines' folder that is not on a mounted pool or has a link in its place.
 
+Kiboto OS: off-site backups and restores run with the machine's keys, password files and service secrets out of their sight.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

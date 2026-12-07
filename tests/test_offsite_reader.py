@@ -46,6 +46,10 @@ def test_the_root_service_builds_the_command_with_one_extra_right(box):
     cmd = seen["cmd"]
     assert cmd[:2] == ["systemd-run", "--wait"] and "AmbientCapabilities=CAP_DAC_READ_SEARCH" in cmd
     assert "RestrictSUIDSGID=yes" in cmd and "NoNewPrivileges=yes" in cmd
+    # a folder swapped for a link while it reads can't lead it to the machine's secrets
+    hidden = next(c for c in cmd if c.startswith("InaccessiblePaths=")).split("=", 1)[1].split()
+    assert {"/etc/kiboto", "/etc/shadow", "/etc/ssh", "-/var/lib/kiboto-samba", "-/run/kiboto-offsite"} <= set(hidden)
+    assert "ProtectProc=invisible" in cmd
     assert "CapabilityBoundingSet=CAP_DAC_READ_SEARCH" in cmd and "NoNewPrivileges=yes" in cmd and "User=kiboto" in cmd
     assert cmd[-4:] == ["--exclude", ".RecycleBin", "--", str(box.storage / "tank" / "family")]
     assert (
