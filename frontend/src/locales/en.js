@@ -13617,6 +13617,7 @@ export default {
   "err.bad_gateway": "Kiboto couldn't reach the service it needed.",
   "err.over_quota": "That would go over your space.",
   "err.disk_full": "The disk doesn't have room for that.",
+  "err.rights_not_changed": "The rights of some items could not be changed.",
   "err.next_over_quota": "Delete files you no longer need, or ask an administrator for more space.",
   "err.next_disk_full": "Free some space, or ask an administrator to add a drive.",
   "err.next_bad_gateway": "Check the connection to the internet or to the other device, then try again.",

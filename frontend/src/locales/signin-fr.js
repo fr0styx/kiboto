@@ -85,6 +85,7 @@ export default {
   "err.removed": "Cela a été retiré de Kiboto.",
   "err.request_failed": "La demande n'a pas pu aboutir.",
   "err.restored_settings": "Les réglages restaurés ne peuvent pas être utilisés ainsi.",
+  "err.rights_not_changed": "Les droits de certains éléments n’ont pas pu être modifiés.",
   "err.role_too_high": "Vous ne pouvez pas donner plus de droits que vous n'en avez.",
   "err.session_required": "Connectez-vous d'abord.",
   "err.smb_unavailable": "Le service de partage de fichiers n’a pas pris le mot de passe. Réessayez plus tard.",

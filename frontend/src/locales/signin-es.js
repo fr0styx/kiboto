@@ -85,6 +85,7 @@ export default {
   "err.removed": "Eso se quitó de Kiboto.",
   "err.request_failed": "No se pudo completar la solicitud.",
   "err.restored_settings": "Los ajustes restaurados no se pueden usar así.",
+  "err.rights_not_changed": "No se pudieron cambiar los permisos de algunos elementos.",
   "err.role_too_high": "No puedes dar a alguien más permisos de los que tienes.",
   "err.session_required": "Inicia sesión primero.",
   "err.smb_unavailable": "El servicio para compartir archivos no aceptó la contraseña. Vuelve a intentarlo más tarde.",

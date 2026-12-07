@@ -228,6 +228,43 @@ class TestPermissions:
         finally:
             os.remove(elsewhere)
 
+    def test_a_refused_change_is_reported_not_updated(self, client, auth_headers, work, monkeypatch):
+        """FM-11: a chmod or chown the system refuses (a file another account owns, Kiboto not root)
+        is an error naming the item, never "updated"; what already is so is not tried at all."""
+        from backend.api.files import details
+        from backend.services import app_catalog
+
+        monkeypatch.setattr(app_catalog, "share_mounts", lambda: {"Work": work})
+        target = os.path.join(work, "a.txt")
+        before = stat.S_IMODE(os.stat(target).st_mode)
+        tried = []
+
+        real_chmod, real_lchown = os.chmod, os.lchown
+
+        def refusing(real):
+            def call(path, *a, **kw):
+                if not os.path.realpath(path).startswith(os.path.realpath(work)):
+                    return real(path, *a, **kw)
+                tried.append(path)
+                raise PermissionError(1, "Operation not permitted", path)
+
+            return call
+
+        monkeypatch.setattr(details.os, "chmod", refusing(real_chmod))
+        monkeypatch.setattr(details.os, "lchown", refusing(real_lchown))
+        st = os.stat(target)
+        same = {"path": target, "mode_octal": f"{before:o}", "owner": str(st.st_uid), "group": str(st.st_gid)}
+        ok(client.put("/api/fs/permissions", json=same, headers=auth_headers))
+        assert tried == []
+        r = client.put("/api/fs/permissions", json={**same, "mode_octal": "600"}, headers=auth_headers)
+        assert r.status_code == 403 and r.json()["error"] == "rights_not_changed", r.text
+        assert "a.txt" in r.json()["detail"] and r.json()["failed"] == 1
+        r = client.put(
+            "/api/fs/permissions", json={"path": work, "mode_octal": "700", "recursive": True}, headers=auth_headers
+        )
+        assert r.status_code == 403 and r.json()["total"] > 1 and "more of the" in r.json()["detail"]
+        assert stat.S_IMODE(os.stat(target).st_mode) == before
+
     @pytest.mark.parametrize("mode", ["999", "abc", "77777"])
     def test_bad_modes(self, client, auth_headers, work, mode):
         r = client.put(

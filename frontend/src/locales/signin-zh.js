@@ -85,6 +85,7 @@ export default {
   "err.removed": "这已从 Kiboto 中移除。",
   "err.request_failed": "请求未能完成。",
   "err.restored_settings": "恢复的设置不能这样使用。",
+  "err.rights_not_changed": "部分项目的权限无法更改。",
   "err.role_too_high": "你不能授予他人超过自己的权限。",
   "err.session_required": "请先登录。",
   "err.smb_unavailable": "文件共享服务没有接受这个密码。请稍后再试。",

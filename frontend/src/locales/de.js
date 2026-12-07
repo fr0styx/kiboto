@@ -13617,6 +13617,7 @@ export default {
   "err.bad_gateway": "Kiboto konnte den benötigten Dienst nicht erreichen.",
   "err.over_quota": "Damit würde Ihr Speicherplatz überschritten.",
   "err.disk_full": "Auf dem Datenträger ist dafür kein Platz.",
+  "err.rights_not_changed": "Die Rechte einiger Einträge konnten nicht geändert werden.",
   "err.next_over_quota": "Löschen Sie Dateien, die Sie nicht mehr brauchen, oder bitten Sie eine Administratorin oder einen Administrator um mehr Platz.",
   "err.next_disk_full": "Geben Sie Platz frei oder bitten Sie eine Administratorin oder einen Administrator, ein Laufwerk hinzuzufügen.",
   "err.next_bad_gateway": "Prüfen Sie die Verbindung zum Internet oder zum anderen Gerät und versuchen Sie es dann erneut.",

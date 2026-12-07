@@ -452,6 +452,8 @@ Videos: clips a kid sends with the phone uploader now count as home videos from 
 
 Uploads: a large upload is refused up front when the pool lacks room for it twice (its pieces and the joined file) plus 1 GB, instead of filling the pool and failing at the end.
 
+Files: the Permissions dialog no longer says the change worked when the system refused it; it names the item that kept its rights.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

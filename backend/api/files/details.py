@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from backend.api.files.common import _contained
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
+from backend.errors import ApiError
 from backend.fsutil import prune_protected
 from backend.ignored_errors import ignored
 from backend.services.path_access import check_user_path_access
@@ -433,6 +434,22 @@ def fs_get_permissions(
     }
 
 
+def _set_rights(path: str, mode: int | None, uid: int, gid: int) -> bool:
+    """Gives one item the mode and owner asked for; False when the system refused. What already is
+    so is not touched (the page always sends the owner and group it loaded). A link is never
+    followed: it could point anywhere, Kiboto's own settings included."""
+    try:
+        st = os.lstat(path)
+        if mode is not None and not stat.S_ISLNK(st.st_mode) and stat.S_IMODE(st.st_mode) != mode:
+            os.chmod(path, mode)
+        if (uid != -1 and uid != st.st_uid) or (gid != -1 and gid != st.st_gid):
+            os.lchown(path, uid, gid)
+    except OSError as e:
+        logger.warning(f"[FS Permissions] Could not chmod/chown {path}: {e}")
+        return False
+    return True
+
+
 @router.put(
     "/fs/permissions",
     dependencies=[Depends(require_scope("shares:manage", "storage:admin"))],
@@ -482,7 +499,7 @@ async def fs_update_permissions(
             status_code=403, detail="Everything inside is changed only in a shared folder or a folder in one."
         )
 
-    def _apply_permissions():
+    def _apply_permissions() -> tuple[int, list[str]]:
         paths_to_update = [target]
         if req.recursive and os.path.isdir(target):
             for root, dirs, files in os.walk(target):
@@ -491,18 +508,18 @@ async def fs_update_permissions(
                     paths_to_update.append(os.path.join(root, d))
                 for f in files:
                     paths_to_update.append(os.path.join(root, f))
-        for p in paths_to_update:
-            try:
-                # a link is never followed: it could point anywhere, Kiboto's own settings included
-                link = os.path.islink(p)
-                if mode_int is not None and not link:
-                    os.chmod(p, mode_int)
-                if uid != -1 or gid != -1:
-                    os.lchown(p, uid, gid)
-            except OSError as e:
-                logger.warning(f"[FS Permissions] Could not chmod/chown {p}: {e}")
+        return len(paths_to_update), [p for p in paths_to_update if not _set_rights(p, mode_int, uid, gid)]
 
-    await asyncio.to_thread(_apply_permissions)
+    total, failed = await asyncio.to_thread(_apply_permissions)
+    if failed:  # never "updated" when nothing or not all changed (FM-11)
+        more = f" and {len(failed) - 1} more of the {total} items" if len(failed) > 1 else ""
+        raise ApiError(
+            403,
+            f"The rights of {os.path.basename(failed[0]) or failed[0]}{more} could not be changed: they belong "
+            "to an account Kiboto may not change them for.",
+            error="rights_not_changed",
+            extra={"failed": len(failed), "total": total},
+        )
     return {"status": "ok", "path": req.path, "recursive": req.recursive}
 
 

@@ -85,6 +85,7 @@ export default {
   "err.removed": "Das wurde aus Kiboto entfernt.",
   "err.request_failed": "Die Anfrage konnte nicht abgeschlossen werden.",
   "err.restored_settings": "Die wiederhergestellten Einstellungen können so nicht verwendet werden.",
+  "err.rights_not_changed": "Die Rechte einiger Einträge konnten nicht geändert werden.",
   "err.role_too_high": "Sie können niemandem mehr Rechte geben, als Sie selbst haben.",
   "err.session_required": "Bitte melden Sie sich zuerst an.",
   "err.smb_unavailable": "Der Dateifreigabedienst hat das Passwort nicht übernommen. Versuchen Sie es später erneut.",

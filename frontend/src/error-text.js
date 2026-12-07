@@ -94,6 +94,7 @@ const MESSAGES = {
   insufficient_storage: () => t('err.insufficient_storage', "There isn't enough space for that."),
   over_quota: () => t('err.over_quota', 'That would go over your space.'),
   disk_full: () => t('err.disk_full', "The disk doesn't have room for that."),
+  rights_not_changed: () => t('err.rights_not_changed', 'The rights of some items could not be changed.'),
   passkey_failed: () => t('err.passkey_failed', "The passkey didn't work. Try again, or sign in with your password."),
   // OS9-UI-18: every other slug the server sends without a sentence of its own
   outside_signin_hours: () => t('err.outside_signin_hours', "This account can't sign in at this time."),

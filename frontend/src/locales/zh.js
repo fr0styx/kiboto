@@ -13617,6 +13617,7 @@ export default {
   "err.bad_gateway": "Kiboto 无法连接所需的服务。",
   "err.over_quota": "这会超出你的空间配额。",
   "err.disk_full": "磁盘没有足够的空间。",
+  "err.rights_not_changed": "部分项目的权限无法更改。",
   "err.next_over_quota": "删除不再需要的文件，或请管理员给你更多空间。",
   "err.next_disk_full": "请释放一些空间，或请管理员添加硬盘。",
   "err.next_bad_gateway": "请检查与互联网或另一台设备的连接，然后重试。",
