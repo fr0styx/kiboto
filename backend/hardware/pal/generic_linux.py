@@ -2577,10 +2577,10 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         zsnap = zfs_snapshot_named(self._zfs_snapshots(pool_id), snapshot_name)
         if zsnap:  # its own name from here on: the lock below is kept under it
             snapshot_name = zsnap["name"]
-        snaps_dir = os.path.join(self.get_pool_path(pool_id), "@snapshots")
+        snaps_dir = os.path.normpath(os.path.join(self.get_pool_path(pool_id), "@snapshots"))
         target_path = child_path(snaps_dir, snapshot_name)  # never a live subvolume via ../ (WORM)
-        meta_path = os.path.join(snaps_dir, f".{snapshot_name}.worm.json")
-        if not os.path.normpath(meta_path).startswith(os.path.normpath(snaps_dir) + os.sep):
+        meta_path = os.path.normpath(os.path.join(snaps_dir, f".{snapshot_name}.worm.json"))
+        if not meta_path.startswith(snaps_dir + os.sep):  # the normalised path is the one used below
             raise ValueError("Use a single name, without / and not . or ..")
         held = worm_locks.in_door(pool_id, os.path.realpath(self.get_pool_path(pool_id)), snapshot_name, meta_path)
 

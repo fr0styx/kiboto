@@ -588,6 +588,8 @@ Sign-in: a person asked to choose their own password gets the dialog again after
 
 Files: the "/" and › buttons in the path bar are at least 24 px wide, so they are easier to tap on a phone.
 
+Snapshots: deleting a snapshot checks its lock file by the same normalised path it then reads, so the check and the read can never disagree.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
