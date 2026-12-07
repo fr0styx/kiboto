@@ -48,7 +48,7 @@ ART_EXTS = (".jpg", ".jpeg", ".png", ".webp")
 SUB_FOLDERS = {"subs", "subtitles", "sub"}
 _SEASON_DIR = re.compile(r"^(season|staffel|saison|temporada|series)[ ._-]*\d+$|^s\d{1,2}$|^specials$", re.I)
 _EPISODE = re.compile(r"[sS](\d{1,2})[ ._-]?[eE](\d{1,3})|(?<![a-z\d])(\d{1,2})x(\d{2,3})(?!\d)", re.I)
-_TRAILING_YEAR = re.compile(r"^(.+?)[. _\-(\[]+((?:19|20)\d\d)[)\]]?$")
+_TRAILING_YEAR = re.compile(r"^(.+?)(?:(?<![. _\-(\[])|(?<=^.))[. _\-(\[]++((?:19|20)\d\d)[)\]]?$")  # linear
 _LIST_TTL = 60.0
 _list_cache: dict[str, tuple[int, float, list[tuple[str, bool]]]] = {}
 _list_lock = threading.Lock()

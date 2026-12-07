@@ -57,8 +57,10 @@ _DATE_NAME = re.compile(r"(?<!\d)((?:19|20)\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-
 _SEASON_DIR = re.compile(r"^(season|staffel|saison|temporada|series)[ ._-]*\d+$|^s\d{1,2}$|^specials$", re.I)
 _CAMERA_EXTS = {".mts", ".m2ts", ".3gp", ".mod", ".tod"}
 _BRACKET_YEAR = re.compile(r"[(\[](?:19|20)\d\d[)\]]")
-_DOTTED_YEAR = re.compile(r"^[^\s_]+\.[^\s_]*(?:19|20)\d\d(?:\.|$)")
-_FOLDER_YEAR = re.compile(r"^(.*?)[ ._-]*[(\[]((?:19|20)\d\d)[)\]]\s*$")
+# Names come from requests too, so no pattern here may take quadratic time on a long one: a
+# separator run is entered only at its start ((?<!...)) and never given back (*+, ++).
+_DOTTED_YEAR = re.compile(r"^(?:\.[^\s_.]*|[^\s_.]+)\.[^\s_]*(?:19|20)\d\d(?:\.|$)")  # up to its first dot
+_FOLDER_YEAR = re.compile(r"^(.*?)(?<![ ._-])[ ._-]*+[(\[]((?:19|20)\d\d)[)\]]\s*$")
 _EP_REST = re.compile(r"(?:[sS]\d{1,2}[ ._-]?[eE]\d{1,3}(?:[-eE]+\d{1,3})?|(?<![a-z\d])\d{1,2}x\d{2,3})(.*)$", re.I)
 _LEADING_NUMBER = re.compile(r"^(?:e|ep|episode)?[ ._-]*(\d{1,3})(?![\dx])[ ._-]*(.*)$", re.I)
 _QUALITY = re.compile(

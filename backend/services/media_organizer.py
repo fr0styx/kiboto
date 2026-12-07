@@ -37,29 +37,45 @@ CODEC_PATTERNS = [
     (re.compile(r"\b(web-?dl|webrip)\b", re.I), "WEB-DL"),
 ]
 
-# TV Show Season & Episode Patterns
+# TV Show Season & Episode Patterns. A separator run is entered only at its start ((?<!...)) and
+# never given back (*+, ++), so a long crafted name can't take quadratic (or worse) time.
 TV_PATTERNS = [
     # Standard S01E02 or S01E02E03
-    re.compile(r"^(.*?)[. _\-]+[sS]([0-9]{1,2})[eE]([0-9]{1,3})(?:[eE]([0-9]{1,3}))?[. _\-]*(.*?)$", re.I),
+    re.compile(r"^(.*?)(?<![. _\-])[. _\-]++[sS]([0-9]{1,2})[eE]([0-9]{1,3})(?:[eE]([0-9]{1,3}))?[. _\-]*(.*?)$", re.I),
     # 1x02 pattern
-    re.compile(r"^(.*?)[. _\-]+([0-9]{1,2})x([0-9]{1,3})[. _\-]*(.*?)$", re.I),
+    re.compile(r"^(.*?)(?<![. _\-])[. _\-]++([0-9]{1,2})x([0-9]{1,3})[. _\-]*(.*?)$", re.I),
     # Anime with hyphen delimiter e.g. [Group] Title - 05 [1080p]
-    re.compile(r"^(?:\[.*?\])?[. _\-]*([a-zA-Z0-9\s._\-]+?)\s+-\s+([0-9]{1,3})(?:v[0-9])?[. _\-]*(.*?)$", re.I),
+    re.compile(
+        r"^(?:\[.*?\])?[. _\-]*+([a-zA-Z0-9\s._\-]+?)(?<!\s)\s++-\s++([0-9]{1,3})(?:v[0-9])?[. _\-]*(.*?)$", re.I
+    ),
     # Explicit episode prefix e.g. Title.Episode.05.1080p or Title.EP05.1080p
     re.compile(
-        r"^(?:\[.*?\])?[. _\-]*([a-zA-Z0-9\s._\-]+?)[. _\-]+(?:EP|Episode|ep)[. _\-]*([0-9]{1,3})(?:v[0-9])?[. _\-]*(.*?)$",
+        r"^(?:\[.*?\])?[. _\-]*+([a-zA-Z0-9\s._\-]+?)(?<![. _\-])[. _\-]++(?:EP|Episode|ep)[. _\-]*+([0-9]{1,3})"
+        r"(?:v[0-9])?[. _\-]*(.*?)$",
         re.I,
     ),
 ]
 
+NAME_MAX = 255  # the longest file name Linux's file systems take (bytes, so never fewer characters)
+
 # Movie Year Pattern: Title.Year.1080p...
-MOVIE_YEAR_PATTERN = re.compile(r"^(.*?)[. _\-(]+(19[2-9][0-9]|20[0-4][0-9])[. _\-)]+(.*?)$", re.I)
+MOVIE_YEAR_PATTERN = re.compile(r"^(.*?)(?<![. _\-(])[. _\-(]++(19[2-9][0-9]|20[0-4][0-9])[. _\-)]++(.*?)$", re.I)
+
+
+def _without_end_note(text: str) -> str:
+    """`text` without a "(...)" note at its very end (on its last line), as the pattern that did this
+    before did, but in linear time: that pattern tried every "(" of a long name up to its end."""
+    end = len(text) - 1 if text.endswith(")") else len(text) - 2 if text.endswith(")\n") else -1
+    if end < 0:
+        return text
+    start = text.find("(", text.rfind("\n", 0, end) + 1, end)
+    return text if start < 0 else text[:start] + text[end + 1 :]
 
 
 def clean_title(title: str) -> str:
     """Cleans dot/underscore-delimited release titles into human-readable strings."""
-    # Strip release group brackets e.g. [YTS.MX], [Erai-raws]
-    cleaned = re.sub(r"^\[.*?\]|\(.*?\)$", "", title).strip()
+    # Strip release group brackets e.g. [YTS.MX], [Erai-raws], and a note in brackets at the end
+    cleaned = _without_end_note(re.sub(r"^\[.*?\]", "", title)).strip()
     # Replace dots and underscores with spaces
     cleaned = re.sub(r"[._]", " ", cleaned).strip()
     # Remove redundant whitespace
@@ -84,6 +100,8 @@ def parse_media_filename(filename: str) -> dict[str, Any]:
             "filename": filename,
             "error": f"Unsupported media extension: {ext}",
         }
+    if len(base) > NAME_MAX:  # no file is named so (a name comes from a request too)
+        return {"is_video": False, "filename": filename, "error": "The name is longer than a file name can be."}
 
     # 1. Detect Resolution
     resolution = "1080p"

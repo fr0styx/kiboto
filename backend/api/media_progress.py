@@ -142,7 +142,7 @@ def put_online(body: OnlineIn, principal: AuthenticatedPrincipal = Depends(get_c
 
 
 class LookupIn(BaseModel):
-    path: str
+    path: str = Field(max_length=4096)
 
 
 @router.post("/media/online/lookup", dependencies=[READ])
