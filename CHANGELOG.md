@@ -544,6 +544,8 @@ Photo settings no longer lets the Photos sidebar and buttons show through its te
 
 Settings search scrolls to and highlights cards that appear a moment after their page opens, such as Firewall and the syslog copy, and lists Network, Shared folders and Virtual machines once each.
 
+The calendar shows next January's events in December, and December's in January.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

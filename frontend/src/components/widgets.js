@@ -978,8 +978,18 @@ function getLastWeekdayOfMonth(year, month, dayOfWeek) {
   return new Date(year, month, lastDay.getDate() - diff);
 }
 
+/** A day as YYYY-MM-DD; a month or day past either end rolls into the next or last year
+ *  (month 12 of 2026 is January 2027, month -1 is December of the year before). */
 function toDateKey(year, month, day) {
-  return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  const d = new Date(year, month, day, 12);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** The days the calendar asks events for around a month (0-based): from the first of the month
+ *  before to the 28th of the month after, across the turn of the year.
+ *  @returns {[string, string]} */
+export function eventRange(year, month) {
+  return [toDateKey(year, month - 1, 1), toDateKey(year, month + 1, 28)];
 }
 
 function addHolidayEntry(map, date, name, localName) {
@@ -2147,7 +2157,7 @@ export function initWidgets() {
   try {
     const y = _calViewDate.getFullYear();
     const m = _calViewDate.getMonth();
-    fetchCalendarEvents(toDateKey(y, m - 1, 1), toDateKey(y, m + 1, 28));
+    fetchCalendarEvents(...eventRange(y, m));
   } catch (e) {}
 
   // Clock tick interval
@@ -3134,9 +3144,7 @@ export async function openCalendarModal(initialDateKey) {
   fetchCalendarFeeds();
   const year = _modalCalDate.getFullYear();
   const month = _modalCalDate.getMonth();
-  const startD = toDateKey(year, month - 1, 1);
-  const endD = toDateKey(year, month + 1, 28);
-  fetchCalendarEvents(startD, endD);
+  fetchCalendarEvents(...eventRange(year, month));
 }
 window.openCalendarModal = openCalendarModal;
 
@@ -3162,9 +3170,7 @@ export function initCalendarView(initialDateKey) {
   fetchCalendarFeeds();
   const year = _modalCalDate.getFullYear();
   const month = _modalCalDate.getMonth();
-  const startD = toDateKey(year, month - 1, 1);
-  const endD = toDateKey(year, month + 1, 28);
-  fetchCalendarEvents(startD, endD);
+  fetchCalendarEvents(...eventRange(year, month));
 }
 window.initCalendarView = initCalendarView;
 
@@ -3494,7 +3500,7 @@ export function setupCalendarModalEvents() {
       renderModalCalendarGrid();
       const y = _modalCalDate.getFullYear();
       const m = _modalCalDate.getMonth();
-      fetchCalendarEvents(toDateKey(y, m - 1, 1), toDateKey(y, m + 1, 28));
+      fetchCalendarEvents(...eventRange(y, m));
     });
   }
 
@@ -3504,7 +3510,7 @@ export function setupCalendarModalEvents() {
       renderModalCalendarGrid();
       const y = _modalCalDate.getFullYear();
       const m = _modalCalDate.getMonth();
-      fetchCalendarEvents(toDateKey(y, m - 1, 1), toDateKey(y, m + 1, 28));
+      fetchCalendarEvents(...eventRange(y, m));
     });
   }
 
