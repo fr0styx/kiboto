@@ -17,9 +17,17 @@ from types import SimpleNamespace
 import pytest
 
 from backend import config, places
+from backend.auth import AuthenticatedPrincipal
 from backend.errors import SaidError
 from backend.services import boot_environments as be
 from backend.services import boot_nested
+
+# OS10-OS-5: the route asks a person's own sign-in and a confirmation; the tests call it as the
+# page does once asked (conftest treats the confirmation as given)
+_ASKED = {
+    "request": SimpleNamespace(headers={}, url=SimpleNamespace(path="/x"), client=None),
+    "principal": AuthenticatedPrincipal(user_id="u1", username="admin", role_id="admin"),
+}
 
 ROLLBACK = "@kiboto-pre-rollback-20261130-010203"
 COPY = "@kiboto-pre-2.1.1-20261201-010203"
@@ -212,7 +220,7 @@ def test_the_route_and_the_door(monkeypatch):
         }
 
     monkeypatch.setattr(door, "via", via)
-    res = asyncio.run(bring_back_boot_folders(StartOnceRequest(name=ROLLBACK)))
+    res = asyncio.run(bring_back_boot_folders(StartOnceRequest(name=ROLLBACK), **_ASKED))
     assert asked[-1] == ("boot.bring_back", {"name": ROLLBACK})
     assert res["moved"] == [{"path": f"/{HOMES}/sam", "person": "sam", "why": ""}]
     assert res["stay"] == [{"path": f"/{HOMES}/ann", "person": "ann", "why": "not_empty"}]
@@ -220,21 +228,21 @@ def test_the_route_and_the_door(monkeypatch):
     from backend.errors import ApiError
 
     with pytest.raises(ApiError) as e:
-        asyncio.run(bring_back_boot_folders(StartOnceRequest(name="@kiboto-pre-gone-1")))
+        asyncio.run(bring_back_boot_folders(StartOnceRequest(name="@kiboto-pre-gone-1"), **_ASKED))
     assert e.value.status_code == 409
     monkeypatch.setattr(door, "via", lambda op, fn, **kw: (_ for _ in ()).throw(RuntimeError("door down")))
     with pytest.raises(ApiError) as e:
-        asyncio.run(bring_back_boot_folders(StartOnceRequest(name=ROLLBACK)))
+        asyncio.run(bring_back_boot_folders(StartOnceRequest(name=ROLLBACK), **_ASKED))
     assert e.value.status_code == 500
     monkeypatch.setattr(be, "running_from_copy", lambda: True)
     with pytest.raises(ApiError) as e:
-        asyncio.run(bring_back_boot_folders(StartOnceRequest(name=ROLLBACK)))
+        asyncio.run(bring_back_boot_folders(StartOnceRequest(name=ROLLBACK), **_ASKED))
     assert e.value.status_code == 409
     monkeypatch.setattr(machine_key, "active", lambda: False)
     from fastapi import HTTPException
 
     with pytest.raises(HTTPException) as e:
-        asyncio.run(bring_back_boot_folders(StartOnceRequest(name=ROLLBACK)))
+        asyncio.run(bring_back_boot_folders(StartOnceRequest(name=ROLLBACK), **_ASKED))
     assert e.value.status_code == 404
     assert set(host_door.OPERATIONS["boot.bring_back"].args) == {"name"}
     monkeypatch.setattr(be, "bring_back_folders", lambda name, data_dir="", **_kw: {"name": name, "data_dir": data_dir})

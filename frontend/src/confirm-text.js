@@ -258,6 +258,16 @@ const ACTIONS = {
     'Delete this copy of the system ({target})? You can no longer start from it; the space it holds on to comes free.',
     true,
   ],
+  'system.boot_promote': [
+    'Make permanent',
+    'Make this copy of the system ({target}) the main system at the next start? The accounts, what each may open and the settings go back to how they were then, and everyone signs in again.',
+    false,
+  ],
+  'system.boot_bring_back': [
+    'Bring back',
+    'Move the private folders this copy of the system ({target}) holds into the running system, each into its empty place? Nothing is copied or deleted.',
+    false,
+  ],
   'system.debian_updates': [
     'Install',
     "Install Debian's waiting updates on {target}? A copy of the system is kept first, ZFS stays at its tested version, and Kiboto does not restart the machine.",

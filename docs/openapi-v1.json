@@ -118447,7 +118447,7 @@
   },
   "/api/v1/system/machine/boot-environments/bring-back": {
    "post": {
-    "description": "The private folders a copy of the system still holds go back into the running system, each into\nits empty place, without rolling the system back (a copy that was the main system before \"Make\npermanent\" moved them along). `moved`: the folders brought back; `stay`: those left in the copy,\nwith `why` (`not_empty`: the running system has something there; `same_place`: it has its own\nfolder there; `failed`: the move was refused, said in the log). Asked in the page first.",
+    "description": "The private folders a copy of the system still holds go back into the running system, each into\nits empty place, without rolling the system back (a copy that was the main system before \"Make\npermanent\" moved them along). `moved`: the folders brought back; `stay`: those left in the copy,\nwith `why` (`not_empty`: the running system has something there; `same_place`: it has its own\nfolder there; `failed`: the move was refused, said in the log). A person's own sign-in only, and\nconfirmed first (428).",
     "operationId": "bring_back_boot_folders_api_v1_system_machine_boot_environments_bring_back_post",
     "requestBody": {
      "content": {
@@ -118535,7 +118535,7 @@
   },
   "/api/v1/system/machine/boot-environments/promote": {
    "post": {
-    "description": "This copy becomes the main system at the next start; the current system is kept as a copy.\nThe copy swaps itself in at that start (the running system can't be swapped while it runs).\nKiboto never restarts the machine: the person does, when ready. `promote`: the copy chosen to\nbecome the main system at the next start. `carried`: what the copy keeps\nfrom today: `keys` (key files added to it) and `passwords` (accounts whose password is today's).\n`folders`: people's private folders that move into it at that start (`move`) and those that stay\nwhere they are because its place has something in it (`stay`).",
+    "description": "This copy becomes the main system at the next start; the current system is kept as a copy.\nThe copy swaps itself in at that start (the running system can't be swapped while it runs).\nKiboto never restarts the machine: the person does, when ready. `promote`: the copy chosen to\nbecome the main system at the next start. `carried`: what the copy keeps\nfrom today: `keys` (key files added to it) and `passwords` (accounts whose password is today's).\n`folders`: people's private folders that move into it at that start (`move`) and those that stay\nwhere they are because its place has something in it (`stay`). A person's own sign-in only, and\nconfirmed first (428): it puts every account and key back as the copy had them.",
     "operationId": "promote_boot_environment_api_v1_system_machine_boot_environments_promote_post",
     "requestBody": {
      "content": {

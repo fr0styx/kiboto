@@ -107,7 +107,8 @@ export function bringBack(name, show) {
     ),
     async () => {
       try {
-        const res = await api.post('/api/system/machine/boot-environments/bring-back', { name });
+        // asked just now: the server's own confirmation (428) takes this as the go-ahead
+        const res = await api.post('/api/system/machine/boot-environments/bring-back', { name }, { confirmed: true });
         show(res);
         const moved = folderNames(res?.moved);
         const stay = folderNames(res?.stay);
@@ -456,7 +457,8 @@ export async function openBootEnvironmentsDialog() {
       const name = promote.getAttribute('data-hbe-promote') || '';
       confirmPromote(name, async () => {
         try {
-          show(await api.post('/api/system/machine/boot-environments/promote', { name }));
+          // asked just now: the server's own confirmation (428) takes this as the go-ahead
+          show(await api.post('/api/system/machine/boot-environments/promote', { name }, { confirmed: true }));
           showToast(
             t('hbe.promote_done', 'Chosen. The copy becomes the main system when you restart the machine.'),
             'success'

@@ -15,9 +15,17 @@ from types import SimpleNamespace
 
 import pytest
 
+from backend.auth import AuthenticatedPrincipal
 from backend.errors import SaidError
 from backend.services import boot_carry
 from backend.services import boot_environments as be
+
+# OS10-OS-5: the route asks a person's own sign-in and a confirmation; the tests call it as the
+# page does once asked (conftest treats the confirmation as given)
+_ASKED = {
+    "request": SimpleNamespace(headers={}, url=SimpleNamespace(path="/x"), client=None),
+    "principal": AuthenticatedPrincipal(user_id="u1", username="admin", role_id="admin"),
+}
 
 COPY = "@kiboto-pre-2.1.1-20261201-010203"
 OLD = "@kiboto-pre-packages-20261130-010203"
@@ -396,11 +404,11 @@ def test_the_promote_route_says_what_was_carried(monkeypatch):
     monkeypatch.setattr(be, "boot_environment_status", lambda **_kw: {"root_fs": "btrfs", "snapshots": []})
     carried = {"keys": ["pools/tank.cred"], "passwords": ["sam"]}
     monkeypatch.setattr(door, "via", lambda op, fn, **kw: {"ok": True, "previous_saved_as": "@r", "carried": carried})
-    res = asyncio.run(promote_boot_environment(StartOnceRequest(name=COPY)))
+    res = asyncio.run(promote_boot_environment(StartOnceRequest(name=COPY), **_ASKED))
     assert res["carried"] == carried and res["previous_saved_as"] == "@r"
     # an older root service says nothing of it: nothing carried is said, not a failure
     monkeypatch.setattr(door, "via", lambda op, fn, **kw: {"ok": True, "previous_saved_as": "@r"})
-    assert asyncio.run(promote_boot_environment(StartOnceRequest(name=COPY)))["carried"] == {
+    assert asyncio.run(promote_boot_environment(StartOnceRequest(name=COPY), **_ASKED))["carried"] == {
         "keys": [],
         "passwords": [],
     }

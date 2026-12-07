@@ -241,6 +241,19 @@ def test_a_copy_that_holds_nothing_is_deleted(disk):
 # --- the route ------------------------------------------------------------------------------------------
 
 
+# OS10-OS-5: the route asks a person's own sign-in and a confirmation; the test calls it as the
+# page does once asked (conftest treats the confirmation as given)
+def _asked():
+    from types import SimpleNamespace
+
+    from backend.auth import AuthenticatedPrincipal
+
+    return {
+        "request": SimpleNamespace(headers={}, url=SimpleNamespace(path="/x"), client=None),
+        "principal": AuthenticatedPrincipal(user_id="u1", username="admin", role_id="admin"),
+    }
+
+
 def test_the_promote_route_says_which_folders_move(monkeypatch):
     import asyncio
 
@@ -255,11 +268,14 @@ def test_the_promote_route_says_which_folders_move(monkeypatch):
         "stay": [{"path": f"/{HOMES}/ann", "person": "ann", "from": "@rootfs", "why": "not_empty"}, "junk"],
     }
     monkeypatch.setattr(door, "via", lambda op, fn, **kw: {"ok": True, "previous_saved_as": "@r", "folders": folders})
-    res = asyncio.run(promote_boot_environment(StartOnceRequest(name=COPY)))
+    res = asyncio.run(promote_boot_environment(StartOnceRequest(name=COPY), **_asked()))
     assert res["folders"]["move"] == [{"path": f"/{HOMES}/sam", "person": "sam", "why": ""}]
     assert res["folders"]["stay"] == [{"path": f"/{HOMES}/ann", "person": "ann", "why": "not_empty"}]
     monkeypatch.setattr(door, "via", lambda op, fn, **kw: {"ok": True})  # an older root service
-    assert asyncio.run(promote_boot_environment(StartOnceRequest(name=COPY)))["folders"] == {"move": [], "stay": []}
+    assert asyncio.run(promote_boot_environment(StartOnceRequest(name=COPY), **_asked()))["folders"] == {
+        "move": [],
+        "stay": [],
+    }
 
 
 # --- the finishing start, run as the copy runs it ----------------------------------------------------

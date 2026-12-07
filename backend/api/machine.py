@@ -8,7 +8,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from backend import machine_key
-from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, require_scope
+from backend.auth import (
+    AuthenticatedPrincipal,
+    client_ip,
+    get_current_principal,
+    refuse_unless_person,
+    require_scope,
+)
 from backend.config import logger
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError, said
@@ -1088,14 +1094,17 @@ async def preview_promote_boot_environment(
 
 
 @router.post("/system/machine/boot-environments/promote", dependencies=[Depends(require_scope("system:config"))])
-async def promote_boot_environment(req: StartOnceRequest):
+async def promote_boot_environment(
+    req: StartOnceRequest, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
     """This copy becomes the main system at the next start; the current system is kept as a copy.
     The copy swaps itself in at that start (the running system can't be swapped while it runs).
     Kiboto never restarts the machine: the person does, when ready. `promote`: the copy chosen to
     become the main system at the next start. `carried`: what the copy keeps
     from today: `keys` (key files added to it) and `passwords` (accounts whose password is today's).
     `folders`: people's private folders that move into it at that start (`move`) and those that stay
-    where they are because its place has something in it (`stay`)."""
+    where they are because its place has something in it (`stay`). A person's own sign-in only, and
+    confirmed first (428): it puts every account and key back as the copy had them."""
     from backend import door
     from backend.config import logger
     from backend.services import boot_environments
@@ -1105,6 +1114,8 @@ async def promote_boot_environment(req: StartOnceRequest):
     if boot_environments.running_from_copy():
         sentence, said_as = boot_environments.FROM_COPY_SAID
         raise ApiError(409, sentence, "boot_promote", text=said(said_as))
+    refuse_unless_person(principal)
+    confirm_or_raise(request, principal, "system.boot_promote", req.name)
     try:
         res = await asyncio.to_thread(door.via, "boot.promote_copy", boot_environments.promote_copy, name=req.name)
     except ValueError as e:
@@ -1136,12 +1147,15 @@ def _folders(raw: Any, parts: tuple[str, ...] = ("move", "stay")) -> dict[str, l
 
 
 @router.post("/system/machine/boot-environments/bring-back", dependencies=[Depends(require_scope("system:config"))])
-async def bring_back_boot_folders(req: StartOnceRequest):
+async def bring_back_boot_folders(
+    req: StartOnceRequest, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
     """The private folders a copy of the system still holds go back into the running system, each into
     its empty place, without rolling the system back (a copy that was the main system before "Make
     permanent" moved them along). `moved`: the folders brought back; `stay`: those left in the copy,
     with `why` (`not_empty`: the running system has something there; `same_place`: it has its own
-    folder there; `failed`: the move was refused, said in the log). Asked in the page first."""
+    folder there; `failed`: the move was refused, said in the log). A person's own sign-in only, and
+    confirmed first (428)."""
     from backend import door
     from backend.config import logger
     from backend.services import boot_environments
@@ -1151,6 +1165,8 @@ async def bring_back_boot_folders(req: StartOnceRequest):
     if boot_environments.running_from_copy():
         sentence, said_as = boot_environments.FROM_COPY_SAID
         raise ApiError(409, sentence, "boot_bring_back", text=said(said_as))
+    refuse_unless_person(principal)
+    confirm_or_raise(request, principal, "system.boot_bring_back", req.name)
     try:
         res = await asyncio.to_thread(door.via, "boot.bring_back", boot_environments.bring_back_folders, name=req.name)
     except ValueError as e:

@@ -5,9 +5,18 @@ and the promote answer says which copy was chosen instead of nothing."""
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 
+from backend.auth import AuthenticatedPrincipal
 from backend.services import boot_carry
 from backend.services import boot_environments as be
+
+# OS10-OS-5: the route asks a person's own sign-in and a confirmation; the tests call it as the
+# page does once asked (conftest treats the confirmation as given)
+_ASKED = {
+    "request": SimpleNamespace(headers={}, url=SimpleNamespace(path="/x"), client=None),
+    "principal": AuthenticatedPrincipal(user_id="u1", username="admin", role_id="admin"),
+}
 
 COPY = "@kiboto-pre-2.1.1-20261201-010203"
 
@@ -36,8 +45,8 @@ def test_the_promote_answer_says_which_copy_was_chosen(monkeypatch):
     monkeypatch.setattr(be, "running_from_copy", lambda: False)
     monkeypatch.setattr(be, "boot_environment_status", lambda **_kw: {"root_fs": "btrfs", "promote_pending": COPY})
     monkeypatch.setattr(door, "via", lambda op, fn, **kw: {"ok": True, "promote": COPY, "previous_saved_as": "@r"})
-    res = asyncio.run(promote_boot_environment(StartOnceRequest(name=COPY)))
+    res = asyncio.run(promote_boot_environment(StartOnceRequest(name=COPY), **_ASKED))
     assert res["promote"] == COPY and res["previous_saved_as"] == "@r"
     # an older root service did not say it: the copy asked for is the one chosen
     monkeypatch.setattr(door, "via", lambda op, fn, **kw: {"ok": True, "previous_saved_as": "@r"})
-    assert asyncio.run(promote_boot_environment(StartOnceRequest(name=COPY)))["promote"] == COPY
+    assert asyncio.run(promote_boot_environment(StartOnceRequest(name=COPY), **_ASKED))["promote"] == COPY

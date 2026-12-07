@@ -50,9 +50,12 @@ describe('boot-envs-dialog permanent rollback (Batch 5)', () => {
     await new Promise((r) => setTimeout(r, 0));
 
     expect(showConfirmToast).toHaveBeenCalledTimes(1);
-    expect(apiPost).toHaveBeenCalledWith('/api/system/machine/boot-environments/promote', {
-      name: '@kiboto-pre-20261201-010203',
-    });
+    // asked in the page: the server's confirmation (OS10-OS-5) takes it as given, never a second dialog
+    expect(apiPost).toHaveBeenCalledWith(
+      '/api/system/machine/boot-environments/promote',
+      { name: '@kiboto-pre-20261201-010203' },
+      { confirmed: true }
+    );
     expect(showToast).toHaveBeenCalled();
   });
 

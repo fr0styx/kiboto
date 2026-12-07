@@ -10,6 +10,15 @@ from types import SimpleNamespace
 
 import pytest
 
+from backend.auth import AuthenticatedPrincipal
+
+# OS10-OS-5: the route asks a person's own sign-in and a confirmation; the tests call it as the
+# page does once asked (conftest treats the confirmation as given)
+_ASKED = {
+    "request": SimpleNamespace(headers={}, url=SimpleNamespace(path="/x"), client=None),
+    "principal": AuthenticatedPrincipal(user_id="u1", username="admin", role_id="admin"),
+}
+
 
 def test_uefi_vm_converts_and_uses_qcow2_nvram(tmp_path, monkeypatch):
     from backend.services import vm_qemu
@@ -91,7 +100,7 @@ async def test_promote_boot_environment_api_and_door_op(monkeypatch):
     # Disabled when machine_key is inactive
     monkeypatch.setattr(machine_key, "active", lambda: False)
     with pytest.raises(HTTPException) as exc:
-        await promote_boot_environment(StartOnceRequest(name="@kiboto-pre-20261201-010203"))
+        await promote_boot_environment(StartOnceRequest(name="@kiboto-pre-20261201-010203"), **_ASKED)
     assert exc.value.status_code == 404
 
     # Active machine_key delegates through door.via -> boot.promote_copy
@@ -107,7 +116,7 @@ async def test_promote_boot_environment_api_and_door_op(monkeypatch):
         "boot_environment_status",
         lambda: {"root_fs": "btrfs", "snapshots": [], "promote_pending": "@kiboto-pre-20261201-010203"},
     )
-    res = await promote_boot_environment(StartOnceRequest(name="@kiboto-pre-20261201-010203"))
+    res = await promote_boot_environment(StartOnceRequest(name="@kiboto-pre-20261201-010203"), **_ASKED)
     assert res["promote_pending"] == "@kiboto-pre-20261201-010203"
     assert res["previous_saved_as"] == "@kiboto-pre-rollback-1"
 
@@ -116,7 +125,7 @@ async def test_promote_boot_environment_api_and_door_op(monkeypatch):
 
     monkeypatch.setattr(boot_environments, "running_from_copy", lambda: True)
     with pytest.raises(ApiError) as said_exc:
-        await promote_boot_environment(StartOnceRequest(name="@kiboto-pre-20261201-010203"))
+        await promote_boot_environment(StartOnceRequest(name="@kiboto-pre-20261201-010203"), **_ASKED)
     assert said_exc.value.status_code == 409
     monkeypatch.setattr(boot_environments, "running_from_copy", lambda: False)
 
@@ -125,13 +134,13 @@ async def test_promote_boot_environment_api_and_door_op(monkeypatch):
 
     monkeypatch.setattr(door, "via", broken)
     with pytest.raises(ApiError) as said_exc:
-        await promote_boot_environment(StartOnceRequest(name="@kiboto-pre-20261201-010203"))
+        await promote_boot_environment(StartOnceRequest(name="@kiboto-pre-20261201-010203"), **_ASKED)
     assert said_exc.value.status_code == 500
 
     # ValueError surfaces as 409 ApiError
     monkeypatch.setattr(door, "via", lambda *a, **kw: (_ for _ in ()).throw(ValueError("not found")))
     with pytest.raises(machine.ApiError):
-        await promote_boot_environment(StartOnceRequest(name="@kiboto-pre-20261201-010203"))
+        await promote_boot_environment(StartOnceRequest(name="@kiboto-pre-20261201-010203"), **_ASKED)
 
     # host_door wrapper forwards to boot_environments.promote_copy
     called = {}

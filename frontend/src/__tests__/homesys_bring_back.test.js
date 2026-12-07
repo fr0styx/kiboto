@@ -52,9 +52,11 @@ describe('bringing private folders back from a copy', () => {
       destructive: false,
       okText: 'Bring these private folders back',
     });
-    expect(post).toHaveBeenCalledWith('/api/system/machine/boot-environments/bring-back', {
-      name: '@kiboto-pre-rollback-1',
-    });
+    expect(post).toHaveBeenCalledWith(
+      '/api/system/machine/boot-environments/bring-back',
+      { name: '@kiboto-pre-rollback-1' },
+      { confirmed: true }
+    );
     expect(showToast).toHaveBeenCalledWith('Brought back: sam', 'success');
     expect(showToast).toHaveBeenCalledWith('Still in the copy: /srv/x', 'warning');
   });
