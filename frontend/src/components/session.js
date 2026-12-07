@@ -5,7 +5,7 @@
 import { apiFetch, setSessionUserProvider } from '../api.js';
 import { setServerAdvanced } from '../advanced.js';
 import { followAccountDesktop } from '../account-desktop-prefs.js';
-import { setLanguage, t } from '../i18n.js';
+import { setLanguage, t, textsComplete } from '../i18n.js';
 import { formatRole } from './role-names.js';
 import { KibotoEventBus } from '../event-bus.js';
 
@@ -41,12 +41,17 @@ let _mfaPrompted = false;
 export function promptRequiredMfa(data) {
   if (!data?.mfa_setup_required || _mfaPrompted) return false;
   _mfaPrompted = true;
-  import('../toast.js')
+  // drawn once: wait for the whole language, not only the sign-in part (OS10-UI-9)
+  textsComplete()
+    .then(() => import('../toast.js'))
     .then((m) =>
       m.showToast(t('mfa.required_now', 'Your role requires two-step sign-in. Set it up to continue.'), 'info')
     )
     .catch(() => {});
-  import('./users.js').then((m) => m.start2FASetup()).catch(() => {});
+  textsComplete()
+    .then(() => import('./users.js'))
+    .then((m) => m.start2FASetup())
+    .catch(() => {});
   return true;
 }
 

@@ -3,7 +3,7 @@
 // for a person asked to choose their own; else two-step setup when it is required. A kid signing in
 // while the owner still had the default password got the owner's setup wizard.
 import { ensureManagementDom } from '../management-dom.js';
-import { t } from '../i18n.js';
+import { t, textsComplete } from '../i18n.js';
 import { showToast } from '../toast.js';
 
 /** 'wizard' | 'own_password' | 'mfa' | null, from the sign-in answer. */
@@ -17,6 +17,7 @@ export function signInStep(data) {
 /** The own-password dialog, with a word on why it opened. */
 export async function chooseOwnPassword(user) {
   if (!user?.id) return false;
+  await textsComplete(); // the dialog is drawn once, in the whole language (OS10-UI-9)
   await ensureManagementDom();
   const users = await import('./users.js');
   users.showResetPasswordModal(user.id, user.username);

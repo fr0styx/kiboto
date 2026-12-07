@@ -530,6 +530,8 @@ Watch together and console share links: the guest pages show their words in the 
 
 Sign-in: a kid's sign-in hours and the reasons a new password can't be used are shown in the reader's language again, not in English.
 
+First run: the setup wizard, the own-password dialog and two-step setup no longer show English buttons in another language on a slow connection; the offline banner on the sign-in screen is translated too.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

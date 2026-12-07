@@ -3,12 +3,14 @@
  * someone signs in with it, or the wizard is opened from Mission Control.
  */
 import { onManagementDom } from '../management-dom.js';
+import { textsComplete } from '../i18n.js';
 
 let _wizard = null;
 let _ready = false;
 
 export function loadSetupWizard() {
-  _wizard ||= import('./setup-wizard.js').then((m) => {
+  // the step bar and its buttons are drawn once: in the whole language, not the sign-in part (OS10-UI-9)
+  _wizard ||= Promise.all([import('./setup-wizard.js'), textsComplete()]).then(([m]) => {
     m.initSetupWizard();
     _ready = true;
     return m;

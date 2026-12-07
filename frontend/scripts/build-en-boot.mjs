@@ -129,6 +129,10 @@ export const SIGNIN_SCRIPTS = [
   'frontend/src/passkeys.js',
   'frontend/src/error-text.js',
   'frontend/src/api.js',
+  // shown on the sign-in screen too: an error toast's Details and Dismiss, the offline banner, the install hint
+  'frontend/src/toast.js',
+  'frontend/src/pwa.js',
+  'frontend/src/connection.js',
 ];
 // Sentences the routes before sign-in send by key (said() in backend/api/auth.py, invites.py and passkeys.py,
 // and the password rules they use): a kid's sign-in hours, why a new password can't be used. They are not
