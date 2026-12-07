@@ -79,4 +79,20 @@ describe('the default-password warning', () => {
     clearDefaultPwdWarning(); // nothing shown any more: nothing to close
     expect(closed).toEqual(['pwd']);
   });
+  it('goes away too when the page drew its emoji as an icon (German, French, Spanish, Chinese)', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({ is_default_password: true });
+    showToast.mockClear();
+    await warnDefaultPassword(putOff(), LONG);
+    const text = showToast.mock.calls[0][0];
+    document.body.innerHTML = `<div id="top-toast-container">
+      <div class="top-toast-item" id="pwd"><div class="tst-msg"><svg class="kb-icon"></svg> </div><button class="top-toast-close"></button></div></div>`;
+    // as icons.js leaves it: the emoji gone, an icon in its place, the words after it
+    document
+      .querySelector('#pwd .tst-msg')
+      .append(`\u26A0\uFE0F ${text}`.replace(/\p{Extended_Pictographic}|\uFE0F/gu, ''));
+    const closed = [];
+    document.querySelector('#pwd .top-toast-close').addEventListener('click', () => closed.push('pwd'));
+    clearDefaultPwdWarning();
+    expect(closed).toEqual(['pwd']);
+  });
 });

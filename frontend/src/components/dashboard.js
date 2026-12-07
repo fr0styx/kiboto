@@ -686,9 +686,15 @@ export async function warnDefaultPassword(store = sessionStorage, waitTextsMs = 
 export function clearDefaultPwdWarning(doc = document) {
   if (!_defaultPwdWarned) return;
   _defaultPwdWarned = false;
-  const text = defaultPwdText();
+  // the page swaps an emoji in a toast for an icon (icons.js), so compare the words without it
+  const bare = (/** @type {string} */ v) =>
+    v
+      .replace(/\p{Extended_Pictographic}|\uFE0F/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const text = bare(defaultPwdText());
   for (const item of doc.querySelectorAll('#top-toast-container .top-toast-item')) {
-    if (item.querySelector('.tst-msg')?.textContent === text)
+    if (bare(item.querySelector('.tst-msg')?.textContent || '') === text)
       /** @type {HTMLElement | null} */ (item.querySelector('.top-toast-close'))?.click();
   }
 }
