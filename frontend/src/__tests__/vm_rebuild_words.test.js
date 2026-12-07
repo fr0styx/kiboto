@@ -34,7 +34,7 @@ const CRASHED = {
     text_key: 'srv.missing',
     params: {},
     text: 'It ran out of memory.',
-    log_tail: 'qemu: cannot allocate',
+    log_tail: ['qemu: cannot allocate', 'qemu: terminating'], // the server sends lines (vm_view.error_view)
   },
   ip_address: '10.0.0.7',
 };
@@ -50,7 +50,13 @@ describe('one state badge, in words (VM rebuild)', () => {
   });
 
   it('reads why it stopped from the key, the text, or the older plain string', () => {
-    expect(lastError(CRASHED)).toEqual({ text: 'It ran out of memory.', log_tail: 'qemu: cannot allocate' });
+    expect(lastError(CRASHED)).toEqual({
+      text: 'It ran out of memory.',
+      log_tail: 'qemu: cannot allocate\nqemu: terminating',
+    });
+    // an older answer kept the tail as one string
+    expect(lastError({ last_error: { text: 'x', log_tail: 'a\nb' } }).log_tail).toBe('a\nb');
+    expect(lastError({ last_error: { text: 'x', log_tail: [] } }).log_tail).toBe('');
     expect(lastError({ last_error: 'plain words' })).toEqual({ text: 'plain words', log_tail: '' });
     expect(lastError({ last_error: { text_key: 'vmx.why' } }).text).toBe('Why it stopped');
     expect(lastError({})).toBeNull();

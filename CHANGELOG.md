@@ -700,6 +700,8 @@ A linked VM copy on ZFS that fails half-way no longer leaves a stray dataset and
 
 Virtual machines: saving Settings a few seconds after the page opened no longer removes the machine's USB and PCI devices, shared folders and extra disks, and the cards keep their description and size.
 
+Virtual machines: "Why it stopped" shows the last lines of the machine's log one per line instead of run together with commas.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

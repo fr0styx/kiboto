@@ -433,7 +433,7 @@ describe('why it stopped, backups, copies and exports (VM rebuild)', () => {
         id: 'c1',
         name: 'box',
         state: 'stopped',
-        last_error: { text_key: 'srv.zz_unknown', text: 'Out of memory.', log_tail: 'line 1\nline 2' },
+        last_error: { text_key: 'srv.zz_unknown', text: 'Out of memory.', log_tail: ['line 1', 'line 2'] },
       },
     ];
   });

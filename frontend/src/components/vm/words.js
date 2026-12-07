@@ -19,13 +19,20 @@ export const isRunning = (vm) => vm?.state === 'running';
 export const isPaused = (vm) => vm?.state === 'paused';
 export const isWindows = (vm) => vm?.os_family === 'windows';
 
+/** A log's last lines as text, one per line: the server sends a list of lines (vm_view.error_view);
+ *  String() of that joined them with commas into one line. An older answer's one string is kept. */
+export function logLines(tail) {
+  if (Array.isArray(tail)) return tail.map((line) => String(line ?? '')).join('\n');
+  return String(tail || '');
+}
+
 /** The last error the server kept for a machine, or null. Accepts the older plain-text field. */
 export function lastError(vm) {
   const e = vm?.last_error;
   if (!e) return null;
   if (typeof e === 'string') return { text: e, log_tail: '' };
   const text = keyText(e.text_key, e.params, e.text || t('vmx.err_generic', 'It stopped with an error.'));
-  return { text, log_tail: String(e.log_tail || '') };
+  return { text, log_tail: logLines(e.log_tail) };
 }
 
 /** True when the machine is off and the server kept why it stopped by itself. */
