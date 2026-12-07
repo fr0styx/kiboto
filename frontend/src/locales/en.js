@@ -11314,7 +11314,7 @@ export default {
   "srv.vmx_no_disk": "This machine has no disk yet. Start it once, then shut it down.",
   "srv.vmx_linked_format": "A linked clone needs a qcow2 system disk.",
   "srv.vmx_linked_snapshots": "A linked clone cannot be made from a disk with snapshots: delete them, or make a full clone.",
-  "srv.vmx_linked_place": "A linked clone needs the disk in the machines' own folder.",
+  "srv.vmx_linked_place": "A linked clone cannot be made of a machine in a dataset or subvolume of its own: make a full clone.",
   "srv.vmx_import_where": "Choose an OVA, OVF or disk file in the ISO folders.",
   "srv.vmx_import_ovf_bad": "The OVF description is not one Kiboto reads.",
   "srv.vmx_import_no_disk": "The machine description names no disk.",

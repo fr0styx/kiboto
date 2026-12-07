@@ -35,6 +35,9 @@ _RASD = "{http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ResourceAllocati
 _OVF = "{http://schemas.dmtf.org/ovf/envelope/1}"
 
 
+LINKED_PLACE = "A linked clone cannot be made of a machine in a dataset or subvolume of its own: make a full clone."
+
+
 class CopyRefused(ValueError):
     def __init__(self, text: str, text_key: str, **params: Any):
         super().__init__(text)
@@ -156,12 +159,16 @@ def clone(
     )  # fmt: skip
     disks = _disks(vm)
     main = next((d for d in disks if d["role"] == "main"), None)
+    if linked:  # refused before the new machine's dataset is made (OS10-APPSVM-5)
+        _linked_ok(vm, main)
     new_dir = _vm_dir(new["id"])
     vm_places.make_own(new["id"])  # a dataset or subvolume of its own on Kiboto OS (ADR 0015)
-    if linked:
-        if not main or main["format"] != "qcow2":
-            raise CopyRefused("A linked clone needs a qcow2 system disk.", "srv.vmx_linked_format")
-        _link(vm, new, main["path"], new_dir)
+    if linked and main:
+        try:
+            _link(vm, new, main["path"], new_dir)
+        except (CopyRefused, vm_tools.ToolError, OSError):
+            _drop_new_place(new["id"])
+            raise
         disks = [d for d in disks if d["role"] != "main"]
     new["secondary_disks"] = []
     copies: list[tuple[dict[str, Any], str]] = []
@@ -187,6 +194,34 @@ def clone(
 
     job_id = _job("vm_clone", f"Clone {vm.get('name')}", name, owner, work, new_vm=new["id"])
     return {"vm_id": new["id"], "job_id": job_id}
+
+
+def _linked_ok(vm: dict[str, Any], main: dict[str, Any] | None) -> None:
+    """CopyRefused when a linked clone can't be made: the system disk is not qcow2, or (unless the
+    machine is a linked one already) it is not on the file system of the machines' folder, where the
+    shared base goes. A machine in a dataset or subvolume of its own, Kiboto OS's default, never is."""
+    if not main or main["format"] != "qcow2":
+        raise CopyRefused("A linked clone needs a qcow2 system disk.", "srv.vmx_linked_format")
+    if vm.get("disk_base"):
+        return
+    try:
+        same = os.stat(main["path"]).st_dev == os.stat(pool_places.vms_root(DATA_DIR)).st_dev
+    except OSError:
+        same = False
+    if not same:
+        raise CopyRefused(LINKED_PLACE, "srv.vmx_linked_place")
+
+
+def _drop_new_place(vm_id: str) -> None:
+    """A clone refused after its folder was made: the empty folder, dataset or subvolume goes."""
+    path = _vm_dir(vm_id)
+    try:
+        if vm_places.kind(path) in ("dataset", "subvolume"):
+            vm_places.drop_after_delete(vm_id)
+        elif os.path.isdir(path) and not os.listdir(path):
+            os.rmdir(path)
+    except OSError as e:
+        logger.warning("[VMs] the empty folder of refused clone %s stays: %s", vm_id, e)
 
 
 def _place_extras(vm: dict[str, Any], new: dict[str, Any], copies: list, new_dir: str) -> None:
@@ -240,7 +275,7 @@ def _link(vm: dict[str, Any], new: dict[str, Any], src_disk: str, new_dir: str, 
     base = vm.get("disk_base") if vm.get("disk_base") and info.get("backing-filename") else None
     if not base:
         if os.stat(src_disk).st_dev != os.stat(bases).st_dev:
-            raise CopyRefused("A linked clone needs the disk in the machines' own folder.", "srv.vmx_linked_place")
+            raise CopyRefused(LINKED_PLACE, "srv.vmx_linked_place")
         base = os.path.join(bases, f"{vm['id']}-{time.strftime('%Y%m%d%H%M%S')}.qcow2")
         os.replace(src_disk, base)
         os.chmod(base, 0o440)

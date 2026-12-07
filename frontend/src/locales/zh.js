@@ -11314,7 +11314,7 @@ export default {
   "srv.vmx_no_disk": "这台虚拟机还没有磁盘。请先启动一次，再关闭。",
   "srv.vmx_linked_format": "链接克隆需要 qcow2 格式的系统盘。",
   "srv.vmx_linked_snapshots": "带快照的磁盘无法做链接克隆：请删除快照，或做完整克隆。",
-  "srv.vmx_linked_place": "链接克隆要求磁盘位于虚拟机自己的文件夹中。",
+  "srv.vmx_linked_place": "拥有独立数据集或子卷的虚拟机无法做链接克隆：请做完整克隆。",
   "srv.vmx_import_where": "请在 ISO 文件夹中选择 OVA、OVF 或磁盘文件。",
   "srv.vmx_import_ovf_bad": "Kiboto 无法读取这个 OVF 描述。",
   "srv.vmx_import_no_disk": "虚拟机描述中没有磁盘。",

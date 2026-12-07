@@ -635,7 +635,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Not in the smaller -core image. A running machine's disks are copied from a snapshot as a job with progress, the guest's files frozen for that moment when its agent answers; backups of deleted machines stay listed and restore as they were or as a new machine. A restore needs room for a whole copy first and, short of it, says before it starts how many GB are missing on which pool. Clone (full or linked), export as OVA or qcow2, and import of OVA, OVF, vmdk, vdi, vhdx, qcow2 or raw disks; a disk that names files outside the import is refused. Tried in tests, not yet on a virtual machine."
+          "note": "Not in the smaller -core image. A running machine's disks are copied from a snapshot as a job with progress, the guest's files frozen for that moment when its agent answers; backups of deleted machines stay listed and restore as they were or as a new machine. A restore needs room for a whole copy first and, short of it, says before it starts how many GB are missing on which pool. Clone (a full copy; a linked copy only of a machine kept in the plain machines' folder, so not of one in a dataset or subvolume of its own, Kiboto OS's default), export as OVA or qcow2, and import of OVA, OVF, vmdk, vdi, vhdx, qcow2 or raw disks; a disk that names files outside the import is refused. Tried in tests, not yet on a virtual machine."
         },
         {
           "id": "vm_backup_plans",

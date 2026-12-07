@@ -506,6 +506,8 @@ Apps: kiboto-docker and kiboto-fan-watchdog are part of Kiboto. They can no long
 
 VMs: a disk can now be made bigger while its machine runs; it always failed with a locked-file error before.
 
+VMs: on Kiboto OS a linked clone of a machine in its own dataset or subvolume is now refused at once with a plain reason (make a full clone), and no longer leaves an empty dataset behind each time.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
