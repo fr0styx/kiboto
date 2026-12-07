@@ -466,6 +466,8 @@ Casting and Watch together: stopping a cast, turning casting off, removing a gue
 
 Videos: choosing Automatic quality now follows you to your other devices, like the other player settings.
 
+Videos: converted copies kept in the background are limited to one per person and four at once, so one reader can no longer keep the NAS busy for days.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -61,6 +61,9 @@ class Options:
         return "|".join([self.mode, *extra])
 
 
+MAX_TRACK = 100  # sound or subtitle track numbers a file can have
+
+
 def options(
     mode: str = FULL,
     audio: int | None = None,
@@ -73,6 +76,8 @@ def options(
     q = quality or DEFAULT_QUALITY
     if q not in QUALITY_LONG_SIDE:
         raise ValueError("quality is original, 1080, 720 or phone")
+    if any(n is not None and not 0 <= n < MAX_TRACK for n in (audio, burn)):
+        raise ValueError(f"a track number is 0 to {MAX_TRACK - 1}")  # each new number was a new conversion (FM-17)
     return Options(mode, audio, 6 if channels == 6 else 2, burn if mode == FULL else None, q)
 
 

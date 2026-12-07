@@ -138,10 +138,36 @@ def test_the_converted_file_is_served_with_ranges(client, auth_headers, monkeypa
         )
         prepared = []
         monkeypatch.setattr(video_compat, "SHORT_S", 0.0)
-        monkeypatch.setattr(video_compat, "prepare", lambda *a: prepared.append(a) or True)
+        monkeypatch.setattr(video_compat, "prepare", lambda *a, **_kw: prepared.append(a) or True)
         r = client.get("/api/fs/video/converted", params={"path": path, "mode": "full"}, headers=auth_headers)
         assert r.status_code == 202 and prepared
         r = client.get("/api/fs/stream/compat", params={"path": path, "mode": "copy"}, headers=auth_headers)
         assert r.status_code == 200 and _frames(r.content) == 20
     finally:
         os.remove(path)
+
+
+def test_background_conversions_are_capped_per_person_and_in_all(monkeypatch, tmp_path):
+    """FM-17: a reader can't queue unlimited background conversions: one per person and four in all
+    wait at once; above that the viewer streams live. A track number is bounded too."""
+    monkeypatch.setattr(video_compat, "_preparing", {})
+    monkeypatch.setattr(video_compat, "keeps", lambda p: True)
+    monkeypatch.setattr(video_compat, "cached", lambda p, m: None)
+    started = []
+    monkeypatch.setattr(
+        video_compat.threading,
+        "Thread",
+        lambda target, name, daemon: type("T", (), {"start": lambda self: started.append(name)})(),
+    )
+    clip = str(tmp_path / "a.mkv")
+    assert video_compat.prepare(clip, video_compat.FULL, 300, "ana") is True
+    assert video_compat.prepare(clip + "2", video_compat.FULL, 300, "Ana") is False  # one each
+    for n, who in enumerate(("bo", "cy", "di")):
+        assert video_compat.prepare(f"{clip}{n + 3}", video_compat.FULL, 300, who) is True
+    assert video_compat.prepare(clip + "9", video_compat.FULL, 300, "ed") is False  # four in all
+    assert len(started) == 4
+    with pytest.raises(ValueError):
+        video_compat.options(video_compat.FULL, audio=100)
+    with pytest.raises(ValueError):
+        video_compat.options(video_compat.FULL, burn=-1)
+    assert video_compat.options(video_compat.FULL, audio=3, burn=2).audio == 3

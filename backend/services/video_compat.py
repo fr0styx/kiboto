@@ -487,7 +487,9 @@ def stream(
 SHORT_S = 120.0  # clips up to two minutes are converted on the spot (about a second) before playing
 CACHE_MAX_S = 20 * 60.0  # longer ones stream live, and up to this length are kept for next time
 _VERSION = "1"
-_preparing: set[str] = set()
+_preparing: dict[str, str] = {}  # conversion key -> who asked ("" for Kiboto's own)
+MAX_PREPARING = 4  # background conversions at once, everyone's (FM-17)
+MAX_PREPARING_EACH = 1  # and for one person
 _prep_lock = threading.Lock()
 
 
@@ -565,16 +567,21 @@ def convert_file(path: str, mode: str | Options, background: bool = False) -> st
     return target
 
 
-def prepare(path: str, mode: str | Options, duration: float | None) -> bool:
+def prepare(path: str, mode: str | Options, duration: float | None, who: str = "") -> bool:
     """Converts a clip into the cache in the background, shown in the Jobs centre; False when it
-    is kept already, being prepared, too long to keep, or inside an encrypted folder."""
+    is kept already, being prepared, too long to keep, or inside an encrypted folder, and when
+    MAX_PREPARING are under way, or MAX_PREPARING_EACH for this person (FM-17): the viewer then
+    streams it live, which has its own two slots."""
     if not keeps(path) or (duration or 0) > CACHE_MAX_S or cached(path, mode):
         return False
     key = f"{_opts(mode).key()}|{path}"
+    who = (who or "").lower()
     with _prep_lock:
-        if key in _preparing:
+        if key in _preparing or len(_preparing) >= MAX_PREPARING:
             return False
-        _preparing.add(key)
+        if who and sum(1 for w in _preparing.values() if w == who) >= MAX_PREPARING_EACH:
+            return False
+        _preparing[key] = who
 
     def work():
         from backend.services.jobs import job_manager
@@ -591,7 +598,7 @@ def prepare(path: str, mode: str | Options, duration: float | None) -> bool:
             job_manager.finish(job.id, "error", str(e))
         finally:
             with _prep_lock:
-                _preparing.discard(key)
+                _preparing.pop(key, None)
 
     threading.Thread(target=work, name="video-prepare", daemon=True).start()
     return True

@@ -459,7 +459,7 @@ def fs_video_converted(
     if kept is None:
         duration = float(((media_info.probe(target) or {}).get("duration")) or 0)
         if duration > video_compat.SHORT_S:
-            video_compat.prepare(target, opts, duration)
+            video_compat.prepare(target, opts, duration, principal.username or "")
             return Response(status_code=202, content=b'{"status":"preparing"}', media_type="application/json")
         try:
             kept = video_compat.convert_file(target, opts)

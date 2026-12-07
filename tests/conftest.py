@@ -364,6 +364,14 @@ def _fresh_private_passes(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_video_prepares(monkeypatch):
+    """No background conversion one test queued counts against the cap in the next (video_compat, FM-17)."""
+    from backend.services import video_compat
+
+    monkeypatch.setattr(video_compat, "_preparing", {})
+
+
+@pytest.fixture(autouse=True)
 def _fresh_docker_proxy_grants(monkeypatch):
     """No container one test created through the Docker proxy is known to the next (_GRANTED)."""
     from backend import docker_proxy
