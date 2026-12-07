@@ -91,6 +91,9 @@ def _read_new(path: str) -> list[dict[str, str]]:
     return out
 
 
+NO_SUCH_ACCOUNT = "(no such account)"  # the same words as api/auth.NO_SUCH_ACCOUNT for the web
+
+
 def check_once(path: str = AUTH_LOG) -> int:
     """Counts the new failures; returns how many there were."""
     from backend.services import ip_block
@@ -100,15 +103,15 @@ def check_once(path: str = AUTH_LOG) -> int:
     for f in failures:
         if ip_block.record_auth_failure(f["ip"], "SMB"):
             log_security_event("auth.lockout", "failure", actor_ip=f["ip"], details={"service": "SMB"})
-    for (ip, user), count in Counter((f["ip"], f["user"]) for f in failures).items():
-        who = get_user_by_username(user) if user else None  # the person sees it in My activity
+    named: Counter[tuple[str, str | None, str | None]] = Counter()
+    for f in failures:
+        who = get_user_by_username(f["user"]) if f["user"] else None  # the person sees it in My activity
+        # a typed name with no account (a password typed in the name field) is never kept (FM-13)
+        user = f["user"] if who else NO_SUCH_ACCOUNT if f["user"] else None
+        named[(f["ip"], user, who["id"] if who else None)] += 1
+    for (ip, user, uid), count in named.items():
         log_security_event(
-            "smb.login.failure",
-            "failure",
-            actor_id=who["id"] if who else None,
-            actor_username=user or None,
-            actor_ip=ip,
-            details={"count": count},
+            "smb.login.failure", "failure", actor_id=uid, actor_username=user, actor_ip=ip, details={"count": count}
         )
     return len(failures)
 

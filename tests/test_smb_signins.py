@@ -23,6 +23,11 @@ def log(tmp_path, monkeypatch):
     ip_block._reset_for_tests()
     events = []
     monkeypatch.setattr("backend.users_db.log_security_event", lambda *a, **k: events.append((a, k)))
+    accounts = {"ana": 7, "ben": 8}
+    monkeypatch.setattr(
+        "backend.users_db.get_user_by_username",
+        lambda name, **_kw: {"id": accounts[name], "username": name} if name in accounts else None,
+    )
     monkeypatch.setattr(
         ip_block, "block", lambda ip, reason, seconds=None: events.append(("block", ip, reason)) or True
     )
@@ -62,6 +67,21 @@ def test_new_failures_are_counted_once_and_old_ones_not_at_all(log):
     assert smb_signins.check_once(log.path) == 0  # nothing new; the half line waits
     _add(log.path, _line()[40:])
     assert smb_signins.check_once(log.path) == 1
+
+
+def test_a_name_with_no_account_is_never_kept(log):
+    """FM-13: a name typed at a Windows prompt that has no account (often a password typed in the
+    name field) is written down as the placeholder, as the web sign-in does; real names stay."""
+    smb_signins.check_once(log.path)
+    _add(log.path, _line(user="Summer2026!"), _line(user="hunter2"), _line(user="ana"))
+    assert smb_signins.check_once(log.path) == 3
+    history = [k for a, k in (e for e in log.events if len(e) == 2) if a and a[0] == "smb.login.failure"]
+    rows = sorted((h["actor_username"], h["actor_id"], h["details"]["count"]) for h in history)
+    assert rows == [(smb_signins.NO_SUCH_ACCOUNT, None, 2), ("ana", 7, 1)]
+    assert "Summer2026!" not in json.dumps(log.events) and "hunter2" not in json.dumps(log.events)
+    from backend.api.auth import NO_SUCH_ACCOUNT
+
+    assert smb_signins.NO_SUCH_ACCOUNT == NO_SUCH_ACCOUNT
 
 
 def test_twenty_failures_block_the_address_and_say_so(log):

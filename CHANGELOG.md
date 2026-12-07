@@ -180,6 +180,8 @@ Files: zipping, copying, moving or archiving the homes folder or the pool above 
 
 Files and search: another person's private folder opened through its snapshot folders (btrfs `@snapshots`, ZFS .zfs/snapshot) now asks for the administrator's own password, like the folder itself.
 
+SMB: a failed sign-in with a name that has no account no longer keeps, shows or forwards that name; it is recorded as "(no such account)", as on the web.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
