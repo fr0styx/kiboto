@@ -184,6 +184,8 @@ SMB: a failed sign-in with a name that has no account no longer keeps, shows or 
 
 Previous versions: a link kept inside a snapshot is no longer followed, so it can't serve another shared folder's file as a version.
 
+Files: an administrator's transfer list, Recycle Bin restores and the list of casts no longer show or move another person's private files until that folder is opened with the administrator's password.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

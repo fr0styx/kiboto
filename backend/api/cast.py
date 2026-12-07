@@ -107,7 +107,13 @@ async def post_cast_session(
 async def get_cast_sessions(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
     """{sessions}: the casts this person started (an administrator: every one), as last seen, so a
     player opened again on the same film shows its controls."""
-    return {"sessions": await asyncio.to_thread(cast_session.mine, principal.username, _admin(principal))}
+    sessions = await asyncio.to_thread(cast_session.mine, principal.username, _admin(principal))
+    from backend.services import private_pass
+
+    for s in sessions:  # another person's film from their private folder: not named while it is shut (FM-19)
+        if s.get("path") and private_pass.shut_to(str(s["path"]), principal, resolve=False):
+            s.update(name="", path="")
+    return {"sessions": sessions}
 
 
 @router.get("/cast/paired", dependencies=[ADMIN])

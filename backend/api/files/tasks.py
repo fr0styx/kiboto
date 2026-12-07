@@ -23,7 +23,19 @@ router = APIRouter()
 def fs_list_transfers(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     from backend.services.fs_transfer import transfer_manager
 
-    return {"status": "ok", "tasks": transfer_manager.list_tasks(owner=_task_owner_filter(principal))}
+    tasks = transfer_manager.list_tasks(owner=_task_owner_filter(principal))
+    return {"status": "ok", "tasks": [t for t in tasks if not _shut(t, principal)]}
+
+
+def _shut(task: dict, principal: AuthenticatedPrincipal | None) -> bool:
+    """Another person's task in a private folder still shut to this administrator: its paths and
+    the file it is at are left out of their list and stream, like the folder (FM-19)."""
+    from backend.services import private_pass
+
+    if not principal or str(task.get("owner") or "").lower() == (principal.username or "").lower():
+        return False
+    paths = [*(task.get("sources") or []), task.get("destination") or "", task.get("current_file") or ""]
+    return any(p and private_pass.shut_to(str(p), principal, resolve=False) for p in paths)
 
 
 def _for_me(payload: dict, owner: str | None, me: str) -> dict | None:
@@ -36,6 +48,15 @@ def _for_me(payload: dict, owner: str | None, me: str) -> dict | None:
     if owner is not None and (payload.get("task") or payload).get("owner") != owner:
         return None
     return payload
+
+
+def _for_principal(payload: dict, owner: str | None, principal: AuthenticatedPrincipal) -> dict | None:
+    """_for_me, and never a task in another person's private folder that is shut (FM-19)."""
+    me = ((principal.username or "").lower() or "-") if principal else ""
+    seen = _for_me(payload, owner, me)
+    if seen is not None and isinstance(seen.get("task"), dict) and _shut(seen["task"], principal):
+        return None
+    return seen
 
 
 @router.get("/fs/transfers/stream")
@@ -52,8 +73,8 @@ async def fs_transfers_stream(
     async def event_generator():
         try:
             owner = _task_owner_filter(principal)
-            me = ((principal.username or "").lower() or "-") if principal else ""
-            initial_data = json.dumps({"event": "snapshot", "tasks": transfer_manager.list_tasks(owner=owner)})
+            tasks = [t for t in transfer_manager.list_tasks(owner=owner) if not _shut(t, principal)]
+            initial_data = json.dumps({"event": "snapshot", "tasks": tasks})
             yield f"event: snapshot\ndata: {initial_data}\n\n"
 
             while True:
@@ -61,7 +82,7 @@ async def fs_transfers_stream(
                     break
                 try:
                     payload = await asyncio.wait_for(queue.get(), timeout=15.0)
-                    payload = _for_me(payload, owner, me)
+                    payload = _for_principal(payload, owner, principal)
                     if payload is None:
                         continue
                     evt_type = payload.get("event", "update")

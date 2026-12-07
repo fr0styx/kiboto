@@ -118,6 +118,8 @@ def _restore(req: TrashRestoreRequest, principal: AuthenticatedPrincipal) -> dic
         if not orig:
             raise HTTPException(status_code=403, detail="You can't restore this item.")
         check_user_path_access(orig, principal, write=True)
+    elif orig:  # an administrator too: another person's private folder asks first (FM-19)
+        check_user_path_access(orig, principal, write=True)
     if req.target_path and os.path.isdir(req.target_path):
         dest = os.path.join(req.target_path, orig_name)
     elif orig:
