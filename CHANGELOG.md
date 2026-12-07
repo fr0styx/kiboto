@@ -120,6 +120,10 @@ Lost phone or tablet also removes the person's passkeys (ticked by default) and 
 
 Kiboto OS: before setup is done, the install's root password over SSH is also accepted from the machine's own global IPv6 network; other global addresses are still refused.
 
+Administrators give their own password to open another person's private folder; it stays open to them for 15 minutes in that browser, and each opening is recorded (who, whose folder, when).
+
+API tokens no longer open another person's private folder.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -299,6 +303,8 @@ Kiboto OS: changes to shared folders are saved again when the file server's sett
 Kiboto OS: no more warning at start that the service files were not checked, and no half-written service file left behind after a power cut.
 
 Snapshots: taking a snapshot of a pool's folder, "Snapshot now" and the override delete of a locked snapshot now answer with an error and its reason when nothing was made or deleted, instead of a success.
+
+The features page no longer says private folders are shut to everyone else without mentioning administrators.
 
 #### New
 

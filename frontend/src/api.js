@@ -158,6 +158,28 @@ export function setConfirmationHandler(fn) {
   _confirmationHandler = typeof fn === 'function' ? fn : null;
 }
 
+// Another person's private folder (FM-25a): the server answers 403 "private_folder_password" until
+// an administrator gives their own password (POST /api/auth/private-folder-pass); the registered
+// handler asks for it and says whether the folder is open now, and the request is sent once more.
+let _privateFolderHandler = null;
+
+export function setPrivateFolderHandler(fn) {
+  _privateFolderHandler = typeof fn === 'function' ? fn : null;
+}
+
+async function _privateFolderRetry(res, endpoint, options) {
+  if (!_privateFolderHandler) return null;
+  let info;
+  try {
+    info = await res.clone().json();
+  } catch (e) {
+    return null;
+  }
+  if (!info || info.error !== 'private_folder_password') return null;
+  if (!(await _privateFolderHandler(info))) return null;
+  return request(endpoint, { ...options, _privateRetry: true });
+}
+
 async function _askToConfirm(info) {
   if (_confirmationHandler) return Boolean(await _confirmationHandler(info));
   if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
@@ -169,7 +191,8 @@ async function _askToConfirm(info) {
 /**
  * @param {string} endpoint
  * @param {{ method?: string, headers?: Record<string, string>, body?: any, signal?: AbortSignal, timeout?: number,
- *   confirmed?: boolean, _confirmRetry?: boolean, _reauthRetry?: boolean, [key: string]: any }} [options]
+ *   confirmed?: boolean, _confirmRetry?: boolean, _reauthRetry?: boolean, _privateRetry?: boolean,
+ *   [key: string]: any }} [options]
  */
 async function request(endpoint, options = {}) {
   if (typeof endpoint !== 'string' || !endpoint.startsWith('/') || endpoint.startsWith('//')) {
@@ -283,6 +306,11 @@ async function request(endpoint, options = {}) {
   if (res.status === 423 && res.headers?.get?.('X-Session-Locked') === '1') {
     // the desktop was locked on this session (in this tab or another): the lock screen shows here too
     KibotoEventBus.emit('auth:session-locked', { url });
+  }
+
+  if (res.status === 403 && !options._privateRetry) {
+    const again = await _privateFolderRetry(res, endpoint, options);
+    if (again) return again;
   }
 
   if (res.status === 428 && !options._confirmRetry) {

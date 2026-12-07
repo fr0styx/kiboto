@@ -22,6 +22,7 @@ def create_stream_ticket(
     folders: list[str] | None = None,
     token_id: str = "",
     api_token: bool = False,
+    session_created: float | None = None,
 ) -> str:
     """A token's folder limit goes into its tickets: a ticket must not reach more than the
     credential that asked for it (NSEC-1). A ticket an API token asked for stays an API token's:
@@ -43,6 +44,7 @@ def create_stream_ticket(
             "folders": list(folders or []),
             "token_id": token_id,
             "api_token": bool(api_token),
+            "session_created": session_created,  # the browser session it came from (private_pass)
             "expires_at": now + 60,
         }
     return ticket
@@ -63,6 +65,7 @@ def validate_and_consume_stream_ticket(ticket: str) -> dict[str, Any] | None:
                 "folders": list(entry.get("folders") or []),
                 "token_id": entry.get("token_id", ""),
                 "is_stream_ticket": True,
+                **({"session_created": entry["session_created"]} if entry.get("session_created") else {}),
                 **({"is_api_token": True} if entry.get("api_token") else {}),
             }
     return None

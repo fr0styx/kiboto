@@ -115,6 +115,7 @@ def check_user_path_access(
             raise HTTPException(status_code=403, detail="This API token is limited to other folders.")
     refuse_others_cloud(req_path, principal)
     if _is_files_admin(principal):
+        _refuse_private_without_pass(req_path, principal)
         return
     if write and getattr(principal, "role_id", "") in READ_ONLY_ROLES:
         raise HTTPException(status_code=403, detail="Guests have read-only access, in their own folder too.")
@@ -155,6 +156,18 @@ def check_user_path_access(
         raise HTTPException(status_code=403, detail="You don't have access to this folder.")
     if write and level != "write":
         raise HTTPException(status_code=403, detail="You have read-only access to this folder.")
+
+
+def _refuse_private_without_pass(req_path: str, principal: AuthenticatedPrincipal) -> None:
+    """Another person's private folder opens to an administrator only after their own password, for
+    a while per session (FM-25a, services/private_pass)."""
+    from backend.services import private_pass
+
+    raw = str(req_path or "").strip()
+    path = raw if os.path.isabs(raw) else (resolve_within(raw, ALLOWED_BROWSE_ROOTS) if raw else "")
+    owner = private_pass.shut_to(path or "", principal)
+    if owner:
+        raise private_pass.refusal(owner, raw)
 
 
 def refuse_encrypted_mount(path: str) -> None:
@@ -213,7 +226,10 @@ def indexed_path_checker(principal: AuthenticatedPrincipal | None, write: bool =
         inner = indexed_path_checker(without_folders(principal), write)
         return lambda path: within_token_folders(path, folders) and inner(path)
     if _is_files_admin(principal):
-        return lambda _path: True
+        from backend.services import private_pass
+
+        # another person's private folder stays out until its password was given (FM-25a)
+        return lambda path: not private_pass.shut_to(path, principal, resolve=False)
     if write and getattr(principal, "role_id", "") in READ_ONLY_ROLES:
         return lambda _path: False
     from backend import places

@@ -805,6 +805,7 @@ export default {
   "srv.power_no_command": "This system has no command Kiboto can use to restart or shut down.",
   "srv.power_no_host_command": "Kiboto can't do this from here: it runs in a container, and the host's {name} command is not mounted at /host/{name}. Use the NAS's own menu for now.",
   "srv.power_nobody": "Nothing can switch this NAS off when the battery runs out: Kiboto has no shutdown command here. Set up the host’s own UPS shutdown.",
+  "srv.private_folder_password": "This is {owner}'s private folder. Enter your own password to open it; it stays open for {minutes} minutes and the opening is recorded.",
   "srv.pw_common": "That password is one of the 10,000 most used ones, so it is guessed first. Please choose another.",
   "srv.pw_default": "Please choose a password other than the default.",
   "srv.pw_leaked": "That password appears in known data leaks ({times, plural, one {# time} other {{count} times}}), so it is tried early in attacks. Please choose another.",

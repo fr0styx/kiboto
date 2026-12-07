@@ -66,6 +66,7 @@ export default {
   "err.not_found": "Das wurde nicht gefunden.",
   "err.not_needed": "Ihr Kontopasswort öffnet die Netzwerkfreigaben bereits.",
   "err.not_on_this_host": "Das wird in den Einstellungen des Host-Systems geändert, nicht in Kiboto.",
+  "err.not_private": "Das ist nicht der private Ordner einer anderen Person.",
   "err.not_ready": "Das ist noch nicht bereit.",
   "err.not_video": "Nur ein Video kann gemeinsam angesehen werden.",
   "err.nothing_chosen": "Wählen Sie zuerst aus, was geschehen soll.",

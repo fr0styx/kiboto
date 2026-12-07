@@ -66,6 +66,7 @@ export default {
   "err.not_found": "未找到。",
   "err.not_needed": "你的账户密码已经可以打开网络共享。",
   "err.not_on_this_host": "这需要在主机系统自己的设置中更改，而不是在 Kiboto 中。",
+  "err.not_private": "那不是另一个人的私人文件夹。",
   "err.not_ready": "它还没有准备好。",
   "err.not_video": "只有视频可以一起观看。",
   "err.nothing_chosen": "请先选择要做什么。",

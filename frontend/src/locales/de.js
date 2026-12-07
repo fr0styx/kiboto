@@ -14044,4 +14044,12 @@ export default {
   "actlog.way_smb_own": "Ihr Passwort für die freigegebenen Ordner (SMB)",
   "actlog.way_smb_new": "Ein neues erstellen",
   "actlog.way_smb_account": "Ihr Kontopasswort öffnet auch die freigegebenen Ordner (SMB)",
+  "pfp.title": "Privater Ordner von {owner}",
+  "pfp.msg": "Das ist der private Ordner von {owner}. Geben Sie Ihr eigenes Passwort ein, um ihn zu öffnen. Er bleibt in diesem Browser {minutes} Minuten für Sie geöffnet, und das Öffnen wird protokolliert.",
+  "pfp.open": "Öffnen",
+  "pfp.failed": "Der Ordner wurde nicht geöffnet.",
+  "srv.private_folder_password": "Das ist der private Ordner von {owner}. Geben Sie Ihr eigenes Passwort ein, um ihn zu öffnen; er bleibt {minutes} Minuten geöffnet, und das Öffnen wird protokolliert.",
+  "seclog.private_opened": "{user} hat das eigene Passwort eingegeben, um den privaten Ordner einer anderen Person zu öffnen",
+  "seclog.private_refused": "{user} hat ein falsches Passwort eingegeben, um den privaten Ordner einer anderen Person zu öffnen",
+  "err.not_private": "Das ist nicht der private Ordner einer anderen Person.",
 };

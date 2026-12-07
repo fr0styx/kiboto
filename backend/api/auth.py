@@ -891,6 +891,58 @@ async def enable_mfa(data: MfaEnableRequest, request: Request):
     }
 
 
+class PrivateFolderPass(BaseModel):
+    path: str = Field(..., min_length=1, max_length=4096)
+    current_password: str = Field(default="", max_length=256)
+
+
+@router.post(
+    "/auth/private-folder-pass", dependencies=[Depends(require_scope("superadmin", "storage:admin", "shares:manage"))]
+)
+async def open_private_folder(data: PrivateFolderPass, request: Request):
+    """An administrator opens another person's private folder with their own password (FM-25a): it
+    stays open for that person's folder in this browser session for private_pass.GRACE_SECONDS.
+    Every entry is written to the security log: who, whose folder, when; a wrong one too."""
+    from backend.services import private_pass
+
+    user = _get_authenticated_user(request)
+    if not user:
+        return error_response(401, "Not authenticated.")
+    if not _is_person_session(user):
+        return error_response(403, "Only a person signed in to Kiboto can do this.", error="session_required")
+    principal = get_current_principal(request)
+    owner = private_pass.others_owner(data.path, principal)
+    if not owner:
+        return error_response(400, "That is not another person's private folder.", error="not_private")
+    lock_key = f"private-pass:{user['id']}"
+    wait = _lockout_remaining(lock_key)
+    if wait > 0:
+        return _rate_limited(wait)
+    ip = _client_ip(request)
+    if not await _verify_current_password(user, data.current_password):
+        _register_failure(lock_key, is_ip=False)
+        log_security_event(
+            "files.private_folder.refused",
+            "failure",
+            actor_id=user["id"],
+            actor_username=user["username"],
+            actor_ip=ip,
+            details={"owner": owner},
+        )
+        return error_response(403, "Enter your own password to open it.", error="invalid_credentials")
+    _clear_failures(lock_key)
+    until = private_pass.grant(principal, owner)
+    log_security_event(
+        "files.private_folder.opened",
+        "success",
+        actor_id=user["id"],
+        actor_username=user["username"],
+        actor_ip=ip,
+        details={"owner": owner, "minutes": private_pass.GRACE_SECONDS // 60},
+    )
+    return {"status": "ok", "owner": owner, "until": until, "minutes": private_pass.GRACE_SECONDS // 60}
+
+
 class SmbPasswordRequest(BaseModel):
     current_password: str = ""
 
@@ -1067,6 +1119,15 @@ from backend.tickets import (
 )
 
 
+def _session_created(request: Request) -> float | None:
+    """When this request's sign-in session began: names the browser session (private_pass)."""
+    sess = getattr(request.state, "session", None)
+    if not sess:
+        token = extract_token(request)
+        sess = get_current_session(token) if token else None
+    return (sess or {}).get("created_at") or None
+
+
 @router.post("/auth/ticket")
 def request_stream_ticket(request: Request):
     """Generate a single-use, 60-second ticket for SSE or WebSocket connections."""
@@ -1084,6 +1145,7 @@ def request_stream_ticket(request: Request):
         folders=user.get("folders") or [],
         token_id=user.get("token_id", ""),
         api_token=bool(user.get("is_api_token")),  # still an API token's ticket (OS9-10)
+        session_created=None if user.get("is_api_token") else _session_created(request),
     )
     return {"status": "ok", "ticket": ticket, "expires_in": 60}
 

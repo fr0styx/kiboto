@@ -14044,4 +14044,12 @@ export default {
   "actlog.way_smb_own": "Your shared folders password (SMB)",
   "actlog.way_smb_new": "Make a new one",
   "actlog.way_smb_account": "Your account password also opens the shared folders (SMB)",
+  "pfp.title": "{owner}'s private folder",
+  "pfp.msg": "This is {owner}'s private folder. Enter your own password to open it. It stays open for you for {minutes} minutes in this browser, and the opening is recorded.",
+  "pfp.open": "Open",
+  "pfp.failed": "The folder wasn't opened.",
+  "srv.private_folder_password": "This is {owner}'s private folder. Enter your own password to open it; it stays open for {minutes} minutes and the opening is recorded.",
+  "seclog.private_opened": "{user} gave their password to open another person's private folder",
+  "seclog.private_refused": "{user} gave a wrong password to open another person's private folder",
+  "err.not_private": "That is not another person's private folder.",
 };

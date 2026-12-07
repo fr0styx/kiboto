@@ -14044,4 +14044,12 @@ export default {
   "actlog.way_smb_own": "Votre mot de passe des dossiers partagés (SMB)",
   "actlog.way_smb_new": "En créer un nouveau",
   "actlog.way_smb_account": "Le mot de passe de votre compte ouvre aussi les dossiers partagés (SMB)",
+  "pfp.title": "Dossier privé de {owner}",
+  "pfp.msg": "C'est le dossier privé de {owner}. Saisissez votre propre mot de passe pour l'ouvrir. Il reste ouvert pour vous {minutes} minutes dans ce navigateur, et l'ouverture est enregistrée.",
+  "pfp.open": "Ouvrir",
+  "pfp.failed": "Le dossier n'a pas été ouvert.",
+  "srv.private_folder_password": "C'est le dossier privé de {owner}. Saisissez votre propre mot de passe pour l'ouvrir ; il reste ouvert {minutes} minutes et l'ouverture est enregistrée.",
+  "seclog.private_opened": "{user} a saisi son mot de passe pour ouvrir le dossier privé d'une autre personne",
+  "seclog.private_refused": "{user} a saisi un mauvais mot de passe pour ouvrir le dossier privé d'une autre personne",
+  "err.not_private": "Ce n'est pas le dossier privé d'une autre personne.",
 };

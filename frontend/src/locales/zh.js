@@ -14044,4 +14044,12 @@ export default {
   "actlog.way_smb_own": "你的共享文件夹密码（SMB）",
   "actlog.way_smb_new": "生成新的",
   "actlog.way_smb_account": "你的账户密码也能打开共享文件夹（SMB）",
+  "pfp.title": "{owner} 的私人文件夹",
+  "pfp.msg": "这是 {owner} 的私人文件夹。请输入你自己的密码来打开它。它会在此浏览器中为你保持打开 {minutes} 分钟，且打开会被记录。",
+  "pfp.open": "打开",
+  "pfp.failed": "文件夹未打开。",
+  "srv.private_folder_password": "这是 {owner} 的私人文件夹。请输入你自己的密码来打开它；它会保持打开 {minutes} 分钟，且打开会被记录。",
+  "seclog.private_opened": "{user} 输入了自己的密码以打开另一个人的私人文件夹",
+  "seclog.private_refused": "{user} 输入了错误的密码，试图打开另一个人的私人文件夹",
+  "err.not_private": "那不是另一个人的私人文件夹。",
 };

@@ -326,6 +326,8 @@ def may_restore_into(name: str, rel: str, principal: Any) -> None:
     try:
         check_user_path_access(target, principal, write=True)
     except HTTPException as e:
+        if getattr(e, "error", "") == "private_folder_password":
+            raise  # the page asks for the administrator's password and tries again (FM-25a)
         raise PermissionError(str(e.detail)) from None
 
 
@@ -674,12 +676,18 @@ def browse(
         listing = listing_here(name, rel, pool_id or "", pal=pal)
     entries = listing["entries"]
     if principal is not None:
-        from backend.services.path_access import user_can_access_path
+        from fastapi import HTTPException
+
+        from backend.services.path_access import check_user_path_access, user_can_access_path
 
         pal = pal or _pal()
         here = os.path.join(_live_root(name, pal, pool_id or _pool_of(name, pal)), listing["path"])
-        if not user_can_access_path(here, principal, allow_list=True):
-            raise PermissionError("You don't have access to this folder.")
+        try:
+            check_user_path_access(here, principal, allow_list=True)
+        except HTTPException as e:
+            if getattr(e, "error", "") == "private_folder_password":
+                raise  # the page asks for the administrator's password and tries again (FM-25a)
+            raise PermissionError("You don't have access to this folder.") from None
         entries = [
             e for e in entries if user_can_access_path(os.path.join(here, e["name"]), principal, allow_list=e["is_dir"])
         ]

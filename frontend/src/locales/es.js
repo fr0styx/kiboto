@@ -14044,4 +14044,12 @@ export default {
   "actlog.way_smb_own": "Tu contraseña de las carpetas compartidas (SMB)",
   "actlog.way_smb_new": "Crear una nueva",
   "actlog.way_smb_account": "La contraseña de tu cuenta también abre las carpetas compartidas (SMB)",
+  "pfp.title": "Carpeta privada de {owner}",
+  "pfp.msg": "Esta es la carpeta privada de {owner}. Escribe tu propia contraseña para abrirla. Permanece abierta para ti {minutes} minutos en este navegador, y la apertura queda registrada.",
+  "pfp.open": "Abrir",
+  "pfp.failed": "La carpeta no se abrió.",
+  "srv.private_folder_password": "Esta es la carpeta privada de {owner}. Escribe tu propia contraseña para abrirla; permanece abierta {minutes} minutos y la apertura queda registrada.",
+  "seclog.private_opened": "{user} escribió su contraseña para abrir la carpeta privada de otra persona",
+  "seclog.private_refused": "{user} escribió una contraseña incorrecta para abrir la carpeta privada de otra persona",
+  "err.not_private": "Esa no es la carpeta privada de otra persona.",
 };

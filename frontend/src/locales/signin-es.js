@@ -66,6 +66,7 @@ export default {
   "err.not_found": "No se encontró.",
   "err.not_needed": "La contraseña de tu cuenta ya abre las carpetas de red.",
   "err.not_on_this_host": "Esto se cambia en los ajustes del propio sistema anfitrión, no en Kiboto.",
+  "err.not_private": "Esa no es la carpeta privada de otra persona.",
   "err.not_ready": "Eso aún no está listo.",
   "err.not_video": "Solo se puede ver un vídeo en grupo.",
   "err.nothing_chosen": "Elige primero qué hacer.",

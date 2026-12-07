@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1229 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1230 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -129,6 +129,7 @@ request and response schemas.
 | `POST` | `/api/v1/auth/mfa/enable` | signed in ⏱ | Enable Mfa |
 | `POST` | `/api/v1/auth/mfa/setup` | signed in | Setup Mfa |
 | `GET` | `/api/v1/auth/mfa/status` | signed in | Get Mfa Status |
+| `POST` | `/api/v1/auth/private-folder-pass` | any of `superadmin`, `storage:admin`, `shares:manage` ⏱ | An administrator opens another person's private folder with their own password (FM-25a): it stays open for that person's folder in this b… |
 | `DELETE` | `/api/v1/auth/sessions` | signed in | Revoke All Other Sessions |
 | `GET` | `/api/v1/auth/sessions` | signed in | Get My Active Sessions |
 | `DELETE` | `/api/v1/auth/sessions/{session_id_hash}` | signed in | Revoke Specific Session |

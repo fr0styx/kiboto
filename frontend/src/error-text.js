@@ -49,6 +49,7 @@ const MESSAGES = {
   invalid_request: () => t('err.bad_request', "The server couldn't use that request."),
   unauthorized: () => t('err.unauthorized', "You're signed out. Sign in again."),
   session_required: () => t('err.session_required', 'Please sign in first.'),
+  not_private: () => t('err.not_private', "That is not another person's private folder."),
   forbidden: () => t('err.forbidden', "You don't have permission to do that."),
   not_found: () => t('err.not_found', "That wasn't found."),
   method_not_allowed: () => t('err.bad_request', "The server couldn't use that request."),

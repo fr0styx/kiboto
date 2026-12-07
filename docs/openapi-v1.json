@@ -50184,6 +50184,27 @@
     "title": "PreviewSyncPairResponse",
     "type": "object"
    },
+   "PrivateFolderPass": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "PrivateFolderPass",
+    "type": "object"
+   },
    "ProgressIn": {
     "properties": {
      "duration": {
@@ -68079,6 +68100,56 @@
     "summary": "Passkey Rename",
     "tags": [
      "Authentication"
+    ]
+   }
+  },
+  "/api/v1/auth/private-folder-pass": {
+   "post": {
+    "description": "An administrator opens another person's private folder with their own password (FM-25a): it\nstays open for that person's folder in this browser session for private_pass.GRACE_SECONDS.\nEvery entry is written to the security log: who, whose folder, when; a wrong one too.",
+    "operationId": "open_private_folder_api_v1_auth_private_folder_pass_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PrivateFolderPass"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Open Private Folder",
+    "tags": [
+     "Authentication & Security"
+    ],
+    "x-rate-limit": {
+     "description": "Wrong passwords lock opening private folders for the account for a while."
+    },
+    "x-required-scopes": [
+     "superadmin",
+     "storage:admin",
+     "shares:manage"
     ]
    }
   },

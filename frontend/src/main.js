@@ -21,7 +21,7 @@ initClientLogger();
 startIconizer();
 
 import { KibotoEventBus } from './event-bus.js';
-import { auth, api, setConfirmationHandler } from './api.js';
+import { auth, api, setConfirmationHandler, setPrivateFolderHandler } from './api.js';
 import { state } from './state.js';
 import { showConfirmToast } from './toast.js';
 import { confirmTextFor } from './confirm-text.js';
@@ -40,6 +40,10 @@ setConfirmationHandler(
         options
       );
     })
+);
+// Another person's private folder asks an administrator for their own password first (FM-25a)
+setPrivateFolderHandler((info) =>
+  import('./components/private-folder-pass.js').then((m) => m.askPrivateFolderPass(info)).catch(() => false)
 );
 import './folder-browser.js';
 import './modals.js';

@@ -1,0 +1,132 @@
+"""Another person's private folder is shut to administrators too, until they give their own password
+(FM-25a). One password entry opens that one person's folder for GRACE_SECONDS in that one browser
+session (the sign-in session, and the single-use tickets it asks for); then it asks again. Every
+entry is written to the security log (who, whose folder, when): backend/api/auth.py does that.
+
+API tokens can't give a password, so they never open another person's private folder. Work Kiboto
+does itself (a principal made in code, not from a request) is not asked."""
+
+from __future__ import annotations
+
+import os
+import threading
+import time
+from typing import Any
+
+from fastapi import HTTPException
+
+from backend.errors import ApiError, said
+
+GRACE_SECONDS = 15 * 60
+ERROR = "private_folder_password"
+
+_lock = threading.Lock()
+_passes: dict[tuple[str, str, str], float] = {}  # (admin's user id, session, owner) -> until
+
+
+def _data(principal: Any) -> dict[str, Any]:
+    data = getattr(principal, "raw_data", None)
+    return data if isinstance(data, dict) else {}
+
+
+def from_request(principal: Any) -> bool:
+    """Made from a request (a session, a token, a ticket), not by Kiboto's own code."""
+    data = _data(principal)
+    if data.get("is_system"):
+        return False
+    return bool(
+        data.get("created_at")
+        or data.get("session_created")
+        or data.get("is_api_token")
+        or data.get("is_stream_ticket")
+        or data.get("is_console_ticket")
+    )
+
+
+def session_of(principal: Any) -> str:
+    """The browser session a request belongs to ("" for an API token or a ticket of one)."""
+    data = _data(principal)
+    if data.get("is_api_token"):
+        return ""
+    when = data.get("session_created") if data.get("is_stream_ticket") else data.get("created_at")
+    return repr(float(when)) if when else ""
+
+
+def grant(principal: Any, owner: str) -> float:
+    """Opens owner's private folder for this person's session; when it shuts again."""
+    session = session_of(principal)
+    if not session:
+        raise ValueError("Only a person signed in to Kiboto can open another person's private folder.")
+    until = time.time() + GRACE_SECONDS
+    now = time.time()
+    with _lock:
+        for key, end in list(_passes.items()):
+            if end < now:
+                _passes.pop(key, None)
+        _passes[(str(principal.user_id or ""), session, owner.lower())] = until
+    return until
+
+
+def has(principal: Any, owner: str) -> bool:
+    """Owner's folder is open for this person's session now."""
+    session = session_of(principal)
+    if not session:
+        return False
+    with _lock:
+        until = _passes.get((str(principal.user_id or ""), session, owner.lower()), 0.0)
+    return until >= time.time()
+
+
+def clear() -> None:
+    """Tests: every folder shut."""
+    with _lock:
+        _passes.clear()
+
+
+def others_owner(path: str, principal: Any, resolve: bool = True) -> str:
+    """Whose private folder path is in, when it is someone else's ("" otherwise, and for the
+    folder that holds everyone's, which only lists names)."""
+    from backend import places
+
+    raw = os.path.normpath(str(path or "")).replace("\\", "/")
+    if not raw.startswith("/"):
+        return ""
+    seen = [raw]
+    if resolve:
+        seen.append(os.path.realpath(raw))
+    me = str(getattr(principal, "username", "") or "").lower()
+    roots = places.homes_roots(resolve=resolve)
+    for p in seen:
+        for root in roots:
+            if p.startswith(root.rstrip("/") + "/"):
+                owner = p[len(root) :].strip("/").split("/", 1)[0].lower()
+                if owner and owner != me:
+                    return owner
+    return ""
+
+
+def shut_to(path: str, principal: Any, resolve: bool = True) -> str:
+    """The owner whose folder this administrator must give a password for first; "" when open."""
+    if not from_request(principal):
+        return ""
+    owner = others_owner(path, principal, resolve)
+    if not owner or has(principal, owner):
+        return ""
+    return owner
+
+
+class PrivateFolderShut(ApiError, HTTPException):
+    """An ApiError that code catching FastAPI's HTTPException (lists, filters) takes as "no access"
+    too, so a folder that is shut is left out of them instead of ending the whole request."""
+
+
+def refusal(owner: str, path: str = ""):
+    """The 403 the page answers with the password dialog (api.js), then sends the request again."""
+    return PrivateFolderShut(
+        403,
+        f"This is {owner}'s private folder. Enter your own password to open it; it stays open for "
+        f"{GRACE_SECONDS // 60} minutes and the opening is recorded.",
+        ERROR,
+        text=said("private_folder_password", owner=owner, minutes=GRACE_SECONDS // 60),
+        extra={"owner": owner, "path": path, "minutes": GRACE_SECONDS // 60},
+    )

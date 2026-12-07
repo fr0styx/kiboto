@@ -343,6 +343,14 @@ def _fresh_terminal_permits(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_private_passes(monkeypatch):
+    """No private folder an administrator opened in one test is still open in the next (private_pass)."""
+    from backend.services import private_pass
+
+    monkeypatch.setattr(private_pass, "_passes", {})
+
+
+@pytest.fixture(autouse=True)
 def _fresh_docker_proxy_grants(monkeypatch):
     """No container one test created through the Docker proxy is known to the next (_GRANTED)."""
     from backend import docker_proxy

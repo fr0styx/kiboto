@@ -66,6 +66,7 @@ export default {
   "err.not_found": "Introuvable.",
   "err.not_needed": "Le mot de passe de votre compte ouvre déjà les partages réseau.",
   "err.not_on_this_host": "Cela se modifie dans les réglages du système hôte, pas dans Kiboto.",
+  "err.not_private": "Ce n'est pas le dossier privé d'une autre personne.",
   "err.not_ready": "Ce n'est pas encore prêt.",
   "err.not_video": "Seule une vidéo peut être regardée ensemble.",
   "err.nothing_chosen": "Choisissez d’abord quoi faire.",
