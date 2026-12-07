@@ -31,6 +31,7 @@ from typing import Any
 
 import yaml
 
+from backend import legacy_names
 from backend.config import logger
 
 HASH_LABEL = "kiboto.compose.hash"
@@ -143,6 +144,23 @@ def _env_list(value: Any) -> list[str]:
     if isinstance(value, dict):
         return [f"{k}={'' if v is None else v}" for k, v in value.items()]
     return [str(v) for v in value or []]
+
+
+# Labels Compose and Kiboto write themselves, and read back as their own: what a Compose file sets
+# under them is dropped. A file labelled com.docker.compose.project.working_dir with another app's
+# folder made "remove without a copy" (whole_app) remove that app's folder (OS10-APPSVM-11).
+RESERVED_LABELS = (
+    "com.docker.compose.",
+    "com.kiboto.",
+    "kiboto.",
+    f"com.{legacy_names.OLD_NAME_START}.",
+    f"{legacy_names.OLD_NAME_START}.",
+)
+
+
+def _own_labels(value: Any) -> dict[str, str]:
+    """A service's labels without the ones Compose and Kiboto keep for themselves (RESERVED_LABELS)."""
+    return {k: v for k, v in _labels(value).items() if not k.lower().startswith(RESERVED_LABELS)}
 
 
 def _labels(value: Any) -> dict[str, str]:
@@ -392,7 +410,7 @@ def build(compose_yaml: str, env_text: str | None, project: str, base: str) -> d
             "ExposedPorts": exposed,
             "HostConfig": host,
             "Labels": {
-                **_labels(svc.get("labels")),
+                **_own_labels(svc.get("labels")),
                 "com.docker.compose.project": project,
                 "com.docker.compose.service": name,
             },

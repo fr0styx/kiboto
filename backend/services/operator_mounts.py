@@ -2,7 +2,8 @@
 administrator (the AppOperator role) gives them: another person's private folder (or the folder
 holding everyone's), the virtual machines' disks, or a whole pool. Through such a mount an app
 reads and changes what its maker can't open in Files. The apps' own folder and the folders the
-person may write to in Files stay free, as does everything else an app could reach before.
+person may write to in Files stay free, as does everything else an app could reach before, unless
+they are or hold one of those (a writable share of a whole pool gives no one its homes or disks).
 
 The check is the web process's, on the bind mounts of the exact containers a Compose file, an
 edit or an install makes (and on the folders an install is given); an administrator's own
@@ -50,12 +51,12 @@ def path_reason(path: str, username: str) -> str:
     except (OSError, ValueError):
         real = os.path.normpath(path)
     from backend.services import apps_place
-    from backend.services.share_access import level_for
 
     if any(_inside(real, root) for root in apps_place.roots()):
         return ""
-    if level_for(username or "", real) == "write":
-        return ""
+    # A folder the person may write to in Files is free only when it is none of the below: write on
+    # a share of a pool's top answered "write" for every home and the machines' disks in it, so the
+    # writable-folder exemption let them through before they were looked at (OS10-APPSVM-11)
     if _whole_pool(real):
         return f"the whole pool ({real})"
     if any(_inside(real, r) or _inside(r, real) for r in _vm_roots()):

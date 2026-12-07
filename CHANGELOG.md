@@ -188,6 +188,10 @@ Files: an administrator's transfer list, Recycle Bin restores and the list of ca
 
 Push alerts: a browser that already receives another person's alerts can no longer be moved to a different account.
 
+Apps: someone who manages apps but is not an administrator now needs an administrator's password to give an app another person's private folder, the virtual machines' disks or a whole pool, even when they may write to a shared folder that holds them.
+
+Apps: a Compose file can no longer set the labels Compose and Kiboto keep for themselves; one could point "remove without a copy" at another app's folder.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
