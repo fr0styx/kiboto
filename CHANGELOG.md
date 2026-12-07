@@ -528,6 +528,8 @@ Storage: when a pool can't be ejected because programs still have files open on 
 
 Watch together and console share links: the guest pages show their words in the browser's language again instead of English.
 
+Sign-in: a kid's sign-in hours and the reasons a new password can't be used are shown in the reader's language again, not in English.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

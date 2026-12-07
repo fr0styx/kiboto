@@ -130,6 +130,17 @@ export const SIGNIN_SCRIPTS = [
   'frontend/src/error-text.js',
   'frontend/src/api.js',
 ];
+// Sentences the routes before sign-in send by key (said() in backend/api/auth.py, invites.py and passkeys.py,
+// and the password rules they use): a kid's sign-in hours, why a new password can't be used. They are not
+// written out in any script, so they are named here (tests/test_os10_ui2_signin_server_words.py keeps the list).
+export const SIGNIN_SERVER_KEYS = [
+  'srv.outside_hours_daily',
+  'srv.outside_hours_days',
+  'srv.pw_too_short',
+  'srv.pw_default',
+  'srv.pw_common',
+  'srv.pw_leaked',
+];
 const signinPath = (rootDir, lang) => path.join(rootDir, `frontend/src/locales/signin-${lang}.js`);
 
 /** The part of index.html from the sign-in screen to the end of the lock screen. */
@@ -158,6 +169,7 @@ export function collectSignInKeys(rootDir = ROOT) {
     for (const m of txt.matchAll(/\bt\(\s*['"]([a-zA-Z0-9_.-]+)['"]/g)) keys.add(m[1]);
     for (const m of txt.matchAll(/data-i18n(?:-[a-z-]+)?=['"]([a-zA-Z0-9_.-]+)['"]/g)) keys.add(m[1]);
   }
+  for (const k of SIGNIN_SERVER_KEYS) keys.add(k);
   return [...keys].sort();
 }
 
