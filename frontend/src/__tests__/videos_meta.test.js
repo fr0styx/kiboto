@@ -40,7 +40,6 @@ const detail = await import('../components/videos/videos-detail.js');
 const showMod = await import('../components/videos/videos-show.js');
 const online = await import('../components/videos/videos-online.js');
 const subs = await import('../components/videos/videos-subs.js');
-const library = await import('../components/videos/videos-library.js');
 const homeMod = await import('../components/videos/videos-home.js');
 
 const PATH = '/mnt/user/media/Films/Lantern Bay (2017)/Lantern Bay (2017).mkv';
@@ -162,10 +161,21 @@ describe('what online details add to the pages', () => {
   });
 });
 
+// the household cards as Video settings put them in its sections
+const onlineHtml = (d) =>
+  [
+    d.online && online.tmdbHtml(d.online),
+    d.online && online.subsHtml(d.online),
+    d.ratings && online.limitsHtml(d.ratings),
+  ]
+    .filter(Boolean)
+    .map(String)
+    .join('');
+
 describe('Online details for administrators', () => {
   const mount = (d) => {
     const body = document.createElement('div');
-    body.innerHTML = String(online.onlineHtml(d));
+    body.innerHTML = String(onlineHtml(d));
     document.body.append(body);
     const reload = vi.fn();
     const bound = online.bindOnline({ body, reload });
@@ -187,7 +197,7 @@ describe('Online details for administrators', () => {
       { online: false, limits: false }
     );
     expect(none).toEqual({ online: null, ratings: null });
-    expect(String(online.onlineHtml(none))).toContain('Only administrators set these.');
+    expect(onlineHtml(none)).toBe('');
   });
 
   it('says how fetching goes', () => {
@@ -261,7 +271,7 @@ describe('Online details for administrators', () => {
     /** @type {HTMLInputElement} */ (body.querySelector('[data-vonl="opensubtitles:password"]')).value = ' pw ';
     expect(online.typed(body, 'opensubtitles')).toEqual({ username: 'house', password: ' pw ' });
     const done = onlineState({ opensubtitles: { key_set: true, username: 'house', password_set: true } });
-    const full = String(online.onlineHtml({ online: done, ratings: null }));
+    const full = String(onlineHtml({ online: done, ratings: null }));
     expect(full).toContain('Account: house');
     expect(full).not.toContain('data-vonl-save="opensubtitles"');
   });
@@ -287,7 +297,7 @@ describe('Online details for administrators', () => {
     expect(calls[1]).toEqual(['PUT', '/api/videos/ratings/robin', { country: 'US', max_age: 13, unrated: true }]);
     expect(calls[2]).toEqual(['PUT', '/api/videos/ratings/admin', { country: null, max_age: null, unrated: false }]);
     expect(toasts).toContainEqual(['success', 'Age limit saved.']);
-    const nokey = String(online.onlineHtml({ online: null, ratings: { ...RATINGS, details_on: false } }));
+    const nokey = String(onlineHtml({ online: null, ratings: { ...RATINGS, details_on: false } }));
     expect(nokey).toContain('data-vonl-nokey');
   });
 
@@ -369,7 +379,7 @@ describe('in the Videos window', () => {
       back: /** @type {HTMLElement} */ (root.querySelector('[data-back]')),
       search: /** @type {HTMLInputElement} */ (root.querySelector('.s')),
       tabs: /** @type {HTMLElement} */ (root.querySelector('nav')),
-      library: /** @type {HTMLElement} */ (root.querySelector('[data-lib]')),
+      settings: /** @type {HTMLElement} */ (root.querySelector('[data-lib]')),
       open: vi.fn(),
       files: vi.fn(),
       download: vi.fn(),
@@ -408,17 +418,16 @@ describe('in the Videos window', () => {
     h.destroy();
   });
 
-  it('the Library leads administrators to Online details; others see no button', async () => {
-    expect(String(library.libraryHtml({ ...LIB, can_manage: false }))).not.toContain('data-vapp-go="online"');
+  it('Video settings show age limits to whoever may set them, without the online keys', async () => {
     const host = makeHost();
     const h = homeMod.createHome(host);
     answers['/api/videos/library'] = { ...LIB, can_set_online: false, can_set_limits: true };
     answers['/api/videos/ratings'] = RATINGS;
-    await h.library();
+    await h.settings();
     await shown(host);
-    /** @type {HTMLElement} */ (host.body.querySelector('[data-vapp-go="online"]')).click();
-    await vi.waitFor(() => expect(host.heading.textContent).toBe('Online details'));
+    await vi.waitFor(() => expect(host.heading.textContent).toBe('Video settings'));
     await vi.waitFor(() => expect(host.body.querySelector('[data-vonl-limit="robin"]')).not.toBeNull());
+    expect(host.body.querySelector('[data-vset-sec="online"],[data-vset-sec="sharing"]')).toBeNull();
     expect(calls.some((c) => c[1] === '/api/videos/online')).toBe(false); // not theirs to set
     expect(host.body.querySelector('[data-vonl-save="tmdb"]')).toBeNull();
     const sel = /** @type {HTMLSelectElement} */ (host.body.querySelector('[data-vonl-limit="robin"]'));

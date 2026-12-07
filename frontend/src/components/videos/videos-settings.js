@@ -1,0 +1,310 @@
+/**
+ * Video settings: everything about Videos on one page, opened by the Settings button at the top right
+ * of the Videos window. Two groups, so nobody mistakes a household setting for their own:
+ *
+ * - For the household: Folders (everyone sees the folders they may open; people who manage Kib add,
+ *   read and sort them, videos-library.js), Online details & artwork and Age limits & family (for
+ *   administrators, videos-online.js), and Sharing at home (DLNA and casting live in Settings →
+ *   Network; Watch together starts from the player).
+ * - For you: your own online accounts (My account), your age limit when an administrator set one,
+ *   and Watch together.
+ *
+ * Then Privacy, in plain words, for everyone. A setting that lives in another app is a short row with
+ * a button that opens that place, never a copy. GET /api/videos/library (and, for administrators,
+ * GET /api/videos/online and /api/videos/ratings) feed it; none of them reads a folder, so opening the
+ * page wakes no drive.
+ */
+import { html } from '../../html.js';
+import { t } from '../../i18n.js';
+import { bindLibrary, foldersHtml } from './videos-library.js';
+import { bindOnline, limitsHtml, loadOnline, subsHtml, tmdbHtml } from './videos-online.js';
+
+/** Where each "Open" button leads: [Settings section, pane or the card to scroll to]. */
+export const PLACES = /** @type {Record<string, [string, string]>} */ ({
+  kib: ['mgmt-sec-ai', 'mgmt-pane-ai-index'],
+  dlna: ['mgmt-sec-network', 'dlna-card'],
+  cast: ['mgmt-sec-network', 'cast-card'],
+  account: ['mgmt-sec-system-group', 'account-media-mount'],
+});
+
+const COUNTRY = () => ({
+  US: t('vonl.c_us', 'United States'),
+  GB: t('vonl.c_gb', 'United Kingdom'),
+  DE: t('vonl.c_de', 'Germany'),
+  FR: t('vonl.c_fr', 'France'),
+  ES: t('vonl.c_es', 'Spain'),
+});
+
+/** The library and, for whoever may set them, the household's online settings and age limits. */
+export async function loadSettings(get) {
+  const lib = (await get('/api/videos/library')) || {};
+  const caps = { online: Boolean(lib.can_set_online), limits: Boolean(lib.can_set_limits) };
+  const extra = caps.online || caps.limits ? await loadOnline(get, caps) : { online: null, ratings: null };
+  return { lib, online: extra.online, ratings: extra.ratings };
+}
+
+/** Opens the place in Settings a row points to; false when Settings is not there (tests, sign-out). */
+export function openPlace(name, w = /** @type {any} */ (window)) {
+  const place = PLACES[name];
+  if (!place || typeof w.openManagementSection !== 'function') return false;
+  w.openManagementSection(place[0], place[1]);
+  return true;
+}
+
+function placeButton(name, label) {
+  return html`<button type="button" class="btn-pill-toggle is-small" data-vset-place="${name}">${label}</button>`;
+}
+
+/** A row for a setting that lives elsewhere: what it is, and a button to it (or none). */
+function rowHtml(key, title, text, button = '') {
+  return html`<li class="vset-row" data-vset-row="${key}">
+    <div class="vset-row-text"><h5 class="vapp-h">${title}</h5><p class="vapp-note is-top">${text}</p></div>
+    ${button ? html`<div class="vset-row-act">${button}</div>` : ''}
+  </li>`;
+}
+
+function sectionHtml(id, title, body) {
+  return html`<section class="vset-sec" id="vset-${id}" data-vset-sec="${id}" aria-labelledby="vset-${id}-h" tabindex="-1">
+    <h4 class="vset-h" id="vset-${id}-h">${title}</h4>
+    <div class="vset-body" data-vset-body="${id}">${body}</div>
+  </section>`;
+}
+
+function groupHtml(id, title, note, sections) {
+  if (!sections.length) return '';
+  return html`<div class="vset-group is-${id}" role="group" aria-labelledby="vset-g-${id}">
+    <div class="vset-group-head"><h3 class="vset-group-h" id="vset-g-${id}">${title}</h3><p class="vapp-note is-top">${note}</p></div>
+    ${sections.map((s) => sectionHtml(s.id, s.title, s.body))}
+  </div>`;
+}
+
+const watchRow = () =>
+  rowHtml(
+    'together',
+    t('vset.together', 'Watch together'),
+    t(
+      'vset.together_text',
+      'Starts from the Watch together button in the player: each film gets its own link, guests watch and chat, and only the host pauses and seeks. Letting people outside the home join is a switch of each session, for administrators.'
+    )
+  );
+
+function sharingBody() {
+  return html`<ul class="vset-rows" role="list">
+    ${rowHtml(
+      'dlna',
+      t('vset.dlna', 'TVs and consoles at home (DLNA)'),
+      t(
+        'vset.dlna_text',
+        'Kiboto’s media server for TVs on the home network. Off until you turn it on; TVs see only the folders picked there, never hidden, app or encrypted folders.'
+      ),
+      placeButton('dlna', t('vset.open_network', 'Open in Settings → Network'))
+    )}
+    ${rowHtml(
+      'cast',
+      t('vset.cast', 'Cast to TVs and speakers'),
+      t(
+        'vset.cast_text',
+        'Lets the player’s Cast button find Chromecast, DLNA and AirPlay devices at home. Newer Apple TVs are paired there once.'
+      ),
+      placeButton('cast', t('vset.open_network', 'Open in Settings → Network'))
+    )}
+    ${watchRow()}
+  </ul>`;
+}
+
+function familyRow() {
+  return rowHtml(
+    'family',
+    t('vset.family', 'Family lists'),
+    t(
+      'vset.family_text',
+      'Adults make family lists from Home with “New family list…”. Each person sees only the videos in it they may open.'
+    ),
+    html`<button type="button" class="btn-pill-toggle is-small" data-vapp-go="home">${t('vset.open_home', 'Go to Home')}</button>`
+  );
+}
+
+/** "Up to PG-13 (United States)" and whether unrated videos show, for the person's own limit. */
+export function ownLimitText(lim) {
+  if (!lim) return '';
+  const rating = t('vonl.up_to', 'Up to {rating}', { rating: lim.rating || `${lim.max_age}+` });
+  const where = COUNTRY()[lim.country] || lim.country;
+  return lim.unrated
+    ? t('vset.limit_unrated', '{limit} ({country}). Videos without a rating show too.', {
+        limit: rating,
+        country: where,
+      })
+    : t('vset.limit_rated', '{limit} ({country}). Videos without a rating are hidden.', {
+        limit: rating,
+        country: where,
+      });
+}
+
+function yourBody(lib) {
+  const rows = [];
+  if (lib.adult)
+    rows.push(
+      rowHtml(
+        'accounts',
+        t('vset.own_accounts', 'Your own TMDb and OpenSubtitles accounts'),
+        t(
+          'vset.own_accounts_text',
+          'Use your own keys for posters and subtitles in the player, instead of or as well as the household’s. They are kept in My account.'
+        ),
+        placeButton('account', t('vset.open_account', 'Open My account'))
+      )
+    );
+  if (lib.my_limit)
+    rows.push(
+      html`<li class="vset-row" data-vset-row="limit"><div class="vset-row-text"><h5 class="vapp-h">${t('vset.your_limit', 'Your age limit')}</h5>
+        <p class="vapp-note is-top" data-vset-limit>${ownLimitText(lib.my_limit)} ${t('vset.limit_who', 'An administrator set it; only they can change it.')}</p></div></li>`
+    );
+  if (lib.adult && !lib.can_set_online) rows.push(watchRow());
+  return rows.length ? html`<ul class="vset-rows" role="list">${rows}</ul>` : '';
+}
+
+function privacyBody() {
+  const points = [
+    t(
+      'vset.p_titles',
+      'TMDb is sent only the titles and years Kiboto reads from file and folder names, never a file or a path.'
+    ),
+    t(
+      'vset.p_folders',
+      'Nothing is written into your video folders: details, pictures and subtitles found online stay in Kiboto’s own data folder.'
+    ),
+    t(
+      'vset.p_drives',
+      'Opening Videos and this page wakes no sleeping drive. Folders are read while their drives are awake.'
+    ),
+    t(
+      'vset.p_tvs',
+      'TVs at home never see hidden, app or encrypted folders, and a video in an open encrypted folder is never copied to the system disk.'
+    ),
+  ];
+  return html`<ul class="vset-points" role="list">${points.map((p) => html`<li>${p}</li>`)}</ul>`;
+}
+
+/** The sections this person sees, in order: [{id, title, body}] per group. */
+export function sectionsFor(d) {
+  const lib = d.lib || {};
+  const house = [{ id: 'folders', title: t('vset.folders', 'Folders'), body: foldersHtml(lib) }];
+  if (d.online)
+    house.push({
+      id: 'online',
+      title: t('vset.online', 'Online details and artwork'),
+      body: html`<div class="vonl">${tmdbHtml(d.online)}${subsHtml(d.online)}</div>`,
+    });
+  if (d.ratings)
+    house.push({
+      id: 'limits',
+      title: t('vset.limits', 'Age limits and family'),
+      body: html`<div class="vonl">${limitsHtml(d.ratings)}<ul class="vset-rows" role="list">${familyRow()}</ul></div>`,
+    });
+  if (lib.can_set_online)
+    house.push({ id: 'sharing', title: t('vset.sharing', 'Sharing at home'), body: sharingBody() });
+  const you = [];
+  const own = yourBody(lib);
+  if (own) you.push({ id: 'yours', title: t('vset.yours', 'Your account'), body: own });
+  return { house, you };
+}
+
+/** The whole page. d = loadSettings()'s {lib, online, ratings}. */
+export function settingsHtml(d) {
+  const lib = (d && d.lib) || {};
+  const { house, you } = sectionsFor(d || {});
+  const admin = Boolean(lib.can_set_online || lib.can_set_limits || lib.can_manage);
+  const all = [...house, ...you, { id: 'privacy', title: t('vset.privacy', 'Privacy') }];
+  return html`<div class="vset">
+    <p class="vapp-note is-top vset-intro">${
+      admin
+        ? t(
+            'vset.intro_admin',
+            'Household settings apply to everyone and only administrators change them. What is under “For you” is yours alone.'
+          )
+        : t('vset.intro', 'Whoever runs this NAS sets the household’s part. What is under “For you” is yours alone.')
+    }</p>
+    <nav class="vset-nav" aria-label="${t('vset.on_page', 'On this page')}" data-i18n-aria-label="vset.on_page">
+      ${all.map((s) => html`<button type="button" class="vset-jump" data-vset-jump="${s.id}">${s.title}</button>`)}
+    </nav>
+    ${groupHtml(
+      'house',
+      t('vset.house', 'For the household'),
+      admin
+        ? t('vset.house_note', 'Changes here apply to everyone on this NAS.')
+        : t('vset.house_note_ro', 'Set by whoever runs this NAS. You see the folders you may open.'),
+      house
+    )}
+    ${groupHtml('you', t('vset.you', 'For you'), t('vset.you_note', 'Only your account. Nobody else sees or changes these.'), you)}
+    ${sectionHtml('privacy', t('vset.privacy', 'Privacy'), privacyBody())}
+  </div>`;
+}
+
+/** Scrolls the page (only Videos' own content area) to a section and moves focus there. */
+export function jumpToSection(body, id) {
+  const sec = /** @type {HTMLElement | null} */ (body.querySelector(`[data-vset-sec="${CSS.escape(id)}"]`));
+  if (!sec) return false;
+  body.scrollTop = Math.max(0, sec.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 8);
+  sec.focus({ preventScroll: true });
+  return true;
+}
+
+/**
+ * The page's behaviour inside host.body: the folder buttons and the online settings (their own
+ * modules), the "On this page" jumps and the buttons to other places. While Kib reads, only the
+ * Folders section is read again, so a key half typed into another section is not lost.
+ * host: {body, get, data, reload()}; returns {destroy()}.
+ */
+export function bindSettings(host) {
+  let lib = /** @type {any} */ (null);
+  let alive = true;
+
+  async function reloadFolders() {
+    let fresh;
+    try {
+      fresh = await host.get('/api/videos/library');
+    } catch {
+      return;
+    }
+    const box = /** @type {HTMLElement | null} */ (host.body.querySelector('[data-vset-body="folders"]'));
+    if (!alive || !fresh || !box) return;
+    const had = /** @type {HTMLElement | null} */ (document.activeElement);
+    const again = had && box.contains(had) ? focusKey(had) : '';
+    box.innerHTML = String(foldersHtml(fresh));
+    if (again) /** @type {HTMLElement | null} */ (box.querySelector(again))?.focus();
+    lib?.update(fresh);
+  }
+
+  lib = bindLibrary({ body: host.body, reload: reloadFolders });
+  lib.update(host.data && host.data.lib);
+  const online = bindOnline({ body: host.body, reload: host.reload });
+
+  function onClick(e) {
+    const el = /** @type {HTMLElement} */ (e.target).closest?.('[data-vset-jump],[data-vset-place]');
+    if (!el || !host.body.contains(el)) return;
+    const d = /** @type {HTMLElement} */ (el).dataset;
+    if (d.vsetJump) jumpToSection(host.body, d.vsetJump);
+    else if (d.vsetPlace) openPlace(d.vsetPlace);
+  }
+
+  host.body.addEventListener('click', onClick);
+  return {
+    destroy() {
+      alive = false;
+      lib?.destroy();
+      online.destroy();
+      host.body.removeEventListener('click', onClick);
+    },
+  };
+}
+
+/** A selector that finds the same control after the section is drawn again. */
+function focusKey(el) {
+  for (const name of ['vlibKind', 'vlibRead', 'vlibRemove']) {
+    const v = el.dataset?.[name];
+    if (v) return `[data-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(v)}"]`;
+  }
+  if (el.matches?.('[data-vlib-add]')) return '[data-vlib-add]';
+  if (el.matches?.('[data-vlib-read-all]')) return '[data-vlib-read-all]';
+  return '';
+}

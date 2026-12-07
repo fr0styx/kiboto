@@ -136,7 +136,7 @@ describe('the home markup', () => {
     expect(String(home.homeHtml({ why: 'kib_off', can_manage: true }))).toContain('Settings → Kib');
     expect(String(home.homeHtml({ why: 'no_videos' }))).toContain('found no videos');
     expect(String(home.homeHtml({ why: 'not_read' }))).toContain('while their drives are awake');
-    expect(String(home.homeHtml({ indexed: true }))).toContain('data-vapp-go="library"');
+    expect(String(home.homeHtml({ indexed: true }))).toContain('data-vapp-go="settings"');
     const partial = String(home.homeHtml({ continue: [film('A.mkv')], indexed: false }));
     expect(partial).toContain('vapp-note');
     expect(String(home.listHtml([], 'nothing here'))).toContain('nothing here');

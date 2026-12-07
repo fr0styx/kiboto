@@ -1,7 +1,7 @@
 /**
  * Videos: the video player as an app of its own in the dock. Its home window has Home (Continue
  * watching, Next up, Recently added, My list and the family lists), Films, TV shows, Home videos and
- * Folders, a page per film and per show, search and the Library (videos-home.js); each film plays
+ * Folders, a page per film and per show, search and Video settings (videos-home.js); each film plays
  * in a window of its own (several at once, each its own player from components/player/). File
  * Explorer opens videos here too, and its sidebar has a Videos entry that opens the home.
  *
@@ -112,7 +112,7 @@ function ensureHome() {
         <button type="button" class="btn-pill-toggle is-ghost vapp-back" data-vapp-back hidden>${t('vapp.back', 'Back')}</button>
         <h2 class="vapp-heading" aria-live="polite">${t('vapp.title', 'Videos')}</h2>
         <input type="search" class="vapp-search" placeholder="${t('vapp.search', 'Search your videos')}" aria-label="${t('vapp.search', 'Search your videos')}" data-i18n-placeholder="vapp.search" data-i18n-aria-label="vapp.search" enterkeyhint="search">
-        <button type="button" class="btn-pill-toggle is-ghost vapp-lib-btn" data-vapp-library aria-pressed="false">${t('vlib.open', 'Library')}</button>
+        <button type="button" class="btn-pill-toggle is-ghost vapp-set-btn" data-vapp-settings aria-pressed="false" aria-label="${t('vset.title', 'Video settings')}" data-i18n-aria-label="vset.title" title="${t('vset.title', 'Video settings')}" data-i18n-title="vset.title"><svg class="zi vapp-set-ic" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-settings" /></svg><span class="vapp-set-label">${t('vset.open', 'Settings')}</span></button>
       </div>
       <nav class="vapp-tabs" data-vapp-tabs aria-label="${t('vsec.label', 'Sections')}" data-i18n-aria-label="vsec.label">
         ${TAB_NAMES().map(([tab, words]) => html`<button type="button" class="vapp-tab" data-vapp-tab="${tab}" ${tab === 'home' ? 'aria-current="page"' : ''}>${words}</button>`)}
@@ -129,7 +129,7 @@ function ensureHome() {
     back: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-back]')),
     search: /** @type {HTMLInputElement} */ (win.querySelector('.vapp-search')),
     tabs: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-tabs]')),
-    library: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-library]')),
+    settings: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-settings]')),
     root: win,
     open: (path, name, gallery, opts = {}) => openVideo(path, name, { ...opts, gallery }),
     files: (path) => openInFiles(path),

@@ -1,6 +1,6 @@
 // The Videos window's views (Videos P1): sections with sort, filter, years and A–Z; a show's page
 // with seasons and watched ticks; marks and lists from the ⋯ menu; the detail page (tracks only while
-// the drive is awake); the Library for admins and others; the phone layout that never jumps; the
+// the drive is awake); Video settings for admins and others; the phone layout that never jumps; the
 // player's settings kept with the account.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -52,6 +52,7 @@ const showMod = await import('../components/videos/videos-show.js');
 const actions = await import('../components/videos/videos-actions.js');
 const detail = await import('../components/videos/videos-detail.js');
 const library = await import('../components/videos/videos-library.js');
+const settingsMod = await import('../components/videos/videos-settings.js');
 const prefs = await import('../components/player/prefs.js');
 
 const FILMS = '/mnt/user/media/Films';
@@ -84,7 +85,7 @@ const done = { position: 100, duration: 100, finished: true, updated: 5 };
 
 function makeHost() {
   const root = document.createElement('div');
-  root.innerHTML = `<button data-back hidden></button><h2></h2><input class="s"><button data-lib></button>
+  root.innerHTML = `<button data-back hidden></button><h2></h2><input class="s"><button data-set></button>
     <nav><button data-vapp-tab="home"></button><button data-vapp-tab="films"></button><button data-vapp-tab="shows"></button><button data-vapp-tab="clips"></button><button data-vapp-tab="folders"></button></nav>
     <div class="body"></div>`;
   document.body.append(root);
@@ -95,7 +96,7 @@ function makeHost() {
     back: /** @type {HTMLElement} */ (root.querySelector('[data-back]')),
     search: /** @type {HTMLInputElement} */ (root.querySelector('.s')),
     tabs: /** @type {HTMLElement} */ (root.querySelector('nav')),
-    library: /** @type {HTMLElement} */ (root.querySelector('[data-lib]')),
+    settings: /** @type {HTMLElement} */ (root.querySelector('[data-set]')),
     open: vi.fn(),
     files: vi.fn(),
     download: vi.fn(),
@@ -613,7 +614,7 @@ describe('the detail page', () => {
   });
 });
 
-describe('the Library', () => {
+describe('Video settings: folders', () => {
   const lib = (over = {}) => ({
     folders: [
       {
@@ -672,10 +673,10 @@ describe('the Library', () => {
     let n = 0;
     answers['/api/videos/library'] = () =>
       n++ ? lib({ reading: { active: false, files: 0, waiting: 0, folder: '' } }) : lib();
-    host.library.click();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(host.heading.textContent).toBe('Library');
-    expect(host.library.getAttribute('aria-pressed')).toBe('true');
+    host.settings.click();
+    await vi.waitFor(() => expect(host.body.querySelector('[data-vset-sec="folders"]')).not.toBeNull());
+    expect(host.heading.textContent).toBe('Video settings');
+    expect(host.settings.getAttribute('aria-pressed')).toBe('true');
     const text = host.body.textContent || '';
     expect(text).toContain('Reading Films… Files read so far: 1234.');
     expect(text).toContain('Reading now');
@@ -739,8 +740,8 @@ describe('the Library', () => {
       '/api/ai/folders',
       { action: 'add', target: 'watched', path: '/mnt/user/more' },
     ]);
-    // the Library button again goes back
-    host.library.click();
+    // the Settings button again goes back
+    host.settings.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(h.view).toBe('home');
   });
@@ -750,11 +751,11 @@ describe('the Library', () => {
       can_manage: false,
       reading: { active: false, files: 0, waiting: 2, folder: '' },
     });
-    await h.library();
+    await h.settings();
     await shown(host);
     expect(host.body.querySelector('[data-vlib-readonly]')).toBeTruthy();
     expect(host.body.querySelector('[data-vlib-add],[data-vlib-read],[data-vlib-remove],[data-vlib-kind]')).toBeNull();
-    expect(host.body.textContent).toContain('Holds: TV shows');
+    expect(host.body.textContent).toContain('What it holds: TV shows');
     expect(host.body.textContent).toContain('Folders waiting for a drive to wake: 2.');
   });
 
@@ -766,7 +767,7 @@ describe('the Library', () => {
       why: 'no_folders',
       reading: { active: false },
     });
-    await h.library();
+    await h.settings();
     await shown(host);
     expect(host.body.querySelector('[data-vlib-why="no_folders"]')?.textContent).toContain('Add the folders');
     expect(library.whyText('nope', true)).toBe('');
@@ -846,6 +847,7 @@ describe('the phone layout', () => {
       'videos-show.js',
       'videos-detail.js',
       'videos-library.js',
+      'videos-settings.js',
       'videos-actions.js',
     ]) {
       expect(readFileSync(resolve(__dirname, '../components/videos', f), 'utf8')).not.toContain('scrollIntoView(');

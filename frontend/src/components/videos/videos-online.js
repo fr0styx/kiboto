@@ -1,5 +1,5 @@
 /**
- * Videos → Library → Online details (Videos P2), for administrators:
+ * Video settings → Online details & artwork and Age limits & family (Videos P2), for administrators:
  *
  * - Film and show details: the household's TMDb key (sent once, never shown again: the page only
  *   learns that one is set, with a Remove button), "fetch in the background" (on once a key is set),
@@ -11,7 +11,7 @@
  *   "allow videos without a rating" is ticked.
  *
  * GET/PUT /api/videos/online (system:config) and GET /api/videos/ratings, PUT /api/videos/ratings/{name}
- * (users:write). Loaded only when the view opens.
+ * (users:write). Loaded only when Video settings open (videos-settings.js puts the cards in its sections).
  */
 import { api } from '../../api.js';
 import { formatBytes } from '../../format.js';
@@ -74,11 +74,11 @@ function secretRow(service, field, label, set, extra = '') {
         <input type="password" class="vonl-input" data-vonl="${service}:${field}" autocomplete="off" spellcheck="false" maxlength="1000" ${extra}></label>`;
 }
 
-function tmdbHtml(o) {
+export function tmdbHtml(o) {
   const tm = o.tmdb || {};
   const names = COUNTRY_NAMES();
   return html`<section class="vonl-card" aria-labelledby="vonl-tmdb">
-    <h4 class="vapp-h" id="vonl-tmdb">${t('vonl.tmdb_title', 'Film and show details')}</h4>
+    <h5 class="vapp-h" id="vonl-tmdb">${t('vonl.tmdb_title', 'Film and show details')}</h5>
     <p class="vapp-note is-top">${t('vonl.tmdb_desc', 'Posters, plots, genres and age ratings from TMDb for the films and shows in your folders. Kiboto sends only the titles and years it reads from the file names, never a file. Nothing is written into your folders. Get a free key at themoviedb.org.')}</p>
     ${secretRow('tmdb', 'key', t('vonl.tmdb_field', 'TMDb API key'), tm.key_set)}
     ${
@@ -95,10 +95,10 @@ function tmdbHtml(o) {
   </section>`;
 }
 
-function subsHtml(o) {
+export function subsHtml(o) {
   const os = o.opensubtitles || {};
   return html`<section class="vonl-card" aria-labelledby="vonl-subs">
-    <h4 class="vapp-h" id="vonl-subs">${t('vonl.subs_title', 'Subtitles online')}</h4>
+    <h5 class="vapp-h" id="vonl-subs">${t('vonl.subs_title', 'Subtitles online')}</h5>
     <p class="vapp-note is-top">${t('vonl.subs_desc', 'One OpenSubtitles account for the household, so everyone can find subtitles from a film’s page or the player. People who set their own account in My account keep using it. Found subtitles are kept on the NAS, never in your video folders.')}</p>
     ${secretRow('opensubtitles', 'key', t('vonl.subs_field', 'OpenSubtitles API key'), os.key_set)}
     ${
@@ -138,25 +138,13 @@ function personHtml(p, choices) {
   </li>`;
 }
 
-function limitsHtml(r) {
+export function limitsHtml(r) {
   return html`<section class="vonl-card" aria-labelledby="vonl-limits">
-    <h4 class="vapp-h" id="vonl-limits">${t('vonl.limits_title', 'Age limits')}</h4>
+    <h5 class="vapp-h" id="vonl-limits">${t('vonl.limits_title', 'Age limits')}</h5>
     <p class="vapp-note is-top">${t('vonl.limits_desc', 'On top of folder permissions: a person with a limit sees and plays only films and shows rated up to it, in Videos and in File Explorer. Nobody has a limit until you set one. Home videos always show when their folder is marked as home videos (or is a camera folder such as DCIM); other videos without a known rating count as unrated.')}</p>
     ${r.details_on ? '' : html`<p class="vonl-warn" data-vonl-nokey>${t('vonl.limits_nodetails', 'Without a TMDb key no video has a rating, so a person with a limit sees only what “Allow videos without a rating” lets through.')}</p>`}
     <ul class="vonl-people" role="list">${(r.people || []).map((p) => personHtml(p, r.choices || {}))}</ul>
   </section>`;
-}
-
-/** The whole view. d = loadOnline()'s {online, ratings}. */
-export function onlineHtml(d) {
-  if (!d || (!d.online && !d.ratings)) {
-    return html`<div class="vapp-empty"><p>${t('vonl.not_allowed', 'Only administrators set these.')}</p></div>`;
-  }
-  return html`<div class="vonl">
-    ${d.online ? tmdbHtml(d.online) : ''}
-    ${d.online ? subsHtml(d.online) : ''}
-    ${d.ratings ? limitsHtml(d.ratings) : ''}
-  </div>`;
 }
 
 /** What Save sends for a service: only the fields typed in. */

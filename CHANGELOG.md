@@ -268,6 +268,8 @@ Desktop icons side by side are now as far apart as icons above and below each ot
 
 A desktop icon you placed where another icon normally sits no longer gets pushed to a different spot the next time the desktop is drawn.
 
+Videos: the Library button is now Settings, with the gear, and opens one Video settings page: folders, online details and artwork, age limits and family lists, sharing at home (DLNA and casting open in Settings → Network) and privacy, with the household's settings apart from each person's own (their online accounts, their age limit). The section tabs step aside while it shows.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

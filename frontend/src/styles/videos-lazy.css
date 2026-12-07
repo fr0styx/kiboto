@@ -61,7 +61,9 @@
 .vapp-tab[aria-current="page"] { background: rgba(var(--accent-rgb), 0.18); border-color: rgba(var(--accent-rgb), 0.55); color: var(--kb-text-strong); }
 .vapp-tab[hidden] { display: none; }
 .vapp-tab:focus-visible, .vapp-chip:focus-visible, .vapp-season:focus-visible, .vapp-more:focus-visible, .vapp-az-btn:focus-visible, .vapp-ep-main:focus-visible, .vapp-link:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
-.vapp-lib-btn[aria-pressed="true"] { background: rgba(var(--accent-rgb), 0.18); }
+.vapp-set-btn { display: inline-flex; align-items: center; gap: 6px; }
+.vapp-set-btn[aria-pressed="true"] { background: rgba(var(--accent-rgb), 0.18); }
+.vapp-tabs[hidden], .vapp-search[hidden] { display: none; }
 
 /* a card's ⋯ button, over the poster's corner; always there on touch screens */
 .vapp-more { position: absolute; top: 6px; left: 6px; z-index: 3; width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: var(--kb-shade-40); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-title); line-height: 1; cursor: pointer; opacity: 0; transition: opacity 0.15s ease; }
@@ -162,7 +164,30 @@
 .vsubs-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .vsubs-name { font-size: var(--kb-fs-xs); font-weight: 600; color: var(--kb-text-strong); overflow-wrap: anywhere; }
 
-/* Library → Online details: the household's keys and each person's age limit */
+/* Video settings → Online details and Age limits: the household's keys and each person's age limit */
+/* Video settings (videos-settings.js): two groups, the household's and the person's own, then Privacy */
+.vset { display: flex; flex-direction: column; gap: 22px; max-width: 820px; }
+.vset-intro { margin: 0; }
+.vset-nav { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -10px; }
+.vset-jump { min-height: 34px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--kb-line-10); background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-xs); cursor: pointer; }
+.vset-jump:hover { background: var(--kb-glaze-12); }
+.vset-jump:focus-visible, .vset-sec:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
+.vset-group { display: flex; flex-direction: column; gap: 18px; }
+.vset-group.is-you { padding-left: 12px; border-left: 3px solid rgba(var(--accent-rgb), 0.55); }
+.vset-group-head { padding-bottom: 8px; border-bottom: 1px solid var(--kb-line-8); }
+.vset-group-h { margin: 0 0 4px; font-size: var(--kb-fs-lg); font-weight: 700; color: var(--kb-text-strong); }
+.vset-sec { outline: none; }
+.vset-sec + .vset-sec { padding-top: 18px; border-top: 1px solid var(--kb-line-8); }
+.vset .vonl { max-width: none; }
+.vset-h { margin: 0 0 10px; font-size: var(--kb-fs-title); font-weight: 700; color: var(--kb-text-strong); }
+.vset-rows { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.vset-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--kb-line-10); background: var(--kb-shade-25); }
+.vset-row-text { flex: 1 1 260px; min-width: 0; }
+.vset-row-text .vapp-h { margin-bottom: 4px; }
+.vset-row-text .vapp-note.is-top { margin: 0; }
+.vset-row-act { flex: none; }
+.vset-points { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text); }
+.vlib-btns { display: inline-flex; flex-wrap: wrap; gap: 8px; }
 .vonl { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
 .vonl-card { padding: 14px 16px; border-radius: 12px; border: 1px solid var(--kb-line-10); background: var(--kb-shade-25); }
 .vonl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0 0; }
@@ -212,4 +237,15 @@
   .vonl-input { min-height: 44px; max-width: none; }
   .vonl-check { min-height: 44px; }
   .vonl-person { flex-direction: column; align-items: stretch; }
+  .vset-jump, .vset-row .btn-pill-toggle, .vapp-set-btn { min-height: 44px; }
+  .vset-row { flex-direction: column; align-items: stretch; }
 }
+
+/* phones: the Settings button keeps only its gear (its name stays for screen readers) */
+@media (max-width: 600px) {
+  .vapp-set-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .vset-group.is-you { padding-left: 10px; }
+}
+body.phone-shell .vapp-set-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+body.phone-shell .vset-jump, body.phone-shell .vset-row .btn-pill-toggle, body.phone-shell .vapp-set-btn { min-height: 44px; }
+body.phone-shell .vset-row { flex-direction: column; align-items: stretch; }

@@ -1,5 +1,5 @@
 /**
- * The Videos Library view: which folders feed Videos, how many videos each holds for this person,
+ * Video settings → Folders: which folders feed Videos, how many videos each holds for this person,
  * whether Kib is reading one now or waits for its drive to wake, when each was last read and how
  * many files it could not read. From GET /api/videos/library, which reads Kib's records and never
  * a folder, so no drive wakes.
@@ -66,14 +66,16 @@ function stateText(f) {
   return t('vlib.state_ok', 'Up to date');
 }
 
+const kindNames = () => ({
+  auto: t('vset.kind_auto', 'Kiboto guesses from the names'),
+  films: t('vlib.kind_films', 'Films'),
+  shows: t('vlib.kind_shows', 'TV shows'),
+  home: t('vlib.kind_home', 'Home videos'),
+});
+
 function kindSelect(f) {
-  const names = {
-    auto: t('vlib.kind_auto', 'Guess from the names'),
-    films: t('vlib.kind_films', 'Films'),
-    shows: t('vlib.kind_shows', 'TV shows'),
-    home: t('vlib.kind_home', 'Home videos'),
-  };
-  return html`<label class="vapp-field is-inline"><span>${t('vlib.kind_label', 'Holds')}</span>
+  const names = kindNames();
+  return html`<label class="vapp-field is-inline vlib-kind"><span>${t('vset.kind_label', 'What it holds')}</span>
     <select class="vapp-select" data-vlib-kind="${f.path}">
       ${KINDS.map((k) => html`<option value="${k}" ${f.kind === k ? 'selected' : ''}>${names[k]}</option>`)}
     </select></label>`;
@@ -101,11 +103,13 @@ function folderHtml(f, manage) {
       manage
         ? html`<div class="vlib-actions">
           ${kindSelect(f)}
-          <button type="button" class="btn-pill-toggle is-small" data-vlib-read="${f.path}" ${f.state === 'reading' ? html`disabled title="${t('vlib.busy', 'Kib is reading this folder now.')}" data-i18n-title="vlib.busy"` : ''}>${t('vlib.read_again', 'Read again')}</button>
-          <button type="button" class="btn-pill-toggle is-small is-ghost" data-vlib-remove="${f.path}" aria-label="${t('vlib.remove_named', 'Stop reading {name}', { name: f.name })}">${t('vlib.remove', 'Stop reading')}</button>
+          <div class="vlib-btns" role="group" aria-label="${t('vset.actions_for', 'Actions for {name}', { name: f.name })}">
+            <button type="button" class="btn-pill-toggle is-small" data-vlib-read="${f.path}" aria-label="${t('vset.read_named', 'Read {name} again', { name: f.name })}" ${f.state === 'reading' ? html`disabled title="${t('vlib.busy', 'Kib is reading this folder now.')}" data-i18n-title="vlib.busy"` : ''}>${t('vlib.read_again', 'Read again')}</button>
+            <button type="button" class="btn-pill-toggle is-small is-ghost" data-vlib-remove="${f.path}" aria-label="${t('vlib.remove_named', 'Stop reading {name}', { name: f.name })}">${t('vlib.remove', 'Stop reading')}</button>
+          </div>
         </div>`
         : f.kind && f.kind !== 'auto'
-          ? html`<p class="vapp-sub vlib-kind-ro">${t('vlib.holds', 'Holds: {kind}', { kind: { films: t('vlib.kind_films', 'Films'), shows: t('vlib.kind_shows', 'TV shows'), home: t('vlib.kind_home', 'Home videos') }[f.kind] || f.kind })}</p>`
+          ? html`<p class="vapp-sub vlib-kind-ro">${t('vset.holds', 'What it holds: {kind}', { kind: kindNames()[f.kind] || f.kind })}</p>`
           : ''
     }
   </li>`;
@@ -129,8 +133,8 @@ export function readingText(lib) {
   return t('vlib.idle', 'Kib is not reading anything now.');
 }
 
-/** The whole view from GET /api/videos/library. */
-export function libraryHtml(lib) {
+/** Video settings' Folders section, from GET /api/videos/library. */
+export function foldersHtml(lib) {
   const manage = Boolean(lib.can_manage);
   const folders = lib.folders || [];
   const empty = folders.filter((f) => !f.count && f.last_read);
@@ -138,6 +142,7 @@ export function libraryHtml(lib) {
   const why = whyText(lib.why, manage);
   return html`<div class="vlib">
     <p class="vapp-note vlib-intro">${t('vlib.intro', 'Videos shows the videos Kib finds in these folders. The same folders feed Photos and search.')}</p>
+    ${manage ? html`<p class="vapp-note">${t('vset.kind_note', '“What it holds” tells Kiboto how to sort a folder when its guess from the names is wrong. Home videos, and videos in camera folders such as DCIM, always show, whatever age limit someone has.')}</p>` : ''}
     <p class="vlib-status${lib.reading && lib.reading.active ? ' is-reading' : ''}" role="status" aria-live="polite" data-vlib-status>${readingText(lib)}</p>
     ${why ? html`<div class="vapp-empty is-inline" data-vlib-why="${lib.why}"><p>${why}</p></div>` : ''}
     ${
@@ -145,11 +150,6 @@ export function libraryHtml(lib) {
         ? html`<div class="vapp-actions"><button type="button" class="btn-pill-toggle is-primary" data-vlib-add>${t('vlib.add', 'Add a folder…')}</button>
           ${folders.length ? html`<button type="button" class="btn-pill-toggle" data-vlib-read-all ${lib.reading && lib.reading.active ? html`disabled title="${t('vlib.busy_all', 'Kib is reading now. Try again when it has finished.')}" data-i18n-title="vlib.busy_all"` : ''}>${t('vlib.read_all', 'Read all again')}</button>` : ''}</div>`
         : html`<p class="vapp-note" data-vlib-readonly>${t('vlib.read_only', 'Whoever runs this NAS chooses these folders. You see the ones you may open.')}</p>`
-    }
-    ${
-      lib.can_set_online || lib.can_set_limits
-        ? html`<div class="vapp-actions"><button type="button" class="btn-pill-toggle" data-vapp-go="online">${t('vonl.open', 'Online details and age limits…')}</button></div>`
-        : ''
     }
     ${shown.length ? html`<ul class="vlib-list" role="list">${shown.map((f) => folderHtml(f, manage))}</ul>` : ''}
     ${
@@ -161,10 +161,11 @@ export function libraryHtml(lib) {
     ${
       (lib.excluded || []).length
         ? html`<details class="vlib-more"><summary>${t('vlib.never_read', 'Never read ({n})', { n: lib.excluded.length })}</summary>
-          <ul class="vlib-plain" role="list">${lib.excluded.map((p) => html`<li class="vapp-sub" title="${p}">${p}</li>`)}</ul>
-          <p class="vapp-note">${t('vlib.never_read_note', 'Kib leaves these folders out. Change that in Settings → Kib.')}</p></details>`
+          <p class="vapp-note">${t('vset.never_read_note', 'Kib never reads these folders, so no video in them shows in Videos, Photos or search.')}</p>
+          <ul class="vlib-plain" role="list">${lib.excluded.map((p) => html`<li class="vapp-sub" title="${p}">${p}</li>`)}</ul></details>`
         : ''
     }
+    ${manage ? html`<div class="vapp-actions"><button type="button" class="btn-pill-toggle is-ghost is-small" data-vset-place="kib">${t('vset.open_kib', 'Folder list in Settings → Kib')}</button></div>` : ''}
   </div>`;
 }
 

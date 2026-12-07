@@ -1,8 +1,8 @@
 /**
  * The Videos window's views: Home (Continue watching, Next up, Recently added, My list and the
  * family lists), Films, TV shows and a show's seasons, Home videos by month, Folders inside folders,
- * a film's detail page, search, a list, the Library (where the videos come from) and, for
- * administrators, its Online details (TMDb, OpenSubtitles, age limits; videos-online.js). Everything comes
+ * a film's detail page, search, a list and Video settings (videos-settings.js: the folders, and for
+ * administrators TMDb, OpenSubtitles, age limits and sharing; each person's own part). Everything comes
  * from GET /api/videos/* (the NAS reads its index and the person's records, never a folder), so
  * opening the app wakes no drive. A poster the NAS can't give without waking a drive is a plain card.
  *
@@ -16,7 +16,7 @@ import { t } from '../../i18n.js';
 import { showDangerConfirm, showPromptToast, showToast } from '../../toast.js';
 import { bindLongPress, changeList, listName, mark, menuEntries, openMenu } from './videos-actions.js';
 import { detailHtml, loadInfo } from './videos-detail.js';
-import { bindLibrary, libraryHtml, whyText } from './videos-library.js';
+import { whyText } from './videos-library.js';
 import {
   AZ_MIN,
   arrange,
@@ -200,7 +200,7 @@ export function emptyHtml(d = /** @type {any} */ ({})) {
     <svg class="vapp-empty-ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-video"/></svg>
     <p>${why}</p>
     <div class="vapp-actions is-center">
-      <button type="button" class="btn-pill-toggle${d.can_manage ? ' is-primary' : ''}" data-vapp-go="library">${t('vlib.open', 'Library')}</button>
+      <button type="button" class="btn-pill-toggle${d.can_manage ? ' is-primary' : ''}" data-vapp-go="settings">${t('vset.title', 'Video settings')}</button>
       <button type="button" class="btn-pill-toggle" data-vapp-files>${t('vapp.open_files', 'Open File Explorer')}</button>
     </div>
   </div>`;
@@ -305,7 +305,7 @@ const failed = () =>
 
 /**
  * The window's views in one element and moving between them.
- * host: {body, heading, back, search, tabs?, library?, root?, open(path, name, gallery, opts),
+ * host: {body, heading, back, search, tabs?, settings?, root?, open(path, name, gallery, opts),
  *        files(path), download?(path, name)}
  */
 export function createHome(host, get = (u) => api.get(u)) {
@@ -323,8 +323,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     plays: { asleep: false, plays: null, checking: false },
     lists: /** @type {any[] | null} */ (null),
     lib: /** @type {any} */ (null),
-    caps: { online: true, limits: true },
-    onlineMod: /** @type {any} */ (null),
+    setMod: /** @type {any} */ (null),
   };
   const enc = encodeURIComponent;
   const root = () => host.root || host.body;
@@ -374,23 +373,13 @@ export function createHome(host, get = (u) => api.get(u)) {
       paint: (d) => detailHtml(d, st.info, st.plays, st.lists || []),
       items: (d) => [d.item],
     },
-    library: {
-      load: () =>
-        get('/api/videos/library').then((d) => {
-          if (d) st.caps = { online: Boolean(d.can_set_online), limits: Boolean(d.can_set_limits) };
-          return d;
-        }),
-      title: () => t('vlib.title', 'Library'),
-      paint: libraryHtml,
-      items: () => [],
-    },
-    online: {
+    settings: {
       load: async () => {
-        st.onlineMod = st.onlineMod || (await import('./videos-online.js'));
-        return st.onlineMod.loadOnline(get, st.caps);
+        st.setMod = st.setMod || (await import('./videos-settings.js'));
+        return st.setMod.loadSettings(get);
       },
-      title: () => t('vonl.title', 'Online details'),
-      paint: (d) => st.onlineMod.onlineHtml(d),
+      title: () => t('vset.title', 'Video settings'),
+      paint: (d) => st.setMod.settingsHtml(d),
       items: () => [],
     },
     search: {
@@ -430,6 +419,11 @@ export function createHome(host, get = (u) => api.get(u)) {
 
   function chrome() {
     host.back.hidden = !st.stack.length;
+    // Video settings are a page of their own: no section tab is "current", and Back says where it goes
+    const inSettings = st.cur.view === 'settings';
+    if (host.tabs) host.tabs.hidden = inSettings;
+    host.search.hidden = inSettings;
+    host.back.textContent = inSettings ? t('vset.back', 'Back to videos') : t('vapp.back', 'Back');
     const tab = rootView();
     host.tabs?.querySelectorAll('[data-vapp-tab]').forEach((b) => {
       const on = /** @type {HTMLElement} */ (b).dataset.vappTab === tab;
@@ -437,7 +431,7 @@ export function createHome(host, get = (u) => api.get(u)) {
       if (on) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
-    host.library?.setAttribute('aria-pressed', st.cur.view === 'library' ? 'true' : 'false');
+    host.settings?.setAttribute('aria-pressed', inSettings ? 'true' : 'false');
   }
 
   /** Shows the data loaded for the current view again (after a sort, a season, a mark). */
@@ -492,11 +486,8 @@ export function createHome(host, get = (u) => api.get(u)) {
   }
 
   function after(view, d, my) {
-    if (view === 'library') {
-      st.lib = bindLibrary({ body: host.body, reload: () => refresh() });
-      st.lib.update(d);
-    } else if (view === 'online') {
-      st.lib = st.onlineMod.bindOnline({ body: host.body, reload: () => refresh() });
+    if (view === 'settings') {
+      st.lib = st.setMod.bindSettings({ body: host.body, get, data: d, reload: () => refresh() });
     } else if (view === 'detail' && st.plays.checking) {
       loadInfo(d, get).then((got) => {
         if (my !== st.seq) return;
@@ -856,7 +847,7 @@ export function createHome(host, get = (u) => api.get(u)) {
   host.search.addEventListener('input', onInput);
   host.search.addEventListener('keydown', onSearchKey);
   host.tabs?.addEventListener('click', onTab);
-  host.library?.addEventListener('click', () => (st.cur.view === 'library' ? back() : go('library')));
+  host.settings?.addEventListener('click', () => (st.cur.view === 'settings' ? back() : go('settings')));
   host.back.addEventListener('click', () => {
     if (st.cur.view === 'search') host.search.value = '';
     back();
@@ -870,7 +861,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     section: (kind) => go(kind, '', 'root'),
     show: (key) => go('show', key),
     detail: (path) => go('detail', path),
-    library: () => go('library'),
+    settings: () => go('settings'),
     list: (id) => go('list', id),
     get view() {
       return st.cur.view;
