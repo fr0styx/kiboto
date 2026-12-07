@@ -269,8 +269,7 @@ def _snapshot_ident(run: Callable[[list[str]], tuple[int, str, str]], zfs_name: 
     """A snapshot's identity, which no rename changes: the ZFS snapshot's guid, else the btrfs
     subvolume's UUID ("" when neither can be read)."""
     if zfs_name:
-        code, out, _ = run(["zfs", "get", "-Hp", "-o", "value", "guid", zfs_name])
-        return out.strip() if code == 0 and out.strip().isdigit() else ""
+        return worm_locks.zfs_guid(zfs_name, run)
     if not os.path.isdir(path) or os.path.islink(path):
         return ""
     return worm_locks.btrfs_ident(path, run)
@@ -302,6 +301,64 @@ def _never_the_system_disk(
     raise PlatformCapabilityError(
         f"{pool_id} is on the system disk (one of the system's own filesystems), so it can't be taken in as a pool."
     )
+
+
+def _renamed_pool_folder(adapter: "GenericLinuxStorageAdapter", name: str, res: dict[str, Any]) -> str:
+    """The folder a renamed pool mounts on, read without it being mounted: a ZFS rename exports
+    and imports the pool, so an encrypted one comes back locked with its folder not there. ""
+    when it can't be told, and never the storage folder itadapter."""
+    mp = str(res.get("mountpoint") or "")
+    if res.get("fs_type") == "zfs":  # where its root dataset mounts (Kiboto's pools keep their folder)
+        code, out, _ = adapter._run_cmd(["zfs", "get", "-H", "-o", "value", "mountpoint", name])
+        mp = out.strip() if code == 0 else ""
+    if not mp.startswith("/"):
+        mp = str((pool_registry.find(name) or {}).get("mountpoint") or "")
+    real = os.path.realpath(mp) if mp.startswith("/") else ""
+    return "" if real in ("", "/", os.path.realpath(adapter._pool_path)) else real
+
+
+def _snapshot_root(adapter: "GenericLinuxStorageAdapter", pool_id: str, subvol_name: str) -> tuple[str, str, str]:
+    """(pool, its folder, why it is refused) for a snapshot of a share. A pool Kiboto made or
+    took in that has the share itself (its folder, or its own ZFS dataset of that name wherever
+    that is mounted) is the one snapshotted, even when another pool has a share of that name
+    too. Otherwise the share's own pool, where known (a schedule may name the first pool). A
+    pool Kiboto made or took in whose folder is not found (not mounted, a ZFS root that does
+    not mount) never has the storage folder taken in its place: that is refused."""
+    named = bool(pool_id) and pool_id not in ("default_pool", "default") and pool_registry.find(pool_id)
+    if named:
+        own = _own_share_root(adapter, pool_id, subvol_name)
+        if own:
+            return pool_id, own, ""
+    pool_id = adapter.snapshot_pool_of(subvol_name) or pool_id  # the share's own pool, where known
+    root = adapter.get_pool_path(pool_id)
+    recorded = pool_id not in ("", "default_pool", "default") and pool_registry.find(pool_id)
+    if recorded and os.path.normpath(root) == os.path.normpath(adapter._pool_path):
+        return pool_id, root, f"{pool_id} is not mounted here, so no snapshot of {subvol_name} was taken."
+    return pool_id, root, ""
+
+
+def _own_share_root(adapter: "GenericLinuxStorageAdapter", pool_id: str, subvol_name: str) -> str:
+    """The folder of the pool that holds a share of that name as its own ("" when it has none):
+    the pool's folder with the share in @shares or at its top, or the folder that the pool's own
+    ZFS dataset <pool>/<share> is mounted in."""
+    root = adapter.get_pool_path(pool_id)
+    if os.path.normpath(root) != os.path.normpath(adapter._pool_path):
+        try:
+            if any(os.path.isdir(child_path(d, subvol_name)) for d in (os.path.join(root, "@shares"), root)):
+                return root
+        except ValueError:
+            return ""
+    mnt = zfs_mounts().get(f"{pool_id}/{subvol_name}", "") if "/" not in subvol_name else ""
+    return os.path.dirname(mnt) if mnt and os.path.basename(mnt) == subvol_name else ""
+
+
+def zfs_names_by_folder(adapter: "GenericLinuxStorageAdapter", tops: list[str]) -> dict[str, dict[str, str]]:
+    """For each pool folder, its ZFS snapshots now: Kiboto's name -> ZFS name (worm_locks)."""
+    by_name = {os.path.basename(t): t for t in tops}
+    found: dict[str, dict[str, str]] = {}
+    for s in adapter._zfs_snapshots("", [(name, top) for name, top in by_name.items()]):
+        found.setdefault(by_name[str(s["pool_id"])], {})[str(s["name"])] = str(s["zfs"])
+    return found
 
 
 def _luks_members(row: dict[str, Any]) -> list[str] | None:
@@ -1584,7 +1641,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             old_n, new_n = str(res.get("pool_id") or pool_id), str(res.get("name") or new_name).strip()
             pool_registry.rename(old_n, new_n)
             if door.inside():  # the locked snapshots' record follows the pool's new name and folder
-                worm_locks.rename_pool(old_n, new_n, os.path.realpath(self.get_pool_path(new_n)))
+                worm_locks.rename_pool(old_n, new_n, _renamed_pool_folder(self, new_n, res))
             from backend.hardware.pal import pool_encryption
 
             pool_encryption.move_key(old_n, new_n)
@@ -2375,8 +2432,9 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         worm_mode: str | None = None,
         retention_days: int | None = None,
     ) -> dict[str, Any]:
-        pool_id = self.snapshot_pool_of(subvol_name) or pool_id  # the share's own pool, where known
-        root = self.get_pool_path(pool_id)
+        pool_id, root, refused = _snapshot_root(self, pool_id, subvol_name)
+        if refused:  # never another pool's folder of that name, nor the storage folder in place of the pool's
+            return {"status": "error", "source": "", "snapshot": "", "code": 1, "output": refused}
         if subvol_name.startswith("homes."):  # one person's private folder, its own subvolume or dataset (B8b)
             from backend import places
 
@@ -2437,7 +2495,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         if worm_mode in ("compliance", "governance"):
             days = min(retention_days, worm_locks.MAX_DAYS) if (retention_days and retention_days > 0) else 30
             retention_until = now + (days * 86400)
-            if code == 0 and door.inside():  # root's own record decides; the file below is for the page
+        if code == 0 and retention_until is not None and worm_mode:  # a lock only for a snapshot that exists
+            if door.inside():  # root's own record decides; the file below is for the page
                 ident = _snapshot_ident(
                     self._run_cmd, f"{dataset}@{zfs_snapshot_part(snapshot_name)}" if dataset else "", dest_path
                 )
@@ -2623,7 +2682,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         break_glass: bool = False,
         reason: str = "",
     ) -> dict[str, Any]:
-        zsnap = zfs_snapshot_named(self._zfs_snapshots(pool_id), snapshot_name)
+        zsnaps = self._zfs_snapshots(pool_id)
+        zsnap = zfs_snapshot_named(zsnaps, snapshot_name)
         if zsnap:  # its own name from here on: the lock below is kept under it
             snapshot_name = zsnap["name"]
         snaps_dir = os.path.normpath(os.path.join(self.get_pool_path(pool_id), "@snapshots"))
@@ -2634,7 +2694,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         # by the snapshot's own identity too: a locked snapshot renamed first is still the locked one
         ident = _snapshot_ident(self._run_cmd, zsnap["zfs"] if zsnap else "", target_path) if door.inside() else ""
         pool_path = os.path.realpath(self.get_pool_path(pool_id))
-        held = worm_locks.in_door(pool_id, pool_path, snapshot_name, meta_path, ident)
+        zfs = {str(s["name"]): str(s["zfs"]) for s in zsnaps if s.get("zfs")}  # locks taken in get their guids
+        held = worm_locks.in_door(pool_id, pool_path, snapshot_name, meta_path, ident, self._run_cmd, zfs)
 
         if held or os.path.isfile(meta_path):
             try:  # the file is the web process's: never read through a link, nor more than a lock file

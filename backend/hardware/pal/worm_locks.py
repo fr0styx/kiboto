@@ -25,7 +25,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from backend import door
+from backend import config, door
 from backend.config import logger
 from backend.fsutil import atomic_write_json, read_small_file
 
@@ -97,6 +97,23 @@ def btrfs_ident(path: str, run: Runner | None = None) -> str:
     return found if found not in ("", "-") else ""
 
 
+def zfs_guid(full_name: str, run: Runner | None = None) -> str:
+    """A ZFS snapshot's guid, which a rename of the snapshot or its pool keeps ("" when unreadable or
+    no runner was given)."""
+    if run is None or not full_name:
+        return ""
+    code, out, _ = run(["zfs", "get", "-Hp", "-o", "value", "guid", full_name])
+    return out.strip() if code == 0 and out.strip().isdigit() else ""
+
+
+def pool_top(path: str) -> bool:
+    """Whether a folder can be a pool's own: strictly inside the storage folder, never that folder
+    itself (a lock file there would be taken in as a pool called "storage")."""
+    root = os.path.realpath(config.POOL_PATH or "/")
+    real = os.path.realpath(path) if path else ""
+    return root != "/" and real.startswith(root.rstrip("/") + "/")
+
+
 def add(pool_id: str, pool_path: str, name: str, mode: str, retention_until: float, ident: str = "") -> None:
     """Records a snapshot the door has just taken with a lock, under its identity where known."""
     if mode not in MODES:
@@ -126,14 +143,17 @@ def drop(pool_id: str, pool_path: str, name: str, ident: str = "") -> None:
 
 
 def rename_pool(old_id: str, new_id: str, new_path: str) -> None:
-    """A pool was renamed: its locks follow it, by its new name and folder."""
+    """A pool was renamed: its locks follow it, by its new name and folder (the folder they had when
+    the new one is not known)."""
     with _lock:
         locks = _load()
         if not locks or not any(x.get("pool_id") == old_id for x in locks):
             return
         for x in locks:
             if x.get("pool_id") == old_id:
-                x["pool_id"], x["pool_path"] = new_id, new_path
+                x["pool_id"] = new_id
+                if new_path:
+                    x["pool_path"] = new_path
         _save(locks)
 
 
@@ -151,14 +171,23 @@ def from_file(meta_path: str) -> dict[str, Any] | None:
     return entry if _well_formed(entry) else None
 
 
-def in_door(pool_id: str, pool_path: str, name: str, meta_path: str, ident: str = "") -> dict[str, Any] | None:
+def in_door(
+    pool_id: str,
+    pool_path: str,
+    name: str,
+    meta_path: str,
+    ident: str = "",
+    run: Runner | None = None,
+    zfs: dict[str, str] | None = None,
+) -> dict[str, Any] | None:
     """In the host door, the snapshot's lock that still runs: root's own record first (by name or by
     identity), else the file beside the snapshots (it can only add a lock); in the metadata file's
-    own form. None outside the door, where the file alone is read as before."""
+    own form. None outside the door, where the file alone is read as before. `zfs`: the pool's ZFS
+    snapshots now (Kiboto's name -> ZFS name), whose guids its locks without one are given."""
     if not door.inside():
         return None
-    if pool_path:  # a pool unlocked after the door started: its lock files are taken in now
-        adopt_at_start([pool_path], known=False)
+    if pool_top(pool_path):  # a pool unlocked after the door started: its lock files are taken in now
+        adopt_at_start([pool_path], run=run, known=False, zfs={pool_path: zfs} if zfs else None)
     held = lock_for(pool_id, pool_path, name, ident) or from_file(meta_path)
     return {"worm_mode": held["mode"], "retention_until": held["retention_until"]} if held else None
 
@@ -178,30 +207,44 @@ def _lock_files(top: str, cap: float) -> list[dict[str, Any]]:
     return found_all
 
 
-def _known(locks: list[dict[str, Any]], top: str, run: Runner | None) -> int:
-    """Gives the locks of this pool's btrfs snapshots that have no identity yet (recorded before the
-    identity was kept) the identity of the snapshot under that name now. How many were given one."""
+def _known(
+    locks: list[dict[str, Any]], top: str, run: Runner | None, zfs: dict[str, str] | None = None, btrfs: bool = True
+) -> int:
+    """Gives the locks of this pool's snapshots that have no identity yet (recorded before the
+    identity was kept, or taken in from a lock file) the identity of the snapshot under that name
+    now: a btrfs subvolume's UUID (`btrfs`), or the guid of the ZFS snapshot that has that name in
+    `zfs` (Kiboto's name -> ZFS name). How many were given one."""
     given = 0
     for x in locks:
         if x.get("ident") or x.get("pool_path") != top:
             continue
         path = os.path.join(top, "@snapshots", x["name"])
-        ident = btrfs_ident(path, run) if os.path.isdir(path) and not os.path.islink(path) else ""
+        ident = btrfs_ident(path, run) if btrfs and os.path.isdir(path) and not os.path.islink(path) else ""
+        ident = ident or zfs_guid((zfs or {}).get(x["name"], ""), run)
         if ident:
             x["ident"], given = ident, given + 1
     return given
 
 
-def adopt_at_start(pool_tops: list[str], run: Runner | None = None, known: bool = True) -> int:
+def adopt_at_start(
+    pool_tops: list[str],
+    run: Runner | None = None,
+    known: bool = True,
+    zfs: dict[str, dict[str, str]] | None = None,
+) -> int:
     """The lock files beside the snapshots of each pool mounted now that the door has not seen yet
     become part of root's record (no lock longer than MAX_DAYS from now): once per pool, so a pool
-    still locked at the door's first start is taken in when it first appears. At the door's start
-    (`known`) locks without an identity get one; never at a delete, where the names may have been
-    switched just before. How many locks were taken in now."""
+    still locked at the door's first start is taken in when it first appears. Only a pool's own
+    folder (pool_top), never the storage folder itself. At the door's start (`known`) locks without
+    an identity get one; a btrfs one never at a delete, where a snapshot's folder may have been given
+    another name just before. A ZFS snapshot's name is a property only root sets, so its guid
+    (`zfs`: per pool folder, Kiboto's name -> ZFS name) is given at a delete too. How many locks
+    were taken in now."""
     with _lock:
         locks, pools = _load_doc()
         fresh, taken, cap = locks is None, 0, time.time() + MAX_DAYS * 86400
         locks = locks or []
+        pool_tops = [top for top in pool_tops if pool_top(top)]
         for top in pool_tops:
             if top not in pools and os.path.isdir(os.path.join(top, "@snapshots")):
                 new = [
@@ -210,7 +253,8 @@ def adopt_at_start(pool_tops: list[str], run: Runner | None = None, known: bool 
                 locks, taken = locks + new, taken + len(new)
                 pools = [*pools, top]
                 fresh = True
-        if (known and sum(_known(locks, top, run) for top in pool_tops)) or fresh:
+        given = sum(_known(locks, top, run, (zfs or {}).get(top), btrfs=known) for top in pool_tops)
+        if given or fresh:
             _save(locks, pools)
         if taken:
             logger.warning("[Door] Took %d snapshot lock(s) into the door's own record", taken)

@@ -214,6 +214,8 @@ A snapshot under a compliance lock can no longer be deleted after it was renamed
 
 Taking in a btrfs, ext4 or XFS pool by its name now refuses a filesystem of the system disk itself, such as a boot partition that happens to carry that name.
 
+Compliance locks of a renamed pool keep the pool's own folder even when the pool comes back locked, a lock file is no longer written for a snapshot that failed, the main storage folder is never taken in as a pool's locks, and ZFS locks taken in from lock files are now tied to their snapshot's identity.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -627,6 +629,8 @@ Video player: a film the NAS converts while it plays no longer stops and jumps b
 A ZFS pool taken in (as every pool is after a move from the Companion) now has its empty folder locked while it is locked or away at start, so apps no longer start fresh on the system disk under it.
 
 When the system disk's place for stored drive keys does not mount at start, the start-up step now fails visibly, one notification is sent, the Storage page says why encrypted pools stayed locked, and no key is stored until a restart brings the place back.
+
+A snapshot asked of one pool is no longer taken of another pool's folder with the same name, and a pool that is not mounted is refused instead of the main storage folder being snapshotted in its place.
 
 #### New
 

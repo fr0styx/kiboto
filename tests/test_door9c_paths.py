@@ -124,6 +124,7 @@ def locked(tmp_path, monkeypatch):
     (pool / "@shares" / "docs").mkdir(parents=True)
     monkeypatch.setattr(worm_locks, "FOLDER", str(tmp_path / "door-worm"))
     monkeypatch.setattr(worm_locks, "PATH", str(tmp_path / "door-worm" / "locks.json"))
+    monkeypatch.setattr(config, "POOL_PATH", str(tmp_path))  # the pools' folders are inside it
     monkeypatch.setenv(door.IN_DOOR, "1")
     adapter = GenericLinuxStorageAdapter()
     adapter._pool_path = str(pool)
@@ -200,6 +201,7 @@ def test_a_lock_file_that_is_not_json_does_not_stop_a_delete(locked):
 def test_lock_files_are_taken_into_the_door_record_once(tmp_path, monkeypatch):
     monkeypatch.setattr(worm_locks, "FOLDER", str(tmp_path / "door-worm"))
     monkeypatch.setattr(worm_locks, "PATH", str(tmp_path / "door-worm" / "locks.json"))
+    monkeypatch.setattr(config, "POOL_PATH", str(tmp_path))  # the pools' folders are inside it
     snaps = tmp_path / "tank" / "@snapshots"
     snaps.mkdir(parents=True)
     far = time.time() + 10**9
@@ -233,6 +235,7 @@ def test_the_door_takes_the_lock_files_in_at_its_start(tmp_path, monkeypatch):
 
     monkeypatch.setattr(worm_locks, "FOLDER", str(tmp_path / "door-worm"))
     monkeypatch.setattr(worm_locks, "PATH", str(tmp_path / "door-worm" / "locks.json"))
+    monkeypatch.setattr(config, "POOL_PATH", str(tmp_path))  # the pools' folders are inside it
     monkeypatch.setattr(door_places, "live_pools", lambda mountinfo="": [])
     monkeypatch.setattr(runtime, "native", lambda: False)
     host_door._worm_at_start()
@@ -308,6 +311,7 @@ def test_a_pools_lock_files_are_taken_in_when_the_pool_first_appears(tmp_path, m
     """A pool still locked (encrypted) at the door's first start is not missed for good."""
     monkeypatch.setattr(worm_locks, "FOLDER", str(tmp_path / "door-worm"))
     monkeypatch.setattr(worm_locks, "PATH", str(tmp_path / "door-worm" / "locks.json"))
+    monkeypatch.setattr(config, "POOL_PATH", str(tmp_path))  # the pools' folders are inside it
     monkeypatch.setenv(door.IN_DOOR, "1")
     assert worm_locks.adopt_at_start([]) == 0 and _record() == {"locks": []}
     top = tmp_path / "vault"

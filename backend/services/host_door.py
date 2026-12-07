@@ -881,10 +881,15 @@ def _worm_at_start() -> None:
     if not runtime.native():
         return
     try:
+        from backend.hardware.pal import generic_linux
         from backend.hardware.pal_storage import get_storage_platform
 
-        run = getattr(get_storage_platform(), "_run_cmd", None)  # the platform starts btrfs, not this module
-        worm_locks.adopt_at_start(door_places.live_pools(), run=run)
+        platform = get_storage_platform()
+        run = getattr(platform, "_run_cmd", None)  # the platform starts btrfs and zfs, not this module
+        tops = door_places.live_pools()
+        generic = isinstance(platform, generic_linux.GenericLinuxStorageAdapter)
+        zfs = generic_linux.zfs_names_by_folder(platform, tops) if generic else None  # their guids
+        worm_locks.adopt_at_start(tops, run=run, zfs=zfs)
     except (OSError, ValueError) as e:
         logger.warning("[Door] The door's record of locked snapshots was not made: %s", e)
 
