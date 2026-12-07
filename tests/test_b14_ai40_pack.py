@@ -144,7 +144,7 @@ def test_idle_stops_it_and_the_next_question_starts_it(monkeypatch):
     cfg = {"llm_endpoint": "http://kiboto-ai:8000/v1", "idle_unload_minutes": 15}
     now = [1000.0]
     clock = lambda: now[0]  # noqa: E731
-    ai_pack._LAST_USE["at"] = 1000.0
+    monkeypatch.setitem(ai_pack._LAST_USE, "at", 1000.0)
     assert not ai_pack.idle_tick(cfg, clock=clock)  # just used
     now[0] += 16 * 60
     assert not ai_pack.idle_tick(cfg, indexing=True, clock=clock)  # indexing still needs it

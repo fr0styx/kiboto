@@ -15,7 +15,7 @@ def test_ai_pack_idle_tick_respects_active_gpu_queue(monkeypatch) -> None:
     monkeypatch.setattr(ai_pack, "_ours_running", lambda: (True, True))
     monkeypatch.setattr(ai_pack, "pack_name", lambda: "kiboto-ovms")
     monkeypatch.setattr(ai_pack, "_docker", lambda method, path: (stopped.append(path), (204, {}))[1])
-    ai_pack._LAST_USE["at"] = 0.0
+    monkeypatch.setitem(ai_pack._LAST_USE, "at", 0.0)
 
     monkeypatch.setattr(gpu_queue, "snapshot", lambda: {"active": {"chat": 1}, "waiting": {}})
     assert ai_pack.idle_tick({"idle_unload_minutes": 1}, indexing=False, clock=lambda: 9999.0) is False
@@ -33,7 +33,7 @@ def test_ai_pack_wake_for_singleflight(monkeypatch) -> None:
     monkeypatch.setattr(ai_pack, "pack_name", lambda: "kiboto-ovms")
     monkeypatch.setattr(ai_pack, "_docker", lambda method, path: (starts.append(path), (204, {}))[1])
     monkeypatch.setattr(ai_pack, "models_ready", lambda: True)
-    ai_pack._RUNNING.update(at=0.0, value=False)
+    monkeypatch.setattr(ai_pack, "_RUNNING", {"at": 0.0, "value": False})
     assert ai_pack.wake_for("http://kiboto-ovms:8000/v3", clock=lambda: 1000.0) is True
     assert len(starts) == 1
     # Cached running hit inside window skips Docker start

@@ -65,3 +65,13 @@ def test_a_warming_pack_doesnt_trip_the_breaker():
 
     src = inspect.getsource(rag_embeddings.compute_multimodal_query_embedding)
     assert "if res is None and not _pack_warming():" in src
+
+
+def test_warming_goes_by_the_clock_a_test_sets(monkeypatch):
+    import types
+
+    monkeypatch.setattr(ai_pack, "time", types.SimpleNamespace(monotonic=lambda: 1100.0))
+    monkeypatch.setattr(ai_pack, "_STARTED", {"at": 1000.0})
+    assert ai_pack.warming()  # started 100 s ago by that clock
+    monkeypatch.setattr(ai_pack, "_STARTED", {"at": 500.0})
+    assert not ai_pack.warming()

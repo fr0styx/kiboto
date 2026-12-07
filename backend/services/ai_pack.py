@@ -627,7 +627,12 @@ _STARTED = {"at": -1e9}
 _NOT_READY = {"at": -1e9}
 
 
-def warming(clock=time.monotonic) -> bool:
+def _clock() -> float:
+    """The clock the idle stop and the warm-up go by, looked up when called so a test can set it."""
+    return time.monotonic()
+
+
+def warming(clock=_clock) -> bool:
     """The pack was started for a request and hasn't answered yet: a search says "warming up"."""
     return clock() - _STARTED["at"] < WARM_TIMEOUT_SECS and not _RUNNING["value"]
 
@@ -655,7 +660,7 @@ def _ours_running() -> tuple[bool, bool]:
 _WAKE_LOCK = threading.Lock()
 
 
-def wake_for(url: str | None, sleep=time.sleep, clock=time.monotonic, wait: float | None = None) -> bool:
+def wake_for(url: str | None, sleep=time.sleep, clock=_clock, wait: float | None = None) -> bool:
     """Before a request to url: when it is the pack and the pack was stopped for idling, start it
     and wait until its models are loaded, at most `wait` seconds (a search passes what its own
     deadline leaves; indexing waits the full warm-up). True when the pack answers (or url isn't
@@ -691,7 +696,7 @@ def wake_for(url: str | None, sleep=time.sleep, clock=time.monotonic, wait: floa
     return False
 
 
-def idle_tick(cfg: dict[str, Any], indexing: bool = False, clock=time.monotonic) -> bool:
+def idle_tick(cfg: dict[str, Any], indexing: bool = False, clock=_clock) -> bool:
     """Stops the pack's container when Kiboto uses it and nothing asked for it for the idle
     time. True when it stopped it."""
     try:

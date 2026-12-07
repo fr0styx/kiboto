@@ -882,6 +882,20 @@ def pytest_report_header(config):
 
 
 @pytest.fixture(autouse=True)
+def _ai_pack_never_started(monkeypatch):
+    """The AI pack's start, running and last-use times are module state that tests set with fake
+    clocks: a start at a fake 1960 s left by one test made the pack look warming up on a CI runner
+    booted about that long ago, and the next test's stuck embedder tripped no breaker (random-order
+    nightly). Each test starts with the pack never started."""
+    from backend.services import ai_pack
+
+    monkeypatch.setattr(ai_pack, "_LAST_USE", {"at": ai_pack._clock()})
+    monkeypatch.setattr(ai_pack, "_RUNNING", {"at": -1e9, "value": False})
+    monkeypatch.setattr(ai_pack, "_STARTED", {"at": -1e9})
+    monkeypatch.setattr(ai_pack, "_NOT_READY", {"at": -1e9})
+
+
+@pytest.fixture(autouse=True)
 def _reset_embed_breaker():
     """A test whose embedder fails trips the shared breaker (AI-27); the next test starts clean."""
     from backend.services import rag_embeddings
