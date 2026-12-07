@@ -51,7 +51,10 @@ def remove_schedule(share: str):
     "/snapshots/schedules/{share}/run", dependencies=[Depends(require_scope("backup:manage", "storage:admin"))]
 )
 def run_now(share: str):
-    return snaps.take_now(share)
+    res = snaps.take_now(share)
+    if not res.get("ok"):  # not taken (or, for the private folders, not for everyone): not a 200
+        raise HTTPException(status_code=409, detail=str(res.get("detail") or "The snapshot was not taken.")[:300])
+    return res
 
 
 @router.get("/snapshots/{name}/browse", dependencies=[Depends(require_scope("backup:read", "storage:read"))])

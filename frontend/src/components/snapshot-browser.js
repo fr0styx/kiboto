@@ -137,7 +137,7 @@ export async function renderSnapshotSchedules(mount) {
   });
   mount.querySelectorAll('[data-snap-run]').forEach((b) =>
     b.addEventListener('click', async () => {
-      const res = await api.post(`/api/snapshots/schedules/${encodeURIComponent(b.dataset.snapRun)}/run`, {});
+      const res = await runSnapshotNow(b.dataset.snapRun);
       showToast(
         res.ok
           ? t('snap.taken', 'Snapshot {name} taken.', { name: res.name })
@@ -153,6 +153,15 @@ export async function renderSnapshotSchedules(mount) {
       renderSnapshotSchedules(mount);
     })
   );
+}
+
+/** "Snapshot now": {ok, name, detail}. A snapshot not taken is an error answer whose detail says why. */
+export async function runSnapshotNow(share) {
+  try {
+    return await api.post(`/api/snapshots/schedules/${encodeURIComponent(share)}/run`, {});
+  } catch (err) {
+    return { ok: false, name: '', detail: err?.body?.detail || err?.message || '' };
+  }
 }
 
 export function entriesHtml(listing) {

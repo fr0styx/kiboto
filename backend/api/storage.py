@@ -1216,7 +1216,7 @@ def create_storage_snapshot(pool_id: PoolId, req: StorageSnapshotCreateRequest) 
             detail=f"Forbidden in Observer Mode on {adapter.get_platform_type().value}.",
         )
     try:
-        return adapter.create_snapshot(
+        res = adapter.create_snapshot(
             pool_id=pool_id,
             subvol_name=req.subvolume,
             snapshot_name=req.snapshot_name,
@@ -1226,6 +1226,10 @@ def create_storage_snapshot(pool_id: PoolId, req: StorageSnapshotCreateRequest) 
         )
     except PlatformCapabilityError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
+    if res.get("status") == "error":  # nothing was made, so this is not a 200
+        why = str(res.get("output") or "").strip()[:300]
+        raise HTTPException(status_code=409, detail=why or "The snapshot could not be made.")
+    return res
 
 
 @router.delete(
@@ -1270,7 +1274,7 @@ def break_glass_delete_snapshot(pool_id: PoolId, req: StorageSnapshotBreakGlassD
             detail=f"Forbidden in Observer Mode on {adapter.get_platform_type().value}.",
         )
     try:
-        return adapter.delete_snapshot(
+        res = adapter.delete_snapshot(
             pool_id=pool_id,
             snapshot_name=req.snapshot_name,
             break_glass=True,
@@ -1278,6 +1282,9 @@ def break_glass_delete_snapshot(pool_id: PoolId, req: StorageSnapshotBreakGlassD
         )
     except PlatformCapabilityError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
+    if res.get("status") == "error":  # nothing was deleted, so this is not a 200
+        raise HTTPException(status_code=409, detail=res.get("message") or "The snapshot could not be deleted.")
+    return res
 
 
 class SmartScheduleUpdateRequest(BaseModel):
