@@ -280,6 +280,8 @@ A long upload pauses while the desktop is locked and carries on by itself after 
 
 Apps: containers and networks Kiboto installs now carry only Kiboto's own label names; an app installed before gets them the next time it is updated or changed.
 
+Kiboto OS: changes to shared folders are saved again when the file server's settings folder had been made by the system; it is given back to Kiboto at start.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import logging
 import os
+import stat
 import subprocess
 import sys
 from collections.abc import Callable
@@ -120,22 +121,33 @@ def _web_gid() -> int:
         return 0
 
 
+def _web_uid() -> int | None:
+    """The web user's number; None on a machine where Kiboto's web process has no user of its own."""
+    import pwd
+
+    try:
+        return pwd.getpwnam(USER).pw_uid
+    except KeyError:
+        return None
+
+
 def keep_roots_own(data_dir: str) -> list[str]:
     """What root keeps in the data folder goes back to root, at every start of the door and after the
     first hand-over: Samba's private folder (password databases, machine secrets) and its msg.sock,
     root's with mode 0700, which smbd's start insists on; root's logs and their rotated copies, root's
-    and read by the web user's group. Earlier updates handed them to the web user. Through open
-    folders, never through a link. Returns what was put right."""
+    and read by the web user's group. Earlier updates handed them to the web user. And the other way:
+    Kiboto's Samba folder itself goes to the web user (_samba_folder_to_web). Through open folders,
+    never through a link. Returns what was put right."""
     try:
         top = os.open(data_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     except OSError:
         return []
     try:
-        done = _samba_private_to_root(top) + _logs_to_root(top)
+        done = _samba_folder_to_web(top) + _samba_private_to_root(top) + _logs_to_root(top)
     finally:
         os.close(top)
     if done:
-        logger.warning("[WebUser] Given back to root: %s", ", ".join(done[:10]))
+        logger.warning("[WebUser] Owners put right: %s", ", ".join(done[:10]))
     return done
 
 
@@ -155,6 +167,51 @@ def _logs_to_root(top: int) -> list[str]:
                 done.append(name)
         except OSError as e:
             logger.warning("[WebUser] %s stays as it is: %s", name, e)
+        finally:
+            os.close(fd)
+    return done
+
+
+def _samba_folder_to_web(top: int) -> list[str]:
+    """Kiboto's Samba folder and the plain files in it (smb.conf, shares.json) are the web user's,
+    which writes its settings there through a temporary file beside each one. A folder root made
+    (smbd making its private folder, a tool run as root before the hand-over) left the web process
+    unable to save its file server settings. The private folder in it stays root's."""
+    uid = _web_uid()
+    if uid is None:
+        return []
+    try:
+        fd = _open_below(top, SAMBA_PRIVATE[:1])
+    except OSError:
+        return []  # no file server here yet, or a link in its place
+    done = []
+    try:
+        st = os.fstat(fd)
+        if st.st_uid != uid or st.st_mode & 0o700 != 0o700:
+            os.fchown(fd, uid, _web_gid())
+            os.fchmod(fd, st.st_mode & 0o7777 | 0o700)
+            done.append(SAMBA_PRIVATE[0])
+        done += _plain_files_to(fd, uid, skip=SAMBA_PRIVATE[1])
+    except OSError as e:
+        logger.warning("[WebUser] Kiboto's Samba folder stays as it is: %s", e)
+    finally:
+        os.close(fd)
+    return done
+
+
+def _plain_files_to(folder: int, uid: int, skip: str) -> list[str]:
+    """The plain files of an open folder given to `uid`: never a link, a pipe or a file with a second name."""
+    done = []
+    for name in sorted(n for n in os.listdir(folder) if n != skip):
+        try:
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=folder)
+        except OSError:
+            continue
+        try:
+            st = os.fstat(fd)
+            if stat.S_ISREG(st.st_mode) and st.st_nlink == 1 and st.st_uid != uid:
+                os.fchown(fd, uid, _web_gid())
+                done.append(f"{SAMBA_PRIVATE[0]}/{name}")
         finally:
             os.close(fd)
     return done

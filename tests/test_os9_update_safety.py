@@ -44,6 +44,7 @@ def _as_someone_elses(monkeypatch):
     monkeypatch.setattr(os, "fchmod", lambda fd, m: done.append(("fchmod", m)))
     monkeypatch.setattr(os, "chown", lambda p, u, g, **k: done.append(("chown", p, u, g)))
     monkeypatch.setattr(web_user, "_web_gid", lambda: 999)
+    monkeypatch.setattr(web_user, "_web_uid", lambda: 999)
     return done
 
 
