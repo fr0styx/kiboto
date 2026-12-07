@@ -574,6 +574,8 @@ App Center: logos that went missing at random (PhotoPrism and others) now show, 
 
 Files: download managers and players that check a file with a HEAD request first now get its size and type instead of "not found".
 
+Fans: Kiboto no longer announces "disk fans at full speed" for a drive without a temperature reading when it can only read the fans (a container without access to the fan controls).
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

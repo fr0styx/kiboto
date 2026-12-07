@@ -923,7 +923,7 @@ def fan_watchdog_daemon():
         if Z_STATE.shutting_down:
             break
         hb = Z_STATE.collector_heartbeat
-        if not hb or Z_STATE.fans_locked or not driving:
+        if not hb or Z_STATE.fans_locked or not driving or test_mode():  # a test server sets no fan (FAN-TEST)
             continue
         stale = time.time() - hb
         if stale > COLLECTOR_WATCHDOG_SECS and not Z_STATE.fans_released:
@@ -938,6 +938,8 @@ def fan_watchdog_daemon():
 
 
 def _shutdown_fans(reason: str):
+    if test_mode():  # a test server never set the fans, so it hands nothing back (FAN-TEST)
+        return
     try:
         failsafe_release_fans(reason, lock=True)
     except Exception as e:  # never block shutdown

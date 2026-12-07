@@ -146,10 +146,12 @@ def nvme_too_warm(t_nvme, has_nvme: bool, ceiling) -> bool:
 UNREAD_HOT_SECS = 180  # a spinning drive this long without a temperature counts as hot (owner, 24 Nov 2026)
 
 
-def _floor_temp(sata_disks, hottest):
+def _floor_temp(sata_disks, hottest, claim=True):
     """The temperature the safety floor is read at: the hottest spinning drive, or the floor's
     full-speed temperature while a spinning drive has had no reading for UNREAD_HOT_SECS (the wait
-    also covers Kiboto's own start, before the first reading). One notification per drive."""
+    also covers Kiboto's own start, before the first reading). One notification per drive, and only
+    with `claim`, while Kiboto drives the fans: a test server or a container that only reads the
+    host's drives would announce "disk fans at full speed" for fans it never set (FAN-TEST)."""
     now = time.time()
     since = Z_STATE.drive_unread_since
     unread = set()
@@ -163,7 +165,7 @@ def _floor_temp(sata_disks, hottest):
             Z_STATE.drive_unread_alerted.discard(dev)
             logger.info("[FANS] %s has a temperature reading again.", dev)
     hot = sorted(dev for dev in unread if now - since.setdefault(dev, now) >= UNREAD_HOT_SECS)
-    new = [dev for dev in hot if dev not in Z_STATE.drive_unread_alerted]
+    new = [dev for dev in hot if dev not in Z_STATE.drive_unread_alerted] if claim else []
     if new:
         Z_STATE.drive_unread_alerted.update(new)
         names = ", ".join(new)
@@ -225,6 +227,17 @@ def _critical_override(cpu_temp, disks) -> bool:
     return critical
 
 
+def _no_write(*_a, **_kw) -> bool:
+    return False
+
+
+def _tracker(key: str, now: float) -> dict:
+    """A drive zone's speed tracker, made on its first step."""
+    return Z_STATE.fan_state_tracker.setdefault(
+        key, {"current": 67, "last_up_time": 0.0, "kickstart_until": 0.0, "last_spinup_time": now, "standby_since": 0.0}
+    )
+
+
 def run_fan_control(
     cpu_hold_secs,
     cpu_temp,
@@ -239,8 +252,13 @@ def run_fan_control(
     zero_rpm_nvme_ceiling,
     zero_rpm_stop_delay,
     zero_rpm_stop_temp,
+    write=True,
+    fans_driven=True,
 ):
-    """Zones, zero-RPM, storage interlocks and the critical-temperature override; sets the fans."""
+    """Zones, zero-RPM, storage interlocks and the critical-temperature override; sets the fans,
+    unless `write` is off (a test server: it must never fight the machine's own Kiboto for them).
+    `fans_driven`: Kiboto set them on the last step, so it may say what it does with them."""
+    put = set_fan_pwm if write else _no_write
     # the drives in the bays; a USB drive is sd* too, but sits outside the case (a backup drive whose
     # bridge gives no temperature held the disk fans at full speed while it was plugged in)
     sata_disks = [
@@ -272,7 +290,7 @@ def run_fan_control(
 
     t_zone1 = max(active_z1, default=30)
     t_zone2 = max(active_z2, default=30)
-    floor = floor_pwm(_floor_temp(sata_disks, max(t_zone1, t_zone2)))  # under every mode while a drive spins
+    floor = floor_pwm(_floor_temp(sata_disks, max(t_zone1, t_zone2), fans_driven))  # under every mode while one spins
 
     # NVMe Drives & Wind Tunnel Cooling Override
     nvme_disks = [d for d in disks if not d.get("usb") and (d.get("role") == "cache" or "nvme" in d.get("dev", ""))]
@@ -394,32 +412,14 @@ def run_fan_control(
         and not nvme_over_ceiling
     )
 
-    st1 = Z_STATE.fan_state_tracker.setdefault(
-        "pwm1",
-        {
-            "current": 67,
-            "last_up_time": 0.0,
-            "kickstart_until": 0.0,
-            "last_spinup_time": now,
-            "standby_since": 0.0,
-        },
-    )
+    st1 = _tracker("pwm1", now)
     if z1_eligible:
         if st1.get("standby_since", 0.0) == 0.0:
             st1["standby_since"] = now
     else:
         st1["standby_since"] = 0.0
 
-    st2 = Z_STATE.fan_state_tracker.setdefault(
-        "pwm2",
-        {
-            "current": 67,
-            "last_up_time": 0.0,
-            "kickstart_until": 0.0,
-            "last_spinup_time": now,
-            "standby_since": 0.0,
-        },
-    )
+    st2 = _tracker("pwm2", now)
     if z2_eligible:
         if st2.get("standby_since", 0.0) == 0.0:
             st2["standby_since"] = now
@@ -460,7 +460,7 @@ def run_fan_control(
             custom_pwms["pwm3"] = active_pwm3
         else:
             active_pwm3 = 0
-        set_fan_pwm("auto", custom_pwms=custom_pwms, ctrl_cpu_fan=ctrl_cpu_fan, zero_rpm_allowed=False)
+        put("auto", custom_pwms=custom_pwms, ctrl_cpu_fan=ctrl_cpu_fan, zero_rpm_allowed=False)
     elif profile in CURVE_PROFILES:
         # Standby and Zero-RPM target and hold resolution:
         # 1. If zero-RPM ready -> drop to 0 PWM with 0s hold
@@ -500,7 +500,7 @@ def run_fan_control(
         else:
             active_pwm3 = 0
 
-        set_fan_pwm(
+        put(
             "auto",
             custom_pwms=custom_pwms,
             ctrl_cpu_fan=ctrl_cpu_fan,
@@ -518,7 +518,7 @@ def run_fan_control(
         custom_pwms = {"pwm1": active_pwm1, "pwm2": active_pwm2}
         if ctrl_cpu_fan:
             custom_pwms["pwm3"] = active_pwm3
-        set_fan_pwm(
+        put(
             profile,
             manual_pct=fan_cfg.get("manual_pct", 60),
             custom_pwms=custom_pwms,

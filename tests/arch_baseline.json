@@ -303,7 +303,7 @@
   "backend.services.app_catalog._deploy_steps": 380,
   "backend.services.chat_llm_runtime._try_local_llm_completion": 337,
   "backend.services.chat_synthesis._generate_local_code_response": 331,
-  "backend.services.fan_control.run_fan_control": 317,
+  "backend.services.fan_control.run_fan_control": 304,
   "backend.services.rag_documents.generate_contextual_hierarchical_chunks": 341,
   "backend.services.rag_engine.analyze_photo_asset": 364,
   "backend.services.rag_engine_indexing.RagIndexingMixin._index_single_file": 606,

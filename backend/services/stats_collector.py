@@ -642,10 +642,22 @@ def _publish(data, disks, fans, net, now):
             logger.info(f"[Kiboto] DB Log Error: {db_e}")
 
 
+def fans_ours() -> bool:
+    """Whether this Kiboto may set the fans: never a test server (TESTING=1), which on a real
+    machine would fight that machine's own Kiboto for them (FAN-TEST); it reads them only."""
+    from backend import settings
+
+    if settings.test_mode():
+        logger.info("[FANS] Test mode: the fans are read, never set.")
+        return False
+    return True
+
+
 def stats_collector_daemon():
     from backend.services.fan_heartbeat import beat
     from backend.services.supervisor import beat as supervisor_beat
 
+    write_fans = fans_ours()
     while not Z_STATE.shutting_down:
         Z_STATE.collector_heartbeat = time.time()
         supervisor_beat("StatsCollector")
@@ -699,6 +711,8 @@ def stats_collector_daemon():
                 zero_rpm_nvme_ceiling,
                 zero_rpm_stop_delay,
                 zero_rpm_stop_temp,
+                write=write_fans,
+                fans_driven=Z_STATE.fan_driver_mode in ("hwmon", "mmio"),  # not "host": only read here
             )
             active_pwm1 = _r["active_pwm1"]
             active_pwm2 = _r["active_pwm2"]

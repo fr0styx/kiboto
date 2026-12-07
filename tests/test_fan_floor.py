@@ -111,6 +111,63 @@ def test_spinning_drive_without_a_reading_counts_as_hot_after_3_minutes(rig):
     assert not Z_STATE.drive_unread_since and not Z_STATE.drive_unread_alerted
 
 
+def test_no_full_speed_claim_for_fans_kiboto_does_not_drive(rig):
+    """FAN-TEST: a test container reads the host's drives but sets no fan (the fan device is the
+    host's, read-only): the drive still counts as hot, but nothing says "disk fans at full speed"."""
+    unread = [{"dev": "sda", "role": "data", "temp": None}]
+
+    def run(driven):
+        rig.zones.clear()
+        fan_control.run_fan_control(
+            cpu_hold_secs=30,
+            cpu_temp=45,
+            ctrl_cpu_fan=False,
+            disk_hold_secs=0,
+            disks=[dict(d) for d in unread],
+            fan_cfg={},
+            profile="balanced",
+            temp_max=50,
+            temp_min=37,
+            zero_rpm_enabled=False,
+            zero_rpm_nvme_ceiling=50,
+            zero_rpm_stop_delay=0,
+            zero_rpm_stop_temp=35,
+            fans_driven=driven,
+        )
+        return rig.zones[1]
+
+    run(False)
+    rig.now += fan_control.UNREAD_HOT_SECS + 1
+    assert run(False) == FAN_MAX_PWM and not rig.events and not Z_STATE.drive_unread_alerted
+    # once Kiboto drives them it says so, once
+    assert run(True) == FAN_MAX_PWM and len(rig.events) == 1
+
+
+def test_a_test_server_sets_no_fan(rig, monkeypatch):
+    sets = []
+    monkeypatch.setattr(fan_control, "set_fan_pwm", lambda *a, **k: sets.append(a) or True)
+    args = dict(cpu_hold_secs=30, cpu_temp=45, ctrl_cpu_fan=True, disk_hold_secs=0, fan_cfg={}, temp_max=50)
+    args.update(temp_min=37, zero_rpm_enabled=False, zero_rpm_nvme_ceiling=50, zero_rpm_stop_delay=0)
+    args.update(zero_rpm_stop_temp=35)
+    hot = [{"dev": "sda", "role": "data", "temp": 70}]  # the critical override too
+    for profile in ("balanced", "manual"):
+        out = fan_control.run_fan_control(disks=[dict(d) for d in hot], profile=profile, write=False, **args)
+        assert out["active_pwm1"] == FAN_MAX_PWM  # worked out as ever, for the page
+    assert sets == []
+    fan_control.run_fan_control(disks=[dict(d) for d in hot], profile="balanced", **args)
+    assert len(sets) == 1
+
+
+def test_the_collector_sets_fans_only_outside_test_mode(monkeypatch):
+    from backend import settings
+    from backend.services import stats_collector
+
+    monkeypatch.setattr(settings, "test_mode", lambda: True)
+    assert stats_collector.fans_ours() is False
+    monkeypatch.setattr(settings, "test_mode", lambda: False)
+    assert stats_collector.fans_ours() is True
+
+
 def test_sleeping_drive_without_a_reading_is_not_hot(rig):
     asleep = [{"dev": "sda", "role": "data", "temp": None, "standby": True}, {"dev": "sdb", "role": "data", "temp": 38}]
     rig.run([dict(d) for d in asleep])

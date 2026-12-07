@@ -173,6 +173,7 @@ class TestStartup:
 class TestFanWatchdog:
     def test_releases_the_fans_when_the_collector_stalls(self, monkeypatch):
         released, events = [], []
+        monkeypatch.setattr(main, "test_mode", lambda: False)
         monkeypatch.setattr(main, "failsafe_release_fans", lambda reason, **k: released.append(reason))
         monkeypatch.setattr(main, "add_event", lambda *a, **k: events.append(a[1]))
         monkeypatch.setattr(Z_STATE, "collector_heartbeat", time.time() - 3600)
@@ -232,8 +233,32 @@ class TestFanWatchdog:
         def boom(reason, lock=False):
             raise OSError("pwm gone")
 
+        monkeypatch.setattr(main, "test_mode", lambda: False)
         monkeypatch.setattr(main, "failsafe_release_fans", boom)
         main._shutdown_fans("exit")
+
+    def test_a_test_server_never_touches_the_fans(self, monkeypatch):
+        """FAN-TEST: a throwaway server (TESTING=1) on a real machine leaves its fans to that
+        machine's own Kiboto: no failsafe from the watchdog, none at shutdown."""
+        released = []
+        monkeypatch.setattr(main, "test_mode", lambda: True)
+        monkeypatch.setattr(main, "failsafe_release_fans", lambda reason, **k: released.append(reason))
+        monkeypatch.setattr(main, "add_event", lambda *a, **k: None)
+        monkeypatch.setattr(Z_STATE, "collector_heartbeat", time.time() - 3600)  # stalled
+        monkeypatch.setattr(Z_STATE, "fans_locked", False)
+        monkeypatch.setattr(Z_STATE, "fans_released", False)
+        monkeypatch.setattr(Z_STATE, "shutting_down", False)
+        ticks = []
+
+        def sleep(s):
+            ticks.append(s)
+            if len(ticks) > 1:
+                Z_STATE.shutting_down = True
+
+        monkeypatch.setattr(main.time, "sleep", sleep)
+        main.fan_watchdog_daemon()
+        main._shutdown_fans("exit")
+        assert released == []
 
 
 class TestDockerProxy:
