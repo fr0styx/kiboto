@@ -28,7 +28,7 @@ from backend.config import ALLOWED_BROWSE_ROOTS, POOL_PATH
 from backend.confirmations import confirm_or_raise, require_confirmation
 from backend.fsutil import resolve_within
 from backend.rate_limit import rate_limit
-from backend.services import ai_access
+from backend.services import ai_access, media_folders
 from backend.services.ai_access import require_ai_access, require_ai_search
 from backend.services.ai_chat_agent import (
     AVAILABLE_NAS_TOOLS,
@@ -116,10 +116,12 @@ class RagSyncControlRequest(BaseModel):
 
 
 class RagWatchedFoldersRequest(BaseModel):
-    action: str = Field(default="set", pattern="^(add|remove|set)$")
+    action: str = Field(default="set", pattern="^(add|remove|set|apps)$")
     target: str = Field(default="watched", pattern="^(watched|excluded)$")
     path: str | None = Field(default=None, max_length=512)
     paths: list[str] | None = None
+    # which app shows the folder (one list for Photos and Videos): with "add" or "apps"
+    apps: str | None = Field(default=None, pattern="^(both|photos|videos)$")
 
 
 class MultimodalSearchRequest(BaseModel):
@@ -634,6 +636,7 @@ def get_watched_folders() -> dict[str, Any]:
         "scope_mode": cfg.get("scope_mode", "include"),
         "watched_paths": cfg.get("watched_paths", []),
         "excluded_paths": cfg.get("excluded_paths", []),
+        "folder_apps": media_folders.table(),  # a folder not named shows in Photos and Videos
         "available_folders": rag.discover_available_folders(),
         "sleeping_disks": get_sleeping_disks_list(),
         "running_disks": get_running_disks_list(),
@@ -660,6 +663,12 @@ def update_watched_folders(
     act = req.action.strip().lower()
     added_vp: str | None = None
 
+    if act == "apps":
+        target_norm = os.path.normpath(str(req.path or "").strip())
+        if list_key != "watched_paths" or not req.apps or target_norm not in current:
+            raise HTTPException(status_code=400, detail="Choose a folder on the list, and Photos, Videos or both.")
+        media_folders.set_apps(target_norm, req.apps)
+        return {"status": "ok", "watched_paths": current, "folder_apps": media_folders.table()}
     if act == "add":
         if not req.path or not str(req.path).strip():
             raise HTTPException(status_code=400, detail="Folder path is required for 'add'.")
@@ -670,12 +679,16 @@ def update_watched_folders(
         added_vp = vp
         if list_key == "watched_paths":
             added_vp = _unforget(rag, cfg, vp)
+            if req.apps:
+                media_folders.set_apps(vp, req.apps)
     elif act == "remove":
         if not req.path or not str(req.path).strip():
             raise HTTPException(status_code=400, detail="Folder path is required for 'remove'.")
         target_norm = os.path.normpath(str(req.path).strip())
         current = [p for p in current if p != target_norm]
         rag.remove_deferred_path(target_norm)
+        if list_key == "watched_paths":
+            media_folders.forget(target_norm)
     elif act == "set":
         raw_list = req.paths if req.paths is not None else ([req.path] if req.path else [])
         validated_list: list[str] = []
@@ -710,6 +723,7 @@ def update_watched_folders(
         "scope_mode": updated_cfg.get("scope_mode", "include"),
         "watched_paths": updated_cfg.get("watched_paths", []),
         "excluded_paths": updated_cfg.get("excluded_paths", []),
+        "folder_apps": media_folders.table(),
         "available_folders": rag.discover_available_folders(),
         "deferred_queue": rag.get_deferred_queue(),
         "sync_progress": rag.get_sync_progress(),

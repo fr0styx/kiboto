@@ -23,7 +23,7 @@ from backend.config import logger
 from backend.errors import ApiError
 from backend.fsutil import move_to_free_name, resolve_within
 from backend.ignored_errors import ignored
-from backend.services import malware_scan, recycle_bin, remote_guard, upload_sessions
+from backend.services import malware_scan, photo_folders, photo_settings, recycle_bin, remote_guard, upload_sessions
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access
 from backend.state import add_event, event_text
 
@@ -45,7 +45,7 @@ def fs_download(path: str, principal: AuthenticatedPrincipal = Depends(get_curre
     )
 
 
-PHONE_UPLOADS = "Phone uploads"
+PHONE_UPLOADS = photo_settings.PHONE_UPLOADS
 
 
 def _inbox_dir(principal: AuthenticatedPrincipal) -> str:
@@ -743,4 +743,5 @@ def fs_phone_uploads(principal: AuthenticatedPrincipal = Depends(get_current_pri
     folder = _inbox_dir(principal)
     check_user_path_access(folder, principal, write=True)
     owned.make_dirs(folder)
+    photo_folders.auto_add(folder)  # once, when the household has photo folders added by themselves
     return {"path": folder, "name": PHONE_UPLOADS}

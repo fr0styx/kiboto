@@ -67,9 +67,16 @@ def _keep_ai_search() -> None:
             atomic_write_json(RAG_CONFIG_PATH, cfg)
 
 
+def _photos_add_no_folders() -> None:
+    """Photo folders are added to Photos by themselves only on new installs: keep it off here."""
+    from backend.services import photo_settings
+
+    photo_settings.keep_auto_add_off()
+
+
 # Steps added after the first B11 release, run once each: on an upgraded install they keep
 # what it had; on a new install they only get recorded as done.
-STEPS = {"ai_search": _keep_ai_search}
+STEPS = {"ai_search": _keep_ai_search, "photos_auto_add": _photos_add_no_folders}
 
 
 def apply_steps() -> list[str]:

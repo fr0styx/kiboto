@@ -1828,6 +1828,7 @@ def _forget_name_grants(username: str) -> None:
     from backend.services import (
         encrypted_folders,
         photo_albums,
+        photo_settings,
         share_access,
         share_link_owners,
         video_lists,
@@ -1845,6 +1846,7 @@ def _forget_name_grants(username: str) -> None:
     video_lists.forget_user(username)
     video_ratings.forget_person(username)
     share_link_owners.delete_album_links(photo_albums.forget_person(username))
+    photo_settings.forget_person(username)
 
 
 class DeletePersonRequest(BaseModel):

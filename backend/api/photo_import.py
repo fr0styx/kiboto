@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from backend.api.media import validate_media_path
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
-from backend.services import icloud_photos, photo_import
+from backend.services import icloud_photos, photo_folders, photo_import
 
 router = APIRouter(tags=["Media"])
 
@@ -55,7 +55,8 @@ async def start_import(
     job_id = await asyncio.to_thread(
         photo_import.start, src, dst, owner, LABELS.get(info["kind"], os.path.basename(src))
     )
-    return {"status": "started", "job_id": job_id, **info, "destination": dst}
+    added = await asyncio.to_thread(photo_folders.auto_add, dst)  # Photos shows it, when the household wants
+    return {"status": "started", "job_id": job_id, **info, "destination": dst, "photos_folder_added": added}
 
 
 # --- iCloud Photos with an Apple ID (NFEAT-3, D14) ------------------------------------------------------

@@ -96,6 +96,27 @@ def refused_root(norm_root: str, cfg: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+def image_extensions() -> set[str]:
+    """The kinds of photo Kib reads: its own list and the extra kinds the household turned on
+    in Photos' settings (RAW beyond DNG, JPEG XL where it can be decoded)."""
+    from backend.services.photo_settings import extra_image_exts
+
+    return IMAGE_EXTENSIONS | extra_image_exts()
+
+
+def photo_source(path: str) -> str | bytes:
+    """What the photo analyser opens: the file, or for a RAW file other than DNG the JPEG preview
+    the camera stored in it (Pillow can't read the sensor data). Read only on a drive that's awake."""
+    from backend.services import photo_formats, raw_preview
+
+    if not photo_formats.is_raw(path) or path.lower().endswith(".dng"):
+        return path
+    found = raw_preview.preview_file(path, 1024)
+    if found is None:
+        raise ValueError("this RAW file holds no preview")
+    return found[0]
+
+
 def folder_inside(path: str, folders: list[str]) -> str:
     """The folder of `folders` that `path` is, or lies in; "" when there is none."""
     norm = os.path.normpath(str(path or ""))
@@ -809,7 +830,7 @@ class RagIndexingMixin:
                     if (
                         ext not in DOCUMENT_EXTENSIONS
                         and ext not in CODE_EXTENSIONS
-                        and ext not in IMAGE_EXTENSIONS
+                        and ext not in image_extensions()
                         and ext not in AUDIO_EXTENSIONS
                         and ext not in VIDEO_EXTENSIONS
                     ):
@@ -1299,7 +1320,7 @@ class RagIndexingMixin:
             if reused is not None:
                 return reused
 
-        is_image = file_ext in IMAGE_EXTENSIONS
+        is_image = file_ext in image_extensions()
         is_video = file_ext in VIDEO_EXTENSIONS
         is_audio = file_ext in AUDIO_EXTENSIONS
         modality = (
@@ -1339,7 +1360,7 @@ class RagIndexingMixin:
 
             if photo_data is None:
                 try:
-                    photo_data = _core().analyze_photo_asset(canonical_path, file_name)
+                    photo_data = _core().analyze_photo_asset(photo_source(canonical_path), file_name)
                 except Exception as e:
                     logger.debug(f"[RAG] Corrupt image {sanitize_string(canonical_path)}: {e}")
                     return self._record_parse_error(

@@ -88,6 +88,7 @@ READ_LIKE = {
     "/api/v1/videos/lists/{list_id}": "renames or deletes a family list: adults only (role checked); no file is touched",
     "/api/v1/videos/lists/{list_id}/items": "videos they may open in My list or, for adults, a family list; no file is touched",
     "/api/v1/media/online": "their own switches and keys for TMDb and OpenSubtitles",
+    "/api/v1/photos/settings/me": "their own Photos settings (look, memories, map, link defaults)",
     "/api/v1/media/online/lookup": "looks a video they may read up on TMDb, with their own key",
     "/api/v1/ai/actions/{action_id}/confirm": "their own proposed action; the tool checks its own scope",
     "/api/v1/docker/apps/layout": "their own arrangement of the Apps page (folders, pinned, order)",

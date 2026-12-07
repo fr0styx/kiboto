@@ -457,6 +457,8 @@ IMAGE_EXTENSIONS: set[str] = {
     ".tiff",
     ".tif",
     ".heic",
+    ".heif",
+    ".avif",  # Pillow reads AVIF itself, HEIF through pillow-heif
     ".dng",  # RAW (iPhone ProRAW): Pillow reads its tags and its embedded full-size JPEG (NPERF-9)
 }
 

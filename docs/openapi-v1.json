@@ -33309,7 +33309,7 @@
         "type": "null"
        }
       ],
-      "default": 168,
+      "default": 720,
       "title": "Expires Hours"
      },
      "language": {
@@ -33401,6 +33401,56 @@
     "title": "PhotosForgetIn",
     "type": "object"
    },
+   "PhotosHouseholdIn": {
+    "properties": {
+     "auto_add": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auto Add"
+     },
+     "immich": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Immich"
+     },
+     "jxl": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Jxl"
+     },
+     "raw": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Raw"
+     }
+    },
+    "title": "PhotosHouseholdIn",
+    "type": "object"
+   },
    "PhotosPersonIn": {
     "properties": {
      "hidden": {
@@ -33428,6 +33478,167 @@
      }
     },
     "title": "PhotosPersonIn",
+    "type": "object"
+   },
+   "PhotosPrefsIn": {
+    "properties": {
+     "group": {
+      "anyOf": [
+       {
+        "maxLength": 16,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Group"
+     },
+     "hidden_people": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "maxItems": 500,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hidden People"
+     },
+     "link_days": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Link Days"
+     },
+     "link_password": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Link Password"
+     },
+     "map": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Map"
+     },
+     "map_detail": {
+      "anyOf": [
+       {
+        "maxLength": 16,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Map Detail"
+     },
+     "my_uploads": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "My Uploads"
+     },
+     "on_this_day": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "On This Day"
+     },
+     "order": {
+      "anyOf": [
+       {
+        "maxLength": 16,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Order"
+     },
+     "people": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "People"
+     },
+     "skip_dates": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 366,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Skip Dates"
+     },
+     "start": {
+      "anyOf": [
+       {
+        "maxLength": 16,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start"
+     },
+     "year_albums": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year Albums"
+     }
+    },
+    "title": "PhotosPrefsIn",
     "type": "object"
    },
    "PlanKeep": {
@@ -37583,9 +37794,21 @@
     "properties": {
      "action": {
       "default": "set",
-      "pattern": "^(add|remove|set)$",
+      "pattern": "^(add|remove|set|apps)$",
       "title": "Action",
       "type": "string"
+     },
+     "apps": {
+      "anyOf": [
+       {
+        "pattern": "^(both|photos|videos)$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Apps"
      },
      "path": {
       "anyOf": [
@@ -80004,7 +80227,7 @@
   },
   "/api/v1/photos/album": {
    "get": {
-    "description": "The photos of one smart album: kind place, thing, cell (a map square) or year.",
+    "description": "The photos of one smart album: kind place, thing, cell (a map square, of the person's level\nof detail unless `cell` says) or year.",
     "operationId": "photos_album_api_v1_photos_album_get",
     "parameters": [
      {
@@ -80050,9 +80273,15 @@
       "name": "cell",
       "required": false,
       "schema": {
-       "default": 2.0,
-       "title": "Cell",
-       "type": "number"
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cell"
       }
      }
     ],
@@ -80322,6 +80551,72 @@
     ]
    }
   },
+  "/api/v1/photos/folders": {
+   "get": {
+    "description": "The Folders view: the folders Photos reads (no path), or one of them with the folders below\nit and its own photos, from Kib's index alone (no drive wakes). 404 not_a_photo_folder for a\nfolder that isn't one Photos reads or that the person may not open.",
+    "operationId": "photos_folders_api_v1_photos_folders_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Path",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Folders",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/photos/invitees": {
    "get": {
     "description": "The people and groups an album can be shared with (names only), for those who make and\nchange albums: guests and read-only tokens don't get the list of accounts.",
@@ -80355,7 +80650,7 @@
   },
   "/api/v1/photos/map": {
    "get": {
-    "description": "Where the photos were taken, in squares of `cell` degrees, for the app's offline map.",
+    "description": "Where the photos were taken, in squares of `cell` degrees (the person's level of detail\nunless given), for the app's offline map.",
     "operationId": "photos_map_api_v1_photos_map_get",
     "parameters": [
      {
@@ -80363,9 +80658,15 @@
       "name": "cell",
       "required": false,
       "schema": {
-       "default": 2.0,
-       "title": "Cell",
-       "type": "number"
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cell"
       }
      }
     ],
@@ -80654,7 +80955,7 @@
   },
   "/api/v1/photos/search": {
    "get": {
-    "description": "Photos whose caption, tags, place, file name or text read in them hold every word.",
+    "description": "Photos whose caption, tags, place, file name or text read in them hold every word; with\nthe household's Immich switch on, also the person's own Immich photos (when they connected).",
     "operationId": "photos_search_api_v1_photos_search_get",
     "parameters": [
      {
@@ -80715,6 +81016,152 @@
      "shares:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/settings": {
+   "get": {
+    "description": "Photo settings: the person's own (\"For me\"), and for an administrator the household's.",
+    "operationId": "photos_settings_api_v1_photos_settings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Photos Settings",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/settings/household": {
+   "put": {
+    "description": "An administrator changes the household's photo settings: RAW and JPEG XL photos read,\nImmich's library in Photos, folders photos arrive in added by themselves.",
+    "operationId": "photos_settings_household_api_v1_photos_settings_household_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhotosHouseholdIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Settings Household",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/photos/settings/me": {
+   "put": {
+    "description": "Changes the person's own photo settings (values Photos doesn't know are left as they were).",
+    "operationId": "photos_settings_me_api_v1_photos_settings_me_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhotosPrefsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Settings Me",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/settings/scan": {
+   "post": {
+    "description": "Scan now: Kib reads Photos' folders on drives that are awake; the others wait for their\ndrive to wake (no drive is woken for it).",
+    "operationId": "photos_settings_scan_api_v1_photos_settings_scan_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Photos Settings Scan",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },
@@ -81124,7 +81571,7 @@
   },
   "/api/v1/photos/timeline": {
    "get": {
-    "description": "Every photo of the person's by the day it was taken, newest first, a page at a time.",
+    "description": "Every photo of the person's by the day (month or year, as they chose) it was taken, newest\nfirst unless they chose oldest, a page at a time.",
     "operationId": "photos_timeline_api_v1_photos_timeline_get",
     "parameters": [
      {

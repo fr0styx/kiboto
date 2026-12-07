@@ -13843,6 +13843,7 @@ export default {
   "err.too_much_staged": "Ihre unfertigen Uploads belegen schon viel Platz. Lassen Sie sie fertig werden oder brechen Sie einige ab.",
   "err.chunk_checksum": "Ein Teil des Uploads kam beschädigt an. Senden Sie ihn erneut.",
   "err.chunk_changed": "Ein Teil dieses Uploads hat sich nach dem Eintreffen geändert. Senden Sie ihn erneut.",
+  "err.not_a_photo_folder": "Dieser Ordner gehört nicht zu den Ordnern, die Fotos liest.",
   "err.door_refused": "Der Root-Dienst hat die Änderung nicht angenommen, daher hat sich nichts geändert. Versuchen Sie es erneut.",
   "users.del_unfinished": "Einige Daten der Person konnten noch nicht entfernt werden. Das Sicherheitsprotokoll zeigt, welche.",
   "srv.person_delete_door_down": "Der Root-Dienst von Kiboto antwortet gerade nicht, daher wurde niemand gelöscht. Versuchen Sie es gleich noch einmal.",

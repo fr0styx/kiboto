@@ -13843,6 +13843,7 @@ export default {
   "err.too_much_staged": "Vos envois non terminés occupent déjà beaucoup de place. Laissez-les finir ou annulez-en.",
   "err.chunk_checksum": "Une partie de l’envoi est arrivée endommagée. Renvoyez-la.",
   "err.chunk_changed": "Une partie de cet envoi a changé après son arrivée. Renvoyez-la.",
+  "err.not_a_photo_folder": "Ce dossier ne fait pas partie des dossiers que Photos lit.",
   "err.door_refused": "Le service root n'a pas accepté la modification, rien n'a donc changé. Réessayez.",
   "users.del_unfinished": "Certaines de ses données n'ont pas encore pu être supprimées. Le journal de sécurité indique lesquelles.",
   "srv.person_delete_door_down": "Le service root de Kiboto ne répond pas pour l'instant : personne n'a été supprimé. Réessayez dans un instant.",

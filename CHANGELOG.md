@@ -274,6 +274,12 @@ Videos: the Library button is now Settings, with the gear, and opens one Video s
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
 
+Photos: settings of your own and for the household on the server, a Folders view of only the folders Photos reads, and a Photos / Videos / both choice for each of Kib's folders.
+
+Kib reads HEIF and AVIF photos; RAW beyond DNG and JPEG XL when an administrator turns them on.
+
+Album links: a new link ends after 30 days unless its maker picks 7 days or never.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

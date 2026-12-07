@@ -51,10 +51,40 @@ def _time(row: Any) -> float:
     return photo_timeline.local_as_camera((row["mtime_ns"] or 0) / 1e9)
 
 
-def light(principal: Any, where: str = "1=1", params: Iterable[Any] = (), extra: str = "") -> list[Any]:
-    """The rows (file_id, canonical_path, mtime_ns, taken_at and `extra` columns) the person may open."""
+def light(
+    principal: Any, where: str = "1=1", params: Iterable[Any] = (), extra: str = "", leave: Iterable[str] = ()
+) -> list[Any]:
+    """The rows (file_id, canonical_path, mtime_ns, taken_at and `extra` columns) the person may
+    open, without those in the folders of `leave`."""
+    params = list(params)
+    for folder in leave:
+        where = f"({where}) AND f.canonical_path NOT LIKE ? ESCAPE '\\'"
+        params.append(_like_prefix(folder))
     sql = _LIGHT_SQL.format(where=where, extra=extra)
-    return photo_index._query(sql, list(params), principal)
+    return photo_index._query(sql, params, principal)
+
+
+def _like_prefix(folder: str) -> str:
+    """A LIKE pattern for everything inside `folder`."""
+    base = folder.rstrip("/") or ""
+    return base.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"
+
+
+def scope(principal: Any) -> list[str]:
+    """The folders the person's library leaves out: folders ticked for Videos only, and their own
+    Phone uploads when they chose not to see them in Photos."""
+    from backend.services import media_folders, photo_settings
+
+    out = media_folders.left_out("photos")
+    who = str(getattr(principal, "username", "") or "")
+    if who and not photo_settings.prefs(who)["my_uploads"]:
+        out.append(photo_settings.uploads_folder(who))
+    return out
+
+
+def mine(principal: Any, where: str = "1=1", params: Iterable[Any] = (), extra: str = "") -> list[Any]:
+    """light() for the library's views: the person's photos in the folders Photos shows."""
+    return light(principal, where, params, extra, scope(principal))
 
 
 def _lights(rows: list[Any]) -> list[Light]:
@@ -149,13 +179,21 @@ def _day(ts: float | None) -> str:
     return datetime.datetime.fromtimestamp(ts, tz=datetime.UTC).date().isoformat()
 
 
-def page(rows: list[Light], principal: Any, offset: int = 0, limit: int = 200) -> dict[str, Any]:
-    """A page of photos by the day they were taken, newest first (undated last)."""
+GROUP_LEN = {"day": 10, "month": 7, "year": 4}  # "2023-06-01", "2023-06", "2023"
+
+
+def page(
+    rows: list[Light], principal: Any, offset: int = 0, limit: int = 200, group: str = "day", oldest: bool = False
+) -> dict[str, Any]:
+    """A page of photos by the day (or month, or year) they were taken, newest first unless
+    `oldest` (undated last either way)."""
     offset, limit = max(0, int(offset)), max(1, min(int(limit), MAX_PAGE))
-    rows = sorted(rows, key=lambda r: (r[2] is None, -(r[2] or 0.0), r[1]))
+    cut = GROUP_LEN.get(group, 10)
+    sign = 1.0 if oldest else -1.0
+    rows = sorted(rows, key=lambda r: (r[2] is None, sign * (r[2] or 0.0), r[1]))
     totals: dict[str, int] = {}
     for r in rows:
-        totals[_day(r[2])] = totals.get(_day(r[2]), 0) + 1
+        totals[_day(r[2])[:cut]] = totals.get(_day(r[2])[:cut], 0) + 1
     chunk = rows[offset : offset + limit]
     found = details([r[0] for r in chunk], principal)
     days: list[dict[str, Any]] = []
@@ -163,16 +201,31 @@ def page(rows: list[Light], principal: Any, offset: int = 0, limit: int = 200) -
         it = found.get(fid)
         if it is None:
             continue
-        day = _day(ts)
+        day = _day(ts)[:cut]
         if not days or days[-1]["date"] != day:
             days.append({"date": day, "count": totals[day], "items": []})
         days[-1]["items"].append(it)
     nxt = offset + limit
-    return {"total": len(rows), "offset": offset, "next_offset": nxt if nxt < len(rows) else None, "days": days}
+    return {
+        "total": len(rows),
+        "offset": offset,
+        "next_offset": nxt if nxt < len(rows) else None,
+        "group": group if group in GROUP_LEN else "day",
+        "days": days,
+    }
 
 
-def timeline(principal: Any, offset: int = 0, limit: int = 200) -> dict[str, Any]:
-    return page(_lights(light(principal)), principal, offset, limit)
+def timeline(principal: Any, offset: int = 0, limit: int = 200, group: str = "day", oldest: bool = False) -> dict:
+    return page(_lights(mine(principal)), principal, offset, limit, group, oldest)
+
+
+def years(principal: Any) -> list[dict[str, Any]]:
+    """Year albums: each year the person's photos were taken in, newest first, with how many."""
+    counts: dict[int, int] = {}
+    for _fid, _path, ts in _lights(mine(principal, "p.taken_at IS NOT NULL")):
+        y = datetime.datetime.fromtimestamp(ts or 0, tz=datetime.UTC).year
+        counts[y] = counts.get(y, 0) + 1
+    return [{"year": y, "count": counts[y]} for y in sorted(counts, reverse=True)]
 
 
 def on_this_day(principal: Any, today: datetime.date) -> dict[str, Any]:
@@ -180,7 +233,7 @@ def on_this_day(principal: Any, today: datetime.date) -> dict[str, Any]:
     md = today.strftime("%m-%d")
     where = "p.taken_at IS NOT NULL AND strftime('%m-%d', p.taken_at, 'unixepoch') = ? "
     where += "AND CAST(strftime('%Y', p.taken_at, 'unixepoch') AS INTEGER) < ?"
-    rows = _lights(light(principal, where, [md, today.year]))
+    rows = _lights(mine(principal, where, [md, today.year]))
     by_year: dict[int, list[Light]] = {}
     for r in rows:
         year = datetime.datetime.fromtimestamp(r[2] or 0, tz=datetime.UTC).year
@@ -214,7 +267,7 @@ def _ranked(groups: dict[str, list[Any]], limit: int, minimum: int = 1) -> list[
 
 def smart_albums(principal: Any) -> dict[str, Any]:
     """Places and things the person's photos show, most photos first, each with its newest photo."""
-    rows = light(principal, extra=_ALBUM_EXTRA)
+    rows = mine(principal, extra=_ALBUM_EXTRA)
     rows.sort(key=lambda r: -_time(r))
     places: dict[str, list[Any]] = {}
     things: dict[str, list[Any]] = {}
@@ -257,7 +310,7 @@ def _filter(kind: str, key: str, cell: float) -> tuple[str, Callable[[Any], bool
 def album(principal: Any, kind: str, key: str, offset: int = 0, limit: int = 200, cell: float = 2.0) -> dict:
     cell = min(max(float(cell), 0.1), 30.0)  # as map_points: a square of 0 degrees is no square
     extra, keep = _filter(kind, key, cell)
-    rows = [r for r in light(principal, extra=extra) if keep(r)]
+    rows = [r for r in mine(principal, extra=extra) if keep(r)]
     return {"kind": kind, "key": key, **page(_lights(rows), principal, offset, limit)}
 
 
@@ -265,7 +318,7 @@ def map_points(principal: Any, cell: float = 2.0) -> dict[str, Any]:
     """Where the photos were taken, grouped in squares of `cell` degrees: count, middle, place, cover."""
     cell = min(max(float(cell), 0.1), 30.0)
     extra = ", p.gps_lat, p.gps_lon, p.location_label, (p.thumb_webp IS NOT NULL) AS has_thumb, p.dominant_hex"
-    rows = light(principal, "p.gps_lat IS NOT NULL AND p.gps_lon IS NOT NULL", extra=extra)
+    rows = mine(principal, "p.gps_lat IS NOT NULL AND p.gps_lon IS NOT NULL", extra=extra)
     rows.sort(key=lambda r: -_time(r))
     cells: dict[str, list[Any]] = {}
     for r in rows:
@@ -303,12 +356,12 @@ def search(principal: Any, q: str, offset: int = 0, limit: int = 200) -> dict[st
     one = "(" + " OR ".join(f"{col} LIKE ? ESCAPE '\\'" for col in _SEARCHED) + ")"
     where = " AND ".join(one for _ in words)
     params = [_like(w) for w in words for _ in _SEARCHED]
-    return {"q": " ".join(words), **page(_lights(light(principal, where, params)), principal, offset, limit)}
+    return {"q": " ".join(words), **page(_lights(mine(principal, where, params)), principal, offset, limit)}
 
 
 def of_ids(principal: Any, ids: set[int], offset: int = 0, limit: int = 200) -> dict[str, Any]:
     """A page of the photos with these ids (e.g. one person's), by day."""
-    rows = [r for r in _lights(light(principal)) if r[0] in ids]
+    rows = [r for r in _lights(mine(principal)) if r[0] in ids]
     return page(rows, principal, offset, limit)
 
 
@@ -328,5 +381,5 @@ def overview(principal: Any) -> dict[str, Any]:
 
     engine = photo_index._engine()
     indexed = os.path.exists(engine.db_path)
-    rows = light(principal) if indexed else []
+    rows = mine(principal) if indexed else []
     return {"index": indexed, "photos": len(rows)}

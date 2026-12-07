@@ -945,3 +945,20 @@ def _no_host_usb_or_busy_drives(monkeypatch):
 
     monkeypatch.setattr(vm_host, "scan_host_usb_devices", lambda: [])
     monkeypatch.setattr(vm_passthrough, "PROC", os.path.join(ROOT, "no-such-proc"))
+
+
+@pytest.fixture(autouse=True)
+def _photo_settings_apart(monkeypatch, tmp_path_factory):
+    """Photos' settings, its folders' app ticks and the folders it added start empty in every test,
+    and no test puts a folder photos arrive in on Kib's real list (photo_folders._add): the phone
+    uploads and import routes would otherwise change the shared list for every later test."""
+    from backend.services import media_folders, photo_folders, photo_settings
+
+    base = tmp_path_factory.getbasetemp() / f"photoset-{os.getpid()}"
+    base.mkdir(exist_ok=True)
+    for old in base.iterdir():
+        old.unlink()
+    monkeypatch.setattr(photo_settings, "_prefs_file", lambda: str(base / "photo_prefs.json"))
+    monkeypatch.setattr(photo_settings, "_house_file", lambda: str(base / "photo_household.json"))
+    monkeypatch.setattr(media_folders, "_file", lambda: str(base / "media_folder_apps.json"))
+    monkeypatch.setattr(photo_folders, "_add", lambda path, **_kw: True)

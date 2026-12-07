@@ -13843,6 +13843,7 @@ export default {
   "err.too_much_staged": "Your unfinished uploads already hold a lot of space. Let them finish or cancel some.",
   "err.chunk_checksum": "A piece of the upload arrived damaged. Send it again.",
   "err.chunk_changed": "A piece of this upload changed after it arrived. Send it again.",
+  "err.not_a_photo_folder": "This folder is not one of the folders Photos reads.",
   "err.door_refused": "The root service did not take the change, so nothing changed. Try again.",
   "users.del_unfinished": "Some of their data could not be removed yet. The security log lists what.",
   "srv.person_delete_door_down": "Kiboto's root service is not answering just now, so nobody was deleted. Try again in a moment.",

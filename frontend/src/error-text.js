@@ -152,6 +152,7 @@ const MESSAGES = {
     t('err.too_much_staged', 'Your unfinished uploads already hold a lot of space. Let them finish or cancel some.'),
   chunk_checksum: () => t('err.chunk_checksum', 'A piece of the upload arrived damaged. Send it again.'),
   chunk_changed: () => t('err.chunk_changed', 'A piece of this upload changed after it arrived. Send it again.'),
+  not_a_photo_folder: () => t('err.not_a_photo_folder', 'This folder is not one of the folders Photos reads.'),
   door_refused: () => t('err.door_refused', 'The root service did not take the change, so nothing changed. Try again.'),
 };
 

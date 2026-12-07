@@ -20,7 +20,16 @@ from backend.auth import AuthenticatedPrincipal, get_current_principal, require_
 from backend.errors import ApiError
 from backend.passwords import hash_password
 from backend.rate_limit import rate_limit
-from backend.services import face_fetch, photo_albums, photo_faces, photo_library, photo_screen, public_links
+from backend.services import (
+    face_fetch,
+    photo_albums,
+    photo_faces,
+    photo_folders,
+    photo_library,
+    photo_screen,
+    photo_settings,
+    public_links,
+)
 
 router = APIRouter(tags=["Photos"])
 READ = Depends(require_scope("shares:read", "storage:read", "system:view"))
@@ -69,6 +78,7 @@ async def photos_overview(principal: AuthenticatedPrincipal = Depends(get_curren
         "can_name": principal.role_id not in NO_NAMING_ROLES,
         "can_album": principal.role_id != "guest",
         "me": _user(principal),
+        "prefs": await asyncio.to_thread(photo_settings.prefs, _user(principal)),
     }
 
 
@@ -76,8 +86,29 @@ async def photos_overview(principal: AuthenticatedPrincipal = Depends(get_curren
 async def photos_timeline(
     offset: int = 0, limit: int = 200, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ):
-    """Every photo of the person's by the day it was taken, newest first, a page at a time."""
-    return await asyncio.to_thread(photo_library.timeline, principal, offset, limit)
+    """Every photo of the person's by the day (month or year, as they chose) it was taken, newest
+    first unless they chose oldest, a page at a time."""
+    p = await asyncio.to_thread(photo_settings.prefs, _user(principal))
+    return await asyncio.to_thread(photo_library.timeline, principal, offset, limit, p["group"], p["order"] == "oldest")
+
+
+@router.get("/photos/folders", dependencies=[READ])
+async def photos_folders(
+    path: str = "",
+    offset: int = 0,
+    limit: int = 200,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """The Folders view: the folders Photos reads (no path), or one of them with the folders below
+    it and its own photos, from Kib's index alone (no drive wakes). 404 not_a_photo_folder for a
+    folder that isn't one Photos reads or that the person may not open."""
+    p = await asyncio.to_thread(photo_settings.prefs, _user(principal))
+    try:
+        return await asyncio.to_thread(
+            photo_folders.folder, principal, path[:4096], offset, limit, p["group"], p["order"] == "oldest"
+        )
+    except photo_folders.NotAPhotoFolder as e:
+        raise ApiError(404, str(e), "not_a_photo_folder") from None
 
 
 @router.get("/photos/on-this-day", dependencies=[READ])
@@ -89,7 +120,13 @@ async def photos_on_this_day(
         day = datetime.date.fromisoformat(date) if date else datetime.date.today()
     except ValueError:
         raise HTTPException(status_code=400, detail="date is YYYY-MM-DD") from None
-    return await asyncio.to_thread(photo_library.on_this_day, principal, day)
+    p = await asyncio.to_thread(photo_settings.prefs, _user(principal))
+    skipped = not p["on_this_day"] or day.strftime("%m-%d") in p["skip_dates"]
+    found = {"date": day.strftime("%m-%d"), "total": 0, "years": []}
+    if not skipped:
+        found = await asyncio.to_thread(photo_library.on_this_day, principal, day)
+    years = await asyncio.to_thread(photo_library.years, principal) if p["year_albums"] else []
+    return {**found, "skipped": skipped, "year_albums": years}
 
 
 @router.get("/photos/albums", dependencies=[READ])
@@ -104,10 +141,13 @@ async def photos_album(
     key: str,
     offset: int = 0,
     limit: int = 200,
-    cell: float = 2.0,
+    cell: float | None = None,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
-    """The photos of one smart album: kind place, thing, cell (a map square) or year."""
+    """The photos of one smart album: kind place, thing, cell (a map square, of the person's level
+    of detail unless `cell` says) or year."""
+    if cell is None:
+        cell = photo_settings.cell(await asyncio.to_thread(photo_settings.prefs, _user(principal)))
     try:
         return await asyncio.to_thread(photo_library.album, principal, kind, key, offset, limit, cell)
     except ValueError as e:
@@ -115,8 +155,11 @@ async def photos_album(
 
 
 @router.get("/photos/map", dependencies=[READ])
-async def photos_map(cell: float = 2.0, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """Where the photos were taken, in squares of `cell` degrees, for the app's offline map."""
+async def photos_map(cell: float | None = None, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Where the photos were taken, in squares of `cell` degrees (the person's level of detail
+    unless given), for the app's offline map."""
+    if cell is None:
+        cell = photo_settings.cell(await asyncio.to_thread(photo_settings.prefs, _user(principal)))
     return await asyncio.to_thread(photo_library.map_points, principal, cell)
 
 
@@ -124,8 +167,106 @@ async def photos_map(cell: float = 2.0, principal: AuthenticatedPrincipal = Depe
 async def photos_search(
     q: str = "", offset: int = 0, limit: int = 200, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ):
-    """Photos whose caption, tags, place, file name or text read in them hold every word."""
-    return await asyncio.to_thread(photo_library.search, principal, q[:200], offset, limit)
+    """Photos whose caption, tags, place, file name or text read in them hold every word; with
+    the household's Immich switch on, also the person's own Immich photos (when they connected)."""
+    found = await asyncio.to_thread(photo_library.search, principal, q[:200], offset, limit)
+    if offset == 0 and photo_settings.household()["immich"] and q.strip():
+        from backend.services.immich_photos import smart_search
+
+        found["immich"] = await asyncio.to_thread(smart_search, _user(principal), q[:200], 24)
+    return found
+
+
+# ---------- photo settings ----------
+
+
+class PhotosPrefsIn(BaseModel):
+    start: str | None = Field(default=None, max_length=16)
+    order: str | None = Field(default=None, max_length=16)
+    group: str | None = Field(default=None, max_length=16)
+    people: bool | None = None
+    hidden_people: list[int] | None = Field(default=None, max_length=photo_settings.MAX_HIDDEN)
+    on_this_day: bool | None = None
+    year_albums: bool | None = None
+    skip_dates: list[str] | None = Field(default=None, max_length=photo_settings.MAX_SKIPS)
+    map: bool | None = None
+    map_detail: str | None = Field(default=None, max_length=16)
+    my_uploads: bool | None = None
+    link_days: int | None = None
+    link_password: bool | None = None
+
+
+class PhotosHouseholdIn(BaseModel):
+    raw: bool | None = None
+    jxl: bool | None = None
+    immich: bool | None = None
+    auto_add: bool | None = None
+
+
+def _household_view(principal: AuthenticatedPrincipal) -> dict[str, Any]:
+    """Household → what an administrator sees: the switches, the folder list with each folder's
+    apps, and how far Kib got (all from settings and the index; no drive wakes)."""
+    from backend.services import media_folders
+    from backend.services.photo_formats import jxl_decoder
+
+    try:
+        watched = photo_folders._engine().get_config().get("watched_paths") or []
+    except (OSError, ValueError, RuntimeError, AttributeError):
+        watched = []
+    tab = media_folders.table()
+    folders = [{"path": str(p), "apps": media_folders.apps_of(str(p), tab)} for p in watched if str(p).strip()]
+    return {
+        **photo_settings.household(),
+        "jxl_decoder": jxl_decoder(),
+        "folders": folders,
+        "indexing": photo_folders.indexing(principal),
+    }
+
+
+def _settings_view(principal: AuthenticatedPrincipal) -> dict[str, Any]:
+    from backend.services import immich_photos
+
+    admin = photo_albums.is_admin(principal)
+    cfg = immich_photos._cfg()
+    mine = cfg["keys"].get(_user(principal))
+    return {
+        "me": photo_settings.prefs(_user(principal)),
+        "is_admin": admin,
+        "household": _household_view(principal) if admin else None,
+        # whether the person connected their Immich (no look for its container: that asks Docker)
+        "immich": {"on": photo_settings.household()["immich"], "connected": bool(cfg.get("url") and mine)},
+    }
+
+
+@router.get("/photos/settings", dependencies=[READ])
+async def photos_settings(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Photo settings: the person's own ("For me"), and for an administrator the household's."""
+    return await asyncio.to_thread(_settings_view, principal)
+
+
+@router.put("/photos/settings/me", dependencies=[READ])
+async def photos_settings_me(req: PhotosPrefsIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Changes the person's own photo settings (values Photos doesn't know are left as they were)."""
+    changes = req.model_dump(exclude_none=True)
+    return {"me": await asyncio.to_thread(photo_settings.save_prefs, _user(principal), changes)}
+
+
+@router.put("/photos/settings/household", dependencies=[ADMIN])
+async def photos_settings_household(
+    req: PhotosHouseholdIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """An administrator changes the household's photo settings: RAW and JPEG XL photos read,
+    Immich's library in Photos, folders photos arrive in added by themselves."""
+    await asyncio.to_thread(photo_settings.save_household, req.model_dump(exclude_none=True))
+    return await asyncio.to_thread(_household_view, principal)
+
+
+@router.post("/photos/settings/scan", dependencies=[ADMIN])
+async def photos_settings_scan(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Scan now: Kib reads Photos' folders on drives that are awake; the others wait for their
+    drive to wake (no drive is woken for it)."""
+    found = await asyncio.to_thread(photo_folders.scan_now, principal)
+    return {**found, "indexing": await asyncio.to_thread(photo_folders.indexing, principal)}
 
 
 # ---------- people in photos ----------
@@ -213,7 +354,9 @@ async def photos_people(hidden: bool = False, principal: AuthenticatedPrincipal 
     """The people in photos this person may open (hidden=true: the people someone hid)."""
     await asyncio.to_thread(_faces_on)
     await asyncio.to_thread(photo_faces.start)
-    return {"people": await asyncio.to_thread(photo_faces.people, principal, hidden)}
+    found = await asyncio.to_thread(photo_faces.people, principal, hidden)
+    mine = set((await asyncio.to_thread(photo_settings.prefs, _user(principal)))["hidden_people"])
+    return {"people": [{**p, "hidden_by_me": p["person_id"] in mine} for p in found]}
 
 
 @router.get("/photos/people/{person_id}", dependencies=[READ])
@@ -277,7 +420,7 @@ class PhotosAlbumPaths(BaseModel):
 
 
 class PhotosAlbumLinkIn(BaseModel):
-    expires_hours: int | None = Field(default=168, ge=0, le=24 * 365)
+    expires_hours: int | None = Field(default=30 * 24, ge=0, le=24 * 365)  # 30 days unless the maker picks
     password: str | None = Field(default=None, max_length=200)
     # the maker's language: the album's page for outsiders is written in it
     language: str | None = Field(default=None, max_length=8)
