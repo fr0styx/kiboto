@@ -175,7 +175,7 @@ def is_running(vm: dict[str, Any], alive) -> bool:
 
 def strip_for_store(vm: dict[str, Any]) -> dict[str, Any]:
     """A machine as vms.json keeps it: none of the view's fields."""
-    out = {k: v for k, v in vm.items() if k not in ("ip", "network", "stats", "agent", "boot", "clipboard")}
+    out = {k: v for k, v in vm.items() if k not in ("ip", "network", "stats", "agent", "boot", "clipboard", "held")}
     if isinstance(out.get("autostart"), dict):
         out["autostart"] = bool(out["autostart"].get("on"))
     if isinstance(out.get("last_error"), dict):

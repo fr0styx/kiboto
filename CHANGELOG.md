@@ -510,6 +510,8 @@ VMs: on Kiboto OS a linked clone of a machine in its own dataset or subvolume is
 
 Apps: the copy made before an update now also keeps a database the app reaches by its name only (such as DB_HOST=db), so "Go back with data" puts the database back too.
 
+VMs: a machine can no longer be deleted while it is being moved into its own dataset, restored, backed up or copied; deleting one then left half its files or an orphan dataset behind.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

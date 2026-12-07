@@ -503,7 +503,8 @@ def list_vms(
         return [vm_view.launcher(vm, console) for vm in saved or [] if isinstance(vm, dict) and vm.get("id")]
     vms = vm_qemu._load_vms()
     build = vm_view.light if light else vm_view.full
-    return [build(vm, vm.get("state") in vm_qemu.ALIVE_STATES) for vm in vms]
+    # held: why Delete is not offered now (delete_hold), "" when it is
+    return [{**build(vm, vm.get("state") in vm_qemu.ALIVE_STATES), "held": delete_hold(vm, vms)} for vm in vms]
 
 
 @router.get("/isos", dependencies=[Depends(require_scope("vms:read", "system:config"))])
@@ -1953,6 +1954,9 @@ def delete_vm(
 
     if target.get("state") in vm_qemu.ALIVE_STATES:  # a paused machine could be deleted
         raise HTTPException(status_code=400, detail="Cannot delete a running virtual machine. Stop it first.")
+    held = delete_hold(target, vms)
+    if held:  # the web user's rmtree would race root's copy, or a restore would bring back half (OS10-APPSVM-9)
+        raise HTTPException(status_code=409, detail=held)
 
     # Sync endpoint (runs in FastAPI's threadpool); a forced stop needs no ACPI wait.
     vm_qemu._sync_cleanup_qemu_process(vm_id, force=True)
@@ -1978,6 +1982,24 @@ def delete_vm(
         "info", "VM Removed", f"VM '{target['name']}' was deleted.", event_text("vm_removed", name=target["name"])
     )
     return {"status": "ok"}
+
+
+def delete_hold(vm: dict[str, Any], vms: list[dict[str, Any]]) -> str:
+    """Why the machine can't be deleted now, or "": it is being moved into a dataset of its own or
+    restored, backed up, or its disks are being filled by a clone or import, or a copy of it is
+    being made from them."""
+    from backend.services import vm_backup, vm_clone
+
+    vm_id = str(vm.get("id") or "")
+    if vm_id in vm_store.MOVING:
+        return "The machine is being moved or restored; delete it when that is done."
+    if vm_id in vm_backup._RUNNING:
+        return "A backup of this machine is running; delete it when that is done."
+    if vm_clone.still_copying(vm):
+        return "Its disks are still being copied; delete it when the job is done."
+    if any(v.get("cloned_from") == vm_id and vm_clone.still_copying(v) for v in vms):
+        return "A copy of this machine is being made from its disks; delete it when that is done."
+    return ""
 
 
 def _forget_desktops(vm_id: str, actor: str) -> None:

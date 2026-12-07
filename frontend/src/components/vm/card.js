@@ -96,7 +96,8 @@ export function moreItems(vm) {
   if (off) {
     items.push({ cmd: 'clone', label: t('vmx.m_clone', 'Make a copy') });
     items.push({ cmd: 'export', label: t('vmx.m_export', 'Export') });
-    items.push({ cmd: 'delete', label: t('vm.delete', 'Delete'), danger: true });
+    // not while it is moved, restored, backed up or copied (vm.held says why; the server refuses too)
+    if (!vm.held) items.push({ cmd: 'delete', label: t('vm.delete', 'Delete'), danger: true });
   }
   return items;
 }
@@ -125,6 +126,7 @@ export function cardStructKey(vm, index) {
     agent ? `${agent.connected}` : '',
     tpmWarning(vm),
     vm.turn_off_offered,
+    !!vm.held,
     vm.acceleration,
     !!liveStats(vm),
     hasScreen(vm),

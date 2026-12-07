@@ -179,6 +179,12 @@ describe('the card and its menus (VM rebuild)', () => {
     expect(off).toEqual(expect.arrayContaining(['why', 'clone', 'export', 'delete']));
   });
 
+  it('offers no delete while the machine is held (moved, restored, backed up or copied)', () => {
+    const held = { ...CRASHED, held: 'A backup of this machine is running; delete it when that is done.' };
+    expect(moreItems(held).map((i) => i.cmd)).not.toContain('delete');
+    expect(cardStructKey(held, 0)).not.toEqual(cardStructKey(CRASHED, 0));
+  });
+
   it('draws one badge, the address once, the screen picture for a running machine, and no inline styles', () => {
     const markup = String(cardHtml({ ...running, stats: { cpu_pct: 10, ram_pct: 20, uptime_s: 60 } }));
     expect(markup.match(/vmx-state/g)).toHaveLength(1);
