@@ -5,6 +5,7 @@
  * session, so it is asked once.
  */
 import { api } from '../../api.js';
+import { signedUrl } from '../../signed-url.js';
 
 const _missing = new Set();
 /** @type {Map<string, string>} path -> version that replaces its mtime after a change (rotate, edit) */
@@ -61,21 +62,29 @@ export function bumpVersion(/** @type {string} */ path) {
   _bumped.set(path, `k${Date.now().toString(36)}`);
 }
 
+// The addresses below are for the browser to load by itself: each is signed with the page key (ADR 0025).
+
 /** A screen-sized copy (WebP from the server, kept by the browser when the version is known). */
 export function screenUrl(/** @type {{path: string, mtime?: number|string}} */ item, /** @type {number} */ maxDim) {
   const p = item.path;
   const v = versionOf(item);
-  if (/\.(gif|svg|ico)$/i.test(p)) return `/api/fs/download?path=${enc(p)}${v ? `&v=${enc(v)}` : ''}`;
+  if (/\.(gif|svg|ico)$/i.test(p)) return signedUrl(`/api/fs/download?path=${enc(p)}${v ? `&v=${enc(v)}` : ''}`);
   const dim = Math.max(320, Math.min(4096, Math.round(maxDim)));
-  return `/api/fs/preview/image?path=${enc(p)}&max_dim=${dim}${v ? `&v=${enc(v)}` : ''}`;
+  return signedUrl(`/api/fs/preview/image?path=${enc(p)}&max_dim=${dim}${v ? `&v=${enc(v)}` : ''}`);
 }
 
 /** The thumbnail address File Explorer uses (same address, same browser cache). */
 export function thumbAddress(/** @type {{path: string, mtime?: number|string}} */ item) {
   const p = item.path;
-  if (/\.(gif|svg|ico)$/i.test(p)) return `/api/fs/download?path=${enc(p)}`;
+  if (/\.(gif|svg|ico)$/i.test(p)) return signedUrl(`/api/fs/download?path=${enc(p)}`);
   const v = versionOf(item);
-  return `/api/fs/preview/image?path=${enc(p)}&thumb=1${v ? `&v=${enc(v)}` : ''}`;
+  return signedUrl(`/api/fs/preview/image?path=${enc(p)}&thumb=1${v ? `&v=${enc(v)}` : ''}`);
+}
+
+/** @param {{path: string, mtime?: number|string}} item @param {string|number} size @param {boolean} edited */
+function imageAddress(item, size, edited) {
+  const v = versionOf(item);
+  return `/api/fs/image?path=${enc(item.path)}&size=${enc(String(size))}${edited ? '&edited=1' : ''}${v ? `&v=${enc(v)}` : ''}`;
 }
 
 /** The new image endpoint: size 'screen', 'full' or a number of pixels; edited shows the saved edit. */
@@ -84,15 +93,14 @@ export function imageUrl(
   /** @type {string|number} */ size,
   edited = false
 ) {
-  const v = versionOf(item);
-  return `/api/fs/image?path=${enc(item.path)}&size=${enc(String(size))}${edited ? '&edited=1' : ''}${v ? `&v=${enc(v)}` : ''}`;
+  return signedUrl(imageAddress(item, size, edited));
 }
 
-export const originalUrl = (/** @type {string} */ path) => `/api/fs/download?path=${enc(path)}`;
+export const originalUrl = (/** @type {string} */ path) => signedUrl(`/api/fs/download?path=${enc(path)}`);
 
 /** The edited picture as a file to save, named by the server ("name (edited).jpg"). */
 export const editedDownloadUrl = (/** @type {{path: string, mtime?: number|string}} */ item) =>
-  `${imageUrl(item, 'full', true)}&download=1`;
+  signedUrl(`${imageAddress(item, 'full', true)}&download=1`);
 
 /**
  * Read the tile description (Deep Zoom: XML, or the same fields as JSON). `url` is the preview
@@ -167,7 +175,7 @@ export async function getPairs(/** @type {string} */ folder) {
   return list ? list.filter((p) => p && typeof p.primary === 'string' && Array.isArray(p.members)) : null;
 }
 
-export const motionUrl = (/** @type {string} */ path) => `/api/fs/photo/motion?path=${enc(path)}`;
+export const motionUrl = (/** @type {string} */ path) => signedUrl(`/api/fs/photo/motion?path=${enc(path)}`);
 
 export const TIMELINE_PAGE = 1000;
 export const TIMELINE_MAX = 50000; // the server's own limit for one scan

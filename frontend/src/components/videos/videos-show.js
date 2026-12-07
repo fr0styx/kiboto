@@ -7,6 +7,7 @@
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { bannerHtml, creditHtml, tagsHtml } from './videos-meta.js';
+import { signedUrl } from '../../signed-url.js';
 
 /** "S1 E4" (or "S1" when the episode has no number). */
 export function seLabel(item) {
@@ -74,7 +75,7 @@ export function showHtml(show, season) {
     ${bannerHtml(show.backdrop_url)}
     <div class="vapp-hero">
       <span class="vapp-poster is-hero" aria-hidden="true">
-        ${show.poster_url ? html`<img class="vapp-img" src="${show.poster_url}" alt="" decoding="async">` : ''}
+        ${show.poster_url ? html`<img class="vapp-img" src="${signedUrl(show.poster_url)}" alt="" decoding="async">` : ''}
         <svg class="vapp-ph" viewBox="0 0 24 24"><use href="#i-video"/></svg>
       </span>
       <div class="vapp-hero-text">

@@ -18,7 +18,7 @@ export function poolStateWord(state) {
 }
 
 export const ifaceWord = (iface) => (iface === 'combined' ? t('w.net_all_ports', 'All ports') : iface);
-import { api, auth } from '../api.js';
+import { api, auth, pageHeaders } from '../api.js';
 import { makeDraggable } from './dock.js';
 import { advancedOn } from '../advanced.js';
 import { resolveZone, savePersonZone } from '../time-zone-prefs.js';
@@ -3429,7 +3429,7 @@ export async function exportCalendarIcs() {
   try {
     const token = auth.getToken();
     const res = await fetch('/api/calendar/export', {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...pageHeaders() },
     });
     if (!res.ok) throw new Error('Failed to export calendar');
     const blob = await res.blob();

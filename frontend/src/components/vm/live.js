@@ -5,6 +5,7 @@
  * machine for the live graphs. Nothing runs while the window is closed or the page is hidden.
  */
 import { KibotoEventBus } from '../../event-bus.js';
+import { signedUrl } from '../../signed-url.js';
 
 export const LIST_EVERY_MS = 10_000;
 export const SHOT_EVERY_MS = 15_000;
@@ -126,6 +127,6 @@ export function refreshShots(root) {
         img.hidden = true;
       });
     }
-    img.src = `/api/vms/${encodeURIComponent(id)}/screenshot?t=${Date.now()}`;
+    img.src = signedUrl(`/api/vms/${encodeURIComponent(id)}/screenshot?t=${Date.now()}`);
   });
 }

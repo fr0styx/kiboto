@@ -732,7 +732,7 @@ function saveLockTimeout(val) {
   window
     .fetch('/api/system/client-preferences', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...pageHeaders() },
       body: JSON.stringify({ auto_lock_timeout_ms: parseInt(val, 10) }),
       credentials: 'include',
     })

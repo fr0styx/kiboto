@@ -8,6 +8,7 @@
  * person adds are their own; an admin may add pictures to everyone's set and choose the household default.
  */
 import { api } from '../api.js';
+import { signedUrl } from '../signed-url.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { html, raw } from '../html.js';
 import { showToast, showPromptToast, showConfirmToast } from '../toast.js';
@@ -176,7 +177,7 @@ function makeCard(c) {
   const icons = { 'rename-btn': ICON_RENAME, 'delete-btn': ICON_DELETE, 'household-btn': ICON_HOME };
   const actions = c.actions || [];
   const preview = c.thumb
-    ? html`<img class="wallpaper-card-thumb" src="${c.thumb}" alt="${c.label}" loading="lazy" data-img-fallback="${c.full || c.thumb}">`
+    ? html`<img class="wallpaper-card-thumb" src="${signedUrl(c.thumb)}" alt="${c.label}" loading="lazy" data-img-fallback="${c.full || c.thumb}">`
     : html`<div class="wallpaper-gradient-preview"></div>`;
   // the card's own button ("use this") lies over the card; Rename, Delete and Household sit beside
   // it, not inside it

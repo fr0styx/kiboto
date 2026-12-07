@@ -55,7 +55,7 @@ def test_the_rules():
     assert not page_key.write_refused("POST", "/api/x", token, headers)
     assert not page_key.write_refused("POST", "/api/x", "zat_" + "a" * 40, {})  # an API token: no key
     assert not page_key.write_refused("POST", "/api/x", "plainOldToken", {})  # a session from before
-    assert not page_key.write_refused("GET", "/api/x", token, {})  # reads: the next step
+    assert not page_key.write_refused("GET", "/api/x", token, {})  # reads: read_refused (step 2)
     assert not page_key.write_refused("POST", "/api/auth/logout", token, {})
     assert page_key.websocket_refused(token, True) and not page_key.websocket_refused(token, False)
 
@@ -112,7 +112,7 @@ def test_a_session_token_as_bearer_without_the_key_changes_nothing(client):
     assert confirm.status_code == 403 and confirm.json()["error"] == page_key.REFUSED
     gone = client.delete("/api/auth/sessions/others", headers=bearer)
     assert gone.status_code == 403 and gone.json()["error"] == page_key.REFUSED
-    assert client.get("/api/auth/me", headers=bearer).status_code == 200  # reads: the next step
+    assert client.get("/api/auth/me", headers=bearer).status_code == 403  # nor reads (step 2)
 
 
 def test_a_session_token_as_bearer_with_its_key_works(client):
@@ -162,9 +162,10 @@ def test_a_session_from_before_the_change_keeps_working_as_bearer_too(client):
     assert client.post("/api/auth/ticket", headers={"Authorization": f"Bearer {plain}"}).status_code == 200
 
 
-def test_reads_and_signing_out_still_work_with_the_cookie(client):
-    _login(client)
-    assert client.get("/api/auth/me").status_code == 200
+def test_signing_out_still_works_with_the_cookie_and_reads_need_the_key(client):
+    data = _login(client)
+    assert client.get("/api/auth/me").status_code == 403  # step 2: tests/test_appsvm1_page_key_reads.py
+    assert client.get("/api/auth/me", headers={page_key.HEADER: data["page_key"]}).status_code == 200
     assert client.post("/api/auth/logout", headers=HOME).status_code == 200
 
 

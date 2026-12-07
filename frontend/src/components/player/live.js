@@ -1,3 +1,4 @@
+import { pageHeaders } from '../../api.js';
 /**
  * A live conversion (/api/fs/stream/compat) on a media element. Each seek starts a new conversion,
  * so seeks wait a moment for the next one (a run of skip presses becomes one restart) and the old
@@ -28,7 +29,7 @@ export async function streamStatus(url, fetchImpl = globalThis.fetch) {
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   try {
     const r = await fetchImpl(url, {
-      headers: { Range: 'bytes=0-0' },
+      headers: { Range: 'bytes=0-0', ...pageHeaders() },
       credentials: 'same-origin',
       signal: ctrl ? ctrl.signal : undefined,
     });
@@ -48,7 +49,7 @@ export async function streamStatus(url, fetchImpl = globalThis.fetch) {
 export async function streamStart(url, asked, fetchImpl = globalThis.fetch) {
   if (!_probeWorks || typeof fetchImpl !== 'function' || asked <= 0 || !/[?&]mode=copy(&|$)/.test(url)) return asked;
   try {
-    const r = await fetchImpl(startProbeUrl(url), { credentials: 'same-origin' });
+    const r = await fetchImpl(startProbeUrl(url), { credentials: 'same-origin', headers: pageHeaders() });
     if (r.status === 405 || r.status === 404) {
       _probeWorks = false;
       return asked;

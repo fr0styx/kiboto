@@ -3,6 +3,7 @@
  * the picture, downloads. Each uses the same server calls as File Explorer.
  */
 import { api } from '../../api.js';
+import { signedUrl, SHORT_URL_SECS } from '../../signed-url.js';
 import { t } from '../../i18n.js';
 import { copyText } from '../../utils.js';
 import { showToast, showActionToast, showPromptToast, showConfirmToast } from '../../toast.js';
@@ -226,7 +227,7 @@ export async function copyPicture(path, shown, fallbackSrc) {
 /** Starts a download of a URL under a name ('' keeps the name the server gives). @param {string} href @param {string} name */
 export function download(href, name) {
   const a = document.createElement('a');
-  a.href = href;
+  a.href = signedUrl(href, SHORT_URL_SECS); // one of Kiboto's own addresses needs the page key's signature (ADR 0025)
   a.download = name === '' ? '' : name || 'download';
   document.body.appendChild(a);
   a.click();

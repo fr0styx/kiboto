@@ -11,6 +11,7 @@
  * on phones the bar and the tabs stay where they are.
  */
 import { api } from '../../api.js';
+import { signedUrl } from '../../signed-url.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showDangerConfirm, showPromptToast, showToast } from '../../toast.js';
@@ -89,7 +90,7 @@ export function cardHtml(item, sub = '', opts = /** @type {{detail?: boolean, le
   return html`<li class="vapp-item" data-vapp-item="${item.path}" ${opts.letter ? html`data-vapp-letter-of="${opts.letter}"` : ''}>
     <button type="button" class="vapp-card" ${opts.detail ? html`data-vapp-detail="${item.path}"` : html`data-vapp-open="${item.path}" data-vapp-name="${item.name}"`} title="${item.path}">
       <span class="vapp-poster" aria-hidden="true">
-        ${item.poster_url ? html`<img class="vapp-img" src="${item.poster_url}" alt="" loading="lazy" decoding="async">` : ''}
+        ${item.poster_url ? html`<img class="vapp-img" src="${signedUrl(item.poster_url)}" alt="" loading="lazy" decoding="async">` : ''}
         <svg class="vapp-ph" viewBox="0 0 24 24"><use href="#i-video"/></svg>
         ${p && p.finished ? html`<span class="vapp-done">${t('vapp.watched', 'Watched')}</span>` : ''}
         ${pct ? html`<span class="vapp-bar"><span class="vapp-fill" data-pct="${pct}"></span></span>` : ''}
@@ -110,7 +111,7 @@ export function showCardHtml(s, letter = '') {
   return html`<li class="vapp-item" ${letter ? html`data-vapp-letter-of="${letter}"` : ''}>
     <button type="button" class="vapp-card" data-vapp-show="${s.key}" title="${s.name}">
       <span class="vapp-poster" aria-hidden="true">
-        ${s.poster_url ? html`<img class="vapp-img" src="${s.poster_url}" alt="" loading="lazy" decoding="async">` : ''}
+        ${s.poster_url ? html`<img class="vapp-img" src="${signedUrl(s.poster_url)}" alt="" loading="lazy" decoding="async">` : ''}
         <svg class="vapp-ph" viewBox="0 0 24 24"><use href="#i-video"/></svg>
         ${done ? html`<span class="vapp-done">${t('vapp.watched', 'Watched')}</span>` : ''}
       </span>
@@ -124,7 +125,7 @@ export function folderCardHtml(f) {
   return html`<li class="vapp-item">
     <button type="button" class="vapp-card is-folder" data-vapp-folder="${f.path}" title="${f.path}">
       <span class="vapp-poster" aria-hidden="true">
-        ${f.poster_url ? html`<img class="vapp-img" src="${f.poster_url}" alt="" loading="lazy" decoding="async">` : ''}
+        ${f.poster_url ? html`<img class="vapp-img" src="${signedUrl(f.poster_url)}" alt="" loading="lazy" decoding="async">` : ''}
         <svg class="vapp-ph" viewBox="0 0 24 24"><use href="#i-video"/></svg>
       </span>
       <span class="vapp-name">${f.name}</span>

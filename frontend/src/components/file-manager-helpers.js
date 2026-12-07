@@ -11,6 +11,7 @@ import { formatBytes, executeTransferWithConflictCheck } from './file-manager.js
 import { hasVersions, readDropPayload, setLiveDrag } from './fm-actions.js';
 import { openFilePreview as openFilePreviewModal } from '../file-preview-loader.js';
 import { auth, api, pageHeaders } from '../api.js';
+import { signedUrl, SHORT_URL_SECS } from '../signed-url.js';
 import { thumbKind, previewUrl } from './viewer-kit.js';
 import { canPlayHere, describeMedia, mediaInfoUrl } from './media-support.js';
 import { showToast } from '../toast.js';
@@ -782,7 +783,9 @@ export class FmInspector {
     const isImage = kind === 'image' || kind === 'vector' || kind === 'video';
     const isVideo = kind === 'video';
     const thumbUrl =
-      kind === 'vector' ? `/api/fs/download?path=${encodeURIComponent(item.path)}` : previewUrl(item.path, 480);
+      kind === 'vector'
+        ? signedUrl(`/api/fs/download?path=${encodeURIComponent(item.path)}`)
+        : previewUrl(item.path, 480);
     const isGuarded = isGuardedSystemDir(item.path);
 
     let previewHtml;
@@ -975,7 +978,7 @@ export class FmInspector {
       // Load initial permissions from backend
       try {
         const pRes = await fetch(`/api/fs/permissions?path=${encodeURIComponent(item.path)}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...pageHeaders() },
         });
         if (pRes.ok) {
           const pData = await pRes.json();
@@ -1195,7 +1198,7 @@ export class FmInspector {
     const dlBtn = content.querySelector('[data-sid="fm-insp-download-btn"]');
     if (dlBtn) {
       dlBtn.addEventListener('click', () => {
-        const url = `/api/fs/download?path=${encodeURIComponent(item.path)}`;
+        const url = signedUrl(`/api/fs/download?path=${encodeURIComponent(item.path)}`, SHORT_URL_SECS);
         window.open(url, '_blank');
       });
     }

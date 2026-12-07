@@ -10,23 +10,30 @@ an HMAC of the token under Kiboto's secret key. The sign-in answer hands the key
 keeps it in its own storage (another port is another origin and can't read it) and sends it in the
 HEADER with every call. A program that holds only the cookie can't work the key out.
 
-Step 1 (this module) checks it where the session token alone could change something:
+It is checked wherever the session token alone would let a program in:
 
 - every /api call that changes something (POST, PUT, PATCH, DELETE), apart from signing out,
   however the session token arrives: as the cookie or in an Authorization header. A program that
   copied the cookie can put the same token in a header, so the header is no way around the key;
 - WebSockets: a keyed session's cookie opens none; Kiboto's pages open them with a single-use
-  ticket asked for with the key (asking for a ticket is a change, so it needs the key too).
+  ticket asked for with the key (asking for a ticket is a change, so it needs the key too);
+- every other /api call (reads, file downloads, live streams, pictures and films), which needs the
+  key in the HEADER or a signed address: the browser loads some addresses by itself (a picture's
+  src, a film, a download link, an EventSource), without page script and so without a header. For
+  those the page adds URL_PARAM=<expiry>.<mac> to the address, the mac an HMAC of the address under
+  the page key, so it signs without asking the server. Such an address opens only that address
+  (path and query), only for reads, only for this session and only until it expires. A program at
+  another port never sees it: Kiboto's pages send other origins their origin only.
 
-Reads, file downloads, live streams (SSE) and media are the next step (see the ADR). API tokens
-(zat_), tickets, the LCD screen's internal token and outsider pages (share links, the family
-portal) carry their own credential and are not touched: only a session token starts with PREFIX.
+API tokens (zat_), tickets, the LCD screen's internal token and outsider pages (share links, the
+family portal) carry their own credential and are not touched: only a session token starts with PREFIX.
 A session made before the change has no key and keeps working, by its cookie or in a header, until
 it ends (30 days at most)."""
 
 import hashlib
 import hmac
 import secrets
+import time
 
 from backend import config
 
@@ -67,6 +74,66 @@ def write_refused(method: str, path: str, token: str, headers) -> bool:
     if not keyed(token) or method.upper() not in _WRITES or path in _ANY_PAGE:
         return False
     return not holds(token, headers.get(HEADER, ""))
+
+
+def read_refused(method: str, path: str, query: str, token: str, headers) -> bool:
+    """Any other /api call made with a keyed session's token without its page key in the header
+    and without a valid signed address (`query` is the raw query string)."""
+    if not keyed(token) or method.upper() in _WRITES:
+        return False
+    given = headers.get(HEADER, "")
+    if given and holds(token, given):
+        return False
+    return not url_signed(token, path, query)
+
+
+# --- signed addresses (ADR 0025 step 2) ---------------------------------------------------------
+URL_PARAM = "kv"
+_URL_LABEL = "kv1"
+URL_SECS = 12 * 3600  # what the server signs for (a film's pieces in its playlist)
+URL_MAX_SECS = 25 * 3600  # the page signs up to the next half day (12-24 h); an hour more for a clock a little off
+_MAC_LEN = 32
+
+
+def _split_query(query: str) -> tuple[str, str]:
+    """(the raw query without the signature, the signature's value)."""
+    keep, mark = [], ""
+    for part in (query or "").split("&"):
+        if part.startswith(URL_PARAM + "="):
+            mark = part[len(URL_PARAM) + 1 :]
+        elif part:
+            keep.append(part)
+    return "&".join(keep), mark
+
+
+def url_mac(key: str, expires: int, target: str) -> str:
+    """The mac of an address (decoded path, then ? and the raw query when there is one)."""
+    msg = f"{_URL_LABEL}\n{expires}\n{target}".encode()
+    return hmac.new(key.encode("utf-8"), msg, hashlib.sha256).hexdigest()[:_MAC_LEN]
+
+
+def url_signed(token: str, path: str, query: str, now: float | None = None) -> bool:
+    """Whether the address carries a valid signature of this session's page key."""
+    key = for_session(token)
+    rest, mark = _split_query(query)
+    expires, _, mac = mark.partition(".")
+    if not key or not expires.isdigit() or len(mac) != _MAC_LEN:
+        return False
+    at = time.time() if now is None else now
+    if not at < int(expires) <= at + URL_MAX_SECS:
+        return False
+    target = path + ("?" + rest if rest else "")
+    return hmac.compare_digest(url_mac(key, int(expires), target), mac)
+
+
+def signature(token: str, target: str, now: float | None = None) -> str:
+    """URL_PARAM's value for an address the server itself hands a keyed session's page ("" for
+    other sessions): the pieces of a film's playlist, which the browser asks for by itself."""
+    key = for_session(token)
+    if not key:
+        return ""
+    expires = int((time.time() if now is None else now) + URL_SECS)
+    return f"{expires}.{url_mac(key, expires, target)}"
 
 
 def websocket_refused(token: str, from_cookie: bool) -> bool:

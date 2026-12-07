@@ -6,6 +6,7 @@
  * opened, downloaded or copied out into a folder (the copy is a transfer task like any other).
  */
 import { api } from '../api.js';
+import { signedUrl, SHORT_URL_SECS } from '../signed-url.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { transferCenter } from './transfer-center.js';
@@ -139,7 +140,7 @@ export function openImageFile(file, download = false) {
     showToast(t('fmiso.unreadable', "This file can't be opened from the disc image."), 'warning');
     return null;
   }
-  return window.open(imageFileUrl(file.path, download), '_blank', 'noopener');
+  return window.open(signedUrl(imageFileUrl(file.path, download), SHORT_URL_SECS), '_blank', 'noopener');
 }
 
 /**

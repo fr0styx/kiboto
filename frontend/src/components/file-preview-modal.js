@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { signedUrl, SHORT_URL_SECS } from '../signed-url.js';
 import { escapeHtml, copyText, scrollMotion } from '../utils.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
@@ -423,7 +424,7 @@ async function loadCurrentItem() {
     const isPhoto = isImageFile(_currentName);
     const thumbHtml =
       isPhoto && _currentAiMeta.thumbnailUrl
-        ? `<img src="${escapeHtml(_currentAiMeta.thumbnailUrl)}" class="quicklook-img qlv-box" alt="${escapeHtml(_currentName)}" />`
+        ? `<img src="${escapeHtml(signedUrl(_currentAiMeta.thumbnailUrl))}" class="quicklook-img qlv-box" alt="${escapeHtml(_currentName)}" />`
         : '';
     const excerptHtml = _currentAiMeta.excerpt
       ? `<pre class="quicklook-code qlv-size"><code>${escapeHtml(_currentAiMeta.excerpt)}</code></pre>`
@@ -491,7 +492,7 @@ async function loadCurrentItem() {
         await renderMedia(bodyEl, metaEl, res);
       } else if (res.type === 'pdf') {
         metaEl.textContent = `${t('ql.pdf', 'PDF document')}${szStr}`;
-        const pdfUrl = `/api/fs/download?path=${encodeURIComponent(_currentPath)}`;
+        const pdfUrl = signedUrl(`/api/fs/download?path=${encodeURIComponent(_currentPath)}`);
         bodyEl.innerHTML = `<iframe class="qlv-box-2" src="${pdfUrl}"></iframe>`;
       } else if (res.type === 'text') {
         const lines = res.lines_count || 1;
@@ -604,7 +605,7 @@ function navigateGallery(direction) {
 function triggerDownload() {
   if (!_currentPath) return;
   const a = document.createElement('a');
-  a.href = `/api/fs/download?path=${encodeURIComponent(_currentPath)}`;
+  a.href = signedUrl(`/api/fs/download?path=${encodeURIComponent(_currentPath)}`, SHORT_URL_SECS);
   a.download = _currentName || 'download';
   document.body.appendChild(a);
   a.click();

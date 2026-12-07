@@ -192,13 +192,26 @@ describe('the share sheet and the page key (ADR 0025)', () => {
     }),
   });
 
-  it('sends the page key the page kept for it with every change', async () => {
+  it('sends the page key the page kept for it with every call, reads included (step 2)', async () => {
     const { f, calls } = server();
     const back = await worker(f, undefined, kept('pk1')).receiveShare(share([fakeFile('a.jpg', 3)]));
     expect(back).toEqual({ url: '/?shared=1&failed=0', status: 303 });
     const writes = calls.filter(([, method]) => method !== 'GET');
     expect(writes.length).toBeGreaterThan(0);
     for (const [, , init] of writes) expect(init.headers['X-Kiboto-Page']).toBe('pk1');
+    const reads = calls.filter(([, method]) => method === 'GET');
+    expect(reads.map(([u]) => u)).toEqual(['/api/fs/phone-uploads']);
+    expect(reads[0][2].headers['X-Kiboto-Page']).toBe('pk1');
+  });
+
+  it('a refused read of the Phone uploads folder asks for a sign-in', async () => {
+    const refused = {
+      ...answer(403, { error: 'page_key_missing' }),
+      headers: { get: (h) => (h === 'X-Kiboto-Page-Refused' ? 'missing' : null) },
+    };
+    const { f } = server({ '/api/fs/phone-uploads': refused });
+    const back = await worker(f, undefined, kept('')).receiveShare(share([fakeFile('a.jpg', 3)]));
+    expect(back).toEqual({ url: '/?shared=login', status: 303 });
   });
 
   it('without a kept key it sends none, and a refusal for it asks for a sign-in', async () => {

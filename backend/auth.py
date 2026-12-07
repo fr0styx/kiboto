@@ -3,6 +3,7 @@ import contextvars
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets
 import threading
@@ -830,6 +831,34 @@ async def websocket_held_back(websocket: Any, sess: dict[str, Any] | None) -> tu
     return (session_lock.WS_LOCKED_CODE if status == 423 else WS_HELD_CODE), code
 
 
+def page_key_refusal(request: Request, path: str, token: str, client_host: str) -> Any:
+    """The 403 for a keyed session's token without its page key (ADR 0025), None when it may go on:
+    a change needs the key in the header; a read takes a signed address instead (what the browser
+    loads by itself: pictures, films, downloads, live streams)."""
+    wrote = page_key.write_refused(request.method, path, token, request.headers)
+    if not wrote and not page_key.read_refused(
+        request.method,
+        request.scope.get("path") or path,
+        request.scope.get("query_string", b"").decode("latin-1"),
+        token,
+        request.headers,
+    ):
+        return None
+    logger.log(
+        logging.WARNING if wrote else logging.INFO,  # an address kept open past its time is no attack
+        "[Auth] Refused %s %s from %s: a session token came without its page key",
+        request.method,
+        path,
+        client_host,
+    )
+    return error_response(
+        403,
+        "This page's sign-in has run out. Sign in again.",
+        error=page_key.REFUSED,
+        headers={page_key.REFUSED_HEADER: "missing"},  # read by the service worker, which has no body parser
+    )
+
+
 async def auth_middleware(request: Request, call_next):
     path = request.url.path
 
@@ -947,20 +976,10 @@ async def auth_middleware(request: Request, call_next):
             logger.warning("[Auth] Blocked cross-site %s %s from %s", request.method, path, client_host)
             return error_response(403, "Cross-site request blocked.", error="csrf_blocked")
         # The page key (APPSVM-1, ADR 0025): a session token alone, as the cookie a program at
-        # another port of this address also receives or copied into a Bearer header, changes nothing.
-        if page_key.write_refused(request.method, path, token, request.headers):
-            logger.warning(
-                "[Auth] Refused %s %s from %s: a session token came without its page key",
-                request.method,
-                path,
-                client_host,
-            )
-            return error_response(
-                403,
-                "This page's sign-in has run out. Sign in again.",
-                error=page_key.REFUSED,
-                headers={page_key.REFUSED_HEADER: "missing"},  # read by the service worker, which has no body parser
-            )
+        # another port of this address also receives or copied into a Bearer header, does nothing.
+        refused = page_key_refusal(request, path, token, client_host)
+        if refused is not None:
+            return refused
 
         request.state.session = sess
         request.state.user = sess

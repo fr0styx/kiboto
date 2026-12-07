@@ -7,6 +7,7 @@
 
 import { OLD_OWN_CONTAINERS } from '../legacy-names.js';
 import { api } from '../api.js';
+import { signedUrl } from '../signed-url.js';
 import { showToast, showConfirmToast } from '../toast.js';
 import { escapeHtml, trapFocus, copyText, scrollMotion } from '../utils.js';
 import '../styles/containers-lazy.css'; // the inspector's own sheet loads with this code (NUX-15)
@@ -1516,7 +1517,7 @@ export function startLogStream(cid) {
   }
 
   try {
-    const source = new EventSource(url);
+    const source = new EventSource(signedUrl(url));
     _logEventSource = source;
     // the server says when the log ends (a stopped app) or fails; without this the browser
     // reconnected every few seconds and the last lines came again

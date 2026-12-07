@@ -935,6 +935,7 @@
    ],
    "params": [
     "principal",
+    "request",
     "session"
    ],
    "path": "/fs/hls/{session}/index.m3u8",

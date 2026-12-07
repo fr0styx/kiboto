@@ -6,6 +6,7 @@ import { state } from '../state.js';
  * in wallpaper-pane.js, loaded when Mission Control's pane opens or an image is dropped (NUX-15).
  */
 import { api } from '../api.js';
+import { signedUrl } from '../signed-url.js';
 import { KibotoEventBus } from '../event-bus.js';
 
 let _loadPromise = null;
@@ -59,7 +60,8 @@ export function applyWallpaperChoice(view = _view) {
   else setWallpaper(null);
 }
 
-export function setWallpaper(url, filename = null) {
+export function setWallpaper(picture, filename = null) {
+  const url = signedUrl(picture); // the person's own pictures need the page key's signature (ADR 0025)
   if (
     state.isLcdDirect ||
     (typeof window !== 'undefined' && window.location.search.includes('mode=lcd')) ||

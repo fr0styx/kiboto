@@ -1,6 +1,7 @@
 // The Photos app's server calls (backend/api/photos_app.py) and the addresses of its pictures.
 // Thumbnails come from Kib's index (/api/media/thumbnail/<id>), so showing them wakes no drive.
 import { api } from '../../api.js';
+import { signedUrl } from '../../signed-url.js';
 import { t } from '../../i18n.js';
 
 export const PAGE = 300;
@@ -62,10 +63,13 @@ export const photosApi = {
  * @param {{path: string, file_id?: number|null, thumb?: boolean, asleep?: boolean, mtime?: number}} p
  */
 export function thumbUrl(p) {
-  if (p.file_id && p.thumb) return `/api/media/thumbnail/${enc(p.file_id)}`;
+  if (p.file_id && p.thumb) return coverUrl(p.file_id);
   if (p.asleep) return '';
-  return `/api/fs/preview/image?path=${enc(p.path)}&thumb=1${p.mtime ? `&v=${enc(String(p.mtime))}` : ''}`;
+  return signedUrl(`/api/fs/preview/image?path=${enc(p.path)}&thumb=1${p.mtime ? `&v=${enc(String(p.mtime))}` : ''}`);
 }
+
+/** The picture Kib's index keeps of a photo (a card's cover, a face), signed for the browser (ADR 0025). */
+export const coverUrl = (/** @type {string|number} */ id) => signedUrl(`/api/media/thumbnail/${enc(String(id))}`);
 
 /** What went wrong, in the reader's language when the server named the reason. */
 export function errorText(/** @type {any} */ err) {

@@ -147,7 +147,7 @@ def _page_diagnostics(page, sel=None):
         + """;
             const t0 = performance.now();
             let me = null;
-            try { me = (await fetch('/api/auth/me')).status; } catch (e) { me = String(e); }
+            try { me = (await fetch('/api/auth/me', { headers: { 'X-Kiboto-Page': localStorage.getItem('kiboto_page_key') || '' } })).status; } catch (e) { me = String(e); }
             const meMs = Math.round(performance.now() - t0);
             const vis = (id) => { const el = document.getElementById(id);
                 return el ? getComputedStyle(el).display + '/' + getComputedStyle(el).visibility : 'missing'; };
@@ -244,8 +244,11 @@ def test_e2e_live_desktop_session_and_badge():
         assert "kiboto_session" in cookies and cookies["kiboto_session"]["httpOnly"]
         assert page.evaluate("() => localStorage.getItem('kiboto_token')") is None
         assert page.evaluate("() => document.cookie").find("kiboto_session") == -1
-        # An authenticated API call made by the page itself succeeds with just the cookie
-        assert page.evaluate("async () => (await fetch('/api/auth/me')).status") == 200
+        # An authenticated API call made by the page itself succeeds with the cookie and the page key
+        # it keeps; the cookie alone is refused, reads included (ADR 0025)
+        keyed = "{headers: {'X-Kiboto-Page': localStorage.getItem('kiboto_page_key') || ''}}"
+        assert page.evaluate(f"async () => (await fetch('/api/auth/me', {keyed})).status") == 200
+        assert page.evaluate("async () => (await fetch('/api/auth/me')).status") == 403
         # and a reload keeps the session
         page.reload(wait_until="domcontentloaded")
 

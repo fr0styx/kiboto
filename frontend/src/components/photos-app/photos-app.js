@@ -9,7 +9,7 @@ import { showToast } from '../../toast.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import { worldMapPointsSvg } from '../image-viewer/world-map.js';
-import { photosApi, errorText } from './api.js';
+import { coverUrl, photosApi, errorText } from './api.js';
 import {
   asleepNoteHtml,
   asleepState,
@@ -25,6 +25,7 @@ import { renderFolders, switchHtml } from './folders.js';
 import { renderPeople } from './people.js';
 import { renderShared } from './shared-albums.js';
 import '../../styles/photos-app-lazy.css';
+import { signedUrl } from '../../signed-url.js';
 
 const WIN_ID = 'photos-window';
 const DOCK_ID = 'photos';
@@ -365,7 +366,7 @@ export function immichHtml(/** @type {any[]} */ items) {
       (
         p
       ) => html`<a class="pa-tile" href="${p.immich_url || '#'}" target="_blank" rel="noopener" title="${p.name || ''}" aria-label="${p.name || t('phs.immich_photo', 'Immich photo')}">
-        <img src="${p.thumbnail_url}" alt="" loading="lazy" decoding="async" /></a>`
+        <img src="${signedUrl(p.thumbnail_url)}" alt="" loading="lazy" decoding="async" /></a>`
     )}</div></section>`;
 }
 
@@ -390,7 +391,7 @@ export function albumCardsHtml(/** @type {any[]} */ list) {
         <button type="button" class="pa-card" data-key="${a.key}" data-name="${a.name}">
           ${
             a.cover?.thumb
-              ? html`<img class="pa-card-pic" src="/api/media/thumbnail/${encodeURIComponent(a.cover.file_id)}" alt="" loading="lazy" />`
+              ? html`<img class="pa-card-pic" src="${coverUrl(a.cover.file_id)}" alt="" loading="lazy" />`
               : html`<span class="pa-card-pic pa-card-blank" aria-hidden="true"></span>`
           }
           <span class="pa-card-name">${a.name}${a.country ? html`<small> · ${a.country}</small>` : ''}</span>

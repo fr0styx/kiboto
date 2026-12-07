@@ -5,6 +5,7 @@
 import '../../styles/ai-workspace-lazy.css';
 import { KibotoEventBus } from '../../event-bus.js';
 import { api, auth, pageHeaders } from '../../api.js';
+import { signedUrl, SHORT_URL_SECS } from '../../signed-url.js';
 import { showToast, showConfirmToast, showPromptToast } from '../../toast.js';
 import { escapeHtml, copyText } from '../../utils.js';
 import { html } from '../../html.js';
@@ -2697,7 +2698,7 @@ function buildVisualPhotoCardHtml(item) {
   const fName = item.file_name || item.name || 'File';
   const fCat = item.file_category || 'photos';
   const isPhoto = fCat === 'photos' || (item.mime_type && String(item.mime_type).startsWith('image/'));
-  const thumbUrl = item.thumbnail_url || `/api/media/thumbnail/${fId}`;
+  const thumbUrl = signedUrl(item.thumbnail_url || `/api/media/thumbnail/${fId}`);
   const scenes = (item.scene_tags || []).slice(0, 4);
   const colors = (
     item.object_colors && item.object_colors.length ? item.object_colors : item.dominant_colors || []
@@ -2751,7 +2752,7 @@ export function renderAiPreviewInspector(item) {
   const fName = item.file_name || item.name || 'File';
   const fCat = item.file_category || 'photos';
   const isPhoto = fCat === 'photos';
-  const thumbUrl = item.thumbnail_url || `/api/media/thumbnail/${fId}`;
+  const thumbUrl = signedUrl(item.thumbnail_url || `/api/media/thumbnail/${fId}`);
   const parentDir = fPath.includes('/') ? fPath.substring(0, fPath.lastIndexOf('/')) || '/' : '/mnt/user';
   const isFav = Boolean(item.is_favorite);
 
@@ -2841,7 +2842,7 @@ export function renderAiPreviewInspector(item) {
   if (dlBtn) {
     dlBtn.addEventListener('click', () => {
       const a = document.createElement('a');
-      a.href = `/api/fs/download?path=${encodeURIComponent(fPath)}`;
+      a.href = signedUrl(`/api/fs/download?path=${encodeURIComponent(fPath)}`, SHORT_URL_SECS);
       a.download = fName;
       document.body.appendChild(a);
       a.click();
@@ -2876,7 +2877,8 @@ export function renderAiPreviewInspector(item) {
   const shareBtn = document.getElementById('btn-ai-inspector-share');
   if (shareBtn) {
     shareBtn.addEventListener('click', async () => {
-      const shareUrl = `${window.location.origin}/api/fs/download?path=${encodeURIComponent(fPath)}`;
+      // opens only in this browser while signed in, for half a day at most (ADR 0025)
+      const shareUrl = signedUrl(`${window.location.origin}/api/fs/download?path=${encodeURIComponent(fPath)}`);
       try {
         await copyText(shareUrl);
         showToast(
@@ -3465,7 +3467,7 @@ function _buildAiAssistantMessageHtml(res, defaultModel) {
           .map((p) => {
             const escP = escapeHtml(p.path || '');
             const escN = escapeHtml(p.name || 'Photo');
-            const thumb = p.thumbnail_url || (p.file_id ? `/api/media/thumbnail/${p.file_id}` : '');
+            const thumb = signedUrl(p.thumbnail_url || (p.file_id ? `/api/media/thumbnail/${p.file_id}` : ''));
             return `
             <div class="ai-chat-photo-card" data-action="open-file-preview" data-path="${escP}" data-name="${escN}" style="cursor: pointer; width: 85px; border-radius: 6px; overflow: hidden; background: var(--kb-shade-40); border: 1px solid var(--kb-line-10); transition: transform 0.15s ease;" title="${escN}">
               ${thumb ? `<img class="aicm-size" src="${escapeHtml(thumb)}" alt="${escN}" />` : `<div class="aicm-row-fs20">🖼️</div>`}

@@ -162,6 +162,10 @@ Moving apps to a pool: rewriting an app's Compose file during the move no longer
 
 Moving to a pool: the move now refuses when a folder on the pool on the way to the new place is a link, and the machines' disk renaming no longer follows links in the copy.
 
+Sign-in: an app at another port of the NAS's address can no longer read through Kiboto with the sign-in cookie it receives: reads, downloads, pictures, films and live streams now need the page's own key too, which pictures, films and download links carry as a signature in their address (ADR 0025 step 2).
+
+WebDAV: the WebDAV portal's web pages no longer open with Kiboto's sign-in cookie alone; they ask for the portal's own sign-in.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

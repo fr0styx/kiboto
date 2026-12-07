@@ -16,6 +16,7 @@ import { t } from '../../i18n.js';
 import { listName } from './videos-actions.js';
 import { bannerHtml, creditHtml, tagsHtml } from './videos-meta.js';
 import { seLabel } from './videos-show.js';
+import { signedUrl } from '../../signed-url.js';
 
 export function clock(secs) {
   const s = Math.max(0, Math.floor(Number(secs) || 0));
@@ -125,7 +126,7 @@ export function detailHtml(d, info, plays, lists) {
     ${bannerHtml(det.backdrop_url)}
     <div class="vapp-hero">
       <span class="vapp-poster is-hero" aria-hidden="true">
-        ${det.poster_url || it.poster_url ? html`<img class="vapp-img" src="${det.poster_url || it.poster_url}" alt="" decoding="async">` : ''}
+        ${det.poster_url || it.poster_url ? html`<img class="vapp-img" src="${signedUrl(det.poster_url || it.poster_url)}" alt="" decoding="async">` : ''}
         <svg class="vapp-ph" viewBox="0 0 24 24"><use href="#i-video"/></svg>
       </span>
       <div class="vapp-hero-text">

@@ -8,6 +8,7 @@
  * longer than a moment, and a toast reports how each operation ended.
  */
 import { api } from '../api.js';
+import { signedUrl } from '../signed-url.js';
 import { t } from '../i18n.js';
 import { showToast, showConfirmToast } from '../toast.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -362,7 +363,7 @@ class TransferCenter {
     this.wireReconnect();
     if (this.source || typeof EventSource === 'undefined') return;
     try {
-      const source = new EventSource('/api/fs/transfers/stream');
+      const source = new EventSource(signedUrl('/api/fs/transfers/stream'));
       this.source = source;
       source.addEventListener('error', () => this.onStreamError(source));
       this.source.addEventListener('snapshot', (e) => {

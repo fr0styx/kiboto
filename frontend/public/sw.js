@@ -184,7 +184,7 @@ function refusedTo(res) {
 
 /** The person's Phone uploads folder ('' when the NAS has none), or the 401/423 answer to pass on. */
 async function phoneFolder() {
-  const res = await fetch('/api/fs/phone-uploads', { credentials: 'same-origin' }).catch(() => null);
+  const res = await fetch('/api/fs/phone-uploads', { credentials: 'same-origin', headers: keyHeaders }).catch(() => null);
   if (refusedTo(res)) return res;
   if (!res || !res.ok) return '';
   const body = await res.json().catch(() => ({}));

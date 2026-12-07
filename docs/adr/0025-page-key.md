@@ -1,7 +1,7 @@
 # ADR 0025: The sign-in cookie alone is not enough; Kiboto's own page also sends a page key
 
 - **Status:** Accepted. Step 1 built (5 Dec 2026): changes (/api writes) and WebSockets. Step 2
-  (reads, downloads, live streams, media) is designed below and not built yet
+  built (6 Dec 2026): reads, downloads, live streams and media
 - **Date:** 2026-12-05
 - **Decides:** what a request made with Kiboto's session cookie must also carry, so that a program
   at another port of the same address can't act as the signed-in person
@@ -46,8 +46,9 @@ still sent to every port. What the browser does keep apart by port is the origin
   has it and a reload keeps it; signing out, or any 401, removes it. Kiboto's phone pages are the
   same page and work the same way.
 - **Sending it.** `api.js` adds `X-Kiboto-Page` to every call; the few calls made without it (the
-  account's desktop settings, uploads by XHR, the AI chat stream, the lock screen) add it through
-  `pageHeaders()`.
+  account's desktop settings, uploads by XHR, the AI chat stream, the lock screen, the film player's
+  probes and subtitles) add it through `pageHeaders()`. Addresses the browser loads by itself carry
+  a signature instead (step 2).
 - **The service worker** (files shared from a phone's share sheet) can't read the page's storage,
   so the page keeps a copy in this origin's cache storage, which the worker reads; another port
   can't read it either. Signing out removes it.
@@ -83,36 +84,66 @@ still sent to every port. What the browser does keep apart by port is the origin
 - **Reverse-proxy single sign-on** (`Remote-User`): the proxy adds the header for every request it
   passes, so it isn't a cookie a program at another port could pass on; it keeps its Origin check.
 
-### Step 2 (designed, not built): reads, downloads, live streams and media
+### What is checked (step 2, built)
 
 The browser fetches some URLs by itself, without page script: `<img>`, `<video>`, `<a download>`,
-`EventSource`. It can't add a header to those. About 140 places in the page build such URLs. The
-plan:
+a new tab, an `<iframe>` (a PDF), a CSS background, `EventSource`. It can't add a header to those.
 
-- **Signed URLs.** The page adds `kv=<expiry>.<mac>` to each such URL, where `mac` is an HMAC of the
-  path and expiry under the page key (the page holds the key, so it signs on its own without a round
-  trip). The server works the page key out from the cookie's session and checks the mac and the
-  expiry (a few minutes for API reads, hours for a video being watched). A program at another port
-  never sees these URLs: they are requests to Kiboto, and Kiboto's pages send other origins their
-  origin only, never a path or query (`Referrer-Policy: strict-origin-when-cross-origin`).
-- **Reads by fetch** already carry the header (step 1 added it to every `api.js` call). Step 2 then
-  refuses a keyed cookie on every `/api` GET without either the header or a valid `kv`.
-- **Live streams (SSE)** move to the single-use ticket the WebSockets already use, or a signed URL.
-- **Share pages that use the person's own session** (opening a shared item while signed in) get the
-  same signed URLs.
-- One helper in `api.js` builds every such URL, with a ratchet test that counts raw `/api/` URLs in
-  `src=` and `href=` so new ones can't be added without it.
+- **Every other `/api` call** (GET, HEAD, OPTIONS: reads, downloads, live streams, pictures, films)
+  with a keyed session's token, as the cookie or as Bearer, needs the page key in the header or a
+  valid signed address, or it is refused with 403 `page_key_missing` (and the
+  `X-Kiboto-Page-Refused` header), the same answer a change gets. The page handles it as in step 1:
+  the sign-in screen opens; a read is not sent again.
+- **Signed addresses.** The page adds `kv=<expiry>.<mac>` to each such URL (`signedUrl()` in
+  `frontend/src/signed-url.js`). `mac` is the first 32 hex digits of
+  `HMAC-SHA256(page key, "kv1\n" + expiry + "\n" + target)`, where `target` is the decoded path,
+  then `?` and the raw query without `kv` when there is one. The page holds the key, so it signs
+  without a round trip (a small synchronous SHA-256, `frontend/src/sha256.js`: WebCrypto only
+  answers later, and markup is built at once). The server works the page key out from the session's
+  token and checks the mac and the expiry (`page_key.url_signed`). A signed address therefore opens
+  only that path with that query, only for reads (a change with one is still refused), only for the
+  session that signed it, and only until it expires. A program at another port never sees these
+  URLs: they are requests to Kiboto, and Kiboto's pages send other origins their origin only
+  (`Referrer-Policy: strict-origin-when-cross-origin`).
+- **How long.** A picture, a film, a live stream or a page in a frame is signed up to the next half
+  day (12 to 24 hours), so a picture keeps one address the browser can cache for that long and a
+  film being watched keeps seeking (Range requests reuse the address). A download or a new tab is
+  signed for ten minutes. The server refuses an expiry more than 25 hours ahead. The page reads the
+  server's clock from the `Date` of its answers, so a device whose clock is off still signs
+  addresses the server accepts.
+- **Sign last.** An address is signed where it is handed to the browser (or by the function that
+  builds a picture's address); a change after signing breaks it. `signedUrl` leaves other origins,
+  non-`/api` addresses and pages without a key (a session from before, the LCD screen) alone.
+- **Live streams (SSE)** are signed addresses too (the system stats, the transfers, an app's live
+  log). Each reconnect of the page's own signs anew.
+- **A film converted for Safari (HLS).** The browser asks for the pieces the playlist lists, by
+  itself; the playlist a keyed session receives lists each piece with its own server-made signature
+  (`page_key.signature`), for 12 hours.
+- **The WebDAV portal's pages** (`/webdav/`) are opened by the browser itself, without the key, so a
+  keyed session's cookie no longer opens them: they ask for the portal's own sign-in. WebDAV clients
+  sign in as before.
+- **Share pages** (share links, albums, the family portal, watch-together, console share links)
+  never used the person's session: they are untouched.
+- **A guard test** (`frontend/src/__tests__/page_key_urls_guard.test.js`) fails when a line puts a
+  raw `/api/` address into `src=`, `href=`, a new tab, an `EventSource`, a background or an image's
+  fallback without `signedUrl`, apart from the few addresses that need no session.
 
 ## Consequences
 
 - A program at another port that receives the cookie can no longer change anything, open a
-  terminal or a console. Until step 2 it can still read what the person can read through `/api`
-  GET calls and download their files; that is the next step.
+  terminal or a console, read through `/api`, download the person's files, watch their films or
+  follow their live streams.
+- A signed address that the person copies out of the page (Kib's "copy link") or that leaks some
+  other way opens that one address, for this session, until it expires (half a day at most); the
+  cookie is needed with it.
 - After the update, pages signed in before it keep working; a new sign-in gets a key.
 - A page whose storage was cleared while the cookie stayed (site data partly cleared, some private
   modes) asks the person to sign in again on its first change.
-- Scripts that drive Kiboto with the browser's cookie (rather than an API token) must send the page
-  key, or move to an API token, which is what tokens are for.
+- Scripts that drive Kiboto with the browser's cookie or a session token (rather than an API
+  token) must send the page key with every call, reads included, or move to an API token, which is
+  what tokens are for.
+- A page left open for more than a day shows pictures it signed earlier only from the browser's
+  cache; a new view signs anew.
 - An injected script on Kiboto's own page (XSS) can read the key; it could already act through the
   page. The key guards against other origins, not against Kiboto's own page.
 
@@ -125,3 +156,14 @@ answers), `backend/api/oidc.py` (the fragment), `backend/api/docker.py` and `bac
 container terminal's ticket. Tests: `tests/test_appsvm1_page_key.py`,
 `frontend/src/__tests__/api_page_key.test.js`. Other tests treat the key as sent unless marked
 `real_page_key`.
+
+## As built (step 2)
+
+`backend/page_key.py` (`read_refused`, `url_signed`, `signature`), `backend/auth.py`
+(`page_key_refusal` in the auth middleware), `backend/api/files/media_player.py` (the HLS
+playlist's signed pieces), `backend/api/webdav.py` (the portal), `frontend/src/signed-url.js` and
+`frontend/src/sha256.js`, every place in the page that hands the browser an `/api` address, and the
+service worker's read of the Phone uploads folder. Tests: `tests/test_appsvm1_page_key_reads.py`,
+`frontend/src/__tests__/api_page_key_urls.test.js` (the same signature vectors on both sides),
+`frontend/src/__tests__/page_key_urls_guard.test.js`. Other tests treat reads as keyed too unless
+marked `real_page_key`.

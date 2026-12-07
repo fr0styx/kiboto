@@ -4,6 +4,7 @@
  */
 import { t } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
+import { signedUrl } from '../signed-url.js';
 
 /** Categories in display order: [id, translation key, English label, emoji] */
 export const CATALOG_CATEGORIES = [
@@ -120,7 +121,7 @@ export function logoSrc(url) {
 export function catalogCardHtml(app, { installed = false, openUrl = '', trust = '' } = {}) {
   const icon = categoryIcon(app.category);
   const logo = app.logo
-    ? `<img src="${escapeHtml(logoSrc(app.logo))}" alt="" loading="lazy" data-img-fallback="hide-show-next:inline" /><span class="cat-card-emoji" style="display:none;">${icon}</span>`
+    ? `<img src="${escapeHtml(signedUrl(logoSrc(app.logo)))}" alt="" loading="lazy" data-img-fallback="hide-show-next:inline" /><span class="cat-card-emoji" style="display:none;">${icon}</span>`
     : `<span class="cat-card-emoji">${icon}</span>`;
   const builtin = !app.source_name || app.source_name === 'Built-in';
   const badges = [badge('cat-badge-category', categoryLabel(app.category))];

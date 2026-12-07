@@ -9,6 +9,7 @@
  * fetched from the internet. Jellyfin is the app for that.
  */
 import { api } from '../../api.js';
+import { signedUrl, SHORT_URL_SECS } from '../../signed-url.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { formatBytes } from '../../format.js';
@@ -318,7 +319,7 @@ async function play(dockId) {
 
 function download(path, name) {
   const a = document.createElement('a');
-  a.href = `/api/fs/download?path=${encodeURIComponent(path)}`;
+  a.href = signedUrl(`/api/fs/download?path=${encodeURIComponent(path)}`, SHORT_URL_SECS);
   a.download = name || 'video';
   document.body.appendChild(a);
   a.click();

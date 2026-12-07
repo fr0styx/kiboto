@@ -6,7 +6,7 @@
 import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showToast, showDangerConfirm } from '../../toast.js';
-import { photosApi, errorText } from './api.js';
+import { coverUrl, photosApi, errorText } from './api.js';
 import { askToDownload, bindModel, followDownload, modelHtml, startDownload } from './face-model.js';
 import { emptyHtml } from './grid.js';
 
@@ -55,7 +55,7 @@ export function paintFaces(/** @type {HTMLElement} */ root, /** @type {any[]} */
     if (!id || !p) return;
     const fit = faceFit(p.cover?.box);
     const s = /** @type {HTMLElement} */ (el).style;
-    s.setProperty('background-image', `url("/api/media/thumbnail/${encodeURIComponent(id)}")`);
+    s.setProperty('background-image', `url("${coverUrl(id)}")`);
     s.setProperty('background-size', fit.size);
     s.setProperty('background-position', fit.pos);
   });

@@ -1,3 +1,4 @@
+import { signedUrl } from '../../signed-url.js';
 /**
  * Deep zoom: a small tiled renderer for Deep Zoom (DZI) pyramids, so a 50-megapixel photo can be
  * looked at pixel by pixel without loading the whole file. The screen copy stays underneath;
@@ -222,7 +223,7 @@ export class TileLayer {
     img = new Image();
     img.decoding = 'async';
     img.onload = () => this.schedule();
-    img.src = tileUrl(this.dzi, this.path, level, col, row);
+    img.src = signedUrl(tileUrl(this.dzi, this.path, level, col, row));
     this.cache.set(key, img);
     if (this.cache.size > 400) {
       const oldest = this.cache.keys().next().value;

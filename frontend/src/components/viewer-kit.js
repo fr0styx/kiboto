@@ -6,6 +6,7 @@
  */
 
 import { PHOTO_CONVERT, PHOTO_IMAGE, PHOTO_RAW } from '../photo-formats.generated.js';
+import { signedUrl } from '../signed-url.js';
 
 const svg = (body, size = 16) =>
   `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
@@ -49,17 +50,21 @@ const MEDIA_RE = /\.(mp4|mkv|webm|mov|avi|m4v|m2ts|mts|wmv|mpe?g|3gp|ogv|mp3|wav
 export const isImageName = (n) => IMAGE_RE.test(n || '');
 export const isPreviewableName = (n) => IMAGE_RE.test(n || '') || MEDIA_RE.test(n || '');
 
+// Every address below is for the browser to load by itself, so each is signed with the page key (ADR 0025).
+
 /** URL used to show an image: a screen-sized WebP, except formats that must stay as they are. */
 export function displayImageUrl(path, maxDim) {
   const enc = encodeURIComponent(path);
-  if (/\.(gif|svg|ico)$/i.test(path)) return `/api/fs/download?path=${enc}`;
-  return `/api/fs/preview/image?path=${enc}&max_dim=${Math.max(320, Math.min(4096, Math.round(maxDim)))}`;
+  if (/\.(gif|svg|ico)$/i.test(path)) return signedUrl(`/api/fs/download?path=${enc}`);
+  return signedUrl(`/api/fs/preview/image?path=${enc}&max_dim=${Math.max(320, Math.min(4096, Math.round(maxDim)))}`);
 }
 
 export const originalImageUrl = (path) =>
-  COPY_RE.test(path)
-    ? `/api/fs/preview/image?path=${encodeURIComponent(path)}`
-    : `/api/fs/download?path=${encodeURIComponent(path)}`;
+  signedUrl(
+    COPY_RE.test(path)
+      ? `/api/fs/preview/image?path=${encodeURIComponent(path)}`
+      : `/api/fs/download?path=${encodeURIComponent(path)}`
+  );
 
 /** Which files get a server thumbnail: 'image' (photos, HEIC, DNG), 'video' (a frame), 'vector' (shown as is), or null. */
 export function thumbKind(name) {
@@ -71,13 +76,15 @@ export function thumbKind(name) {
 
 /** Screen-sized preview (photo or video frame) for panels larger than a thumbnail. */
 export const previewUrl = (path, maxDim = 480) =>
-  `/api/fs/preview/image?path=${encodeURIComponent(path)}&max_dim=${maxDim}`;
+  signedUrl(`/api/fs/preview/image?path=${encodeURIComponent(path)}&max_dim=${maxDim}`);
 
 /** A thumbnail's address; with the file's version (its modification time) the browser keeps it for a year (NPERF-8). */
 export const thumbUrl = (path, version = null) =>
-  /\.(gif|svg|ico)$/i.test(path)
-    ? `/api/fs/download?path=${encodeURIComponent(path)}`
-    : `/api/fs/preview/image?path=${encodeURIComponent(path)}&thumb=1${version ? `&v=${encodeURIComponent(version)}` : ''}`;
+  signedUrl(
+    /\.(gif|svg|ico)$/i.test(path)
+      ? `/api/fs/download?path=${encodeURIComponent(path)}`
+      : `/api/fs/preview/image?path=${encodeURIComponent(path)}&thumb=1${version ? `&v=${encodeURIComponent(version)}` : ''}`
+  );
 
 /** Longest side to request for the current screen (device pixels, capped). */
 export function screenMaxDim(win = window) {

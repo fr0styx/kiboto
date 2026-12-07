@@ -555,6 +555,7 @@ def _page_key_sent(request, monkeypatch):
     from backend import page_key
 
     monkeypatch.setattr(page_key, "write_refused", lambda *a, **k: False)
+    monkeypatch.setattr(page_key, "read_refused", lambda *a, **k: False)
     monkeypatch.setattr(page_key, "websocket_refused", lambda *a, **k: False)
 
 

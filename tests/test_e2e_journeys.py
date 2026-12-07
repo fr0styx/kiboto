@@ -89,6 +89,13 @@ def _writes(page):
     return {**ORIGIN, "X-Kiboto-Page": key} if key else dict(ORIGIN)
 
 
+# a read by the page's own script sends the page key too (ADR 0025 step 2)
+KEYED_TRASH = (
+    "() => fetch('/api/fs/trash', {credentials: 'include',"
+    " headers: {'X-Kiboto-Page': localStorage.getItem('kiboto_page_key') || ''}}).then((r) => r.json())"
+)
+
+
 def _post(page, path, data=None):
     r = page.request.post(BASE + path, data=data or {}, headers=_writes(page))
     if path == "/api/auth/login" and r.ok:
@@ -102,7 +109,7 @@ def _confirmed(page, action, target):
 
 
 def _delete_user(page, username):
-    users = page.request.get(BASE + "/api/users").json().get("users", [])
+    users = page.request.get(BASE + "/api/users", headers=_writes(page)).json().get("users", [])
     for u in users:
         if u.get("username") == username:
             uid = str(u["id"])
@@ -485,7 +492,7 @@ def test_an_upload_onto_a_taken_name_asks(journey_folder, tmp_path):
             time.sleep(0.3)
         with open(here("restore-me.txt")) as f:
             assert f.read() == "the one from my computer\n", "Replace did not put the new file in place"
-        binned = page.evaluate("() => fetch('/api/fs/trash', {credentials: 'include'}).then((r) => r.json())")
+        binned = page.evaluate(KEYED_TRASH)
         assert any(str(i.get("original_path", "")).endswith("/restore-me.txt") for i in binned["items"]), (
             "the replaced file is not in the Recycle Bin"
         )
@@ -506,7 +513,7 @@ def test_a_deleted_file_comes_back_from_the_bin_with_one_tap(journey_folder, wid
         _close_wizard(page)
         deleted = _post(page, "/api/fs/delete", {"path": gone})
         assert deleted.status == 200 and not os.path.exists(gone), deleted.text()
-        bins = page.evaluate("() => fetch('/api/fs/trash', {credentials: 'include'}).then((r) => r.json())")
+        bins = page.evaluate(KEYED_TRASH)
         mine = next(i for i in bins["items"] if str(i.get("original_path", "")).endswith("/restore-me.txt"))
         bin_folder = mine["path"][: mine["path"].index("/.RecycleBin") + len("/.RecycleBin")]
         _open_files_at(page, bin_folder, os.path.basename(mine["path"]))
@@ -725,7 +732,10 @@ GERMAN_SCREENS = [
 
 
 FOLDER_NAMES = """async () => {
-  const r = await fetch('/api/storage/shares', { credentials: 'same-origin' });
+  const r = await fetch('/api/storage/shares', {
+    credentials: 'same-origin',
+    headers: { 'X-Kiboto-Page': localStorage.getItem('kiboto_page_key') || '' },
+  });
   if (!r.ok) return [];
   const body = await r.json();
   return (body.shares || []).map((s) => String(s.name || '')).filter(Boolean);

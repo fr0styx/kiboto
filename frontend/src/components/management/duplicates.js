@@ -3,6 +3,7 @@
 // window lists each set with its thumbnails and where each copy is; a copy can go to its share's
 // recycle bin (restorable for 30 days). The last copy of a set never offers it.
 import { api } from '../../api.js';
+import { signedUrl } from '../../signed-url.js';
 import { placeFilter } from './search-filters-fold.js';
 import { t } from '../../i18n.js';
 import { html } from '../../html.js';
@@ -18,7 +19,7 @@ const folderOf = (p) => p.slice(0, p.lastIndexOf('/')) || '/';
 function fileRow(f, group) {
   const last = group.files.length < 2;
   return html`<li class="dup-file">
-    ${group.kind === 'photo' ? html`<img class="dup-thumb" src="/api/media/thumbnail/${f.file_id}" alt="" loading="lazy">` : ''}
+    ${group.kind === 'photo' ? html`<img class="dup-thumb" src="${signedUrl(`/api/media/thumbnail/${f.file_id}`)}" alt="" loading="lazy">` : ''}
     <span class="dup-where"><strong>${f.name}</strong><span class="kb-muted">${folderOf(f.path)}</span></span>
     <span class="kb-muted">${formatBytes(f.size)}</span>
     ${last ? '' : html`<button type="button" class="btn-pill-toggle is-small" data-dup-bin="${f.path}">${t('dup.to_bin', 'Move to recycle bin')}</button>`}

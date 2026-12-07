@@ -15,6 +15,7 @@
  */
 import { copyText } from './utils.js';
 import { KibotoEventBus } from './event-bus.js';
+import { signedUrl } from './signed-url.js';
 const ACTIONS = {
   'click-target': (el) => document.getElementById(el.dataset.target)?.click(),
   'hide-target': (el) => {
@@ -73,7 +74,7 @@ function onImgError(e) {
       /** @type {HTMLElement} */ (img.nextElementSibling).style.display = rule.split(':')[1] || 'inline';
   } else {
     delete img.dataset.imgFallback; // try the fallback once
-    img.src = rule;
+    img.src = signedUrl(rule); // one of Kiboto's own addresses needs the page key's signature (ADR 0025)
   }
 }
 

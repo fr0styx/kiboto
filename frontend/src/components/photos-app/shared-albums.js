@@ -4,7 +4,7 @@
 import { html, raw } from '../../html.js';
 import { getLanguage, t } from '../../i18n.js';
 import { showToast, showDangerConfirm, showPromptToast } from '../../toast.js';
-import { photosApi, errorText } from './api.js';
+import { coverUrl, photosApi, errorText } from './api.js';
 import { asleepNoteHtml, daysHtml, emptyHtml, flatten, openPhoto, paintTiles } from './grid.js';
 
 /** The album cards. */
@@ -19,7 +19,7 @@ export function albumsHtml(/** @type {any[]} */ albums) {
         <button type="button" class="pa-card" data-album="${a.id}">
           ${
             a.cover_id
-              ? html`<img class="pa-card-pic" src="/api/media/thumbnail/${encodeURIComponent(a.cover_id)}" alt="" loading="lazy" />`
+              ? html`<img class="pa-card-pic" src="${coverUrl(a.cover_id)}" alt="" loading="lazy" />`
               : html`<span class="pa-card-pic pa-card-blank" aria-hidden="true"></span>`
           }
           <span class="pa-card-name">${a.title}</span>

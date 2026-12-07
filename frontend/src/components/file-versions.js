@@ -3,6 +3,7 @@
  * to open, restore beside the file, or put back in its place.
  */
 import { api } from '../api.js';
+import { signedUrl, SHORT_URL_SECS } from '../signed-url.js';
 import { t } from '../i18n.js';
 import { escapeHtml, trapFocus } from '../utils.js';
 import { formatBytes, formatDateTime } from '../format.js';
@@ -78,7 +79,7 @@ export async function openPreviousVersions(path, name, onChange = null) {
     const id = btn.closest('[data-version]')?.dataset.version;
     if (!id) return;
     if (act === 'open') {
-      window.open(versionUrl(path, id), '_blank', 'noopener');
+      window.open(signedUrl(versionUrl(path, id), SHORT_URL_SECS), '_blank', 'noopener');
       return;
     }
     const restore = async (overwrite) => {

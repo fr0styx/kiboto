@@ -8,6 +8,7 @@ import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 
 import { api } from '../api.js';
+import { signedUrl } from '../signed-url.js';
 import { showToast, showConfirmToast, showDangerConfirm } from '../toast.js';
 import { formatFixed } from '../format.js';
 import { bulkSaid, canResume, canStop, condInfo, conditionOf, conditionView, statusLine } from './app-condition.js';
@@ -106,7 +107,9 @@ export function appIconHtml(c) {
       .charAt(0)
       .toUpperCase() || '?'
   );
-  const logo = c.logo ? `<img src="${escapeHtml(c.logo)}" alt="" loading="lazy" data-img-fallback="hide">` : '';
+  const logo = c.logo
+    ? `<img src="${escapeHtml(signedUrl(c.logo))}" alt="" loading="lazy" data-img-fallback="hide">`
+    : '';
   return `<span class="cw-app-icon" data-tone="${tone}" aria-hidden="true">${logo}<span class="cw-app-letter">${letter}</span></span>`;
 }
 

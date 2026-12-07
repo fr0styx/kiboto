@@ -4,6 +4,7 @@ replaces the viewer's own stream instead of failing busy, the real start of a co
 
 import io
 import os
+import re
 import shutil
 import threading
 import time
@@ -259,11 +260,14 @@ def test_hls_session_playlist_and_segments(client, auth_headers, here):
     assert body["segments"] == 3 and body["segment_seconds"] == 6.0
     pl = client.get(body["playlist_url"], headers=auth_headers)
     assert pl.headers["content-type"].startswith("application/vnd.apple.mpegurl")
+    # a keyed session's pieces come signed (ADR 0025): Safari fetches them without the page key header
+    assert re.search(r"\n0\.ts\?kv=\d+\.[0-9a-f]{32}\n", pl.text)
+    text = re.sub(r"\?kv=[\d.a-f]+", "", pl.text)
     assert (
-        "#EXTINF:6.000,\n0.ts" in pl.text
-        and "#EXTINF:2.0" in pl.text
-        and "\n2.ts\n" in pl.text
-        and pl.text.endswith("#EXT-X-ENDLIST\n")
+        "#EXTINF:6.000,\n0.ts" in text
+        and "#EXTINF:2.0" in text
+        and "\n2.ts\n" in text
+        and text.endswith("#EXT-X-ENDLIST\n")
     )
     base = body["playlist_url"].rsplit("/", 1)[0]
     for n, first in ((2, 12.0), (0, 0.0), (1, 6.0)):

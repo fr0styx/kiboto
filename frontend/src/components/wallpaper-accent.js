@@ -3,6 +3,7 @@
 // sampled by hand (the Look tab), never with the first page.
 import { applyDesktopTheme } from './desktop-theme.js';
 import { loadLook, normalizeLook, saveLookToAccount, storeLook } from '../look.js';
+import { signedUrl } from '../signed-url.js';
 
 /** The wallpaper shown now: the desktop layer's image, else the one saved in this browser. */
 export function currentWallpaperUrl(doc = typeof document === 'undefined' ? null : document) {
@@ -45,7 +46,7 @@ export async function wallpaperColours(url, doc = typeof document === 'undefined
   if (!url || !doc) return [];
   const img = new Image();
   img.crossOrigin = 'Anonymous';
-  img.src = url;
+  img.src = signedUrl(url);
   await new Promise((resolve) => {
     img.onload = resolve;
     img.onerror = resolve;

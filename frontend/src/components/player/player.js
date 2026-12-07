@@ -6,7 +6,8 @@
  * (resume, Continue watching), offers subtitles, sound tracks and quality, real full screen, the
  * system media controls, and plays the next episode or song at the end.
  */
-import { api } from '../../api.js';
+import { api, pageHeaders } from '../../api.js';
+import { signedUrl } from '../../signed-url.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { codecName, describeMedia, formatDuration, mediaInfoUrl } from '../media-support.js';
@@ -47,7 +48,8 @@ export function clockText(s) {
   return formatDuration(v);
 }
 
-const localUrl = (u) => (typeof u === 'string' && u.startsWith('/') && !u.startsWith('//') ? u : '');
+// the NAS's own addresses only, signed for the browser to load by itself (ADR 0025)
+const localUrl = (u) => (typeof u === 'string' && u.startsWith('/') && !u.startsWith('//') ? signedUrl(u) : '');
 
 function titleOf(info, name) {
   const d = (info && (info.details || info.tags)) || {};
@@ -265,7 +267,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
       return;
     }
     S.hls = r.session;
-    media.src = src;
+    media.src = signedUrl(src);
     if (S.wantPlay) playMedia();
   }
 
@@ -284,7 +286,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
       S.restarting = true;
       S.live = createLiveSource({
         media,
-        urlFor: (s) => liveUrl(ctx.path, { ...p.opts, start: s, sid }),
+        urlFor: (s) => signedUrl(liveUrl(ctx.path, { ...p.opts, start: s, sid })),
         onStatus: liveStatus,
       });
       S.live.start(at, play);
@@ -300,7 +302,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
       startHls(p, at);
     } else {
       S.restarting = false;
-      media.src = p.src;
+      media.src = signedUrl(p.src);
       S.pendingSeek = at > 0.5 ? at : 0;
       if (play) playMedia();
     }
@@ -521,7 +523,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
       const r = await api.get(`/api/fs/trickplay?path=${encodeURIComponent(ctx.path)}`);
       const url = localUrl(r && r.vtt_url);
       if (!url) return;
-      const res = await fetch(url, { credentials: 'same-origin' });
+      const res = await fetch(url, { credentials: 'same-origin', headers: pageHeaders() });
       if (res.ok) S.thumbs = parseThumbVtt(await res.text(), url);
     } catch (e) {
       // no preview pictures yet: the NAS makes them in the background (404 meanwhile); ask again later
@@ -540,7 +542,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     el.hidden = false;
     el.style.width = `${c.w}px`;
     el.style.height = `${c.h}px`;
-    el.style.backgroundImage = `url("${c.url.replace(/"/g, '%22')}")`;
+    el.style.backgroundImage = `url("${signedUrl(c.url).replace(/"/g, '%22')}")`;
     el.style.backgroundPosition = `-${c.x}px -${c.y}px`;
     el.style.left = `${ratio * 100}%`;
   }
@@ -1043,7 +1045,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
       album: (info && info.details && info.details.album) || '',
       artwork:
         localUrl(info && info.poster_url) ||
-        (video ? `/api/fs/preview/image?path=${encodeURIComponent(ctx.path)}&max_dim=512` : ''),
+        (video ? signedUrl(`/api/fs/preview/image?path=${encodeURIComponent(ctx.path)}&max_dim=512`) : ''),
     },
     {
       play: () => playMedia(),

@@ -4,6 +4,7 @@
  * person turns it on in the View menu; this browser remembers the choice. Not on a phone.
  */
 import { api } from '../api.js';
+import { signedUrl } from '../signed-url.js';
 import { t } from '../i18n.js';
 import { formatDateTime } from '../format.js';
 import { formatBytes } from './fm-helpers.js';
@@ -111,7 +112,7 @@ export class PreviewPane {
       img.loading = 'lazy';
       img.decoding = 'async';
       img.src = /\.(svg|ico|gif)$/i.test(item.name)
-        ? `/api/fs/download?path=${encodeURIComponent(item.path)}`
+        ? signedUrl(`/api/fs/download?path=${encodeURIComponent(item.path)}`)
         : previewUrl(item.path, 640);
       img.addEventListener('error', () => img.remove());
       pic.append(img);
@@ -119,7 +120,9 @@ export class PreviewPane {
     } else if (kind === 'pdf') {
       const frame = document.createElement('iframe');
       frame.title = t('fmprev.pdf', 'First page of {name}', { name: item.name });
-      frame.src = `/api/fs/download?path=${encodeURIComponent(item.path)}#page=1&toolbar=0&navpanes=0&view=FitH`;
+      frame.src = signedUrl(
+        `/api/fs/download?path=${encodeURIComponent(item.path)}#page=1&toolbar=0&navpanes=0&view=FitH`
+      );
       pic.append(frame);
     } else if (kind === 'text') {
       const pre = document.createElement('pre');

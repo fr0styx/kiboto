@@ -21,6 +21,7 @@ const listing = (path) => ({
 vi.mock('../api.js', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
   auth: { getToken: vi.fn().mockReturnValue('t') },
+  pageHeaders: () => ({ 'X-Kiboto-Page': 'pk' }),
   ApiError: class ApiError extends Error {},
 }));
 
@@ -183,6 +184,7 @@ describe('UI-13: Properties of this folder → Change permissions edits that fol
       await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
       expect(win.selectedPaths.size).toBe(0);
       expect(String(fetchSpy.mock.calls.at(-1)[0])).toBe('/api/fs/permissions?path=%2Fmnt%2Fuser%2Fa');
+      expect(fetchSpy.mock.calls.at(-1)[1].headers['X-Kiboto-Page']).toBe('pk'); // reads send the page key too (ADR 0025)
     } finally {
       fetchSpy.mockRestore();
     }

@@ -9,6 +9,7 @@ import {
   placePath,
 } from './file-manager-helpers.js';
 import { api } from '../api.js';
+import { signedUrl, SHORT_URL_SECS } from '../signed-url.js';
 import { escapeHtml, copyTextToClipboard } from '../utils.js';
 import { html, raw } from '../html.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -1290,7 +1291,7 @@ export class FileManagerWindow {
         }),
         'info'
       );
-      window.open(zipUrl(paths), '_blank'); // every item in one zip, not only the last one
+      window.open(signedUrl(zipUrl(paths), SHORT_URL_SECS), '_blank'); // every item in one zip, not only the last one
     });
 
     // Clear Selection
@@ -3090,7 +3091,7 @@ export class FileManagerWindow {
     } else if (act === 'ask-files') {
       openShareLinkModal(path, oldName, null, { mode: 'upload', isDir: true }); // a folder asks for files
     } else if (act === 'download') {
-      window.open(`/api/fs/download?path=${encodeURIComponent(path)}`, '_blank');
+      window.open(signedUrl(`/api/fs/download?path=${encodeURIComponent(path)}`, SHORT_URL_SECS), '_blank');
     } else if (act === 'delete') {
       this.askDelete([path]);
     } else if (act === 'rename') {

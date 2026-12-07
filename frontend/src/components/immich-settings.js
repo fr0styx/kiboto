@@ -2,6 +2,7 @@
  * Immich in AI settings and search results (Batch 6).
  */
 import { api } from '../api.js';
+import { signedUrl } from '../signed-url.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
@@ -15,7 +16,7 @@ export function immichResultsHtml(items) {
         (
           p
         ) => `<li><a href="${escapeHtml(p.immich_url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(p.name)}">
-          <img src="${escapeHtml(p.thumbnail_url)}" alt="${escapeHtml(p.name)}" loading="lazy" width="120" height="90"></a></li>`
+          <img src="${escapeHtml(signedUrl(p.thumbnail_url))}" alt="${escapeHtml(p.name)}" loading="lazy" width="120" height="90"></a></li>`
       )
       .join('')}</ul></section>`;
 }

@@ -378,7 +378,7 @@ describe('video player: conversion paths and online subtitles', () => {
     await vi.waitFor(() => expect(q('#kbp-cc-btn').classList.contains('active')).toBe(true));
     expect(globalThis.fetch).toHaveBeenCalledWith(
       '/api/fs/subtitles?path=%2Fmnt%2Fuser%2FFilms%2FFilm%20(1999).en.srt',
-      { credentials: 'same-origin' }
+      { credentials: 'same-origin', headers: {} }
     );
   });
 
@@ -450,7 +450,9 @@ describe('video player: conversion paths and online subtitles', () => {
     q('.kbp-search [data-act="search"]').click();
     await vi.waitFor(() => expect(q('.kbp-search [data-file="77"]')).toBeTruthy());
     q('.kbp-search [data-file="77"]').click();
-    await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith(savedUrl, { credentials: 'same-origin' }));
+    await vi.waitFor(() =>
+      expect(globalThis.fetch).toHaveBeenCalledWith(savedUrl, { credentials: 'same-origin', headers: {} })
+    );
   });
 
   it('subtitle look and timing from the menu; loop, speed and the details key', async () => {

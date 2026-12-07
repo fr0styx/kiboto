@@ -5,6 +5,7 @@
  * default); and moving the machine into a dataset of its own, which plans need, on a person's yes.
  */
 import { api } from '../../api.js';
+import { signedUrl } from '../../signed-url.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { formatDateTime } from '../../format.js';
@@ -85,7 +86,7 @@ function machineLine(m) {
 /** One plan's card. */
 export function planHtml(plan) {
   const shot = plan.last_test?.shot
-    ? html` <a href="/api/vms/backup-plans/${encodeURIComponent(plan.id)}/test-shot" target="_blank" rel="noopener">${t('vbp.shot', 'See its screen')}</a>`
+    ? html` <a href="${signedUrl(`/api/vms/backup-plans/${encodeURIComponent(plan.id)}/test-shot`)}" target="_blank" rel="noopener">${t('vbp.shot', 'See its screen')}</a>`
     : '';
   return html`<li class="vmx-bk" data-plan="${plan.id}">
     <div class="vmx-bk-main">

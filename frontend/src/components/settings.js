@@ -1850,7 +1850,7 @@ export async function syncClientPreferencesFromServerIfEmpty() {
     try {
       const token = auth.getToken();
       const res = await window.fetch('/api/system/client-preferences', {
-        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+        headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}), ...pageHeaders() },
       });
       if (res.ok) {
         const data = await res.json();

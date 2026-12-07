@@ -19,6 +19,7 @@
 import { getLanguage, t } from '../../i18n.js';
 import { html } from '../../html.js';
 import { api } from '../../api.js';
+import { signedUrl } from '../../signed-url.js';
 import { openAppMenu } from '../app-menu.js';
 import { hiddenKeys, markOpened, noteSeen, pinIfRoom, setAutoFill, setHidden, setRoleDefaults } from './start-model.js';
 
@@ -143,7 +144,7 @@ async function readApps() {
 
 function logoHtml(app) {
   const letter = (app.name.match(/[\p{L}\p{N}]/u)?.[0] || '?').toUpperCase();
-  const src = /^\/api\/apps\/[^/]+\/logo(\?|$)/.test(app.logo || '') ? app.logo : '';
+  const src = /^\/api\/apps\/[^/]+\/logo(\?|$)/.test(app.logo || '') ? signedUrl(app.logo) : '';
   // a logo that does not load is taken away by the panel's error listener: the letter shows
   return html`<span class="kb-start-ico kb-start-logo" aria-hidden="true"
     ><span class="kb-start-letter">${letter}</span>${

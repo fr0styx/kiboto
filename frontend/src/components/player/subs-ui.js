@@ -3,7 +3,7 @@
  * the sync offset (Z earlier, X later) and online search when the NAS has it turned on.
  * Cues sit on the media element's clock: file time + sync - where a converted stream started.
  */
-import { api } from '../../api.js';
+import { api, pageHeaders } from '../../api.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { SUB_BGS, SUB_POSITIONS, SUB_SIZES, cycle, savePrefs, syncFor } from './prefs.js';
@@ -111,7 +111,7 @@ export function createSubtitles(P) {
 
   async function cuesFor(c) {
     if (st.cues.has(c.id)) return st.cues.get(c.id);
-    const r = await fetch(subtitleUrl(P.path, c), { credentials: 'same-origin' });
+    const r = await fetch(subtitleUrl(P.path, c), { credentials: 'same-origin', headers: pageHeaders() });
     if (!r.ok) throw new Error(String(r.status));
     const cues = parseVtt(await r.text());
     st.cues.set(c.id, cues);

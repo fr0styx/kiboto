@@ -22,6 +22,7 @@ startIconizer();
 
 import { KibotoEventBus } from './event-bus.js';
 import { auth, api, setConfirmationHandler, setPrivateFolderHandler } from './api.js';
+import { signedUrl } from './signed-url.js';
 import { state } from './state.js';
 import { showConfirmToast } from './toast.js';
 import { confirmTextFor } from './confirm-text.js';
@@ -218,10 +219,10 @@ export function startSSE() {
     _sse = null;
   }
 
-  // EventSource can't send headers: the browser UI uses its session cookie; only the LCD
-  // renderer (in-memory internal token) identifies itself in the URL.
+  // EventSource can't send headers: the browser UI signs the address with its page key (ADR 0025);
+  // only the LCD renderer (in-memory internal token) identifies itself in the URL.
   const token = auth.getToken();
-  const url = token ? `/api/stats/stream?lcd_token=${encodeURIComponent(token)}` : '/api/stats/stream';
+  const url = token ? `/api/stats/stream?lcd_token=${encodeURIComponent(token)}` : signedUrl('/api/stats/stream');
   _sse = new EventSource(url);
 
   _sse.onopen = () => {

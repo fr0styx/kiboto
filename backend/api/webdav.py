@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Stre
 from pydantic import BaseModel, Field
 
 import backend.config as config
+from backend import page_key
 from backend.auth import require_scope
 from backend.confirmations import require_confirmation
 from backend.fsutil import resolve_within
@@ -336,7 +337,9 @@ def _get_webdav_portal_user(request: Request, cfg: dict[str, Any]) -> dict[str, 
             from backend.auth import extract_token, get_current_session
 
             tok = extract_token(request)
-            if tok:
+            # a keyed session's cookie alone doesn't open the portal (ADR 0025): the browser opens
+            # these pages by itself, without the page key, so they ask for the portal's own sign-in
+            if tok and not page_key.read_refused(request.method, request.url.path, "", tok, request.headers):
                 sess = get_current_session(tok)
         # Only a person's sign-in session; API tokens and tickets do not open the portal.
         if sess and not any(

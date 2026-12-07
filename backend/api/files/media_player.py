@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
+from backend import page_key
 from backend.api.files.common import contained
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.errors import ApiError, said
@@ -416,12 +417,27 @@ def _session(session: str, principal: AuthenticatedPrincipal) -> hls.Session:
         raise HTTPException(status_code=404, detail="This playback has ended. Open the video again.") from e
 
 
+def _signed_pieces(text: str, request: Request) -> str:
+    """The playlist with each piece's address signed for a keyed session (ADR 0025): the browser
+    asks for the pieces by itself, without the page key, so the playlist hands them their signature."""
+    token = str(getattr(request.state, "token", "") or "")
+    folder = (request.scope.get("path") or request.url.path).rsplit("/", 1)[0]
+    if not page_key.keyed(token):
+        return text
+    lines = []
+    for line in text.split("\n"):
+        if re.fullmatch(r"\d{1,6}\.ts", line):
+            line = f"{line}?{page_key.URL_PARAM}={page_key.signature(token, f'{folder}/{line}')}"
+        lines.append(line)
+    return "\n".join(lines)
+
+
 @router.get("/fs/hls/{session}/index.m3u8", dependencies=[READ])
-def fs_hls_playlist(session: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+def fs_hls_playlist(session: str, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """The session's playlist: every six-second segment of the film."""
     s = _session(session, principal)
     return Response(
-        content=hls.playlist(s).encode(),
+        content=_signed_pieces(hls.playlist(s), request).encode(),
         media_type="application/vnd.apple.mpegurl",
         headers={"Cache-Control": "no-store"},
     )

@@ -64,6 +64,7 @@ import {
   downloadEdited,
 } from './actions.js';
 import { stageHtml, badgesHtml } from './stage.js';
+import { signedUrl } from '../../signed-url.js';
 
 /**
  * @typedef {{path: string, name: string, mtime?: number|string, size?: number, badge?: string}} Photo
@@ -267,7 +268,8 @@ export function createImageViewer(host) {
       };
       pre.onerror = () => {
         if (seq !== S.seq) return;
-        if (converted && !last) swap(`/api/fs/preview/image?path=${encodeURIComponent(item.path)}`, 'capped', true);
+        if (converted && !last)
+          swap(signedUrl(`/api/fs/preview/image?path=${encodeURIComponent(item.path)}`), 'capped', true);
         else {
           S.source = 'failed';
           updateResChip();

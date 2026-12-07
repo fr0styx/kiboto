@@ -6,11 +6,12 @@
  */
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
+import { signedUrl } from '../../signed-url.js';
 
 /** The banner above the page, when TMDb gave a backdrop. */
 export function bannerHtml(url) {
   return url
-    ? html`<div class="vapp-banner" aria-hidden="true"><img class="vapp-banner-img" src="${url}" alt="" decoding="async"></div>`
+    ? html`<div class="vapp-banner" aria-hidden="true"><img class="vapp-banner-img" src="${signedUrl(url)}" alt="" decoding="async"></div>`
     : '';
 }
 

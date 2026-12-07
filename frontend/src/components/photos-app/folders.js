@@ -7,7 +7,7 @@
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
-import { errorText, photosApi } from './api.js';
+import { coverUrl, errorText, photosApi } from './api.js';
 import { asleepNoteHtml, daysHtml, emptyHtml, flatten, mergeDays, paintTiles } from './grid.js';
 
 /**
@@ -47,7 +47,7 @@ export function folderCardsHtml(/** @type {any[]} */ folders) {
         <button type="button" class="pa-card" data-folder="${f.path}">
           ${
             f.cover?.thumb
-              ? html`<img class="pa-card-pic" src="/api/media/thumbnail/${encodeURIComponent(f.cover.file_id)}" alt="" loading="lazy" />`
+              ? html`<img class="pa-card-pic" src="${coverUrl(f.cover.file_id)}" alt="" loading="lazy" />`
               : html`<span class="pa-card-pic pa-card-blank" aria-hidden="true"></span>`
           }
           <span class="pa-card-name">${f.name}</span>

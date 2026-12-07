@@ -5,6 +5,7 @@
 import { KibotoEventBus } from './event-bus.js';
 import { reportOffline, reportOnline } from './connection.js';
 import { explain } from './error-text.js';
+import { noteServerDate } from './signed-url.js';
 
 // Defaults (FE-16): reads give up after 15 s, writes after 5 minutes; uploads and streams
 // have no limit. Pass { timeout: ms } (0 = none) to change it for one call.
@@ -42,7 +43,7 @@ const LEGACY_TOKEN_KEY = 'kiboto_token';
 const SESSION_HINT_KEY = 'kiboto_signed_in';
 // The page key (ADR 0025): the sign-in answer's second secret, sent with every call beside the
 // cookie. Browsers send the cookie to every port of this address; this storage stays with this one.
-const PAGE_KEY_KEY = 'kiboto_page_key';
+const PAGE_KEY_KEY = 'kiboto_page_key'; // signed-url.js reads it there too
 export const PAGE_KEY_HEADER = 'X-Kiboto-Page';
 // a copy for the service worker (files shared from the phone's share sheet), which can't read localStorage
 const PAGE_KEY_CACHE = 'kiboto-page-key';
@@ -332,6 +333,7 @@ async function request(endpoint, options = {}) {
     if (timer) clearTimeout(timer);
   }
   reportOnline();
+  noteServerDate(res.headers?.get?.('date'));
 
   if (res.status === 401 && sentInEpoch !== _authEpoch) {
     // Sent before the latest sign-in: the new session is fine.
@@ -518,4 +520,5 @@ export const api = {
 };
 
 export { request, request as apiFetch };
+export { signedUrl, noteServerDate, SHORT_URL_SECS, URL_SIGN_PARAM } from './signed-url.js';
 export default api;
