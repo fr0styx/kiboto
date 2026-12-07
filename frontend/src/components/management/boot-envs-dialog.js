@@ -37,7 +37,25 @@ export function promoteConfirmHtml(seen) {
   }
   if (seen?.keys?.length)
     rows.push(html`<li>${t('hbe.back_keys', 'Keys added since that are kept: {n}', { n: seen.keys.length })}</li>`);
+  const move = folderNames(seen?.folders?.move);
+  const stay = folderNames(seen?.folders?.stay);
+  if (move)
+    rows.push(
+      html`<li>${t('hbe.folders_move', 'Private folders that move into it at the restart: {names}', { names: move })}</li>`
+    );
+  if (stay)
+    rows.push(
+      html`<li>${t('hbe.folders_stay', 'Private folders that stay where they are, in a copy: {names}', { names: stay })}</li>`
+    );
   return String(html`<p>${said}</p><ul>${rows}</ul>`);
+}
+
+/** Whose folders (a person's name, else the folder's path), for a line. */
+export function folderNames(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((f) => f?.person || f?.path || '')
+    .filter(Boolean)
+    .join(', ');
 }
 
 /** Asks first, saying what goes back; the server's look at the copy comes before the question. */
@@ -165,6 +183,13 @@ export function renderBootEnvironmentsBox(env) {
       }
       return html`<div class="cpool-box hbe-copy">
         <p><strong>${copyTitle(s)}</strong> · ${when(s.made_at, s.created)}</p>
+        ${
+          s.nested?.length
+            ? html`<p class="cpool-xs-bold-muted" data-hbe-nested>
+                ${t('hbe.nested_note', 'Private folders are not part of this copy: they stay with the main system.')}
+              </p>`
+            : null
+        }
         ${chosen ? html`<p class="hbe-once-chosen">${t('hbe.once_chosen', 'Chosen for the next start')}</p>` : null}
         ${
           promoting

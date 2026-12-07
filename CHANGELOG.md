@@ -394,6 +394,8 @@ On Kiboto OS, virtual machines, installer images and apps put on the system disk
 
 Kiboto OS: when the drive key stored on the machine does not open its pool at a start, the start says so plainly, and Kiboto adds it to the activity log and sends a notification: that pool opens with its recovery key.
 
+Kiboto OS: the list of copies of the system says private folders are not part of a copy, and "Make permanent" names the private folders that move into it.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.
