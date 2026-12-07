@@ -31,6 +31,7 @@ export function loadAccountPane() {
   import('./user-data.js').then((m) => m.installMyData()).catch(() => {}); // your data (B8)
   import('../my-activity.js').then((m) => m.renderMyActivity()).catch(() => {}); // their own sign-ins and changes
   import('./media-online.js').then((m) => m.installMediaOnline()).catch(() => {}); // the player's TMDb and OpenSubtitles
+  import('./photo-settings-row.js').then((m) => m.installPhotoSettingsRow()).catch(() => {}); // a way to Photo settings
   const open = document.getElementById('acc-open-connections'); // API keys live on Connections (SET-23)
   if (open) open.onclick = () => /** @type {any} */ (window).openManagementSection?.('mgmt-pane-connections');
   return adminToo;

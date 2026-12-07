@@ -49,6 +49,13 @@ export const photosApi = {
   removeFromShared: (/** @type {string} */ id, /** @type {string[]} */ paths) =>
     api.post(albumUrl(id, '/photos/remove'), { paths }),
   linkShared: (/** @type {string} */ id, /** @type {any} */ body) => api.post(albumUrl(id, '/link'), body),
+  settings: () => api.get('/api/photos/settings'),
+  setMine: (/** @type {any} */ body) => api.put('/api/photos/settings/me', body),
+  setHousehold: (/** @type {any} */ body) => api.put('/api/photos/settings/household', body),
+  scanNow: () => api.post('/api/photos/settings/scan', {}),
+  // the one folder list Kib, Photos and Videos share; `apps` says which app shows a folder
+  folderList: (/** @type {any} */ body) => api.post('/api/ai/folders', { target: 'watched', ...body }),
+  folders: (path = '', offset = 0) => api.get(`/api/photos/folders?${query({ path, offset, limit: PAGE })}`),
 };
 
 /**
@@ -80,6 +87,8 @@ export function errorText(/** @type {any} */ err) {
       ),
     person_not_found: () => t('photos.err_person_not_found', 'This person is not in photos you can open.'),
     faces_guest: () => t('photos.err_faces_guest', "Kids and guests can't name or hide people."),
+    not_a_photo_folder: () =>
+      t('phs.err_not_photo_folder', 'This folder is not one Photos reads, or you may not open it.'),
     face_model_busy: () =>
       t('photos.err_face_model_busy', 'The face model download is still stopping. Try again in a moment.'),
   };

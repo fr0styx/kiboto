@@ -280,6 +280,10 @@ Kib reads HEIF and AVIF photos; RAW beyond DNG and JPEG XL when an administrator
 
 Album links: a new link ends after 30 days unless its maker picks 7 days or never.
 
+Photos: a gear opens Photo settings, with For me (how Photos opens and sorts, People, memories, the map, phone uploads, album links) and, for administrators, Household (folders, kinds of photo, Immich, new folders, Scan now).
+
+Settings → My account and Kib's folder list lead to Photo settings.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

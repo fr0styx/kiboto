@@ -411,6 +411,11 @@
    "linux": "check",
    "os": "check"
   },
+  "photos_settings": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "photos_shared_albums": {
    "beside": "check",
    "linux": "check",

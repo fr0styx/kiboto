@@ -1940,6 +1940,9 @@ export function kibFolderActions() {
         );
       }
     },
+    // one place where Photos' and Videos' folders are set: Photo settings → Household → Folders
+    photos: () =>
+      import('./photo-settings-row.js').then((m) => m.openPhotoSettings({ tab: 'household', section: 'folders' })),
     add: () => {
       const browse = /** @type {any} */ (window).openFolderBrowser;
       if (typeof browse === 'function') {

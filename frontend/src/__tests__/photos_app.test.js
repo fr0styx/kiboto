@@ -554,7 +554,8 @@ describe('shared albums', () => {
     await flush();
     expect(main.querySelector('.pa-link input').value).toBe(`${location.origin}/s/abc`);
     // the outsiders' page is written in the maker's language
-    expect(calls.find((c) => c[1].endsWith('/link'))[2]).toEqual({ expires_hours: 168, language: 'en' });
+    // a new link lasts 30 days unless the person chose otherwise
+    expect(calls.find((c) => c[1].endsWith('/link'))[2]).toEqual({ expires_hours: 720, language: 'en' });
     main.querySelector('[data-sa-copy]').click();
     await flush();
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${location.origin}/s/abc`);

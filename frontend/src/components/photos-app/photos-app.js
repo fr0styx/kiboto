@@ -32,6 +32,7 @@ export const VIEWS = ['timeline', 'onthisday', 'places', 'things', 'map', 'peopl
 export const S = {
   view: 'timeline',
   /** @type {any} */ overview: null,
+  /** @type {any} the person's own photo settings (For me), from the overview */ prefs: null,
   /** @type {any} */ albums: null,
   /** @type {{title: string, chosen: Set<string>, done: (paths: string[]) => void, items?: any[]}|null} */ pick: null,
   folder: '',
@@ -86,6 +87,9 @@ export function windowHtml() {
       <div class="os-window-title">
         <svg class="ic pa-ic" aria-hidden="true"><use href="#i-camera" /></svg><span id="pa-title">${t('photos.title', 'Photos')}</span>
       </div>
+      <button type="button" class="pa-gear" data-pa-gear data-i18n-title="phs.title" data-i18n-aria-label="phs.title" title="${t('phs.title', 'Photo settings')}" aria-label="${t('phs.title', 'Photo settings')}">
+        <svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-settings" /></svg>
+      </button>
       <div class="os-window-controls">
         ${ctl('min', 'min-btn', 'window.minimize', 'Minimize')}${ctl('max', 'max-btn', 'ui.maximize', 'Maximize')}${ctl(
           'close',
@@ -140,6 +144,7 @@ function ensureWindow() {
     if (w.dataset.snapped === 'maximize') restoreWindowSnap(w, DOCK_ID);
     else applyWindowSnap(w, 'maximize', DOCK_ID);
   });
+  w.querySelector('[data-pa-gear]')?.addEventListener('click', () => showSettings());
   w.querySelectorAll('[data-view]').forEach((b) =>
     b.addEventListener('click', () => setView(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.view)))
   );
@@ -162,6 +167,32 @@ function markNav(/** @type {string} */ view) {
     if (on) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
+}
+
+/** Views the person turned off under For me leave the sidebar. */
+export function hiddenViews(/** @type {any} */ prefs) {
+  if (!prefs) return [];
+  return [!prefs.people && 'people', !prefs.map && 'map', !prefs.on_this_day && 'onthisday'].filter(Boolean);
+}
+
+/** Puts the person's settings to work: the sidebar, and the view shown drawn again with them. */
+export function applyPrefs(/** @type {any} */ prefs, redraw = true) {
+  S.prefs = prefs;
+  if (S.overview) S.overview.prefs = prefs;
+  const gone = hiddenViews(prefs);
+  document.querySelectorAll(`#${WIN_ID} .pa-nav [data-view]`).forEach((b) => {
+    /** @type {HTMLElement} */ (b).hidden = gone.includes(/** @type {HTMLElement} */ (b).dataset.view || '');
+  });
+  if (!redraw) return null;
+  return setView(gone.includes(S.view) || !VIEWS.includes(S.view) ? 'timeline' : S.view);
+}
+
+/** Opens Photo settings over the app; `tab` "household" for administrators, `section` scrolls to one part. */
+export async function showSettings(/** @type {{tab?: string, section?: string}} */ opts = {}) {
+  const win = document.getElementById(WIN_ID);
+  if (!win) return null;
+  const m = await import('./settings.js');
+  return m.openSettings(win, { ...opts, onChange: (p) => applyPrefs(p), onPeople: () => setView('people') });
 }
 
 const viewEl = () => /** @type {HTMLElement} */ ($('[data-pa-view]'));
@@ -309,10 +340,29 @@ export function pickFrom(
   bindTiles(box, items);
 }
 
-function search(/** @type {string} */ q) {
+/** The person's own Immich photos found by a search (the household's switch), as small pictures. */
+export function immichHtml(/** @type {any[]} */ items) {
+  if (!items?.length) return '';
+  return html`<section class="pa-day pa-immich"><h3 class="pa-day-title">${t('phs.from_immich', 'From your Immich')}</h3>
+    <div class="pa-grid">${items.map(
+      (
+        p
+      ) => html`<a class="pa-tile" href="${p.immich_url || '#'}" target="_blank" rel="noopener" title="${p.name || ''}" aria-label="${p.name || t('phs.immich_photo', 'Immich photo')}">
+        <img src="${p.thumbnail_url}" alt="" loading="lazy" decoding="async" /></a>`
+    )}</div></section>`;
+}
+
+async function search(/** @type {string} */ q) {
   markNav('');
   S.view = 'search';
-  return showList(t('photos.results', 'Photos with “{q}”', { q }), (o) => photosApi.search(q, o));
+  /** @type {any[]} */ let immich = [];
+  const shown = await showList(t('photos.results', 'Photos with “{q}”', { q }), async (o) => {
+    const res = await photosApi.search(q, o);
+    if (!o) immich = res?.immich || [];
+    return res;
+  });
+  if (shown && immich.length) viewEl().insertAdjacentHTML('beforeend', String(immichHtml(immich)));
+  return shown;
 }
 
 /** Smart albums (places or things) as cards with their newest photo. */
@@ -421,6 +471,7 @@ async function showOnThisDay() {
   }
   if (!isCurrent(my)) return;
   const years = res.years || [];
+  const yearAlbums = res.year_albums || [];
   const days = years.map((/** @type {any} */ y) => ({ date: '', count: y.count, items: y.items, y }));
   const items = flatten(days);
   const mark = asleepState(items).state === 'some';
@@ -438,10 +489,29 @@ async function showOnThisDay() {
             <div class="pa-grid">${y.items.map((/** @type {any} */ p) => tileHtml(p, i++, null, mark))}</div>
           </section>`
           )
-        : emptyHtml(t('photos.otd_none', 'No photos from this day in earlier years.'))
+        : emptyHtml(
+            res.skipped
+              ? t('phs.otd_skipped', 'You chose to skip this day. Change it in Photo settings.')
+              : t('photos.otd_none', 'No photos from this day in earlier years.')
+          )
+    }
+    ${
+      yearAlbums.length
+        ? html`<h3 class="pa-day-title">${t('phs.year_albums_h', 'Years')}</h3>
+          <div class="pa-places">${yearAlbums.map(
+            (/** @type {any} */ y) =>
+              html`<button type="button" class="btn-pill-toggle is-small" data-year="${y.year}">${y.year} · ${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: y.count })}</button>`
+          )}</div>`
+        : ''
     }`;
   paintTiles(box, items);
   bindTiles(box, items);
+  box.querySelectorAll('[data-year]').forEach((el) =>
+    el.addEventListener('click', () => {
+      const y = /** @type {HTMLElement} */ (el).dataset.year || '';
+      showList(y, (o) => photosApi.album('year', y, o), { back: 'onthisday' });
+    })
+  );
 }
 
 function showFolder() {
@@ -520,7 +590,9 @@ export function setView(/** @type {string} */ view, /** @type {(() => void)|unde
 }
 
 /** Opens Photos (from the dock, or File Explorer's sidebar). `view` picks the first view. */
-export async function openPhotos(/** @type {{view?: string, folder?: string}} */ opts = {}) {
+export async function openPhotos(
+  /** @type {{view?: string, folder?: string, settings?: string, section?: string}} */ opts = {}
+) {
   const win = ensureWindow();
   const asked = opts.view && VIEWS.includes(opts.view) ? opts.view : opts.folder ? 'folder' : S.view;
   markNav(VIEWS.includes(asked) ? asked : 'timeline'); // focus lands on it as the window opens
@@ -554,6 +626,9 @@ export async function openPhotos(/** @type {{view?: string, folder?: string}} */
     return win;
   }
   if (opts.folder) S.folder = opts.folder;
-  await setView(VIEWS.includes(asked) ? asked : 'timeline');
+  applyPrefs(S.overview?.prefs || null, false);
+  const gone = hiddenViews(S.prefs);
+  await setView(VIEWS.includes(asked) && !gone.includes(asked) ? asked : 'timeline');
+  if (opts.settings) await showSettings({ tab: opts.settings, section: opts.section });
   return win;
 }

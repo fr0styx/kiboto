@@ -76,6 +76,7 @@ export const DRAWN = [
 // mounts found by the heading beside them, or that hold no setting (a list, a report, an answer)
 export const AROUND = [
   'remote-access-mount',
+  'account-photos-mount',
   'mgmt-pane-hardware-fans-slot',
   'mgmt-pane-hardware-led-slot',
   'mgmt-pane-hardware-lcd-slot',

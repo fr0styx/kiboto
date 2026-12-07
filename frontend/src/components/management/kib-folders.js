@@ -88,6 +88,8 @@ export function kibFoldersHtml(res = {}) {
          .join('')}</ul>`
     : '';
   return `<p class="kibf-intro">${escapeHtml(t('kibf.intro', 'Tick the folders Kib may read. If a drive is asleep, Kib reads the folder the next time the drive is awake.'))}</p>
+    <p class="kibf-intro">${escapeHtml(t('kibf.photos_note', 'Photos and Videos show these folders too. Choose which app shows each folder in Photo settings.'))}
+      <button type="button" class="btn-pill-toggle is-small" data-kibf-act="photos" data-path="">${escapeHtml(t('kibf.photos_open', 'Open Photo settings'))}</button></p>
     <ul class="kibf-list">${list}</ul>
     <button type="button" class="btn-pill-toggle" data-kibf-act="add">${escapeHtml(t('kibf.add', 'Add a folder…'))}</button>
     ${neverHtml}`;

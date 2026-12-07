@@ -18,6 +18,8 @@ import { thumbUrl } from './api.js';
 /** A day's heading: "Saturday, 1 June 2023", or "No date". */
 export function dayTitle(/** @type {string} */ day) {
   if (!day) return t('photos.no_date', 'No date');
+  if (day.length === 4) return day; // grouped by year
+  if (day.length === 7) return formatDate(`${day}-15T12:00:00`, { year: 'numeric', month: 'long' }, day); // by month
   return formatDate(`${day}T12:00:00`, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }, day);
 }
 

@@ -3,7 +3,7 @@
 // with today's share links (listed under "Links I shared").
 import { html, raw } from '../../html.js';
 import { getLanguage, t } from '../../i18n.js';
-import { showToast, showDangerConfirm } from '../../toast.js';
+import { showToast, showDangerConfirm, showPromptToast } from '../../toast.js';
 import { photosApi, errorText } from './api.js';
 import { asleepNoteHtml, daysHtml, emptyHtml, flatten, openPhoto, paintTiles } from './grid.js';
 
@@ -157,13 +157,54 @@ export function reachNote(/** @type {any} */ link) {
   return html`<p class="pa-note">${t('photos.link_reach', 'The link shows {n} of {total, plural, one {# photo} other {# photos}}: only photos you added and may change are shown.', { n, total })}</p>`;
 }
 
-async function makeLink(/** @type {any} */ a, /** @type {HTMLElement} */ slot) {
+/** How long a new link lasts (the person's default, 30 days unless they chose): 0 is never. */
+export function linkDays(/** @type {any} */ prefs) {
+  return [0, 7, 30].includes(prefs?.link_days) ? prefs.link_days : 30;
+}
+
+/** A link for outsiders. One that never ends, or when the person asks for one, gets a password first. */
+function makeLink(/** @type {any} */ a, /** @type {HTMLElement} */ slot, /** @type {any} */ prefs = {}) {
+  const days = linkDays(prefs);
+  if (!days || prefs?.link_password) {
+    showPromptToast(
+      t('phs.link_pw_title', 'A password for this link'),
+      t('phs.link_pw_text', 'People need this password to open the link.'),
+      '',
+      (/** @type {string} */ pw) => {
+        const word = String(pw || '').trim();
+        if (word) sendLink(a, slot, days, word);
+      },
+      null,
+      { inputType: 'password', okText: t('phs.link_make', 'Make the link') }
+    );
+    return null;
+  }
+  return sendLink(a, slot, days, '');
+}
+
+async function sendLink(
+  /** @type {any} */ a,
+  /** @type {HTMLElement} */ slot,
+  /** @type {number} */ days,
+  /** @type {string} */ password
+) {
   try {
     // the outsiders' page is written in the maker's language
-    const link = await photosApi.linkShared(a.id, { expires_hours: 168, language: getLanguage() });
+    const body = { expires_hours: days * 24, language: getLanguage(), ...(password ? { password } : {}) };
+    const link = await photosApi.linkShared(a.id, body);
     const url = link.public_url || `${location.origin}${link.url}`;
+    const made = days
+      ? t(
+          'phs.link_made_days',
+          'Anyone with this link sees the photos you added to this album. Days before it stops working: {n}. Stop it sooner under Links I shared.',
+          { n: days }
+        )
+      : t(
+          'phs.link_made_never',
+          'Anyone with this link and its password sees the photos you added to this album until you stop it under Links I shared.'
+        );
     slot.innerHTML = html`<div class="pa-link" role="status">
-      <p class="pa-note">${t('photos.link_made', 'Anyone with this link sees the photos you added to this album, for 7 days. Stop it under Links I shared.')}</p>
+      <p class="pa-note">${made}</p>
       ${reachNote(link)}
       <input type="text" class="pa-input" readonly value="${url}" data-i18n-aria-label="photos.link_label" aria-label="${t('photos.link_label', 'Album link')}" />
       <button type="button" class="btn-pill-toggle is-small" data-sa-copy>${t('photos.copy', 'Copy')}</button>
@@ -273,7 +314,7 @@ export async function renderAlbum(/** @type {any} */ ctx, /** @type {string} */ 
           renderAlbum(ctx, a.id);
         }
       ),
-    link: () => makeLink(a, slot),
+    link: () => makeLink(a, slot, ctx.overview?.prefs),
     change: () => openForm(ctx, slot, a, () => renderAlbum(ctx, a.id)),
     delete: () =>
       showDangerConfirm(
