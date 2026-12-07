@@ -538,6 +538,8 @@ First run: the setup wizard, the own-password dialog and two-step setup no longe
 
 Kiboto OS: on a network with public addresses, "Which network is home?" is now asked at the end of setup and when an administrator comes back to a kept session, instead of only at a later sign-in, so shares are not left blocked for days; setup also keeps "Keep me signed in".
 
+The Jobs centre names app updates, virtual machine work, system disk moves and other jobs instead of showing an internal word such as app_update.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

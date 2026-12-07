@@ -59,4 +59,12 @@ describe('more background work in the Jobs centre (NJOB-2)', () => {
       for (const k of TITLES) expect(strings[`jobs.t.${k}`], `${lang} jobs.t.${k}`).toBeTruthy();
     }
   });
+
+  it('names app updates instead of showing "app_update"', () => {
+    for (const kind of ['app_update', 'apps_update_all']) {
+      const html = jobRowHtml({ id: 'job:1', kind, status: 'running', title: 'Update all apps' }, true);
+      expect(html).toContain('App update');
+      expect(html).not.toContain(`>${kind}<`);
+    }
+  });
 });
