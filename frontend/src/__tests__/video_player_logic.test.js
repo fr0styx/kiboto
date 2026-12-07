@@ -249,6 +249,36 @@ describe('subtitles', () => {
     expect(track.removeCue).toHaveBeenCalledTimes(1);
     expect(added[0]).toMatchObject({ startTime: 10.5, endTime: 12.5, line: 5, snapToLines: false });
   });
+
+  it('refilling a track that is switched off leaves one set of cues, not one more each time (stacked captions)', () => {
+    // a browser's track: its list is there whatever the mode, but `cues` reads null while it is off
+    const list = [];
+    const track = {
+      mode: 'showing',
+      get cues() {
+        return this.mode === 'disabled' ? null : list.slice();
+      },
+      addCue: (c) => list.push(c),
+      removeCue: (c) => list.splice(list.indexOf(c), 1),
+    };
+    class Cue {
+      constructor(s, e, text) {
+        Object.assign(this, { startTime: s, endTime: e, text });
+      }
+    }
+    const cues = [
+      { start: 5, end: 6, text: 'one', settings: '' },
+      { start: 7, end: 8, text: 'two', settings: '' },
+    ];
+    fillTrack(track, cues, 0, 'bottom', Cue);
+    for (const shift of [-0.7, -1.4, -2.1]) {
+      track.mode = 'disabled'; // subs-ui turns every track off before it shows the chosen one
+      fillTrack(track, cues, shift, 'bottom', Cue);
+      track.mode = 'showing';
+    }
+    expect(list).toHaveLength(2);
+    expect(list.map((c) => c.startTime)).toEqual([2.9, 4.9]);
+  });
 });
 
 function fakeMedia() {

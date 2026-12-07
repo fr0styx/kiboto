@@ -616,6 +616,8 @@ VMs: a clone or a backup restored as a new machine no longer takes over the orig
 
 Storage: when the shared place that holds the drive keys does not mount at start (for example after a broken line in the system's mount table), Kiboto now leaves the keys stored there as they are and says the place is missing. Before, it could copy the system's own empty or older keys folder over it and delete the stored keys.
 
+Video player: subtitles show one line at a time again; after a change of subtitles or a restart of a converted stream, earlier lines could stay on screen and stack up.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

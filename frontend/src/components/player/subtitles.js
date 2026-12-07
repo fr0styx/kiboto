@@ -207,18 +207,33 @@ function applySettings(cue, settings, line) {
   }
 }
 
-/** Replaces a text track's cues; returns how many were placed. */
+/** The cues fillTrack placed on each track: a track that is switched off reports `cues` as null. */
+const placed = new WeakMap();
+
+/**
+ * Replaces a text track's cues; returns how many were placed. The player switches every track off
+ * before it shows the chosen one, and an off track lists no cues, so the old ones are removed from
+ * what was placed here too: going by `track.cues` alone left each earlier set on the track, and
+ * several sets at different shifts showed as lines stacked and drawn over each other.
+ */
 export function fillTrack(track, cues, shift, pos, Cue = globalThis.VTTCue) {
   if (!track || !Cue) return 0;
-  const old = track.cues ? Array.from(track.cues) : [];
-  old.forEach((c) => track.removeCue(c));
+  const old = new Set([...(placed.get(track) || []), ...(track.cues ? Array.from(track.cues) : [])]);
+  old.forEach((c) => {
+    try {
+      track.removeCue(c);
+    } catch {
+      // already gone (the browser dropped it with its track)
+    }
+  });
   const line = cueLine(pos);
-  let n = 0;
+  const mine = [];
   for (const c of shiftedCues(cues, shift)) {
     const cue = new Cue(c.start, c.end, c.text);
     applySettings(cue, c.settings, line);
     track.addCue(cue);
-    n++;
+    mine.push(cue);
   }
-  return n;
+  placed.set(track, mine);
+  return mine.length;
 }
