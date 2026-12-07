@@ -358,6 +358,22 @@ def _find(vm: dict[str, Any], key: str) -> dict[str, Any]:
     return entry
 
 
+def refuse_uplink(entries: list[dict[str, Any]], devices: list[dict[str, Any]] | None = None) -> None:
+    """SaidError when an entry names the USB network adapter the NAS's own connection runs through
+    (OS10-APPSVM-6): given to a machine, the NAS would drop off the network. Checked again by the
+    root service at every start (vm_passthrough.grant_here)."""
+    from backend.services import vm_passthrough
+
+    if not entries:
+        return
+    devices = plugged() if devices is None else devices
+    for entry in entries:
+        dev, _ = resolve(entry, devices)
+        if dev is not None and dev.get("nas_use") == "network":
+            name = label(entry)
+            raise SaidError(vm_passthrough.UPLINK_SAID.format(device=name), "vm_usb_uplink", device=name)
+
+
 def held_elsewhere(vm_id: str, port: str, model: str = "") -> str:
     """The machine that has the device in this socket now, or takes every device of its model
     ("vid:pid") by an entry by model ('' when none)."""

@@ -920,6 +920,7 @@ export default {
   "srv.vm_pci_system_disk": "{slot} is the controller of the system disk.",
   "srv.vm_restore_no_room": "Not enough free space on {pool} to restore this machine: {missing} GB more is needed (it needs {need} and {free} is free). Make room there, then try again.",
   "srv.vm_usb_pool_disk": "{device} holds drives of a storage pool.",
+  "srv.vm_usb_uplink": "{device} carries this NAS's own network connection: given to a machine, the NAS would drop off the network.",
   "srv.vmdesk_badip": "The machine reports an address Kiboto won't connect to.",
   "srv.vmdesk_creds": "Type the machine's account name and password.",
   "srv.vmdesk_host": "Open Kiboto by its name or address and try again.",

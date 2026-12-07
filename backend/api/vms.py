@@ -30,7 +30,7 @@ from backend.api.pool_first import pool_first
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import DATA_DIR, HOST_PROC, POOL_PATH, VM_ISO_DIR, logger
 from backend.confirmations import require_confirmation
-from backend.errors import ApiError, ShownServerError, said
+from backend.errors import ApiError, SaidError, ShownServerError, said
 from backend.fsutil import atomic_write_json, child_path, read_json, resolve_within
 from backend.ignored_errors import ignored
 from backend.logging_config import in_this_request
@@ -778,7 +778,7 @@ def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
         "secure_boot": bool(req.secure_boot) if req.secure_boot is not None else False,
         "video_adapter": req.video_adapter or req.display_adapter or "virtio-gpu",
         "tpm_enabled": bool(req.tpm_enabled),
-        "usb_passthrough": vm_usb.normalize(req.usb_passthrough or []),
+        "usb_passthrough": usb_checked(req.usb_passthrough or []),
         "pci_passthrough": vm_host._sanitize_pci_list(req.pci_passthrough),
         "clipboard_channel": bool(req.clipboard_channel),
         "cloud_image_id": req.cloud_image_id or (req.catalog_id if req.cloud_init else None),
@@ -1138,7 +1138,8 @@ def update_vm(
         target_vm["tpm_enabled"] = bool(req.tpm_enabled)
 
     if req.usb_passthrough is not None:
-        target_vm["usb_passthrough"] = vm_usb.normalize(req.usb_passthrough)  # each by a stable name (ADR 0014)
+        # each by a stable name (ADR 0014); never the NAS's own network adapter (OS10-APPSVM-6)
+        target_vm["usb_passthrough"] = usb_checked(req.usb_passthrough, target_vm.get("usb_passthrough"))
     if req.pci_passthrough is not None:
         target_vm["pci_passthrough"] = vm_host._sanitize_pci_list(req.pci_passthrough)
     _apply_newer_fields(vm_id, target_vm, req, is_running)
@@ -1154,6 +1155,18 @@ def update_vm(
     from backend.services import vm_view
 
     return vm_view.full(target_vm, target_vm.get("state") in vm_qemu.ALIVE_STATES)
+
+
+def usb_checked(raw: list[dict[str, Any]], had: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """The machine's USB entries as they are stored; 400 when a new one is the USB network adapter
+    the NAS's own connection runs through (OS10-APPSVM-6). Entries it had are not looked at again."""
+    entries = vm_usb.normalize(raw)
+    old = {str(e.get("key")) for e in had or [] if isinstance(e, dict)}
+    try:
+        vm_usb.refuse_uplink([e for e in entries if e["key"] not in old])
+    except SaidError as e:
+        raise ApiError(400, str(e), "vm_usb_uplink", text=e.text) from e
+    return entries
 
 
 def _pci_needs_admin(principal: AuthenticatedPrincipal) -> None:

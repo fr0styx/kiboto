@@ -26,4 +26,16 @@ describe('USB devices the NAS uses (VMs report 26)', () => {
     expect(ask.mock.calls[1][0]).toContain('it may be the boot drive');
     expect(add).toHaveBeenCalledTimes(3);
   });
+
+  it('never adds the network adapter the NAS itself runs on (OS10-APPSVM-6)', () => {
+    const said = vi.spyOn(toast, 'showToast').mockImplementation(() => {});
+    const ask = vi.spyOn(toast, 'showConfirmToast').mockImplementation(() => {});
+    const add = vi.fn();
+    expect(usbUseNote({ nas_use: 'network' })).toContain("can't be given to a machine");
+    expect(confirmUsbUse({ nas_use: 'network' }, add)).toBe(true);
+    expect(add).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
+    expect(said.mock.calls[0][0]).toContain('drop off the network');
+    expect(said.mock.calls[0][1]).toBe('error');
+  });
 });

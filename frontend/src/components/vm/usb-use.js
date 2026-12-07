@@ -1,12 +1,16 @@
 /**
  * VMs report 26: a USB device the NAS itself uses (a USB disk, the boot stick, the UPS cable) is
- * marked in the picker, and adding it to a machine asks first: it stops working for the NAS.
+ * marked in the picker, and adding it to a machine asks first: it stops working for the NAS. The USB
+ * network adapter the NAS's own connection runs through is never added (OS10-APPSVM-6): the server
+ * refuses it too, when the settings are saved and at every start.
  */
 import { t } from '../../i18n.js';
-import { showConfirmToast } from '../../toast.js';
+import { showConfirmToast, showToast } from '../../toast.js';
 
 /** The note shown after the device's name, or "". */
 export function usbUseNote(d) {
+  if (d?.nas_use === 'network')
+    return t('vmd.usb_use_network', "this NAS's own network connection: it can't be given to a machine");
   if (d?.nas_use === 'storage') return t('vmd.usb_use_storage', 'used by this NAS: a USB drive');
   if (d?.nas_use === 'ups') return t('vmd.usb_use_ups', 'used by this NAS: the UPS');
   return '';
@@ -17,6 +21,16 @@ export function confirmUsbUse(item, add) {
   if (!item?.nas_use) {
     add();
     return false;
+  }
+  if (item.nas_use === 'network') {
+    showToast(
+      t(
+        'vmd.usb_q_network',
+        "This USB network adapter carries this NAS's own connection. Given to the machine, the NAS would drop off the network, so it can't be added."
+      ),
+      'error'
+    );
+    return true;
   }
   const what =
     item.nas_use === 'ups'

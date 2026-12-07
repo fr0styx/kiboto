@@ -1019,11 +1019,15 @@ def fixed_dns(monkeypatch):
 @pytest.fixture(autouse=True)
 def _no_host_usb_or_busy_drives(monkeypatch):
     """No test reads this machine's USB devices or its swap (AV-21, AV-9): a test machine with a
-    stick of a test's model, or live swap, changed the answer. Tests that need devices give their own."""
-    from backend.services import vm_host, vm_passthrough
+    stick of a test's model, or live swap, changed the answer. Tests that need devices give their own.
+    Nor its default route (vm_uplink, OS10-APPSVM-6): no network port is the NAS's own."""
+    import subprocess
+
+    from backend.services import vm_host, vm_passthrough, vm_uplink
 
     monkeypatch.setattr(vm_host, "scan_host_usb_devices", lambda: [])
     monkeypatch.setattr(vm_passthrough, "PROC", os.path.join(ROOT, "no-such-proc"))
+    monkeypatch.setattr(vm_uplink, "_run", lambda cmd, timeout=30, **_kw: subprocess.CompletedProcess(cmd, 0, "", ""))
 
 
 @pytest.fixture(autouse=True)

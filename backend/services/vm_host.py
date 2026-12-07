@@ -538,10 +538,15 @@ def scan_bridges(fallback: bool = True, use_cache: bool = True) -> list[str]:
 UPS_VENDORS = frozenset({"051d", "0764", "0463", "09ae", "0665"})
 
 
-def usb_nas_use(usb_dir: str, entry: str, entries: list[str], vid: str) -> str:
-    """What the NAS itself uses a USB device for: "storage" (a USB disk, or Unraid's boot stick),
-    "ups" (a UPS on its data cable), or "". Handing such a device to a machine takes it away from
-    the NAS (VMs report 26)."""
+def usb_nas_use(usb_dir: str, entry: str, entries: list[str], vid: str, uplinks: set[str] | None = None) -> str:
+    """What the NAS itself uses a USB device for: "network" (the adapter its own connection runs
+    through, `uplinks` from vm_uplink.uplink_devices; never handed over, OS10-APPSVM-6), "storage"
+    (a USB disk, or Unraid's boot stick), "ups" (a UPS on its data cable), or "". Handing such a
+    device to a machine takes it away from the NAS (VMs report 26)."""
+    from backend.services import vm_uplink
+
+    if uplinks and vm_uplink.carries_uplink(os.path.join(usb_dir, entry), uplinks):
+        return "network"
     classes = set()
     for ent in entries:
         if ent.startswith(entry + ":"):
@@ -553,6 +558,17 @@ def usb_nas_use(usb_dir: str, entry: str, entries: list[str], vid: str) -> str:
     if "03" in classes and vid in UPS_VENDORS:
         return "ups"
     return ""
+
+
+def _uplinks_for(usb_dir: str) -> set[str]:
+    """The NAS's own network ports' devices, read in the same /sys as the USB devices."""
+    from backend.services import vm_uplink
+
+    sys_root = os.path.dirname(os.path.dirname(os.path.dirname(usb_dir)))  # <sys>/bus/usb/devices
+    try:
+        return vm_uplink.uplink_devices(sys_root)
+    except OSError:
+        return set()
 
 
 def scan_host_usb_devices() -> list[dict[str, Any]]:
@@ -572,6 +588,7 @@ def scan_host_usb_devices() -> list[dict[str, Any]]:
         entries = sorted(os.listdir(usb_dir))
     except OSError:
         return []
+    uplinks = _uplinks_for(usb_dir)
 
     for entry in entries:
         # Skip sub-interface descriptors (e.g. 1-0:1.0, 3-5:1.0)
@@ -627,7 +644,7 @@ def scan_host_usb_devices() -> list[dict[str, Any]]:
                 "dev": dev,
                 "serial": serial,
                 "is_root_hub": is_root_hub,
-                "nas_use": usb_nas_use(usb_dir, entry, entries, vid),
+                "nas_use": usb_nas_use(usb_dir, entry, entries, vid, uplinks),
                 "sysfs_path": entry,
             }
         )

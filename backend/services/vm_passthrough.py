@@ -21,6 +21,7 @@ from typing import Any
 
 from backend.config import logger
 from backend.errors import SaidError
+from backend.services import vm_uplink
 
 SYS = "/sys"
 DEV = "/dev"
@@ -29,8 +30,7 @@ _SLOT = re.compile(r"^(?:([0-9a-f]{4}):)?([0-9a-f]{2}:[0-9a-f]{2}\.[0-7])$")
 Run = Callable[..., subprocess.CompletedProcess[str]]
 
 
-def _run(cmd: list[str], timeout: float = 30) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)  # noqa: S603
+_run = vm_uplink.run  # the one place the device code starts a program (ip, findmnt, setfacl, modprobe, ...)
 
 
 def _read(path: str) -> str:
@@ -196,32 +196,13 @@ def block_paths(disks: list[str], sys_root: str = SYS) -> set[str]:
 def network_slots(sys_root: str = SYS, run: Run | None = None) -> set[str]:
     """The PCI device of the network port this machine reaches its network through (C3-3): handed
     to a machine, the NAS is gone from the network and only its screen can bring it back."""
-    done = (run or _run)(["ip", "-o", "route", "show", "default"], timeout=10)
     found: set[str] = set()
-    for words in (done.stdout or "").split("\n"):
-        parts = words.split()
-        dev = parts[parts.index("dev") + 1] if "dev" in parts[:-1] else ""
-        for port in _ports_under(dev, sys_root) if dev else []:
-            real = os.path.realpath(os.path.join(sys_root, "class", "net", port, "device"))
-            found |= set(re.findall(r"([0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7])", real))
+    for real in vm_uplink.uplink_devices(sys_root, run or _run):
+        found |= set(re.findall(r"([0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7])", real))
     return found
 
 
-def _ports_under(dev: str, sys_root: str = SYS, seen: set[str] | None = None) -> list[str]:
-    """The physical ports under a network device: itself, or what a bridge (brif), a bond (slaves)
-    or a VLAN (lower_*) is made of. The default route is on Kiboto's own VM bridge when one exists,
-    and a bridge has no PCI device of its own (the port under it was offered)."""
-    seen = seen if seen is not None else set()
-    if dev in seen or len(seen) > 32 or "/" in dev:
-        return []
-    seen.add(dev)
-    base = os.path.join(sys_root, "class", "net", dev)
-    under = [os.path.basename(p) for p in glob.glob(os.path.join(base, "brif", "*"))]
-    under += _read(os.path.join(base, "bonding", "slaves")).split()
-    under += [os.path.basename(p)[len("lower_") :] for p in glob.glob(os.path.join(base, "lower_*"))]
-    if not under:
-        return [dev]
-    return [port for u in under for port in _ports_under(u, sys_root, seen)]
+_ports_under = vm_uplink.ports_under  # the ports under a bridge, bond or VLAN (shared with the USB rule)
 
 
 def block_slots(disks: list[str], sys_root: str = SYS) -> set[str]:
@@ -452,6 +433,11 @@ def _vm_runtime_user() -> str:
     return web_user.USER
 
 
+UPLINK_SAID = (
+    "{device} carries this NAS's own network connection: given to a machine, the NAS would drop off the network."
+)
+
+
 def grant_here(
     usb: list[Any],
     pci: list[Any],
@@ -461,8 +447,8 @@ def grant_here(
     run: Run | None = None,
 ) -> dict[str, list[str]]:
     """Root: gives Kiboto's user the chosen USB devices and PCI devices (bound to vfio-pci first).
-    Refuses the whole request when one PCI device may not go, or a USB disk holds a pool's drives; a
-    USB device not plugged in is skipped (QEMU waits for it as before)."""
+    Refuses the whole request when one PCI device may not go, a USB disk holds a pool's drives, or a
+    USB network adapter carries the NAS's own connection; a USB device not plugged in is skipped (QEMU waits for it as before)."""
     run = run or _run
     if not user:
         user = _vm_runtime_user()
@@ -475,6 +461,7 @@ def grant_here(
             raise SaidError(sentence.format(slot=slot), key, slot=slot)
     found = []
     pool: set[str] | None = None
+    uplinks: set[str] | None = None
     for item in usb[:16]:
         m = USB_ITEM.match(str(item).strip())
         if not m:
@@ -490,6 +477,11 @@ def grant_here(
             if any(p.startswith(u) for p in pool for u in under):
                 device = f"{vid}:{pid}"[:9]
                 raise SaidError(f"{device} holds drives of a storage pool.", "vm_usb_pool_disk", device=device)
+        if dirs:  # never the network adapter the NAS's own connection runs through (OS10-APPSVM-6)
+            uplinks = vm_uplink.uplink_devices(sys_root, run) if uplinks is None else uplinks
+            if any(vm_uplink.carries_uplink(d, uplinks) for d in dirs):
+                device = f"{vid}:{pid}"[:9]
+                raise SaidError(UPLINK_SAID.format(device=device), "vm_usb_uplink", device=device)
         rule = (vid, pid, "serial", serial) if serial else (vid, pid, "port", port) if port else (vid, pid)
         found.append((rule, nodes, storage))
     granted: dict[str, list[str]] = {"usb": [], "pci": []}

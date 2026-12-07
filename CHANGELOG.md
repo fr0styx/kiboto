@@ -604,6 +604,8 @@ A phone turned sideways keeps the phone layout with its tabs, and turning it bac
 
 Messages to one person (a locked share link, a download of their data, a changed sign-in, files received, a new sign-in, a full space) are written in their own language, else the household's; test alerts and the test push are translated; setup sets the household's alert language from the administrator's.
 
+Virtual machines: the USB network adapter this NAS's own connection runs through can no longer be given to a machine (the NAS would drop off the network); the device picker marks it and the start refuses it.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
