@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 
 from backend import door, legacy_names
 from backend.config import HOST_DEV, HOST_PROC, HOST_SYS, POOL_PATH, logger
-from backend.fsutil import atomic_write_json, child_path
+from backend.fsutil import atomic_write_json, child_path, read_small_file
 from backend.hardware import fs_quota
 from backend.hardware.pal import base as pal_base
 from backend.hardware.pal import pool_registry, pool_rules, system_disk, worm_locks
@@ -2580,14 +2580,13 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         snaps_dir = os.path.join(self.get_pool_path(pool_id), "@snapshots")
         target_path = child_path(snaps_dir, snapshot_name)  # never a live subvolume via ../ (WORM)
         meta_path = os.path.join(snaps_dir, f".{snapshot_name}.worm.json")
+        if not os.path.normpath(meta_path).startswith(os.path.normpath(snaps_dir) + os.sep):
+            raise ValueError("Use a single name, without / and not . or ..")
         held = worm_locks.in_door(pool_id, os.path.realpath(self.get_pool_path(pool_id)), snapshot_name, meta_path)
 
         if held or os.path.isfile(meta_path):
-            try:
-                meta = held or {}
-                if not held:
-                    with open(meta_path, encoding="utf-8") as f:
-                        meta = json.load(f)
+            try:  # the file is the web process's: never read through a link, nor more than a lock file
+                meta = held or json.loads(read_small_file(meta_path, 64 * 1024) or b"{}")
                 mode = (meta.get("worm_mode") or "").lower()
                 retention_until = meta.get("retention_until") or 0
                 now = time.time()

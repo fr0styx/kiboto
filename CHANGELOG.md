@@ -154,6 +154,8 @@ Making an older copy of the system the main one keeps today's keys and today's c
 
 SFTP and WebDAV now refuse an account at once when it is locked after wrong passwords, turned off or given another role, instead of a few minutes later. Open SFTP and WebDAV connections end for a moment and clients sign in again.
 
+Snapshots: deleting a snapshot no longer reads its lock file through a link placed beside the snapshots.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

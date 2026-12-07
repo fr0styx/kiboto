@@ -178,6 +178,25 @@ def test_a_lock_file_beside_the_snapshots_can_only_add_a_lock(locked):
         adapter._delete_snapshot_here("tank", "plain", break_glass=True, reason="tidying up")
 
 
+def test_the_door_never_reads_a_lock_file_through_a_link(locked, tmp_path):
+    adapter, pool, calls = locked
+    adapter._create_snapshot_here("tank", "docs", "plain")
+    elsewhere = tmp_path / "elsewhere.json"
+    lock = {"snapshot_name": "other", "worm_mode": "compliance", "retention_until": time.time() + 60}
+    elsewhere.write_text(json.dumps(lock) + " " * (1 << 20))  # big, and not this snapshot's own file
+    (pool / "@snapshots" / ".plain.worm.json").symlink_to(elsewhere)
+    assert adapter._delete_snapshot_here("tank", "plain")["status"] == "deleted"  # nothing read through it
+    assert elsewhere.read_text().startswith(json.dumps(lock))  # the file it led to stays as it was
+    assert not os.path.lexists(pool / "@snapshots" / ".plain.worm.json")  # the link itself went
+
+
+def test_a_lock_file_that_is_not_json_does_not_stop_a_delete(locked):
+    adapter, pool, calls = locked
+    adapter._create_snapshot_here("tank", "docs", "plain")
+    (pool / "@snapshots" / ".plain.worm.json").write_text("[1, 2]")
+    assert adapter._delete_snapshot_here("tank", "plain")["status"] == "deleted"
+
+
 def test_lock_files_are_taken_into_the_door_record_once(tmp_path, monkeypatch):
     monkeypatch.setattr(worm_locks, "FOLDER", str(tmp_path / "door-worm"))
     monkeypatch.setattr(worm_locks, "PATH", str(tmp_path / "door-worm" / "locks.json"))
