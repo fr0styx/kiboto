@@ -113,6 +113,17 @@ describe('Desktop Shortcuts & Unified Context Menu Integration', () => {
       }
     });
 
+    it('right-clicking an item in the Start menu leaves the desktop menu shut (Start opens its own)', () => {
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        '<div id="kb-start" class="kb-start open"><button class="kb-start-tile" data-key="fm">Files</button></div>'
+      );
+      const desktopCtxMenu = document.getElementById('desktop-context-menu');
+      const evt = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 300 });
+      document.querySelector('.kb-start-tile').dispatchEvent(evt);
+      expect(desktopCtxMenu.style.display).toBe('none');
+    });
+
     it('right-clicking a desktop icon shows ONLY #desktop-ctx-menu and keeps #desktop-context-menu hidden', () => {
       const desktopCtxMenu = document.getElementById('desktop-context-menu');
       const iconCtxMenu = document.getElementById('desktop-ctx-menu');

@@ -592,6 +592,8 @@ Snapshots: deleting a snapshot checks its lock file by the same normalised path 
 
 Desktop: the Start button on the dock, and Ctrl/Cmd+K, open Start while the Settings window is open; before, they did nothing until Settings was closed.
 
+Start menu: a right-click on an item opens only that item's menu; before, the desktop menu opened beside it.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

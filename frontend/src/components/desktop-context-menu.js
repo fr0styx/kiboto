@@ -46,11 +46,13 @@ export function initDesktopContextMenu() {
       return;
     }
 
-    // 3. Allow windows, modals, dock, navbar, and DESKTOP ICONS to handle their own context menus
+    // 3. Allow windows, modals, dock, navbar, Start and DESKTOP ICONS to handle their own context menus
+    // (Start opens its own menu on a tile: start-panel.js)
     if (
       /** @type {HTMLElement} */ (e.target).closest(
         '.os-window, .smart-modal-window, .notif-center-window, #os-dock, #os-dock-container, ' +
-          '.suite-navbar, .smart-modal-backdrop, .chassis-hero-box, #desktop-ctx-menu, .dock-context-menu'
+          '.suite-navbar, .smart-modal-backdrop, .chassis-hero-box, #desktop-ctx-menu, .dock-context-menu, ' +
+          '#kb-start'
       )
     ) {
       return;
