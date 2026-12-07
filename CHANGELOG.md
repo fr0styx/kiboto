@@ -518,6 +518,8 @@ Apps: the copy made before an update now also keeps a database the app reaches b
 
 VMs: a machine can no longer be deleted while it is being moved into its own dataset, restored, backed up or copied; deleting one then left half its files or an orphan dataset behind.
 
+SFTP and WebDAV: many account changes in a row (several people turned off or locked one after another) now start the servers again once, instead of once a second, so people signed in over SFTP or WebDAV are not signed out several times.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

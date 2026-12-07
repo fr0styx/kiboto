@@ -56,36 +56,88 @@ def test_a_restart_that_fails_any_way_is_logged_and_never_raised(monkeypatch, ca
     assert "sftp was not started again" in caplog.text
 
 
-class Timers:
-    """threading.Timer as file_sign_ins uses it, started by hand."""
+class Clock:
+    """file_sign_ins' clock and timers, moved on by hand: a timer runs once the clock reaches it,
+    unless it was cancelled first."""
 
     def __init__(self):
-        self.made = []
+        self.now = 1000.0
+        self.timers = []
 
-    def Timer(self, secs, fn):
-        timers = self
+    def timer(self, secs, fn, args=()):
+        clock = self
 
         class T:
-            name, daemon = "", False
+            name, daemon, cancelled = "", False, False
 
             def start(self):
-                timers.made.append(fn)
+                self.due = clock.now + secs
+                clock.timers.append(self)
+
+            def cancel(self):
+                self.cancelled = True
+
+            def fire(self):
+                fn(*args)
 
         return T()
 
+    def to(self, when):
+        """Moves the clock on to `when`, running every timer that comes due on the way."""
+        while True:
+            due = [t for t in self.timers if not t.cancelled and t.due <= when]
+            if not due:
+                break
+            first = min(due, key=lambda t: t.due)
+            self.timers.remove(first)
+            self.now = first.due
+            first.fire()
+        self.now = when
 
-def test_a_burst_of_changes_is_one_restart_and_a_change_during_it_asks_for_another(monkeypatch):
-    timers = Timers()
-    monkeypatch.setattr(file_sign_ins, "threading", types.SimpleNamespace(Timer=timers.Timer))
+
+@pytest.fixture
+def clock(monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(file_sign_ins, "_timer", clock.timer)
+    monkeypatch.setattr(file_sign_ins, "_clock", lambda: clock.now)
     ran = []
-    monkeypatch.setattr(file_sign_ins, "again", lambda: ran.append(1))
-    for n in range(10):  # ten lockouts in a second
+    monkeypatch.setattr(file_sign_ins, "again", lambda: ran.append(clock.now))
+    clock.ran = ran
+    return clock
+
+
+def test_twenty_changes_over_three_seconds_are_one_restart_and_a_later_change_one_more(clock):
+    """VM trial 13: a 3-second burst of 20 account changes started SFTP again 3 times."""
+    start = clock.now
+    for n in range(20):
+        clock.to(start + n * 0.15)
         file_sign_ins.forget(f"p{n}")
-    assert len(timers.made) == 1 and ran == []
-    timers.made[0]()
-    assert ran == [1]
-    file_sign_ins.forget("p0")  # after the restart began: one more
-    assert len(timers.made) == 2
+    assert clock.ran == []
+    clock.to(start + 10)
+    assert clock.ran == [pytest.approx(start + 19 * 0.15 + file_sign_ins.SETTLE_SECS)]
+    file_sign_ins.forget("p0")  # after the restart: one more
+    clock.to(start + 20)
+    assert len(clock.ran) == 2
+
+
+def test_a_burst_that_never_pauses_still_restarts_within_the_cap(clock):
+    start = clock.now
+    for n in range(16):  # a change every half second for eight seconds
+        clock.to(start + n * 0.5)
+        file_sign_ins.forget(f"p{n}")
+    clock.to(start + 30)
+    assert clock.ran[0] == pytest.approx(start + file_sign_ins.MAX_WAIT_SECS)
+    assert len(clock.ran) == 2  # the changes after the first restart: one more
+
+
+def test_a_timer_that_fired_as_another_change_came_leaves_the_restart_to_the_new_one(clock):
+    file_sign_ins.forget("kim")
+    first = clock.timers[0]
+    file_sign_ins.forget("kim")  # came while the first one's run waited for the lock
+    first.fire()
+    assert clock.ran == []
+    clock.to(clock.now + 5)
+    assert len(clock.ran) == 1
 
 
 def test_with_sftp_and_webdav_off_nothing_starts(monkeypatch):

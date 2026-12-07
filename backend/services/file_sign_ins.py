@@ -19,13 +19,21 @@ import logging
 import sqlite3
 import subprocess
 import threading
+import time
 
 logger = logging.getLogger(__name__)
 
-# a burst of changes (ten lockouts in a second, several people turned off at once) is one restart
+# a burst of changes (ten lockouts in a second, twenty people turned off one after another) is one
+# restart: each change moves the restart SETTLE_SECS on, but never more than MAX_WAIT_SECS after the
+# first change of the burst, so a change counts within a few seconds however long a burst runs
 SETTLE_SECS = 1.0
+MAX_WAIT_SECS = 5.0
 _lock = threading.Lock()
 _waiting: threading.Timer | None = None  # the restart that waits out SETTLE_SECS
+_first = 0.0  # when the first change the waiting restart is for came (time.monotonic)
+_turn = 0  # which timer is the one to run: a change after it was set makes it a later one
+_timer = threading.Timer  # tests run timers by hand
+_clock = time.monotonic
 
 
 def again() -> list[str]:
@@ -49,21 +57,28 @@ def again() -> list[str]:
     return done
 
 
-def _run() -> None:
+def _run(turn: int) -> None:
     global _waiting
     with _lock:
+        if turn != _turn:  # a later change moved the restart on: its own timer runs it
+            return
         _waiting = None  # a change from now on asks for one more restart: this one may have begun
     again()
 
 
 def forget(username: str = "") -> None:
     """A person's sign-in changed: the servers start again in the background, so the change itself
-    does not wait. Changes within SETTLE_SECS of each other share one restart."""
-    global _waiting
+    does not wait. A change within SETTLE_SECS of the one before shares its restart, which waits
+    SETTLE_SECS after the last change and at most MAX_WAIT_SECS after the first."""
+    global _waiting, _first, _turn
     with _lock:
-        if _waiting is not None:
-            return
-        timer = threading.Timer(SETTLE_SECS, _run)
+        now = _clock()
+        if _waiting is None:
+            _first = now
+        else:
+            _waiting.cancel()  # one that already fired finds a later turn and leaves it to the new one
+        _turn += 1
+        timer = _timer(max(0.0, min(SETTLE_SECS, _first + MAX_WAIT_SECS - now)), _run, args=(_turn,))
         timer.name = "FileSignInsForget"
         timer.daemon = True
         _waiting = timer
