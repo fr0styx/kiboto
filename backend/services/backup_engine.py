@@ -104,10 +104,17 @@ BACKUP_JOBS_FILE = os.path.join(DATA_DIR, "backup_jobs.json")
 BACKUP_HISTORY_FILE = os.path.join(DATA_DIR, "backup_history.json")
 
 
+# Apple's iCloud sign-in sessions (data/icloud/<person>/session, icloud_photos.py) stay on this machine:
+# a backup that carried one would let whoever holds it download that person's photos (FM-13).
+ICLOUD_DIR, ICLOUD_SESSION = "icloud", "session"
+
+
 def _wanted(rel_path: str, size: int) -> bool:
     parts = rel_path.split(os.sep)
     name = parts[-1]
     if any(p in HEAVY_BACKUP_DIRS for p in parts[:-1]) or rel_path.startswith(HEAVY_BACKUP_PATHS):
+        return False
+    if parts[0] == ICLOUD_DIR and len(parts) > 3 and parts[2] == ICLOUD_SESSION:
         return False
     if len(parts) == 1 and name in BACKUP_EXCLUSIONS:
         return False
@@ -224,6 +231,7 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
         machine_settings.record()  # the machine's own settings as they are now go with the copy (A2)
     except (OSError, ValueError) as e:
         logger.warning("[Backup] The machine's own settings could not be written down: %s", e)
+    sealed_rclone = _seal_rclone()
     spool = tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024)  # noqa: SIM115
     files: list[str] = []
     own_wallpapers = _OwnWallpaperBudget()
@@ -246,6 +254,8 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
                 size = st.st_size
                 if not _wanted(rel_path, size) or not own_wallpapers.take(rel_path, size):
                     continue
+                if sealed_rclone and _plain_rclone(rel_path, file_path):
+                    continue  # its sealed copy beside it goes instead (FM-25b)
                 if rel_path in KEY_FILES and not passphrase:
                     continue
                 if rel_path.startswith(OWN_WALLPAPERS):
@@ -287,6 +297,38 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
     out.write(encrypt_backup(data, passphrase))
     out.seek(0)
     return out
+
+
+def _seal_rclone() -> bool:
+    """rclone's settings files sealed again where they changed since (a renewed sign-in), so the
+    backup carries the sealed copies instead of the plain files (FM-25b). False when that failed:
+    then the plain files go, as before."""
+    from backend.services import rclone_conf
+
+    try:
+        rclone_conf.settle(os.path.join(DATA_DIR, "rclone"))
+        return True
+    except (OSError, ValueError, RuntimeError):
+        logger.warning("[Backup] rclone's settings could not be sealed; the plain files go into the backup")
+        return False
+
+
+def _plain_rclone(rel_path: str, file_path: str) -> bool:
+    from backend.services import rclone_conf
+
+    return rel_path.split(os.sep)[0] == "rclone" and rclone_conf.plain_with_sealed(file_path)
+
+
+def _settle_rclone(restored: list[str], data_dir: str) -> None:
+    """A restored sealed copy of rclone's settings becomes the plain file rclone reads."""
+    if not any(r.endswith(".conf.sealed") for r in restored):
+        return
+    from backend.services import rclone_conf
+
+    try:
+        rclone_conf.settle(os.path.join(data_dir, "rclone"))
+    except (OSError, ValueError, RuntimeError):
+        logger.warning("[BACKUP] rclone's restored settings are opened at the next start", exc_info=True)
 
 
 def _check_archive_schema(z: "zipfile.ZipFile", names: set) -> None:
@@ -394,6 +436,7 @@ def apply_staged_restore(data_dir: str) -> list[str]:
         except Exception as e:
             logger.warning(f"[BACKUP] Could not reset sessions after restore: {e}")
     shutil.rmtree(staged, ignore_errors=True)
+    _settle_rclone(moved, data_dir)
     logger.warning("[BACKUP] Applied a staged settings restore: %s file(s)", len(moved))
     if moved:
         from backend.services import moved_in
@@ -493,6 +536,7 @@ def restore_backup_archive(
         except Exception as e:
             logger.warning(f"[BACKUP] Could not reset sessions after restore: {e}")
 
+    _settle_rclone([m.filename for m in selected], target_dir)
     logger.info("[BACKUP] Restored %s file(s) from a configuration backup.", len(selected))
     return {"restored": len(selected), "snapshot": snapshot_path}
 

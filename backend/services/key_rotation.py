@@ -134,6 +134,9 @@ def reseal_everything() -> dict[str, int]:
 
     other += reseal_rest_passwords() + reseal_adguard() + reseal_encrypted() + reseal_family()
     other += reseal_fleet() + reseal_signin() + ha_link.reseal() + ha_state.reseal() + ha_apps.reseal()
+    from backend.services import rclone_conf
+
+    other += rclone_conf.reseal(os.path.dirname(config.RCLONE_CONFIG_FILE))
     return {"mfa": mfa, "other": other}
 
 

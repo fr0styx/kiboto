@@ -13,8 +13,9 @@ from urllib.parse import urlparse
 
 import httpx
 
+from backend import secret_box
 from backend.config import DATA_DIR, logger
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, locked_json, read_json
 
 CONFIG_FILE = os.path.join(DATA_DIR, "immich.json")
 TIMEOUT = 6.0
@@ -39,11 +40,53 @@ def _save(data: dict[str, Any]) -> None:
         logger.debug("immich: chmod failed", exc_info=True)
 
 
+def _key_of(c: dict[str, Any], username: str) -> str:
+    """A person's Immich key, opened (FM-13: kept sealed with the data key; one saved before that
+    is read as it is until seal_stored seals it). One that can't be opened reads as none."""
+    value = c["keys"].get(username)
+    if not isinstance(value, str) or not value:
+        return ""
+    try:
+        return secret_box.unseal(value)
+    except secret_box.SecretBoxError:
+        logger.warning("[Immich] a stored key could not be opened (was the secret key changed?)")
+        return ""
+
+
+def seal_stored() -> int:
+    """Once: Immich keys saved in plain text before they were sealed are sealed now."""
+    if not os.path.exists(CONFIG_FILE):
+        return 0
+    with _lock, locked_json(CONFIG_FILE):
+        c = _cfg()
+        plain = {u: k for u, k in c["keys"].items() if isinstance(k, str) and k and not secret_box.is_sealed(k)}
+        if plain:
+            c["keys"].update({u: secret_box.seal(k) for u, k in plain.items()})
+            _save(c)
+    if plain:
+        logger.info("[Security] Encrypted %s stored Immich key(s)", len(plain))
+    return len(plain)
+
+
+def forget_person(username: str) -> bool:
+    """A removed person's Immich key and phone-backup mark go (FM-13): a new person with the same
+    name starts without them."""
+    with _lock:
+        c = _cfg()
+        found = c["keys"].pop(username, None) is not None
+        done = [u for u in (c.get("phone_done") or []) if u != username]
+        if found or done != (c.get("phone_done") or []):
+            c["phone_done"] = done
+            _save(c)
+            return True
+    return False
+
+
 def status(username: str) -> dict[str, Any]:
     c = _cfg()
     return {
         "url": c.get("url") or "",
-        "connected": bool(c.get("url") and c["keys"].get(username)),
+        "connected": bool(c.get("url") and _key_of(c, username)),
         "detected": detect(),
         "sso": bool(c.get("sso")),  # Immich signs in with Kiboto's provider (set by apps/immich)
         "phone_done": username in (c.get("phone_done") or []),
@@ -110,7 +153,7 @@ def connect(username: str, api_key: str) -> dict[str, Any]:
     me = _get(c["url"], key, "/api/users/me")
     with _lock:
         c = _cfg()
-        c["keys"][username] = key
+        c["keys"][username] = secret_box.seal(key)
         _save(c)
     return {"connected": True, "immich_user": me.get("name") or me.get("email") or ""}
 
@@ -138,7 +181,7 @@ def _get(base: str, key: str, path: str) -> dict[str, Any]:
 def smart_search(username: str, query: str, limit: int = 24) -> list[dict[str, Any]]:
     """This person's Immich photos matching the query ([] when not connected)."""
     c = _cfg()
-    key = c["keys"].get(username)
+    key = _key_of(c, username)
     if not c.get("url") or not key or not query.strip():
         return []
     try:
@@ -175,7 +218,7 @@ def thumbnail(username: str, asset_id: str) -> tuple[bytes, str]:
     if not asset_id or not all(ch.isalnum() or ch == "-" for ch in asset_id) or len(asset_id) > 64:
         raise ValueError("Not an Immich photo.")
     c = _cfg()
-    key = c["keys"].get(username)
+    key = _key_of(c, username)
     if not c.get("url") or not key:
         raise ImmichError("Not connected to Immich.")
     try:

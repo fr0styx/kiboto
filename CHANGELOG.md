@@ -128,6 +128,14 @@ A network share or NFS export can no longer be made over the homes folder or ins
 
 Photos, People, Kib's search and photo thumbnails no longer show administrators other people's private photos until that person's folder is opened with the administrator's password; TVs over DLNA never get private folders.
 
+A removed person's private-folder snapshots are deleted with their files, or renamed with the folder when it is kept, so a new person with the same name never sees them.
+
+Removing a person forgets their Immich key and iCloud session; Immich keys are stored sealed and iCloud sessions stay out of settings backups.
+
+Cloud drive sign-ins (rclone) get a sealed copy, and settings backups carry that copy instead of the plain file.
+
+A removed person's cloud sign-ins, home-folder limit record, file-server account number and Kib folder entries are all removed, and a restart brings none of them back.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

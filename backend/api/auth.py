@@ -4,6 +4,7 @@ import hmac
 import ipaddress
 import json
 import os
+import sqlite3
 import threading
 import time
 from typing import Any, Literal, Optional
@@ -1910,9 +1911,10 @@ def _forget_clouds(username: str, user_id: str) -> None:
 def _forget_name_grants(username: str) -> None:
     """What was given to the account by its name goes with it, so a new account with the same name
     gets none of it: share levels, encrypted folders' people lists, alert addresses and the
-    browsers that get its alerts, its places in videos, watched marks, My list and age limit, and its
-    Photos albums (deleted with their links), album invitations and the names on photos it added. (Its
-    share links stay, stopped: share_links knows their maker; family lists it made stay with the household.)"""
+    browsers that get its alerts, its places in videos, watched marks, My list and age limit, its
+    Photos albums (deleted with their links), album invitations and the names on photos it added, and
+    its Immich key and iCloud session. (Its share links stay, stopped: share_links knows their maker;
+    family lists it made stay with the household.)"""
     from backend.services import (
         encrypted_folders,
         photo_albums,
@@ -1935,6 +1937,36 @@ def _forget_name_grants(username: str) -> None:
     video_ratings.forget_person(username)
     share_link_owners.delete_album_links(photo_albums.forget_person(username))
     photo_settings.forget_person(username)
+    _forget_photo_sign_ins(username)
+
+
+def _forget_photo_sign_ins(username: str) -> None:
+    """Their Immich key and Apple iCloud session go too (FM-13), so a new account with the same name
+    can't use them. A failure is logged; the account is gone either way."""
+    from backend.services import icloud_photos, immich_photos
+
+    for forget in (immich_photos.forget_person, icloud_photos.forget_person):
+        try:
+            forget(username)
+        except OSError:
+            logger.warning("[Users] a photo sign-in of %s could not be removed", username, exc_info=True)
+
+
+def _forget_settings(username: str, home: str) -> None:
+    """Their entries in the settings that name them go too: how their folder's limit was held, their
+    file-server account number (never given again, so a new person with the same name gets none of
+    their files), and their folder in Kib's folder lists. A failure is logged; the account is gone
+    either way."""
+    from backend.services import content_search, smb_accounts, user_spaces
+
+    steps = [lambda: smb_accounts.forget(username)]
+    if home:
+        steps += [lambda: user_spaces.forget_enforcement(home), lambda: content_search.forget_home(home)]
+    for step in steps:
+        try:
+            step()
+        except (OSError, ValueError, sqlite3.Error):
+            logger.warning("[Users] a setting of %s could not be cleared", username, exc_info=True)
 
 
 class DeletePersonRequest(BaseModel):
@@ -2008,6 +2040,7 @@ def delete_user_endpoint(
                 logger.warning("[Users] the share links of %s could not be deleted", target["username"], exc_info=True)
             _forget_clouds(target["username"], str(user_id))
             _forget_name_grants(target["username"])
+            _forget_settings(target["username"], home)
             files_done = _retire_files(target, files, recipient["username"] if recipient else "", home)
             left = person_delete.unfinished(target["username"], erased)
         extra = {"unfinished": left} if left else {}

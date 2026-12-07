@@ -32,6 +32,7 @@ from typing import Any
 
 import backend.config as config
 from backend.fsutil import atomic_write_text, locked_json, read_json
+from backend.services import rclone_conf
 
 LEVELS = ("none", "read", "write")
 PEOPLE = "people"  # /mnt/remotes/people/<user>/<name>: the people's own accounts; never a shared name
@@ -142,8 +143,9 @@ def _move_or_drop(folder: str, stem: str, uid: str) -> None:
     src = os.path.join(folder, f"{stem}.conf")
     cache = os.path.join(config.RCLONE_CACHE_DIR, PEOPLE, stem)
     if uid and not os.path.exists(os.path.join(folder, f"{uid}.conf")):
-        with contextlib.suppress(FileNotFoundError):
-            os.replace(src, os.path.join(folder, f"{uid}.conf"))
+        for ending in ("", rclone_conf.SEALED):  # the sealed copy follows its file
+            with contextlib.suppress(FileNotFoundError):
+                os.replace(src + ending, os.path.join(folder, f"{uid}.conf{ending}"))
         with contextlib.suppress(FileNotFoundError):
             os.remove(f"{src}.lock")  # the new name gets a lock of its own
         with contextlib.suppress(OSError):
@@ -151,7 +153,7 @@ def _move_or_drop(folder: str, stem: str, uid: str) -> None:
                 os.replace(cache, os.path.join(os.path.dirname(cache), uid))
         logger.info("[Cloud] %s's own cloud accounts are now kept by account id", stem)
         return
-    for gone in (src, f"{src}.lock"):
+    for gone in (src, f"{src}.lock", src + rclone_conf.SEALED):
         with contextlib.suppress(FileNotFoundError):
             os.remove(gone)
     shutil.rmtree(cache, ignore_errors=True)
@@ -167,7 +169,9 @@ def forget_person(owner: str, user_id: str) -> None:
     name = check_user(owner)
     key = person_key(owner, user_id)
     for path in (os.path.join(people_dir(), f"{key}.conf"), os.path.join(people_dir(), f"{name}.conf")):
-        for gone in (path, f"{path}.lock"):  # the lock beside it (rclone_conf.locked) goes too
+        # the lock beside it (rclone_conf.locked) and its sealed copy go too: the sealed one would
+        # make the plain file again at the next start
+        for gone in (path, f"{path}.lock", path + rclone_conf.SEALED):
             with contextlib.suppress(FileNotFoundError):
                 os.remove(gone)
         _CACHE.pop(path, None)

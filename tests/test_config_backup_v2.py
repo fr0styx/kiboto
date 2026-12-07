@@ -63,12 +63,20 @@ def test_export_contents(data):
         "vms.json",
         "vms/vm1/OVMF_VARS.fd",
         "stacks/app/docker-compose.yml",
-        "rclone/rclone.conf",
+        "rclone/rclone.conf.sealed",
         backup_engine.MANIFEST_NAME,
     ):
         assert wanted in names, wanted
     # the secret key only in an encrypted backup, never next to users.db in a plain zip (SEC-35)
-    for unwanted in ("rag_index.db", "auth_lockout.json", "vms/vm1/disk.qcow2", "rclone/vfs_cache/blob", "secret.key"):
+    # rclone's cloud sign-ins go sealed, never as the plain file (FM-25b)
+    for unwanted in (
+        "rag_index.db",
+        "auth_lockout.json",
+        "vms/vm1/disk.qcow2",
+        "rclone/vfs_cache/blob",
+        "secret.key",
+        "rclone/rclone.conf",
+    ):
         assert unwanted not in names, unwanted
 
 

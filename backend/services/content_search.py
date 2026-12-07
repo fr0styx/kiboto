@@ -253,6 +253,30 @@ def change_folder(action: str, path: str) -> bool:
     return False
 
 
+def forget_home(home: str) -> int:
+    """A removed person's home folder, and folders inside it, leave the folders Kib reads and the
+    ones it was told to forget, and its queue. How many entries went."""
+    from backend.services.rag_engine import get_rag_engine
+
+    top = os.path.normpath(str(home or "").strip())
+    if not top or top == os.sep:
+        return 0
+    rag = get_rag_engine()
+    cfg = rag.get_config()
+    changes: dict[str, list[str]] = {}
+    gone = 0
+    for key in ("watched_paths", "excluded_paths"):
+        now = [os.path.normpath(str(p)) for p in (cfg.get(key) or []) if str(p).strip()]
+        kept = [p for p in now if p != top and not p.startswith(top + os.sep)]
+        if len(kept) != len(now):
+            changes[key] = kept
+            gone += len(now) - len(kept)
+    if changes:
+        rag.update_config(changes)
+    rag.remove_deferred_path(top)
+    return gone
+
+
 def _read_soon(rag: Any, cfg: dict[str, Any], path: str) -> None:
     """Kib reads the folder now when it may (switched on, within its hours); never in tests."""
     from backend.settings import test_mode

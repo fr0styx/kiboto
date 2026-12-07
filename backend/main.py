@@ -191,15 +191,22 @@ def _warn_default_password() -> None:
 
 
 def _seal_plain_settings() -> None:
-    """Once: the directory bind password, the sign-in provider's client secret and the alert channels'
-    secrets saved in plain text before they were sealed are sealed now (OS9-SECURITY-11)."""
-    from backend.services import ldap_auth, notifications, oidc
+    """Once: the directory bind password, the sign-in provider's client secret, the alert channels'
+    secrets and people's Immich keys saved in plain text before they were sealed are sealed now
+    (OS9-SECURITY-11, FM-13)."""
+    from backend.services import immich_photos, ldap_auth, notifications, oidc
 
-    for kind in (ldap_auth, oidc, notifications):
+    for kind in (ldap_auth, oidc, notifications, immich_photos):
         try:
             kind.seal_stored()
         except (OSError, ValueError, RuntimeError) as e:
             logger.error("[Main] Could not encrypt the secrets in %s: %s", kind.__name__, e)
+    from backend.services import rclone_conf
+
+    try:  # rclone's settings: their sealed copies made or brought up to date (FM-25b)
+        rclone_conf.settle(os.path.dirname(config.RCLONE_CONFIG_FILE))
+    except (OSError, ValueError, RuntimeError) as e:
+        logger.error("[Main] Could not seal rclone's settings: %s", e)
 
 
 def _startup_databases(_data_key_problem: Any) -> Any:

@@ -24,7 +24,7 @@ def request():
 
 
 class FakeIndex:
-    """The two things user_data asks of the search index."""
+    """What user_data and the account delete ask of the search index."""
 
     def __init__(self, paths):
         self.forgotten = []
@@ -48,6 +48,13 @@ class FakeIndex:
     def forget_folder(self, path):
         self.forgotten.append(path)
         return {"files": 2}
+
+    # the folder lists the account delete clears (content_search.forget_home)
+    def get_config(self):
+        return {"watched_paths": [], "excluded_paths": []}
+
+    def remove_deferred_path(self, path):
+        return 0
 
 
 @pytest.fixture

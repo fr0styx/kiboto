@@ -55,6 +55,20 @@ def uid_of(username: str) -> int:
     return number
 
 
+def forget(username: str) -> bool:
+    """A removed person's name leaves the list; their number is never given again ("next" stays
+    past it), so a new person with the same name gets a new number and none of the old files. True
+    when the name was there."""
+    name = (username or "").strip().lower()
+    with _LOCK:
+        data = _load()
+        if name not in data["uids"]:
+            return False
+        data["uids"].pop(name)
+        atomic_write_json(_file(), data)
+    return True
+
+
 def numbers(names: set[str] | list[str]) -> dict[str, int]:
     """The number of each of these people, given to those who had none yet."""
     return {name: uid_of(name) for name in sorted({str(n).lower() for n in names if str(n).strip()})}

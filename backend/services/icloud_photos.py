@@ -126,6 +126,18 @@ def sign_out(owner: str) -> dict[str, Any]:
     return status(owner)
 
 
+def forget_person(owner: str) -> bool:
+    """A removed person's Apple session and account note go (FM-13), so a new person with the same
+    name can't download with it. Their photos already brought home stay where they are."""
+    with _lock:
+        _pending.pop(owner, None)
+    path = os.path.join(ROOT, hashlib.sha256(owner.encode()).hexdigest()[:16])
+    if not os.path.isdir(path):
+        return False
+    shutil.rmtree(path, ignore_errors=True)
+    return True
+
+
 def status(owner: str) -> dict[str, Any]:
     meta = _meta(owner)
     with _lock:

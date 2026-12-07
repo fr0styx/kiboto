@@ -160,22 +160,46 @@ def retire_home(username: str, files: str, give_to: str = "", home: str | None =
         return dict(door.call("files.retire_home", username=username, files=files, give_to=give_to or ""))
     home = home or home_of(username)
     if not os.path.isdir(home):
-        return {"files": "none"}
+        return _with_snapshots({"files": "none"}, os.path.basename(username).lower(), files)
     if not _inside_homes(home):
         return {"files": "kept", "where": home}  # a folder chosen by hand stays where it is
     if files == "delete":
         _remove(home)
-        return {"files": "deleted"}
+        return _with_snapshots({"files": "deleted"}, os.path.basename(home), files)
     if files == "give":
         dest = _free_name(_within(ensure_home(give_to)["home"], f"From {os.path.basename(username)}"))
         os.makedirs(dest)
         for entry in os.listdir(home):
             shutil.move(os.path.join(home, entry), dest)
         _remove(home)  # empty now
-        return {"files": "given", "to": give_to, "where": dest}
-    dest = _free_name(_within(homes_root(), f"{os.path.basename(username).lower()}-former-{time.strftime('%Y-%m-%d')}"))
+        return _with_snapshots({"files": "given", "to": give_to, "where": dest}, os.path.basename(home), files)
+    dest = _former(username)
     _rename(home, dest)
-    return {"files": "kept", "where": dest}
+    return _with_snapshots({"files": "kept", "where": dest}, os.path.basename(home), files, os.path.basename(dest))
+
+
+def _former(username: str) -> str:
+    return _free_name(_within(homes_root(), f"{os.path.basename(username).lower()}-former-{time.strftime('%Y-%m-%d')}"))
+
+
+def _with_snapshots(done: dict[str, Any], person: str, files: str, new: str = "") -> dict[str, Any]:
+    """The removed person's private-folder snapshots (STORAGE-1): deleted with their files on
+    "delete" and "give", renamed with the kept folder on "keep" (a folder already gone keeps them
+    under the name it would have had). Either way a new person with the same name never sees them
+    in Previous versions. The count joins the answer when there were any."""
+    from backend.services import homes_versions
+
+    try:
+        if files != "keep":
+            count = homes_versions.drop_person_snapshots(person)
+        elif homes_versions.person_snapshots(person):
+            count = homes_versions.rename_person_snapshots(person, new or os.path.basename(_former(person)))
+        else:
+            count = 0
+    except (OSError, RuntimeError, ValueError):
+        logger.warning("[Spaces] the snapshots of a removed person's folder were not handled", exc_info=True)
+        count = 0
+    return {**done, "snapshots": count} if count else done
 
 
 def _serves_files() -> bool:
@@ -261,6 +285,18 @@ def _record(home: str, result: dict[str, Any]) -> None:
     saved = read_json(_enforcement_file(), {}) or {}
     saved[home] = result
     atomic_write_json(_enforcement_file(), saved)
+
+
+@json_locked(lambda *a, **k: _enforcement_file())
+def forget_enforcement(home: str) -> bool:
+    """A removed person's home folder leaves the record of how its limit was held. True when it
+    was there."""
+    saved = read_json(_enforcement_file(), {}) or {}
+    if not isinstance(saved, dict) or home not in saved:
+        return False
+    saved.pop(home)
+    atomic_write_json(_enforcement_file(), saved)
+    return True
 
 
 def set_quota(username: str, quota_bytes: int) -> bool:
