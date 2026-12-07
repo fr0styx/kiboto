@@ -198,6 +198,33 @@ def allows_title(username: str, tid: str) -> bool:
     return _fits(lim, video_meta.certs_by_id(tid))
 
 
+SIDECAR_EXTS = (".srt", ".vtt", ".ass", ".ssa", ".sub", ".nfo")  # a video's subtitles and details
+
+
+def videos_by_folder() -> dict[str, list[str]]:
+    """The videos of Kib's index, by folder (no drive is read)."""
+    from backend.services import video_catalog
+
+    out: dict[str, list[str]] = {}
+    for e in video_catalog.entries():
+        out.setdefault(os.path.dirname(e["path"]), []).append(e["path"])
+    return out
+
+
+def sidecar_video(path: str, by_folder: dict[str, list[str]] | None = None) -> str | None:
+    """The video a subtitle or .nfo file belongs to, judged as that video (FM-20): in the same folder,
+    the video's name the start of its own ("Film.en.srt" is "Film.mkv"'s), or a folder's one video
+    for its movie.nfo. None when it is no sidecar or no such video is in the index."""
+    stem, ext = os.path.splitext(os.path.basename(path))
+    if ext.lower() not in SIDECAR_EXTS:
+        return None
+    videos = (videos_by_folder() if by_folder is None else by_folder).get(os.path.dirname(path), [])
+    named = [v for v in videos if stem == (vs := os.path.splitext(os.path.basename(v))[0]) or stem.startswith(vs + ".")]
+    if named:
+        return max(named, key=len)
+    return videos[0] if stem.lower() == "movie" and len(videos) == 1 else None
+
+
 def principal_check(principal: Any) -> Callable[[str], bool] | None:
     """Kib's search and chat (OS9-FILESMEDIA-17): for a person with a limit, path -> whether they may
     see it, a video as the player decides and anything else always; None for everyone else. A limit
@@ -213,7 +240,19 @@ def principal_check(principal: Any) -> Callable[[str], bool] | None:
         return lambda path: not video_library.is_video(path)
     if check is None:
         return None
-    return lambda path: not video_library.is_video(path) or check(path)
+    folders: list[dict[str, list[str]]] = []  # read once, at the first sidecar
+
+    def ok(path: str) -> bool:
+        if video_library.is_video(path):
+            return check(path)
+        if os.path.splitext(path)[1].lower() not in SIDECAR_EXTS:
+            return True
+        if not folders:
+            folders.append(videos_by_folder())
+        video = sidecar_video(path, folders[0])
+        return video is None or check(video)
+
+    return ok
 
 
 index_age_limit.check_for = principal_check

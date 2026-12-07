@@ -468,6 +468,8 @@ Videos: choosing Automatic quality now follows you to your other devices, like t
 
 Videos: converted copies kept in the background are limited to one per person and four at once, so one reader can no longer keep the NAS busy for days.
 
+Age limits: a film's subtitles and details files are now held back with the film in Kib and Files, and Ask Kib no longer reads out a film the limit hides.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

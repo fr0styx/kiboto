@@ -54,9 +54,18 @@ def check_rating(path: str, principal: AuthenticatedPrincipal) -> None:
     those (video_ratings.py); nothing for people without a limit, and for files that are not videos."""
     from backend.services import video_library, video_ratings
 
-    if principal.is_system or not video_library.is_video(str(path)):
+    if principal.is_system:
         return
-    if not video_ratings.allows_path(principal.username or "", os.path.normpath(str(path))):
+    video = os.path.normpath(str(path))
+    if not video_library.is_video(video):  # a subtitle or .nfo is judged as its video (FM-20)
+        if os.path.splitext(video)[1].lower() not in video_ratings.SIDECAR_EXTS:
+            return
+        if video_ratings.limit_for(principal.username or "") is None:
+            return
+        video = video_ratings.sidecar_video(video) or ""
+        if not video:
+            return
+    if not video_ratings.allows_path(principal.username or "", video):
         raise ApiError(
             403, "This video is not allowed by your age limit.", "video_rating_limit", text=said("video_rating_limit")
         )

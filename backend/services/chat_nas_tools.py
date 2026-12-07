@@ -692,6 +692,20 @@ def _apply_strict_relevance_filter(
     return raw_citations, raw_photos
 
 
+def _focus_refused(target_folder: str, principal: Any) -> bool:
+    """The person may not read the folder or file a question is about; a file their age limit hides
+    (or its subtitles) is not read to them either (FM-20)."""
+    from backend.services import index_age_limit
+    from backend.services.path_access import user_can_access_path
+
+    if principal is None:
+        return False
+    if not user_can_access_path(target_folder, principal):
+        return True
+    age_ok = index_age_limit.check_for(principal)
+    return age_ok is not None and not age_ok(target_folder)
+
+
 def tool_search_nas_knowledge(
     query: str,
     principal: Any = None,
@@ -703,8 +717,6 @@ def tool_search_nas_knowledge(
     Queries the local NVMe RAG index for matching documents, recipes, and photos,
     or aggregates context across whatever folder (0 disk wakeups).
     """
-    from backend.services.path_access import user_can_access_path
-
     rag = _core().get_rag_engine()
 
     extracted_folder, clean_q, extracted_mode = _extract_folder_and_intent(query)
@@ -713,7 +725,7 @@ def tool_search_nas_knowledge(
     effective_query = (clean_q if (clean_q and len(clean_q) >= 2) else query).strip()
 
     if target_folder:
-        if principal is not None and not user_can_access_path(target_folder, principal):
+        if _focus_refused(target_folder, principal):
             return {
                 "tool": "search_nas_knowledge",
                 "status": "denied",
