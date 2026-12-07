@@ -184,7 +184,10 @@ class Writer:
             lines.append("    pass")
         for key in sorted(s.fields):
             sub = s.fields[key]
-            ann = self.annotation(sub, cls + camel(key))
+            if key in FREE_FORM and sub.kinds <= {"object", "null"}:
+                ann = "dict[str, Any]"  # each kind of entry records its own keys and value types
+            else:
+                ann = self.annotation(sub, cls + camel(key))
             attr = key
             if not IDENT.match(key) or keyword.iskeyword(key) or key in RESERVED or key.startswith("_"):
                 attr = "f_" + re.sub(r"\W", "_", key).strip("_") or "field"
@@ -313,6 +316,18 @@ def _dict_returns(func, depth: int = 0) -> list[set[str]] | None:
     return found
 
 
+# log and event entries keep what each kind of entry records under these names: no one shape
+FREE_FORM = {"details"}
+_ABSENT = object()
+# answers that depend on the machine the tests run on, so one recording never sees them all
+VARIES = {
+    # "unfinished" is there only when a clean-up step was left undone
+    "DELETE /users/{user_id}": [("unfinished", _ABSENT)],
+    # each part is its data when it can be read, or {"error": ...} when it cannot
+    "GET /users/{user_id}/export": [("chats", [])],
+}
+
+
 def optional_by_source(func) -> set[str]:
     """Top-level fields that some dictionary a route returns leaves out: optional even when every
     recorded response had them (the tests may never reach the answer without them)."""
@@ -332,6 +347,7 @@ def main(samples_path: str, out_path: str) -> None:
     for full, route in routes:
         compiled.append((compile_path(full)[0], full, route))
     shapes: dict[str, Shape] = {}
+    first: dict[str, object] = {}
     funcs: dict[str, object] = {}
     for full, route in routes:
         if route.response_model is not None:
@@ -348,7 +364,15 @@ def main(samples_path: str, out_path: str) -> None:
                     key = canonical_key(rec["method"], full)
                     if key in funcs:
                         shapes.setdefault(key, Shape()).add(rec["body"])
+                        first.setdefault(key, rec["body"])
                     break
+    for key, changes in VARIES.items():  # answers the recording machine never gave
+        if isinstance(first.get(key), dict):
+            for field, value in changes:
+                body = {k: v for k, v in first[key].items() if k != field}
+                if value is not _ABSENT:
+                    body[field] = value
+                shapes[key].add(body)
     w = Writer()
     registry: list[tuple[str, str]] = []
     stats = {"recorded": 0, "source": 0, "skipped": 0, "unknown": 0}
