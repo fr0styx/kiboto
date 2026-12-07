@@ -787,12 +787,13 @@ def _start_app_names() -> None:
 
 def _sign_ins_followed() -> None:
     """SFTP and WebDAV forget the sign-ins rclone keeps when a person's sign-in changes, and when a
-    name is locked after wrong passwords (services/file_sign_ins)."""
+    name is locked after wrong passwords, here or in SFTP's auth proxy (services/file_sign_ins)."""
     from backend import users_db
     from backend.services import file_sign_ins, login_lockout
 
     users_db.on_sign_in_change(file_sign_ins.forget)
     login_lockout.on_lock(file_sign_ins.locked)
+    file_sign_ins.watch_locks()  # the names SFTP's auth proxy locks, in a process of its own
 
 
 def _door_first() -> None:

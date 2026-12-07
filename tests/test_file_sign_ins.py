@@ -3,8 +3,11 @@ keeps a sign-in for minutes, keyed on the name: tried on Kiboto OS, after a pass
 still took the old password and refused the new one."""
 
 import asyncio
+import json
 import logging
+import os
 import subprocess
+import sys
 import threading
 import types
 
@@ -329,3 +332,132 @@ def test_kiboto_listens_for_changed_and_locked_sign_ins(monkeypatch):
     main._sign_ins_followed()
     assert [file_sign_ins.forget] == users_db._SIGN_IN_HOOKS
     assert [file_sign_ins.locked] == login_lockout._LOCK_HOOKS
+
+
+PROXY = os.path.join(os.path.dirname(os.path.dirname(__file__)), "backend", "services", "rclone_auth_proxy.py")
+
+
+@pytest.fixture
+def kiboto(monkeypatch, tmp_path, clock):
+    """The Kiboto process as main starts it, with its lockout store in tmp_path, SFTP's people
+    sam (an account) and cam (SFTP only), and the restarts counted by `clock`."""
+    monkeypatch.setattr(login_lockout, "_path", lambda: str(tmp_path / "auth_lockout.json"))
+    monkeypatch.setattr("backend.settings.test_mode", lambda: False)
+    monkeypatch.setattr(
+        users_db, "get_user_by_username", lambda name, **_kw: {"username": "sam"} if name == "sam" else None
+    )
+    monkeypatch.setattr(
+        sftp_engine, "get_sftp_engine", lambda: types.SimpleNamespace(list_users=lambda **_kw: [{"username": "cam"}])
+    )
+    return clock
+
+
+def _in_the_proxy(fn):
+    """Runs fn as rclone's auth proxy would: a process with no lockout hook."""
+    hooks = login_lockout._LOCK_HOOKS[:]
+    login_lockout._LOCK_HOOKS.clear()
+    try:
+        fn()
+    finally:
+        login_lockout._LOCK_HOOKS[:] = hooks
+
+
+def test_a_lock_counted_in_the_proxy_is_one_restart_in_kiboto(kiboto):
+    """VM trial 13: SFTP's wrong passwords lock the name in the auth proxy, where no hook runs, so
+    SFTP was not started again and the right password kept working from rclone's cache."""
+    login_lockout.on_lock(file_sign_ins.locked)
+
+    def wrong_passwords():
+        for _ in range(login_lockout.ACCOUNT_FREE_ATTEMPTS + 3):
+            login_lockout.door_failure("Sam", True)
+        for _ in range(login_lockout.FREE_ATTEMPTS):
+            login_lockout.door_failure("cam", False)
+            login_lockout.door_failure("made-up", False)
+
+    _in_the_proxy(wrong_passwords)
+    assert kiboto.timers == []  # nothing in Kiboto yet
+    assert file_sign_ins.take_locks() == 3  # sam, cam, made-up: each once
+    assert file_sign_ins.take_locks() == 0  # taken
+    kiboto.to(kiboto.now + 10)
+    assert len(kiboto.ran) == 1
+
+
+def test_a_made_up_name_locked_in_the_proxy_restarts_nothing(kiboto):
+    login_lockout.on_lock(file_sign_ins.locked)
+    _in_the_proxy(lambda: [login_lockout.door_failure("nobody", False) for _ in range(login_lockout.FREE_ATTEMPTS)])
+    assert file_sign_ins.take_locks() == 1
+    kiboto.to(kiboto.now + 10)
+    assert kiboto.ran == []
+
+
+def test_the_real_proxy_process_leaves_its_lock_for_kiboto(kiboto, tmp_path):
+    """The auth proxy itself, run as rclone runs it for an SFTP sign-in, outside test mode."""
+    db = str(tmp_path / "users.db")
+    users_db.init_users_db(db)
+    users_db.create_user("sam", "Sam", "a-Long-unique-pw-91", role_id="share_user", db_path=db)
+    for _ in range(login_lockout.ACCOUNT_FREE_ATTEMPTS - 1):
+        login_lockout.account_failure("sam")  # the rest of sam's one budget, at other doors
+    env = {k: v for k, v in os.environ.items() if k != "TESTING" and not k.endswith("_TEST_MODE")}
+    env.update(DATA_DIR=str(tmp_path), USERS_DB_PATH=db, POOL_PATH=str(tmp_path / "pool"), WEB_PASSWORD="")
+    proc = subprocess.run(
+        [sys.executable, PROXY, "sftp"],
+        input=json.dumps({"user": "sam", "pass": "wrong-password"}),
+        text=True,
+        capture_output=True,
+        env=env,
+        timeout=120,
+    )
+    assert proc.returncode != 0
+    assert login_lockout.door_wait("sam") > 0
+    login_lockout.on_lock(file_sign_ins.locked)
+    assert file_sign_ins.take_locks() == 1
+    kiboto.to(kiboto.now + 10)
+    assert len(kiboto.ran) == 1
+
+
+def test_the_lock_file_stops_growing_and_a_broken_line_is_skipped(kiboto, monkeypatch):
+    monkeypatch.setattr(login_lockout, "QUEUE_MAX_BYTES", 200)
+    for name in ("sam", "a" * 300, "cam", "dee"):
+        login_lockout._queue(name)
+    with open(login_lockout._queue_path(), "a", encoding="utf-8") as fh:
+        fh.write("{not json\n7\n")
+    assert login_lockout.take_locked() == ["sam", "a" * 256]  # the rest came once it was full
+    assert login_lockout.take_locked() == []
+
+
+def test_a_lock_file_that_cannot_be_written_or_read_is_logged(kiboto, monkeypatch, caplog):
+    login_lockout._queue("sam")
+
+    def refused(*_a, **_kw):
+        raise PermissionError("read-only")
+
+    monkeypatch.setattr(login_lockout, "_held", refused)
+    with caplog.at_level(logging.WARNING, logger=login_lockout.__name__):
+        login_lockout._queue("cam")
+        assert login_lockout.take_locked() == []
+    assert "was not passed on to Kiboto" in caplog.text and "could not be read" in caplog.text
+
+
+def test_kiboto_takes_the_proxys_locks_every_few_seconds(kiboto, monkeypatch, caplog):
+    looks = []
+    stop = threading.Event()
+
+    def take():
+        looks.append(1)
+        if len(looks) == 1:
+            raise OSError("busy")  # logged, and the next look still comes
+        stop.set()
+        return 0
+
+    monkeypatch.setattr(file_sign_ins, "take_locks", take)
+    monkeypatch.setattr(file_sign_ins, "LOCKS_CHECK_SECS", 0)
+    with caplog.at_level(logging.WARNING, logger=file_sign_ins.__name__):
+        thread = file_sign_ins.watch_locks(stop)
+        assert thread is not None
+        thread.join(30)
+    assert looks == [1, 1] and "could not be taken" in caplog.text
+
+
+def test_in_test_mode_kiboto_watches_no_locks(monkeypatch):
+    monkeypatch.setattr("backend.settings.test_mode", lambda: True)
+    assert file_sign_ins.watch_locks() is None

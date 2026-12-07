@@ -11,7 +11,9 @@ all it kept; whoever is signed in over SFTP or WebDAV at that moment signs in ag
 
 forget() is the one way in, for every change: a new password (one's own or set by an
 administrator), a second step turned on, a person turned off, removed or given another role, an
-SFTP account removed, and an account or SFTP name locked after wrong passwords (locked())."""
+SFTP account removed, and an account or SFTP name locked after wrong passwords (locked()). SFTP's
+wrong passwords are counted in the auth proxy, a process of its own, which leaves the names it locks
+in a small file in the data folder; watch_locks takes them from there every LOCKS_CHECK_SECS."""
 
 from __future__ import annotations
 
@@ -34,6 +36,7 @@ _first = 0.0  # when the first change the waiting restart is for came (time.mono
 _turn = 0  # which timer is the one to run: a change after it was set makes it a later one
 _timer = threading.Timer  # tests run timers by hand
 _clock = time.monotonic
+LOCKS_CHECK_SECS = 2.0  # how soon a lock counted in another process makes the servers forget
 
 
 def again() -> list[str]:
@@ -105,3 +108,35 @@ def locked(name: str) -> None:
     with is left alone, so made-up names cannot keep restarting the servers."""
     if _can_sign_in(name):
         forget(name)
+
+
+def take_locks() -> int:
+    """The names another process locked (login_lockout.take_locked), each as locked() takes one:
+    a made-up name restarts nothing, and the rest share one restart. Returns how many were taken."""
+    from backend.services import login_lockout
+
+    names = login_lockout.take_locked()
+    for name in names:
+        locked(name)
+    return len(names)
+
+
+def _watch(stop: threading.Event) -> None:
+    while not stop.wait(LOCKS_CHECK_SECS):
+        try:
+            take_locks()
+        except (OSError, RuntimeError, ValueError, sqlite3.Error):  # logged; the next look tries again
+            logger.warning("[Sign-in] the names locked by SFTP could not be taken", exc_info=True)
+
+
+def watch_locks(stop: threading.Event | None = None) -> threading.Thread | None:
+    """In the Kiboto process: takes the names the SFTP auth proxy locked, every LOCKS_CHECK_SECS.
+    A look in the data folder, which wakes no storage drive. Not while tests run: the servers of
+    the machine running them are left alone."""
+    from backend.settings import test_mode
+
+    if test_mode():
+        return None
+    thread = threading.Thread(target=_watch, args=(stop or threading.Event(),), name="SignInLocks", daemon=True)
+    thread.start()
+    return thread

@@ -12,7 +12,7 @@ import json
 import logging
 import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 from backend.fsutil import atomic_write_json
@@ -34,27 +34,34 @@ def _path() -> str:
     return os.path.join(getattr(config, "DATA_DIR", "/app/data"), "auth_lockout.json")
 
 
-def _with_store(fn: Callable[[dict[str, Any]], tuple[Any, bool]]) -> Any:
+@contextlib.contextmanager
+def _held() -> Iterator[str]:
+    """The store's file lock, held: every process that counts or reads takes it. Yields the store's path."""
     path = _path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".lock", "a+") as lock_file:
         fcntl.flock(lock_file, fcntl.LOCK_EX)
         try:
-            try:
-                with open(path, encoding="utf-8") as f:
-                    data = json.load(f)
-                if not isinstance(data, dict):
-                    data = {}
-            except (OSError, ValueError):
-                data = {}
-            result, changed = fn(data)
-            if changed:
-                now = time.time()
-                data = {k: v for k, v in data.items() if now - v.get("last_seen", 0) < FORGET_AFTER_SECS}
-                atomic_write_json(path, data)  # owner-only (0600)
-            return result
+            yield path
         finally:
             fcntl.flock(lock_file, fcntl.LOCK_UN)
+
+
+def _with_store(fn: Callable[[dict[str, Any]], tuple[Any, bool]]) -> Any:
+    with _held() as path:
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            if not isinstance(data, dict):
+                data = {}
+        except (OSError, ValueError):
+            data = {}
+        result, changed = fn(data)
+        if changed:
+            now = time.time()
+            data = {k: v for k, v in data.items() if now - v.get("last_seen", 0) < FORGET_AFTER_SECS}
+            atomic_write_json(path, data)  # owner-only (0600)
+        return result
 
 
 def remaining(key: str) -> int:
@@ -99,18 +106,77 @@ DOOR_PREFIXES = ("account:", "webdav:")
 _LOCK_HOOKS: list[Callable[[str], object]] = []
 
 
+# names locked in a process with no hook (the auth proxy rclone runs for each SFTP sign-in), for the
+# Kiboto process to take (take_locked); kept small: a name is written once, when it is newly locked
+QUEUE_MAX_BYTES = 64 * 1024
+_NAME_MAX = 256
+
+
 def on_lock(hook: Callable[[str], object]) -> None:
     """Registers hook(name), called when a name is newly locked at WebDAV and SFTP: for the servers
     that keep sign-ins of their own (file_sign_ins), which this module must not import. Only the
-    Kiboto process registers one; the auth proxy rclone runs for each sign-in has none."""
+    Kiboto process registers one; the auth proxy rclone runs for each sign-in has none, so a lock
+    counted there is left in a small file next to the store for Kiboto to take (take_locked)."""
     if hook not in _LOCK_HOOKS:
         _LOCK_HOOKS.append(hook)
+
+
+def _queue_path() -> str:
+    return os.path.join(os.path.dirname(_path()), "auth_lockout_locked.jsonl")
+
+
+def _queue(name: str) -> None:
+    """Leaves `name` for the Kiboto process: one line, written under the store's lock, so take_locked
+    never misses a line written while it reads."""
+    try:
+        with _held():
+            fd = os.open(_queue_path(), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            try:
+                if os.fstat(fd).st_size < QUEUE_MAX_BYTES:  # never taken (Kiboto stopped): it stops growing
+                    os.write(fd, (json.dumps(name[:_NAME_MAX]) + "\n").encode("utf-8"))
+            finally:
+                os.close(fd)
+    except OSError:
+        from backend.logging_config import one_line  # the name comes from a sign-in form
+
+        logger.warning("[Lockout] the lock of %s was not passed on to Kiboto", one_line(name), exc_info=True)
+
+
+def take_locked() -> list[str]:
+    """The names other processes locked since the last call, each once, in the order they came. The
+    file is gone once read; while nothing was locked this is a single look for a file in the data folder."""
+    path = _queue_path()
+    if not os.path.exists(path):
+        return []
+    names: list[str] = []
+    try:
+        with _held():
+            try:
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    lines = fh.read(QUEUE_MAX_BYTES * 2).splitlines()
+            finally:
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(path)
+    except OSError:
+        logger.warning("[Lockout] the names other processes locked could not be read", exc_info=True)
+        return []
+    for line in lines:
+        try:
+            name = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(name, str) and name and name not in names:
+            names.append(name)
+    return names
 
 
 def _locked(name: str) -> None:
     from backend.settings import test_mode
 
     if test_mode():  # as users_db's sign-in hooks: the servers of the machine running the tests are left alone
+        return
+    if not _LOCK_HOOKS:  # not the Kiboto process: it takes the name from the file (file_sign_ins.watch_locks)
+        _queue(name)
         return
     for hook in list(_LOCK_HOOKS):
         try:

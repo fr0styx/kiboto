@@ -194,6 +194,8 @@ Apps: a Compose file can no longer set the labels Compose and Kiboto keep for th
 
 Apps: an app's "Web UI" and "Open the web page" links now lead only to a web page on this NAS; an app's label could point them at another site.
 
+SFTP: when wrong SFTP passwords lock a name, SFTP now forgets that name's sign-in within a few seconds, so the right password no longer keeps working from SFTP's own memory while the name is locked.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
