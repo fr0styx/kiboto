@@ -34,7 +34,8 @@ class UserCreateRequest(BaseModel):
     # no leading dot: the username names the private folder <pool>/homes/<username>
     username: str = Field(..., min_length=2, max_length=32, pattern=r"^[a-zA-Z0-9_\-][a-zA-Z0-9_\-\.]*$")
     display_name: str | None = None
-    password: str = Field(..., min_length=8)
+    # no min_length: the handler's password_problem says why a short one is refused, in the reader's language
+    password: str
     email: str | None = None
     role_id: str = "share_user"
     storage_quota_bytes: int = 0
@@ -58,7 +59,8 @@ class UserUpdateRequest(BaseModel):
 
 
 class UserPasswordChangeRequest(BaseModel):
-    new_password: str = Field(..., min_length=8)
+    # no min_length: the handler's password_problem says why a short one is refused, in the reader's language
+    new_password: str
     # required when changing your own password; on Kiboto OS also your own when resetting an administrator's
     current_password: str | None = None
     revoke_tokens: bool = False  # also revoke your own API tokens (SEC-36); always done for someone else

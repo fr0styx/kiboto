@@ -41,7 +41,8 @@ class InviteIn(BaseModel):
 class AcceptIn(BaseModel):
     username: str = Field(min_length=2, max_length=32, pattern=r"^[a-z_][a-z0-9_.-]*$")
     display_name: str = Field(default="", max_length=80)
-    password: str = Field(min_length=8, max_length=256)
+    # no min_length: accept()'s password_problem says why a short one is refused, in the reader's language
+    password: str = Field(max_length=256)
 
 
 def _limit(request: Request) -> None:

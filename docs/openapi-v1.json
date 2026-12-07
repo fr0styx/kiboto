@@ -71,7 +71,6 @@
      },
      "password": {
       "maxLength": 256,
-      "minLength": 8,
       "title": "Password",
       "type": "string"
      },
@@ -71748,7 +71747,6 @@
       "type": "boolean"
      },
      "password": {
-      "minLength": 8,
       "title": "Password",
       "type": "string"
      },
@@ -71791,7 +71789,6 @@
       "title": "Current Password"
      },
      "new_password": {
-      "minLength": 8,
       "title": "New Password",
       "type": "string"
      },

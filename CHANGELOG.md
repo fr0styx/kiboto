@@ -558,6 +558,8 @@ The console share page names its screen in your language for screen readers.
 
 On a phone, Sign out and the password form in Settings > My account did nothing; they work now.
 
+A password that is too short at an invite, at first sign-in or for a new person now says so in your language instead of "Some details are not valid".
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
