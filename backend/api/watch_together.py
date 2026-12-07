@@ -26,7 +26,7 @@ public_router = APIRouter(prefix=wt.PATH, include_in_schema=False)
 READ_SCOPES = ("shares:read", "storage:read", "system:view")
 # starting or running a session shares a film with whoever has the link: the same scopes as making a share link
 WRITE_SCOPES = ("files:write", "shares:user_write", "storage:admin")
-NO_HOST_ROLES = ("kid", "guest")  # like album links: kids and guests don't open things to people with a link
+NO_HOST_ROLES = wt.NO_HOST_ROLES  # like album links: kids and guests don't open things to people with a link
 SessionId = Annotated[str, Path(pattern=r"^[0-9a-f]{16}$")]
 PersonId = Annotated[str, Path(pattern=r"^g[0-9a-f]{8}$")]
 JOIN_FAILS, JOIN_TRIES, CHATS, CONTROLS, READS = (10, 600.0), (30, 600.0), (8, 20.0), (40, 60.0), (2400, 60.0)

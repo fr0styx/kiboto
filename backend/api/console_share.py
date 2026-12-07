@@ -19,7 +19,7 @@ from backend.services import console_shares
 
 router = APIRouter(tags=["Virtual Machines"])
 public_router = APIRouter(prefix="/console-share", include_in_schema=False)
-SHARE_SCOPES = ("vms:manage", "vms:console", "system:config")
+SHARE_SCOPES = console_shares.MAKER_SCOPES
 FAIL_LIMIT, FAIL_WINDOW = 10, 600.0  # wrong links or PINs from one address
 VmId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 ShareId = Annotated[str, Path(pattern=r"^[0-9a-f]{16}$")]

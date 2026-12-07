@@ -96,7 +96,10 @@ def allowed(monkeypatch, tmp_path):
     cs._REVOKED.clear()
 
 
-MAKER = {"id": "u1", "username": "admin"}
+MAKER = {
+    "id": "admin-00000000-0000-0000-0000-000000000001",
+    "username": "admin",
+}  # a real maker: links hold while it may share
 
 
 def test_links_are_off_until_allowed_and_turning_them_off_stops_them(monkeypatch, tmp_path):

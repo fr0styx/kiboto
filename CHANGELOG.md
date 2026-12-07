@@ -172,6 +172,8 @@ The list of share links no longer shows an administrator the address of a link i
 
 A share link to a single file now stops working when its file is replaced by a link to another file, instead of serving that other file.
 
+A console share link stops working when the person who made it is deleted, turned off or may no longer share a screen, and a Watch together session ends when its host becomes a kid or a guest.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

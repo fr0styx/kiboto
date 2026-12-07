@@ -172,11 +172,17 @@ def end(sid: str, why: str = "host", actor: str = "") -> bool:
     return True
 
 
+# kids and guests don't open things to people with a link (the start route refuses them too)
+NO_HOST_ROLES = ("kid", "guest")
+
+
 def _host_active(user_id: str) -> bool:
+    """The host still exists, is active and may still host: a session kept serving after its host
+    became a kid or a guest (OS10-SEC-14)."""
     from backend.users_db import get_user_by_id
 
     user = get_user_by_id(user_id) if user_id else None
-    return bool(user) and user.get("status", "active") == "active"
+    return bool(user) and user.get("status", "active") == "active" and user.get("role_id") not in NO_HOST_ROLES
 
 
 def _why_over(s: Session, now: float, check_host: bool) -> str:

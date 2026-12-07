@@ -269,6 +269,28 @@ def _usable(row: Any, now: float) -> None:
         raise ShareRefused("revoked", "Sharing was stopped.")
     if row["expires_at"] <= now:
         raise ShareRefused("expired", "This link has ended.")
+    if not maker_may_share(str(row["created_by"] or "")):
+        raise ShareRefused("maker", "The person who shared this screen can no longer share it.")
+
+
+# who may make a console share link (the routes' scopes); a link holds only while its maker may
+MAKER_SCOPES = ("vms:manage", "vms:console", "system:config")
+
+
+def maker_may_share(user_id: str) -> bool:
+    """The link's maker still exists, is active and may still share a screen. A control link gave
+    keyboard and mouse for up to 24 hours after its maker was deleted, turned off or lost the
+    right (OS10-SEC-14)."""
+    from backend.auth import has_scope
+    from backend.users_db import get_user_by_id
+
+    try:
+        maker = get_user_by_id(user_id) if user_id else None
+    except sqlite3.Error:
+        return False  # can't tell: the screen closes rather than staying open
+    if not maker or maker.get("status", "active") != "active":
+        return False
+    return any(has_scope(list(maker.get("scopes") or []), s) for s in MAKER_SCOPES)
 
 
 def _check_pin(conn: Any, row: Any, pin: str) -> None:
@@ -352,8 +374,12 @@ def still_in_force(share_id: str, now: float | None = None) -> bool:
     now = time.time() if now is None else now
     with _session(readonly=True) as conn:
         _ensure(conn)
-        row = conn.execute("SELECT revoked_at, expires_at FROM console_shares WHERE id = ?", (share_id,)).fetchone()
-    return row is not None and row["revoked_at"] is None and row["expires_at"] > now
+        row = conn.execute(
+            "SELECT revoked_at, expires_at, created_by FROM console_shares WHERE id = ?", (share_id,)
+        ).fetchone()
+    if row is None or row["revoked_at"] is not None or row["expires_at"] <= now:
+        return False
+    return maker_may_share(str(row["created_by"] or ""))  # an open screen closes within RECHECK_SECS
 
 
 def watcher(share: dict[str, Any]):
