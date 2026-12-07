@@ -120,6 +120,31 @@ def test_the_web_apps_webdav_path_moves_paths_to_the_root(blocks, rclone):
     assert sent.headers["host"] == "127.0.0.1:18084"
 
 
+def test_a_client_that_asks_for_no_encoding_gets_none(blocks, monkeypatch):
+    """PK-2: httpx asked rclone for gzip by itself, and the gzipped answer went to a WebDAV client
+    that had sent no Accept-Encoding."""
+    import gzip
+
+    seen = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get("accept-encoding"))
+        if "gzip" in request.headers.get("accept-encoding", ""):
+            body = gzip.compress(b"<multistatus/>")
+            return httpx.Response(207, stream=httpx.ByteStream(body), headers={"content-encoding": "gzip"})
+        return httpx.Response(207, content=b"<multistatus/>")
+
+    monkeypatch.setattr(webdav_front, "_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+    client = TestClient(webdav_front.front_app(18084, webdav_engine.gate()), client=CLIENT)
+    del client.headers["accept-encoding"]  # a bare WebDAV client
+    r = client.request("PROPFIND", "/photos/", headers={"depth": "1"})
+    assert seen == ["identity"]
+    assert r.status_code == 207 and "content-encoding" not in r.headers and r.content == b"<multistatus/>"
+    # a client that asks for gzip still gets it
+    r = client.request("PROPFIND", "/photos/", headers={"depth": "1", "accept-encoding": "gzip"})
+    assert seen[-1] == "gzip" and r.headers["content-encoding"] == "gzip"
+
+
 def test_a_stopped_rclone_is_a_502(blocks, monkeypatch):
     def down(request):
         raise httpx.ConnectError("refused")

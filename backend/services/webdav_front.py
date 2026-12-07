@@ -186,6 +186,9 @@ async def forward(request: Request, path: str, port: int, gate: Gate, prefix: st
     if request.url.query:
         target = f"{target}?{request.url.query}"
     headers = dict(request.headers)
+    # httpx would ask rclone for gzip by itself, and the answer is passed on as it comes: a client
+    # that asked for no encoding must get none (PK-2)
+    headers.setdefault("accept-encoding", "identity")
     if prefix:
         headers["host"] = f"127.0.0.1:{port}"
         dest = headers.get("destination", "")

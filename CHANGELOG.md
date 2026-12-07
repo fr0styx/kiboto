@@ -568,6 +568,8 @@ The default-password warning now goes away in every language once the password i
 
 Sign-in: after Switch account or Sign out, the sign-in form no longer shows the name of the person who left.
 
+WebDAV: clients that don't ask for compressed answers no longer get gzipped ones.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
