@@ -552,3 +552,16 @@ def test_player_settings_and_the_videos_view_follow_the_person(client, auth_head
     assert saved["subSize"] == "l" and saved["speed"] == 1.5 and saved["subsByAudio"] == {"en": "off"}
     for bad in ({"speed": 9}, {"subsByAudio": {"en": "x" * 40}}, {"audioLang": "not a language"}):
         assert client.put("/api/auth/me/preferences", json={"player": bad}, headers=auth_headers).status_code == 422
+
+
+def test_a_kids_own_phone_uploads_are_their_camera_folder(monkeypatch):
+    """FM-9: a clip sent with Kiboto's own phone uploader is a home video the household marked, so a
+    kid's age limit lets it through like DCIM."""
+    from backend.services import photo_settings, video_ratings
+
+    path = f"/mnt/storage/homes/kid/{photo_settings.PHONE_UPLOADS}/clip-0001.mov"
+    entry = {**video_names.classify(path), "path": path, "indexed": True}
+    assert entry["kind"] == "home" and entry["home_by"] == "homedir"
+    monkeypatch.setattr(video_ratings, "limit_for", lambda _u: {"country": "US", "max_age": 13, "unrated": False})
+    check = video_ratings.gate("kid")
+    assert check is not None and check(entry)

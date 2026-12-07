@@ -448,6 +448,8 @@ Share links, app backup downloads and data exports of files or folders named in 
 
 Photos: the upgrade no longer turns on adding phone and import folders by themselves for installs set up after October; only installs set up from this version on start with it on.
 
+Videos: clips a kid sends with the phone uploader now count as home videos from their camera folder, so their age limit no longer hides them.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

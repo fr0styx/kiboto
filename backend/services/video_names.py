@@ -46,6 +46,7 @@ _HOME_DIRS = {
     "vidéos perso",
     "videos caseros",
     "家庭视频",
+    "phone uploads",  # photo_settings.PHONE_UPLOADS: Kiboto's own uploader is a person's camera folder (FM-9)
 }
 _SHOW_DIRS = {"tv", "tv shows", "shows", "series", "serien", "séries", "电视剧"}
 _CAMERA_NAME = re.compile(
