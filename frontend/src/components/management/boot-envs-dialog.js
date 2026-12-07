@@ -11,6 +11,56 @@ import { showDangerConfirm, showToast } from '../../toast.js';
 
 const DLG_ID = 'machine-boot-envs-dialog';
 
+/**
+ * What "Make permanent" puts back and keeps (OSIMAGE-2), from the server's look at the copy: the
+ * accounts made, deleted or changed since, the passwords and keys kept from today.
+ * @param {any} seen what /promote-preview said, or null when it could not say
+ */
+export function promoteConfirmHtml(seen) {
+  const said = t(
+    'hbe.promote_confirm',
+    "At the next start this copy becomes the main system. Debian's packages, Kiboto, its settings, the accounts and what each may open go back to how they were then. Kept from today: passwords changed since and keys added since; everyone signs in again. Apps keep their current data. The current system is kept as a copy until you delete it. Kiboto does not restart the machine; restart it when you are ready."
+  );
+  const acc = seen?.accounts;
+  const rows = [];
+  const row = (names, key, english) => {
+    if (names?.length) rows.push(html`<li>${t(key, english, { names: names.join(', ') })}</li>`);
+  };
+  if (acc) {
+    row(acc.added, 'hbe.back_added', 'Accounts made since, gone after the restart: {names}');
+    row(acc.removed, 'hbe.back_removed', 'Accounts deleted since, back after the restart: {names}');
+    row(acc.role, 'hbe.back_role', 'Accounts whose role or access goes back: {names}');
+    row(acc.password, 'hbe.back_sign_in', "Accounts that keep today's password: {names}");
+    if (!rows.length) rows.push(html`<li>${t('hbe.back_same', 'No account changed since this copy was made.')}</li>`);
+  } else {
+    rows.push(html`<li>${t('hbe.back_unknown', "Kiboto could not compare this copy's accounts with today's.")}</li>`);
+  }
+  if (seen?.keys?.length)
+    rows.push(html`<li>${t('hbe.back_keys', 'Keys added since that are kept: {n}', { n: seen.keys.length })}</li>`);
+  return String(html`<p>${said}</p><ul>${rows}</ul>`);
+}
+
+/** Asks first, saying what goes back; the server's look at the copy comes before the question. */
+export async function confirmPromote(name, onConfirm) {
+  let seen;
+  try {
+    seen = await api.get(`/api/system/machine/boot-environments/promote-preview?name=${encodeURIComponent(name)}`, {
+      dedupe: false,
+    });
+  } catch {
+    seen = null; // said in the question: the accounts could not be compared
+  }
+  showDangerConfirm(
+    t('hbe.promote_confirm_title', 'Make this copy the main system?'),
+    promoteConfirmHtml(seen),
+    onConfirm,
+    undefined,
+    {
+      allowHtml: true,
+    }
+  );
+}
+
 function when(seconds, fallback) {
   const n = Number(seconds) || 0;
   return n ? formatDateTime(new Date(n * 1000), undefined, fallback || '') : fallback || '';
@@ -242,29 +292,22 @@ export async function openBootEnvironmentsDialog() {
     const promote = target?.closest('[data-hbe-promote]');
     if (promote) {
       const name = promote.getAttribute('data-hbe-promote') || '';
-      showDangerConfirm(
-        t('hbe.promote_confirm_title', 'Make this copy the main system?'),
-        t(
-          'hbe.promote_confirm',
-          "At the next start this copy becomes the main system: Debian's packages, Kiboto and its settings as they were then. Apps keep their current data. The current system is kept as a copy you can start from. Kiboto does not restart the machine; restart it when you are ready."
-        ),
-        async () => {
-          try {
-            show(await api.post('/api/system/machine/boot-environments/promote', { name }));
-            showToast(
-              t('hbe.promote_done', 'Chosen. The copy becomes the main system when you restart the machine.'),
-              'success'
-            );
-          } catch (err) {
-            showToast(
-              t('hbe.promote_failed', "Couldn't make this copy the main system: {why}", {
-                why: serverSaid(err?.body, err?.message || ''),
-              }),
-              'error'
-            );
-          }
+      confirmPromote(name, async () => {
+        try {
+          show(await api.post('/api/system/machine/boot-environments/promote', { name }));
+          showToast(
+            t('hbe.promote_done', 'Chosen. The copy becomes the main system when you restart the machine.'),
+            'success'
+          );
+        } catch (err) {
+          showToast(
+            t('hbe.promote_failed', "Couldn't make this copy the main system: {why}", {
+              why: serverSaid(err?.body, err?.message || ''),
+            }),
+            'error'
+          );
         }
-      );
+      });
       return;
     }
     const del = target?.closest('[data-hbe-delete]');

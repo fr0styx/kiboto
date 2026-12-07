@@ -29,6 +29,7 @@ from typing import Any
 
 from backend.config import HOST_PROC, logger
 from backend.errors import SaidError
+from backend.services import boot_carry
 
 BOOT_ENV_PREFIX = "kiboto-pre-"
 _COPY_NAME = re.compile(r"^@" + re.escape(BOOT_ENV_PREFIX) + r"[A-Za-z0-9._+-]{1,80}$")
@@ -306,16 +307,19 @@ def to_prune(copies: list[dict[str, Any]], keep: int = MAX_BOOT_ENVS, once: str 
     """The copies that go (newest first in, as _copies gives them): all but `keep`, where the newest
     copy made before a Kiboto update always stays (A4). Debian's daily security fixes make a copy
     every 12 hours, and after a few days they had pushed it out: the one copy most wanted when an
-    update goes wrong. The copy chosen to start once (`once`) stays too, until that start (A15)."""
-    newest_kiboto = next((c for c in copies if c.get("kind") == "kiboto"), None)
-    chosen = next((c for c in copies if once and c.get("name") == once), None)
+    update goes wrong. The copy chosen to start once (`once`) stays too, until that start (A15). The
+    system that was main before "Make permanent" (a rollback copy) stays until the owner deletes it,
+    and does not count among the `keep` (OSIMAGE-2: it was pruned two days later)."""
+    others = [c for c in copies if c.get("kind") != "rollback"]
+    newest_kiboto = next((c for c in others if c.get("kind") == "kiboto"), None)
+    chosen = next((c for c in others if once and c.get("name") == once), None)
     kept = [c for c in (newest_kiboto, chosen) if c is not None]
-    for c in copies:
+    for c in others:
         if len(kept) >= keep:
             break
         if c not in kept:
             kept.append(c)
-    return [c for c in copies if c not in kept]
+    return [c for c in others if c not in kept]
 
 
 def _has_zfs(root: str, version: str) -> bool:
@@ -651,6 +655,47 @@ def _grub_modules_from(current: str, staged: str) -> None:
         shutil.copytree(src, dst, symlinks=True)
 
 
+def _list_into(staged: str, data_dir: str, copies: list[dict[str, Any]]) -> None:
+    """The list of copies, written into the staged copy's own data folder (when it is in the copy:
+    a data folder elsewhere is the same after the swap, and refresh_list puts it right)."""
+    path = boot_carry.inside(staged, _status_file(data_dir))
+    if not os.path.isdir(os.path.dirname(path)):
+        return
+    rows = [{k: c.get(k, "") for k in ("name", "made_at", "before", "kind")} for c in copies]
+    try:
+        _write(path, json.dumps({"copies": rows}, indent=1))
+    except OSError:
+        logger.warning("[Boot envs] the list of copies could not be written into the copy", exc_info=True)
+
+
+def refresh_list(
+    data_dir: str = "", *, layout: dict[str, Any] | None = None, run_fn: Run | None = None, top: str = TOP
+) -> bool:
+    """Root, at every start of the root service: the list the page shows follows the copies on the
+    system disk (after "Make permanent" the list is the copy's own, from the day it was made).
+    Returns whether it changed. The system disk only: nothing here wakes a drive."""
+    info = detect_root_layout() if layout is None else layout
+    if info.get("root_fs") != "btrfs" or not info.get("root_source"):
+        return False
+    runner = run_fn or _default_run
+    try:
+        with _acquire_top_lock():
+            os.makedirs(top, mode=0o700, exist_ok=True)
+            runner(["mount", "-o", "subvolid=5", str(info["root_source"]), top])
+            try:
+                copies = _copies(top)
+            finally:
+                runner(["umount", top])
+    except subprocess.SubprocessError as e:
+        logger.warning("[Boot envs] the system disk could not be read for the list of copies: %s", e)
+        return False
+    saved = _read_status(data_dir).get("copies")
+    if [c["name"] for c in copies] == [r.get("name") for r in saved or [] if isinstance(r, dict)]:
+        return False
+    save_list(data_dir, copies)
+    return True
+
+
 def _drop_staged(top: str, runner: Run, btrfs: str) -> None:
     if os.path.isdir(os.path.join(top, STAGED)):
         runner([btrfs, "subvolume", "delete", os.path.join(top, STAGED)])
@@ -687,6 +732,7 @@ def promote_copy(
     made = time.time() if now is None else now
     backup = f"@{BOOT_ENV_PREFIX}rollback-{_stamp(made)}"
     root = str(info["root_source"])
+    carried: dict[str, list[str]] = {"keys": [], "passwords": []}
     with _acquire_top_lock():
         os.makedirs(top, mode=0o700, exist_ok=True)
         runner(["mount", "-o", "subvolid=5", root, top])
@@ -709,6 +755,8 @@ def promote_copy(
                 fstab = os.path.join(staged, "etc", "fstab")
                 _write(fstab, _fstab_for(_read_first(fstab), name, STAGED))
                 _grub_modules_from(current, staged)
+                # today's keys it lacks and today's changed passwords go into it (OSIMAGE-2)
+                carried = boot_carry.carry_forward(staged, data_dir)
                 # the menu the new main system needs: the copies, and the system that is main now
                 rollback = {
                     "name": backup,
@@ -718,6 +766,10 @@ def promote_copy(
                     "kver": _kernel(os.path.join(current, "boot"), current),
                 }
                 after = [rollback, *copies][:MAX_BOOT_ENVS]  # the copy made main stays a copy too
+                # the list the page reads after the swap is the copy's own (its data folder is in it):
+                # written now as the disk will be then, since the copy's Kiboto may be too old to
+                # read the disk again at its start
+                _list_into(staged, data_dir, [rollback, *copies])
                 os.makedirs(os.path.join(staged, "etc", "grub.d"), exist_ok=True)
                 _write(os.path.join(staged, GRUB_SCRIPT_IN_COPY), grub_script(top, disk, after, uuid_esp), 0o755)
                 mark = json.dumps({"name": backup, "made_at": made, "kind": "rollback", "before": ""})
@@ -764,7 +816,36 @@ def promote_copy(
         raise
     _note(data_dir, "once", None)
     _note(data_dir, "promote", {"name": name, "at": time.time(), "backup": backup})
-    return {"ok": True, "promote": name, "previous_saved_as": backup}
+    return {"ok": True, "promote": name, "previous_saved_as": backup, "carried": carried}
+
+
+def promote_preview(
+    name: str,
+    *,
+    layout: dict[str, Any] | None = None,
+    run_fn: Run | None = None,
+    top: str = TOP,
+    data_dir: str = "",
+) -> dict[str, Any]:
+    """Root, reading only: what making `name` the main system would put back and what it keeps from
+    today (boot_carry.preview), for the confirmation."""
+    info = detect_root_layout() if layout is None else layout
+    runner = run_fn or _default_run
+    if info.get("root_fs") != "btrfs" or not info.get("menu_entries"):
+        raise SaidError("This system disk keeps no copies the boot menu can start.", "boot_once_no_menu")
+    if not _COPY_NAME.fullmatch(str(name or "")):
+        raise SaidError("There is no such copy.", "boot_once_unknown")
+    with _acquire_top_lock():
+        os.makedirs(top, mode=0o700, exist_ok=True)
+        runner(["mount", "-o", "subvolid=5", str(info["root_source"]), top])
+        try:
+            copy = next((c for c in _copies(top) if c["name"] == name), None)
+            if copy is None:
+                raise SaidError("There is no such copy.", "boot_once_unknown")
+            seen = boot_carry.preview(os.path.join(top, name), data_dir)
+        finally:
+            runner(["umount", top])
+    return {"name": name, "made_at": copy["made_at"], **seen}
 
 
 def _undo_promote(info: dict[str, Any], runner: Run, top: str, esp: str, grub_script_path: str, data_dir: str) -> bool:

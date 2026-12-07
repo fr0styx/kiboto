@@ -106762,7 +106762,7 @@
   },
   "/api/v1/system/machine/boot-environments/promote": {
    "post": {
-    "description": "This copy becomes the main system at the next start; the current system is kept as a copy.\nThe copy swaps itself in at that start (the running system can't be swapped while it runs).\nKiboto never restarts the machine: the person does, when ready.",
+    "description": "This copy becomes the main system at the next start; the current system is kept as a copy.\nThe copy swaps itself in at that start (the running system can't be swapped while it runs).\nKiboto never restarts the machine: the person does, when ready. `carried`: what the copy keeps\nfrom today: `keys` (key files added to it) and `passwords` (accounts whose password is today's).",
     "operationId": "promote_boot_environment_api_v1_system_machine_boot_environments_promote_post",
     "requestBody": {
      "content": {
@@ -106796,6 +106796,52 @@
      }
     },
     "summary": "Promote Boot Environment",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/machine/boot-environments/promote-preview": {
+   "get": {
+    "description": "What making this copy the main system would put back (accounts made, deleted or changed since)\nand what it keeps from today (passwords changed since, keys added since), for the confirmation.",
+    "operationId": "preview_promote_boot_environment_api_v1_system_machine_boot_environments_promote_preview_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "maxLength": 96,
+       "minLength": 1,
+       "pattern": "^@kiboto-pre-[A-Za-z0-9._-]+$",
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Preview Promote Boot Environment",
     "tags": [
      "System"
     ],

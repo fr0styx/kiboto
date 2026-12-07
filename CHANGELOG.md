@@ -150,6 +150,8 @@ Companion: the install files and Unraid templates no longer give Kiboto's own co
 
 Kiboto's sign-in cookie alone no longer changes anything: every change, and every terminal or console connection, also needs a page key that only Kiboto's own page holds. An app at another port of the same address that receives the cookie can't act as the person. Pages signed in before the update keep working until their session ends; reading and downloads follow in a later step.
 
+Making an older copy of the system the main one keeps today's keys and today's changed passwords, signs everyone out, and the confirmation lists which accounts go back to that day; the previous system is kept until the owner deletes it.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

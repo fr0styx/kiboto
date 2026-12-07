@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1235 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1236 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1229,6 +1229,7 @@ request and response schemas.
 | `GET` | `/api/v1/system/machine/boot-environments` | any of `system:view`, `system:config` | Return OS root resilience status (mirror/LUKS/filesystem) and pre-upgrade boot snapshots |
 | `POST` | `/api/v1/system/machine/boot-environments/delete` | `system:config` | Deletes a copy of the system kept before an update: on a full system disk, what it holds on to comes free |
 | `POST` | `/api/v1/system/machine/boot-environments/promote` | `system:config` | This copy becomes the main system at the next start; the current system is kept as a copy |
+| `GET` | `/api/v1/system/machine/boot-environments/promote-preview` | `system:config` | What making this copy the main system would put back (accounts made, deleted or changed since) and what it keeps from today (passwords ch… |
 | `DELETE` | `/api/v1/system/machine/boot-environments/start-once` | `system:config` | The next start is the usual system after all (A4) |
 | `POST` | `/api/v1/system/machine/boot-environments/start-once` | `system:config` | The next start runs this copy kept before an update, the one after it the usual system (A4) |
 | `GET` | `/api/v1/system/machine/boot-profile` | any of `system:view`, `system:config` | Returns systemd boot timing stages and slowest startup units (`systemd-analyze`) |

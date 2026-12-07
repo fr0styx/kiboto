@@ -74,4 +74,38 @@ describe('boot-envs-dialog permanent rollback (Batch 5)', () => {
     expect(box.querySelector('[data-hbe-promote]')).toBeNull();
     expect(box.querySelector('[data-hbe-once]')).toBeNull();
   });
+
+  it('says what goes back and what is kept before asking (OSIMAGE-2)', async () => {
+    const { confirmPromote, promoteConfirmHtml } = await import('../components/management/boot-envs-dialog.js');
+    const seen = {
+      accounts: { added: ['den'], removed: ['old-kid'], role: ['sam'], password: ['sam', 'pat'] },
+      keys: ['pools/tank.cred'],
+    };
+    apiGet.mockResolvedValueOnce(seen);
+    const onConfirm = vi.fn();
+    showDangerConfirm.mockImplementationOnce(() => {});
+    await confirmPromote('@kiboto-pre-20261201-010203', onConfirm);
+    expect(apiGet).toHaveBeenCalledWith(
+      '/api/system/machine/boot-environments/promote-preview?name=%40kiboto-pre-20261201-010203',
+      { dedupe: false }
+    );
+    const [, body, , , opts] = showDangerConfirm.mock.calls[0];
+    expect(opts).toEqual({ allowHtml: true });
+    expect(body).toContain('go back to how they were then');
+    expect(body).toContain('Accounts made since, gone after the restart: den');
+    expect(body).toContain('Accounts deleted since, back after the restart: old-kid');
+    expect(body).toContain('Accounts whose role or access goes back: sam');
+    expect(body).toContain('Accounts that keep today&#039;s password: sam, pat');
+    expect(body).toContain('Keys added since that are kept: 1');
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    expect(promoteConfirmHtml({ accounts: { added: [], removed: [], role: [], password: [] }, keys: [] })).toContain(
+      'No account changed since this copy was made.'
+    );
+    expect(promoteConfirmHtml(null)).toContain('could not compare this copy&#039;s accounts');
+    apiGet.mockRejectedValueOnce(new Error('older door'));
+    showDangerConfirm.mockImplementationOnce(() => {});
+    await confirmPromote('@kiboto-pre-x', onConfirm);
+    expect(showDangerConfirm.mock.calls[1][1]).toContain('could not compare');
+  });
 });

@@ -1066,11 +1066,29 @@ async def delete_boot_environment(
     return await asyncio.to_thread(boot_environments.boot_environment_status)
 
 
+@router.get("/system/machine/boot-environments/promote-preview", dependencies=[Depends(require_scope("system:config"))])
+async def preview_promote_boot_environment(
+    name: str = Query(..., min_length=1, max_length=96, pattern=r"^@kiboto-pre-[A-Za-z0-9._-]+$"),
+):
+    """What making this copy the main system would put back (accounts made, deleted or changed since)
+    and what it keeps from today (passwords changed since, keys added since), for the confirmation."""
+    from backend import door
+    from backend.services import boot_environments
+
+    if not machine_key.active():
+        raise HTTPException(status_code=404, detail="Not found")
+    try:
+        return await asyncio.to_thread(door.via, "boot.promote_preview", boot_environments.promote_preview, name=name)
+    except ValueError as e:
+        raise ApiError(409, str(e), "boot_promote", text=getattr(e, "text", None)) from e
+
+
 @router.post("/system/machine/boot-environments/promote", dependencies=[Depends(require_scope("system:config"))])
 async def promote_boot_environment(req: StartOnceRequest):
     """This copy becomes the main system at the next start; the current system is kept as a copy.
     The copy swaps itself in at that start (the running system can't be swapped while it runs).
-    Kiboto never restarts the machine: the person does, when ready."""
+    Kiboto never restarts the machine: the person does, when ready. `carried`: what the copy keeps
+    from today: `keys` (key files added to it) and `passwords` (accounts whose password is today's)."""
     from backend import door
     from backend.config import logger
     from backend.services import boot_environments
@@ -1090,7 +1108,12 @@ async def promote_boot_environment(req: StartOnceRequest):
             500, "The copy could not be made the main system. The next start is the current system.", "boot_promote"
         ) from e
     status = await asyncio.to_thread(boot_environments.boot_environment_status)
-    return {**status, "previous_saved_as": res.get("previous_saved_as", "")}
+    carried = res.get("carried") if isinstance(res.get("carried"), dict) else {}
+    return {
+        **status,
+        "previous_saved_as": res.get("previous_saved_as", ""),
+        "carried": {k: list(carried.get(k) or []) for k in ("keys", "passwords")},
+    }
 
 
 class SshAdminKeysRequest(BaseModel):

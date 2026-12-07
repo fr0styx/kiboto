@@ -602,6 +602,10 @@ def _packages(name: str) -> Callable[[], Any]:
                 boot_environments.keep_hooks(native_update.PREFIX, DATA_DIR)
             except OSError as e:
                 logger.warning("[Door] the hook that keeps copies of the system could not be written: %s", e)
+            try:
+                boot_environments.refresh_list(DATA_DIR)  # after "Make permanent" the list is the copy's own
+            except (OSError, ValueError) as e:
+                logger.warning("[Door] the list of copies of the system could not be read again: %s", e)
             return native_update.add_missing_tools(current)
         if name == "security":
             from backend.services import security_updates
@@ -1269,6 +1273,13 @@ def _boot_promote_copy(name: str) -> dict[str, Any]:
     return boot_environments.promote_copy(name, data_dir=DATA_DIR)
 
 
+def _boot_promote_preview(name: str) -> dict[str, Any]:
+    """Reads only: what "Make permanent" of this copy would put back and keep (OSIMAGE-2)."""
+    from backend.services import boot_environments
+
+    return boot_environments.promote_preview(name, data_dir=DATA_DIR)
+
+
 def _debian_updates() -> bool:
     """Debian's point releases, on a click (A10): a unit of its own installs them."""
     from backend.services import debian_updates
@@ -1799,6 +1810,7 @@ OPERATIONS: dict[str, Operation] = {
     "boot.start_once": Operation(_boot_start_once, {"name": TEXT}, max_len=96),
     "boot.cancel_once": Operation(_boot_cancel_once, {}),
     "boot.promote_copy": Operation(_boot_promote_copy, {"name": TEXT}, max_len=96),
+    "boot.promote_preview": Operation(_boot_promote_preview, {"name": TEXT}, max_len=96),
     "boot.delete_copy": Operation(_boot_delete_copy, {"name": TEXT}, max_len=96),
 }
 

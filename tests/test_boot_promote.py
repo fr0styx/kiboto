@@ -16,6 +16,7 @@ from types import SimpleNamespace
 import pytest
 
 from backend.errors import SaidError
+from backend.services import boot_carry
 from backend.services import boot_environments as be
 
 COPY = "@kiboto-pre-2.1.1-20261201-010203"
@@ -72,6 +73,7 @@ def disk(tmp_path, monkeypatch):
             return SimpleNamespace(returncode=0, stdout="".join(f"{k}={v}\n" for k, v in env.items()), stderr="")
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
+    monkeypatch.setattr(boot_carry, "KEYS_DIR", str(tmp_path / "keys"))  # never the machine's own
     monkeypatch.setattr(be, "TOP_LOCK", str(tmp_path / "be.lock"))
     monkeypatch.setattr(be, "TOP", str(top))
     monkeypatch.setattr(be, "GRUB_SCRIPT", str(tmp_path / "42_kiboto"))
@@ -224,6 +226,206 @@ def test_the_list_of_copies_keeps_the_note(disk):
     _promote(disk)
     be.save_list(str(disk.data), be._copies(str(disk.top)))
     assert json.loads((disk.data / be.STATUS_NAME).read_text(encoding="utf-8"))["promote"]["name"] == COPY
+
+
+# --- what "Make permanent" keeps from today and what goes back (OSIMAGE-2) ------------------------
+
+
+def _users(db: Path, people: dict[str, tuple[str, str, str]], sessions: int = 0) -> None:
+    """A users database: id -> (name, password hash, role)."""
+    import sqlite3
+
+    db.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, password_hash TEXT, role_id TEXT, "
+        "status TEXT DEFAULT 'active', must_change_password INTEGER DEFAULT 0)"
+    )
+    conn.execute("CREATE TABLE sessions (session_id_hash TEXT PRIMARY KEY, user_id TEXT)")
+    for uid, (name, pw, role) in people.items():
+        conn.execute(
+            "INSERT INTO users (id, username, password_hash, role_id) VALUES (?, ?, ?, ?)", (uid, name, pw, role)
+        )
+    for n in range(sessions):
+        conn.execute("INSERT INTO sessions VALUES (?, 'u1')", (f"s{n}",))
+    conn.commit()
+    conn.close()
+
+
+def _today_and_then(disk) -> None:
+    keys = Path(boot_carry.KEYS_DIR)
+    (keys / "pools").mkdir(parents=True)
+    (keys / "data-key.cred").write_bytes(b"today's data key")
+    (keys / "pools" / "tank.cred").write_bytes(b"tank, encrypted since")
+    (keys / "pools" / "half.cred.next").write_bytes(b"being written")
+    copy_keys = Path(boot_carry.inside(str(disk.top / COPY), boot_carry.KEYS_DIR))
+    copy_keys.mkdir(parents=True)
+    (copy_keys / "data-key.cred").write_bytes(b"that day's data key")
+    _users(
+        disk.data / "users.db",
+        {"u1": ("sam", "hash-new", "admin"), "u2": ("pat", "hash-p", "family"), "u4": ("den", "hash-d", "family")},
+    )
+    _users(
+        Path(boot_carry.inside(str(disk.top / COPY), str(disk.data / "users.db"))),
+        {"u1": ("sam", "hash-leaked", "admin"), "u2": ("pat", "hash-p", "admin"), "u3": ("old-kid", "hash-k", "kid")},
+        sessions=3,
+    )
+
+
+def test_making_a_copy_permanent_keeps_todays_keys_and_passwords(disk):
+    import sqlite3
+
+    _today_and_then(disk)
+    res = _promote(disk)
+    assert res["carried"] == {"keys": ["pools/tank.cred"], "passwords": ["sam"]}
+    staged = disk.top / be.STAGED
+    staged_keys = Path(boot_carry.inside(str(staged), boot_carry.KEYS_DIR))
+    assert (staged_keys / "pools" / "tank.cred").read_bytes() == b"tank, encrypted since"
+    assert (staged_keys / "data-key.cred").read_bytes() == b"that day's data key"  # add only: nothing replaced
+    assert not (staged_keys / "pools" / "half.cred.next").exists()
+    conn = sqlite3.connect(boot_carry.inside(str(staged), str(disk.data / "users.db")))
+    rows = dict(conn.execute("SELECT username, password_hash FROM users").fetchall())
+    assert rows == {"sam": "hash-new", "pat": "hash-p", "old-kid": "hash-k"}  # the leaked password is gone
+    assert conn.execute("SELECT count(*) FROM sessions").fetchone()[0] == 0  # everyone signs in again
+    conn.close()
+    # the copy itself is as it was: only the staged one changed
+    then = boot_carry.accounts(boot_carry.inside(str(disk.top / COPY), str(disk.data / "users.db")))
+    assert then["u1"]["password_hash"] == "hash-leaked"
+
+
+def test_the_confirmation_lists_what_goes_back(disk):
+    _today_and_then(disk)
+    seen = be.promote_preview(COPY, layout=dict(LAYOUT), run_fn=disk.run, top=str(disk.top), data_dir=str(disk.data))
+    assert seen["accounts"] == {"added": ["den"], "removed": ["old-kid"], "password": ["sam"], "role": ["pat"]}
+    assert seen["keys"] == ["pools/tank.cred"] and seen["name"] == COPY and seen["made_at"] == 1764550923
+    assert disk.calls[0][:3] == ["mount", "-o", "subvolid=5"] and disk.calls[-1][0] == "umount"
+    assert not (disk.top / be.STAGED).exists()  # it only reads
+    with pytest.raises(SaidError):
+        be.promote_preview("@kiboto-pre-gone-1", layout=dict(LAYOUT), run_fn=disk.run, top=str(disk.top))
+    with pytest.raises(SaidError):
+        be.promote_preview("../etc", layout=dict(LAYOUT), run_fn=disk.run, top=str(disk.top))
+    with pytest.raises(SaidError):
+        be.promote_preview(COPY, layout=dict(LAYOUT, root_fs="ext4"), run_fn=disk.run, top=str(disk.top))
+    # a copy without Kiboto's accounts: nothing to compare, said as such
+    assert (
+        be.promote_preview(OLD, layout=dict(LAYOUT), run_fn=disk.run, top=str(disk.top), data_dir=str(disk.data))[
+            "accounts"
+        ]
+        is None
+    )
+
+
+def test_a_copy_without_accounts_or_keys_is_made_permanent_as_before(disk):
+    res = _promote(disk)
+    assert res["carried"] == {"keys": [], "passwords": []}
+    assert boot_carry.carry_forward(str(disk.top / OLD), "") == {"keys": [], "passwords": []}
+    assert boot_carry.accounts(str(disk.data / "nothing.db")) == {}
+    (disk.data / "broken.db").write_bytes(b"not a database at all, just bytes")
+    assert boot_carry.accounts(str(disk.data / "broken.db")) == {}
+
+
+def test_the_system_that_was_main_stays_until_the_owner_deletes_it():
+    def c(name, kind, made):
+        return {"name": name, "kind": kind, "made_at": made}
+
+    copies = [
+        c("apt9", "apt", 9),
+        c("apt8", "apt", 8),
+        c("apt7", "apt", 7),
+        c("rollback6", "rollback", 6),
+        c("apt5", "apt", 5),
+        c("apt4", "apt", 4),
+        c("apt3", "apt", 3),
+        c("rollback2", "rollback", 2),
+    ]
+    gone = [x["name"] for x in be.to_prune(copies, keep=5)]
+    assert gone == ["apt3"]  # five others kept; the two rollback copies never count and never go
+
+
+def test_the_list_after_the_restart_is_the_disk_as_it_will_be(disk):
+    _today_and_then(disk)  # the data folder is inside the copy, as on the machine
+    res = _promote(disk)
+    staged = disk.top / be.STAGED
+    listed = json.loads(Path(boot_carry.inside(str(staged), str(disk.data / be.STATUS_NAME))).read_text("utf-8"))
+    names = [c["name"] for c in listed["copies"]]
+    assert names == [res["previous_saved_as"], COPY, OLD]  # the rollback copy, and the copy made main stays one
+    assert listed["copies"][0]["kind"] == "rollback" and "promote" not in listed and "once" not in listed
+
+
+def test_a_data_folder_outside_the_copy_is_left_to_the_start(disk):
+    res = _promote(disk)  # no data folder inside the copy: nothing written there, nothing fails
+    assert res["ok"] and not Path(boot_carry.inside(str(disk.top / be.STAGED), str(disk.data))).exists()
+
+
+def test_the_list_follows_the_disk_at_the_start(disk):
+    listed = disk.data / be.STATUS_NAME
+    note = {"name": COPY, "at": 1.0, "backup": "@kiboto-pre-rollback-1"}
+    listed.write_text(json.dumps({"copies": [{"name": COPY, "made_at": 1, "before": "", "kind": ""}], "promote": note}))
+    (disk.top / "@kiboto-pre-rollback-20261202-000000" / "etc" / "kiboto").mkdir(parents=True)
+    mark = {"name": "@kiboto-pre-rollback-20261202-000000", "made_at": 1796169600, "kind": "rollback", "before": ""}
+    (disk.top / "@kiboto-pre-rollback-20261202-000000" / be.MARK).write_text(json.dumps(mark))
+    lay = dict(LAYOUT)
+    assert be.refresh_list(str(disk.data), layout=lay, run_fn=disk.run, top=str(disk.top)) is True
+    now = json.loads(listed.read_text("utf-8"))
+    assert [c["name"] for c in now["copies"]] == ["@kiboto-pre-rollback-20261202-000000", COPY, OLD]
+    assert now["promote"] == note  # the notes stay
+    assert disk.calls[-1][0] == "umount"
+    assert be.refresh_list(str(disk.data), layout=lay, run_fn=disk.run, top=str(disk.top)) is False
+    assert be.refresh_list(str(disk.data), layout=dict(LAYOUT, root_fs="ext4"), run_fn=disk.run) is False
+
+    def fails(cmd, **_kw):
+        raise subprocess.CalledProcessError(32, cmd, stderr="mount: wrong fs type")
+
+    assert be.refresh_list(str(disk.data), layout=lay, run_fn=fails, top=str(disk.top)) is False
+
+
+def test_the_promote_route_says_what_was_carried(monkeypatch):
+    import asyncio
+
+    from backend import door, machine_key
+    from backend.api.machine import StartOnceRequest, promote_boot_environment
+
+    monkeypatch.setattr(machine_key, "active", lambda: True)
+    monkeypatch.setattr(be, "running_from_copy", lambda: False)
+    monkeypatch.setattr(be, "boot_environment_status", lambda **_kw: {"root_fs": "btrfs", "snapshots": []})
+    carried = {"keys": ["pools/tank.cred"], "passwords": ["sam"]}
+    monkeypatch.setattr(door, "via", lambda op, fn, **kw: {"ok": True, "previous_saved_as": "@r", "carried": carried})
+    res = asyncio.run(promote_boot_environment(StartOnceRequest(name=COPY)))
+    assert res["carried"] == carried and res["previous_saved_as"] == "@r"
+    # an older root service says nothing of it: nothing carried is said, not a failure
+    monkeypatch.setattr(door, "via", lambda op, fn, **kw: {"ok": True, "previous_saved_as": "@r"})
+    assert asyncio.run(promote_boot_environment(StartOnceRequest(name=COPY)))["carried"] == {
+        "keys": [],
+        "passwords": [],
+    }
+
+
+def test_the_preview_route(client, auth_headers, monkeypatch):
+    from backend import door, machine_key
+
+    monkeypatch.setattr(machine_key, "active", lambda: True)
+    asked = []
+
+    def via(op, here, **args):
+        asked.append((op, args))
+        if args.get("name") == "@kiboto-pre-gone-1":
+            raise SaidError("There is no such copy.", "boot_once_unknown")
+        return {"name": args["name"], "accounts": None, "keys": []}
+
+    monkeypatch.setattr(door, "via", via)
+    url = "/api/system/machine/boot-environments/promote-preview"
+    r = client.get(url, params={"name": COPY}, headers=auth_headers)
+    assert r.status_code == 200 and asked[-1] == ("boot.promote_preview", {"name": COPY})
+    r = client.get(url, params={"name": "@kiboto-pre-gone-1"}, headers=auth_headers)
+    assert r.status_code == 409 and r.json()["text"]["msg_key"] == "srv.boot_once_unknown"
+    assert client.get(url, params={"name": "../etc"}, headers=auth_headers).status_code == 422
+    monkeypatch.setattr(machine_key, "active", lambda: False)
+    assert client.get(url, params={"name": COPY}, headers=auth_headers).status_code == 404
+    from backend.services import host_door
+
+    assert set(host_door.OPERATIONS["boot.promote_preview"].args) == {"name"}
+    monkeypatch.setattr(be, "promote_preview", lambda name, data_dir="", **_kw: {"name": name, "data_dir": data_dir})
+    assert host_door._boot_promote_preview(COPY)["name"] == COPY
 
 
 # --- the finishing step, run as the copy runs it (with stand-ins for findmnt, mount and mv) -------
