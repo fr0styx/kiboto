@@ -20,3 +20,17 @@ def test_portal_failures_lock_the_account(client, monkeypatch):
     r = client.post("/webdav/auth/login", data={"username": "kimtest", "password": "wrong-password-1"})
     assert r.status_code == 429
     login_lockout.clear(key)
+
+
+def test_a_hook_that_fails_logs_the_name_on_one_line(monkeypatch, caplog):
+    from backend import settings
+
+    def hook(name, **_kw):
+        raise RuntimeError("not reachable")
+
+    monkeypatch.setattr(settings, "test_mode", lambda: False)
+    monkeypatch.setattr(login_lockout, "_LOCK_HOOKS", [hook])
+    with caplog.at_level("WARNING", logger=login_lockout.logger.name):
+        login_lockout._locked("sam\n[Lockout] made up")
+    said = [r.getMessage() for r in caplog.records if r.name == login_lockout.logger.name]
+    assert said == ["[Lockout] a server did not forget the sign-in of sam\\n[Lockout] made up"]

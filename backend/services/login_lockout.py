@@ -116,7 +116,9 @@ def _locked(name: str) -> None:
         try:
             hook(name)
         except (OSError, RuntimeError, ValueError, KeyError):  # a lockout is counted whatever a hook does
-            logger.warning("[Lockout] a server did not forget the sign-in of %s", name, exc_info=True)
+            from backend.logging_config import one_line  # the name comes from a sign-in form
+
+            logger.warning("[Lockout] a server did not forget the sign-in of %s", one_line(name), exc_info=True)
 
 
 def account_key(name: str) -> str:

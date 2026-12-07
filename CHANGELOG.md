@@ -408,6 +408,8 @@ Storage no longer calls an ordinary system disk "System Boot Flash (eMMC)" when 
 
 Videos: reading a very long video name (from a lookup or a play request) no longer keeps the server busy for seconds; a lookup's path is now limited to 4096 characters.
 
+Sign-in lockout: a name typed at a WebDAV or SFTP sign-in can no longer start a line of its own in the log.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
