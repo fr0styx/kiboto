@@ -22,6 +22,7 @@ from backend.api.files.common import _contained, _user_file_headers
 from backend.api.files.media_player import check_rating
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
+from backend.errors import ApiError, said
 from backend.fsutil import atomic_write_json, prune_download, read_json, resolve_within
 from backend.passwords import hash_password, verify_password
 from backend.rate_limit import rate_limit
@@ -201,6 +202,10 @@ async def create_share_link(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """Generates a secure, temporary or password-protected public share link for a file or folder."""
+    if getattr(principal, "role_id", "") in NO_LINK_ROLES:  # like album links (SEC-6)
+        raise ApiError(
+            403, "Kids and guests can't make links for outsiders.", "share_link_role", text=said("share_link_role")
+        )
     target_path = req.path.strip()
     # a public link hands the folder to anyone with the link: it needs write there (B11, SEC-30)
     await asyncio.to_thread(check_user_path_access, target_path, principal, write=True)
@@ -288,6 +293,22 @@ def _maker_account(item: dict[str, Any], users: dict[str, Any] | None = None) ->
     return None if made and float(user.get("created_at") or 0) > made else user
 
 
+# kids and guests make no links for outsiders (SEC-6): one made before stops working and stays
+# listed for an administrator, as a deleted maker's does
+NO_LINK_ROLES = ("kid", "guest")
+
+
+def _maker_may_not_share(item: dict[str, Any], users: dict[str, Any] | None = None) -> bool:
+    """The link's maker is now a kid or a guest: the link is stopped."""
+    maker = _maker_account(item, users) if item.get("created_by") else None
+    return bool(maker) and maker.get("role_id") in NO_LINK_ROLES
+
+
+def _stopped(item: dict[str, Any], users: dict[str, Any] | None = None) -> bool:
+    """The link no longer works for its maker's sake: their account was deleted, or they may not share."""
+    return _maker_deleted(item, users) or _maker_may_not_share(item, users)
+
+
 def _maker_deleted(item: dict[str, Any], users: dict[str, Any] | None = None) -> bool:
     """A link whose maker's account was deleted: it stops working and stays listed for an
     administrator, who can delete it. Links saved before makers were recorded have none."""
@@ -323,6 +344,7 @@ def list_share_links(
         expired = item.get("expires_at") and now > item["expires_at"]
         limit_reached = item.get("max_downloads") and item.get("download_count", 0) >= item["max_downloads"]
         maker_deleted = _maker_deleted(item, users)
+        maker_kid = not maker_deleted and _maker_may_not_share(item, users)
 
         res = dict(item)
         res.pop("password_hash", None)
@@ -332,7 +354,8 @@ def list_share_links(
         res["is_expired"] = bool(expired)
         res["limit_reached"] = bool(limit_reached)
         res["maker_deleted"] = maker_deleted
-        res["is_active"] = not expired and not limit_reached and not maker_deleted
+        res["maker_may_not_share"] = maker_kid
+        res["is_active"] = not expired and not limit_reached and not maker_deleted and not maker_kid
         results.append(res)
 
     results.sort(key=lambda x: x.get("created_at", 0), reverse=True)
@@ -671,7 +694,7 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
 
     if item.get("expires_at") and now > item["expires_at"]:
         return _closed(page, request, "expired", 410, "Share link has expired", maker)
-    if await asyncio.to_thread(_maker_deleted, item):  # kept for an administrator, but stopped
+    if await asyncio.to_thread(_stopped, item):  # kept for an administrator, but stopped
         return _closed(page, request, "gone", 410, "This share link is no longer available")
 
     if item.get("kind") == "upload":  # a send-me-files page: the folder itself is never shown (NFEAT-2)
@@ -821,7 +844,7 @@ async def upload_to_shared_folder(token: str, request: Request):
         raise HTTPException(status_code=404, detail="Share link not found or revoked")
     if item.get("expires_at") and time.time() > item["expires_at"]:
         raise HTTPException(status_code=410, detail="Share link has expired")
-    if await asyncio.to_thread(_maker_deleted, item):
+    if await asyncio.to_thread(_stopped, item):
         raise HTTPException(status_code=410, detail="This link is no longer available.")
     if item.get("has_password"):
         _refuse_if_link_locked(token)

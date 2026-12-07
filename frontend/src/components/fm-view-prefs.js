@@ -10,6 +10,11 @@ export function currentUser() {
   return /** @type {any} */ (globalThis).kibotoUser || null;
 }
 
+/** Kids and guests make no links for outsiders (the server refuses them too); true while the account isn't known. */
+export function canMakeLinks(user = currentUser()) {
+  return !['kid', 'guest'].includes(String(user?.role_id || user?.user?.role_id || ''));
+}
+
 const VIEWS = ['list', 'compact', 'icon', 'column'];
 const SORTS = ['name', 'size', 'type', 'mtime'];
 

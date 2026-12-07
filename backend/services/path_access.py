@@ -56,6 +56,10 @@ def _is_files_admin(principal: AuthenticatedPrincipal | None) -> bool:
     )
 
 
+# guests read and change nothing, their own private folder included (STORAGE-22)
+READ_ONLY_ROLES = ("guest",)
+
+
 def token_folders(principal: Any) -> list[str]:
     """The folders an API token is limited to (COMP-06); empty when it isn't."""
     return list(getattr(principal, "folders", None) or [])
@@ -112,6 +116,8 @@ def check_user_path_access(
     refuse_others_cloud(req_path, principal)
     if _is_files_admin(principal):
         return
+    if write and getattr(principal, "role_id", "") in READ_ONLY_ROLES:
+        raise HTTPException(status_code=403, detail="Guests have read-only access, in their own folder too.")
     raw_path = str(req_path or "").strip()
     raw_norm = os.path.normpath(raw_path).replace("\\", "/")
     candidates = [raw_norm]
@@ -208,6 +214,8 @@ def indexed_path_checker(principal: AuthenticatedPrincipal | None, write: bool =
         return lambda path: within_token_folders(path, folders) and inner(path)
     if _is_files_admin(principal):
         return lambda _path: True
+    if write and getattr(principal, "role_id", "") in READ_ONLY_ROLES:
+        return lambda _path: False
     from backend import places
     from backend.services.share_access import file_level, grants_for
 

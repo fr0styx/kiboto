@@ -73,7 +73,7 @@ def test_a_wrong_password_shows_the_form_again(client, sandbox):
 
 def test_a_stopped_makers_link_gets_a_page(client, sandbox, monkeypatch):
     _link(sandbox, "orphan")
-    monkeypatch.setattr(share_links, "_maker_deleted", lambda item: True)
+    monkeypatch.setattr(share_links, "_maker_deleted", lambda item, *_a, **_kw: True)
     r = client.get("/api/fs/shared/orphan", headers={**BROWSER, "Accept-Language": "zh-CN"})
     assert r.status_code == 410 and '<html lang="zh">' in r.text
 

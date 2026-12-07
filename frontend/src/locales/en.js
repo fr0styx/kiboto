@@ -14021,4 +14021,6 @@ export default {
   "srv.terminal_needs_password": "A terminal into {app} is a root shell on this machine ({reasons}). An administrator's password is needed to open it.",
   "srv.operator_mounts_need_admin": "{app} would reach {reasons}. An administrator's password is needed to allow it.",
   "seclog.admin_pw_for": "{user} gave an administrator's password for an app change",
+  "srv.share_link_role": "Kids and guests can't make links for outsiders.",
+  "links.by_kid": "Made by {who}, a kid or guest: kids and guests make no links, so it no longer works",
 };

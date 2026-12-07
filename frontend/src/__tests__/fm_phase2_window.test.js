@@ -357,6 +357,33 @@ describe('the menus', () => {
     expect(win.openProperties).toHaveBeenCalledWith(expect.objectContaining({ path: '/mnt/user/a/sub' }));
   });
 
+  it('kids and guests are offered no link for outsiders', async () => {
+    const g = /** @type {any} */ (globalThis);
+    const before = g.kibotoUser;
+    g.kibotoUser = { username: 'lea', role_id: 'kid' };
+    try {
+      const win = await open();
+      const sub = win.fileList.find((f) => f.name === 'sub');
+      win.selectedPaths.add(sub.path);
+      win.contextMenu.show(new MouseEvent('contextmenu', { clientX: 1, clientY: 1 }), sub);
+      const acts = [...document.querySelectorAll('#fm-context-menu [data-act]')].map((el) => el.dataset.act);
+      expect(acts).toContain('info');
+      expect(acts).not.toContain('share');
+      expect(acts).not.toContain('ask-files');
+      win.contextMenu.hide();
+      win.handleAction('more-sheet', '/mnt/user/a/sub', 'sub');
+      const labels = vi
+        .mocked(showBottomSheet)
+        .mock.calls.at(-1)[0]
+        .items.map((i) => i.label);
+      expect(labels).toContain('Open in a new tab');
+      expect(labels).not.toContain('Ask for files…');
+      expect(labels).not.toContain('Make a share link');
+    } finally {
+      g.kibotoUser = before;
+    }
+  });
+
   it('the details panel sends the person to Properties', async () => {
     const win = await open();
     win.openProperties = vi.fn();

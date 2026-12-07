@@ -23,7 +23,7 @@ import {
   showActionToast,
 } from '../toast.js';
 import { t } from '../i18n.js';
-import { startingView, saveFilesView, visibleEntries, currentUser } from './fm-view-prefs.js';
+import { startingView, saveFilesView, visibleEntries, currentUser, canMakeLinks } from './fm-view-prefs.js';
 import { setIconLabel } from '../ui/primitives.js';
 import { binColumns, binBar, goesSoon, goesLabel } from './fm-bin-view.js';
 import { partBar } from './fm-part-bar.js';
@@ -2082,7 +2082,8 @@ export class FileManagerWindow {
       this.bulkZipBtn?.toggleAttribute('hidden', inBin);
       this.bulkMoveBtn?.toggleAttribute('hidden', inBin || readOnly);
       this.bulkDeleteBtn?.toggleAttribute('hidden', readOnly);
-      if (this.bulkShareBtn) this.bulkShareBtn.hidden = inBin || count !== 1; // a share link is for one item
+      // a share link is for one item; kids and guests make none
+      if (this.bulkShareBtn) this.bulkShareBtn.hidden = inBin || count !== 1 || !canMakeLinks();
       if (this.bulkDeleteBtn) {
         const del = inBin
           ? t('fm.delete_for_good', 'Delete for good')
@@ -3000,20 +3001,29 @@ export class FileManagerWindow {
           onClick: () => this.handleAction('download', path, oldName),
         });
       }
+      const links = canMakeLinks(); // kids and guests make no links for outsiders
       sheetItems.push(
-        {
-          icon: '🔗',
-          label: t('fm.sheet_share', 'Make a share link'),
-          onClick: () => this.handleAction('share', path, oldName),
-        },
-        ...(isDir
+        ...(links
           ? [
               {
-                icon: '📥',
-                label: t('fmshr.ask_ctx', 'Ask for files…'),
-                writes: true,
-                onClick: () => this.handleAction('ask-files', path, oldName),
+                icon: '🔗',
+                label: t('fm.sheet_share', 'Make a share link'),
+                onClick: () => this.handleAction('share', path, oldName),
               },
+            ]
+          : []),
+        ...(isDir
+          ? [
+              ...(links
+                ? [
+                    {
+                      icon: '📥',
+                      label: t('fmshr.ask_ctx', 'Ask for files…'),
+                      writes: true,
+                      onClick: () => this.handleAction('ask-files', path, oldName),
+                    },
+                  ]
+                : []),
               { icon: '🗂', label: t('fmtab.ctx_new_tab', 'Open in a new tab'), onClick: () => this.openInNewTab(path) },
             ]
           : []),

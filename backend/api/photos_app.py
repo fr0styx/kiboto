@@ -559,6 +559,8 @@ def _album_link_photo(token: str, n: int, key: str, thumb: bool) -> tuple[bytes,
         raise HTTPException(status_code=404, detail="Share link not found or revoked")
     if link.get("expires_at") and time.time() > link["expires_at"]:
         raise HTTPException(status_code=410, detail="Share link has expired")
+    if share_links._stopped(link):  # its maker was deleted, or is now a kid or a guest (SEC-6)
+        raise HTTPException(status_code=410, detail="This share link is no longer available")
     if not photo_albums.view_key_ok(token, key):
         raise HTTPException(status_code=403, detail="Open the album's page again.")
     if thumb:  # the grid: the index's small picture, so the page wakes no drive

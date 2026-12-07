@@ -14021,4 +14021,6 @@ export default {
   "srv.terminal_needs_password": "进入 {app} 的终端就是这台机器上的 root shell（{reasons}）。需要管理员密码才能打开。",
   "srv.operator_mounts_need_admin": "{app} 将能访问 {reasons}。需要管理员密码才能允许。",
   "seclog.admin_pw_for": "{user} 为应用更改输入了管理员的密码",
+  "srv.share_link_role": "儿童和访客不能创建给外部人员的链接。",
+  "links.by_kid": "由 {who}（儿童或访客）创建：儿童和访客不能创建链接，因此它已失效",
 };

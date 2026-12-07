@@ -633,6 +633,7 @@ class SambaEngine:
             from backend.services.user_spaces import homes_root
 
             if os.path.isdir(homes_root()):
+                guests = _guest_names()  # read-only in their own folder too (STORAGE-22)
                 conf_lines.extend(
                     [
                         "[homes]",
@@ -640,6 +641,7 @@ class SambaEngine:
                         "   valid users = %S",
                         "   browseable = no",
                         f"   read only = {'yes' if frozen else 'no'}",
+                        *([f"   read list = {' '.join(sorted(guests))}"] if guests else []),
                         # on Kiboto's own file server each home's access list keeps the group and
                         # everyone else out, and these group bits are its mask: Kiboto's own user
                         # (the web page) can still open what a person saves over the network
@@ -659,7 +661,7 @@ class SambaEngine:
                     for person in os.listdir(homes_root()):
                         if person.lower() in known:
                             owned.to_person(os.path.join(homes_root(), person), smb_accounts.uid_of(person))
-                    conf_lines.extend(_own_versions_sections(known, set(self._shares), frozen))
+                    conf_lines.extend(_own_versions_sections(known, set(self._shares), frozen, guests))
         except Exception:
             logger.debug("[SambaEngine] homes section skipped", exc_info=True)
 
@@ -1242,7 +1244,9 @@ def _files_admin_roles() -> set[str]:
     return out
 
 
-def _own_versions_sections(known: set[str], shares: set[str], frozen: bool) -> list[str]:
+def _own_versions_sections(
+    known: set[str], shares: set[str], frozen: bool, guests: set[str] | None = None
+) -> list[str]:
     """Windows' Previous Versions of each person's own private folder (E3): a section of its own
     for each person whose folder keeps snapshots, as [homes] would give them, naming their own
     snapshots. [homes] can't: Samba fills no name into the snapshot settings, and on btrfs one
@@ -1273,7 +1277,7 @@ def _own_versions_sections(known: set[str], shares: set[str], frozen: bool) -> l
             f"   path = {home}",
             f"   valid users = {person}",
             "   browseable = no",
-            f"   read only = {'yes' if frozen else 'no'}",
+            f"   read only = {'yes' if frozen or person.lower() in (guests or set()) else 'no'}",
             "   create mask = 0660",
             "   directory mask = 0770",
             "   vfs objects = catia fruit streams_xattr recycle shadow_copy2",
@@ -1290,6 +1294,18 @@ def _own_versions_sections(known: set[str], shares: set[str], frozen: bool) -> l
 
 # a person's name as a section of its own: no brackets, no characters smb.conf reads otherwise
 _PERSON_NAME = re.compile(r"[A-Za-z0-9_.@+-]{1,64}")
+
+
+def _guest_names() -> set[str]:
+    """The guests' account names (lower case, only names smb.conf reads as they are): guests only
+    read, over the network too, their own private folder included (STORAGE-22)."""
+    from backend.users_db import list_users
+
+    return {
+        str(u["username"]).lower()
+        for u in list_users()
+        if u.get("role_id") == "guest" and _PERSON_NAME.fullmatch(str(u.get("username") or ""))
+    }
 
 
 def _people_names() -> set[str]:

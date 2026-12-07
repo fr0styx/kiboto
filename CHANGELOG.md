@@ -110,6 +110,10 @@ A terminal or a command into an app with host powers (Docker socket, privileged,
 
 App operators who are not administrators give an app another person's private folder, the virtual machines' disks or a whole pool only with an administrator's password.
 
+Kids and guests can no longer make download or "send me files" links for outsiders; links they made before stop working and stay listed for administrators.
+
+Guests only read their own private folder, over SMB, in Files and through restoring an earlier version too.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

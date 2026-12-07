@@ -311,15 +311,22 @@ def homes_snapshots() -> bool:
 
 
 def may_restore_into(name: str, rel: str, principal: Any) -> None:
-    """A file comes back out of a person's folder snapshot only for someone who may open that
-    folder today (the person, or an administrator of files); PermissionError otherwise."""
-    from backend.services.path_access import user_can_access_path
+    """A file comes back out of a person's folder snapshot only for someone who may change that
+    folder today (the person, or an administrator of files; never a guest, who only reads);
+    PermissionError otherwise."""
+    from fastapi import HTTPException
+
+    from backend.services.path_access import check_user_path_access
 
     pal = _pal()
     live = _live_root(name, pal, _pool_of(name, pal))
     target = os.path.normpath(os.path.join(live, str(rel or "").lstrip("/")))
-    if not (target == live or target.startswith(live + os.sep)) or not user_can_access_path(target, principal):
+    if not (target == live or target.startswith(live + os.sep)):
         raise PermissionError("You don't have access to this folder.")
+    try:
+        check_user_path_access(target, principal, write=True)
+    except HTTPException as e:
+        raise PermissionError(str(e.detail)) from None
 
 
 def own_share(principal: Any) -> str:

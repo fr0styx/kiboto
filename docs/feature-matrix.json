@@ -724,7 +724,8 @@
           "name": "People, roles and sign-in with a second step",
           "beside": "yes",
           "linux": "yes",
-          "os": "yes"
+          "os": "yes",
+          "note": "Kids and guests make no links for outsiders (download, send-me-files or album links); a link one of them made before stops working and stays listed for an administrator. Guests only read, their own private folder included: in the page, over SMB, WebDAV and SFTP, and they restore no earlier versions into it."
         },
         {
           "name": "Start menu: every app in one place, one search, and All apps on phones",

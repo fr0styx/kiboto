@@ -18,11 +18,16 @@ export function linkState(link) {
   return t('links.until', 'Works until {when}', { when: formatDateTime(link.expires_at * 1000) });
 }
 
-/** Who made a link, when it was someone else, or a maker whose account was deleted (the link is stopped). */
+/** Who made a link, when it was someone else, or a maker whose account was deleted or who is now a kid or guest (the link is stopped). */
 export function makerLine(link, me) {
   if (!link.created_by) return '';
   if (link.maker_deleted) {
     return t('links.by_deleted', 'Made by {who}, whose account was deleted: the link no longer works', {
+      who: link.created_by,
+    });
+  }
+  if (link.maker_may_not_share) {
+    return t('links.by_kid', 'Made by {who}, a kid or guest: kids and guests make no links, so it no longer works', {
       who: link.created_by,
     });
   }

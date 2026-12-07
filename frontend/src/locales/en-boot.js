@@ -840,6 +840,7 @@ export default {
   "srv.sec_fixed_snapshots": "Snapshots are on for {folders}.",
   "srv.share_bad_name": "Give the shared folder a name: letters, digits, dots, hyphens or underscores (not global, homes or printers).",
   "srv.share_kiboto_folder": "That is Kiboto's own data folder. Choose another folder.",
+  "srv.share_link_role": "Kids and guests can't make links for outsiders.",
   "srv.share_no_pool": "Make a storage pool first. Kiboto keeps no shared folders on the system disk.",
   "srv.share_outside": "Choose a folder inside {places}.",
   "srv.share_system_disk": "Kiboto keeps no shared folders on the system disk. Choose a folder on one of the pools.",

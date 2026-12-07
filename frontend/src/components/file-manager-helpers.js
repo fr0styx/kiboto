@@ -14,6 +14,7 @@ import { auth, api } from '../api.js';
 import { thumbKind, previewUrl } from './viewer-kit.js';
 import { canPlayHere, describeMedia, mediaInfoUrl } from './media-support.js';
 import { showToast } from '../toast.js';
+import { canMakeLinks } from './fm-view-prefs.js';
 
 import { formatDateTime } from '../format.js';
 import { isCompact } from '../device.js';
@@ -1307,6 +1308,7 @@ export class FmContextMenu {
     this.targetItem = fileItem;
     // where the person may only read, the menu offers nothing that changes the folder
     const mayWrite = this.fm.canWrite !== false;
+    const links = canMakeLinks(); // kids and guests make no links for outsiders
 
     const hasSelection = this.fm.selectedPaths.size > 0;
     const isSingle = this.fm.selectedPaths.size === 1;
@@ -1372,8 +1374,8 @@ export class FmContextMenu {
           (isDir || /\.zip$/i.test(fileItem.name)) &&
           it('photo-import', '🏠', t('fm.ctx_photo_import', 'Bring photos home…')),
         one && isDir && it('icloud-photos', '☁️', t('fm.ctx_icloud_photos', 'Download from iCloud photos…')),
-        one && it('share', '🔗', t('fm.ctx_share', 'Share a link…')),
-        one && isDir && !inBin && mayWrite && it('ask-files', '📥', t('fmshr.ask_ctx', 'Ask for files…')),
+        one && links && it('share', '🔗', t('fm.ctx_share', 'Share a link…')),
+        one && links && isDir && !inBin && mayWrite && it('ask-files', '📥', t('fmshr.ask_ctx', 'Ask for files…')),
         one && !inBin && fileItem.name !== '..' && it('label', '🏷️', t('fm.ctx_label', 'Label…')),
         one && !isDir && this.fm.inspector && it('checksum', '🛡️', t('fm.ctx_checksum', 'Show its SHA-256 checksum')),
         one && it('ask-kib', '✨', t('fm.ask_kib', 'Ask Kib about this')),

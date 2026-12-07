@@ -100,7 +100,14 @@ def test_restoring_out_of_someones_folder_needs_access_to_it(homes, monkeypatch)
     from backend.services import path_access
 
     monkeypatch.setattr(ss, "_pal", lambda: Pal(homes))
-    monkeypatch.setattr(path_access, "user_can_access_path", lambda path, principal, **k: principal == "anna")
+    from fastapi import HTTPException
+
+    def check(path, principal, write=False, **_kw):
+        assert write  # a restore changes the folder: it needs write
+        if principal != "anna":
+            raise HTTPException(status_code=403, detail="You don't have access to this folder.")
+
+    monkeypatch.setattr(path_access, "check_user_path_access", check)
     ss.may_restore_into(f"homes.anna{ss.AUTO_TAG}x", "notes/a.txt", "anna")
     with pytest.raises(PermissionError):
         ss.may_restore_into(f"homes.anna{ss.AUTO_TAG}x", "notes/a.txt", "operator")
