@@ -111,8 +111,11 @@ def _btrfs_candidates(real: str) -> list[dict[str, Any]]:
 def _candidates(real: str) -> list[dict[str, Any]]:
     found = []
     for c in _zfs_candidates(real) + _btrfs_candidates(real):
-        target = resolve_within(os.path.join(c["root"], c["rel"]), c["root"])
-        if target is None or not os.path.isfile(target) or os.path.islink(target):
+        joined = os.path.normpath(os.path.join(os.path.realpath(c["root"]), c["rel"]))
+        target = resolve_within(joined, c["root"])
+        # a link anywhere in the copy (the file or a folder above it) could lead to another share's
+        # file in the same snapshot: only the very path counts (FM-15)
+        if target is None or target != joined or not os.path.isfile(target):
             continue
         st = os.stat(target)
         found.append({**c, "path": target, "size": st.st_size, "mtime": st.st_mtime})

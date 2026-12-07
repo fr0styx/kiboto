@@ -182,6 +182,8 @@ Files and search: another person's private folder opened through its snapshot fo
 
 SMB: a failed sign-in with a name that has no account no longer keeps, shows or forwards that name; it is recorded as "(no such account)", as on the web.
 
+Previous versions: a link kept inside a snapshot is no longer followed, so it can't serve another shared folder's file as a version.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

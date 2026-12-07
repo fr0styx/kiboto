@@ -184,3 +184,24 @@ def test_asking_about_a_file_you_cannot_read_is_refused(client, auth_headers, po
         headers=auth_headers,
     )
     assert r.status_code == 403
+
+
+def test_a_link_inside_a_snapshot_is_never_a_version(client, auth_headers, zfs_share):
+    """FM-15: a link kept in a snapshot (the file, or a folder above it) that leads to another
+    share's file in the same snapshot is not served as the asked file's earlier version."""
+    from backend.services import file_versions
+
+    snap = os.path.join(zfs_share, ".zfs", "snapshot", "auto-4")
+    _write(os.path.join(snap, "Finance", "salaries.txt"), "secret", 4000)
+    os.makedirs(os.path.join(snap, "docs"), exist_ok=True)
+    os.symlink("../Finance/salaries.txt", os.path.join(snap, "docs", "doc.txt"))
+    os.symlink("Finance", os.path.join(snap, "shortcut"))
+    for asked in (os.path.join(zfs_share, "docs", "doc.txt"), os.path.join(zfs_share, "shortcut", "salaries.txt")):
+        assert file_versions.list_versions(asked) == []
+        r = client.get(
+            "/api/fs/versions/download", params={"path": asked, "version": "zfs:auto-4"}, headers=auth_headers
+        )
+        assert r.status_code in (403, 404) and b"secret" not in r.content
+    assert [v["id"] for v in file_versions.list_versions(os.path.join(zfs_share, "docs", "plan.txt"))][:1] == [
+        "zfs:auto-2"
+    ]
