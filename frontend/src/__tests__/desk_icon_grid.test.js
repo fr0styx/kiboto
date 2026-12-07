@@ -156,17 +156,115 @@ describe('the desktop icon grid', () => {
     const el = document.getElementById('management-desktop-icon');
     const from = spot('management-desktop-icon');
     const to = spot('photos-desktop-icon');
-    el.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: from.left + 5, clientY: from.top + 5 }));
-    document.dispatchEvent(
-      new MouseEvent('mousemove', { clientX: to.left + 5 + 3, clientY: to.top + 5 + 2, cancelable: true })
+    el.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        pointerType: 'mouse',
+        button: 0,
+        clientX: from.left + 5,
+        clientY: from.top + 5,
+      })
     );
-    document.dispatchEvent(new MouseEvent('mouseup', {}));
+    document.dispatchEvent(
+      new PointerEvent('pointermove', { clientX: to.left + 5 + 3, clientY: to.top + 5 + 2, cancelable: true })
+    );
+    document.dispatchEvent(new PointerEvent('pointerup', {}));
     // the drop landed on Photos: it takes the next free slot down that column
     expect(spot('management-desktop-icon')).toEqual({ left: colLeft(1), top: rowTop(1) });
     expect(saved()['management-desktop-icon']).toEqual({ left: colLeft(1), top: rowTop(1) });
     const { across, down } = gaps(ids.map(spot));
     expect(across).toEqual([ICON_GAP]); // beside App Center
     expect(down).toEqual([ICON_GAP]); // under Photos
+  });
+});
+
+describe('moving an icon without a mouse (OS10-UI-16)', () => {
+  const ids = ['management-desktop-icon', 'containers-desktop-icon', 'photos-desktop-icon'];
+  const pointer = (type, x, y, extra = {}) =>
+    new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, ...extra });
+
+  it('a finger held a moment picks the icon up; a quick swipe or tap does not', async () => {
+    vi.useFakeTimers();
+    try {
+      const { initDraggableDesktopIcons } = await import('../components/dock/desktop-icons.js');
+      desktop(ids);
+      initDraggableDesktopIcons();
+      boxesFromStyle();
+      const el = document.getElementById('management-desktop-icon');
+      const from = spot('management-desktop-icon');
+      // a swipe: moved before the hold
+      el.dispatchEvent(pointer('pointerdown', from.left + 5, from.top + 5, { pointerType: 'touch' }));
+      document.dispatchEvent(pointer('pointermove', from.left + 60, from.top + 5));
+      vi.advanceTimersByTime(1000);
+      document.dispatchEvent(pointer('pointerup', from.left + 60, from.top + 5));
+      expect(spot('management-desktop-icon')).toEqual(from);
+      expect(el.classList.contains('dragging')).toBe(false);
+      // held, then dragged to the third column
+      el.dispatchEvent(pointer('pointerdown', from.left + 5, from.top + 5, { pointerType: 'touch' }));
+      vi.advanceTimersByTime(600);
+      expect(el.classList.contains('dragging')).toBe(true);
+      document.dispatchEvent(pointer('pointermove', colLeft(3) + 5, rowTop(2) + 5));
+      document.dispatchEvent(pointer('pointerup', colLeft(3) + 5, rowTop(2) + 5));
+      expect(spot('management-desktop-icon')).toEqual({ left: colLeft(3), top: rowTop(2) });
+      expect(saved()['management-desktop-icon']).toEqual({ left: colLeft(3), top: rowTop(2) });
+      // a drag the browser takes back (pointercancel) puts the icon back
+      el.dispatchEvent(pointer('pointerdown', colLeft(3) + 5, rowTop(2) + 5, { pointerType: 'mouse', button: 0 }));
+      document.dispatchEvent(pointer('pointermove', colLeft(4) + 5, rowTop(2) + 5));
+      document.dispatchEvent(pointer('pointercancel', 0, 0));
+      expect(spot('management-desktop-icon')).toEqual({ left: colLeft(3), top: rowTop(2) });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('"Move" in the icon menu: the arrow keys move it a slot, Enter keeps it, Escape puts it back', async () => {
+    const { initDraggableDesktopIcons } = await import('../components/dock/desktop-icons.js');
+    desktop(ids);
+    initDraggableDesktopIcons();
+    boxesFromStyle();
+    const el = document.getElementById('containers-desktop-icon');
+    el.setAttribute('tabindex', '0');
+    const from = spot('containers-desktop-icon');
+    const key = (target, k) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    const openMenu = () => {
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      const menu = document.getElementById('desktop-ctx-menu');
+      expect(menu.getAttribute('role')).toBe('menu');
+      const items = [...menu.querySelectorAll('[role="menuitem"]')];
+      items[0].focus();
+      return { menu, items };
+    };
+    let { items } = openMenu();
+    const move = items.findIndex((i) => i.id === 'ctx-move-icon');
+    expect(move).toBeGreaterThan(0);
+    for (let i = 0; i < move; i++) key(document.activeElement, 'ArrowDown');
+    expect(document.activeElement.id).toBe('ctx-move-icon');
+    key(document.activeElement, 'End');
+    key(document.activeElement, 'Home');
+    key(document.activeElement, 'ArrowUp'); // wraps to the last
+    expect(document.activeElement).toBe(items.at(-1));
+    for (let i = items.length - 1; i > move; i--) key(document.activeElement, 'ArrowUp');
+    key(document.activeElement, 'Enter');
+    expect(document.activeElement).toBe(el);
+    expect(el.classList.contains('dragging')).toBe(true);
+    key(el, 'ArrowRight');
+    key(el, 'ArrowRight');
+    key(el, 'ArrowDown');
+    expect(spot('containers-desktop-icon')).toEqual({ left: from.left + 2 * PITCH_X, top: from.top + PITCH_Y });
+    key(el, 'Enter');
+    expect(el.classList.contains('dragging')).toBe(false);
+    expect(saved()['containers-desktop-icon']).toEqual({ left: from.left + 2 * PITCH_X, top: from.top + PITCH_Y });
+    // again, and Escape: back where it was
+    ({ items } = openMenu());
+    items.find((i) => i.id === 'ctx-move-icon').click();
+    key(el, 'ArrowLeft');
+    key(el, 'Escape');
+    expect(spot('containers-desktop-icon')).toEqual({ left: from.left + 2 * PITCH_X, top: from.top + PITCH_Y });
+    // Escape in the menu closes it and goes back to the icon
+    openMenu();
+    key(document.activeElement, 'Escape');
+    expect(document.getElementById('desktop-ctx-menu').style.display).toBe('none');
+    expect(document.activeElement).toBe(el);
   });
 });
 

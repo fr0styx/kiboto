@@ -2216,6 +2216,8 @@ export default {
   "dock.unpinned_toast": "Unpinned from Dock",
   "desktop.align_grid": "Align to grid",
   "desktop.sort_name": "Sort by name",
+  "desktop.move_icon": "Move",
+  "desktop.move_icon_hint": "Move it with the arrow keys, then press Enter. Escape puts it back.",
   "dock.desc_fm": "File Explorer & Storage Shares",
   "dock.desc_containers": "Docker Containers & Compose Stacks",
   "dock.desc_vm": "KVM Virtual Machine Management",

@@ -486,6 +486,8 @@ Settings: opening a page from the sidebar while a search is typed now clears the
 
 About: the update controls are shown to administrators only, and Search no longer lists them for family members, guests and share users.
 
+Desktop: icons can be moved by touch (hold, then drag) and with the keyboard ("Move" in the icon's menu, then the arrow keys and Enter); the icon menu works with the keyboard.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -2216,6 +2216,8 @@ export default {
   "dock.unpinned_toast": "Vom Dock gelöst",
   "desktop.align_grid": "Am Raster ausrichten",
   "desktop.sort_name": "Nach Name sortieren",
+  "desktop.move_icon": "Verschieben",
+  "desktop.move_icon_hint": "Verschieben Sie es mit den Pfeiltasten und drücken Sie dann die Eingabetaste. Escape setzt es zurück.",
   "dock.desc_fm": "Datei-Explorer & Speicherfreigaben",
   "dock.desc_containers": "Docker-Container & Compose-Stacks",
   "dock.desc_vm": "KVM-Virtual-Machines-Verwaltung",

@@ -2216,6 +2216,8 @@ export default {
   "dock.unpinned_toast": "已从程序坞取消固定",
   "desktop.align_grid": "对齐到网格",
   "desktop.sort_name": "按名称排序",
+  "desktop.move_icon": "移动",
+  "desktop.move_icon_hint": "用方向键移动它，然后按 Enter。按 Esc 放回原处。",
   "dock.desc_fm": "文件管理器与存储共享",
   "dock.desc_containers": "Docker 容器与 Compose 堆栈",
   "dock.desc_vm": "KVM 虚拟机管理",

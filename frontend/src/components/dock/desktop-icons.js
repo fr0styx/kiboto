@@ -251,6 +251,33 @@ export function initDraggableDesktopIcons() {
   window.sortDesktopIcons = sortByName;
   window.openAddDesktopShortcutModal = openAddDesktopShortcutModal;
 
+  /** The icon's menu by keyboard: Shift+F10 or the Menu key focus its first item (a11y.js), the arrow keys move
+   *  between items, Enter or Space picks one, Escape closes it and goes back to the icon (OS10-UI-16). */
+  const menuKeys = (menu, iconEl) => {
+    menu.setAttribute('role', 'menu');
+    const items = /** @type {HTMLElement[]} */ ([...menu.querySelectorAll('.ctx-item')]);
+    items.forEach((item) => {
+      item.setAttribute('role', 'menuitem');
+      item.tabIndex = -1;
+    });
+    menu.onkeydown = (e) => {
+      const at = items.indexOf(/** @type {HTMLElement} */ (document.activeElement));
+      let next = -1;
+      if (e.key === 'ArrowDown') next = (at + 1) % items.length;
+      else if (e.key === 'ArrowUp') next = (at - 1 + items.length) % items.length;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = items.length - 1;
+      else if ((e.key === 'Enter' || e.key === ' ') && at >= 0) items[at].click();
+      else if (e.key === 'Escape') {
+        hideMenu();
+        iconEl.focus();
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (next >= 0) items[next].focus();
+    };
+  };
+
   const wireGridAndSort = () => {
     document.getElementById('ctx-align-grid')?.addEventListener('click', alignGrid);
     document.getElementById('ctx-sort-name')?.addEventListener('click', sortByName);
@@ -319,6 +346,14 @@ export function initDraggableDesktopIcons() {
         `
             : ''
         }
+        ${
+          isCompact()
+            ? ''
+            : `<div class="ctx-item" id="ctx-move-icon" data-i18n-title="desktop.move_icon_hint" title="${escapeHtml(t('desktop.move_icon_hint', 'Move it with the arrow keys, then press Enter. Escape puts it back.'))}">
+          <span class="cxm-ico">➡</span>
+          <span>${escapeHtml(t('desktop.move_icon', 'Move'))}</span>
+        </div>`
+        }
         <div class="cxm-sep"></div>
         <div class="ctx-item" id="ctx-align-grid">📐 ${t('desktop.align_grid', 'Align to grid')}</div>
         <div class="ctx-item" id="ctx-sort-name">🔤 ${t('desktop.sort_name', 'Sort by name')}</div>
@@ -345,6 +380,12 @@ export function initDraggableDesktopIcons() {
         }
       });
 
+      document.getElementById('ctx-move-icon')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        hideMenu();
+        if (iconEl.id) moveIconWithKeys(iconEl, iconEl.id);
+      });
+
       document.getElementById('ctx-pin-dock')?.addEventListener('click', (ev) => {
         ev.stopPropagation();
         hideMenu();
@@ -369,6 +410,7 @@ export function initDraggableDesktopIcons() {
 
       wireGridAndSort();
       wireHide();
+      menuKeys(ctxMenu, iconEl);
 
       ctxMenu.style.display = 'block';
       const menuW = 190;
@@ -635,6 +677,96 @@ export function initDraggableDesktopIcons() {
   // Apply initial positions
   refreshIconPositions();
 
+  const maxSpot = (el) => ({
+    left: Math.max(ORIGIN_X, window.innerWidth - (el.offsetWidth || ICON_W) - 10),
+    top: Math.max(ORIGIN_Y, window.innerHeight - (el.offsetHeight || ICON_H) - 70),
+  });
+
+  /** An icon let go where it stands: kept inside the screen, moved to a free slot when it is on another, saved. */
+  const settleIcon = (el, id) => {
+    const dropped = standsAt(el);
+    const max = maxSpot(el);
+    let finalLeft = Math.max(ORIGIN_X, Math.min(max.left, Math.round(dropped.left)));
+    let finalTop = Math.max(ORIGIN_Y, Math.min(max.top, Math.round(dropped.top)));
+    const otherPositions = getAllIconElements()
+      .filter((item) => item.id !== id)
+      .map((item) => {
+        const r = item.el.getBoundingClientRect();
+        return { id: item.id, left: Math.round(r.left), top: Math.round(r.top) };
+      });
+    if (isPositionOccupied(finalLeft, finalTop, otherPositions, id)) {
+      ({ left: finalLeft, top: finalTop } = findNextFreeSlot(
+        finalLeft,
+        finalTop,
+        otherPositions,
+        max.left,
+        max.top,
+        id
+      ));
+    }
+    el.style.left = `${finalLeft}px`;
+    el.style.top = `${finalTop}px`;
+    savedPositions[id] = { left: finalLeft, top: finalTop };
+    try {
+      persist();
+      KibotoEventBus.emit('desktop-prefs:changed');
+    } catch (err) {
+      console.error('Failed to save desktop icon position', err);
+    }
+  };
+
+  /**
+   * "Move" in the icon's menu (OS10-UI-16): the arrow keys move the icon one grid step, Enter puts it there,
+   * Escape puts it back.
+   */
+  const moveIconWithKeys = (el, id) => {
+    const from = standsAt(el);
+    el.classList.add('dragging');
+    if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
+    el.focus();
+    const steps = {
+      ArrowLeft: [-PITCH_X, 0],
+      ArrowRight: [PITCH_X, 0],
+      ArrowUp: [0, -PITCH_Y],
+      ArrowDown: [0, PITCH_Y],
+    };
+    const done = () => {
+      el.classList.remove('dragging');
+      el.removeEventListener('keydown', onKey, true);
+      el.removeEventListener('blur', onBlur);
+    };
+    const onBlur = () => {
+      el.style.left = `${from.left}px`;
+      el.style.top = `${from.top}px`;
+      done();
+    };
+    const onKey = (e) => {
+      const step = steps[e.key];
+      if (step) {
+        const at = standsAt(el);
+        const max = maxSpot(el);
+        el.style.left = `${Math.max(ORIGIN_X, Math.min(max.left, at.left + step[0]))}px`;
+        el.style.top = `${Math.max(ORIGIN_Y, Math.min(max.top, at.top + step[1]))}px`;
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        done();
+        settleIcon(el, id);
+      } else if (e.key === 'Escape') {
+        onBlur();
+      } else {
+        if (e.key === 'Tab') onBlur(); // leaving the icon puts it back
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation(); // not the desktop's own keys, and Enter does not open the app
+    };
+    el.addEventListener('keydown', onKey, true);
+    el.addEventListener('blur', onBlur);
+  };
+
+  const LONG_PRESS_MS = 450;
+
+  // Pointer events: a mouse, a pen, and a finger (held a moment to pick the icon up, so a tap still opens it and a
+  // swipe still scrolls); before, only a mouse could move an icon (OS10-UI-16)
   const makeIconDraggable = (el, id) => {
     if (!el || el._draggableBound) return;
     el._draggableBound = true;
@@ -646,8 +778,15 @@ export function initDraggableDesktopIcons() {
     let didDrag = false;
     let dragThresholdPassed = false;
 
-    const onMouseDown = (e) => {
-      if (e.button !== 0) return;
+    const pickUp = () => {
+      dragThresholdPassed = true;
+      didDrag = true;
+      el.classList.add('dragging');
+    };
+
+    const onPointerDown = (e) => {
+      const touch = e.pointerType === 'touch';
+      if (!touch && e.button !== 0) return;
       if (isCompact()) return;
 
       startX = e.clientX;
@@ -655,75 +794,65 @@ export function initDraggableDesktopIcons() {
       ({ left: initLeft, top: initTop } = standsAt(el));
       didDrag = false;
       dragThresholdPassed = false;
+      // a finger picks the icon up only once held still for a moment
+      let held = !touch;
+      const timer = touch
+        ? setTimeout(() => {
+            held = true;
+            pickUp();
+          }, LONG_PRESS_MS)
+        : 0;
 
-      const onMouseMove = (mEvt) => {
+      const onPointerMove = (mEvt) => {
         const dx = mEvt.clientX - startX;
         const dy = mEvt.clientY - startY;
-        if (!dragThresholdPassed && Math.hypot(dx, dy) > 5) {
-          dragThresholdPassed = true;
-          didDrag = true;
-          el.classList.add('dragging');
+        if (!held) {
+          if (Math.hypot(dx, dy) > 10) end(false); // a swipe, not a hold
+          return;
         }
+        if (!dragThresholdPassed && Math.hypot(dx, dy) > 5) pickUp();
         if (dragThresholdPassed) {
           mEvt.preventDefault();
-          const curMaxLeft = Math.max(ORIGIN_X, window.innerWidth - (el.offsetWidth || ICON_W) - 10);
-          const curMaxTop = Math.max(ORIGIN_Y, window.innerHeight - (el.offsetHeight || ICON_H) - 70);
-          const newLeft = Math.max(ORIGIN_X, Math.min(curMaxLeft, initLeft + dx));
-          const newTop = Math.max(ORIGIN_Y, Math.min(curMaxTop, initTop + dy));
-          el.style.left = `${newLeft}px`;
-          el.style.top = `${newTop}px`;
+          const max = maxSpot(el);
+          el.style.left = `${Math.max(ORIGIN_X, Math.min(max.left, initLeft + dx))}px`;
+          el.style.top = `${Math.max(ORIGIN_Y, Math.min(max.top, initTop + dy))}px`;
         }
       };
 
-      const onMouseUp = () => {
-        document.removeEventListener('mousemove', onMouseMove);
-        document.removeEventListener('mouseup', onMouseUp);
-
-        if (dragThresholdPassed) {
-          el.classList.remove('dragging');
-          const dropped = standsAt(el);
-          let finalLeft = Math.round(dropped.left);
-          let finalTop = Math.round(dropped.top);
-
-          const maxLeft = Math.max(ORIGIN_X, window.innerWidth - (el.offsetWidth || ICON_W) - 10);
-          const maxTop = Math.max(ORIGIN_Y, window.innerHeight - (el.offsetHeight || ICON_H) - 70);
-          finalLeft = Math.max(ORIGIN_X, Math.min(maxLeft, finalLeft));
-          finalTop = Math.max(ORIGIN_Y, Math.min(maxTop, finalTop));
-
-          // Check if dropped position collides with any other visible icon
-          const otherIcons = getAllIconElements().filter((item) => item.id !== id);
-          const otherPositions = otherIcons.map((item) => {
-            const r = item.el.getBoundingClientRect();
-            return { id: item.id, left: Math.round(r.left), top: Math.round(r.top) };
-          });
-
-          if (isPositionOccupied(finalLeft, finalTop, otherPositions, id)) {
-            const freeSlot = findNextFreeSlot(finalLeft, finalTop, otherPositions, maxLeft, maxTop, id);
-            finalLeft = freeSlot.left;
-            finalTop = freeSlot.top;
-            el.style.left = `${finalLeft}px`;
-            el.style.top = `${finalTop}px`;
-          }
-
-          savedPositions[id] = { left: finalLeft, top: finalTop };
-          try {
-            persist();
-            KibotoEventBus.emit('desktop-prefs:changed');
-          } catch (err) {
-            console.error('Failed to save desktop icon position', err);
-          }
-          setTimeout(() => {
-            didDrag = false;
-            dragThresholdPassed = false;
-          }, 60);
+      const end = (drop) => {
+        clearTimeout(timer);
+        document.removeEventListener('pointermove', onPointerMove);
+        document.removeEventListener('pointerup', onPointerUp);
+        document.removeEventListener('pointercancel', onPointerCancel);
+        if (!dragThresholdPassed) return;
+        el.classList.remove('dragging');
+        if (drop) settleIcon(el, id);
+        else {
+          el.style.left = `${initLeft}px`;
+          el.style.top = `${initTop}px`;
         }
+        setTimeout(() => {
+          didDrag = false;
+          dragThresholdPassed = false;
+        }, 60);
       };
+      const onPointerUp = () => end(true);
+      const onPointerCancel = () => end(false);
 
-      document.addEventListener('mousemove', onMouseMove);
-      document.addEventListener('mouseup', onMouseUp);
+      document.addEventListener('pointermove', onPointerMove);
+      document.addEventListener('pointerup', onPointerUp);
+      document.addEventListener('pointercancel', onPointerCancel);
     };
 
-    el.addEventListener('mousedown', onMouseDown);
+    el.addEventListener('pointerdown', onPointerDown);
+    // a held finger drags the icon, not the page, and opens no callout menu over it
+    el.addEventListener(
+      'touchmove',
+      (e) => {
+        if (dragThresholdPassed) e.preventDefault();
+      },
+      { passive: false }
+    );
 
     // Capture phase click interceptor to stop modal opening on drag drop
     el.addEventListener(

@@ -2216,6 +2216,8 @@ export default {
   "dock.unpinned_toast": "Détaché du dock",
   "desktop.align_grid": "Aligner sur la grille",
   "desktop.sort_name": "Trier par nom",
+  "desktop.move_icon": "Déplacer",
+  "desktop.move_icon_hint": "Déplacez-le avec les flèches, puis appuyez sur Entrée. Échap le remet en place.",
   "dock.desc_fm": "Explorateur de fichiers et partages",
   "dock.desc_containers": "Conteneurs Docker et piles Compose",
   "dock.desc_vm": "Gestion des machines virtuelles KVM",
