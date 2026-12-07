@@ -152,6 +152,8 @@ jobs:
         # whole backend on one worker, which parses it once.
         env:
           COVERAGE_CORE: sysmon
+          # this job installs Kiboto's own rclone above: the SFTP sign-in test must run, not skip
+          KIBOTO_OWN_RCLONE_IN_CI: "1"
         run: |
           set -o pipefail
           if ! pytest -n 4 --dist loadgroup --cov=backend --cov=app --cov-report=xml --cov-fail-under=81 -v -rfEs 2>&1 | tee /tmp/kb-unit.log; then

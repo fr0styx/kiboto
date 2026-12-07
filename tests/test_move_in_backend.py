@@ -60,6 +60,7 @@ def test_a_dry_run_counts_the_files_it_would_copy_and_the_copy_then_leaves_none(
     (dst / "a.txt").write_text("hello")
     shutil.copystat(src / "a.txt", dst / "a.txt")  # already here: same size and date
     eng = _engine(tmp_path)
+    eng._get_rclone_bin = rclone_bin.path  # the rclone the skip above looked for (Kiboto's own, SFTP-1)
     (tmp_path / "rclone.conf").write_text("")
     monkeypatch.setattr(rclone_engine, "_tell_sync_done", lambda *a, **k: None)
 

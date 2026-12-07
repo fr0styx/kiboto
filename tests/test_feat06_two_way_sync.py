@@ -289,3 +289,15 @@ def test_on_kiboto_os_what_the_sync_brought_goes_to_the_folders_people(monkeypat
     monkeypatch.setattr(runtime, "without_root", lambda: False)
     tws._run(pair, False, ran)
     assert handed == [str(tmp_path / "family")]
+
+
+def test_rclone_s_coloured_resync_lines_still_say_which_way_files_go():
+    # rclone 1.76 colours the phase lines of a --resync; the files under each still count
+    text = (
+        "NOTICE: - \x1b[34mPath2\x1b[0m    \x1b[35mResync is copying files to\x1b[0m         - \x1b[36mPath1\x1b[0m\n"
+        "NOTICE: only-cloud.txt: Skipped copy as --dry-run is set (size 6)\n"
+        "NOTICE: - \x1b[36mPath1\x1b[0m    \x1b[35mResync is copying files to\x1b[0m         - \x1b[36mPath2\x1b[0m\n"
+        "NOTICE: only-here.txt: Skipped copy as --dry-run is set (size 4)\n"
+    )
+    out = tws.parse(text)
+    assert out["files"] == {"to_local": ["only-cloud.txt"], "to_remote": ["only-here.txt"]}

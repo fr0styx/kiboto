@@ -213,7 +213,7 @@ def test_the_image_brings_its_own_rclone_and_not_debians():
 def _real_rclone() -> str:
     binary = shutil.which(rclone_bin.path()) or ""
     if not binary or rclone_bin.why_not_for_sftp(binary):
-        if os.environ.get("CI"):
+        if os.environ.get("KIBOTO_OWN_RCLONE_IN_CI"):  # the CI job that installs it (ci.yml)
             pytest.fail("CI installs Kiboto's own rclone (packaging/rclone/fetch.sh); it is missing or too old")
         pytest.skip("Kiboto's own rclone is not here (it is in the image and in CI)")
     return binary

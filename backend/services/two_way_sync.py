@@ -166,12 +166,16 @@ _SKIPPED = re.compile(
 _RESYNC_PHASE = re.compile(r"-\s+Path([12])\s+Resync is copying files to\s+-\s+Path[12]")
 
 
+# rclone 1.76 colours parts of its log lines ("- \x1b[34mPath2\x1b[0m  Resync is copying files to ...")
+_COLOUR = re.compile(r"\x1b\[[0-9;]*m")
+
+
 def parse(text: str) -> dict[str, Any]:
     """Counts and the first files of each kind from bisync's -v output (normal and --resync)."""
     out: dict[str, Any] = {k: [] for k in _COUNT}
     phase = None
     for raw in (text or "").splitlines():
-        line = raw.strip()
+        line = _COLOUR.sub("", raw).strip()
         resync = _RESYNC_PHASE.search(line)
         if "Copying unique Path2 files to Path1" in line or resync and resync.group(1) == "2":
             phase = "to_local"

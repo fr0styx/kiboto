@@ -390,6 +390,8 @@ Storage: ejecting a pool on Kiboto OS now checks first for programs that still h
 
 Snapshots: "Snapshot now" on Private folders now says how many snapshots were taken, instead of a message with a blank where a name should be.
 
+Two-way sync's preview lists the files it would copy again with rclone 1.76, which colours its log.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

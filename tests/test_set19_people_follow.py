@@ -34,7 +34,9 @@ def heard(monkeypatch):
 
 
 def _fire():
-    live = [t for t in FakeTimer.made if not t.cancelled]
+    # only the people's own timer: threading.Timer is swapped for the whole process, so another part
+    # of Kiboto starting one at the same moment (SFTP's restart after a sign-in change) is not counted
+    live = [t for t in FakeTimer.made if not t.cancelled and t.fn is users_db._run_people_hooks]
     assert len(live) == 1, live
     live[0].fn()
 
