@@ -344,6 +344,8 @@ On Kiboto OS, virtual machines, installer images and apps now wait for a storage
 
 Deleting a storage pool is refused while apps or programs still use it, instead of leaving it unmounted but not deleted; an erase that stops before any drive is erased mounts the pool again.
 
+Kiboto OS: the drive keys sealed to the machine are now in one place that every copy of the system mounts, so starting a copy from before an update after a key was rotated, renewed or replaced still opens the pools with today's key. They move once at a start, and only after each key has opened its pool from the new place; the old copy is removed at the following start.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

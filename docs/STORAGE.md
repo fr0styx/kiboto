@@ -178,6 +178,15 @@ On Kiboto OS (and plain Linux with OpenZFS), a new ZFS pool can be created with 
 the pool unlocks automatically at boot. Pools can be locked, unlocked, rotated to a new
 recovery key, or switched between TPM auto-unlock and manual unlock through the Storage API.
 
+On a btrfs system disk (Kiboto OS's install image) that folder is a subvolume of its own,
+`@kiboto-keys`, beside the system's `@rootfs`, and every copy of the system kept before an
+update mounts it there. A copy started after a key was changed opens the pools with today's key,
+and a key changed while running from a copy is the key everywhere. Kiboto moves the keys there
+once, at a start, before it opens the pools: it copies them, tries each on its pool from the new
+place without opening anything, and only then writes the mount into the system's and every copy's
+`/etc/fstab`; the old copy in `@rootfs` is removed at the next start, after each key has opened
+its pool from the new place again. A key that does not open its pool keeps the old place in use.
+
 A rotation has two steps. The first shows the new key once; the old key keeps working (a pool
 on LUKS drives gets the new key as an extra key slot, a ZFS pool changes nothing yet). The
 second takes the new key typed back, and only then is the old key removed and the sealed copy

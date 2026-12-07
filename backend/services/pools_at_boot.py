@@ -69,6 +69,27 @@ def _said(why: str, opened: str | None) -> str:
     return "NOT there: " + why
 
 
+def _keys_said() -> str:
+    """The drive keys' move to the place every copy of the system shares, a step at each start,
+    and a shared place that fstab names but that did not mount."""
+    from backend.services import shared_keys
+
+    moved = shared_keys.move()
+    status = moved.get("status", "")
+    said = {
+        "not_needed": "kept in the system (no copies to start from)",
+        "done": "in the shared place",
+        "shared": "moved to the shared place; the old copy goes at the next start",
+        "finished": "in the shared place; the old copy is removed",
+    }.get(status)
+    if said is None:
+        why = moved.get("error") or "; ".join(f"{p}: {w}" for p, w in (moved.get("waiting") or {}).items())
+        said = f"NOT moved yet, they stay where they were ({why})"
+    if shared_keys.mount_missing():
+        said += ". The shared place is NOT mounted: no pool is opened by its stored key at this start"
+    return said
+
+
 def main() -> int:
     from backend.services import secure_boot
 
@@ -77,6 +98,7 @@ def main() -> int:
     done = pool_registry.bring_back_all(_run)
     from backend.hardware.pal import pool_encryption
 
+    print(f"Drive keys: {_keys_said()}")  # before the pools are opened with them (STORAGE-12)
     opened = pool_encryption.unlock_all_at_boot() or {}
     adopt_zfs_marks()
     from backend.services import web_user
