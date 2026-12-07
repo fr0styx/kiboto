@@ -17,6 +17,10 @@ class _Doc(BaseModel):
     model_config = ConfigDict(extra="allow", populate_by_name=True, protected_namespaces=())
 
 
+# generated: a field's secret-scan mark must stay on its own line, so the formatter leaves the rest as written
+# fmt: off
+
+
 class DeleteAppKeyResponse(_Doc):
     """DELETE /ai/apps/keys/{token_id}"""
 
@@ -286,7 +290,7 @@ class ListAppKeysResponseKeysItem(_Doc):
     created: float | None = None
     id: str | None = None
     last_used_at: float | None = None
-    masked_key: str | None = None
+    masked_key: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     name: str | None = None
 
 
@@ -295,7 +299,7 @@ class ListAppKeysResponse(_Doc):
 
     apps: list[ListAppKeysResponseAppsItem] | None = None
     base_url: str | None = None
-    keys: list[ListAppKeysResponseKeysItem] | None = None
+    keys: list[ListAppKeysResponseKeysItem] | None = None  # gitleaks:allow (a field name and its type, not a secret)
 
 
 class OpenaiModelsResponseDataItem(_Doc):
@@ -340,10 +344,10 @@ class GetCurrentUserProfileResponse(_Doc):
     home_directory: str | None = None
     id: str
     idp_type: str
-    is_default_password: bool
+    is_default_password: bool  # gitleaks:allow (a field name and its type, not a secret)
     mfa_enabled: bool
     mfa_setup_required: bool | None = None
-    must_change_password: bool
+    must_change_password: bool  # gitleaks:allow (a field name and its type, not a secret)
     preferences: GetCurrentUserProfileResponsePreferences
     quota_enforcement: Any | None = None
     role: str
@@ -436,7 +440,7 @@ class ListBackupJobsResponseJobsItem(_Doc):
     encrypted: bool | None = None
     encryption_enabled: bool | None = None
     encryption_mode: str | None = None
-    encryption_password: Any | None = None
+    encryption_password: Any | None = None  # gitleaks:allow (a field name and its type, not a secret)
     has_passphrase: bool | None = None
     id: str | None = None
     kind: str | None = None
@@ -658,7 +662,7 @@ class DiskDetailResponse(_Doc):
 
 class GetDockerCatalogResponseItemCredentials(_Doc):
     note: str | None = None
-    password: str | None = None
+    password: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     user: str | None = None
 
 
@@ -674,7 +678,7 @@ class GetDockerCatalogResponseItemStackServicesBroker(_Doc):
 class GetDockerCatalogResponseItemStackServicesDatabaseEnv(_Doc):
     POSTGRES_DB: str | None = None
     POSTGRES_INITDB_ARGS: str | None = None
-    POSTGRES_PASSWORD: str | None = None
+    POSTGRES_PASSWORD: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     POSTGRES_USER: str | None = None
 
 
@@ -691,11 +695,11 @@ class GetDockerCatalogResponseItemStackServicesDatabase(_Doc):
 
 class GetDockerCatalogResponseItemStackServicesDbEnv(_Doc):
     MYSQL_DATABASE: str | None = None
-    MYSQL_PASSWORD: str | None = None
-    MYSQL_RANDOM_ROOT_PASSWORD: str | None = None
+    MYSQL_PASSWORD: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    MYSQL_RANDOM_ROOT_PASSWORD: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     MYSQL_USER: str | None = None
     POSTGRES_DB: str | None = None
-    POSTGRES_PASSWORD: str | None = None
+    POSTGRES_PASSWORD: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     POSTGRES_USER: str | None = None
 
 
@@ -734,7 +738,7 @@ class GetDockerCatalogResponseItem(_Doc):
     cap_add: list[str] | None = None
     category: str | None = None
     command: list[str] | None = None
-    credentials: GetDockerCatalogResponseItemCredentials | None = None
+    credentials: GetDockerCatalogResponseItemCredentials | None = None  # gitleaks:allow (a field name and its type, not a secret)
     default_port: float | None = None
     description: str | None = None
     devices: list[str] | None = None
@@ -964,7 +968,7 @@ class GetCurrentPruneJobResponseJobCounts(_Doc):
 class GetCurrentPruneJobResponseJobStepsItem(_Doc):
     detail: str | None = None
     freed_bytes: float | None = None
-    key: str | None = None
+    key: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     state: str | None = None
 
 
@@ -1002,7 +1006,7 @@ class GetPruneJobStatusResponseJobCounts(_Doc):
 class GetPruneJobStatusResponseJobStepsItem(_Doc):
     detail: str | None = None
     freed_bytes: float | None = None
-    key: str | None = None
+    key: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     state: str | None = None
 
 
@@ -1175,7 +1179,7 @@ class FsPreviewResponse(_Doc):
     height: float | None = None
     hex_dump: list[str] | None = None
     lines_count: float | None = None
-    megapixels: str | None = None
+    megapixels: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     name: str
     path: str
     size: float
@@ -1208,7 +1212,7 @@ class FsRootsResponseSpecialItem(_Doc):
 
 
 class FsRootsResponseSystemItem(_Doc):
-    accessible: bool | None = None
+    accessible: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
     admin_only: bool | None = None
     name: str | None = None
     path: str | None = None
@@ -1251,7 +1255,7 @@ class ListShareLinksResponseItem(_Doc):
     download_count: float | None = None
     expires_at: float | None = None
     filename: str | None = None
-    has_password: bool | None = None
+    has_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
     is_active: bool | None = None
     is_dir: bool | None = None
     is_expired: bool | None = None
@@ -1260,7 +1264,7 @@ class ListShareLinksResponseItem(_Doc):
     maker_deleted: bool | None = None  # its maker's account was deleted: the link is stopped, kept for an admin
     max_downloads: float | None = None
     path: str | None = None
-    token: str | None = None
+    token: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     url: str | None = None
 
 
@@ -1270,12 +1274,12 @@ class AccessSharedFileResponse(_Doc):
     download_count: float
     expires_at: float | None = None
     filename: str
-    has_password: bool
+    has_password: bool  # gitleaks:allow (a field name and its type, not a secret)
     is_dir: bool
     label: str
     max_downloads: Any | None = None
     size_bytes: float
-    token: str
+    token: str  # gitleaks:allow (a field name and its type, not a secret)
 
 
 class FsListTransfersResponseTasksItemResult(_Doc):
@@ -1551,7 +1555,7 @@ class GetRemoteAccessResponse(_Doc):
     """GET /network/remote-access"""
 
     addresses: GetRemoteAccessResponseAddresses | None = None
-    auth_url: str | None = None
+    auth_url: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     https: bool | None = None
     ips: list[Any] | None = None
     login_server: str | None = None
@@ -1615,7 +1619,7 @@ class GetNotificationsResponse(_Doc):
     notify_on_temp: bool
     notify_on_ups: bool
     ntfy_enabled: bool
-    ntfy_token: str
+    ntfy_token: str  # gitleaks:allow (a field name and its type, not a secret)
     ntfy_topic: str
     ntfy_url: str
     smtp_host: str
@@ -1623,7 +1627,7 @@ class GetNotificationsResponse(_Doc):
     smtp_port: float
     smtp_tls: bool
     smtp_user: str
-    telegram_bot_token: str
+    telegram_bot_token: str  # gitleaks:allow (a field name and its type, not a secret)
     telegram_chat_id: str
     telegram_enabled: bool
     unraid_notify: bool
@@ -1649,7 +1653,7 @@ class OverviewResponseReposItemKeep(_Doc):
 class OverviewResponseReposItem(_Doc):
     append_only: bool | None = None
     created_at: float | None = None
-    has_rest_password: bool | None = None
+    has_rest_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
     hour: float | None = None
     id: str | None = None
     initialized: bool | None = None
@@ -1701,7 +1705,7 @@ class LockPresetsResponse(_Doc):
 class GetKeyResponse(_Doc):
     """GET /offsite/repos/{repo_id}/key"""
 
-    key: Any | None = None
+    key: Any | None = None  # gitleaks:allow (a field name and its type, not a secret)
 
 
 class GetKitResponse(_Doc):
@@ -1730,9 +1734,9 @@ class GetOauthSessionStatusResponse(_Doc):
     drive_id: str
     drive_type: str
     error: Any | None = None
-    has_token: bool
+    has_token: bool  # gitleaks:allow (a field name and its type, not a secret)
     session_id: str
-    token: str | None = None
+    token: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
 
 
 class GetStorageProvidersResponseItemFieldsItem(_Doc):
@@ -1747,7 +1751,7 @@ class GetStorageProvidersResponseItemFieldsItem(_Doc):
 
 
 class GetStorageProvidersResponseItem(_Doc):
-    authorize_cmd: str | None = None
+    authorize_cmd: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     category: str | None = None
     description: str | None = None
     fields: list[GetStorageProvidersResponseItemFieldsItem] | None = None
@@ -1760,8 +1764,8 @@ class GetSecurityResponse(_Doc):
     """GET /security"""
 
     email: str | None = None
-    is_default_password: bool | None = None
-    min_password_length: float | None = None
+    is_default_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    min_password_length: float | None = None  # gitleaks:allow (a field name and its type, not a secret)
     username: str | None = None
 
 
@@ -1832,7 +1836,7 @@ class GetStatsResponseRemotesEvent(_Doc):
 
 
 class GetStatsResponseSecurity(_Doc):
-    is_default_password: bool | None = None
+    is_default_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
 
 
 class GetStatsResponseStorage(_Doc):
@@ -1968,7 +1972,7 @@ class GetDiagnosticsSummaryResponseVmsKvm(_Doc):
     host_kvm_ready: bool | None = None
     image_variant: str | None = None
     intel_vtx: bool | None = None
-    kvm_api_version: Any | None = None
+    kvm_api_version: Any | None = None  # gitleaks:allow (a field name and its type, not a secret)
     kvm_rw: bool | None = None
     module_loaded: bool | None = None
     probe_error: Any | None = None
@@ -2168,7 +2172,7 @@ class ListTokensResponseItem(_Doc):
     last_client: str | None = None
     last_used_at: float | None = None
     last_used_ip: str | None = None
-    masked_token: str | None = None
+    masked_token: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     name: str | None = None
     scopes: list[str] | None = None
 
@@ -2216,7 +2220,7 @@ class GetUpsConfigurationResponse(_Doc):
     notify_on_battery: bool | None = None
     notify_on_low_battery: bool | None = None
     notify_on_restore: bool | None = None
-    password: str | None = None
+    password: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     port: float | None = None
     poweroff_ups: bool | None = None
     runtime_threshold_min: float | None = None
@@ -2255,7 +2259,7 @@ class GetNutServerResponse(_Doc):
 
     enabled: bool | None = None
     fsd: bool | None = None
-    has_password: bool | None = None
+    has_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
     logins: float | None = None
     networks: list[str] | None = None
     port: float | None = None
@@ -2268,10 +2272,10 @@ class NutServerClientResponse(_Doc):
 
     enabled: bool | None = None
     fsd: bool | None = None
-    has_password: bool | None = None
+    has_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
     logins: float | None = None
     networks: list[str] | None = None
-    password: str | None = None
+    password: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     port: float | None = None
     running: bool | None = None
     upsmon: str | None = None
@@ -2310,7 +2314,7 @@ class GetUsersListResponseUsersItem(_Doc):
     last_login_at: float | None = None
     last_login_ip: str | None = None
     mfa_enabled: bool | None = None
-    must_change_password: float | None = None
+    must_change_password: float | None = None  # gitleaks:allow (a field name and its type, not a secret)
     role_id: str | None = None
     role_name: str | None = None
     status: str | None = None
@@ -2343,7 +2347,7 @@ class GetUserDetailResponse(_Doc):
     last_login_at: Any | None = None
     last_login_ip: str | None = None
     mfa_enabled: float | None = None
-    must_change_password: float | None = None
+    must_change_password: float | None = None  # gitleaks:allow (a field name and its type, not a secret)
     preferences: GetUserDetailResponsePreferences | None = None
     role_id: str | None = None
     role_name: str | None = None
@@ -2415,7 +2419,7 @@ class ExportUserDataResponse(_Doc):
     account: ExportUserDataResponseAccount
     ai_requests: list[Any]
     alert_route: ExportUserDataResponseAlertRoute
-    api_tokens: list[Any]
+    api_tokens: list[Any]  # gitleaks:allow (a field name and its type, not a secret)
     calendar: ExportUserDataResponseCalendar
     chats: list[Any] | ExportUserDataResponseChats  # the conversations, or why they couldn't be read
     exported_at: float
@@ -2583,7 +2587,7 @@ class GetKvmDiagnoseResponse(_Doc):
     host_kvm_ready: bool | None = None
     image_variant: str | None = None
     intel_vtx: bool | None = None
-    kvm_api_version: Any | None = None
+    kvm_api_version: Any | None = None  # gitleaks:allow (a field name and its type, not a secret)
     kvm_rw: bool | None = None
     module_loaded: bool | None = None
     probe_error: Any | None = None
@@ -2615,7 +2619,7 @@ class GetVmsTelemetryResponseKvm(_Doc):
     host_kvm_ready: bool | None = None
     image_variant: str | None = None
     intel_vtx: bool | None = None
-    kvm_api_version: Any | None = None
+    kvm_api_version: Any | None = None  # gitleaks:allow (a field name and its type, not a secret)
     kvm_rw: bool | None = None
     module_loaded: bool | None = None
     probe_error: Any | None = None
@@ -2811,7 +2815,7 @@ class GetWebdavStatusResponseQuickConnect(_Doc):
 class GetWebdavStatusResponse(_Doc):
     """GET /webdav/status"""
 
-    auth_enabled: bool | None = None
+    auth_enabled: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
     direct_url: str | None = None
     enabled: bool | None = None
     last_error: Any | None = None
@@ -2850,7 +2854,7 @@ class UpdateCalendarNoteResponse(_Doc):
 
 class CreateAppKeyResponseSettings(_Doc):
     PAPERLESS_AI_ENABLED: str | None = None
-    PAPERLESS_AI_LLM_API_KEY: str | None = None
+    PAPERLESS_AI_LLM_API_KEY: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     PAPERLESS_AI_LLM_BACKEND: str | None = None
     PAPERLESS_AI_LLM_EMBEDDING_BACKEND: str | None = None
     PAPERLESS_AI_LLM_EMBEDDING_MODEL: str | None = None
@@ -2864,7 +2868,7 @@ class CreateAppKeyResponse(_Doc):
     app: str
     how: str
     id: str
-    key: str
+    key: str  # gitleaks:allow (a field name and its type, not a secret)
     label: str
     settings: CreateAppKeyResponseSettings
 
@@ -2891,8 +2895,8 @@ class OpenaiEmbeddingsResponseDataItem(_Doc):
 
 
 class OpenaiEmbeddingsResponseUsage(_Doc):
-    prompt_tokens: float | None = None
-    total_tokens: float | None = None
+    prompt_tokens: float | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    total_tokens: float | None = None  # gitleaks:allow (a field name and its type, not a secret)
 
 
 class OpenaiEmbeddingsResponse(_Doc):
@@ -2932,7 +2936,7 @@ class LoginResponseUser(_Doc):
     id: str | None = None
     idp_type: str | None = None
     mfa_enabled: bool | None = None
-    must_change_password: bool | None = None
+    must_change_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
     role: str | None = None
     role_id: str | None = None
     role_name: str | None = None
@@ -2943,11 +2947,11 @@ class LoginResponseUser(_Doc):
 class LoginResponse(_Doc):
     """POST /auth/login"""
 
-    is_default_password: bool | None = None
-    mfa_token: str | None = None
-    must_change_password: bool | None = None
+    is_default_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    mfa_token: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    must_change_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
     status: str
-    token: str | None = None
+    token: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     user: LoginResponseUser | None = None
     user_id: str | None = None
     username: str | None = None
@@ -2966,7 +2970,7 @@ class MfaChallengeResponseUser(_Doc):
     id: str | None = None
     idp_type: str | None = None
     mfa_enabled: bool | None = None
-    must_change_password: bool | None = None
+    must_change_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
     role: str | None = None
     role_id: str | None = None
     role_name: str | None = None
@@ -2977,10 +2981,10 @@ class MfaChallengeResponseUser(_Doc):
 class MfaChallengeResponse(_Doc):
     """POST /auth/mfa/challenge"""
 
-    is_default_password: bool
-    must_change_password: bool
+    is_default_password: bool  # gitleaks:allow (a field name and its type, not a secret)
+    must_change_password: bool  # gitleaks:allow (a field name and its type, not a secret)
     status: str
-    token: str
+    token: str  # gitleaks:allow (a field name and its type, not a secret)
     user: MfaChallengeResponseUser
 
 
@@ -3002,12 +3006,12 @@ class EnableMfaResponse(_Doc):
 class SetupMfaResponse(_Doc):
     """POST /auth/mfa/setup"""
 
-    otpauth_uri: str | None = None
+    otpauth_uri: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     qr_svg: str | None = None
     recovery_codes: list[str] | None = None
-    secret: str | None = None
+    secret: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     status: str | None = None
-    totp_secret: str | None = None
+    totp_secret: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
 
 
 class RequestStreamTicketResponse(_Doc):
@@ -3044,7 +3048,7 @@ class CreateOrUpdateBackupJobResponseJob(_Doc):
     encrypted: bool | None = None
     encryption_enabled: bool | None = None
     encryption_mode: str | None = None
-    encryption_password: Any | None = None
+    encryption_password: Any | None = None  # gitleaks:allow (a field name and its type, not a secret)
     has_passphrase: bool | None = None
     id: str | None = None
     kind: str | None = None
@@ -3193,7 +3197,7 @@ class CreateConfirmationTokenResponse(_Doc):
 
     expires_in: float
     summary: str
-    token: str
+    token: str  # gitleaks:allow (a field name and its type, not a secret)
 
 
 class CopyCancelResponse(_Doc):
@@ -3466,7 +3470,7 @@ class PostSystemPruneJobResponseJobCounts(_Doc):
 class PostSystemPruneJobResponseJobStepsItem(_Doc):
     detail: str | None = None
     freed_bytes: float | None = None
-    key: str | None = None
+    key: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     state: str | None = None
 
 
@@ -3767,12 +3771,12 @@ class CreateShareLinkResponse(_Doc):
     download_count: float
     expires_at: float | None = None
     filename: str
-    has_password: bool
+    has_password: bool  # gitleaks:allow (a field name and its type, not a secret)
     is_dir: bool
     label: str
     max_downloads: float | None = None
     path: str
-    token: str
+    token: str  # gitleaks:allow (a field name and its type, not a secret)
     url: str
 
 
@@ -3955,7 +3959,7 @@ class NewInviteResponse(_Doc):
 
     invite: Any | None = None
     link: Any | None = None
-    token: Any | None = None
+    token: Any | None = None  # gitleaks:allow (a field name and its type, not a secret)
 
 
 class PostLayoutResponseLayout(_Doc):
@@ -4173,7 +4177,7 @@ class RevertHostIpConfigEndpointResponse(_Doc):
 class PostTailscaleDeployResponse(_Doc):
     """POST /network/mesh-vpn/tailscale/deploy"""
 
-    auth_url: str | None = None
+    auth_url: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     container_id: str | None = None
     status: str | None = None
 
@@ -4198,7 +4202,7 @@ class PostTailscalePingResponse(_Doc):
 class PostTailscaleReauthResponse(_Doc):
     """POST /network/mesh-vpn/tailscale/reauth"""
 
-    auth_url: str | None = None
+    auth_url: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     status: str | None = None
 
 
@@ -4263,7 +4267,7 @@ class PostRemoteAccessConnectResponse(_Doc):
     """POST /network/remote-access/connect"""
 
     addresses: PostRemoteAccessConnectResponseAddresses | None = None
-    auth_url: str | None = None
+    auth_url: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     https: bool | None = None
     ips: list[Any] | None = None
     login_server: str | None = None
@@ -4280,7 +4284,7 @@ class PostRemoteAccessDisconnectResponse(_Doc):
     """POST /network/remote-access/disconnect"""
 
     addresses: PostRemoteAccessDisconnectResponseAddresses | None = None
-    auth_url: str | None = None
+    auth_url: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     https: bool | None = None
     ips: list[Any] | None = None
     login_server: str | None = None
@@ -4318,7 +4322,7 @@ class UpdateNotificationsResponseConfig(_Doc):
     notify_on_temp: bool | None = None
     notify_on_ups: bool | None = None
     ntfy_enabled: bool | None = None
-    ntfy_token: str | None = None
+    ntfy_token: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     ntfy_topic: str | None = None
     ntfy_url: str | None = None
     smtp_host: str | None = None
@@ -4326,7 +4330,7 @@ class UpdateNotificationsResponseConfig(_Doc):
     smtp_port: float | None = None
     smtp_tls: bool | None = None
     smtp_user: str | None = None
-    telegram_bot_token: str | None = None
+    telegram_bot_token: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     telegram_chat_id: str | None = None
     telegram_enabled: bool | None = None
     unraid_notify: bool | None = None
@@ -4407,7 +4411,7 @@ class ExchangeOauthCodeResponse(_Doc):
     drive_type: str
     session_id: str
     status: str
-    token: str
+    token: str  # gitleaks:allow (a field name and its type, not a secret)
 
 
 class MobileExchangeOauthCodeResponse(_Doc):
@@ -4420,7 +4424,7 @@ class MobileExchangeOauthCodeResponse(_Doc):
 class StartOauthSessionResponse(_Doc):
     """POST /remotes/oauth/start"""
 
-    auth_url: str | None = None
+    auth_url: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     provider_type: str | None = None
     redirect_port: float | None = None
     session_id: str | None = None
@@ -4438,7 +4442,7 @@ class TestCandidateRemoteResponse(_Doc):
 class PostSecurityResponse(_Doc):
     """POST /security"""
 
-    is_default_password: bool | None = None
+    is_default_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
     status: str | None = None
 
 
@@ -4446,7 +4450,7 @@ class RotateSecretKeyRouteResponse(_Doc):
     """POST /security/rotate-secret-key"""
 
     backup_passphrases: float | None = None
-    mfa_secrets: float | None = None
+    mfa_secrets: float | None = None  # gitleaks:allow (a field name and its type, not a secret)
     rotated_at: float | None = None
     status: str | None = None
 
@@ -4473,12 +4477,12 @@ class CreateShareLinkResponse2(_Doc):
     download_count: float | None = None
     expires_at: Any | None = None
     filename: str | None = None
-    has_password: bool | None = None
+    has_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
     is_dir: bool | None = None
     label: str | None = None
     max_downloads: Any | None = None
     path: str | None = None
-    token: str | None = None
+    token: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     url: str | None = None
 
 
@@ -4605,11 +4609,11 @@ class CreateTokenResponse(_Doc):
     """POST /tokens"""
 
     folders: list[str]
-    masked_token: str
+    masked_token: str  # gitleaks:allow (a field name and its type, not a secret)
     name: str
     scopes: list[str]
-    token: str
-    token_id: str
+    token: str  # gitleaks:allow (a field name and its type, not a secret)
+    token_id: str  # gitleaks:allow (a field name and its type, not a secret)
 
 
 class PostUpsDiscoverResponse(_Doc):
@@ -4644,7 +4648,7 @@ class PostUpsTestConnectionResponse(_Doc):
     connected: bool | None = None
     error: str | None = None
     model: Any | None = None
-    raw_keys: Any | None = None
+    raw_keys: Any | None = None  # gitleaks:allow (a field name and its type, not a secret)
     status: Any | None = None
     success: bool | None = None
 
@@ -4685,9 +4689,9 @@ class CreateNewUserResponseUser(_Doc):
     last_login_ip: str | None = None
     mfa_enabled: float | None = None
     mfa_recovery_codes_json: str | None = None
-    mfa_secret: str | None = None
-    must_change_password: float | None = None
-    password_hash: str | None = None
+    mfa_secret: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    must_change_password: float | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    password_hash: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
     preferences: CreateNewUserResponseUserPreferences | None = None
     role_id: str | None = None
     role_name: str | None = None
@@ -4945,7 +4949,7 @@ class UpdateWebdavConfigResponseQuickConnect(_Doc):
 class UpdateWebdavConfigResponse(_Doc):
     """POST /webdav/config"""
 
-    auth_enabled: bool | None = None
+    auth_enabled: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
     direct_url: str | None = None
     enabled: bool | None = None
     last_error: Any | None = None
@@ -4970,7 +4974,7 @@ class ToggleWebdavResponseQuickConnect(_Doc):
 class ToggleWebdavResponse(_Doc):
     """POST /webdav/toggle"""
 
-    auth_enabled: bool | None = None
+    auth_enabled: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
     direct_url: str | None = None
     enabled: bool | None = None
     last_error: Any | None = None
@@ -5040,7 +5044,7 @@ class PutRepoResponse(_Doc):
 
     append_only: bool
     created_at: float
-    has_rest_password: bool
+    has_rest_password: bool  # gitleaks:allow (a field name and its type, not a secret)
     hour: float
     id: str
     initialized: bool
@@ -5093,7 +5097,7 @@ class PutNutServerResponse(_Doc):
 
     enabled: bool | None = None
     fsd: bool | None = None
-    has_password: bool | None = None
+    has_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
     logins: float | None = None
     networks: list[str] | None = None
     port: float | None = None
@@ -5130,7 +5134,7 @@ class UpdateUserEndpointResponseUser(_Doc):
     last_login_at: float | None = None
     last_login_ip: str | None = None
     mfa_enabled: float | None = None
-    must_change_password: float | None = None
+    must_change_password: float | None = None  # gitleaks:allow (a field name and its type, not a secret)
     preferences: UpdateUserEndpointResponseUserPreferences | None = None
     role_id: str | None = None
     role_name: str | None = None
@@ -5245,6 +5249,2387 @@ class MoveVmPlaceResponse(_Doc):
 
 
 # Route ("METHOD /path" under /api/v1) -> its response schema
+
+
+class PasskeyDeleteResponse(_Doc):
+    """DELETE /auth/passkeys/{pk_id}"""
+
+    passkeys: list[Any] | None = None  # gitleaks:allow (a field name and its type, not a secret)
+
+
+class DeleteCastSessionResponse(_Doc):
+    """DELETE /cast/sessions/{sid}"""
+
+    position: float | None = None
+    stopped: bool | None = None
+
+
+class OauthCancelResponse(_Doc):
+    """DELETE /cloud/mine/oauth/{session_id}"""
+
+    status: str | None = None
+
+
+class DeleteDockerCatalogSideloadResponse(_Doc):
+    """DELETE /docker/catalog/sideload/{app_id}"""
+
+    removed: bool | None = None
+
+
+class DeleteDockerAppResponse(_Doc):
+    """DELETE /docker/stacks/{stack_name}"""
+
+    kept: bool
+    success: bool
+
+
+class FsHlsStopResponse(_Doc):
+    """DELETE /fs/hls/{session}"""
+
+    status: str | None = None
+
+
+class FsUploadCancelResponse(_Doc):
+    """DELETE /fs/upload/{upload_id}"""
+
+    cancelled: str | None = None
+    status: str | None = None
+
+
+class KeptCopyDeleteResponse(_Doc):
+    """DELETE /kept-copies/{copy_id}"""
+
+    id: str | None = None
+    job: str | None = None
+    status: str | None = None
+
+
+class CloseRestoreResponse(_Doc):
+    """DELETE /offsite/restore-state"""
+
+    closed: Any | None = None
+
+
+class PhotosFaceModelDeleteResponseFetchSourcesItem(_Doc):
+    bytes: float | None = None
+    host: str | None = None
+    licence: str | None = None
+    title: str | None = None
+
+
+class PhotosFaceModelDeleteResponseFetch(_Doc):
+    disk_bytes: float | None = None
+    download_bytes: float | None = None
+    error: Any | None = None
+    sources: list[PhotosFaceModelDeleteResponseFetchSourcesItem] | None = None
+    state: str | None = None
+
+
+class PhotosFaceModelDeleteResponse(_Doc):
+    """DELETE /photos/faces/model"""
+
+    enabled: bool | None = None
+    faces: float | None = None
+    fetch: PhotosFaceModelDeleteResponseFetch | None = None
+    kids: list[str] | None = None
+    kids_allowed: list[Any] | None = None
+    model: Any | None = None
+    people: float | None = None
+    running: bool | None = None
+    scanned: float | None = None
+
+
+class PhotosSharedAlbumDeleteResponse(_Doc):
+    """DELETE /photos/shared-albums/{album_id}"""
+
+    deleted: str | None = None
+
+
+class DeleteSyncPairResponse(_Doc):
+    """DELETE /sync/pairs/{pair_id}"""
+
+    id: str | None = None
+    status: str | None = None
+
+
+class CancelStartFromCopyOnceResponse(_Doc):
+    """DELETE /system/machine/boot-environments/start-once"""
+
+    root_fs: str | None = None
+    start_once: str | None = None
+
+
+class DiscardStagedResponse(_Doc):
+    """DELETE /system/restore/staged"""
+
+    discarded: bool | None = None
+    status: str | None = None
+
+
+class AdminRemovePasskeysResponse(_Doc):
+    """DELETE /users/{user_id}/passkeys"""
+
+    removed: float | None = None
+
+
+class CaptionsCancelResponse(_Doc):
+    """DELETE /videos/captions"""
+
+    status: str | None = None
+
+
+class DeleteVmSnapshotScheduleResponse(_Doc):
+    """DELETE /vms/{vm_id}/snapshot-schedule"""
+
+    removed: bool | None = None
+    success: bool | None = None
+    vm_id: str | None = None
+
+
+class ActivityExportResponseFilters(_Doc):
+    category: str | None = None
+    since: float | None = None
+
+
+class ActivityExportResponseItemsItemDetailsDetailsFilters(_Doc):
+    since: float | None = None
+
+
+class ActivityExportResponseItemsItemDetailsDetails(_Doc):
+    filters: ActivityExportResponseItemsItemDetailsDetailsFilters | None = None
+    format: str | None = None
+    f_list: list[str] | None = Field(None, alias="list")
+    method: str | None = None
+    note: str | None = None
+    path: str | None = None
+    rows: float | None = None
+    truncated: bool | None = None
+
+
+class ActivityExportResponseItemsItemDetails(_Doc):
+    correlation_id: str | None = None
+    count: float | None = None
+    detail: str | None = None
+    details: ActivityExportResponseItemsItemDetailsDetails | None = None
+    level: str | None = None
+    path: str | None = None
+    protocol: str | None = None
+    status: str | None = None
+    target: str | None = None
+
+
+class ActivityExportResponseItemsItem(_Doc):
+    address: str | None = None
+    category: str | None = None
+    details: ActivityExportResponseItemsItemDetails | None = None
+    device: str | None = None
+    kind: str | None = None
+    person: str | None = None
+    result: str | None = None
+    store: str | None = None
+    time_utc: str | None = None
+    triggered_by: str | None = None
+    ts: float | None = None
+    via: str | None = None
+    what: str | None = None
+
+
+class ActivityExportResponse(_Doc):
+    """GET /activity/export"""
+
+    count: float
+    filters: ActivityExportResponseFilters
+    items: list[ActivityExportResponseItemsItem]
+    limit: float | None = None
+    note: str | None = None
+    truncated: bool
+
+
+class GetCastSessionResponseDevice(_Doc):
+    id: str | None = None
+    kind: str | None = None
+    model: str | None = None
+    name: str | None = None
+    pairable: bool | None = None
+    paired: bool | None = None
+    password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    video: bool | None = None
+    volume: bool | None = None
+
+
+class GetCastSessionResponseVolume(_Doc):
+    level: float | None = None
+    muted: bool | None = None
+
+
+class GetCastSessionResponse(_Doc):
+    """GET /cast/sessions/{sid}"""
+
+    converted: bool | None = None
+    device: GetCastSessionResponseDevice | None = None
+    duration: float | None = None
+    id: str | None = None
+    mode: str | None = None
+    name: str | None = None
+    path: str | None = None
+    position: float | None = None
+    state: str | None = None
+    volume: GetCastSessionResponseVolume | None = None
+
+
+class GetCatalogDefaultsResponse(_Doc):
+    """GET /docker/catalog/defaults"""
+
+    storage_root: str
+
+
+class GetFamilyDavResponse(_Doc):
+    """GET /docker/catalog/office-suite/family"""
+
+    host: str | None = None
+    installed: bool | None = None
+
+
+class GetDockerCatalogShareFoldersResponseFoldersItem(_Doc):
+    key: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    label: str | None = None
+    target: str | None = None
+
+
+class GetDockerCatalogShareFoldersResponseSharesItem(_Doc):
+    name: str | None = None
+    path: str | None = None
+
+
+class GetDockerCatalogShareFoldersResponse(_Doc):
+    """GET /docker/catalog/{app_id}/share-folders"""
+
+    folders: list[GetDockerCatalogShareFoldersResponseFoldersItem]
+    shares: list[GetDockerCatalogShareFoldersResponseSharesItem]
+
+
+class GetDockerStatusResponse(_Doc):
+    """GET /docker/status"""
+
+    answering: bool | None = None
+    as_of: float | None = None
+    available: bool | None = None
+    error: str | None = None
+    stale: bool | None = None
+
+
+class FsContentIndexResponse(_Doc):
+    """GET /fs/content-index"""
+
+    allowed: bool
+    can_add: bool
+    covered: bool
+    encrypted: bool
+    homes: str
+    index_all_homes: bool
+    remote: bool
+
+
+class FsImageTilesResponseImageSize(_Doc):
+    Height: str | None = None
+    Width: str | None = None
+
+
+class FsImageTilesResponseImage(_Doc):
+    Format: str | None = None
+    Overlap: str | None = None
+    Size: FsImageTilesResponseImageSize | None = None
+    TileSize: str | None = None
+    Url: str | None = None
+    xmlns: str | None = None
+
+
+class FsImageTilesResponse(_Doc):
+    """GET /fs/image/tiles"""
+
+    Image: FsImageTilesResponseImage | None = None
+    height: float | None = None
+    max_level: float | None = None
+    query: str | None = None
+    ready: bool | None = None
+    tile_size: float | None = None
+    tile_url: str | None = None
+    tiles: bool
+    width: float | None = None
+
+
+class FsLiveStatusResponse(_Doc):
+    """GET /fs/live"""
+
+    cap: float | None = None
+    lease: float | None = None
+    mine: float | None = None
+    per_person: float | None = None
+    supported: bool | None = None
+    watches: float | None = None
+
+
+class FsPhoneUploadsResponse(_Doc):
+    """GET /fs/phone-uploads"""
+
+    name: str
+    path: str
+
+
+class FsPhotoInsightsResponse(_Doc):
+    """GET /fs/photo/insights"""
+
+    indexed: bool | None = None
+    path: str | None = None
+
+
+class FsPhotoLookalikesResponse(_Doc):
+    """GET /fs/photo/lookalikes"""
+
+    folder: str | None = None
+    groups: list[Any] | None = None
+    indexed: float | None = None
+    pending: float | None = None
+    photos: float | None = None
+
+
+class FsPhotoMetaResponse(_Doc):
+    """GET /fs/photo/meta"""
+
+    caption: str | None = None
+    edit: Any | None = None
+    favourite: bool | None = None
+    favourite_from: str | None = None
+    label: Any | None = None
+    path: str | None = None
+    rating: float | None = None
+    sidecar: str | None = None
+    sources: list[Any] | None = None
+    tags: list[Any] | None = None
+
+
+class FsPhotoPairsResponseGroupsItem(_Doc):
+    kind: str | None = None
+    members: list[str] | None = None
+    primary: str | None = None
+    raw: list[Any] | None = None
+    video: str | None = None
+
+
+class FsPhotoPairsResponse(_Doc):
+    """GET /fs/photo/pairs"""
+
+    asleep: bool
+    files: float | None = None
+    folder: str
+    groups: list[FsPhotoPairsResponseGroupsItem]
+
+
+class FsPhotoTimelineResponse(_Doc):
+    """GET /fs/photo/timeline"""
+
+    days: list[Any] | None = None
+    folder: str | None = None
+    next_offset: Any | None = None
+    offset: float | None = None
+    recursive: bool | None = None
+    source: str | None = None
+    state: str | None = None
+    total: float | None = None
+
+
+class FsRecentResponseItemsItem(_Doc):
+    action: str | None = None
+    is_dir: bool | None = None
+    name: str | None = None
+    path: str | None = None
+    ts: float | None = None
+
+
+class FsRecentResponse(_Doc):
+    """GET /fs/recent"""
+
+    items: list[FsRecentResponseItemsItem] | None = None
+
+
+class FamilyJoinStateResponse(_Doc):
+    """GET /fs/shared/join/{token}/state"""
+
+    accepted: bool
+
+
+class FsStreamCompatStartResponse(_Doc):
+    """GET /fs/stream/compat/start"""
+
+    start: float
+
+
+class FsTrickplayResponse(_Doc):
+    """GET /fs/trickplay"""
+
+    vtt_url: str | None = None
+
+
+class FsUploadStatusResponse(_Doc):
+    """GET /fs/upload/{upload_id}"""
+
+    bytes: float
+    chunk_size: float
+    expires_at: float
+    received: list[float]
+    total_chunks: float
+    total_size: float
+    upload_id: str
+
+
+class VersionsAvailableResponse(_Doc):
+    """GET /fs/versions/available"""
+
+    available: bool | None = None
+    count: float | None = None
+    state: str | None = None
+
+
+class FsVideoConvertedResponse(_Doc):
+    """GET /fs/video/converted"""
+
+    status: str | None = None
+
+
+class KeptCopiesListResponseCopiesItem(_Doc):
+    age_days: float | None = None
+    away: bool | None = None
+    count_run: str | None = None
+    dev: float | None = None
+    files: float | None = None
+    id: str | None = None
+    label: str | None = None
+    made_at: float | None = None
+    origin: str | None = None
+    path: str | None = None
+    size: float | None = None
+
+
+class KeptCopiesListResponse(_Doc):
+    """GET /kept-copies"""
+
+    copies: list[KeptCopiesListResponseCopiesItem] | None = None
+    total: float | None = None
+
+
+class GetLedResponse(_Doc):
+    """GET /led"""
+
+    blend: bool | None = None
+    mode: str | None = None
+    rainbow_offered: bool
+
+
+class ContinueWatchingResponseItemsItem(_Doc):
+    duration: float | None = None
+    finished: bool | None = None
+    name: str | None = None
+    path: str | None = None
+    position: float | None = None
+    poster_url: str | None = None
+    updated: float | None = None
+
+
+class ContinueWatchingResponse(_Doc):
+    """GET /media/continue"""
+
+    items: list[ContinueWatchingResponseItemsItem]
+
+
+class NextMediaResponseNextDetails(_Doc):
+    episode: float | None = None
+    plot: str | None = None
+    season: float | None = None
+    show: str | None = None
+    source: str | None = None
+    title: str | None = None
+    year: Any | None = None
+
+
+class NextMediaResponseNext(_Doc):
+    details: NextMediaResponseNextDetails | None = None
+    name: str | None = None
+    path: str | None = None
+    reason: str | None = None
+
+
+class NextMediaResponse(_Doc):
+    """GET /media/next"""
+
+    next: NextMediaResponseNext | None = None
+
+
+class GetProgressResponse(_Doc):
+    """GET /media/progress"""
+
+    duration: float
+    file_id: str | None = None
+    finished: bool
+    path: str
+    position: float
+    updated: float | None = None
+
+
+class FolderProgressResponseItemsItem(_Doc):
+    duration: float | None = None
+    finished: bool | None = None
+    path: str | None = None
+    position: float | None = None
+    updated: float | None = None
+
+
+class FolderProgressResponse(_Doc):
+    """GET /media/progress/folder"""
+
+    items: list[FolderProgressResponseItemsItem]
+
+
+class GetNetworkCapabilitiesResponseCanChange(_Doc):
+    address: bool | None = None
+    bond: bool | None = None
+    bridge: bool | None = None
+    mtu: bool | None = None
+    speed: bool | None = None
+    vlan: bool | None = None
+    wake_on_lan: bool | None = None
+
+
+class GetNetworkCapabilitiesResponse(_Doc):
+    """GET /network/capabilities"""
+
+    can_change: GetNetworkCapabilitiesResponseCanChange
+    managed: bool
+    where: str
+
+
+class GetExposureResponse(_Doc):
+    """GET /network/exposure"""
+
+    level: str | None = None
+    tone: str | None = None
+
+
+class GetNetbirdResponse(_Doc):
+    """GET /network/remote-access/netbird"""
+
+    ip: str | None = None
+    state: str
+
+
+class SettingsCopiesResponse(_Doc):
+    """GET /offsite/repos/{repo_id}/settings-copies"""
+
+    copies: Any | None = None
+
+
+class RestoreStateResponse(_Doc):
+    """GET /offsite/restore-state"""
+
+    repo: Any | None = None
+    state: str | None = None
+
+
+class PhotosAlbumResponseDaysItemItemsItem(_Doc):
+    asleep: bool | None = None
+    dominant: str | None = None
+    file_id: float | None = None
+    height: float | None = None
+    mtime: float | None = None
+    name: str | None = None
+    path: str | None = None
+    place: str | None = None
+    size: float | None = None
+    taken_at: str | None = None
+    thumb: bool | None = None
+    width: float | None = None
+
+
+class PhotosAlbumResponseDaysItem(_Doc):
+    count: float | None = None
+    date: str | None = None
+    items: list[PhotosAlbumResponseDaysItemItemsItem] | None = None
+
+
+class PhotosAlbumResponse(_Doc):
+    """GET /photos/album"""
+
+    days: list[PhotosAlbumResponseDaysItem]
+    group: str
+    key: str  # gitleaks:allow (a field name and its type, not a secret)
+    kind: str
+    next_offset: Any | None = None
+    offset: float
+    total: float
+
+
+class PhotosSmartAlbumsResponsePlacesItemCover(_Doc):
+    dominant: str | None = None
+    file_id: float | None = None
+    path: str | None = None
+    thumb: bool | None = None
+
+
+class PhotosSmartAlbumsResponsePlacesItem(_Doc):
+    count: float | None = None
+    country: str | None = None
+    cover: PhotosSmartAlbumsResponsePlacesItemCover | None = None
+    key: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    name: str | None = None
+
+
+class PhotosSmartAlbumsResponseThingsItemCover(_Doc):
+    dominant: str | None = None
+    file_id: float | None = None
+    path: str | None = None
+    thumb: bool | None = None
+
+
+class PhotosSmartAlbumsResponseThingsItem(_Doc):
+    count: float | None = None
+    cover: PhotosSmartAlbumsResponseThingsItemCover | None = None
+    key: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    name: str | None = None
+
+
+class PhotosSmartAlbumsResponse(_Doc):
+    """GET /photos/albums"""
+
+    places: list[PhotosSmartAlbumsResponsePlacesItem] | None = None
+    things: list[PhotosSmartAlbumsResponseThingsItem] | None = None
+    total: float | None = None
+
+
+class PhotosFacesResponseFetchSourcesItem(_Doc):
+    bytes: float | None = None
+    host: str | None = None
+    licence: str | None = None
+    title: str | None = None
+
+
+class PhotosFacesResponseFetch(_Doc):
+    disk_bytes: float | None = None
+    download_bytes: float | None = None
+    error: Any | None = None
+    sources: list[PhotosFacesResponseFetchSourcesItem] | None = None
+    state: str | None = None
+
+
+class PhotosFacesResponse(_Doc):
+    """GET /photos/faces"""
+
+    enabled: bool
+    faces: float | None = None
+    fetch: PhotosFacesResponseFetch | None = None
+    kids: list[str] | None = None
+    kids_allowed: list[Any] | None = None
+    model: str | None = None
+    people: float | None = None
+    running: bool
+    scanned: float | None = None
+
+
+class PhotosFoldersResponseCrumbsItem(_Doc):
+    name: str | None = None
+    path: str | None = None
+
+
+class PhotosFoldersResponseDaysItemItemsItem(_Doc):
+    asleep: bool | None = None
+    dominant: str | None = None
+    file_id: float | None = None
+    height: float | None = None
+    mtime: float | None = None
+    name: str | None = None
+    path: str | None = None
+    place: str | None = None
+    size: float | None = None
+    taken_at: str | None = None
+    thumb: bool | None = None
+    width: float | None = None
+
+
+class PhotosFoldersResponseDaysItem(_Doc):
+    count: float | None = None
+    date: str | None = None
+    items: list[PhotosFoldersResponseDaysItemItemsItem] | None = None
+
+
+class PhotosFoldersResponseFoldersItemCover(_Doc):
+    file_id: float | None = None
+    thumb: bool | None = None
+
+
+class PhotosFoldersResponseFoldersItem(_Doc):
+    count: float | None = None
+    cover: PhotosFoldersResponseFoldersItemCover | None = None
+    name: str | None = None
+    path: str | None = None
+
+
+class PhotosFoldersResponse(_Doc):
+    """GET /photos/folders"""
+
+    crumbs: list[PhotosFoldersResponseCrumbsItem]
+    days: list[PhotosFoldersResponseDaysItem]
+    folders: list[PhotosFoldersResponseFoldersItem]
+    found: float
+    group: str
+    next_offset: Any | None = None
+    offset: float
+    path: str
+    state: str
+    total: float
+
+
+class PhotosInviteesResponseUsersItem(_Doc):
+    name: str | None = None
+    username: str | None = None
+
+
+class PhotosInviteesResponse(_Doc):
+    """GET /photos/invitees"""
+
+    groups: list[Any] | None = None
+    users: list[PhotosInviteesResponseUsersItem] | None = None
+
+
+class PhotosMapResponsePointsItemCover(_Doc):
+    dominant: str | None = None
+    file_id: float | None = None
+    path: str | None = None
+    thumb: bool | None = None
+
+
+class PhotosMapResponsePointsItem(_Doc):
+    count: float | None = None
+    cover: PhotosMapResponsePointsItemCover | None = None
+    key: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    lat: float | None = None
+    lon: float | None = None
+    place: str | None = None
+
+
+class PhotosMapResponse(_Doc):
+    """GET /photos/map"""
+
+    cell: float
+    points: list[PhotosMapResponsePointsItem]
+    total: float
+
+
+class PhotosOnThisDayResponseYearAlbumsItem(_Doc):
+    count: float | None = None
+    year: float | None = None
+
+
+class PhotosOnThisDayResponseYearsItemItemsItem(_Doc):
+    asleep: bool | None = None
+    dominant: str | None = None
+    file_id: float | None = None
+    height: float | None = None
+    mtime: float | None = None
+    name: str | None = None
+    path: str | None = None
+    place: str | None = None
+    size: float | None = None
+    taken_at: str | None = None
+    thumb: bool | None = None
+    width: float | None = None
+
+
+class PhotosOnThisDayResponseYearsItem(_Doc):
+    count: float | None = None
+    items: list[PhotosOnThisDayResponseYearsItemItemsItem] | None = None
+    year: float | None = None
+    years_ago: float | None = None
+
+
+class PhotosOnThisDayResponse(_Doc):
+    """GET /photos/on-this-day"""
+
+    date: str
+    skipped: bool
+    total: float
+    year_albums: list[PhotosOnThisDayResponseYearAlbumsItem]
+    years: list[PhotosOnThisDayResponseYearsItem]
+
+
+class PhotosOverviewResponseFaces(_Doc):
+    enabled: bool | None = None
+    model: Any | None = None
+    running: bool | None = None
+
+
+class PhotosOverviewResponsePrefs(_Doc):
+    group: str | None = None
+    hidden_people: list[Any] | None = None
+    link_days: float | None = None
+    link_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    map: bool | None = None
+    map_detail: str | None = None
+    my_uploads: bool | None = None
+    on_this_day: bool | None = None
+    order: str | None = None
+    people: bool | None = None
+    skip_dates: list[Any] | None = None
+    start: str | None = None
+    year_albums: bool | None = None
+
+
+class PhotosOverviewResponse(_Doc):
+    """GET /photos/overview"""
+
+    can_album: bool
+    can_link: bool
+    can_name: bool
+    faces: PhotosOverviewResponseFaces
+    index: bool
+    is_admin: bool
+    me: str
+    photos: float
+    prefs: PhotosOverviewResponsePrefs
+
+
+class PhotosPeopleResponsePeopleItemCover(_Doc):
+    box: list[float] | None = None
+    file_id: float | None = None
+
+
+class PhotosPeopleResponsePeopleItem(_Doc):
+    count: float | None = None
+    cover: PhotosPeopleResponsePeopleItemCover | None = None
+    hidden_by_me: bool | None = None
+    name: str | None = None
+    person_id: float | None = None
+
+
+class PhotosPeopleResponse(_Doc):
+    """GET /photos/people"""
+
+    people: list[PhotosPeopleResponsePeopleItem]
+
+
+class PhotosPersonResponseDaysItemItemsItem(_Doc):
+    asleep: bool | None = None
+    dominant: str | None = None
+    file_id: float | None = None
+    height: float | None = None
+    mtime: float | None = None
+    name: str | None = None
+    path: str | None = None
+    place: str | None = None
+    size: float | None = None
+    taken_at: str | None = None
+    thumb: bool | None = None
+    width: float | None = None
+
+
+class PhotosPersonResponseDaysItem(_Doc):
+    count: float | None = None
+    date: str | None = None
+    items: list[PhotosPersonResponseDaysItemItemsItem] | None = None
+
+
+class PhotosPersonResponse(_Doc):
+    """GET /photos/people/{person_id}"""
+
+    days: list[PhotosPersonResponseDaysItem]
+    group: str
+    next_offset: Any | None = None
+    offset: float
+    person_id: float
+    total: float
+
+
+class PhotosSearchResponseDaysItemItemsItem(_Doc):
+    asleep: bool | None = None
+    dominant: str | None = None
+    file_id: float | None = None
+    height: float | None = None
+    mtime: float | None = None
+    name: str | None = None
+    path: str | None = None
+    place: str | None = None
+    size: float | None = None
+    taken_at: str | None = None
+    thumb: bool | None = None
+    width: float | None = None
+
+
+class PhotosSearchResponseDaysItem(_Doc):
+    count: float | None = None
+    date: str | None = None
+    items: list[PhotosSearchResponseDaysItemItemsItem] | None = None
+
+
+class PhotosSearchResponseImmichItem(_Doc):
+    id: str | None = None
+    source: str | None = None
+
+
+class PhotosSearchResponse(_Doc):
+    """GET /photos/search"""
+
+    days: list[PhotosSearchResponseDaysItem]
+    group: str
+    immich: list[PhotosSearchResponseImmichItem] | None = None
+    next_offset: Any | None = None
+    offset: float
+    q: str
+    total: float
+
+
+class PhotosSettingsResponseHouseholdFoldersItem(_Doc):
+    apps: str | None = None
+    path: str | None = None
+
+
+class PhotosSettingsResponseHouseholdIndexing(_Doc):
+    files: float | None = None
+    finished_at: Any | None = None
+    photos: float | None = None
+    state: str | None = None
+    waiting: float | None = None
+
+
+class PhotosSettingsResponseHousehold(_Doc):
+    auto_add: bool | None = None
+    folders: list[PhotosSettingsResponseHouseholdFoldersItem] | None = None
+    immich: bool | None = None
+    indexing: PhotosSettingsResponseHouseholdIndexing | None = None
+    jxl: bool | None = None
+    jxl_decoder: bool | None = None
+    raw: bool | None = None
+
+
+class PhotosSettingsResponseImmich(_Doc):
+    connected: bool | None = None
+    on: bool | None = None
+
+
+class PhotosSettingsResponseMe(_Doc):
+    group: str | None = None
+    hidden_people: list[Any] | None = None
+    link_days: float | None = None
+    link_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    map: bool | None = None
+    map_detail: str | None = None
+    my_uploads: bool | None = None
+    on_this_day: bool | None = None
+    order: str | None = None
+    people: bool | None = None
+    skip_dates: list[Any] | None = None
+    start: str | None = None
+    year_albums: bool | None = None
+
+
+class PhotosSettingsResponse(_Doc):
+    """GET /photos/settings"""
+
+    household: PhotosSettingsResponseHousehold | None = None
+    immich: PhotosSettingsResponseImmich
+    is_admin: bool
+    me: PhotosSettingsResponseMe
+
+
+class PhotosSharedAlbumsResponseAlbumsItem(_Doc):
+    can_manage: bool | None = None
+    count: float | None = None
+    cover: str | None = None
+    cover_id: float | None = None
+    created_at: float | None = None
+    groups: list[Any] | None = None
+    hidden: float | None = None
+    id: str | None = None
+    owner: str | None = None
+    title: str | None = None
+    users: list[Any] | None = None
+
+
+class PhotosSharedAlbumsResponse(_Doc):
+    """GET /photos/shared-albums"""
+
+    albums: list[PhotosSharedAlbumsResponseAlbumsItem] | None = None
+
+
+class PhotosSharedAlbumResponseDaysItemItemsItem(_Doc):
+    added_by: str | None = None
+    asleep: bool | None = None
+    dominant: str | None = None
+    file_id: float | None = None
+    height: float | None = None
+    mtime: float | None = None
+    name: str | None = None
+    path: str | None = None
+    place: str | None = None
+    size: float | None = None
+    taken_at: str | None = None
+    thumb: bool | None = None
+    width: float | None = None
+
+
+class PhotosSharedAlbumResponseDaysItem(_Doc):
+    count: float | None = None
+    date: str | None = None
+    items: list[PhotosSharedAlbumResponseDaysItemItemsItem] | None = None
+
+
+class PhotosSharedAlbumResponse(_Doc):
+    """GET /photos/shared-albums/{album_id}"""
+
+    can_manage: bool | None = None
+    count: float | None = None
+    cover: str | None = None
+    created_at: float | None = None
+    days: list[PhotosSharedAlbumResponseDaysItem] | None = None
+    groups: list[Any] | None = None
+    hidden: float | None = None
+    id: str | None = None
+    owner: str | None = None
+    title: str | None = None
+    users: list[Any] | None = None
+
+
+class PhotosTimelineResponseDaysItemItemsItem(_Doc):
+    asleep: bool | None = None
+    dominant: str | None = None
+    file_id: float | None = None
+    height: float | None = None
+    mtime: float | None = None
+    name: str | None = None
+    path: str | None = None
+    place: str | None = None
+    size: float | None = None
+    taken_at: str | None = None
+    thumb: bool | None = None
+    width: float | None = None
+
+
+class PhotosTimelineResponseDaysItem(_Doc):
+    count: float | None = None
+    date: str | None = None
+    items: list[PhotosTimelineResponseDaysItemItemsItem] | None = None
+
+
+class PhotosTimelineResponse(_Doc):
+    """GET /photos/timeline"""
+
+    days: list[PhotosTimelineResponseDaysItem]
+    group: str
+    next_offset: float | None = None
+    offset: float
+    total: float
+
+
+class GetSftpConfigResponse(_Doc):
+    """GET /sftp/config"""
+
+    allow_password_auth: bool  # gitleaks:allow (a field name and its type, not a secret)
+    allow_pubkey_auth: bool  # gitleaks:allow (a field name and its type, not a secret)
+    port: float
+
+
+class MineResponse(_Doc):
+    """GET /snapshots/mine"""
+
+    folder: str | None = None
+    snapshots: list[Any] | None = None
+
+
+class MineBrowseResponse(_Doc):
+    """GET /snapshots/mine/{name}/browse"""
+
+    entries: list[Any] | None = None
+
+
+class ListSyncPairsResponsePairsItem(_Doc):
+    baseline: bool | None = None
+    created_at: float | None = None
+    every_hours: float | None = None
+    id: str | None = None
+    last_result: str | None = None
+    last_run: Any | None = None
+    local: str | None = None
+    max_delete: float | None = None
+    name: str | None = None
+    preview: Any | None = None
+    remote: str | None = None
+    running: bool | None = None
+    state: str | None = None
+
+
+class ListSyncPairsResponse(_Doc):
+    """GET /sync/pairs"""
+
+    pairs: list[ListSyncPairsResponsePairsItem] | None = None
+
+
+class GetMachineBootEnvironmentsResponse(_Doc):
+    """GET /system/machine/boot-environments"""
+
+    encrypted_root: bool | None = None
+    max_boot_envs: float | None = None
+    menu_entries: bool | None = None
+    mirrored: bool | None = None
+    offline_cache_present: bool | None = None
+    promote_pending: str | None = None
+    root_fs: str | None = None
+    root_source: str | None = None
+    root_subvol: str | None = None
+    snapshots: list[Any] | None = None
+    start_once: str | None = None
+    started_from: Any | None = None
+    started_from_copy: bool | None = None
+    supports_boot_envs: bool | None = None
+
+
+class GetProtectionFoldersResponseFoldersItem(_Doc):
+    copies: list[Any] | None = None
+    left_out: bool | None = None
+    name: str | None = None
+    partly: list[Any] | None = None
+    path: str | None = None
+
+
+class GetProtectionFoldersResponse(_Doc):
+    """GET /system/protection/folders"""
+
+    folders: list[GetProtectionFoldersResponseFoldersItem] | None = None
+
+
+class GetProtectionVerdictResponse(_Doc):
+    """GET /system/protection/verdict"""
+
+    issues: list[Any] | None = None
+    level: str | None = None
+    newest: Any | None = None
+
+
+class StagedRestoreResponse(_Doc):
+    """GET /system/restore/staged"""
+
+    at: float | None = None
+    files: float | None = None
+    staged: bool
+
+
+class GetSunTimesResponseDaysItem(_Doc):
+    date: str | None = None
+    polar: str | None = None
+    sunrise: float | None = None
+    sunset: float | None = None
+
+
+class GetSunTimesResponse(_Doc):
+    """GET /system/sun"""
+
+    days: list[GetSunTimesResponseDaysItem] | None = None
+    known: bool | None = None
+    zone: str | None = None
+
+
+class GetUnraidTelemetryResponseDisks(_Doc):
+    pass
+
+
+class GetUnraidTelemetryResponseMover(_Doc):
+    pass
+
+
+class GetUnraidTelemetryResponseParityCheck(_Doc):
+    pass
+
+
+class GetUnraidTelemetryResponse(_Doc):
+    """GET /unraid"""
+
+    available: bool | None = None
+    color: str | None = None
+    disks: GetUnraidTelemetryResponseDisks | None = None
+    is_healthy: bool | None = None
+    mover: GetUnraidTelemetryResponseMover | None = None
+    parity_check: GetUnraidTelemetryResponseParityCheck | None = None
+    state: str | None = None
+
+
+class GetUpsPracticeResponse(_Doc):
+    """GET /ups/practice"""
+
+    at: float | None = None
+    detail: str | None = None
+    ok: bool | None = None
+    text: Any | None = None
+
+
+class GetUpsShutdownPathResponseTextParams(_Doc):
+    pass
+
+
+class GetUpsShutdownPathResponseText(_Doc):
+    msg_key: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    params: GetUpsShutdownPathResponseTextParams | None = None
+
+
+class GetUpsShutdownPathResponse(_Doc):
+    """GET /ups/shutdown-path"""
+
+    by: str | None = None
+    detail: str | None = None
+    ok: bool | None = None
+    text: GetUpsShutdownPathResponseText | None = None
+
+
+class PersonSessionsResponseSessionsItem(_Doc):
+    created_at: float | None = None
+    expires_at: float | None = None
+    id: str | None = None
+    ip_address: str | None = None
+    is_remembered: float | None = None
+    last_active_at: float | None = None
+    user_agent: str | None = None
+
+
+class PersonSessionsResponse(_Doc):
+    """GET /users/{user_id}/sessions"""
+
+    sessions: list[PersonSessionsResponseSessionsItem] | None = None
+
+
+class GetVmSnapshotScheduleResponse(_Doc):
+    """GET /vms/{vm_id}/snapshot-schedule"""
+
+    cadence: str | None = None
+    enabled: bool | None = None
+    keep: float | None = None
+    last_run: float | None = None
+    last_snapshot: str | None = None
+    last_status: str | None = None
+    quiesce: bool | None = None
+    vm_id: str | None = None
+
+
+class NewSmbPasswordResponse(_Doc):
+    """POST /auth/me/smb-password"""
+
+    password: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    username: str | None = None
+
+
+class PasskeyLoginResponsePreviousSignin(_Doc):
+    at: float | None = None
+    ip: str | None = None
+    user_agent: str | None = None
+
+
+class PasskeyLoginResponseUserPreferences(_Doc):
+    pass
+
+
+class PasskeyLoginResponseUser(_Doc):
+    avatar_url: str | None = None
+    display_name: str | None = None
+    home_directory: str | None = None
+    id: str | None = None
+    idp_type: str | None = None
+    mfa_enabled: bool | None = None
+    must_change_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    preferences: PasskeyLoginResponseUserPreferences | None = None
+    role: str | None = None
+    role_id: str | None = None
+    role_name: str | None = None
+    scopes: list[str] | None = None
+    username: str | None = None
+
+
+class PasskeyLoginResponse(_Doc):
+    """POST /auth/passkey/login"""
+
+    choose_own_password: bool  # gitleaks:allow (a field name and its type, not a secret)
+    is_default_password: bool  # gitleaks:allow (a field name and its type, not a secret)
+    mfa_setup_required: bool
+    must_change_password: bool  # gitleaks:allow (a field name and its type, not a secret)
+    previous_signin: PasskeyLoginResponsePreviousSignin
+    status: str
+    token: str  # gitleaks:allow (a field name and its type, not a secret)
+    user: PasskeyLoginResponseUser
+
+
+class PasskeyLoginOptionsResponseOptionsPublicKeyAllowCredentialsItem(_Doc):
+    id: str | None = None
+    type: str | None = None
+
+
+class PasskeyLoginOptionsResponseOptionsPublicKey(_Doc):
+    allowCredentials: list[PasskeyLoginOptionsResponseOptionsPublicKeyAllowCredentialsItem] | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    challenge: str | None = None
+    rpId: str | None = None
+    userVerification: str | None = None
+
+
+class PasskeyLoginOptionsResponseOptions(_Doc):
+    publicKey: PasskeyLoginOptionsResponseOptionsPublicKey | None = None  # gitleaks:allow (a field name and its type, not a secret)
+
+
+class PasskeyLoginOptionsResponse(_Doc):
+    """POST /auth/passkey/login/options"""
+
+    options: PasskeyLoginOptionsResponseOptions
+    ticket: str
+
+
+class PasskeyRegisterOptionsResponseOptionsPublicKeyAuthenticatorSelection(_Doc):
+    requireResidentKey: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    residentKey: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    userVerification: str | None = None
+
+
+class PasskeyRegisterOptionsResponseOptionsPublicKeyPubKeyCredParamsItem(_Doc):
+    alg: float | None = None
+    type: str | None = None
+
+
+class PasskeyRegisterOptionsResponseOptionsPublicKeyRp(_Doc):
+    id: str | None = None
+    name: str | None = None
+
+
+class PasskeyRegisterOptionsResponseOptionsPublicKeyUser(_Doc):
+    displayName: str | None = None
+    id: str | None = None
+    name: str | None = None
+
+
+class PasskeyRegisterOptionsResponseOptionsPublicKey(_Doc):
+    authenticatorSelection: PasskeyRegisterOptionsResponseOptionsPublicKeyAuthenticatorSelection | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    challenge: str | None = None
+    excludeCredentials: list[Any] | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    pubKeyCredParams: list[PasskeyRegisterOptionsResponseOptionsPublicKeyPubKeyCredParamsItem] | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    rp: PasskeyRegisterOptionsResponseOptionsPublicKeyRp | None = None
+    user: PasskeyRegisterOptionsResponseOptionsPublicKeyUser | None = None
+
+
+class PasskeyRegisterOptionsResponseOptions(_Doc):
+    publicKey: PasskeyRegisterOptionsResponseOptionsPublicKey | None = None  # gitleaks:allow (a field name and its type, not a secret)
+
+
+class PasskeyRegisterOptionsResponse(_Doc):
+    """POST /auth/passkeys/options"""
+
+    options: PasskeyRegisterOptionsResponseOptions
+    ticket: str
+
+
+class OpenFolderResponse(_Doc):
+    """POST /cloud/folders/open"""
+
+    path: Any | None = None
+    status: Any | None = None
+
+
+class ConnectMineResponse(_Doc):
+    """POST /cloud/mine"""
+
+    path: Any | None = None
+
+
+class PostDockerContainerUpdateImageResponse(_Doc):
+    """POST /docker/containers/{container_id}/update-image"""
+
+    apps: list[str] | None = None
+    data_kept: str | None = None
+    job: str | None = None
+    job_id: str | None = None
+    outcome: str | None = None
+    skipped: list[Any] | None = None
+    status: str
+
+
+class PostDockerAppBackupResponseBackupSkippedItem(_Doc):
+    destination: str | None = None
+    reason: str | None = None
+    source: str | None = None
+
+
+class PostDockerAppBackupResponseBackupSkippedMountsItem(_Doc):
+    destination: str | None = None
+    reason: str | None = None
+    source: str | None = None
+
+
+class PostDockerAppBackupResponseBackup(_Doc):
+    filename: str | None = None
+    id: str | None = None
+    skipped: list[PostDockerAppBackupResponseBackupSkippedItem] | None = None
+    skipped_mounts: list[PostDockerAppBackupResponseBackupSkippedMountsItem] | None = None
+
+
+class PostDockerAppBackupResponseSkippedItem(_Doc):
+    destination: str | None = None
+    reason: str | None = None
+    source: str | None = None
+
+
+class PostDockerAppBackupResponse(_Doc):
+    """POST /docker/stacks/{stack_name}/backup"""
+
+    backup: PostDockerAppBackupResponseBackup
+    skipped: list[PostDockerAppBackupResponseSkippedItem]
+    status: str
+
+
+class PostDockerStackCreateResponse(_Doc):
+    """POST /docker/stacks/{stack_name}/create"""
+
+    job: str | None = None
+    status: str | None = None
+    steps: list[Any] | None = None
+
+
+class PostDockerStackPreviewResponse(_Doc):
+    """POST /docker/stacks/{stack_name}/preview"""
+
+    elevated: list[Any] | None = None
+    steps: list[Any] | None = None
+
+
+class PostDockerAppUpdateResponse(_Doc):
+    """POST /docker/stacks/{stack_name}/update"""
+
+    job: str
+    parts: list[str]
+    status: str
+
+
+class PostDockerUpdatesApplyAllResponse(_Doc):
+    """POST /docker/updates/apply-all"""
+
+    apps: list[str] | None = None
+    job: str | None = None
+    job_id: str | None = None
+    status: str | None = None
+
+
+class FsContentIndexAddResponse(_Doc):
+    """POST /fs/content-index"""
+
+    allowed: bool
+    can_add: bool
+    covered: bool
+    encrypted: bool
+    homes: str
+    index_all_homes: bool
+    queued: bool
+    remote: bool
+    status: str
+
+
+class FsFolderSizesResponseSizesItem(_Doc):
+    bytes: float | None = None
+    items: float | None = None
+    state: str | None = None
+
+
+class FsFolderSizesResponse(_Doc):
+    """POST /fs/folder-sizes"""
+
+    sizes: dict[str, FsFolderSizesResponseSizesItem]
+
+
+class FsHlsStartResponse(_Doc):
+    """POST /fs/hls"""
+
+    duration: float | None = None
+    playlist_url: str | None = None
+    segment_seconds: float | None = None
+    segments: float | None = None
+    session: str | None = None
+
+
+class FsImageExtractResponseTask(_Doc):
+    action: str | None = None
+    can_undo: bool | None = None
+    collision_policy: str | None = None
+    completed_at: Any | None = None
+    created_at: float | None = None
+    current_file: str | None = None
+    destination: str | None = None
+    dirs: list[str] | None = None
+    error: Any | None = None
+    eta_seconds: Any | None = None
+    id: str | None = None
+    kind: str | None = None
+    owner: str | None = None
+    percent: float | None = None
+    processed_bytes: float | None = None
+    processed_files: float | None = None
+    result: Any | None = None
+    sources: list[str] | None = None
+    speed_bps: float | None = None
+    started_at: float | None = None
+    status: str | None = None
+    total_bytes: float | None = None
+    total_files: float | None = None
+
+
+class FsImageExtractResponse(_Doc):
+    """POST /fs/image/extract"""
+
+    status: str | None = None
+    task: FsImageExtractResponseTask | None = None
+    task_id: str | None = None
+
+
+class FsImageRotateResponseOrientationTextParams(_Doc):
+    pass
+
+
+class FsImageRotateResponseOrientationText(_Doc):
+    msg_key: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    params: FsImageRotateResponseOrientationTextParams | None = None
+
+
+class FsImageRotateResponseOrientation(_Doc):
+    label: str | None = None
+    text: FsImageRotateResponseOrientationText | None = None
+    value: float | None = None
+
+
+class FsImageRotateResponseUndo(_Doc):
+    expires: float | None = None
+    token: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
+
+
+class FsImageRotateResponse(_Doc):
+    """POST /fs/image/rotate"""
+
+    height: float | None = None
+    method: str | None = None
+    orientation: FsImageRotateResponseOrientation | None = None
+    path: str | None = None
+    status: str | None = None
+    undo: FsImageRotateResponseUndo | None = None
+    version: str | None = None
+    width: float | None = None
+
+
+class FsImageRotateUndoResponse(_Doc):
+    """POST /fs/image/rotate/undo"""
+
+    path: str | None = None
+    status: str | None = None
+    version: str | None = None
+
+
+class FsLiveUnwatchResponse(_Doc):
+    """POST /fs/live/unwatch"""
+
+    status: str | None = None
+    stopped: bool | None = None
+
+
+class FsLiveWatchResponse(_Doc):
+    """POST /fs/live/watch"""
+
+    lease: float | None = None
+    live: bool
+    note: Any | None = None
+    reason: str | None = None
+
+
+class FsNewFileResponse(_Doc):
+    """POST /fs/new-file"""
+
+    dirs: list[str]
+    name: str
+    path: str
+    status: str
+
+
+class FsLikeFolderResponse(_Doc):
+    """POST /fs/permissions/like-folder"""
+
+    given: float
+    path: str
+    seen: float
+    status: str
+
+
+class FsNoteOpenedResponse(_Doc):
+    """POST /fs/recent"""
+
+    status: str | None = None
+
+
+class FsRenameBatchResponseResultsItemTextParams(_Doc):
+    name: str | None = None
+
+
+class FsRenameBatchResponseResultsItemText(_Doc):
+    msg_key: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    params: FsRenameBatchResponseResultsItemTextParams | None = None
+
+
+class FsRenameBatchResponseResultsItem(_Doc):
+    detail: str | None = None
+    error: str | None = None
+    new_name: str | None = None
+    new_path: str | None = None
+    ok: bool | None = None
+    path: str | None = None
+    text: FsRenameBatchResponseResultsItemText | None = None
+
+
+class FsRenameBatchResponse(_Doc):
+    """POST /fs/rename-batch"""
+
+    dirs: list[str] | None = None
+    dry_run: bool | None = None
+    ok: bool
+    renamed: float | None = None
+    results: list[FsRenameBatchResponseResultsItem]
+    rolled_back: bool | None = None
+    undo_token: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
+
+
+class FsRenameBatchUndoResponseResultsItemTextParams(_Doc):
+    name: str | None = None
+
+
+class FsRenameBatchUndoResponseResultsItemText(_Doc):
+    msg_key: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    params: FsRenameBatchUndoResponseResultsItemTextParams | None = None
+
+
+class FsRenameBatchUndoResponseResultsItem(_Doc):
+    detail: str | None = None
+    error: str | None = None
+    new_name: str | None = None
+    ok: bool | None = None
+    path: str | None = None
+    text: FsRenameBatchUndoResponseResultsItemText | None = None
+
+
+class FsRenameBatchUndoResponse(_Doc):
+    """POST /fs/rename-batch/undo"""
+
+    dirs: list[str]
+    ok: bool
+    results: list[FsRenameBatchUndoResponseResultsItem]
+
+
+class UploadToSharedFolderResponse(_Doc):
+    """POST /fs/shared/{token}/upload"""
+
+    name: str
+    size: float
+
+
+class FsSubtitlesDownloadResponse(_Doc):
+    """POST /fs/subtitles/download"""
+
+    language: str | None = None
+    next_to_video: bool | None = None
+    path: str | None = None
+    remaining: float | None = None
+    reset_time: Any | None = None
+    saved: str | None = None
+    status: str | None = None
+    url: str | None = None
+
+
+class FsSubtitlesSearchResponseResultsItem(_Doc):
+    downloads: float | None = None
+    file_id: float | None = None
+    forced: bool | None = None
+    hash_match: bool | None = None
+    hearing_impaired: bool | None = None
+    language: str | None = None
+    name: str | None = None
+    release: str | None = None
+
+
+class FsSubtitlesSearchResponse(_Doc):
+    """POST /fs/subtitles/search"""
+
+    results: list[FsSubtitlesSearchResponseResultsItem] | None = None
+
+
+class FsThumbsPrefetchResponse(_Doc):
+    """POST /fs/thumbs/prefetch"""
+
+    queued: float | None = None
+    status: str | None = None
+
+
+class FsUploadFindResponse(_Doc):
+    """POST /fs/upload/find"""
+
+    bytes: float | None = None
+    chunk_size: float | None = None
+    expires_at: float | None = None
+    received: list[float] | None = None
+    total_chunks: float | None = None
+    total_size: float | None = None
+    upload_id: str | None = None
+
+
+class OnlineLookupResponse(_Doc):
+    """POST /media/online/lookup"""
+
+    found: bool | None = None
+
+
+class HostBridgeEndpointResponse(_Doc):
+    """POST /network/host/bridge"""
+
+    canary_id: str | None = None
+    interface: str | None = None
+    message: str | None = None
+    status: str | None = None
+    timeout_sec: float | None = None
+    url: str | None = None
+
+
+class KeepHostIpConfigEndpointResponse(_Doc):
+    """POST /network/host/keep"""
+
+    interface: str | None = None
+    kept: bool | None = None
+    status: str | None = None
+
+
+class PostNetbirdConnectResponse(_Doc):
+    """POST /network/remote-access/netbird/connect"""
+
+    ip: str | None = None
+    state: str | None = None
+
+
+class PostNetbirdDisconnectResponse(_Doc):
+    """POST /network/remote-access/netbird/disconnect"""
+
+    state: str | None = None
+
+
+class InternetSpeedMeasureResponse(_Doc):
+    """POST /network/speedtest/internet"""
+
+    answer_ms: float | None = None
+    down_mbit: float | None = None
+    measured_at: float | None = None
+    up_mbit: float | None = None
+
+
+class PhotosFacesForgetResponseFetchSourcesItem(_Doc):
+    bytes: float | None = None
+    host: str | None = None
+    licence: str | None = None
+    title: str | None = None
+
+
+class PhotosFacesForgetResponseFetch(_Doc):
+    disk_bytes: float | None = None
+    download_bytes: float | None = None
+    error: Any | None = None
+    sources: list[PhotosFacesForgetResponseFetchSourcesItem] | None = None
+    state: str | None = None
+
+
+class PhotosFacesForgetResponse(_Doc):
+    """POST /photos/faces/forget"""
+
+    enabled: bool
+    faces: float
+    fetch: PhotosFacesForgetResponseFetch
+    kids: list[str]
+    kids_allowed: list[Any]
+    model: str | None = None
+    people: float
+    running: bool
+    scanned: float
+
+
+class PhotosFaceModelFetchResponseFetchSourcesItem(_Doc):
+    bytes: float | None = None
+    host: str | None = None
+    licence: str | None = None
+    title: str | None = None
+
+
+class PhotosFaceModelFetchResponseFetch(_Doc):
+    disk_bytes: float | None = None
+    done_bytes: float | None = None
+    download_bytes: float | None = None
+    error: Any | None = None
+    file: str | None = None
+    percent: float | None = None
+    sources: list[PhotosFaceModelFetchResponseFetchSourcesItem] | None = None
+    state: str | None = None
+    total_bytes: float | None = None
+
+
+class PhotosFaceModelFetchResponse(_Doc):
+    """POST /photos/faces/model"""
+
+    enabled: bool | None = None
+    faces: float | None = None
+    fetch: PhotosFaceModelFetchResponseFetch | None = None
+    kids: list[str] | None = None
+    kids_allowed: list[Any] | None = None
+    model: Any | None = None
+    people: float | None = None
+    running: bool | None = None
+    scanned: float | None = None
+
+
+class PhotosFaceModelCancelResponseFetchSourcesItem(_Doc):
+    bytes: float | None = None
+    host: str | None = None
+    licence: str | None = None
+    title: str | None = None
+
+
+class PhotosFaceModelCancelResponseFetch(_Doc):
+    disk_bytes: float | None = None
+    download_bytes: float | None = None
+    error: Any | None = None
+    sources: list[PhotosFaceModelCancelResponseFetchSourcesItem] | None = None
+    state: str | None = None
+
+
+class PhotosFaceModelCancelResponse(_Doc):
+    """POST /photos/faces/model/cancel"""
+
+    enabled: bool | None = None
+    faces: float | None = None
+    fetch: PhotosFaceModelCancelResponseFetch | None = None
+    kids: list[str] | None = None
+    kids_allowed: list[Any] | None = None
+    model: str | None = None
+    people: float | None = None
+    running: bool | None = None
+    scanned: float | None = None
+
+
+class PhotosSettingsScanResponseIndexing(_Doc):
+    files: float | None = None
+    finished_at: Any | None = None
+    photos: float | None = None
+    state: str | None = None
+    waiting: float | None = None
+
+
+class PhotosSettingsScanResponse(_Doc):
+    """POST /photos/settings/scan"""
+
+    indexing: PhotosSettingsScanResponseIndexing | None = None
+    reading: list[str] | None = None
+    started: bool | None = None
+    waiting: list[Any] | None = None
+
+
+class PhotosSharedAlbumNewResponse(_Doc):
+    """POST /photos/shared-albums"""
+
+    can_manage: bool
+    count: float
+    cover: Any | None = None
+    created_at: float
+    groups: list[Any]
+    hidden: float
+    id: str
+    owner: str
+    title: str
+    users: list[Any]
+
+
+class PhotosSharedAlbumLinkResponse(_Doc):
+    """POST /photos/shared-albums/{album_id}/link"""
+
+    album_count: float
+    album_id: str
+    count: float
+    created_at: float
+    created_by: str
+    download_count: float
+    expires_at: float | None = None
+    filename: str
+    has_password: bool  # gitleaks:allow (a field name and its type, not a secret)
+    is_dir: bool
+    kind: str
+    label: str
+    language: str
+    max_downloads: Any | None = None
+    path: str
+    public_url: str
+    token: str  # gitleaks:allow (a field name and its type, not a secret)
+    url: str
+
+
+class PhotosSharedAlbumAddResponse(_Doc):
+    """POST /photos/shared-albums/{album_id}/photos"""
+
+    added: list[str]
+    can_manage: bool
+    count: float
+    cover: str
+    created_at: float
+    groups: list[Any]
+    hidden: float
+    id: str
+    owner: str
+    skipped: list[Any]
+    title: str
+    users: list[Any]
+
+
+class PhotosSharedAlbumRemoveResponse(_Doc):
+    """POST /photos/shared-albums/{album_id}/photos/remove"""
+
+    can_manage: bool | None = None
+    count: float | None = None
+    cover: Any | None = None
+    created_at: float | None = None
+    groups: list[Any] | None = None
+    hidden: float | None = None
+    id: str | None = None
+    owner: str | None = None
+    removed: list[str] | None = None
+    title: str | None = None
+    users: list[Any] | None = None
+
+
+class StartRemoteSyncResponse(_Doc):
+    """POST /remotes/sync"""
+
+    id: str
+
+
+class UploadToSharedFolderResponse2(_Doc):
+    """POST /shared/{token}/upload"""
+
+    name: Any | None = None
+    size: Any | None = None
+
+
+class MineRestoreResponse(_Doc):
+    """POST /snapshots/mine/{name}/restore"""
+
+    restored: str | None = None
+
+
+class ConvertShareResponse(_Doc):
+    """POST /snapshots/shares/{share}/convert"""
+
+    job_id: str | None = None
+    share: str | None = None
+
+
+class CreateStoragePoolResponse(_Doc):
+    """POST /storage/pools"""
+
+    created_at: float | None = None
+    disks: list[str] | None = None
+    encrypted: bool | None = None
+    fs_type: str | None = None
+    mountpoint: str | None = None
+    name: str | None = None
+    profile: str | None = None
+    status: str
+
+
+class PreviewSyncPairResponse(_Doc):
+    """POST /sync/pairs/{pair_id}/preview"""
+
+    at: float | None = None
+    ok: bool | None = None
+
+
+class PostDetectedTimezoneResponse(_Doc):
+    """POST /system/identity/detected-timezone"""
+
+    server_name: str
+    timezone: str
+    timezone_source: str
+
+
+class DeleteBootEnvironmentResponse(_Doc):
+    """POST /system/machine/boot-environments/delete"""
+
+    root_fs: str | None = None
+    snapshots: list[Any] | None = None
+
+
+class PromoteBootEnvironmentResponse(_Doc):
+    """POST /system/machine/boot-environments/promote"""
+
+    previous_saved_as: Any | None = None
+
+
+class StartFromCopyOnceResponse(_Doc):
+    """POST /system/machine/boot-environments/start-once"""
+
+    root_fs: str | None = None
+    start_once: str | None = None
+
+
+class ApplyStagedNowResponse(_Doc):
+    """POST /system/restore/apply"""
+
+    restarting: bool | None = None
+    status: str | None = None
+
+
+class UsbEjectResponse(_Doc):
+    """POST /usb/eject"""
+
+    status: str | None = None
+
+
+class UsbOpenResponse(_Doc):
+    """POST /usb/open"""
+
+    path: str | None = None
+
+
+class PersonLostDeviceResponse(_Doc):
+    """POST /users/{user_id}/lost-device"""
+
+    sessions_ended: float
+    status: str
+    told: bool
+    two_step_off: bool
+
+
+class CaptionsStartResponseJob(_Doc):
+    error: Any | None = None
+    error_key: Any | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    id: str | None = None
+    language: str | None = None
+    path: str | None = None
+    percent: float | None = None
+    sidecar: Any | None = None
+    started_at: float | None = None
+    status: str | None = None
+
+
+class CaptionsStartResponse(_Doc):
+    """POST /videos/captions"""
+
+    job: CaptionsStartResponseJob
+
+
+class SubtitlesDownloadResponse(_Doc):
+    """POST /videos/subtitles/download"""
+
+    language: str | None = None
+    next_to_video: bool | None = None
+    path: str | None = None
+    remaining: float | None = None
+    reset_time: Any | None = None
+    saved: str | None = None
+    status: str | None = None
+    url: str | None = None
+
+
+class SubtitlesSearchResponseResultsItem(_Doc):
+    downloads: float | None = None
+    file_id: float | None = None
+    forced: bool | None = None
+    hash_match: bool | None = None
+    hearing_impaired: bool | None = None
+    language: str | None = None
+    name: str | None = None
+    release: str | None = None
+
+
+class SubtitlesSearchResponse(_Doc):
+    """POST /videos/subtitles/search"""
+
+    by_name: bool | None = None
+    results: list[SubtitlesSearchResponseResultsItem] | None = None
+
+
+class ImportVmResponse(_Doc):
+    """POST /vms/import"""
+
+    job_id: str | None = None
+    status: str | None = None
+    vm_id: str | None = None
+
+
+class ClipboardResponse(_Doc):
+    """POST /vms/{vm_id}/agent/clipboard"""
+
+    bytes: Any | None = None
+    status: str | None = None
+    supported: bool | None = None
+
+
+class CloneVmResponse(_Doc):
+    """POST /vms/{vm_id}/clone"""
+
+    job_id: str | None = None
+    status: str | None = None
+    vm_id: str | None = None
+
+
+class EjectIsoResponse(_Doc):
+    """POST /vms/{vm_id}/eject"""
+
+    boot_order: str | None = None
+    ejected_now: bool | None = None
+    status: str | None = None
+    vm_id: str | None = None
+
+
+class ExportVmResponse(_Doc):
+    """POST /vms/{vm_id}/export"""
+
+    status: str | None = None
+
+
+class TypeTextResponse(_Doc):
+    """POST /vms/{vm_id}/type"""
+
+    keys_sent: float | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    status: str | None = None
+
+
+class FsContentIndexSettingsResponse(_Doc):
+    """PUT /fs/content-index/settings"""
+
+    allowed: bool
+    can_add: bool
+    covered: bool
+    encrypted: bool
+    homes: str
+    index_all_homes: bool
+    queued: bool
+    remote: bool
+    status: str
+
+
+class FsPhotoEditResponseEditCrop(_Doc):
+    h: float | None = None
+    w: float | None = None
+    x: float | None = None
+    y: float | None = None
+
+
+class FsPhotoEditResponseEdit(_Doc):
+    crop: FsPhotoEditResponseEditCrop | None = None
+    rotate: float | None = None
+
+
+class FsPhotoEditResponse(_Doc):
+    """PUT /fs/photo/edit"""
+
+    caption: str
+    edit: FsPhotoEditResponseEdit | None = None
+    edited_url: str | None = None
+    favourite: bool
+    favourite_from: Any | None = None
+    label: Any | None = None
+    path: str
+    rating: float
+    sidecar: str
+    sources: list[str]
+    tags: list[Any]
+
+
+class FsPhotoMetaPutResponse(_Doc):
+    """PUT /fs/photo/meta"""
+
+    caption: str
+    edit: Any | None = None
+    favourite: bool
+    favourite_from: str
+    label: Any | None = None
+    path: str
+    rating: float
+    sidecar: str
+    sources: list[str]
+    tags: list[str]
+
+
+class PutProgressResponse(_Doc):
+    """PUT /media/progress"""
+
+    duration: float
+    file_id: str
+    finished: bool
+    path: str
+    position: float
+    updated: float
+
+
+class PutAppStopResponse(_Doc):
+    """PUT /offsite/apps/{name}/stop"""
+
+    stop: Any | None = None
+
+
+class PhotosFacesPutResponseFetchSourcesItem(_Doc):
+    bytes: float | None = None
+    host: str | None = None
+    licence: str | None = None
+    title: str | None = None
+
+
+class PhotosFacesPutResponseFetch(_Doc):
+    disk_bytes: float | None = None
+    download_bytes: float | None = None
+    error: Any | None = None
+    sources: list[PhotosFacesPutResponseFetchSourcesItem] | None = None
+    state: str | None = None
+
+
+class PhotosFacesPutResponse(_Doc):
+    """PUT /photos/faces"""
+
+    enabled: bool
+    faces: float
+    fetch: PhotosFacesPutResponseFetch
+    kids: list[str]
+    kids_allowed: list[Any]
+    model: str | None = None
+    people: float
+    running: bool
+    scanned: float
+
+
+class PhotosPersonPutResponse(_Doc):
+    """PUT /photos/people/{person_id}"""
+
+    hidden: bool | None = None
+    merged: bool
+    name: str
+    person_id: float
+
+
+class PhotosSettingsHouseholdResponseFoldersItem(_Doc):
+    apps: str | None = None
+    path: str | None = None
+
+
+class PhotosSettingsHouseholdResponseIndexing(_Doc):
+    files: float | None = None
+    finished_at: Any | None = None
+    photos: float | None = None
+    state: str | None = None
+    waiting: float | None = None
+
+
+class PhotosSettingsHouseholdResponse(_Doc):
+    """PUT /photos/settings/household"""
+
+    auto_add: bool
+    folders: list[PhotosSettingsHouseholdResponseFoldersItem]
+    immich: bool
+    indexing: PhotosSettingsHouseholdResponseIndexing
+    jxl: bool
+    jxl_decoder: bool
+    raw: bool
+
+
+class PhotosSettingsMeResponseMe(_Doc):
+    group: str | None = None
+    hidden_people: list[Any] | None = None
+    link_days: float | None = None
+    link_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    map: bool | None = None
+    map_detail: str | None = None
+    my_uploads: bool | None = None
+    on_this_day: bool | None = None
+    order: str | None = None
+    people: bool | None = None
+    skip_dates: list[str] | None = None
+    start: str | None = None
+    year_albums: bool | None = None
+
+
+class PhotosSettingsMeResponse(_Doc):
+    """PUT /photos/settings/me"""
+
+    me: PhotosSettingsMeResponseMe
+
+
+class PhotosSharedAlbumPutResponse(_Doc):
+    """PUT /photos/shared-albums/{album_id}"""
+
+    can_manage: bool | None = None
+    count: float | None = None
+    cover: str | None = None
+    created_at: float | None = None
+    groups: list[Any] | None = None
+    hidden: float | None = None
+    id: str | None = None
+    owner: str | None = None
+    title: str | None = None
+    users: list[Any] | None = None
+
+
+class PutScheduleResponse(_Doc):
+    """PUT /snapshots/schedules"""
+
+    every: str
+    immutable_days: float
+    keep: float
+    keep_daily: float
+    last_result: str
+    last_run: float
+    pool_id: Any | None = None
+    share: str
+
+
+class PutSyncPairResponse(_Doc):
+    """PUT /sync/pairs"""
+
+    baseline: bool | None = None
+    created_at: float | None = None
+    every_hours: float | None = None
+    id: str | None = None
+    last_result: str | None = None
+    last_run: Any | None = None
+    local: str | None = None
+    max_delete: float | None = None
+    name: str | None = None
+    preview: Any | None = None
+    remote: str | None = None
+    state: str | None = None
+
+
+class PutProtectionLeftOutResponse(_Doc):
+    """PUT /system/protection/folders/left-out"""
+
+    left_out: list[str] | None = None
+
+
+class PutFolderKindResponse(_Doc):
+    """PUT /videos/library/kind"""
+
+    kinds: dict[str, str | float | bool]
+
+
+class PutVmSnapshotScheduleResponse(_Doc):
+    """PUT /vms/{vm_id}/snapshot-schedule"""
+
+    cadence: str | None = None
+    enabled: bool | None = None
+    keep: float | None = None
+    last_run: float | None = None
+    last_snapshot: str | None = None
+    last_status: str | None = None
+    quiesce: bool | None = None
+    vm_id: str | None = None
+
+
 ROUTE_RESPONSES: dict[str, Any] = {
     "DELETE /ai/apps/keys/{token_id}": DeleteAppKeyResponse,
     "DELETE /backup/apps/{backup_id}": DeleteAppBackupEndpointResponse,
@@ -5598,4 +7983,165 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "PUT /users/{user_id}": UpdateUserEndpointResponse,
     "PUT /vms/backup-plans/{plan_id}": UpdateBackupPlanResponse,
     "PUT /vms/{vm_id}": UpdateVmResponse,
+    "DELETE /auth/passkeys/{pk_id}": PasskeyDeleteResponse,
+    "DELETE /cast/sessions/{sid}": DeleteCastSessionResponse,
+    "DELETE /cloud/mine/oauth/{session_id}": OauthCancelResponse,
+    "DELETE /docker/catalog/sideload/{app_id}": DeleteDockerCatalogSideloadResponse,
+    "DELETE /docker/stacks/{stack_name}": DeleteDockerAppResponse,
+    "DELETE /fs/hls/{session}": FsHlsStopResponse,
+    "DELETE /fs/upload/{upload_id}": FsUploadCancelResponse,
+    "DELETE /kept-copies/{copy_id}": KeptCopyDeleteResponse,
+    "DELETE /offsite/restore-state": CloseRestoreResponse,
+    "DELETE /photos/faces/model": PhotosFaceModelDeleteResponse,
+    "DELETE /photos/shared-albums/{album_id}": PhotosSharedAlbumDeleteResponse,
+    "DELETE /sync/pairs/{pair_id}": DeleteSyncPairResponse,
+    "DELETE /system/machine/boot-environments/start-once": CancelStartFromCopyOnceResponse,
+    "DELETE /system/restore/staged": DiscardStagedResponse,
+    "DELETE /users/{user_id}/passkeys": AdminRemovePasskeysResponse,
+    "DELETE /videos/captions": CaptionsCancelResponse,
+    "DELETE /vms/{vm_id}/snapshot-schedule": DeleteVmSnapshotScheduleResponse,
+    "GET /activity/export": ActivityExportResponse,
+    "GET /cast/sessions/{sid}": GetCastSessionResponse,
+    "GET /docker/catalog/defaults": GetCatalogDefaultsResponse,
+    "GET /docker/catalog/office-suite/family": GetFamilyDavResponse,
+    "GET /docker/catalog/{app_id}/share-folders": GetDockerCatalogShareFoldersResponse,
+    "GET /docker/status": GetDockerStatusResponse,
+    "GET /fs/content-index": FsContentIndexResponse,
+    "GET /fs/image/tiles": FsImageTilesResponse,
+    "GET /fs/live": FsLiveStatusResponse,
+    "GET /fs/phone-uploads": FsPhoneUploadsResponse,
+    "GET /fs/photo/insights": FsPhotoInsightsResponse,
+    "GET /fs/photo/lookalikes": FsPhotoLookalikesResponse,
+    "GET /fs/photo/meta": FsPhotoMetaResponse,
+    "GET /fs/photo/pairs": FsPhotoPairsResponse,
+    "GET /fs/photo/timeline": FsPhotoTimelineResponse,
+    "GET /fs/recent": FsRecentResponse,
+    "GET /fs/shared/join/{token}/state": FamilyJoinStateResponse,
+    "GET /fs/stream/compat/start": FsStreamCompatStartResponse,
+    "GET /fs/trickplay": FsTrickplayResponse,
+    "GET /fs/upload/{upload_id}": FsUploadStatusResponse,
+    "GET /fs/versions/available": VersionsAvailableResponse,
+    "GET /fs/video/converted": FsVideoConvertedResponse,
+    "GET /kept-copies": KeptCopiesListResponse,
+    "GET /led": GetLedResponse,
+    "GET /media/continue": ContinueWatchingResponse,
+    "GET /media/next": NextMediaResponse,
+    "GET /media/progress": GetProgressResponse,
+    "GET /media/progress/folder": FolderProgressResponse,
+    "GET /network/capabilities": GetNetworkCapabilitiesResponse,
+    "GET /network/exposure": GetExposureResponse,
+    "GET /network/remote-access/netbird": GetNetbirdResponse,
+    "GET /offsite/repos/{repo_id}/settings-copies": SettingsCopiesResponse,
+    "GET /offsite/restore-state": RestoreStateResponse,
+    "GET /photos/album": PhotosAlbumResponse,
+    "GET /photos/albums": PhotosSmartAlbumsResponse,
+    "GET /photos/faces": PhotosFacesResponse,
+    "GET /photos/folders": PhotosFoldersResponse,
+    "GET /photos/invitees": PhotosInviteesResponse,
+    "GET /photos/map": PhotosMapResponse,
+    "GET /photos/on-this-day": PhotosOnThisDayResponse,
+    "GET /photos/overview": PhotosOverviewResponse,
+    "GET /photos/people": PhotosPeopleResponse,
+    "GET /photos/people/{person_id}": PhotosPersonResponse,
+    "GET /photos/search": PhotosSearchResponse,
+    "GET /photos/settings": PhotosSettingsResponse,
+    "GET /photos/shared-albums": PhotosSharedAlbumsResponse,
+    "GET /photos/shared-albums/{album_id}": PhotosSharedAlbumResponse,
+    "GET /photos/timeline": PhotosTimelineResponse,
+    "GET /sftp/config": GetSftpConfigResponse,
+    "GET /snapshots/mine": MineResponse,
+    "GET /snapshots/mine/{name}/browse": MineBrowseResponse,
+    "GET /sync/pairs": ListSyncPairsResponse,
+    "GET /system/machine/boot-environments": GetMachineBootEnvironmentsResponse,
+    "GET /system/protection/folders": GetProtectionFoldersResponse,
+    "GET /system/protection/verdict": GetProtectionVerdictResponse,
+    "GET /system/restore/staged": StagedRestoreResponse,
+    "GET /system/sun": GetSunTimesResponse,
+    "GET /unraid": GetUnraidTelemetryResponse,
+    "GET /ups/practice": GetUpsPracticeResponse,
+    "GET /ups/shutdown-path": GetUpsShutdownPathResponse,
+    "GET /users/{user_id}/sessions": PersonSessionsResponse,
+    "GET /vms/{vm_id}/snapshot-schedule": GetVmSnapshotScheduleResponse,
+    "POST /auth/me/smb-password": NewSmbPasswordResponse,
+    "POST /auth/passkey/login": PasskeyLoginResponse,
+    "POST /auth/passkey/login/options": PasskeyLoginOptionsResponse,
+    "POST /auth/passkeys/options": PasskeyRegisterOptionsResponse,
+    "POST /cloud/folders/open": OpenFolderResponse,
+    "POST /cloud/mine": ConnectMineResponse,
+    "POST /docker/containers/{container_id}/update-image": PostDockerContainerUpdateImageResponse,
+    "POST /docker/stacks/{stack_name}/backup": PostDockerAppBackupResponse,
+    "POST /docker/stacks/{stack_name}/create": PostDockerStackCreateResponse,
+    "POST /docker/stacks/{stack_name}/preview": PostDockerStackPreviewResponse,
+    "POST /docker/stacks/{stack_name}/update": PostDockerAppUpdateResponse,
+    "POST /docker/updates/apply-all": PostDockerUpdatesApplyAllResponse,
+    "POST /fs/content-index": FsContentIndexAddResponse,
+    "POST /fs/folder-sizes": FsFolderSizesResponse,
+    "POST /fs/hls": FsHlsStartResponse,
+    "POST /fs/image/extract": FsImageExtractResponse,
+    "POST /fs/image/rotate": FsImageRotateResponse,
+    "POST /fs/image/rotate/undo": FsImageRotateUndoResponse,
+    "POST /fs/live/unwatch": FsLiveUnwatchResponse,
+    "POST /fs/live/watch": FsLiveWatchResponse,
+    "POST /fs/new-file": FsNewFileResponse,
+    "POST /fs/permissions/like-folder": FsLikeFolderResponse,
+    "POST /fs/recent": FsNoteOpenedResponse,
+    "POST /fs/rename-batch": FsRenameBatchResponse,
+    "POST /fs/rename-batch/undo": FsRenameBatchUndoResponse,
+    "POST /fs/shared/{token}/upload": UploadToSharedFolderResponse,
+    "POST /fs/subtitles/download": FsSubtitlesDownloadResponse,
+    "POST /fs/subtitles/search": FsSubtitlesSearchResponse,
+    "POST /fs/thumbs/prefetch": FsThumbsPrefetchResponse,
+    "POST /fs/upload/find": FsUploadFindResponse,
+    "POST /media/online/lookup": OnlineLookupResponse,
+    "POST /network/host/bridge": HostBridgeEndpointResponse,
+    "POST /network/host/keep": KeepHostIpConfigEndpointResponse,
+    "POST /network/remote-access/netbird/connect": PostNetbirdConnectResponse,
+    "POST /network/remote-access/netbird/disconnect": PostNetbirdDisconnectResponse,
+    "POST /network/speedtest/internet": InternetSpeedMeasureResponse,
+    "POST /photos/faces/forget": PhotosFacesForgetResponse,
+    "POST /photos/faces/model": PhotosFaceModelFetchResponse,
+    "POST /photos/faces/model/cancel": PhotosFaceModelCancelResponse,
+    "POST /photos/settings/scan": PhotosSettingsScanResponse,
+    "POST /photos/shared-albums": PhotosSharedAlbumNewResponse,
+    "POST /photos/shared-albums/{album_id}/link": PhotosSharedAlbumLinkResponse,
+    "POST /photos/shared-albums/{album_id}/photos": PhotosSharedAlbumAddResponse,
+    "POST /photos/shared-albums/{album_id}/photos/remove": PhotosSharedAlbumRemoveResponse,
+    "POST /remotes/sync": StartRemoteSyncResponse,
+    "POST /shared/{token}/upload": UploadToSharedFolderResponse2,
+    "POST /snapshots/mine/{name}/restore": MineRestoreResponse,
+    "POST /snapshots/shares/{share}/convert": ConvertShareResponse,
+    "POST /storage/pools": CreateStoragePoolResponse,
+    "POST /sync/pairs/{pair_id}/preview": PreviewSyncPairResponse,
+    "POST /system/identity/detected-timezone": PostDetectedTimezoneResponse,
+    "POST /system/machine/boot-environments/delete": DeleteBootEnvironmentResponse,
+    "POST /system/machine/boot-environments/promote": PromoteBootEnvironmentResponse,
+    "POST /system/machine/boot-environments/start-once": StartFromCopyOnceResponse,
+    "POST /system/restore/apply": ApplyStagedNowResponse,
+    "POST /usb/eject": UsbEjectResponse,
+    "POST /usb/open": UsbOpenResponse,
+    "POST /users/{user_id}/lost-device": PersonLostDeviceResponse,
+    "POST /videos/captions": CaptionsStartResponse,
+    "POST /videos/subtitles/download": SubtitlesDownloadResponse,
+    "POST /videos/subtitles/search": SubtitlesSearchResponse,
+    "POST /vms/import": ImportVmResponse,
+    "POST /vms/{vm_id}/agent/clipboard": ClipboardResponse,
+    "POST /vms/{vm_id}/clone": CloneVmResponse,
+    "POST /vms/{vm_id}/eject": EjectIsoResponse,
+    "POST /vms/{vm_id}/export": ExportVmResponse,
+    "POST /vms/{vm_id}/type": TypeTextResponse,
+    "PUT /fs/content-index/settings": FsContentIndexSettingsResponse,
+    "PUT /fs/photo/edit": FsPhotoEditResponse,
+    "PUT /fs/photo/meta": FsPhotoMetaPutResponse,
+    "PUT /media/progress": PutProgressResponse,
+    "PUT /offsite/apps/{name}/stop": PutAppStopResponse,
+    "PUT /photos/faces": PhotosFacesPutResponse,
+    "PUT /photos/people/{person_id}": PhotosPersonPutResponse,
+    "PUT /photos/settings/household": PhotosSettingsHouseholdResponse,
+    "PUT /photos/settings/me": PhotosSettingsMeResponse,
+    "PUT /photos/shared-albums/{album_id}": PhotosSharedAlbumPutResponse,
+    "PUT /snapshots/schedules": PutScheduleResponse,
+    "PUT /sync/pairs": PutSyncPairResponse,
+    "PUT /system/protection/folders/left-out": PutProtectionLeftOutResponse,
+    "PUT /videos/library/kind": PutFolderKindResponse,
+    "PUT /vms/{vm_id}/snapshot-schedule": PutVmSnapshotScheduleResponse,
 }

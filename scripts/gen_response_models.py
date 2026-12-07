@@ -38,6 +38,8 @@ from backend.api_docs import canonical_key, iter_routes  # noqa: E402
 
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 RESERVED = set(dir(BaseModel)) | {"model_config", "Any", "Field", "BaseModel", "ConfigDict"}
+# names the annotations use: a field called "list" would hide list[...] for the fields after it
+RESERVED |= {"list", "dict", "str", "int", "float", "bool"}
 NON_JSON_RETURNS = {
     "FileResponse",
     "StreamingResponse",
@@ -196,8 +198,16 @@ class Writer:
                 lines.append(f"    {attr}: {ann}")
             else:
                 lines.append(f"    {attr}: {ann} | None = None")
-        self.classes.append("\n".join(lines))
+        self.classes.append("\n".join(_allow_names(line) for line in lines))
         return cls
+
+
+# a field such as publicKey whose model's name is long reads to the secret scan like a key written down
+_SECRETISH = re.compile(r"^    \w*(access|auth|api|credential|creds|key|passw(or)?d|secret|token)\w*: ", re.I)
+
+
+def _allow_names(line: str) -> str:
+    return line + "  # gitleaks:allow (a field name and its type, not a secret)" if _SECRETISH.match(line) else line
 
 
 def _callee(value, func):
@@ -383,6 +393,9 @@ from pydantic import BaseModel, ConfigDict, Field
 class _Doc(BaseModel):
     model_config = ConfigDict(extra="allow", populate_by_name=True, protected_namespaces=())
 
+
+# generated: a field's secret-scan mark must stay on its own line, so the formatter leaves the rest as written
+# fmt: off
 '''
     body = "\n\n\n".join(w.classes)
     reg = "\n".join(f"    {json.dumps(k)}: {a}," for k, a in registry)
