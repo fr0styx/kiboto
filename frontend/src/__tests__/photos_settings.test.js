@@ -160,6 +160,51 @@ describe('the sheet', () => {
   });
 });
 
+describe('keyboard and screen readers (OS10-UI-7)', () => {
+  it('a change keeps the focus on its control; Tab and Escape stay in the sheet; closing returns to the gear', async () => {
+    await app.openPhotos();
+    const gear = document.querySelector('[data-pa-gear]');
+    gear.click();
+    await vi.waitFor(() => expect(panel()?.querySelector('[data-pref="map"]')).toBeTruthy());
+    await flush();
+    const box = panel().querySelector('[data-pref="map"]');
+    box.focus();
+    change(box, false);
+    await flush();
+    const now = panel().querySelector('[data-pref="map"]');
+    expect(now).not.toBe(box); // drawn again
+    expect(document.activeElement).toBe(now);
+    panel().querySelector('[data-skip-day]').value = '2024-07-04';
+    const add = panel().querySelector('[data-skip-add]');
+    add.focus();
+    add.click();
+    await flush();
+    expect(document.activeElement).toBe(panel().querySelector('[data-skip-add]'));
+    const drop = panel().querySelector('[data-skip-drop]');
+    drop.focus();
+    drop.click(); // the control is gone after the redraw: the panel holds the focus
+    await flush();
+    expect(sheet().contains(document.activeElement)).toBe(true);
+    const last = [...sheet().querySelectorAll('button:not([disabled]), input:not([disabled]), select')].at(-1);
+    last.focus();
+    last.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(sheet().contains(document.activeElement)).toBe(true); // wraps, never into the grid below
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(sheet()).toBeNull();
+    expect(document.activeElement).toBe(gear);
+  });
+
+  it('sameControl finds a control by its first data attribute', () => {
+    const el = document.createElement('input');
+    el.setAttribute('data-hide-pid', '4');
+    expect(settings.sameControl(el)).toBe('[data-hide-pid="4"]');
+    const b = document.createElement('button');
+    b.setAttribute('data-pref-reset', '');
+    expect(settings.sameControl(b)).toBe('[data-pref-reset]');
+    expect(settings.sameControl(document.createElement('div'))).toBe('');
+  });
+});
+
 describe('For me', () => {
   it('saves each choice at once and Photos follows it', async () => {
     await app.openPhotos({ settings: 'me' });

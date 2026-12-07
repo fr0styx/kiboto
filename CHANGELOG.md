@@ -476,6 +476,8 @@ Auto-lock: a changed lock time is saved on the server again and follows the pers
 
 Error messages: a refusal because something is busy or not set up is no longer described as a name clash that asks you to choose another name.
 
+Photo settings: with a keyboard or a screen reader the focus now stays on the switch you changed, Tab stays inside the sheet, Escape closes it and the focus returns to the gear.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

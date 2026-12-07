@@ -7,6 +7,7 @@ import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { wireTablist } from '../tab-a11y.js';
+import { trapFocus } from '../../utils.js';
 import { errorText, photosApi } from './api.js';
 
 /** @typedef {{tab?: string, section?: string, onChange?: (prefs: any) => void, onPeople?: () => void}} SheetOpts */
@@ -227,11 +228,15 @@ export async function openSettings(/** @type {HTMLElement} */ win, /** @type {Sh
   win.insertAdjacentHTML('beforeend', String(sheetHtml(admin, tab)));
   const sheet = /** @type {HTMLElement} */ (win.querySelector('[data-pa-settings]'));
   const panel = /** @type {HTMLElement} */ (sheet.querySelector('[data-set-panel]'));
-  const close = () => sheet.remove();
+  // focus stays in the sheet (Tab, Escape) and goes back to the gear when it closes (OS10-UI-7)
+  let untrap = () => {};
+  const close = () => {
+    untrap();
+    sheet.remove();
+    /** @type {HTMLElement | null} */ (win.querySelector('[data-pa-gear]'))?.focus();
+  };
   sheet.querySelector('[data-set-close]')?.addEventListener('click', close);
-  sheet.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') close();
-  });
+  untrap = trapFocus(sheet, close);
   const people = st.me.people ? (await photosApi.people().catch(() => null))?.people || [] : [];
   const draw = (/** @type {string} */ section = '') => {
     sheet.querySelectorAll('[data-set-tab]').forEach((b) => {
@@ -239,9 +244,14 @@ export async function openSettings(/** @type {HTMLElement} */ win, /** @type {Sh
       b.classList.toggle('active', sel);
       b.setAttribute('aria-selected', String(sel));
     });
+    // a redraw replaces the control that had the focus: the same control (or the panel) gets it back
+    const had = /** @type {HTMLElement | null} */ (document.activeElement);
+    const inside = Boolean(had && had !== panel && panel.contains(had));
+    const again = inside && had ? sameControl(had) : '';
     panel.innerHTML = String(tab === 'household' ? householdHtml(st.household) : mineHtml(st.me, people));
     if (tab === 'household') bindHousehold(panel, st, draw, opts);
     else bindMine(panel, st, draw, opts);
+    if (inside) /** @type {HTMLElement} */ ((again && panel.querySelector(again)) || panel).focus();
     const at = section ? panel.querySelector(`[data-sec="${section}"]`) : null;
     if (at) /** @type {HTMLElement} */ (at).scrollIntoView?.({ block: 'start' });
   };
@@ -255,6 +265,13 @@ export async function openSettings(/** @type {HTMLElement} */ win, /** @type {Sh
   draw(opts.section || '');
   /** @type {HTMLElement|null} */ (sheet.querySelector('[data-set-close]'))?.focus();
   return st;
+}
+
+/** A selector that finds the same control after the panel is drawn again: its first data-* attribute. */
+export function sameControl(/** @type {HTMLElement} */ el) {
+  const attr = [...el.attributes].find((a) => a.name.startsWith('data-'));
+  if (!attr) return '';
+  return attr.value ? `[${attr.name}="${attr.value.replace(/["\\]/g, '\\$&')}"]` : `[${attr.name}]`;
 }
 
 /** Saves some of the person's own settings and redraws. */
