@@ -108,12 +108,16 @@ def cached_duration(path: str, size: int, mtime_ns: int) -> float | None:
 
 
 def left_out(path: str) -> bool:
-    """Hidden files and folders, app folders, Recycle Bins and encrypted folders are never shown."""
+    """Hidden files and folders, app folders, Recycle Bins, encrypted folders and people's private
+    folders (DLNA has no sign-in, so no password opens them: FM-25a) are never shown."""
+    from backend import places
     from backend.fsutil import ENCRYPTED_HIDDEN_NAMES, ENCRYPTED_ROOT, is_protected
 
     parts = [p for p in path.split("/") if p]
     if any(p.startswith(".") for p in parts) or set(ENCRYPTED_HIDDEN_NAMES) & set(parts):
         return True
+    if any(path == r or path.startswith(r.rstrip("/") + "/") for r in places.homes_roots(resolve=False)):
+        return True  # read from the recorded place, not the disk: a TV browsing wakes no drive
     return path.startswith(ENCRYPTED_ROOT + "/") or is_protected(path)
 
 

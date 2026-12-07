@@ -103,7 +103,9 @@ def test_search_is_limited_to_the_folders_in_sql():
         conn.execute("INSERT INTO indexed_files VALUES (?, 'public_share', '', '', '')", (path,))
     rows = sorted(r[0] for r in conn.execute(f"SELECT canonical_path FROM indexed_files f WHERE {sql}", params))
     assert rows == ["/mnt/user/Docs/a.pdf", "/mnt/user/Tax/2025.pdf"]
-    assert RagSearchMixin._build_rbac_clause(_token_principal([])) == ("1=1", [])
+    # every folder, but never another person's private folder: a token can't give a password (FM-25a)
+    sql_all, params_all = RagSearchMixin._build_rbac_clause(_token_principal([]))
+    assert "user_home" in sql_all and params_all == ["admin"]
 
 
 # --- tokens through the API ---

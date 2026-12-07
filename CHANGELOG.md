@@ -126,6 +126,8 @@ API tokens no longer open another person's private folder.
 
 A network share or NFS export can no longer be made over the homes folder or inside a person's private folder, which went around the private-folder password. Shares made before keep working and show a warning with a fix on the Shares page.
 
+Photos, People, Kib's search and photo thumbnails no longer show administrators other people's private photos until that person's folder is opened with the administrator's password; TVs over DLNA never get private folders.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

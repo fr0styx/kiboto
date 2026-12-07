@@ -75,13 +75,15 @@ def settings() -> dict[str, Any]:
 
 def checked_folders(paths: list[str]) -> list[str]:
     """The folders as kept: each one's real path inside the storage folders, never an app folder,
-    a hidden or encrypted one; raises ValueError for one that isn't."""
+    a hidden, encrypted or private one; raises ValueError for one that isn't."""
+    from backend import places
     from backend.fsutil import in_storage
 
     out: list[str] = []
     for p in paths[: MAX_FOLDERS + 1]:
         real = in_storage(str(p)) if isinstance(p, str) and p.startswith("/") else None
-        if not real or left_out(real) or not os.path.isdir(real):
+        private = real is not None and places.home_owner(real) is not None  # a person's folder (FM-25a)
+        if not real or private or left_out(real) or not os.path.isdir(real):
             raise ValueError(f"{p} is not a storage folder Kiboto can share with TVs.")
         if real not in out:
             out.append(real)

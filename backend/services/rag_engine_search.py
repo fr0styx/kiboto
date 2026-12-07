@@ -127,6 +127,12 @@ def degraded_text() -> str:
     return "The AI search model didn't answer; these results match words only."
 
 
+def _open_private_folders(principal: Any) -> set[str]:
+    from backend.services import private_pass
+
+    return private_pass.open_owners(principal)
+
+
 class _SystemPrincipal:
     """Kiboto itself, for its own background work (indexing checks, maintenance): sees every file."""
 
@@ -412,16 +418,10 @@ class RagSearchMixin:
             parts = [RagSearchMixin._build_subtree_clause(f, table_alias) for f in folders]
             inside = " OR ".join(p[0] for p in parts)
             return (f"(({base_sql}) AND ({inside}))", [*base_params, *[a for p in parts for a in p[1]]])
-        role_id = str(getattr(principal, "role_id", "") or "").lower()
-        has_any = getattr(principal, "has_any_scope", None)
-        is_admin = role_id in ("superadmin", "storage_admin") or (
-            callable(has_any) and has_any("storage:admin", "shares:manage", "*")
-        )
-        if is_admin:
-            return ("1=1", [])
-
         username = str(getattr(principal, "username", "") or "").lower().strip()
         pfx = f"{table_alias}." if table_alias else ""
+        if RagSearchMixin._index_admin(principal):
+            return RagSearchMixin._admin_rbac_clause(principal, username, pfx)
         # Shared folders this person may read, filtered here rather than after the search, so a
         # person with a few shares gets a full result list (AI-10). The per-file check afterwards
         # stays as the final word.
@@ -441,6 +441,37 @@ class RagSearchMixin:
             f"OR ({pfx}visibility_tier = 'restricted_share' AND instr(',' || {pfx}allowed_users_csv || ',', ',' || ? || ',') > 0))"
         )
         return (sql, [*public_params, username, username])
+
+    @staticmethod
+    def _index_admin(principal: Any) -> bool:
+        """A files administrator, who reads every indexed file but other people's private folders."""
+        role_id = str(getattr(principal, "role_id", "") or "").lower()
+        has_any = getattr(principal, "has_any_scope", None)
+        return role_id in ("superadmin", "storage_admin") or (
+            callable(has_any) and bool(has_any("storage:admin", "shares:manage", "*"))
+        )
+
+    @staticmethod
+    def _private_folders_clause(principal: Any, table_alias: str = "f") -> tuple[str, list[Any]]:
+        """Only the private-folder part of the index's rule: for a files administrator asking from
+        a request, other people's private folders stay out until opened (FM-25a); "1" otherwise."""
+        if principal is None or getattr(principal, "folders", None) or not RagSearchMixin._index_admin(principal):
+            return ("1", [])
+        username = str(getattr(principal, "username", "") or "").lower().strip()
+        return RagSearchMixin._admin_rbac_clause(principal, username, f"{table_alias}." if table_alias else "")
+
+    @staticmethod
+    def _admin_rbac_clause(principal: Any, username: str, pfx: str) -> tuple[str, list[Any]]:
+        """Administrators read every indexed file except other people's private folders, which
+        open to them only after their own password, for a while per session (FM-25a). Work
+        Kiboto does itself (SYSTEM_PRINCIPAL, a principal made in code) reads everything."""
+        from backend.services import private_pass
+
+        if not private_pass.from_request(principal):
+            return ("1=1", [])
+        owners = sorted({username, *private_pass.open_owners(principal)} - {""})
+        mine = f"{pfx}owner_username IN ({','.join('?' * len(owners))})" if owners else "0"
+        return (f"(COALESCE({pfx}visibility_tier, '') != 'user_home' OR {mine})", owners)
 
     def _photo_filters(
         self, query: str, mode: str | None, taken: str | None, place: str | None, principal: Any = None
@@ -470,6 +501,7 @@ class RagSearchMixin:
             getattr(principal, "username", "") or "",
             getattr(principal, "role_id", "") or "",
             tuple(sorted(getattr(principal, "scopes", ()) or ())),
+            tuple(sorted(_open_private_folders(principal))),  # an opened private folder adds its places (FM-25a)
         )
         caches = getattr(self, "_place_labels_caches", None)
         if caches is None:
@@ -1742,16 +1774,17 @@ class RagSearchMixin:
         with 100% zero array disk I/O. Returns an SVG placeholder if no BLOB is present.
         """
         self._ensure_schema()
+        rbac_sql, rbac_params = self._private_folders_clause(principal, "f")
         conn = self._get_conn(readonly=True)
         try:
             row = conn.execute(
-                """
-                SELECT p.thumb_webp, p.dominant_hex, p.file_name, f.canonical_path
+                f"""
+                SELECT p.thumb_webp, p.dominant_hex, p.file_name, f.canonical_path, ({rbac_sql}) AS allowed
                 FROM photo_assets p
                 JOIN indexed_files f ON f.file_id = p.file_id
                 WHERE p.file_id = ?
                 """,
-                (int(file_id),),
+                (*rbac_params, int(file_id)),
             ).fetchone()
         finally:
             conn.close()
@@ -1759,7 +1792,8 @@ class RagSearchMixin:
         if row is None:
             raise KeyError(f"Asset {file_id} not found")
 
-        if not self._check_post_rbac(row["canonical_path"], principal):
+        # the index's own access rule too: another person's private photo needs its pass (FM-25a)
+        if not row["allowed"] or not self._check_post_rbac(row["canonical_path"], principal):
             raise PermissionError("Access denied to this file path")
 
         blob = row["thumb_webp"]

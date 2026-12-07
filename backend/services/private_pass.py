@@ -77,6 +77,18 @@ def has(principal: Any, owner: str) -> bool:
     return until >= time.time()
 
 
+def open_owners(principal: Any) -> set[str]:
+    """Whose private folders are open for this person's session now (lowercase names)."""
+    session = session_of(principal)
+    if not session:
+        return set()
+    me, now = str(getattr(principal, "user_id", "") or ""), time.time()
+    with _lock:
+        return {
+            owner for (uid, sess, owner), until in _passes.items() if uid == me and sess == session and until >= now
+        }
+
+
 def clear() -> None:
     """Tests: every folder shut."""
     with _lock:
