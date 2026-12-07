@@ -97,10 +97,12 @@ class CorrelationId:
 
 class Passthrough:
     """What call_next gives a middleware function run by HttpFunction: the rest of the app,
-    plus any headers the function adds to it."""
+    plus any headers the function adds to it. `cache_secs` caps how long the browser may keep
+    the answer (a signed address's seconds left, PK-1)."""
 
     def __init__(self) -> None:
         self.headers: dict[str, str] = {}
+        self.cache_secs: int | None = None
 
 
 def http_function(fn: Callable[[Request, Callable[[Request], Awaitable[Any]]], Awaitable[Any]]) -> type:
@@ -126,12 +128,17 @@ def http_function(fn: Callable[[Request, Callable[[Request], Awaitable[Any]]], A
                 await result(scope, receive, send)
                 return
             extra = passthrough.headers
+            cache_secs = passthrough.cache_secs
 
             async def send_with_extra(message: dict[str, Any]) -> None:
-                if extra and message["type"] == "http.response.start":
+                if (extra or cache_secs is not None) and message["type"] == "http.response.start":
                     h = MutableHeaders(scope=message)
                     for k, v in extra.items():
                         h[k] = v
+                    if cache_secs is not None:
+                        from backend.page_key import cache_for_signed
+
+                        h["Cache-Control"] = cache_for_signed(h.get("cache-control", ""), cache_secs)
                 await send(message)
 
             await self.app(scope, receive, send_with_extra)

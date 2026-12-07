@@ -126,6 +126,41 @@ def url_signed(token: str, path: str, query: str, now: float | None = None) -> b
     return hmac.compare_digest(url_mac(key, int(expires), target), mac)
 
 
+def signed_secs_left(token: str, path: str, query: str, now: float | None = None) -> int | None:
+    """Seconds until a signed address's signature runs out; None when the address carries no valid one."""
+    if f"{URL_PARAM}=" not in (query or ""):  # most calls: no hmac to work out
+        return None
+    at = time.time() if now is None else now
+    if not url_signed(token, path, query, now=at):
+        return None
+    return max(0, int(_split_query(query)[1].partition(".")[0]) - int(at))
+
+
+_CACHE_AGES = ("max-age", "s-maxage")
+_CACHE_REPLACED = (*_CACHE_AGES, "immutable", "public", "private")
+
+
+def cache_for_signed(value: str, secs: int) -> str:
+    """A signed answer's Cache-Control, kept no longer than its signature lives (PK-1): the browser
+    must not show a picture or a file from its cache once the address no longer opens it. An answer
+    that may not be kept (no-store, no-cache) stays as it is; "immutable" and "public" go. One that
+    said nothing is checked with the server each time, so no browser guesses a lifetime of its own."""
+    parts = [p.strip() for p in (value or "").split(",") if p.strip()]
+    if not parts:
+        return "private, no-cache"
+    names = {p.partition("=")[0].strip().lower() for p in parts}
+    if names & {"no-store", "no-cache"}:
+        return value
+    ages = [
+        int(v.strip())
+        for p in parts
+        for k, _, v in [p.partition("=")]
+        if k.strip().lower() in _CACHE_AGES and v.strip().isdigit()
+    ]
+    keep = [p for p in parts if p.partition("=")[0].strip().lower() not in _CACHE_REPLACED]
+    return ", ".join(["private", f"max-age={min([max(0, secs), *ages])}", *keep])
+
+
 def signature(token: str, target: str, now: float | None = None) -> str:
     """URL_PARAM's value for an address the server itself hands a keyed session's page ("" for
     other sessions): the pieces of a film's playlist, which the browser asks for by itself."""

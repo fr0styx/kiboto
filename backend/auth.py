@@ -984,13 +984,30 @@ async def auth_middleware(request: Request, call_next):
         request.state.session = sess
         request.state.user = sess
         request.state.token = token
-        deprecation = api_deprecation_headers(path, token)
-        if deprecation:
-            response = await call_next(request)
-            response.headers.update(deprecation)
-            return response
+        return await _pass_on(request, call_next, path, token)
 
     return await call_next(request)
+
+
+async def _pass_on(request: Request, call_next, path: str, token: str) -> Any:
+    """The rest of the app for a signed-in call, with what its answer carries extra: the
+    deprecation headers for API tokens on bare /api, and for a signed address (kv=) a cache
+    lifetime no longer than the signature's (PK-1)."""
+    deprecation = api_deprecation_headers(path, token)
+    left = (
+        page_key.signed_secs_left(
+            token, request.scope.get("path") or path, request.scope.get("query_string", b"").decode("latin-1")
+        )
+        if request.method in ("GET", "HEAD")
+        else None
+    )
+    if not deprecation and left is None:
+        return await call_next(request)
+    response = await call_next(request)
+    response.headers.update(deprecation)
+    if left is not None:
+        response.cache_secs = left
+    return response
 
 
 # ==============================================================================

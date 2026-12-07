@@ -204,6 +204,8 @@ Kiboto OS: "Make permanent" and "Bring these private folders back" on the Boot c
 
 Switch account now signs the current person out; before, a reload showed their lock screen or desktop again.
 
+Pictures, files and streams opened by a signed address are no longer kept in the browser's cache longer than the address stays valid (thumbnails were kept for a year).
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
