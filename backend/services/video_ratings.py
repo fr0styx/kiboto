@@ -103,6 +103,16 @@ def limit_for(username: str) -> dict[str, Any] | None:
     return {"country": lim["country"], "max_age": lim["max_age"], "unrated": bool(lim.get("unrated"))}
 
 
+def own_limit(username: str) -> dict[str, Any] | None:
+    """A person's own limit as their Video settings show it: {country, max_age, rating, unrated}, the
+    rating being the country's film rating for that age ("PG-13"); None for no limit."""
+    lim = limit_for(username)
+    if lim is None:
+        return None
+    names = [r for r, a in FILM.get(lim["country"], []) if a == lim["max_age"]]
+    return {**lim, "rating": names[0] if names else f"{lim['max_age']}+"}
+
+
 def limits() -> dict[str, dict[str, Any]]:
     return {name: lim for name in _all() if (lim := limit_for(name))}
 

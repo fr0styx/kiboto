@@ -96146,7 +96146,7 @@
   },
   "/api/v1/videos/library": {
    "get": {
-    "description": "Where the videos come from: the folders Kib reads (for Videos, Photos and search together)\nwith each one's number of videos, state (reading, waiting for its drive, ok), last read and\nfiles it could not read; the folders it never reads; its reading progress; and why there is\nnothing yet. People who don't manage Kib see only folders they may open, and can't change them.\nNo drive is woken. `can_set_online` and `can_set_limits` say whether the person may set the\nhousehold's online services and people's age limits (Videos P2).",
+    "description": "Where the videos come from: the folders Kib reads (for Videos, Photos and search together)\nwith each one's number of videos, state (reading, waiting for its drive, ok), last read and\nfiles it could not read; the folders it never reads; its reading progress; and why there is\nnothing yet. People who don't manage Kib see only folders they may open, and can't change them.\nNo drive is woken. `can_set_online` and `can_set_limits` say whether the person may set the\nhousehold's online services and people's age limits (Videos P2). For the person's own part of\nVideo settings: `adult` (kids and guests can't keep their own online keys, make family lists or\nstart Watch together) and `my_limit`, the age limit an administrator set for them, or null.",
     "operationId": "videos_library_api_v1_videos_library_get",
     "responses": {
      "200": {

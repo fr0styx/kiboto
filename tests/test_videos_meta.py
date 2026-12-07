@@ -371,6 +371,14 @@ def test_ratings_read_like_people_expect():
     assert video_ratings.choices()["US"][2] == {"rating": "PG-13", "age": 13}
 
 
+def test_own_limit_names_the_rating_or_the_age(monkeypatch):
+    monkeypatch.setattr(video_ratings, "_all", lambda: {"sam": {"country": "GB", "max_age": 12}})
+    assert video_ratings.own_limit("Sam") == {"country": "GB", "max_age": 12, "unrated": False, "rating": "12A"}
+    monkeypatch.setattr(video_ratings, "_all", lambda: {"sam": {"country": "US", "max_age": 11}})
+    assert video_ratings.own_limit("sam")["rating"] == "11+"
+    assert video_ratings.own_limit("nobody") is None
+
+
 def test_a_limit_hides_and_refuses_everywhere_videos_lists_or_plays(client, auth_headers, tree, tmp_path, monkeypatch):
     from backend.api import media_progress, videos, videos_lists, videos_online
 
@@ -410,6 +418,10 @@ def test_a_limit_hides_and_refuses_everywhere_videos_lists_or_plays(client, auth
             f"/api/videos/ratings/{kid}", json={"country": "US", "max_age": 13, "unrated": True}, headers=auth_headers
         )
         unrated_on = client.get("/api/videos/home", headers=kid_headers).json()["counts"]
+        own = client.get("/api/videos/library", headers=kid_headers).json()
+        admins = client.get("/api/videos/library", headers=auth_headers).json()
+    assert own["my_limit"] == {"country": "US", "max_age": 13, "unrated": True, "rating": "PG-13"}
+    assert own["adult"] is False and admins["adult"] is True and admins["my_limit"] is None
     assert before == {"films": 3, "shows": 1, "home": 1}
     assert home["counts"] == {"films": 1, "shows": 1, "home": 1}  # unrated films hidden; home videos stay
     assert home["limited"] is True

@@ -262,11 +262,15 @@ def videos_library(principal: AuthenticatedPrincipal = Depends(get_current_princ
     files it could not read; the folders it never reads; its reading progress; and why there is
     nothing yet. People who don't manage Kib see only folders they may open, and can't change them.
     No drive is woken. `can_set_online` and `can_set_limits` say whether the person may set the
-    household's online services and people's age limits (Videos P2)."""
+    household's online services and people's age limits (Videos P2). For the person's own part of
+    Video settings: `adult` (kids and guests can't keep their own online keys, make family lists or
+    start Watch together) and `my_limit`, the age limit an administrator set for them, or null."""
     return {
         **video_sources.library(indexed_path_checker(principal), can_manage(principal)),
         "can_set_online": bool(principal.is_system or principal.has_any_scope("system:config")),
         "can_set_limits": bool(principal.is_system or principal.has_any_scope("users:write")),
+        "adult": video_lists.adult(principal.role_id),
+        "my_limit": video_ratings.own_limit(_user(principal)),
     }
 
 
