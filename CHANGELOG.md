@@ -522,6 +522,8 @@ VMs: a machine can no longer be deleted while it is being moved into its own dat
 
 SFTP and WebDAV: many account changes in a row (several people turned off or locked one after another) now start the servers again once, instead of once a second, so people signed in over SFTP or WebDAV are not signed out several times.
 
+Storage: when a pool can't be ejected because programs still have files open on it, the message now names those programs, for example "sleep (14428)", not only their process numbers.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -123,6 +123,7 @@ def test_export_pool_busy_without_force(monkeypatch, tmp_path):
     for pid, held in ((1234, f"{mp}/a.db"), (5678, f"{mp}/b"), (9012, "/elsewhere/c")):
         (proc / str(pid) / "fd").mkdir(parents=True)
         os.symlink(held, proc / str(pid) / "fd" / "3")
+    (proc / "1234" / "comm").write_text("sleep\n")  # 5678's name can't be read: it ended
     monkeypatch.setattr(pool_erase, "PROC", str(proc))
     ran = []
 
@@ -137,7 +138,7 @@ def test_export_pool_busy_without_force(monkeypatch, tmp_path):
     _listed(adapter, "busy_pool", "xfs", str(mount_dir))
 
     # Without force: should raise RuntimeError
-    with pytest.raises(RuntimeError, match="has 2 active process.*PID 1234, PID 5678"):
+    with pytest.raises(RuntimeError, match=r"has 2 active process.*: sleep \(1234\), PID 5678\. Specify force=true"):
         adapter.export_pool("busy_pool", force=False)
     assert not [c for c in ran if c[0] in ("fuser", "umount")]
 

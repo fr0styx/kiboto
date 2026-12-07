@@ -1861,7 +1861,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
 
         active_handles = []
         if os.path.exists(target_mount):
-            active_handles = [f"PID {p}" for p in pool_erase.programs_on(target_mount)[:10]]
+            active_handles = [pool_erase.program_name(p) for p in pool_erase.programs_on(target_mount)[:10]]
 
         if active_handles and not force:
             raise RuntimeError(

@@ -250,6 +250,18 @@ def programs_on(mp: str, proc: str = "") -> list[int]:
     ]
 
 
+def program_name(pid: int, proc: str = "") -> str:
+    """How a program holding a pool is shown: its name and number, "tail (14429)", read from
+    /proc/<pid>/comm; "PID 14429" when the name can't be read (it ended, or another's /proc)."""
+    try:
+        with open(os.path.join(proc or PROC, str(pid), "comm"), encoding="utf-8", errors="replace") as fh:
+            name = fh.read(64).strip()
+    except OSError:
+        name = ""
+    name = "".join(c for c in name if c.isprintable())
+    return f"{name} ({pid})" if name else f"PID {pid}"
+
+
 def holders(p: dict[str, Any], run: Run, containers: list[dict[str, Any]]) -> None:
     """Refuses (EraseRefused) while something holds the pool: a running app with a folder on it
     (`containers`, Docker's list of running ones) or another program with files open there. Checked

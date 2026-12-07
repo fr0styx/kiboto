@@ -368,3 +368,14 @@ def test_a_failed_wipe_says_whether_drives_before_it_were_erased():
     with pytest.raises(pe.EraseRefused, match="before it were") as e:
         pe.execute(p, lambda cmd: (1, "", "busy") if cmd[-1] == "/dev/sdc" else (0, "", ""))
     assert e.value.erased == ["/dev/sdb"]
+
+
+def test_a_program_holding_a_pool_is_named_from_proc(tmp_path):
+    from backend.hardware.pal import pool_erase as pe
+
+    for pid, comm in ((14428, "sleep\n"), (14429, "ta\x1bil\n")):
+        (tmp_path / str(pid)).mkdir()
+        (tmp_path / str(pid) / "comm").write_text(comm)
+    assert pe.program_name(14428, proc=str(tmp_path)) == "sleep (14428)"
+    assert pe.program_name(14429, proc=str(tmp_path)) == "tail (14429)"  # no control characters
+    assert pe.program_name(14430, proc=str(tmp_path)) == "PID 14430"  # ended: its number only
