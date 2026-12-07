@@ -32,7 +32,8 @@ def index(tmp_path, monkeypatch):
     homes = os.path.realpath(os.path.join(config.POOL_PATH, "homes"))
     ann, own, shared = (os.path.join(homes, "pp_ann"), os.path.join(homes, "admin"), os.path.join(root, "family"))
     for d in (ann, own, shared):
-        os.makedirs(d, exist_ok=True)
+        shutil.rmtree(d, ignore_errors=True)  # the run shares the pool: start from only these photos
+        os.makedirs(d)
     _photo(os.path.join(ann, "diary.jpg"), "2020:06:01 09:00:00")
     _photo(os.path.join(own, "mine.jpg"), "2021:06:01 09:00:00")
     _photo(os.path.join(shared, "beach.jpg"), "2022:06:01 09:00:00")

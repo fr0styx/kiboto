@@ -1,13 +1,26 @@
 """M1, F19: files shared from a phone land in the person's Phone uploads without overwriting anything."""
 
 import os
+import shutil
+import tempfile
 from types import SimpleNamespace
 
+import pytest
 
-def test_inbox_upload_never_overwrites(client, auth_headers, paths, monkeypatch):
+
+@pytest.fixture
+def own_place(paths):
+    """A folder of this test's own in the pool, removed after: the run shares the pool, and files
+    left in homes/admin showed up in another test's index of that home (random-order nightly)."""
+    place = tempfile.mkdtemp(prefix="m1-inbox-", dir=paths["pool"])
+    yield place
+    shutil.rmtree(place, ignore_errors=True)
+
+
+def test_inbox_upload_never_overwrites(client, auth_headers, own_place, monkeypatch):
     from backend.api.files import uploads as fs  # the inbox lives here since ARC-5
 
-    inbox = os.path.join(paths["pool"], "homes", "admin", "Phone uploads")
+    inbox = os.path.join(own_place, "Phone uploads")
     monkeypatch.setattr(fs, "_inbox_dir", lambda principal: inbox)
     for body in (b"one", b"two"):
         r = client.post("/api/fs/inbox?filename=photo.jpg", content=body, headers=auth_headers)
