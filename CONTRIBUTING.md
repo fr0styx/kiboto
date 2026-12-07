@@ -28,6 +28,7 @@ docker compose -f docker-compose.dev.yml --profile test run --rm kiboto-test
 
 npm run lint          # Ruff lint and format check (Python)
 npm test              # frontend tests (Vitest)
+npm run test:timings  # runs them and records each file's time: CI splits the tests into parts by it
 npm run lint:js       # ESLint
 npm run format:check  # oxfmt formatting of the frontend JavaScript (npm run format fixes it)
 npm run lint:i18n     # every key in all five languages; hard-coded English may only go down, per file

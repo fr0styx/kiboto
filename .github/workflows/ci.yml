@@ -260,8 +260,57 @@ jobs:
           sudo env "PATH=$PATH" KIBOTO_REAL_DISKS=1 TESTING=1 DATA_DIR=/tmp/kb-real-data \
             python -m pytest -p no:cacheprovider -rs tests/test_real_disks.py
 
+  # The frontend tests in three parts side by side (CI speed-up, 7 Dec 2026), balanced by each test
+  # file's recorded time (frontend/test-timings.json, `npm run test:timings` refreshes it; a new file
+  # without a time counts as the median). Each part keeps its tests' results and coverage in a blob
+  # report; the job below merges them and checks the coverage floors once, on the whole.
+  # (tests/test_ci_release_gates.py and frontend/src/__tests__/ci_test_shards.test.js check the split)
+  frontend-tests:
+    name: Frontend tests (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js (version from .nvmrc)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: ".nvmrc"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Known vulnerabilities in the npm dependencies (ARC-32)
+        # once per run is enough: in the first part. High and critical fail; a named exception
+        # (EXCEPTIONS in the script) covers an unfixed advisory in build tools only, and ends when the
+        # package publishes a fix
+        if: matrix.shard == 1
+        run: node frontend/scripts/npm-audit-gate.mjs
+
+      - name: Run this part of the frontend tests (Vitest, coverage into a blob report)
+        env:
+          KIBOTO_TEST_SHARD: ${{ matrix.shard }}/3
+        run: npm run test:shard -- --outputFile.blob=vitest-reports/blob-${{ matrix.shard }}.json
+
+      - name: Keep this part's results and coverage for the merge
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vitest-blob-${{ matrix.shard }}
+          path: vitest-reports/blob-${{ matrix.shard }}.json
+          if-no-files-found: error
+          retention-days: 1
+
   frontend:
     name: Frontend Build & Test
+    needs: [frontend-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 10  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
     steps:
@@ -280,13 +329,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Known vulnerabilities in the npm dependencies (ARC-32)
-        # high and critical fail; a named exception (EXCEPTIONS in the script) covers an unfixed advisory
-        # in build tools only, and ends when the package publishes a fix
-        run: node frontend/scripts/npm-audit-gate.mjs
+      - name: Download every part's results and coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: vitest-blob-*
+          path: vitest-reports
+          merge-multiple: true
 
-      - name: Run Frontend Tests (Vitest with Coverage)
-        run: npm run test:coverage
+      # The same floors as `npm run test:coverage` (vitest.config.mjs, read unchanged), on the
+      # coverage of all three parts together; writes coverage/lcov.info for the check below
+      - name: Run Frontend Tests (Vitest with Coverage, merged from the parts)
+        run: |
+          test "$(ls vitest-reports/blob-*.json | wc -l)" -eq 3
+          npm run test:merge
 
       # The frontend lines a push or pull request changes are covered by tests too (NARC-10), like
       # the backend's 80 % check; 60 % to start, as the frontend's floor is lower.
@@ -547,7 +602,7 @@ jobs:
   # publish the images, so this one skips publishing (skipped, not failed).
   still-latest:
     name: Still the latest commit?
-    needs: [lint, lint-and-test, unit-debian13, frontend, frontend-checks, e2e-integration]
+    needs: [lint, lint-and-test, unit-debian13, frontend-tests, frontend, frontend-checks, e2e-integration]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
@@ -1060,7 +1115,7 @@ jobs:
   # push deploys as fast as before: machines on Kiboto OS take only version tags, never a main build.
   publish:
     name: Sign & publish image tags (${{ matrix.variant }})
-    needs: [lint, lint-and-test, unit-debian13, storage-real, frontend, frontend-checks, e2e-integration, still-latest, build-image, check-image, update-test, smoke-arm64, os-install]
+    needs: [lint, lint-and-test, unit-debian13, storage-real, frontend-tests, frontend, frontend-checks, e2e-integration, still-latest, build-image, check-image, update-test, smoke-arm64, os-install]
     strategy: &publish-matrix
       fail-fast: false
       matrix:
@@ -1156,7 +1211,7 @@ jobs:
   # signatures, so a push to main alone cannot sign what they install.
   publish-release:
     name: Sign & publish release image tags (${{ matrix.variant }})
-    needs: [lint, lint-and-test, unit-debian13, storage-real, frontend, frontend-checks, e2e-integration, still-latest, build-image, check-image, update-test, smoke-arm64, os-install, os-upgrade, os-secure-boot]
+    needs: [lint, lint-and-test, unit-debian13, storage-real, frontend-tests, frontend, frontend-checks, e2e-integration, still-latest, build-image, check-image, update-test, smoke-arm64, os-install, os-upgrade, os-secure-boot]
     strategy: *publish-matrix
     if: github.event_name == 'push' && needs.still-latest.outputs.latest == 'true' && startsWith(github.ref, 'refs/tags/v')
     environment: release

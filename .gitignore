@@ -59,3 +59,6 @@ static/img/apple-touch-icon.png
 static/img/favicon.svg
 static/img/kiboto-mark-mono.svg
 packaging/bin/
+
+# Each CI test part's results and coverage (npm run test:shard), merged by npm run test:merge
+vitest-reports/

@@ -1,5 +1,6 @@
 """The release gates in CI block a bad image before any tag points at it (OPS-9, OPS-10)."""
 
+import json
 import os
 
 import yaml
@@ -48,13 +49,14 @@ def test_every_gate_runs_before_the_image_is_signed_and_tagged():
     assert {
         "lint",
         "lint-and-test",
+        "frontend-tests",
         "frontend",
         "frontend-checks",
         "e2e-integration",
         "still-latest",
         "build-image",
     } <= needs
-    assert "frontend-checks" in jobs["still-latest"]["needs"]
+    assert {"frontend-tests", "frontend", "frontend-checks"} <= set(jobs["still-latest"]["needs"])
     assert "lint" in jobs["still-latest"]["needs"]
     # the idle minute (PERF-10) is still one of the browser-test jobs
     e2e = jobs["e2e-integration"]["strategy"]["matrix"]["include"]
@@ -81,6 +83,47 @@ def test_every_gate_runs_before_the_image_is_signed_and_tagged():
     assert "os-upgrade" not in jobs["publish"]["needs"] and "os-secure-boot" not in jobs["publish"]["needs"]
     assert "refs/tags/v" not in jobs["publish"]["if"] and "environment" not in jobs["publish"]
     assert jobs["create-release"]["needs"] == ["publish-release", "os-upgrade", "os-secure-boot"]
+
+
+def test_frontend_tests_run_in_parts_and_are_checked_whole():
+    """The frontend tests run in three parts side by side; one job merges their results and coverage
+    and checks the same coverage floors and changed-lines check the single job did (7 Dec 2026)."""
+    jobs = _jobs()
+    parts, merge = jobs["frontend-tests"], jobs["frontend"]
+    shards = parts["strategy"]["matrix"]["shard"]
+    assert shards == list(range(1, len(shards) + 1)) and len(shards) == 3
+    assert parts["name"].endswith(f"/{len(shards)})")
+    run = next(s for s in parts["steps"] if "test:shard" in str(s.get("run", "")))
+    assert run["env"]["KIBOTO_TEST_SHARD"] == "${{ matrix.shard }}/3"
+    assert "blob-${{ matrix.shard }}.json" in run["run"]
+    upload = next(s for s in parts["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact"))
+    assert upload["with"]["if-no-files-found"] == "error"
+    # the merge waits for every part, needs all of their reports, and runs the coverage floors
+    assert merge["needs"] == ["frontend-tests"]
+    steps = [str(s.get("run", "")) for s in merge["steps"]]
+    merged = next(i for i, r in enumerate(steps) if "npm run test:merge" in r)
+    assert "-eq 3" in steps[merged]
+    diff = next(i for i, r in enumerate(steps) if "diff-cover coverage/lcov.info" in r)
+    assert merged < diff and "--fail-under=60" in steps[diff]
+    # the npm audit gate still runs once per run, in a part that every run has
+    audits = [
+        (n, s)
+        for n in ("frontend-tests", "frontend")
+        for s in jobs[n]["steps"]
+        if "npm-audit-gate" in str(s.get("run", ""))
+    ]
+    assert len(audits) == 1 and audits[0][1].get("if") in (None, "matrix.shard == 1")
+    # npm run test:coverage (the gate and preflight) is unchanged; the merge reads the same config
+    root = os.path.dirname(os.path.dirname(__file__))
+    with open(os.path.join(root, "package.json"), encoding="utf-8") as f:
+        scripts = json.load(f)["scripts"]
+    assert scripts["test:coverage"] == "node ./node_modules/vitest/dist/cli.js run --coverage"
+    assert "--config" not in scripts["test:merge"] and "--coverage" in scripts["test:merge"]
+    assert "--merge-reports=vitest-reports" in scripts["test:merge"]
+    assert "--config vitest.shard.config.mjs" in scripts["test:shard"] and "--reporter=blob" in scripts["test:shard"]
+    # nothing is published before the parts and the merge have passed
+    for job in ("publish", "publish-release", "still-latest"):
+        assert {"frontend-tests", "frontend"} <= set(jobs[job]["needs"]), job
 
 
 def test_a_version_tag_is_signed_and_tagged_only_after_every_kiboto_os_check():
