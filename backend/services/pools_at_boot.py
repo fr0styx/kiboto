@@ -90,6 +90,21 @@ def _keys_said() -> str:
     return said
 
 
+def _note_refused(opened: dict[str, str]) -> None:
+    """The pools whose stored key opened nothing, for Kiboto to say when it starts."""
+    import time
+
+    from backend import config
+    from backend.hardware.pal import pool_encryption
+    from backend.services import shared_keys
+
+    refused = {p: why for p, why in opened.items() if why == pool_encryption.STORED_KEY_REFUSED}
+    try:
+        shared_keys.note_refused(config.DATA_DIR, refused, time.time())
+    except OSError as e:
+        print(f"The pools whose stored key opened nothing could not be noted: {e}")
+
+
 def main() -> int:
     from backend.services import secure_boot
 
@@ -100,6 +115,7 @@ def main() -> int:
 
     print(f"Drive keys: {_keys_said()}")  # before the pools are opened with them (STORAGE-12)
     opened = pool_encryption.unlock_all_at_boot() or {}
+    _note_refused(opened)
     adopt_zfs_marks()
     from backend.services import web_user
 

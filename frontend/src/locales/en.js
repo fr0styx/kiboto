@@ -5244,6 +5244,8 @@ export default {
   "ev.security_fix_applied.title": "Security fix applied",
   "ev.security_fix_applied.msg": "{who}: {change}",
   "ctr.ports_applied": "The new ports are in place: the container was recreated.",
+  "ev.pool_not_opened.msg": "The key stored on this machine did not open pool {pool}, so it stayed locked. Its key was changed, perhaps from another copy of the system. Unlock it with its recovery key.",
+  "ev.pool_not_opened.title": "Stored key did not open a pool",
   "ev.update_reason.snapshot": "could not snapshot the data folder: {error}",
   "ev.update_reason.restore": "could not restore the earlier data: {error}",
   "ev.update_reason.keep_aside": "could not keep the current version aside",

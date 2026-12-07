@@ -64,6 +64,7 @@ LINKS: tuple[tuple[str, str], ...] = (
     ("usb_import", "cards"),
     ("data_", "storage"),
     ("pool.", "storage"),
+    ("pool_not_opened", "storage"),
     ("unraid_error", "storage"),
     ("default_login", "settings"),
     ("two_factor_off", "users"),

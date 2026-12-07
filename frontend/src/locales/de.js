@@ -5244,6 +5244,8 @@ export default {
   "ev.security_fix_applied.title": "Sicherheitskorrektur angewendet",
   "ev.security_fix_applied.msg": "{who}: {change}",
   "ctr.ports_applied": "Die neuen Ports sind übernommen: Der Container wurde neu erstellt.",
+  "ev.pool_not_opened.msg": "Der auf diesem Gerät gespeicherte Schlüssel hat den Pool {pool} nicht geöffnet, er bleibt gesperrt. Sein Schlüssel wurde geändert, vielleicht von einer anderen Kopie des Systems aus. Entsperren Sie ihn mit seinem Wiederherstellungsschlüssel.",
+  "ev.pool_not_opened.title": "Gespeicherter Schlüssel hat einen Pool nicht geöffnet",
   "ev.update_reason.snapshot": "der Datenordner konnte nicht gesichert werden: {error}",
   "ev.update_reason.restore": "die früheren Daten konnten nicht wiederhergestellt werden: {error}",
   "ev.update_reason.keep_aside": "die aktuelle Version konnte nicht beiseitegelegt werden",

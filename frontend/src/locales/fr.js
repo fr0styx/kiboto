@@ -5244,6 +5244,8 @@ export default {
   "ev.security_fix_applied.title": "Correctif de sécurité appliqué",
   "ev.security_fix_applied.msg": "{who} : {change}",
   "ctr.ports_applied": "Les nouveaux ports sont en place : le conteneur a été recréé.",
+  "ev.pool_not_opened.msg": "La clé enregistrée sur cette machine n'a pas ouvert le pool {pool}, il reste verrouillé. Sa clé a été changée, peut-être depuis une autre copie du système. Déverrouillez-le avec sa clé de récupération.",
+  "ev.pool_not_opened.title": "Une clé enregistrée n'a pas ouvert un pool",
   "ev.update_reason.snapshot": "impossible de faire un instantané du dossier de données : {error}",
   "ev.update_reason.restore": "impossible de restaurer les données précédentes : {error}",
   "ev.update_reason.keep_aside": "impossible de mettre la version actuelle de côté",

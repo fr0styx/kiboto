@@ -366,6 +366,8 @@ Photos: a Timeline | Folders switch. Folders shows the folders Photos reads as a
 
 On Kiboto OS, virtual machines, installer images and apps put on the system disk before there was a pool can be moved to a pool from the pool list: each machine gets its own subvolume or dataset, each file keeps its rights and is compared before the old copy is deleted, an app's own Compose file follows its folder, and a move cut off by a restart is finished or rolled back at the next start.
 
+Kiboto OS: when the drive key stored on the machine does not open its pool at a start, the start says so plainly, and Kiboto adds it to the activity log and sends a notification: that pool opens with its recovery key.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

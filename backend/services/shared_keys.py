@@ -33,6 +33,7 @@ from typing import Any
 
 from backend import machine_key
 from backend.config import logger
+from backend.fsutil import atomic_write_json, read_json
 from backend.hardware.pal import pool_encryption
 from backend.services import boot_environments
 
@@ -42,6 +43,8 @@ MOUNT_OPTS = f"subvol={SUBVOL},nodev,nosuid,noexec"
 FSTAB_OPTS = MOUNT_OPTS + ",nofail,x-systemd.before=kiboto-pools.service"
 FSTAB_NOTE = "# Kiboto: drive keys, the same in every copy of the system (STORAGE-12)"
 DONE_MARK = ".moved"
+REFUSED_NOTE = "stored-keys.json"  # in DATA_DIR/storage: the stored keys that opened nothing at this start
+REPORTED = "stored-keys-reported"
 Run = Callable[..., tuple[int, str, str]]
 
 
@@ -266,3 +269,97 @@ def mount_missing(fstab_text: str | None = None, mounts_text: str | None = None)
         for line in fstab_text.splitlines()
     )
     return named and not is_shared(mounts_text)
+
+
+# --- (c) a stored key that does not open its pool, said at start -----------------------------------
+def _euid() -> int:
+    return os.geteuid() if hasattr(os, "geteuid") else -1
+
+
+def _data_owner(data_dir: str) -> tuple[int, int] | None:
+    """(uid, gid) of the data folder's owner; None when root owns it or it can't be read."""
+    try:
+        st = os.stat(data_dir)
+    except OSError:
+        return None
+    return None if st.st_uid == 0 else (st.st_uid, st.st_gid)
+
+
+def _boot_id() -> str:
+    """This start of the machine (the kernel's own id, new at every boot); "" where there is none."""
+    try:
+        with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def note_refused(data_dir: str, refused: dict[str, str], at: float) -> None:
+    """Root at boot: the pools whose stored key opened nothing, for Kiboto to say. The note goes to
+    whoever owns the data folder (owner-only, 0600), so the web process under its own user reads it."""
+    folder = os.path.join(data_dir, "storage")
+    note = os.path.join(folder, REFUSED_NOTE)
+    if not refused and not os.path.exists(note):
+        return
+    os.makedirs(folder, exist_ok=True)
+    atomic_write_json(note, {"at": at, "boot": _boot_id(), "refused": refused})
+    _to_the_data_owner(data_dir, (folder, note))
+
+
+def _to_the_data_owner(data_dir: str, paths: tuple[str, ...]) -> None:
+    """Root's note belongs to the data folder's owner, as the pool record does (pool_registry): as
+    root's own file the web process, once it runs as its own user, could not read it, and no event or
+    notification followed a stored key that opened nothing. Nothing changes where root owns the folder
+    (the web process is root too); never through a link."""
+    owner = _data_owner(data_dir) if _euid() == 0 else None
+    if owner is None:
+        return
+    for path in paths:
+        try:
+            os.chown(path, owner[0], owner[1], follow_symlinks=False)
+        except OSError as e:
+            logger.warning("[Keys] %s could not be given to the data folder's owner: %s", path, e)
+
+
+def report_refused(data_dir: str) -> list[str]:
+    """Kiboto at start: an event and a notification, once per start of the machine, for each pool
+    whose stored key did not open it. Returns those pools."""
+    note = read_json(os.path.join(data_dir, "storage", REFUSED_NOTE), {}) or {}
+    refused = note.get("refused") if isinstance(note, dict) else None
+    if not isinstance(refused, dict) or not refused:
+        return []
+    # said once per start of the machine: Kiboto restarted alone starts the boot step again, which
+    # notes the same refusal anew, and that must not say it twice
+    boot = str(note.get("boot") or "")
+    at = f"{boot}:{','.join(sorted(str(p) for p in refused))}" if boot else str(note.get("at") or "")
+    seen = os.path.join(data_dir, "storage", REPORTED)
+    with contextlib.suppress(OSError), open(seen, encoding="utf-8") as f:
+        if f.read().strip() == at:
+            return []
+    from backend.state import add_event, event_text
+
+    pools = sorted(str(p) for p in refused)
+    for pool in pools:
+        title = "Stored key did not open a pool"
+        message = (
+            f"The key stored on this machine did not open pool {pool}, so it stayed locked. Its key was "
+            "changed, perhaps from another copy of the system. Unlock it with its recovery key."
+        )
+        add_event("error", title, message, event_text("pool_not_opened", pool=pool))
+        try:
+            from backend.services.notifications import send_notification
+
+            send_notification(
+                title,
+                message,
+                level="warning",
+                event_type="storage",
+                dedup_key=f"stored-key-{pool}-{at}",
+                record=False,
+                text=event_text("pool_not_opened", pool=pool),
+            )
+        except (OSError, RuntimeError, ValueError, TypeError) as e:  # a failing channel never stops the start
+            logger.warning("[Keys] Could not send the notification for pool %s: %s", pool, e)
+    with contextlib.suppress(OSError), open(seen, "w", encoding="utf-8") as f:
+        f.write(at)
+    return pools

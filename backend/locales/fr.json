@@ -516,6 +516,8 @@
  "ev.net_reverted.title": "Réglages réseau annulés",
  "ev.net_trial.msg": "Essai de {target} ; ils seront annulés après {secs} s si vous ne les gardez pas.",
  "ev.net_trial.title": "Essai de nouveaux réglages réseau",
+ "ev.pool_not_opened.msg": "La clé enregistrée sur cette machine n'a pas ouvert le pool {pool}, il reste verrouillé. Sa clé a été changée, peut-être depuis une autre copie du système. Déverrouillez-le avec sa clé de récupération.",
+ "ev.pool_not_opened.title": "Une clé enregistrée n'a pas ouvert un pool",
  "ev.power_night_no_clock.msg": "Pas éteint : l'horloge de réveil n'a pas pu être réglée.",
  "ev.power_night_no_clock.title": "Programme d'alimentation",
  "ev.power_night_off.msg": "Extinction pour la nuit ; réveil à {wake}.",

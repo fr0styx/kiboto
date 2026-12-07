@@ -306,6 +306,12 @@ def _startup_databases(_data_key_problem: Any) -> Any:
         report_last_update_result(DATA_DIR)  # event + notification if the last update rolled back (OPS-7)
     except Exception as e:
         logger.error(f"[Main] Could not report the last update result: {e}")
+    try:
+        from backend.services import shared_keys
+
+        shared_keys.report_refused(DATA_DIR)  # a stored key that opened nothing at this start (STORAGE-12)
+    except (OSError, ValueError, RuntimeError) as e:
+        logger.error("[Main] Could not say which stored keys opened nothing: %s", e)
     from backend.services.rag_engine import RAG_DB_PATH as _rag_db_path
 
     db_crypto.prepare_in_background(_rag_db_path)

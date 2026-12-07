@@ -516,6 +516,8 @@
  "ev.net_reverted.title": "Ajustes de red deshechos",
  "ev.net_trial.msg": "Probando {target}; se deshacen tras {secs} s si no los conservas.",
  "ev.net_trial.title": "Probando nuevos ajustes de red",
+ "ev.pool_not_opened.msg": "La clave guardada en este equipo no abrió el pool {pool}, así que sigue bloqueado. Su clave se cambió, quizá desde otra copia del sistema. Desbloquéalo con su clave de recuperación.",
+ "ev.pool_not_opened.title": "Una clave guardada no abrió un pool",
  "ev.power_night_no_clock.msg": "No se apagó: no se pudo ajustar el reloj de encendido.",
  "ev.power_night_no_clock.title": "Horario de energía",
  "ev.power_night_off.msg": "Se apaga por la noche; se despierta a las {wake}.",

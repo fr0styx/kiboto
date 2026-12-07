@@ -5244,6 +5244,8 @@ export default {
   "ev.security_fix_applied.title": "Corrección de seguridad aplicada",
   "ev.security_fix_applied.msg": "{who}: {change}",
   "ctr.ports_applied": "Los nuevos puertos ya están aplicados: el contenedor se ha vuelto a crear.",
+  "ev.pool_not_opened.msg": "La clave guardada en este equipo no abrió el pool {pool}, así que sigue bloqueado. Su clave se cambió, quizá desde otra copia del sistema. Desbloquéalo con su clave de recuperación.",
+  "ev.pool_not_opened.title": "Una clave guardada no abrió un pool",
   "ev.update_reason.snapshot": "no se pudo crear una instantánea de la carpeta de datos: {error}",
   "ev.update_reason.restore": "no se pudieron restaurar los datos anteriores: {error}",
   "ev.update_reason.keep_aside": "no se pudo apartar la versión actual",

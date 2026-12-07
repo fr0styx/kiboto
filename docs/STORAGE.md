@@ -186,6 +186,8 @@ once, at a start, before it opens the pools: it copies them, tries each on its p
 place without opening anything, and only then writes the mount into the system's and every copy's
 `/etc/fstab`; the old copy in `@rootfs` is removed at the next start, after each key has opened
 its pool from the new place again. A key that does not open its pool keeps the old place in use.
+When a stored key does not open its pool at a start, the boot unit says so, and Kiboto adds it to
+the activity log and sends a notification: unlock that pool with its recovery key.
 
 A rotation has two steps. The first shows the new key once; the old key keeps working (a pool
 on LUKS drives gets the new key as an extra key slot, a ZFS pool changes nothing yet). The

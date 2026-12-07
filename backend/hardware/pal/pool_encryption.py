@@ -31,6 +31,10 @@ MIN_PASSPHRASE_LEN = 8
 Run = Callable[..., tuple[int, str, str]]
 
 
+class KeyRefused(ValueError):
+    """The key given does not open the pool (as opposed to a pool that is not there or not encrypted)."""
+
+
 def cred_name(pool_id: str) -> str:
     pool_rules.pool_id(pool_id)
     return f"{CRED_PREFIX}{pool_id}"
@@ -165,7 +169,10 @@ def _luks_unlock(row: dict[str, Any], key: str, do: Run) -> None:
     from backend.hardware.pal import pool_luks, pool_registry
 
     do(["udevadm", "settle", "--timeout=10"])  # at start the drives' /dev/disk/by-uuid links may still come
-    pool_luks.open_all(row, key, do)
+    try:
+        pool_luks.open_all(row, key, do)
+    except ValueError as e:
+        raise KeyRefused(str(e)) from e
     why = pool_registry.bring_back(row, lambda cmd: do(cmd))
     if why:
         raise RuntimeError(f"Pool {row['name']} was unlocked but not mounted: {why[:200]}")
@@ -319,7 +326,7 @@ def unlock_pool_here(
     if code != 0:
         msg = (err or out or "zfs load-key failed").strip()
         if "incorrect key" in msg.lower():
-            raise ValueError("That recovery key did not unlock this pool.")
+            raise KeyRefused("That recovery key did not unlock this pool.")
         raise RuntimeError(f"Pool {pool_id} could not be unlocked: {msg[:240]}")
     _mount_zfs_pool_datasets(pool_id, do)
     sealed_to = ""
@@ -629,6 +636,11 @@ def set_auto_unlock_here(
 
 
 AUTO_UNLOCK_OFF = "locked (auto-unlock off)"  # unlock_at_boot: the pool asks for its key, as chosen
+# unlock_at_boot: the key sealed to this machine is not the pool's key now (STORAGE-12 c)
+STORED_KEY_REFUSED = (
+    "the key stored on this machine does not open it: its key was changed, perhaps from another copy of "
+    "the system. Unlock it with its recovery key"
+)
 
 
 def unlock_at_boot(pool_id: str, do: Run | None = None) -> str:
@@ -646,6 +658,9 @@ def unlock_at_boot(pool_id: str, do: Run | None = None) -> str:
     try:
         unlock_pool_here(pool_id, use_saved=True, do=do)
         return ""
+    except KeyRefused:
+        logger.error("[Storage] Pool %s stayed locked at boot: %s", pool_id, STORED_KEY_REFUSED)
+        return STORED_KEY_REFUSED
     except (ValueError, RuntimeError) as e:
         logger.warning("[Storage] Pool %s stayed locked at boot: %s", pool_id, e)
         return str(e)

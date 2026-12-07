@@ -5244,6 +5244,8 @@ export default {
   "ev.security_fix_applied.title": "已应用安全修复",
   "ev.security_fix_applied.msg": "{who}：{change}",
   "ctr.ports_applied": "新端口已生效：容器已重新创建。",
+  "ev.pool_not_opened.msg": "此设备上保存的密钥未能打开存储池 {pool}，它仍处于锁定状态。它的密钥已被更改，可能是在系统的另一个副本中更改的。请用它的恢复密钥解锁。",
+  "ev.pool_not_opened.title": "已保存的密钥未能打开存储池",
   "ev.update_reason.snapshot": "无法为数据文件夹创建快照：{error}",
   "ev.update_reason.restore": "无法恢复之前的数据：{error}",
   "ev.update_reason.keep_aside": "无法保留当前版本",
