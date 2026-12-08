@@ -846,6 +846,8 @@ Security: after turning on two-step sign-in or adding a first passkey, a mapped 
 
 Activity's search no longer shows file rows from a home folder kept outside the homes root.
 
+A photo import that brought no photo home no longer adds its folder to Photos.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

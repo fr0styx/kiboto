@@ -283,3 +283,21 @@ def test_two_imports_into_one_folder_keep_each_others_files(tmp_path, monkeypatc
     monkeypatch.setattr(photo_import, "STALE_PART_S", -1)
     photo_import.Importer(str(tmp_path), str(tmp_path)).tidy()
     assert not staging.exists()
+
+
+def test_an_import_that_brought_nothing_home_adds_no_folder(tmp_path, clean_jobs, monkeypatch):
+    """T36: every photo failing (or none in the export) ends "done", but its folder, even one that
+    was already there, does not join the Photos list."""
+    from backend.services import photo_folders
+
+    added = []
+    monkeypatch.setattr(photo_folders, "auto_add", lambda path, **_kw: added.append(path) or True)
+    there = tmp_path / "Already here"
+    there.mkdir()
+    assert photo_import._show_in_photos(str(there), photo_import.Result(failed=3)) is False
+    empty = tmp_path / "empty export"
+    empty.mkdir()
+    assert _wait_done(photo_import.start(str(empty), str(there), None, "a folder"))["status"] == "done"
+    assert added == []
+    assert photo_import._show_in_photos(str(there), photo_import.Result(duplicates=1)) is True
+    assert added == [str(there)]

@@ -412,12 +412,16 @@ def detail(r: Result) -> str:
     return out
 
 
-def _show_in_photos(destination: str) -> bool:
+def _show_in_photos(destination: str, r: Result | None = None) -> bool:
     """After an import that ran to its end, its destination joins the folders Photos reads, when the
     household wants that (photo_folders.auto_add) and only when the folder is there: a failed or
-    cancelled import, or one that made nothing, never puts a missing folder on the list (T20-6)."""
+    cancelled import, or one that made nothing, never puts a missing folder on the list (T20-6).
+    An import that brought no photo home and found none already there adds nothing either, even
+    when its folder was there before (T36)."""
     from backend.services import photo_folders
 
+    if r is not None and r.imported + r.duplicates == 0:
+        return False
     return os.path.isdir(destination) and photo_folders.auto_add(destination)
 
 
@@ -449,7 +453,7 @@ def start(source: str, destination: str, owner: str | None, label: str) -> str:
             job_manager.update(job.id, detail=detail(r))
             status = "cancelled" if importer.cancelled.is_set() else "done"
             if status == "done":
-                _show_in_photos(destination)
+                _show_in_photos(destination, r)
             job_manager.finish(job.id, status, ("; ".join(r.errors[:3]) or None) if r.failed else None)
             finished = True
             logger.info("[PhotoImport] %s into %s: %s", source, destination, detail(r))
