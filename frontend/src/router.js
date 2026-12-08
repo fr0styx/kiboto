@@ -2,9 +2,10 @@
  * Deep links (UX-4): #/apps, #/apps/catalog, #/files, #/photos, #/videos, #/storage, #/shares, #/backup,
  * #/users, #/network, #/power, #/ai, #/vms, #/settings open the one place that does that job; the sidebar's
  * names since SET-18 too: #/people, #/folders, #/kib, #/away, #/notifications, #/security, #/general;
- * the tools that open from cold (app-registry.js): #/bin, #/duplicates, #/apps/map, #/jobs;
+ * the tools that open from cold (app-registry.js): #/bin, #/apps/map, #/jobs;
  * #/links opens File Explorer's Shared by me, #/transfers the copies and uploads in the top bar's ⇅ panel,
- * #/versions File Explorer at the person's own folder with its earlier versions open.
+ * #/versions File Explorer at the person's own folder with its earlier versions open, #/duplicates
+ * File Explorer's Free up space.
  */
 import { KibotoEventBus } from './event-bus.js';
 
@@ -51,7 +52,8 @@ export const ROUTES = {
   links: () => KibotoEventBus.emit('app:open', { id: 'links' }),
   // Transfers lives in the top bar's ⇅ panel now (app-registry.js VIEW_ALIASES): opened there, or a word on why not
   transfers: () => KibotoEventBus.emit('app:open', { id: 'transfers' }),
-  duplicates: () => tool(import('./components/management/duplicates.js'), (m) => m.openDuplicates()),
+  // Duplicate files is File Explorer's Free up space now (app-registry.js VIEW_ALIASES)
+  duplicates: () => KibotoEventBus.emit('app:open', { id: 'duplicates' }),
   'apps/map': () => tool(import('./components/container-network-map.js'), (m) => m.openNetworkMap()),
   jobs: () => /** @type {any} */ (window).openJobsCentre?.(),
 };

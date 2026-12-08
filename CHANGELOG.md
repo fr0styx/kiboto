@@ -886,6 +886,8 @@ Folder sizes in File Explorer no longer wake a sleeping disk to say that it is a
 
 File Explorer's "disk is asleep" and "couldn't be opened" messages are a warning banner across the file area, readable on a phone too.
 
+Duplicate files left the Start menu: its search, old pins, Storage's Find duplicates and Kib open File Explorer's Free up space, which covers every folder you may open instead of only Kib's indexed ones.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

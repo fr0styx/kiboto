@@ -172,15 +172,6 @@ export const APPS = [
     keywords: ['dates', 'agenda', 'appointments', 'reminders'],
     route: 'calendar',
   },
-  {
-    id: 'duplicates',
-    kind: 'tool',
-    title: () => t('dup.title', 'Duplicate files'),
-    icon: '#i-search',
-    group: 'tools',
-    keywords: ['copies', 'same photo', 'free space', 'clean up'],
-    route: 'duplicates',
-  },
   // Storage & backup
   {
     id: 'drive-health',
@@ -332,6 +323,17 @@ export const APP_VIEWS = [
     icon: '#i-clock',
     keywords: ['snapshot', 'restore', 'previous versions', 'earlier versions', 'undo', 'get a file back'],
   },
+  // Duplicate files, once an entry of its own in Start: now File Explorer's Free up space (D3), which
+  // finds identical files of every kind; Photos has Photos that look the same
+  {
+    id: 'duplicates',
+    app: 'fm',
+    view: 'free-space',
+    route: 'duplicates',
+    title: () => t('fsp.title', 'Free up space'),
+    icon: '#i-search',
+    keywords: ['duplicate files', 'duplicates', 'free up space', 'copies', 'same photo', 'free space', 'clean up'],
+  },
 ];
 
 /** Ids that were stored under another name and are read as their app's id: pins, open windows and
@@ -352,6 +354,7 @@ export const VIEW_ALIASES = {
   links: { app: 'fm', view: 'shared-links' },
   transfers: { app: 'jobs', view: 'transfers' },
   versions: { app: 'fm', view: 'versions' },
+  duplicates: { app: 'fm', view: 'free-space' },
 };
 
 /** The app and view an old id now opens (or a view's own id: a desktop shortcut Start added for a

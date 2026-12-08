@@ -11,7 +11,8 @@ export const ROUTE_SCOPES = {
   apps: ['containers:read', 'containers:manage'],
   'apps/catalog': ['containers:manage'],
   'apps/map': ['containers:read', 'containers:manage'],
-  duplicates: ['shares:read', 'storage:read', 'system:read'], // the server's rule (backend/api/media.py)
+  // Free up space (File Explorer's view since D3): the duplicate search's rule (backend/api/duplicate_files.py)
+  duplicates: ['shares:read', 'storage:read', 'system:view'],
   // listing one's links (backend/api/files/share_links.py _OWN_LINKS); making one: ROUTE_ALSO
   links: ['files:read', 'shares:user_write', 'storage:read', 'storage:admin'],
   storage: ['storage:read'],
@@ -47,7 +48,7 @@ export const ROUTE_SCOPES = {
 // place -> and also any of these: a tool that needs a second right to be of use
 export const ROUTE_ALSO = {
   links: ['files:write', 'shares:user_write', 'storage:admin'], // making a link (share_links.py)
-  // Duplicates' one action, moving a copy to the Recycle Bin (backend/api/files/operations.py fs_delete)
+  // Free up space's one action, moving copies to the Recycle Bin (backend/api/duplicate_files.py bin_copies)
   duplicates: ['shares:manage', 'shares:user_write', 'storage:write', 'storage:admin'],
 };
 

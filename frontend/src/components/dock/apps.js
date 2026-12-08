@@ -255,6 +255,13 @@ export const APP_VIEW_OPENERS = {
         .then((m) => m.openSharedLinks())
         .catch((err) => console.error('Could not open the shared links:', err));
     },
+    // Free up space (D3): File Explorer, with its duplicate files over it, as its side panel opens them
+    'free-space': () => {
+      openFm();
+      return import('../fm-free-space.js')
+        .then((m) => m.openFreeSpace())
+        .catch((err) => console.error('Could not open Free up space:', err));
+    },
     // Earlier versions (D4): File Explorer at the person's own folder, its earlier versions over it
     versions: () =>
       import('../snapshot-browser.js')

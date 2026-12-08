@@ -14,7 +14,7 @@ import { serverSaid } from '../../server-text.js';
 import { immichResultsHtml } from '../immich-settings.js';
 import { installDocFilters, selectedTags } from './doc-filters.js';
 import { installPhotoFilters, selectedPhotoFilters, hasPhotoFilters } from './photo-filters.js';
-import { installDuplicatesButton } from './duplicates.js';
+import { installFreeSpaceButton } from './search-filters-fold.js';
 import { installAiAccess } from './ai-access.js';
 import { bindCheckersForm } from './ai-checkers.js';
 import { formatDateTime, formatFixed, formatNumber, formatTime } from '../../format.js';
@@ -1669,7 +1669,8 @@ export function initAiKnowledgeEngine() {
 
   installDocFilters(document, () => runAiVisualSearch()); // document filters (B8)
   installPhotoFilters(document, () => runAiVisualSearch()); // photos by year and place (AI-24)
-  installDuplicatesButton(document); // copies kept more than once (AI-35)
+  // copies kept more than once: File Explorer's Free up space (D3)
+  installFreeSpaceButton(document, () => KibotoEventBus.emit('app:open', { id: 'duplicates' }));
 
   // Sort Selector (#ai-search-sort-select)
   const sortSelect = /** @type {HTMLSelectElement} */ (document.getElementById('ai-search-sort-select'));

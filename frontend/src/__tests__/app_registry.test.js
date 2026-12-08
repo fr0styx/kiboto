@@ -16,13 +16,13 @@ const tools = {
   openOwnVersions: vi.fn(),
   openSharedLinks: vi.fn(),
   toggle: vi.fn(),
-  openDuplicates: vi.fn(),
+  openFreeSpace: vi.fn(),
   openNetworkMap: vi.fn(),
 };
 vi.mock('../components/snapshot-browser.js', () => ({ openOwnVersions: tools.openOwnVersions }));
 vi.mock('../components/shared-links.js', () => ({ openSharedLinks: tools.openSharedLinks }));
 vi.mock('../components/transfer-center.js', () => ({ transferCenter: { toggle: tools.toggle } }));
-vi.mock('../components/management/duplicates.js', () => ({ openDuplicates: tools.openDuplicates }));
+vi.mock('../components/fm-free-space.js', () => ({ openFreeSpace: tools.openFreeSpace }));
 vi.mock('../components/container-network-map.js', () => ({ openNetworkMap: tools.openNetworkMap }));
 
 const { APPS, APP_GROUPS, APP_VIEWS, VIEW_ALIASES, appById } = await import('../app-registry.js');
@@ -103,7 +103,7 @@ describe('the registry itself', () => {
   });
 
   it('lists the tools that open from cold and the Settings places a household looks for', () => {
-    for (const id of ['duplicates', 'netmap', 'recycle']) expect(appById(id)?.kind, id).toBe('tool');
+    for (const id of ['netmap', 'recycle']) expect(appById(id)?.kind, id).toBe('tool');
     for (const id of ['storage', 'backup', 'users', 'calendar']) expect(appById(id)?.kind, id).toBe('page');
   });
 
@@ -253,8 +253,6 @@ describe('opening an entry', () => {
     w.openFileManager = vi.fn();
     KibotoEventBus.emit('app:open', { id: 'fm' });
     expect(w.openFileManager).toHaveBeenCalled();
-    KibotoEventBus.emit('app:open', { id: 'duplicates' });
-    await vi.waitFor(() => expect(tools.openDuplicates).toHaveBeenCalled());
     w.openRecycleBin = vi.fn();
     KibotoEventBus.emit('app:open', { id: 'recycle' });
     expect(w.openRecycleBin).toHaveBeenCalled();
@@ -280,9 +278,9 @@ describe('opening an entry', () => {
   });
 
   it('a tool whose module fails to load is logged, not thrown', async () => {
-    tools.openDuplicates.mockRejectedValueOnce(new Error('offline'));
+    tools.openNetworkMap.mockRejectedValueOnce(new Error('offline'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await ROUTES.duplicates();
+    await ROUTES['apps/map']();
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });

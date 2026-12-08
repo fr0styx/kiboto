@@ -1,5 +1,5 @@
 /**
- * The AI search's extra filters (document kinds and years, photo years and places, duplicates) in one
+ * The AI search's extra filters (document kinds and years, photo years and places) in one
  * "Filters" line under the search row, closed until asked for, with how many are on. Each filter
  * module puts its row in here and reports how many of its chips are chosen.
  */
@@ -63,6 +63,22 @@ export function placeFilter(el, anchor, root = document) {
   const body = filtersFold(root);
   if (body) body.appendChild(el);
   else anchor.insertAdjacentElement('afterend', el);
+}
+
+/** Kib's way to File Explorer's Free up space (D3): a button after the filters; `open` opens it. */
+export function installFreeSpaceButton(root = document, open = () => {}) {
+  const anchor = root.getElementById('ai-doc-filters') || root.getElementById('ai-search-sort-select')?.parentElement;
+  if (!anchor || root.getElementById('ai-free-space-btn')) return null;
+  const btn = Object.assign(document.createElement('button'), {
+    id: 'ai-free-space-btn',
+    type: 'button',
+    className: 'btn-pill-toggle is-small',
+    textContent: t('fsp.title', 'Free up space'),
+    title: t('fsp.hint', 'Files kept more than once, of every kind'),
+  });
+  btn.addEventListener('click', () => open());
+  placeFilter(btn, anchor, root);
+  return btn;
 }
 
 export function _reset() {

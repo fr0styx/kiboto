@@ -220,7 +220,9 @@ export async function openStorageAnalyzer(share, root = '') {
       return;
     }
     if (target.closest('[data-space-dups]')) {
-      import('./management/duplicates.js').then((m) => m.openDuplicates()).catch(() => {});
+      // File Explorer's Free up space (D3): identical files of every kind, wherever the person may read
+      const { KibotoEventBus } = await import('../event-bus.js');
+      KibotoEventBus.emit('app:open', { id: 'duplicates' });
     }
   });
   await load();
