@@ -2451,6 +2451,19 @@
                 <div class="mgmt-card-intro-desc" data-i18n="account.desc">Your password, two-step sign-in and passkeys, where you are signed in, and your data.</div>
               </div>
               <div class="mgmt-detail-body account-body">
+                <!-- the person at a glance: picture, names, role, since when; drawn by my-profile.js -->
+                <section id="acc-profile-card" class="acc-card" aria-labelledby="acc-card-name">
+                  <span id="acc-card-avatar" class="acc-card-avatar" aria-hidden="true"></span>
+                  <div class="acc-card-text">
+                    <h3 id="acc-card-name" class="acc-card-name"></h3>
+                    <div id="acc-card-user" class="acc-card-user" translate="no"></div>
+                    <div id="acc-card-meta" class="acc-card-meta"></div>
+                  </div>
+                  <div class="acc-card-actions">
+                    <button type="button" id="acc-edit-profile" class="btn-save-preset" data-i18n="myac.edit" hidden>Edit profile</button>
+                    <p id="acc-card-guest" class="acc-card-note" data-i18n="myac.guest_note" hidden>A guest account keeps the name and picture it was given.</p>
+                  </div>
+                </section>
                 <section class="account-section" aria-labelledby="acc-pwd-title">
                   <h3 id="acc-pwd-title" class="account-h" data-i18n="account.password">Password</h3>
               <div class="sec-box-2">

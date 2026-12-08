@@ -990,6 +990,8 @@ People change their own display name, and adults their e-mail address with their
 
 A person's picture shows wherever their initial showed: the top bar, the user menu, Start, People and their own lock screen; without one, their initial in the colour they picked.
 
+My account opens with a profile card; Edit profile changes the display name, the e-mail address (adults, with the current password), the picture (an upload or a photo cut to a circle, a ready-made picture, or none) and the colour of the initial.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.
@@ -1037,6 +1039,8 @@ Performance's Over time chart opens on the group each person chose last, on any 
 The website's edition list shows each feature as one short line with what each edition can do; a feature's details open when its name is clicked or tapped.
 
 The front screen shows each drive with the same words and score as Drive Health (Healthy, Keep an eye on it, Replace soon, Replace now) instead of FAIL, WARN or OK.
+
+A guest account can no longer change the colour of its initial.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

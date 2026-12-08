@@ -1,0 +1,60 @@
+/* My account's profile card, the Edit profile dialog and its circle cropper. Loaded with
+   components/my-profile.js. */
+.acc-card { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px; border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); background: var(--kb-glaze-3); }
+.acc-card-avatar { flex: 0 0 auto; width: 88px; height: 88px; border-radius: 50%; display: grid; place-items: center; font-size: 2.4rem; font-weight: 700; background: var(--kb-glaze-6); color: var(--kb-text-strong); border: 1px solid var(--kb-line-10); }
+.acc-card-text { flex: 1 1 14em; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.acc-card-name { margin: 0; font-size: var(--kb-fs-title); color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.acc-card-user { font-size: var(--kb-fs-sm); color: var(--kb-text-soft); overflow-wrap: anywhere; }
+.acc-card-meta { font-size: var(--kb-fs-xs); color: var(--muted); }
+.acc-card-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.acc-card-actions > button { min-height: 40px; }
+.acc-card-note { margin: 0; font-size: var(--kb-fs-xs); color: var(--muted); max-width: 22em; }
+
+.myac-dialog { max-width: 560px; width: calc(100% - 32px); max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--kb-line-10); border-radius: 12px; padding: 20px 22px; background: var(--card); color: var(--kb-text-strong); }
+.myac-form { display: flex; flex-direction: column; gap: 14px; }
+.myac-form h2 { margin: 0; font-size: var(--kb-fs-lg); }
+.myac-pic { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.myac-preview { flex: 0 0 auto; width: 96px; height: 96px; }
+.myac-preview-in { width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center; font-size: 2.6rem; font-weight: 700; background: var(--kb-glaze-6); border: 1px solid var(--kb-line-10); overflow: hidden; }
+.myac-pic-actions { flex: 1 1 14em; display: flex; flex-wrap: wrap; gap: 8px; }
+.myac-pic-actions > button { min-height: 40px; }
+.myac-panel { border: 1px solid var(--kb-line-8); border-radius: var(--kb-radius); padding: 10px; font-size: var(--kb-fs-sm); }
+.myac-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; max-height: 260px; overflow: auto; }
+.myac-thumb { padding: 0; aspect-ratio: 1; border: 2px solid transparent; border-radius: 10px; overflow: hidden; background: var(--kb-glaze-3); cursor: pointer; min-height: 44px; }
+.myac-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.myac-grid.is-presets .myac-thumb { border-radius: 50%; }
+.myac-thumb:focus-visible, .myac-thumb[aria-pressed="true"] { border-color: var(--brand); }
+.myac-colors { border: 0; margin: 0; padding: 0; }
+.myac-colors legend { font-size: var(--kb-fs-xs); font-weight: 600; margin-bottom: 6px; }
+.myac-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.myac-swatch { position: relative; cursor: pointer; }
+.myac-swatch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.myac-swatch-dot { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; border: 2px solid var(--kb-line-10); background: var(--kb-glaze-6); }
+.myac-swatch input:checked + .myac-swatch-dot { outline: 3px solid var(--brand); outline-offset: 2px; }
+.myac-swatch input:focus-visible + .myac-swatch-dot { box-shadow: var(--focus-shadow); }
+.myac-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-sm); }
+.myac-input { min-height: 40px; padding: 8px 10px; font: inherit; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); background: var(--kb-glaze-3); border: 1px solid var(--kb-line-12); border-radius: 8px; }
+.myac-input:focus-visible { outline: none; border-color: var(--brand); box-shadow: var(--focus-shadow); }
+.myac-error { margin: 0; color: var(--kb-text-crit); font-size: var(--kb-fs-sm); }
+.myac-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.myac-buttons > button { min-height: 40px; }
+
+.avc-stage { position: relative; width: min(280px, 100%); aspect-ratio: 1; margin: 0 auto; overflow: hidden; border-radius: 8px; touch-action: none; cursor: grab; background: var(--kb-shade-25); }
+.avc-stage:focus-visible { box-shadow: var(--focus-shadow); outline: none; }
+.avc-img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; user-select: none; pointer-events: none; }
+.avc-ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--kb-line-18); box-shadow: 0 0 0 999px color-mix(in srgb, var(--card) 74%, transparent); pointer-events: none; }
+.avc-mini { position: relative; display: block; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; border: 1px solid var(--kb-line-10); }
+.avc-zoom { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: var(--kb-fs-xs); }
+.avc-zoom input { flex: 1; min-height: 32px; }
+
+@media (max-width: 600px) {
+  .acc-card { flex-direction: column; text-align: center; }
+  .acc-card-text { flex-basis: auto; width: 100%; align-items: center; }
+  .acc-card-actions { width: 100%; justify-content: center; }
+  .acc-card-actions > button { flex: 1 1 10em; }
+  .myac-dialog { width: calc(100% - 16px); padding: 16px; }
+  .myac-pic { flex-direction: column; }
+  .myac-pic-actions { flex: 0 0 auto; width: 100%; }
+  .myac-pic-actions > button { flex: 1 1 calc(50% - 8px); }
+  .myac-buttons > button { flex: 1 1 8em; }
+}

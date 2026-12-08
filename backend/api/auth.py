@@ -1365,6 +1365,8 @@ def put_my_preferences(req: MyPreferences, request: Request) -> dict[str, Any] |
         return error_response(401, "Sign in as a person to change your settings.", error="unauthorized")
     prefs = dict(user.get("preferences") or {})
     changes = {k: v for k, v in req.model_dump().items() if v is not None}
+    if "avatar_color" in changes and user.get("role_id") == "guest":  # a guest keeps the profile it was given
+        return error_response(403, "A guest account can't change its profile.", error="guest")
     if "timezone" in changes:
         from backend.services.identity import known_timezone
 

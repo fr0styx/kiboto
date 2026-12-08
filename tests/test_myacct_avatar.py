@@ -321,6 +321,15 @@ def test_the_initial_colour_is_kept_and_checked(client):
     assert {u["username"]: u["avatar_color"] for u in list_users()}["av_nia"] == "violet"
 
 
+def test_a_guest_keeps_the_colour_it_was_given_but_a_kid_picks_one(client):
+    guest = _login(client, "av_gwen", role_id="guest")
+    r = client.put("/api/auth/me/preferences", json={"avatar_color": "teal"}, headers=guest)
+    assert r.status_code == 403 and r.json()["error"] == "guest"
+    assert client.put("/api/auth/me/preferences", json={"timezone": "auto"}, headers=guest).status_code == 200
+    kid = _login(client, "av_kip", role_id="kid")
+    assert client.put("/api/auth/me/preferences", json={"avatar_color": "gold"}, headers=kid).status_code == 200
+
+
 def test_a_broken_preferences_row_does_not_break_the_people_list():
     from backend.users_db import delete_user, list_users
 

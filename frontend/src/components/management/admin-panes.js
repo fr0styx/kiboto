@@ -30,6 +30,7 @@ export function loadSecurityPane() {
 export function loadAccountPane() {
   const adminToo = !hideAdminOnly(document.getElementById('mgmt-pane-account'));
   import('../users.js').then((m) => m.loadAccountParts()).catch(() => {});
+  import('../my-profile.js').then((m) => m.renderProfileCard()).catch(() => {}); // the profile card (My account)
   // the password form and Sign out: settings.js wires them only at the desktop, never on a phone
   import('../account-security.js').then((m) => m.installAccountSecurity()).catch(() => {});
   import('./user-data.js').then((m) => m.installMyData()).catch(() => {}); // your data (B8)
