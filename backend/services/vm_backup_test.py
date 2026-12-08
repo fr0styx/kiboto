@@ -28,7 +28,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.config import logger
-from backend.services import vm_places, vm_tools
+from backend.services import vm_places, vm_tools, vm_unit
 
 TEST_WAIT_S = 300.0
 TICK_S = 5.0
@@ -265,6 +265,7 @@ def start_copy(job: dict[str, Any], snapshot: str, vm: dict[str, Any], shot_path
         if pid or proc is not None:
             _stop(test_id, proc, pid)
         shutil.rmtree(scratch, ignore_errors=True)
+        vm_unit.drop_socket_dir(test_id)  # the hidden machine's emptied socket folder
         try:
             repl("replication.close_copy", job)
         except (OSError, RuntimeError, ValueError) as e:

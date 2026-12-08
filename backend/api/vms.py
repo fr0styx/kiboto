@@ -2042,6 +2042,7 @@ def delete_vm(
 
     # Sync endpoint (runs in FastAPI's threadpool); a forced stop needs no ACPI wait.
     vm_qemu._sync_cleanup_qemu_process(vm_id, force=True)
+    vm_unit.drop_socket_dir(vm_id)  # its emptied socket folder in /run/kiboto-vms
     vms = [v for v in vms if v["id"] != vm_id]
     vm_qemu._save_vms(vms)
     from backend.services import vm_snapshots

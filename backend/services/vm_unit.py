@@ -86,7 +86,7 @@ def vm_socket_dir(vm_id: str) -> str:
     if not _ID.fullmatch(str(vm_id or "")):
         raise ValueError("Invalid virtual machine id.")
     use_shared = os.path.isdir(VM_RUN_DIR) and os.access(VM_RUN_DIR, os.W_OK | os.X_OK)
-    base = VM_RUN_DIR if use_shared else f"/tmp/kiboto-vms-{os.getuid()}"
+    base = VM_RUN_DIR if use_shared else _tmp_base()
     path = base
     try:
         os.makedirs(base, mode=0o770 if use_shared else 0o700, exist_ok=True)
@@ -105,6 +105,27 @@ def vm_socket_dir(vm_id: str) -> str:
         # user's /tmp): said, not hidden
         logger.warning("[VM-%s] sockets go to /tmp: %s could not be made (%s)", vm_id, path, e)
         return "/tmp"
+
+
+def _tmp_base() -> str:
+    return f"/tmp/kiboto-vms-{os.getuid()}"
+
+
+def drop_socket_dir(vm_id: str) -> bool:
+    """A deleted machine's (or a finished test start's) socket folder, once it is empty (rmdir alone):
+    nothing else took them away, and /run/kiboto-vms filled with empty folders. True when none is left."""
+    if not _ID.fullmatch(str(vm_id or "")):
+        return False
+    gone = True
+    for base in (VM_RUN_DIR, _tmp_base()):
+        try:
+            os.rmdir(os.path.join(base, vm_id))
+        except FileNotFoundError:
+            continue
+        except OSError as e:  # a socket QEMU left, or not ours to remove: it stays
+            logger.debug("[VM-%s] its socket folder in %s stays: %s", vm_id, base, e)
+            gone = False
+    return gone
 
 
 SHARED_MODE = 0o770
