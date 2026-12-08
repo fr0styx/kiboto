@@ -7,7 +7,7 @@ vi.mock('../toast.js', () => ({
   showToast: vi.fn(),
   showConfirmToast: vi.fn(),
   showBottomSheet: vi.fn(),
-  showDangerConfirm: vi.fn((title, text, onOk) => asked.push({ title, text, onOk })),
+  showDangerConfirm: vi.fn((title, text, onOk, _no, options) => asked.push({ title, text, onOk, options })),
 }));
 
 import { api } from '../api.js';
@@ -62,6 +62,33 @@ describe('deleting a selection of apps', () => {
     expect(del.mock.calls.every((c) => c[1]?.confirmed === true)).toBe(true);
     expect(getSelectedContainerIds()).toEqual([]);
     expect(view.refresh).toHaveBeenCalled();
+  });
+
+  it('offers the single delete\'s "also delete the unnamed storage", off, naming how many apps lose it', async () => {
+    selectAllContainers(['c1', 'c2']);
+    const del = vi.spyOn(api, 'delete').mockResolvedValue({ success: true });
+    await runBulkContainerAction('delete', view);
+    const { tick } = asked[0].options;
+    expect(tick.label).toBe('Also delete their unnamed storage');
+    expect(tick.note(false)).toBe('');
+    expect(tick.note(true)).toBe('Apps whose unnamed storage is deleted too: 2. What is in it is lost.');
+    expect(asked[0].text).toContain('unless you tick it below');
+    await asked[0].onOk({ ticked: true });
+    expect(del.mock.calls.map((c) => c[0])).toEqual([
+      '/api/docker/containers/c1?force=true&remove_volumes=true&archive_data=true',
+      '/api/docker/containers/c2?force=true&remove_volumes=true&archive_data=true',
+    ]);
+  });
+
+  it('keeps the unnamed storage when the tick is left off', async () => {
+    selectAllContainers(['c1']);
+    const del = vi.spyOn(api, 'delete').mockResolvedValue({ success: true });
+    await runBulkContainerAction('delete', view);
+    expect(asked[0].options.tick.note(true)).toBe(
+      'Apps whose unnamed storage is deleted too: 1. What is in it is lost.'
+    );
+    await asked[0].onOk({ ticked: false });
+    expect(del.mock.calls[0][0]).toContain('remove_volumes=false');
   });
 
   it('says which app was not removed and goes on with the rest', async () => {

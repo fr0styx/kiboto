@@ -492,6 +492,30 @@ function _showTopConfirm(title, msg, onConfirm, onCancel, options = {}) {
     typeInput.addEventListener('input', sync);
     sync();
   }
+  // a tick under the question (off), its state given to onConfirm; `note` says what ticking it means
+  card.querySelector('#confirm-toast-tick')?.remove();
+  let tickBox = null;
+  if (options.tick) {
+    const wrap = document.createElement('div');
+    wrap.id = 'confirm-toast-tick';
+    wrap.className = 'cfd-tick';
+    const label = document.createElement('label');
+    label.className = 'cfd-type-label';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    const words = document.createElement('span');
+    words.textContent = options.tick.label;
+    label.append(box, ' ', words);
+    const note = document.createElement('p');
+    note.className = 'cfd-tick-note';
+    note.setAttribute('aria-live', 'polite');
+    wrap.append(label, note);
+    (card.querySelector('#confirm-toast-type') || msgEl).after(wrap);
+    tickBox = box;
+    const said = () => (note.textContent = options.tick.note?.(box.checked) || '');
+    box.addEventListener('change', said);
+    said();
+  }
   const returnFocusTo = /** @type {HTMLElement | null} */ (document.activeElement);
 
   if (options.onEject && ejectBtn) {
@@ -558,7 +582,7 @@ function _showTopConfirm(title, msg, onConfirm, onCancel, options = {}) {
     if (e) e.preventDefault();
     if (okBtn.disabled) return;
     cleanup();
-    if (onConfirm) onConfirm();
+    if (onConfirm) onConfirm(tickBox ? { ticked: tickBox.checked } : undefined);
   };
   const onEjectClick = (e) => {
     if (e) e.preventDefault();

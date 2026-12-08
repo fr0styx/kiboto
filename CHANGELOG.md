@@ -1000,6 +1000,8 @@ My account opens with a profile card; Edit profile changes the display name, the
 
 A person's page in People shows their picture, and an administrator can remove a kid's picture there.
 
+Apps: deleting several apps at once can also delete their unnamed storage, with the same tick (off by default) as deleting one app; the question says how many apps lose it.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

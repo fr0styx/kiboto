@@ -473,12 +473,25 @@ export async function runBulkContainerAction(action, view) {
       t('docker.bulk_delete_title', 'Delete {count, plural, one {# container} other {# containers}}', { count }),
       t(
         'apv.bulk_delete_confirm',
-        'Remove these apps: {names}? A copy of each app’s set-up and folders is kept under Backup first. Their folders stay where they are, and so does their unnamed storage (storage Docker made for them without a folder).',
+        'Remove these apps: {names}? A copy of each app’s set-up and folders is kept under Backup first. Their folders stay where they are, and so does their unnamed storage (storage Docker made for them without a folder) unless you tick it below.',
         { names: names.join(', ') }
       ),
-      () => _deleteEach(selectedIds, view),
+      (/** @type {{ticked?: boolean}|undefined} */ answer) => _deleteEach(selectedIds, view, Boolean(answer?.ticked)),
       null,
-      { okText: t('docker.bulk_delete_ok', 'Delete'), cancelText: t('common.cancel', 'Cancel') }
+      {
+        okText: t('docker.bulk_delete_ok', 'Delete'),
+        cancelText: t('common.cancel', 'Cancel'),
+        // the single delete's "also delete its unnamed storage", off, saying how many apps' storage goes
+        tick: {
+          label: t('apv.bulk_opt_anon', 'Also delete their unnamed storage'),
+          note: (/** @type {boolean} */ on) =>
+            on
+              ? t('apv.bulk_anon_note', 'Apps whose unnamed storage is deleted too: {count}. What is in it is lost.', {
+                  count,
+                })
+              : '',
+        },
+      }
     );
     return;
   }
@@ -503,15 +516,16 @@ export function containerName(cid) {
   return btn?.dataset.name || String(cid).slice(0, 12);
 }
 
-/** Removes the selected apps one by one, each as a single delete would: stopped first, archived, logged. */
-async function _deleteEach(selectedIds, view) {
+/** Removes the selected apps one by one, each as a single delete would: stopped first, archived, logged;
+ *  `volumes`: their unnamed storage goes too (the tick in the question). */
+async function _deleteEach(selectedIds, view, volumes = false) {
   let done = 0;
   const failed = [];
   for (const cid of selectedIds) {
     const name = containerName(cid);
     try {
       await api.delete(
-        `/api/docker/containers/${encodeURIComponent(cid)}?force=true&remove_volumes=false&archive_data=true`,
+        `/api/docker/containers/${encodeURIComponent(cid)}?force=true&remove_volumes=${volumes}&archive_data=true`,
         { confirmed: true }
       );
       done += 1;

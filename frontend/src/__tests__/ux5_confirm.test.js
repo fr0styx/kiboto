@@ -45,6 +45,30 @@ describe('confirm dialog (UX-5, UX-6)', () => {
     expect(ok().style.background).toContain('kb-confirm-danger'); // red, at 4.5:1 with white (NUX-16)
   });
 
+  it('can carry one tick, off, saying what ticking it means, and hands its state over', () => {
+    const onConfirm = vi.fn();
+    const tick = { label: 'Also delete their storage', note: (on) => (on ? '2 apps lose it.' : '') };
+    showConfirmToast('Delete 2 containers', 'Remove a, b?', onConfirm, null, { tick, destructive: true });
+    vi.advanceTimersByTime(20);
+    const box = document.querySelector('#confirm-toast-tick input');
+    const note = document.querySelector('#confirm-toast-tick .cfd-tick-note');
+    expect(box.checked).toBe(false);
+    expect(document.querySelector('#confirm-toast-tick label').textContent).toContain('Also delete their storage');
+    expect(note.textContent).toBe('');
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    expect(note.textContent).toBe('2 apps lose it.');
+    ok().click();
+    expect(onConfirm).toHaveBeenCalledWith({ ticked: true });
+    // the next question has no tick unless it asks for one, and its answer carries none
+    const plain = vi.fn();
+    showConfirmToast('Delete VM', 'Gone for good.', plain);
+    vi.advanceTimersByTime(20);
+    expect(document.getElementById('confirm-toast-tick')).toBeNull();
+    ok().click();
+    expect(plain).toHaveBeenCalledWith(undefined);
+  });
+
   it('asks to type the name before a big delete', () => {
     const onConfirm = vi.fn();
     showConfirmToast('Remove share', 'The share goes away.', onConfirm, null, {
