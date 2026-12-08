@@ -1627,7 +1627,9 @@ OPERATIONS: dict[str, Operation] = {
     "storage.rename_pool": Operation(
         _storage("rename_pool", _renamed), {"pool_id": TEXT, "new_name": TEXT}, max_len=128
     ),
-    "storage.export_pool": Operation(_storage("export_pool"), {"pool_id": TEXT, "force": ON}, max_len=128),
+    "storage.export_pool": Operation(
+        _storage("export_pool"), {"pool_id": TEXT, "force": ON, "pids": LIST}, max_len=128
+    ),
     "storage.destroy_pool": Operation(_storage("destroy_pool"), {"pool_id": TEXT}, max_len=128),
     "storage.erase_pool": Operation(_places_after(_storage("erase_pool")), {"pool_id": TEXT}, max_len=128),
     "storage.allow_changes": Operation(_storage("allow_changes"), {"pool_id": TEXT, "rewrite": ON}, max_len=128),

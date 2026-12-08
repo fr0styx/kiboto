@@ -794,6 +794,8 @@ On btrfs pools, quotas are turned on only once a folder gets a size limit, as th
 
 Apps moved off the system disk always go to the apps' pool, so their backups and the copies kept before updates cover them; the move card says so.
 
+Force eject of a busy pool now works: Kiboto lists the programs holding files on it, and after you agree stops Kiboto's own services cleanly and closes the others (ended after 10 seconds) before ejecting; the system and Kiboto itself are never stopped.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

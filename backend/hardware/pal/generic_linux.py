@@ -534,6 +534,22 @@ def zfs_mount_all(
             run(["zfs", "mount", *(options or []), dataset])
 
 
+def _in_use(pool_id: str, held: list[dict[str, Any]]) -> dict[str, Any]:
+    """The answer while programs hold files on a pool being ejected: each by name and number, so the
+    administrator can close them or agree to have them stopped (FORCE-EJECT)."""
+    from backend.hardware.pal import pool_holders
+
+    names = ", ".join(f"{h['name']} ({h['pid']})" for h in held[:20])
+    cant = [h for h in held if h["kind"] == "protected"]
+    why = " Kiboto can't stop the system itself, a kernel task or Kiboto, so it stays." if cant else ""
+    return {
+        "status": "in_use",
+        "pool_id": pool_id,
+        "holders": pool_holders.shown(held[:20]),
+        "message": f"Storage pool '{pool_id}' is in use by {len(held)} program(s): {names}.{why}",
+    }
+
+
 def _through_door(op: str, here: Any, **args: Any) -> Any:
     """`here(**args)`, or the same in the host door where it runs (ADR 0006). The door runs this
     adapter too, so what it answers is what `here` would; a platform refusal comes back as one."""
@@ -2080,12 +2096,20 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 ignored("backend.hardware.pal_storage.GenericLinuxStorageAdapter.erase_pool")
         return {"status": "erased", "pool_id": p["pool"], "drives": erased, "whole_disks": p.get("whole_disks") or []}
 
-    def export_pool(self, pool_id: str, force: bool = False) -> dict[str, Any]:
+    def export_pool(self, pool_id: str, force: bool = False, pids: list[int] | None = None) -> dict[str, Any]:
         """Safely flushes dirty write cache, checks active file handles, and exports or unmounts a storage pool.
-        Through the host door where it runs (ADR 0006)."""
-        return _through_door("storage.export_pool", self._export_pool_here, pool_id=pool_id, force=bool(force))
+        While programs hold files on it the answer is {"status": "in_use", "holders": [...]}; with
+        `force` and `pids`, the programs the administrator agreed to are stopped first
+        (pool_holders, FORCE-EJECT). Through the host door where it runs (ADR 0006)."""
+        return _through_door(
+            "storage.export_pool",
+            self._export_pool_here,
+            pool_id=pool_id,
+            force=bool(force),
+            pids=[int(p) for p in pids or []],
+        )
 
-    def _export_pool_here(self, pool_id: str, force: bool = False) -> dict[str, Any]:
+    def _export_pool_here(self, pool_id: str, force: bool = False, pids: list[int] | None = None) -> dict[str, Any]:
         """export_pool's own work, in this process."""
         _not_for_luks(pool_id, "ejected")
         pool = self.resolve_pool(pool_id)
@@ -2102,18 +2126,24 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 target_mount = o_mnt.strip()
 
         # The programs holding files on it, read from /proc itself: Kiboto OS has no fuser
-        from backend.hardware.pal import pool_erase
+        from backend.hardware.pal import pool_holders
 
-        active_handles = []
-        if os.path.exists(target_mount):
-            active_handles = [pool_erase.program_name(p) for p in pool_erase.programs_on(target_mount)[:10]]
+        held = pool_holders.on(target_mount) if os.path.exists(target_mount) else []
+        again: list[str] = []
+        if held and force:  # stopped as the administrator agreed, or named again (FORCE-EJECT)
+            ok = {p for p in pids or [] if isinstance(p, int) and not isinstance(p, bool)}
+            held, again = pool_holders.stop(held, ok, target_mount, self._run_cmd)
+        if held:
+            pool_holders.start_again(again, self._run_cmd)
+            return _in_use(pool_id, held)
+        try:
+            return self._export_now(pool, is_zfs, target_mount, force)
+        finally:
+            pool_holders.start_again(again, self._run_cmd)
 
-        if active_handles and not force:
-            raise RuntimeError(
-                f"Storage pool '{pool_id}' has {len(active_handles)} active process(es) holding open handles: "
-                f"{', '.join(active_handles)}. Specify force=true to unmount and export anyway."
-            )
-
+    def _export_now(self, pool: StoragePool, is_zfs: bool, target_mount: str, force: bool) -> dict[str, Any]:
+        """The export itself, once nothing holds the pool."""
+        pool_id = pool.id
         # Flush filesystem write caches
         self._run_cmd(["sync"])
 

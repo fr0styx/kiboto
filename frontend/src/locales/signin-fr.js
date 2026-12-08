@@ -95,6 +95,7 @@ export default {
   "err.payload_too_large": "C'est trop volumineux pour être envoyé.",
   "err.person_not_found": "Cette personne n’est dans aucune photo que vous pouvez ouvrir.",
   "err.person_session_required": "Le mot de passe d’une autre personne ne peut être changé que connecté à Kiboto.",
+  "err.pool_in_use": "Des programmes ont encore des fichiers ouverts sur ce pool.",
   "err.pool_locked": "Un instantané de ce pool est verrouillé : le pool ne peut pas encore être effacé.",
   "err.push_taken": "Ce navigateur reçoit déjà les alertes d'une autre personne. Elle peut d'abord les désactiver pour cet appareil dans Mon compte.",
   "err.rate_limited": "Trop de tentatives.",

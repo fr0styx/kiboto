@@ -65431,6 +65431,16 @@
       "default": false,
       "title": "Force",
       "type": "boolean"
+     },
+     "pids": {
+      "items": {
+       "maximum": 4194304.0,
+       "minimum": 2.0,
+       "type": "integer"
+      },
+      "maxItems": 64,
+      "title": "Pids",
+      "type": "array"
      }
     },
     "title": "StoragePoolExportRequest",
@@ -114510,7 +114520,7 @@
   },
   "/api/v1/storage/pools/{pool_id}/export": {
    "post": {
-    "description": "Gracefully flushes dirty write cache, terminates active handles,\nand exports/unmounts a storage pool for safe physical detachment.",
+    "description": "Flushes the write cache and exports/unmounts a storage pool for safe physical detachment.\nWhile programs hold files on it: 409 pool_in_use with each one's name and number. With force\nand the numbers the administrator agreed to, those are stopped first (Kiboto's own services\ncleanly, others TERM then KILL after 10 s); never the system, a kernel task or Kiboto itself.",
     "operationId": "export_storage_pool_api_v1_storage_pools__pool_id__export_post",
     "parameters": [
      {
@@ -114530,7 +114540,8 @@
        "schema": {
         "$ref": "#/components/schemas/StoragePoolExportRequest",
         "default": {
-         "force": false
+         "force": false,
+         "pids": []
         }
        }
       }
@@ -114541,9 +114552,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Export Storage Pool Api V1 Storage Pools  Pool Id  Export Post",
-         "type": "object"
+         "title": "Response Export Storage Pool Api V1 Storage Pools  Pool Id  Export Post"
         }
        }
       },

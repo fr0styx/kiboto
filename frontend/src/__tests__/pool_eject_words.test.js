@@ -9,7 +9,7 @@ vi.mock('../toast.js', () => ({
   hideConfirmToast: vi.fn(),
 }));
 
-import { api } from '../api.js';
+import { api, ApiError } from '../api.js';
 import { showToast } from '../toast.js';
 import { fetchAndRenderStorageTopology } from '../components/chassis-visualizer.js';
 import { setLanguage } from '../i18n.js';
@@ -66,8 +66,9 @@ describe('Safely eject in words', () => {
 
     showToast.mockClear();
     container = await render();
+    const held = { holders: [{ pid: 1234, name: 'tail', kind: 'other' }] };
     vi.spyOn(api, 'post')
-      .mockRejectedValueOnce(new Error('Pool is busy; retry with force=true'))
+      .mockRejectedValueOnce(new ApiError('in use', { status: 409, error: 'pool_in_use', body: held }))
       .mockResolvedValueOnce(english);
     container.querySelector('.btn-pool-export').click();
     await vi.waitFor(() => expect(showToast).toHaveBeenCalled());

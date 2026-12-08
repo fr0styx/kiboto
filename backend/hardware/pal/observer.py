@@ -110,7 +110,7 @@ class ObserverStorageAdapter(StoragePlatformAdapter):
             f"Observer mode active: Snapshot restoration on {plat} must be performed via host OS."
         )
 
-    def export_pool(self, pool_id: str, force: bool = False) -> dict[str, Any]:
+    def export_pool(self, pool_id: str, force: bool = False, pids: list[int] | None = None) -> dict[str, Any]:
         plat = self.get_platform_type().value
         raise PlatformCapabilityError(f"Observer mode active: Pool detachment on {plat} must be performed via host OS.")
 

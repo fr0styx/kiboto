@@ -95,6 +95,7 @@ export default {
   "err.payload_too_large": "内容太大，无法发送。",
   "err.person_not_found": "你能打开的照片中没有这个人。",
   "err.person_session_required": "只有登录 Kiboto 时才能更改其他人的密码。",
+  "err.pool_in_use": "仍有程序在此池上打开了文件。",
   "err.pool_locked": "此池上的一个快照已锁定，因此暂时无法擦除该池。",
   "err.push_taken": "此浏览器已在接收另一个人的提醒。对方可以先在“我的账户”中为此设备关闭提醒。",
   "err.rate_limited": "尝试次数过多。",

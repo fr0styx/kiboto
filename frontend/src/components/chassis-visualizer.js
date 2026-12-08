@@ -1102,25 +1102,9 @@ function bindTopologyTreeEvents(tree, container) {
             );
             fetchAndRenderStorageTopology(container);
           } catch (err) {
-            if (err.message && err.message.includes('force=true')) {
-              showDangerConfirm(
-                t('chassis.force_eject_title', 'Force eject pool'),
-                `${err.message}\n\n${t('chassis.force_eject_q', 'Eject and unmount it anyway?')}`,
-                async () => {
-                  try {
-                    await api.post(`/api/storage/pools/${encodeURIComponent(pid)}/export`, { force: true });
-                    showToast(t('chassis.pool_ejected', 'Pool "{pool}" was ejected.', { pool: pid }), 'success');
-                    fetchAndRenderStorageTopology(container);
-                  } catch (e2) {
-                    showToast(e2.message || t('chassis.force_eject_failed', 'Could not force-eject the pool'), 'error');
-                  }
-                },
-                null,
-                { okText: t('chassis.force_eject', 'Force eject'), cancelText: t('common.cancel', 'Cancel') }
-              );
-            } else {
-              showToast(err.message || t('chassis.eject_failed', 'Could not eject the pool'), 'error');
-            }
+            if (err.error === 'pool_in_use')
+              askToForceEject(pid, err.body?.holders, () => fetchAndRenderStorageTopology(container));
+            else showToast(err.message || t('chassis.eject_failed', 'Could not eject the pool'), 'error');
           } finally {
             exportBtn.disabled = false;
             setIconLabel(exportBtn, '⏏️', t('ui.safely_eject', 'Safely eject'));
@@ -1167,6 +1151,66 @@ function bindTopologyTreeEvents(tree, container) {
       return;
     }
   });
+}
+
+/** One program holding a pool, as the force-eject question names it: "tail (14429)", and why
+ * Kiboto can't stop it when it can't. */
+export function holderWords(h) {
+  const who = `${h.name} (${h.pid})`;
+  if (h.why === 'system') return t('chassis.holder_system', '{who}: the system itself', { who });
+  if (h.why === 'kernel') return t('chassis.holder_kernel', '{who}: a kernel task', { who });
+  if (h.why === 'kiboto') return t('chassis.holder_kiboto', '{who}: Kiboto itself', { who });
+  if (h.kind === 'service') return t('chassis.holder_service', '{who}: a Kiboto service, stopped cleanly', { who });
+  return who;
+}
+
+/**
+ * Eject refused while programs hold files on the pool (FORCE-EJECT): the administrator sees each
+ * one, name and number, before anything is stopped. Kiboto's own services are stopped cleanly, the
+ * others asked to close and ended after 10 seconds, then the pool is ejected. One that may never be
+ * stopped (the system, a kernel task, Kiboto itself) means no force is offered.
+ */
+export function askToForceEject(pid, holders, done = () => {}) {
+  const list = (holders || []).map(holderWords);
+  if ((holders || []).some((h) => h.kind === 'protected')) {
+    showToast(
+      t(
+        'chassis.eject_cant_force',
+        "Kiboto can't stop what holds {pool}, so it stays: {list}. Try again in a moment.",
+        {
+          pool: pid,
+          list: list.join(', '),
+        }
+      ),
+      'error'
+    );
+    return;
+  }
+  showDangerConfirm(
+    t('chassis.force_eject_title', 'Force eject pool'),
+    `${t('chassis.force_eject_list', 'These programs have files open on {pool}:', { pool: pid })}\n${list.join('\n')}\n\n${t(
+      'chassis.force_eject_how',
+      "Kiboto's own services are stopped cleanly; the other programs are asked to close and ended after 10 seconds. Then the pool is ejected."
+    )}`,
+    async () => {
+      try {
+        const pids = (holders || []).map((h) => h.pid);
+        await api.post(`/api/storage/pools/${encodeURIComponent(pid)}/export`, { force: true, pids });
+        showToast(t('chassis.pool_ejected', 'Pool "{pool}" was ejected.', { pool: pid }), 'success');
+        done();
+      } catch (e) {
+        const still = e.error === 'pool_in_use' ? (e.body?.holders || []).map(holderWords).join(', ') : '';
+        showToast(
+          still
+            ? t('chassis.force_eject_still', 'Still in use, so nothing was ejected: {list}.', { list: still })
+            : e.message || t('chassis.force_eject_failed', 'Could not force-eject the pool'),
+          'error'
+        );
+      }
+    },
+    null,
+    { okText: t('chassis.force_eject', 'Force eject'), cancelText: t('common.cancel', 'Cancel'), allowHtml: false }
+  );
 }
 
 /**

@@ -1165,7 +1165,7 @@ request and response schemas.
 | `PUT` | `/api/v1/storage/pools/{pool_id}/datasets/quota` | `storage:admin` | Sets or clears (0 = unlimited) a ZFS dataset quota on a managed pool |
 | `POST` | `/api/v1/storage/pools/{pool_id}/erase` | `storage:admin` | Deletes the pool and erases its drives: only drives its own tool lists and whose labels carry its id; one that cannot be confirmed refuse… |
 | `GET` | `/api/v1/storage/pools/{pool_id}/erase-plan` | `storage:admin` | Which drives "Delete pool and erase its drives" would erase, each confirmed on disk (S29) |
-| `POST` | `/api/v1/storage/pools/{pool_id}/export` | `storage:admin` | Gracefully flushes dirty write cache, terminates active handles, and exports/unmounts a storage pool for safe physical detachment |
+| `POST` | `/api/v1/storage/pools/{pool_id}/export` | `storage:admin` | Flushes the write cache and exports/unmounts a storage pool for safe physical detachment |
 | `GET` | `/api/v1/storage/pools/{pool_id}/grow` | `storage:admin` | The ways the pool can take another drive, the empty drives, and copying that runs now |
 | `POST` | `/api/v1/storage/pools/{pool_id}/grow` | `storage:admin` | Adds empty drives to the pool with its own tool |
 | `POST` | `/api/v1/storage/pools/{pool_id}/lock` | `storage:admin` | Unmounts an encrypted ZFS storage pool and unloads its encryption key |

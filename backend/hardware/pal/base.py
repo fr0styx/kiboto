@@ -398,7 +398,7 @@ class StoragePlatformAdapter(ABC):
         """Returns the filesystem mountpoint path for the target storage pool."""
         ...
 
-    def export_pool(self, pool_id: str, force: bool = False) -> dict[str, Any]:
+    def export_pool(self, pool_id: str, force: bool = False, pids: list[int] | None = None) -> dict[str, Any]:
         """Safely flushes and exports/unmounts an external or detachable storage pool."""
         raise PlatformCapabilityError(f"Pool export is not supported by {self.__class__.__name__}")
 

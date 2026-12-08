@@ -65,6 +65,8 @@ class StoragePoolCreateRequest(BaseModel):
 
 class StoragePoolExportRequest(BaseModel):
     force: bool = False
+    # with force: the programs the administrator saw and agreed to have stopped (FORCE-EJECT)
+    pids: list[Annotated[int, Field(ge=2, le=4_194_304)]] = Field(default_factory=list, max_length=64)
 
 
 class PoolAllowChangesRequest(BaseModel):
@@ -1184,10 +1186,12 @@ def _samba_follows_pools() -> None:
     "/pools/{pool_id}/export",
     dependencies=[Depends(require_scope("storage:admin"))],
 )
-def export_storage_pool(pool_id: PoolId, req: StoragePoolExportRequest = StoragePoolExportRequest()) -> dict[str, Any]:  # noqa: B008
+def export_storage_pool(pool_id: PoolId, req: StoragePoolExportRequest = StoragePoolExportRequest()) -> Any:  # noqa: B008
     """
-    Gracefully flushes dirty write cache, terminates active handles,
-    and exports/unmounts a storage pool for safe physical detachment.
+    Flushes the write cache and exports/unmounts a storage pool for safe physical detachment.
+    While programs hold files on it: 409 pool_in_use with each one's name and number. With force
+    and the numbers the administrator agreed to, those are stopped first (Kiboto's own services
+    cleanly, others TERM then KILL after 10 s); never the system, a kernel task or Kiboto itself.
     """
     adapter = get_storage_platform()
     caps = adapter.get_capabilities()
@@ -1197,7 +1201,11 @@ def export_storage_pool(pool_id: PoolId, req: StoragePoolExportRequest = Storage
             detail=f"Pool export is disabled on {adapter.get_platform_type().value} in Observer Mode.",
         )
     try:
-        done = adapter.export_pool(pool_id=pool_id, force=req.force)
+        done = adapter.export_pool(pool_id=pool_id, force=req.force, pids=list(req.pids) if req.force else [])
+        if isinstance(done, dict) and done.get("status") == "in_use":
+            return error_response(
+                409, str(done.get("message") or ""), error="pool_in_use", holders=done.get("holders") or []
+            )
         _samba_follows_pools()
         return done
     except PlatformCapabilityError as e:

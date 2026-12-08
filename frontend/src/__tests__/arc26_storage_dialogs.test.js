@@ -12,7 +12,7 @@ vi.mock('../toast.js', () => {
     showBottomSheet: vi.fn(),
   };
 });
-const { api } = await import('../api.js');
+const { api, ApiError } = await import('../api.js');
 const { showToast, showConfirmToast } = await import('../toast.js');
 const { setLanguage } = await import('../i18n.js');
 const { renderStructuredPoolsTopology } = await import('../components/chassis-visualizer.js');
@@ -52,14 +52,16 @@ describe('storage pool dialogs', () => {
     await onOk();
     expect(lastToast()).toEqual(['Pool "tank" was ejected. You can unplug it now.', 'success']);
 
-    post.mockRejectedValueOnce(new Error('target is busy; retry with force=true'));
+    const held = [{ pid: 1234, name: 'tail', kind: 'other' }];
+    post.mockRejectedValueOnce(new ApiError('in use', { status: 409, error: 'pool_in_use', body: { holders: held } }));
     await onOk();
     const [ftitle, fmsg, forceOk, , fopts] = lastConfirm();
     expect(ftitle).toBe('Force eject pool');
-    expect(fmsg).toContain('Eject and unmount it anyway?');
+    expect(fmsg).toContain('These programs have files open on tank:\ntail (1234)');
     expect(fopts.okText).toBe('Force eject');
     post.mockResolvedValueOnce({});
     await forceOk();
+    expect(post).toHaveBeenLastCalledWith('/api/storage/pools/tank/export', { force: true, pids: [1234] });
     expect(lastToast()).toEqual(['Pool "tank" was ejected.', 'success']);
     post.mockRejectedValueOnce(new Error(''));
     await forceOk();

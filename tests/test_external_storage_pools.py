@@ -137,13 +137,21 @@ def test_export_pool_busy_without_force(monkeypatch, tmp_path):
     adapter._pool_path = str(tmp_path)
     _listed(adapter, "busy_pool", "xfs", str(mount_dir))
 
-    # Without force: should raise RuntimeError
-    with pytest.raises(RuntimeError, match=r"has 2 active process.*: sleep \(1234\), PID 5678\. Specify force=true"):
-        adapter.export_pool("busy_pool", force=False)
+    # Without force: each program is named, and nothing is unmounted
+    res = adapter.export_pool("busy_pool", force=False)
+    assert res["status"] == "in_use"
+    assert "in use by 2 program(s): sleep (1234), PID 5678 (5678)." in res["message"]
+    assert [(h["pid"], h["kind"]) for h in res["holders"]] == [(1234, "other"), (5678, "other")]
     assert not [c for c in ran if c[0] in ("fuser", "umount")]
 
-    # With force: should succeed
-    res = adapter.export_pool("busy_pool", force=True)
+    # Force without the administrator's yes to these programs stops nothing (FORCE-EJECT)
+    assert adapter.export_pool("busy_pool", force=True)["status"] == "in_use"
+    assert not [c for c in ran if c[0] in ("fuser", "umount", "kill", "systemctl")]
+
+    # Once they let go, the eject goes through
+    for pid in (1234, 5678):
+        os.remove(proc / str(pid) / "fd" / "3")
+    res = adapter.export_pool("busy_pool", force=False)
     assert res["status"] == "exported"
     assert res["safe_to_disconnect"] is True
     assert not [c for c in ran if c[0] == "fuser"]

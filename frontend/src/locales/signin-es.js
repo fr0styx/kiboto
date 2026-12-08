@@ -95,6 +95,7 @@ export default {
   "err.payload_too_large": "Es demasiado grande para enviarlo.",
   "err.person_not_found": "Esta persona no está en fotos que puedas abrir.",
   "err.person_session_required": "La contraseña de otra persona solo se puede cambiar con la sesión iniciada en Kiboto.",
+  "err.pool_in_use": "Hay programas que aún tienen archivos abiertos en este grupo.",
   "err.pool_locked": "Una instantánea de este grupo está bloqueada, así que el grupo aún no se puede borrar.",
   "err.push_taken": "Este navegador ya recibe los avisos de otra persona. Esa persona puede desactivarlos primero para este dispositivo en Mi cuenta.",
   "err.rate_limited": "Demasiados intentos.",

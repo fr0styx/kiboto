@@ -520,7 +520,7 @@ class UnraidStorageAdapter(StoragePlatformAdapter):
     def destroy_pool(self, pool_id: str) -> dict[str, Any]:
         raise PlatformCapabilityError("Observer mode active: Destroying pools is prohibited on Unraid appliance hosts.")
 
-    def export_pool(self, pool_id: str, force: bool = False) -> dict[str, Any]:
+    def export_pool(self, pool_id: str, force: bool = False, pids: list[int] | None = None) -> dict[str, Any]:
         if pool_id in ("unraid_array", "default_pool", "flash"):
             raise PlatformCapabilityError(
                 "Observer mode active: The primary Unraid array must be stopped via the Unraid WebGUI Main tab."
