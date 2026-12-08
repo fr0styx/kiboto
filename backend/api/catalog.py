@@ -87,12 +87,16 @@ async def get_family_dav(request: Request):
     dependencies=[Depends(require_scope("users:read", "containers:read"))],
 )
 async def get_family_dav_profile(request: Request):
-    """The family calendar and contacts as a profile an iPhone or iPad installs (NFEAT-7)."""
+    """The family calendar and contacts as a profile an iPhone or iPad installs (NFEAT-7), for the
+    office suite's encrypted address only."""
     from fastapi import Response
 
     from backend.services import family_dav
 
-    data = await asyncio.to_thread(family_dav.ios_profile_for, request.url.hostname or "")
+    try:
+        data = await asyncio.to_thread(family_dav.ios_profile_for, request.url.hostname or "")
+    except ValueError as e:  # only plain HTTP: no profile that would send the password unencrypted
+        raise HTTPException(status_code=409, detail=str(e)) from None
     if data is None:
         raise HTTPException(status_code=404, detail="Install the office suite from the App Catalog first.")
     return Response(

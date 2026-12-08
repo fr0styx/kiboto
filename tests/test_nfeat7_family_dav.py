@@ -31,9 +31,11 @@ def test_the_office_suite_is_found(monkeypatch):
         ],
     )
     assert family_dav.office_container() == {"name": "office-suite", "running": True, "port": 8093}
+    monkeypatch.setattr(family_dav, "_tailnet", lambda: {})  # no private network: plain HTTP only
     assert family_dav.status("nas.local") == {
         "installed": True,
         "running": True,
+        "secure": False,
         "server": "nas.local:8093",
         "caldav": "http://nas.local:8093/remote.php/dav",
         "carddav": "http://nas.local:8093/remote.php/dav",

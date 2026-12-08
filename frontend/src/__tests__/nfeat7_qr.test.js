@@ -14,8 +14,9 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 const info = {
   installed: true,
   running: true,
-  server: 'nas.local:8093',
-  caldav: 'http://nas.local:8093/remote.php/dav',
+  secure: true,
+  server: 'den.example.ts.net:18093',
+  caldav: 'https://den.example.ts.net:18093/remote.php/dav',
 };
 
 describe('family calendar QR code and iPhone profile (NFEAT-7)', () => {
@@ -51,6 +52,26 @@ describe('family calendar QR code and iPhone profile (NFEAT-7)', () => {
     await renderFamilyCalendar(mount);
     await flush();
     await flush();
-    expect(mount.querySelector('.fc-qr svg').getAttribute('data-text')).toBe('caldav://nas.local:8093/remote.php/dav');
+    expect(mount.querySelector('.fc-qr svg').getAttribute('data-text')).toBe(
+      'caldavs://den.example.ts.net:18093/remote.php/dav'
+    );
+  });
+
+  it('offers no profile, QR code or address over plain HTTP (caldav0-3)', async () => {
+    const plain = { ...info, secure: false, server: 'nas.local:8093', caldav: 'http://nas.local:8093/remote.php/dav' };
+    const box = familyCalendarBody(plain, () => {});
+    expect(box.querySelector('.fc-qr')).toBeNull();
+    expect(box.querySelector('code')).toBeNull();
+    expect([...box.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
+      'Add calendar and contacts to the office suite',
+    ]);
+    expect(box.textContent).toContain('unencrypted');
+    expect(box.textContent).toContain('Tailscale');
+    expect(box.textContent).not.toContain('http://nas.local');
+    api.get.mockResolvedValue(plain);
+    const mount = document.createElement('div');
+    await renderFamilyCalendar(mount);
+    expect(mount.textContent).toContain('Your private network');
+    expect(mount.querySelector('svg')).toBeNull();
   });
 });

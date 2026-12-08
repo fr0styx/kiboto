@@ -2912,6 +2912,8 @@ export default {
   "fc.none": "Installieren Sie zuerst die Office-Suite aus dem App-Katalog; Kalender und Kontakte kommen mit ihr.",
   "fc.stopped": "Die Office-Suite ist angehalten. Starten Sie sie unter Apps, damit Kalender und Kontakte abgeglichen werden.",
   "fc.address": "Adresse",
+  "fc.plain_http": "Die Office-Suite antwortet in Ihrem Heimnetz nur über unverschlüsseltes HTTP, ein Telefon würde Ihren Kiboto-Namen und Ihr Passwort dort also unverschlüsselt senden. Um Telefone sicher zu synchronisieren, verbinden Sie Tailscale unter „Von überall nutzen“ auf diesem NAS und auf jedem Telefon und stellen Sie den Zugriff der Office-Suite in Apps auf „Ihr privates Netzwerk“. Diese Karte zeigt dann die verschlüsselte Adresse und die Einrichtung für Telefone.",
+  "fc.secure_note": "Diese Adresse ist verschlüsselt und funktioniert auf Telefonen, die mit Tailscale verbunden sind.",
   "fc.iphone": "iPhone und iPad: Einstellungen → Apps → Kalender → Kalenderaccounts → Account hinzufügen → Andere → CalDAV-Account hinzufügen, Server {server}; unter Kontakte genauso mit CardDAV-Account hinzufügen. Melden Sie sich mit Ihrem Kiboto-Namen und -Passwort an.",
   "fc.android": "Android: Installieren Sie DAVx⁵, wählen Sie „Mit URL und Benutzername anmelden“ und geben Sie die Adresse oben mit Ihrem Kiboto-Namen und -Passwort ein.",
   "fc.add": "Kalender und Kontakte zur Office-Suite hinzufügen",

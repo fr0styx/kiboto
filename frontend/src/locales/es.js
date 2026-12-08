@@ -2912,6 +2912,8 @@ export default {
   "fc.none": "Instala primero la suite ofimática del Catálogo de apps; el calendario y los contactos vienen con ella.",
   "fc.stopped": "La suite ofimática está detenida. Iníciala en Apps para sincronizar el calendario y los contactos.",
   "fc.address": "Dirección",
+  "fc.plain_http": "La suite ofimática solo responde por HTTP sin cifrar en tu red doméstica, así que un teléfono que inicie sesión ahí enviaría tu nombre y contraseña de Kiboto sin cifrar. Para sincronizar los teléfonos con seguridad, conecta Tailscale en «Usar desde cualquier lugar», en este NAS y en cada teléfono, y pon el acceso de la suite ofimática en «Tu red privada» en Apps. Esta tarjeta mostrará entonces la dirección cifrada y la configuración de los teléfonos.",
+  "fc.secure_note": "Esta dirección está cifrada y funciona en los teléfonos conectados a Tailscale.",
   "fc.iphone": "iPhone y iPad: Ajustes → Apps → Calendario → Cuentas de calendario → Añadir cuenta → Otra → Añadir cuenta CalDAV, servidor {server}; haz lo mismo en Contactos con Añadir cuenta CardDAV. Inicia sesión con tu nombre y contraseña de Kiboto.",
   "fc.android": "Android: instala DAVx⁵, elige «Iniciar sesión con URL y nombre de usuario» y escribe la dirección de arriba con tu nombre y contraseña de Kiboto.",
   "fc.add": "Añadir calendario y contactos a la suite ofimática",

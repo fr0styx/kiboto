@@ -85,8 +85,26 @@ export function familyCalendarBody(info, onAdd) {
     );
     return box;
   }
+  if (!info.secure) {
+    // plain HTTP only: no address, profile or code that would send the password unencrypted
+    box.append(
+      el('p', {
+        className: 'invite-meta',
+        textContent: t(
+          'fc.plain_http',
+          "The office suite answers only over plain HTTP on your home network, so a phone signing in there would send your Kiboto name and password unencrypted. To sync phones safely, connect Tailscale under Use from anywhere, on this NAS and on each phone, and set the office suite's access to Your private network in Apps. This card then shows the encrypted address and the phone set-up."
+        ),
+      }),
+      desktopHint()
+    );
+    return withAdd(box, onAdd);
+  }
   box.append(
     copyRow(t('fc.address', 'Address'), info.caldav),
+    el('p', {
+      className: 'invite-meta',
+      textContent: t('fc.secure_note', 'This address is encrypted and works on phones connected to Tailscale.'),
+    }),
     el('p', {
       className: 'invite-meta',
       textContent: t(
@@ -122,14 +140,23 @@ export function familyCalendarBody(info, onAdd) {
       role: 'img',
       ariaLabel: t('fc.qr_label', 'QR code with the calendar address for DAVx⁵'),
     }),
-    el('p', {
-      className: 'invite-meta',
-      textContent: t(
-        'fc.desktop',
-        'On the Kiboto desktop: in the office suite, open Calendar, choose Share in the family calendar’s menu and copy the subscription link. Then, in Kiboto’s Calendar app, open Outside calendars, choose Add feed and paste it.'
-      ),
-    })
+    desktopHint()
   );
+  return withAdd(box, onAdd);
+}
+
+function desktopHint() {
+  return el('p', {
+    className: 'invite-meta',
+    textContent: t(
+      'fc.desktop',
+      'On the Kiboto desktop: in the office suite, open Calendar, choose Share in the family calendar’s menu and copy the subscription link. Then, in Kiboto’s Calendar app, open Outside calendars, choose Add feed and paste it.'
+    ),
+  });
+}
+
+/** The button that adds Calendar and Contacts to an office suite installed before they came with it. */
+function withAdd(box, onAdd) {
   const add = el('button', {
     type: 'button',
     className: 'btn-pill-toggle is-small',
@@ -175,5 +202,5 @@ export async function renderFamilyCalendar(mount) {
   };
   mount.replaceChildren(familyCalendarBody(info, onAdd));
   const qr = mount.querySelector('.fc-qr');
-  if (qr && info?.caldav) fillQr(qr, davLink(info.caldav)).catch(() => qr.remove());
+  if (qr && info?.secure && info.caldav) fillQr(qr, davLink(info.caldav)).catch(() => qr.remove());
 }

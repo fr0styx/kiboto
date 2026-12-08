@@ -85605,7 +85605,7 @@
   },
   "/api/v1/docker/catalog/office-suite/family/profile": {
    "get": {
-    "description": "The family calendar and contacts as a profile an iPhone or iPad installs (NFEAT-7).",
+    "description": "The family calendar and contacts as a profile an iPhone or iPad installs (NFEAT-7), for the\noffice suite's encrypted address only.",
     "operationId": "get_family_dav_profile_api_v1_docker_catalog_office_suite_family_profile_get",
     "responses": {
      "200": {

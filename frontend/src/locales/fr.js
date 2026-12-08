@@ -2912,6 +2912,8 @@ export default {
   "fc.none": "Installez d’abord la suite bureautique depuis le Catalogue d’apps ; le calendrier et les contacts viennent avec.",
   "fc.stopped": "La suite bureautique est arrêtée. Démarrez-la dans Apps pour synchroniser le calendrier et les contacts.",
   "fc.address": "Adresse",
+  "fc.plain_http": "La suite bureautique ne répond qu'en HTTP non chiffré sur votre réseau domestique : un téléphone qui s'y connecte enverrait votre nom et votre mot de passe Kiboto en clair. Pour synchroniser les téléphones en sécurité, connectez Tailscale sous « Utiliser de partout », sur ce NAS et sur chaque téléphone, et réglez l'accès de la suite bureautique sur « Votre réseau privé » dans Apps. Cette carte affiche alors l'adresse chiffrée et la configuration des téléphones.",
+  "fc.secure_note": "Cette adresse est chiffrée et fonctionne sur les téléphones connectés à Tailscale.",
   "fc.iphone": "iPhone et iPad : Réglages → Apps → Calendrier → Comptes de calendrier → Ajouter un compte → Autre → Ajouter un compte CalDAV, serveur {server} ; faites de même dans Contacts avec Ajouter un compte CardDAV. Connectez-vous avec votre nom et votre mot de passe Kiboto.",
   "fc.android": "Android : installez DAVx⁵, choisissez « Se connecter avec une URL et un nom d’utilisateur » et saisissez l’adresse ci-dessus avec votre nom et votre mot de passe Kiboto.",
   "fc.add": "Ajouter le calendrier et les contacts à la suite bureautique",

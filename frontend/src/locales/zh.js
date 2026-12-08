@@ -2912,6 +2912,8 @@ export default {
   "fc.none": "请先从应用目录安装办公套件，日历和通讯录会随之一起安装。",
   "fc.stopped": "办公套件已停止。请在应用中启动它，以同步日历和通讯录。",
   "fc.address": "地址",
+  "fc.plain_http": "办公套件在你的家庭网络中只通过未加密的 HTTP 应答，因此在那里登录的手机会以明文发送你的 Kiboto 用户名和密码。要安全地同步手机，请在“随处使用”中连接 Tailscale（在此 NAS 和每部手机上），并在“应用”中把办公套件的访问方式设为“你的私有网络”。之后此卡片会显示加密地址和手机设置步骤。",
+  "fc.secure_note": "此地址已加密，可在连接到 Tailscale 的手机上使用。",
   "fc.iphone": "iPhone 和 iPad：设置 → App → 日历 → 日历账户 → 添加账户 → 其他 → 添加 CalDAV 账户，服务器 {server}；在通讯录中用“添加 CardDAV 账户”做同样的设置。用你的 Kiboto 用户名和密码登录。",
   "fc.android": "Android：安装 DAVx⁵，选择“使用 URL 和用户名登录”，输入上面的地址以及你的 Kiboto 用户名和密码。",
   "fc.add": "把日历和通讯录添加到办公套件",

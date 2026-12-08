@@ -4,6 +4,14 @@ office suite, so the phones sync a shared calendar and contacts kept at home.
 New installs of the office suite add them as part of their set-up (catalog_templates, its
 "after_start"); an office suite installed before can add them with one click (add_apps). The
 phones reach them at Nextcloud's DAV address, signing in with their Kiboto account.
+
+The office suite answers plain HTTP on its home port, so a phone signing in there would send the
+person's Kiboto name and password unencrypted. The set-up (address, iPhone profile, DAVx5 code) is
+therefore offered only for an encrypted address: the suite's HTTPS address in the private network,
+which remote access (Tailscale, with its real certificate) serves at <name>.<tailnet>.ts.net:<port +
+10000> when the suite's access is "Your private network". Kiboto adds that name to the suite's
+trusted addresses once. Without it the card says how to get there and the profile is refused, never
+a silent fall back to plain HTTP.
 """
 
 from __future__ import annotations
@@ -94,11 +102,81 @@ def family_calendar_url(url: str) -> str | None:
     return f"http://{parts.hostname}:{port}/remote.php/dav/public-calendars/{found.group(1)}?export"
 
 
-def addresses(host: str, port: int | None) -> dict[str, str]:
+PLAIN_HTTP = (
+    "The office suite answers only over plain HTTP here, so a phone would send the Kiboto name and password "
+    "unencrypted. Connect Tailscale (Use from anywhere) on this NAS and on the phone and set the office suite's "
+    "access to Your private network; then set up the phone with its encrypted address."
+)
+
+
+def addresses(host: str, port: int | None, secure: bool = False) -> dict[str, str]:
     """Where phones find the calendar and contacts (one DAV address serves both)."""
     base = f"{host}:{port}" if port else host
-    dav = f"http://{base}/remote.php/dav"
+    dav = f"{'https' if secure else 'http'}://{base}/remote.php/dav"
     return {"server": base, "caldav": dav, "carddav": dav}
+
+
+def _tailnet() -> dict[str, Any]:
+    from backend.services import remote_access
+
+    try:
+        return remote_access.status()
+    except (OSError, RuntimeError, ValueError):
+        logger.debug("family_dav: remote access unknown", exc_info=True)
+        return {}
+
+
+def secure_address(office: dict[str, Any]) -> tuple[str, int] | None:
+    """The office suite's HTTPS address in the private network as (name, port), None when there is none."""
+    for app in (_tailnet().get("addresses") or {}).get("apps") or []:
+        if app.get("name") != office.get("name"):
+            continue
+        try:
+            parts = urllib.parse.urlsplit(str(app.get("url") or ""))
+            port = parts.port
+        except ValueError:
+            return None
+        if parts.scheme == "https" and parts.hostname and port:
+            return parts.hostname, port
+    return None
+
+
+_TRUSTED: set[tuple[str, str]] = set()  # (container, name) the suite was seen to accept, this run
+
+
+def trust(office: dict[str, Any], host: str) -> bool:
+    """Adds `host` to the office suite's trusted addresses (it refuses requests for any other name).
+    Asked once per run and name: the answer is kept in the suite's own config, which updates keep."""
+    from backend.services import app_after_start
+
+    if (office["name"], host) in _TRUSTED:
+        return True
+
+    occ = OCC.split()
+    code, out = app_after_start.exec_in(office["name"], [*occ, "config:system:get", "trusted_domains"], "www-data", 60)
+    if code != 0:
+        return False
+    names = [line.strip() for line in (out or "").splitlines() if line.strip()]
+    if host in names:
+        _TRUSTED.add((office["name"], host))
+        return True
+    code, out = app_after_start.exec_in(
+        office["name"],
+        [*occ, "config:system:set", "trusted_domains", str(len(names)), f"--value={host}"],
+        "www-data",
+        60,
+    )
+    if code != 0:
+        logger.warning("[family_dav] the private network's name was not added: %s", (out or "")[-200:])
+        return False
+    _TRUSTED.add((office["name"], host))
+    return True
+
+
+def _secure(office: dict[str, Any]) -> tuple[str, int] | None:
+    """The encrypted address phones may use, once the suite accepts its name."""
+    found = secure_address(office) if office.get("running") else None
+    return found if found and trust(office, found[0]) else None
 
 
 def status(host: str) -> dict[str, Any]:
@@ -107,17 +185,17 @@ def status(host: str) -> dict[str, Any]:
         return {"installed": False}
     from backend.services.app_after_start import valid_host
 
-    return {
-        "installed": True,
-        "running": office["running"],
-        **addresses(valid_host(host) or "localhost", office["port"]),
-    }
+    found = _secure(office)
+    where = addresses(*found, secure=True) if found else addresses(valid_host(host) or "localhost", office["port"])
+    return {"installed": True, "running": office["running"], "secure": bool(found), **where}
 
 
 def ios_profile(host: str, port: int | None) -> bytes:
     """A configuration profile that adds the family calendar and contacts to an iPhone or iPad
-    (NFEAT-7): a CalDAV and a CardDAV account at the office suite. It holds no name or password;
-    the phone asks for the person's Kiboto name and password, so one profile serves everyone."""
+    (NFEAT-7): a CalDAV and a CardDAV account at the office suite's encrypted address. It holds no
+    name or password; the phone asks for the person's Kiboto name and password, so one profile
+    serves everyone. The address has a certificate phones already trust (Tailscale's), so the
+    profile carries no certificate of Kiboto's own."""
     import plistlib
     import uuid
 
@@ -132,9 +210,9 @@ def ios_profile(host: str, port: int | None) -> bytes:
             "PayloadDisplayName": label,
             f"{prefix}AccountDescription": label,
             f"{prefix}HostName": host,
-            f"{prefix}Port": int(port or 80),
+            f"{prefix}Port": int(port or 443),
             f"{prefix}PrincipalURL": "/remote.php/dav",
-            f"{prefix}UseSSL": False,
+            f"{prefix}UseSSL": True,
         }
 
     return plistlib.dumps(
@@ -154,13 +232,15 @@ def ios_profile(host: str, port: int | None) -> bytes:
 
 
 def ios_profile_for(host: str) -> bytes | None:
-    """The profile for the office suite on this server, None when it isn't installed."""
+    """The profile for the office suite on this server, None when it isn't installed. Raises
+    ValueError (PLAIN_HTTP) when it has no encrypted address: a profile for plain HTTP is never made."""
     office = office_container()
     if not office:
         return None
-    from backend.services.app_after_start import valid_host
-
-    return ios_profile(valid_host(host) or "localhost", office["port"])
+    found = _secure(office)
+    if not found:
+        raise ValueError(PLAIN_HTTP)
+    return ios_profile(*found)
 
 
 def add_apps() -> dict[str, Any]:

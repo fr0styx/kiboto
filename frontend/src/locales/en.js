@@ -2912,6 +2912,8 @@ export default {
   "fc.none": "Install the office suite from the App Catalog first; the calendar and contacts come with it.",
   "fc.stopped": "The office suite is stopped. Start it in Apps to sync the calendar and contacts.",
   "fc.address": "Address",
+  "fc.plain_http": "The office suite answers only over plain HTTP on your home network, so a phone signing in there would send your Kiboto name and password unencrypted. To sync phones safely, connect Tailscale under Use from anywhere, on this NAS and on each phone, and set the office suite's access to Your private network in Apps. This card then shows the encrypted address and the phone set-up.",
+  "fc.secure_note": "This address is encrypted and works on phones connected to Tailscale.",
   "fc.iphone": "iPhone and iPad: Settings → Apps → Calendar → Calendar Accounts → Add Account → Other → Add CalDAV Account, server {server}; do the same under Contacts with Add CardDAV Account. Sign in with your Kiboto name and password.",
   "fc.android": "Android: install DAVx⁵, choose \"Log in with URL and user name\" and enter the address above with your Kiboto name and password.",
   "fc.add": "Add calendar and contacts to the office suite",

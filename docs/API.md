@@ -271,7 +271,7 @@ request and response schemas.
 | `GET` | `/api/v1/docker/catalog/logo` | any of `containers:read`, `containers:manage` | An app's logo, fetched once by Kiboto so the browser doesn't ask a third party (SEC-38) |
 | `GET` | `/api/v1/docker/catalog/office-suite/family` | any of `users:read`, `containers:read` | The family calendar and address book (NFEAT-7): whether the office suite is installed and the address phones use, with this server's name… |
 | `POST` | `/api/v1/docker/catalog/office-suite/family` | `containers:manage` | Adds Calendar and Contacts to an office suite installed before they were part of it |
-| `GET` | `/api/v1/docker/catalog/office-suite/family/profile` | any of `users:read`, `containers:read` | The family calendar and contacts as a profile an iPhone or iPad installs (NFEAT-7) |
+| `GET` | `/api/v1/docker/catalog/office-suite/family/profile` | any of `users:read`, `containers:read` | The family calendar and contacts as a profile an iPhone or iPad installs (NFEAT-7), for the office suite's encrypted address only |
 | `POST` | `/api/v1/docker/catalog/sideload` | `containers:manage` | Sideloads an application from a URL (e.g |
 | `DELETE` | `/api/v1/docker/catalog/sideload/{app_id}` | `containers:manage` | Takes an app added from a link out of the catalog; an installed copy keeps running (E7) |
 | `GET` | `/api/v1/docker/catalog/sources` | any of `containers:read`, `containers:manage` | Get Docker Catalog Sources |

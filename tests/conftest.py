@@ -1105,3 +1105,11 @@ def _fresh_calendar_reminders(monkeypatch):
     from backend.services import calendar_reminders
 
     monkeypatch.setattr(calendar_reminders, "_NEXT", {"due": None, "gen": 0, "seen": -1})
+
+
+@pytest.fixture(autouse=True)
+def _fresh_family_dav_trust(monkeypatch):
+    """No office suite name one test saw trusted is kept for the next (family_dav._TRUSTED)."""
+    from backend.services import family_dav
+
+    monkeypatch.setattr(family_dav, "_TRUSTED", set())
