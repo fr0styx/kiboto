@@ -1,6 +1,7 @@
 """Kiboto's install image: Debian's installer that asks only for the system disk and the root password."""
 
 import os
+import re
 import shutil
 import subprocess
 
@@ -15,10 +16,10 @@ def _read(name):
         return f.read()
 
 
-def _answers():
-    """{question: value} from the preseed file."""
+def _answers(name="preseed.cfg"):
+    """{question: value} from a preseed file."""
     out = {}
-    for line in _read("preseed.cfg").splitlines():
+    for line in _read(name).splitlines():
         parts = line.split(None, 3)
         if len(parts) >= 3 and not line.startswith("#"):
             out[parts[1]] = parts[3] if len(parts) == 4 else ""
@@ -37,6 +38,49 @@ def test_the_three_questions_are_left_to_the_person():
     # the root password: typed during the install, never on the image
     assert "passwd/root-password" not in said and "passwd/root-password-crypted" not in said
     assert said["passwd/root-login"] == "true" and said["passwd/make-user"] == "false"
+
+
+@pytest.mark.parametrize(
+    ("name", "menu", "method"),
+    [
+        ("preseed.cfg", "some_device", "regular"),  # "Install Kiboto": the whole disk, not encrypted
+        # "Install Kiboto with an encrypted system disk": left open, Debian's menu offered the unencrypted
+        # "Guided - use entire disk" first and Enter installed without encryption
+        ("preseed-mirror-luks.cfg", "some_device_crypto", "crypto"),
+    ],
+)
+def test_each_entry_answers_the_partitioning_method_it_claims(name, menu, method):
+    said = _answers(name)
+    assert said["partman-auto/init_automatically_partition"] == menu
+    assert said["partman-auto/method"] == method
+    assert said["partman/default_filesystem"] == "btrfs"
+
+
+@pytest.mark.parametrize("name", ["preseed.cfg", "preseed-mirror-luks.cfg"])
+def test_no_at_the_write_question_goes_back_instead_of_asking_again(name):
+    """With the partition overview answered "finish", No at "Write the changes to disks?" finished
+    again at once and asked the same question: only Yes or switching off was left."""
+    said = _answers(name)
+    assert "partman/choose_partition" not in said
+    assert "partman/confirm" not in said and "partman-auto/disk" not in said
+
+
+def test_the_install_check_finishes_the_overview_itself():
+    """The unattended install check answers what the image leaves to the person, the overview included."""
+    with open(os.path.join(ROOT, "scripts", "iso_install_check.sh"), encoding="utf-8") as f:
+        check = f.read()
+    answers = check[check.index("<<ANSWERS") : check.index("\nANSWERS\n")]
+    assert "d-i partman/choose_partition select finish" in answers
+    assert "d-i partman/confirm boolean true" in answers
+
+
+def test_the_menus_hotkeys_are_ones_grub_does_not_keep_for_itself():
+    """e opens GRUB's entry editor and c its command line, so a hotkey on either never starts the entry."""
+    build = _read("build-image.sh")
+    keys = re.findall(r"^\s*entry (\S+) ", build, re.M) + re.findall(r"--hotkey=(\w)", build.split("entry() {")[1])
+    assert keys and not {"e", "c"} & set(keys), keys
+    assert len(set(keys)) == len(keys), keys
+    assert 'entry l "Install Kiboto with an encrypted system disk" "$mirror_args"' in build
 
 
 def test_everything_else_is_answered():
@@ -246,3 +290,36 @@ def test_the_automated_checks_answer_the_keyboard():
 
     check = (Path(__file__).resolve().parents[1] / "scripts" / "iso_install_check.sh").read_text()
     assert "d-i keyboard-configuration/xkb-keymap select us" in check
+
+
+def _stop_line(text):
+    late = _read("late.sh")
+    start = late.index("stop_line() {")
+    fn = late[start : late.index("\n}\n", start) + 3]
+    done = subprocess.run(["sh", "-c", fn + "stop_line"], input=text, capture_output=True, text=True, check=True)  # noqa: S603,S607
+    return done.stdout.rstrip("\n")
+
+
+@pytest.mark.skipif(not shutil.which("sh") or not shutil.which("awk"), reason="no shell")
+def test_the_failure_banner_shows_the_reason_whole_or_cut_after_a_sentence():
+    late = _read("late.sh")
+    assert "tail -1 | stop_line | sed" in late and "cut -c1-200" not in late
+    # every message the install script stops with fits whole, and so does a 200-character one (it was cut mid-word)
+    with open(os.path.join(ROOT, "packaging", "install.sh"), encoding="utf-8") as f:
+        dies = re.findall(r'\bdie "([^"$]+)"', f.read())
+    assert len(dies) > 10
+    for message in [*dies, "The download stopped. " * 11]:
+        line = "Kiboto was not installed: " + message.strip()
+        assert _stop_line(line) == line
+    # a longer line ends after its last sentence that fits
+    first = "Something went wrong while fetching the packages. " * 5  # 250 characters, five sentences
+    tail = "The rest of this line goes on and on " * 4
+    cut = _stop_line(first + tail)
+    assert cut == first.rstrip() and len(cut) <= 320
+    # no sentence end that fits: after the last whole word, never inside one
+    words = " ".join(["unreachable"] * 40)  # 479 characters, no full stop
+    cut = _stop_line(words)
+    assert cut.endswith("unreachable ...") and len(cut) <= 324
+    assert cut[: -len(" ...")].split(" ") == ["unreachable"] * len(cut[: -len(" ...")].split(" "))
+    # one long word: cut at the limit, said to go on
+    assert _stop_line("x" * 400) == "x" * 320 + "..."

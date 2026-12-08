@@ -128,8 +128,26 @@ install -m 600 /dev/null "$LOG"
 }
 rc=$(cat /run/kiboto-install.rc 2>/dev/null || echo 1)
 [ "$splash" = 1 ] && { ply system-update --progress=100; ply quit; }
+# the line the setup stopped on, whole when it fits in four lines of the screen (every message the
+# install script stops with does); a longer one ends after its last sentence that fits, or else after
+# its last whole word, never inside a word
+stop_line() {
+  awk -v max=320 'length($0) <= max { print; next }
+  {
+    s = substr($0, 1, max + 1); stop = 0; word = 0
+    for (i = max; i > 1 && !stop; i--) {
+      if (substr(s, i + 1, 1) != " ") continue
+      c = substr(s, i, 1)
+      if (c == "." || c == "!" || c == "?") stop = i
+      else if (!word) word = i
+    }
+    if (stop) print substr(s, 1, stop)
+    else if (word) print substr(s, 1, word) " ..."
+    else print substr(s, 1, max) "..."
+  }'
+}
 if [ "$rc" != 0 ]; then
-  why=$(grep -v '^[[:space:]]*$' "$LOG" | tail -1 | cut -c1-200 | sed 's/\\/\\\\/g')  # agetty reads backslashes
+  why=$(grep -v '^[[:space:]]*$' "$LOG" | tail -1 | stop_line | sed 's/\\/\\\\/g')  # agetty reads backslashes
   show "${E}[91mKiboto could not finish setting up.${E}[0m
 
 It stopped here:

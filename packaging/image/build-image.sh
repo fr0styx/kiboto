@@ -63,7 +63,8 @@ entry() {  # entry <hotkey> <label> <kernel args>
   cat "$work/grub.head"
   printf 'set theme=/boot/grub/theme/kiboto\nset default=0\nset timeout=10\n'
   entry k "Install Kiboto" "$args"
-  entry e "Install Kiboto with an encrypted system disk" "$mirror_args"
+  # not e or c: GRUB keeps those for its entry editor and command line, so the hotkey never fired
+  entry l "Install Kiboto with an encrypted system disk" "$mirror_args"
   entry s "Install Kiboto with speech (screen reader)" "$args speakup.synth=soft"
   printf "submenu --hotkey=m 'More options: rescue, expert, high contrast' {\n    set theme=/boot/grub/theme/kiboto-more\n"
   entry h "Install Kiboto with high contrast" "$args theme=dark"

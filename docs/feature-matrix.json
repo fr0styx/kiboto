@@ -1330,8 +1330,8 @@
           "name": "Encrypted system disk install profile and offline image folder",
           "beside": "no",
           "linux": "no",
-          "os": "check",
-          "note": "The install image's second entry encrypts the system disk (LUKS under LVM; it builds no mirror); its start menu offers no copy from before an update. An image built with KIBOTO_OFFLINE_DIR carries that folder onto the machine, and the install uses Debian packages and the Kiboto image from it when the folder holds them; nothing makes such a folder yet. Tried in tests; the encrypted entry has not been installed once yet."
+          "os": "partly",
+          "note": "The install image's second entry encrypts the system disk (LUKS under LVM; it builds no mirror). It was installed once on a virtual machine from an image of the main branch and asks for the passphrase at each start (no TPM). /boot stays a separate unencrypted partition, so copies from before an update are kept but the boot menu does not offer them (the Boot copies dialog says why). That install found the entry offering unencrypted guided partitioning first; it now chooses encrypted LVM itself, and a second install on a virtual machine confirmed it (No at a write question goes back to the overview). The plain entry's install is unencrypted, as before. An image built with KIBOTO_OFFLINE_DIR carries that folder onto the machine, and the install uses Debian packages and the Kiboto image from it when the folder holds them; nothing makes such a folder yet."
         },
         {
           "id": "secure_boot",

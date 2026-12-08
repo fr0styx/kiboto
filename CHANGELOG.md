@@ -948,6 +948,14 @@ The feature list no longer says Companion on plain Linux shows open SMB sessions
 
 The app image weakness scan could not start its scanner on Kiboto OS or download its database; Kiboto now lets exactly its own locked-down scanner through.
 
+Kiboto OS install image: "Install Kiboto with an encrypted system disk" now always encrypts the system disk; before, pressing Enter at Debian's partitioning menu chose its unencrypted default.
+
+Kiboto OS install image: answering No at "Write the changes to disks?" now goes back to the overview of the disk (to undo or choose another disk) instead of asking the same question again.
+
+Kiboto OS install image: the encrypted entry's key in the start menu is L; E opened GRUB's entry editor instead.
+
+Kiboto OS: when the first setup stops, the reason on the screen is no longer cut off in the middle of a word.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

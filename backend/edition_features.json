@@ -404,7 +404,7 @@
   "offline_mirror_iso": {
    "beside": "no",
    "linux": "no",
-   "os": "check"
+   "os": "partly"
   },
   "photo_viewer": {
    "beside": "yes",

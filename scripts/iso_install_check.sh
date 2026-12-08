@@ -55,9 +55,11 @@ ssh-keygen -q -t ed25519 -N "" -C kb-iso-check -f "$KEY"
 # root's password: random, made for this run and never shown (Debian's installer wants one; a key signs in)
 crypted=$(head -c 24 /dev/urandom | base64 | openssl passwd -6 -stdin)
 cat > "$WORK/answers.cfg" <<ANSWERS
-# For this check only: the keyboard, the system disk, yes to writing it, and root's password (random, hashed)
+# For this check only: the keyboard, the system disk, the overview finished, yes to writing it, and
+# root's password (random, hashed)
 d-i keyboard-configuration/xkb-keymap select us
 d-i partman-auto/disk string /dev/vda
+d-i partman/choose_partition select finish
 d-i partman/confirm boolean true
 d-i partman/confirm_nooverwrite boolean true
 d-i passwd/root-password-crypted password $crypted

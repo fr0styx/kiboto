@@ -288,9 +288,11 @@ disk, has no copies; going back to the version before is under Updates.
 The USB stick's second entry installs onto an encrypted system disk (LUKS under LVM). It builds no
 mirror of the system disk, and the passphrase is asked at every start, at the machine's own screen.
 Its system disk is btrfs, so copies are kept, but its kernels are on a separate unencrypted /boot
-partition, so the boot menu cannot start them. It asks before it writes to the disk, as the first
-entry does. On a disk that still carries parts of a RAID array or a volume group (drives from an
-old NAS), both entries ask before taking them apart: they may span other disks.
+partition, so the boot menu cannot start them. It chooses Debian's guided encrypted LVM by itself
+(the method menu is not shown) and asks before it writes to the disk, as the first entry does; No
+there goes back to the overview of the disk. On a disk that still carries parts of a RAID array or a
+volume group (drives from an old NAS), both entries ask before taking them apart: they may span other
+disks.
 
 The install image needs a network connection: the first start downloads Debian's packages, the
 signature checker and Kiboto itself. An installer that works without internet is planned.
