@@ -137,9 +137,27 @@ def admin_upstreams(pool_path: str, username: str, home: str) -> str | None:
 SFTP_OWN = "sftp"  # the storage folder holding the own folder of each SFTP account given no folders
 
 
+def own_folders_root(pool_path: str) -> str:
+    """Where the own folders of SFTP accounts go: the storage folder, except on Kiboto OS, where that
+    is a folder of the system disk and no shared folder is made there: the pool that holds people's
+    private folders, else the first pool; "" while there is no pool (such an account waits for one)."""
+    from backend.hardware.pal import system_disk
+
+    if not system_disk.applies():
+        return pool_path
+    from backend import places
+
+    homes = places.recorded("homes")
+    if homes and not system_disk.on_it(homes):
+        return os.path.dirname(os.path.normpath(homes))
+    return system_disk.first_pool()
+
+
 def sftp_own_folder(pool_path: str, username: str) -> str:
-    """The folder of its own an SFTP account given no folders lands in: <storage>/sftp/<name>."""
-    return os.path.join(pool_path, SFTP_OWN, username.strip().lower())
+    """The folder of its own an SFTP account given no folders lands in: <storage or pool>/sftp/<name>;
+    "" on Kiboto OS while there is no pool."""
+    root = own_folders_root(pool_path)
+    return os.path.join(root, SFTP_OWN, username.strip().lower()) if root else ""
 
 
 def sftp_no_folder_root(pool_path: str, entry: dict, person_named_so: bool) -> str:
@@ -289,6 +307,8 @@ def main():
                                     break
                             else:
                                 target_root = sftp_no_folder_root(pool_path, u, _person_named(username, db_path))
+                                # no pool yet for its own folder: refused, never the whole storage
+                                authenticated = bool(target_root)
                             break
         except Exception:
             ignored("backend.services.rclone_auth_proxy.main")

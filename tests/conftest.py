@@ -313,6 +313,9 @@ def _fresh_hardware_state():
     ups._DEFAULT_CFG_MEMO.update(until=0.0, cfg=None, env=None)
 
     Z_STATE.fan_state_tracker.clear()
+    from backend.services import sftp_engine
+
+    sftp_engine._SAID.clear()  # an SFTP account's missing folder is said once per process
     Z_STATE.critical_temp_active = False
     Z_STATE.pending_ingest = None  # a card insert one test announced is not the next test's
     from backend.services import copy_engine

@@ -41,6 +41,15 @@ def _engine():
     return sftp_engine.SFTPEngine.__new__(sftp_engine.SFTPEngine)
 
 
+def _kiboto_os(pool, monkeypatch):
+    """A managed host whose pool is the test's storage folder and holds people's private folders."""
+    from backend.hardware.pal import system_disk
+
+    monkeypatch.setattr(runtime, "managed_host", lambda: True)
+    monkeypatch.setattr(system_disk, "_pool_rows", lambda: [{"mountpoint": str(pool)}])
+    monkeypatch.setattr(places, "recorded", lambda kind: str(pool / "homes") if kind == "homes" else "")
+
+
 def test_an_sftp_account_cannot_be_given_private_folders(pool):
     for bad in ("homes", "homes/alice", str(pool / "homes" / "alice")):
         with pytest.raises(ValueError, match="private folders"):
@@ -62,7 +71,7 @@ def test_on_kiboto_os_the_own_folder_is_made_as_a_shared_folder_is(pool, monkeyp
     from backend.hardware import pal_storage
 
     made = []
-    monkeypatch.setattr(runtime, "managed_host", lambda: True)
+    _kiboto_os(pool, monkeypatch)
     monkeypatch.setattr(
         pal_storage,
         "get_storage_platform",
@@ -252,7 +261,7 @@ def test_a_name_that_cannot_be_looked_up_is_refused(monkeypatch):
 def test_where_shared_folders_are_not_kibotos_to_make_the_account_is_refused(pool, monkeypatch):
     from backend.hardware import pal_storage
 
-    monkeypatch.setattr(runtime, "managed_host", lambda: True)
+    _kiboto_os(pool, monkeypatch)
     monkeypatch.setattr(pal_storage, "get_storage_platform", lambda **_kw: object())
     with pytest.raises(ValueError, match="could not be made"):
         sftp_engine.make_own_folder("dora", str(pool))

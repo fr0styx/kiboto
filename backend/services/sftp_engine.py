@@ -122,12 +122,21 @@ class SFTPStatus(BaseModel):
     quick_connect: str = ""
 
 
+NO_POOL_FOR_OWN = (
+    "Make a storage pool first: an SFTP account with no folders gets a folder of its own on a pool, "
+    "and Kiboto keeps no shared folders on the system disk. Or choose its folders."
+)
+_SAID: set[str] = set()  # what _make_missing_own_folders said already, so each start doesn't repeat it
+
+
 def make_own_folder(username: str, pool: str) -> str:
     """Makes the folder of its own that an SFTP account with no folders reaches (OS10-SEC-3).
     On Kiboto OS through the host door, as a shared folder is made; ValueError when it can't be."""
     from backend.services.rclone_auth_proxy import sftp_own_folder
 
     path = sftp_own_folder(pool, username)
+    if not path:  # Kiboto OS before its first pool: no folder is made on the system disk
+        raise ValueError(NO_POOL_FOR_OWN)
     if os.path.isdir(path):
         return path
     try:
@@ -165,7 +174,8 @@ def own_folders_missing() -> list[tuple[str, bool]]:
     found = []
     for u in raw if isinstance(raw, list) else []:
         name = str(u.get("username") or "") if isinstance(u, dict) else ""
-        if not name or u.get("shares") or os.path.isdir(sftp_own_folder(pool, name)):
+        own = sftp_own_folder(pool, name)
+        if not name or u.get("shares") or (own and os.path.isdir(own)):
             continue
         if u.get("own_folder"):
             found.append((name, False))
@@ -183,8 +193,13 @@ def _make_missing_own_folders() -> None:
     for name, shadows in own_folders_missing():
         try:
             path = make_own_folder(name, getattr(_config, "POOL_PATH", "/mnt/user"))
-        except ValueError:
-            logger.warning("[SFTP] the own folder of SFTP account %s could not be made", name, exc_info=True)
+        except ValueError as e:
+            # said once while Kiboto runs, not at every start of SFTP (each change to a person); the
+            # account is refused at sign-in meanwhile, never served the whole storage
+            said = f"{name}: {e}"
+            if said not in _SAID:
+                _SAID.add(said)
+                logger.warning("[SFTP] SFTP account %s can't sign in until it has a folder: %s", name, e)
             continue
         if shadows:
             logger.warning(

@@ -284,6 +284,8 @@ Wrong passwords coming only from outside your home network no longer lock you ou
 
 Wrong passwords on shared-folder (SMB) drives now count toward the same account limit as the other ways in, without switching your drives off
 
+On Kiboto OS an SFTP account with no folders gets its own folder on the pool that holds people's private folders, not on the system disk; before the first pool it is refused with why, and the log says so once.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
