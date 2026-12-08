@@ -276,3 +276,38 @@ def test_a_failing_settings_file_never_stops_a_share_change(engine, monkeypatch)
 
     monkeypatch.setattr(share_activity, "forget", broken)
     assert engine.remove_share("Family") is True
+
+
+# ---- FM-21: file rows past 90 days, and searches against homes kept elsewhere
+
+
+def _file_row(ts, path):
+    with db.db_session() as conn:
+        conn.execute(
+            "INSERT INTO file_activity (ts, username, ip, action, path, target, detail) VALUES (?, 'sam', '', 'upload', ?, '', '')",
+            (ts, path),
+        )
+
+
+def test_file_rows_past_the_keep_time_never_show_and_are_pruned_on_read(monkeypatch):
+    from backend.services import file_activity
+
+    old = NOW - (file_activity.RETENTION_DAYS + 1) * 86400
+    _file_row(old, "/mnt/user/Docs/old.pdf")
+    _file_row(NOW - 5, "/mnt/user/Docs/new.pdf")
+    monkeypatch.setattr(file_activity, "_last_prune", [time.time()])  # pruned just now: not again yet
+    shown = json.dumps(tl.page(tl.Filters(homes=HOMES, sources=("file",)))["items"])
+    assert "new.pdf" in shown and "old.pdf" not in shown
+    monkeypatch.setattr(file_activity, "_last_prune", [0.0])
+    file_activity.prune_if_due()
+    with db.db_session() as conn:
+        left = [r[0] for r in conn.execute("SELECT path FROM file_activity").fetchall()]
+    assert left == ["/mnt/user/Docs/new.pdf"]
+
+
+def test_a_search_never_matches_inside_a_home_kept_elsewhere(monkeypatch):
+    from backend.services import file_activity
+
+    monkeypatch.setattr(file_activity, "other_homes", lambda homes=None: (("/mnt/disk2/sam-home", False),))
+    _event(5, NOW - 1, "Copied", "Copied /mnt/disk2/sam-home/divorce.pdf to the bin")
+    assert tl.page(tl.Filters(homes=HOMES, q="divorce"))["items"] == []

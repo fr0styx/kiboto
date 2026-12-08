@@ -133,9 +133,15 @@ def parse_cursor(text: str) -> tuple[float, int, int] | None:
 def _outside_homes(column: str, f: Filters) -> tuple[str, list[Any]]:
     """`column` holds the search words, but not only inside a home folder: a search never looks
     inside one (a match there would say such a file exists)."""
+    from backend.services.file_activity import other_homes
+
     root = f.homes.rstrip("/") if f.homes else ""
-    inside = _like(root + "/") if root else "\x00"
-    return f"({column} LIKE ? ESCAPE '\\' AND {column} NOT LIKE ? ESCAPE '\\')", [_like(f.q), inside]
+    if not root:
+        return f"({column} LIKE ? ESCAPE '\\' AND {column} NOT LIKE ? ESCAPE '\\')", [_like(f.q), "\x00"]
+    # every home folder: the homes root and those kept elsewhere (FM-21)
+    roots = [root, *(folder.rstrip("/") for folder, _holds in other_homes(f.homes))]
+    outside = " AND ".join(f"{column} NOT LIKE ? ESCAPE '\\'" for _ in roots)
+    return f"({column} LIKE ? ESCAPE '\\' AND {outside})", [_like(f.q), *(_like(r + "/") for r in roots)]
 
 
 def _range(where: list[str], args: list[Any], f: Filters, ts: str) -> None:
@@ -440,13 +446,19 @@ def _file_row(d: dict[str, Any], homes: str) -> dict[str, Any]:
 
 
 def _files(f: Filters, cursor: Any, limit: int) -> list[dict[str, Any]]:
-    from backend.db import db_read_session
+    import time
 
+    from backend.db import db_read_session
+    from backend.services import file_activity
+
+    file_activity.prune_if_due()
     with db_read_session() as conn:
         cols = _file_columns(conn)
         if not cols:
             return []
         where, args = _file_where(f, cols)
+        where.append("ts >= ?")  # never older than the log keeps rows, pruned or not yet (FM-21)
+        args.append(time.time() - file_activity.RETENTION_DAYS * 86400)
         c_sql, c_args = _cursor_sql(_RANK["file"], cursor, "ts")
         if c_sql:
             where.append(c_sql)

@@ -23,6 +23,7 @@ import time
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from backend.config import logger
 from backend.ignored_errors import ignored
 
 RETENTION_DAYS = 90
@@ -246,16 +247,37 @@ def add_rows(rows: Iterable[dict[str, Any]]) -> int:
                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 values,
             )
-            if now - _last_prune[0] > _PRUNE_EVERY:
-                _last_prune[0] = now
-                conn.execute("DELETE FROM file_activity WHERE ts < ?", (now - RETENTION_DAYS * 86400,))
-                from backend.services import table_cap
-
-                table_cap.trim(conn, "file_activity", MAX_ROWS, _cap_state, now, _alert_nearly_full)
+            _prune(conn, now)
     except sqlite3.Error:
         ignored("backend.services.file_activity.record")
         return 0
     return len(values)
+
+
+def _prune(conn: Any, now: float) -> None:
+    """Rows past RETENTION_DAYS go, and the table stays under MAX_ROWS (once per _PRUNE_EVERY)."""
+    if now - _last_prune[0] <= _PRUNE_EVERY:
+        return
+    _last_prune[0] = now
+    conn.execute("DELETE FROM file_activity WHERE ts < ?", (now - RETENTION_DAYS * 86400,))
+    from backend.services import table_cap
+
+    table_cap.trim(conn, "file_activity", MAX_ROWS, _cap_state, now, _alert_nearly_full)
+
+
+def prune_if_due() -> None:
+    """The pruning add_rows does, for a household that writes few rows to the log (changes in
+    private folders are never written): Activity calls it when it reads the log (FM-21)."""
+    now = time.time()
+    if now - _last_prune[0] <= _PRUNE_EVERY:
+        return
+    from backend.db import db_session
+
+    try:
+        with db_session() as conn:
+            _prune(conn, now)
+    except sqlite3.Error:
+        logger.debug("[Activity] the file log could not be pruned now", exc_info=True)  # the next read tries again
 
 
 def _alert_nearly_full(rows: int, dropping: bool) -> None:

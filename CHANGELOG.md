@@ -736,6 +736,8 @@ Storage: an installer image uploaded while a move from the system disk was runni
 
 Files: a shared folder's Recycle Bin opened before its first delete, and folders a restore makes again, now belong to the folder's people, so deletes and writes over SMB keep working there.
 
+Activity: file changes are no longer kept or shown past 90 days when few are written, and a search never matches inside a home folder kept outside the homes folder.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
