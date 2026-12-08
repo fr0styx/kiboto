@@ -7939,6 +7939,7 @@ export default {
   "users.del_done_given": "其文件现在归 {to}。",
   "users.del_done_deleted": "其文件已删除。",
   "users.del_done_error": "无法处理其文件：{error}",
+  "users.del_done_aside": "其文件夹仍在使用中，因此已改名为 {folder} 放到一边。其他人都无法打开它；等它空闲后再删除。",
   "confirm.users_delete_files.title": "删除账户和文件",
   "confirm.users_delete_files.msg": "删除账户 {target} 及其全部文件？此操作无法撤销。",
   "users.f_must_change": "对方首次登录时自行设置密码",

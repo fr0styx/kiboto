@@ -7939,6 +7939,7 @@ export default {
   "users.del_done_given": "Their files are with {to} now.",
   "users.del_done_deleted": "Their files were deleted.",
   "users.del_done_error": "Their files could not be handled: {error}",
+  "users.del_done_aside": "Their folder was still in use, so it was set aside as {folder}. Nobody else can open it; delete it once it is free.",
   "confirm.users_delete_files.title": "Delete account and files",
   "confirm.users_delete_files.msg": "Delete the account {target} and all their files? This can't be undone.",
   "users.f_must_change": "They choose their own password when they first sign in",

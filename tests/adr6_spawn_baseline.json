@@ -59,7 +59,7 @@
  "backend/services/udev_rules.py": 1,
  "backend/services/user_scripts.py": 2,
  "backend/services/user_scripts_door.py": 1,
- "backend/services/user_spaces.py": 2,
+ "backend/services/user_spaces.py": 1,
  "backend/services/vm_qemu.py": 2,
  "backend/services/vm_tools.py": 1,
  "backend/services/vm_unit.py": 1,

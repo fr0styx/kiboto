@@ -473,7 +473,7 @@ export async function deletePerson(userId, username, choice, m) {
       const said = [t('toast.user_deleted_2', 'User @{username} deleted.', { username }), files, left]
         .filter(Boolean)
         .join(' ');
-      showToast(said, body.files?.files === 'error' || left ? 'warning' : 'success');
+      showToast(said, ['error', 'set_aside'].includes(body.files?.files) || left ? 'warning' : 'success');
     } else {
       const err = await ApiError.from(res);
       showToast(t('toast.could_not_delete_user', 'Could not delete user: {detail}', { detail: err.message }), 'error');

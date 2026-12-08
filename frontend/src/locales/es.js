@@ -7939,6 +7939,7 @@ export default {
   "users.del_done_given": "Ahora {to} tiene sus archivos.",
   "users.del_done_deleted": "Sus archivos se eliminaron.",
   "users.del_done_error": "No se pudieron procesar sus archivos: {error}",
+  "users.del_done_aside": "Su carpeta aún estaba en uso, así que se apartó como {folder}. Nadie más puede abrirla; bórrala cuando quede libre.",
   "confirm.users_delete_files.title": "Eliminar cuenta y archivos",
   "confirm.users_delete_files.msg": "¿Eliminar la cuenta {target} y todos sus archivos? No se puede deshacer.",
   "users.f_must_change": "Elige su propia contraseña al iniciar sesión por primera vez",

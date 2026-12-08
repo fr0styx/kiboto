@@ -145,7 +145,8 @@ def test_retire_home_acts_only_under_the_records_root(machine, monkeypatch):
     monkeypatch.setattr("backend.services.user_spaces._own_dataset", lambda path: None)
     _in_door(monkeypatch)
     got = host_door.handle(
-        {"op": "files.retire_home", "args": {"username": "gone", "files": "delete", "give_to": ""}}, 0
+        {"op": "files.retire_home", "args": {"username": "gone", "files": "delete", "give_to": "", "aside": False}},
+        0,
     )
     assert got == {"ok": True, "result": {"files": "deleted"}}
     assert planted.is_dir() and not (machine.store / "tank" / "homes" / "gone").exists()

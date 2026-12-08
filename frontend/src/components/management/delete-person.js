@@ -61,6 +61,16 @@ export function filesDoneText(done) {
   if (done.files === 'deleted') return t('users.del_done_deleted', 'Their files were deleted.');
   if (done.files === 'error')
     return t('users.del_done_error', 'Their files could not be handled: {error}', { error: done.error || '' });
+  if (done.files === 'set_aside')
+    return t(
+      'users.del_done_aside',
+      'Their folder was still in use, so it was set aside as {folder}. Nobody else can open it; delete it once it is free.',
+      {
+        folder: String(done.where || '')
+          .split('/')
+          .pop(),
+      }
+    );
   return t('users.del_done_kept', 'Their files are in {folder}.', {
     folder: String(done.where || '')
       .split('/')

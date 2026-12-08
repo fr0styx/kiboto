@@ -93,11 +93,15 @@ def test_nothing_outside_the_homes_folder_is_touched(pool, tmp_path):
 def test_a_folder_that_cannot_be_moved_is_reported(client, auth_headers, pool, monkeypatch):
     user, home = _person("del_eva")
 
-    def stuck(src, dest):
+    def stuck(*_a, **_kw):
         raise OSError("busy")
 
+    let = []
     monkeypatch.setattr(user_spaces, "_rename", stuck)
+    monkeypatch.setattr(user_spaces, "set_aside", stuck)  # not even set aside (STORAGE-2)
+    monkeypatch.setattr("backend.services.person_sessions.let_go", lambda username: let.append(username))
     r = _delete(client, auth_headers, user)
+    assert let == ["del_eva"]  # their sessions were ended before the second try
     assert r.status_code == 200 and r.json()["files"] == {
         "files": "error",
         "error": "The folder could not be moved or deleted. The server log says why.",

@@ -32,6 +32,10 @@ describe('deleting a person asks about their files (SET-19, Users decision 7)', 
     expect(m.filesDoneText({ files: 'error', error: 'busy' })).toBe('Their files could not be handled: busy');
     expect(m.filesDoneText({ files: 'error' })).toBe('Their files could not be handled: ');
     expect(m.filesDoneText({ files: 'kept' })).toBe('Their files are in .');
+    // STORAGE-2: still in use after their sessions were ended, so set aside under a name nobody has
+    expect(m.filesDoneText({ files: 'set_aside', where: '/pool/homes/.retired-lea-2026-12-07' })).toBe(
+      'Their folder was still in use, so it was set aside as .retired-lea-2026-12-07. Nobody else can open it; delete it once it is free.'
+    );
     expect(m.filesDoneText({ files: 'none' })).toBe('');
     expect(m.filesDoneText(undefined)).toBe('');
   });

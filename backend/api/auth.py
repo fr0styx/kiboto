@@ -1944,10 +1944,11 @@ def _not_a_folder(path: str) -> JSONResponse:
 
 def _retire_files(target: dict[str, Any], files: str, give_to: str, home: str) -> dict[str, Any]:
     from backend.door import DoorError
+    from backend.services.person_sessions import let_go
     from backend.services.user_spaces import retire_home
 
     try:
-        return retire_home(target["username"], files, give_to, home)
+        return retire_home(target["username"], files, give_to, home, let_go=let_go)
     except (OSError, DoorError):  # the account is gone already: never a 500 for its folder
         logger.warning("[Users] the files of %s could not be handled", target.get("username"), exc_info=True)
         return {"files": "error", "error": "The folder could not be moved or deleted. The server log says why."}

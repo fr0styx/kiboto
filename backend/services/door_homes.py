@@ -225,9 +225,11 @@ def _give(hfd: int, root: str, name: str, username: str, give_to: str) -> str:
     return os.path.join(dest_home, into)
 
 
-def retire(username: str, files: str, give_to: str = "") -> tuple[dict[str, Any], str]:
+def retire(username: str, files: str, give_to: str = "", aside: bool = False) -> tuple[dict[str, Any], str]:
     """A removed person's folder kept (renamed <name>-former-<date>), given or deleted, by name in
-    the held homes folder; (what was done, the kept folder's new name or "")."""
+    the held homes folder; (what was done, the kept or set-aside folder's new name or ""). With
+    `aside` (STORAGE-2: the web process has ended their sessions already) a folder still in use is
+    set aside (_set_aside) instead of the error."""
     root, name = _root(), _name(username)
     try:
         hfd = _open_root(create=False)
@@ -236,13 +238,94 @@ def retire(username: str, files: str, give_to: str = "") -> tuple[dict[str, Any]
     try:
         if not _is_dir(dir_fds.lstat_at(hfd, name), os.path.join(root, name)):
             return {"files": "none"}, ""
-        if files == "delete":
-            _remove(hfd, root, name)
-            return {"files": "deleted"}, ""
-        if files == "give":
-            return {"files": "given", "to": give_to, "where": _give(hfd, root, name, username, give_to)}, ""
-        new = _free_name(hfd, f"{os.path.basename(username).lower()}-former-{time.strftime('%Y-%m-%d')}")
-        _rename(hfd, root, name, new)
-        return {"files": "kept", "where": os.path.join(root, new)}, new
+        try:
+            return _handle(hfd, root, name, username, files, give_to)
+        except OSError:  # a link put in its place since is refused here too (_is_dir), never followed
+            if not aside or not _is_dir(dir_fds.lstat_at(hfd, name), os.path.join(root, name)):
+                raise
+        new = _set_aside(hfd, root, name, username, files)
+        done = {"files": "kept" if files == "keep" else "set_aside", "where": os.path.join(root, new), "busy": True}
+        return done, new
+    finally:
+        os.close(hfd)
+
+
+def _handle(hfd: int, root: str, name: str, username: str, files: str, give_to: str) -> tuple[dict[str, Any], str]:
+    if files == "delete":
+        _remove(hfd, root, name)
+        return {"files": "deleted"}, ""
+    if files == "give":
+        return {"files": "given", "to": give_to, "where": _give(hfd, root, name, username, give_to)}, ""
+    new = _free_name(hfd, f"{os.path.basename(username).lower()}-former-{time.strftime('%Y-%m-%d')}")
+    _rename(hfd, root, name, new)
+    return {"files": "kept", "where": os.path.join(root, new)}, new
+
+
+def _set_aside(hfd: int, root: str, name: str, username: str, files: str) -> str:
+    """A removed person's folder that is still in use, renamed by name in the held homes folder: to
+    <name>-former-<date> for "keep", else to .retired-<name>-<date>, a name no person can have (a
+    person's name never starts with a dot). Then closed to all but its old owner's number (mode 700),
+    a number never given again. A busy ZFS dataset is renamed without unmounting (zfs rename -u),
+    taken off its old place lazily (what has it open keeps reading it, nothing new finds it there)
+    and mounted at its new one. A link in the folder's place is refused (PermissionError), never
+    followed; OSError when it could not be moved. Returns the new name."""
+    person = os.path.basename(username).lower()
+    day = time.strftime("%Y-%m-%d")
+    new = _free_name(hfd, f"{person}-former-{day}" if files == "keep" else f".retired-{person}-{day}")
+    fd = os.open(name, _DIR, dir_fd=hfd)  # O_NOFOLLOW: a link in its place is refused here
+    try:
+        dataset = _dataset_of(fd, os.path.join(root, name))
+    finally:
+        os.close(fd)
+    if not dataset:
+        os.rename(name, new, src_dir_fd=hfd, dst_dir_fd=hfd)  # a busy folder or subvolume still renames
+    else:
+        _set_aside_dataset(hfd, root, name, dataset, f"{dataset.rsplit('/', 1)[0]}/{new}")
+    fd = os.open(new, _DIR, dir_fd=hfd)
+    try:
+        os.fchmod(fd, 0o700)
+    finally:
+        os.close(fd)
+    return new
+
+
+def _set_aside_dataset(hfd: int, root: str, name: str, dataset: str, renamed: str) -> None:
+    if _ok(["zfs", "rename", "--", dataset, renamed]):
+        return
+    where = os.path.join(root, name)
+    if not _ok(["zfs", "rename", "-u", "--", dataset, renamed]):
+        raise OSError(f"Could not set {where} aside")
+    if not _ok(["umount", "-l", "--", os.path.join(dir_fds.child_path(hfd, root), name)]):
+        raise OSError(f"{where} is still mounted after being set aside")
+    with contextlib.suppress(OSError):
+        os.rmdir(name, dir_fd=hfd)  # the empty folder it was mounted on
+    if not _ok(["zfs", "mount", "--", renamed]):
+        with contextlib.suppress(OSError):  # mounted at its new name the next time the pool is opened
+            os.mkdir(os.path.basename(renamed), 0o700, dir_fd=hfd)
+
+
+def set_aside(username: str, files: str = "delete") -> str:
+    """The person's folder set aside (_set_aside), by name in the held homes folder: a folder of this
+    name left by a removed person, before a new person with the name gets an empty one. Returns
+    where it went."""
+    root, name = _root(), _name(username)
+    hfd = _open_root(create=False)
+    try:
+        if not _is_dir(dir_fds.lstat_at(hfd, name), os.path.join(root, name)):
+            return ""
+        return os.path.join(root, _set_aside(hfd, root, name, username, files))
+    finally:
+        os.close(hfd)
+
+
+def owner(username: str) -> int | None:
+    """The number that owns the person's folder (never through a link), or None when it is not there."""
+    try:
+        hfd = _open_root(create=False)
+    except FileNotFoundError:
+        return None
+    try:
+        st = dir_fds.lstat_at(hfd, _name(username))
+        return st.st_uid if _is_dir(st, os.path.join(_root(), username)) and st else None
     finally:
         os.close(hfd)

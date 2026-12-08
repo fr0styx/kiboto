@@ -7939,6 +7939,7 @@ export default {
   "users.del_done_given": "Ses fichiers sont maintenant chez {to}.",
   "users.del_done_deleted": "Ses fichiers ont été supprimés.",
   "users.del_done_error": "Ses fichiers n'ont pas pu être traités : {error}",
+  "users.del_done_aside": "Son dossier était encore utilisé ; il a donc été mis de côté sous le nom {folder}. Personne d'autre ne peut l'ouvrir ; supprimez-le dès qu'il est libre.",
   "confirm.users_delete_files.title": "Supprimer le compte et les fichiers",
   "confirm.users_delete_files.msg": "Supprimer le compte {target} et tous ses fichiers ? C'est définitif.",
   "users.f_must_change": "La personne choisit son propre mot de passe à la première connexion",

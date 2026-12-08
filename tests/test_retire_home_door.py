@@ -15,7 +15,7 @@ def test_the_web_process_asks_the_door_for_the_usual_folder(monkeypatch, tmp_pat
     monkeypatch.setattr(us, "homes_root", lambda: str(tmp_path))
     monkeypatch.setattr(door, "call", lambda op, **kw: asked.append((op, kw)) or {"files": "deleted"})
     assert us.retire_home("Anna", "delete", home=str(tmp_path / "anna")) == {"files": "deleted"}
-    assert asked == [("files.retire_home", {"username": "Anna", "files": "delete", "give_to": ""})]
+    assert asked == [("files.retire_home", {"username": "Anna", "files": "delete", "give_to": "", "aside": False})]
     # a folder somewhere else is not the door's to touch: handled here, and missing here
     assert us.retire_home("anna", "delete", home=str(tmp_path / "elsewhere")) == {"files": "none"}
     assert len(asked) == 1
@@ -28,7 +28,9 @@ def test_the_door_checks_the_name_the_person_the_choice_and_who_gets_it(monkeypa
     people = {"ben"}
     from backend.services import door_homes
 
-    monkeypatch.setattr(door_homes, "retire", lambda u, f, g="": done.append((u, f, g)) or ({"files": f}, ""))
+    monkeypatch.setattr(
+        door_homes, "retire", lambda u, f, g="", aside=False: done.append((u, f, g)) or ({"files": f}, "")
+    )
     monkeypatch.setattr(us, "_with_snapshots", lambda d, person, files, new="": d)
     monkeypatch.setattr("backend.users_db.get_user_by_username", lambda u: {"username": u} if u in people else None)
     for bad in ("../etc", "-rf", "", "a/b"):
@@ -46,4 +48,9 @@ def test_the_door_checks_the_name_the_person_the_choice_and_who_gets_it(monkeypa
 
 def test_the_operation_is_registered():
     op = host_door.OPERATIONS["files.retire_home"]
-    assert op.args == {"username": host_door.TEXT, "files": host_door.TEXT, "give_to": host_door.TEXT}
+    assert op.args == {
+        "username": host_door.TEXT,
+        "files": host_door.TEXT,
+        "give_to": host_door.TEXT,
+        "aside": host_door.ON,
+    }

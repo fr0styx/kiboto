@@ -7,11 +7,14 @@ project: then the limit holds over SMB, NFS and WebDAV too (FEAT-10). Elsewhere 
 it on uploads it receives, and says so.
 """
 
+import contextlib
+import errno
 import os
 import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from typing import Any
 
 from backend import config, owned
@@ -82,21 +85,23 @@ def quota_of(username: str) -> int:
     return int((get_user_by_username(username) or {}).get("storage_quota_bytes") or 0)
 
 
-def _btrfs(args: list[str]) -> bool:
+def _run(args: list[str], timeout: float) -> bool:
+    """The one place this module starts a program (zfs, btrfs, umount): True when it succeeded."""
     try:
-        return subprocess.run(["btrfs", *args], capture_output=True, timeout=20).returncode == 0
+        return subprocess.run(args, capture_output=True, timeout=timeout).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
+
+
+def _btrfs(args: list[str]) -> bool:
+    return _run(["btrfs", *args], 20)
 
 
 FILE_CHOICES = ("keep", "give", "delete")
 
 
 def _zfs(args: list[str]) -> bool:
-    try:
-        return subprocess.run(["zfs", *args], capture_output=True, timeout=60).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
+    return _run(["zfs", *args], 60)
 
 
 def _inside_homes(path: str) -> bool:
@@ -162,22 +167,82 @@ def homes_link_refusal(username: str, home: str | None = None) -> str:
     return next((p for p in (root, mine) if os.path.islink(p)), "")
 
 
-def retire_home(username: str, files: str, give_to: str = "", home: str | None = None) -> dict[str, Any]:
+def retire_home(
+    username: str,
+    files: str,
+    give_to: str = "",
+    home: str | None = None,
+    let_go: Callable[[str], Any] | None = None,
+) -> dict[str, Any]:
     """What happens to a removed person's folder (Users decision 7): "keep" renames it to
     <name>-former-<date>, so the name starts empty if it is used again; "give" moves what is in it
     into the other person's folder as "From <name>"; "delete" removes it. Nothing outside the homes
-    folder is moved or deleted. Raises OSError when the folder can't be handled."""
+    folder is moved or deleted.
+
+    A folder still in use (STORAGE-2: an SMB or SFTP session of theirs holds it, and a ZFS dataset
+    can't be renamed or destroyed while it is mounted busy) is let go first: their SMB sessions are
+    ended and the SFTP and WebDAV servers start again (`let_go`, given by the caller: the session
+    services sit above this module, person_sessions.let_go), then it is tried once more. Still
+    busy, it is set aside under a name no person has (set_aside): a new person with the same name
+    always gets a fresh, empty folder. Raises OSError when the folder can't be handled at all."""
     if files not in FILE_CHOICES:
         raise ValueError(f"files must be one of {', '.join(FILE_CHOICES)}")
-    if _through_door() and _default_home(username, home):  # root renames or removes it (ADR 0006)
-        from backend import door
+    by_door = _through_door() and _default_home(username, home)  # root renames or removes it (ADR 0006)
+    try:
+        return _retire_once(username, files, give_to, home, by_door, aside=False)
+    except OSError as e:
+        if not _maybe_in_use(e):  # a link in the folder's place, or nothing there: never tried again
+            raise
+        logger.info("[Spaces] the folder of %s is in use (%s): ending their sessions, then again", username, e)
+    if let_go is not None:
+        let_go(username)
+    return _retire_once(username, files, give_to, home, by_door, aside=True)
 
-        return dict(door.call("files.retire_home", username=username, files=files, give_to=give_to or ""))
+
+def _retire_once(
+    username: str, files: str, give_to: str, home: str | None, by_door: bool, aside: bool
+) -> dict[str, Any]:
+    if not by_door:
+        return _retire_here(username, files, give_to, home, aside)
+    from backend import door
+
+    try:
+        return dict(door.call("files.retire_home", username=username, files=files, give_to=give_to or "", aside=aside))
+    except door.DoorLost:
+        raise
+    except door.DoorError as e:  # a refusal stays one; a failure there is a folder not handled
+        if e.kind in ("value", "permission", "not_found"):
+            raise e.as_error() from None
+        raise OSError(str(e)) from None
+
+
+def _maybe_in_use(e: OSError) -> bool:
+    """A failure a session holding the folder could explain; not a link refused in the folder's place
+    (PermissionError, or ELOOP from opening it without following links) nor a folder not found."""
+    if isinstance(e, (PermissionError, FileNotFoundError)) or e.errno == errno.ELOOP:
+        return False
+    return "symbolic link" not in str(e)
+
+
+def _retire_here(username: str, files: str, give_to: str, home: str | None, aside: bool) -> dict[str, Any]:
+    """One try, in this process; with `aside`, a folder that still can't be handled is set aside."""
     home = home or home_of(username)
     if not os.path.isdir(home):
         return _with_snapshots({"files": "none"}, os.path.basename(username).lower(), files)
     if not _inside_homes(home):
         return {"files": "kept", "where": home}  # a folder chosen by hand stays where it is
+    try:
+        return _handle(username, files, give_to, home)
+    except OSError:
+        if not aside or not os.path.isdir(home):
+            raise
+        logger.warning("[Spaces] the folder of %s is still in use: set aside", username, exc_info=True)
+    dest = set_aside(username, home, files)
+    done = {"files": "kept" if files == "keep" else "set_aside", "where": dest, "busy": True}
+    return _with_snapshots(done, os.path.basename(home), files, os.path.basename(dest))
+
+
+def _handle(username: str, files: str, give_to: str, home: str) -> dict[str, Any]:
     if files == "delete":
         _remove(home)
         return _with_snapshots({"files": "deleted"}, os.path.basename(home), files)
@@ -191,6 +256,48 @@ def retire_home(username: str, files: str, give_to: str = "", home: str | None =
     dest = _former(username)
     _rename(home, dest)
     return _with_snapshots({"files": "kept", "where": dest}, os.path.basename(home), files, os.path.basename(dest))
+
+
+def _retired(username: str) -> str:
+    """homes/.retired-<name>-<date>: a name no person can have (a person's name never starts with a
+    dot), so no new person is ever given it."""
+    return _free_name(
+        _within(homes_root(), f".retired-{os.path.basename(username).lower()}-{time.strftime('%Y-%m-%d')}")
+    )
+
+
+def _cmd(args: list[str]) -> bool:
+    return _run(args, 60)
+
+
+def set_aside(username: str, home: str, files: str = "delete") -> str:
+    """A removed person's folder that is still in use, renamed out of the way: to the kept folder's
+    name for "keep", else to .retired-<name>-<date>. Only its old owner's number can open it (closed
+    to the group too), a number never given again (smb_accounts). A busy ZFS dataset is renamed
+    without unmounting (zfs rename -u), then taken off its old place lazily (what has it open keeps
+    reading it, nothing new finds it there) and mounted at its new one. Raises OSError when it
+    could not be moved, and PermissionError for a link in the folder's place (never followed).
+    Kiboto OS does this in the root service, by name in the homes folder held open (door_homes)."""
+    if os.path.islink(home) or os.path.islink(os.path.dirname(home)):
+        raise PermissionError(f"{home} is a link, not a folder: it was not set aside")
+    dest = _former(username) if files == "keep" else _retired(username)
+    dataset = _own_dataset(home)
+    if not dataset:
+        os.rename(home, dest)  # a busy folder or btrfs subvolume can still be renamed
+    else:
+        new = f"{dataset.rsplit('/', 1)[0]}/{os.path.basename(dest)}"
+        if not _zfs(["rename", dataset, new]):
+            if not _zfs(["rename", "-u", dataset, new]):
+                raise OSError(f"Could not set {home} aside")
+            if not _cmd(["umount", "-l", home]):
+                raise OSError(f"{home} is still mounted after being set aside")
+            with contextlib.suppress(OSError):
+                os.rmdir(home)  # the empty folder it was mounted on
+            if not _zfs(["mount", new]):
+                logger.warning("[Spaces] %s mounts at %s when the pool is next opened", new, dest)
+    with contextlib.suppress(OSError):
+        os.chmod(dest, 0o700)
+    return dest
 
 
 def _former(username: str) -> str:
@@ -282,6 +389,10 @@ def make_home(username: str) -> tuple[str, bool]:
     if door.inside():  # root works in the homes folder held open, never by a path (door_homes)
         return _make_in_door(username, home)
     created = False
+    if os.path.isdir(home) and _left_by_another(username, home):
+        # a removed person's folder that could not be moved then (STORAGE-2): moved now, or no folder
+        logger.warning("[Spaces] %s still held a removed person's files: set aside", home)
+        set_aside(username, home)
     if not os.path.isdir(home):
         _refuse_on_system_disk(home)  # the door's side asks too
         homes = os.path.dirname(home)
@@ -312,7 +423,12 @@ def _make_in_door(username: str, home: str) -> tuple[str, bool]:
     from backend.services import door_homes
 
     if door_homes.exists(username):
-        return home, False
+        if not _another_kiboto_number(username, door_homes.owner(username)):
+            return home, False
+        # a removed person's folder that could not be moved then (STORAGE-2): moved now, by name in the
+        # homes folder held open, or no folder for the new person
+        logger.warning("[Spaces] %s still held a removed person's files: set aside", home)
+        door_homes.set_aside(username)
     _refuse_on_system_disk(home)
     home, created = door_homes.make(username)
     if _serves_files():  # on Kiboto's own file server each person has their own account
@@ -320,6 +436,26 @@ def _make_in_door(username: str, home: str) -> tuple[str, bool]:
 
         owned.to_person(home, smb_accounts.uid_of(username))  # never through a link on the way
     return home, created
+
+
+def _another_kiboto_number(username: str, owner: int | None) -> bool:
+    """The folder's owner is another of Kiboto's account numbers: a person removed before, whose folder
+    stayed (Kiboto's own file server only, where each person has a number never given again)."""
+    if owner is None or not _serves_files():
+        return False
+    from backend.services import smb_accounts
+
+    return smb_accounts.FIRST_UID <= owner < smb_accounts.LAST_UID and owner != smb_accounts.uid_of(username)
+
+
+def _left_by_another(username: str, home: str) -> bool:
+    """The usual folder of this name belongs to another of Kiboto's account numbers (_another_kiboto_number)."""
+    if not _default_home(username, home):
+        return False
+    try:
+        return _another_kiboto_number(username, os.lstat(home).st_uid)
+    except OSError:
+        return False
 
 
 def apply_fs_quota(home: str, quota_bytes: int) -> bool:
@@ -372,10 +508,12 @@ def set_quota(username: str, quota_bytes: int) -> bool:
     return apply_fs_quota(home, quota_bytes)
 
 
-def retire_in_door(username: str, files: str, give_to: str = "") -> dict[str, Any]:
-    """The door's side (files.retire_home): a removed person's folder kept, given or deleted. The
-    person must already be removed, the folder is the usual one under the homes folder (never a
-    path the web process sends), and a folder is given only to a person who has an account here."""
+def retire_in_door(username: str, files: str, give_to: str = "", aside: bool = False) -> dict[str, Any]:
+    """The door's side (files.retire_home): a removed person's folder kept, given or deleted, one
+    try; with `aside` (the web process has ended their sessions already) a folder still in use is
+    set aside. The person must already be removed, the folder is the usual one under the homes
+    folder (never a path the web process sends), and a folder is given only to a person who has an
+    account here."""
     import re
 
     from backend.users_db import get_user_by_username
@@ -391,7 +529,8 @@ def retire_in_door(username: str, files: str, give_to: str = "") -> dict[str, An
         raise ValueError("a folder is given to a person who has an account here")
     from backend.services import door_homes
 
-    done, new = door_homes.retire(username, files, give_to)  # by name in the homes folder held open
+    # by name in the homes folder held open; with `aside` a folder still in use is set aside there
+    done, new = door_homes.retire(username, files, give_to, aside=bool(aside))
     return _with_snapshots(done, username.lower(), files, new)
 
 

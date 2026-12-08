@@ -7939,6 +7939,7 @@ export default {
   "users.del_done_given": "Die Dateien hat jetzt {to}.",
   "users.del_done_deleted": "Die Dateien wurden gelöscht.",
   "users.del_done_error": "Die Dateien konnten nicht verarbeitet werden: {error}",
+  "users.del_done_aside": "Der Ordner war noch in Gebrauch und wurde deshalb als {folder} beiseitegelegt. Niemand sonst kann ihn öffnen; löschen Sie ihn, sobald er frei ist.",
   "confirm.users_delete_files.title": "Konto und Dateien löschen",
   "confirm.users_delete_files.msg": "Das Konto {target} und alle Dateien löschen? Das lässt sich nicht rückgängig machen.",
   "users.f_must_change": "Die Person wählt bei der ersten Anmeldung ein eigenes Passwort",

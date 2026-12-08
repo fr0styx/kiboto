@@ -390,10 +390,10 @@ def _home(username: str, quota_bytes: int, only_limit: bool = False) -> dict[str
     return user_spaces.home_in_door(username, quota_bytes, only_limit)
 
 
-def _retire_home(username: str, files: str, give_to: str) -> dict[str, Any]:
+def _retire_home(username: str, files: str, give_to: str, aside: bool) -> dict[str, Any]:
     from backend.services import user_spaces
 
-    return user_spaces.retire_in_door(username, files, give_to)
+    return user_spaces.retire_in_door(username, files, give_to, aside)
 
 
 def _share_compression(name: str, value: str) -> Any:
@@ -1842,7 +1842,9 @@ OPERATIONS: dict[str, Operation] = {
     ),
     "crypt.unmount": Operation(_crypt_unmount, {"path": TEXT}, max_len=4096),
     "files.home": Operation(_home, {"username": TEXT, "quota_bytes": NUMBER, "only_limit": ON}, max_len=64),
-    "files.retire_home": Operation(_retire_home, {"username": TEXT, "files": TEXT, "give_to": TEXT}, max_len=64),
+    "files.retire_home": Operation(
+        _retire_home, {"username": TEXT, "files": TEXT, "give_to": TEXT, "aside": ON}, max_len=64
+    ),
     "usb.open": Operation(_usb("open_disk"), {"device": TEXT}, max_len=128),
     "usb.eject": Operation(_usb("eject"), {"path": TEXT}, max_len=4096),
     "vm.tap": Operation(_vm_tap, {"name": TEXT, "bridge": TEXT}, max_len=32),
