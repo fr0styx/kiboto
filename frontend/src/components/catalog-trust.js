@@ -315,12 +315,109 @@ export function wiringHtml(res, app, to) {
     ${needs.length ? html`<ol class="adm-trust-list">${needs.map((n) => html`<li>${needText(n, app, to)}</li>`)}</ol>` : ''}`;
 }
 
+/** A wiring dialog with `inner` and a status line; `shut` closes and removes it. */
+function wireDialog(inner) {
+  document.getElementById('app-wire-dialog')?.remove();
+  const dlg = document.createElement('dialog');
+  dlg.id = 'app-wire-dialog';
+  dlg.className = 'own-app-dialog';
+  dlg.setAttribute('aria-labelledby', 'app-wire-title');
+  dlg.innerHTML = html`<div class="own-app-form">${inner}
+    <p class="own-app-msg" role="status" aria-live="polite" id="app-wire-msg"></p></div>`;
+  document.body.appendChild(dlg);
+  const shut = () => {
+    if (typeof dlg.close === 'function' && dlg.open) dlg.close();
+    dlg.remove();
+  };
+  dlg.addEventListener('close', () => dlg.remove());
+  if (typeof dlg.showModal === 'function') dlg.showModal();
+  else dlg.setAttribute('open', '');
+  return { dlg, shut };
+}
+
+/** What "Connect" will write where, for the person to confirm (P2-6): the receiving app and its
+ *  address, each detail (the key by its first characters), and the network the two get. */
+export function writePlanHtml(plan, said) {
+  const target = said(plan.target);
+  const source = said(plan.source);
+  const sends = Array.isArray(plan.sends) ? plan.sends : [];
+  return html`<h2 class="own-app-title" id="app-wire-title">${t('apv.wire_write_title', 'Connect {app} and {to}?', { app: source, to: target })}</h2>
+    <p class="own-app-help">${t('apv.wire_write_where', 'Kiboto writes these details into the settings of {target} ({address}), through its own API:', { target, address: plan.target_address || '' })}</p>
+    <dl class="adm-wire-filled">${sends.map((f) => {
+      const label =
+        f.key === 'api_key'
+          ? t('apv.wire_write_key', 'API key of {app}', { app: source })
+          : t('apv.wire_write_address', 'Address of {app}', { app: source });
+      return html`<div class="adm-wire-fact"><dt>${label}</dt><dd><code>${f.value}</code></dd></div>`;
+    })}</dl>
+    <p class="own-app-help">${t('apv.wire_write_net', 'Both apps also get a network of their own, so {target} reaches {source} by its name. Nothing is sent anywhere else.', { target, source })}</p>
+    <div class="own-app-actions">
+      <button type="button" class="btn-pill-toggle is-primary" data-wire-send="1">${t('apv.wire_write_send', 'Send to {target}', { target })}</button>
+      <button type="button" class="btn-pill-toggle" data-wire-copy-view="1">${t('apv.wire_write_copy', 'Show the details to copy instead')}</button>
+      <button type="button" class="btn-pill-toggle" data-wire-cancel="1">${t('common.cancel', 'Cancel')}</button>
+    </div>`;
+}
+
+async function confirmWrite(name, to, shownName, shownTo, plan) {
+  const said = (n) => (n === name ? shownName : n === to ? shownTo : n);
+  const { dlg, shut } = wireDialog(writePlanHtml(plan, said));
+  const msg = /** @type {HTMLElement} */ (dlg.querySelector('#app-wire-msg'));
+  return new Promise((resolve) => {
+    dlg.addEventListener('click', async (e) => {
+      const el = /** @type {HTMLButtonElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('button'));
+      if (!el) return;
+      if (el.dataset.wireCancel) {
+        shut();
+        resolve(false);
+      } else if (el.dataset.wireCopyView) {
+        shut();
+        resolve(await showWiring(name, to, shownName, shownTo, false));
+      } else if (el.dataset.wireSend) {
+        el.disabled = true;
+        msg.textContent = t('apv.wire_write_sending', 'Sending…');
+        try {
+          const res = await api.post(`/api/docker/apps/${encodeURIComponent(name)}/wire/write`, {
+            to,
+            plan_id: plan.plan_id,
+          });
+          const words = { target: said(plan.target), source: said(plan.source) };
+          shut();
+          showToast(
+            res?.already
+              ? t('apv.wire_already', '{target} already has {source} in its settings; nothing was changed.', words)
+              : t('apv.wire_written', '{target} now has the address and API key of {source} in its settings.', words),
+            'success'
+          );
+          resolve(true);
+        } catch (err) {
+          el.disabled = false;
+          msg.textContent = t('apv.wire_write_failed', 'Nothing was changed: {error}', {
+            error: /** @type {Error} */ (err).message,
+          });
+        }
+      }
+    });
+    dlg.addEventListener('close', () => resolve(false));
+  });
+}
+
 /**
- * Connects an installed app to another as far as Kiboto can (a shared network, the address, the
- * other app's API key read from its own settings) and shows what to paste into the app: Kiboto
- * does not change the app's own settings.
+ * Connects an installed app to another. Where the receiving app has a documented API for it
+ * (Prowlarr's applications, the *arr download clients) Kiboto shows exactly what it will send where
+ * and writes it after the person says so; elsewhere it connects them as far as it can (a shared
+ * network, the address, the other app's API key read from its own settings) and shows what to paste.
  */
 export async function connectApps(name, to, shownName = name, shownTo = to, showKey = false) {
+  if (!showKey) {
+    // no plan (an older server, or nothing to write): the copy view below says why
+    const plan = await api.post(`/api/docker/apps/${encodeURIComponent(name)}/wire/plan`, { to }).catch(() => null);
+    if (plan?.can_write) return confirmWrite(name, to, shownName, shownTo, plan);
+  }
+  return showWiring(name, to, shownName, shownTo, showKey);
+}
+
+/** The copy-these-details view: Kiboto does not change the app's own settings. */
+async function showWiring(name, to, shownName, shownTo, showKey) {
   let res;
   try {
     res = await api.post(`/api/docker/apps/${encodeURIComponent(name)}/wire`, { to, show_key: showKey });
@@ -335,27 +432,15 @@ export async function connectApps(name, to, shownName = name, shownTo = to, show
     );
     return false;
   }
-  document.getElementById('app-wire-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'app-wire-dialog';
-  dlg.className = 'own-app-dialog';
-  dlg.setAttribute('aria-labelledby', 'app-wire-title');
-  dlg.innerHTML = html`<div class="own-app-form">${wiringHtml(res, shownName, shownTo)}
-    <p class="own-app-msg" role="status" aria-live="polite" id="app-wire-msg"></p>
-    <div class="own-app-actions"><button type="button" class="btn-pill-toggle is-primary" id="app-wire-done">${t('common.done', 'Done')}</button></div></div>`;
-  document.body.appendChild(dlg);
-  const shut = () => {
-    if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-    dlg.remove();
-  };
-  dlg.addEventListener('close', () => dlg.remove());
+  const { dlg, shut } = wireDialog(html`${wiringHtml(res, shownName, shownTo)}
+    <div class="own-app-actions"><button type="button" class="btn-pill-toggle is-primary" id="app-wire-done">${t('common.done', 'Done')}</button></div>`);
   dlg.addEventListener('click', async (e) => {
     const el = /** @type {HTMLElement} */ (e.target).closest('button');
     if (!el) return;
     if (el.id === 'app-wire-done') shut();
     else if (el.dataset.wireShow) {
       shut();
-      connectApps(name, to, shownName, shownTo, true);
+      showWiring(name, to, shownName, shownTo, true);
     } else if (el.dataset.wireCopy !== undefined) {
       try {
         await copyText(el.dataset.wireCopy || '');
@@ -366,9 +451,13 @@ export async function connectApps(name, to, shownName = name, shownTo = to, show
       }
     }
   });
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
   return true;
+}
+
+/** Opens the catalog install of a partner app (its dialog runs the usual checks before an install). */
+export async function installPartner(id) {
+  const m = await import('./management.js');
+  if (typeof m.openAppDeployModal === 'function') await m.openAppDeployModal(id);
 }
 
 /**
@@ -410,17 +499,27 @@ export async function offerWiring(box, appId, name, install) {
   };
 }
 
-/** Menu items for an installed app: connect it to an installed partner it works with. */
+/** Menu items for an installed app: connect it to an installed partner it works with, or install a
+ *  partner that is not there yet. */
 export function wireItems(row, containers) {
   const index = installedIndex(containers);
   // the containers behind the row: an app row stands for its parts (Radarr and Sonarr can share a stack)
   const names = row && row.__app ? (row.parts || []).map((p) => p.name) : [row && row.name];
   const out = [];
+  const offered = new Set();
   for (const app of _catalog) {
     const box = app && Array.isArray(app.wires) && app.wires.length ? index(app) : null;
     if (!box || !names.includes(box.name)) continue;
     for (const w of app.wires.filter((x) => !x.bundled)) {
       const there = installedName(w.app, containers);
+      if (!there && _catalog.some((a) => a && a.id === w.app) && !offered.has(w.app)) {
+        offered.add(w.app); // "Install Prowlarr", once, however many of the row's parts work with it
+        out.push({
+          icon: '⬇️',
+          label: t('apv.wire_install', 'Install {to}', { to: label(w.app) }),
+          onClick: () => installPartner(w.app),
+        });
+      }
       if (!there || there === box.name) continue;
       out.push({
         icon: '🔗',

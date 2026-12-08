@@ -125,6 +125,8 @@ export default {
   "err.vm_start_refused": "La machine virtuelle ne peut pas encore démarrer.",
   "err.watch_role": "Les enfants et les invités ne peuvent pas lancer Regarder ensemble.",
   "err.weak_password": "Ce mot de passe est trop faible.",
+  "err.wire_plan_changed": "Ce qui serait envoyé a changé depuis. Regardez à nouveau.",
+  "err.wire_refused": "L'autre app n'a pas accepté les informations : rien n'a changé.",
   "err.wrong_password": "Ce mot de passe est incorrect.",
   "invite.as": "Votre compte sera : {role}",
   "invite.display": "Votre nom",

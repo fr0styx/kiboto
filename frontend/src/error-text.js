@@ -175,6 +175,8 @@ const MESSAGES = {
   not_a_photo_folder: () => t('err.not_a_photo_folder', 'This folder is not one of the folders Photos reads.'),
   door_refused: () => t('err.door_refused', 'The root service did not take the change, so nothing changed. Try again.'),
   start_failed: () => t('err.start_failed', "Docker couldn't start the app."),
+  wire_plan_changed: () => t('err.wire_plan_changed', 'What would be sent changed since you looked. Look at it again.'),
+  wire_refused: () => t('err.wire_refused', "The other app didn't take the details, so nothing changed."),
 };
 
 // The server's own words for a message shown in another language, for the toast's "Details"

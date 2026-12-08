@@ -73805,6 +73805,43 @@
     "title": "WireIn",
     "type": "object"
    },
+   "WirePlanIn": {
+    "properties": {
+     "to": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "To",
+      "type": "string"
+     }
+    },
+    "required": [
+     "to"
+    ],
+    "title": "WirePlanIn",
+    "type": "object"
+   },
+   "WireWriteIn": {
+    "properties": {
+     "plan_id": {
+      "maxLength": 64,
+      "minLength": 8,
+      "title": "Plan Id",
+      "type": "string"
+     },
+     "to": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "To",
+      "type": "string"
+     }
+    },
+    "required": [
+     "to",
+     "plan_id"
+    ],
+    "title": "WireWriteIn",
+    "type": "object"
+   },
    "ZfsArcUpdateRequest": {
     "properties": {
      "max_bytes": {
@@ -84033,6 +84070,126 @@
      }
     },
     "summary": "Post App Wire",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/apps/{app_name}/wire/plan": {
+   "post": {
+    "description": "What \"Connect\" would write into which app (P2-6), the API key masked; changes nothing.\ncan_write False keeps the copy-these-details view (POST .../wire).",
+    "operationId": "post_app_wire_plan_api_v1_docker_apps__app_name__wire_plan_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app_name",
+      "required": true,
+      "schema": {
+       "title": "App Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WirePlanIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post App Wire Plan Api V1 Docker Apps  App Name  Wire Plan Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post App Wire Plan",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/apps/{app_name}/wire/write": {
+   "post": {
+    "description": "Writes the confirmed plan into the receiving app through its own API; a failed write changes\nnothing and says why (409 when the plan changed since it was shown, 400 when the app refused).",
+    "operationId": "post_app_wire_write_api_v1_docker_apps__app_name__wire_write_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app_name",
+      "required": true,
+      "schema": {
+       "title": "App Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WireWriteIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post App Wire Write Api V1 Docker Apps  App Name  Wire Write Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post App Wire Write",
     "tags": [
      "Docker Containers & Stacks"
     ],

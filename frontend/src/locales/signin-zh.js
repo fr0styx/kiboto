@@ -125,6 +125,8 @@ export default {
   "err.vm_start_refused": "虚拟机暂时无法启动。",
   "err.watch_role": "儿童和访客不能发起“一起看”。",
   "err.weak_password": "该密码强度太弱。",
+  "err.wire_plan_changed": "要发送的内容在你查看后已经变了。请再看一遍。",
+  "err.wire_refused": "另一个应用没有接受这些信息，所以没有做任何更改。",
   "err.wrong_password": "密码不正确。",
   "invite.as": "你的账户身份：{role}",
   "invite.display": "你的名字",

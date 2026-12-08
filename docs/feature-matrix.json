@@ -527,7 +527,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Connecting two installed apps puts both on one network of Kiboto's, works out the address to use and reads the other app's API key from its own settings file where the format is known (Sonarr, Radarr, Lidarr, Prowlarr, SABnzbd, Bazarr); the rest (pasting it in the app, a downloader's password) is said step by step. Tried in tests, not yet on a virtual machine."
+          "note": "Connecting two installed apps puts both on one network of Kiboto's, works out the address to use and reads the other app's API key from its own settings file where the format is known (Sonarr, Radarr, Lidarr, Prowlarr, SABnzbd, Bazarr); the rest (pasting it in the app, a downloader's password) is said step by step. Where the other app has an API for it (Prowlarr with Sonarr, Radarr, Lidarr or Readarr; SABnzbd as a download client of those or of Prowlarr), Connect shows exactly what it will write into which app, with the key masked, and writes it after you say so; a failed write changes nothing and says the app's reason. A partner that is not installed gets Install in the app's menu, which opens its catalog install with the usual checks. Tried in tests, not yet on a virtual machine."
         },
         {
           "name": "Paste a docker run command, get a Compose file",

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1239 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1241 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -296,6 +296,8 @@ request and response schemas.
 | `GET` | `/api/v1/docker/apps/{app_name}/notes` | any of `containers:read`, `containers:manage` | The household's note on an app: {app, text, updated_at, by} |
 | `PUT` | `/api/v1/docker/apps/{app_name}/notes` | `containers:manage` | Keeps a plain-text note (at most 4 KB; empty removes it) |
 | `POST` | `/api/v1/docker/apps/{app_name}/wire` | `containers:manage` | Connects an app to another as far as Kiboto can (a network for the two, the address, the other app's API key from its own settings file);… |
+| `POST` | `/api/v1/docker/apps/{app_name}/wire/plan` | `containers:manage` | What "Connect" would write into which app (P2-6), the API key masked; changes nothing |
+| `POST` | `/api/v1/docker/apps/{app_name}/wire/write` | `containers:manage` | Writes the confirmed plan into the receiving app through its own API; a failed write changes nothing and says why (409 when the plan chan… |
 | `DELETE` | `/api/v1/docker/apps/{app}/git` | `containers:manage` | Stops following: the app and its current file stay, and the editor works again |
 | `GET` | `/api/v1/docker/apps/{app}/git` | any of `containers:read`, `containers:manage` | Whether the app follows a repository, and how ({git: null} when it does not) |
 | `POST` | `/api/v1/docker/apps/{app}/git` | `containers:manage` | Follows a repository: fetched once and shown with what applying it would do; nothing runs until Apply |

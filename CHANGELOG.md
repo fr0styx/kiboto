@@ -742,6 +742,8 @@ Virtual machines: "Clone, linked copy" now works on Kiboto OS for machines in a 
 
 Apps: an app Docker refused to start says why: a port already used (and by which app) or a folder that is not there, with the fix beside it.
 
+Apps: Connect writes the address and API key into Prowlarr (Sonarr, Radarr, Lidarr, Readarr) and SABnzbd into their download clients, after showing exactly what goes where; a partner that is not installed gets Install in the app's menu.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

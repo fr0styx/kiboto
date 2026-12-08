@@ -125,6 +125,8 @@ export default {
   "err.vm_start_refused": "Die virtuelle Maschine kann noch nicht starten.",
   "err.watch_role": "Kinder und Gäste können „Gemeinsam ansehen“ nicht starten.",
   "err.weak_password": "Dieses Passwort ist zu schwach.",
+  "err.wire_plan_changed": "Was gesendet würde, hat sich seitdem geändert. Sehen Sie es sich noch einmal an.",
+  "err.wire_refused": "Die andere App hat die Angaben nicht angenommen, daher wurde nichts geändert.",
   "err.wrong_password": "Das Passwort ist falsch.",
   "invite.as": "Ihr Konto wird: {role}",
   "invite.display": "Ihr Name",

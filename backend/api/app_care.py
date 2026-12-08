@@ -170,6 +170,55 @@ async def post_app_wire(app_name: str, req: WireIn) -> dict[str, Any]:
         raise HTTPException(status_code=503, detail=str(e)) from None
 
 
+class WirePlanIn(BaseModel):
+    to: str = Field(..., min_length=1, max_length=128)
+
+
+class WireWriteIn(BaseModel):
+    to: str = Field(..., min_length=1, max_length=128)
+    plan_id: str = Field(..., min_length=8, max_length=64)  # the plan the person confirmed
+
+
+@router.post("/docker/apps/{app_name}/wire/plan", dependencies=[MANAGE])
+async def post_app_wire_plan(app_name: str, req: WirePlanIn) -> dict[str, Any]:
+    """What "Connect" would write into which app (P2-6), the API key masked; changes nothing.
+    can_write False keeps the copy-these-details view (POST .../wire)."""
+    _name_ok(app_name)
+    _name_ok(req.to)
+    from backend.services import app_wiring, app_wiring_write
+
+    try:
+        return await asyncio.to_thread(app_wiring_write.plan, app_name, req.to)
+    except app_wiring.OwnPart as e:
+        raise HTTPException(status_code=403, detail=str(e)) from None
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from None
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+
+
+@router.post("/docker/apps/{app_name}/wire/write", dependencies=[MANAGE])
+async def post_app_wire_write(app_name: str, req: WireWriteIn) -> dict[str, Any]:
+    """Writes the confirmed plan into the receiving app through its own API; a failed write changes
+    nothing and says why (409 when the plan changed since it was shown, 400 when the app refused)."""
+    _name_ok(app_name)
+    _name_ok(req.to)
+    from backend.services import app_wiring, app_wiring_write
+
+    try:
+        return await asyncio.to_thread(app_wiring_write.write, app_name, req.to, req.plan_id)
+    except app_wiring_write.Stale as e:
+        raise ApiError(409, str(e), "wire_plan_changed") from None
+    except app_wiring_write.WriteError as e:
+        raise ApiError(400, str(e), "wire_refused") from None
+    except app_wiring.OwnPart as e:
+        raise HTTPException(status_code=403, detail=str(e)) from None
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from None
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+
+
 # --- a pasted docker run -----------------------------------------------------------------------------
 
 
