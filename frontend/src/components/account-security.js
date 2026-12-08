@@ -167,6 +167,7 @@ function bindPasswordForm(doc) {
       }
       showMismatch(false);
       fetchSecurity(doc);
+      import('./my-profile.js').then((m) => m.passwordChanged(doc)).catch(() => {}); // the row says when
       // this browser stays signed in: the change ends the person's other sessions, not this one
     } catch (err) {
       showToast(err.message || 'Failed to update settings', 'error');

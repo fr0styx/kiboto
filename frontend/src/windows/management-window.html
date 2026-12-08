@@ -2448,10 +2448,9 @@
             <div id="mgmt-pane-account" class="mgmt-tab-pane" style="display: none;">
               <div class="mgmt-card-intro">
                 <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-users"/></svg> <span data-i18n="account.title">My account</span></div>
-                <div class="mgmt-card-intro-desc" data-i18n="account.desc">Your password, two-step sign-in and passkeys, where you are signed in, and your data.</div>
+                <div class="mgmt-card-intro-desc" data-i18n="myac.desc">Your profile and picture, how you sign in, where you are signed in, and your data.</div>
               </div>
               <div class="mgmt-detail-body account-body">
-                <!-- the person at a glance: picture, names, role, since when; drawn by my-profile.js -->
                 <section id="acc-profile-card" class="acc-card" aria-labelledby="acc-card-name">
                   <span id="acc-card-avatar" class="acc-card-avatar" aria-hidden="true"></span>
                   <div class="acc-card-text">
@@ -2461,76 +2460,81 @@
                   </div>
                   <div class="acc-card-actions">
                     <button type="button" id="acc-edit-profile" class="btn-save-preset" data-i18n="myac.edit" hidden>Edit profile</button>
+                    <button type="button" id="sec-logout-btn" class="btn-pill-toggle is-danger" data-i18n="mgmt.sec_logout">Sign out</button>
                     <p id="acc-card-guest" class="acc-card-note" data-i18n="myac.guest_note" hidden>A guest account keeps the name and picture it was given.</p>
                   </div>
                 </section>
-                <section class="account-section" aria-labelledby="acc-pwd-title">
-                  <h3 id="acc-pwd-title" class="account-h" data-i18n="account.password">Password</h3>
-              <div class="sec-box-2">
-                <div class="sec-grid">
-                  <div>
-                    <label class="sec-xs-bold-warn" for="sec-new-pwd" data-i18n="mgmt.sec_new_pwd">New password (optional)</label>
-                    <input type="password" id="sec-new-pwd" class="tz-select-input sec-strong-box" placeholder="New password (min. 8 characters)" data-i18n-placeholder="ui.new_password_min_8_characters" minlength="8" autocomplete="new-password">
+                <nav id="acc-index" class="acc-index" aria-label="My account" data-i18n-aria-label="account.title"></nav>
+
+                <section id="acc-g-profile" class="acc-group" aria-labelledby="acc-g-profile-h">
+                  <h3 id="acc-g-profile-h" class="acc-group-h" tabindex="-1" data-i18n="myac.g_profile">Profile</h3>
+                  <div class="acc-row">
+                <div class="acc-row-text"><div class="acc-row-title" data-i18n="myac.display_name">Display name</div><div class="acc-row-sub" id="acc-row-name"></div></div>
+                <button type="button" class="btn-pill-toggle" data-acc-edit data-i18n="myac.change" hidden>Change</button>
                   </div>
-                  <div>
-                    <label class="sec-xs-bold-warn" for="sec-confirm-pwd" data-i18n="mgmt.sec_confirm_pwd">Confirm new password</label>
-                    <input type="password" id="sec-confirm-pwd" class="tz-select-input sec-strong-box" placeholder="Repeat new password" data-i18n-placeholder="mgmt.sec_confirm_placeholder" minlength="8" autocomplete="new-password">
+                  <div class="acc-row" id="acc-row-email-box">
+                <div class="acc-row-text"><div class="acc-row-title" data-i18n="myac.email">E-mail address</div><div class="acc-row-sub" id="acc-row-email"></div></div>
+                <button type="button" class="btn-pill-toggle" data-acc-edit data-i18n="myac.change" hidden>Change</button>
                   </div>
-                </div>
-                <div id="sec-pwd-mismatch-msg" style="display: none; font-size: var(--kb-fs-xs); font-weight: 600; margin-top: 6px; align-items: center; gap: 4px; color: var(--kb-text-crit);">
-                  <span aria-hidden="true">⚠️</span> <span data-i18n="mgmt.sec_err_pwd_mismatch">New passwords do not match. Please verify and try again.</span>
-                </div>
-              </div>
-
-              <div class="sec-box-2">
-                <label class="sec-xs-bold-ok" for="sec-cur-pwd" data-i18n="mgmt.sec_cur_pwd">Current password (needed to save changes)</label>
-                <input type="password" id="sec-cur-pwd" class="tz-select-input sec-strong-box" placeholder="Enter current password" data-i18n-placeholder="ui.enter_current_password">
-              </div>
-
-              <div class="sec-row-3">
-                <button id="sec-save-btn" class="suite-toolkit-btn sec-grow"><span aria-hidden="true">💾</span> <span data-i18n="mgmt.sec_save">Save</span></button>
-                <button id="sec-logout-btn" class="suite-toolkit-btn kb-note--crit" data-i18n="mgmt.sec_logout" style="flex: 1; justify-content: center; padding: 10px; color: var(--kb-text-crit);">Sign out</button>
-              </div>
-
+                  <div class="acc-row">
+                <div class="acc-row-text"><div class="acc-row-title" data-i18n="myac.sign_in_name">Sign-in name</div><div class="acc-row-sub"><span id="acc-row-user" translate="no"></span> · <span data-i18n="myac.sign_in_name_admin">only an administrator changes it</span></div></div>
+                  </div>
+                  <div class="acc-row">
+                <div class="acc-row-text"><div class="acc-row-title" data-i18n="myac.picture">Picture</div><div class="acc-row-sub" data-i18n="myac.picture_sub">Shown in the top bar, Start, People and on your lock screen. Never on the sign-in page.</div></div>
+                <button type="button" class="btn-pill-toggle" data-acc-edit data-i18n="myac.change" hidden>Change</button>
+                  </div>
                 </section>
-                <section class="account-section" aria-labelledby="acc-2fa-title">
-                  <h3 id="acc-2fa-title" class="account-h" data-i18n="account.two_step">Two-step sign-in and passkeys</h3>
-            <!-- Subpane 3: 2FA Self-Service -->
-            <div id="users-pane-2fa" class="users-subpane">
-              <div id="mfa-status-card" class="drawer-card usr-box">
-                <div class="usr-row-2">
-                  <div class="usr-row-3">
-                    <div class="kb-box" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; font-size: 20px;">
-                      🛡️
+
+                <section id="acc-g-security" class="acc-group" aria-labelledby="acc-g-security-h">
+                  <h3 id="acc-g-security-h" class="acc-group-h" tabindex="-1" data-i18n="myac.g_security">Sign-in and security</h3>
+                  <div class="acc-row">
+                <div class="acc-row-text"><div class="acc-row-title" id="acc-pwd-title" data-i18n="account.password">Password</div><div class="acc-row-sub" id="acc-pwd-when"></div></div>
+                <button type="button" id="acc-pwd-change" class="btn-pill-toggle" aria-expanded="false" aria-controls="acc-pwd-form" data-i18n="myac.change_password">Change password</button>
+                  </div>
+                  <div id="acc-pwd-form" class="acc-pwd-form" role="group" aria-labelledby="acc-pwd-title" data-unfold hidden>
+                <div class="sec-box-2">
+                  <label class="sec-xs-bold-ok" for="sec-cur-pwd" data-i18n="mgmt.sec_cur_pwd">Current password (needed to save changes)</label>
+                  <input type="password" id="sec-cur-pwd" class="tz-select-input sec-strong-box" placeholder="Enter current password" data-i18n-placeholder="ui.enter_current_password" autocomplete="current-password">
+                </div>
+                <div class="sec-box-2">
+                  <div class="sec-grid">
+                    <div>
+                      <label class="sec-xs-bold-warn" for="sec-new-pwd" data-i18n="myac.new_pwd">New password</label>
+                      <input type="password" id="sec-new-pwd" class="tz-select-input sec-strong-box" placeholder="New password (min. 8 characters)" data-i18n-placeholder="ui.new_password_min_8_characters" minlength="8" autocomplete="new-password">
                     </div>
                     <div>
-                      <div class="usr-base-bold-strong" data-i18n="users.2fa_card_title">Two-step sign-in</div>
-                      <div class="usr-xs-muted" data-i18n="users.2fa_card_desc">After the password, a code from an app on your phone.</div>
+                      <label class="sec-xs-bold-warn" for="sec-confirm-pwd" data-i18n="mgmt.sec_confirm_pwd">Confirm new password</label>
+                      <input type="password" id="sec-confirm-pwd" class="tz-select-input sec-strong-box" placeholder="Repeat new password" data-i18n-placeholder="mgmt.sec_confirm_placeholder" minlength="8" autocomplete="new-password">
                     </div>
                   </div>
-                  <div>
-                    <span class="kb-note--crit" id="mfa-status-badge" data-i18n="users.2fa_badge_off" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 4px 10px;">Off</span>
+                  <div id="sec-pwd-mismatch-msg" class="acc-pwd-mismatch" style="display: none;">
+                    <span aria-hidden="true">⚠️</span> <span data-i18n="mgmt.sec_err_pwd_mismatch">New passwords do not match. Please verify and try again.</span>
                   </div>
                 </div>
-                <div class="usr-sm-soft" id="mfa-status-desc" data-i18n="users.2fa_desc_off">
-                  Two-step sign-in is off. Turn it on, and a stolen password alone can't open your account.
+                <div class="sec-row-3">
+                  <button type="button" id="acc-pwd-cancel" class="btn-pill-toggle" data-i18n="common.cancel">Cancel</button>
+                  <button id="sec-save-btn" class="suite-toolkit-btn sec-grow"><span aria-hidden="true">💾</span> <span data-i18n="mgmt.sec_save">Save</span></button>
+                </div>
+                  </div>
+            <h4 id="acc-2fa-title" class="account-h" data-i18n="account.two_step">Two-step sign-in and passkeys</h4>
+            <div id="users-pane-2fa" class="users-subpane">
+              <div id="mfa-status-card" class="acc-row-card">
+                <div class="acc-row">
+                  <div class="acc-row-text">
+                    <div class="acc-row-title" data-i18n="users.2fa_card_title">Two-step sign-in</div>
+                    <div class="acc-row-sub" id="mfa-status-desc"></div>
+                  </div>
+                  <span class="kb-note--crit acc-badge" id="mfa-status-badge"></span>
+                  <button type="button" id="btn-enable-2fa" class="btn-save-preset usr-sm" data-i18n="users.2fa_set_up">Set up two-step sign-in</button>
+                  <button type="button" id="btn-disable-2fa" class="suite-toolkit-btn danger usr-sm" data-i18n="users.2fa_turn_off" style="display: none;">Turn off two-step sign-in</button>
                 </div>
                 <div class="usr-row-4">
-                  <button type="button" id="btn-enable-2fa" class="btn-save-preset usr-sm" data-i18n="users.2fa_set_up">
-                    Set up two-step sign-in
-                  </button>
-                  <button type="button" id="btn-disable-2fa" class="suite-toolkit-btn danger usr-sm" data-i18n="users.2fa_turn_off" style="display: none;">
-                    Turn off two-step sign-in
-                  </button>
                   <button type="button" id="btn-smb-password" class="btn-pill-toggle" hidden data-i18n="smb.make">Shared folders password</button>
                 </div>
                 <p id="smb-password-why" class="smb-pw-why" hidden data-i18n="smb.why">With two-step sign-in or a passkey, your account password no longer opens the shared folders over the network. Make a separate password for them here.</p>
                 <div id="smb-password-box" class="smb-pw-box" hidden></div>
               </div>
             </div>
-
-                </section>
-                <section class="account-section">
             <div id="users-pane-sessions" class="users-subpane">
               <div class="users-bar">
                 <div>
@@ -2557,34 +2561,39 @@
                       <th class="is-end" data-i18n="users.col_actions">Actions</th>
                     </tr>
                   </thead>
-                  <tbody id="sessions-table-body">
-                    <!-- Populated via users.js -->
-                  </tbody>
+                  <tbody id="sessions-table-body"></tbody>
                 </table>
               </div>
             </div>
+                </section>
 
+                <section id="acc-g-data" class="acc-group" aria-labelledby="acc-g-data-h">
+                  <h3 id="acc-g-data-h" class="acc-group-h" tabindex="-1" data-i18n="myac.g_data">My activity and data</h3>
+                  <section class="account-section" aria-labelledby="acc-activity-title">
+                    <h4 id="acc-activity-title" class="account-h" data-i18n="account.my_activity">My activity</h4>
+                    <div id="my-activity-mount"></div>
+                  </section>
+                  <section class="account-section" aria-labelledby="acc-data-title">
+                    <h4 id="acc-data-title" class="account-h" data-i18n="account.data">My data</h4>
+                    <div id="account-data-mount"></div>
+                  </section>
+                  <section class="account-section" aria-labelledby="acc-photos-title">
+                    <h4 id="acc-photos-title" class="account-h" data-i18n="phs.title">Photo settings</h4>
+                    <div id="account-photos-mount"></div>
+                  </section>
                 </section>
-                <section class="account-section" aria-labelledby="acc-activity-title">
-                  <h3 id="acc-activity-title" class="account-h" data-i18n="account.my_activity">My activity</h3>
-                  <div id="my-activity-mount"></div>
-                </section>
-                <section class="account-section" aria-labelledby="acc-data-title">
-                  <h3 id="acc-data-title" class="account-h" data-i18n="account.data">My data</h3>
-                  <div id="account-data-mount"></div>
-                </section>
-                <section class="account-section" aria-labelledby="acc-media-title">
-                  <h3 id="acc-media-title" class="account-h" data-i18n="account.media_online">Films and subtitles online</h3>
-                  <div id="account-media-mount"></div>
-                </section>
-                <section class="account-section" aria-labelledby="acc-photos-title">
-                  <h3 id="acc-photos-title" class="account-h" data-i18n="phs.title">Photo settings</h3>
-                  <div id="account-photos-mount"></div>
-                </section>
-                <section class="account-section" aria-labelledby="acc-api-title" data-admin-only>
-                  <h3 id="acc-api-title" class="account-h" data-i18n="account.api_keys">API keys</h3>
+
+                <section id="acc-g-services" class="acc-group" aria-labelledby="acc-g-services-h">
+                  <h3 id="acc-g-services-h" class="acc-group-h" tabindex="-1" data-i18n="myac.g_services">Connected services</h3>
+                  <section class="account-section" aria-labelledby="acc-media-title">
+                    <h4 id="acc-media-title" class="account-h" data-i18n="account.media_online">Films and subtitles online</h4>
+                    <div id="account-media-mount"></div>
+                  </section>
+                  <section class="account-section" aria-labelledby="acc-api-title" data-admin-only>
+                    <h4 id="acc-api-title" class="account-h" data-i18n="account.api_keys">API keys</h4>
               <p class="kb-sub" data-i18n="conn.tokens_moved">API keys for scripts and other tools are on Connections.</p>
               <button type="button" class="btn-pill-toggle" id="acc-open-connections" data-i18n="conn.open">Open connections</button>
+                  </section>
                 </section>
               </div>
             </div>

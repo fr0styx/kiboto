@@ -154,10 +154,19 @@ export function anchorOf(item, doc = document) {
   return pane.querySelector(item.anchor || `[data-i18n="${item.key}"]`);
 }
 
+/** A part that opens when something in it is wanted (data-unfold: My account's password form). */
+function unfoldable(el) {
+  const box = el.closest('[hidden]');
+  return box && box.hasAttribute('data-unfold') && !box.parentElement?.closest('[hidden]') ? box : null;
+}
+
+/** Hidden, and not a part that opens by itself. */
+const folded = (el) => Boolean(el.closest('[hidden]')) && !unfoldable(el);
+
 /** Whether an anchor is drawn: shown, and a card or mount code fills has its content (the Firewall
  *  card is in the markup hidden and empty until its code has asked the server). */
 export function isDrawn(el) {
-  if (!el || el.closest('[hidden]')) return false;
+  if (!el || folded(el)) return false;
   return (
     el.matches('input, select, textarea, button, img') || el.childElementCount > 0 || Boolean(el.textContent?.trim())
   );
@@ -196,7 +205,14 @@ export function rowOf(el) {
 /** Scrolls to the element, highlights its row for a moment (still, with less motion) and puts the
  *  focus on it when it is a control. */
 export function highlight(el, ms = 2600) {
-  if (!el || el.closest('[hidden]')) return null;
+  if (!el) return null;
+  const box = unfoldable(el);
+  if (box) box.hidden = false;
+  // a button that opens a part in place ("Change password"): the result opens that part too, as a click would
+  const controls = el.getAttribute('aria-controls');
+  const part = controls ? el.ownerDocument.getElementById(controls) : null;
+  if (part && part.hidden && part.hasAttribute('data-unfold')) part.hidden = false;
+  if (el.closest('[hidden]')) return null;
   const row = /** @type {HTMLElement} */ (rowOf(el));
   const still = reducedMotion();
   row.scrollIntoView?.({ block: 'center', behavior: still ? 'auto' : 'smooth' });

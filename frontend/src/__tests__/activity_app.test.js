@@ -134,7 +134,7 @@ describe('the Activity window', () => {
     const order = [];
     /** @type {any} */ (window).openManagementSection = vi.fn(async (id) => {
       order.push(id);
-      document.body.insertAdjacentHTML('beforeend', '<input id="sec-new-pwd">');
+      document.body.insertAdjacentHTML('beforeend', '<input id="sec-cur-pwd"><input id="sec-new-pwd">');
     });
     openActivityApp();
     const go = await vi.waitFor(() => {
@@ -143,7 +143,7 @@ describe('the Activity window', () => {
       return /** @type {HTMLElement} */ (b);
     });
     go.click();
-    await vi.waitFor(() => expect(document.activeElement?.id).toBe('sec-new-pwd'));
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('sec-cur-pwd'));
     expect(order).toEqual(['mgmt-pane-account']);
   });
 });

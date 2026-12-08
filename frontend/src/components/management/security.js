@@ -55,6 +55,8 @@ export function handleSecurityAdvisorClick(checkId) {
         window.openManagementWindow('mgmt-sec-system-group', 'mgmt-pane-security');
       }
       setTimeout(() => {
+        const pwdForm = document.getElementById('acc-pwd-form'); // opens in place (My account)
+        if (pwdForm) pwdForm.hidden = false;
         const newPwdInput = document.getElementById('sec-new-pwd');
         const confirmPwdInput = document.getElementById('sec-confirm-pwd');
         if (newPwdInput) {

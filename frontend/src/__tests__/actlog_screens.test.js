@@ -328,14 +328,14 @@ describe('My activity', () => {
 
   it('"This wasn\'t me" leads to a new password and signing out the other devices', async () => {
     document.body.innerHTML =
-      '<input id="sec-new-pwd"><button id="btn-revoke-all-sessions"></button><div id="users-pane-sessions"></div><div id="m"></div>';
+      '<input id="sec-cur-pwd"><input id="sec-new-pwd"><button id="btn-revoke-all-sessions"></button><div id="users-pane-sessions"></div><div id="m"></div>';
     const revoke = vi.fn();
     document.getElementById('btn-revoke-all-sessions')?.addEventListener('click', revoke);
     vi.spyOn(api, 'get').mockResolvedValue({ items: [], next: null });
     const host = /** @type {HTMLElement} */ (document.getElementById('m'));
     await renderMyActivity(host);
     /** @type {HTMLElement} */ (host.querySelector('[data-go="password"]')).click();
-    expect(document.activeElement?.id).toBe('sec-new-pwd');
+    expect(document.activeElement?.id).toBe('sec-cur-pwd');
     /** @type {HTMLElement} */ (host.querySelector('[data-go="signout"]')).click();
     expect(revoke).toHaveBeenCalledTimes(1);
     /** @type {HTMLElement} */ (host.querySelector('[data-go="devices"]')).click();

@@ -22,7 +22,10 @@ export const CHIPS = [
 
 /** Puts the password fields of My account in view and the cursor in the first one. */
 export function goToPassword(doc = document) {
-  const field = /** @type {HTMLInputElement | null} */ (doc.getElementById('sec-new-pwd'));
+  const form = doc.getElementById('acc-pwd-form'); // the form opens in place (My account)
+  if (form) form.hidden = false;
+  // the form starts with the current password (trial 41: the cursor went to the second field)
+  const field = /** @type {HTMLInputElement | null} */ (doc.getElementById('sec-cur-pwd'));
   field?.scrollIntoView?.({ block: 'center' });
   field?.focus();
   return Boolean(field);

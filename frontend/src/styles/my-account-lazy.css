@@ -47,6 +47,34 @@
 .avc-zoom { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: var(--kb-fs-xs); }
 .avc-zoom input { flex: 1; min-height: 32px; }
 
+/* the four groups, the index that stays in view, and the rows */
+.acc-index { position: sticky; top: var(--acc-index-top, 0); z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--kb-line-8); }
+/* like Settings' tab strip: the window's own tint only while the page is scrolled (window glass) */
+.subnav-over .acc-index, .subnav-over .acc-index-link { background: rgba(var(--win-tint, 14, 27, 29), var(--glass-opacity, 0.72)); }
+/* the text scrolling under it showed through the index's buttons (trial 41): blur what is behind it */
+.subnav-over .acc-index { -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.acc-index-link { min-height: 36px; padding: 6px 12px; border: 1px solid var(--kb-line-10); border-radius: 999px; background: transparent; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; }
+.acc-index-link:hover { color: var(--kb-text-strong); border-color: var(--kb-line-18); }
+.acc-index-link[aria-current="true"] { color: var(--kb-text-strong); border-color: var(--brand); background: var(--kb-glaze-6); }
+.acc-index-link:focus-visible { outline: none; box-shadow: var(--focus-shadow); }
+.acc-group { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: var(--acc-scroll-gap, 110px); }
+.acc-group-h { margin: 8px 0 0; font-size: var(--kb-fs-title); color: var(--kb-text-strong); }
+.acc-group-h:focus { outline: none; }
+.acc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 10px 12px; border: 1px solid var(--kb-line-8); border-radius: var(--kb-radius); background: var(--kb-glaze-3); }
+.acc-row-text { flex: 1 1 16em; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.acc-row-title { font-size: var(--kb-fs-sm); font-weight: 600; color: var(--kb-text-strong); }
+.acc-row-sub { font-size: var(--kb-fs-xs); color: var(--kb-text-soft); overflow-wrap: anywhere; }
+.acc-row > button { min-height: 36px; }
+.acc-row-card { display: flex; flex-direction: column; gap: 8px; }
+.acc-row-card > .acc-row { margin: 0; }
+.acc-badge { font-size: var(--kb-fs-xs); font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+/* empty until the two-step status has come: no pill with nothing in it */
+.acc-badge:empty { display: none; }
+.acc-pwd-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); }
+.acc-pwd-form[hidden] { display: none; }
+.acc-pwd-mismatch { font-size: var(--kb-fs-xs); font-weight: 600; margin-top: 6px; align-items: center; gap: 4px; color: var(--kb-text-crit); }
+#users-pane-2fa, #users-pane-sessions { display: flex; flex-direction: column; gap: 8px; }
+
 @media (max-width: 600px) {
   .acc-card { flex-direction: column; text-align: center; }
   .acc-card-text { flex-basis: auto; width: 100%; align-items: center; }
@@ -57,4 +85,6 @@
   .myac-pic-actions { flex: 0 0 auto; width: 100%; }
   .myac-pic-actions > button { flex: 1 1 calc(50% - 8px); }
   .myac-buttons > button { flex: 1 1 8em; }
+  .acc-row > button { flex: 1 1 100%; }
+  .acc-index-link { flex: 1 1 calc(50% - 6px); }
 }

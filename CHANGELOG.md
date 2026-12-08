@@ -926,6 +926,8 @@ A drive running a self-test is asked how far it is once every 10 seconds instead
 
 A drive whose maker rates it for a lower temperature than usual now counts as too hot at that rating on the Overview and in its basic health, as it already did in Drive Health, the alerts and the fan control.
 
+On a phone, the tab strip of Settings' General pages stays in view while the page scrolls.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
@@ -1041,6 +1043,8 @@ The website's edition list shows each feature as one short line with what each e
 The front screen shows each drive with the same words and score as Drive Health (Healthy, Keep an eye on it, Replace soon, Replace now) instead of FAIL, WARN or OK.
 
 A guest account can no longer change the colour of its initial.
+
+My account is one page in four groups (Profile, Sign-in and security, My activity and data, Connected services) with an index that stays in view; the password is a row whose form opens in place, and Sign out is in the profile card.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

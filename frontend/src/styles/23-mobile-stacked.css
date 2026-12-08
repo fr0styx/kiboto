@@ -1561,11 +1561,19 @@
   /* Zero Horizontal Overflow on 375px+ screens */
   #management-modal-overlay #management-window,
   #management-modal-overlay .mgmt-content-pane,
-  #management-modal-overlay .mgmt-detail-card,
+  #management-modal-overlay .mgmt-detail-card:not(#mgmt-sec-system-group),
   #management-modal-overlay .management-window-body {
     max-width: 100% !important;
     overflow-x: hidden !important;
     box-sizing: border-box !important;
+  }
+
+  /* General (My account, Security, People...): clipped the same, but clip makes no scroll box of its
+     own, so its tab strip and My account's index stay in view while the page scrolls */
+  #management-modal-overlay #mgmt-sec-system-group {
+    max-width: 100%;
+    overflow-x: clip;
+    box-sizing: border-box;
   }
 
   #docker-search-input,

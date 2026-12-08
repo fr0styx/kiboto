@@ -56,7 +56,7 @@ export const PAGES = [
     'account.title',
     'My account',
     'sp.kw_account',
-    'my account, password, two-step, passkey, sign out, my data, devices',
+    'my account, password, two-step, passkey, sign out, my data, devices, picture, photo, name, email',
   ],
   [
     'security',
