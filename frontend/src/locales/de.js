@@ -14232,6 +14232,7 @@ export default {
   "sdm.pool": "Pool",
   "sdm.move": "In den Pool verschieben…",
   "sdm.too_small": "nicht genug Platz",
+  "sdm.apps_pool": "Apps kommen auf {pool}, den Pool der Apps, damit dessen App-Sicherungen und die vor Updates angelegten Kopien sie abdecken.",
   "sdm.sized": "{what} ({size})",
   "sdm.vms_running": "Fahren Sie zuerst diese virtuellen Maschinen herunter; solange eine läuft, wird nichts verschoben: {names}.",
   "jobs.t.sysmove": "Von der Systemfestplatte in einen Pool verschieben",

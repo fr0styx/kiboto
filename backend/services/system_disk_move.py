@@ -52,6 +52,7 @@ ONLY_THESE = "Kiboto moves only machines, installer images and apps' folders."
 LINKED = "A folder on the pool on the way to that place is a link: Kiboto copies only into the pool's own folders."
 HELD_SAID = "The machine is being moved to a storage pool; start it when that is done."
 UNDER_WAY = "Kiboto is moving what was on the system disk to a storage pool. Try again when that is done."
+NO_APPS_POOL = "The apps' pool is not chosen or not mounted now, so no app moves."
 _LOCK = threading.Lock()
 _BUSY: set[str] = set()  # the job moving now
 
@@ -120,6 +121,32 @@ def _pool_here(pool: str) -> str:
     raise MoveRefused("That is not a storage pool mounted here.")
 
 
+def apps_pool() -> str:
+    """The pool apps keep their data on (apps_place: settled on the first pool, written down), as
+    the list of pools mounted here names it; MoveRefused when there is none. Apps move only there
+    (STORAGE-7): the apps' backups and the copies before updates cover that folder alone."""
+    from backend.services import apps_place
+
+    if door.inside():  # root's own record, never chosen from the web process's list
+        folder, settled = apps_place.recorded(), bool(apps_place.recorded())
+    else:
+        folder, settled = apps_place.root()
+    # the folder that holds the apps' folder: the pool's (a link at appdata itself is refused by _plain_way)
+    real = os.path.realpath(os.path.dirname(folder.rstrip("/"))) if settled and folder else ""
+    held = [p for p in _pools_here() if real == p or real.startswith(p + "/")]
+    if not held:
+        raise MoveRefused(NO_APPS_POOL)
+    return max(held, key=len)
+
+
+def _apps_only_there(pool: str) -> None:
+    there = apps_pool()
+    if pool != there:
+        raise MoveRefused(
+            f"Apps move only to the apps' pool ({os.path.basename(there)}), so backups and update copies cover them."
+        )
+
+
 def _inside(path: str, root: str) -> str:
     """`path` written plainly (no "..", no double slash) when that is inside `root`, not `root`
     itself; MoveRefused otherwise. Every folder the move reads or writes is the value this returns."""
@@ -139,6 +166,7 @@ def pair(kind: str, name: str, pool: str) -> tuple[str, str]:
         base, top = config.POOL_PATH if name == "storage" else config.DATA_DIR, real
         src, dst = os.path.join(base, "isos"), os.path.join(real, "vms", "isos")
     elif kind == "app" and APP_NAME.fullmatch(name or ""):
+        _apps_only_there(real)
         base, top = os.path.realpath(os.path.join(config.POOL_PATH, "appdata")), os.path.join(real, "appdata")
         src, dst = os.path.join(base, name), os.path.join(top, name)
     else:
@@ -822,19 +850,40 @@ def plan(pool: str) -> dict[str, Any]:
             continue
         if os.path.isdir(src) and os.listdir(src):
             items.append({"kind": "isos", "name": name, "bytes": allocated(src), "problem": ""})
-    apps = os.path.join(config.POOL_PATH, "appdata")
-    if os.path.isdir(apps) and not _on_a_pool(apps, _pools_here()):
-        for name in sorted(os.listdir(apps)):
-            src = os.path.join(apps, name)
-            if APP_NAME.fullmatch(name) and os.path.isdir(src) and not os.path.islink(src):
-                try:
-                    problem = _app_problem(_containers_using(_forms(name, os.path.realpath(src))))
-                except MoveRefused as e:
-                    problem = str(e)
-                items.append({"kind": "app", "name": name, "bytes": allocated(src), "problem": problem})
-    needed = sum(i["bytes"] for i in items if not i["problem"])
+    items += _app_items(real)
+    to_apps = [i for i in items if i["kind"] == "app" and not i["problem"] and i["pool"] != real]
+    there = to_apps[0]["pool"] if to_apps else ""
+    needed = sum(i["bytes"] for i in items if not i["problem"] and i not in to_apps)
     free = shutil.disk_usage(real).free
-    return {"pool": real, "items": items, "needed_bytes": needed, "free_bytes": free, "fits": needed + MARGIN <= free}
+    fits = needed + MARGIN <= free
+    out = {"pool": real, "items": items, "needed_bytes": needed, "free_bytes": free}
+    if there:  # the apps go to the apps' pool, which needs the room for them (STORAGE-7)
+        apps_needed, apps_free = sum(i["bytes"] for i in to_apps), shutil.disk_usage(there).free
+        fits = fits and apps_needed + MARGIN <= apps_free
+        out.update(apps_pool=there, apps_needed_bytes=apps_needed, apps_free_bytes=apps_free)
+    return {**out, "fits": fits}
+
+
+def _app_items(real: str) -> list[dict[str, Any]]:
+    """Each app's folder on the system disk, with the pool it goes to: always the apps' pool, whatever
+    pool was chosen (STORAGE-7)."""
+    apps = os.path.join(config.POOL_PATH, "appdata")
+    if not os.path.isdir(apps) or _on_a_pool(apps, _pools_here()):
+        return []
+    try:
+        there, unset = apps_pool(), ""
+    except MoveRefused as e:
+        there, unset = real, str(e)
+    items = []
+    for name in sorted(os.listdir(apps)):
+        src = os.path.join(apps, name)
+        if APP_NAME.fullmatch(name) and os.path.isdir(src) and not os.path.islink(src):
+            try:
+                problem = unset or _app_problem(_containers_using(_forms(name, os.path.realpath(src))))
+            except MoveRefused as e:
+                problem = str(e)
+            items.append({"kind": "app", "name": name, "bytes": allocated(src), "problem": problem, "pool": there})
+    return items
 
 
 def _rewrite(value: Any, old: str, new: str) -> Any:
@@ -949,7 +998,7 @@ def _move_isos(doc: dict[str, Any], item: dict[str, Any]) -> None:
 
 
 def _move_app(doc: dict[str, Any], item: dict[str, Any]) -> None:
-    pool, name = doc["pool"], item["name"]
+    pool, name = item.get("pool") or doc["pool"], item["name"]
     src, dst = pair("app", name, pool)
     olds = _forms(name, src)
     if item["state"] == "planned":
@@ -982,8 +1031,9 @@ def _roll_back(doc: dict[str, Any], item: dict[str, Any]) -> None:
     """A step not switched over goes back to how it was: the copy deleted, an app's containers
     pointed back at the source and started as they were. An item no copy was asked for has
     nothing on the pool, so it needs nothing of the door."""
+    pool = item.get("pool") or doc["pool"]  # an app's: the apps' pool
     try:
-        src, dst = pair(item["kind"], item["name"], doc["pool"])
+        src, dst = pair(item["kind"], item["name"], pool)
     except MoveRefused:
         return  # the pool is not here: the source never stopped being the place
     if item["kind"] == "app":
@@ -995,7 +1045,7 @@ def _roll_back(doc: dict[str, Any], item: dict[str, Any]) -> None:
             if cname not in back:
                 _start(cname)
     if item.get("copying") is not False:  # a journal from before this says nothing: maybe asked
-        _via("sysmove.drop", drop_here, kind=item["kind"], name=item["name"], pool=doc["pool"], which="new")
+        _via("sysmove.drop", drop_here, kind=item["kind"], name=item["name"], pool=pool, which="new")
     _mark(doc, item, "rolled_back")
 
 
@@ -1044,7 +1094,13 @@ def start(pool: str, owner: str | None = None) -> dict[str, Any]:
         if not p["fits"]:
             raise MoveRefused("The pool has not enough free space for what would move.")
         items = [
-            {"kind": i["kind"], "name": i["name"], "state": "planned", "copying": False}
+            {
+                "kind": i["kind"],
+                "name": i["name"],
+                "state": "planned",
+                "copying": False,
+                **({"pool": i["pool"]} if i.get("pool") else {}),
+            }
             for i in p["items"]
             if not i["problem"]
         ]

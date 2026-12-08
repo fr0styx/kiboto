@@ -7,7 +7,8 @@ const showToast = vi.fn();
 const showConfirmToast = vi.fn();
 vi.mock('../toast.js', () => ({ showToast, showConfirmToast }));
 
-const { renderMoveCard, leftWords, itemWords, hasRoom } = await import('../components/system-disk-move.js');
+const { renderMoveCard, leftWords, itemWords, hasRoom, offeredPools } =
+  await import('../components/system-disk-move.js');
 const data = {
   pools: [
     { name: 'tiny', free_bytes: 1 << 20 },
@@ -88,6 +89,35 @@ describe('What stayed on the system disk (APPSVM-4)', () => {
     await onYes();
     expect(post).toHaveBeenCalledWith('/api/storage/system-disk/move/tank', {}, { confirmed: true });
     expect(showToast).toHaveBeenCalledWith('The move has started. Follow it in Jobs.', 'success');
+  });
+
+  it("offers only the apps' pool when only apps are left, and says why (STORAGE-7)", () => {
+    const apps = { ...data, left_on_system_disk: { apps: ['jellyfin'], bytes: 2048, apps_pool: 'tank' } };
+    expect(offeredPools(apps).map((p) => p.name)).toEqual(['tank']);
+    const card = /** @type {HTMLElement} */ (renderMoveCard(box, apps));
+    expect([...card.querySelectorAll('option')].map((o) => o.value)).toEqual(['tank']);
+    expect(card.querySelector('.sdm-apps-pool')?.textContent).toBe(
+      "Apps go to tank, the apps' pool, so its app backups and the copies kept before updates cover them."
+    );
+    // machines may go to any pool; the apps still go to theirs, and the card says so
+    const both = { ...data, left_on_system_disk: { ...data.left_on_system_disk, apps_pool: 'tank' } };
+    expect(offeredPools(both)).toHaveLength(2);
+    expect(renderMoveCard(box, both)?.querySelector('.sdm-apps-pool')).not.toBeNull();
+    expect(renderMoveCard(box, data)?.querySelector('.sdm-apps-pool')).toBeNull();
+  });
+
+  it("names the apps' pool in the question when the apps go elsewhere than the pool picked", async () => {
+    get.mockResolvedValueOnce({
+      fits: true,
+      needed_bytes: 2048,
+      free_bytes: 1 << 30,
+      apps_pool: '/mnt/storage/fast',
+      items: [{ kind: 'app', name: 'jellyfin', problem: '', bytes: 9, pool: '/mnt/storage/fast' }],
+    });
+    const card = /** @type {HTMLElement} */ (renderMoveCard(box, data));
+    card.querySelector('button')?.click();
+    await vi.waitFor(() => expect(showConfirmToast).toHaveBeenCalled());
+    expect(showConfirmToast.mock.calls[0][1]).toContain("Apps go to fast, the apps' pool");
   });
 
   it('refuses when the pool lacks the room, and says why when the server refuses', async () => {

@@ -499,7 +499,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "On Kiboto OS apps are installed only once there is a storage pool, never on the system disk."
+          "note": "On Kiboto OS apps are installed only once there is a storage pool, never on the system disk; apps kept there from before move only to the apps' pool, the one their backups and the copies kept before updates cover."
         },
         {
           "name": "App updates: told daily, by themselves if chosen, with a way back",

@@ -192,8 +192,23 @@ def get_storage_pools() -> dict[str, Any]:
         "pools": rows,
         "system_disk_kept_free": system_disk.applies(),  # no shares there: Setup asks for a pool
         # machines and apps' folders put on the system disk before there was a pool (APPSVM-4)
-        "left_on_system_disk": system_disk.left_behind(),
+        "left_on_system_disk": _with_apps_pool(system_disk.left_behind()),
     }
+
+
+def _with_apps_pool(left: dict[str, Any]) -> dict[str, Any]:
+    """Apps left on the system disk move only to the apps' pool (STORAGE-7): its name, for the card."""
+    if not left.get("apps"):
+        return left
+    from backend.hardware.pal import pool_registry
+    from backend.services import system_disk_move
+
+    try:
+        there = system_disk_move.apps_pool()
+    except system_disk_move.MoveRefused:
+        return left
+    row = next((r for r in pool_registry.load() if os.path.realpath(str(r.get("mountpoint") or "/")) == there), None)
+    return {**left, "apps_pool": str(row["name"]) if row else os.path.basename(there)}
 
 
 def _keys_unseen() -> bool:

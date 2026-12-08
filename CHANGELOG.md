@@ -790,6 +790,8 @@ Deleting a person whose private folder is still in use ends their file-sharing s
 
 On btrfs pools, quotas are turned on only once a folder gets a size limit, as the lighter simple quotas where the system supports them; a new private folder without a limit no longer slows the whole pool.
 
+Apps moved off the system disk always go to the apps' pool, so their backups and the copies kept before updates cover them; the move card says so.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

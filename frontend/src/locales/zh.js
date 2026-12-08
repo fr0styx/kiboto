@@ -14232,6 +14232,7 @@ export default {
   "sdm.pool": "存储池",
   "sdm.move": "移到存储池…",
   "sdm.too_small": "空间不足",
+  "sdm.apps_pool": "应用会放到应用所在的池 {pool}，这样它的应用备份和更新前保留的副本都能覆盖它们。",
   "sdm.sized": "{what}（{size}）",
   "sdm.vms_running": "请先关闭这些虚拟机；只要有一台在运行，就不会移动任何内容：{names}。",
   "jobs.t.sysmove": "从系统盘移到存储池",

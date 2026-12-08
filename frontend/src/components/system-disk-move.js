@@ -31,6 +31,26 @@ export function sizedWords(item) {
   return t('sdm.sized', '{what} ({size})', { what: itemWords(item), size: formatBytes(item.bytes || 0) });
 }
 
+/** Why the apps go to the apps' pool whatever pool is picked (STORAGE-7); '' without apps to move. */
+export function appsPoolWords(pool) {
+  if (!pool) return '';
+  return t(
+    'sdm.apps_pool',
+    "Apps go to {pool}, the apps' pool, so its app backups and the copies kept before updates cover them.",
+    {
+      pool,
+    }
+  );
+}
+
+/** The pools offered: only the apps' pool when nothing but apps is left (STORAGE-7). */
+export function offeredPools(data) {
+  const left = data?.left_on_system_disk || {};
+  const pools = data?.pools || [];
+  if (!left.apps_pool || left.vms) return pools;
+  return pools.filter((p) => String(p.name || p.id) === left.apps_pool);
+}
+
 /** Whether a pool has room for what would move (the pool list's free space, the room left kept). */
 export function hasRoom(pool, left) {
   return Number(pool?.free_bytes || 0) >= Number(left?.bytes || 0) + MARGIN;
@@ -58,11 +78,12 @@ async function move(pool, button) {
     }
     const moving = plan.items.filter((i) => !i.problem).map(sizedWords);
     const held = plan.items.filter((i) => i.problem).map((i) => `${itemWords(i)}: ${i.problem}`);
-    const msg = t(
+    const appsTo = plan.apps_pool ? appsPoolWords(String(plan.apps_pool).split('/').pop()) : '';
+    const msg = `${t(
       'sdm.confirm',
       '{items} move to {pool}: {need} needed, {free} free. Each app stops while its folder moves. Every file is copied and compared before the old copy is deleted.',
       { items: moving.join(', '), pool, need, free }
-    );
+    )}${appsTo ? ` ${appsTo}` : ''}`;
     showConfirmToast(
       t('sdm.confirm_title', 'Move to the pool?'),
       held.length ? `${msg}\n${held.join('\n')}` : msg,
@@ -98,7 +119,7 @@ export function renderMoveCard(container, data, doc = document) {
   );
   const pick = doc.createElement('select');
   pick.setAttribute('aria-label', t('sdm.pool', 'Pool'));
-  for (const p of data.pools || []) {
+  for (const p of offeredPools(data)) {
     const opt = doc.createElement('option');
     const name = String(p.name || p.id);
     opt.value = name;
@@ -117,7 +138,15 @@ export function renderMoveCard(container, data, doc = document) {
   button.textContent = t('sdm.move', 'Move to the pool…');
   button.disabled = !roomy;
   button.addEventListener('click', () => move(pick.value, button));
-  card.append(text, pick, button);
+  card.append(text);
+  const why = appsPoolWords(data.left_on_system_disk.apps_pool);
+  if (why) {
+    const note = doc.createElement('p');
+    note.className = 'sdm-apps-pool';
+    note.textContent = why;
+    card.append(note);
+  }
+  card.append(pick, button);
   container.append(card);
   return card;
 }

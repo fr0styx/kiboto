@@ -68,6 +68,10 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "POOL_PATH", str(storage))
     monkeypatch.setattr(runtime, "managed_host", lambda: True)
     monkeypatch.setattr(mv, "_pools_here", lambda: [os.path.realpath(pool)])
+    from backend.services import apps_place
+
+    # the apps' pool (STORAGE-7): apps move only there
+    monkeypatch.setattr(apps_place, "root", lambda: (str(pool / "appdata"), True))
     recorded = {"vms": str(data / "vms")}
     monkeypatch.setattr(places, "recorded", lambda kind: recorded.get(kind, ""))
     monkeypatch.setattr(places, "record", lambda kind, path: recorded.__setitem__(kind, path))
@@ -1064,3 +1068,68 @@ def test_a_folder_of_images_is_brought_whole(box):
     (box.storage / "isos" / "set" / "a.iso").write_bytes(b"a")
     assert mv.drop_here("isos", "storage", pool, "old") is True
     assert Path(f"{pool}/vms/isos/set/a.iso").read_bytes() == b"a" and not (box.storage / "isos").exists()
+
+
+def _apps_on_fast(box, monkeypatch):
+    """A second pool, "fast", that the apps keep their data on (apps_place), beside the chosen tank."""
+    from backend.services import apps_place
+
+    fast = box.storage / "fast"
+    fast.mkdir()
+    monkeypatch.setattr(mv, "_pools_here", lambda: [_real(box.pool), _real(fast)])
+    monkeypatch.setattr(apps_place, "root", lambda: (str(fast / "appdata"), True))
+    return fast
+
+
+def test_apps_always_go_to_the_apps_pool_whatever_pool_is_chosen(box, monkeypatch):
+    """STORAGE-7: an app moved anywhere else would be outside the apps' backups and update copies."""
+    fast = _apps_on_fast(box, monkeypatch)
+    p = mv.plan(str(box.pool))
+    app = next(i for i in p["items"] if i["kind"] == "app")
+    assert app["pool"] == _real(fast) and p["apps_pool"] == _real(fast)
+    assert p["apps_needed_bytes"] == app["bytes"] and p["needed_bytes"] < sum(i["bytes"] for i in p["items"])
+    with pytest.raises(mv.MoveRefused, match=r"Apps move only to the apps' pool \(fast\)"):
+        mv.pair("app", "jellyfin", _real(box.pool))  # the door's own check too
+    assert mv.pair("app", "jellyfin", _real(fast))[1] == os.path.join(_real(fast), "appdata", "jellyfin")
+
+    class Now:
+        def __init__(self, target, **_kw):
+            self.target = target
+
+        def start(self):
+            self.target()
+
+    monkeypatch.setattr(mv.threading, "Thread", Now)
+    mv.start(str(box.pool), owner="sam")
+    assert (fast / "appdata" / "jellyfin" / "config.xml").is_file() and not (box.pool / "appdata").exists()
+    assert (box.pool / "vms" / "vm-1").is_dir()  # the machines went to the pool chosen
+    assert box.docker.containers["jellyfin"]["source"] == os.path.join(_real(fast), "appdata", "jellyfin")
+
+
+def test_the_apps_pool_needs_room_for_the_apps(box, monkeypatch):
+    fast = _apps_on_fast(box, monkeypatch)
+    small = shutil._ntuple_diskusage(1 << 30, 0, 1 << 20)
+    big = shutil._ntuple_diskusage(100 << 30, 0, 100 << 30)
+    monkeypatch.setattr(mv.shutil, "disk_usage", lambda p: small if p == _real(fast) else big)
+    assert mv.plan(str(box.pool))["fits"] is False
+
+
+def test_without_an_apps_pool_the_apps_wait_and_the_rest_can_move(box, monkeypatch):
+    from backend.services import apps_place
+
+    monkeypatch.setattr(apps_place, "root", lambda: ("/nowhere/appdata", False))
+    items = mv.plan(str(box.pool))["items"]
+    assert next(i for i in items if i["kind"] == "app")["problem"] == mv.NO_APPS_POOL
+    assert next(i for i in items if i["kind"] == "vms")["problem"] == ""
+
+
+def test_the_pool_list_names_the_apps_pool_for_the_card(box, monkeypatch):
+    from backend.api import storage
+    from backend.hardware.pal import pool_registry
+
+    fast = _apps_on_fast(box, monkeypatch)
+    monkeypatch.setattr(pool_registry, "load", lambda: [{"name": "Fast", "mountpoint": str(fast)}])
+    assert storage._with_apps_pool({"apps": ["jellyfin"]}) == {"apps": ["jellyfin"], "apps_pool": "Fast"}
+    assert storage._with_apps_pool({"vms": 1}) == {"vms": 1}
+    monkeypatch.setattr(mv, "_pools_here", lambda: [])
+    assert storage._with_apps_pool({"apps": ["jellyfin"]}) == {"apps": ["jellyfin"]}

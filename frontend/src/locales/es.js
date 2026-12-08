@@ -14232,6 +14232,7 @@ export default {
   "sdm.pool": "Grupo",
   "sdm.move": "Mover al grupo…",
   "sdm.too_small": "no hay espacio suficiente",
+  "sdm.apps_pool": "Las apps van a {pool}, el grupo de las apps, para que sus copias de seguridad de apps y las copias hechas antes de las actualizaciones las cubran.",
   "sdm.sized": "{what} ({size})",
   "sdm.vms_running": "Apaga primero estas máquinas virtuales; no se mueve nada mientras una esté en marcha: {names}.",
   "jobs.t.sysmove": "Mover del disco del sistema a un grupo",
