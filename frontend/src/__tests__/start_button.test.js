@@ -5,7 +5,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 vi.mock('../api.js', () => {
   const api = { get: vi.fn(async () => ({})), post: vi.fn(async () => ({})), put: vi.fn(async () => ({})) };
-  return { api, default: api, auth: { getToken: () => 't', getUser: () => null } };
+  return {
+    api,
+    default: api,
+    apiFetch: vi.fn(),
+    setSessionUserProvider: vi.fn(),
+    auth: { getToken: () => 't', getUser: () => null },
+  };
 });
 
 const { DockManager } = await import('../components/dock.js');

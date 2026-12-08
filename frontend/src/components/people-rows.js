@@ -5,6 +5,7 @@
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { formatDateTime } from '../format.js';
+import { avatarHtml } from './session.js';
 
 /** One line on where the person stands. */
 export function personStatus(u) {
@@ -34,7 +35,7 @@ export function personRowHtml(u, { me, roleName, quotaText }) {
     .join('');
   return `<li class="person-row${active ? '' : ' is-off'}" data-id="${escapeHtml(u.id)}">
     <button type="button" class="person-open btn-edit-user" data-id="${escapeHtml(u.id)}">
-      <span class="person-avatar" aria-hidden="true">${escapeHtml((name[0] || 'U').toUpperCase())}</span>
+      ${avatarHtml(u, 'person-avatar')}
       <span class="person-main">
         <span class="person-name">${escapeHtml(name)}${isSelf ? ` <span class="person-you">${escapeHtml(t('users.you', 'You'))}</span>` : ''}</span>
         <span class="person-sub">@${escapeHtml(u.username)} · ${escapeHtml(roleName)}</span>

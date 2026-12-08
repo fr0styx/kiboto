@@ -11,7 +11,7 @@ vi.mock('../components/file-manager.js', () => ({ searchFiles })); // Start's fi
 vi.mock('../components/auth.js', () => ({ lockDesktop: vi.fn(), switchUser: vi.fn(), logout: vi.fn() }));
 vi.mock('../api.js', () => {
   const api = { get: vi.fn(async () => ({})), post: vi.fn(async () => ({})), put: vi.fn(async () => ({})) };
-  return { api, default: api };
+  return { api, default: api, apiFetch: vi.fn(), setSessionUserProvider: vi.fn() }; // session.js: the avatar
 });
 
 const { APPS, APP_GROUPS } = await import('../app-registry.js');
@@ -569,6 +569,11 @@ describe('the footer', () => {
     panel.toggleStart(ctx(), { opener: button });
     expect($('[data-act="power"]')).toBeNull();
     expect($('.kb-start-person').textContent).toContain('visitor');
+    expect($('.kb-start-avatar').textContent).toBe('V');
+    panel.close();
+    user = { ...OWNER, avatar_url: '/api/auth/avatar/u1?v=2' }; // My account: the picture shows here too
+    panel.openStart(ctx(), { opener: button });
+    expect($('.kb-start-avatar img.kb-avatar-img').getAttribute('src')).toContain('/api/auth/avatar/u1?v=2');
   });
 });
 

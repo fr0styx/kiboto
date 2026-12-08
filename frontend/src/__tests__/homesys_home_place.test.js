@@ -2,7 +2,12 @@
 // People rows and the person's page say so; one made on the system disk earlier says where it is.
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('../api.js', async (orig) => ({ ApiError: (await orig()).ApiError, api: { get: vi.fn() }, apiFetch: vi.fn() }));
+vi.mock('../api.js', async (orig) => ({
+  ApiError: (await orig()).ApiError,
+  api: { get: vi.fn() },
+  apiFetch: vi.fn(),
+  setSessionUserProvider: vi.fn(),
+}));
 
 const { personMarks } = await import('../components/people-rows.js');
 const { personPageHtml } = await import('../components/person-page.js');

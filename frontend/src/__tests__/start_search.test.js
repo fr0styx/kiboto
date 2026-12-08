@@ -10,7 +10,13 @@ const searchFiles = vi.hoisted(() => vi.fn());
 vi.mock('../components/file-manager.js', () => ({ searchFiles })); // Start's files row loads it when used
 vi.mock('../api.js', () => {
   const api = { get: vi.fn(async () => ({})), post: vi.fn(async () => ({})), put: vi.fn(async () => ({})) };
-  return { api, default: api, auth: { getToken: () => 't', getUser: () => null } };
+  return {
+    api,
+    default: api,
+    apiFetch: vi.fn(),
+    setSessionUserProvider: vi.fn(),
+    auth: { getToken: () => 't', getUser: () => null },
+  };
 });
 
 const { api } = await import('../api.js');

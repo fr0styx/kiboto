@@ -19,7 +19,8 @@
  */
 import { getLanguage, t } from '../../i18n.js';
 import { KibotoEventBus } from '../../event-bus.js';
-import { html } from '../../html.js';
+import { html, raw } from '../../html.js';
+import { avatarHtml } from '../session.js';
 import { closeAppMenu, openAppMenu } from '../app-menu.js';
 import { lockScreen, mayPower, openAccount, openPower, signOut, switchPerson } from '../dock/account-actions.js';
 import {
@@ -302,7 +303,7 @@ function hiddenNote() {
 function footHtml(user) {
   const name = user.display_name || user.username || '';
   return html`<button type="button" class="kb-start-person" data-act="account" title="${t('account.title', 'My account')}" data-i18n-title="account.title">
-      <span class="kb-start-avatar" aria-hidden="true">${name.slice(0, 1).toUpperCase()}</span>
+      ${raw(avatarHtml(user, 'kb-start-avatar'))}
       <span class="kb-start-person-name">${name}</span>
       <span class="sr-only">${t('account.title', 'My account')}</span>
     </button>

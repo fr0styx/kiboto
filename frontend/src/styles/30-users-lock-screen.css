@@ -235,3 +235,32 @@
 #lock-overlay .lck-unlock-btn { position: absolute; right: 6px; top: 6px; bottom: 6px; width: 32px; background: var(--ok2); border: none; border-radius: 6px; color: var(--accent-contrast-fg); font-weight: 800; cursor: pointer; align-items: center; justify-content: center; }
 #lock-overlay .lck-timeout-select { background: var(--lt-b-00000080, rgba(0,0,0,0.5)); border: 1px solid var(--kb-line-18); color: var(--kb-text-strong); border-radius: 6px; padding: 4px 8px; font-size: var(--kb-fs-xs); cursor: pointer; outline: none; }
 #lock-overlay .lck-error { font-size: var(--kb-fs-xs); color: var(--crit); margin-bottom: 12px; }
+
+/* A person's picture or coloured initial (components/avatar.js): the top bar, the user menu, the lock
+   card, Start, People and My account. The colour names are design tokens; the mix keeps the letter
+   readable on its circle in dark and light looks. */
+[data-avatar-color] {
+  --kb-av-fg: color-mix(in srgb, var(--kb-av) 72%, var(--c-text));
+  --kb-av-bg: color-mix(in srgb, var(--kb-av) 24%, var(--c-raised));
+}
+[data-avatar-color="teal"] { --kb-av: var(--c-primary-text); }
+[data-avatar-color="amber"] { --kb-av: var(--c-accent); }
+[data-avatar-color="green"] { --kb-av: var(--c-success); }
+[data-avatar-color="blue"] { --kb-av: var(--c-info-text); }
+[data-avatar-color="coral"] { --kb-av: var(--crit); }
+[data-avatar-color="gold"] { --kb-av: var(--warn); }
+[data-avatar-color="violet"] { --kb-av: var(--ss-aurora-3); }
+[data-avatar-color="slate"] { --kb-av: var(--c-neutral); }
+:is(#user-profile-flyout .ufl-avatar, #lock-overlay .lck-avatar, .topbar-user-avatar, .kb-avatar)[data-avatar-color] {
+  background: var(--kb-av-bg);
+  color: var(--kb-av-fg);
+  border-color: color-mix(in srgb, var(--kb-av) 45%, transparent);
+  box-shadow: none;
+}
+:is(#user-profile-flyout .ufl-avatar, #lock-overlay .lck-avatar, .kb-avatar).has-picture {
+  overflow: hidden;
+  padding: 0;
+  background: var(--kb-glaze-8);
+}
+#topbar-user-avatar-initial.has-picture { position: absolute; inset: 0; border-radius: 50%; }
+.kb-avatar-img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }

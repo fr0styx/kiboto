@@ -17,7 +17,7 @@ vi.mock('../api.js', () => {
     post: vi.fn(async () => ({ ok: true })),
     put: vi.fn(async () => ({})),
   };
-  return { api, default: api };
+  return { api, default: api, apiFetch: vi.fn(), setSessionUserProvider: vi.fn() };
 });
 const vmManager = { initVmManager: vi.fn(), openVmConsole: vi.fn() };
 vi.mock('../components/vm-manager.js', () => vmManager);

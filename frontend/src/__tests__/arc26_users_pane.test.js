@@ -14,7 +14,8 @@ vi.mock('../toast.js', () => ({
   showPromptToast: vi.fn(),
   showBottomSheet: vi.fn(),
 }));
-vi.mock('../components/session.js', () => ({
+vi.mock('../components/session.js', async () => ({
+  avatarHtml: (await import('../components/avatar.js')).avatarHtml,
   setCurrentUser: vi.fn(),
   getCurrentUser: () => me.current,
   fetchCurrentProfile: vi.fn(async () => {}),

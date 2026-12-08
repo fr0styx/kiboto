@@ -9,7 +9,7 @@ import axe from 'axe-core';
 vi.mock('../components/auth.js', () => ({ lockDesktop: vi.fn(), switchUser: vi.fn(), logout: vi.fn() }));
 vi.mock('../api.js', () => {
   const api = { get: vi.fn(async () => ({})), post: vi.fn(async () => ({})), put: vi.fn(async () => ({})) };
-  return { api, default: api };
+  return { api, default: api, apiFetch: vi.fn(), setSessionUserProvider: vi.fn() };
 });
 
 const { APPS, APP_GROUPS } = await import('../app-registry.js');

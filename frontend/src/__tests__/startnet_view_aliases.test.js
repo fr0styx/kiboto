@@ -41,7 +41,13 @@ vi.mock('../api.js', () => {
     post: vi.fn(async () => ({})),
     put: vi.fn(async () => ({})),
   };
-  return { api, default: api, auth: { getToken: () => 't', getUser: () => null } };
+  return {
+    api,
+    default: api,
+    apiFetch: vi.fn(),
+    setSessionUserProvider: vi.fn(),
+    auth: { getToken: () => 't', getUser: () => null },
+  };
 });
 
 const registry = await import('../app-registry.js');

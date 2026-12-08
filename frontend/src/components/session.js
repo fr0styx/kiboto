@@ -8,6 +8,7 @@ import { followAccountDesktop } from '../account-desktop-prefs.js';
 import { setLanguage, t, textsComplete } from '../i18n.js';
 import { formatRole } from './role-names.js';
 import { KibotoEventBus } from '../event-bus.js';
+import { paintAvatar } from './avatar.js';
 
 let _currentUser = null;
 
@@ -94,31 +95,26 @@ export function updateUserInterfaceElements() {
   const displayName = _currentUser.display_name || username;
   // the sign-in answer says role_id; an older server's /api/auth/me said only role
   const roleId = _currentUser.role_id || _currentUser.role || 'share_user';
-  const avatarLetter = (displayName[0] || username[0] || 'U').toUpperCase();
-
-  // Update Topbar User Pill
+  // the picture, or the initial in the person's colour (avatar.js)
   const topbarAvatar = document.getElementById('topbar-user-avatar-initial');
-  if (topbarAvatar) topbarAvatar.textContent = avatarLetter;
+  paintAvatar(topbarAvatar, _currentUser, { small: true, colorEl: topbarAvatar?.parentElement });
   const topbarName = document.getElementById('topbar-user-display-name');
   if (topbarName) topbarName.textContent = displayName;
 
   // Update Dock User Pill (backward compatibility)
-  const dockAvatar = document.getElementById('dock-user-avatar-initial');
-  if (dockAvatar) dockAvatar.textContent = avatarLetter;
+  paintAvatar(document.getElementById('dock-user-avatar-initial'), _currentUser, { small: true });
   const dockName = document.getElementById('dock-user-display-name');
   if (dockName) dockName.textContent = displayName;
 
-  // Update Lock Overlay
-  const lockAvatar = document.getElementById('lock-avatar');
-  if (lockAvatar) lockAvatar.textContent = avatarLetter;
+  // Update Lock Overlay: only ever the locked person's own picture (no one else's before sign-in)
+  paintAvatar(document.getElementById('lock-avatar'), _currentUser, { small: true });
   const lockName = document.getElementById('lock-display-name');
   if (lockName) lockName.textContent = displayName;
   const lockRole = document.getElementById('lock-role-badge');
   if (lockRole) lockRole.textContent = formatRole(roleId);
 
   // Update User Flyout
-  const flyoutAvatar = document.getElementById('user-flyout-avatar');
-  if (flyoutAvatar) flyoutAvatar.textContent = avatarLetter;
+  paintAvatar(document.getElementById('user-flyout-avatar'), _currentUser, { small: true });
   const flyoutName = document.getElementById('user-flyout-name');
   if (flyoutName) flyoutName.textContent = displayName;
   const flyoutUser = document.getElementById('user-flyout-username');
@@ -138,3 +134,5 @@ export function updateUserInterfaceElements() {
 
 // Role names live in role-names.js (UX-24); re-exported for older imports
 export { formatRole, ROLE_IDS } from './role-names.js';
+// One avatar renderer for every place (avatar.js), handed on from here so lazy modules don't split it out
+export { avatarHtml, avatarLetter, paintAvatar, AVATAR_COLORS } from './avatar.js';

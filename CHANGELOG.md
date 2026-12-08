@@ -988,6 +988,8 @@ Each person can have a picture: an upload, one of their own photos in Kiboto or 
 
 People change their own display name, and adults their e-mail address with their current password; kids change their name only, guests nothing (API first; My account follows).
 
+A person's picture shows wherever their initial showed: the top bar, the user menu, Start, People and their own lock screen; without one, their initial in the colour they picked.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

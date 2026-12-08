@@ -19,7 +19,13 @@ vi.mock('../api.js', () => {
     post: vi.fn(async () => ({})),
     put: vi.fn(async () => ({})),
   };
-  return { api, default: api, auth: { getToken: () => 't', getUser: () => null } };
+  return {
+    api,
+    default: api,
+    apiFetch: vi.fn(),
+    setSessionUserProvider: vi.fn(),
+    auth: { getToken: () => 't', getUser: () => null },
+  };
 });
 
 const { APPS, APP_GROUPS, APP_VIEWS, VIEW_ALIASES } = await import('../app-registry.js');
