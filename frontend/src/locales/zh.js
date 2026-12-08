@@ -2480,6 +2480,8 @@ export default {
   "sftp.saved_restarted": "已保存。SFTP 已在端口 {port} 上重新启动。",
   "sftp.saved": "SFTP 设置已保存。",
   "sftp.add_user": "添加 SFTP 用户",
+  "sftp.covers_homes": "此账户的一个文件夹包含他人的私人文件夹，因此不再提供。请删除该账户，再用其他文件夹重新添加。",
+  "sftp.named_like_person": "现在有一个人使用了此账户的名称，因此它不再打开此人的私人文件夹，而是使用上面的文件夹。它之前的文件没有被移动。",
   "fm.organize_media": "整理媒体文件",
   "media.title": "影视媒体整理与重命名",
   "media.desc": "轻量级正则启发式解析器，自动将下载文件整理为标准 Plex / Jellyfin 影视库目录结构。",

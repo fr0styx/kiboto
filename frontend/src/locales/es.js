@@ -2480,6 +2480,8 @@ export default {
   "sftp.saved_restarted": "Guardado. SFTP se ha reiniciado en el puerto {port}.",
   "sftp.saved": "Ajustes de SFTP guardados.",
   "sftp.add_user": "Añadir usuario SFTP",
+  "sftp.covers_homes": "Una carpeta de esta cuenta contiene las carpetas privadas de las personas, así que ya no se sirve. Elimina la cuenta y vuelve a añadirla con otras carpetas.",
+  "sftp.named_like_person": "Ahora una persona tiene el nombre de esta cuenta, así que ya no abre su carpeta privada: usa la carpeta de arriba. Sus archivos anteriores no se movieron.",
   "fm.organize_media": "Organizar medios",
   "media.title": "Organizador y Renombrador de Medios",
   "media.desc": "Analizador heurístico regex que reorganiza descargas en estructuras estándar para Plex / Jellyfin.",

@@ -2480,6 +2480,8 @@ export default {
   "sftp.saved_restarted": "Enregistré. SFTP a redémarré sur le port {port}.",
   "sftp.saved": "Réglages SFTP enregistrés.",
   "sftp.add_user": "Ajouter un utilisateur SFTP",
+  "sftp.covers_homes": "Un dossier de ce compte contient les dossiers privés des personnes : il n'est donc plus servi. Supprimez le compte et ajoutez-le de nouveau avec d'autres dossiers.",
+  "sftp.named_like_person": "Une personne porte désormais le nom de ce compte : il n'ouvre donc plus son dossier privé et utilise le dossier ci-dessus. Ses fichiers précédents n'ont pas été déplacés.",
   "fm.organize_media": "Organiser les médias",
   "media.title": "Organisateur & renommage de médias",
   "media.desc": "Analyseur heuristique regex réorganisant les téléchargements au format standard Plex / Jellyfin.",

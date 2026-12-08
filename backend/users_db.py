@@ -696,7 +696,22 @@ def checked_username(username: str) -> str:
         raise SaidError("A username can't start with a dot or contain slashes.", "username_unsafe")
     if machine_account(username_clean):
         raise SaidError("That name belongs to one of the machine's own accounts. Choose another.", "username_machine")
+    for holds in list(_NAME_HOLDERS):
+        said = holds(username_clean)
+        if said:
+            raise SaidError(said, "username_held")
     return username_clean
+
+
+# hook(name) -> a sentence when another kind of account already has that name, else "": SFTP's
+# own accounts (sftp_engine), which this module must not import. A person named like one would
+# share its sign-in name, and an old SFTP account could open the new person's folder (OS10-SEC-3).
+_NAME_HOLDERS: list[Any] = []
+
+
+def on_name_check(hook: Any) -> None:
+    if hook not in _NAME_HOLDERS:
+        _NAME_HOLDERS.append(hook)
 
 
 # Kiboto OS: each person is also an account of the machine (samba_host.ensure_accounts). A person

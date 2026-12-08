@@ -153,8 +153,8 @@ describe('Feature 4: SFTP file access Card & User Management', () => {
       }
       if (url === '/api/sftp/users') {
         return Promise.resolve([
-          { username: 'chroot_alice', read_only: true, home_dir: '/home/chroot_alice' },
-          { username: 'sync_bob', read_only: false, home_dir: '/home/sync_bob' },
+          { username: 'chroot_alice', read_only: true, home_dir: '/home/chroot_alice', named_like_person: true },
+          { username: 'sync_bob', read_only: false, home_dir: '/home/sync_bob', covers_homes: true },
         ]);
       }
       return Promise.reject(new Error(`Unknown url: ${url}`));
@@ -171,6 +171,10 @@ describe('Feature 4: SFTP file access Card & User Management', () => {
     expect(usersList.textContent).toContain('Read only');
     expect(usersList.textContent).toContain('sync_bob');
     expect(usersList.textContent).toContain('Read and write');
+    // an account made before OS10-SEC-3 with the homes folder says it is no longer served
+    expect(usersList.querySelectorAll('.sftp-covers-homes').length).toBe(1);
+    // an old account a person is now named like says why it lands in its own folder
+    expect(usersList.querySelectorAll('.sftp-named-like-person').length).toBe(1);
 
     const hint = document.getElementById('sftp-quick-connect-hint');
     expect(hint.textContent).toContain('sftp -P 2222 chroot_alice@');

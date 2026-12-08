@@ -23,6 +23,7 @@ def env(tmp_path, monkeypatch):
     (tmp_path / "data" / "sftp").mkdir(parents=True)
     for name in ("sftpu", "oldu"):  # homes as Kiboto makes them (OS9-FILESMEDIA-16)
         (tmp_path / "pool" / "homes" / name).mkdir(parents=True)
+        (tmp_path / "pool" / "sftp" / name).mkdir(parents=True)  # an SFTP account's own folder (OS10-SEC-3)
     return {
         "db": db,
         "data": tmp_path / "data",

@@ -104,6 +104,36 @@ def combine_upstreams(shares: list[str]) -> str:
     return " ".join(parts)
 
 
+SFTP_OWN = "sftp"  # the storage folder holding the own folder of each SFTP account given no folders
+
+
+def sftp_own_folder(pool_path: str, username: str) -> str:
+    """The folder of its own an SFTP account given no folders lands in: <storage>/sftp/<name>."""
+    return os.path.join(pool_path, SFTP_OWN, username.strip().lower())
+
+
+def sftp_no_folder_root(pool_path: str, entry: dict, person_named_so: bool) -> str:
+    """Where an SFTP account given no folders lands. One made since OS10-SEC-3 (`own_folder`) has a
+    folder of its own. One made before keeps homes/<name>, where its files are, while no person has
+    its name; once a person does, it lands in its own folder instead: it opened that person's
+    private folder with a password the administrator chose (OS10-SEC-3). Files are never moved."""
+    name = str(entry.get("username") or "")
+    if entry.get("own_folder") or person_named_so:
+        return sftp_own_folder(pool_path, name)
+    from backend import places  # where Kiboto OS keeps homes (C3-7)
+
+    return os.path.join(places.homes_root(), name.strip().lower())
+
+
+def sftp_folders(shares: list, pool_path: str) -> list[str]:
+    """The folders an SFTP account may be served: only those the serve rules allow, and none that
+    is, holds or lies inside people's private folders (share_homes.covers, OS10-SEC-3)."""
+    from backend.services import share_homes
+
+    found = (safe_serve_root(s if os.path.isabs(s) else os.path.join(pool_path, s), pool_path) for s in shares)
+    return [r for r in found if r and not share_homes.covers(r)]
+
+
 def _counted_here(argv: list[str]) -> bool:
     """An account's guesses are one budget, whichever door they come through (the web sign-in, the
     WebDAV page, WebDAV, SFTP); a name with no account has its own. Its lock is checked first, and a
@@ -121,6 +151,15 @@ def _account(username: str, db_path: str | None) -> dict | None:
         return get_user_by_username(username, db_path=db_path)
     except sqlite3.Error:
         return None
+
+
+def _person_named(username: str, db_path: str | None) -> bool:
+    """Whether a person has this name; True when the account store can't be read, so an SFTP
+    account made before OS10-SEC-3 is never handed a private folder on a guess."""
+    try:
+        return get_user_by_username(username.strip().lower(), db_path=db_path) is not None
+    except sqlite3.Error:
+        return True
 
 
 def main():
@@ -171,14 +210,7 @@ def main():
                         if authenticated:
                             is_read_only = bool(u.get("read_only", False))
                             # only folders the serve rules allow; an account left with none is refused
-                            shares = [
-                                r
-                                for r in (
-                                    safe_serve_root(s if os.path.isabs(s) else os.path.join(pool_path, s), pool_path)
-                                    for s in u.get("shares", [])
-                                )
-                                if r
-                            ]
+                            shares = sftp_folders(list(u.get("shares") or []), pool_path)
                             if u.get("shares") and not shares:
                                 authenticated = False
                                 break
@@ -192,9 +224,7 @@ def main():
                                     authenticated = False
                                     break
                             else:
-                                from backend import places  # where Kiboto OS keeps homes (C3-7)
-
-                                target_root = os.path.join(places.homes_root(), username.lower())
+                                target_root = sftp_no_folder_root(pool_path, u, _person_named(username, db_path))
                             break
         except Exception:
             ignored("backend.services.rclone_auth_proxy.main")

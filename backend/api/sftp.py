@@ -5,6 +5,9 @@ Exposes status, toggles, configuration, and user permissions for inbound SFTP fi
 
 import asyncio
 import logging
+import os
+import re
+import sqlite3
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -121,8 +124,41 @@ async def list_sftp_users():
         item = dict(u)
         if item.get("password"):
             item["password"] = "********"
+        item.update(_where(item))
         safe_users.append(item)
     return safe_users
+
+
+def _is_person(name: str) -> bool:
+    """Whether a Kiboto account has this name. An SFTP account named like a person shared their
+    sign-in name, and one made before the person could open their folder (OS10-SEC-3)."""
+    from backend.users_db import get_user_by_username
+
+    clean = re.sub(r"[^a-zA-Z0-9_-]+", "", (name or "").strip().lower())  # as the account is stored
+    try:
+        return bool(clean and get_user_by_username(clean))
+    except sqlite3.Error:
+        return True  # can't tell: the name is refused rather than shadowing a person
+
+
+def _where(user: dict) -> dict:
+    """What the list shows of an account's folders: `home_dir`, where it lands; `covers_homes` for
+    an account made before OS10-SEC-3 with a folder holding people's private folders, which is no
+    longer served; `named_like_person` for one made before with no folders whose name a person now
+    has, which lands in its own folder instead of homes/<name> (its files were not moved)."""
+    from backend import config
+    from backend.services import share_homes
+    from backend.services.rclone_auth_proxy import sftp_no_folder_root
+
+    pool = getattr(config, "POOL_PATH", "/mnt/user")
+    shares = [str(s) for s in user.get("shares") or []]
+    full = [s if os.path.isabs(s) else os.path.join(pool, s) for s in shares]
+    shadows = not full and not user.get("own_folder") and _is_person(str(user.get("username") or ""))
+    return {
+        "home_dir": ", ".join(full) if full else sftp_no_folder_root(pool, user, shadows),
+        "covers_homes": any(share_homes.covers(p) for p in full),
+        "named_like_person": shadows,
+    }
 
 
 @router.post(
@@ -132,6 +168,12 @@ async def list_sftp_users():
 async def create_sftp_user(req: SFTPUserCreateRequest):
     """Creates a new dedicated SFTP user with designated share access."""
     engine = get_sftp_engine()
+    if _is_person(req.username):
+        raise HTTPException(
+            status_code=400,
+            detail="That is the name of a person in Kiboto. Choose another name: "
+            "a person signs in to SFTP with their own Kiboto account.",
+        )
     if req.password:
         from backend.password_policy import password_problem
 

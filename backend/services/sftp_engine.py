@@ -10,6 +10,7 @@ import logging
 import os
 import re
 import socket
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -19,6 +20,7 @@ from typing import Any, Optional
 from pydantic import BaseModel, Field
 
 from backend import legacy_names, product, runtime
+from backend import users_db as _users_db
 from backend.config import DATA_DIR, POOL_PATH, docker_sock, logger
 from backend.fsutil import atomic_write_json, protected_rclone_excludes, read_json
 from backend.ignored_errors import ignored
@@ -118,6 +120,79 @@ class SFTPStatus(BaseModel):
     sidecar_status: str = "not_found"
     config_path: str = Field(default_factory=lambda: SFTP_CONFIG_FILE)  # not in the API schema: it depends on DATA_DIR
     quick_connect: str = ""
+
+
+def make_own_folder(username: str, pool: str) -> str:
+    """Makes the folder of its own that an SFTP account with no folders reaches (OS10-SEC-3).
+    On Kiboto OS through the host door, as a shared folder is made; ValueError when it can't be."""
+    from backend.services.rclone_auth_proxy import sftp_own_folder
+
+    path = sftp_own_folder(pool, username)
+    if os.path.isdir(path):
+        return path
+    try:
+        if runtime.managed_host():
+            from backend.hardware.pal_storage import get_storage_platform
+
+            make = getattr(get_storage_platform(), "make_share_folder", None)
+            if make is None:
+                raise RuntimeError("this system's shared folders are not Kiboto's to make")
+            make(path)
+        else:
+            os.makedirs(path, exist_ok=True)
+    except (OSError, RuntimeError) as e:
+        raise ValueError(f"The SFTP account's own folder could not be made: {e}") from e
+    return path
+
+
+def person_named(name: str) -> bool:
+    """Whether a person (a Kiboto account) has this name; True when that can't be read, so an old
+    SFTP account is never handed a private folder on a guess."""
+    try:
+        return bool(name and _users_db.get_user_by_username(name.strip().lower()))
+    except sqlite3.Error:
+        return True
+
+
+def own_folders_missing() -> list[tuple[str, bool]]:
+    """SFTP accounts with no folders that land in a folder of their own which is missing, as (name,
+    whether it is an account made before OS10-SEC-3 whose name a person has)."""
+    from backend import config as _config
+    from backend.services.rclone_auth_proxy import sftp_own_folder
+
+    pool = getattr(_config, "POOL_PATH", "/mnt/user")
+    raw = read_json(SFTP_USERS_FILE, [])
+    found = []
+    for u in raw if isinstance(raw, list) else []:
+        name = str(u.get("username") or "") if isinstance(u, dict) else ""
+        if not name or u.get("shares") or os.path.isdir(sftp_own_folder(pool, name)):
+            continue
+        if u.get("own_folder"):
+            found.append((name, False))
+        elif person_named(name):
+            found.append((name, True))
+    return found
+
+
+def _make_missing_own_folders() -> None:
+    """At each start: an account that lands in a folder of its own gets it, so it still signs in.
+    An account made before OS10-SEC-3 keeps homes/<name> unless a person has its name; then it
+    lands in its own (empty) folder, its files stay where they are, and one line says so."""
+    from backend import config as _config
+
+    for name, shadows in own_folders_missing():
+        try:
+            path = make_own_folder(name, getattr(_config, "POOL_PATH", "/mnt/user"))
+        except ValueError:
+            logger.warning("[SFTP] the own folder of SFTP account %s could not be made", name, exc_info=True)
+            continue
+        if shadows:
+            logger.warning(
+                "[SFTP] a person is named %s: the SFTP account of that name now lands in %s, not in the "
+                "person's private folder; its earlier files were not moved",
+                name,
+                path,
+            )
 
 
 class SFTPEngine:
@@ -308,11 +383,18 @@ Match Group sftpusers
         from backend.fsutil import safe_serve_root
 
         pool = getattr(_config, "POOL_PATH", "/mnt/user")
+        from backend.services import share_homes
+
         for s in user_data.get("shares", []) or []:
-            if safe_serve_root(s if os.path.isabs(str(s)) else os.path.join(pool, str(s)), pool) is None:
+            root = safe_serve_root(s if os.path.isabs(str(s)) else os.path.join(pool, str(s)), pool)
+            if root is None:
                 raise ValueError(
                     f"'{s}' cannot be shared over SFTP: it is outside the shares or holds Kiboto's own data."
                 )
+            if share_homes.covers(root):
+                raise ValueError(f"'{s}' holds people's private folders: choose a folder outside the homes folder.")
+        if not user_data.get("shares"):
+            make_own_folder(username, pool)
 
         user_entry = {
             "username": username,
@@ -323,6 +405,7 @@ Match Group sftpusers
             "read_only": bool(user_data.get("read_only", False)),
             "enabled": True,
             "created_at": user_data.get("created_at"),
+            "own_folder": not user_data.get("shares"),  # lands in <storage>/sftp/<name> (OS10-SEC-3)
         }
         users.append(user_entry)
         atomic_write_json(SFTP_USERS_FILE, users)
@@ -581,6 +664,7 @@ Match Group sftpusers
         cfg = self.save_config({"enabled": True})
         port = cfg.get("port", 2222)
         logger.info(f"[SFTP] Starting SFTP service on port {port}...")
+        _make_missing_own_folders()
 
         # 1. Try Docker sidecar first if Docker socket exists
         started_sidecar = False
@@ -724,3 +808,15 @@ def get_sftp_engine() -> SFTPEngine:
     if _SFTP_ENGINE is None:
         _SFTP_ENGINE = SFTPEngine()
     return _SFTP_ENGINE
+
+
+def _holds_name(name: str) -> str:
+    """users_db's name check: a new person may not take an SFTP account's name (OS10-SEC-3)."""
+    raw = read_json(SFTP_USERS_FILE, [])
+    taken = isinstance(raw, list) and any(
+        isinstance(u, dict) and str(u.get("username") or "").strip().lower() == name for u in raw
+    )
+    return "An SFTP account already has that name. Choose another, or delete the SFTP account first." if taken else ""
+
+
+_users_db.on_name_check(_holds_name)

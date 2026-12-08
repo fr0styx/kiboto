@@ -2132,6 +2132,8 @@ export async function openSftpUsersModal(onSuccess) {
                 <div class="cv-xs-muted-mono">
                   ${escapeHtml(t('chassis.chroot', 'Chroot: {path}', { path: u.home_dir || '/home/' + u.username }))}
                 </div>
+                ${u.named_like_person ? `<div class="cv-xs-muted-mono sftp-named-like-person" role="note">${escapeHtml(t('sftp.named_like_person', "A person now has this account's name, so it no longer opens their private folder: it uses the folder above. Its earlier files were not moved."))}</div>` : ''}
+                ${u.covers_homes ? `<div class="cv-xs-muted-mono sftp-covers-homes" role="note">${escapeHtml(t('sftp.covers_homes', "A folder of this account holds people's private folders, so it is no longer served. Delete the account and add it again with other folders."))}</div>` : ''}
               </div>
               <button class="btn-pill-toggle btn-delete-sftp-user is-danger is-small" data-user="${escapeHtml(u.username)}">
                 ${t('chassis.delete', 'Delete')}

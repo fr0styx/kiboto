@@ -2480,6 +2480,8 @@ export default {
   "sftp.saved_restarted": "Saved. SFTP started again on port {port}.",
   "sftp.saved": "SFTP settings saved.",
   "sftp.add_user": "Add SFTP user",
+  "sftp.covers_homes": "A folder of this account holds people's private folders, so it is no longer served. Delete the account and add it again with other folders.",
+  "sftp.named_like_person": "A person now has this account's name, so it no longer opens their private folder: it uses the folder above. Its earlier files were not moved.",
   "fm.organize_media": "Organize media",
   "media.title": "Media organizer & renamer",
   "media.desc": "Sorts downloaded films and series into the folder layout Plex and Jellyfin expect.",
