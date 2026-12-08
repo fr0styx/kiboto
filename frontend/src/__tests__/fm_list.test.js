@@ -191,28 +191,37 @@ describe('folder sizes for the rows in view', () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     try {
       const calls = [];
+      // the second answer waits until the test lets it go: a draw the page schedules by itself
+      // (requestAnimationFrame) asks again for pending folders, and on a busy machine it could land
+      // before the "…" is read
+      let release = () => {};
+      const held = new Promise((r) => (release = r));
       api.post.mockImplementation((url, body) => {
         if (url !== '/api/fs/folder-sizes') return Promise.resolve({});
         calls.push(body.paths);
         const second = calls.length > 1;
-        return Promise.resolve({
+        const answer = {
           sizes: {
             '/mnt/user/Photos': { bytes: 5 * 1024 * 1024, items: 3, state: 'ok' },
             '/mnt/user/Music': second
               ? { bytes: 2048, items: 1, state: 'ok' }
               : { bytes: null, items: null, state: 'pending' },
           },
-        });
+        };
+        return second ? held.then(() => answer) : Promise.resolve(answer);
       });
       resetFolderSizes();
       fm.renderViewport();
       expect(calls[0].sort()).toEqual(['/mnt/user/Music', '/mnt/user/Photos']);
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.waitFor(() => expect(folderSize('/mnt/user/Music')?.state).toBe('pending'));
       fm.renderViewport();
       expect(rowOf('Photos').querySelector('.fm-col-size').textContent).toBe('5 MB');
       expect(rowOf('Music').querySelector('.fm-col-size').textContent).toBe('…');
-      await vi.advanceTimersByTimeAsync(3100); // pending: asked again a few seconds later
+      // pending: asked again, on the next draw or a few seconds later, for the pending one only
+      await vi.advanceTimersByTimeAsync(3100);
       expect(calls[1]).toEqual(['/mnt/user/Music']);
+      release();
+      await vi.waitFor(() => expect(folderSize('/mnt/user/Music')?.state).toBe('ok'));
       fm.renderViewport();
       expect(rowOf('Music').querySelector('.fm-col-size').textContent).toBe('2 KB');
       fm.renderViewport();
