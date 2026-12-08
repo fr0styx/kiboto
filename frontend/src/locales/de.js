@@ -5292,6 +5292,7 @@ export default {
   "dh.all_good": "Keine Anzeichen von Problemen. Nichts zu tun.",
   "dh.self_tests": "Selbsttests",
   "dh.tests_hint": "Ein kurzer Test dauert etwa zwei Minuten; ein langer liest das ganze Laufwerk und kann Stunden dauern. Das Laufwerk bleibt dabei nutzbar.",
+  "dh.tests_none": "Die Festplatte einer virtuellen Maschine hat keine eigenen Selbsttests: Hier gibt es nichts auszuführen.",
   "dh.run_short": "Kurzen Test starten",
   "dh.all_readings": "Alle Messwerte",
   "dh.loading": "Wird geladen…",

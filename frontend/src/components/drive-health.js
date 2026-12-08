@@ -251,15 +251,25 @@ export function syncHooks(root) {
   });
 }
 
-function testsSectionHtml(tests, detail, active) {
+function testsSectionHtml(tests, detail, active, noTests = false) {
   const rows = mergeTests(tests && tests.history, detail && detail.self_test_log);
+  // a virtual machine's disk runs no self-tests: no buttons that could only fail
+  const hint = noTests
+    ? t('dh.tests_none', "A virtual machine's disk has no self-tests of its own: there is nothing to run here.")
+    : t(
+        'dh.tests_hint',
+        'A short test takes about two minutes; a long one reads the whole drive and can take hours. The drive stays usable meanwhile.'
+      );
+  const run = noTests
+    ? ''
+    : `<button type="button" class="btn-pill-toggle" data-dh-test="short"${active ? ' disabled' : ''}>${escapeHtml(t('dh.run_short', 'Run a short test'))}</button>
+        <button type="button" class="btn-pill-toggle" data-dh-test="long"${active ? ' disabled' : ''}>${escapeHtml(t('dh.run_long', 'Run a long test'))}</button>`;
   return `<section class="dh-section">
       <h4>${escapeHtml(t('dh.self_tests', 'Self-tests'))}</h4>
-      <p class="dh-hint">${escapeHtml(t('dh.tests_hint', 'A short test takes about two minutes; a long one reads the whole drive and can take hours. The drive stays usable meanwhile.'))}</p>
+      <p class="dh-hint">${escapeHtml(hint)}</p>
       ${progressHtml(active)}
       <div class="dh-test-buttons">
-        <button type="button" class="btn-pill-toggle" data-dh-test="short"${active ? ' disabled' : ''}>${escapeHtml(t('dh.run_short', 'Run a short test'))}</button>
-        <button type="button" class="btn-pill-toggle" data-dh-test="long"${active ? ' disabled' : ''}>${escapeHtml(t('dh.run_long', 'Run a long test'))}</button>
+        ${run}
         <button type="button" class="btn-pill-toggle" data-dh-find>${escapeHtml(t('dh.find', 'Find this drive'))}</button>
       </div>
       <ul class="dh-tests" id="dh-tests">${testRowsHtml(rows)}</ul>${testsMoreHtml(rows)}
@@ -311,7 +321,7 @@ export function detailHtml(drive, detail, tests) {
     ${sleepNoteHtml(health, asleep)}${claimHtml(health, notes)}
     ${findingsSectionHtml(health, serial)}
     ${timelineSectionHtml()}
-    ${testsSectionHtml(tests, detail, active)}
+    ${testsSectionHtml(tests, detail, active, Boolean(health?.no_self_test || drive.no_self_test))}
     <section class="dh-section" id="dh-newcheck" hidden></section>
     <div class="dh-schedule" id="dh-schedule"></div>
     <div id="dh-schedule-edit"></div>
@@ -661,6 +671,8 @@ export function initDriveHealth() {
 // --- the fleet, a drive's make-up and outlook, its history, the schedule, the report ---
 
 const years = (hours) => (hours ? Math.round((hours / 8766) * 10) / 10 : null);
+// hours on, when a number (a disk without SMART reads "N/A (Flash Media)"): 0 otherwise
+const hoursOn = (d) => (Number.isFinite(Number(d.power_on_hours)) ? Number(d.power_on_hours) : 0);
 
 /** One line about all drives: space, the hottest one now, the oldest one, how many sleep. */
 export function fleetHtml(drives) {
@@ -671,12 +683,14 @@ export function fleetHtml(drives) {
   const warm = drives.filter((d) => d.temp != null).sort((a, b) => b.temp - a.temp)[0];
   if (warm)
     bits.push(t('dh.fleet_hottest', 'warmest {name} at {temp} °C', { name: warm.dev, temp: Math.round(warm.temp) }));
-  const old = drives.filter((d) => d.power_on_hours).sort((a, b) => b.power_on_hours - a.power_on_hours)[0];
-  if (old)
+  // only with a number: "oldest vda, years on" was said of disks that report no hours
+  const old = drives.filter((d) => hoursOn(d) > 0).sort((a, b) => hoursOn(b) - hoursOn(a))[0];
+  const oldYears = old ? years(hoursOn(old)) : null;
+  if (old && oldYears)
     bits.push(
       t('dh.fleet_oldest', 'oldest {name}, {y, plural, one {# year} other {# years}} on', {
         name: old.dev,
-        y: years(old.power_on_hours),
+        y: oldYears,
       })
     );
   const asleep = drives.filter((d) => d.asleep).length;

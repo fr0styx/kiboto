@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   fleetHtml,
+  detailHtml,
   kindText,
   aboutHtml,
   historyBody,
@@ -21,6 +22,33 @@ describe('Drive Health revamp', () => {
     expect(html).toContain('oldest sda, 2 years on');
     expect(html).toContain('1 asleep');
     expect(fleetHtml([])).toBe('');
+  });
+
+  it('names the oldest drive only with a number of years', () => {
+    // a disk without SMART reports no hours, only words: "oldest vda, years on" was said of it
+    const noHours = fleetHtml([
+      { dev: 'vda', capacity_bytes: 24e9, power_on_hours: 'N/A (Flash Media)' },
+      { dev: 'vdb', capacity_bytes: 2e9, power_on_hours: null },
+    ]);
+    expect(noHours).not.toContain('oldest');
+    expect(fleetHtml([{ dev: 'sda', power_on_hours: 3 }])).not.toContain('oldest'); // rounds to 0 years
+    const mixed = fleetHtml([
+      { dev: 'vda', power_on_hours: 'N/A' },
+      { dev: 'sda', power_on_hours: '17532' },
+    ]);
+    expect(mixed).toContain('oldest sda, 2 years on');
+  });
+
+  it("offers no self-test on a virtual machine's disk", () => {
+    const tests = { history: [], active_test: null };
+    const real = detailHtml({ dev: 'sda', model: 'Example HDD' }, { drive_health: {} }, tests);
+    expect(real).toContain('data-dh-test="long"');
+    expect(real).toContain('data-dh-test="short"');
+    const vda = detailHtml({ dev: 'vda', model: 'Virtual disk (24.0 GB)', no_self_test: true }, null, tests);
+    expect(vda).not.toContain('data-dh-test=');
+    expect(vda).toContain('has no self-tests of its own');
+    const fromDetail = detailHtml({ dev: 'vda' }, { drive_health: { no_self_test: true } }, tests);
+    expect(fromDetail).not.toContain('data-dh-test=');
   });
 
   it('names the kind of drive', () => {

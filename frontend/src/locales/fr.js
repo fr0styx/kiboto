@@ -5292,6 +5292,7 @@ export default {
   "dh.all_good": "Aucun signe de problème. Rien à faire.",
   "dh.self_tests": "Autotests",
   "dh.tests_hint": "Un test court prend environ deux minutes ; un test long lit tout le disque et peut durer des heures. Le disque reste utilisable pendant ce temps.",
+  "dh.tests_none": "Le disque d'une machine virtuelle n'a pas d'autotests : il n'y a rien à lancer ici.",
   "dh.run_short": "Lancer un test court",
   "dh.all_readings": "Toutes les mesures",
   "dh.loading": "Chargement…",

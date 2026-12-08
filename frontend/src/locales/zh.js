@@ -5292,6 +5292,7 @@ export default {
   "dh.all_good": "没有发现问题，无需操作。",
   "dh.self_tests": "自检",
   "dh.tests_hint": "快速测试约需两分钟；完整测试会读取整块硬盘，可能需要数小时。期间硬盘仍可正常使用。",
+  "dh.tests_none": "虚拟机的硬盘没有自己的自检：这里无需运行任何测试。",
   "dh.run_short": "运行快速测试",
   "dh.all_readings": "全部读数",
   "dh.loading": "正在加载…",

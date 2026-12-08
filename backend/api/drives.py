@@ -66,6 +66,7 @@ def _summary(disk: dict[str, Any], detail: dict[str, Any]) -> dict[str, Any]:
         "reading_ts": health.get("reading_ts"),
         "active_test": active,
         "error": detail.get("error"),
+        **({"no_self_test": True} if health.get("no_self_test") else {}),  # a virtual machine's disk
         **_record(health, dev, serial or disk.get("serial") or ""),
     }
 
@@ -177,6 +178,9 @@ def drive_history(dev: str, days: int = 30) -> dict[str, Any]:
 
 
 DEV_RE = DRIVE_NAME_RE
+# a kernel name that is not a whole drive: a partition (vdb1, sda2, nvme0n1p1) or a name cut short or
+# too long (vd, vdaaa). The history refused them; the timeline took them for a serial number.
+NOT_A_DRIVE_RE = re.compile(r"(x?vd|sd)[a-z]*[0-9]*|nvme[0-9]+(n[0-9]+(p[0-9]+)?)?")
 
 
 def _dev_and_serial(key: str) -> tuple[str | None, str]:
@@ -188,7 +192,7 @@ def _dev_and_serial(key: str) -> tuple[str | None, str]:
     by_dev = drive_serials_by_dev()
     if DEV_RE.fullmatch(key):
         return key, by_dev.get(key, "")
-    if not SERIAL_RE.match(key):
+    if not SERIAL_RE.match(key) or NOT_A_DRIVE_RE.fullmatch(key):
         raise HTTPException(status_code=400, detail="Invalid drive.")
     dev = next((d for d, s in by_dev.items() if s.strip().upper() == key.upper()), None)
     return dev, key

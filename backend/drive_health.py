@@ -903,6 +903,8 @@ def _rules_age(
         )
     # Kiboto's newest run that ran to its end: one stopped before it finished tested nothing
     last_test = next((x for x in tests or [] if str(x.get("status") or "").upper() != "ABORTED"), None)
+    if r.get("no_self_test"):
+        return  # a virtual machine's disk: no self-test to run, so none to ask for
     if last_test is None or (now - float(last_test.get("ts") or 0)) > TEST_STALE_DAYS * 86400:
         out.append(
             _f(

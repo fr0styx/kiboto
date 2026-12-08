@@ -972,7 +972,7 @@ VALID_DEV_PATTERN = re.compile(r"^(sd[a-z]+|nvme[0-9]+n[0-9]+|vd[a-z]+|xvd[a-z]+
 # (vda; xvda on Xen), which a Kiboto OS machine in a VM has. No partitions (vda1), nothing else.
 DRIVE_NAME_RE = re.compile(r"^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+|x?vd[a-z]{1,2})$")
 # sysfs gives some drives only their PCI vendor id ("0x1af4" for a virtio disk) and no model
-_VENDOR_NAMES = {"0x1af4": "Virtio block device"}
+_VENDOR_NAMES = {"0x1af4": "Virtual disk"}
 
 
 def _parse_self_test_log(doc: Any) -> Any:
@@ -1188,8 +1188,13 @@ def drive_health_for(dev_name: str, doc: dict | None) -> dict:
         samples = get_smart_history_samples(dev_name)
         if readings is None and samples:  # a sleeping drive is judged on its history
             readings = drive_health.from_history(samples[-1])
+        virtual = virtual_disk(dev_name, HOST_SYS)  # a virtual machine's disk runs no self-tests
+        if readings is not None and virtual:
+            readings["no_self_test"] = True
         _note_sas_media(readings, serials, samples)
         result = drive_health.assess(readings, samples, get_smart_test_history(dev_name, 5))
+        if virtual:
+            result["no_self_test"] = True
         result = drive_acks.apply_acks(result, *serials)
         ids = tuple(s for s in serials if s)
         result.update(drive_record.extras(readings, samples, _drive_model(dev_name), ids, trends=result.get("trends")))
@@ -1502,7 +1507,7 @@ def _sysfs_removable_fallback(dev_name: str) -> tuple[str, str, str, str, str] |
     cap_str = f"{(int(sys_size) * 512) / (1024**3):.1f} GB" if sys_size.isdigit() and int(sys_size) > 0 else ""
     combined = f"{sys_vendor} {sys_model}".strip()
     if not sys_model and sys_vendor.lower() in _VENDOR_NAMES:
-        combined = _VENDOR_NAMES[sys_vendor.lower()]  # "Virtio block device", not "0x1af4"
+        combined = _VENDOR_NAMES[sys_vendor.lower()]  # "Virtual disk", not "0x1af4"
     model = f"{combined} ({cap_str})".strip() if cap_str else combined
     serial = "N/A (Removable Media)" if sys_removable else "N/A"
     raw_text = (

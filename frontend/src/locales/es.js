@@ -5292,6 +5292,7 @@ export default {
   "dh.all_good": "Ningún signo de problemas. Nada que hacer.",
   "dh.self_tests": "Autopruebas",
   "dh.tests_hint": "Una prueba corta dura unos dos minutos; una larga lee todo el disco y puede durar horas. El disco sigue utilizable mientras tanto.",
+  "dh.tests_none": "El disco de una máquina virtual no tiene autopruebas propias: aquí no hay nada que ejecutar.",
   "dh.run_short": "Hacer una prueba corta",
   "dh.all_readings": "Todas las lecturas",
   "dh.loading": "Cargando…",

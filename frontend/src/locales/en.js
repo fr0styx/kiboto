@@ -5292,6 +5292,7 @@ export default {
   "dh.all_good": "No sign of trouble. Nothing to do.",
   "dh.self_tests": "Self-tests",
   "dh.tests_hint": "A short test takes about two minutes; a long one reads the whole drive and can take hours. The drive stays usable meanwhile.",
+  "dh.tests_none": "A virtual machine's disk has no self-tests of its own: there is nothing to run here.",
   "dh.run_short": "Run a short test",
   "dh.all_readings": "All readings",
   "dh.loading": "Loading…",
