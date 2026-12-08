@@ -18,7 +18,7 @@ from backend.api.files.common import _contained
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
 from backend.errors import ApiError, said
-from backend.fsutil import prune_protected
+from backend.fsutil import prune_protected, unfinished_upload
 from backend.ignored_errors import ignored
 from backend.services.path_access import check_user_path_access
 
@@ -155,9 +155,10 @@ def _walk_size(target: str) -> tuple[int, int, int, bool]:
     bounds = _Bounds(target)
     for root, dirs, files in os.walk(target):
         prune_protected(root, dirs)
-        dirs[:] = [d for d in dirs if not bounds.crosses(os.path.join(root, d))]
+        # an upload still arriving is not part of the folder yet (FM-16)
+        dirs[:] = [d for d in dirs if not bounds.crosses(os.path.join(root, d)) and not unfinished_upload(d)]
         d_count += len(dirs)
-        for f in files:
+        for f in (n for n in files if not unfinished_upload(n)):
             f_path = os.path.join(root, f)
             with contextlib.suppress(OSError):
                 if not os.path.islink(f_path):

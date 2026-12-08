@@ -420,10 +420,19 @@ def is_protected(path: str) -> bool:
     return any(_inside(p, d) for d in protected_dirs())
 
 
+# the part files and chunk folders of uploads still arriving (.kb-upload-: send-me-files links)
+UNFINISHED_UPLOADS = (".kiboto_tmp_", ".kiboto_staging_", ".kb-upload-")
+
+
+def unfinished_upload(name: str) -> bool:
+    """An upload's part file or chunk folder: never counted in a folder's size or items (FM-16)."""
+    return name.startswith(UNFINISHED_UPLOADS)
+
+
 def left_out_of_downloads(name: str) -> bool:
     """A name a folder download never carries (SET-01): the folder's Recycle Bin, which the file list
     does not show either, and uploads that are not finished."""
-    return name == ".RecycleBin" or name.startswith((".kiboto_tmp_", ".kiboto_staging_", ".kb-upload-"))
+    return name == ".RecycleBin" or unfinished_upload(name)
 
 
 def prune_download(dirpath: str, dirnames: list[str], filenames: list[str]) -> None:

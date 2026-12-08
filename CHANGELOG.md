@@ -754,6 +754,8 @@ People in photos now says plainly that photos in kids' private folders are left 
 
 When Files can't change the rights of some items, the message now says which and how many in your language instead of a generic error.
 
+Folder sizes in Files no longer count uploads that are still arriving or were left unfinished.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

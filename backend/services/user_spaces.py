@@ -16,7 +16,7 @@ from typing import Any
 
 from backend import config, owned
 from backend.config import logger
-from backend.fsutil import atomic_write_json, json_locked, read_json
+from backend.fsutil import UNFINISHED_UPLOADS, atomic_write_json, json_locked, read_json
 from backend.hardware import fs_quota
 
 _USAGE_TTL = 60.0
@@ -445,7 +445,7 @@ def usage(username: str, fresh: bool = False) -> int:
 # Uploads arriving into a home: Kiboto's part files and chunk folders, and the bytes each upload
 # holds until it lands. Several uploads at once each saw the room on disk at their start, and
 # together went over the quota.
-_ARRIVING = (".kiboto_tmp_", ".kiboto_staging_", ".kb-upload-")  # .kb-upload-: send-me-files links
+_ARRIVING = UNFINISHED_UPLOADS  # .kb-upload-: send-me-files links
 _held: dict[str, dict[str, int]] = {}
 
 
