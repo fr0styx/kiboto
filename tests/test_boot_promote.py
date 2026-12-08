@@ -563,3 +563,122 @@ def test_the_finishing_script_refuses_a_name_it_could_not_quote():
         be.finish_script("@kiboto-pre-x'; rm -rf /'", "{}")
     with pytest.raises(ValueError):
         be.finish_script("@rootfs", "{}")
+
+
+# --- OS10-OS-2: the sign-in details carried again as the machine shuts down -----------------------
+def _accounts(path: Path, password: str, passkeys: list[str]) -> None:
+    import sqlite3
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT, password_hash TEXT, role_id TEXT, "
+        "status TEXT DEFAULT 'active', must_change_password INTEGER DEFAULT 0)"
+    )
+    conn.execute("CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, user_id TEXT)")
+    conn.execute("CREATE TABLE IF NOT EXISTS api_tokens (token_id TEXT PRIMARY KEY, user_id TEXT)")
+    conn.execute("DELETE FROM users")
+    conn.execute("DELETE FROM passkeys")
+    conn.execute(
+        "INSERT INTO users (id, username, password_hash, role_id) VALUES ('u1', 'sam', ?, 'admin')", (password,)
+    )
+    conn.executemany("INSERT INTO passkeys VALUES (?, 'u1')", [(p,) for p in passkeys])
+    conn.commit()
+    conn.close()
+
+
+def _read(path: Path) -> tuple[str, list[str]]:
+    import sqlite3
+
+    conn = sqlite3.connect(path)
+    try:
+        pw = conn.execute("SELECT password_hash FROM users WHERE id = 'u1'").fetchone()[0]
+        keys = sorted(r[0] for r in conn.execute("SELECT id FROM passkeys"))
+    finally:
+        conn.close()
+    return pw, keys
+
+
+@pytest.fixture
+def chosen(disk, monkeypatch):
+    """A copy chosen with "Make permanent" at the click, and today's accounts changed after it."""
+    from backend.services import admin_second_steps, admin_verifiers, samba_host
+
+    tmp = disk.top.parent
+    monkeypatch.setattr(admin_verifiers, "PATH", str(tmp / "etc-kiboto" / "admin-verifiers.json"))
+    monkeypatch.setattr(admin_verifiers, "SEEDED", str(tmp / "etc-kiboto" / "admin-verifiers.seeded"))
+    monkeypatch.setattr(admin_second_steps, "PATH", str(tmp / "etc-kiboto" / "second-steps.json"))
+    monkeypatch.setattr(admin_second_steps, "SEEDED", str(tmp / "etc-kiboto" / "second-steps.seeded"))
+    monkeypatch.setattr(samba_host, "PRIVATE_DIR", str(tmp / "samba-private"))
+    monkeypatch.setattr(be, "_booted_at", lambda *a, **k: 0.0)
+    _accounts(disk.data / "users.db", "hash-at-click", ["pk-phone", "pk-laptop"])
+    _accounts(Path(boot_carry.inside(str(disk.top / COPY), str(disk.data / "users.db"))), "hash-then", ["pk-phone"])
+    _promote(disk)
+    staged_db = Path(boot_carry.inside(str(disk.top / be.STAGED), str(disk.data / "users.db")))
+    assert _read(staged_db)[0] == "hash-at-click"  # the click carried what there was then
+    _accounts(disk.data / "users.db", "hash-changed-later", [])  # a new password, the phone's passkey removed
+    return staged_db
+
+
+def _at_shutdown(d, **kw):
+    return be.carry_at_shutdown(str(d.data), layout=dict(LAYOUT, **kw), run_fn=d.run, top=str(d.top))
+
+
+def test_a_password_changed_after_the_click_is_carried_at_shutdown(disk, chosen):
+    res = _at_shutdown(disk)
+    assert res["carried"] and res["promote"] == COPY and res["passwords"] == ["sam"]
+    assert _read(chosen) == ("hash-changed-later", [])  # and the removed passkey never comes back
+    assert ["mount", "-o", "subvolid=5", "/dev/vda2", str(disk.top)] in disk.calls
+    assert disk.calls[-1] == ["umount", str(disk.top)]
+
+
+def test_nothing_is_carried_without_a_choice_or_into_anything_but_the_staged_copy(disk, chosen):
+    pending = disk.top / be.STAGED / be.PENDING
+    pending.write_text(json.dumps({"from": OLD}), encoding="utf-8")  # another copy's note
+    assert _at_shutdown(disk) == {"carried": False, "why": "not_staged"}
+    assert _read(chosen)[0] == "hash-at-click"
+    pending.unlink()
+    pending.symlink_to(disk.top / "elsewhere.json")
+    assert _at_shutdown(disk)["why"] == "not_staged"
+    assert _at_shutdown(disk, started_from_copy=True)["why"] == "no_copies_here"
+    be._note(str(disk.data), "promote", None)
+    assert _at_shutdown(disk) == {"carried": False, "why": "nothing_chosen"}
+
+
+def test_only_a_machine_going_down_carries_not_a_restart_of_the_service(monkeypatch, disk):
+    def says(word):
+        return lambda cmd: SimpleNamespace(returncode=0 if word == "running" else 1, stdout=word + "\n", stderr="")
+
+    assert be._shutting_down(says("stopping")) is True
+    assert be._shutting_down(says("running")) is False
+    assert be._shutting_down(lambda cmd: (_ for _ in ()).throw(OSError("no systemctl"))) is False
+    # the real runner: systemctl exits 1 while the machine is stopping, and the runner raises on that
+    from backend import machine_key
+
+    monkeypatch.setattr(machine_key, "run", lambda cmd, timeout=None: (1, "stopping\n", ""))
+    assert be._shutting_down() is True
+    monkeypatch.setattr(machine_key, "run", lambda cmd, timeout=None: (1, "degraded\n", ""))
+    assert be._shutting_down() is False
+    from backend import config
+
+    monkeypatch.setattr(config, "DATA_DIR", str(disk.data))
+    carried = []
+    monkeypatch.setattr(be, "carry_at_shutdown", lambda data_dir, **_kw: carried.append(data_dir) or {})
+    monkeypatch.setattr(be, "noted_promote", lambda *a, **k: COPY)
+    monkeypatch.setattr(be, "_default_run", says("running"))
+    assert be.main(["x", "carry-at-stop"]) == 0 and carried == []
+    monkeypatch.setattr(be, "_default_run", says("stopping"))
+    assert be.main(["x", "carry-at-stop"]) == 0 and carried == [str(disk.data)]
+
+    def broken(data_dir, **_kw):
+        raise OSError("the disk could not be opened")
+
+    monkeypatch.setattr(be, "carry_at_shutdown", broken)
+    assert be.main(["x", "carry-at-stop"]) == 0  # never fails the stop
+
+
+def test_the_door_unit_carries_after_it_stopped():
+    text = (Path(__file__).resolve().parent.parent / "packaging" / "kiboto-door.service").read_text(encoding="utf-8")
+    assert (
+        "ExecStopPost=-/opt/kiboto/current/venv/bin/python -m backend.services.boot_environments carry-at-stop" in text
+    )

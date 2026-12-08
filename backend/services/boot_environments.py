@@ -921,6 +921,63 @@ def promote_copy(
     return {"ok": True, "promote": name, "previous_saved_as": backup, "carried": carried, "folders": folders}
 
 
+def _shutting_down(run_fn: Run | None = None) -> bool:
+    """The machine is being shut down or restarted (systemd says "stopping"), not a service restart."""
+    runner = run_fn or _default_run
+    try:
+        said = runner(["systemctl", "is-system-running"]).stdout or ""
+    except subprocess.CalledProcessError as exc:
+        # is-system-running exits 1 for every state but "running", so "stopping" comes back as a failure
+        said = exc.output or exc.stdout or ""
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return str(said).strip() == "stopping"
+
+
+def carry_at_shutdown(
+    data_dir: str = "",
+    *,
+    layout: dict[str, Any] | None = None,
+    run_fn: Run | None = None,
+    top: str = TOP,
+) -> dict[str, Any]:
+    """Root, as the machine shuts down after "Make permanent" (OS10-OS-2): the sign-in details are
+    carried into the staged copy again with the same code as at the click (boot_carry), so a password
+    changed, a passkey removed or a token revoked in between is the copy's too. Kiboto has stopped
+    by then, so the accounts are as they will be left. Only the staged copy of the choice noted, and
+    never a copy that is started. Says what was carried, or why nothing was."""
+    name = noted_promote(data_dir)
+    if not name:
+        return {"carried": False, "why": "nothing_chosen"}
+    info = detect_root_layout() if layout is None else layout
+    if info.get("root_fs") != "btrfs" or not info.get("root_source") or info.get("started_from_copy"):
+        return {"carried": False, "why": "no_copies_here"}
+    runner = run_fn or _default_run
+    with _acquire_top_lock():
+        os.makedirs(top, mode=0o700, exist_ok=True)
+        runner(["mount", "-o", "subvolid=5", str(info["root_source"]), top])
+        try:
+            staged = os.path.join(top, STAGED)
+            try:  # the staged copy's own note of its choice, read without following a link
+                fd = os.open(os.path.join(staged, PENDING), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | os.O_NONBLOCK)
+                with os.fdopen(fd, encoding="utf-8") as f:
+                    pending = json.loads(f.read(1 << 16) or "{}")
+            except (OSError, ValueError):
+                pending = {}
+            if not isinstance(pending, dict) or pending.get("from") != name or os.path.islink(staged):
+                return {"carried": False, "why": "not_staged"}
+            carried = boot_carry.carry_forward(staged, data_dir)
+        finally:
+            runner(["umount", top])
+    logger.warning(
+        "[Boot envs] carried into %s at shutdown: %d key(s), passwords of %s",
+        name,
+        len(carried.get("keys") or []),
+        ", ".join(carried.get("passwords") or []) or "nobody new",
+    )
+    return {"carried": True, "promote": name, **carried}
+
+
 def promote_preview(
     name: str,
     *,
@@ -1418,7 +1475,8 @@ def boot_environment_status(
 
 
 def main(argv: list[str]) -> int:
-    """apt's hook: `python -m backend.services.boot_environments before-apt` (root, DATA_DIR set)."""
+    """apt's hook: `python -m backend.services.boot_environments before-apt` (root, DATA_DIR set);
+    the door's unit as it stops: `carry-at-stop` (carry_at_shutdown)."""
     if len(argv) >= 2 and argv[1] == "before-apt":
         from backend.config import DATA_DIR
 
@@ -1429,8 +1487,26 @@ def main(argv: list[str]) -> int:
             return 0
         print(res.get("name") or res.get("reason") or "")
         return 0
-    print("usage: python -m backend.services.boot_environments before-apt")
+    if len(argv) >= 2 and argv[1] == "carry-at-stop":  # the door's unit, each time it stops
+        return _carry_at_stop()
+    print("usage: python -m backend.services.boot_environments before-apt|carry-at-stop")
     return 2
+
+
+def _carry_at_stop() -> int:
+    """`carry-at-stop`: after the root service stopped. Only when the machine itself is going down:
+    a restart of the service (an update) carries nothing. Never fails the stop."""
+    from backend.config import DATA_DIR
+
+    if not noted_promote(DATA_DIR) or not _shutting_down():
+        return 0
+    try:
+        res = carry_at_shutdown(DATA_DIR)
+    except (OSError, subprocess.SubprocessError, ValueError, RuntimeError) as e:
+        logger.warning("[Boot envs] the sign-in details were not carried again at shutdown: %s", e)
+        return 0
+    print(res.get("promote") or res.get("why") or "")
+    return 0
 
 
 if __name__ == "__main__":

@@ -766,6 +766,8 @@ Files deleted over the network in shared folders on a storage pool now show in t
 
 A photo import that fails no longer leaves its never-made destination on the list of folders Photos reads.
 
+Kiboto OS: after Make permanent, passwords changed and passkeys or tokens removed before the restart are carried into the new main system too, not only those changed before the click.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

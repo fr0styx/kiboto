@@ -25,6 +25,9 @@ ExecStartPre=-/opt/kiboto/current/venv/bin/python -m backend.services.web_user d
 # the first hand-over goes through the whole data folder
 TimeoutStartSec=1800
 ExecStart=/opt/kiboto/current/venv/bin/python -m backend.services.host_door
+# after Kiboto and the door stopped, as the machine goes down: a copy chosen with "Make permanent"
+# takes the sign-in details as they are now (OS10-OS-2); a restart of the door carries nothing ("-")
+ExecStopPost=-/opt/kiboto/current/venv/bin/python -m backend.services.boot_environments carry-at-stop
 Restart=on-failure
 RestartSec=2
 
