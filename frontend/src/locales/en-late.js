@@ -1555,6 +1555,8 @@ export default {
   "toast.waking_disk": "Waking disk {diskName}…",
   "toast.waking_disk_dev": "Waking disk /dev/{devName}…",
   "toast.waking_disk_dev_2": "Waking disk /dev/{dev}…",
+  "transfers.clear": "Clear finished",
+  "transfers.empty": "No transfers",
   "ui.acpi_shutdown": "ACPI shutdown",
   "ui.acpi_shutdown_graceful_power_off": "ACPI shutdown (graceful power off)",
   "ui.archiving": "Archiving…",

@@ -900,6 +900,8 @@ Two-way sync names the two copies of a file changed on both sides name.path1 and
 
 Start's compact view (one A to Z list without Pinned, groups or Recent) now goes to guests, children and everyone with an administrator role (including storage, app and backup operators), whatever the number of apps; adults and Auditors keep Pinned and groups, even with only a few apps.
 
+File Explorer's Transfers button now opens the Jobs panel on your own copies and uploads, and a copy that takes a while makes the ⇅ button in the top bar pulse instead of opening a Transfers window by itself.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

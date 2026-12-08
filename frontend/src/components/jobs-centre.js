@@ -233,6 +233,18 @@ KibotoEventBus.on('transfers:changed', (center) => {
   if (center) _xfer = center;
   renderJobs(null);
 });
+// File Explorer's Transfers button and menu entry (transfer-center.js toggle) open and close the panel
+KibotoEventBus.on('jobs:open', (/** @type {{tab?: string, scope?: string}} */ opts) => openJobsCentre(opts || {}));
+KibotoEventBus.on('jobs:close', () => closeJobsCentre());
+// an operation taking longer than a moment: the button calls for a look instead of a window popping up
+KibotoEventBus.on('jobs:pulse', () => {
+  const btn = document.getElementById('topbar-jobs-btn');
+  if (!btn) return;
+  btn.classList.remove('is-pulse');
+  void btn.offsetWidth; // starts the pulse again when it is still running
+  btn.classList.add('is-pulse');
+  setTimeout(() => btn.classList.remove('is-pulse'), 1600);
+});
 
 /** Shows Now or Finished, and Mine or Everyone, as chosen. */
 function showChoice() {
@@ -439,6 +451,7 @@ export function openJobsCentre(opts = {}) {
   showChoice();
   refreshJobs();
   loadTransfers();
+  KibotoEventBus.emit('jobs:shown', true);
   clearInterval(_openTimer);
   // a minimized window keeps its place in the dock but stops asking for updates
   _openTimer = setInterval(() => {
@@ -462,6 +475,7 @@ export function closeJobsCentre() {
   }
   clearInterval(_openTimer);
   _openTimer = null;
+  KibotoEventBus.emit('jobs:shown', false);
 }
 
 /** Parks the window in the dock; its dock icon or the top-bar button brings it back. */
@@ -472,6 +486,7 @@ export function minimizeJobsCentre() {
     return;
   }
   dm.minimize(DOCK_ID);
+  KibotoEventBus.emit('jobs:shown', false);
 }
 
 export function toggleMaximizeJobsCentre() {

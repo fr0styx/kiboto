@@ -23,13 +23,22 @@ const running = {
   eta_seconds: 80,
 };
 
+/** Presses a transfer's button as the ⇅ panel draws it (data-act, data-id). */
+function press(act, id) {
+  const btn = document.createElement('button');
+  btn.dataset.act = act;
+  btn.dataset.id = id;
+  btn.addEventListener('click', (e) => transferCenter.onAction(e));
+  document.body.append(btn);
+  btn.click();
+}
+
 describe('transfer center', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     document.body.innerHTML = '';
     transferCenter.tasks.clear();
     transferCenter.watch.clear();
-    transferCenter.host = null;
     showToast.mockClear();
     api.post.mockReset();
   });
@@ -47,10 +56,14 @@ describe('transfer center', () => {
     expect(formatDuration(3725)).toBe('1:02:05');
   });
 
-  it('starts a background transfer, opens the panel if it takes a while, and reports the end', async () => {
+  it('starts a background transfer, pulses the ⇅ button if it takes a while, and reports the end', async () => {
     api.post.mockResolvedValue({ status: 'ok', task_id: 't1', task: { ...running, id: 't1', percent: 0 } });
     const refresh = vi.fn();
     KibotoEventBus.on('fm:refresh', refresh);
+    const pulse = vi.fn();
+    const opened = vi.fn();
+    KibotoEventBus.on('jobs:pulse', pulse);
+    KibotoEventBus.on('jobs:open', opened);
     const onDone = vi.fn();
     await transferCenter.startTransfer({
       sources: ['/mnt/user/x'],
@@ -64,13 +77,14 @@ describe('transfer center', () => {
       action: 'copy',
       collision_policy: 'merge',
     });
-    expect(transferCenter.isOpen).toBe(false);
+    expect(pulse).not.toHaveBeenCalled();
     vi.advanceTimersByTime(800);
-    expect(transferCenter.isOpen).toBe(true);
+    expect(pulse).toHaveBeenCalledTimes(1);
+    expect(opened).not.toHaveBeenCalled(); // no window pops up by itself
+    KibotoEventBus.off('jobs:pulse', pulse);
+    KibotoEventBus.off('jobs:open', opened);
 
-    transferCenter.render();
-    const bar = document.querySelector('[data-task-id="t1"] [role="progressbar"]');
-    expect(bar.getAttribute('aria-valuenow')).toBe('25');
+    expect(transferCenter.asJob(transferCenter.tasks.get('t1')).percent).toBe(25);
 
     transferCenter.update({ id: 't1', status: 'completed', percent: 100, result: { skipped: 0 } });
     expect(showToast).toHaveBeenCalledWith('Copying 2 items to Movies: done', 'success');
@@ -78,12 +92,15 @@ describe('transfer center', () => {
     expect(onDone).toHaveBeenCalled();
   });
 
-  it('does not pop up for quick operations', async () => {
+  it('does not call for a look at quick operations', async () => {
     api.post.mockResolvedValue({ status: 'ok', task_id: 't2', task: { ...running, id: 't2' } });
+    const pulse = vi.fn();
+    KibotoEventBus.on('jobs:pulse', pulse);
     await transferCenter.startTransfer({ sources: ['/a'], destinationDir: '/b' });
     transferCenter.update({ id: 't2', status: 'completed', percent: 100 });
     vi.advanceTimersByTime(800);
-    expect(transferCenter.isOpen).toBe(false);
+    expect(pulse).not.toHaveBeenCalled();
+    KibotoEventBus.off('jobs:pulse', pulse);
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('done'), 'success');
   });
 
@@ -97,12 +114,10 @@ describe('transfer center', () => {
       cancel,
     });
     job.progress({ files: 1, bytes: 1000, current: 'a.mkv' });
-    transferCenter.toggle(true);
-    transferCenter.render();
-    const card = document.querySelector(`[data-task-id="${job.id}"]`);
-    expect(card.textContent).toContain('a.mkv');
-    expect(card.querySelector('[role="progressbar"]').getAttribute('aria-valuenow')).toBe('50');
-    card.querySelector('button[data-act="cancel"]').click();
+    const row = transferCenter.asJob(transferCenter.tasks.get(job.id));
+    expect(row).toMatchObject({ kind: 'upload', mine: true, file: 'a.mkv', percent: 50, status: 'running' });
+    expect(row.acts.map(([act]) => act)).toEqual(['cancel']);
+    press('cancel', job.id);
     expect(cancel).toHaveBeenCalled();
     job.finish('failed', 'network error');
     expect(showToast).toHaveBeenCalledWith('Uploading 2 file(s) to Movies failed: network error', 'error');
@@ -111,9 +126,8 @@ describe('transfer center', () => {
   it('pause and resume go to the server', async () => {
     api.post.mockResolvedValue({});
     transferCenter.update({ ...running, id: 't3' });
-    transferCenter.toggle(true);
-    transferCenter.render();
-    document.querySelector('[data-task-id="t3"] button[data-act="pause"]').click();
+    expect(transferCenter.actsOf(transferCenter.tasks.get('t3')).map(([act]) => act)).toEqual(['pause', 'cancel']);
+    press('pause', 't3');
     expect(api.post).toHaveBeenCalledWith('/api/fs/transfers/t3/pause', {});
   });
 });

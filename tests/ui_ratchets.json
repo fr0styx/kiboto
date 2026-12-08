@@ -470,8 +470,8 @@
  "frontend/src/components/transfer-center.js": {
   "buttons": 0,
   "globals": 1,
-  "styles": 2,
-  "templates": 2
+  "styles": 0,
+  "templates": 0
  },
  "frontend/src/components/users.js": {
   "buttons": 0,

@@ -1,9 +1,9 @@
 {
   "important": 3361,
   "buttonClasses": 76,
-  "inlineStyles": 969,
+  "inlineStyles": 967,
   "emojiIcons": 2,
-  "colours": 2502,
+  "colours": 2495,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -141,7 +141,7 @@
     "frontend/src/styles/46-time-picker.css": 7,
     "frontend/src/styles/47-containers-bulk.css": 13,
     "frontend/src/styles/48-viewer.css": 24,
-    "frontend/src/styles/49-file-explorer-layout.css": 23,
+    "frontend/src/styles/49-file-explorer-layout.css": 16,
     "frontend/src/styles/50-components.css": 106,
     "frontend/src/styles/52-jobs-centre.css": 3,
     "frontend/src/styles/53-getting-started.css": 2,

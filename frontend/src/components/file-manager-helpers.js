@@ -1211,17 +1211,17 @@ export class FmInspector {
 }
 
 /**
- * 4. Transfers panel for one explorer window: all windows share transfer-center.js.
+ * 4. Transfers for one explorer window: all windows share transfer-center.js, and its button opens
+ * the top bar's ⇅ panel on them.
  */
 export class FmTransfersCockpit {
   constructor(fmWindow) {
     this.fm = fmWindow;
     transferCenter.connect();
-    transferCenter.ensureDom();
   }
 
   createCockpitDOM() {
-    transferCenter.ensureDom();
+    transferCenter.render(); // the button's count, on a window built again
   }
 
   get isOpen() {

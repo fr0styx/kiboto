@@ -14,6 +14,10 @@
   cursor: pointer;
 }
 .topbar-jobs-btn.has-jobs { border-color: rgba(var(--brand-rgb), 0.55); }
+/* a copy or upload that takes a while: the button calls for a look (the panel no longer pops up) */
+.topbar-jobs-btn.is-pulse { animation: jobs-pulse 0.8s ease-in-out 2; }
+@keyframes jobs-pulse { 50% { box-shadow: 0 0 0 4px rgba(var(--brand-rgb), 0.45); } }
+@media (prefers-reduced-motion: reduce) { .topbar-jobs-btn.is-pulse { animation: none; border-color: var(--brand); } }
 .topbar-jobs-count {
   min-width: 16px;
   padding: 0 4px;

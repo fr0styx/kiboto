@@ -149,20 +149,34 @@ describe('File Explorer Revamp - SOTA Architecture & Advanced Features', () => {
     expect(content.textContent).toContain('1 MB');
   });
 
-  it('toggles background transfers cockpit from toolbar button', () => {
+  it("the toolbar's Transfers button opens the top bar's ⇅ panel on the person's running work, and closes it", () => {
     const inst = getActiveFmInstance();
     const win = inst.windowEl;
     const btnTransfers = win.querySelector('.fm-btn-transfers-toggle');
     expect(btnTransfers).not.toBeNull();
-
-    btnTransfers.click();
-
-    const cockpit = document.getElementById('fm-transfers-cockpit');
-    expect(cockpit).not.toBeNull();
-    expect(cockpit.style.display).toBe('flex');
-
-    btnTransfers.click();
-    expect(cockpit.style.display).toBe('none');
+    const asked = [];
+    const open = (d) => {
+      asked.push(['open', d]);
+      KibotoEventBus.emit('jobs:shown', true); // as jobs-centre.js says once it shows
+    };
+    const close = () => {
+      asked.push(['close']);
+      KibotoEventBus.emit('jobs:shown', false);
+    };
+    KibotoEventBus.on('jobs:open', open);
+    KibotoEventBus.on('jobs:close', close);
+    try {
+      btnTransfers.click();
+      expect(asked).toEqual([['open', { tab: 'now', scope: 'mine' }]]);
+      expect(btnTransfers.classList.contains('active')).toBe(true);
+      expect(document.getElementById('fm-transfers-cockpit')).toBeNull(); // no window of its own
+      btnTransfers.click();
+      expect(asked[1]).toEqual(['close']);
+      expect(btnTransfers.classList.contains('active')).toBe(false);
+    } finally {
+      KibotoEventBus.off('jobs:open', open);
+      KibotoEventBus.off('jobs:close', close);
+    }
   });
 
   it('sorts files by mtime, name, and size when column headers are clicked', () => {
