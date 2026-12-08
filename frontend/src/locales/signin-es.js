@@ -83,6 +83,8 @@ export default {
   "err.not_ready": "Eso aún no está listo.",
   "err.not_video": "Solo se puede ver un vídeo en grupo.",
   "err.nothing_chosen": "Elige primero qué hacer.",
+  "err.offline_encrypted": "Los vídeos de una carpeta cifrada no se pueden copiar.",
+  "err.offline_off": "Las copias sin conexión están desactivadas.",
   "err.outside_signin_hours": "Esta cuenta no puede iniciar sesión a esta hora.",
   "err.over_quota": "Eso superaría tu espacio.",
   "err.own_account": "Para tu propia cuenta, usa Mi cuenta.",

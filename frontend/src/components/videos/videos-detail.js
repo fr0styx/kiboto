@@ -2,7 +2,8 @@
  * A film's or episode's detail page in the Videos window: poster, title, year, season and
  * episode, the plot Kib read from its .nfo, the file's name, folder, size and the date Kiboto first
  * saw it, and the buttons (Play or Resume, Play from the start, Mark watched, Add to a list, Show in
- * File Explorer, Download, Find subtitles online). With the household's online details on, TMDb's
+ * File Explorer, Download, Find subtitles online, and Save for offline when an administrator turned
+ * copies to watch offline on: videos-offline.js). With the household's online details on, TMDb's
  * backdrop, poster, plot, genres and age rating show too (from the NAS's cache; the .nfo wins).
  *
  * GET /api/videos/item reads only the NAS's records. The file's tracks (picture, sound, subtitles,
@@ -15,6 +16,7 @@ import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { listName } from './videos-actions.js';
 import { bannerHtml, creditHtml, tagsHtml } from './videos-meta.js';
+import { offlineHtml } from './videos-offline.js';
 import { seLabel } from './videos-show.js';
 import { signedUrl } from '../../signed-url.js';
 
@@ -155,6 +157,7 @@ export function detailHtml(d, info, plays, lists) {
           <button type="button" class="btn-pill-toggle is-ghost" data-vapp-download>${t('vdet.download', 'Download')}</button>
           ${d.subtitles_online ? html`<button type="button" class="btn-pill-toggle is-ghost" data-vapp-subs aria-haspopup="dialog">${t('vmeta.find_subs', 'Find subtitles online…')}</button>` : ''}
         </div>
+        ${offlineHtml(d.offline)}
         <p class="vapp-plays${plays.asleep ? ' is-asleep' : ''}" data-vapp-plays aria-live="polite">${playsLine(plays)}</p>
       </div>
     </div>

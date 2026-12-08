@@ -17,6 +17,7 @@ import { t } from '../../i18n.js';
 import { showDangerConfirm, showPromptToast, showToast } from '../../toast.js';
 import { bindLongPress, changeList, listName, mark, menuEntries, openMenu } from './videos-actions.js';
 import { detailHtml, loadInfo } from './videos-detail.js';
+import { POLL_MS, downloadCopy, errorText, offlineAct, offlineActive, offlineHtml } from './videos-offline.js';
 import { whyText } from './videos-library.js';
 import {
   AZ_MIN,
@@ -315,6 +316,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     stack: /** @type {{view: string, arg: string, scroll: number}[]} */ ([]),
     seq: 0,
     timer: /** @type {any} */ (null),
+    offTimer: /** @type {any} */ (null), // asks again while the film's copy to watch offline is made
     data: /** @type {any} */ (null),
     items: /** @type {any[]} */ ([]),
     byPath: new Map(),
@@ -487,6 +489,7 @@ export function createHome(host, get = (u) => api.get(u)) {
   }
 
   function after(view, d, my) {
+    if (view === 'detail') pollOffline(my);
     if (view === 'settings') {
       st.lib = st.setMod.bindSettings({ body: host.body, get, data: d, reload: () => refresh() });
     } else if (view === 'detail' && st.plays.checking) {
@@ -669,6 +672,42 @@ export function createHome(host, get = (u) => api.get(u)) {
     );
   }
 
+  // ---- copies to watch offline (P3-5) -----------------------------------------------------------
+
+  async function offline(act) {
+    const d = st.data;
+    if (act === 'download') return downloadCopy(d.item.path);
+    const my = st.seq;
+    try {
+      const fresh = await offlineAct(act, d.item.path);
+      if (my !== st.seq) return;
+      d.offline = fresh;
+      drawOffline();
+      pollOffline(my);
+    } catch (err) {
+      showToast(errorText(/** @type {any} */ (err)?.error, /** @type {any} */ (err)?.message || ''), 'error');
+    }
+  }
+
+  function drawOffline() {
+    const slot = host.body.querySelector('[data-vapp-offline-slot]');
+    if (slot && st.data) slot.outerHTML = String(offlineHtml(st.data.offline));
+  }
+
+  /** While the copy is waiting or being made, the page asks again every few seconds. */
+  function pollOffline(my) {
+    clearTimeout(st.offTimer);
+    if (!offlineActive(st.data && st.data.offline)) return;
+    st.offTimer = setTimeout(async () => {
+      const path = st.data.item.path;
+      const fresh = await get(`/api/videos/offline/item?path=${enc(path)}`).catch(() => null);
+      if (my !== st.seq || !fresh) return;
+      st.data.offline = fresh;
+      drawOffline();
+      pollOffline(my);
+    }, POLL_MS);
+  }
+
   // ---- the ⋯ menu -------------------------------------------------------------------------------
 
   async function itemMenu(path, anchor) {
@@ -723,6 +762,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     ['vappListsMenu', (_v, _d, el) => familyMenu(el)],
     ['vappDownload', () => host.download?.(st.data.item.path, st.data.item.name)],
     ['vappSubs', (_v, _d, el) => findSubs(el)],
+    ['vappOffline', (v) => offline(v)],
     ['vappSeason', (v) => pickSeason(v)],
     ['vappSeasonMark', (v) => doMark(seasonPaths(), v)],
     ['vappLetter', (v) => jumpTo(host.body, v)],
@@ -875,6 +915,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     },
     destroy() {
       clearTimeout(st.timer);
+      clearTimeout(st.offTimer);
       st.seq++;
       st.lib?.destroy();
       unpress();

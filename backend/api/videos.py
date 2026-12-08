@@ -202,7 +202,8 @@ def videos_item(path: str, principal: AuthenticatedPrincipal = Depends(get_curre
     tracks show once it is awake). `details` holds the title, year and plot Kib read from its .nfo,
     and what TMDb gave (poster_url, backdrop_url, plot, genres, certs, source: "tmdb") when the
     household turned online details on; .nfo values win. `subtitles_online` says whether subtitles
-    can be searched online. Nothing is read from the video's drive."""
+    can be searched online. `offline` is the person's copy to watch offline and its job ({copy,
+    job}), null while an administrator has those copies off. Nothing is read from the video's drive."""
     target = clean_path(path)
     readable = indexed_path_checker(principal)
     if not video_library.is_video(target) or video_library._left_out(target) or not readable(target):
@@ -221,7 +222,14 @@ def videos_item(path: str, principal: AuthenticatedPrincipal = Depends(get_curre
         "asleep": video_library.asleep(target),
         "details": details,
         "subtitles_online": _subtitles_on(principal),
+        "offline": _offline(principal, target),
     }
+
+
+def _offline(principal: AuthenticatedPrincipal, target: str) -> dict[str, Any] | None:
+    from backend.services import video_offline
+
+    return video_offline.state(_user(principal), target) if video_offline.enabled() else None
 
 
 def _subtitles_on(principal: AuthenticatedPrincipal) -> bool:
@@ -264,13 +272,17 @@ def videos_library(principal: AuthenticatedPrincipal = Depends(get_current_princ
     No drive is woken. `can_set_online` and `can_set_limits` say whether the person may set the
     household's online services and people's age limits (Videos P2). For the person's own part of
     Video settings: `adult` (kids and guests can't keep their own online keys, make family lists or
-    start Watch together) and `my_limit`, the age limit an administrator set for them, or null."""
+    start Watch together) and `my_limit`, the age limit an administrator set for them, or null.
+    `offline_on` says whether copies to watch offline are on (GET /api/videos/offline lists them)."""
+    from backend.services import video_offline
+
     return {
         **video_sources.library(indexed_path_checker(principal), can_manage(principal)),
         "can_set_online": bool(principal.is_system or principal.has_any_scope("system:config")),
         "can_set_limits": bool(principal.is_system or principal.has_any_scope("users:write")),
         "adult": video_lists.adult(principal.role_id),
         "my_limit": video_ratings.own_limit(_user(principal)),
+        "offline_on": video_offline.enabled(),
     }
 
 

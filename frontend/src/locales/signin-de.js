@@ -83,6 +83,8 @@ export default {
   "err.not_ready": "Das ist noch nicht bereit.",
   "err.not_video": "Nur ein Video kann gemeinsam angesehen werden.",
   "err.nothing_chosen": "Wählen Sie zuerst aus, was geschehen soll.",
+  "err.offline_encrypted": "Videos in einem verschlüsselten Ordner können nicht kopiert werden.",
+  "err.offline_off": "Offline-Kopien sind ausgeschaltet.",
   "err.outside_signin_hours": "Dieses Konto kann sich zu dieser Zeit nicht anmelden.",
   "err.over_quota": "Damit würde Ihr Speicherplatz überschritten.",
   "err.own_account": "Für Ihr eigenes Konto verwenden Sie „Mein Konto“.",

@@ -193,6 +193,9 @@ def _video(path: str, principal: AuthenticatedPrincipal) -> str:
     return target
 
 
+video_checked = _video  # also for copies to watch offline (videos_offline.py)
+
+
 @router.post("/videos/subtitles/search", dependencies=[READ])
 def subtitles_search(body: SubSearchIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Subtitles OpenSubtitles has for a video in a language ({results, by_name}), with the person's

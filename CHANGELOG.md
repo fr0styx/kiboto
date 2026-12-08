@@ -820,6 +820,8 @@ Apps: Connect writes the address and API key into Prowlarr (Sonarr, Radarr, Lida
 
 Video player: night mode in the sound menu makes loud scenes quieter and voices clearer. It is kept with your account, and works both on videos the NAS converts and on files your browser plays as they are, without converting them.
 
+Videos: "Save for offline" on a film's page makes a smaller 720p copy on the NAS in the background, which you then download to your phone. It is off until an administrator gives these copies room in Video settings; copies never wake a sleeping drive, and they go when the film changes or is deleted.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

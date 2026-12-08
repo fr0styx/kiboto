@@ -83,6 +83,8 @@ export default {
   "err.not_ready": "它还没有准备好。",
   "err.not_video": "只有视频可以一起观看。",
   "err.nothing_chosen": "请先选择要做什么。",
+  "err.offline_encrypted": "加密文件夹中的视频不能复制。",
+  "err.offline_off": "离线副本已关闭。",
   "err.outside_signin_hours": "这个账户现在不能登录。",
   "err.over_quota": "这会超出你的空间配额。",
   "err.own_account": "你自己的账户请在“我的账户”中设置。",

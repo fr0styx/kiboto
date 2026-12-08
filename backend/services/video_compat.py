@@ -32,6 +32,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from fractions import Fraction
+from typing import Any
 
 from backend.services import media_info
 from backend.services.video_pipeline import (
@@ -269,10 +270,12 @@ def _convert(
     mode: str | Options = FULL,
     fragmented: bool = True,
     on_origin: Callable[[float], None] | None = None,
+    stop: Any = None,
 ) -> None:
     """Writes the converted video to `sink`: a _Sink for a live fragmented stream from `start`,
     or a file name for a complete MP4 with its index at the front (the cache). `on_origin` hears
-    where the output really starts, in seconds from the file's start (COPY lands on a keyframe)."""
+    where the output really starts, in seconds from the file's start (COPY lands on a keyframe).
+    The conversion ends early once `stop.is_set()` (a live sink's own stop, unless one is given)."""
     import av
 
     opts = mode if isinstance(mode, Options) else options(mode)
@@ -296,7 +299,7 @@ def _convert(
                 if sub is not None:
                     video.burner = Burner(sub, video.w, video.h, base)
             audio = _AudioOut(out, ain, opts.channels, opts.night) if ain is not None else None
-            stop = getattr(sink, "stop", None)
+            stop = stop if stop is not None else getattr(sink, "stop", None)
             wanted = [vin] + ([ain] if ain is not None else []) + ([sub] if sub is not None else [])
             for packet in src.demux(*wanted):
                 if stop is not None and stop.is_set():
@@ -565,6 +568,20 @@ def convert_file(path: str, mode: str | Options, background: bool = False) -> st
             os.remove(tmp)
     prune()
     return target
+
+
+def convert_offline(path: str, part: str, opts: Options, stop: Any) -> bool:
+    """A copy to watch offline (video_offline.py) converted into `part` as a complete MP4, on the
+    background slot: it waits behind kept copies and never takes a viewer's slot. False when
+    `stop.is_set()` before the slot came free; once converting, `stop` ends it early too."""
+    while not _background.acquire(timeout=1.0):
+        if stop.is_set():
+            return False
+    try:
+        _convert(path, 0.0, part, opts, fragmented=False, stop=stop)
+    finally:
+        _background.release()
+    return True
 
 
 def prepare(path: str, mode: str | Options, duration: float | None, who: str = "") -> bool:

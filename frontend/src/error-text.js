@@ -126,6 +126,8 @@ const MESSAGES = {
   list_too_many: () => t('err.list_too_many', 'There are already as many family lists as there can be.'),
   list_no_list: () => t('err.list_no_list', 'That list no longer exists.'),
   list_full: () => t('err.list_full', 'That list is full.'),
+  offline_off: () => t('err.offline_off', 'Offline copies are turned off.'),
+  offline_encrypted: () => t('err.offline_encrypted', 'Videos in an encrypted folder can’t be copied.'),
   push_taken: () =>
     t(
       'err.push_taken',

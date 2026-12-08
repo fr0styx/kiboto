@@ -394,6 +394,22 @@ def _fresh_video_prepares(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_offline_copies(monkeypatch):
+    """No copy-to-watch-offline job of one test waits in the next (video_offline), nor in the Jobs
+    centre, and no test starts its real worker: tests run the queue with run_next()."""
+    from backend.services import video_offline
+    from backend.services.jobs import job_manager
+
+    jobs: dict = {}
+    monkeypatch.setattr(video_offline, "_jobs", jobs)
+    monkeypatch.setattr(video_offline, "_worker", {"thread": None})
+    monkeypatch.setattr(video_offline, "_ensure_worker", lambda: None)
+    yield
+    for job in list(jobs.values()):
+        job_manager.finish(job["id"], "cancelled")
+
+
+@pytest.fixture(autouse=True)
 def _fresh_docker_proxy_grants(monkeypatch):
     """No container one test created through the Docker proxy is known to the next (_GRANTED)."""
     from backend import docker_proxy

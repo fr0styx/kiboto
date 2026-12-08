@@ -20,6 +20,8 @@ import { t } from '../../i18n.js';
 import { bindLibrary, foldersHtml } from './videos-library.js';
 import { bindOnline, limitsHtml, loadOnline, subsHtml, tmdbHtml } from './videos-online.js';
 import { loadPrefs, savePrefs, SUB_BGS, SUB_POSITIONS, SUB_SIZES } from '../player/prefs.js';
+import { showToast } from '../../toast.js';
+import { bindOfflineSettings, capHtml, copiesHtml } from './videos-offline.js';
 
 export const QUALITIES = ['auto', 'original', '1080', '720', 'phone'];
 
@@ -39,12 +41,20 @@ const COUNTRY = () => ({
   ES: t('vonl.c_es', 'Spain'),
 });
 
-/** The library and, for whoever may set them, the household's online settings and age limits. */
+/** The library and, for whoever may set them, the household's online settings and age limits; the
+ *  copies to watch offline while they are on (and for administrators, who turn them on). */
 export async function loadSettings(get) {
   const lib = (await get('/api/videos/library')) || {};
   const caps = { online: Boolean(lib.can_set_online), limits: Boolean(lib.can_set_limits) };
-  const extra = caps.online || caps.limits ? await loadOnline(get, caps) : { online: null, ratings: null };
-  return { lib, online: extra.online, ratings: extra.ratings };
+  const [extra, offline] = await Promise.all([
+    caps.online || caps.limits ? loadOnline(get, caps) : { online: null, ratings: null },
+    lib.offline_on || caps.online
+      ? Promise.resolve()
+          .then(() => get('/api/videos/offline'))
+          .catch(() => null)
+      : null,
+  ]);
+  return { lib, online: extra.online, ratings: extra.ratings, offline: offline || null };
 }
 
 /** Opens the place in Settings a row points to; false when Settings is not there (tests, sign-out). */
@@ -266,9 +276,13 @@ export function sectionsFor(d) {
     });
   if (lib.can_set_online)
     house.push({ id: 'sharing', title: t('vset.sharing', 'Sharing at home'), body: sharingBody() });
+  if (d.offline && d.offline.can_set)
+    house.push({ id: 'offline', title: t('voff.sec_house', 'Copies to watch offline'), body: capHtml(d.offline) });
   const you = [
     { id: 'playback', title: t('vset.playback', 'Playback and subtitles'), body: playbackHtml(d.prefs || loadPrefs()) },
   ];
+  if (d.offline && d.offline.enabled)
+    you.push({ id: 'saved', title: t('voff.sec_you', 'Saved for offline'), body: copiesHtml(d.offline) });
   const own = yourBody(lib);
   if (own) you.push({ id: 'yours', title: t('vset.yours', 'Your account'), body: own });
   return { house, you };
@@ -343,6 +357,7 @@ export function bindSettings(host) {
   lib = bindLibrary({ body: host.body, reload: reloadFolders });
   lib.update(host.data && host.data.lib);
   const online = bindOnline({ body: host.body, reload: host.reload });
+  const offline = bindOfflineSettings({ body: host.body, reload: host.reload, say: showToast });
 
   function onClick(e) {
     const el = /** @type {HTMLElement} */ (e.target).closest?.('[data-vset-jump],[data-vset-place]');
@@ -367,6 +382,7 @@ export function bindSettings(host) {
       alive = false;
       lib?.destroy();
       online.destroy();
+      offline.destroy();
       host.body.removeEventListener('click', onClick);
       host.body.removeEventListener('change', onChange);
     },

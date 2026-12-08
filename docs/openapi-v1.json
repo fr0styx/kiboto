@@ -3350,6 +3350,20 @@
     "title": "CancelStartFromCopyOnceResponse",
     "type": "object"
    },
+   "CapIn": {
+    "properties": {
+     "cap_mb": {
+      "minimum": 0.0,
+      "title": "Cap Mb",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "cap_mb"
+    ],
+    "title": "CapIn",
+    "type": "object"
+   },
    "CaptionsCancelResponse": {
     "additionalProperties": true,
     "description": "DELETE /videos/captions",
@@ -46460,6 +46474,21 @@
      "enabled"
     ],
     "title": "OfferIn",
+    "type": "object"
+   },
+   "OfflineIn": {
+    "properties": {
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "OfflineIn",
     "type": "object"
    },
    "OidcSettings": {
@@ -123854,7 +123883,7 @@
   },
   "/api/v1/videos/item": {
    "get": {
-    "description": "A film's or episode's detail page ({item, folder, lists, asleep, details}): what the index\nand the person's records hold, and whether its drive sleeps (then the page says the file's\ntracks show once it is awake). `details` holds the title, year and plot Kib read from its .nfo,\nand what TMDb gave (poster_url, backdrop_url, plot, genres, certs, source: \"tmdb\") when the\nhousehold turned online details on; .nfo values win. `subtitles_online` says whether subtitles\ncan be searched online. Nothing is read from the video's drive.",
+    "description": "A film's or episode's detail page ({item, folder, lists, asleep, details}): what the index\nand the person's records hold, and whether its drive sleeps (then the page says the file's\ntracks show once it is awake). `details` holds the title, year and plot Kib read from its .nfo,\nand what TMDb gave (poster_url, backdrop_url, plot, genres, certs, source: \"tmdb\") when the\nhousehold turned online details on; .nfo values win. `subtitles_online` says whether subtitles\ncan be searched online. `offline` is the person's copy to watch offline and its job ({copy,\njob}), null while an administrator has those copies off. Nothing is read from the video's drive.",
     "operationId": "videos_item_api_v1_videos_item_get",
     "parameters": [
      {
@@ -123903,7 +123932,7 @@
   },
   "/api/v1/videos/library": {
    "get": {
-    "description": "Where the videos come from: the folders Kib reads (for Videos, Photos and search together)\nwith each one's number of videos, state (reading, waiting for its drive, ok), last read and\nfiles it could not read; the folders it never reads; its reading progress; and why there is\nnothing yet. People who don't manage Kib see only folders they may open, and can't change them.\nNo drive is woken. `can_set_online` and `can_set_limits` say whether the person may set the\nhousehold's online services and people's age limits (Videos P2). For the person's own part of\nVideo settings: `adult` (kids and guests can't keep their own online keys, make family lists or\nstart Watch together) and `my_limit`, the age limit an administrator set for them, or null.",
+    "description": "Where the videos come from: the folders Kib reads (for Videos, Photos and search together)\nwith each one's number of videos, state (reading, waiting for its drive, ok), last read and\nfiles it could not read; the folders it never reads; its reading progress; and why there is\nnothing yet. People who don't manage Kib see only folders they may open, and can't change them.\nNo drive is woken. `can_set_online` and `can_set_limits` say whether the person may set the\nhousehold's online services and people's age limits (Videos P2). For the person's own part of\nVideo settings: `adult` (kids and guests can't keep their own online keys, make family lists or\nstart Watch together) and `my_limit`, the age limit an administrator set for them, or null.\n`offline_on` says whether copies to watch offline are on (GET /api/videos/offline lists them).",
     "operationId": "videos_library_api_v1_videos_library_get",
     "responses": {
      "200": {
@@ -124280,6 +124309,262 @@
      "shares:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/offline": {
+   "delete": {
+    "description": "Stops the film's copy job, or deletes the person's finished copy.",
+    "operationId": "offline_delete_api_v1_videos_offline_delete",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Offline Delete",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "get": {
+    "description": "Whether offline copies are on, the household's cap and what all copies use, and the\nperson's own copies and jobs ({enabled, cap_bytes, used_bytes, can_set, choices_mb, copies,\njobs}). Copies whose film changed or went, or that the person may no longer play, are removed.",
+    "operationId": "offline_overview_api_v1_videos_offline_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Offline Overview Api V1 Videos Offline Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Offline Overview",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "Makes a phone-sized copy (720p H.264/AAC MP4) of a film as a background job in the Jobs\ncentre; it waits while the film's drive sleeps. 507 while everyone's copies fill the cap.",
+    "operationId": "offline_start_api_v1_videos_offline_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OfflineIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Offline Start",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/offline/file": {
+   "get": {
+    "description": "The person's copy of a film, as a download named after it (\"Film (phone).mp4\").",
+    "operationId": "offline_file_api_v1_videos_offline_file_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Offline File",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/offline/item": {
+   "get": {
+    "description": "The person's copy of a film and its job ({copy, job}, each or null); a copy whose film changed\nor went is removed first.",
+    "operationId": "offline_item_api_v1_videos_offline_item_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Offline Item Api V1 Videos Offline Item Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Offline Item",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/offline/settings": {
+   "put": {
+    "description": "Sets the household's room for offline copies (one of choices_mb, in MB); 0 turns them off,\nwhich stops every job and removes every copy.",
+    "operationId": "offline_settings_api_v1_videos_offline_settings_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CapIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Offline Settings",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

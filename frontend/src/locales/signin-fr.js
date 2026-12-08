@@ -83,6 +83,8 @@ export default {
   "err.not_ready": "Ce n'est pas encore prêt.",
   "err.not_video": "Seule une vidéo peut être regardée ensemble.",
   "err.nothing_chosen": "Choisissez d’abord quoi faire.",
+  "err.offline_encrypted": "Les vidéos d’un dossier chiffré ne peuvent pas être copiées.",
+  "err.offline_off": "Les copies hors ligne sont désactivées.",
   "err.outside_signin_hours": "Ce compte ne peut pas se connecter à cette heure.",
   "err.over_quota": "Cela dépasserait votre espace.",
   "err.own_account": "Pour votre propre compte, utilisez Mon compte.",
