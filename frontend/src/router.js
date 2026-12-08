@@ -82,25 +82,40 @@ for (const [name, id] of Object.entries({
   security: 'pane-security',
   general: 'pane-about',
   connections: 'pane-connections', // its own Advanced page (SET-23, decision 8)
-  calendar: 'sec-calendar',
 }))
   ROUTES[name] = () => section(`mgmt-${id}`);
+// Calendar, at a day when a link names one (a reminder's notification)
+ROUTES.calendar = (day = '') =>
+  day
+    ? import('./components/widgets.js').then((m) => m.openCalendarModal(day)).catch(() => section('mgmt-sec-calendar'))
+    : section('mgmt-sec-calendar');
 
 /** Opens a section of the Settings window by its id. */
 function section(id) {
   return /** @type {any} */ (window).openManagementSection?.(id);
 }
 
+// a place, and for Calendar a day: #/calendar/2026-12-24 (where a reminder's notification leads)
+const ROUTE_RE = /^#\/([a-z]+(?:\/[a-z]+)?)(?:\/(\d{4}-\d{2}-\d{2}))?\/?$/;
+const DAY_ROUTES = new Set(['calendar']);
+
 export function routeFromHash(hash) {
-  const m = /^#\/([a-z]+(?:\/[a-z]+)?)\/?$/.exec(hash || '');
-  return m && ROUTES[m[1]] ? m[1] : null;
+  const m = ROUTE_RE.exec(hash || '');
+  return m && ROUTES[m[1]] && (!m[2] || DAY_ROUTES.has(m[1])) ? m[1] : null;
+}
+
+/** The day a link names (#/calendar/2026-12-24), or ''. */
+export function dayFromHash(hash) {
+  return ROUTE_RE.exec(hash || '')?.[2] || '';
 }
 
 export function openRoute(hash) {
   const route = routeFromHash(hash);
   if (!route) return false;
   try {
-    ROUTES[route]();
+    const day = dayFromHash(hash);
+    if (day) ROUTES[route](day);
+    else ROUTES[route]();
   } catch (e) {
     console.warn('[Kiboto] could not open', route, e);
     return false;
@@ -108,8 +123,16 @@ export function openRoute(hash) {
   return true;
 }
 
+/** A notification clicked while Kiboto is open (sw.js): the place it leads to opens in this page. */
+export function onWorkerMessage(ev) {
+  const d = ev?.data;
+  if (!d || d.type !== 'kiboto:open' || typeof d.url !== 'string') return false;
+  return openRoute(new URL(d.url, window.location.origin).hash);
+}
+
 export function initRouter() {
   window.addEventListener('hashchange', () => openRoute(window.location.hash));
+  navigator.serviceWorker?.addEventListener?.('message', onWorkerMessage);
   // after sign-in the windows exist; open the linked place once
   setTimeout(() => openRoute(window.location.hash), 1200);
 }

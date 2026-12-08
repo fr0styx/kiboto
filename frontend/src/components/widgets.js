@@ -26,6 +26,7 @@ import { resolveZone, savePersonZone } from '../time-zone-prefs.js';
 import { currentLocale, formatDate, formatNumber, setClockPrefs } from '../format.js';
 import { zoneCatalog } from '../time-zones.js';
 import { WIDGET_NAMES, getWidgetKeyFromElement, getWidgetDisplayName } from './widget-names.js';
+import { remindBellHtml, remindValue, renderPushHint } from './calendar-remind.js';
 const STORAGE_KEY = 'kiboto_widgets_config'; // gitleaks:allow (a storage key name)
 const WEATHER_CACHE_KEY = 'kiboto_weather_cache';
 
@@ -3139,6 +3140,7 @@ export async function openCalendarModal(initialDateKey) {
 
   renderModalCalendarGrid();
   renderDayAgenda(_modalCalSelectedDateKey);
+  renderPushHint(document.getElementById('cal-push-hint')).catch(() => {});
 
   // Fetch feeds and events for the current month
   fetchCalendarFeeds();
@@ -3166,6 +3168,7 @@ export function initCalendarView(initialDateKey) {
 
   renderModalCalendarGrid();
   renderDayAgenda(_modalCalSelectedDateKey);
+  renderPushHint(document.getElementById('cal-push-hint')).catch(() => {});
 
   fetchCalendarFeeds();
   const year = _modalCalDate.getFullYear();
@@ -3374,6 +3377,7 @@ export function renderDayAgenda(dateKey) {
             <div class="cag-head">
               <span class="cal-agenda-title cag-title">${escapeHtml(item.title)}</span>
               <div class="cag-tags">
+                ${remindBellHtml(item)}
                 ${timeStr ? `<span class="cag-time">${escapeHtml(timeStr)}</span>` : ''}
                 ${isSynced ? `<span class="cag-badge-warn">${escapeHtml(item.feed_name || 'Synced')}</span>` : `<span class="cag-badge">${escapeHtml(category)}</span>`}
                 ${
@@ -3570,6 +3574,9 @@ export function setupCalendarModalEvents() {
         description: descInput?.value?.trim() || '',
         category: catInput?.value?.trim() || 'General',
         completed: false,
+        remind_minutes: remindValue(
+          /** @type {HTMLSelectElement | null} */ (document.getElementById('cal-new-note-remind'))?.value
+        ),
       };
 
       try {

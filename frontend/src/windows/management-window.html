@@ -1241,6 +1241,19 @@
                       <input class="cal-xs-soft-box-grow" type="text" id="cal-new-note-desc" placeholder="Optional details / description..." data-i18n-placeholder="ui.optional_details_description" aria-label="Optional details / description..." data-i18n-aria-label="ui.optional_details_description" />
                       <input class="cal-xs-soft-box-2" type="text" id="cal-new-note-category" placeholder="Category (e.g. Work, Maintenance)" data-i18n-placeholder="ui.category_e_g_work_maintenance" aria-label="Category (e.g. Work, Maintenance)" data-i18n-aria-label="ui.category_e_g_work_maintenance" />
                     </div>
+                    <div class="cal-row-6 cal-remind-row">
+                      <label class="cal-remind-label" for="cal-new-note-remind" data-i18n="calr.remind_label">Remind me</label>
+                      <select class="cal-xs-strong-box-4" id="cal-new-note-remind" title="Without a time, the reminder counts from 9:00 that day." data-i18n-title="calr.all_day_hint">
+                        <option value="" data-i18n="calr.none">No reminder</option>
+                        <option value="0" data-i18n="calr.at_start">At the time</option>
+                        <option value="5" data-i18n="calr.m5">5 minutes before</option>
+                        <option value="15" data-i18n="calr.m15">15 minutes before</option>
+                        <option value="30" data-i18n="calr.m30">30 minutes before</option>
+                        <option value="60" data-i18n="calr.h1">1 hour before</option>
+                        <option value="1440" data-i18n="calr.d1">1 day before</option>
+                      </select>
+                    </div>
+                    <div class="cal-push-hint" id="cal-push-hint" role="status" hidden></div>
                   </div>
 
                   <!-- Agenda Items List -->

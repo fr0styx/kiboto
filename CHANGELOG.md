@@ -1018,6 +1018,8 @@ A person's page in People shows their picture, and an administrator can remove a
 
 Apps: deleting several apps at once can also delete their unnamed storage, with the same tick (off by default) as deleting one app; the question says how many apps lose it.
 
+Calendar reminders now really notify you: choose "Remind me" on a note, task or event and it reaches your phones and browsers (and your own alert e-mail or ntfy, if you set one), opening Calendar on that day. A reminder missed while Kiboto was off is sent late or shown as missed.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

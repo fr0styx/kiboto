@@ -833,6 +833,13 @@
           "linux": "yes",
           "os": "yes",
           "note": "Enabled by default on new installs using zero-wake Linux inotify canary watches, freezing writable SMB shares automatically on tamper detection."
+        },
+        {
+          "name": "Calendar: notes, tasks and events with reminders that reach your phone",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Each person keeps their own notes, tasks and events in Calendar, with Google, Apple or iCal calendars and the family calendar shown beside them. An item can carry a reminder: at the time, 5, 15 or 30 minutes, an hour or a day before (an all-day item counts from 9:00 that day), in the household's time zone. It goes to that person alone: their phones and browsers with notifications turned on, and their own alert route (ntfy or e-mail) when they set one, in their language; clicking it opens Calendar on that day. Calendar says when none of their devices has notifications turned on, with a button to turn them on there. A reminder Kiboto was off for is sent late if it is less than an hour late, else shown as missed. The calendar file lives on the app-data disk, so reminders wake no drive. Reminders go into the .ics export as alarms. Tried in tests, not yet on a real machine."
         }
       ]
     },

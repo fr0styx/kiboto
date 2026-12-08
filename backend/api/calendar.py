@@ -14,12 +14,12 @@ import uuid
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, locked_json, read_json
 from backend.logging_config import one_line
-from backend.services import family_dav
+from backend.services import calendar_reminders, family_dav
 from backend.services.ssrf_guard import validate_public_url
 
 logger = logging.getLogger(__name__)
@@ -45,17 +45,40 @@ class CalendarNoteModel(BaseModel):
     type: str = Field(default="note", description="note | reminder | task | event")
     category: str | None = Field(default="Personal", max_length=64)
     completed: bool = False
+    remind_minutes: int | None = Field(
+        default=None,
+        description="Minutes before the start to remind the owner (0, 5, 15, 30, 60, 1440), or null for none. "
+        "All-day items count from 09:00 of their day.",
+    )
     created_at: float | None = None
     updated_at: float | None = None
+
+    @field_validator("remind_minutes", mode="before")
+    @classmethod
+    def _remind_choice(cls, v: Any) -> Any:
+        return _checked_minutes(v)
+
+
+def _checked_minutes(v: Any) -> Any:
+    if not calendar_reminders.valid_minutes(v):
+        raise ValueError(f"remind_minutes must be null or one of {list(calendar_reminders.REMIND_CHOICES)}")
+    return v
 
 
 class CalendarNotePatchModel(BaseModel):
     title: str | None = Field(default=None, max_length=256)
     description: str | None = Field(default=None, max_length=2048)
+    date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     time: str | None = None
     type: str | None = None
     category: str | None = None
     completed: bool | None = None
+    remind_minutes: int | None = Field(default=None, description="As on create; null turns the reminder off.")
+
+    @field_validator("remind_minutes", mode="before")
+    @classmethod
+    def _remind_choice(cls, v: Any) -> Any:
+        return _checked_minutes(v)
 
 
 class CalendarFeedModel(BaseModel):
@@ -85,6 +108,17 @@ def _load_calendar_store() -> dict[str, Any]:
 def _save_calendar_store(store: dict[str, Any]) -> None:
     os.makedirs(DATA_DIR, exist_ok=True)
     atomic_write_json(CALENDAR_DATA_FILE, store)
+
+
+def _mutate(change: Any) -> Any:
+    """Reads, changes and saves the store under the file's lock, so the reminder look (another
+    thread) and a request never undo each other; returns what `change(store)` returned."""
+    with locked_json(CALENDAR_DATA_FILE):
+        store = _load_calendar_store()
+        out = change(store)
+        _save_calendar_store(store)
+    calendar_reminders.invalidate()
+    return out
 
 
 def _parse_ical_datetime(dt_str: str) -> dict[str, str]:
@@ -325,23 +359,48 @@ async def create_calendar_note(
         "type": note.type,
         "category": note.category or "Personal",
         "completed": note.completed,
+        "remind_minutes": note.remind_minutes,
         "source": "local",
         "created_at": now,
         "updated_at": now,
         "owner": owner,
     }
 
-    async with _calendar_lock:
-        store = await asyncio.to_thread(_load_calendar_store)
+    def add(store: dict[str, Any]) -> None:
         notes = store.get("notes", [])
         # A caller-chosen id is kept only if no other note uses it.
         taken = {n.get("id") for n in notes}
         item["id"] = note.id if note.id and note.id not in taken else str(uuid.uuid4())
         notes.append(item)
         store["notes"] = notes
-        await asyncio.to_thread(_save_calendar_store, store)
+
+    async with _calendar_lock:
+        await asyncio.to_thread(_mutate, add)
 
     return {"status": "ok", "message": "Note created", "note": _public_item(item)}
+
+
+def _apply_patch(found: dict[str, Any], patch: CalendarNotePatchModel, given: set[str]) -> None:
+    before = (found.get("date"), found.get("time"), found.get("remind_minutes"))
+    if patch.title is not None:
+        found["title"] = patch.title.strip()
+    if patch.description is not None:
+        found["description"] = patch.description.strip()
+    if patch.date is not None:
+        found["date"] = patch.date
+    if patch.time is not None:
+        found["time"] = patch.time
+    if patch.type is not None:
+        found["type"] = patch.type
+    if patch.category is not None:
+        found["category"] = patch.category
+    if patch.completed is not None:
+        found["completed"] = patch.completed
+    if "remind_minutes" in given:
+        found["remind_minutes"] = patch.remind_minutes
+    if (found.get("date"), found.get("time"), found.get("remind_minutes")) != before:
+        calendar_reminders.rearm(found)
+    found["updated_at"] = time.time()
 
 
 @router.patch("/notes/{note_id}", dependencies=[Depends(require_scope("system:config", "shares:user_write"))])
@@ -349,32 +408,23 @@ async def update_calendar_note(
     note_id: str, patch: CalendarNotePatchModel, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ):
     """
-    Updates or toggles completed status of a note/reminder.
+    Updates a note/reminder: its text, day, time, kind, done mark or reminder. A new day, time or
+    reminder arms the reminder again.
     """
-    async with _calendar_lock:
-        store = await asyncio.to_thread(_load_calendar_store)
-        notes = store.get("notes", [])
-        found = next((n for n in notes if n.get("id") == note_id and _is_mine(n, principal)), None)
+    given = patch.model_fields_set
 
+    def change(store: dict[str, Any]) -> dict[str, Any]:
+        found = next((n for n in store.get("notes", []) if n.get("id") == note_id and _is_mine(n, principal)), None)
         if not found:
             raise HTTPException(status_code=404, detail="Note not found")
+        if "remind_minutes" in given and patch.remind_minutes is not None and not found.get("owner"):
+            # saved before notes had an owner: nobody to remind
+            raise HTTPException(status_code=400, detail="Add this note again to set a reminder on it.")
+        _apply_patch(found, patch, given)
+        return found
 
-        if patch.title is not None:
-            found["title"] = patch.title.strip()
-        if patch.description is not None:
-            found["description"] = patch.description.strip()
-        if patch.time is not None:
-            found["time"] = patch.time
-        if patch.type is not None:
-            found["type"] = patch.type
-        if patch.category is not None:
-            found["category"] = patch.category
-        if patch.completed is not None:
-            found["completed"] = patch.completed
-        found["updated_at"] = time.time()
-
-        store["notes"] = notes
-        await asyncio.to_thread(_save_calendar_store, store)
+    async with _calendar_lock:
+        found = await asyncio.to_thread(_mutate, change)
 
     return {"status": "ok", "message": "Note updated", "note": _public_item(found)}
 
@@ -384,15 +434,16 @@ async def delete_calendar_note(note_id: str, principal: AuthenticatedPrincipal =
     """
     Deletes a user note or reminder.
     """
-    async with _calendar_lock:
-        store = await asyncio.to_thread(_load_calendar_store)
+
+    def remove(store: dict[str, Any]) -> None:
         notes = store.get("notes", [])
         new_notes = [n for n in notes if not (n.get("id") == note_id and _is_mine(n, principal))]
         if len(new_notes) == len(notes):
             raise HTTPException(status_code=404, detail="Note not found")
-
         store["notes"] = new_notes
-        await asyncio.to_thread(_save_calendar_store, store)
+
+    async with _calendar_lock:
+        await asyncio.to_thread(_mutate, remove)
 
     return {"status": "ok", "message": "Note deleted"}
 
@@ -435,26 +486,27 @@ async def add_or_update_calendar_feed(
         "owner": owner,
     }
 
-    async with _calendar_lock:
-        store = await asyncio.to_thread(_load_calendar_store)
+    def save_feed(store: dict[str, Any]) -> str:
         feeds = store.get("feeds", [])
         idx = next((i for i, f in enumerate(feeds) if feed.id and f.get("id") == feed.id), None)
         if idx is not None and not _is_mine(feeds[idx], principal):
             raise HTTPException(status_code=404, detail="Calendar feed not found")
-        feed_id = feed.id if idx is not None else str(uuid.uuid4())
-        feed_item["id"] = feed_id
+        feed_item["id"] = feed.id if idx is not None and feed.id else str(uuid.uuid4())
         if idx is not None:
             feeds[idx] = feed_item
         else:
             feeds.append(feed_item)
         store["feeds"] = feeds
-        await asyncio.to_thread(_save_calendar_store, store)
+        return str(feed_item["id"])
+
+    async with _calendar_lock:
+        feed_id = await asyncio.to_thread(_mutate, save_feed)
 
     # Automatically trigger sync for the new/updated feed
     if feed.enabled:
         events = await _sync_single_feed(feed_item)
-        async with _calendar_lock:
-            store = await asyncio.to_thread(_load_calendar_store)
+
+        def store_events(store: dict[str, Any]) -> None:
             # Remove previous events for this feed
             other_events = [ev for ev in store.get("feed_events", []) if ev.get("feed_id") != feed_id]
             store["feed_events"] = other_events + events
@@ -465,7 +517,9 @@ async def add_or_update_calendar_feed(
                     f["event_count"] = len(events)
                     f["error"] = feed_item.get("error")
                     break
-            await asyncio.to_thread(_save_calendar_store, store)
+
+        async with _calendar_lock:
+            await asyncio.to_thread(_mutate, store_events)
 
     return {"status": "ok", "message": "Calendar feed saved", "feed": _public_item(feed_item)}
 
@@ -475,14 +529,16 @@ async def delete_calendar_feed(feed_id: str, principal: AuthenticatedPrincipal =
     """
     Removes one of the caller's calendar feeds and cleans up its cached events.
     """
-    async with _calendar_lock:
-        store = await asyncio.to_thread(_load_calendar_store)
+
+    def remove(store: dict[str, Any]) -> None:
         feeds = store.get("feeds", [])
         if not any(f.get("id") == feed_id and _is_mine(f, principal) for f in feeds):
             raise HTTPException(status_code=404, detail="Calendar feed not found")
         store["feeds"] = [f for f in feeds if f.get("id") != feed_id]
         store["feed_events"] = [ev for ev in store.get("feed_events", []) if ev.get("feed_id") != feed_id]
-        await asyncio.to_thread(_save_calendar_store, store)
+
+    async with _calendar_lock:
+        await asyncio.to_thread(_mutate, remove)
 
     return {"status": "ok", "message": "Calendar feed removed"}
 
@@ -505,13 +561,14 @@ async def sync_all_calendar_feeds(principal: AuthenticatedPrincipal = Depends(ge
         new_events[feed["id"]] = await _sync_single_feed(feed)
         synced_count += 1
 
-    async with _calendar_lock:
-        store = await asyncio.to_thread(_load_calendar_store)
+    def store_synced(store: dict[str, Any]) -> None:
         synced = {f["id"]: f for f in feeds}
         store["feeds"] = [synced.get(f.get("id"), f) if _is_mine(f, principal) else f for f in store.get("feeds", [])]
         kept = [ev for ev in store.get("feed_events", []) if ev.get("feed_id") not in new_events]
         store["feed_events"] = kept + [ev for evs in new_events.values() for ev in evs]
-        await asyncio.to_thread(_save_calendar_store, store)
+
+    async with _calendar_lock:
+        await asyncio.to_thread(_mutate, store_synced)
 
     total = sum(len(evs) for evs in new_events.values())
     return {
@@ -525,6 +582,17 @@ async def sync_all_calendar_feeds(principal: AuthenticatedPrincipal = Depends(ge
 # -------------------------------------------------------------------------
 # Export & Import
 # -------------------------------------------------------------------------
+def _valarm(note: dict[str, Any], summary: str) -> list[str]:
+    """The note's reminder as an iCalendar alarm: -PT<n>M before a timed start; an all-day note's
+    counts from 09:00 of its day, which is 540 minutes after the day's start."""
+    minutes = note.get("remind_minutes")
+    if not calendar_reminders.valid_minutes(minutes) or minutes is None:
+        return []
+    offset = -minutes if note.get("time") else calendar_reminders.ALL_DAY_HOUR * 60 - minutes
+    trigger = f"-PT{-offset}M" if offset < 0 else f"PT{offset}M"
+    return ["BEGIN:VALARM", "ACTION:DISPLAY", f"TRIGGER:{trigger}", f"DESCRIPTION:{summary}", "END:VALARM"]
+
+
 @router.get("/export")
 async def export_calendar_ics(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """
@@ -561,6 +629,7 @@ async def export_calendar_ics(principal: AuthenticatedPrincipal = Depends(get_cu
                 f"DESCRIPTION:{desc}",
                 f"CATEGORIES:{n.get('category', 'Personal')}",
                 f"STATUS:{'COMPLETED' if n.get('completed') else 'CONFIRMED'}",
+                *_valarm(n, summary),
                 "END:VEVENT",
             ]
         )

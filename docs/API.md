@@ -203,7 +203,7 @@ request and response schemas.
 | `DELETE` | `/api/v1/calendar/feeds/{feed_id}` | any of `system:config`, `shares:user_write` | Removes one of the caller's calendar feeds and cleans up its cached events |
 | `POST` | `/api/v1/calendar/notes` | any of `system:config`, `shares:user_write` | Creates a new note, reminder, or task for a given date |
 | `DELETE` | `/api/v1/calendar/notes/{note_id}` | any of `system:config`, `shares:user_write` | Deletes a user note or reminder |
-| `PATCH` | `/api/v1/calendar/notes/{note_id}` | any of `system:config`, `shares:user_write` | Updates or toggles completed status of a note/reminder |
+| `PATCH` | `/api/v1/calendar/notes/{note_id}` | any of `system:config`, `shares:user_write` | Updates a note/reminder: its text, day, time, kind, done mark or reminder |
 | `POST` | `/api/v1/calendar/sync` | any of `system:config`, `shares:user_write` | Syncs the caller's enabled calendar feeds and updates their cached events |
 
 ### Casting

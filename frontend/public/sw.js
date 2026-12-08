@@ -297,8 +297,10 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
       const open = wins.find((w) => new URL(w.url).origin === self.location.origin);
-      if (open) return open.focus();
-      return self.clients.openWindow(url);
+      if (!open) return self.clients.openWindow(url);
+      // the page that is open shows where the notification leads (a reminder: Calendar on its day)
+      open.postMessage({ type: 'kiboto:open', url });
+      return open.focus();
     })
   );
 });

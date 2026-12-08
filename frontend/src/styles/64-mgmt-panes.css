@@ -76,6 +76,9 @@
 #mgmt-pane-calendar .cal-x-3 { white-space: nowrap; }
 #mgmt-pane-calendar .cal-xs-soft-box-grow { flex: 1; border: 1px solid var(--kb-line-8); background: var(--kb-shade-20); padding: 5px 10px; color: var(--kb-text-soft); border-radius: 5px; font-size: var(--kb-fs-xs); outline: none; }
 #mgmt-pane-calendar .cal-xs-soft-box-2 { width: 220px; border: 1px solid var(--kb-line-8); background: var(--kb-shade-20); padding: 5px 10px; color: var(--kb-text-soft); border-radius: 5px; font-size: var(--kb-fs-xs); outline: none; }
+#mgmt-pane-calendar .cal-remind-label { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-muted); }
+#mgmt-pane-calendar .cal-push-hint { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: var(--kb-fs-xs); color: var(--muted); }
+#mgmt-pane-calendar .cal-push-hint[hidden] { display: none; }
 #mgmt-pane-calendar .cal-col-3 { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 8px; }
 
 /* The mgmt-pane-language pane: classes instead of inline styles (NUX-15), same look */

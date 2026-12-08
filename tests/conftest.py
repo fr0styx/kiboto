@@ -1097,3 +1097,11 @@ def _fresh_catalog_signatures(monkeypatch):
     from backend.services import catalog_signature
 
     monkeypatch.setattr(catalog_signature, "_CACHE", {})
+
+
+@pytest.fixture(autouse=True)
+def _fresh_calendar_reminders(monkeypatch):
+    """No next-due time one test worked out is kept for the next (calendar_reminders._NEXT)."""
+    from backend.services import calendar_reminders
+
+    monkeypatch.setattr(calendar_reminders, "_NEXT", {"due": None, "gen": 0, "seen": -1})

@@ -236,6 +236,17 @@ def _run_frigate() -> None:
         logger.warning("[Scheduler] Frigate events failed: %s", e)
 
 
+def _run_calendar_reminders(now: float) -> None:
+    """Calendar reminders that are due go to their owners (calendar_reminders.tick: the calendar
+    file in DATA_DIR is read only once one is due or after a change, so no drive wakes)."""
+    try:
+        from backend.services import calendar_reminders
+
+        calendar_reminders.tick(now)
+    except (OSError, ValueError, KeyError, RuntimeError) as e:
+        logger.warning("[Scheduler] Calendar reminders failed: %s", e)
+
+
 def _run_alert_retries(now: float) -> None:
     """Alerts that could not be sent are tried again (REL-22)."""
     try:
@@ -811,6 +822,7 @@ def _run_scheduled_tasks():
         _run_pool_checks(now)
         _run_drive_notes(now)
         on_its_own("alert retries", _run_alert_retries, now)
+        on_its_own("calendar reminders", _run_calendar_reminders, now)
         _run_replication(now)
         _run_vm_plans(now)
         _run_usb_disks()

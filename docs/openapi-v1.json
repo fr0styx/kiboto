@@ -3190,6 +3190,18 @@
       ],
       "title": "Id"
      },
+     "remind_minutes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Minutes before the start to remind the owner (0, 5, 15, 30, 60, 1440), or null for none. All-day items count from 09:00 of their day.",
+      "title": "Remind Minutes"
+     },
      "time": {
       "anyOf": [
        {
@@ -3258,6 +3270,18 @@
       ],
       "title": "Completed"
      },
+     "date": {
+      "anyOf": [
+       {
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Date"
+     },
      "description": {
       "anyOf": [
        {
@@ -3269,6 +3293,18 @@
        }
       ],
       "title": "Description"
+     },
+     "remind_minutes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "As on create; null turns the reminder off.",
+      "title": "Remind Minutes"
      },
      "time": {
       "anyOf": [
@@ -81884,7 +81920,7 @@
     ]
    },
    "patch": {
-    "description": "Updates or toggles completed status of a note/reminder.",
+    "description": "Updates a note/reminder: its text, day, time, kind, done mark or reminder. A new day, time or\nreminder arms the reminder again.",
     "operationId": "update_calendar_note_api_v1_calendar_notes__note_id__patch",
     "parameters": [
      {
