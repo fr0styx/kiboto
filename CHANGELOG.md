@@ -720,6 +720,8 @@ VMs: saving a machine's settings no longer changes its place in the start order;
 
 VMs: shared folders no longer offer a VirtIO-FS choice that did nothing; they show 9p, the way the NAS really shares them.
 
+VMs: when a machine fails to start, its card and "Why it stopped" now show the reason instead of the error log's date line.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -148,6 +148,22 @@ def test_error_view_from_the_log(tmp_path, monkeypatch):
     assert vm_view.error_view({"id": "vm-none"}) is None
 
 
+def test_error_view_skips_the_logs_timestamp_header():
+    """The start-failure log opens with "[date] QEMU start failure:"; the reason is the line after it."""
+    logged = (
+        "[2026-12-07 23:12:46] QEMU start failure:\n"
+        "qemu-system-x86_64: -drive file=/mnt/vms/den/disk.qcow2: Could not open the disk\n"
+        "second line"
+    )
+    v = vm_view.error_view({"id": "vm-none", "last_error": logged})
+    assert v["text_key"] == "srv.vmx_err_other"
+    assert v["params"]["text"] == "qemu-system-x86_64: -drive file=/mnt/vms/den/disk.qcow2: Could not open the disk"
+    one = vm_view.error_view({"id": "vm-none", "last_error": "[2026-12-07 23:12:46] The machine has no disk"})
+    assert one["params"]["text"] == "The machine has no disk"
+    only_header = vm_view.error_view({"id": "vm-none", "last_error": "[2026-12-07 23:12:46] QEMU start failure:"})
+    assert only_header["params"]["text"] == "QEMU start failure:"
+
+
 def test_stats_from_the_process(tmp_path, monkeypatch):
     proc = tmp_path / "proc" / "4242"
     proc.mkdir(parents=True)

@@ -40,6 +40,17 @@ _ERROR_KINDS = (
 )
 
 
+_LOG_STAMP = re.compile(r"^\[\d{4}-\d{2}-\d{2}[^\]]*\]\s*")
+
+
+def _cause_line(text: str) -> str:
+    """The line that says why: the log's "[date]" stamp dropped, and a header such as
+    "QEMU start failure:" (a line that only introduces the next ones) skipped."""
+    lines = [_LOG_STAMP.sub("", line.strip()).strip() for line in text.splitlines()]
+    lines = [line for line in lines if line]
+    return next((line for line in lines if not line.endswith(":")), lines[0] if lines else "")
+
+
 def _tail(path: str, lines: int = LOG_TAIL_LINES) -> list[str]:
     """The last lines of a log, reading only its end (a machine's qemu.log grows for months)."""
     try:
@@ -69,7 +80,7 @@ def error_view(vm: dict[str, Any]) -> dict[str, Any] | None:
         m = pattern.search(text)
         if m:
             return {"text_key": key, "params": {param: m.group(1)} if param else {}, "log_tail": tail, "text": text}
-    first = text.splitlines()[0][:300] if text else ""
+    first = _cause_line(text)[:300]
     return {"text_key": "srv.vmx_err_other", "params": {"text": first}, "log_tail": tail, "text": text}
 
 
