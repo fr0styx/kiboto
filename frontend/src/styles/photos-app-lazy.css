@@ -66,6 +66,7 @@
 .pa-person-open:hover { background: var(--kb-glaze-6); }
 .pa-face { width: 96px; height: 96px; border-radius: 50%; background-color: var(--kb-shade-25); background-repeat: no-repeat; }
 .pa-person-name { font-weight: 600; overflow-wrap: anywhere; text-align: center; }
+.pa-person.is-hidden-by-me .pa-face { opacity: 0.55; } /* a person hidden from this person's People, shown on request */
 .pa-name-form, .pa-row { display: flex; gap: 6px; width: 100%; align-items: center; }
 
 /* the administrators' settings for People: a card like Settings' cards, its switch and boxes in the brand colour */

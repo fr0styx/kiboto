@@ -930,6 +930,8 @@ On a phone, the tab strip of Settings' General pages stays in view while the pag
 
 Activity names a changed picture, a removed kid's picture and a changed name or e-mail address in words.
 
+Photos: people you hide in Photo settings now really leave your People; "Show hidden people" shows them again, each with a Show again button.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

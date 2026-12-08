@@ -554,6 +554,9 @@ const ctx = {
   isCurrent,
   setView: (/** @type {string} */ v, /** @type {(() => void)|undefined} */ then) => setView(v, then),
   /** @type {any} face recognition as the People view last read it (people.js) */ faces: null,
+  showHidden: false, // People shows the people this person hid too ("Show hidden people")
+  /** the person's settings changed in a view (People's "Show again"): kept, the view redraws itself */
+  applyPrefs: (/** @type {any} */ p) => applyPrefs(p, false),
 };
 
 /** What the Folders view draws with (folders.js). */

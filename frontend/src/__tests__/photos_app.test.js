@@ -272,6 +272,57 @@ describe('people', () => {
     main.remove();
   });
 
+  it('leaves out the people this person hid, with a way to see them and show one again', async () => {
+    let hidden = [4, 9];
+    answers['/api/photos/faces'] = { enabled: true, model: 'm' };
+    answers['/api/photos/people'] = () => ({
+      people: [
+        { person_id: 4, name: 'Ann', count: 3, cover: { file_id: 12 }, hidden_by_me: hidden.includes(4) },
+        { person_id: 5, name: 'Bo', count: 2, cover: { file_id: 13 }, hidden_by_me: false },
+      ],
+    });
+    answers['/api/photos/settings'] = () => ({ me: { hidden_people: hidden } });
+    answers['PUT /api/photos/settings/me'] = (_u, body) => {
+      hidden = body.hidden_people;
+      return { me: { hidden_people: hidden } };
+    };
+    const main = document.createElement('div');
+    const applyPrefs = vi.fn();
+    const ctx = ctxOf(main, { overview: { is_admin: false, can_name: false }, applyPrefs });
+    const res = await people.renderPeople(ctx);
+    expect(res.people.map((p) => p.person_id)).toEqual([5]);
+    expect(main.querySelector('[data-pid="4"]')).toBeNull();
+    const toggle = main.querySelector('[data-people-hidden]');
+    expect(toggle.textContent).toContain('Show hidden people: 1');
+    toggle.click();
+    await vi.waitFor(() => expect(main.querySelector('[data-pid="4"]')).not.toBeNull());
+    expect(main.querySelector('.is-hidden-by-me').textContent).toContain('Hidden from your People');
+    expect(main.querySelector('[data-people-hidden]').getAttribute('aria-pressed')).toBe('true');
+    main.querySelector('[data-unhide-pid="4"]').click();
+    await vi.waitFor(() => expect(main.querySelector('[data-unhide-pid]')).toBeNull());
+    // only Ann leaves the list; a person hidden who is not in these photos stays hidden
+    expect(calls.find((c) => c[0] === 'PUT')[2]).toEqual({ hidden_people: [9] });
+    expect(applyPrefs).toHaveBeenCalledWith({ hidden_people: [9] });
+    expect(main.querySelector('[data-pid="4"]')).not.toBeNull();
+    expect(main.querySelector('[data-people-hidden]')).toBeNull(); // nobody hidden is left here
+  });
+
+  it('says everyone is hidden instead of "no people yet", and says why Show again failed', async () => {
+    answers['/api/photos/faces'] = { enabled: true, model: 'm' };
+    answers['/api/photos/people'] = { people: [{ person_id: 4, name: '', count: 3, hidden_by_me: true }] };
+    answers['/api/photos/settings'] = new Error('down');
+    answers['PUT /api/photos/settings/me'] = Object.assign(new Error('Refused'), { body: { error: 'faces_off' } });
+    const main = document.createElement('div');
+    const ctx = ctxOf(main, { overview: { is_admin: false } });
+    await people.renderPeople(ctx);
+    expect(main.textContent).toContain('Everyone found is hidden from your People.');
+    expect(main.textContent).not.toMatch(/No people yet/);
+    main.querySelector('[data-people-hidden]').click();
+    await vi.waitFor(() => expect(main.querySelector('[data-unhide-pid="4"]')).not.toBeNull());
+    main.querySelector('[data-unhide-pid="4"]').click();
+    await vi.waitFor(() => expect(toasts.at(-1)).toEqual(['People in photos is off on this NAS.', 'error']));
+  });
+
   it('draws people and, for administrators, the settings', () => {
     expect(String(people.peopleHtml([]))).toMatch(/No people yet/);
     const out = String(people.peopleHtml([{ person_id: 1, name: '', count: 3, cover: { file_id: 9 } }], false));

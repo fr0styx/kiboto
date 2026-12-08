@@ -24,17 +24,29 @@ export function faceFit(box) {
   return { size: `${Math.round(zoom * 100)}%`, pos: `${at(x + w / 2)}% ${at(y + h / 2)}%` };
 }
 
-/** The people as cards: a face, the name (or "Name this person"), how many photos. */
-export function peopleHtml(/** @type {any[]} */ people, canName = true) {
-  if (!people.length) return emptyHtml(t('photos.people_none', 'No people yet. Faces are grouped as photos are read.'));
+/** The people as cards: a face, the name (or "Name this person"), how many photos. A person this
+ *  person hid (hidden_by_me, shown only after "Show hidden people") says so and has "Show again". */
+export function peopleHtml(/** @type {any[]} */ people, canName = true, allHidden = false) {
+  if (!people.length)
+    return emptyHtml(
+      allHidden
+        ? t('photos.people_all_hidden', 'Everyone found is hidden from your People.')
+        : t('photos.people_none', 'No people yet. Faces are grouped as photos are read.')
+    );
   return html`<ul class="pa-people" role="list">
     ${people.map(
-      (p) => html`<li class="pa-person">
+      (p) => html`<li class="pa-person${p.hidden_by_me ? ' is-hidden-by-me' : ''}">
         <button type="button" class="pa-person-open" data-pid="${p.person_id}">
           <span class="pa-face" data-face="${p.cover?.file_id || ''}" aria-hidden="true"></span>
           <span class="pa-person-name">${p.name || t('photos.unnamed', 'Unnamed')}</span>
           <span class="pa-person-count">${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: p.count })}</span>
+          ${p.hidden_by_me ? html`<span class="pa-person-count">${t('photos.hidden_mark', 'Hidden from your People')}</span>` : ''}
         </button>
+        ${
+          p.hidden_by_me
+            ? html`<button type="button" class="btn-pill-toggle is-small" data-unhide-pid="${p.person_id}">${t('photos.unhide', 'Show again')}</button>`
+            : ''
+        }
         ${
           canName
             ? html`<button type="button" class="btn-pill-toggle is-ghost is-small" data-name-pid="${p.person_id}">
@@ -45,6 +57,32 @@ export function peopleHtml(/** @type {any[]} */ people, canName = true) {
       </li>`
     )}
   </ul>`;
+}
+
+/** The people People shows: without the ones this person hid, unless they asked to see them. */
+export function shownPeople(/** @type {any[]} */ people, showHidden = false) {
+  return showHidden ? people : people.filter((p) => !p.hidden_by_me);
+}
+
+/** The switch over People when this person hid someone: show them, or leave them out again. */
+export function hiddenSwitchHtml(/** @type {number} */ n, showHidden = false) {
+  if (!n) return '';
+  return html`<button type="button" class="btn-pill-toggle is-ghost is-small" data-people-hidden aria-pressed="${String(showHidden)}">
+    ${showHidden ? t('photos.leave_hidden', 'Leave hidden people out') : t('photos.show_hidden', 'Show hidden people: {n}', { n })}
+  </button>`;
+}
+
+/** "Show again": the person leaves this person's hidden list (the rest of the list stays). */
+async function unhide(/** @type {any} */ ctx, /** @type {number} */ pid, /** @type {any[]} */ people) {
+  try {
+    // the whole list as saved; when it can't be read, the people hidden here are the list
+    const now = (await photosApi.settings().catch(() => null))?.me?.hidden_people;
+    const list = Array.isArray(now) ? now : people.filter((p) => p.hidden_by_me).map((p) => p.person_id);
+    const res = await photosApi.setMine({ hidden_people: list.filter((/** @type {number} */ id) => id !== pid) });
+    if (res?.me) ctx.applyPrefs?.(res.me);
+  } catch (err) {
+    showToast(errorText(err), 'error');
+  }
 }
 
 /** Puts each face's small picture in its circle, zoomed to the face. */
@@ -275,12 +313,25 @@ export async function renderPeople(/** @type {any} */ ctx) {
   let people = [];
   if (st.enabled) people = (await photosApi.people().catch(() => ({ people: [] }))).people || [];
   if (!current()) return null; // another view was picked while these loaded
-  box.innerHTML = html`<div class="pa-head"><h2 class="pa-title">${t('photos.nav_people', 'People')}</h2></div>
+  const hiddenCount = people.filter((p) => p.hidden_by_me).length;
+  const shown = shownPeople(people, Boolean(ctx.showHidden));
+  box.innerHTML = html`<div class="pa-head"><h2 class="pa-title">${t('photos.nav_people', 'People')}</h2>
+      ${st.enabled ? hiddenSwitchHtml(hiddenCount, Boolean(ctx.showHidden)) : ''}</div>
     ${line ? html`<p class="pa-note" role="status">${line}</p>` : ''}
-    ${st.enabled ? peopleHtml(people, ctx.overview?.can_name !== false) : ''}
+    ${st.enabled ? peopleHtml(shown, ctx.overview?.can_name !== false, hiddenCount > 0) : ''}
     ${admin ? settingsHtml(st) : ''}`;
-  paintFaces(box, people);
+  paintFaces(box, shown);
   ctx.faces = st;
+  box.querySelector('[data-people-hidden]')?.addEventListener('click', () => {
+    ctx.showHidden = !ctx.showHidden;
+    again();
+  });
+  box.querySelectorAll('[data-unhide-pid]').forEach((el) =>
+    el.addEventListener('click', async () => {
+      await unhide(ctx, Number(/** @type {HTMLElement} */ (el).dataset.unhidePid), people);
+      await again();
+    })
+  );
   if (admin) {
     bindSettings(box, ctx, again);
     bindModel(box, again);
@@ -303,5 +354,5 @@ export async function renderPeople(/** @type {any} */ ctx) {
         namePerson(again, Number(/** @type {HTMLElement} */ (el).dataset.namePid), /** @type {HTMLElement} */ (el))
       )
     );
-  return { st, people };
+  return { st, people: shown };
 }
