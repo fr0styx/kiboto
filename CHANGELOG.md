@@ -712,6 +712,8 @@ Virtual machines: a machine made with a raw disk gets a raw disk instead of one 
 
 Kiboto OS: adding a person while the private folders' place is a link is refused with the link named, instead of making an account with no private folder.
 
+Kiboto OS: an off-site backup whose result file can't be written is stopped before it reads anything, and its settings file is not left behind.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

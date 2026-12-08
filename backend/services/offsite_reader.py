@@ -170,14 +170,18 @@ def _run_into_files(
     Kiboto's user's run folder (_outputs), passed to it (systemd-run --pipe), and writes restic's exit
     code beside them. Never a root shell's redirect into a folder the web process may write in: a link
     put there in place of a file would have had root write restic's output into a disk or any file."""
-    out, err = _outputs(repo_id, owner)
+    try:  # all three before restic runs: never a run whose exit code then has nowhere to go
+        out, err, code_fd = _outputs(repo_id, owner)
+    except (OSError, ValueError):
+        os.remove(env_file)
+        raise
     try:
         code, said = run(cmd, timeout=LIMIT_SECS + 120, stdout=out, stderr=err)
     finally:
         os.close(out)
         os.close(err)
         os.remove(env_file)
-    _write_code(repo_id, code, owner)
+    _write_code(code_fd, code)
     if code != 0:  # restic's own words are in .err; this says only that it ended badly
         logger.warning("[Offsite] the %s of %s ended with code %s %s", what, repo_id, code, said[:200])
 
@@ -240,25 +244,24 @@ def _out_file(dir_fd: int, name: str, owner: tuple[int, int]) -> int:
     return fd
 
 
-def _outputs(repo_id: str, owner: tuple[int, int]) -> tuple[int, int]:
+def _outputs(repo_id: str, owner: tuple[int, int]) -> tuple[int, int, int]:
+    """restic's output, its errors and its exit code: each file opened (and checked) before the run."""
     dfd = _run_dir(owner)
+    opened: list[int] = []
     try:
-        out = _out_file(dfd, f"{repo_id}.out", owner)
-        try:
-            return out, _out_file(dfd, f"{repo_id}.err", owner)
-        except (OSError, ValueError):
-            os.close(out)
-            raise
+        for suffix in ("out", "err", "code"):
+            opened.append(_out_file(dfd, f"{repo_id}.{suffix}", owner))
+    except (OSError, ValueError):
+        for fd in opened:
+            os.close(fd)
+        raise
     finally:
         os.close(dfd)
+    return opened[0], opened[1], opened[2]
 
 
-def _write_code(repo_id: str, code: int, owner: tuple[int, int]) -> None:
-    dfd = _run_dir(owner)
-    try:
-        fd = _out_file(dfd, f"{repo_id}.code", owner)
-    finally:
-        os.close(dfd)
+def _write_code(fd: int, code: int) -> None:
+    """restic's exit code into the .code file _outputs opened (and emptied) before the run."""
     with os.fdopen(fd, "w") as f:
         f.write(f"{code}\n")
 

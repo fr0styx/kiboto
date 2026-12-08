@@ -381,6 +381,20 @@ def test_a_link_or_pipe_in_the_run_folder_is_refused_not_written(box, end):
         ob.read_here("usb", run=never)
 
 
+@pytest.mark.parametrize("end", [".out", ".err", ".code"])
+def test_restic_never_runs_when_one_of_its_files_is_refused(box, end):
+    """A trial: .out and .err were checked before the run, .code only after restic had read everything."""
+    canary = box.tmp / "canary"
+    canary.write_text("root's")
+    os.makedirs(rd.RUN_DIR, exist_ok=True)
+    os.symlink(canary, rd.out_base("usb") + end)
+    ran = []
+    with pytest.raises(ValueError, match="Kiboto's own"):
+        ob.read_here("usb", run=lambda cmd, timeout=0, **_kw: ran.append(cmd) or (0, ""))
+    assert ran == [] and canary.read_text() == "root's"
+    assert os.listdir(rd.ENV_DIR) == []  # restic's settings file (with the key) is not left behind
+
+
 def test_a_run_folder_that_is_a_link_is_refused(box):
     elsewhere = box.tmp / "elsewhere"
     elsewhere.mkdir()
