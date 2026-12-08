@@ -74,6 +74,19 @@ describe('UX-27: humane toasts', () => {
     expect(undo).toHaveBeenCalledTimes(1);
     expect(other).not.toHaveBeenCalled();
   });
+
+  it('a failure that offers its fix is an error toast: red, Error, said at once', () => {
+    document.body.innerHTML = '';
+    showActionToast('web could not be started', 'Make the folder', vi.fn(), undefined, 'error');
+    const err = /** @type {HTMLElement} */ (document.querySelector('.top-toast-item:last-child'));
+    expect(err.getAttribute('role')).toBe('alert');
+    expect(err.style.borderLeft).toContain('rgb(239, 68, 68)');
+    expect(err.querySelector('.tst-tag')?.textContent).toBe('Error');
+    showActionToast('Moved', 'Undo', vi.fn());
+    const plain = /** @type {HTMLElement} */ (document.querySelector('.top-toast-item:last-child'));
+    expect(plain.getAttribute('role')).toBeNull();
+    expect(plain.querySelector('.tst-tag')?.textContent).toBe('Notification');
+  });
 });
 
 describe('UX-28: live regions say only changes', () => {

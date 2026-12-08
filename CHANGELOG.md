@@ -892,6 +892,8 @@ An app whose folder on the storage is gone is no longer started on a new empty f
 
 On phones the Jobs panel opens as a sheet from the bottom, as tall as its list, instead of a full page.
 
+When an app could not be started and Kiboto offers the fix (change the port, make the folder), the message is shown as an error.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

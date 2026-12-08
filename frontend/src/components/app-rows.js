@@ -358,16 +358,26 @@ export function offerStartFix(said, body, reload = () => {}) {
   const part = body?.part;
   if (!why || !part?.id) return false;
   if (why.kind === 'port_in_use') {
-    showActionToast(said, t('apv.fix_port', 'Change the port'), () =>
-      import('./container-modal.js').then((m) => m.openContainerInspector(part.id, part.name || part.id, 'ports'))
+    showActionToast(
+      said,
+      t('apv.fix_port', 'Change the port'),
+      () =>
+        import('./container-modal.js').then((m) => m.openContainerInspector(part.id, part.name || part.id, 'ports')),
+      undefined,
+      'error'
     );
     return true;
   }
   if (why.kind === 'folder_missing' && why.path) {
-    showActionToast(said, t('apv.fix_mkdir', 'Make the folder'), () =>
-      import('./app-why-stopped.js').then(async (m) => {
-        if (await m.makeMissingFolder(String(why.path))) await reload();
-      })
+    showActionToast(
+      said,
+      t('apv.fix_mkdir', 'Make the folder'),
+      () =>
+        import('./app-why-stopped.js').then(async (m) => {
+          if (await m.makeMissingFolder(String(why.path))) await reload();
+        }),
+      undefined,
+      'error'
     );
     return true;
   }

@@ -3,7 +3,7 @@
   "buttonClasses": 76,
   "inlineStyles": 967,
   "emojiIcons": 2,
-  "colours": 2495,
+  "colours": 2494,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -160,7 +160,7 @@
     "frontend/src/styles/hardware-drawer.css": 2,
     "frontend/src/styles/management-lazy.css": 15,
     "frontend/src/styles/users-lazy.css": 2,
-    "frontend/src/toast.js": 31,
+    "frontend/src/toast.js": 30,
     "frontend/src/utils.js": 1,
     "frontend/src/vm-console-direct.css": 2,
     "frontend/src/windows/drawer.html": 103,

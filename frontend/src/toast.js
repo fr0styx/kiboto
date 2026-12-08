@@ -10,6 +10,8 @@ import { escapeHtml, sanitizeModalHtml } from './utils.js';
 import { triggerHaptic } from './haptics.js';
 
 let _toastContainer = null;
+// a toast's edge colour: information, and a failure (showToast and showActionToast alike)
+const EDGE = { info: '#4fd8c4', error: '#ef4444' };
 
 function _getOrCreateToastContainer() {
   if (_toastContainer && document.body.contains(_toastContainer)) {
@@ -41,7 +43,15 @@ export function showToast(msg, type = 'error') {
   KibotoEventBus.emit('toast:show', { msg, type });
 }
 
-export function showActionToast(msg, actionText, onAction, durationMs = 10000) {
+/**
+ * A message with one action button (Undo, Make the folder…).
+ * @param {string} msg
+ * @param {string} actionText
+ * @param {() => unknown} onAction
+ * @param {number} [durationMs]
+ * @param {'info' | 'error'} [type] 'error' for a failure that offers its fix: red, said at once
+ */
+export function showActionToast(msg, actionText, onAction, durationMs = 10000, type = 'info') {
   if (
     state.isLcdDirect ||
     (typeof window !== 'undefined' && window.location.search.includes('mode=lcd')) ||
@@ -52,13 +62,16 @@ export function showActionToast(msg, actionText, onAction, durationMs = 10000) {
   triggerHaptic('light');
   const container = _getOrCreateToastContainer();
 
+  const isErr = type === 'error';
   const toast = document.createElement('div');
   toast.className = 'top-toast-item';
-  toast.style.borderLeft = `4px solid #4fd8c4`;
+  toast.style.borderLeft = `4px solid ${isErr ? EDGE.error : EDGE.info}`;
+  if (isErr) toast.setAttribute('role', 'alert');
+  const tag = isErr ? t('toast.error_heading', 'Error') : t('toast.notification', 'Notification');
   toast.innerHTML = `
-    <div class="tst-ico" aria-hidden="true">↺</div>
+    <div class="tst-ico" aria-hidden="true">${isErr ? '⚠️' : '↺'}</div>
     <div class="tst-body">
-      <div class="tst-tag">${t('toast.notification', 'Notification')}</div>
+      <div class="tst-tag">${escapeHtml(tag)}</div>
       <div class="tst-msg">${escapeHtml(msg)}</div>
     </div>
     <button class="top-toast-action-btn tst-act"${UNDO_RE.test(actionText) ? ' aria-keyshortcuts="Control+Z Meta+Z"' : ''}>${escapeHtml(actionText)}</button>
@@ -187,14 +200,14 @@ function _showTopNotification(msg, type = 'error') {
   const isWarn = type === 'warn' || type === 'warning';
   const isSucc = type === 'success' || type === 'ok';
 
-  let borderColor = '#4fd8c4';
+  let borderColor = EDGE.info;
   let icon = 'ℹ️';
   let tagText = t('toast.info', 'Information');
   // heading colours from the theme: the light theme needs darker ones for 4.5:1 (UX-27)
   let tagColor = 'var(--kb-toast-info)';
 
   if (isErr) {
-    borderColor = '#ef4444';
+    borderColor = EDGE.error;
     icon = '⚠️';
     // Security wording only for security events; an ordinary failure is just an error.
     tagText = isSecurity ? t('toast.security_alert', 'Security alert') : t('toast.error_heading', 'Error');

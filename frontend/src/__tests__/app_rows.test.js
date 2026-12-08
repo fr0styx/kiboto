@@ -19,7 +19,7 @@ const opened = [];
 const made = [];
 vi.mock('../toast.js', () => ({
   showToast: (msg, kind) => toasts.push([msg, kind]),
-  showActionToast: (msg, label, onAction) => actionToasts.push([msg, label, onAction]),
+  showActionToast: (msg, label, onAction, _ms, type) => actionToasts.push([msg, label, onAction, type]),
   showConfirmToast: (title, msg, ok) => confirms.push([title, msg, ok]),
   showBottomSheet: () => {},
 }));
@@ -194,7 +194,8 @@ describe('whole-app actions', () => {
     answers['POST /api/docker/stacks/immich/action'] = refused({ kind: 'port_in_use', port: 18135, holder: 'blog' });
     expect(await runAppAction(app, 'start', { reload })).toBe(false);
     expect(toasts).toEqual([]);
-    const [msg, label, fix] = actionToasts.at(-1);
+    const [msg, label, fix, type] = actionToasts.at(-1);
+    expect(type).toBe('error'); // a failure, said as one: red, at once
     expect(msg).toBe('immich: Port 18135 is already used by blog. Give this app another port, or stop blog first.');
     expect(label).toBe('Change the port');
     await fix();
@@ -206,6 +207,7 @@ describe('whole-app actions', () => {
       'immich: The folder /mnt/tank/app/cache it uses is not there. Make the folder, or pick another one for this app.',
       'Make the folder',
     ]);
+    expect(actionToasts.at(-1)[3]).toBe('error');
     await actionToasts.at(-1)[2]();
     expect(made).toEqual(['/mnt/tank/app/cache']);
     expect(reload).toHaveBeenCalledTimes(1);
