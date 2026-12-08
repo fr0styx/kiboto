@@ -146,6 +146,30 @@ def library(readable: Callable[[str], bool], can_manage: bool) -> dict[str, Any]
     }
 
 
+def status(readable: Callable[[str], bool], can_manage: bool, total: int) -> dict[str, Any]:
+    """Home's library line: how many of Kib's folders feed this person's Videos, how many videos they
+    have, the folders whose drive sleeps or that wait for it (their new videos appear when it wakes)
+    and what Kib reads now. Read from Kib's settings and records and the non-waking sleep check."""
+    cfg = kib_config()
+    watched = [str(p).rstrip("/") for p in cfg.get("watched_paths") or [] if str(p).strip()]
+    if not can_manage:
+        watched = [p for p in watched if readable(p)]
+    progress, waiting = _progress(), _waiting()
+    asleep = [p for p in watched if any(_inside(w, p) for w in waiting) or video_library.asleep(p)]
+    current = str(progress.get("current_path") or "")
+    return {
+        "folders": len(watched),
+        "videos": total,
+        "asleep": [p.rsplit("/", 1)[-1] or p for p in asleep],
+        "reading": {
+            "active": str(progress.get("state") or "").lower() == "running",
+            "files": int(progress.get("indexed_files") or 0),
+            # the folder being read, only when the person may see it
+            "folder": next((p.rsplit("/", 1)[-1] for p in watched if current and _inside(current, p)), ""),
+        },
+    }
+
+
 def why(readable: Callable[[str], bool], total: int) -> str:
     """The empty-state reason for the home ("" when the person has videos)."""
     if total:

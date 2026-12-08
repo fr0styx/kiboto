@@ -7,6 +7,10 @@ here is a metadata database: the only thing written down is when each path was f
 truthful "Recently added", the file's own date says when it was made, not when it arrived) in a
 small table beside the watch progress, plus the folder overrides an administrator sets
 ("This folder holds films / TV shows / home videos") in a JSON file in the data folder.
+
+Whether a video has a poster of its own (poster.jpg, folder.jpg, cover.jpg, Title-poster.jpg next to it,
+or in the show's folder for an episode in a season folder) is read from the index's file names too:
+Home draws a poster tile only for a real poster, never for a frame grab cropped to its shape.
 """
 
 from __future__ import annotations
@@ -23,7 +27,12 @@ from backend.config import logger
 from backend.services import video_library, video_names
 
 MAX_ROWS = 50_000  # videos read from the index at most (a household library is far smaller)
-MAX_NFO = 20_000
+MAX_NFO = 20_000  # .nfo files and poster pictures read from the index at most
+# the index's .nfo files and the pictures that can be a video's poster (media_sidecars.local_art's names)
+_SIDE_FILES = (
+    "lower(file_name) LIKE '%.nfo' OR lower(file_name) LIKE '%poster.%' OR lower(file_name) LIKE '%cover.%'"
+    " OR lower(file_name) LIKE 'folder.%'"
+)
 FOLDER_KINDS = ("auto", "films", "shows", "home")
 
 _lock = threading.Lock()
@@ -128,24 +137,44 @@ def _key(conn: Any) -> tuple[tuple, bool]:
             conn.execute("SELECT COUNT(*), MAX(mtime_ns) FROM indexed_files WHERE modality = 'video'").fetchone()
         )
         full = False
-    nfo = tuple(
-        conn.execute("SELECT COUNT(*), MAX(file_id) FROM indexed_files WHERE lower(file_name) LIKE '%.nfo'").fetchone()
-    )
+    nfo = tuple(conn.execute(f"SELECT COUNT(*), MAX(file_id) FROM indexed_files WHERE {_SIDE_FILES}").fetchone())
     return key + nfo, full
 
 
-def _read(conn: Any, full: bool) -> tuple[list[tuple], set[str]]:
+def _read(conn: Any, full: bool) -> tuple[list[tuple], set[str], set[str]]:
+    """The video rows, the .nfo paths and the poster pictures (lower case, without the extension)."""
+    from backend.services.media_sidecars import ART_EXTS
+
     rows = conn.execute(_FULL if full else _BARE, (MAX_ROWS,)).fetchall()
-    nfo = {
-        str(r[0]).lower()
-        for r in conn.execute(
-            "SELECT canonical_path FROM indexed_files WHERE lower(file_name) LIKE '%.nfo' LIMIT ?", (MAX_NFO,)
-        )
-    }
-    return [tuple(r) for r in rows], nfo
+    nfo: set[str] = set()
+    art: set[str] = set()
+    for (path,) in conn.execute(f"SELECT canonical_path FROM indexed_files WHERE {_SIDE_FILES} LIMIT ?", (MAX_NFO,)):
+        low = str(path).lower()
+        stem, ext = os.path.splitext(low)
+        if ext == ".nfo":
+            nfo.add(low)
+        elif ext in ART_EXTS:
+            art.add(stem)
+    return [tuple(r) for r in rows], nfo, art
 
 
-def _entry(row: tuple, kinds: dict[str, str], nfo: set[str], seen: dict[str, float]) -> dict[str, Any]:
+def poster_file(path: str, art: set[str]) -> bool:
+    """Whether the index knows a poster picture for the video (the names media_sidecars.local_art
+    looks for: beside it, or in the show's folder when it sits in a season folder)."""
+    from backend.services.media_sidecars import show_folder
+
+    folder, name = os.path.split(path.lower())
+    base = os.path.splitext(name)[0]
+    stems = [f"{folder}/{s}" for s in (f"{base}-poster", f"{base}-cover", "poster", "folder", "cover")]
+    show = show_folder(folder)
+    if show:
+        stems += [f"{show}/{s}" for s in ("poster", "folder", "cover")]
+    return any(s in art for s in stems)
+
+
+def _entry(
+    row: tuple, kinds: dict[str, str], nfo: set[str], seen: dict[str, float], art: set[str] | None = None
+) -> dict[str, Any]:
     path, folder, size, mtime_ns, read_at, status = row
     mtime = (int(mtime_ns) / 1e9) if mtime_ns else None
     out: dict[str, Any] = {
@@ -160,6 +189,7 @@ def _entry(row: tuple, kinds: dict[str, str], nfo: set[str], seen: dict[str, flo
         "seen": seen.get(path) or float(read_at or 0) or mtime,
         "left_out": video_library._left_out(path),
         "indexed": True,  # in Kib's index (video_ratings: only indexed home videos skip age limits)
+        "poster_file": poster_file(path, art) if art else False,
     }
     out.update(video_names.classify(path, kinds, nfo, mtime))
     return out
@@ -179,14 +209,14 @@ def entries() -> list[dict[str, Any]]:
         with _lock:
             if _cache["key"] == full_key:
                 return _cache["entries"]
-        rows, nfo = _read(conn, full)
+        rows, nfo, art = _read(conn, full)
     except sqlite3.Error:
         logger.debug("[Videos] the index could not be read for the sections", exc_info=True)
         return []
     finally:
         conn.close()
     seen = _first_seen([(r[0], float(r[4] or 0) or time.time()) for r in rows])
-    built = [_entry(r, kinds, nfo, seen) for r in rows]
+    built = [_entry(r, kinds, nfo, seen, art) for r in rows]
     with _lock:
         _cache.update(key=full_key, entries=built, by_path={e["path"]: e for e in built})
     return built

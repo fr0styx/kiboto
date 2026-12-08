@@ -42911,7 +42911,8 @@
       "enum": [
        "watched",
        "unwatched",
-       "hide"
+       "hide",
+       "unhide"
       ],
       "title": "Action",
       "type": "string"
@@ -124760,7 +124761,7 @@
   },
   "/api/v1/videos/home": {
    "get": {
-    "description": "Home's rows ({continue, next_up, recent, lists, counts, indexed, why, can_manage, limited}): `counts`\nsays how many films, shows and home videos there are (empty sections are hidden); `why` says\nwhy there is nothing yet (kib_off, no_folders, reading, not_read, no_videos) or is \"\".",
+    "description": "Home's rows ({up_next, new_shows, new_films, new_home, lists, counts, status, indexed, why,\ncan_manage, limited}): `up_next` has one card per show (an episode in progress, or the next one\nwith `next` set), the first with its `plot` for the banner; `new_shows` groups new episodes by\nshow; `counts` says how many films, shows and home videos there are (empty sections are hidden);\n`status` is the library line (folders, videos, folders whose drive sleeps, reading); `why` says\nwhy there is nothing yet (kib_off, no_folders, reading, not_read, no_videos) or is \"\".\n`continue`, `next_up` and `recent` are the rows before Up next, kept for one release.",
     "operationId": "videos_home_api_v1_videos_home_get",
     "responses": {
      "200": {
@@ -125178,7 +125179,7 @@
   },
   "/api/v1/videos/marks": {
    "post": {
-    "description": "Marks videos watched or not watched, or takes them off Continue watching (hide: the place is\nkept, so Play still offers Resume). Kept by path for this person: no file is opened, so marking\na whole season on a sleeping drive wakes nothing. Videos the person may not open are skipped.",
+    "description": "Marks videos watched or not watched, or takes them off Up next (hide: the place is kept, so\nPlay still offers Resume; unhide puts them back, the Undo of hide). Kept by path for this person: no file is opened, so marking\na whole season on a sleeping drive wakes nothing. Videos the person may not open are skipped.",
     "operationId": "post_marks_api_v1_videos_marks_post",
     "requestBody": {
      "content": {

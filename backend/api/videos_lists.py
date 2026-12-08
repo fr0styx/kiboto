@@ -51,13 +51,13 @@ def _refused(e: video_lists.ListError) -> ApiError:
 
 class MarksIn(BaseModel):
     paths: list[str] = Field(min_length=1, max_length=watch_progress.MAX_MARKS_AT_ONCE)
-    action: Literal["watched", "unwatched", "hide"]
+    action: Literal["watched", "unwatched", "hide", "unhide"]
 
 
 @router.post("/videos/marks", dependencies=[READ])
 def post_marks(body: MarksIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
-    """Marks videos watched or not watched, or takes them off Continue watching (hide: the place is
-    kept, so Play still offers Resume). Kept by path for this person: no file is opened, so marking
+    """Marks videos watched or not watched, or takes them off Up next (hide: the place is kept, so
+    Play still offers Resume; unhide puts them back, the Undo of hide). Kept by path for this person: no file is opened, so marking
     a whole season on a sleeping drive wakes nothing. Videos the person may not open are skipped."""
     user = _person(principal)
     paths = _paths(body.paths, principal)

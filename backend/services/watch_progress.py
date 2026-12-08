@@ -252,29 +252,34 @@ def forget_user(user: str) -> int:
 
 # --- marks made without opening the file (P1-5) ----------------------------------------------------
 
-MARK_ACTIONS = ("watched", "unwatched", "hide")
+MARK_ACTIONS = ("watched", "unwatched", "hide", "unhide")
 MAX_MARKS_AT_ONCE = 2000
 
 
 def mark(user: str, paths: list[str], action: str) -> int:
-    """Marks videos watched or not watched, or takes them off "Continue watching" (hide), by their
+    """Marks videos watched or not watched, or takes them off Up next (hide), by their
     paths: the files are not opened, so no sleeping drive wakes. Returns how many were marked.
-    Not watched also clears an earlier "taken off" so a film started again shows up again."""
+    Not watched also clears an earlier "taken off" so a film started again shows up again; unhide
+    clears only that (the Undo of hide), leaving watched or not as it was."""
     if action not in MARK_ACTIONS:
         raise ValueError(f"Unknown mark: {action}")
     now = time.time()
     rows = [(user.lower(), _kept_path(p), now) for p in dict.fromkeys(paths)][:MAX_MARKS_AT_ONCE]
     rows = [r for r in rows if not _hidden(r[1])]  # never a file name inside an encrypted folder
+    params: list[tuple] = list(rows)
     if action == "hide":
         sql = """INSERT INTO marks (user, path, finished, hidden, updated) VALUES (?, ?, NULL, 1, ?)
                  ON CONFLICT (user, path) DO UPDATE SET hidden=1, updated=excluded.updated"""
+    elif action == "unhide":
+        sql = "UPDATE marks SET hidden=0 WHERE user=? AND path=?"
+        params = [(u, p) for u, p, _now in rows]
     else:
         done = 1 if action == "watched" else 0
         sql = f"""INSERT INTO marks (user, path, finished, hidden, updated) VALUES (?, ?, {done}, 0, ?)
                   ON CONFLICT (user, path) DO UPDATE SET finished={done}, hidden=0, updated=excluded.updated"""
     conn = _conn()
     try:
-        conn.executemany(sql, rows)
+        conn.executemany(sql, params)
         conn.commit()
     finally:
         conn.close()

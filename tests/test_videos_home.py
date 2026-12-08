@@ -583,3 +583,186 @@ def test_a_folder_ticked_photos_only_stays_out_of_videos(monkeypatch):
     assert shown == ["/mnt/vh/Family photos 2/clip.mp4", "/mnt/vh/Films/a.mkv"]
     monkeypatch.setattr(media_folders, "table", lambda: {})
     assert len(video_catalog.visible(lambda _p: True)) == 3
+
+
+# --- Home's Up next, new episodes by show, the library line (vidui-a) --------------------------------------
+
+
+def _clock(monkeypatch):
+    """watch_progress's clock, one step of ten seconds per place kept: the order of places never
+    depends on how fast the machine is."""
+    ticks = iter(range(10_000))
+    base = time.time() - 3600
+    monkeypatch.setattr(watch_progress, "time", SimpleNamespace(time=lambda: base + 10 * next(ticks)))
+
+
+def _pictures(engine, paths):
+    """Pictures in the index (modality image), as Kib reads them beside the videos."""
+    conn = sqlite3.connect(engine.db_path)
+    for p in paths:
+        conn.execute(
+            "INSERT INTO indexed_files (canonical_path, parent_dir, file_name, file_ext, modality, size_bytes, mtime_ns,"
+            " indexed_at) VALUES (?, ?, ?, ?, 'image', 1, 1, 1)",
+            (p, os.path.dirname(p), os.path.basename(p), os.path.splitext(p)[1]),
+        )
+    conn.commit()
+    conn.close()
+
+
+def _up_tree(root):
+    t0 = 1_700_000_000
+    office = f"{root}/TV/The Office (2005)"
+    harbour = f"{root}/TV/Harbour Lights"
+    return [
+        *[(f"{office}/Season 1/The.Office.S01E0{n}.mkv", 1, t0, t0) for n in (1, 2, 3)],
+        *[(f"{harbour}/Season 1/Harbour.Lights.S01E0{n}.mkv", 1, t0, t0 + n) for n in (1, 2, 3)],
+        (f"{root}/Films/Heat (1995).mkv", 10, t0, t0),
+        (f"{root}/Films/Alien (1979).mkv", 10, t0, t0),
+        (f"{root}/Phone/DCIM/VID_20240512_101500.mp4", 1, t0, t0),
+    ]
+
+
+def test_up_next_gives_one_card_per_show_in_the_order_watched(client, auth_headers, tree, tmp_path, monkeypatch):
+    _clock(monkeypatch)
+    engine = _index(tmp_path, _up_tree(tree))
+    office, harbour = f"{tree}/TV/The Office (2005)/Season 1", f"{tree}/TV/Harbour Lights/Season 1"
+    film, clip = f"{tree}/Films/Heat (1995).mkv", f"{tree}/Phone/DCIM/VID_20240512_101500.mp4"
+    with patch.object(watch_progress, "fingerprint", lambda p: "c1:" + p):
+        watch_progress.put("admin", f"{office}/The.Office.S01E01.mkv", 100, 1300)  # started, then another
+        watch_progress.put("admin", f"{office}/The.Office.S01E02.mkv", 200, 1300)
+        watch_progress.put("admin", film, 600, 6000)
+        watch_progress.put("admin", f"{harbour}/Harbour.Lights.S01E01.mkv", 1290, 1300)  # finished
+        watch_progress.put("admin", clip, 30, 120)
+    with patch("backend.services.rag_engine._RAG_ENGINE", engine), _no_disk(tree):
+        home = client.get("/api/videos/home", headers=auth_headers).json()
+    up = [(i["name"], i.get("next", False)) for i in home["up_next"]]
+    assert up == [
+        ("VID_20240512_101500.mp4", False),  # the newest first
+        ("Harbour.Lights.S01E02.mkv", True),  # the episode after the finished one
+        ("Heat (1995).mkv", False),
+        ("The.Office.S01E02.mkv", False),  # one card for the show: the episode watched last
+    ]
+    assert home["up_next"][2]["position"] == 600 and home["up_next"][2]["duration"] == 6000
+    assert "plot" in home["up_next"][0] and "plot" not in home["up_next"][1]
+    assert len(home["continue"]) == 4  # the old rows, kept for one release
+    assert [i["name"] for i in home["next_up"]] == ["Harbour.Lights.S01E02.mkv"]
+    vis = video_catalog.visible(lambda p: True)
+    places = video_library.places("admin")
+    started = home["continue"]
+    assert len(video_sections.up_next(started, vis, places, limit=2)) == 2  # the limit holds
+    assert video_sections.up_next(started, vis, places, now=time.time() + 90 * 86400)[1]["name"] == "Heat (1995).mkv"
+
+
+def test_a_show_taken_off_up_next_stays_off_until_watched_again(client, auth_headers, tree, tmp_path, monkeypatch):
+    _clock(monkeypatch)
+    engine = _index(tmp_path, _up_tree(tree))
+    harbour = f"{tree}/TV/Harbour Lights/Season 1"
+    first, second = f"{harbour}/Harbour.Lights.S01E01.mkv", f"{harbour}/Harbour.Lights.S01E02.mkv"
+    with patch.object(watch_progress, "fingerprint", lambda p: "c1:" + p):
+        watch_progress.put("admin", first, 1290, 1300)
+
+    def names():
+        with patch("backend.services.rag_engine._RAG_ENGINE", engine), _no_disk(tree):
+            return [i["name"] for i in client.get("/api/videos/home", headers=auth_headers).json()["up_next"]]
+
+    assert names() == ["Harbour.Lights.S01E02.mkv"]
+    with patch("backend.services.rag_engine._RAG_ENGINE", engine):
+        r = client.post("/api/videos/marks", json={"paths": [second], "action": "hide"}, headers=auth_headers)
+    assert r.json() == {"marked": 1, "action": "hide"} and names() == []
+    with patch("backend.services.rag_engine._RAG_ENGINE", engine):
+        client.post("/api/videos/marks", json={"paths": [second], "action": "unhide"}, headers=auth_headers)
+    assert names() == ["Harbour.Lights.S01E02.mkv"]  # Undo puts it back
+    # an episode in progress taken off: the show stays off, even though an earlier one was finished
+    with patch.object(watch_progress, "fingerprint", lambda p: "c1:" + p):
+        watch_progress.put("admin", second, 300, 1300)
+    watch_progress.mark("admin", [second], "hide")
+    assert names() == []
+    with patch.object(watch_progress, "fingerprint", lambda p: "c1:" + p):
+        watch_progress.put("admin", second, 1295, 1300)  # watched again: the next one comes
+    assert names() == ["Harbour.Lights.S01E03.mkv"]
+    marks = watch_progress.marks_for("admin")
+    assert all(not m["hidden"] for m in marks.values())
+    watch_progress.mark("admin", [first], "watched")
+    watch_progress.mark("admin", [first], "unhide")  # unhide leaves watched as it was
+    assert watch_progress.marks_for("admin")[first]["finished"] is True
+
+
+def test_new_episodes_come_grouped_by_show_with_the_shows_own_picture(tree, tmp_path, monkeypatch):
+    t0 = 1_700_000_000
+    day = 86400
+    harbour = f"{tree}/TV/Harbour Lights"
+    rows = [
+        (f"{harbour}/Season 1/Harbour.Lights.S01E01.mkv", 1, t0, t0),  # long before the new ones
+        *[(f"{harbour}/Season 2/Harbour.Lights.S02E0{n}.mkv", 1, t0, t0 + 60 * day + n) for n in (5, 6, 7)],
+        (f"{tree}/TV/Quiet Rivers/Quiet.Rivers.S01E01.mkv", 1, t0, t0 + 30 * day),
+        (f"{tree}/Films/Heat (1995).mkv", 10, t0, t0 + 10 * day),
+        (f"{tree}/Films/Alien (1979).mkv", 10, t0, t0 + 20 * day),
+        (f"{tree}/Phone/DCIM/VID_20240512_101500.mp4", 1, t0, t0 + 5 * day),
+    ]
+    engine = _index(tmp_path, rows)
+    _pictures(engine, [f"{tree}/Films/folder.jpg", f"{harbour}/poster.png", f"{harbour}/Season 2/notes.txt"])
+    art = "/api/videos/art?id=t1&kind=poster&v=1"
+    wide = "/api/videos/art?id=t1&kind=backdrop&v=1"
+    real_online = video_sections._online
+    monkeypatch.setattr(
+        video_sections,
+        "_online",
+        lambda e: (art, "12", wide) if e.get("show") == "Harbour Lights" else real_online(e),
+    )
+    with patch("backend.services.rag_engine._RAG_ENGINE", engine), _no_disk(tree):
+        vis = video_catalog.visible(lambda p: True)
+        places = {f"{harbour}/Season 2/Harbour.Lights.S02E05.mkv": {"finished": True, "updated": 5.0}}
+        shows = video_sections.new_shows(vis, places)
+        films = video_sections.new_of(vis, places, "film")
+        clips = video_sections.new_of(vis, places, "home")
+        eps = {e["path"]: video_sections.item(e, places) for e in vis if e["kind"] == "episode"}
+    harbour_card = shows[0]
+    assert [s["name"] for s in shows] == ["Harbour Lights", "Quiet Rivers"]
+    assert (harbour_card["count"], harbour_card["unwatched"]) == (3, 2)
+    assert harbour_card["first"] == {"season": 2, "episode": 5} and harbour_card["last"] == {"season": 2, "episode": 7}
+    assert harbour_card["poster_url"] == art and harbour_card["backdrop_url"] == wide
+    assert harbour_card["art"] == "poster" and harbour_card["rating"] == "12"
+    rivers = shows[1]
+    assert rivers["count"] == 1 and rivers["art"] == "frame" and rivers["poster_url"].startswith("/api/videos/poster?")
+    # an episode shows its show's cached poster, never a frame of itself
+    new_ep = eps[f"{harbour}/Season 2/Harbour.Lights.S02E06.mkv"]
+    assert (new_ep["poster_url"], new_ep["art"], new_ep["backdrop_url"]) == (art, "poster", wide)
+    assert eps[f"{tree}/TV/Quiet Rivers/Quiet.Rivers.S01E01.mkv"]["art"] == "frame"
+    # films: newest first; a folder.jpg beside them in the index is a real poster
+    assert [(f["title"], f["art"]) for f in films] == [("Alien", "poster"), ("Heat", "poster")]
+    assert [(c["name"], c["art"]) for c in clips] == [("VID_20240512_101500.mp4", "frame")]
+    assert len(video_sections.new_shows(vis, places, limit=1)) == 1
+
+
+def test_a_poster_beside_the_video_or_in_the_shows_folder_counts(tree):
+    art = {f"{tree}/films/heat (1995)-poster".lower(), f"{tree}/tv/show/folder".lower()}
+    assert video_catalog.poster_file(f"{tree}/Films/Heat (1995).mkv", art) is True
+    assert video_catalog.poster_file(f"{tree}/Films/Alien.mkv", art) is False
+    assert video_catalog.poster_file(f"{tree}/TV/Show/Season 2/Show.S02E01.mkv", art) is True
+    assert video_catalog.poster_file(f"{tree}/TV/Show/Extras/Show.S02E01.mkv", art) is False
+
+
+def test_the_library_line_on_home(client, auth_headers, tree, tmp_path, monkeypatch):
+    from backend.api import videos
+
+    films, shows, private = f"{tree}/Films", f"{tree}/TV", f"{tree}/Private"
+    engine = _index(tmp_path, _up_tree(tree))
+    engine.get_sync_progress = lambda: {"state": "running", "current_path": f"{films}/Heat.mkv", "indexed_files": 9}
+    engine.get_deferred_queue = lambda: [{"path": private}]
+    engine.get_config = lambda: {"enabled": True, "watched_paths": [films, shows, private]}
+    monkeypatch.setattr(video_library, "asleep", lambda p: p == shows)
+    with patch("backend.services.rag_engine._RAG_ENGINE", engine), _no_disk(tree):
+        admin = client.get("/api/videos/home", headers=auth_headers).json()
+        headers = _login(client, f"vs_{uuid.uuid4().hex[:6]}", "share_user")
+        monkeypatch.setattr(videos, "indexed_path_checker", lambda p: lambda path: "/Private" not in path)
+        other = client.get("/api/videos/home", headers=headers).json()
+        engine.get_sync_progress = lambda: {}
+        idle = client.get("/api/videos/home", headers=headers).json()
+    assert admin["status"] == {
+        "folders": 3,
+        "videos": 9,
+        "asleep": ["TV", "Private"],
+        "reading": {"active": True, "files": 9, "folder": "Films"},
+    }
+    assert other["status"]["folders"] == 2 and other["status"]["asleep"] == ["TV"] and "Private" not in str(other)
+    assert idle["status"]["reading"] == {"active": False, "files": 0, "folder": ""}

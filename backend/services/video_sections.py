@@ -1,7 +1,13 @@
 """The Videos sections, built on Kib's index (video_catalog) and the person's places: Home's rows
-(Continue watching comes from watch_progress; Next up and Recently added are here), Films, TV
+(Up next: one card per show, from what the person started (watch_progress) and the episode after
+the last one they finished; new episodes grouped by show, new films and new home videos), Films, TV
 shows and one show's seasons, Home videos by month, folders inside folders, and a search by title
 and show name (P1-2 to P1-7). No folder is listed and no video opened, so nothing wakes a drive.
+
+Each card says what its picture is (`art`): "poster" for a real poster (TMDb's, or a poster picture
+the index knows beside the video or in its show's folder), "frame" for a frame grab. An episode
+shows its show's cached poster when there is one, never a frame of an episode the person has not
+seen; `backdrop_url` is the cached wide picture, when TMDb gave one.
 
 Online details (Videos P2, video_meta.py): when TMDb knew a film or show, its card shows TMDb's
 poster and its age rating, and an episode without a name of its own takes TVmaze's. They come from
@@ -21,7 +27,9 @@ from backend.ignored_errors import ignored
 from backend.services import video_library
 
 NEXT_UP_DAYS = 60
+UP_NEXT_MAX = 20
 RECENT_MAX = 24
+NEW_BATCH_DAYS = 14  # a show's episodes Kiboto first saw this close to its newest are "new" together
 SEARCH_MAX = 100
 SPOKEN_MAX = 30
 Places = dict[str, dict[str, Any]]
@@ -39,14 +47,16 @@ def _online_details(it: dict[str, Any]) -> dict[str, Any] | None:
 DETAILS_PROVIDERS: list[Callable[[dict[str, Any]], dict[str, Any] | None]] = [_online_details]
 
 
-def _online(e: Entry) -> tuple[str | None, str | None]:
-    """(TMDb's poster address, the rating a card shows) for an entry's title, from the cache."""
+def _online(e: Entry) -> tuple[str | None, str | None, str | None]:
+    """(TMDb's poster address, the rating a card shows, TMDb's backdrop address) for an entry's
+    title (an episode's show), from the cache."""
     from backend.services import video_meta, video_online, video_ratings
 
     hit = video_meta.for_entry(e)
     if not hit:
-        return None, None
-    return video_meta.art_url(hit, "poster"), video_ratings.shown(hit.get("certs") or {}, video_online.country())
+        return None, None, None
+    rating = video_ratings.shown(hit.get("certs") or {}, video_online.country())
+    return video_meta.art_url(hit, "poster"), rating, video_meta.art_url(hit, "backdrop")
 
 
 def _progress(place: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -70,9 +80,13 @@ def item(e: Entry, places: Places) -> dict[str, Any]:
         "rating": None,
         "indexed": e.get("indexed") is True,  # age limits judge an item as they judge its entry
     }
-    online_poster, out["rating"] = _online(e)
-    if online_poster and e["kind"] == "film":  # an episode keeps its own picture (a frame of it)
+    online_poster, out["rating"], backdrop = _online(e)
+    if online_poster and e["kind"] != "home":  # an episode shows its show's poster, not a frame of it
         out["poster_url"] = online_poster
+    real = bool(online_poster) or (e.get("poster_file") is True and e["kind"] != "home")
+    out["art"] = "poster" if real else "frame"
+    if backdrop and e["kind"] != "home":
+        out["backdrop_url"] = backdrop
     if e["kind"] == "episode":
         out.update(show=e.get("show"), show_key=e.get("show_key"), season=e.get("season"), episode=e.get("episode"))
         if not e.get("title") or e.get("title") == e["name"]:
@@ -166,7 +180,7 @@ def shows(vis: list[Entry], places: Places) -> list[dict[str, Any]]:
         first = eps[0]
         watched = sum(1 for e in eps if _done(places, e["path"]))
         last_watched = max(((places.get(e["path"]) or {}).get("updated") or 0 for e in eps), default=0)
-        online_poster, rating = _online(first)
+        online_poster, rating, _backdrop = _online(first)
         out.append(
             {
                 "key": key,
@@ -179,6 +193,7 @@ def shows(vis: list[Entry], places: Places) -> list[dict[str, Any]]:
                 "seen": max((e.get("seen") or 0) for e in eps),
                 "last_watched": last_watched or None,
                 "rating": rating,
+                "art": "poster" if online_poster or first.get("poster_file") is True else "frame",
             }
         )
     return sorted(out, key=lambda s: _natural(s["name"]))
@@ -219,7 +234,7 @@ def show(key: str, vis: list[Entry], places: Places) -> dict[str, Any] | None:
         seasons.setdefault(e.get("season") or 0, []).append(item(e, places) | {"ep_title": ep_title})
     nxt, how = _show_next(eps, places)
     first = eps[0]
-    online_poster, rating = _online(first)
+    online_poster, rating, _backdrop = _online(first)
     online = video_meta.details(first) or {}
     return {
         "key": key,
@@ -260,8 +275,97 @@ def next_up(vis: list[Entry], places: Places, now: float | None = None) -> list[
 
 
 def recent(vis: list[Entry], places: Places, limit: int = RECENT_MAX) -> list[dict[str, Any]]:
-    """The videos Kiboto saw first most recently (not the files' own dates), newest first."""
+    """The videos Kiboto saw first most recently (not the files' own dates), newest first. Kept for
+    one release beside new_shows / new_of, which Home reads now."""
     return [item(e, places) for e in sorted(vis, key=lambda e: -(e.get("seen") or 0))[:limit]]
+
+
+def _last_watched(eps: list[Entry], places: Places) -> Entry | None:
+    """The show's episode the person played most recently (a mark alone is not playing)."""
+    played = [e for e in eps if ((places.get(e["path"]) or {}).get("updated") or 0) > 0]
+    return max(played, key=lambda e: places[e["path"]].get("updated") or 0) if played else None
+
+
+def up_next(
+    started: list[dict[str, Any]], vis: list[Entry], places: Places, now: float | None = None, limit: int = UP_NEXT_MAX
+) -> list[dict[str, Any]]:
+    """Home's Up next: one card per show, the films and home videos the person started as they are,
+    the most recently watched first. A show with an episode in progress gives that episode; a show
+    whose last watched episode was finished (in the last 60 days) gives the next one not watched
+    (`next`: True). A card taken off the row (the hide mark) keeps its show off until the person
+    watches one of its episodes again. `started` is the person's unfinished videos, newest first,
+    already checked for what they may open (Continue watching)."""
+    since = (now or time.time()) - NEXT_UP_DAYS * 86400
+    by_show = _by_show(vis)
+    off = set()
+    for key, eps in by_show.items():
+        last = _last_watched(eps, places)
+        if last is not None and (places.get(last["path"]) or {}).get("hidden"):
+            off.add(key)  # the show was taken off the row and not watched since
+    found: list[tuple[float, dict[str, Any]]] = []
+    shown: set[str] = set()
+    for it in started:
+        key = it.get("show_key") if it.get("kind") == "episode" else None
+        if key and (key in shown or key in off):
+            continue
+        if key:
+            shown.add(key)
+        found.append((it.get("updated") or 0, it))
+    for key, eps in by_show.items():
+        if key in shown or key in off:
+            continue
+        last = _last_watched(eps, places)
+        if last is None or not _done(places, last["path"]):
+            continue
+        when = places[last["path"]].get("updated") or 0
+        if when < since:
+            continue
+        nxt = _next_after(eps, places, eps.index(last))
+        if nxt and not _started(places, nxt["path"]) and not (places.get(nxt["path"]) or {}).get("hidden"):
+            found.append((when, item(nxt, places) | {"next": True}))
+    found.sort(key=lambda x: -x[0])
+    return [i for _w, i in found[:limit]]
+
+
+def _se(e: Entry) -> dict[str, Any]:
+    return {"season": e.get("season"), "episode": e.get("episode")}
+
+
+def new_shows(vis: list[Entry], places: Places, limit: int = RECENT_MAX) -> list[dict[str, Any]]:
+    """Home's New episodes: one card per show whose episodes Kiboto saw first recently, newest first:
+    how many came together (those first seen within two weeks of the show's newest), the first and
+    last of them, how many of those the person has not watched, and the show's picture (its cached
+    poster, else the first episode's picture, never a frame of a new episode)."""
+    groups = []
+    for key, eps in _by_show(vis).items():
+        newest = max((e.get("seen") or 0) for e in eps)
+        batch = [e for e in eps if (e.get("seen") or 0) >= newest - NEW_BATCH_DAYS * 86400]
+        first = eps[0]
+        online_poster, rating, backdrop = _online(first)
+        groups.append(
+            {
+                "key": key,
+                "kind": "show",
+                "name": first.get("show") or first["name"],
+                "count": len(batch),
+                "unwatched": sum(1 for e in batch if not _done(places, e["path"])),
+                "first": _se(batch[0]),
+                "last": _se(batch[-1]),
+                "seen": newest,
+                "poster_url": online_poster or video_library.poster_url(first["path"], first.get("mtime_ns")),
+                "backdrop_url": backdrop,
+                "art": "poster" if online_poster or first.get("poster_file") is True else "frame",
+                "rating": rating,
+            }
+        )
+    groups.sort(key=lambda g: -g["seen"])
+    return groups[:limit]
+
+
+def new_of(vis: list[Entry], places: Places, kind: str, limit: int = RECENT_MAX) -> list[dict[str, Any]]:
+    """Home's New films or New home videos: the ones Kiboto saw first most recently, newest first."""
+    mine = [e for e in vis if e["kind"] == kind]
+    return [item(e, places) for e in sorted(mine, key=lambda e: -(e.get("seen") or 0))[:limit]]
 
 
 # --- folders inside folders -------------------------------------------------------------------------

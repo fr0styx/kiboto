@@ -1,4 +1,4 @@
-"""The Videos app: its home (Continue watching, Next up, Recently added, the person's lists), the
+"""The Videos app: its home (Up next, new episodes, films and home videos, the person's lists), the
 sections (Films, TV shows and a show's seasons, Home videos, folders inside folders), a film's
 detail page, a search by title and show name, and the Library view (which folders feed Videos and
 how reading them goes), all read from Kib's index and the watch-progress database without listing a
@@ -121,16 +121,36 @@ def lists_for(principal: AuthenticatedPrincipal, readable: Any, places: video_se
     return out
 
 
+def _with_plot(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The first Up next card (Home's banner) with its plot, when TMDb or the video's .nfo gave one."""
+    if not items:
+        return items
+    first = items[0]
+    plot = video_sections.provided_details(first).get("plot")
+    plot = plot or video_sections.indexed_details(first["path"]).get("plot")
+    return [{**first, "plot": str(plot or "")[:400]}, *items[1:]]
+
+
 @router.get("/videos/home", dependencies=[READ])
 def videos_home(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
-    """Home's rows ({continue, next_up, recent, lists, counts, indexed, why, can_manage, limited}): `counts`
-    says how many films, shows and home videos there are (empty sections are hidden); `why` says
-    why there is nothing yet (kib_off, no_folders, reading, not_read, no_videos) or is ""."""
+    """Home's rows ({up_next, new_shows, new_films, new_home, lists, counts, status, indexed, why,
+    can_manage, limited}): `up_next` has one card per show (an episode in progress, or the next one
+    with `next` set), the first with its `plot` for the banner; `new_shows` groups new episodes by
+    show; `counts` says how many films, shows and home videos there are (empty sections are hidden);
+    `status` is the library line (folders, videos, folders whose drive sleeps, reading); `why` says
+    why there is nothing yet (kib_off, no_folders, reading, not_read, no_videos) or is "".
+    `continue`, `next_up` and `recent` are the rows before Up next, kept for one release."""
     readable = indexed_path_checker(principal)
     places = places_for(principal)
     vis = _visible(principal, readable)
+    started = _continue(principal, readable, places)
     return {
-        "continue": _continue(principal, readable, places),
+        "up_next": _with_plot(video_sections.up_next(started, vis, places)),
+        "new_shows": video_sections.new_shows(vis, places),
+        "new_films": video_sections.new_of(vis, places, "film"),
+        "new_home": video_sections.new_of(vis, places, "home"),
+        "status": video_sources.status(readable, can_manage(principal), len(vis)),
+        "continue": started,
         "next_up": video_sections.next_up(vis, places),
         "recent": video_sections.recent(vis, places),
         "lists": lists_for(principal, readable, places, LIST_PREVIEW),

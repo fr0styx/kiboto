@@ -224,7 +224,7 @@ def _pick(folder: str, stems: list[str]) -> str | None:
     return None
 
 
-def _show_folder(folder: str) -> str | None:
+def show_folder(folder: str) -> str | None:
     """The show's folder when the video sits in a season folder ("Season 2", "S02", "Specials")."""
     return os.path.dirname(folder) if _SEASON_DIR.match(os.path.basename(folder)) else None
 
@@ -235,7 +235,7 @@ def local_art(video: str) -> dict[str, str | None]:
     base = os.path.splitext(name)[0]
     poster = _pick(folder, [f"{base}-poster", f"{base}-cover", "poster", "folder", "cover"])
     backdrop = _pick(folder, [f"{base}-fanart", f"{base}-backdrop", "fanart", "backdrop", "background"])
-    show = _show_folder(folder)
+    show = show_folder(folder)
     if show:
         season = re.search(r"\d+", os.path.basename(folder))
         stems = ([f"season{int(season.group()):02d}-poster"] if season else []) + ["poster", "folder", "cover"]
@@ -284,7 +284,7 @@ def _nfo_for(video: str) -> dict[str, Any]:
     by_lower = {n.lower(): n for n in _files(folder)}
     own = by_lower.get(base + ".nfo") or (by_lower.get("movie.nfo") if len(_videos(folder)) == 1 else None)
     fields = _nfo_fields(os.path.join(folder, own)) if own else {}
-    show = _show_folder(folder) or (folder if "tvshow.nfo" in by_lower else None)
+    show = show_folder(folder) or (folder if "tvshow.nfo" in by_lower else None)
     if show and "showtitle" not in fields:
         show_files = {n.lower(): n for n in _files(show)}
         if "tvshow.nfo" in show_files:
@@ -368,7 +368,7 @@ def next_item(video: str) -> dict[str, Any] | None:
         )
         if later:
             return {"path": os.path.join(folder, later[0][1]), "reason": "episode"}
-        show = _show_folder(folder)
+        show = show_folder(folder)
         if show:
             for num, path in _season_folders(show):
                 if num > season:

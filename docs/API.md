@@ -1461,7 +1461,7 @@ request and response schemas.
 | `GET` | `/api/v1/videos/captions` | any of `shares:read`, `storage:read`, `system:view` | Whether Kib can make captions for this film for this person ({available, why}) and the film's captions job, if they asked for one ({job:… |
 | `POST` | `/api/v1/videos/captions` | any of `shares:read`, `storage:read`, `system:view` | Asks Kib to make captions for a film now, as a background job (Jobs centre); when done they are saved as name.<language>.srt next to it,… |
 | `GET` | `/api/v1/videos/folder` | any of `shares:read`, `storage:read`, `system:view` | A folder's videos and the folders inside it that hold videos ({path, name, items, folders, kind, can_manage}); without a path, the top fo… |
-| `GET` | `/api/v1/videos/home` | any of `shares:read`, `storage:read`, `system:view` | Home's rows ({continue, next_up, recent, lists, counts, indexed, why, can_manage, limited}): `counts` says how many films, shows and home… |
+| `GET` | `/api/v1/videos/home` | any of `shares:read`, `storage:read`, `system:view` | Home's rows ({up_next, new_shows, new_films, new_home, lists, counts, status, indexed, why, can_manage, limited}): `up_next` has one card… |
 | `GET` | `/api/v1/videos/item` | any of `shares:read`, `storage:read`, `system:view` | A film's or episode's detail page ({item, folder, lists, asleep, details}): what the index and the person's records hold, and whether its… |
 | `GET` | `/api/v1/videos/library` | any of `shares:read`, `storage:read`, `system:view` | Where the videos come from: the folders Kib reads (for Videos, Photos and search together) with each one's number of videos, state (readi… |
 | `PUT` | `/api/v1/videos/library/kind` | `ai:manage` | What a folder holds, when Kiboto's guess from the names is wrong: films, TV shows, home videos, or auto (guess again) |
@@ -1470,7 +1470,7 @@ request and response schemas.
 | `DELETE` | `/api/v1/videos/lists/{list_id}` | any of `shares:read`, `storage:read`, `system:view` | Deletes a family list (adults); the videos in it stay where they are |
 | `PATCH` | `/api/v1/videos/lists/{list_id}` | any of `shares:read`, `storage:read`, `system:view` | Renames a family list (adults) |
 | `POST` | `/api/v1/videos/lists/{list_id}/items` | any of `shares:read`, `storage:read`, `system:view` | Adds videos to, or removes them from, My list ("mine") or a family list (adults) |
-| `POST` | `/api/v1/videos/marks` | any of `shares:read`, `storage:read`, `system:view` | Marks videos watched or not watched, or takes them off Continue watching (hide: the place is kept, so Play still offers Resume) |
+| `POST` | `/api/v1/videos/marks` | any of `shares:read`, `storage:read`, `system:view` | Marks videos watched or not watched, or takes them off Up next (hide: the place is kept, so Play still offers Resume; unhide puts them ba… |
 | `DELETE` | `/api/v1/videos/offline` | any of `shares:read`, `storage:read`, `system:view` | Stops the film's copy job, or deletes the person's finished copy |
 | `GET` | `/api/v1/videos/offline` | any of `shares:read`, `storage:read`, `system:view` | Whether offline copies are on, the household's cap and what all copies use, and the person's own copies and jobs ({enabled, cap_bytes, us… |
 | `POST` | `/api/v1/videos/offline` | any of `shares:read`, `storage:read`, `system:view` | Makes a phone-sized copy (720p H.264/AAC MP4) of a film as a background job in the Jobs centre; it waits while the film's drive sleeps |
