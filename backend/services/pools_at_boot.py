@@ -14,7 +14,8 @@ from backend.hardware.pal import pool_registry
 # mokutil and modprobe: a Secure Boot key enrolled at the screen, then ZFS loads (services/secure_boot.py)
 # zfs: the snapshots' marks from before the rebrand take Kiboto's (legacy_names.adopt_zfs_marks)
 _PROGRAMS = {
-    name: name for name in ("zpool", "zfs", "mount", "findmnt", "btrfs", "chattr", "blkid", "mokutil", "modprobe")
+    name: name
+    for name in ("zpool", "zfs", "mount", "findmnt", "btrfs", "chattr", "blkid", "lsblk", "mokutil", "modprobe")
 }
 
 

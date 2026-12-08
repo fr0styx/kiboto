@@ -196,3 +196,17 @@ def test_the_runner_runs_its_own_program_name(monkeypatch):
     )
     assert pools_at_boot._run(["findmnt", "-rno", "UUID"]) == (0, "ok", "")
     assert ran == [["findmnt", "-rno", "UUID"]] and ran[0][0] is pools_at_boot._PROGRAMS["findmnt"]
+
+
+def test_every_program_the_pool_list_runs_at_start_is_allowed():
+    """The pool list runs at start through this runner only: a program missing here answers 126 and
+    the step that needed it never happens (the lsblk read that names old pools' drives by id did
+    nothing on a real start, though its tests passed with a stand-in runner)."""
+    import re
+    from pathlib import Path
+
+    import backend.hardware.pal.pool_registry as reg
+
+    used = set(re.findall(r'run\(\s*\[\s*"([a-z0-9_-]+)"', Path(reg.__file__).read_text(encoding="utf-8")))
+    assert "lsblk" in used and "mount" in used  # the scan finds the calls
+    assert used <= set(pools_at_boot._PROGRAMS), sorted(used - set(pools_at_boot._PROGRAMS))

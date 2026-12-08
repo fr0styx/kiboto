@@ -228,6 +228,59 @@ def set_members(name: str, members: list[str], profile: str = "") -> None:
             return
 
 
+# ---- lasting drive names: a kernel name (/dev/vde, /dev/sdb1) can belong to another drive after a
+# restart; the by-id link (made from the drive's model and serial) stays with the drive
+BY_ID = "/dev/disk/by-id"
+_KERNEL_NAME = re.compile(r"/dev/(sd[a-z]+|vd[a-z]+|xvd[a-z]+|hd[a-z]+|nvme\d+n\d+|mmcblk\d+)(p?\d+)?")
+
+
+def lasting_name(path: str, root: str = "") -> str:
+    """The by-id name of a drive or partition given by its kernel name; `path` itself when it is
+    no kernel name or no by-id link leads to it."""
+    if not _KERNEL_NAME.fullmatch(path):
+        return path
+    root = root or BY_ID
+    real = os.path.realpath(path)
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return path
+    found = sorted(
+        (
+            n
+            for n in names
+            if not n.startswith(("dm-", "md-", "lvm-")) and os.path.realpath(os.path.join(root, n)) == real
+        ),
+        key=lambda n: (not n.startswith("wwn-"), not n.startswith(("ata-", "nvme-", "scsi-")), n),
+    )
+    return os.path.join(root, found[0]) if found else path
+
+
+def lasting_members(row: dict[str, Any], run: Runner) -> list[str] | None:
+    """Once, for a pool recorded with kernel names (an import before they were made lasting): the
+    by-id names of the drives that carry its file system now, found by its UUID (lsblk reads what
+    udev knows, no drive is read), so a name that moved to another drive is not taken. None when
+    nothing is to change or it can't be told yet (the pool away, a drive without a by-id link)."""
+    members = [str(m) for m in row.get("members") or []]
+    uuid = str(row.get("uuid") or "")
+    if row.get("fs_type") == "zfs" or row.get("luks") or not uuid:
+        return None
+    if not any(_KERNEL_NAME.fullmatch(m) for m in members):
+        return None
+    code, out, _e = run(["lsblk", "-rnpo", "NAME,UUID"])
+    if code != 0:
+        return None
+    carrying = [p[0] for p in (line.split() for line in out.splitlines()) if len(p) == 2 and p[1] == uuid]
+    # only plain drives standing in for the drives recorded, one for one: a file system on md RAID or LVM
+    # shows its UUID on /dev/md0 or /dev/mapper/..., which must not replace the drives under it
+    if len(carrying) != len(set(members)) or not all(_KERNEL_NAME.fullmatch(d) for d in carrying):
+        return None
+    lasting = [lasting_name(d) for d in carrying]
+    if not lasting or any(_KERNEL_NAME.fullmatch(d) for d in lasting):
+        return None
+    return sorted(dict.fromkeys(lasting))
+
+
 def set_luks(name: str, luks: list[str]) -> None:
     """The LUKS UUIDs of a pool's drives now: after a dead drive of an encrypted mirror was replaced
     with a new encrypted one, in the same place of the list (B3-10)."""
@@ -562,6 +615,10 @@ def bring_back_all(run: Runner) -> dict[str, str]:
         else:
             logger.info("[Storage] Pool %s is there", row["name"])
             no_debian_scrub(row, run)  # pools made before 2.1.2 too
+            lasting = lasting_members(row, run)  # pools taken in before 2.1.4 named their drives /dev/sdX
+            if lasting is not None:
+                set_members(row["name"], lasting)
+                logger.info("[Storage] Pool %s now names its drives by id: %s", row["name"], ", ".join(lasting))
     # the mark stays until every pool came back: one failed start (the door not there yet, a drive
     # not powered) must not leave a restored pool refused as "in use from another system"
     # a LUKS pool waiting for its key is no failed start (B3-7: it kept the mark forever). The mark

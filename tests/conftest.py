@@ -542,6 +542,7 @@ def _a_pool_record_of_its_own(monkeypatch, tmp_path):
     from backend.hardware.pal import pool_registry
 
     monkeypatch.setattr(pool_registry, "_file", lambda: str(tmp_path / "kb-pools" / "pools.json"))
+    monkeypatch.setattr(pool_registry, "BY_ID", str(tmp_path / "kb-by-id"))  # never the machine's own drive links
 
 
 # Process-wide stores (the activity log's, short-lived caches): each lives as long as the process, so

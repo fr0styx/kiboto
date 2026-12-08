@@ -2400,6 +2400,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 _c, src, _e = self._run_cmd(["findmnt", "-rno", "SOURCE", "-M", mnt])
                 uuid = findmnt_said.top(said)
                 members, profile = imported_members(fs_lower, uuid, findmnt_said.top(src))
+                members = [pool_registry.lasting_name(m) for m in members]  # /dev/vde can be another drive tomorrow
                 pool_registry.record(pool_id, fs_lower, profile, uuid, members, mnt, origin="imported")
             return {
                 "status": "imported" if code == 0 else "error",

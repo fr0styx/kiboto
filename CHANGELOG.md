@@ -940,6 +940,8 @@ A photo you delete or move to the Recycle Bin leaves Photos, look-alikes and Kib
 
 Snapshot now works in the same minute as a scheduled snapshot (it failed with a read-only error); the second one gets the seconds in its name.
 
+A btrfs, ext4 or XFS pool taken in by its label now records its drives by their lasting id instead of names like /dev/sdb that can change at a restart; pools taken in earlier are updated once at start.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

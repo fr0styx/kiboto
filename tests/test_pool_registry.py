@@ -294,6 +294,71 @@ def test_an_imported_pool_is_written_down(nas, tools, tmp_path):
     assert (row["uuid"], row["members"], row["origin"]) == ("b-5", ["/dev/sdq1"], "imported")
 
 
+def _links(tmp_path, monkeypatch, **links):
+    """A /dev/disk/by-id of its own: each link name leads to a pretend kernel device."""
+    dev, by_id = tmp_path / "dev", tmp_path / "by-id"
+    dev.mkdir(exist_ok=True)
+    by_id.mkdir(exist_ok=True)
+    for name, kernel in links.items():
+        (dev / kernel).touch()
+        (by_id / name).symlink_to(dev / kernel)
+    monkeypatch.setattr(reg, "BY_ID", str(by_id))
+    real = os.path.realpath
+    monkeypatch.setattr(
+        reg.os.path, "realpath", lambda p, **k: real(str(dev / p[5:])) if p.startswith("/dev/") else real(p, **k)
+    )
+    return by_id
+
+
+def test_a_pool_taken_in_names_its_drives_by_id(nas, tools, tmp_path, monkeypatch):
+    by_id = _links(tmp_path, monkeypatch, **{"virtio-DT40B": "vde", "virtio-DT40B-part1": "vde1", "dm-name-x": "vde"})
+    tools.answers["findmnt -rno UUID -M"] = (0, "e-5\n", "")
+    tools.answers["findmnt -rno SOURCE -M"] = (0, "/dev/vde\n", "")
+    nas.import_pool("docs", fs_type="ext4", target_mount=str(tmp_path / "pools" / "docs"))
+    assert reg.find("docs")["members"] == [str(by_id / "virtio-DT40B")]
+    tools.answers["findmnt -rno SOURCE -M"] = (0, "/dev/vde1\n", "")  # on a partition: its own link
+    nas.import_pool("part", fs_type="ext4", target_mount=str(tmp_path / "pools" / "part"))
+    assert reg.find("part")["members"] == [str(by_id / "virtio-DT40B-part1")]
+    tools.answers["findmnt -rno SOURCE -M"] = (0, "/dev/sdz\n", "")  # no link leads to it: as it is
+    nas.import_pool("bare", fs_type="ext4", target_mount=str(tmp_path / "pools" / "bare"))
+    assert reg.find("bare")["members"] == ["/dev/sdz"]
+    assert reg.lasting_name("/dev/mapper/kb-docs-0") == "/dev/mapper/kb-docs-0"  # no kernel name
+
+
+def test_a_pool_recorded_by_kernel_name_is_named_by_id_once_at_start(tmp_path, tools, monkeypatch):
+    by_id = _links(tmp_path, monkeypatch, **{"ata-WD_RED_SER1": "sdc", "wwn-0x5000": "sdc", "ata-WD_RED_SER2": "sdd"})
+    mp = str(tmp_path / "pools" / "docs")
+    # recorded as /dev/sdb: after a restart that name is another drive; the pool's own UUID finds its drive
+    reg.record("docs", "ext4", "", "e-1", ["/dev/sdb"], mp, origin="imported")
+    reg.record("media", "btrfs", "raid1", "b-2", ["/dev/sdb", "/dev/sdx"], str(tmp_path / "pools" / "media"))
+    reg.record("away", "ext4", "", "a-3", ["/dev/sdq"], str(tmp_path / "pools" / "away"))
+    reg.record("keep", "ext4", "", "k-4", [str(by_id / "ata-WD_RED_SER2")], str(tmp_path / "pools" / "keep"))
+    there = {"docs": "e-1", "media": "b-2", "keep": "k-4"}
+    tools.answers["findmnt -rno UUID -M"] = lambda cmd: (0, there.get(os.path.basename(cmd[-1]), "") + "\n", "")
+    tools.answers["mount -o nosuid,nodev -- UUID=a-3"] = (32, "", "can't find UUID=a-3")
+    tools.answers["lsblk"] = (0, "/dev/sda\n/dev/sdb x-9\n/dev/sdc e-1\n/dev/sdd b-2\n/dev/sde b-2\n", "")
+    done = reg.bring_back_all(tools)
+    assert done["away"] and len(tools.did("lsblk")) == 2  # docs and media; keep names its drive by id
+    assert done["docs"] == "" and reg.find("docs")["members"] == [str(by_id / "wwn-0x5000")]
+    assert reg.find("media")["members"] == ["/dev/sdb", "/dev/sdx"]  # /dev/sde has no link: next start
+    assert reg.find("keep")["members"] == [str(by_id / "ata-WD_RED_SER2")]
+    assert reg.find("away")["members"] == ["/dev/sdq"]  # not there: left for a later start
+    reg.bring_back_all(tools)  # once: docs names its drive by id now and is not looked at again
+    assert len(tools.did("lsblk")) == 3  # only media, still waiting for a link
+    tools.answers["lsblk"] = (1, "", "lsblk: failed")
+    assert reg.lasting_members(reg.find("media"), tools) is None
+    assert reg.lasting_members({"fs_type": "zfs", "uuid": "1", "members": ["/dev/sdb"]}, tools) is None
+
+    # on md RAID or LVM the UUID is on the array or volume, not on the drives: the record is left alone
+    tools.answers["lsblk"] = (0, "/dev/sdc\n/dev/sdd\n/dev/md0 e-1\n", "")
+    assert reg.lasting_members({"fs_type": "ext4", "uuid": "e-1", "members": ["/dev/sdb", "/dev/sdx"]}, tools) is None
+    tools.answers["lsblk"] = (0, "/dev/mapper/vg-docs e-1\n", "")
+    assert reg.lasting_members({"fs_type": "ext4", "uuid": "e-1", "members": ["/dev/sdb"]}, tools) is None
+    # a drive more or fewer than recorded is not a one-for-one stand-in either
+    tools.answers["lsblk"] = (0, "/dev/sdc e-1\n/dev/sdd e-1\n", "")
+    assert reg.lasting_members({"fs_type": "ext4", "uuid": "e-1", "members": ["/dev/sdb"]}, tools) is None
+
+
 def test_disconnect_erase_and_rename_keep_the_record_true(nas, tools, tmp_path, monkeypatch):
     mp = tmp_path / "pools" / "docs"
     mp.mkdir(parents=True)
