@@ -324,6 +324,9 @@ def _fresh_hardware_state():
     from backend.hardware.pal import pool_rules
 
     pool_rules._MADE_FOR_TAKE_IN.clear()  # a folder one test's door made is not the next test's
+    from backend.hardware import docker_condition
+
+    docker_condition._REFUSED.clear()  # a start one test refused is not why the next test's app stopped
     Z_STATE.critical_alert_at = 0.0
     Z_STATE.thermal_watchdog_engaged = False
     Z_STATE.cached_smart_data.clear()

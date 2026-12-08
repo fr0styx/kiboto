@@ -888,6 +888,8 @@ File Explorer's "disk is asleep" and "couldn't be opened" messages are a warning
 
 Duplicate files left the Start menu: its search, old pins, Storage's Find duplicates and Kib open File Explorer's Free up space, which covers every folder you may open instead of only Kib's indexed ones.
 
+An app whose folder on the storage is gone is no longer started on a new empty folder: Start says the folder is missing and offers to make it, and the app's details say why it did not start.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

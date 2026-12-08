@@ -16,6 +16,7 @@ import json
 import os
 import re
 import threading
+import time
 from typing import Any
 
 from backend import config
@@ -28,6 +29,10 @@ _STOP_SIGNALS = (137, 143)  # ended by SIGKILL or SIGTERM: a stop, unless Docker
 NEEDS_LOOK = ("unhealthy", "restarting", "crashed", "dead")
 _LOCK = threading.Lock()
 _stopped: set[str] | None = None
+# Why Kiboto's last start of an app was refused, by each of its keys: {why, at}. Docker leaves no
+# State.Error for a start Kiboto refused before asking it (a missing folder), nor for some mount
+# errors, and the details said "It did its job and ended". Kept for this run only.
+_REFUSED: dict[str, dict[str, Any]] = {}
 
 
 def _file() -> str:
@@ -56,8 +61,30 @@ def note_stopped(*keys: str) -> None:
             _save(known)
 
 
+def note_refused(why: dict[str, Any], *keys: str) -> None:
+    """A start of this app (by id or name) was refused for `why` (docker_start_error.explain)."""
+    with _LOCK:
+        for k in keys:
+            if k:
+                _REFUSED[k] = {"why": dict(why), "at": time.time()}
+
+
+def refused_why(data: dict[str, Any]) -> dict[str, Any] | None:
+    """Why the last start of this container (its inspect answer) was refused, unless it has been
+    started since: a refusal older than its last start is no longer the reason it is not running."""
+    cid = str(data.get("Id") or "")
+    with _LOCK:
+        kept = next((_REFUSED[k] for k in (cid, cid[:12], _name(data)) if k and k in _REFUSED), None)
+    if not kept:
+        return None
+    started = _seconds(_when((data.get("State") or {}).get("StartedAt")))
+    return None if started is not None and started > kept["at"] else dict(kept["why"])
+
+
 def note_started(*keys: str) -> None:
     with _LOCK:
+        for k in keys:
+            _REFUSED.pop(k, None)
         known = _load()
         gone = known & {k for k in keys if k}
         if gone:
@@ -80,6 +107,8 @@ def stopped_by_kiboto(*keys: str) -> bool:
 def forget_missing(present: set[str]) -> None:
     """Drops the record of apps that no longer exist, so the file does not grow for ever."""
     with _LOCK:
+        for k in set(_REFUSED) - present:
+            del _REFUSED[k]
         known = _load()
         gone = known - present
         if gone:
@@ -283,8 +312,11 @@ def condition_of(
         "health": health_of(data),
         "one_shot": kind == "finished",
         "dismissed": kind in DISMISSABLE and is_dismissed(_name(data), _image(data), finished),
-        # Docker clears State.Error when a start works; a running app never shows an old one
-        "start_error": docker_start_error.explain(st.get("Error")) if state != "running" else None,
+        # Docker clears State.Error when a start works; a running app never shows an old one. A start
+        # refused with no State.Error (Kiboto's own check, some mount errors) is the one remembered.
+        "start_error": (docker_start_error.explain(st.get("Error")) or refused_why(data))
+        if state != "running"
+        else None,
     }
 
 

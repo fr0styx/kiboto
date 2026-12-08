@@ -25,6 +25,7 @@ from backend.hardware.docker_stats import (
     UnixHTTPConnection,
     _classify_stack,
     _parse_ports_and_webui,
+    folder_refusal,
     is_kiboto_itself,
     start_refused,
 )
@@ -762,6 +763,10 @@ def execute_stack_action(stack_name: str, action: str) -> dict[str, Any]:
         cid = c["id"]
         if action in ("restart", "stop") and is_kiboto_itself(cid, c.get("name", "")):
             results.append({"id": cid, "name": c["name"], "success": True, "skipped": "Kiboto itself"})
+            continue
+        refused = folder_refusal(cid) if action in ("start", "restart") else None
+        if refused:  # a bind folder is gone: Docker would make it empty and start the part on it
+            results.append({"id": cid, "name": c["name"], **refused})
             continue
         if action == "start":
             st, body = _docker_request("POST", f"/containers/{cid}/start")

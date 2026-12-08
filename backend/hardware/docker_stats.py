@@ -742,11 +742,75 @@ def start_refused(container_id: str, err_msg: str) -> dict[str, Any]:
     from backend.hardware import docker_start_error
 
     why = docker_start_error.explain(err_msg)
+    if why:  # Docker often keeps no State.Error for it: the details read this instead
+        docker_condition.note_refused(why, *_keys_of(container_id))
     if not why or why["kind"] == "other":
         return {"success": False, "error": err_msg}
     # read fresh: the kept list can be up to _DOCKER_IDLE_TTL old and miss the app that took the port
     why = docker_start_error.with_holder(why, read_docker_containers(force=True), _keys_of(container_id))
     return {"success": False, "error": docker_start_error.sentence(why) or err_msg, "why": why}
+
+
+def bind_sources(inspect: dict[str, Any]) -> list[str]:
+    """The host paths a container's bind mounts name (-v binds and bind mounts; no named volumes)."""
+    hc = inspect.get("HostConfig") or {}
+    found = [str(b).split(":", 1)[0] for b in hc.get("Binds") or []]
+    found += [
+        str(m.get("Source") or "") for m in hc.get("Mounts") or [] if isinstance(m, dict) and m.get("Type") == "bind"
+    ]
+    return [s for s in dict.fromkeys(found) if s.startswith("/")]
+
+
+def _bind_check_root() -> str:
+    """The storage root whose bind folders are checked before a start, "" when none is: only where
+    Kiboto runs on the machine itself, as in a container it does not see the host's folders by their
+    own names."""
+    from backend import config, runtime
+
+    root = os.path.normpath(str(config.POOL_PATH or ""))
+    if not runtime.native() or root in ("", "/", ".") or not os.path.isdir(root):
+        return ""
+    return root
+
+
+def missing_bind_folder(inspect: dict[str, Any]) -> str:
+    """The first bind source on the storage that is not there ("" when there is none). Docker makes a
+    missing -v folder itself, empty and as root:root 755, and the app "starts" without its data.
+    A folder Kiboto may not look into counts as there."""
+    root = _bind_check_root()
+    if not root:
+        return ""
+    for src in bind_sources(inspect):
+        norm = os.path.normpath(src)
+        if not norm.startswith(root + "/"):
+            continue
+        try:
+            os.stat(norm)
+        except FileNotFoundError:
+            return norm
+        except OSError:  # not ours to look into (another app's folder): Docker can still reach it
+            continue
+    return ""
+
+
+def folder_refusal(container_id: str) -> dict[str, Any] | None:
+    """The refused start's answer (as start_refused gives it) when one of the app's bind folders on
+    the storage is gone, else None. The refusal is remembered for the details window."""
+    from backend.hardware import docker_start_error
+
+    if not _bind_check_root():
+        return None
+    with _INSPECT_LOCK:
+        _CONTAINER_INSPECT_CACHE.pop(container_id, None)  # read fresh: its folders may have changed
+    info = _fetch_container_inspect(container_id)
+    gone = missing_bind_folder(info)
+    if not gone:
+        return None
+    why = docker_start_error.folder_missing(gone)
+    cid = str(info.get("Id") or "")
+    docker_condition.note_refused(why, container_id, cid, cid[:12], str(info.get("Name") or "").lstrip("/"))
+    logger.info("[Docker] %s was not started: its folder %s is not there", container_id, gone)
+    return {"success": False, "error": docker_start_error.sentence(why), "why": why}
 
 
 def container_action(container_id: str, action: str) -> dict[str, Any]:
@@ -773,6 +837,10 @@ def container_action(container_id: str, action: str) -> dict[str, Any]:
     sock_path = docker_sock()
     if not os.path.exists(sock_path):
         return {"success": False, "error": "Docker socket not available"}
+
+    refused = folder_refusal(container_id) if action in ("start", "restart") else None
+    if refused:
+        return refused
 
     endpoint = f"/containers/{container_id}/{action}"
     if action in ("stop", "restart"):

@@ -65,6 +65,11 @@ def explain(text: Any) -> dict[str, Any] | None:
     return {"kind": "other", "text": shown}
 
 
+def folder_missing(path: str) -> dict[str, Any]:
+    """The why for a bind folder found missing before a start, worded as Docker words it."""
+    return {"kind": "folder_missing", "path": path, "text": f"bind source path does not exist: {path}"[:MAX_TEXT]}
+
+
 def _publishes(row: dict[str, Any], port: int, proto: str) -> bool:
     for p in row.get("ports") or []:
         if not isinstance(p, dict) or p.get("public_port") != port:

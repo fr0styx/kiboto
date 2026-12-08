@@ -91,6 +91,7 @@ import {
   askGoBack,
   isAppRow,
   mergeApps,
+  offerStartFix,
   partIds,
   runAppAction,
 } from './app-rows.js';
@@ -1907,7 +1908,10 @@ export async function cwContainerAct(act, cid, cname, actBtn) {
     showToast(actionSaid(act, 'done', cname), 'success');
     await loadContainersData();
   } catch (err) {
-    showToast(actionSaid(act, 'failed', cname, actionError(err)), 'error');
+    // a refused start says its cause with the fix one tap away, as the app rows and details window do
+    const said = actionSaid(act, 'failed', cname, actionError(err));
+    const body = { .../** @type {any} */ (err)?.body, part: { id: cid, name: cname } };
+    if (!offerStartFix(said, body, loadContainersData)) showToast(said, 'error');
     if (actBtn) {
       actBtn.disabled = false;
       actBtn.classList.remove('is-busy');
