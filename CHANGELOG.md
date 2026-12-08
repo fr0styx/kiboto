@@ -934,6 +934,8 @@ Start menu: pick Regular or Compact under Settings → Appearance → Dock; the 
 
 File Explorer's Free up space finds files kept more than once, of every kind and in every folder you may open, when you ask; keep one copy of each set and move the others to the Recycle Bin.
 
+Photos has a Photos that look the same view: keep one photo of each look-alike set and move the others to the Recycle Bin.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

@@ -14381,4 +14381,6 @@ export default {
   "fsp.r_keep_changed": "你保留的副本在查找后已更改或不存在，因此其他副本保留。请重新查找。",
   "fsp.r_same_file": "这就是你保留的那个副本，只是从另一个文件夹看到的，因此保留。",
   "fsp.r_changed": "这在查找后发生了变化，因此保留。移动前请重新查找。",
+  "phsame.none": "没有看起来相同的照片。Kib 读取你的照片时会找到它们。",
+  "phsame.summary": "组数：{n}；可释放 {size}。",
 };

@@ -14381,4 +14381,6 @@ export default {
   "fsp.r_keep_changed": "Die Kopie, die Sie behalten, hat sich seit der Suche geändert oder ist weg, deshalb bleiben die anderen. Suchen Sie erneut.",
   "fsp.r_same_file": "Das ist die Kopie, die Sie behalten, aus einem anderen Ordner gesehen, deshalb bleibt sie.",
   "fsp.r_changed": "Das hat sich seit der Suche geändert, deshalb bleibt es. Suchen Sie erneut, bevor Sie es verschieben.",
+  "phsame.none": "Keine Fotos, die gleich aussehen. Kib findet sie, während es Ihre Fotos liest.",
+  "phsame.summary": "Sätze: {n}; {size} könnten frei werden.",
 };

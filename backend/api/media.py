@@ -12,7 +12,7 @@ import logging
 import os
 import time
 import urllib.parse
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
@@ -740,10 +740,12 @@ def update_watched_folders(
 )
 async def get_duplicates(
     limit: int = Query(default=200, ge=1, le=1000),
+    kind: Literal["photo", "file"] | None = None,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
-    """Files kept more than once, photos that look the same included, that this person may open (AI-35)."""
-    return await asyncio.to_thread(get_rag_engine().duplicates, principal, limit)
+    """Files kept more than once, photos that look the same included, that this person may open (AI-35).
+    `kind=photo`: only photos that look the same (Photos' view of them, D3)."""
+    return await asyncio.to_thread(get_rag_engine().duplicates, principal, limit, kind)
 
 
 @router.get(

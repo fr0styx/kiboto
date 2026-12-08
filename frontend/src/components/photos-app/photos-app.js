@@ -29,7 +29,7 @@ import { signedUrl } from '../../signed-url.js';
 
 const WIN_ID = 'photos-window';
 const DOCK_ID = 'photos';
-export const VIEWS = ['timeline', 'onthisday', 'places', 'things', 'map', 'people', 'shared'];
+export const VIEWS = ['timeline', 'onthisday', 'places', 'things', 'map', 'same', 'people', 'shared'];
 /** Views with no sidebar item of their own: Folders sits under Timeline, behind the switch. */
 const SHOWN_UNDER = /** @type {Record<string, string>} */ ({ folders: 'timeline' });
 const known = (/** @type {string|undefined} */ v) => Boolean(v && (VIEWS.includes(v) || v in SHOWN_UNDER));
@@ -61,6 +61,7 @@ const NAV_ICONS = /** @type {Record<string, string>} */ ({
   places: 'map-pin',
   things: 'tag',
   map: 'map',
+  same: 'files', // Photos that look the same (D3)
   people: 'users',
   shared: 'folders',
 });
@@ -72,6 +73,7 @@ function navLabel(/** @type {string} */ view) {
     places: () => t('photos.nav_places', 'Places'),
     things: () => t('photos.nav_things', 'Things'),
     map: () => t('photos.nav_map', 'Map'),
+    same: () => t('fsp.look_alike', 'Photos that look the same'),
     people: () => t('photos.nav_people', 'People'),
     shared: () => t('photos.nav_shared', 'Shared albums'),
   };
@@ -613,6 +615,7 @@ export function setView(/** @type {string} */ view, /** @type {(() => void)|unde
     places: () => showSmart('places'),
     things: () => showSmart('things'),
     map: showMap,
+    same: () => import('./look-alike.js').then((m) => m.renderLookAlike(ctx)),
     people: () => renderPeople(ctx),
     shared: () => renderShared(ctx),
     folders: () => renderFolders(foldersCtx, S.folder),

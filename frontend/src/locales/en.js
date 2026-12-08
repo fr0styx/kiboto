@@ -14381,4 +14381,6 @@ export default {
   "fsp.r_keep_changed": "The copy you keep changed or is gone since the search, so the others stay. Search again.",
   "fsp.r_same_file": "This is the copy you keep, seen from another folder, so it stays.",
   "fsp.r_changed": "This changed since the search, so it stays. Search again before moving it.",
+  "phsame.none": "No photos that look the same. Kib finds them as it reads your photos.",
+  "phsame.summary": "Sets: {n}; {size} could be freed.",
 };

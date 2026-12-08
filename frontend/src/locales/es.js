@@ -14381,4 +14381,6 @@ export default {
   "fsp.r_keep_changed": "La copia que conservas cambió o ya no está desde la búsqueda, así que las demás se quedan. Vuelve a buscar.",
   "fsp.r_same_file": "Es la copia que conservas, vista desde otra carpeta, así que se queda.",
   "fsp.r_changed": "Esto cambió desde la búsqueda, así que se queda. Vuelve a buscar antes de moverlo.",
+  "phsame.none": "No hay fotos que se vean iguales. Kib las encuentra mientras lee tus fotos.",
+  "phsame.summary": "Grupos: {n}; se podrían liberar {size}.",
 };

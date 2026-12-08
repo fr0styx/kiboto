@@ -132,11 +132,14 @@ def test_the_duplicates_route(client, auth_headers, monkeypatch):
     seen = []
 
     class Engine:
-        def duplicates(self, principal, limit):
-            seen.append(limit)
+        def duplicates(self, principal, limit, kind=None, **_kw):
+            seen.append((limit, kind))
             return {"groups": [], "total_groups": 0, "wasted_bytes": 0}
 
     monkeypatch.setattr("backend.api.media.get_rag_engine", lambda: Engine())
     res = client.get("/api/media/duplicates?limit=50", headers=auth_headers)
-    assert res.status_code == 200 and res.json()["total_groups"] == 0 and seen == [50]
+    assert res.status_code == 200 and res.json()["total_groups"] == 0 and seen == [(50, None)]
+    assert client.get("/api/media/duplicates?kind=photo", headers=auth_headers).status_code == 200
+    assert seen[-1] == (200, "photo")  # Photos' view asks for photos that look the same only
+    assert client.get("/api/media/duplicates?kind=video", headers=auth_headers).status_code == 422
     assert rag_engine is not None

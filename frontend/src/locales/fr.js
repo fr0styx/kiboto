@@ -14381,4 +14381,6 @@ export default {
   "fsp.r_keep_changed": "La copie que vous gardez a changé ou a disparu depuis la recherche : les autres restent donc. Relancez la recherche.",
   "fsp.r_same_file": "C'est la copie que vous gardez, vue depuis un autre dossier : elle reste donc.",
   "fsp.r_changed": "Ceci a changé depuis la recherche, il reste donc. Relancez la recherche avant de le déplacer.",
+  "phsame.none": "Aucune photo qui se ressemble. Kib les trouve en lisant vos photos.",
+  "phsame.summary": "Groupes : {n} ; {size} pourraient être libérés.",
 };

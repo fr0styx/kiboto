@@ -38,8 +38,9 @@ function fileRow(f, set, keep) {
   </li>`;
 }
 
-/** One set: what it is, the space its other copies take, its copies, and its button. */
-export function setHtml(set, keep = defaultKeep(set)) {
+/** One set: what it is, the space its other copies take, its copies, and its button (left out
+ *  for someone who may move nothing, as a guest in Photos). */
+export function setHtml(set, keep = defaultKeep(set), { canMove = true } = {}) {
   const kind =
     set.kind === 'photo-alike'
       ? t('fsp.look_alike', 'Photos that look the same')
@@ -48,7 +49,7 @@ export function setHtml(set, keep = defaultKeep(set)) {
   return html`<section class="dup-group" data-dup-set="${set.id}">
     <div class="kb-row kb-row--between"><strong>${kind}${each ? ` · ${each}` : ''}</strong><span class="kb-muted">${t('dup.saves', '{size} to free', { size: formatBytes(set.wasted) })}</span></div>
     <ul class="dup-files">${set.files.map((f) => fileRow(f, set, keep))}</ul>
-    <div class="kb-row"><button type="button" class="btn-pill-toggle is-small" data-dup-move="${set.id}">${t('fsp.move_set', 'Move the other copies to the recycle bin')}</button></div>
+    ${canMove ? html`<div class="kb-row"><button type="button" class="btn-pill-toggle is-small" data-dup-move="${set.id}">${t('fsp.move_set', 'Move the other copies to the recycle bin')}</button></div>` : ''}
   </section>`;
 }
 

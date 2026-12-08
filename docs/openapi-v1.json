@@ -100353,7 +100353,7 @@
   },
   "/api/v1/media/duplicates": {
    "get": {
-    "description": "Files kept more than once, photos that look the same included, that this person may open (AI-35).",
+    "description": "Files kept more than once, photos that look the same included, that this person may open (AI-35).\n`kind=photo`: only photos that look the same (Photos' view of them, D3).",
     "operationId": "get_duplicates_api_v1_media_duplicates_get",
     "parameters": [
      {
@@ -100366,6 +100366,26 @@
        "minimum": 1,
        "title": "Limit",
        "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "photo",
+          "file"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kind"
       }
      }
     ],
