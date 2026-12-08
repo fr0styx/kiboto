@@ -20,6 +20,7 @@ from typing import Any
 
 from backend import config
 from backend.fsutil import atomic_write_json, read_json_cached
+from backend.hardware import docker_start_error
 
 _EXITED = re.compile(r"^Exited \((\d+)\)")
 _HEALTH = re.compile(r"\((healthy|unhealthy|health: starting)\)")
@@ -256,7 +257,8 @@ def condition_of(
     state: str, status: str, by_kiboto: bool = False, inspect: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     """{kind, text_key, params, exit_code, oom, restart_count, finished_at, restart_policy,
-    will_restart, health, one_shot, dismissed} for one app (the Apps page's rows and details)."""
+    will_restart, health, one_shot, dismissed, start_error} for one app (the Apps page's rows and
+    details). start_error: why Docker could not start it (docker_start_error.explain), or None."""
     data = inspect or {}
     st = data.get("State") or {}
     code = exit_code(status)
@@ -281,6 +283,8 @@ def condition_of(
         "health": health_of(data),
         "one_shot": kind == "finished",
         "dismissed": kind in DISMISSABLE and is_dismissed(_name(data), _image(data), finished),
+        # Docker clears State.Error when a start works; a running app never shows an old one
+        "start_error": docker_start_error.explain(st.get("Error")) if state != "running" else None,
     }
 
 

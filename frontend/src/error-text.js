@@ -174,6 +174,7 @@ const MESSAGES = {
   boot_bring_back: () => t('err.boot_bring_back', 'The folders could not be brought back. They are still in the copy.'),
   not_a_photo_folder: () => t('err.not_a_photo_folder', 'This folder is not one of the folders Photos reads.'),
   door_refused: () => t('err.door_refused', 'The root service did not take the change, so nothing changed. Try again.'),
+  start_failed: () => t('err.start_failed', "Docker couldn't start the app."),
 };
 
 // The server's own words for a message shown in another language, for the toast's "Details"

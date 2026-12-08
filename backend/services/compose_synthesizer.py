@@ -471,8 +471,22 @@ def get_container_full_details(cid_or_name: str, allow_unmasked: bool = False) -
         "mounts": parsed_mounts,
         "env": envs,
         # why it is in the state it is in, with its health check's last answers (Apps rebuild)
-        "condition": docker_condition.of_inspect(inspect_data, health_entries=10),
+        "condition": _with_port_holder(
+            docker_condition.of_inspect(inspect_data, health_entries=10), (cid_short, raw_name)
+        ),
     }
+
+
+def _with_port_holder(condition: dict[str, Any], own: tuple[str, ...]) -> dict[str, Any]:
+    """The condition with the app that holds a taken port named (P1-2): only when a start failed
+    on a port, from the list of apps Kiboto already keeps."""
+    why = condition.get("start_error")
+    if not why or why.get("kind") != "port_in_use":
+        return condition
+    from backend.hardware import docker_start_error
+    from backend.hardware.docker_stats import read_docker_containers
+
+    return {**condition, "start_error": docker_start_error.with_holder(why, read_docker_containers(), own)}
 
 
 def get_container_logs_chunk(cid_or_name: str, tail: int = 200) -> dict[str, Any]:

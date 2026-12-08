@@ -513,7 +513,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Each app says why it stopped (its exit code, out of memory, stopped outside Kiboto, how often it restarted, whether Docker starts it again) and shows its health check's last answers. A container that ended well after a short run with no restart policy is finished, not a warning. A warning dismissed for one stop comes back when the app stops again. Restart policy \"no\" stays \"no\" in backups and rebuilt Compose files."
+          "note": "Each app says why it stopped (its exit code, out of memory, stopped outside Kiboto, how often it restarted, whether Docker starts it again) and shows its health check's last answers. An app Docker refused to start says why in words: a port already used (by which of Kiboto's apps, or another program) with Change the port beside it, or a folder that is not there with Make the folder and Pick another folder; any other refusal shows Docker's own message. A container that ended well after a short run with no restart policy is finished, not a warning. A warning dismissed for one stop comes back when the app stops again. Restart policy \"no\" stays \"no\" in backups and rebuilt Compose files."
         },
         {
           "name": "Before an install: where an app comes from, what it may do, and what would stop it",

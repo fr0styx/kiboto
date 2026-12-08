@@ -736,6 +736,18 @@ def is_kiboto_part(container_id: str) -> bool:
     return any(product.is_part(k) for k in _keys_of(container_id))
 
 
+def _start_failed(container_id: str, err_msg: str) -> dict[str, Any]:
+    """A start Docker refused: a taken port or a missing folder said in words, with the app that
+    holds the port when it is one of Kiboto's (P1-2); `why` carries the facts for the page."""
+    from backend.hardware import docker_start_error
+
+    why = docker_start_error.explain(err_msg)
+    if not why or why["kind"] == "other":
+        return {"success": False, "error": err_msg}
+    why = docker_start_error.with_holder(why, read_docker_containers(), _keys_of(container_id))
+    return {"success": False, "error": docker_start_error.sentence(why) or err_msg, "why": why}
+
+
 def container_action(container_id: str, action: str) -> dict[str, Any]:
     global _CACHED_CONTAINERS, _LAST_DOCKER_POLL
     # Sanitize container_id or name: alphanumeric, underscore, hyphen, dot, 1-128 chars
@@ -792,6 +804,8 @@ def container_action(container_id: str, action: str) -> dict[str, Any]:
         except Exception:
             if resp_data:
                 err_msg = resp_data
+        if action in ("start", "restart"):
+            return _start_failed(container_id, err_msg)
         return {"success": False, "error": err_msg}
     except Exception as e:
         logger.error("[Docker] Failed to perform %s on %s: %s", action, container_id, e)

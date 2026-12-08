@@ -103,6 +103,7 @@ export default {
   "err.session_required": "Bitte melden Sie sich zuerst an.",
   "err.smb_unavailable": "Der Dateifreigabedienst hat das Passwort nicht übernommen. Versuchen Sie es später erneut.",
   "err.ssh_admin": "Die SSH-Anmeldung des Administrators kann so nicht geändert werden.",
+  "err.start_failed": "Docker konnte die App nicht starten.",
   "err.start_pins_invalid": "Diese angehefteten Apps können nicht gespeichert werden.",
   "err.start_role_invalid": "Das ist keine Rolle.",
   "err.start_role_not_found": "Eine Rolle dieses Namens gibt es nicht.",

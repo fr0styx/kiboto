@@ -738,6 +738,8 @@ Start menu and the phone's All apps: Docker apps the household installed carry a
 
 Virtual machines: "Clone, linked copy" now works on Kiboto OS for machines in a dataset or subvolume of their own. The storage makes the copy (a ZFS clone or a btrfs snapshot), it is ready at once, and on ZFS the original can't be deleted while a linked copy uses it.
 
+Apps: an app Docker refused to start says why: a port already used (and by which app) or a folder that is not there, with the fix beside it.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

@@ -103,6 +103,7 @@ export default {
   "err.session_required": "请先登录。",
   "err.smb_unavailable": "文件共享服务没有接受这个密码。请稍后再试。",
   "err.ssh_admin": "不能这样更改管理员的 SSH 登录。",
+  "err.start_failed": "Docker 无法启动这个应用。",
   "err.start_pins_invalid": "无法保存这些固定的应用。",
   "err.start_role_invalid": "这不是一个角色。",
   "err.start_role_not_found": "没有这个名称的角色。",

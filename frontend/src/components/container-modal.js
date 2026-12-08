@@ -784,6 +784,7 @@ async function loadContainerDetails(cid) {
     const currentRestart = ov.restart_policy || 'no';
     renderWhyStopped(document.getElementById('ci-why'), asContainer, {
       showLog: () => switchContainerTab('logs'),
+      showTab: (tab) => switchContainerTab(tab),
       reload: () => loadContainerDetails(cid),
     });
 

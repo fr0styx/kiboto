@@ -29,6 +29,7 @@ import { withElevationPassword } from './elevation-password.js';
 import { t } from '../i18n.js';
 import {
   actionSaid,
+  actionError,
   appsSummary,
   canStop,
   canResume,
@@ -1906,7 +1907,7 @@ export async function cwContainerAct(act, cid, cname, actBtn) {
     showToast(actionSaid(act, 'done', cname), 'success');
     await loadContainersData();
   } catch (err) {
-    showToast(actionSaid(act, 'failed', cname, err.message), 'error');
+    showToast(actionSaid(act, 'failed', cname, actionError(err)), 'error');
     if (actBtn) {
       actBtn.disabled = false;
       actBtn.classList.remove('is-busy');

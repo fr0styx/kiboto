@@ -2,13 +2,15 @@
  * The details window of an app, under its title: why it stopped (or why it needs a look) in words,
  * with the facts behind it (exit code, out of memory, restarts, when, whether it starts again by
  * itself) and the last health checks; "Show the log", and Dismiss for a stop that is fine. It said
- * EXITED and nothing else. Below the overview: what new versions do, the way back, restore and access.
+ * EXITED and nothing else. A start Docker refused names its cause (a taken port and who holds it, a
+ * folder that is not there) with the fix beside it (P1-2). Below the overview: what new versions do, the way back, restore and access.
  */
 import { api } from '../api.js';
+import { showToast } from '../toast.js';
 import { t } from '../i18n.js';
 import { html } from '../html.js';
 import { formatDateTime } from '../format.js';
-import { conditionOf, conditionView, condInfo, isDismissed } from './app-condition.js';
+import { conditionOf, conditionView, condInfo, isDismissed, startErrorWords } from './app-condition.js';
 import { asApp, choiceOf, mayChangeAccess, openAppRestore, setDismissed } from './app-more.js';
 import { chooseUpdates, askGoBack, updateChoiceWord } from './app-rows.js';
 
@@ -43,9 +45,13 @@ export function whyFacts(c) {
   if (!STOPPED.includes(condition) && !LOOK.includes(condition)) return null;
   const info = condInfo(c);
   if (condition === 'stopped' && !info.kind && info.exit_code == null) return null; // an old server, stopped by someone
-  if (info.kind === 'stopped_by_you' || info.kind === 'never_started') return null; // nothing to explain
+  const startError = info.start_error && typeof info.start_error === 'object' ? info.start_error : null;
+  // nothing to explain, unless Docker refused to start it
+  if (!startError && (info.kind === 'stopped_by_you' || info.kind === 'never_started')) return null;
   const view = conditionView(c);
+  const start = startErrorWords(startError);
   const facts = [];
+  if (startError && !start && startError.text) facts.push([t('apv.why_docker_said', 'Docker said'), startError.text]);
   if (info.exit_code != null) {
     const why = exitCodeWords(info.exit_code, info.oom || info.kind === 'oom');
     facts.push([t('apv.why_code', 'Exit code'), why ? `${info.exit_code} (${why})` : String(info.exit_code)]);
@@ -63,13 +69,16 @@ export function whyFacts(c) {
     facts.push([t('apv.why_policy', 'Starts again'), restartWords(policy, info.will_restart ?? null)]);
   const health = info.health && Array.isArray(info.health.log) ? info.health : null;
   return {
-    title: LOOK.includes(condition)
-      ? t('apv.why_title_look', 'Why it needs a look')
-      : condition === 'finished'
-        ? t('apv.why_title_done', 'Why it is not running')
-        : t('apv.why_title', 'Why it stopped'),
-    look: view.look,
-    lead: view.why || view.word,
+    title: startError
+      ? t('apv.why_title_start', 'Why it did not start')
+      : LOOK.includes(condition)
+        ? t('apv.why_title_look', 'Why it needs a look')
+        : condition === 'finished'
+          ? t('apv.why_title_done', 'Why it is not running')
+          : t('apv.why_title', 'Why it stopped'),
+    look: start ? 'crit' : view.look,
+    lead: start ? start.lead : view.why || view.word,
+    fix: start ? { text: start.fix, kind: startError.kind, path: String(startError.path || '') } : null,
     facts,
     health,
     canDismiss: ['crashed', 'dead', 'restarting', 'unhealthy'].includes(condition) && Boolean(info.kind),
@@ -86,6 +95,7 @@ export function whyStoppedHtml(f) {
       ${f.dismissed ? html`<span class="cw-seen-tag">${t('apv.seen', 'Seen')}</span>` : ''}
     </div>
     <p class="ci-why-lead">${f.lead}</p>
+    ${f.fix ? html`<p class="ci-why-lead" data-why-fix="${f.fix.kind}">${f.fix.text}</p>` : ''}
     ${f.facts.length ? html`<dl class="ci-why-facts">${f.facts.map(([k, v]) => html`<div class="ci-why-fact"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>` : ''}
     ${
       checks.length
@@ -97,6 +107,7 @@ export function whyStoppedHtml(f) {
         : ''
     }
     <div class="ci-why-actions">
+      ${fixButtons(f.fix)}
       <button type="button" class="btn-pill-toggle is-small" data-why="log">${t('appmenu.log', 'Show the log')}</button>
       ${
         f.canDismiss
@@ -108,11 +119,39 @@ export function whyStoppedHtml(f) {
     </div>`);
 }
 
+/** The fix beside a refused start: change the port, or make the folder or pick another. */
+function fixButtons(fix) {
+  if (fix?.kind === 'port_in_use')
+    return html`<button type="button" class="btn-pill-toggle is-small is-primary" data-why="ports">${t('apv.fix_port', 'Change the port')}</button>`;
+  if (fix?.kind === 'folder_missing')
+    return html`<button type="button" class="btn-pill-toggle is-small is-primary" data-why="mkdir">${t('apv.fix_mkdir', 'Make the folder')}</button>
+      <button type="button" class="btn-pill-toggle is-small" data-why="folders">${t('apv.fix_folder', 'Pick another folder')}</button>`;
+  return '';
+}
+
+/** Makes the missing folder through the Files rules (who may write where); true when it is there. */
+export async function makeMissingFolder(path) {
+  try {
+    await api.post('/api/mkdir', { path });
+  } catch (err) {
+    showToast(
+      t('apv.fix_mkdir_failed', 'The folder {path} could not be made: {error}', {
+        path,
+        error: /** @type {Error} */ (err).message,
+      }),
+      'error'
+    );
+    return false;
+  }
+  showToast(t('apv.fix_mkdir_done', 'The folder {path} is there now. Start the app again.', { path }), 'success');
+  return true;
+}
+
 /**
  * Draws the block into `el` (hidden when there is nothing to explain).
  * @param {HTMLElement | null} el
  * @param {any} c
- * @param {{ showLog: () => unknown, reload?: () => unknown }} ctx
+ * @param {{ showLog: () => unknown, reload?: () => unknown, showTab?: (tab: string) => unknown }} ctx
  */
 export function renderWhyStopped(el, c, ctx) {
   if (!el) return;
@@ -127,7 +166,11 @@ export function renderWhyStopped(el, c, ctx) {
     if (!btn) return;
     const what = /** @type {HTMLElement} */ (btn).dataset.why;
     if (what === 'log') ctx.showLog();
-    else if (await setDismissed(c.id, what === 'dismiss', c.name)) await ctx.reload?.();
+    else if (what === 'ports') ctx.showTab?.('ports');
+    else if (what === 'folders') ctx.showTab?.('edit');
+    else if (what === 'mkdir') {
+      if (f.fix?.path && (await makeMissingFolder(f.fix.path))) await ctx.reload?.();
+    } else if (await setDismissed(c.id, what === 'dismiss', c.name)) await ctx.reload?.();
   };
 }
 

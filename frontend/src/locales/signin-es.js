@@ -103,6 +103,7 @@ export default {
   "err.session_required": "Inicia sesión primero.",
   "err.smb_unavailable": "El servicio para compartir archivos no aceptó la contraseña. Vuelve a intentarlo más tarde.",
   "err.ssh_admin": "El inicio de sesión SSH del administrador no se puede cambiar así.",
+  "err.start_failed": "Docker no pudo iniciar la app.",
   "err.start_pins_invalid": "Esas apps fijadas no se pueden guardar.",
   "err.start_role_invalid": "Eso no es un rol.",
   "err.start_role_not_found": "No hay ningún rol con ese nombre.",

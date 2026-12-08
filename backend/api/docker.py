@@ -107,6 +107,10 @@ async def post_docker_container_action(container_id: str, req: DockerActionReque
     fn = _resolve_container_action()
     res = await asyncio.to_thread(fn, container_id, req.action)
     if not res.get("success"):
+        if res.get("why"):  # a taken port or a missing folder: the page says it in the reader's language
+            from backend.errors import ApiError
+
+            raise ApiError(400, res.get("error") or "Action failed", "start_failed", extra={"why": res["why"]})
         raise HTTPException(status_code=400, detail=res.get("error", "Action failed"))
     return res
 

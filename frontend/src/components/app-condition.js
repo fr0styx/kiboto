@@ -299,6 +299,40 @@ const SAID = {
   ],
 };
 
+/**
+ * Why Docker could not start an app, in words (P1-2): the server's `start_error` in the details, or
+ * `why` beside a refused start. {lead, fix}, or null for a cause without words of its own.
+ * @param {any} why {kind: 'port_in_use'|'folder_missing'|'other', port, holder, path, text}
+ */
+export function startErrorWords(why) {
+  if (!why || typeof why !== 'object') return null;
+  if (why.kind === 'port_in_use') {
+    const port = why.port ?? '';
+    const holder = String(why.holder || '');
+    return holder
+      ? {
+          lead: t('apv.start_port_app', 'Port {port} is already used by {holder}.', { port, holder }),
+          fix: t('apv.start_port_fix_app', 'Give this app another port, or stop {holder} first.', { holder }),
+        }
+      : {
+          lead: t('apv.start_port_other', 'Port {port} is already used by another program on this machine.', { port }),
+          fix: t('apv.start_port_fix', 'Give this app another port, or stop the program that uses it.'),
+        };
+  }
+  if (why.kind === 'folder_missing')
+    return {
+      lead: t('apv.start_folder', 'The folder {path} it uses is not there.', { path: String(why.path || '') }),
+      fix: t('apv.start_folder_fix', 'Make the folder, or pick another one for this app.'),
+    };
+  return null;
+}
+
+/** A refused action's error in words: the start error's own sentence when the server sent one. */
+export function actionError(err) {
+  const words = startErrorWords(err?.body?.why);
+  return words ? `${words.lead} ${words.fix}` : String(err?.message || '');
+}
+
 /** The message for an action on an app. The raw action word was pasted into every language:
  *  'Container "jellyfin" successfully stoped.', "jellyfin: stop erledigt". */
 export function actionSaid(action, phase, name, error = '') {
