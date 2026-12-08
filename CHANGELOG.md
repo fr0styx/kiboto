@@ -270,6 +270,8 @@ Signing a person out everywhere, the lost phone or tablet action, a new password
 
 When a person is turned off or their sign-in hours end, their open network-share (SMB) connections are closed and their SFTP and WebDAV sign-in ends at once, instead of staying open.
 
+WebDAV sign-ins are now accepted only through Kiboto's own WebDAV front, which counts every wrong password; tries sent to the internal WebDAV port directly are refused.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

@@ -220,6 +220,9 @@ class WebdavEngine:
             proxy_script = os.path.join(os.path.dirname(__file__), "rclone_auth_proxy.py")
             proc_env = None
             if os.path.exists(proxy_script):
+                from backend.services.webdav_front import front_env
+
+                proc_env = {**os.environ, **front_env()}  # sign-ins only through the front (OS10-SEC-17)
                 cmd = [
                     rclone_bin,
                     "serve",

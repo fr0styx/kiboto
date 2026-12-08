@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+import secrets
 import socket
 import sqlite3
 import threading
@@ -95,6 +96,32 @@ def auth_proxy_command(script: str) -> str:
     import sys
 
     return f"{sys.executable} {script}"
+
+
+# Proof that a sign-in came through this front (OS10-SEC-17). rclone listens on loopback, where any
+# local program (a host-network app) could try passwords without the front counting them. The front
+# adds this process's secret to the password it passes on; rclone hands the password to the auth
+# proxy (rclone_auth_proxy), which got the secret in its environment and refuses a password without
+# it before checking anything, so a guess there can never be right.
+FRONT_ENV = "KIBOTO_DAV_FRONT"
+FRONT_SEP = "\x00"
+_FRONT_SECRET = secrets.token_urlsafe(24)
+
+
+def front_env() -> dict[str, str]:
+    """The environment rclone (and so its auth proxy) gets: the front's secret."""
+    return {FRONT_ENV: _FRONT_SECRET}
+
+
+def with_front_proof(authorization: str) -> str:
+    """A Basic Authorization header with the front's secret after the password; others as given."""
+    if not authorization.lower().startswith("basic "):
+        return authorization
+    try:
+        pair = base64.b64decode(authorization[6:].strip(), validate=True).decode("utf-8")
+    except (ValueError, UnicodeDecodeError):
+        return authorization
+    return "Basic " + base64.b64encode(f"{pair}{FRONT_SEP}{_FRONT_SECRET}".encode()).decode()
 
 
 def _client() -> httpx.AsyncClient:
@@ -189,6 +216,8 @@ async def forward(request: Request, path: str, port: int, gate: Gate, prefix: st
     # httpx would ask rclone for gzip by itself, and the answer is passed on as it comes: a client
     # that asked for no encoding must get none (PK-2)
     headers.setdefault("accept-encoding", "identity")
+    if headers.get("authorization"):
+        headers["authorization"] = with_front_proof(headers["authorization"])
     if prefix:
         headers["host"] = f"127.0.0.1:{port}"
         dest = headers.get("destination", "")

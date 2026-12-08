@@ -38,7 +38,8 @@ def rclone(monkeypatch):
     def answer(request: httpx.Request) -> httpx.Response:
         seen.append(request)
         auth = request.headers.get("authorization", "")
-        if auth.startswith("Basic ") and base64.b64decode(auth[6:]).endswith(b":wrong"):
+        # the auth proxy takes off the proof the front adds (OS10-SEC-17)
+        if auth.startswith("Basic ") and base64.b64decode(auth[6:]).split(b"\x00")[0].endswith(b":wrong"):
             return httpx.Response(401, headers={"www-authenticate": 'Basic realm="rclone"'})
         return httpx.Response(207, content=b"<multistatus/>", headers={"content-type": "application/xml"})
 
