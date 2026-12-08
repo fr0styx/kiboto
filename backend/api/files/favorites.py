@@ -56,9 +56,17 @@ class FavoriteRequest(BaseModel):
 
 @router.get("/fs/favorites", dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))])
 def fs_list_favorites(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """The signed-in user's favorite folders; ones that are gone or no longer allowed are marked."""
+    """The signed-in user's favorite folders; ones that are gone or no longer allowed are marked.
+    One on a sleeping disk is not looked at (looking would wake it): it is listed as available
+    and `asleep`, and opening it asks first."""
+    from backend.api.files.browse import asleep_by_words
+
     out = []
     for fav in _load_favorites(principal):
+        if asleep_by_words(fav["path"]):
+            name = fav.get("name") or os.path.basename(fav["path"])
+            out.append({"path": fav["path"], "name": name, "available": True, "asleep": True})
+            continue
         ok = True
         try:
             check_user_path_access(fav["path"], principal, allow_list=True)

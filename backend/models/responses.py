@@ -1624,6 +1624,7 @@ class FsContentIndexResponse(_Doc):
 
 
 class FsListFavoritesResponseFavoritesItem(_Doc):
+    asleep: bool | None = None
     available: bool | None = None
     name: str | None = None
     path: str | None = None

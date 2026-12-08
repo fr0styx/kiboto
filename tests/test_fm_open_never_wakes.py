@@ -69,3 +69,23 @@ def test_opening_a_folder_asks_before_anything_reads_its_disk(client, auth_heade
     r = client.get("/api/browse", params={"path": str(sleeping / "deep" / "folder")}, headers=auth_headers)
     assert r.status_code == 428 and r.json()["action"] == "folder.wake"
     assert touched == []  # the access check's link resolving waits for the person's yes
+
+
+def test_the_favorites_list_leaves_a_sleeping_disk_alone(client, auth_headers, disk):
+    sleeping, awake, touched, state = disk
+    state["asleep"] = False
+    for folder in (sleeping / "deep", awake):
+        added = client.post("/api/fs/favorites", json={"path": str(folder)}, headers=auth_headers)
+        assert added.status_code == 200, added.text
+    state["asleep"] = True
+    r = client.get("/api/fs/favorites", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert touched == []  # no link resolved, no "is it a folder" on the sleeping disk
+    by_path = {f["path"]: f for f in r.json()["favorites"]}
+    assert by_path[str(sleeping / "deep")] == {
+        "path": str(sleeping / "deep"),
+        "name": "deep",
+        "available": True,
+        "asleep": True,
+    }
+    assert by_path[str(awake)]["available"] is True and "asleep" not in by_path[str(awake)]
