@@ -12611,7 +12611,7 @@ export default {
   "photos.faces_admin": "People in photos: settings for administrators",
   "photos.faces_switch": "Group faces by person, on this NAS only",
   "photos.faces_how": "Faces are read on this NAS from the small pictures Kib keeps, so no drive wakes and nothing is sent anywhere. It is off until you turn it on.",
-  "photos.faces_kids": "Kids' photos are left out. Allow them for:",
+  "photos.faces_kids": "Photos in kids' private folders are left out. Allow them for:",
   "photos.faces_found": "{photos} photos read, {faces} faces, {people} people.",
   "photos.faces_forget": "Forget every face and turn People off",
   "photos.faces_off": "People in photos is off. An administrator can turn it on.",

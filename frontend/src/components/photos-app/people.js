@@ -1,7 +1,8 @@
 // People in the Photos app: faces grouped by person on the NAS, off until an administrator turns it
-// on. Names are the household's (one name per person for everyone); kids' photos are left out
-// unless an administrator allows it per kid. "Forget every face" deletes every face and name and
-// turns People off; the downloaded face model has one way out of its own, its Delete button
+// on. Names are the household's (one name per person for everyone); photos in kids' private
+// folders are left out unless an administrator allows it per kid. "Forget every face" deletes
+// every face and name and turns People off; the downloaded face model has one way out of its
+// own, its Delete button
 // (face-model.js), so there are never two ways to delete it.
 import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
@@ -81,7 +82,7 @@ export function settingsHtml(/** @type {any} */ st) {
       ${
         kids.length
           ? html`<fieldset class="pa-kids">
-            <legend>${t('photos.faces_kids', "Kids' photos are left out. Allow them for:")}</legend>
+            <legend>${t('photos.faces_kids', "Photos in kids' private folders are left out. Allow them for:")}</legend>
             ${kids.map(
               (/** @type {string} */ k) =>
                 html`<label class="kb-toggle"><input type="checkbox" data-faces-kid="${k}"${check(allowed.has(k))} /> <span>${k}</span></label>`

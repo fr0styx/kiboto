@@ -12611,7 +12611,7 @@ export default {
   "photos.faces_admin": "照片中的人物：管理员设置",
   "photos.faces_switch": "按人物分组人脸，仅在此 NAS 上进行",
   "photos.faces_how": "人脸在此 NAS 上从 Kib 保存的小图中读取，因此不会唤醒任何硬盘，也不会发送到任何地方。在你打开之前它一直关闭。",
-  "photos.faces_kids": "儿童的照片会被排除。允许以下儿童：",
+  "photos.faces_kids": "儿童私人文件夹中的照片会被排除。允许以下儿童：",
   "photos.faces_found": "已读取 {photos} 张照片，{faces} 张人脸，{people} 个人物。",
   "photos.faces_forget": "忘记所有人脸并关闭“人物”",
   "photos.faces_off": "“照片中的人物”已关闭。管理员可以将其打开。",

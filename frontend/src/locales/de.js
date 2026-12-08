@@ -12611,7 +12611,7 @@ export default {
   "photos.faces_admin": "Personen auf Fotos: Einstellungen für Administratoren",
   "photos.faces_switch": "Gesichter nach Person gruppieren, nur auf diesem NAS",
   "photos.faces_how": "Gesichter werden auf diesem NAS aus den kleinen Bildern gelesen, die Kib aufbewahrt: Kein Laufwerk wird geweckt und nichts wird irgendwohin gesendet. Es bleibt aus, bis Sie es einschalten.",
-  "photos.faces_kids": "Fotos von Kindern werden ausgelassen. Erlauben für:",
+  "photos.faces_kids": "Fotos in den privaten Ordnern von Kindern werden ausgelassen. Erlauben für:",
   "photos.faces_found": "{photos} Fotos gelesen, {faces} Gesichter, {people} Personen.",
   "photos.faces_forget": "Alle Gesichter vergessen und Personen ausschalten",
   "photos.faces_off": "Personen auf Fotos ist ausgeschaltet. Ein Administrator kann es einschalten.",

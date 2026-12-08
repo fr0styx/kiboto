@@ -12611,7 +12611,7 @@ export default {
   "photos.faces_admin": "Personnes sur les photos : réglages pour les administrateurs",
   "photos.faces_switch": "Regrouper les visages par personne, sur ce NAS uniquement",
   "photos.faces_how": "Les visages sont lus sur ce NAS à partir des petites images que Kib garde : aucun disque n’est réveillé et rien n’est envoyé nulle part. C’est désactivé jusqu’à ce que vous l’activiez.",
-  "photos.faces_kids": "Les photos des enfants sont exclues. Les autoriser pour :",
+  "photos.faces_kids": "Les photos des dossiers privés des enfants sont exclues. Les autoriser pour :",
   "photos.faces_found": "{photos} photos lues, {faces} visages, {people} personnes.",
   "photos.faces_forget": "Oublier tous les visages et désactiver Personnes",
   "photos.faces_off": "Les personnes sur les photos sont désactivées. Un administrateur peut les activer.",
