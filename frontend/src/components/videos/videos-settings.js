@@ -212,6 +212,7 @@ export function playbackHtml(p) {
       ${prefSelect('quality', t('vset.quality', 'Quality when the NAS converts a video'), QUALITIES, p.quality || 'auto')}
     </div>
     <label class="vonl-check"><input type="checkbox" data-vset-pref="surround" ${p.surround ? 'checked' : ''}> ${t('player.surround', 'Keep surround sound (5.1)')}</label>
+    <label class="vonl-check"><input type="checkbox" data-vset-pref="night" ${p.night ? 'checked' : ''}> ${t('vset.night', 'Night mode: quieter loud scenes, clearer voices')}</label>
     <p class="vonl-status" role="status" aria-live="polite" data-vset-pref-said></p>
   </div>`;
 }
@@ -219,7 +220,8 @@ export function playbackHtml(p) {
 /** Keeps one player choice (the select's or the box's value) with the person's account. */
 export function savePref(el, save = savePrefs) {
   const name = el.dataset.vsetPref || '';
-  if (name === 'surround') return save({ surround: Boolean(/** @type {HTMLInputElement} */ (el).checked) });
+  if (name === 'surround' || name === 'night')
+    return save({ [name]: Boolean(/** @type {HTMLInputElement} */ (el).checked) });
   if (name === 'quality') return save({ quality: el.value === 'auto' ? null : el.value });
   return save({ [name]: el.value });
 }

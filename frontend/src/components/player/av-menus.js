@@ -59,7 +59,7 @@ export function audioMenu(P, btn) {
     checked: current === a,
     onSelect: () => switchAudio(P, a),
   }));
-  const sections = [{ title: t('player.audio', 'Sound track'), items }];
+  const sections = tracks.length ? [{ title: t('player.audio', 'Sound track'), items }] : [];
   if (tracks.some((a) => (a.channels || 0) > 2)) {
     sections.push({
       title: t('player.surround_title', 'When the NAS converts the sound'),
@@ -75,7 +75,21 @@ export function audioMenu(P, btn) {
       ],
     });
   }
+  sections.push({ title: t('player.night_title', 'Night mode'), items: [nightItem(P)] });
   openMenu(btn, P.root, sections, t('player.audio', 'Sound track'));
+}
+
+/** Night mode's switch: loud scenes quieter, voices clearer; kept with the person's account. */
+export function nightItem(P) {
+  return {
+    label: t('player.night', 'Quieter loud scenes, clearer voices'),
+    checked: Boolean(P.prefs.night),
+    onSelect: () => {
+      Object.assign(P.prefs, savePrefs({ night: !P.prefs.night }));
+      P.setNight(P.prefs.night);
+      P.announce(P.prefs.night ? P.nightLine() : t('player.night_off', 'Night mode is off.'));
+    },
+  };
 }
 
 export function qualityLabel(q) {

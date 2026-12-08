@@ -242,9 +242,9 @@ class _VideoOut:
 class _AudioOut:
     """The audio track as AAC (PCM, AC-3, DTS and the like don't play in browsers)."""
 
-    def __init__(self, out, ain, channels: int = 2):
+    def __init__(self, out, ain, channels: int = 2, night: bool = False):
         self.out = out
-        self.encoder = AudioEncoder(out, ain, channels)
+        self.encoder = AudioEncoder(out, ain, channels, night)
 
     def packet(self, packet, origin: float | None) -> None:
         import av
@@ -295,7 +295,7 @@ def _convert(
                     on_origin(max(0.0, start))
                 if sub is not None:
                     video.burner = Burner(sub, video.w, video.h, base)
-            audio = _AudioOut(out, ain, opts.channels) if ain is not None else None
+            audio = _AudioOut(out, ain, opts.channels, opts.night) if ain is not None else None
             stop = getattr(sink, "stop", None)
             wanted = [vin] + ([ain] if ain is not None else []) + ([sub] if sub is not None else [])
             for packet in src.demux(*wanted):

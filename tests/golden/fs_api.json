@@ -738,6 +738,7 @@
     "burn",
     "channels",
     "mode",
+    "night",
     "path",
     "principal",
     "q",
@@ -3206,7 +3207,7 @@
    "function": "(path: str, request: starlette.requests.Request, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
   },
   "fs_stream_compat": {
-   "function": "(path: str, start: float = 0.0, mode: str = 'full', audio: int | None = None, channels: int = 2, burn: int | None = None, q: str | None = None, sid: str | None = None, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
+   "function": "(path: str, start: float = 0.0, mode: str = 'full', audio: int | None = None, channels: int = 2, burn: int | None = None, q: str | None = None, sid: str | None = None, night: bool = False, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
   },
   "fs_transfer": {
    "async": "(req: FsTransferRequest, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"

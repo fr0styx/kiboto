@@ -1237,6 +1237,7 @@ class PlayerPrefs(BaseModel):
     audioLang: str | None = Field(default=None, pattern=_LANG)  # noqa: N815
     quality: Literal["original", "1080", "720", "phone"] | None = None
     surround: bool | None = None
+    night: bool | None = None  # night mode: loud scenes quieter, voices clearer
     volume: float | None = Field(default=None, ge=0, le=1)
     speed: float | None = Field(default=None, ge=0.25, le=4)
 

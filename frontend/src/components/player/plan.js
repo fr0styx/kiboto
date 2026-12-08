@@ -32,11 +32,12 @@ export function defaultAudio(tracks) {
   return tracks.find((a) => a.default) || tracks[0] || null;
 }
 
-/** The live conversion's address with the person's choices (sound track, surround, subtitles drawn in, size). */
+/** The live conversion's address with the person's choices (sound track, surround, night mode, subtitles drawn in, size). */
 export function liveUrl(path, o = {}) {
   let u = compatStreamUrl(path, o.start || 0, o.mode || 'full');
   if (o.audio != null) u += `&audio=${encodeURIComponent(o.audio)}`;
   if (o.channels) u += `&channels=${encodeURIComponent(o.channels)}`;
+  if (o.night) u += '&night=1';
   if (o.burn != null) u += `&burn=${encodeURIComponent(o.burn)}`;
   if (o.q && QUALITIES.includes(o.q)) u += `&q=${o.q}`;
   if (o.sid) u += `&sid=${encodeURIComponent(o.sid)}`;
@@ -60,6 +61,7 @@ export function hlsBody(path, opts = {}) {
   const body = { path };
   if (opts.audio != null) body.audio = opts.audio;
   if (opts.channels) body.channels = opts.channels;
+  if (opts.night) body.night = true;
   if (opts.burn != null) body.burn = opts.burn;
   if (opts.q && QUALITIES.includes(opts.q)) body.q = opts.q;
   return body;
@@ -73,8 +75,10 @@ export function nativeHls(probe) {
 
 /**
  * The plan for this file and these choices.
- * choice: {audio: stream index, burn: stream index, q, channels, force: true after direct play failed,
+ * choice: {audio: stream index, burn: stream index, q, channels, night, force: true after direct play failed,
  *          mode: 'full' after a copy-mode conversion failed, live: true after a kept copy or HLS failed}
+ * Night mode never makes a file convert: a kept copy or the file as it is goes through the browser's
+ * compressor (night.js); only a conversion made anyway carries it to the NAS.
  */
 export function choosePlan(info, name, path, choice = {}, probe, family) {
   const direct = { kind: 'direct', src: directUrl(path), reasons: [], tryDirect: false };
@@ -98,6 +102,7 @@ export function choosePlan(info, name, path, choice = {}, probe, family) {
     burn: choice.burn != null ? choice.burn : null,
     q: choice.q || null,
     channels: choice.channels || null,
+    night: Boolean(choice.night),
   };
   // keep: false — a video in an encrypted folder: the NAS keeps no converted copy of it
   const plain = !altAudio && choice.burn == null && !choice.q && !choice.channels && info.keep !== false;
@@ -173,6 +178,10 @@ export function whyLines(reasons, name = '') {
         return t('player.why_burn', 'The NAS draws the subtitles into the picture.');
       case 'quality':
         return t('player.why_quality', 'The NAS sends a smaller copy, for a slow connection.');
+      case 'night_nas':
+        return t('player.why_night_nas', 'Night mode: the NAS evens out the sound as it converts it.');
+      case 'night_browser':
+        return t('player.why_night_browser', 'Night mode: this browser evens out the sound.');
       default:
         return t('player.why_browser', "This browser couldn't play the file as it is, so the NAS converts it.");
     }

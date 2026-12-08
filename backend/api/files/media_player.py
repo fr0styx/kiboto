@@ -413,6 +413,7 @@ class HlsRequest(BaseModel):
     channels: int = 2
     burn: int | None = None
     q: str | None = None
+    night: bool = False
 
 
 def _busy(retry_after: int = 5) -> ApiError:
@@ -429,11 +430,11 @@ def _busy(retry_after: int = 5) -> ApiError:
 @router.post("/fs/hls", dependencies=[READ])
 def fs_hls_start(req: HlsRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Starts converted playback as HLS: returns the session and its playlist's address. The audio
-    track, 5.1 (channels=6), a burned-in picture subtitle (burn=N) and the quality (q) are fixed
-    for the session; choose again with a new session."""
+    track, 5.1 (channels=6), a burned-in picture subtitle (burn=N), the quality (q) and night mode
+    (night) are fixed for the session; choose again with a new session."""
     target = _video_file(req.path, principal)
     try:
-        opts = video_pipeline.options("full", req.audio, req.channels, req.burn, req.q)
+        opts = video_pipeline.options("full", req.audio, req.channels, req.burn, req.q, req.night)
         session = hls.create(target, (principal.username or "").lower(), opts)
     except hls.Busy as e:
         raise _busy(e.retry_after) from e

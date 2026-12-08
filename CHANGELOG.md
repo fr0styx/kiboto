@@ -818,6 +818,8 @@ Apps: an app Docker refused to start says why: a port already used (and by which
 
 Apps: Connect writes the address and API key into Prowlarr (Sonarr, Radarr, Lidarr, Readarr) and SABnzbd into their download clients, after showing exactly what goes where; a partner that is not installed gets Install in the app's menu.
 
+Video player: night mode in the sound menu makes loud scenes quieter and voices clearer. It is kept with your account, and works both on videos the NAS converts and on files your browser plays as they are, without converting them.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

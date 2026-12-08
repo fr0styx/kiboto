@@ -16,6 +16,7 @@ import './cast.js'; // fills the "cast" slot
 import { attachTouch, fullscreenElement, setMediaSession, toggleFullscreen, updatePositionState } from './device.js';
 import { createLiveSource } from './live.js';
 import { closeMenu, menuOpen } from './menu.js';
+import { createNight, nightPath } from './night.js';
 import {
   audioTracks,
   choosePlan,
@@ -146,6 +147,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     S.choice.audio = S.audio.index;
   }
   const chapters = chaptersOf(info);
+  const night = createNight(media); // the browser's night mode, for what the NAS doesn't convert
 
   const isLive = () => S.plan.kind === 'live' && S.live;
   const offset = () => (isLive() ? S.live.offset : 0);
@@ -180,6 +182,14 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     setAudio: (a) => {
       S.audio = a;
     },
+    /** Night mode on or off: a conversion restarts at the same second with the NAS's filters; the
+     *  file as it is or a kept copy goes through the browser's compressor without a restart. */
+    setNight: (on) => {
+      S.choice = { ...S.choice, night: Boolean(on) };
+      if (nightPath(S.plan) === 'nas') applyPlan(plan(), now(), S.wantPlay);
+      else syncNight();
+    },
+    nightLine: () => nightLine(),
     replan: (changes) => {
       S.choice = { ...S.choice, ...changes };
       if (changes.audio !== undefined || changes.burn !== undefined || changes.q !== undefined) delete S.choice.live;
@@ -190,6 +200,17 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
 
   function plan() {
     return choosePlan(info, ctx.name, ctx.path, S.choice, probe);
+  }
+
+  /** The browser compresses only while night mode is on and the NAS doesn't convert the sound. */
+  function syncNight() {
+    night?.set(Boolean(S.choice.night) && nightPath(S.plan) === 'browser');
+  }
+
+  /** Which of the two does night mode now, in words ('' while it is off). */
+  function nightLine() {
+    if (!S.choice.night) return '';
+    return whyLines([{ kind: nightPath(S.plan) === 'nas' ? 'night_nas' : 'night_browser' }])[0];
   }
 
   // ---- words on screen
@@ -306,6 +327,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
       S.pendingSeek = at > 0.5 ? at : 0;
       if (play) playMedia();
     }
+    syncNight();
     subs?.refresh();
     updateButtons();
     if (p.reasons && p.reasons.length && p.kind !== 'direct') {
@@ -427,7 +449,8 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
   function updateButtons() {
     const cc = root.querySelector('#kbp-cc-btn');
     const aBtn = $('#kbp-audio-btn');
-    aBtn.hidden = tracks.length < 2;
+    // a video's sound menu also holds night mode, so it shows for one track too
+    aBtn.hidden = tracks.length < 2 && !(video && (tracks.length || (info && info.audio)));
     const q = root.querySelector('#kbp-quality-btn');
     if (q) q.hidden = !(info && info.video) || S.plan.kind === 'direct';
     if (cc && subs) cc.classList.toggle('active', subs.current !== 'off');
@@ -620,6 +643,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
       ${d.plot ? html`<p class="kbp-info-plot">${d.plot}</p>` : ''}
       ${why.length ? html`<p class="kbp-why">${why.join(' ')}</p>` : ''}
       ${hdrLine ? html`<p class="kbp-why">${hdrLine}</p>` : ''}
+      ${nightLine() ? html`<p class="kbp-why">${nightLine()}</p>` : ''}
       <dl class="kbp-info-rows">${rows.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>`;
   }
   function toggleInfo(force) {
@@ -778,6 +802,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
   media.addEventListener('error', onError);
   media.addEventListener('play', () => {
     S.wantPlay = true; // also a play from the lock screen, a headset or picture-in-picture
+    night?.wake();
     cancelNext();
     updatePlayState(true);
   });
@@ -1100,6 +1125,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     clearSession();
     if (S.live) S.live.destroy();
     closeHls(true);
+    night?.destroy();
     try {
       media.pause();
     } catch {
@@ -1120,6 +1146,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
   if (smooth === false && first.kind === 'direct' && info && info.video) S.choice.force = true;
   if (prefs.quality && first.kind !== 'direct') S.choice.q = prefs.quality;
   if (prefs.surround && first.kind !== 'direct') S.choice.channels = 6;
+  if (prefs.night) S.choice.night = true;
   const startPlan = plan();
   const minLen = video ? 0 : 300; // songs start from the top; audiobooks and long mixes resume
   const resumable = (duration() || 0) >= minLen || !info ? resumePoint(prog, info && info.duration) : 0;

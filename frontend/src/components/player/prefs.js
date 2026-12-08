@@ -1,6 +1,6 @@
 /**
  * The player's per-person settings: subtitle look, sync offsets, the languages picked last, the
- * quality and surround choice, volume and speed. They follow the person to every device: kept with
+ * quality, surround and night mode choices, volume and speed. They follow the person to every device: kept with
  * their account (preferences.player, Videos P1-9) and in this browser under their id, so the player
  * starts at once. Each file's subtitle timing stays in this browser only.
  */
@@ -26,6 +26,7 @@ export const DEFAULTS = Object.freeze({
   audioLang: null,
   quality: null,
   surround: false,
+  night: false, // night mode: loud scenes quieter, voices clearer
   volume: 1,
   speed: 1,
   sync: {}, // file path -> seconds (+ later, - earlier); this browser only
@@ -71,6 +72,7 @@ export function forAccount(prefs) {
     audioLang: LANG.test(String(prefs.audioLang || '')) ? prefs.audioLang : null,
     quality: QUALITIES.includes(prefs.quality) ? prefs.quality : null,
     surround: Boolean(prefs.surround),
+    night: Boolean(prefs.night),
     volume: Math.max(0, Math.min(1, Number(prefs.volume ?? 1) || 0)),
     speed: Math.max(0.25, Math.min(4, Number(prefs.speed) || 1)),
   };

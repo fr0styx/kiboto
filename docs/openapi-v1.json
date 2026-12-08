@@ -36449,6 +36449,11 @@
       "title": "Channels",
       "type": "integer"
      },
+     "night": {
+      "default": false,
+      "title": "Night",
+      "type": "boolean"
+     },
      "path": {
       "title": "Path",
       "type": "string"
@@ -55180,6 +55185,17 @@
        }
       ],
       "title": "Audiolang"
+     },
+     "night": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Night"
      },
      "quality": {
       "anyOf": [
@@ -92050,7 +92066,7 @@
   },
   "/api/v1/fs/hls": {
    "post": {
-    "description": "Starts converted playback as HLS: returns the session and its playlist's address. The audio\ntrack, 5.1 (channels=6), a burned-in picture subtitle (burn=N) and the quality (q) are fixed\nfor the session; choose again with a new session.",
+    "description": "Starts converted playback as HLS: returns the session and its playlist's address. The audio\ntrack, 5.1 (channels=6), a burned-in picture subtitle (burn=N), the quality (q) and night mode\n(night) are fixed for the session; choose again with a new session.",
     "operationId": "fs_hls_start_api_v1_fs_hls_post",
     "requestBody": {
      "content": {
@@ -94962,7 +94978,7 @@
   },
   "/api/v1/fs/stream/compat": {
    "get": {
-    "description": "The video converted in fragmented MP4 while it plays, from `start` seconds: H.264/AAC\n(mode=full), or the video as it is with AAC audio (mode=copy, NVID-1). audio=N picks the audio\ntrack, channels=6 keeps 5.1, burn=N burns in a picture subtitle (full), q is original, 1080, 720\nor phone. The same viewer (sid, else the same person and file) seeking replaces their own stream.\nX-Kiboto-Start says where the stream really starts (copy mode lands on the keyframe before).\nA host watching this film together shares the session's one conversion with its guests, first.",
+    "description": "The video converted in fragmented MP4 while it plays, from `start` seconds: H.264/AAC\n(mode=full), or the video as it is with AAC audio (mode=copy, NVID-1). audio=N picks the audio\ntrack, channels=6 keeps 5.1, burn=N burns in a picture subtitle (full), q is original, 1080, 720\nor phone, night=1 is night mode (loud scenes quieter, voices clearer). The same viewer (sid, else the same person and file) seeking replaces their own stream.\nX-Kiboto-Start says where the stream really starts (copy mode lands on the keyframe before).\nA host watching this film together shares the session's one conversion with its guests, first.",
     "operationId": "fs_stream_compat_api_v1_fs_stream_compat_get",
     "parameters": [
      {
@@ -95066,6 +95082,16 @@
         }
        ],
        "title": "Sid"
+      }
+     },
+     {
+      "in": "query",
+      "name": "night",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Night",
+       "type": "boolean"
       }
      }
     ],

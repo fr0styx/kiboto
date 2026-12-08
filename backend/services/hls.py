@@ -371,7 +371,7 @@ class _Producer:
                 src.seek(int((base + t0) * 1_000_000))
             holder = av.open(io.BytesIO(), "w", format="mpegts")  # holds the encoders; never written
             vout, picture, w, h = self._video_encoder(holder, vin)
-            audio = AudioEncoder(holder, ain, s.opts.channels) if ain is not None else None
+            audio = AudioEncoder(holder, ain, s.opts.channels, s.opts.night) if ain is not None else None
             if audio is not None:
                 audio.aout.codec_context.open()
             holder.start_encoding()  # fills in the streams' parameters that each segment copies

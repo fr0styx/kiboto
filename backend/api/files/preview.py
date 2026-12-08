@@ -337,9 +337,11 @@ def _busy(e: Exception) -> ApiError:
     return err
 
 
-def _options(mode: str, audio: int | None, channels: int, burn: int | None, q: str | None) -> video_compat.Options:
+def _options(
+    mode: str, audio: int | None, channels: int, burn: int | None, q: str | None, night: bool = False
+) -> video_compat.Options:
     try:
-        return video_compat.options(mode, audio, channels, burn, q)
+        return video_compat.options(mode, audio, channels, burn, q, night)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -354,18 +356,19 @@ def fs_stream_compat(
     burn: int | None = None,
     q: str | None = None,
     sid: str | None = None,
+    night: bool = False,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """The video converted in fragmented MP4 while it plays, from `start` seconds: H.264/AAC
     (mode=full), or the video as it is with AAC audio (mode=copy, NVID-1). audio=N picks the audio
     track, channels=6 keeps 5.1, burn=N burns in a picture subtitle (full), q is original, 1080, 720
-    or phone. The same viewer (sid, else the same person and file) seeking replaces their own stream.
+    or phone, night=1 is night mode (loud scenes quieter, voices clearer). The same viewer (sid, else the same person and file) seeking replaces their own stream.
     X-Kiboto-Start says where the stream really starts (copy mode lands on the keyframe before).
     A host watching this film together shares the session's one conversion with its guests, first."""
     from backend.services import watch_together
 
     target = _video_target(path, principal)
-    opts = _options(mode, audio, channels, burn, q)
+    opts = _options(mode, audio, channels, burn, q, night)
     viewer = f"{(principal.username or '').lower()}|{(sid or target)[:200]}"
     group = watch_together.host_group(principal.user_id, target)
     return compat_response(target, start, opts, viewer, group, lead=group is not None)

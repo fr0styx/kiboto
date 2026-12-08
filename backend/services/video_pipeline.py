@@ -10,6 +10,11 @@ The pieces a video conversion is made of, shared by the live MP4 stream, the kep
   bundled ffmpeg has no zscale or libplacebo.
 - Burner: Blu-ray/DVD picture subtitles drawn into the frames.
 - Audio: AAC at 48 kHz, stereo, or 5.1 when asked for and the track has six channels.
+- Night mode (asked for per person): loud scenes made quieter and voices clearer, in one cheap
+  filter chain (night_filters): a 5.1 or 7.1 track mixed down to stereo with the centre channel,
+  where the dialogue is, lifted and the LFE left out; then a compressor (acompressor) and a peak
+  limiter (alimiter). No dynaudnorm or loudnorm: they look seconds ahead, which a live stream
+  can't wait for, and loudnorm resamples to 192 kHz.
 """
 
 from __future__ import annotations
@@ -46,6 +51,7 @@ class Options:
     channels: int = 2  # 2 (stereo) or 6 (AAC 5.1 when the track has it)
     burn: int | None = None  # a picture subtitle's stream index, burned in (FULL only)
     quality: str = DEFAULT_QUALITY
+    night: bool = False  # night mode: compressed sound, voices lifted
 
     def key(self) -> str:
         """Part of a kept copy's name: the default options keep the names copies had before."""
@@ -58,6 +64,8 @@ class Options:
             extra.append(f"b{self.burn}")
         if self.quality != DEFAULT_QUALITY and self.mode == FULL:
             extra.append(f"q{self.quality}")
+        if self.night:
+            extra.append("n")
         return "|".join([self.mode, *extra])
 
 
@@ -70,6 +78,7 @@ def options(
     channels: int = 2,
     burn: int | None = None,
     quality: str | None = None,
+    night: bool = False,
 ) -> Options:
     if mode not in (COPY, FULL):
         raise ValueError("mode is copy or full")
@@ -78,7 +87,7 @@ def options(
         raise ValueError("quality is original, 1080, 720 or phone")
     if any(n is not None and not 0 <= n < MAX_TRACK for n in (audio, burn)):
         raise ValueError(f"a track number is 0 to {MAX_TRACK - 1}")  # each new number was a new conversion (FM-17)
-    return Options(mode, audio, 6 if channels == 6 else 2, burn if mode == FULL else None, q)
+    return Options(mode, audio, 6 if channels == 6 else 2, burn if mode == FULL else None, q, bool(night))
 
 
 # --- opening the source -------------------------------------------------------------------------
@@ -380,11 +389,35 @@ class Burner:
 
 # --- audio ---------------------------------------------------------------------------------------
 
+# Night mode's compressor: above about -24 dBFS, 4:1, quick to catch a blast, slow to let go, then
+# twice the level back (makeup); the limiter keeps peaks under 0.95.
+NIGHT_COMPRESSOR = "threshold=0.0625:ratio=4:attack=10:release=250:makeup=2"
+NIGHT_LIMITER = "limit=0.95:level=false"
+# 5.1 to stereo with the centre (c2, the dialogue) lifted and the LFE (c3) left out; c4/c5 are the
+# surrounds (BL/BR or SL/SR) and a 7.1 track's c6/c7 its sides
+_NIGHT_PAN_6 = "stereo|c0=0.5*c0+0.707*c2+0.5*c4|c1=0.5*c1+0.707*c2+0.5*c5"
+_NIGHT_PAN_8 = "stereo|c0=0.5*c0+0.707*c2+0.35*c4+0.35*c6|c1=0.5*c1+0.707*c2+0.35*c5+0.35*c7"
+
+
+def night_filters(src_channels: int, layout: str) -> list[tuple[str, str]]:
+    """Night mode's filters for a track of `src_channels` encoded as `layout` (stereo or 5.1)."""
+    chain: list[tuple[str, str]] = []
+    if layout == "stereo" and src_channels >= 6:
+        chain.append(("pan", _NIGHT_PAN_8 if src_channels >= 8 else _NIGHT_PAN_6))
+    chain += [("acompressor", NIGHT_COMPRESSOR), ("alimiter", NIGHT_LIMITER)]
+    return chain
+
+
+def night_graph(src_channels: int, layout: str) -> str:
+    """The chain as ffmpeg writes it (-af), for the log and the tests."""
+    return ",".join(f"{name}={args}" for name, args in night_filters(src_channels, layout))
+
 
 class AudioEncoder:
-    """AAC at 48 kHz from any audio track: stereo, or 5.1 when asked for and the track has it."""
+    """AAC at 48 kHz from any audio track: stereo, or 5.1 when asked for and the track has it; with
+    `night`, through night mode's filters."""
 
-    def __init__(self, out, ain, channels: int):
+    def __init__(self, out, ain, channels: int, night: bool = False):
         import av
 
         src_ch = getattr(getattr(ain.codec_context, "layout", None), "nb_channels", 2) or 2
@@ -394,15 +427,69 @@ class AudioEncoder:
         self.aout.bit_rate = 384_000 if self.layout == "5.1" else 160_000
         self.resampler = av.AudioResampler(format="fltp", layout=self.layout, rate=48000)
         self.next_pts: int | None = None
+        self.night = night
+        self._graph: Any = None
+        self._graph_for: tuple | None = None
+
+    def _night_graph(self, frame):
+        """Night mode's filter graph for frames shaped like this one (built again when that changes);
+        None when it can't be built here, and the sound goes on without it."""
+        import av.filter
+        from av.error import FFmpegError
+
+        shape = (frame.format.name, frame.layout.name, frame.sample_rate)
+        if self._graph_for == shape:
+            return self._graph
+        self._graph_for, self._graph = shape, None
+        try:
+            g = av.filter.Graph()
+            src = g.add_abuffer(
+                format=frame.format.name,
+                layout=frame.layout.name,
+                sample_rate=frame.sample_rate,
+                time_base=Fraction(1, frame.sample_rate),
+            )
+            chain = [src, *(g.add(name, args) for name, args in night_filters(frame.layout.nb_channels, self.layout))]
+            chain += [
+                g.add("aformat", f"sample_fmts=fltp:sample_rates=48000:channel_layouts={self.layout}"),
+                g.add("abuffersink"),
+            ]
+            for a, b in zip(chain, chain[1:], strict=False):
+                a.link_to(b)
+            g.configure()
+            self._graph = (src, chain[-1])
+        except (FFmpegError, ValueError, TypeError) as e:
+            logger.info("Night mode is off for this track: %s", one_line(e))
+        return self._graph
+
+    def _ready(self, frame):
+        """The frame as the encoder takes it: resampled, or through night mode's filters."""
+        from av.error import BlockingIOError as NothingYet
+        from av.error import EOFError as NoMore
+
+        graph = self._night_graph(frame) if self.night else None
+        if graph is None:
+            yield from self.resampler.resample(frame)
+            return
+        src, sink = graph
+        src.push(frame)
+        while True:
+            try:
+                yield sink.pull()
+            except (NothingYet, NoMore):
+                return
 
     def frames(self, frame, start_at: float):
         """Encoded packets for a decoded frame; `start_at` is the time the output's 0 stands for."""
-        if self.next_pts is None:
-            self.next_pts = int(round(max(0.0, (frame.time or start_at) - start_at) * 48_000))
+        pts = self.next_pts
+        if pts is None:
+            pts = int(round(max(0.0, (frame.time or start_at) - start_at) * 48_000))
+        self.next_pts = pts
         frame.pts = None
-        for rf in self.resampler.resample(frame):
-            rf.pts, rf.time_base = self.next_pts, Fraction(1, 48_000)
-            self.next_pts += rf.samples
+        for rf in self._ready(frame):
+            rf.pts, rf.time_base = pts, Fraction(1, 48_000)
+            pts += int(rf.samples)
+            self.next_pts = pts
             yield from self.aout.encode(rf)
 
     def flush(self):
