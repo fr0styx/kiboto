@@ -228,6 +228,29 @@ export async function rollbackShare(name, after = null) {
   }
 }
 
+/** The one dialog the snapshot lists open in. A modal dialog to the phone's Back, which closes it
+ *  as it closes any dialog (with the Escape it sends); on a phone it is a sheet from the bottom
+ *  (55-snapshots.css). */
+function snapDialog() {
+  let dlg = /** @type {HTMLDialogElement | null} */ (document.getElementById('snapshot-browser'));
+  if (!dlg) {
+    dlg = document.createElement('dialog');
+    dlg.id = 'snapshot-browser';
+    dlg.className = 'snapshot-browser';
+    dlg.setAttribute('role', 'dialog');
+    dlg.setAttribute('aria-modal', 'true');
+    dlg.setAttribute('aria-labelledby', 'snapshot-browser-title');
+    const shut = /** @type {HTMLDialogElement} */ (dlg);
+    dlg.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !shut.hasAttribute('open')) return;
+      shut.close?.();
+      shut.removeAttribute('open'); // one opened without showModal (an older browser) closes too
+    });
+    document.body.appendChild(dlg);
+  }
+  return dlg;
+}
+
 /** The days a person's own private folder was kept (E3), as buttons that open each; `folder`
  *  false: the person has no private folder here. */
 export function ownDaysHtml(list, folder = true) {
@@ -267,14 +290,7 @@ export async function openOwnVersions(known = null) {
     return;
   }
   const list = mine?.snapshots || [];
-  let dlg = document.getElementById('snapshot-browser');
-  if (!dlg) {
-    dlg = document.createElement('dialog');
-    dlg.id = 'snapshot-browser';
-    dlg.className = 'snapshot-browser';
-    dlg.setAttribute('aria-labelledby', 'snapshot-browser-title');
-    document.body.appendChild(dlg);
-  }
+  const dlg = snapDialog();
   dlg.innerHTML = `<header class="snap-head"><h2 id="snapshot-browser-title">${escapeHtml(t('snap.own_title', 'Earlier versions of your folder'))}</h2>
     <button type="button" class="btn-pill-toggle is-ghost is-small" data-snap-close>${escapeHtml(t('diagnostics.close_btn', 'Close'))}</button></header>
     <div class="snap-body">${ownDaysHtml(list, mine?.folder !== '')}</div>`;
@@ -294,14 +310,7 @@ export async function openOwnVersions(known = null) {
  */
 export async function openSnapshotBrowser(name, opts = {}) {
   const base = `/api/snapshots/${opts.mine ? 'mine/' : ''}${encodeURIComponent(name)}`;
-  let dlg = document.getElementById('snapshot-browser');
-  if (!dlg) {
-    dlg = document.createElement('dialog');
-    dlg.id = 'snapshot-browser';
-    dlg.className = 'snapshot-browser';
-    dlg.setAttribute('aria-labelledby', 'snapshot-browser-title');
-    document.body.appendChild(dlg);
-  }
+  const dlg = snapDialog();
   const body = () => dlg.querySelector('.snap-body');
   dlg.innerHTML = `<header class="snap-head"><h2 id="snapshot-browser-title">${escapeHtml(t('snap.browse_title', 'Files in {name}', { name }))}</h2>
     <button type="button" class="btn-pill-toggle is-ghost is-small" data-snap-close>${escapeHtml(t('diagnostics.close_btn', 'Close'))}</button></header>

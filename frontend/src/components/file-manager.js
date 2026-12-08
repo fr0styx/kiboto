@@ -3034,6 +3034,17 @@ export class FileManagerWindow {
           onClick: () => this.openProperties(file || { path, name: oldName, is_dir: isDir }),
         },
         {
+          // a file's or folder's earlier versions (D6): the panel shows only what this person may do
+          icon: '🕘',
+          label: t('fm.versions_menu', 'Earlier versions…'),
+          onClick: () =>
+            import('./file-versions.js')
+              .then((m) =>
+                m.openPreviousVersions(path, oldName || path.split('/').pop(), () => this.loadPath(this.currentPath))
+              )
+              .catch((err) => console.error('Could not open the earlier versions:', err)),
+        },
+        {
           icon: '✏️',
           label: t('fm.rename_title', 'Rename item'),
           writes: true,

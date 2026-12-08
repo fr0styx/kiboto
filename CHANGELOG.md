@@ -932,6 +932,8 @@ Previous versions in File Explorer's right-click menu is now Earlier versions, a
 
 Earlier versions left the Start menu: right-click a file or folder in File Explorer and choose Earlier versions. Start's search still finds it by name (or by previous versions or snapshot) and opens File Explorer at your private folder with its earlier versions; old pins and desktop shortcuts of it open it there too.
 
+On a phone an item's ··· menu in File Explorer has Earlier versions, and the versions panel and your private folder's list of earlier versions open as sheets from the bottom with buttons big enough to tap; Back closes them.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

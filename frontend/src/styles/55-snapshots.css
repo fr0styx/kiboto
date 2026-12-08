@@ -15,6 +15,12 @@
 .snap-entry { flex: 1; display: inline-flex; align-items: center; gap: 6px; background: none; border: none; color: var(--fg); font-size: var(--kb-fs-sm); text-align: left; padding: 0; }
 .snap-entry.is-dir { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .snap-body { overflow: auto; max-height: 60vh; }
+/* Phones: the snapshot lists (a private folder's earlier versions) are a sheet from the bottom; a
+   file's name takes its own line and its buttons wrap under it, tall enough for a finger */
+body.mobile-mode .snapshot-browser, body.phone-shell .snapshot-browser { width: 100%; max-width: 100%; max-height: calc(100dvh - 48px); margin: auto 0 0; border-radius: 16px 16px 0 0; border-width: 1px 0 0; box-sizing: border-box; padding-bottom: calc(var(--kb-space-4) + env(safe-area-inset-bottom, 0px)); }
+body.mobile-mode .snap-body, body.phone-shell .snap-body { max-height: calc(100dvh - 160px); }
+body.mobile-mode .snap-entry, body.phone-shell .snap-entry { flex: 1 1 100%; min-height: 32px; }
+@media (pointer: coarse) { .snap-entry-row .btn-pill-toggle, .snap-own-days .btn-pill-toggle, .snap-head .btn-pill-toggle { min-height: 40px; } }
 .backup-step { margin: var(--kb-space-2) 0 0; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
 .clock-one-place { display: flex; align-items: center; justify-content: space-between; gap: var(--kb-space-2); flex-wrap: wrap; }
 .clock-summary { font-family: var(--font-mono); font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }

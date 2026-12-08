@@ -198,6 +198,12 @@ body.phone-shell #mgmt-pane-ai-chat #btn-ai-chat-clear { padding: 0; width: 44px
 .fm-versions-when { display: flex; flex-direction: column; gap: 2px; }
 .fm-versions-when span { color: var(--muted); font-size: var(--kb-fs-xs); }
 .fm-versions-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+/* Phones: Earlier versions is a sheet from the bottom, as tall as its list up to the top bar; a
+   version's buttons go under its date, wide and tall enough for a finger, never squeezing it */
+body.mobile-mode .fm-versions-dialog, body.phone-shell .fm-versions-dialog { align-items: flex-end; padding: 0; }
+body.mobile-mode .fm-versions-card, body.phone-shell .fm-versions-card { width: 100%; max-height: calc(100dvh - 48px); border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); box-sizing: border-box; }
+body.mobile-mode .fm-versions-row, body.phone-shell .fm-versions-row { flex-direction: column; align-items: stretch; }
+body.mobile-mode .fm-versions-actions .btn-pill-toggle, body.phone-shell .fm-versions-actions .btn-pill-toggle { flex: 1 1 auto; min-height: 44px; }
 .ai-chat-focus { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--card-hi); border: 1px solid var(--track); color: var(--fg); font-size: var(--kb-fs-xs); }
 
 /* UX-18: the app install dialog (name and folder first, the rest under Advanced) */
