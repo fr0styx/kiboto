@@ -40,10 +40,14 @@ const current = () => roleById(_role);
 /** The role's pins now: the household's, else Kiboto's. */
 const pinsOf = (role) => (role?.pins ? [...role.pins] : kibotoPins(role?.id || ''));
 
-/** What an id stands for: one of Kiboto's apps, a household app, a machine, or unknown. */
+/** What an id stands for: one of Kiboto's apps, a view inside one (an old entry that moved there:
+ *  app-registry.js VIEW_ALIASES), a household app, a machine, or unknown. */
 function entryOf(id) {
   const own = (_ctx?.apps || []).find((/** @type {any} */ a) => a.id === id && a.listed !== false);
   if (own) return { id, name: own.title(), icon: own.icon, entry: own, kind: 'app' };
+  const view = (_ctx?.views || []).find((/** @type {any} */ v) => v.id === id);
+  const home = view && (_ctx.apps || []).find((/** @type {any} */ a) => a.id === view.app);
+  if (home) return { id, name: view.title(), icon: view.icon || home.icon, entry: view, home, kind: 'view' };
   if (id.startsWith('docker:')) return { id, name: id.slice(7), kind: 'household' };
   if (id.startsWith('vm:')) return { id, name: id.slice(3), kind: 'vm' };
   return { id, name: id, kind: 'unknown' };
@@ -60,15 +64,11 @@ function iconHtml(e) {
  *  app or machine: that depends on whom it is shared with). */
 function seenBy(role, e) {
   if (e.kind === 'household' || e.kind === 'vm') return 'maybe';
-  if (e.kind !== 'app') return false;
+  if (e.kind !== 'app' && e.kind !== 'view') return false;
   const user = { id: '', role_id: role.id, scopes: role.scopes || [], ai: { chat: role.kib !== false } };
-  return mayList(e.entry, {
-    user,
-    canOpen: _ctx.canOpen,
-    hasScope: _ctx.hasScope,
-    advancedOn: () => true,
-    hasLcd: _ctx.hasLcd,
-  });
+  const gate = { user, canOpen: _ctx.canOpen, hasScope: _ctx.hasScope, advancedOn: () => true, hasLcd: _ctx.hasLcd };
+  // a view: the view's gate and its app's, as Start's search checks them
+  return mayList(e.entry, gate) && (!e.home || mayList(e.home, gate));
 }
 
 /* ---------- drawing ---------- */

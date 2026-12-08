@@ -26,6 +26,7 @@ import {
   RECENT_STORE,
   VIEW_STORE,
   clearRecent,
+  closedAliasItems,
   isPinned,
   movePin,
   pinsFor,
@@ -171,6 +172,8 @@ let _ctx = null;
 let _page = null;
 /** @type {any[]} */
 let _items = [];
+/** Pinned tiles of old entries whose new home this person cannot open (Pinned only, never search). @type {any[]} */
+let _closed = [];
 let _query = '';
 let _composing = false;
 let _userId = null;
@@ -187,8 +190,9 @@ let _pressTop = 0; // where the list was scrolled to when the press began
 const $ = (sel) => /** @type {HTMLElement | null} */ (_page?.querySelector(sel) || null);
 const listed = () => _items.filter((i) => i.listed !== false);
 /** The keys Pinned may show: the listed entries and the views inside apps (found by search, kept once pinned). */
-const pinnable = () => new Set(_items.filter((i) => i.listed !== false || i.kind === 'view').map((i) => i.key));
-const itemByKey = (key) => _items.find((i) => i.key === key) || null;
+const pinnable = () =>
+  new Set([..._items.filter((i) => i.listed !== false || i.kind === 'view'), ..._closed].map((i) => i.key));
+const itemByKey = (key) => _items.find((i) => i.key === key) || _closed.find((i) => i.key === key) || null;
 const announce = (text) => /** @type {any} */ (window).announceA11y?.(text);
 
 /** Everything this person may open from Start, as entries of one shape (start-panel.js's own). */
@@ -364,6 +368,9 @@ function render() {
     ? { key: active?.dataset.key || active?.dataset.more, more: Boolean(active?.dataset.more), cls: active?.className }
     : null;
   _items = collect(user);
+  _closed = closedAliasItems(_ctx.aliases, _ctx.views, _ctx.apps, new Set(_items.map((i) => i.key)), (text) =>
+    _ctx.toast?.(text, 'info')
+  );
   const items = listed();
   const compact = items.length <= COMPACT_MAX;
   _page.classList.toggle('phone-all-compact', compact);
@@ -744,6 +751,7 @@ export function resetPhoneApps() {
   _page?.remove();
   _page = null;
   _items = [];
+  _closed = [];
   _query = '';
   _touching = false;
   _pending = false;

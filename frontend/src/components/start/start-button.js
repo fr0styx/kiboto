@@ -10,7 +10,7 @@
  */
 import { t } from '../../i18n.js';
 import { KibotoEventBus } from '../../event-bus.js';
-import { APPS, APP_GROUPS, APP_VIEWS, appById, canonicalAppId } from '../../app-registry.js';
+import { APPS, APP_GROUPS, APP_VIEWS, VIEW_ALIASES, appById, canonicalAppId } from '../../app-registry.js';
 import { canOpen, currentUser, hasScope } from '../../route-access.js';
 import { advancedOn } from '../../advanced.js';
 import { state } from '../../state.js';
@@ -118,6 +118,7 @@ function context() {
     button: _btn,
     apps: APPS,
     views: APP_VIEWS,
+    aliases: VIEW_ALIASES,
     groups: APP_GROUPS,
     user: currentUser,
     canOpen,

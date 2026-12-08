@@ -13643,6 +13643,7 @@ export default {
   "stm.grp_now": "{group} (actual)",
   "stm.moved_one": "{name}: movida a {group}",
   "stm.view_in": "Se abre en {app}",
+  "stm.moved_closed": "{name} ahora está en {app}. Tu cuenta no puede abrirlo allí.",
   "phone.tab_settings": "Ajustes",
   "stdef.title": "Menú Inicio: apps ancladas por rol",
   "stdef.desc": "Lo que Inicio ancla para quienes aún no han cambiado sus propias apps ancladas. Cada persona solo ve las apps que puede abrir.",

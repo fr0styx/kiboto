@@ -30,6 +30,7 @@ import {
   VIEW_STORE,
   byName,
   clearRecent,
+  closedAliasItems,
   fold,
   imeSafe,
   isPinned,
@@ -64,6 +65,8 @@ let _query = '';
 let _active = 0;
 /** @type {any[]} */
 let _items = [];
+/** Pinned tiles of old entries whose new home this person cannot open (Pinned only, never search). @type {any[]} */
+let _closed = [];
 /** The result rows in the order they are shown (the groups one after another). @type {any[]} */
 let _rows = [];
 /** @type {{busy: (e: KeyboardEvent) => boolean} | null} */
@@ -149,11 +152,12 @@ function collect(user) {
   return own.concat(views, ..._sources.map((src) => src.items({ user, ctx: _ctx }) || []));
 }
 
-const itemByKey = (key) => _items.find((i) => i.key === key) || null;
+const itemByKey = (key) => _items.find((i) => i.key === key) || _closed.find((i) => i.key === key) || null;
 /** The entries Pinned and All apps list; search finds the rest too (an app hidden from Start). */
 const listed = () => _items.filter((i) => i.listed !== false);
 /** The keys Pinned may show: the listed entries and the views inside apps (found by search, kept once pinned). */
-const pinnable = () => new Set(_items.filter((i) => i.listed !== false || i.kind === 'view').map((i) => i.key));
+const pinnable = () =>
+  new Set([..._items.filter((i) => i.listed !== false || i.kind === 'view'), ..._closed].map((i) => i.key));
 
 /** Reads the sources' lists; one that changed is drawn when the pointer is not over Start. */
 function refreshSources(user) {
@@ -373,6 +377,9 @@ function render() {
   const focusNav = document.activeElement?.closest?.('[data-nav]')?.getAttribute('data-nav');
   const focusAt = focusKey ? navTiles(focusNav).indexOf(/** @type {any} */ (document.activeElement)) : -1;
   _items = collect(user);
+  _closed = closedAliasItems(_ctx.aliases, _ctx.views, _ctx.apps, new Set(_items.map((i) => i.key)), (text) =>
+    _ctx.toast?.(text, 'info')
+  );
   _panel.setAttribute('aria-label', t('stm.button', 'Start'));
   _pending = false;
   _panel.classList.toggle('kb-start-compact', listed().length <= COMPACT_MAX);

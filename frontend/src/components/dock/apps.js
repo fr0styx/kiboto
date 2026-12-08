@@ -7,7 +7,9 @@ import { KibotoEventBus } from '../../event-bus.js';
 import { openConsoleWindow } from './console-window.js';
 import { DockManager } from './dock-manager.js';
 import { bringToFront } from './window-drag.js';
-import { appById, canonicalAppId } from '../../app-registry.js';
+import { APP_VIEWS, appById, canonicalAppId, movedTo } from '../../app-registry.js';
+import { canOpen, currentUser } from '../../route-access.js';
+import { showToast } from '../../toast.js';
 import { ROUTES } from '../../router.js';
 
 /** A dock entry for an app of the registry: its name and icon come from app-registry.js, its
@@ -258,18 +260,41 @@ export const APP_VIEW_OPENERS = {
 
 // A desktop icon (data-action="open-app", dom-actions.js), Spotlight and later Start open an app as
 // the dock does; a tool or Settings place of the registry without a dock launcher opens by its route
-// (`view`: one of the app's views, a search result of its own: app-registry.js APP_VIEWS)
+// (`view`: one of the app's views, a search result of its own: app-registry.js APP_VIEWS; an old id that
+// is now a view inside another app opens that app there: VIEW_ALIASES)
 KibotoEventBus.on?.('app:open', (/** @type {{id?: string, view?: string}} */ d) => {
+  const moved = movedTo(d?.id || '');
+  if (moved) return openAt(moved.app, moved.view, d?.id);
   const id = canonicalAppId(d?.id || ''); // a desktop shortcut saved with an older id
-  const atView = d?.view
-    ? /** @type {Record<string, Record<string, () => any>>} */ (APP_VIEW_OPENERS)[id]?.[d.view]
-    : null;
-  if (atView) return atView();
+  if (d?.view) return openAt(id, d.view);
   const app = /** @type {Record<string, {launch?: () => any}>} */ (KNOWN_APPS)[id];
   if (app?.launch) return app.launch();
   const route = appById(id)?.route;
   if (route && ROUTES[route]) ROUTES[route]();
 });
+
+/**
+ * Opens an app at one of its views when this person may open both: the view's gate (the check Start's
+ * search makes) and the app's. Otherwise a short message says so, never a blank window. A view the
+ * app does not know opens the app as it is.
+ * @param {string} id
+ * @param {string} view
+ * @param {string} [was] the old id that was opened, for the message when the view has no entry
+ */
+function openAt(id, view, was = '') {
+  const entry = APP_VIEWS.find((v) => v.app === id && v.view === view);
+  const user = currentUser();
+  if (!canOpen(entry?.route || '', user) || !canOpen(appById(id)?.route || '', user)) {
+    const name = entry ? entry.title() : was || view;
+    const where = appById(id)?.title() || id;
+    return import('../start/start-model.js')
+      .then((m) => showToast(m.movedClosedText(name, where), 'info'))
+      .catch((err) => console.error('Could not say why it did not open:', err));
+  }
+  const atView = /** @type {Record<string, Record<string, () => any>>} */ (APP_VIEW_OPENERS)[id]?.[view];
+  if (atView) return atView();
+  return /** @type {Record<string, {launch?: () => any}>} */ (KNOWN_APPS)[id]?.launch?.();
+}
 
 // Someone who doesn't manage every app gets My apps in their dock once an app is shared with them
 KibotoEventBus.on?.('session:user', (user) => {

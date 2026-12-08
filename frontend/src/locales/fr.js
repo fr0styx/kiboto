@@ -13643,6 +13643,7 @@ export default {
   "stm.grp_now": "{group} (actuel)",
   "stm.moved_one": "{name} : déplacée vers {group}",
   "stm.view_in": "S’ouvre dans {app}",
+  "stm.moved_closed": "{name} se trouve maintenant dans {app}. Votre compte ne peut pas l’ouvrir là.",
   "phone.tab_settings": "Réglages",
   "stdef.title": "Menu Démarrer : applications épinglées par rôle",
   "stdef.desc": "Ce que Démarrer épingle pour les personnes qui n’ont pas encore modifié leurs propres épingles. Chacun ne voit que les applications qu’il peut ouvrir.",

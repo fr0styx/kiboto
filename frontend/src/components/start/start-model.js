@@ -133,6 +133,46 @@ export function viewItems(views, apps, ctx, open) {
   });
 }
 
+/** What a person reads who chose an old entry whose new home is closed to them. */
+export function movedClosedText(name, app) {
+  return t('stm.moved_closed', '{name} is now in {app}. Your account cannot open it there.', { name, app });
+}
+
+/**
+ * Pinned tiles for old ids that are now a view inside another app (ctx.aliases, app-registry.js
+ * VIEW_ALIASES) which this person cannot open there: they stay in Pinned, so a pin never silently
+ * vanishes, and choosing one says why. Search never finds them. An old id the person can open is the
+ * view's own search entry (viewItems), which carries that id.
+ * @param {Record<string, {app: string, view: string}> | undefined} aliases
+ * @param {any[] | undefined} views
+ * @param {any[]} apps
+ * @param {Set<string>} openKeys the keys of the entries the person can open now
+ * @param {(text: string) => any} say
+ */
+export function closedAliasItems(aliases, views, apps, openKeys, say) {
+  return Object.entries(aliases || {}).flatMap(([old, to]) => {
+    if (openKeys.has(old)) return [];
+    const view = (views || []).find((/** @type {any} */ v) => v.app === to.app && v.view === to.view);
+    const app = apps.find((/** @type {any} */ a) => a.id === to.app);
+    const name = view ? view.title() : old;
+    const text = movedClosedText(name, app ? app.title() : to.app);
+    return [
+      {
+        key: old,
+        kind: 'view',
+        closed: true,
+        name,
+        keys: [],
+        icon: view?.icon || app?.icon || '#i-grid',
+        group: app?.group || 'tools',
+        listed: false,
+        label: () => `${name}, ${text}`,
+        open: () => say(text),
+      },
+    ];
+  });
+}
+
 /* ---------- the person's pins and view (kept with their account: account-desktop-prefs.js) ---------- */
 
 function store() {

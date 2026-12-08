@@ -335,6 +335,24 @@ export const APP_VIEWS = [];
  *  while its window registered as 'drive-health'. */
 export const APP_ALIASES = { smart: 'drive-health' };
 
+/**
+ * Old app ids that are now a view inside another app (D4: an entry leaves the Start list and lives
+ * where the thing it acts on lives). A pin in Start, a desktop shortcut or a link that still holds the
+ * old id opens the new app at that view, or says in a short message that this person cannot open it
+ * there. Stored ids are never rewritten (an older Kiboto, a boot environment from before, still reads
+ * them). The view's APP_VIEWS entry carries the old id as its own, so search finds it by its old name.
+ * @type {Record<string, {app: string, view: string}>}
+ */
+export const VIEW_ALIASES = {};
+
+/** The app and view an old id now opens (or a view's own id: a desktop shortcut Start added for a
+ *  search result), or null. */
+export function movedTo(id) {
+  if (Object.hasOwn(VIEW_ALIASES, id)) return VIEW_ALIASES[id];
+  const view = APP_VIEWS.find((v) => v.id === id);
+  return view ? { app: view.app, view: view.view } : null;
+}
+
 /** The app id a stored id stands for. */
 export function canonicalAppId(id) {
   return APP_ALIASES[id] || id;
