@@ -40,11 +40,24 @@ def test_the_column_follows_where_kiboto_runs(monkeypatch):
     assert ef.column() == "linux"
 
 
-def test_state_and_here_read_this_editions_column(monkeypatch):
+def test_state_and_here_read_this_editions_column(monkeypatch, tmp_path):
+    # a table of its own: the real one changes whenever a feature's state does
+    table = {
+        "features": {
+            "move_to_os": {"beside": "no", "linux": "partly", "os": "check"},
+            "iscsi": {"beside": "host", "linux": "yes", "os": "yes"},
+        }
+    }
+    (tmp_path / "t.json").write_text(json.dumps(table), encoding="utf-8")
+    ef._table.cache_clear()
+    monkeypatch.setattr(ef, "FILE", str(tmp_path / "t.json"))
     monkeypatch.setattr(ef, "column", lambda: "os")
-    assert ef.state("move_to_os") == "check" and ef.state("move_to_os", "beside") == "no"
-    assert ef.state("nothing such") == ""
-    assert ef.here()["iscsi"] == "yes"
+    try:
+        assert ef.state("move_to_os") == "check" and ef.state("move_to_os", "beside") == "no"
+        assert ef.state("nothing such") == ""
+        assert ef.here()["iscsi"] == "yes" and ef.here()["move_to_os"] == "check"
+    finally:
+        ef._table.cache_clear()
 
 
 def test_a_missing_table_says_nothing(monkeypatch, tmp_path):

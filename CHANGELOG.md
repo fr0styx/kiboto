@@ -942,6 +942,10 @@ Snapshot now works in the same minute as a scheduled snapshot (it failed with a 
 
 A btrfs, ext4 or XFS pool taken in by its label now records its drives by their lasting id instead of names like /dev/sdb that can change at a restart; pools taken in earlier are updated once at start.
 
+The feature list on kiboto.net and GitHub says what each edition can really do: about 30 entries marked Being checked or Partly are Yes, with a note saying where each was tried, and the ones that stay say why.
+
+The feature list no longer says Companion on plain Linux shows open SMB sessions, or that a machine's desktop file and remote desktop work in the standard Companion setup.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

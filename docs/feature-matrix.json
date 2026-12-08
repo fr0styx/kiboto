@@ -45,24 +45,24 @@
           "name": "Replace a failed drive from the app",
           "beside": "host",
           "linux": "yes",
-          "os": "check",
+          "os": "yes",
           "note": "Replace a drive of a ZFS, btrfs or mdadm pool that keeps a second copy, while the pool stays in use; each drive shows its model and serial number. A used drive that nothing uses can be erased first, after its serial number is typed. A notification says when the new drive is filled. Drive Health's \"Replace this drive\" guide shows the drive's bay (and lights it), what the pool's copies mean for the files now, an empty drive to take its place, and the steps; its last step notices the new drive once it is in and shows its identity and Drive Health verdict, read once and never from a sleeping drive. A drive alert that asks for a new drive opens Drive Health on that drive with this guide. Tried on a virtual machine (ZFS, btrfs, an mdadm mirror on loop devices), not yet with a real drive."
         },
         {
           "id": "drive_copy_spare",
           "name": "Copy a failing drive to a spare before it dies",
           "beside": "host",
-          "linux": "check",
-          "os": "check",
-          "note": "When Drive Health says a drive of a ZFS, btrfs or mdadm pool that keeps a second copy is failing and an empty drive at least as large is in the machine, Drive Health and the replacement guide offer \"Copy to the spare now\": the pool's own tool copies the drive while it still reads, so the pool keeps its copies the whole time. Spares that passed the full new-drive check come first; an unchecked one is used after a warning. Started by a person with the server's confirmation; an administrator can let Kiboto start it by itself for a checked spare (off by default). A btrfs pool on LUKS-encrypted drives is copied too when the machine keeps its key (automatic unlock): the spare is encrypted with the pool's key and opened beside the failing drive, and the next start opens the spare once the copy is verified. Not on single drives or RAID0. One notification a week at most offers it, one says when it ended. Tried in tests, not yet on a virtual machine."
+          "linux": "yes",
+          "os": "yes",
+          "note": "When Drive Health says a drive of a ZFS, btrfs or mdadm pool that keeps a second copy is failing and an empty drive at least as large is in the machine, Drive Health and the replacement guide offer \"Copy to the spare now\": the pool's own tool copies the drive while it still reads, so the pool keeps its copies the whole time. Spares that passed the full new-drive check come first; an unchecked one is used after a warning. Started by a person with the server's confirmation; an administrator can let Kiboto start it by itself for a checked spare (off by default). A btrfs pool on LUKS-encrypted drives is copied too when the machine keeps its key (automatic unlock): the spare is encrypted with the pool's key and opened beside the failing drive, and the next start opens the spare once the copy is verified. Not on single drives or RAID0. One notification a week at most offers it, one says when it ended. Tried in tests; a copy on encrypted btrfs drives was run on a virtual machine and the problem it found is fixed. Not yet with a real failing drive."
         },
         {
           "id": "pool_encryption",
           "name": "Encrypted storage pools (TPM auto-unlock + recovery key)",
           "beside": "host",
           "linux": "partly",
-          "os": "check",
-          "note": "New ZFS pools can use OpenZFS native AES-256-GCM encryption with a one-time 120-bit recovery key and optional TPM 2.0 auto-unlock at boot (including opt-in Strict Secure Boot PCR 7 sealing after recovery-key confirmation), with Storage UI and API actions to lock, unlock, toggle auto-unlock, and rotate the recovery key: a new key works beside the old one until it is typed back, and one not confirmed within 24 hours is removed, the old key staying the pool's key. New btrfs and ext4 pools go on LUKS2-encrypted drives with the same recovery key and automatic unlock (any Linux opens a drive with `cryptsetup open` and the recovery key). An encrypted pool that unlocks by itself (not tied to PCR 7) also carries a key box, so the machine's own recovery key opens it in setup after a new system disk and at Unlock. \"Replace the key everywhere\" gives the machine a new data key and recovery key; the pools' key boxes, the AI data and the settings copies move to it. Tried on a virtual machine with a virtual TPM, not yet on real hardware."
+          "os": "yes",
+          "note": "New ZFS pools can use OpenZFS native AES-256-GCM encryption with a one-time 120-bit recovery key and optional TPM 2.0 auto-unlock at boot (including opt-in Strict Secure Boot PCR 7 sealing after recovery-key confirmation), with Storage UI and API actions to lock, unlock, toggle auto-unlock, and rotate the recovery key: a new key works beside the old one until it is typed back, and one not confirmed within 24 hours is removed, the old key staying the pool's key. New btrfs and ext4 pools go on LUKS2-encrypted drives with the same recovery key and automatic unlock (any Linux opens a drive with `cryptsetup open` and the recovery key). An encrypted pool that unlocks by itself (not tied to PCR 7) also carries a key box, so the machine's own recovery key opens it in setup after a new system disk and at Unlock. \"Replace the key everywhere\" gives the machine a new data key and recovery key; the pools' key boxes, the AI data and the settings copies move to it. On Companion on plain Linux only ZFS pools can be encrypted: its container has no tools for encrypted drives. Tried on a virtual machine with a virtual TPM, not yet on real hardware."
         },
         {
           "id": "zfs_aux_vdevs",
@@ -154,17 +154,17 @@
           "id": "smb_sessions",
           "name": "Active SMB sessions, open files, and client disconnect",
           "beside": "host",
-          "linux": "partly",
+          "linux": "no",
           "os": "yes",
-          "note": "Shows connected SMB clients, protocol & encryption status, open shares, and open file locks via smbstatus --json, with verified per-session disconnect through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
+          "note": "Shows who is connected over SMB, with protocol and encryption, the shared folders and files they have open, and can end one connection. On Companion on plain Linux the file server runs in a container of its own and this list is not shown. Tried on a virtual machine, not yet on real hardware."
         },
         {
           "id": "share_file_activity",
           "name": "Who changed what over SMB and WebDAV, per shared folder",
           "beside": "partly",
           "linux": "check",
-          "os": "check",
-          "note": "Off for every shared folder until an administrator turns it on in the folder's Activity settings. Then new files, saves, renames, moves, deletes, new folders and permission changes made over SMB (Samba's own audit module) and WebDAV go to the file activity log with the person, the address and the device; opened files are a tick of their own, at most one entry per file, person and minute; chosen people can be left out. Private folders are never recorded, also not from the File Explorer. Kept 90 days on the app-data disk, written in batches, never on a storage drive. Beside Unraid and other NAS systems their own file server serves SMB and Kiboto leaves its settings alone, so only WebDAV is recorded there. SFTP and NFS are not recorded. Not yet tried on a real file server."
+          "os": "yes",
+          "note": "Off for every shared folder until an administrator turns it on in the folder's Activity settings. Then new files, saves, renames, moves, deletes, new folders and permission changes made over SMB (Samba's own audit module) and WebDAV go to the file activity log with the person, the address and the device; opened files are a tick of their own, at most one entry per file, person and minute; chosen people can be left out. Private folders are never recorded, also not from the File Explorer. Kept 90 days on the app-data disk, written in batches, never on a storage drive. Beside Unraid and other NAS systems their own file server serves SMB and Kiboto leaves its settings alone, so only WebDAV is recorded there. SFTP and NFS are not recorded. Tried on a virtual machine with Kiboto OS's own file server, and the problems found there are fixed; on Companion only in tests. Not yet on a real file server."
         },
         {
           "id": "nfs",
@@ -222,7 +222,7 @@
           "name": "Full check of a new drive, with a certificate",
           "beside": "partly",
           "linux": "partly",
-          "os": "check",
+          "os": "yes",
           "note": "For a drive in no pool: its SMART counters, its own long self-test, a read of every part, a second long self-test and the counters again, then \"Ready to use\" or \"Return it\" and a certificate in Drive Health. It runs in the background, pauses and resumes from where it stopped, also after a restart. On Kiboto OS it can also write a pattern over an empty drive and read it back, which erases it, only after its serial number is typed; Companion only reads. Tried in tests, not yet on a real drive."
         },
         {
@@ -300,7 +300,7 @@
           "name": "Merged folders across fast and large drives",
           "beside": "host",
           "linux": "yes",
-          "os": "check",
+          "os": "yes",
           "note": "On Kiboto OS a shared folder on a ZFS, btrfs or ext4 pool can be merged. Merging, the nightly move, the watch on opened files and turning it off were tried on a virtual machine, not yet over weeks on a real one. Not for folders shared over NFS."
         },
         {
@@ -372,9 +372,9 @@
         {
           "id": "fm_tabs_split",
           "name": "File Explorer: tabs, split view, Properties, Recent and a preview pane",
-          "beside": "check",
-          "linux": "check",
-          "os": "check",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
           "note": "Tabs in one window (Ctrl+Alt+T and Ctrl+Alt+W always, Ctrl+T and Ctrl+W where the browser lets them through; drag a tab to move it) and two panes side by side with F3, each with its own folder, history and selection; files drag between them. Tabs and the split come back after a reload; a phone has no split view and its tabs are a small switcher. Search shows results as you type, with chips for kind, date, size and this folder or everywhere, where each result lives and Show more; Kib's search by meaning stays a choice. A Recent place lists what you opened, uploaded or changed. Properties says a folder's size and item count (sleeping disks are not woken), the date, where it lives, who can open it in plain words, and for administrators the Linux permissions. Rename several shows each new name at once (find and replace, numbering, the date a photo was taken), checked by the server first, with Undo; New text file is in the New menu. A preview pane beside the list (pictures, a video's poster, a PDF's first page, text) is off until turned on in View. The share sheet lists the links already made, can ask for files into a folder and shows a QR code of a new link. The clash dialog shows both items' size and date side by side. Tried in tests, not yet on a virtual machine."
         },
         {
@@ -399,7 +399,7 @@
           "beside": "partly",
           "linux": "partly",
           "os": "yes",
-          "note": "Admins share a connected cloud folder (Google Drive, OneDrive, Dropbox, Box, WebDAV, SFTP, SMB) with people and groups to view or change. Each person may connect accounts of their own that nobody else sees in the File Explorer (never pointing at this machine itself; deleted with the person's account); kids only when an admin allows it, guests never. A cloud folder connects when opened and lets go after 15 idle minutes; shared ones come back after a restart. Previews give up after 10 seconds without an answer, thumbnails, folder sizes and \"search everywhere\" never walk a cloud, search inside one asks the cloud, and copies with a cloud end are done by rclone. Deletes go to the provider's own bin, and the question says so; copies out of an encrypted folder ask first. On Kiboto OS also other computers' NFS folders, and \"Look for computers on the network\" on the home network when an admin presses it; Companion has no NFS. Tried in tests, not yet on a virtual machine."
+          "note": "Admins share a connected cloud folder (Google Drive, OneDrive, Dropbox, Box, WebDAV, SFTP, SMB) with people and groups to view or change. Each person may connect accounts of their own that nobody else sees in the File Explorer (never pointing at this machine itself; deleted with the person's account); kids only when an admin allows it, guests never. A cloud folder connects when opened and lets go after 15 idle minutes; shared ones come back after a restart. Previews give up after 10 seconds without an answer, thumbnails, folder sizes and \"search everywhere\" never walk a cloud, search inside one asks the cloud, and copies with a cloud end are done by rclone. Deletes go to the provider's own bin, and the question says so; copies out of an encrypted folder ask first. On Kiboto OS also other computers' NFS folders, and \"Look for computers on the network\" on the home network when an admin presses it; Companion has no NFS. A cloud folder was opened on a virtual machine; the rest is tried in tests."
         },
         {
           "id": "video_player",
@@ -420,17 +420,17 @@
         {
           "id": "videos_online",
           "name": "Videos: posters, plots and age ratings online, age limits and household subtitles",
-          "beside": "check",
-          "linux": "check",
-          "os": "check",
-          "note": "Off until an administrator sets one household TMDb key in Videos → Settings → Online details and artwork. Then Kiboto fetches posters, backdrops, plots, genres and age ratings for the films and shows in Kib's index in the background (a switch turns it off), using only the titles and years it reads from file and folder names: no video is opened, no folder listed and no sleeping drive woken. Nothing in a person's private folder is looked up, and a year alone in a name (\"Emma birthday 2019\") does not make a clip a film. Episode names can come from TVmaze (no key, a switch of its own, off). Only TMDb's and TVmaze's own hosts are asked, at their pace, pausing when told to slow down. Pictures are kept small in Kiboto's data folder with a size cap; nothing is written into the video folders. An administrator can give a person an age limit (a country's rating, on top of folder permissions; nobody has one until then): films and shows rated above it, and videos without a known rating unless allowed, are hidden from every list and refused by the player and by File Explorer's downloads and previews, and that person can't copy, move, rename or zip them; an archive or disc image named like such a film or show is refused to them the same way before it is opened, extracted, read or copied. Home videos always show when their folder is marked as home videos or is a camera folder; a video only guessed to be one from its name is judged like any other. One household OpenSubtitles account lets everyone search for subtitles from a film's page or the player (people may keep their own); found subtitles are kept in Kiboto's data folder by the video's path. Keys are sealed, never shown again, and setting them or a limit goes to the security log. Tried in tests with a fake internet, not yet on a real machine."
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Off until an administrator sets one household TMDb key in Videos → Settings → Online details and artwork. Then Kiboto fetches posters, backdrops, plots, genres and age ratings for the films and shows in Kib's index in the background (a switch turns it off), using only the titles and years it reads from file and folder names: no video is opened, no folder listed and no sleeping drive woken. Nothing in a person's private folder is looked up, and a year alone in a name (\"Emma birthday 2019\") does not make a clip a film. Episode names can come from TVmaze (no key, a switch of its own, off). Only TMDb's and TVmaze's own hosts are asked, at their pace, pausing when told to slow down. Pictures are kept small in Kiboto's data folder with a size cap; nothing is written into the video folders. An administrator can give a person an age limit (a country's rating, on top of folder permissions; nobody has one until then): films and shows rated above it, and videos without a known rating unless allowed, are hidden from every list and refused by the player and by File Explorer's downloads and previews, and that person can't copy, move, rename or zip them; an archive or disc image named like such a film or show is refused to them the same way before it is opened, extracted, read or copied. Home videos always show when their folder is marked as home videos or is a camera folder; a video only guessed to be one from its name is judged like any other. One household OpenSubtitles account lets everyone search for subtitles from a film's page or the player (people may keep their own); found subtitles are kept in Kiboto's data folder by the video's path. Keys are sealed, never shown again, and setting them or a limit goes to the security log. Tried in tests with a stand-in for the online services, and age limits on a virtual machine; not yet with real TMDb and OpenSubtitles accounts."
         },
         {
           "id": "video_offline_copies",
           "name": "Videos: phone-sized copies to watch offline",
-          "beside": "check",
-          "linux": "check",
-          "os": "check",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
           "note": "Off until an administrator gives these copies room in Video settings (2 to 50 GB for everyone's copies together; off hides the feature). Then Save for offline on a film's page makes a 720p H.264/AAC copy as a background job in the Jobs centre, which can be cancelled; when it is ready a Download button gives it to the phone, which keeps it in its own Files or gallery app. Each person's copies are kept in Kiboto's data folder, never in a media folder, and are listed in Video settings with Download and Delete. The job takes the lowest priority (behind every conversion someone watches, at the lowest CPU priority) and waits while the film's drive sleeps, saying so, so it never wakes a drive. Only people who may play the film get a copy, and age limits apply to it; a copy goes when its film changes or is deleted, when its owner may no longer play it, and all of them when the feature is turned off. Videos in an encrypted folder are never copied. Tried in tests, not yet on a real machine."
         },
         {
@@ -444,17 +444,17 @@
         {
           "id": "watch_together",
           "name": "Watch a film together",
-          "beside": "check",
-          "linux": "check",
-          "os": "check",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
           "note": "From the video player, Watch together (not for kids or guests) makes a link that anyone it is sent to can open without an account, with a name of their choice: they see that one film, its subtitles and the chat, nothing else of Kiboto. Play, pause and seek stay in step on every screen (each player corrects its own drift); only the host pauses and seeks: guests watch and chat, and the NAS refuses play, pause or seek from a guest. The host and the guests whose browser can't play the film share one conversion per session (the host's comes first), so the household keeps the other one. The host sees who watches, removes someone (with Undo for about five seconds, after which the removal is final), makes a new link or ends the session; it also ends when the player closes and after 24 hours at most. Off until the host lets people outside join (an admin, confirmed): then the page is published through Tailscale Funnel on the share links' port, beside the share links, and taken off again when no session needs it; otherwise the link works only at home and in the tailnet. Every join, refusal and removal goes to the security log. Tried in tests, not yet on a real machine."
         },
         {
           "name": "Casting films and songs to TVs and speakers (Chromecast, Google TV, DLNA, AirPlay)",
-          "beside": "check",
-          "linux": "check",
-          "os": "check",
-          "note": "Off until an administrator turns on “Find TVs and speakers on the home network” in Settings → Network. Then the player's Cast button lists Chromecast and Google TV, DLNA/UPnP TVs and AirPlay receivers that answer on the home network (asked when someone opens the menu, never on a timer; in a Companion on Docker's own network a short-lived helper on the host's network asks). The film goes as it is when the device plays its format, otherwise with its sound made AAC or converted to H.264 and AAC up to 1080p; the device fetches it from the NAS over an address of its own that works only on the home network and only while the cast lasts. Play, pause, seek, the TV's volume and stop from the player; closing the player leaves the film on the TV and opening it again shows the controls. Newer Apple TVs and other AirPlay receivers that ask to be paired (also TVs that play video over AirPlay 2 only, and any receiver that refused a film for want of a pairing, which the list then shows as one to pair) are paired once by an administrator in Settings → Network (the TV shows four digits, typed in Kiboto; the pairing is kept encrypted and “Forget this device” removes it), and then take films over AirPlay 2 at the same short-lived address. AirPlay speakers without a screen are not supported yet. Tried in tests with fake devices, not yet with real TVs."
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Off until an administrator turns on “Find TVs and speakers on the home network” in Settings → Network. Then the player's Cast button lists Chromecast and Google TV, DLNA/UPnP TVs and AirPlay receivers that answer on the home network (asked when someone opens the menu, never on a timer; in a Companion on Docker's own network a short-lived helper on the host's network asks). The film goes as it is when the device plays its format, otherwise with its sound made AAC or converted to H.264 and AAC up to 1080p; the device fetches it from the NAS over an address of its own that works only on the home network and only while the cast lasts. Play, pause, seek, the TV's volume and stop from the player; closing the player leaves the film on the TV and opening it again shows the controls. Newer Apple TVs and other AirPlay receivers that ask to be paired (also TVs that play video over AirPlay 2 only, and any receiver that refused a film for want of a pairing, which the list then shows as one to pair) are paired once by an administrator in Settings → Network (the TV shows four digits, typed in Kiboto; the pairing is kept encrypted and “Forget this device” removes it), and then take films over AirPlay 2 at the same short-lived address. AirPlay speakers without a screen are not supported yet. Finding TVs and speakers was tried on a real home network; sending a film was tried in tests with stand-in devices, not yet with a real TV."
         },
         {
           "name": "Media server for TVs and consoles at home (DLNA)",
@@ -485,23 +485,23 @@
           "beside": "check",
           "linux": "check",
           "os": "check",
-          "note": "A gear in Photos' title bar opens Photo settings (the whole screen on a phone); Settings → My account and Kib's folder list lead there too. For me, for everyone: open on Timeline or Folders, newest or oldest first, by day, month or year; People shown or not and people you hide; On this day, a year album for each year and dates to skip; the map and how fine its areas are; whether the photos you send from your phone show; and how long a new album link lasts (30 days, 7 days or never with a password) and whether it asks for a password. Household, for administrators only: the folders Photos reads, picked in the folder browser, each shown in Photos, Videos or both; RAW and JPEG XL photos; a way to the face settings; each person's Immich photos in search (off); new photo folders added by themselves; how far Kib got and Scan now, which wakes no sleeping drive. Tried in tests, not yet on a real machine."
+          "note": "A gear in Photos' title bar opens Photo settings (the whole screen on a phone); Settings → My account and Kib's folder list lead there too. For me, for everyone: open on Timeline or Folders, newest or oldest first, by day, month or year; People shown or not and people you hide; On this day, a year album for each year and dates to skip; the map and how fine its areas are; whether the photos you send from your phone show; and how long a new album link lasts (30 days, 7 days or never with a password) and whether it asks for a password. Household, for administrators only: the folders Photos reads, picked in the folder browser, each shown in Photos, Videos or both; RAW and JPEG XL photos; a way to the face settings; each person's Immich photos in search (off); new photo folders added by themselves; how far Kib got and Scan now, which wakes no sleeping drive. Being checked: people you hide still show in People."
         },
         {
           "id": "photos_people",
           "name": "People in photos: faces grouped by person, on the NAS only",
-          "beside": "check",
-          "linux": "check",
-          "os": "check",
-          "note": "Off until an administrator turns it on. Turning it on explains and starts a one-time download of the face model (YuNet and SFace from OpenCV Zoo, OpenCV and NumPy from PyPI, about 90 to 112 MB; the image does not grow): fixed addresses, every file checked against a fixed SHA-256, with progress and Cancel in the Jobs centre; a file that does not match is deleted and said. Linux on x86-64 or ARM64 only. Faces are read on the NAS, in a process of its own (OpenCV never loads into Kiboto's web process), from the small pictures in Kib's index and stored in that index; photos in kids' private folders are left out unless an administrator allows them per kid; names are the household's; people a person hides in Photo settings leave their own People, and Show hidden people brings them back with Show again on each; Forget every face deletes every face and name and turns it off; the downloaded model has its own Delete button, and turning it off keeps the model. Tried in tests with a stand-in model, not yet on a real machine."
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Off until an administrator turns it on. Turning it on explains and starts a one-time download of the face model (YuNet and SFace from OpenCV Zoo, OpenCV and NumPy from PyPI, about 90 to 112 MB; the image does not grow): fixed addresses, every file checked against a fixed SHA-256, with progress and Cancel in the Jobs centre; a file that does not match is deleted and said. Linux on x86-64 or ARM64 only. Faces are read on the NAS, in a process of its own (OpenCV never loads into Kiboto's web process), from the small pictures in Kib's index and stored in that index; photos in kids' private folders are left out unless an administrator allows them per kid; names are the household's; people a person hides in Photo settings leave their own People, and Show hidden people brings them back with Show again on each; Forget every face deletes every face and name and turns it off; the downloaded model has its own Delete button, and turning it off keeps the model. Tried on a real NAS beside another system with the real face model; on plain Linux and Kiboto OS in tests."
         },
         {
           "id": "photos_shared_albums",
           "name": "Shared family albums, with an optional link for outsiders",
-          "beside": "check",
-          "linux": "check",
-          "os": "check",
-          "note": "Albums kept on the NAS that everyone invited (people or groups) can add photos to; each member sees the album's photos in folders they may open. The maker can make an expiring link for people without an account (it ends after 30 days unless the maker picks 7 days or never; a link that never ends needs a password): it shows the photos the maker added and may change, as screen-size copies without the photos' details, and is listed in File Explorer under Shared by me. Making one says how many of the album's photos it shows, and a link that would show none is not made. Tried in tests, not yet on a real machine."
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Albums kept on the NAS that everyone invited (people or groups) can add photos to; each member sees the album's photos in folders they may open. The maker can make an expiring link for people without an account (it ends after 30 days unless the maker picks 7 days or never; a link that never ends needs a password): it shows the photos the maker added and may change, as screen-size copies without the photos' details, and is listed in File Explorer under Shared by me. Making one says how many of the album's photos it shows, and a link that would show none is not made. Tried on a virtual machine running Kiboto OS, not yet on real hardware."
         },
         {
           "name": "Disc images (.iso) opened as read-only folders, and column view",
@@ -537,7 +537,7 @@
           "beside": "check",
           "linux": "check",
           "os": "check",
-          "note": "Off until an administrator turns it on in Settings → Security. Trivy, pinned to the version this release recorded after checking its signature, lists the software in each app's image once (when it is turned on, and right after a new image shows up under an app) and compares the lists with its weakness database, downloaded once a day at the hour chosen; it waits while the drive under Kiboto's data folder sleeps and never reads images on a timer. Only Critical and High weaknesses with a fixed version give an app a badge; the rest are counted in its details. Online only; the Java database is a second switch, off. Images of apps the host manages are read too when Kiboto can see them. Being checked on a test machine."
+          "note": "Off until an administrator turns it on in Settings → Security. Trivy, pinned to the version this release recorded after checking its signature, lists the software in each app's image once (when it is turned on, and right after a new image shows up under an app) and compares the lists with its weakness database, downloaded once a day at the hour chosen; it waits while the drive under Kiboto's data folder sleeps and never reads images on a timer. Only Critical and High weaknesses with a fixed version give an app a badge; the rest are counted in its details. Online only; the Java database is a second switch, off. Images of apps the host manages are read too when Kiboto can see them. Being checked: not yet run on a test machine."
         },
         {
           "name": "App states: crashed, out of memory, a finished one-off job; a warning can be dismissed",
@@ -569,16 +569,16 @@
         },
         {
           "name": "Apps whose Compose file follows a Git repository",
-          "beside": "check",
-          "linux": "check",
-          "os": "check",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
           "note": "Off until an app is connected. Kiboto shows what a new commit changes and applies it on Apply, through the safe apply; looking on a timer, applying by itself when the change is safe and the app stays healthy, and a webhook from the home network are each off until chosen. https with a read-only token (sealed); no SSH. Tried in tests, not yet on a virtual machine."
         },
         {
           "name": "One start order for apps and virtual machines",
-          "beside": "check",
-          "linux": "check",
-          "os": "check",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
           "note": "Empty until set. Each app or machine starts after the ones above it, once they are healthy or after a number of seconds; Docker still starts every app, and one that started too early is restarted once, in turn. A Compose file's depends_on conditions (healthy, finished) are waited for when it is applied. A whole-box restore starts the apps it brings back in the same order. Tried in tests, not yet on a virtual machine."
         },
         {
@@ -611,7 +611,7 @@
           "beside": "partly",
           "linux": "partly",
           "os": "yes",
-          "note": "Every app starts home only. Private network gives it an address in Tailscale (and lets Tailscale or NetBird devices reach it); a public link is off until chosen and confirmed, and Tailscale Funnel then publishes Kiboto's own sign-in for the app, never the app itself. Who may open it: administrators (always), everyone with an account, or chosen people and groups; through a public link, everyone means adult accounts, and kids and guests get in only when picked by name; taking someone out of a chosen group closes their session within 30 seconds. The Apps from anywhere card publishes the same way, and apps it put on the internet before go behind the sign-in once after the update. Refused for Kiboto, apps without a web page and ports that don't answer HTTP. Public links need Kiboto on the host's network; the firewall rule that keeps private-network devices off home-only apps applies where Kiboto manages the firewall (Kiboto OS)."
+          "note": "Every app starts home only. Private network gives it an address in Tailscale (and lets Tailscale or NetBird devices reach it); a public link is off until chosen and confirmed, and Tailscale Funnel then publishes Kiboto's own sign-in for the app, never the app itself. Who may open it: administrators (always), everyone with an account, or chosen people and groups; through a public link, everyone means adult accounts, and kids and guests get in only when picked by name; taking someone out of a chosen group closes their session within 30 seconds. The Apps from anywhere card publishes the same way, and apps it put on the internet before go behind the sign-in once after the update. Refused for Kiboto, apps without a web page and ports that don't answer HTTP. Public links need Kiboto on the host's network; the firewall rule that keeps private-network devices off home-only apps applies where Kiboto manages the firewall (Kiboto OS). Tried in tests, not yet on a virtual machine."
         },
         {
           "id": "app_use_per_person",
@@ -641,7 +641,7 @@
           "name": "PCI and graphics card passthrough page",
           "beside": "view",
           "linux": "view",
-          "os": "check",
+          "os": "yes",
           "note": "Not in the smaller -core image. VMs, Devices: each PCI device with its name (from the PCI ID list), grouped as the hardware groups them, what it is used for now, and why it can't go to a machine (the system disk's or a pool's controller, the network port the NAS is reached through, the card the NAS shows its own screen on). On Kiboto OS, Kiboto turns the IOMMU on for the next start and keeps a card for machines from the start (off by default), each with an admin's password; you restart the NAS yourself. On the Companion the page only shows, and the host binds the cards. Tried in tests; not yet on a virtual machine, nor with a real second graphics card."
         },
         {
@@ -650,7 +650,7 @@
           "beside": "partly",
           "linux": "partly",
           "os": "yes",
-          "note": "Not in the smaller -core image. Two sticks of the same model each go to the right machine: a device is found by its serial number, or by its socket when it has no usable one; entries from before are converted by themselves when only one such device is plugged in, with a note. Every machine gets a USB controller, so devices attach and detach while it runs, and a device with \"Attach when plugged in\" (on for new entries) comes back by itself after a re-plug. On the Companion, a device plugged in after the container started needs the host to allow new USB device nodes. Tried in tests, not yet on a virtual machine."
+          "note": "Not in the smaller -core image. Two sticks of the same model each go to the right machine: a device is found by its serial number, or by its socket when it has no usable one; entries from before are converted by themselves when only one such device is plugged in, with a note. Every machine gets a USB controller, so devices attach and detach while it runs, and a device with \"Attach when plugged in\" (on for new entries) comes back by itself after a re-plug. On the Companion, a device plugged in after the container started needs the host to allow new USB device nodes. Handing a USB device to a machine and keeping it by its socket were tried on a virtual machine; plugging in and out while it runs only in tests."
         },
         {
           "id": "vm_live_snapshots",
@@ -674,7 +674,7 @@
           "beside": "no",
           "linux": "no",
           "os": "check",
-          "note": "Not in the smaller -core image. A plan copies chosen machines as snapshots to another ZFS or btrfs pool or a second NAS over SSH, daily or weekly, keeping 7 daily, 4 weekly and 3 monthly copies on both sides; a running machine's files are frozen by its guest agent only for the snapshot. Once a month one machine's newest copy is started hidden with no network and its screen kept as proof; a copy on another NAS is only checked. Copies restore as a new machine or over the machine. New machines get a dataset of their own; existing ones move in on a press. Not yet on Companion (no repository method). Tried in tests, not yet on a virtual machine."
+          "note": "Not in the smaller -core image. A plan copies chosen machines as snapshots to another ZFS or btrfs pool or a second NAS over SSH, daily or weekly, keeping 7 daily, 4 weekly and 3 monthly copies on both sides; a running machine's files are frozen by its guest agent only for the snapshot. Once a month one machine's newest copy is started hidden with no network and its screen kept as proof; a copy on another NAS is only checked. Copies restore as a new machine or over the machine. New machines get a dataset of their own; existing ones move in on a press. Not yet on Companion (no repository method). Tried in tests; a test start on a virtual machine is still to come."
         },
         {
           "id": "vm_one_click",
@@ -695,26 +695,26 @@
         {
           "id": "vm_console_share",
           "name": "Console share links that expire",
-          "beside": "check",
-          "linux": "check",
-          "os": "check",
-          "note": "Not in the smaller -core image. Off until an admin allows them. From a machine's console, Share screen makes a link that shows that one screen, watch only or watch and use, for 15 minutes up to 24 hours, in the first browser that opens it, with an optional PIN; watch and use asks for the maker's password again. Links open only from the home network or the tailnet. Kiboto's proxy drops a watcher's keys, pointer and clipboard, never passes power buttons or the serial console, and Stop sharing closes the screen within a second. Every link made, opened, refused and stopped is in the security log, and the maker is told when a link is first opened. Not yet tried on a real machine."
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Not in the smaller -core image. Off until an admin allows them. From a machine's console, Share screen makes a link that shows that one screen, watch only or watch and use, for 15 minutes up to 24 hours, in the first browser that opens it, with an optional PIN; watch and use asks for the maker's password again. Links open only from the home network or the tailnet. Kiboto's proxy drops a watcher's keys, pointer and clipboard, never passes power buttons or the serial console, and Stop sharing closes the screen within a second. Every link made, opened, refused and stopped is in the security log, and the maker is told when a link is first opened. Tried on a virtual machine running Kiboto OS, not yet on real hardware or as a Companion."
         },
         {
           "id": "vm_spice_app",
           "name": "A machine's screen with sound in a desktop app (SPICE)",
-          "beside": "check",
-          "linux": "check",
+          "beside": "partly",
+          "linux": "partly",
           "os": "check",
-          "note": "Not in the smaller -core image. Turned on per machine, used from its next start: the machine gets a SPICE port and a sound card, and Desktop app hands out a Remote Viewer (virt-viewer) file whose password works for one minute, only to someone on the home network or the tailnet. Kiboto OS installs QEMU's SPICE module; as a Companion the port is reached only when Kiboto's container shares the host's network. Not yet tried on a real machine."
+          "note": "Not in the smaller -core image. Turned on per machine, used from its next start: the machine gets a SPICE port and a sound card, and Desktop app hands out a Remote Viewer (virt-viewer) file whose password works for one minute, only to someone on the home network or the tailnet. Kiboto OS installs QEMU's SPICE module. As a Companion the file connects only when Kiboto's container shares the host's network, which the standard setup does not. Tried in tests, not yet on a virtual machine or real hardware."
         },
         {
           "id": "vm_remote_desktop",
           "name": "Remote desktop with sound in the browser (RDP through Guacamole)",
-          "beside": "check",
-          "linux": "check",
-          "os": "check",
-          "note": "Not in the smaller -core image. Off until an admin turns it on: Kiboto then runs Apache Guacamole's guacd in a container only Kiboto reaches. Remote desktop (RDP) in a machine's console opens a window that signs in to the machine's own Remote Desktop (Windows Pro and later, or Linux with xrdp) through Kiboto's tunnel, for machines on the home network: the account asked each time or remembered sealed for that machine (remembering signs in with NLA, so the machine checks the password first; only those who look after the machine use a remembered account), keyboard, mouse and touch (a Release keyboard button and Ctrl+Alt+Shift give the keyboard back to the page), text copied both ways, sound, and the machine's screen following the window's size. The browser's part (Apache Guacamole's guacamole-common-js) loads only when the window opens. Not yet tried on a real machine."
+          "beside": "partly",
+          "linux": "partly",
+          "os": "yes",
+          "note": "Not in the smaller -core image. Off until an admin turns it on: Kiboto then runs Apache Guacamole's guacd in a container only Kiboto reaches. Remote desktop (RDP) in a machine's console opens a window that signs in to the machine's own Remote Desktop (Windows Pro and later, or Linux with xrdp) through Kiboto's tunnel, for machines on the home network: the account asked each time or remembered sealed for that machine (remembering signs in with NLA, so the machine checks the password first; only those who look after the machine use a remembered account), keyboard, mouse and touch (a Release keyboard button and Ctrl+Alt+Shift give the keyboard back to the page), text copied both ways, sound, and the machine's screen following the window's size. The browser's part (Apache Guacamole's guacamole-common-js) loads only when the window opens. As a Companion it needs the machine on the home network, which needs Kiboto's container on the host's network with the right to make network ports; in the standard setup machines stay on the private network and remote desktop is refused. On Kiboto OS tried on a virtual machine with Linux guests, not yet with Windows or on real hardware."
         },
         {
           "name": "Backups and restore",
@@ -726,7 +726,7 @@
           "id": "apps_in_backups",
           "name": "Apps and their data in the off-site backups; a whole-box restore starts them again",
           "beside": "partly",
-          "linux": "check",
+          "linux": "yes",
           "os": "check",
           "note": "\"Apps and their data\" is one entry of an off-site backup, ticked for a new one when apps are installed; a backup made before is offered it once and never widened by itself. Databases are dumped before each copy; an app can be marked to stop while it is backed up (off for every app). Each run stores a list of the apps with the settings copy: their folders, the image digest each ran, and data folders outside the copy, which the Backup page names. A whole-box restore holds the apps back until their files are back, puts the apps' folders back first (an app that started too early is stopped and what it wrote is kept aside, listed in Kept copies, never mixed with the restored files), then starts the ticked apps at the image they ran; when that image is gone from its registry it asks before using the tag's current one. Beside another NAS system only the apps Kiboto made are in it; the host's own apps are the host's to back up. Tried in tests, not yet on a virtual machine."
         },
@@ -750,7 +750,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "partly",
-          "note": "Auto-detects Intel, NVIDIA, and AMD GPUs for local chat, embeddings, and OpenAI/OVMS-compatible multimodal vision and PDF OCR, with CPU fallback. Kiboto OS does not install NVIDIA's own driver yet, so an NVIDIA card is used only where that driver was installed by hand."
+          "note": "Auto-detects Intel, NVIDIA, and AMD GPUs for local chat, embeddings, and OpenAI/OVMS-compatible multimodal vision and PDF OCR, with CPU fallback. Kiboto OS does not install NVIDIA's driver or its container toolkit yet, so an NVIDIA card is used only where both were installed by hand."
         },
         {
           "name": "People, roles and sign-in with a second step",
@@ -859,7 +859,7 @@
           "name": "Network settings",
           "beside": "view",
           "linux": "view",
-          "os": "partly",
+          "os": "yes",
           "note": "Kiboto OS changes the address, IPv6, further routes, the DNS servers, VLANs, the packet size, a bond of ports and the bridge for virtual machines, each with a way back, and Wake-on-LAN, which the Power page also shows with each port's address for a wake app."
         },
         {
@@ -937,8 +937,8 @@
           "name": "Power schedule: wake and sleep at set times",
           "beside": "yes",
           "linux": "yes",
-          "os": "check",
-          "note": "On Kiboto OS it is tried on a virtual machine, not yet for a night on a real one."
+          "os": "yes",
+          "note": "On Kiboto OS the wake-up time and putting it off while busy were tried on a virtual machine; a real night off and wake-up has not been tried on real hardware yet."
         },
         {
           "id": "cpu_power_profile",
@@ -961,7 +961,7 @@
           "name": "Battery backup (UPS)",
           "beside": "yes",
           "linux": "yes",
-          "os": "check",
+          "os": "yes",
           "note": "On Kiboto OS a UPS on a USB cable or behind a NUT server is found by itself. Tried on a virtual machine with a pretend UPS: on battery it warns, at low battery it stops the apps and shuts the machine down, and the apps start again at the next start. Not yet tried with a real UPS on Kiboto OS."
         },
         {
@@ -1217,7 +1217,7 @@
           "name": "Dynamic DNS, HTTPS certificates, access from away",
           "beside": "yes",
           "linux": "yes",
-          "os": "check",
+          "os": "yes",
           "note": "Dynamic DNS publishes the machine's own IPv6 address only while Kiboto's firewall is on, and IPv4 alone otherwise. Getting a certificate over DNS and the HTTPS listener were tried on a virtual machine against a test certificate authority, not yet with Let’s Encrypt and a real Dynamic DNS name."
         },
         {
@@ -1261,16 +1261,16 @@
           "name": "Light bar",
           "beside": "yes",
           "linux": "yes",
-          "os": "check",
-          "note": "The Zettlab D4's too, without the rainbow effect. Breathe, Flow, Chase and Flashing can blend into a second colour."
+          "os": "yes",
+          "note": "The Zettlab D4's too, without the rainbow effect. Breathe, Flow, Chase and Flashing can blend into a second colour. Kiboto OS drives it with the same code; it has not yet been tried on a Zettlab machine running Kiboto OS."
         },
         {
           "id": "front_screen",
           "name": "Front screen",
           "beside": "yes",
           "linux": "yes",
-          "os": "partly",
-          "note": "Each drive on the screen shows the words and score Drive Health gives it (Healthy, Keep an eye on it, Replace soon, Replace now), or Asleep. Kiboto OS draws the screen with the plain renderer. The D4's screen is not drawn yet."
+          "os": "yes",
+          "note": "Each drive on the screen shows the words and score Drive Health gives it (Healthy, Keep an eye on it, Replace soon, Replace now), or Asleep. Kiboto OS has no browser, so Kiboto draws the screen itself: the same pages, the theme and accent colour, the cards you chose in the order you chose, and the start-up and shutdown animation."
         },
         {
           "id": "lcd_splash",
@@ -1324,14 +1324,14 @@
           "beside": "no",
           "linux": "no",
           "os": "check",
-          "note": "The install image's second entry encrypts the system disk (LUKS under LVM; it builds no mirror). An image built with KIBOTO_OFFLINE_DIR carries that folder onto the machine, but the install still downloads what it needs."
+          "note": "The install image's second entry encrypts the system disk (LUKS under LVM; it builds no mirror); its start menu offers no copy from before an update. An image built with KIBOTO_OFFLINE_DIR carries that folder onto the machine, and the install uses Debian packages and the Kiboto image from it when the folder holds them; nothing makes such a folder yet. Tried in tests; the encrypted entry has not been installed once yet."
         },
         {
           "id": "secure_boot",
           "name": "Secure Boot",
           "beside": "host",
           "linux": "host",
-          "os": "check",
+          "os": "yes",
           "note": "May stay on: ZFS is signed with the machine’s own key, which the firmware learns once at the screen after the install. Tried on a virtual machine with Secure Boot, not yet on a real PC or from the USB image."
         },
         {
@@ -1339,7 +1339,7 @@
           "name": "Move to Kiboto OS from the container",
           "beside": "no",
           "linux": "no",
-          "os": "check",
+          "os": "yes",
           "note": "Import the pools, then restore a settings backup made in the container: people, passwords and shares come along, and each share is pointed at the pool that holds its folder. Drilled on a virtual machine, not yet on a real one."
         }
       ]

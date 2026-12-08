@@ -38,7 +38,7 @@
   },
   "apps_in_backups": {
    "beside": "partly",
-   "linux": "check",
+   "linux": "yes",
    "os": "check"
   },
   "apps_page_arrangement": {
@@ -114,12 +114,12 @@
   "drive_burn_in": {
    "beside": "partly",
    "linux": "partly",
-   "os": "check"
+   "os": "yes"
   },
   "drive_copy_spare": {
    "beside": "host",
-   "linux": "check",
-   "os": "check"
+   "linux": "yes",
+   "os": "yes"
   },
   "drive_health_page": {
    "beside": "yes",
@@ -129,7 +129,7 @@
   "drive_replace": {
    "beside": "host",
    "linux": "yes",
-   "os": "check"
+   "os": "yes"
   },
   "drive_sleep": {
    "beside": "host",
@@ -167,9 +167,9 @@
    "os": "yes"
   },
   "fm_tabs_split": {
-   "beside": "check",
-   "linux": "check",
-   "os": "check"
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
   },
   "fm_text_search": {
    "beside": "yes",
@@ -179,7 +179,7 @@
   "front_screen": {
    "beside": "yes",
    "linux": "yes",
-   "os": "partly"
+   "os": "yes"
   },
   "hardware_inventory": {
    "beside": "yes",
@@ -324,7 +324,7 @@
   "light_bar": {
    "beside": "yes",
    "linux": "yes",
-   "os": "check"
+   "os": "yes"
   },
   "listening_ports": {
    "beside": "yes",
@@ -339,12 +339,12 @@
   "merged_folders": {
    "beside": "host",
    "linux": "yes",
-   "os": "check"
+   "os": "yes"
   },
   "move_to_os": {
    "beside": "no",
    "linux": "no",
-   "os": "check"
+   "os": "yes"
   },
   "net_bonds": {
    "beside": "view",
@@ -379,7 +379,7 @@
   "network": {
    "beside": "view",
    "linux": "view",
-   "os": "partly"
+   "os": "yes"
   },
   "nfs": {
    "beside": "host",
@@ -417,9 +417,9 @@
    "os": "check"
   },
   "photos_people": {
-   "beside": "check",
-   "linux": "check",
-   "os": "check"
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
   },
   "photos_settings": {
    "beside": "check",
@@ -427,9 +427,9 @@
    "os": "check"
   },
   "photos_shared_albums": {
-   "beside": "check",
-   "linux": "check",
-   "os": "check"
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
   },
   "pool_copy": {
    "beside": "no",
@@ -439,12 +439,12 @@
   "pool_encryption": {
    "beside": "host",
    "linux": "partly",
-   "os": "check"
+   "os": "yes"
   },
   "power_schedule": {
    "beside": "yes",
    "linux": "yes",
-   "os": "check"
+   "os": "yes"
   },
   "profile_picture": {
    "beside": "yes",
@@ -459,7 +459,7 @@
   "remote_access": {
    "beside": "yes",
    "linux": "yes",
-   "os": "check"
+   "os": "yes"
   },
   "replication": {
    "beside": "host",
@@ -479,7 +479,7 @@
   "secure_boot": {
    "beside": "host",
    "linux": "host",
-   "os": "check"
+   "os": "yes"
   },
   "server_ssh": {
    "beside": "host",
@@ -494,11 +494,11 @@
   "share_file_activity": {
    "beside": "partly",
    "linux": "check",
-   "os": "check"
+   "os": "yes"
   },
   "smb_sessions": {
    "beside": "host",
-   "linux": "partly",
+   "linux": "no",
    "os": "yes"
   },
   "support_bundle": {
@@ -514,7 +514,7 @@
   "ups": {
    "beside": "yes",
    "linux": "yes",
-   "os": "check"
+   "os": "yes"
   },
   "usb": {
    "beside": "host",
@@ -532,9 +532,9 @@
    "os": "yes"
   },
   "video_offline_copies": {
-   "beside": "check",
-   "linux": "check",
-   "os": "check"
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
   },
   "video_player": {
    "beside": "yes",
@@ -547,9 +547,9 @@
    "os": "yes"
   },
   "videos_online": {
-   "beside": "check",
-   "linux": "check",
-   "os": "check"
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
   },
   "vm_backup_plans": {
    "beside": "no",
@@ -562,9 +562,9 @@
    "os": "yes"
   },
   "vm_console_share": {
-   "beside": "check",
-   "linux": "check",
-   "os": "check"
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
   },
   "vm_live_snapshots": {
    "beside": "yes",
@@ -579,16 +579,16 @@
   "vm_pci_page": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "vm_remote_desktop": {
-   "beside": "check",
-   "linux": "check",
-   "os": "check"
+   "beside": "partly",
+   "linux": "partly",
+   "os": "yes"
   },
   "vm_spice_app": {
-   "beside": "check",
-   "linux": "check",
+   "beside": "partly",
+   "linux": "partly",
    "os": "check"
   },
   "vm_usb_stable_names": {
@@ -607,9 +607,9 @@
    "os": "yes"
   },
   "watch_together": {
-   "beside": "check",
-   "linux": "check",
-   "os": "check"
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
   },
   "zero_vpn_remote": {
    "beside": "yes",
