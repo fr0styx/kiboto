@@ -107,6 +107,18 @@ def test_duplicates_are_listed_with_the_space_they_take(lib):
     ]
 
 
+def test_duplicates_of_one_kind_say_what_the_index_saw(lib):
+    engine, root, tmp = lib
+    (root / "backup").mkdir()
+    shutil.copy2(root / "manuals" / "dishwasher.txt", root / "backup" / "dishwasher.txt")
+    engine.index_directory(str(root), respect_standby=False, max_files=0)
+    assert engine.duplicates(kind="photo")["total_groups"] == 0  # Photos asks for photos only
+    group = engine.duplicates(kind="file")["groups"][0]
+    kept = os.stat(root / "backup" / "dishwasher.txt")
+    assert group["id"] and group["files"][0]["mtime_ns"] == kept.st_mtime_ns
+    assert group["files"][0]["size"] == kept.st_size
+
+
 def test_a_sleeping_disk_counts_as_still_there(lib, monkeypatch):
     engine, root, tmp = lib
     monkeypatch.setattr(rag_engine_indexing.rag_standby, "is_backing_disk_in_standby", lambda dev: dev == "sdz")

@@ -1,10 +1,13 @@
 """Free up space (D3): identical files in every folder the person may read, found when they ask.
 
 POST /fs/duplicates/scan starts the search (a job in Jobs, with Cancel); GET /fs/duplicates
-pages through the person's last result, the sets that free the most space first."""
+pages through the person's last result, the sets that free the most space first. POST
+/fs/duplicates/bin moves the extra copies of chosen sets to the Recycle Bin, those of this search
+or of Photos' photos that look the same (Kib's index), each one checked just before it moves."""
 
 import asyncio
-from typing import Any
+import os
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -16,6 +19,11 @@ from backend.services.remote_guard import under_remotes
 
 router = APIRouter(tags=["File System & Shares"])
 READ = ("shares:read", "storage:read", "system:view")
+WRITE = ("shares:manage", "shares:user_write", "storage:write", "storage:admin")
+MAX_MOVES = 1000  # copies in one request
+# one move of copies at a time: two requests that each keep the copy the other moves would leave
+# none (the server's single event loop; asyncio's lock binds to it on first wait)
+_BIN_LOCK = asyncio.Lock()
 
 
 class ScanRequest(BaseModel):
@@ -74,3 +82,111 @@ async def get_duplicates(
     page = await asyncio.to_thread(_page)
     job = dup_finder.running(username) if username else None
     return {"running": bool(job), "job_id": job, "result": page, "smallest": dup_finder.SMALLEST}
+
+
+# --- moving the extra copies to the Recycle Bin -----------------------------------------------
+
+
+class BinSet(BaseModel):
+    keep: str = Field(..., min_length=1, max_length=4096)  # the copy that stays
+    move: list[str] = Field(..., min_length=1, max_length=200)  # the copies that go to the Recycle Bin
+
+
+class BinRequest(BaseModel):
+    # "files": the person's last search here; "photos": Photos' photos that look the same
+    source: Literal["files", "photos"] = "files"
+    sets: list[BinSet] = Field(..., min_length=1, max_length=200)
+
+
+REFUSED = {
+    "not_in_set": "This isn't a copy in your last search, so it stays. Search again.",
+    "kept": "You chose to keep this copy, so it stays.",
+    "in_bin": "This is in a Recycle Bin already.",
+    "keep_changed": "The copy you keep changed or is gone since the search, so the others stay. Search again.",
+    "same_file": "This is the copy you keep, seen from another folder, so it stays.",
+    "changed": "This changed since the search, so it stays. Search again before moving it.",
+}
+
+
+def _seen(source: str, principal: AuthenticatedPrincipal) -> dict[str, tuple[str, dict[str, Any]]]:
+    """Each copy the person was shown: its set, and the size and time it had then."""
+    if source == "files":
+        return dup_finder.recorded(dup_finder.last_result(principal.username or ""))
+    from backend.services.rag_engine import get_rag_engine
+
+    groups = get_rag_engine().duplicates(principal, 100_000, kind="photo")["groups"]
+    return {f["path"]: (g["id"], f) for g in groups for f in g["files"]}
+
+
+def _refusal(path: str, code: str) -> dict[str, Any]:
+    return {"path": path, "ok": False, "error": code, "detail": REFUSED[code]}
+
+
+def _check(path: str, s: BinSet, seen: dict, keeps: set[str], moved: set[str]) -> str | None:
+    """Why this copy must stay (a REFUSED code), or None. Read just before it moves."""
+    norm = path.replace("\\", "/")
+    if "/.RecycleBin/" in norm or norm.endswith("/.RecycleBin"):
+        return "in_bin"
+    got, keep = seen.get(path), seen.get(s.keep)
+    if not got or not keep or got[0] != keep[0]:
+        return "not_in_set"
+    if path in keeps:
+        return "kept"
+    # never the last copy: the one kept is still there, as it was, and was not moved just now
+    if s.keep in moved or not dup_finder.still_as_seen(s.keep, keep[1]):
+        return "keep_changed"
+    try:
+        a, b = os.lstat(path), os.lstat(s.keep)
+    except OSError:
+        return "changed"
+    if (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino):
+        return "same_file"
+    return None if dup_finder.still_as_seen(path, got[1]) else "changed"
+
+
+async def _move_one(path: str, principal: AuthenticatedPrincipal) -> dict[str, Any]:
+    """To its Recycle Bin, with every check File Explorer's delete makes (write access, system
+    folders, encrypted folders); its refusal as File Explorer says it."""
+    from starlette.exceptions import HTTPException as StarletteHTTPException
+
+    from backend.api.files.operations import DeleteRequest, delete_item
+
+    try:
+        res = await delete_item(DeleteRequest(path=path), principal)
+    except StarletteHTTPException as e:
+        error = getattr(e, "error", None) or ("not_found" if e.status_code == 404 else "refused")
+        item = {"path": path, "ok": False, "code": e.status_code, "error": error, "detail": e.detail}
+        said = getattr(e, "text", None)
+        return {**item, "text": said} if said else item
+    return {"path": path, "ok": True, "trash_id": res.get("trash_id")}
+
+
+@router.post("/fs/duplicates/bin", dependencies=[Depends(require_scope(*WRITE))])
+async def bin_copies(req: BinRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Moves the chosen extra copies to the Recycle Bin, never the copy kept, so a set always keeps
+    one. Each copy must be one the person was shown, unchanged since (size and time), and the copy
+    kept must be there as it was; anything else stays, with the reason, as does a copy where the
+    person may not write. Never deleted for good."""
+    from backend.api.files.common import changed, parent_of
+
+    if sum(len(s.move) for s in req.sets) > MAX_MOVES:
+        raise HTTPException(status_code=422, detail=f"At most {MAX_MOVES} copies at a time.")
+    keeps = {s.keep for s in req.sets}
+    results: list[dict[str, Any]] = []
+    moved: set[str] = set()
+    async with _BIN_LOCK:
+        seen = await asyncio.to_thread(_seen, req.source, principal)
+        for s in req.sets:
+            for path in dict.fromkeys(s.move):
+                why = await asyncio.to_thread(_check, path, s, seen, keeps, moved)
+                item = _refusal(path, why) if why else await _move_one(path, principal)
+                if item["ok"]:
+                    moved.add(path)
+                    item["size"] = int(seen[path][1].get("size") or 0)
+                results.append(item)
+    if moved and req.source == "files":
+        await asyncio.to_thread(dup_finder.forget, principal.username or "", moved)
+    dirs = await asyncio.to_thread(changed, [parent_of(p) for p in moved], principal) if moved else []
+    status = "ok" if len(moved) == len(results) else "partial" if moved else "failed"
+    freed = sum(r.get("size", 0) for r in results if r["ok"])
+    return {"status": status, "moved": len(moved), "freed_bytes": freed, "results": results, "dirs": dirs}

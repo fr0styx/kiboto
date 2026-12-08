@@ -2341,6 +2341,58 @@
     "title": "BenchmarkApplyRequest",
     "type": "object"
    },
+   "BinRequest": {
+    "properties": {
+     "sets": {
+      "items": {
+       "$ref": "#/components/schemas/BinSet"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Sets",
+      "type": "array"
+     },
+     "source": {
+      "default": "files",
+      "enum": [
+       "files",
+       "photos"
+      ],
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "required": [
+     "sets"
+    ],
+    "title": "BinRequest",
+    "type": "object"
+   },
+   "BinSet": {
+    "properties": {
+     "keep": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Keep",
+      "type": "string"
+     },
+     "move": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Move",
+      "type": "array"
+     }
+    },
+    "required": [
+     "keep",
+     "move"
+    ],
+    "title": "BinSet",
+    "type": "object"
+   },
    "BlockRequest": {
     "properties": {
      "hours": {
@@ -91963,6 +92015,51 @@
      "shares:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/duplicates/bin": {
+   "post": {
+    "description": "Moves the chosen extra copies to the Recycle Bin, never the copy kept, so a set always keeps\none. Each copy must be one the person was shown, unchanged since (size and time), and the copy\nkept must be there as it was; anything else stays, with the reason, as does a copy where the\nperson may not write. Never deleted for good.",
+    "operationId": "bin_copies_api_v1_fs_duplicates_bin_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BinRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Bin Copies",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
     ]
    }
   },

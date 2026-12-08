@@ -3,6 +3,7 @@
 # pyright: reportAttributeAccessIssue=false
 
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -1719,10 +1720,12 @@ class RagSearchMixin:
             "standby_guard": search_res["standby_guard"],
         }
 
-    def duplicates(self, principal: Any = None, limit: int = 200) -> dict[str, Any]:
+    def duplicates(self, principal: Any = None, limit: int = 200, kind: str | None = None) -> dict[str, Any]:
         """Files kept more than once, for the duplicate view (AI-35): photos that look the same
         (the same perceptual hash, so a re-saved copy counts) and other files with the same
-        content. Only what this person may open; largest waste first."""
+        content. Only what this person may open; largest waste first. `kind` ("photo" or "file")
+        keeps one of the two (Photos' Photos that look the same); each file says the size and
+        time the index saw, which moving a copy to the Recycle Bin checks first."""
         self._ensure_schema()
         rbac_sql, rbac_params = self._build_rbac_clause(principal, "f")
         readable = self._post_rbac_checker(principal)
@@ -1730,8 +1733,8 @@ class RagSearchMixin:
         try:
             rows = conn.execute(
                 f"""
-                SELECT f.file_id, f.canonical_path, f.file_name, f.size_bytes, f.sha256_hash, f.modality,
-                       COALESCE(p.phash_hex, '') AS phash
+                SELECT f.file_id, f.canonical_path, f.file_name, f.size_bytes, f.mtime_ns, f.sha256_hash,
+                       f.modality, COALESCE(p.phash_hex, '') AS phash
                 FROM indexed_files f LEFT JOIN photo_assets p ON p.file_id = f.file_id
                 WHERE f.parse_status = 'ok' AND {rbac_sql} AND (
                     (f.sha256_hash, f.size_bytes) IN (
@@ -1748,21 +1751,25 @@ class RagSearchMixin:
             if not readable(r["canonical_path"]):
                 continue
             key = ("photo", r["phash"]) if r["phash"] else ("file", f"{r['sha256_hash']}:{r['size_bytes']}")
+            if kind and key[0] != kind:
+                continue
             groups.setdefault(key, []).append(
                 {
                     "file_id": int(r["file_id"]),
                     "path": r["canonical_path"],
                     "name": r["file_name"],
                     "size": int(r["size_bytes"]),
+                    "mtime_ns": int(r["mtime_ns"]) if r["mtime_ns"] is not None else None,
                 }
             )
         out = [
             {
-                "kind": kind,
+                "kind": group_kind,
+                "id": hashlib.blake2b(f"{group_kind}:{k}".encode(), digest_size=8).hexdigest(),
                 "files": sorted(files, key=lambda f: f["path"]),
                 "wasted_bytes": sum(f["size"] for f in files) - max(f["size"] for f in files),
             }
-            for (kind, _k), files in groups.items()
+            for (group_kind, k), files in groups.items()
             if len(files) > 1
         ]
         out.sort(key=lambda g: g["wasted_bytes"], reverse=True)
