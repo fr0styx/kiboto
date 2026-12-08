@@ -976,6 +976,10 @@ Drive Health's self-test list opens the full report of each test Kiboto ran, and
 
 Drive Health's "Compare all drives" table has a 30-day trend column that says whether each drive got better, stayed the same or got worse.
 
+A drive alert that says to replace a drive has a button that opens Drive Health on that drive with its replacement guide.
+
+The replacement guide's last step notices the new drive once it is in and shows its model, serial number, size and Drive Health verdict, read once and never from a sleeping drive.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

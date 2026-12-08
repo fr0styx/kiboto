@@ -18,6 +18,7 @@ import { progressText } from './drive-replace.js';
 import { spareSaid, statusSaid } from './drive-spare-words.js';
 
 const POLL_MS = 5000;
+const ARRIVAL_POLL_MS = 15000; // looking for the new drive: records only, a sleeping drive is not read
 
 /** Where the drive sits, in words. */
 export function placeSaid(bay) {
@@ -137,21 +138,52 @@ function copyHtml(guide) {
     </div>`;
 }
 
-function afterHtml(guide) {
+/** A new drive as the guide found it: name, size and its Drive Health words, or why it was not read. */
+export function arrivalSaid(d) {
+  const name = [d.model, d.serial].filter(Boolean).join(' · ') || d.dev;
+  const size = sizeOf(d.size_bytes);
+  if (d.health && d.health.label_key) {
+    const label = t(`dh.label.${d.health.label_key}`, d.health.label_key);
+    return d.health.score != null
+      ? t('rg.arrived_score', 'New drive found: {name}, {size}. Drive Health: {label} ({score}/100).', {
+          name,
+          size,
+          label,
+          score: Math.round(d.health.score),
+        })
+      : t('rg.arrived', 'New drive found: {name}, {size}. Drive Health: {label}.', { name, size, label });
+  }
+  if (d.asleep)
+    return t(
+      'rg.arrived_asleep',
+      'New drive found: {name}, {size}. It is asleep, so it was not read; it is checked once it wakes.',
+      {
+        name,
+        size,
+      }
+    );
+  return t('rg.arrived_unread', 'New drive found: {name}, {size}. Its health could not be read yet.', { name, size });
+}
+
+function afterHtml(guide, arrived) {
   const copied = statusSaid(guide.copy_offer);
   if (copied) return html`<p aria-live="polite">${copied}</p>`;
   const running = progressText(guide.progress);
   if (running) return html`<p aria-live="polite">${running}</p>`;
+  // the last step is a check Kiboto does: it notices the new drive and reads it once
+  const found = (arrived || []).map((d) => html`<li translate="no">${arrivalSaid(d)}</li>`);
   return html`<p>
-    ${t(
-      'rg.after',
-      'When the rebuild has finished, the pool shows as healthy again. Run a short self-test on the new drive in Drive Health, and keep the old drive until then.'
-    )}
-  </p>`;
+      ${t(
+        'rg.check_new',
+        'When the new drive is in, Kiboto notices it here and reads its identity and health once (a sleeping drive is left alone). Keep the old drive until the pool shows as healthy again.'
+      )}
+    </p>
+    ${found.length ? html`<ul class="rg-arrived" aria-live="polite">${found}</ul>` : html`<p class="dh-hint" aria-live="polite">${t('rg.watching', 'Waiting for the new drive…')}</p>`}`;
 }
 
-/** The guide's body for an answer of GET /api/drives/{dev}/replace-guide. */
-export function bodyHtml(guide) {
+/** The guide's body for an answer of GET /api/drives/{dev}/replace-guide; `arrived`: the new
+ *  drives found since it opened (GET /api/drives/arrivals). */
+export function bodyHtml(guide, arrived = null) {
   const place = placeSaid(guide.bay);
   const urgent = urgencySaid(guide.verdict);
   return html`${urgent ? html`<p class="bi-warn" role="note">${urgent}</p>` : ''}
@@ -191,7 +223,7 @@ export function bodyHtml(guide) {
     </section>
     <section class="rg-step">
       <h3>${t('rg.h_after', '5. Check that it worked')}</h3>
-      ${afterHtml(guide)}
+      ${afterHtml(guide, arrived)}
     </section>`;
 }
 
@@ -208,16 +240,22 @@ export async function openReplaceGuide(dev) {
   dlg.className = 'drive-guide dt-dialog';
   dlg.setAttribute('aria-labelledby', 'rg-title');
   let timer = null;
+  let watch = null;
   /** @type {any} */
   let guide = null;
+  /** @type {number | null} */
+  let since = null;
+  /** @type {any[]} */
+  let arrived = [];
   const close = () => {
     if (timer) clearTimeout(timer);
+    if (watch) clearTimeout(watch);
     if (typeof dlg.close === 'function' && dlg.open) dlg.close();
     dlg.remove();
   };
   const draw = (error = '') => {
     dlg.innerHTML = html`<h2 id="rg-title" class="drive-guide-title">${t('rg.title', 'Replace this drive')}</h2>
-      ${guide ? bodyHtml(guide) : ''}
+      ${guide ? bodyHtml(guide, arrived) : ''}
       <p class="fw-error" id="rg-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
       <div class="drive-guide-actions">
         <button type="button" class="btn-pill-toggle" data-rg-close>${t('dg.close', 'Close')}</button>
@@ -226,6 +264,21 @@ export async function openReplaceGuide(dev) {
     const copying = guide?.copy_offer?.copy?.state === 'running';
     timer = guide && (progressText(guide.progress) || copying) ? setTimeout(refresh, POLL_MS) : null;
   };
+  // looks for drives that came in since the guide opened, until one is in and read or the guide closes
+  const lookForNewDrive = async () => {
+    watch = null;
+    if (!dlg.isConnected || since == null) return;
+    try {
+      const r = await api.get(`/api/drives/arrivals?since=${since}`);
+      arrived = (r && r.drives) || [];
+    } catch (e) {
+      /* an older server, or a moment's error: look again next time */
+    }
+    if (!dlg.isConnected) return;
+    if (arrived.length) draw();
+    // until a new drive is in and read (a sleeping one is read once it wakes)
+    if (!arrived.length || arrived.some((d) => !d.health)) watch = setTimeout(lookForNewDrive, ARRIVAL_POLL_MS);
+  };
   const refresh = async () => {
     timer = null;
     if (!dlg.isConnected) return;
@@ -233,7 +286,12 @@ export async function openReplaceGuide(dev) {
       guide = await api.get(`/api/drives/${encodeURIComponent(dev)}/replace-guide`);
       draw();
     } catch (e) {
-      draw(e instanceof Error ? e.message : String(e));
+      // the old drive taken out: the guide stays as it was and keeps looking for the new one
+      if (!guide) draw(e instanceof Error ? e.message : String(e));
+    }
+    if (since == null && guide && guide.checked_at != null) {
+      since = guide.checked_at;
+      watch = setTimeout(lookForNewDrive, ARRIVAL_POLL_MS);
     }
   };
   dlg.addEventListener('click', async (e) => {

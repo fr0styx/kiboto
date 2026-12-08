@@ -9,6 +9,7 @@ import { eventText } from './event-text.js';
 import { t, getLanguage } from './i18n.js';
 import { formatTime } from './format.js';
 import { ROUTES } from './router.js';
+import { KibotoEventBus } from './event-bus.js';
 
 const LOOKS = {
   error: { icon: '❌', color: 'var(--crit)', word: ['overview.word_problem', 'Problem'] },
@@ -88,5 +89,17 @@ export function eventPlace(e) {
   const route = e && e.link && ROUTES[e.link] && PLACE_NAMES[e.link] ? e.link : 'events';
   const [key, fallback] = PLACE_NAMES[route];
   const name = t(key, fallback);
+  // a drive to replace: Drive Health on that drive, with its replacement guide over it
+  const guide = route === 'drives' && e.details && typeof e.details === 'object' ? e.details.guide : '';
+  if (guide && typeof guide === 'string')
+    return {
+      route,
+      name,
+      label: t('events.open_guide', 'Open the replacement guide'),
+      open: () => {
+        KibotoEventBus.emit('modal:smart:open', guide);
+        /** @type {any} */ (window).openDriveReplace?.(guide);
+      },
+    };
   return { route, name, label: t('events.open_page', 'Open {page}', { page: name }), open: () => ROUTES[route]() };
 }

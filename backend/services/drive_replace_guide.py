@@ -6,6 +6,7 @@ where it runs); beside Unraid, TrueNAS and the like, that system's steps (the pa
 
 Only records are read (the pool list, the bay map, the last verdict): no drive is woken."""
 
+import time
 from typing import Any
 
 from backend.config import logger
@@ -172,4 +173,49 @@ def build(dev: str) -> dict[str, Any]:
         "used_drives": used,
         "progress": progress,
         "edition": edition_features.state("drive_replace"),
+        "checked_at": time.time(),  # the guide watches for drives that come in after this (arrivals)
+    }
+
+
+ARRIVAL_READ_MAX_AGE = 6 * 3600  # a new drive's health is read once; later looks reuse that reading
+
+
+def arrivals(since: float) -> list[dict[str, Any]]:
+    """The drives that came into the box after `since` (server time, the guide's checked_at): the
+    guide's last step, "check the new drive", done by itself. Each comes with its identity and its
+    health, read once and only while it is awake; a sleeping or unanswering drive is left alone."""
+    from backend.hardware import disks
+    from backend.services import drive_registry
+
+    present = []
+    for d in disks._discover_disks():
+        name = str(d.get("dev") or "")
+        ident = drive_write_pass.identity(name) if name else {}
+        serial = str(d.get("serial") or ident.get("serial") or "").strip()
+        if name and serial:
+            present.append({"dev": name, "serial": serial, "model": d.get("model") or ident.get("model") or ""})
+    drive_registry.note_present(present)  # a drive never seen before is first seen now
+    out = []
+    for d in present:
+        when = drive_registry.first_seen(d["serial"])
+        if when is None or when < since:
+            continue
+        out.append({**d, "size_bytes": drive_check.size_bytes(d["dev"]), **_arrived_health(d["dev"])})
+    return out
+
+
+def _arrived_health(name: str) -> dict[str, Any]:
+    """{asleep, health}: the drive's Drive Health verdict, read only when the probe says it is awake
+    (an unknown answer counts as asleep: it is not read)."""
+    from backend.hardware import disks, power_state
+
+    if power_state.asleep(power_state.probe(name), power_state.DEFER):
+        return {"asleep": True, "health": None}
+    detail = disks.read_smart_detail(name, False, ARRIVAL_READ_MAX_AGE)
+    dh = detail.get("drive_health") or {}
+    if detail.get("error") or detail.get("is_standby") or not dh:
+        return {"asleep": bool(detail.get("is_standby")), "health": None}
+    return {
+        "asleep": False,
+        "health": {"verdict": dh.get("verdict"), "label_key": dh.get("label_key"), "score": dh.get("score")},
     }

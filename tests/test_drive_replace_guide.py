@@ -115,6 +115,7 @@ def test_where_kiboto_runs_the_pools_the_pools_own_replacement_is_offered(machin
     assert guide["redundancy"]["key"] == "one_left" and guide["spares"][0]["dev"] == "sde"
     assert guide["progress"] == {"running": True, "percent": 40.0} and guide["used_drives"] == 1
     assert guide["managed"] is True and guide["platform"] == "generic_linux" and guide["system"] is False
+    assert isinstance(guide["checked_at"], float)  # the guide watches for drives that come in after it
 
 
 def test_beside_another_nas_system_the_steps_are_its_own_and_spares_are_free_drives(machine):

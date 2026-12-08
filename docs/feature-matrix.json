@@ -46,7 +46,7 @@
           "beside": "host",
           "linux": "yes",
           "os": "check",
-          "note": "Replace a drive of a ZFS, btrfs or mdadm pool that keeps a second copy, while the pool stays in use; each drive shows its model and serial number. A used drive that nothing uses can be erased first, after its serial number is typed. A notification says when the new drive is filled. Drive Health's \"Replace this drive\" guide shows the drive's bay (and lights it), what the pool's copies mean for the files now, an empty drive to take its place, and the steps. Tried on a virtual machine (ZFS, btrfs, an mdadm mirror on loop devices), not yet with a real drive."
+          "note": "Replace a drive of a ZFS, btrfs or mdadm pool that keeps a second copy, while the pool stays in use; each drive shows its model and serial number. A used drive that nothing uses can be erased first, after its serial number is typed. A notification says when the new drive is filled. Drive Health's \"Replace this drive\" guide shows the drive's bay (and lights it), what the pool's copies mean for the files now, an empty drive to take its place, and the steps; its last step notices the new drive once it is in and shows its identity and Drive Health verdict, read once and never from a sleeping drive. A drive alert that asks for a new drive opens Drive Health on that drive with this guide. Tried on a virtual machine (ZFS, btrfs, an mdadm mirror on loop devices), not yet with a real drive."
         },
         {
           "id": "drive_copy_spare",

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1250 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1251 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -367,6 +367,7 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/drives/acks` | any of `storage:write`, `storage:admin` | Marks a finding as known: it stops setting the drive's verdict (and its alerts) until its numbers change |
 | `POST` | `/api/v1/drives/acks/forget` | any of `storage:write`, `storage:admin` | Shows an acknowledged finding again, and lets it set the verdict |
+| `GET` | `/api/v1/drives/arrivals` | any of `storage:read`, `system:view` | The drives that came in after `since` (the replacement guide's checked_at), each with its model, serial, size and Drive Health verdict |
 | `GET` | `/api/v1/drives/attributes` | any of `storage:read`, `system:view` | Every S.M.A.R.T |
 | `POST` | `/api/v1/drives/burn-in/discard` | `storage:admin` | Forgets a paused check, also one of a drive that is no longer connected |
 | `GET` | `/api/v1/drives/check` | any of `storage:read`, `system:view` | Every drive with whether it may be checked, the check that is going, its last result, its full new-drive check and certificates, and whet… |

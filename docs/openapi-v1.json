@@ -88380,6 +88380,55 @@
     ]
    }
   },
+  "/api/v1/drives/arrivals": {
+   "get": {
+    "description": "The drives that came in after `since` (the replacement guide's checked_at), each with its\nmodel, serial, size and Drive Health verdict. A drive is read once and only while awake: a\nsleeping one comes back with asleep true and no health.",
+    "operationId": "drive_arrivals_api_v1_drives_arrivals_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "since",
+      "required": true,
+      "schema": {
+       "minimum": 0,
+       "title": "Since",
+       "type": "number"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Drive Arrivals Api V1 Drives Arrivals Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Drive Arrivals",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/drives/attributes": {
    "get": {
     "description": "Every S.M.A.R.T. value of a drive over time, from the stored readings (no drive is woken).",

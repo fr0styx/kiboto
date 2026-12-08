@@ -75,6 +75,13 @@ def note_present(drives: list[dict[str, Any]], now: float | None = None) -> bool
     return changed
 
 
+def first_seen(serial: Any) -> float | None:
+    """When Kiboto first saw this drive (by its serial number); None for one it never saw."""
+    entry = _load().get(_key(serial)) or {}
+    when = entry.get("first_seen")
+    return float(when) if isinstance(when, (int, float)) else None
+
+
 def taken_out(present_serials: list[str]) -> list[dict[str, Any]]:
     """The drives seen before that aren't in the box now, last seen first."""
     here = {_key(s) for s in present_serials or []}

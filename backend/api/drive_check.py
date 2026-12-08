@@ -5,7 +5,7 @@ either is confirmed: it keeps the drive awake and busy for hours. Also the repla
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Path, Request
+from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
@@ -129,6 +129,14 @@ def replace_guide(dev: str = DEV) -> dict[str, Any]:
     except LookupError as e:
         raise ApiError(404, str(e), "drive_not_found", text=said("burn_in_no_drive")) from e
     return {**guide, "copy_offer": _copy_offer(guide["dev"])}
+
+
+@router.get("/drives/arrivals", dependencies=[Depends(require_scope("storage:read", "system:view"))])
+def drive_arrivals(since: float = Query(..., ge=0)) -> dict[str, Any]:
+    """The drives that came in after `since` (the replacement guide's checked_at), each with its
+    model, serial, size and Drive Health verdict. A drive is read once and only while awake: a
+    sleeping one comes back with asleep true and no health."""
+    return {"drives": drive_replace_guide.arrivals(since)}
 
 
 def _copy_offer(dev: str) -> dict[str, Any] | None:

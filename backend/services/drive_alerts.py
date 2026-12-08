@@ -58,6 +58,12 @@ def _verdict_params(dev: str, result: dict) -> dict:
     }
 
 
+def _guide(dev: str, result: dict) -> dict:
+    """A verdict that asks for a new drive carries the drive whose replacement guide its entry opens
+    (the entry's button opens Drive Health on that drive with the guide over it)."""
+    return {"guide": dev} if str(result.get("label_key") or "").endswith("_replace") else {}
+
+
 def on_verdict(
     dev: str, result: dict, key: str | None = None, now: float | None = None, send: Callable[..., None] | None = None
 ) -> str:
@@ -103,7 +109,12 @@ def on_verdict(
             "error" if verdict in ("soon", "now") else "warning",
             title_en,
             message_en,
-            details={"title_key": "alert.drive_verdict.title", "msg_key": msg_id, "params": params},
+            details={
+                "title_key": "alert.drive_verdict.title",
+                "msg_key": msg_id,
+                "params": params,
+                **_guide(dev, result),
+            },
         )
         lang = alert_language()
         send(

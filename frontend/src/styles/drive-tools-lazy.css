@@ -24,3 +24,4 @@
 .rg-step p { margin: 4px 0; line-height: 1.5; }
 .rg-spares { margin: 4px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .rg-spares li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rg-arrived { margin: 6px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
