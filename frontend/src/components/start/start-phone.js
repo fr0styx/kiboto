@@ -34,6 +34,7 @@ import {
   search,
   setPinned,
   setRecentOn,
+  viewItems,
   visibleApps,
   writeView,
   englishName,
@@ -185,6 +186,8 @@ let _pressTop = 0; // where the list was scrolled to when the press began
 
 const $ = (sel) => /** @type {HTMLElement | null} */ (_page?.querySelector(sel) || null);
 const listed = () => _items.filter((i) => i.listed !== false);
+/** The keys Pinned may show: the listed entries and the views inside apps (found by search, kept once pinned). */
+const pinnable = () => new Set(_items.filter((i) => i.listed !== false || i.kind === 'view').map((i) => i.key));
 const itemByKey = (key) => _items.find((i) => i.key === key) || null;
 const announce = (text) => /** @type {any} */ (window).announceA11y?.(text);
 
@@ -208,7 +211,8 @@ function collect(user) {
     entry: e,
     open: () => _ctx.open(e.id),
   }));
-  return own.concat(...SOURCES.map((src) => src.items({ user, ctx: _ctx }) || []));
+  const views = viewItems(_ctx.views, _ctx.apps, gate, _ctx.open); // found by search only
+  return own.concat(views, ...SOURCES.map((src) => src.items({ user, ctx: _ctx }) || []));
 }
 
 /* ---------- drawing ---------- */
@@ -218,11 +222,17 @@ function iconHtml(item) {
   return html`<span class="kb-start-ico" aria-hidden="true"><svg class="ic"><use href="${item.icon}" /></svg></span>`;
 }
 
+/** A row's second line: a household app's state, or the app a view opens in. */
+function extraHtml(item) {
+  if (item.extraHtml) return item.extraHtml();
+  return item.kind === 'view' ? html`<span class="kb-start-line">${item.sub}</span>` : '';
+}
+
 function rowHtml(item) {
   const label = item.label ? item.label() : item.name;
   return html`<li class="phone-all-row">
     <button type="button" class="phone-all-open" data-key="${item.key}" aria-label="${label}">
-      ${iconHtml(item)}<span class="phone-all-text">${nameHtml(item)}${item.extraHtml ? item.extraHtml() : ''}</span>
+      ${iconHtml(item)}<span class="phone-all-text">${nameHtml(item)}${extraHtml(item)}</span>
     </button>
     <button type="button" class="phone-all-more" data-more="${item.key}" aria-haspopup="dialog" aria-label="${t('stm.ph_more', 'More for {name}', { name: item.name })}">
       <span aria-hidden="true">⋯</span>
@@ -265,9 +275,9 @@ function groupsHtml(items) {
   });
 }
 
-/** How many entries are not listed, and that search still finds them. */
+/** How many apps are not listed, and that search still finds them (a view inside an app is no app). */
 function hiddenNote() {
-  const count = _items.length - listed().length;
+  const count = _items.filter((i) => i.listed === false && i.kind !== 'view').length;
   if (!count) return '';
   return html`<p class="phone-all-hint">
     ${t('stm.hid_note', '{count, plural, one {# app is hidden from Start. Search finds it.} other {# apps are hidden from Start. Search finds them.}}', { count })}
@@ -281,8 +291,7 @@ function homeHtml(user, items) {
     const az = [...items].sort((a, b) => collator(loc).compare(a.name, b.name));
     return html`${listHtml(az, t('stm.all', 'All apps'))}${hiddenNote()}`;
   }
-  const visible = new Set(items.map((i) => i.key));
-  const pinned = pinsFor(user.role_id, visible).map(itemByKey).filter(Boolean);
+  const pinned = pinsFor(user.role_id, pinnable()).map(itemByKey).filter(Boolean);
   const pinnedLabel = t('stm.pinned', 'Pinned');
   return html`<h3 class="phone-all-h3">${pinnedLabel}</h3>
     ${pinned.length ? listHtml(pinned, pinnedLabel, 'pinned') : html`<p class="phone-all-hint">${t('stm.ph_pinned_none', 'Pin apps here with the ⋯ button next to an app.')}</p>`}
@@ -383,7 +392,7 @@ function refreshSources(user) {
   const visibleKeys = () =>
     new Set(
       collect(user)
-        .filter((i) => i.listed !== false)
+        .filter((i) => i.listed !== false || i.kind === 'view')
         .map((i) => i.key)
     );
   for (const src of SOURCES)
@@ -441,7 +450,7 @@ function activate(item) {
 /** "Pin to Start" or "Unpin from Start"; an unpin can be undone (a long press may be an accident). */
 function pinItem(item) {
   const role = _ctx.user()?.role_id;
-  const visible = new Set(listed().map((i) => i.key));
+  const visible = pinnable();
   const pinned = isPinned(item.key, role, visible);
   return {
     label: pinned ? t('stm.unpin', 'Unpin from Start') : t('stm.pin', 'Pin to Start'),
@@ -486,7 +495,7 @@ function pinnedKeys() {
 function movePinned(key, to) {
   const user = _ctx?.user();
   if (!user) return;
-  const at = movePin(key, to, user.role_id, new Set(listed().map((i) => i.key)));
+  const at = movePin(key, to, user.role_id, pinnable());
   if (at < 0) return;
   render();
   const more = Array.from(_page?.querySelectorAll('[data-nav="pinned"] .phone-all-more') || []).find(

@@ -309,6 +309,26 @@ export const APPS = [
   },
 ];
 
+/**
+ * @typedef {object} AppView
+ * @property {string} id the search result's id; an entry that took the place of an app carries that
+ *   app's old id, so the person's pins of it find it
+ * @property {string} app the app it opens (an id of APPS with a dock launcher)
+ * @property {string} view the view that app opens at (components/dock/apps.js APP_VIEW_OPENERS)
+ * @property {string} route route-access.js's gate: the same check the app's own way to the view makes
+ * @property {() => string} title its name in search
+ * @property {string} [icon] an id of the SVG sprite (else the app's)
+ * @property {string[]} [keywords] more words that find it (English)
+ */
+
+/**
+ * Views inside an app that Start's search finds as entries of their own (desktop Start, Ctrl/Cmd+K
+ * and the phone's All apps): never listed, opened as the app at that view, and found only by those
+ * who may open both.
+ * @type {AppView[]}
+ */
+export const APP_VIEWS = [];
+
 /** Ids that were stored under another name and are read as their app's id: pins, open windows and
  *  desktop shortcuts saved before keep working, and the stored values stay as they are, so an older
  *  Kiboto (a boot environment from before) still reads them. Drive Health's dock id was 'smart',

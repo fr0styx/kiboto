@@ -10,7 +10,7 @@
  */
 import { t } from '../../i18n.js';
 import { KibotoEventBus } from '../../event-bus.js';
-import { APPS, APP_GROUPS, appById, canonicalAppId } from '../../app-registry.js';
+import { APPS, APP_GROUPS, APP_VIEWS, appById, canonicalAppId } from '../../app-registry.js';
 import { canOpen, currentUser, hasScope } from '../../route-access.js';
 import { advancedOn } from '../../advanced.js';
 import { state } from '../../state.js';
@@ -117,6 +117,7 @@ function context() {
   return {
     button: _btn,
     apps: APPS,
+    views: APP_VIEWS,
     groups: APP_GROUPS,
     user: currentUser,
     canOpen,
@@ -126,7 +127,9 @@ function context() {
       const s = /** @type {any} */ (state).latestStats || {};
       return Boolean(s.peripherals?.fb_active || s.hardware?.has_lcd);
     },
-    open: (/** @type {string} */ id) => KibotoEventBus.emit('app:open', { id }),
+    // an app, or an app at one of its views (APP_VIEWS: a search result of its own)
+    open: (/** @type {string} */ id, /** @type {string} */ view = '') =>
+      KibotoEventBus.emit('app:open', view ? { id, view } : { id }),
     pinDock: (/** @type {string} */ id) => _dock.pinDock?.(id),
     isDockPinned: (/** @type {string} */ id) => Boolean(_dock.isDockPinned?.(id)),
     canPinDock: (/** @type {string} */ id) => Boolean(_dock.canPinDock?.(id)),

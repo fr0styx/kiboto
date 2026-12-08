@@ -41,6 +41,7 @@ import {
   search,
   setPinned,
   setRecentOn,
+  viewItems,
   visibleApps,
   writeView,
   englishName,
@@ -144,19 +145,22 @@ function collect(user) {
     entry: e,
     open: () => _ctx.open(e.id),
   }));
-  return own.concat(..._sources.map((src) => src.items({ user, ctx: _ctx }) || []));
+  const views = viewItems(_ctx.views, _ctx.apps, gateCtx(user), _ctx.open); // found by search only
+  return own.concat(views, ..._sources.map((src) => src.items({ user, ctx: _ctx }) || []));
 }
 
 const itemByKey = (key) => _items.find((i) => i.key === key) || null;
 /** The entries Pinned and All apps list; search finds the rest too (an app hidden from Start). */
 const listed = () => _items.filter((i) => i.listed !== false);
+/** The keys Pinned may show: the listed entries and the views inside apps (found by search, kept once pinned). */
+const pinnable = () => new Set(_items.filter((i) => i.listed !== false || i.kind === 'view').map((i) => i.key));
 
 /** Reads the sources' lists; one that changed is drawn when the pointer is not over Start. */
 function refreshSources(user) {
   const visibleKeys = () =>
     new Set(
       collect(user)
-        .filter((i) => i.listed !== false)
+        .filter((i) => i.listed !== false || i.kind === 'view')
         .map((i) => i.key)
     );
   for (const src of _sources)
@@ -225,7 +229,7 @@ function homeHtml(user) {
       ${listHtml(byName(items, getLanguage()), 'all', 'kb-start-grid', 'kb-start-all-h')}${hiddenNote()}`;
   }
   const middle = _sections.map((fn) => fn({ user, items, listHtml }) || '');
-  return html`${pinnedSection(user, items)}${middle}${allSection(items)}`;
+  return html`${pinnedSection(user)}${middle}${allSection(items)}`;
 }
 
 /**
@@ -238,9 +242,8 @@ export function addHomeSection(fn) {
   _sections.push(fn);
 }
 
-function pinnedSection(user, items) {
-  const visible = new Set(items.map((i) => i.key));
-  const pinned = pinsFor(user.role_id, visible).map(itemByKey).filter(Boolean);
+function pinnedSection(user) {
+  const pinned = pinsFor(user.role_id, pinnable()).map(itemByKey).filter(Boolean);
   return html`<section class="kb-start-sec" aria-labelledby="kb-start-pinned-h">
     <h2 class="kb-start-h" id="kb-start-pinned-h">${t('stm.pinned', 'Pinned')}</h2>
     ${
@@ -283,9 +286,9 @@ function allSection(items) {
     </section>`;
 }
 
-/** How many entries are not listed, and that search still finds them. */
+/** How many apps are not listed, and that search still finds them (a view inside an app is no app). */
 function hiddenNote() {
-  const count = _items.length - listed().length;
+  const count = _items.filter((i) => i.listed === false && i.kind !== 'view').length;
   if (!count) return '';
   return html`<p class="kb-start-hint">
     ${t('stm.hid_note', '{count, plural, one {# app is hidden from Start. Search finds it.} other {# apps are hidden from Start. Search finds them.}}', { count })}
@@ -818,7 +821,7 @@ function announce(text) {
 /** "Pin to Start" or "Unpin from Start" for any entry. */
 function pinItem(item) {
   const role = _ctx.user()?.role_id;
-  const visible = new Set(listed().map((i) => i.key));
+  const visible = pinnable();
   const pinned = isPinned(item.key, role, visible);
   return {
     label: pinned ? t('stm.unpin', 'Unpin from Start') : t('stm.pin', 'Pin to Start'),
@@ -1061,7 +1064,7 @@ function sayPlace(key) {
 function movePinned(key, to) {
   const user = _ctx?.user();
   if (!user || !isOpen()) return;
-  if (movePin(key, to, user.role_id, new Set(listed().map((i) => i.key))) < 0) return;
+  if (movePin(key, to, user.role_id, pinnable()) < 0) return;
   render();
   const tile = _panel?.querySelector(`[data-nav="pinned"] .kb-start-tile[data-key="${CSS.escape(key)}"]`);
   if (tile) roveTo(/** @type {HTMLElement} */ (tile));

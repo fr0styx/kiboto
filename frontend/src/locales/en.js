@@ -13642,6 +13642,7 @@ export default {
   "stm.move_title": "Move {name} to",
   "stm.grp_now": "{group} (current)",
   "stm.moved_one": "{name}: moved to {group}",
+  "stm.view_in": "Opens in {app}",
   "phone.tab_settings": "Settings",
   "stdef.title": "Start menu: pins for each role",
   "stdef.desc": "What Start pins for people who have not changed their own pins. Each person sees only the apps they may open.",

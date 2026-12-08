@@ -5,7 +5,7 @@
  * first-load stub (start-button.js), so this module imports nothing of the dock's.
  */
 import { KibotoEventBus } from '../../event-bus.js';
-import { english, getLanguage } from '../../i18n.js';
+import { english, getLanguage, t } from '../../i18n.js';
 
 export const PINS_STORE = 'kiboto_start_pinned_v1'; // gitleaks:allow (a storage key name)
 export const VIEW_STORE = 'kiboto_start_view_v1'; // gitleaks:allow (a storage key name)
@@ -97,6 +97,40 @@ export function mayList(entry, ctx) {
 /** The entries this person sees, in the registry's order. */
 export function visibleApps(apps, ctx) {
   return apps.filter((a) => mayList(a, ctx));
+}
+
+/**
+ * Search entries for the views inside an app (app-registry.js APP_VIEWS, handed in as ctx.views):
+ * each found by search, never listed, and opened as its app at that view. Only those the person
+ * may open: the view's gate (route-access.js canOpen, the check the app's own way to it makes) and
+ * the app it opens in, so search never shows a door that does not open.
+ * @param {any[]} views
+ * @param {any[]} apps
+ * @param {any} ctx as mayList's
+ * @param {(app: string, view: string) => any} open
+ */
+export function viewItems(views, apps, ctx, open) {
+  return (views || []).flatMap((/** @type {any} */ v) => {
+    const app = apps.find((/** @type {any} */ a) => a.id === v.app);
+    if (!app || !mayList(v, ctx) || !mayList(app, ctx)) return [];
+    const where = t('stm.view_in', 'Opens in {app}', { app: app.title() });
+    return [
+      {
+        key: v.id,
+        kind: 'view',
+        name: v.title(),
+        keys: v.keywords || [],
+        alt: englishName(v),
+        sub: where,
+        icon: v.icon || app.icon,
+        group: app.group,
+        entry: v,
+        listed: false, // found by search; Pinned shows it once pinned
+        label: () => `${v.title()}, ${where}`,
+        open: () => open(v.app, v.view),
+      },
+    ];
+  });
 }
 
 /* ---------- the person's pins and view (kept with their account: account-desktop-prefs.js) ---------- */

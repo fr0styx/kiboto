@@ -17,24 +17,27 @@ function registered(id, own) {
   return { id, icon: entry.icon, getTitle: entry.title, ...own };
 }
 
+/** File Explorer's window, at a folder or as it was. */
+function openFm(path = null) {
+  if (typeof window.openFileManager === 'function') {
+    window.openFileManager(path);
+  } else {
+    const fmWin = document.getElementById('file-manager-window');
+    if (fmWin) {
+      if (window.DockManager && !window.DockManager.windows['fm']) {
+        window.DockManager.register('fm', fmWin, '#i-storage', appById('fm').title(), false);
+      }
+      if (window.DockManager) window.DockManager.restore('fm');
+      KibotoEventBus.emit('window:open', { id: 'file-manager-window', path: path || undefined });
+    } else {
+      document.getElementById('fm-desktop-icon')?.click();
+    }
+  }
+}
+
 export const KNOWN_APPS = {
   fm: registered('fm', {
-    launch: (path = null) => {
-      if (typeof window.openFileManager === 'function') {
-        window.openFileManager(path);
-      } else {
-        const fmWin = document.getElementById('file-manager-window');
-        if (fmWin) {
-          if (window.DockManager && !window.DockManager.windows['fm']) {
-            window.DockManager.register('fm', fmWin, '#i-storage', appById('fm').title(), false);
-          }
-          if (window.DockManager) window.DockManager.restore('fm');
-          KibotoEventBus.emit('window:open', { id: 'file-manager-window', path: path || undefined });
-        } else {
-          document.getElementById('fm-desktop-icon')?.click();
-        }
-      }
-    },
+    launch: openFm,
   }),
   management: registered('management', {
     launch: (pane = null) => {
@@ -239,10 +242,29 @@ export const KNOWN_APPS = {
   }),
 };
 
+/** The views an app opens at (app-registry.js APP_VIEWS: Start's search lists each as a result of its
+ *  own), by app and view; each opens as the app's own way to it does. */
+export const APP_VIEW_OPENERS = {
+  fm: {
+    // the links the person made: the list over the window, as its side panel's place opens it
+    'shared-links': () => {
+      openFm();
+      return import('../shared-links.js')
+        .then((m) => m.openSharedLinks())
+        .catch((err) => console.error('Could not open the shared links:', err));
+    },
+  },
+};
+
 // A desktop icon (data-action="open-app", dom-actions.js), Spotlight and later Start open an app as
 // the dock does; a tool or Settings place of the registry without a dock launcher opens by its route
-KibotoEventBus.on?.('app:open', (/** @type {{id?: string}} */ d) => {
+// (`view`: one of the app's views, a search result of its own: app-registry.js APP_VIEWS)
+KibotoEventBus.on?.('app:open', (/** @type {{id?: string, view?: string}} */ d) => {
   const id = canonicalAppId(d?.id || ''); // a desktop shortcut saved with an older id
+  const atView = d?.view
+    ? /** @type {Record<string, Record<string, () => any>>} */ (APP_VIEW_OPENERS)[id]?.[d.view]
+    : null;
+  if (atView) return atView();
   const app = /** @type {Record<string, {launch?: () => any}>} */ (KNOWN_APPS)[id];
   if (app?.launch) return app.launch();
   const route = appById(id)?.route;

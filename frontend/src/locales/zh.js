@@ -13642,6 +13642,7 @@ export default {
   "stm.move_title": "把 {name} 移到",
   "stm.grp_now": "{group}（当前）",
   "stm.moved_one": "{name}：已移到{group}",
+  "stm.view_in": "在{app}中打开",
   "phone.tab_settings": "设置",
   "stdef.title": "开始菜单：每个角色的固定项",
   "stdef.desc": "还没改过自己固定项的人，开始菜单会为他们固定这些应用。每个人只会看到自己能打开的应用。",

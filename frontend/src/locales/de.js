@@ -13642,6 +13642,7 @@ export default {
   "stm.move_title": "{name} verschieben nach",
   "stm.grp_now": "{group} (aktuell)",
   "stm.moved_one": "{name}: nach {group} verschoben",
+  "stm.view_in": "Öffnet sich in {app}",
   "phone.tab_settings": "System",
   "stdef.title": "Startmenü: Angeheftetes je Rolle",
   "stdef.desc": "Was Start für Personen anheftet, die ihre eigenen angehefteten Apps noch nicht geändert haben. Jede Person sieht nur die Apps, die sie öffnen darf.",
