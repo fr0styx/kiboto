@@ -938,6 +938,8 @@ Storage no longer says a pool was imported when taking it in by its label failed
 
 A photo you delete or move to the Recycle Bin leaves Photos, look-alikes and Kib's search at once, instead of showing until its folder is read again.
 
+Snapshot now works in the same minute as a scheduled snapshot (it failed with a read-only error); the second one gets the seconds in its name.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

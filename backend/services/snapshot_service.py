@@ -245,6 +245,22 @@ def snapshot_name(share: str, now: float | None = None) -> str:
     return f"{share}{AUTO_TAG}{time.strftime(NAME_FORMAT, time.gmtime(now or time.time()))}"
 
 
+def free_name(pal: Any, pool_id: str, name: str, now: float) -> str:
+    """`name`, or when a snapshot of that name is there already (taken in the same minute: Snapshot
+    now beside the schedule, which failed with a read-only error) the same with the seconds,
+    "<share>@auto-YYYYMMDD-HHMMSS": it sorts, prunes and is dated like the others."""
+    try:
+        taken = {str(s.get("name") or "") for s in pal.list_snapshots(pool_id)}
+    except (OSError, RuntimeError, ValueError, AttributeError):
+        return name
+    if name not in taken:
+        return name
+    for sec in range(time.gmtime(now).tm_sec, 60):
+        if f"{name}{sec:02d}" not in taken:
+            return f"{name}{sec:02d}"
+    return name
+
+
 HOMES = "homes"  # the schedule of the private folders: one snapshot per person's folder (B8b)
 
 
@@ -279,7 +295,9 @@ def take_homes(schedule: dict[str, Any], pal: Any = None) -> dict[str, Any]:
     done, failed = [], []
     for person in _homes(pal):
         share = f"{HOMES}.{person}"
-        ok, res, _pruned = _create_and_prune(pal, pool_id, share, snapshot_name(share), schedule, {"readonly": True})
+        now = time.time()
+        name = free_name(pal, pool_id, snapshot_name(share, now), now)
+        ok, res, _pruned = _create_and_prune(pal, pool_id, share, name, schedule, {"readonly": True})
         if ok:
             done.append(person)
         else:
@@ -396,7 +414,8 @@ def take(share: str, schedule: dict[str, Any] | None = None, pal: Any = None) ->
     if share == HOMES:
         return take_homes(schedule, pal)
     pool_id = schedule.get("pool_id") or _pool_of(share, pal)
-    name = snapshot_name(share)
+    now = time.time()
+    name = free_name(pal, pool_id, snapshot_name(share, now), now)
     days = int(schedule.get("immutable_days") or 0)
     kwargs: dict[str, Any] = {"readonly": True}
     if days:

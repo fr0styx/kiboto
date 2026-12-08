@@ -1,5 +1,6 @@
 """Batch 6: snapshot schedules and a restore drill (take, change, browse, restore)."""
 
+import calendar
 import os
 import shutil
 import time
@@ -224,3 +225,28 @@ def test_a_due_snapshot_waits_while_the_share_s_drives_sleep(monkeypatch, tmp_pa
     assert ss.run_due(now=10_000, pal=pal) == [] and taken == []  # stays due
     sleeping["now"] = False
     assert [r["share"] for r in ss.run_due(now=10_060, pal=pal)] == ["photos"]
+
+
+def test_snapshot_now_in_the_same_minute_as_the_schedule_gets_a_free_name(pal, monkeypatch):
+    """Snapshot now in the minute the schedule took one failed: the name was taken (a read-only
+    snapshot folder of that name). It now gets the seconds too, and sorts and prunes as the others."""
+    snaps.save_schedule("family", "hourly", keep=2)
+    at = float(calendar.timegm((2026, 12, 8, 14, 30, 7, 0, 0, 0)))
+    monkeypatch.setattr(snaps.time, "time", lambda: at)
+    first = snaps.take("family")
+    second = snaps.take_now("family")
+    third = snaps.take_now("family")
+    stamp = time.strftime("%Y%m%d-%H%M", time.gmtime(at))
+    assert first["ok"] and first["name"] == f"family@auto-{stamp}"
+    assert second["ok"] and second["name"] == f"family@auto-{stamp}07"
+    assert third["ok"] and third["name"] == f"family@auto-{stamp}08"
+    # keep 2: the oldest of the three goes, by the name's order
+    assert [s["name"] for s in pal.list_snapshots("pool1")] == [second["name"], third["name"]]
+
+
+def test_a_name_is_kept_when_the_snapshots_cannot_be_listed(pal, monkeypatch):
+    monkeypatch.setattr(pal, "list_snapshots", lambda pool_id: (_ for _ in ()).throw(RuntimeError("no pool")))
+    assert snaps.free_name(pal, "pool1", "family@auto-20261208-1430", 0.0) == "family@auto-20261208-1430"
+    taken = [{"name": "family@auto-20261208-1430" + (f"{s:02d}" if s >= 0 else "")} for s in range(-1, 60)]
+    monkeypatch.setattr(pal, "list_snapshots", lambda pool_id: taken)
+    assert snaps.free_name(pal, "pool1", "family@auto-20261208-1430", 0.0) == "family@auto-20261208-1430"
