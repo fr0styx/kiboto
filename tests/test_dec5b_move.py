@@ -956,6 +956,8 @@ def _vm_routes():
         ("post", "/api/vms/vm-1/snapshots/s/revert", {}),
         ("delete", "/api/vms/vm-1/snapshots/s", None),
         ("post", "/api/vms/backups/b-1/restore", {}),
+        ("post", "/api/vms/isos/upload?filename=d.iso", None),
+        ("post", "/api/vms/catalog/debian/download", None),
     ]
 
 
@@ -1003,3 +1005,62 @@ def test_a_scheduled_snapshot_waits_while_its_machine_moves(monkeypatch):
         snapshot_fn=lambda *a, **kw: made.append(a) or {},
     )
     assert out == [{"vm_id": "vm-1", "ok": False, "status": "waiting"}] and made == []
+
+
+# --- an image put in the old folder during the move goes to the pool too (OS10-STORAGE-10) ----------------
+
+
+def test_an_image_uploaded_during_the_move_is_brought_to_the_pool(box, monkeypatch):
+    real_rewrite = mv.rewrite_machines
+
+    def meanwhile(old, new):  # uploaded after the copy, then a machine pointed at it
+        (box.storage / "isos" / "new.iso").write_bytes(b"new image")
+        real_rewrite(old, new)
+
+    monkeypatch.setattr(mv, "rewrite_machines", meanwhile)
+    doc = {
+        "pool": _real(box.pool),
+        "items": [{"kind": "isos", "name": "storage", "state": "planned", "copying": False}],
+    }
+    mv._write(doc)
+    assert mv._go(doc) == []
+    pool = _real(box.pool)
+    assert Path(f"{pool}/vms/isos/new.iso").read_bytes() == b"new image" and os.path.isfile(f"{pool}/vms/isos/d.iso")
+    assert not (box.storage / "isos").exists() and not os.path.exists(f"{pool}/vms/isos{mv.PART}")
+    assert not os.path.exists(mv.journal_file())
+
+
+def test_a_brought_image_that_differs_leaves_the_old_folder(box, monkeypatch):
+    pool = _real(box.pool)
+    mv.copy_here("isos", "storage", pool)
+    (box.storage / "isos" / "new.iso").write_bytes(b"new image")
+
+    def bad_copy(cmd, stoppable=True):
+        _cp(cmd[-2], cmd[-1])
+        Path(cmd[-1]).write_bytes(b"new imagX")
+
+    monkeypatch.setattr(mv, "_run", bad_copy)
+    with pytest.raises(mv.MoveRefused, match="differs"):
+        mv.drop_here("isos", "storage", pool, "old")
+    assert (box.storage / "isos" / "new.iso").is_file() and not os.path.exists(f"{pool}/vms/isos/new.iso")
+    assert not os.path.exists(f"{pool}/vms/isos{mv.PART}") and not mv._COPYING.locked()
+
+
+def test_images_are_not_brought_while_another_copy_runs(box):
+    pool = _real(box.pool)
+    mv.copy_here("isos", "storage", pool)
+    (box.storage / "isos" / "new.iso").write_bytes(b"new image")
+    with mv._COPYING, pytest.raises(mv.MoveRefused, match="under way"):
+        mv.drop_here("isos", "storage", pool, "old")
+    assert (box.storage / "isos" / "new.iso").is_file()
+    assert mv._bring_images(str(box.storage / "isos"), f"{pool}/vms/isos") == ["new.iso"]
+    assert mv._bring_images(str(box.storage / "isos"), f"{pool}/vms/isos") == []  # nothing left to bring
+
+
+def test_a_folder_of_images_is_brought_whole(box):
+    pool = _real(box.pool)
+    mv.copy_here("isos", "storage", pool)
+    (box.storage / "isos" / "set").mkdir()
+    (box.storage / "isos" / "set" / "a.iso").write_bytes(b"a")
+    assert mv.drop_here("isos", "storage", pool, "old") is True
+    assert Path(f"{pool}/vms/isos/set/a.iso").read_bytes() == b"a" and not (box.storage / "isos").exists()

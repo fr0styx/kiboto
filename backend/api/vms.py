@@ -548,7 +548,14 @@ def _write_and_hash_chunk(f, data: bytes, hasher) -> None:
     hasher.update(data)
 
 
-@router.post("/isos/upload", dependencies=[Depends(require_scope("vms:manage", "system:config")), Depends(pool_first)])
+@router.post(
+    "/isos/upload",
+    dependencies=[
+        Depends(require_scope("vms:manage", "system:config")),
+        Depends(pool_first),
+        Depends(no_move_under_way),
+    ],
+)
 async def upload_iso_file(
     request: Request,
     filename: str | None = None,
@@ -661,7 +668,11 @@ def get_official_catalog():
 
 @router.post(
     "/catalog/{catalog_id}/download",
-    dependencies=[Depends(require_scope("vms:manage", "system:config")), Depends(pool_first)],
+    dependencies=[
+        Depends(require_scope("vms:manage", "system:config")),
+        Depends(pool_first),
+        Depends(no_move_under_way),
+    ],
 )
 def download_official_iso(
     catalog_id: str,

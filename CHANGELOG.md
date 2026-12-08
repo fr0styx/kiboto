@@ -732,6 +732,8 @@ Storage: a move from the system disk no longer deletes the old machines folder w
 
 Virtual machines: while a move from the system disk runs, making, cloning, importing or restoring a machine, growing a disk, and taking, reverting or deleting a snapshot are refused with a message saying why, and scheduled snapshots wait until the move is done.
 
+Storage: an installer image uploaded while a move from the system disk was running no longer leaves the move unfinished for good; it is copied to the pool too before the old folder is deleted, and uploads and catalog downloads wait until the move is done.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

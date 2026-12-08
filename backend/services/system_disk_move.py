@@ -302,24 +302,29 @@ def same_tree(a: str, b: str, skip: frozenset[str] = frozenset()) -> int:
         rel = os.path.relpath(top, a)
         for entry in dirs + files:
             name = os.path.normpath(os.path.join(rel, entry))
-            x, y = os.path.join(top, entry), os.path.join(b, name)
-            sx = os.lstat(x)
-            try:
-                sy = os.lstat(y)
-            except OSError:
-                raise MoveRefused(f"{name} is missing from the copy.") from None
-            if (sx.st_mode & 0o170000) != (sy.st_mode & 0o170000):
-                raise MoveRefused(f"{name} is not the same kind of file in the copy.")
-            if _rights(x) != _rights(y):
-                raise MoveRefused(f"{name} has other owners or rights in the copy.")
-            if os.path.islink(x):
-                if os.readlink(x) != os.readlink(y):
-                    raise MoveRefused(f"{name} points elsewhere in the copy.")
-            elif os.path.isfile(x) and name not in skip:
-                if sx.st_size != sy.st_size or _hash(x) != _hash(y):
-                    raise MoveRefused(f"{name} differs in the copy.")
-                total += sx.st_size
+            total += _same_entry(name, os.path.join(top, entry), os.path.join(b, name), skip)
     return total
+
+
+def _same_entry(name: str, x: str, y: str, skip: frozenset[str] = frozenset()) -> int:
+    """`y` is the same as `x` (same_tree, for one entry, not inside a folder); the bytes compared."""
+    sx = os.lstat(x)
+    try:
+        sy = os.lstat(y)
+    except OSError:
+        raise MoveRefused(f"{name} is missing from the copy.") from None
+    if (sx.st_mode & 0o170000) != (sy.st_mode & 0o170000):
+        raise MoveRefused(f"{name} is not the same kind of file in the copy.")
+    if _rights(x) != _rights(y):
+        raise MoveRefused(f"{name} has other owners or rights in the copy.")
+    if os.path.islink(x):
+        if os.readlink(x) != os.readlink(y):
+            raise MoveRefused(f"{name} points elsewhere in the copy.")
+    elif os.path.isfile(x) and name not in skip:
+        if sx.st_size != sy.st_size or _hash(x) != _hash(y):
+            raise MoveRefused(f"{name} differs in the copy.")
+        return sx.st_size
+    return 0
 
 
 def _only_from(a: str, b: str) -> bool:
@@ -594,6 +599,42 @@ def _copy_folder(kind: str, name: str, src: str, dst: str) -> list[str]:
     return changed
 
 
+def _bring_images(src: str, dst: str) -> list[str]:
+    """Installer images put in the old folder after it was copied (one uploaded during the move)
+    are copied to the pool now, compared, then put beside the others, so the old folder can go
+    (OS10-STORAGE-10). The names brought."""
+    missing = sorted(e for e in os.listdir(src) if not os.path.lexists(os.path.join(dst, e)))
+    if not missing:
+        return []
+    if not _COPYING.acquire(blocking=False):
+        raise MoveRefused("A copy is under way already.")
+    part = dst + PART
+    try:
+        shutil.rmtree(part, ignore_errors=True)
+        os.mkdir(part, 0o700)
+        made = False
+        try:
+            for entry in missing:
+                _run(["cp", "-a", "--sparse=always", "--", os.path.join(src, entry), os.path.join(part, entry)])
+            unshare_acls(src, part)
+            for entry in missing:
+                x, y = os.path.join(src, entry), os.path.join(part, entry)
+                _same_entry(entry, x, y)
+                if os.path.isdir(y) and not os.path.islink(y):
+                    same_tree(x, y)
+            made = True
+        finally:
+            if not made:  # stopped or failed: the half copy goes
+                shutil.rmtree(part, ignore_errors=True)
+        for entry in missing:
+            os.rename(os.path.join(part, entry), os.path.join(dst, entry))
+        os.rmdir(part)
+    finally:
+        _COPYING.release()
+    logger.warning("[Move] %s, put in %s after it was copied, copied to %s too", ", ".join(missing), src, dst)
+    return missing
+
+
 def copy_here(kind: str, name: str, pool: str) -> dict[str, Any]:
     """The door's operation: one thing copied to the pool, compared file by file (rights too), then
     in its place there. The source is left as it is. {"bytes", "changed"}."""
@@ -686,6 +727,7 @@ def drop_here(kind: str, name: str, pool: str, which: str) -> bool:
                 os.remove(mark_of(dst))
             return False
         if kind == "isos":
+            _bring_images(src, dst)
             for entry in os.listdir(src):  # each image is on the pool before any goes
                 if not os.path.lexists(os.path.join(dst, entry)):
                     raise MoveRefused(f"{entry} is not on the pool: the source stays.")
