@@ -848,6 +848,8 @@ Activity's search no longer shows file rows from a home folder kept outside the 
 
 A photo import that brought no photo home no longer adds its folder to Photos.
 
+People: deleting someone whose computer was still connected to a shared folder now removes their account on the machine too, instead of reporting it as left unfinished.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

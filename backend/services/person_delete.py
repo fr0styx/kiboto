@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from backend import door, runtime
+from backend.config import logger
 
 DOWN = "Kiboto's root service is not answering just now, so nobody was deleted. Try again in a moment."
 
@@ -24,6 +25,34 @@ def refused() -> Any:
     from backend.errors import error_response, said
 
     return error_response(503, DOWN, error="root_service_down", text=said("person_delete_door_down"))
+
+
+def finish_account(username: str, tries: int = 4, pause: float = 1.0, sleep: Any = None) -> bool:
+    """Kiboto OS: the machine account of a person just deleted, removed again once their SMB
+    sessions have ended. userdel refuses while a session of theirs still runs (their own smbd), and
+    their Samba password went first, so their computer can't sign in again meanwhile. Returns
+    whether the account is gone (True where there is none to remove)."""
+    if not runtime.managed_host():
+        return True
+    import time
+
+    from backend.services import samba_host
+    from backend.services.person_sessions import end_smb
+
+    if not samba_host.account_left(username):
+        return True
+    wait = sleep or time.sleep
+    for n in range(max(1, tries)):
+        end_smb(username)
+        if n:
+            wait(pause)  # an ended session's process takes a moment to go
+        try:
+            samba_host.remove(username)
+        except (OSError, RuntimeError, ValueError):
+            logger.warning("[Users] the machine account of %s could not be removed", username, exc_info=True)
+        if not samba_host.account_left(username):
+            return True
+    return False
 
 
 def unfinished(username: str, erased: dict[str, Any] | None) -> list[str]:

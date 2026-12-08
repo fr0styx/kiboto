@@ -20,6 +20,11 @@ def let_go(username: str) -> dict[str, Any]:
     Kiboto OS), and the SFTP and WebDAV servers that are on start again, which ends every session
     they serve. Nothing here raises: what could not be closed is logged, and the folder is tried
     again either way."""
+    return {"smb": end_smb(username), "restarted": file_sign_ins.again()}
+
+
+def end_smb(username: str) -> int:
+    """Each SMB session signed in as them is ended; returns how many. Nothing here raises."""
     ended = 0
     try:
         sessions = smb_sessions.list_sessions().get("sessions") or []
@@ -33,4 +38,4 @@ def let_go(username: str) -> dict[str, Any]:
                 ended += 1
             except (OSError, RuntimeError, ValueError, LookupError):
                 logger.warning("[Spaces] an SMB session of %s could not be ended", username, exc_info=True)
-    return {"smb": ended, "restarted": file_sign_ins.again()}
+    return ended

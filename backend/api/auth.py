@@ -2152,6 +2152,7 @@ def delete_user_endpoint(
             _forget_name_grants(target["username"])
             _forget_settings(target["username"], home)
             files_done = _retire_files(target, files, recipient["username"] if recipient else "", home)
+            person_delete.finish_account(target["username"])  # a session of theirs kept it
             left = person_delete.unfinished(target["username"], erased)
         extra = {"unfinished": left} if left else {}
         if left:
