@@ -764,6 +764,8 @@ Activity's counts by person and by address no longer include file changes older 
 
 Files deleted over the network in shared folders on a storage pool now show in the Files Recycle Bin, and deleting in Files puts them in the share's own bin.
 
+A photo import that fails no longer leaves its never-made destination on the list of folders Photos reads.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

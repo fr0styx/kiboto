@@ -203,6 +203,24 @@ def test_an_unreadable_export_fails_the_job_with_the_reason(tmp_path, clean_jobs
     assert done["status"] == "error" and done["error"]
 
 
+def test_only_an_import_that_made_its_folder_puts_it_on_the_photos_list(tmp_path, clean_jobs, monkeypatch):
+    """T20-6: the destination joins the folders Photos reads after the import ran to its end and the
+    folder is there; a failed import's never-made folder is never added."""
+    from backend.services import photo_folders
+
+    added = []
+    monkeypatch.setattr(photo_folders, "auto_add", lambda path, **_kw: added.append(path) or True)
+    bad = tmp_path / "broken.zip"
+    bad.write_bytes(b"not a zip")
+    never = str(tmp_path / "never made")
+    assert _wait_done(photo_import.start(str(bad), never, None, "a folder"))["status"] == "error"
+    assert added == [] and not os.path.exists(never)
+    src, dest = takeout(tmp_path), str(tmp_path / "Photos")
+    assert _wait_done(photo_import.start(src, dest, "ana", "Google Photos"))["status"] == "done"
+    assert added == [dest]
+    assert photo_import._show_in_photos(str(tmp_path / "gone")) is False and added == [dest]
+
+
 def test_the_api_inspects_and_starts(client, auth_headers, tmp_path, monkeypatch, clean_jobs):
     from backend.api import media as media_api
 
@@ -223,6 +241,7 @@ def test_the_api_inspects_and_starts(client, auth_headers, tmp_path, monkeypatch
         headers=auth_headers,
     )
     assert r.status_code == 200, r.text
+    assert "photos_folder_added" not in r.json()  # decided when the import has made the folder (T20-6)
     assert _wait_done(r.json()["job_id"])["status"] == "done"
     outside = client.get("/api/media/photo-import/inspect", params={"path": "/etc"}, headers=auth_headers)
     assert outside.status_code == 403

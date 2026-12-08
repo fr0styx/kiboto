@@ -46,7 +46,8 @@ def test_json_writes_sync_their_folder(tmp_path, monkeypatch):
     from backend import fsutil
 
     synced = []
-    monkeypatch.setattr(fsutil, "_fsync_dir", lambda d: synced.append(d))
+    # only this test's folder: another test's thread may write a JSON in the data folder meanwhile
+    monkeypatch.setattr(fsutil, "_fsync_dir", lambda d: synced.append(d) if d.startswith(str(tmp_path)) else None)
     fsutil.atomic_write_json(str(tmp_path / "x.json"), {"a": 1})
     assert synced == [str(tmp_path)]
     fsutil._fsync_dir(str(tmp_path / "missing"))  # a folder that isn't there is not an error
