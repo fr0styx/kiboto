@@ -18,6 +18,8 @@
   --desktop-ok2: var(--desktop-accent, var(--ok2));
   --lcd-ok2: var(--lcd-accent, #25c2a0);
   --track:#223035;
+  /* menus that open over a window: near-solid, never the see-through window glass (light: --lt-b-132023e0) */
+  --kb-menu-surface: rgba(19, 32, 35, 0.88);
   --stage-zoom: 1;
   --chassis-scale: 1;
   --chassis-opacity: 1;

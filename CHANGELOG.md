@@ -778,6 +778,8 @@ Replication: when the other machine can't be reached or its identity changed, li
 
 Kiboto OS: when the root service is stopped, actions such as starting once from a kept system copy now say "the root service is not running" instead of a bare server error.
 
+Videos: the menu on a film or show card is nearly solid, so the posters behind it no longer show through its items.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

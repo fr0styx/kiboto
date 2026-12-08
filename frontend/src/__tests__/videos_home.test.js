@@ -820,6 +820,12 @@ describe('the phone layout', () => {
     return m ? m[2] : '';
   };
 
+  it('the ⋯ menu has the near-solid surface of the desktop menu, not the see-through window glass', () => {
+    const sheet = rule('.vapp-menu-sheet');
+    expect(sheet).toContain('background: var(--lt-b-132023e0, var(--kb-menu-surface))');
+    expect(sheet).not.toContain('--kb-surface');
+  });
+
   it('a minimised window comes back: no display rule hides it', () => {
     expect(rule('.videos-window')).not.toMatch(/display\s*:\s*none/);
     expect(rule('.videos-window')).toContain('flex-direction: column');
