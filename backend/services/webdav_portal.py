@@ -8,6 +8,7 @@ import logging
 import os
 import time
 import urllib.parse
+from collections.abc import Callable
 from typing import Any
 
 from backend.fsutil import resolve_within
@@ -456,14 +457,16 @@ def render_webdav_login(error_msg: str | None = None, lang: str = "en") -> str:
 </html>"""
 
 
-def _scan_portal_dir(abs_dir: str) -> list[dict[str, Any]]:
-    """Lists and sorts directory entries for the WebDAV HTML portal."""
+def _scan_portal_dir(abs_dir: str, hide: Callable[[str], bool] | None = None) -> list[dict[str, Any]]:
+    """Lists and sorts directory entries for the WebDAV HTML portal, without those `hide` names."""
     items: list[dict[str, Any]] = []
     if not os.path.isdir(abs_dir):
         return items
     try:
         with os.scandir(abs_dir) as entries:
             for entry in entries:
+                if hide is not None and hide(entry.path):
+                    continue
                 try:
                     st = entry.stat()
                     is_dir = entry.is_dir(follow_symlinks=True)
@@ -551,7 +554,13 @@ def _build_portal_rows(items: list[dict[str, Any]], clean_sub: str, parts: list[
 _COUNT = "{folders, plural, one {# folder} other {# folders}}, {files, plural, one {# file} other {# files}}"
 
 
-def render_webdav_portal(current_subpath: str, root_path: str, username: str, lang: str = "en") -> str:
+def render_webdav_portal(
+    current_subpath: str,
+    root_path: str,
+    username: str,
+    lang: str = "en",
+    hide: Callable[[str], bool] | None = None,
+) -> str:
     clean_sub = current_subpath.strip("/")
     target = os.path.join(root_path, clean_sub) if clean_sub else root_path
 
@@ -563,7 +572,7 @@ def render_webdav_portal(current_subpath: str, root_path: str, username: str, la
     else:
         abs_dir = resolved
 
-    items = _scan_portal_dir(abs_dir)
+    items = _scan_portal_dir(abs_dir, hide)
     parts = [p for p in clean_sub.split("/") if p]
     breadcrumbs_rendered = _build_portal_breadcrumbs(parts, lang)
     tbody_content = _build_portal_rows(items, clean_sub, parts, lang)

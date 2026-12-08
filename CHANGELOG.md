@@ -272,6 +272,8 @@ When a person is turned off or their sign-in hours end, their open network-share
 
 WebDAV sign-ins are now accepted only through Kiboto's own WebDAV front, which counts every wrong password; tries sent to the internal WebDAV port directly are refused.
 
+Administrators who sign in over SFTP, WebDAV or the WebDAV page no longer see other people's private folders; Files still opens them after the administrator's password
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

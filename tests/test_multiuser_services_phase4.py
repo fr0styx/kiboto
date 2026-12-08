@@ -167,7 +167,8 @@ def test_rclone_auth_proxy_script(setup_phase4_env):
     assert resp_alice["type"] == "local"
     assert resp_alice["_root"].endswith(os.path.join("homes", "alice"))
 
-    # 2. Test Admin (superadmin) -> full pool root
+    # 2. Test Admin (superadmin) -> the pool's folders, without other people's private folders (OS10-SEC-2)
+    os.makedirs(os.path.join(config.POOL_PATH, "media"), exist_ok=True)
     proc_admin = subprocess.run(
         [sys.executable, script_path],
         input=json.dumps({"user": "admin_user", "pass": "AdminPass123!"}),
@@ -177,8 +178,8 @@ def test_rclone_auth_proxy_script(setup_phase4_env):
     )
     assert proc_admin.returncode == 0
     resp_admin = json.loads(proc_admin.stdout)
-    assert resp_admin["type"] == "local"
-    assert resp_admin["_root"] == config.POOL_PATH
+    assert resp_admin["type"] == "combine"
+    assert resp_admin["upstreams"] == f'"media={os.path.join(config.POOL_PATH, "media")}"'
 
     # 3. Test Invalid Password -> Exit code 1
     proc_invalid = subprocess.run(

@@ -7,7 +7,8 @@ Authenticates incoming WebDAV/SFTP requests dynamically using:
 No default or legacy admin password is ever accepted (SEC-02). Accounts that
 still have to change their password, and usernames locked out after repeated
 failures, are refused.
-Mounts isolated home directories or designated shares for standard users, and full pool for admins.
+Mounts isolated home directories or designated shares for standard users, and the whole storage for
+admins but other people's private folders (OS10-SEC-2).
 """
 
 import hmac
@@ -93,15 +94,44 @@ def combine_upstreams(shares: list[str]) -> str:
     """rclone's combine upstreams for these share folders: "Name=/path" each, quoted (a name may hold
     spaces); a share whose name or path holds a quote or a line break is left out, and two of the same
     name keep the first."""
+    return _combine([(os.path.basename(path.rstrip("/")), path) for path in shares])
+
+
+def _combine(named: list[tuple[str, str]]) -> str:
     seen: set[str] = set()
     parts = []
-    for path in shares:
-        name = os.path.basename(path.rstrip("/"))
-        if not name or name in seen or any(c in path for c in '"\n\r=') or not os.path.isdir(path):
+    for name, path in named:
+        if not name or name in seen or any(c in name + path for c in '"\n\r=') or not os.path.isdir(path):
             continue
         seen.add(name)
         parts.append(f'"{name}={path}"')
     return " ".join(parts)
+
+
+def admin_upstreams(pool_path: str, username: str, home: str) -> str | None:
+    """What an administrator signing in over SFTP or WebDAV is served (OS10-SEC-2): None when the
+    storage holds no private folders (all of it, as before); else every top folder of the storage
+    but the homes folder, under its own name (so the app-folder excludes, written for the storage
+    root, still hold), and the administrator's own private folder under their name. Other people's
+    private folders open only in Files, after the administrator's password; "" when nothing is left."""
+    from backend.services import share_homes
+
+    if not share_homes.covers(pool_path):
+        return None
+    named = []
+    try:
+        with os.scandir(pool_path) as entries:
+            for entry in sorted(entries, key=lambda e: e.name.lower()):
+                # rclone's local backend skips links: only real folders, as when it served the root
+                if entry.is_dir(follow_symlinks=False) and not share_homes.covers(entry.path):
+                    named.append((entry.name, entry.path))
+    except OSError:
+        return ""
+    name = username.strip().lower()
+    if home and os.path.isdir(home) and not share_homes.others_private(home, name):
+        taken = {n for n, _ in named}
+        named.append((name if name not in taken else f"{name} (home)", os.path.realpath(home)))
+    return _combine(named)
 
 
 SFTP_OWN = "sftp"  # the storage folder holding the own folder of each SFTP account given no folders
@@ -178,6 +208,21 @@ def _person_named(username: str, db_path: str | None) -> bool:
         return get_user_by_username(username.strip().lower(), db_path=db_path) is not None
     except sqlite3.Error:
         return True
+
+
+def _admin_serves(pool_path: str, username: str, user: dict) -> tuple[str | None, str]:
+    """(root, combine upstreams) for an administrator: all of the storage where it holds no private
+    folders, else admin_upstreams; refused when nothing is left to serve."""
+    from backend import places
+
+    home = str(user.get("home_directory") or os.path.join(places.homes_root(), username.strip().lower()))
+    upstreams = admin_upstreams(pool_path, username, home)
+    if upstreams is None:
+        return pool_path, ""
+    if not upstreams:
+        print("Nothing to serve but other people's private folders", file=sys.stderr)
+        sys.exit(1)
+    return None, upstreams
 
 
 def main():
@@ -270,7 +315,7 @@ def main():
                 is_admin = user.get("role_id") in ("superadmin", "storage_admin")
                 is_read_only = user.get("role_id") == "guest"
                 if is_admin:
-                    target_root = pool_path
+                    target_root, upstreams = _admin_serves(pool_path, username, user)
                 else:
                     target_root = user.get("home_directory") or os.path.join(pool_path, "homes", username.lower())
 

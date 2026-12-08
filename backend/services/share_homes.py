@@ -54,6 +54,16 @@ def covers(path: str) -> bool:
     return False
 
 
+def others_private(path: str, username: str) -> bool:
+    """Whether a folder is, or lies in, the private folder of someone other than `username` (the
+    homes folder itself is nobody's). SFTP, WebDAV and the WebDAV page hide these from an
+    administrator, who opens them only in Files, after their own password (OS10-SEC-2)."""
+    from backend import places
+
+    owner = places.home_owner(real_path(path))
+    return bool(owner) and owner != str(username or "").strip().lower()
+
+
 def smb_forces(share: Any) -> bool:
     """The file server opens every file of this share as one user or group."""
     return bool(

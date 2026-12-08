@@ -385,6 +385,18 @@ async def _proxy_webdav(request: Request, path: str = ""):
     return await forward(request, path, engine.internal_port(), gate(), prefix="/webdav")
 
 
+def _others_private_for(user_info: dict[str, Any]) -> Any:
+    """For an administrator, who is served all of the storage: whether a path is in another person's
+    private folder, which the page neither lists nor opens (OS10-SEC-2). None for everyone else,
+    who is served their own folder only."""
+    if not user_info.get("is_admin"):
+        return None
+    from backend.services import share_homes
+
+    name = str(user_info.get("username") or "")
+    return lambda path: share_homes.others_private(path, name)
+
+
 def _home_made(username: str) -> str:
     """The person's home, made through the one way homes are made (user_spaces.ensure_home); "" when
     it could not be (said in the log)."""
@@ -460,11 +472,16 @@ async def webdav_proxy_subpath(request: Request, path: str):
         logger.warning(f"[WEBDAV] Directory traversal attempt rejected: {one_line(path)} -> {one_line(abs_target)}")
         raise HTTPException(status_code=403, detail="Access denied: path traversal detected.")
 
+    hide = _others_private_for(user_info)
+    if hide is not None and hide(abs_target):
+        # an administrator opens other people's private folders only in Files, after their password
+        raise HTTPException(status_code=404, detail="The requested file or directory does not exist.")
+
     # Target directory -> Render Kiboto WebDAV Cloud Portal UI
     if os.path.isdir(abs_target):
         # the browser's language; when it asks for none of Kiboto's, the one this person chose for Kiboto
         lang = await asyncio.to_thread(outside_page.language, request.headers, user_info["username"])
-        page = render_webdav_portal(clean_path, root_path, user_info["username"], lang)
+        page = render_webdav_portal(clean_path, root_path, user_info["username"], lang, hide)
         return HTMLResponse(page, status_code=200)
 
     # Target file -> Direct line-rate serving with FileResponse (inline preview or raw attachment download)
