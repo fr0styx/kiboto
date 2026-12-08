@@ -13,7 +13,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import config
-from backend.api.webdav import WEBDAV_COOKIE_TTL, _get_webdav_portal_user, _sign_webdav_cookie, _verify_webdav_cookie
+from backend.api.webdav import (
+    PORTAL_COOKIE,
+    WEBDAV_COOKIE_TTL,
+    _get_webdav_portal_user,
+    _sign_webdav_cookie,
+    _verify_webdav_cookie,
+)
 from backend.main import app
 from backend.services import login_lockout, webdav_portal
 from backend.services.webdav_engine import WebdavEngine
@@ -138,7 +144,7 @@ def test_portal_rejects_default_admin_and_must_change(env):
     client = TestClient(app)
     res = client.post("/webdav/auth/login", data={"username": "admin", "password": "admin"}, follow_redirects=False)
     assert res.status_code != 303
-    assert "webdav_session" not in res.cookies
+    assert PORTAL_COOKIE not in res.cookies
     login_lockout.clear("webdav:admin")
 
     name = f"pch{secrets.token_hex(3)}"
@@ -154,16 +160,18 @@ def test_portal_cookie_expires_and_dies_with_the_user(env):
     client = TestClient(app)
     res = client.post("/webdav/auth/login", data={"username": name, "password": "GoodPass123!"}, follow_redirects=False)
     assert res.status_code == 303
-    cookie = res.cookies.get("webdav_session")
-    assert cookie.count(":") == 3
+    cookie = res.cookies.get(PORTAL_COOKIE)
+    assert cookie.count(":") == 4
 
     req = MagicMock()
-    req.cookies = {"webdav_session": cookie}
+    req.cookies = {PORTAL_COOKIE: cookie}
+    req.client.host, req.headers = "testclient", {"user-agent": "testclient"}  # where it was made
     req.state.session = None
     assert _get_webdav_portal_user(req, {"auth_enabled": True})["username"] == name
 
     # Old non-expiring format and expired cookies are refused.
     assert _verify_webdav_cookie(cookie.rsplit(":", 2)[0] + ":" + cookie.rsplit(":", 1)[1]) is None
+    assert _verify_webdav_cookie(cookie) is None  # not bound to this address and browser
     old = _sign_webdav_cookie(name, "user", issued_at=int(time.time()) - WEBDAV_COOKIE_TTL - 10)
     assert _verify_webdav_cookie(old) is None
 
@@ -177,7 +185,7 @@ def test_portal_cookie_expires_and_dies_with_the_user(env):
     assert _get_webdav_portal_user(req, {"auth_enabled": True}) is None
 
     admin_cookie = _sign_webdav_cookie("admin-not-in-db", "admin")
-    req.cookies = {"webdav_session": admin_cookie}
+    req.cookies = {PORTAL_COOKIE: admin_cookie}
     assert _get_webdav_portal_user(req, {"auth_enabled": True}) is None
 
 

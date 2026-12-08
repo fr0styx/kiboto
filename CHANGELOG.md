@@ -278,6 +278,8 @@ With a passkey as the second step, the WebDAV page, WebDAV and SFTP no longer ac
 
 Adding your first passkey gives the shared folders (SMB) a password of their own, shown once; mapped drives ask for it, and Security makes a new one
 
+The WebDAV page's sign-in no longer reaches programs on other ports and works only from the browser and address it was made on; everyone signs in to the page once more
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

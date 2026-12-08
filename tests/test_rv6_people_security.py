@@ -329,14 +329,16 @@ def test_webdavs_page_keeps_the_sign_in_hours(client, webdav_on):
     r = client.post(
         "/webdav/auth/login", data={"username": name, "password": "Some-Pass-12345"}, follow_redirects=False
     )
-    assert r.status_code == 403 and "webdav_session" not in r.cookies
-    cookie = webdav_on._sign_webdav_cookie(name, "user")
+    assert r.status_code == 403 and webdav_on.PORTAL_COOKIE not in r.cookies
+    bind = webdav_on._bind("192.0.2.7", "")  # the address and browser it is made for (OS10-SEC-6)
+    cookie = webdav_on._sign_webdav_cookie(name, "user", bind=bind)
     scope = {
         "type": "http",
         "method": "GET",
         "path": "/webdav/",
         "query_string": b"",
-        "headers": [(b"cookie", f"webdav_session={cookie}".encode())],
+        "client": ("192.0.2.7", 50000),
+        "headers": [(b"cookie", f"{webdav_on.PORTAL_COOKIE}={cookie}".encode())],
     }
     assert webdav_on._get_webdav_portal_user(Request(scope), {}) is None
     update_user_profile(user["id"], signin_hours=None)

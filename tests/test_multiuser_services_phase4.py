@@ -204,7 +204,7 @@ def test_webdav_portal_multiuser_login(setup_phase4_env):
         follow_redirects=False,
     )
     assert resp_ok.status_code == 303
-    cookie = resp_ok.cookies.get("webdav_session")
+    cookie = resp_ok.cookies.get("kiboto_dav_portal")
     assert cookie is not None
     assert cookie.startswith("alice:")
 
@@ -237,10 +237,10 @@ def test_webdav_portal_serves_files_directly_without_basic_auth(setup_phase4_env
         follow_redirects=False,
     )
     assert resp_login.status_code == 303
-    webdav_cookie = resp_login.cookies.get("webdav_session")
+    webdav_cookie = resp_login.cookies.get("kiboto_dav_portal")
     assert webdav_cookie is not None
 
-    cookies = {"webdav_session": webdav_cookie}
+    cookies = {"kiboto_dav_portal": webdav_cookie}
 
     # 2. Browse directory: returns 200 HTML portal with file links
     resp_browse = client.get("/webdav/", cookies=cookies)

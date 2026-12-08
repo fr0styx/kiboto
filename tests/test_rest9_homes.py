@@ -213,7 +213,8 @@ def portal(client, webdav_on, monkeypatch):
     from backend.api import webdav as webdav_api
 
     name, user = person("wh")
-    client.cookies.set("webdav_session", webdav_api._sign_webdav_cookie(name, "user"))
+    bind = webdav_api._bind("testclient", "Mozilla/5.0")  # the address and browser the tests use
+    client.cookies.set(webdav_api.PORTAL_COOKIE, webdav_api._sign_webdav_cookie(name, "user", bind=bind))
     yield name, user
     client.cookies.clear()
 

@@ -204,7 +204,7 @@ def test_webdav_portal_refuses_two_factor_accounts(client, portal_user, webdav_o
     enable_user_mfa(user["id"], generate_totp_secret(), [])
     r = client.post("/webdav/auth/login", data={"username": name, "password": "GoodPass123!"}, follow_redirects=False)
     assert r.status_code == 403
-    assert "webdav_session" not in r.cookies
+    assert "kiboto_dav_portal" not in r.cookies
 
 
 def test_webdav_cookie_ends_with_a_password_change(client, portal_user, webdav_on):
@@ -214,7 +214,8 @@ def test_webdav_cookie_ends_with_a_password_change(client, portal_user, webdav_o
     r = client.post("/webdav/auth/login", data={"username": name, "password": "GoodPass123!"}, follow_redirects=False)
     assert r.status_code == 303
     req = MagicMock()
-    req.cookies = {"webdav_session": r.cookies.get("webdav_session")}
+    req.cookies = {"kiboto_dav_portal": r.cookies.get("kiboto_dav_portal")}
+    req.client.host, req.headers = "testclient", {"user-agent": "testclient"}  # where it was made
     req.state.session = None
     assert _get_webdav_portal_user(req, {"auth_enabled": True})["username"] == name
 

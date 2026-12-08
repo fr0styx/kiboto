@@ -66,28 +66,49 @@ def _cookie_key(username: str) -> bytes:
     return f"{secret}:{pw_hash}".encode()
 
 
-def _sign_webdav_cookie(username: str, role_label: str, issued_at: int | None = None) -> str:
-    """Creates an HMAC-SHA256 signed, expiring session cookie: user:role:issued_at:sig."""
+# The page's sign-in cookie. Its name starts with "kiboto_", so the gate in front of other ports'
+# programs (app_gate.strip_cookies) never passes it on to them: a cookie belongs to a host, not a
+# port, and the one before (webdav_session) reached every app on the same address (OS10-SEC-6).
+PORTAL_COOKIE = "kiboto_dav_portal"
+OLD_PORTAL_COOKIE = "webdav_session"  # no longer read; removed at sign-out
+
+
+def portal_bind(request: Request) -> str:
+    """What a portal cookie is bound to: the address and the browser (user agent) it was made for
+    (OS10-SEC-6). A cookie copied to another device or address means signing in again."""
+    from backend.auth import client_ip
+
+    return _bind(client_ip(request), request.headers.get("user-agent", ""))
+
+
+def _bind(ip: str, agent: str) -> str:
+    return hashlib.sha256(f"{ip}\n{agent}".encode()).hexdigest()[:32]
+
+
+def _sign_webdav_cookie(username: str, role_label: str, issued_at: int | None = None, bind: str = "") -> str:
+    """Creates an HMAC-SHA256 signed, expiring session cookie: user:role:issued_at:bind:sig."""
     iat = int(issued_at if issued_at is not None else time.time())
-    payload = f"{username}:{role_label}:{iat}"
+    payload = f"{username}:{role_label}:{iat}:{bind}"
     sig = hmac.new(_cookie_key(username), payload.encode("utf-8"), hashlib.sha256).hexdigest()
     return f"{payload}:{sig}"
 
 
-def _verify_webdav_cookie(cookie_val: str) -> tuple[str, str] | None:
-    """Verifies signature and age of a WebDAV session cookie.
-    Rejects legacy (non-expiring), unsigned, expired or corrupt cookies without raising.
+def _verify_webdav_cookie(cookie_val: str, bind: str = "") -> tuple[str, str] | None:
+    """Verifies signature, age and binding (portal_bind) of a WebDAV session cookie.
+    Rejects legacy (non-expiring or unbound), unsigned, expired, corrupt or moved cookies without raising.
     """
-    if not cookie_val or cookie_val.count(":") != 3:
+    if not cookie_val or cookie_val.count(":") != 4:
         return None
     try:
-        username, role_label, iat_raw, sig = cookie_val.split(":", 3)
+        username, role_label, iat_raw, bound, sig = cookie_val.split(":", 4)
         if not username or not role_label or not sig or not iat_raw.isdigit():
             return None
+        if not hmac.compare_digest(bound, bind):
+            return None  # another address or browser: sign in again
         age = time.time() - int(iat_raw)
         if age < -60 or age > WEBDAV_COOKIE_TTL:
             return None
-        payload = f"{username}:{role_label}:{iat_raw}"
+        payload = f"{username}:{role_label}:{iat_raw}:{bound}"
         expected_sig = hmac.new(_cookie_key(username), payload.encode("utf-8"), hashlib.sha256).hexdigest()
         if hmac.compare_digest(sig, expected_sig):
             return username, role_label
@@ -224,8 +245,8 @@ async def webdav_portal_login(request: Request):
         role_label = "admin" if is_admin else "user"
         resp = RedirectResponse(url="/webdav/", status_code=303)
         resp.set_cookie(
-            key="webdav_session",
-            value=_sign_webdav_cookie(user["username"], role_label),
+            key=PORTAL_COOKIE,
+            value=_sign_webdav_cookie(user["username"], role_label, bind=portal_bind(request)),
             max_age=WEBDAV_COOKIE_TTL,
             httponly=True,
             samesite="lax",
@@ -246,7 +267,8 @@ async def webdav_portal_login(request: Request):
 @proxy_router.get("/webdav/auth/logout")
 async def webdav_portal_logout():
     resp = RedirectResponse(url="/webdav/", status_code=303)
-    resp.delete_cookie("webdav_session")
+    resp.delete_cookie(PORTAL_COOKIE)
+    resp.delete_cookie(OLD_PORTAL_COOKIE)
     return resp
 
 
@@ -308,10 +330,10 @@ def _is_webdav_client(request: Request) -> bool:
 
 def _get_webdav_portal_user(request: Request, cfg: dict[str, Any]) -> dict[str, Any] | None:
     # Nobody is let in without a sign-in, whatever the settings file says (SEC-1).
-    # 1. Check dedicated webdav_session cookie
-    session_cookie = request.cookies.get("webdav_session")
+    # 1. Check the page's own cookie, made for this address and browser (OS10-SEC-6)
+    session_cookie = request.cookies.get(PORTAL_COOKIE)
     if session_cookie:
-        verified = _verify_webdav_cookie(session_cookie)
+        verified = _verify_webdav_cookie(session_cookie, portal_bind(request))
         if verified:
             username, _ = verified
             from backend.users_db import get_user_by_username

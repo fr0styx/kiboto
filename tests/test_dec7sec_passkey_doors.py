@@ -116,7 +116,7 @@ def test_the_webdav_page_refuses_the_bare_password_of_a_passkey_account(client, 
     user = person()
     give_passkey(user)
     r = client.post("/webdav/auth/login", data={"username": user["username"], "password": GOOD})
-    assert r.status_code == 403 and "kiboto_dav_portal" not in r.cookies and "webdav_session" not in r.cookies
+    assert r.status_code == 403 and "kiboto_dav_portal" not in r.cookies
 
 
 def test_a_portal_cookie_made_before_the_passkey_stops_working(webdav_on):
@@ -129,8 +129,8 @@ def test_a_portal_cookie_made_before_the_passkey_stops_working(webdav_on):
     ok = webdav_api._verify_webdav_cookie
     try:
         webdav_api._verify_webdav_cookie = lambda value, *_a, **_kw: (user["username"], "user")
-        req = SimpleNamespace(cookies={"webdav_session": cookie, "kiboto_dav_portal": cookie}, state=SimpleNamespace())
-        req.headers = {}
+        req = SimpleNamespace(cookies={webdav_api.PORTAL_COOKIE: cookie}, state=SimpleNamespace())
+        req.headers, req.client = {}, SimpleNamespace(host="192.0.2.8")
         assert webdav_api._get_webdav_portal_user(req, {})["username"] == user["username"]
         give_passkey(user)
         assert webdav_api._get_webdav_portal_user(req, {}) is None

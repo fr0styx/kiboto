@@ -118,9 +118,10 @@ def portal_admin(client, webdav_on, storage, monkeypatch):
     shown = WebdavEngine.load_config
     monkeypatch.setattr(WebdavEngine, "load_config", lambda self: {**shown(self), "root_path": str(storage)})
     name, home = admin(storage)
-    monkeypatch.setattr(webdav_api, "_verify_webdav_cookie", lambda value: (name, "admin") if value == "ok" else None)
-    for cookie in ("webdav_session", "kiboto_dav_portal"):
-        client.cookies.set(cookie, "ok")
+    monkeypatch.setattr(
+        webdav_api, "_verify_webdav_cookie", lambda value, *_a, **_kw: (name, "admin") if value == "ok" else None
+    )
+    client.cookies.set(webdav_api.PORTAL_COOKIE, "ok")
     yield name
     client.cookies.clear()
 
