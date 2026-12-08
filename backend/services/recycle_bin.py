@@ -82,6 +82,30 @@ def home_bins() -> list[str]:
         return []
 
 
+SHARES_SUBVOLUME = "@shares"  # btrfs pools keep shares as <pool>/@shares/<share>
+
+
+def pool_tops() -> list[str]:
+    """The tops of the recorded storage pools (from Kiboto's record: no drive is read). A pool's
+    shares are its folders, each a filesystem of its own (a ZFS dataset or btrfs subvolume) with
+    its own bin, as Samba's recycle module keeps it, not the pool's top (T20-1)."""
+    from backend.hardware.pal import pool_registry
+
+    tops = []
+    for row in pool_registry.load():
+        mount = str(row.get("mountpoint") or "")
+        if mount.startswith("/") and not row.get("ejected"):
+            tops.append(os.path.realpath(mount))
+    return tops
+
+
+def _share_bin(root: str, parts: list[str], tops: list[str]) -> str | None:
+    """The bin of the share `parts` lies in, below the top `root`; the top's own for an item at it."""
+    if parts[0] == SHARES_SUBVOLUME and root in tops:
+        return os.path.join(root, SHARES_SUBVOLUME, parts[1], BIN) if len(parts) > 2 else None
+    return os.path.join(root, parts[0], BIN) if len(parts) > 1 else os.path.join(root, BIN)
+
+
 def bin_for(path: str) -> str | None:
     """The Recycle Bin for `path`: its share's, or the root's for an item at the top; inside a
     person's private folder, that folder's own (B8: a bin shared by every home sat beside them).
@@ -96,12 +120,14 @@ def bin_for(path: str) -> str | None:
         parts = real[len(homes) :].strip("/").split("/")
         if len(parts) > 1:
             return None if BIN in parts else os.path.join(homes, parts[0], BIN)
+    tops = pool_tops()
     root = root_for(real, config.ALLOWED_BROWSE_ROOTS)
+    # a pool inside a browse root (/mnt/<pool>) is a top of its own: its folders are the shares
+    root = (root_for(real, tops) or root) if root else None
     rel = real[len(root) :].strip("/") if root else ""
     if not root or not rel or BIN in rel.split("/"):
         return None
-    parts = rel.split("/")
-    return os.path.join(root, parts[0], BIN) if len(parts) > 1 else os.path.join(root, BIN)
+    return _share_bin(root, rel.split("/"), tops)
 
 
 def same_disk_bin(path: str) -> str | None:
@@ -140,6 +166,13 @@ def _refuse_linked(recycle_dir: str) -> None:
         raise OSError(errno.ELOOP, "The Recycle Bin folder is a link; Kiboto does not follow it", recycle_dir)
 
 
+def _pool_share_tops() -> list[str]:
+    """Where shares' bins are looked for besides the browse roots: each pool's top, and a btrfs
+    pool's @shares folder (T20-1)."""
+    tops = pool_tops()
+    return tops + [os.path.join(t, SHARES_SUBVOLUME) for t in tops]
+
+
 def all_bins() -> list[str]:
     """Every bin that exists: each root's, each share's, and those the index knows. Where a disk
     sleeps nothing is looked at: only the bins the index already knows are named there (NREL-16)."""
@@ -155,7 +188,7 @@ def all_bins() -> list[str]:
         elif os.path.isdir(c) and plain_bin(c):
             found.append(c)
 
-    for root in config.ALLOWED_BROWSE_ROOTS:
+    for root in [*config.ALLOWED_BROWSE_ROOTS, *_pool_share_tops()]:
         candidates = [os.path.join(root, BIN)]
         if not asleep(candidates[0]):
             try:

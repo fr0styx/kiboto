@@ -1,6 +1,7 @@
 """Trial 20's findings on the Kiboto OS test machine, one test group each."""
 
 import os
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -144,3 +145,56 @@ def test_writable_asks_the_folder(tmp_path):
 
     assert upload_links.writable(str(tmp_path))
     assert not upload_links.writable(str(tmp_path / "missing"))
+
+
+# ---- T20-1: a pool's shares keep their own Recycle Bins -------------------------------------------------
+
+
+@pytest.fixture
+def pool_layout(tmp_path, monkeypatch):
+    """/mnt-like root holding a ZFS-like pool (shares at its top) and a btrfs-like one (@shares)."""
+    from backend import config
+    from backend.hardware.pal import pool_registry
+    from backend.services import recycle_bin
+
+    mnt = tmp_path / "mnt"
+    tank, brick = mnt / "tank", mnt / "brick"
+    for share_bin in (tank / "media" / ".RecycleBin" / "files", brick / "@shares" / "docs" / ".RecycleBin" / "files"):
+        share_bin.mkdir(parents=True)
+    (tank / "media" / ".RecycleBin" / "files" / "old.mkv").write_bytes(b"v")
+    (brick / "@shares" / "docs" / ".RecycleBin" / "files" / "old.txt").write_bytes(b"t")
+    (mnt / "loose").mkdir()
+    rows = [
+        {"name": "tank", "fs_type": "zfs", "mountpoint": str(tank)},
+        {"name": "brick", "fs_type": "btrfs", "mountpoint": str(brick)},
+    ]
+    monkeypatch.setattr(pool_registry, "load", lambda: rows)
+    monkeypatch.setattr(config, "ALLOWED_BROWSE_ROOTS", [str(mnt)])
+    monkeypatch.setattr(recycle_bin, "asleep", lambda _d: False)
+    monkeypatch.setattr(recycle_bin, "_index", lambda: {})
+    monkeypatch.setattr(recycle_bin, "home_bins", lambda: [])
+    real = lambda p: os.path.realpath(str(p))  # noqa: E731
+    return SimpleNamespace(mnt=real(mnt), tank=real(tank), brick=real(brick))
+
+
+def test_a_pool_share_uses_its_own_bin(pool_layout):
+    from backend.services import recycle_bin
+
+    p = pool_layout
+    assert recycle_bin.bin_for(f"{p.tank}/media/Films/a.mkv") == f"{p.tank}/media/.RecycleBin"
+    assert recycle_bin.bin_for(f"{p.tank}/media") == f"{p.tank}/.RecycleBin"  # the share itself, at the top
+    assert recycle_bin.bin_for(f"{p.brick}/@shares/docs/a/b.txt") == f"{p.brick}/@shares/docs/.RecycleBin"
+    assert recycle_bin.bin_for(f"{p.brick}/@shares/docs") is None
+    assert recycle_bin.bin_for(f"{p.mnt}/loose/x.txt") == f"{p.mnt}/loose/.RecycleBin"  # not a pool: as before
+    assert recycle_bin.bin_for(f"{p.tank}/media/.RecycleBin/files/old.mkv") is None
+
+
+def test_smb_deletes_in_pool_shares_are_found(pool_layout):
+    from backend.services import recycle_bin
+
+    p = pool_layout
+    found = recycle_bin.all_bins()
+    assert f"{p.tank}/media/.RecycleBin" in found
+    assert f"{p.brick}/@shares/docs/.RecycleBin" in found
+    assert recycle_bin.item_id(f"{p.tank}/media/.RecycleBin", "old.mkv") == "media::old.mkv"
+    assert recycle_bin.locate("media::old.mkv") == (f"{p.tank}/media/.RecycleBin", "old.mkv")
