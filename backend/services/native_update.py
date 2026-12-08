@@ -31,7 +31,8 @@ import urllib.request
 from typing import Any
 
 from backend.config import logger
-from backend.services import docker_client, package_work
+from backend.services import docker_client, package_work, release_floor
+from backend.services.release_floor import LOWEST_VERSION  # noqa: F401 (read here by tests and docs)
 
 PREFIX = "/opt/kiboto"
 PARTS = ("backend", "static", "app.py", "requirements.lock", "packaging")  # /app/<part> in the image
@@ -490,36 +491,33 @@ def ensure_units(rel: str, run: Any = None, unit_dir: str | None = None, door_cu
     return changed
 
 
-# The lowest version this machine installs (security review finding 9): an older release, signed
-# as it is, may have a known bug in the root service, and a taken-over web process could ask for it.
-# Raised by a release that fixes the root service (docs/RELEASING.md); never above __version__.
-# Going back to a version kept on the machine (Revert) is not an install and is not limited.
-LOWEST_VERSION = "2.1.1"
-_VERSION_LINE = re.compile(r'^__version__ = "([0-9]+)\.([0-9]+)\.([0-9]+)[^"]*"$', re.M)
-
-
 def version_of(rel: str) -> tuple[int, int, int] | None:
     """The version an unpacked image says it is, from its own code, not from what was asked for."""
     try:
         with open(os.path.join(rel, "backend", "__init__.py"), encoding="utf-8") as f:
-            m = _VERSION_LINE.search(f.read())
+            return release_floor.version_from_text(f.read())
     except OSError:
         return None
-    return (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
 
 
-def _not_too_old(rel: str) -> None:
+def _not_too_old(rel: str, older_ok: "bool | release_floor.AdminWord" = True) -> None:
+    """Never below the release floor (release_floor); older than the running version only with an
+    administrator's password, which the root service checked (`older_ok`)."""
     found = version_of(rel)
-    lowest = tuple(int(x) for x in LOWEST_VERSION.split("."))
     if found is None:
         raise UpdateFailed("the image does not say which version it is, so it is not installed")
-    if found < lowest:
-        shown = ".".join(str(x) for x in found)
-        raise UpdateFailed(f"this machine installs Kiboto {LOWEST_VERSION} or newer, and the image is {shown}")
+    if release_floor.below_floor(found):
+        shown = release_floor.shown(found)
+        raise UpdateFailed(f"this machine installs Kiboto {release_floor.shown()} or newer, and the image is {shown}")
+    if found < release_floor.running() and not release_floor.allowed(older_ok):
+        raise UpdateFailed(f"{release_floor.NEEDS_PASSWORD} (the image is {release_floor.shown(found)})")
 
 
-def prepare(image: str, version: str, prefix: str = PREFIX, run: Any = None) -> str:
-    """Makes the new version ready beside the running one. Returns its folder."""
+def prepare(
+    image: str, version: str, prefix: str = PREFIX, run: Any = None, older_ok: "bool | release_floor.AdminWord" = True
+) -> str:
+    """Makes the new version ready beside the running one. Returns its folder. A version older than
+    the running one only with `older_ok` (the root service checked an administrator's password)."""
     run = run or _run
     rel = os.path.join(prefix, "releases", f"{version or 'new'}-{time.strftime('%Y%m%d%H%M%S')}")
     try:
@@ -527,7 +525,7 @@ def prepare(image: str, version: str, prefix: str = PREFIX, run: Any = None) -> 
         with open(os.path.join(rel, UNFINISHED), "w", encoding="utf-8"):
             pass  # until point_at switches to it
         _whole(rel)
-        _not_too_old(rel)  # before its Python packages are installed or any of its code runs
+        _not_too_old(rel, older_ok)  # before its Python packages are installed or any of its code runs
         venv_for(rel, prefix, run)
         add_missing_tools(rel, run)
         code, said = run(
@@ -544,6 +542,9 @@ def prepare(image: str, version: str, prefix: str = PREFIX, run: Any = None) -> 
         if code != 0:
             raise UpdateFailed(f"the new version does not load here: {said}")
         rel = _named_by_its_build(rel)
+    except release_floor.WrongPassword:  # said as it is: the page asks again
+        shutil.rmtree(rel, ignore_errors=True)
+        raise
     except (UpdateFailed, OSError, tarfile.TarError, docker_client.DockerError) as e:
         shutil.rmtree(rel, ignore_errors=True)
         if isinstance(e, Damaged):
@@ -1307,16 +1308,39 @@ def add_missing_tools_now() -> list[str]:
     return _door("packages.add_missing", lambda: add_missing_tools(os.path.join(PREFIX, "current")))
 
 
-def start_back(snapshot_id: str, data_dir: str, port: int, prefix: str = PREFIX, run: Any = None) -> None:
+def start_back(
+    snapshot_id: str,
+    data_dir: str,
+    port: int,
+    prefix: str = PREFIX,
+    run: Any = None,
+    user_id: str = "",
+    password: str = "",
+    older_ok: "bool | release_floor.AdminWord | None" = None,
+) -> None:
     """Hands going back to a helper that outlives the restart. Raises UpdateFailed when it cannot.
-    Through the host door where it runs (ADR 0006), with the door's own data folder and port."""
+    Through the host door where it runs (ADR 0006), with the door's own data folder and port. A
+    release older than the floor only with an administrator's password (OS10-DOOR-7), which the door
+    checks; PermissionError when it is wrong."""
     if run is None and prefix == PREFIX:
-        _door("update.back", lambda snapshot_id: _start_back_here(snapshot_id, data_dir, port), snapshot_id=snapshot_id)
+
+        def here(snapshot_id: str, user_id: str, password: str) -> None:
+            ok = release_floor.AdminWord(user_id, password) if older_ok is None else older_ok
+            _start_back_here(snapshot_id, data_dir, port, older_ok=ok)
+
+        _door("update.back", here, snapshot_id=snapshot_id, user_id=user_id, password=password)
         return
-    _start_back_here(snapshot_id, data_dir, port, prefix, run)
+    _start_back_here(snapshot_id, data_dir, port, prefix, run, older_ok=True if older_ok is None else older_ok)
 
 
-def _start_back_here(snapshot_id: str, data_dir: str, port: int, prefix: str = PREFIX, run: Any = None) -> None:
+def _start_back_here(
+    snapshot_id: str,
+    data_dir: str,
+    port: int,
+    prefix: str = PREFIX,
+    run: Any = None,
+    older_ok: "bool | release_floor.AdminWord" = True,
+) -> None:
     from backend.services.data_snapshot import list_snapshots
 
     run = run or _run
@@ -1324,6 +1348,14 @@ def _start_back_here(snapshot_id: str, data_dir: str, port: int, prefix: str = P
     may = {v["id"] for v in versions_to_go_back_to(data_dir, prefix) if v["image_available"]}
     if not snap or snapshot_id not in may:  # only a version kept in root's releases, never the running one
         raise UpdateFailed("that earlier version is not available")
+    kept_rel = _release_named(str(snap.get("from_release") or ""), prefix)
+    kept = version_of(kept_rel) if kept_rel else None
+    if release_floor.below_floor(kept) and not release_floor.allowed(
+        older_ok
+    ):  # a kept release with a known bug in the door
+        raise UpdateFailed(
+            f"{release_floor.NEEDS_PASSWORD} (the kept version is {release_floor.shown(kept) if kept else 'not known'})"
+        )
     code_dir = _code_for_going_back(snap, prefix)
     with _update_lock(prefix) as lock:
         _one_at_a_time(run)
@@ -1395,30 +1427,49 @@ def _room_for_an_update(prefix: str = PREFIX, docker: str = "/var/lib/docker") -
 
 
 def start(
-    image: str, version: str, data_dir: str, port: int, prefix: str = PREFIX, run: Any = None, unpack: str = ""
+    image: str,
+    version: str,
+    data_dir: str,
+    port: int,
+    prefix: str = PREFIX,
+    run: Any = None,
+    unpack: str = "",
+    user_id: str = "",
+    password: str = "",
+    older_ok: "bool | release_floor.AdminWord | None" = None,
 ) -> str:
     """Makes the new version ready, then hands the switch to a helper that outlives the restart.
     Returns the new version's folder. Raises UpdateFailed when it could not be made ready.
     Through the host door where it runs (ADR 0006): the door checks the image's signature itself
-    (image_signature.install_allowed) and uses its own data folder and port."""
+    (image_signature.install_allowed) and uses its own data folder and port. A version older than
+    the running one only with an administrator's password, which the door checks (OS10-DOOR-7)."""
     if run is None and prefix == PREFIX:
-        return _door(
-            "update.start",
-            lambda image, version: _start_here(image, version, data_dir, port, unpack=unpack),
-            image=image,
-            version=version,
-        )
-    return _start_here(image, version, data_dir, port, prefix, run, unpack)
+
+        def here(image: str, version: str, user_id: str, password: str) -> str:
+            ok = release_floor.AdminWord(user_id, password) if older_ok is None else older_ok
+            return _start_here(image, version, data_dir, port, unpack=unpack, older_ok=ok)
+
+        return _door("update.start", here, image=image, version=version, user_id=user_id, password=password)
+    return _start_here(
+        image, version, data_dir, port, prefix, run, unpack, older_ok=True if older_ok is None else older_ok
+    )
 
 
 def _start_here(
-    image: str, version: str, data_dir: str, port: int, prefix: str = PREFIX, run: Any = None, unpack: str = ""
+    image: str,
+    version: str,
+    data_dir: str,
+    port: int,
+    prefix: str = PREFIX,
+    run: Any = None,
+    unpack: str = "",
+    older_ok: "bool | release_floor.AdminWord" = True,
 ) -> str:
     run = run or _run
     with _update_lock(prefix) as lock:  # UpdateBusy, before anything is made or recorded
         _one_at_a_time(run)
         try:
-            rel = _ready_and_handed(image, version, data_dir, port, prefix, run, unpack)
+            rel = _ready_and_handed(image, version, data_dir, port, prefix, run, unpack, older_ok)
         except UpdateFailed as e:
             # recorded too: whoever asked may no longer wait for the answer (the door's timed out)
             # and watches update_result.json instead
@@ -1428,9 +1479,18 @@ def _start_here(
     return rel
 
 
-def _ready_and_handed(image: str, version: str, data_dir: str, port: int, prefix: str, run: Any, unpack: str) -> str:
+def _ready_and_handed(
+    image: str,
+    version: str,
+    data_dir: str,
+    port: int,
+    prefix: str,
+    run: Any,
+    unpack: str,
+    older_ok: "bool | release_floor.AdminWord" = True,
+) -> str:
     _room_for_an_update(prefix)
-    rel = prepare(unpack or image, version, prefix, run)
+    rel = prepare(unpack or image, version, prefix, run, older_ok=older_ok)
     python = os.path.join(os.path.realpath(os.path.join(prefix, "current")), "venv", "bin", "python")
     unit = f"kiboto-update-{int(time.time())}"
     code, said = run(

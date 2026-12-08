@@ -1783,6 +1783,8 @@ class ApplySystemUpdateRequest(BaseModel):
     target_image: str | None = None
     revert: bool = False  # SEC-37: installing an older version must be asked for by name
     anyway: bool = False  # NREL-14: update although work is still running
+    # Kiboto OS: an older version only with your own password, checked by the root service (OS10-DOOR-7)
+    current_password: str = Field(default="", max_length=256)
 
 
 def _busy_error(busy: list[str]):
@@ -1835,8 +1837,10 @@ def _image_version_label(image_ref: str) -> str:
     return str(((img.get("Config") or {}).get("Labels") or {}).get("org.opencontainers.image.version") or "")
 
 
-async def _apply_natively(target_img: str, version: str, channel: str, signature: Any) -> dict[str, Any]:
-    from backend.services import native_update
+async def _apply_natively(
+    target_img: str, version: str, channel: str, signature: Any, user_id: str = "", password: str = ""
+) -> Any:
+    from backend.services import native_update, release_floor
 
     # virtual machines are shut down cleanly before the restart; on Kiboto OS those in their own
     # units run on through it (A15). Going back (start_back) still shuts them down: a version from
@@ -1844,7 +1848,21 @@ async def _apply_natively(target_img: str, version: str, channel: str, signature
     await asyncio.to_thread(machines_first, True, True)
     since = time.time()
     try:
-        await asyncio.to_thread(native_update.start, target_img, version, config.DATA_DIR, config.PORT)
+        await asyncio.to_thread(
+            functools.partial(
+                native_update.start,
+                target_img,
+                version,
+                config.DATA_DIR,
+                config.PORT,
+                user_id=user_id,
+                password=password,  # gitleaks:allow (the typed password field, not a secret)
+            )
+        )
+    except PermissionError as e:  # the root service checked the password for an older version
+        if (asked := release_floor.refused_by_root(e)) is None:
+            raise
+        return asked
     except native_update.StillGettingReady:
         # the root service goes on making it ready: the page watches for the restart or the result
         return {
@@ -1859,6 +1877,8 @@ async def _apply_natively(target_img: str, version: str, channel: str, signature
     except native_update.UpdateBusy as e:
         raise HTTPException(status_code=409, detail=f"The update was not started: {e}") from e
     except native_update.UpdateFailed as e:
+        if (asked := release_floor.refused_by_root(e)) is not None:
+            return asked
         raise HTTPException(status_code=502, detail=f"The update was not applied: {e}") from e
     return {
         "status": "restarting",
@@ -1877,9 +1897,13 @@ async def _apply_natively(target_img: str, version: str, channel: str, signature
         Depends(require_confirmation("updates.apply")),
     ],
 )
-async def post_apply_system_update(req: ApplySystemUpdateRequest):
+async def post_apply_system_update(
+    req: ApplySystemUpdateRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
     """
-    Pulls the latest Kiboto image and initiates a graceful self-update.
+    Pulls the latest Kiboto image and initiates a graceful self-update. Kiboto OS: a version older than
+    this one only with your own password (409 admin_password_needed until then), checked by the root
+    service, which reads the version from the image itself (OS10-DOOR-7).
     """
     from backend.services.container_mutator import pull_container_image
     from backend.services.self_updater import spawn_self_updater
@@ -1909,6 +1933,10 @@ async def post_apply_system_update(req: ApplySystemUpdateRequest):
                 status_code=409,
                 detail=f"{tag} is older than this version ({__version__}). To go back, ask for a revert.",
             )
+        if older_than_running(tag) and runtime.managed_host() and not req.current_password:
+            from backend.services import release_floor
+
+            return release_floor.password_needed()  # asked before anything is downloaded
     else:
         from backend.config import variant_tag
 
@@ -1973,7 +2001,13 @@ async def post_apply_system_update(req: ApplySystemUpdateRequest):
     # 2a. On a machine Kiboto runs on without a container: the new version is made ready beside
     #     this one and a helper switches to it (and back, if it does not hold)
     if runtime.managed_host():
-        return await _apply_natively(target_img, label or tag, channel, signature)
+        if older_than_running(label) and not req.current_password:
+            from backend.services import release_floor
+
+            return release_floor.password_needed()
+        return await _apply_natively(
+            target_img, label or tag, channel, signature, principal.user_id or "", req.current_password
+        )
 
     # 2. Check if running inside container with docker socket access
     sock_path = docker_sock()
@@ -2111,11 +2145,28 @@ async def post_revert_system_update(
         from backend.services import native_update
 
         await asyncio.to_thread(machines_first)
-        try:
-            await asyncio.to_thread(native_update.start_back, match["id"], config.DATA_DIR, config.PORT)
+        from backend.services import release_floor
+
+        try:  # a release older than the floor: the root service checks this password itself (OS10-DOOR-7)
+            await asyncio.to_thread(
+                functools.partial(
+                    native_update.start_back,
+                    match["id"],
+                    config.DATA_DIR,
+                    config.PORT,
+                    user_id=principal.user_id or "",
+                    password=req.current_password,  # gitleaks:allow (the typed password field, not a secret)
+                )
+            )
+        except PermissionError as e:
+            if (asked := release_floor.refused_by_root(e)) is None:
+                raise
+            return asked
         except native_update.UpdateBusy as e:
             raise HTTPException(status_code=409, detail=f"Could not go back: {e}") from e
         except native_update.UpdateFailed as e:
+            if (asked := release_floor.refused_by_root(e)) is not None:
+                return asked
             raise HTTPException(status_code=502, detail=f"Could not go back: {e}") from e
         add_event(
             "warning",

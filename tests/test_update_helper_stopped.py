@@ -303,7 +303,7 @@ def test_a_version_made_ready_is_unfinished_until_it_is_switched_to(tmp_path, mo
     rel = _release(tmp_path, "new")
     monkeypatch.setattr(nu, "extract", lambda image, dest: os.makedirs(dest))
     monkeypatch.setattr(nu, "_whole", lambda rel: None)
-    monkeypatch.setattr(nu, "_not_too_old", lambda rel: None)
+    monkeypatch.setattr(nu, "_not_too_old", lambda rel, *_a, **_kw: None)
     monkeypatch.setattr(nu, "venv_for", lambda rel, prefix, run: None)
     monkeypatch.setattr(nu, "add_missing_tools", lambda rel, run: [])
     monkeypatch.setattr(nu.time, "strftime", lambda f: "20261204")

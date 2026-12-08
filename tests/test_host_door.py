@@ -717,8 +717,8 @@ def test_updates_and_packages_go_through_the_door(monkeypatch):
     native_update.add_missing_tools_now()
     assert host_set.check() is True and host_set.start() is True
     assert calls == [
-        ("update.start", {"image": "ghcr.io/fr0styx/kiboto:2.0.7", "version": "2.0.7"}),
-        ("update.back", {"snapshot_id": "snap-1"}),
+        ("update.start", {"image": "ghcr.io/fr0styx/kiboto:2.0.7", "version": "2.0.7", "user_id": "", "password": ""}),
+        ("update.back", {"snapshot_id": "snap-1", "user_id": "", "password": ""}),
         ("packages.add_missing", {}),
         ("packages.check", {}),
         ("packages.host_set", {}),
@@ -748,7 +748,7 @@ def test_the_door_checks_the_image_before_it_installs_it(audit, monkeypatch):
     started, checked = [], []
     monkeypatch.setattr(image_signature, "install_allowed", lambda image: checked.append(image) or "sha256:" + "a" * 64)
     monkeypatch.setattr(native_update, "start", lambda *a, **k: started.append((*a, k)) or "rel")
-    monkeypatch.setattr(native_update, "start_back", lambda *a: started.append(a))
+    monkeypatch.setattr(native_update, "start_back", lambda *a, **_kw: started.append(a))
     monkeypatch.setattr(native_update, "add_missing_tools", lambda rel: [rel])
     monkeypatch.setattr(host_set, "check", lambda: True)
     monkeypatch.setattr(host_set, "start", lambda: False)
@@ -756,13 +756,15 @@ def test_the_door_checks_the_image_before_it_installs_it(audit, monkeypatch):
     def op(name, **args):
         return host_door.handle({"op": name, "args": args}, 0)
 
-    assert op("update.start", image="ghcr.io/fr0styx/kiboto:2.0.7", version="2.0.7")["result"] == "rel"
+    no_word = {"user_id": "", "password": ""}  # a newer version: no password (OS10-DOOR-7)
+    assert op("update.start", image="ghcr.io/fr0styx/kiboto:2.0.7", version="2.0.7", **no_word)["result"] == "rel"
     # unpacked by the digest that was checked, not by the tag (A14)
-    pinned = {"unpack": "ghcr.io/fr0styx/kiboto@sha256:" + "a" * 64}
-    assert started == [("ghcr.io/fr0styx/kiboto:2.0.7", "2.0.7", config.DATA_DIR, config.PORT, pinned)]
-    assert op("update.start", image="x", version="-rf /")["ok"] is False and len(checked) == 1
-    assert op("update.back", snapshot_id="../x")["ok"] is False
-    assert op("update.back", snapshot_id="snap-1")["ok"] is True and started[-1][0] == "snap-1"
+    *given, kw = started[0]
+    assert given == ["ghcr.io/fr0styx/kiboto:2.0.7", "2.0.7", config.DATA_DIR, config.PORT]
+    assert kw["unpack"] == "ghcr.io/fr0styx/kiboto@sha256:" + "a" * 64 and kw["older_ok"].password == ""
+    assert op("update.start", image="x", version="-rf /", **no_word)["ok"] is False and len(checked) == 1
+    assert op("update.back", snapshot_id="../x", **no_word)["ok"] is False
+    assert op("update.back", snapshot_id="snap-1", **no_word)["ok"] is True and started[-1][0] == "snap-1"
     assert op("packages.add_missing")["result"] == [os.path.join(native_update.PREFIX, "current")]
     assert op("packages.check")["result"] is True and op("packages.host_set")["result"] is False
 

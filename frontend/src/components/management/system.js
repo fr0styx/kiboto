@@ -5,6 +5,7 @@
 import { checkFailed, checkFailedText, keepRevertReachable, notReadyReason } from './update-status.js';
 import { bringToFront } from '../dock.js';
 import { api } from '../../api.js';
+import { postWithOwnPassword } from '../admin-password.js';
 import { showToast, showConfirmToast, showPromptToast } from '../../toast.js';
 import { escapeHtml, copyTextToClipboard } from '../../utils.js';
 import { t } from '../../i18n.js';
@@ -32,12 +33,13 @@ export function busyList(body) {
 }
 
 /** Starts the update; when work is still running (a backup, a restore, a sync), asks first and
- *  only then updates anyway (NREL-14). */
-async function postUpdate(channel) {
+ *  only then updates anyway (NREL-14). A version older than this one on Kiboto OS asks for your
+ *  password first (OS10-DOOR-7): null when it was not given. */
+export async function postUpdate(channel) {
   // the server picks the image: the new name once it has the tag, the old one until then
   const body = { channel };
   try {
-    return await api.post('/api/system/updates/apply', body, { confirmed: true });
+    return await postWithOwnPassword('/api/system/updates/apply', body, { confirmed: true });
   } catch (err) {
     if (!err || err.error !== 'busy_jobs') throw err;
     const go = await new Promise((resolve) =>
@@ -50,7 +52,7 @@ async function postUpdate(channel) {
     );
     if (!go)
       throw new Error(t('updates.busy_later', 'Update postponed: try again when it has finished.'), { cause: err });
-    return api.post('/api/system/updates/apply', { ...body, anyway: true }, { confirmed: true });
+    return postWithOwnPassword('/api/system/updates/apply', { ...body, anyway: true }, { confirmed: true });
   }
 }
 
@@ -497,6 +499,12 @@ export async function applySystemUpdate() {
 
       try {
         const res = await postUpdate(channel);
+        if (res === null) {
+          // the password for an older version was not given: nothing was started
+          if (progressOverlay) progressOverlay.style.display = 'none';
+          if (applyBtn) applyBtn.disabled = false;
+          return;
+        }
         showToast(t('updates.started', 'The update has started. Kiboto reconnects when it is back.'), 'info');
 
         if (res && res.auto_restarting === false) {

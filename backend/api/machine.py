@@ -1029,19 +1029,54 @@ class StartOnceRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=96, pattern=r"^@kiboto-pre-[A-Za-z0-9._-]+$")
 
 
-@router.post("/system/machine/boot-environments/start-once", dependencies=[Depends(require_scope("system:config"))])
-async def start_from_copy_once(req: StartOnceRequest):
-    """The next start runs this copy kept before an update, the one after it the usual system (A4).
-    Kiboto never restarts the machine: the person does, when ready."""
+class CopyChoiceRequest(StartOnceRequest):
+    current_password: str = Field(
+        default="", max_length=256, description="A copy older than the release floor: your own password"
+    )
+
+
+async def _older_copy(op: str, here: Any, req: StartOnceRequest, principal: AuthenticatedPrincipal) -> Any:
+    """The root service's operation on a copy; a copy holding a Kiboto older than the release floor
+    only with the person's own password, which the root service checks itself (OS10-DOOR-7). Returns
+    the operation's answer, or the response asking for the password (409 admin_password_needed) or
+    saying it was wrong (403)."""
     from backend import door
+    from backend.services import release_floor
+
+    try:
+        return await asyncio.to_thread(
+            door.via,
+            op,
+            here,
+            name=req.name,
+            user_id=principal.user_id or "",
+            password=getattr(req, "current_password", ""),  # gitleaks:allow (the typed password field)
+        )
+    except (PermissionError, ValueError) as e:
+        if (asked := release_floor.refused_by_root(e)) is None:
+            raise
+        return asked
+
+
+@router.post("/system/machine/boot-environments/start-once", dependencies=[Depends(require_scope("system:config"))])
+async def start_from_copy_once(
+    req: CopyChoiceRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> Any:
+    """The next start runs this copy kept before an update, the one after it the usual system (A4).
+    Kiboto never restarts the machine: the person does, when ready. A copy older than the release
+    floor only with your own password (409 admin_password_needed until then)."""
+    from fastapi.responses import JSONResponse
+
     from backend.services import boot_environments
 
     if not machine_key.active():
         raise HTTPException(status_code=404, detail="Not found")
     try:
-        await asyncio.to_thread(door.via, "boot.start_once", boot_environments.start_once, name=req.name)
+        res = await _older_copy("boot.start_once", boot_environments.start_once, req, principal)
     except ValueError as e:
         raise ApiError(409, str(e), "boot_once", text=getattr(e, "text", None)) from e
+    if isinstance(res, JSONResponse):
+        return res
     return await asyncio.to_thread(boot_environments.boot_environment_status)
 
 
@@ -1095,8 +1130,8 @@ async def preview_promote_boot_environment(
 
 @router.post("/system/machine/boot-environments/promote", dependencies=[Depends(require_scope("system:config"))])
 async def promote_boot_environment(
-    req: StartOnceRequest, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
-):
+    req: CopyChoiceRequest, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> Any:
     """This copy becomes the main system at the next start; the current system is kept as a copy.
     The copy swaps itself in at that start (the running system can't be swapped while it runs).
     Kiboto never restarts the machine: the person does, when ready. `promote`: the copy chosen to
@@ -1104,8 +1139,10 @@ async def promote_boot_environment(
     from today: `keys` (key files added to it) and `passwords` (accounts whose password is today's).
     `folders`: people's private folders that move into it at that start (`move`) and those that stay
     where they are because its place has something in it (`stay`). A person's own sign-in only, and
-    confirmed first (428): it puts every account and key back as the copy had them."""
-    from backend import door
+    confirmed first (428): it puts every account and key back as the copy had them. A copy older than
+    the release floor only with your own password too (409 admin_password_needed until then)."""
+    from fastapi.responses import JSONResponse
+
     from backend.config import logger
     from backend.services import boot_environments
 
@@ -1117,7 +1154,7 @@ async def promote_boot_environment(
     refuse_unless_person(principal)
     confirm_or_raise(request, principal, "system.boot_promote", req.name)
     try:
-        res = await asyncio.to_thread(door.via, "boot.promote_copy", boot_environments.promote_copy, name=req.name)
+        res = await _older_copy("boot.promote_copy", boot_environments.promote_copy, req, principal)
     except ValueError as e:
         raise ApiError(409, str(e), "boot_promote", text=getattr(e, "text", None)) from e
     except (RuntimeError, OSError, subprocess.SubprocessError) as e:
@@ -1125,6 +1162,8 @@ async def promote_boot_environment(
         raise ApiError(
             500, "The copy could not be made the main system. The next start is the current system.", "boot_promote"
         ) from e
+    if isinstance(res, JSONResponse):
+        return res
     status = await asyncio.to_thread(boot_environments.boot_environment_status)
     carried = res.get("carried") if isinstance(res.get("carried"), dict) else {}
     return {

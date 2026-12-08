@@ -2041,6 +2041,7 @@ export default {
   "srv.boot_once_in_copy": "This start is from a copy already. Restart to return to the current system first.",
   "srv.boot_promote_in_copy": "This start is from a copy. Restart into the current system, then make the copy permanent.",
   "srv.boot_promote_no_kernel": "This copy has no kernel to start.",
+  "srv.older_needs_password": "This goes back to an older Kiboto, with security holes fixed since. Confirm with your password.",
   "srv.boot_once_promoting": "A copy is chosen to become the main system at the next start. Cancel that first.",
   "srv.boot_once_unknown": "There is no such copy.",
   "srv.vm_pci_bad_slot": "{slot} is not a PCI address.",

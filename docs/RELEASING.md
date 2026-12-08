@@ -58,12 +58,22 @@ decides.
 
 ## The lowest version Kiboto OS installs
 
-`LOWEST_VERSION` in `backend/services/native_update.py` is the oldest version a Kiboto OS machine
-installs as an update; the root service reads the version from inside the downloaded image. When a
-release fixes something in the root service, raise it to that release's version in the release
-commit, so no machine can be talked into installing the version with the bug again. It may never be
-higher than the version being released (a test checks). Revert, which goes back to a version kept on
-the machine, is not limited by it.
+`LOWEST_VERSION` in `backend/services/release_floor.py` is the release floor: the oldest version a
+Kiboto OS machine installs as an update; the root service reads the version from inside the
+downloaded image. When a release fixes something in the root service, raise it to that release's
+version in the release commit, so no machine can be talked into installing the version with the bug
+again. It may be at most one patch above the version in `backend/__init__.py` (a test checks): until
+the release raises that version, the running version counts as the floor, so a build of main still
+installs itself.
+
+The root service also asks for an administrator's password, which it checks against its own copy,
+before anything older:
+
+- installing a signed version older than the one running (one below the floor is never installed);
+- going back, in the app, to a kept release below the floor;
+- starting once from, or making permanent, a copy of the system holding a Kiboto below the floor.
+
+`kiboto revert` at the console and an update's own way back are not limited.
 
 ## What a release carries
 
@@ -107,7 +117,8 @@ variants (no suffix and `-core`).
    take its install image off the release page (`gh release delete-asset vBAD kiboto-vBAD-install.iso`).
 4. **Fix forward** with the next patch version. If the bad release has a bug in the root service,
    raise `LOWEST_VERSION` to the fixed version in that release, so no Kiboto OS machine can be
-   asked to install the bad one again.
+   asked to install the bad one again (or start a copy holding it without an administrator's
+   password).
 
 Machines that already updated stay on the bad version until the fixed one reaches their channel.
 Revert, in the app, takes one back to the version it had before the last update.

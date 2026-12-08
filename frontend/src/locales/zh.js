@@ -2041,6 +2041,7 @@ export default {
   "srv.boot_once_in_copy": "当前已从副本启动。请先重启以回到当前系统。",
   "srv.boot_promote_in_copy": "当前是从副本启动的。请先重启进入当前系统，再将该副本设为永久。",
   "srv.boot_promote_no_kernel": "此副本没有可启动的内核。",
+  "srv.older_needs_password": "这会回到较旧的 Kiboto，其中有之后已修复的安全漏洞。请输入你的密码确认。",
   "srv.boot_once_promoting": "已有一个副本被选为下次启动时的主系统。请先取消。",
   "srv.boot_once_unknown": "没有这个副本。",
   "srv.vm_pci_bad_slot": "{slot} 不是 PCI 地址。",

@@ -775,6 +775,7 @@ export default {
   "srv.nfs_unsafe": "NFS clients may not act as root or as a system account. Choose root_squash or all_squash, and user and group numbers from 1000 (or the file server's own, 65534 and 100).",
   "srv.no_pool_yet": "Make a storage pool first. Kiboto keeps no virtual machines, installer images or apps on the system disk.",
   "srv.note_too_long": "A note holds at most {max} bytes.",
+  "srv.older_needs_password": "This goes back to an older Kiboto, with security holes fixed since. Confirm with your password.",
   "srv.operator_mounts_need_admin": "{app} would reach {reasons}. An administrator's password is needed to allow it.",
   "srv.os_not_yet": "This is not available on Kiboto OS yet.",
   "srv.outside_hours_daily": "You can sign in every day from {start} to {end} (the server's time).",

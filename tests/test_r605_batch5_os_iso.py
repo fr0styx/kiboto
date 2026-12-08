@@ -147,7 +147,8 @@ async def test_promote_boot_environment_api_and_door_op(monkeypatch):
     monkeypatch.setattr(
         boot_environments,
         "promote_copy",
-        lambda name, data_dir="": called.update(name=name, data_dir=data_dir) or {"ok": True},
+        lambda name, data_dir="", **kw: called.update(name=name, data_dir=data_dir, **kw) or {"ok": True},
     )
-    assert host_door._boot_promote_copy("@kiboto-pre-20261201-010203") == {"ok": True}
+    assert host_door._boot_promote_copy("@kiboto-pre-20261201-010203", "", "") == {"ok": True}
+    assert called["older_ok"].password == ""  # the password is checked only for an older copy (OS10-DOOR-7)
     assert called["name"] == "@kiboto-pre-20261201-010203"

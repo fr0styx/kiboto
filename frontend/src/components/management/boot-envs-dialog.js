@@ -3,6 +3,7 @@
  * Backed by GET /api/system/machine/boot-environments; loaded on demand.
  */
 import { api } from '../../api.js';
+import { postWithOwnPassword } from '../admin-password.js';
 import { formatDateTime } from '../../format.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
@@ -438,7 +439,10 @@ export async function openBootEnvironmentsDialog() {
         ),
         async () => {
           try {
-            show(await api.post('/api/system/machine/boot-environments/start-once', { name }));
+            // a copy older than the release floor asks for your password first (the root service checks it)
+            const res = await postWithOwnPassword('/api/system/machine/boot-environments/start-once', { name });
+            if (!res) return; // the password was not given: nothing chosen
+            show(res);
             showToast(t('hbe.once_set', 'Chosen. Restart the machine when you are ready.'), 'success');
           } catch (err) {
             showToast(
@@ -458,7 +462,13 @@ export async function openBootEnvironmentsDialog() {
       confirmPromote(name, async () => {
         try {
           // asked just now: the server's own confirmation (428) takes this as the go-ahead
-          show(await api.post('/api/system/machine/boot-environments/promote', { name }, { confirmed: true }));
+          const res = await postWithOwnPassword(
+            '/api/system/machine/boot-environments/promote',
+            { name },
+            { confirmed: true }
+          );
+          if (!res) return;
+          show(res);
           showToast(
             t('hbe.promote_done', 'Chosen. The copy becomes the main system when you restart the machine.'),
             'success'

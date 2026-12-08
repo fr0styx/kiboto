@@ -339,28 +339,37 @@ def _sleep_after(minutes: int) -> list[dict[str, Any]]:
     return drive_sleep.apply(minutes)
 
 
-def _update_start(image: str, version: str) -> str:
+def _update_start(image: str, version: str, user_id: str, password: str) -> str:
     """An update, after the door's own check of the image's signature; the data folder and port
-    are the door's."""
+    are the door's. A version older than the running one only with an administrator's password,
+    checked here against root's own copy (OS10-DOOR-7): the image's own code says its version."""
     from backend import config
-    from backend.services import image_signature, native_update
+    from backend.services import image_signature, native_update, release_floor
 
     if version and not re.match(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,39}$", version):
         raise ValueError("version must be a version's name")
+    older_ok = release_floor.AdminWord(user_id, password)  # checked only for an older version
     digest = image_signature.install_allowed(image)
     # unpacked by the digest that was checked: a tag can point elsewhere a moment later (A14)
     return native_update.start(
-        image, version, config.DATA_DIR, config.PORT, unpack=image_signature.pinned_ref(image, digest)
+        image,
+        version,
+        config.DATA_DIR,
+        config.PORT,
+        unpack=image_signature.pinned_ref(image, digest),
+        older_ok=older_ok,
     )
 
 
-def _update_back(snapshot_id: str) -> None:
+def _update_back(snapshot_id: str, user_id: str, password: str) -> None:
+    """Back to a kept release; one older than the release floor only with an administrator's password."""
     from backend import config
-    from backend.services import native_update
+    from backend.services import native_update, release_floor
 
     if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$", snapshot_id):
         raise ValueError("snapshot_id must be a saved version's id")
-    native_update.start_back(snapshot_id, config.DATA_DIR, config.PORT)
+    older_ok = release_floor.AdminWord(user_id, password)
+    native_update.start_back(snapshot_id, config.DATA_DIR, config.PORT, older_ok=older_ok)
 
 
 def _usb(name: str) -> Callable[..., Any]:
@@ -1277,10 +1286,12 @@ TEXT, ON, MAYBE_TEXT, MAP, NUMBER, LIST = (str,), (bool,), (str, type(None)), (d
 LAST_UID = 60000  # Kiboto's account numbers: smb_accounts.FIRST_UID up to here
 
 
-def _boot_start_once(name: str) -> dict[str, Any]:
-    from backend.services import boot_environments
+def _boot_start_once(name: str, user_id: str, password: str) -> dict[str, Any]:
+    """A copy holding a Kiboto older than the release floor only with an administrator's password."""
+    from backend.services import boot_environments, release_floor
 
-    return boot_environments.start_once(name, data_dir=DATA_DIR)
+    older_ok = release_floor.AdminWord(user_id, password)
+    return boot_environments.start_once(name, data_dir=DATA_DIR, older_ok=older_ok)
 
 
 def _boot_cancel_once() -> dict[str, Any]:
@@ -1295,10 +1306,11 @@ def _boot_delete_copy(name: str) -> dict[str, Any]:
     return boot_environments.delete_copy(name, data_dir=DATA_DIR)
 
 
-def _boot_promote_copy(name: str) -> dict[str, Any]:
-    from backend.services import boot_environments
+def _boot_promote_copy(name: str, user_id: str, password: str) -> dict[str, Any]:
+    from backend.services import boot_environments, release_floor
 
-    return boot_environments.promote_copy(name, data_dir=DATA_DIR)
+    older_ok = release_floor.AdminWord(user_id, password)
+    return boot_environments.promote_copy(name, data_dir=DATA_DIR, older_ok=older_ok)
 
 
 def _boot_bring_back(name: str) -> dict[str, Any]:
@@ -1722,8 +1734,13 @@ OPERATIONS: dict[str, Operation] = {
     "fans.sysfs": Operation(_fan_file, {"path": TEXT, "value": NUMBER}, max_len=128),
     "fans.ec_pwm": Operation(_fan_register, {"channel": NUMBER, "pwm_val": NUMBER}),
     # updates and packages (ADR 0006 step 5)
-    "update.start": Operation(_update_start, {"image": TEXT, "version": TEXT}, max_len=320),
-    "update.back": Operation(_update_back, {"snapshot_id": TEXT}, max_len=128, at_once=1),
+    # an older version only with an administrator's password, checked here (OS10-DOOR-7)
+    "update.start": Operation(
+        _update_start, {"image": TEXT, "version": TEXT, "user_id": TEXT, "password": TEXT}, max_len=320
+    ),
+    "update.back": Operation(
+        _update_back, {"snapshot_id": TEXT, "user_id": TEXT, "password": TEXT}, max_len=256, at_once=1
+    ),
     "packages.add_missing": Operation(_packages("add_missing"), {}),
     "sftp.start": Operation(_sftp("start_unit_here"), {"port": NUMBER}),
     "sftp.stop": Operation(_sftp("stop_unit_here"), {}),
@@ -1863,9 +1880,9 @@ OPERATIONS: dict[str, Operation] = {
         _storage("make_share_folder", _share_folder), {"path": TEXT, "quota_bytes": NUMBER}, max_len=4096
     ),
     # "Start from this copy once" (A4): the choice is written for GRUB, nothing restarts here
-    "boot.start_once": Operation(_boot_start_once, {"name": TEXT}, max_len=96),
+    "boot.start_once": Operation(_boot_start_once, {"name": TEXT, "user_id": TEXT, "password": TEXT}, max_len=256),
     "boot.cancel_once": Operation(_boot_cancel_once, {}),
-    "boot.promote_copy": Operation(_boot_promote_copy, {"name": TEXT}, max_len=96),
+    "boot.promote_copy": Operation(_boot_promote_copy, {"name": TEXT, "user_id": TEXT, "password": TEXT}, max_len=256),
     "boot.promote_preview": Operation(_boot_promote_preview, {"name": TEXT}, max_len=96),
     "boot.delete_copy": Operation(_boot_delete_copy, {"name": TEXT}, max_len=96),
     "boot.bring_back": Operation(_boot_bring_back, {"name": TEXT}, max_len=96),

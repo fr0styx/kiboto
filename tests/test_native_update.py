@@ -10,7 +10,7 @@ import tarfile
 
 import pytest
 
-from backend.services import docker_client
+from backend.services import docker_client, release_floor
 from backend.services import native_update as nu
 
 
@@ -752,7 +752,7 @@ def test_an_image_older_than_the_lowest_version_is_not_installed(tmp_path, monke
     run = Runs()
     with pytest.raises(
         nu.UpdateFailed,
-        match=r"installs Kiboto " + re.escape(nu.LOWEST_VERSION) + r" or newer, and the image is 2\.0\.5",
+        match=r"installs Kiboto " + re.escape(release_floor.shown()) + r" or newer, and the image is 2\.0\.5",
     ):
         nu.prepare("img", "9.9.9", str(tmp_path), run)  # named as a new version: still refused
     assert not os.listdir(tmp_path / "releases") and not run.did("pip")  # nothing of it ran
@@ -782,11 +782,126 @@ def test_the_version_is_read_from_the_image(tmp_path, line, found):
     assert nu.version_of(str(tmp_path / "nothing")) is None
 
 
-def test_the_lowest_version_is_never_above_this_one():
+def test_the_lowest_version_is_at_most_the_release_that_ships_it():
+    """The floor may be the next patch release (the one that ships the fix raises the version to it),
+    never further ahead; until then the version running counts (release_floor.floor)."""
     from backend import __version__
 
     lowest = tuple(int(x) for x in nu.LOWEST_VERSION.split("."))
-    assert lowest <= tuple(int(x) for x in __version__.split("-")[0].split("."))
+    major, minor, patch = (int(x) for x in __version__.split("-")[0].split("."))
+    assert lowest <= (major, minor, patch + 1)
+    assert release_floor.floor() == min(lowest, (major, minor, patch))
+
+
+@pytest.mark.parametrize(
+    "running, floor",
+    [("2.1.3", (2, 1, 3)), ("2.1.4", (2, 1, 4)), ("2.2.0-rc1", (2, 1, 4)), ("2.1.3-dev", (2, 1, 3))],
+)
+def test_the_floor_is_the_lowest_version_or_the_running_one_if_lower(monkeypatch, running, floor):
+    import backend
+
+    monkeypatch.setattr(release_floor, "LOWEST_VERSION", "2.1.4")
+    monkeypatch.setattr(backend, "__version__", running)
+    assert release_floor.floor() == floor
+    assert release_floor.below_floor((2, 1, 2)) and release_floor.below_floor(None)
+    assert not release_floor.below_floor(floor)
+
+
+def _image_of(version: str) -> dict:
+    body = f'__version__ = "{version}"\n'.encode()
+    return {**IMAGE, "backend": tar_of({"backend/__init__.py": body, "backend/main.py": b"x\n"})}
+
+
+@pytest.fixture
+def at_216(monkeypatch):
+    """This machine runs 2.1.6 with the floor at 2.1.4 (OS10-DOOR-7)."""
+    import backend
+
+    monkeypatch.setattr(release_floor, "LOWEST_VERSION", "2.1.4")
+    monkeypatch.setattr(backend, "__version__", "2.1.6")
+
+
+def test_an_older_image_above_the_floor_needs_an_administrators_password(tmp_path, monkeypatch, at_216):
+    Docker(monkeypatch, parts=_image_of("2.1.5"))
+    with pytest.raises(nu.UpdateFailed, match=re.escape(release_floor.NEEDS_PASSWORD)):
+        nu.prepare("img", "9.9.9", str(tmp_path), Runs(), older_ok=False)  # the name asked for does not count
+    assert not os.listdir(tmp_path / "releases")
+    checked = []
+    monkeypatch.setattr(release_floor, "admin_said_yes", lambda user_id, password: checked.append(user_id) or True)
+    assert nu.prepare("img", "2.1.5", str(tmp_path), Runs(), older_ok=release_floor.AdminWord("u1", "pw"))
+    assert checked == ["u1"]
+
+
+def test_below_the_floor_is_refused_even_with_a_password(tmp_path, monkeypatch, at_216):
+    Docker(monkeypatch, parts=_image_of("2.1.3"))
+    with pytest.raises(nu.UpdateFailed, match=r"installs Kiboto 2\.1\.4 or newer, and the image is 2\.1\.3"):
+        nu.prepare("img", "2.1.3", str(tmp_path), Runs(), older_ok=True)
+
+
+def test_a_newer_image_never_asks_for_the_password(tmp_path, monkeypatch, at_216):
+    Docker(monkeypatch, parts=_image_of("2.1.7"))
+
+    def never(user_id, password):
+        raise AssertionError("the password is checked only for an older version")
+
+    monkeypatch.setattr(release_floor, "admin_said_yes", never)
+    assert nu.prepare("img", "2.1.7", str(tmp_path), Runs(), older_ok=release_floor.AdminWord("u1", "wrong"))
+
+
+def test_a_wrong_password_for_an_older_image_installs_nothing(tmp_path, monkeypatch, at_216):
+    from backend.services import admin_verifiers
+
+    Docker(monkeypatch, parts=_image_of("2.1.5"))
+
+    def wrong(user_id, password):
+        raise PermissionError("The password is not right.")
+
+    monkeypatch.setattr(admin_verifiers, "check_admin_here", wrong)
+    with pytest.raises(PermissionError, match="not right"):
+        nu.prepare("img", "2.1.5", str(tmp_path), Runs(), older_ok=release_floor.AdminWord("u1", "nope"))
+    assert release_floor.admin_said_yes("u1", "") is False  # no password: nothing is checked, nothing older
+
+
+def test_going_back_to_a_kept_release_below_the_floor_needs_the_password(machine, tmp_path, monkeypatch, at_216):
+    from backend.services import data_snapshot
+
+    monkeypatch.setattr(data_snapshot, "snapshot_root", lambda d: str(tmp_path / "data" / "backups" / "pre-update"))
+    _snapshot(tmp_path, "a")
+    nu.point_at(machine["b"], machine["prefix"])
+    (tmp_path / "releases" / "a" / "backend").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "releases" / "a" / "backend" / "__init__.py").write_text('__version__ = "2.1.2"\n')
+    seen = []
+    run = lambda cmd, timeout=60: seen.append(cmd) or (0, "")  # noqa: E731
+    sid = "20261122-171952-before-update"
+    with pytest.raises(nu.UpdateFailed, match=re.escape(release_floor.NEEDS_PASSWORD)):
+        nu._start_back_here(sid, machine["data"], 8082, machine["prefix"], run, older_ok=False)
+    assert seen == []  # nothing was handed over
+    nu._start_back_here(sid, machine["data"], 8082, machine["prefix"], run, older_ok=True)
+    assert [c for c in seen if c[0] == "systemd-run"]
+    nu._let_go(nu._take_over(machine["prefix"]))
+    (tmp_path / "releases" / "a" / "backend" / "__init__.py").write_text('__version__ = "2.1.5"\n')
+    seen.clear()
+    nu._start_back_here(sid, machine["data"], 8082, machine["prefix"], run, older_ok=False)  # above the floor
+    assert [c for c in seen if c[0] == "systemd-run"]
+
+
+def test_the_door_passes_the_password_on_and_checks_it_only_when_needed(monkeypatch):
+    from backend.services import host_door
+
+    assert set(host_door.OPERATIONS["update.start"].args) == {"image", "version", "user_id", "password"}
+    assert set(host_door.OPERATIONS["update.back"].args) == {"snapshot_id", "user_id", "password"}
+    asked = {}
+    monkeypatch.setattr(nu, "start_back", lambda sid, data, port, **kw: asked.update(kw))
+    host_door._update_back("s1", "u1", "pw")
+    word = asked["older_ok"]
+    assert isinstance(word, release_floor.AdminWord) and (word.user_id, word.password) == ("u1", "pw")
+    from backend.services import image_signature
+
+    monkeypatch.setattr(image_signature, "install_allowed", lambda image: "sha256:1")
+    monkeypatch.setattr(image_signature, "pinned_ref", lambda image, digest: image + "@" + digest)
+    monkeypatch.setattr(nu, "start", lambda *a, **kw: asked.update(kw) or "rel")
+    assert host_door._update_start("img", "2.1.5", "u2", "pw2") == "rel"
+    assert asked["older_ok"].user_id == "u2" and asked["unpack"] == "img@sha256:1"
 
 
 class Images:
@@ -1030,7 +1145,7 @@ def test_the_update_unpacks_what_it_is_told_to(monkeypatch, tmp_path):
 
     seen = []
     monkeypatch.setattr(
-        native_update, "prepare", lambda image, version, prefix, run: seen.append(image) or str(tmp_path)
+        native_update, "prepare", lambda image, version, prefix, run, **_kw: seen.append(image) or str(tmp_path)
     )
     native_update.start(
         "repo:tag",

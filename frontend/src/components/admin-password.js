@@ -50,17 +50,18 @@ function words(info) {
  * any other failure is thrown as api.post throws it.
  * @param {string} url
  * @param {Record<string, any>} [body]
+ * @param {Record<string, any>} [options] api.post's own (e.g. {confirmed: true}), for both posts
  * @returns {Promise<any>}
  */
-export async function postWithOwnPassword(url, body = {}) {
+export async function postWithOwnPassword(url, body = {}, options = {}) {
   try {
-    return await api.post(url, body);
+    return await api.post(url, body, options);
   } catch (e) {
     const err = /** @type {any} */ (e);
     if (err?.status !== 409 || err?.error !== ADMIN_PASSWORD_NEEDED) throw e;
     return askElevationPassword(
       { code_needed: false },
-      (creds) => api.post(url, { ...body, current_password: creds.current_password }), // gitleaks:allow (the typed password field)
+      (creds) => api.post(url, { ...body, current_password: creds.current_password }, options), // gitleaks:allow (the typed password field)
       words(err.body)
     );
   }

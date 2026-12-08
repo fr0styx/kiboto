@@ -2041,6 +2041,7 @@ export default {
   "srv.boot_once_in_copy": "Ce démarrage se fait déjà depuis une copie. Redémarrez d’abord pour revenir au système actuel.",
   "srv.boot_promote_in_copy": "Ce démarrage se fait depuis une copie. Redémarrez sur le système actuel, puis rendez la copie permanente.",
   "srv.boot_promote_no_kernel": "Cette copie n’a pas de noyau pour démarrer.",
+  "srv.older_needs_password": "Cela revient à une version plus ancienne de Kiboto, avec des failles de sécurité corrigées depuis. Confirmez avec votre mot de passe.",
   "srv.boot_once_promoting": "Une copie est choisie pour devenir le système principal au prochain démarrage. Annulez cela d’abord.",
   "srv.boot_once_unknown": "Cette copie n’existe pas.",
   "srv.vm_pci_bad_slot": "{slot} n'est pas une adresse PCI.",

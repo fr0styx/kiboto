@@ -30,7 +30,7 @@ from typing import Any
 
 from backend.config import HOST_PROC, logger
 from backend.errors import SaidError
-from backend.services import boot_carry, boot_nested
+from backend.services import boot_carry, boot_nested, release_floor
 
 BOOT_ENV_PREFIX = "kiboto-pre-"
 _COPY_NAME = re.compile(r"^@" + re.escape(BOOT_ENV_PREFIX) + r"[A-Za-z0-9._+-]{1,80}$")
@@ -808,9 +808,14 @@ def promote_copy(
     grub_script_path: str = GRUB_SCRIPT,
     data_dir: str = "",
     now: float | None = None,
+    user_id: str = "",
+    password: str = "",
+    older_ok: bool | release_floor.AdminWord | None = None,
 ) -> dict[str, Any]:
     """Root: `name` becomes the main system at the next start; the current one is kept as a copy.
-    Nothing restarts here: the person restarts when they are ready."""
+    Nothing restarts here: the person restarts when they are ready. A copy older than the release
+    floor only with an administrator's password (`older_ok`, older_copy_refused)."""
+    allowed = _older_ok(older_ok, user_id, password)
     info = detect_root_layout() if layout is None else layout
     runner = run_fn or _default_run
     if info.get("root_fs") != "btrfs" or not info.get("menu_entries"):
@@ -838,6 +843,7 @@ def promote_copy(
             copies = _copies(top)
             if name not in [c["name"] for c in copies]:
                 raise SaidError("There is no such copy.", "boot_once_unknown")
+            older_copy_refused(os.path.join(top, name), allowed)
             current = os.path.join(top, "@rootfs")
             staged = os.path.join(top, STAGED)
             disk = (runner(["blkid", "-s", "UUID", "-o", "value", root]).stdout or "").strip()
@@ -1100,6 +1106,21 @@ def once_choice(runner: Run | None = None, esp: str = ESP) -> str:
     return m.group(1) if m else ""
 
 
+def older_copy_refused(copy_root: str, older_ok: bool | release_floor.AdminWord) -> None:
+    """A copy whose Kiboto is older than the release floor (or whose version can't be read) starts
+    only with an administrator's password, checked by the root service (OS10-DOOR-7): it would
+    bring back holes fixed since. A copy without Kiboto has none of Kiboto's to bring back."""
+    has, found = release_floor.kiboto_in_copy(copy_root)
+    if has and release_floor.below_floor(found) and not release_floor.allowed(older_ok):
+        raise SaidError(release_floor.SAID, "older_needs_password")
+
+
+def _older_ok(
+    older_ok: bool | release_floor.AdminWord | None, user_id: str, password: str
+) -> bool | release_floor.AdminWord:
+    return release_floor.AdminWord(user_id, password) if older_ok is None else older_ok
+
+
 def start_once(
     name: str,
     *,
@@ -1109,9 +1130,14 @@ def start_once(
     top: str = TOP,
     grub_script_path: str = GRUB_SCRIPT,
     data_dir: str = "",
+    user_id: str = "",
+    password: str = "",
+    older_ok: bool | release_floor.AdminWord | None = None,
 ) -> dict[str, Any]:
     """Root: the next start runs `name`, a copy kept before an update; the one after it the usual
-    system. Nothing restarts here: the person restarts when they are ready."""
+    system. Nothing restarts here: the person restarts when they are ready. A copy older than the
+    release floor only with an administrator's password (`older_ok`, older_copy_refused)."""
+    allowed = _older_ok(older_ok, user_id, password)
     info = detect_root_layout() if layout is None else layout
     runner = run_fn or _default_run
     if info.get("root_fs") != "btrfs" or not info.get("menu_entries"):
@@ -1139,6 +1165,7 @@ def start_once(
         copies = _copies_seen(top, runner)
         if name not in [c["name"] for c in copies]:
             raise SaidError("There is no such copy.", "boot_once_unknown")
+        older_copy_refused(os.path.join(top, name), allowed)
         if ONCE_MARK not in _read_first(grub_script_path):  # a menu written before this existed
             disk = (runner(["blkid", "-s", "UUID", "-o", "value", root]).stdout or "").strip()
             _write(grub_script_path, grub_script(top, disk, copies, uuid), 0o755)

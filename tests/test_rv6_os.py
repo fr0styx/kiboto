@@ -186,14 +186,14 @@ def test_the_update_route_says_still_getting_ready_and_busy(monkeypatch):
 
     monkeypatch.setattr(system, "machines_first", lambda *a: None)
 
-    def still(*a):
+    def still(*a, **_kw):
         raise nu.StillGettingReady("lost")
 
     monkeypatch.setattr(nu, "start", still)
     out = asyncio.run(system._apply_natively("img", "9.9.9", "stable", None))
     assert out["status"] == "preparing" and out["since"] > 0 and "still getting the update ready" in out["message"]
 
-    def busy(*a):
+    def busy(*a, **_kw):
         raise nu.UpdateBusy(nu.BUSY)
 
     monkeypatch.setattr(nu, "start", busy)

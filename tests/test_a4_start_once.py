@@ -144,7 +144,8 @@ def test_the_door_has_both_operations():
     from backend.services import host_door
 
     assert {"boot.start_once", "boot.cancel_once"} <= set(host_door.OPERATIONS)
-    assert set(host_door.OPERATIONS["boot.start_once"].args) == {"name"}
+    # a copy older than the release floor: the password goes to the root service, which checks it
+    assert set(host_door.OPERATIONS["boot.start_once"].args) == {"name", "user_id", "password"}
 
 
 def test_the_routes_choose_cancel_and_refuse(client, auth_headers, monkeypatch):
@@ -163,7 +164,8 @@ def test_the_routes_choose_cancel_and_refuse(client, auth_headers, monkeypatch):
     monkeypatch.setattr(be, "boot_environment_status", lambda **k: {"root_fs": "btrfs", "start_once": NAME})
     h = auth_headers
     r = client.post("/api/system/machine/boot-environments/start-once", json={"name": NAME}, headers=h)
-    assert r.status_code == 200 and r.json()["start_once"] == NAME and asked[-1] == ("boot.start_once", {"name": NAME})
+    assert r.status_code == 200 and r.json()["start_once"] == NAME
+    assert asked[-1][0] == "boot.start_once" and asked[-1][1]["name"] == NAME and asked[-1][1]["password"] == ""
     r = client.post("/api/system/machine/boot-environments/start-once", json={"name": "@kiboto-pre-gone-1"}, headers=h)
     assert r.status_code == 409 and r.json()["text"]["msg_key"] == "srv.boot_once_unknown"
     bad = client.post("/api/system/machine/boot-environments/start-once", json={"name": "../etc"}, headers=h)
@@ -210,3 +212,100 @@ def test_the_list_is_written_whole_and_never_through_a_link(machine, tmp_path):
     assert victim.read_text() == "keep"
     assert not status.is_symlink() and json.loads(status.read_text())["copies"][0]["name"] == NAME
     assert [p.name for p in machine["data"].iterdir() if p.name.endswith(".part") and not p.is_symlink()] == []
+
+
+# --- OS10-DOOR-7: a copy holding a Kiboto older than the release floor -----------------------------
+def _kiboto_in(copy: Path, version: str, release: str = "2.1.2-abc1234-20261120") -> None:
+    rel = copy / "opt" / "kiboto" / "releases" / release / "backend"
+    rel.mkdir(parents=True)
+    (rel / "__init__.py").write_text(f'__version__ = "{version}"\n')
+    (copy / "opt" / "kiboto" / "current").symlink_to(f"/opt/kiboto/releases/{release}")
+
+
+@pytest.fixture
+def at_216(monkeypatch):
+    import backend
+    from backend.services import release_floor
+
+    monkeypatch.setattr(release_floor, "LOWEST_VERSION", "2.1.4")
+    monkeypatch.setattr(backend, "__version__", "2.1.6")
+
+
+def test_a_copy_older_than_the_floor_starts_only_with_the_password(machine, at_216, monkeypatch):
+    from backend.services import release_floor
+
+    _kiboto_in(machine["top"] / NAME, "2.1.2")
+    with pytest.raises(SaidError) as e:
+        _start(machine)
+    assert e.value.text["msg_key"] == "srv.older_needs_password"  # gitleaks:allow (a text key)
+    assert machine["env"] == {}  # nothing chosen
+    checked = []
+    monkeypatch.setattr(release_floor, "admin_said_yes", lambda user_id, password: checked.append(user_id) or True)
+    assert be.start_once(
+        NAME,
+        layout=LAYOUT,
+        run_fn=machine["run"],
+        esp=str(machine["esp"]),
+        top=str(machine["top"]),
+        grub_script_path=str(machine["grub"]),
+        data_dir=str(machine["data"]),
+        user_id="u1",
+        password="pw",
+    ) == {"ok": True, "once": NAME}
+    assert checked == ["u1"]
+
+
+def test_a_copy_at_the_floor_or_without_kiboto_needs_no_password(machine, at_216, monkeypatch):
+    from backend.services import release_floor
+
+    monkeypatch.setattr(release_floor, "admin_said_yes", lambda *a: (_ for _ in ()).throw(AssertionError("asked")))
+    assert _start(machine)["ok"]  # no Kiboto in it: none of Kiboto's holes to bring back
+    _kiboto_in(machine["top"] / NAME, "2.1.4")
+    assert _start(machine)["ok"]
+
+
+def test_a_copys_version_is_read_inside_it_never_through_a_link(machine, tmp_path):
+    from backend.services import release_floor
+
+    copy = machine["top"] / NAME
+    assert release_floor.kiboto_in_copy(str(copy)) == (False, None)
+    outside = tmp_path / "outside"
+    _kiboto_in(outside, "9.9.9")
+    (copy / "opt").symlink_to(outside / "opt")  # the copy's /opt leads elsewhere: not read
+    assert release_floor.kiboto_in_copy(str(copy)) == (True, None)
+    (copy / "opt").unlink()
+    _kiboto_in(copy, "2.1.5")
+    assert release_floor.kiboto_in_copy(str(copy)) == (True, (2, 1, 5))
+    (copy / "opt" / "kiboto" / "current").unlink()
+    (copy / "opt" / "kiboto" / "current").symlink_to("/opt/kiboto/releases/..")
+    assert release_floor.kiboto_in_copy(str(copy)) == (True, None)
+
+
+def test_the_route_asks_for_the_password_for_an_older_copy_and_passes_it_on(client, auth_headers, monkeypatch):
+    from backend import door, machine_key
+    from backend.services import release_floor
+
+    monkeypatch.setattr(machine_key, "active", lambda: True)
+    monkeypatch.setattr(be, "boot_environment_status", lambda **k: {"root_fs": "btrfs", "start_once": NAME})
+    asked = []
+
+    def via(op, here, **args):
+        asked.append(args)
+        if not args["password"]:
+            raise SaidError(release_floor.SAID, "older_needs_password")
+        if args["password"] != "right":
+            raise PermissionError("The password is not right.")
+        return {"ok": True}
+
+    monkeypatch.setattr(door, "via", via)
+    url = "/api/system/machine/boot-environments/start-once"
+    r = client.post(url, json={"name": NAME}, headers=auth_headers)
+    assert r.status_code == 409 and r.json()["error"] == "admin_password_needed"
+    assert r.json()["text"]["msg_key"] == "srv.older_needs_password"  # gitleaks:allow (a text key)
+    r = client.post(url, json={"name": NAME, "current_password": "wrong"}, headers=auth_headers)
+    assert r.status_code == 403 and r.json()["error"] == "reauth_failed"
+    r = client.post(url, json={"name": NAME, "current_password": "right"}, headers=auth_headers)
+    assert r.status_code == 200 and asked[-1]["user_id"]
+    monkeypatch.setattr(door, "via", lambda op, here, **a: (_ for _ in ()).throw(door.RootServiceDown()))
+    r = client.post(url, json={"name": NAME, "current_password": "right"}, headers=auth_headers)
+    assert r.status_code != 403  # the root service down is never said as a wrong password

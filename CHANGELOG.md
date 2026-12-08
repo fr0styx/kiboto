@@ -254,6 +254,8 @@ Administrators signed in through a sign-in proxy (Authelia, Authentik) no longer
 
 For people with an age limit, an archive or disc image named like a film or show their limit hides is refused like the video itself: it can't be opened, extracted, downloaded, copied or renamed, and the refusal says why.
 
+Kiboto OS: the lowest version an update installs is now 2.1.4. Installing an older version, going back to a kept release older than that, or starting or making permanent a copy of the system from before it asks for an administrator's password, checked by the root service.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

@@ -2041,6 +2041,7 @@ export default {
   "srv.boot_once_in_copy": "Este arranque ya es desde una copia. Reinicia primero para volver al sistema actual.",
   "srv.boot_promote_in_copy": "Este arranque es desde una copia. Reinicia en el sistema actual y luego haz permanente la copia.",
   "srv.boot_promote_no_kernel": "Esta copia no tiene un kernel con el que arrancar.",
+  "srv.older_needs_password": "Esto vuelve a un Kiboto más antiguo, con fallos de seguridad corregidos desde entonces. Confirma con tu contraseña.",
   "srv.boot_once_promoting": "Hay una copia elegida para pasar a ser el sistema principal en el próximo arranque. Cancélalo primero.",
   "srv.boot_once_unknown": "No existe esa copia.",
   "srv.vm_pci_bad_slot": "{slot} no es una dirección PCI.",

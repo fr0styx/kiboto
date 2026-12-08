@@ -1592,6 +1592,12 @@
       "title": "Channel",
       "type": "string"
      },
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
      "revert": {
       "default": false,
       "title": "Revert",
@@ -4837,6 +4843,29 @@
      "status"
     ],
     "title": "CopyCancelResponse",
+    "type": "object"
+   },
+   "CopyChoiceRequest": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "description": "A copy older than the release floor: your own password",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 96,
+      "minLength": 1,
+      "pattern": "^@kiboto-pre-[A-Za-z0-9._-]+$",
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "CopyChoiceRequest",
     "type": "object"
    },
    "CopyConfirmRequest": {
@@ -58980,50 +59009,6 @@
     "title": "ProgressIn",
     "type": "object"
    },
-   "PromoteBootEnvironmentResponse": {
-    "additionalProperties": true,
-    "description": "POST /system/machine/boot-environments/promote",
-    "properties": {
-     "carried": {
-      "anyOf": [
-       {},
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Carried"
-     },
-     "folders": {
-      "anyOf": [
-       {},
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Folders"
-     },
-     "previous_saved_as": {
-      "anyOf": [
-       {},
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Previous Saved As"
-     },
-     "promote": {
-      "anyOf": [
-       {},
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Promote"
-     }
-    },
-    "title": "PromoteBootEnvironmentResponse",
-    "type": "object"
-   },
    "PublicAppIn": {
     "properties": {
      "funnel_port": {
@@ -64907,36 +64892,6 @@
      }
     },
     "title": "StartCopyResponse",
-    "type": "object"
-   },
-   "StartFromCopyOnceResponse": {
-    "additionalProperties": true,
-    "description": "POST /system/machine/boot-environments/start-once",
-    "properties": {
-     "root_fs": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Root Fs"
-     },
-     "start_once": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Start Once"
-     }
-    },
-    "title": "StartFromCopyOnceResponse",
     "type": "object"
    },
    "StartIn": {
@@ -118765,13 +118720,13 @@
   },
   "/api/v1/system/machine/boot-environments/promote": {
    "post": {
-    "description": "This copy becomes the main system at the next start; the current system is kept as a copy.\nThe copy swaps itself in at that start (the running system can't be swapped while it runs).\nKiboto never restarts the machine: the person does, when ready. `promote`: the copy chosen to\nbecome the main system at the next start. `carried`: what the copy keeps\nfrom today: `keys` (key files added to it) and `passwords` (accounts whose password is today's).\n`folders`: people's private folders that move into it at that start (`move`) and those that stay\nwhere they are because its place has something in it (`stay`). A person's own sign-in only, and\nconfirmed first (428): it puts every account and key back as the copy had them.",
+    "description": "This copy becomes the main system at the next start; the current system is kept as a copy.\nThe copy swaps itself in at that start (the running system can't be swapped while it runs).\nKiboto never restarts the machine: the person does, when ready. `promote`: the copy chosen to\nbecome the main system at the next start. `carried`: what the copy keeps\nfrom today: `keys` (key files added to it) and `passwords` (accounts whose password is today's).\n`folders`: people's private folders that move into it at that start (`move`) and those that stay\nwhere they are because its place has something in it (`stay`). A person's own sign-in only, and\nconfirmed first (428): it puts every account and key back as the copy had them. A copy older than\nthe release floor only with your own password too (409 admin_password_needed until then).",
     "operationId": "promote_boot_environment_api_v1_system_machine_boot_environments_promote_post",
     "requestBody": {
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/StartOnceRequest"
+        "$ref": "#/components/schemas/CopyChoiceRequest"
        }
       }
      },
@@ -118782,7 +118737,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/PromoteBootEnvironmentResponse"
+         "title": "Response Promote Boot Environment Api V1 System Machine Boot Environments Promote Post"
         }
        }
       },
@@ -118886,13 +118841,13 @@
     ]
    },
    "post": {
-    "description": "The next start runs this copy kept before an update, the one after it the usual system (A4).\nKiboto never restarts the machine: the person does, when ready.",
+    "description": "The next start runs this copy kept before an update, the one after it the usual system (A4).\nKiboto never restarts the machine: the person does, when ready. A copy older than the release\nfloor only with your own password (409 admin_password_needed until then).",
     "operationId": "start_from_copy_once_api_v1_system_machine_boot_environments_start_once_post",
     "requestBody": {
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/StartOnceRequest"
+        "$ref": "#/components/schemas/CopyChoiceRequest"
        }
       }
      },
@@ -118903,7 +118858,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/StartFromCopyOnceResponse"
+         "title": "Response Start From Copy Once Api V1 System Machine Boot Environments Start Once Post"
         }
        }
       },
@@ -121619,7 +121574,7 @@
   },
   "/api/v1/system/updates/apply": {
    "post": {
-    "description": "Pulls the latest Kiboto image and initiates a graceful self-update.",
+    "description": "Pulls the latest Kiboto image and initiates a graceful self-update. Kiboto OS: a version older than\nthis one only with your own password (409 admin_password_needed until then), checked by the root\nservice, which reads the version from the image itself (OS10-DOOR-7).",
     "operationId": "post_apply_system_update_api_v1_system_updates_apply_post",
     "requestBody": {
      "content": {
