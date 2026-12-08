@@ -900,6 +900,8 @@ Drive Health on a virtual machine's disks: the model reads "Virtual disk", no se
 
 Photo settings opens as a solid panel inside the Photos window instead of a see-through sheet over all of it.
 
+A storage pool made after Kiboto started no longer shows as Not found with a critical alert while it is mounted and in use.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

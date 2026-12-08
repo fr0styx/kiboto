@@ -13,6 +13,7 @@ import os
 from collections.abc import Callable
 
 from backend import door, door_places
+from backend.hardware import findmnt_said
 
 Runner = Callable[[list[str]], tuple[int, str, str]]
 SYSTEM_MOUNTS = ("/", "/boot", "/boot/efi")
@@ -26,7 +27,7 @@ def mount_of(name: str, fs_type: str, mountpoint: str, uuid: str, run: Runner) -
     if fs_type == "zfs":
         return mp if dict(door_places.sources()).get(mp) == name else ""
     code, out, _ = run(["findmnt", "-rno", "UUID", "-M", mp])
-    return mp if code == 0 and uuid and out.strip() == uuid else ""
+    return mp if code == 0 and uuid and findmnt_said.top(out) == uuid else ""
 
 
 def checked(name: str, fs_type: str, mountpoint: str, uuid: str, run: Runner) -> str:
@@ -88,6 +89,6 @@ def uuids_at(folders: tuple[str, ...], run: Runner) -> set[str]:
     out = set()
     for mp in folders:
         code, said, _ = run(["findmnt", "-rno", "UUID", "-M", mp])
-        if code == 0 and said.strip():
-            out.add(said.strip())
+        if code == 0 and findmnt_said.top(said):
+            out.add(findmnt_said.top(said))
     return out

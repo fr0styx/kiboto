@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from backend import door, legacy_names
 from backend.config import HOST_DEV, HOST_PROC, HOST_SYS, POOL_PATH, logger
 from backend.fsutil import atomic_write_json, child_path, held_path, read_small_file
-from backend.hardware import fs_quota
+from backend.hardware import findmnt_said, fs_quota
 from backend.hardware.pal import base as pal_base
 from backend.hardware.pal import pool_registry, pool_rules, system_disk, worm_locks
 from backend.hardware.pal.base import (
@@ -315,8 +315,8 @@ def _never_the_system_disk(
 
     _c, uuid, _e = run(["findmnt", "-rno", "UUID", "-M", mnt])
     _c, src, _e = run(["findmnt", "-rno", "SOURCE", "-M", mnt])
-    source = src.strip().split("[", 1)[0]  # btrfs adds the subvolume: /dev/sdb[/@shares]
-    uuid = uuid.strip()
+    source = findmnt_said.top(src).split("[", 1)[0]  # btrfs adds the subvolume: /dev/sdb[/@shares]
+    uuid = findmnt_said.top(uuid)
     system = (uuid and uuid in pool_live.system_uuids(run)) or (
         source.startswith("/dev/") and os.path.realpath(source) in pool_live.system_devices(run)
     )
@@ -2396,10 +2396,11 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 with contextlib.suppress(OSError):
                     os.rmdir(mnt)
             if code == 0 and fs_lower in pool_registry.KINDS:
-                _c, uuid, _e = self._run_cmd(["findmnt", "-rno", "UUID", "-M", mnt])
+                _c, said, _e = self._run_cmd(["findmnt", "-rno", "UUID", "-M", mnt])
                 _c, src, _e = self._run_cmd(["findmnt", "-rno", "SOURCE", "-M", mnt])
-                members, profile = imported_members(fs_lower, uuid.strip(), src.strip())
-                pool_registry.record(pool_id, fs_lower, profile, uuid.strip(), members, mnt, origin="imported")
+                uuid = findmnt_said.top(said)
+                members, profile = imported_members(fs_lower, uuid, findmnt_said.top(src))
+                pool_registry.record(pool_id, fs_lower, profile, uuid, members, mnt, origin="imported")
             return {
                 "status": "imported" if code == 0 else "error",
                 "pool_id": pool_id,

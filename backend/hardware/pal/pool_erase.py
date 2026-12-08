@@ -20,7 +20,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from backend.hardware import blockdev
+from backend.hardware import blockdev, findmnt_said
 from backend.hardware.pal import pool_registry
 
 Run = Callable[[list[str]], tuple[int, str, str]]
@@ -91,7 +91,7 @@ def pool_id_and_devices(pool: Any, kind: str, run: Run) -> tuple[str, list[str]]
     if kind == "ext4":
         where = str(getattr(pool, "mountpoint", "") or "")
         code, out, _err = run(["findmnt", "-rno", "UUID,SOURCE", "-M", where])
-        found = out.split()
+        found = findmnt_said.top(out).split()  # one mount can be listed twice (findmnt_said)
         if code != 0 or len(found) != 2 or found[0] != (pool_registry.find(name) or {}).get("uuid"):
             raise EraseRefused(f"{name} is not mounted as the pool Kiboto recorded, so nothing is erased.")
         return found[0], [found[1]]

@@ -20,6 +20,7 @@ from typing import Any
 from backend import config
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, locked_json
+from backend.hardware import findmnt_said
 
 Runner = Callable[[list[str]], tuple[int, str, str]]
 ST_NOSUID = getattr(os, "ST_NOSUID", 2)
@@ -302,7 +303,7 @@ def is_there(row: dict[str, Any], run: Runner) -> bool:
         code, out, _ = run(["zpool", "get", "-Hp", "-o", "value", "guid", row["name"]])
         return code == 0 and (not row.get("uuid") or out.strip() == row["uuid"])
     code, out, _ = run(["findmnt", "-rno", "UUID", "-M", row["mountpoint"]])
-    uuid = out.strip()
+    uuid = findmnt_said.top(out)  # a pool mounted after Kiboto started is listed twice in its namespace
     if code == 0 and not uuid:
         uuid = _uuid_unseen(row, run)
     return code == 0 and bool(uuid) and (not row.get("uuid") or uuid == row["uuid"])
@@ -319,12 +320,12 @@ def _uuid_unseen(row: dict[str, Any], run: Runner) -> str:
     want = str(row.get("uuid") or "")
     if row.get("fs_type") == "btrfs" and want:
         _c, fstype, _e = run(["findmnt", "-rno", "FSTYPE", "-M", mp])
-        if fstype.strip() == "btrfs" and any(
+        if findmnt_said.top(fstype) == "btrfs" and any(
             os.path.isdir(os.path.join(base, "fs/btrfs", want)) for base in dict.fromkeys((HOST_SYS, "/sys"))
         ):
             return want
     _c, source, _e = run(["findmnt", "-rno", "SOURCE", "-M", mp])
-    source = source.strip().split("[", 1)[0]  # btrfs adds the subvolume: /dev/sdb[/@shares]
+    source = findmnt_said.top(source).split("[", 1)[0]  # btrfs adds the subvolume: /dev/sdb[/@shares]
     if not source.startswith("/dev/") or HOST_DEV.rstrip("/") in ("", "/dev"):
         return ""
     code, uuid, _e = run(["blkid", "-s", "UUID", "-o", "value", os.path.join(HOST_DEV, source[len("/dev/") :])])
