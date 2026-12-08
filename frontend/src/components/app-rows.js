@@ -5,9 +5,9 @@
  */
 import { api } from '../api.js';
 import { t } from '../i18n.js';
-import { showToast, showConfirmToast } from '../toast.js';
+import { showToast, showConfirmToast, showActionToast } from '../toast.js';
 import { openAppMenu } from './app-menu.js';
-import { conditionOf } from './app-condition.js';
+import { conditionOf, actionError } from './app-condition.js';
 import { followJob } from './stack-apply.js';
 import { skippedSaid } from './app-backup-said.js';
 
@@ -339,9 +339,39 @@ export async function runAppAction(app, action, opts = {}) {
     return true;
   } catch (err) {
     if (/** @type {any} */ (err)?.error === 'cancelled') return false;
-    showToast(t('approw.failed', '{name}: {error}', { name, error: /** @type {Error} */ (err).message }), 'error');
+    // a refused start says the cause in words, as the details window does, with its fix one tap away
+    const said = t('approw.failed', '{name}: {error}', { name, error: actionError(err) });
+    if (!offerStartFix(said, /** @type {any} */ (err)?.body, reload)) showToast(said, 'error');
     return false;
   }
+}
+
+/**
+ * The details window's fix for a part Docker would not start (P1-2): "Change the port" opens the part's
+ * ports, "Make the folder" makes it. False when the answer carries no fix (then a plain error is said).
+ * @param {string} said the sentence for the toast
+ * @param {any} body the refused request's answer: {why, part}
+ * @param {() => unknown} reload
+ */
+export function offerStartFix(said, body, reload = () => {}) {
+  const why = body?.why;
+  const part = body?.part;
+  if (!why || !part?.id) return false;
+  if (why.kind === 'port_in_use') {
+    showActionToast(said, t('apv.fix_port', 'Change the port'), () =>
+      import('./container-modal.js').then((m) => m.openContainerInspector(part.id, part.name || part.id, 'ports'))
+    );
+    return true;
+  }
+  if (why.kind === 'folder_missing' && why.path) {
+    showActionToast(said, t('apv.fix_mkdir', 'Make the folder'), () =>
+      import('./app-why-stopped.js').then(async (m) => {
+        if (await m.makeMissingFolder(String(why.path))) await reload();
+      })
+    );
+    return true;
+  }
+  return false;
 }
 
 /** Starts a whole-app update; a part whose database moves to another major version asks first. */

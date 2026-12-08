@@ -26,6 +26,7 @@ from backend.hardware.docker_stats import (
     _classify_stack,
     _parse_ports_and_webui,
     is_kiboto_itself,
+    start_refused,
 )
 from backend.ignored_errors import ignored
 from backend.services.compose_synthesizer import (
@@ -762,30 +763,43 @@ def execute_stack_action(stack_name: str, action: str) -> dict[str, Any]:
         if action in ("restart", "stop") and is_kiboto_itself(cid, c.get("name", "")):
             results.append({"id": cid, "name": c["name"], "success": True, "skipped": "Kiboto itself"})
             continue
-        if action == "restart":
-            st, _ = _docker_request("POST", f"/containers/{cid}/restart?t=10")
-        elif action == "stop":
-            st, _ = _docker_request("POST", f"/containers/{cid}/stop?t=10")
-        elif action == "start":
-            st, _ = _docker_request("POST", f"/containers/{cid}/start")
-
-        if st in (204, 200, 304):
+        if action == "start":
+            st, body = _docker_request("POST", f"/containers/{cid}/start")
+        else:  # restart or stop, with Docker's 10-second grace
+            st, body = _docker_request("POST", f"/containers/{cid}/{action}?t=10")
+        row: dict[str, Any] = {"id": cid, "name": c["name"], "success": st in (204, 200, 304)}
+        if row["success"]:
             # a stack stopped here is "stopped", not "crashed", in the list of apps (SET-14)
             (docker_condition.note_stopped if action == "stop" else docker_condition.note_started)(cid, c["name"])
-        results.append(
-            {
-                "id": cid,
-                "name": c["name"],
-                "success": st in (204, 200, 304),
-            }
-        )
+        elif action in ("start", "restart"):
+            # Docker's own words, read like a single app's Start: a taken port or a missing folder (P1-2)
+            row.update({k: v for k, v in start_refused(cid, _docker_message(st, body)).items() if k != "success"})
+        results.append(row)
+    return _stack_result(action, results)
 
-    all_ok = all(r["success"] for r in results)
-    return {
-        "success": all_ok,
-        "action": action,
-        "details": results,
-    }
+
+def _docker_message(status: int, body: bytes) -> str:
+    """The message of a refused Docker request: its JSON `message`, else the body, else the status."""
+    raw = body or b""
+    text = (raw.decode("utf-8", errors="replace") if isinstance(raw, (bytes, bytearray)) else str(raw)).strip()
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        return text or f"HTTP {status}"
+    if isinstance(parsed, dict) and parsed.get("message"):
+        return str(parsed["message"])
+    return text or f"HTTP {status}"
+
+
+def _stack_result(action: str, results: list[dict[str, Any]]) -> dict[str, Any]:
+    """The stack action's answer; when a part refused, its error (and why, with the part) beside it."""
+    out: dict[str, Any] = {"success": all(r["success"] for r in results), "action": action, "details": results}
+    failed = next((r for r in results if not r["success"] and r.get("error")), None)
+    if failed:
+        out["error"] = failed["error"]
+        if failed.get("why"):
+            out.update(why=failed["why"], part={"id": failed["id"], "name": failed["name"]})
+    return out
 
 
 # ---------------------------------------------------------------- Apply (Apps decision 4b)

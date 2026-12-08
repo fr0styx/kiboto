@@ -193,3 +193,64 @@ def test_the_route_sends_the_cause_beside_the_sentence(client, auth_headers, mon
     monkeypatch.setattr("backend.api.system.container_action", plain, raising=False)
     r = client.post("/api/docker/containers/web/action", json={"action": "start"}, headers=auth_headers)
     assert r.status_code == 400 and "why" not in r.json()
+
+
+@pytest.fixture
+def stack(sock, monkeypatch):
+    """A one-part catalog app whose Start goes through the stack action, as the Apps list does."""
+    from backend.services import docker_stacks
+
+    monkeypatch.setattr(
+        docker_stacks,
+        "get_stack_details",
+        lambda _name, **_kw: {"containers": [{"id": "e" * 12, "name": "web"}], "compose_yaml": ""},
+    )
+    return docker_stacks
+
+
+def test_a_stack_start_docker_refuses_says_the_port_its_holder_and_the_part(stack, monkeypatch):
+    monkeypatch.setattr(stack, "_docker_request", lambda *_a, **_kw: (500, json.dumps({"message": USERLAND}).encode()))
+    res = stack.execute_stack_action("web", "start")
+    assert res["success"] is False and res["why"]["kind"] == "port_in_use" and res["why"]["holder"] == "media"
+    assert res["error"] == "Port 8080 is already used by media. Change this app's port, or stop media first."
+    assert res["part"] == {"id": "e" * 12, "name": "web"}
+    assert res["details"][0]["why"] == res["why"] and "success" in res["details"][0]
+
+
+def test_a_stack_start_refused_for_another_reason_keeps_dockers_words(stack, monkeypatch):
+    monkeypatch.setattr(stack, "_docker_request", lambda *_a, **_kw: (500, json.dumps({"message": OTHER}).encode()))
+    res = stack.execute_stack_action("web", "restart")
+    assert res["success"] is False and res["error"] == OTHER and "why" not in res
+    monkeypatch.setattr(stack, "_docker_request", lambda *_a, **_kw: (500, b"plain words"))
+    assert stack.execute_stack_action("web", "start")["error"] == "plain words"
+    monkeypatch.setattr(stack, "_docker_request", lambda *_a, **_kw: (500, b""))
+    assert stack.execute_stack_action("web", "start")["error"] == "HTTP 500"
+    monkeypatch.setattr(stack, "_docker_request", lambda *_a, **_kw: (500, "text, not bytes"))
+    assert stack.execute_stack_action("web", "start")["error"] == "text, not bytes"
+    monkeypatch.setattr(stack, "_docker_request", lambda *_a, **_kw: (500, b"[1]"))
+    assert stack.execute_stack_action("web", "start")["error"] == "[1]"
+    monkeypatch.setattr(stack, "_docker_request", lambda *_a, **_kw: (500, b'{"message": ""}'))
+    assert stack.execute_stack_action("web", "stop") == {
+        "success": False,
+        "action": "stop",
+        "details": [{"id": "e" * 12, "name": "web", "success": False}],
+    }
+
+
+def test_the_stack_route_sends_start_failed_with_the_why_and_the_part(client, auth_headers, monkeypatch):
+    from backend.services import docker_stacks
+
+    why = {"kind": "folder_missing", "path": "/mnt/x", "text": NO_SOURCE}
+    part = {"id": "e" * 12, "name": "web"}
+    monkeypatch.setattr(
+        docker_stacks,
+        "execute_stack_action",
+        lambda *_a, **_kw: {"success": False, "error": "words", "why": why, "part": part},
+    )
+    r = client.post("/api/docker/stacks/web/action", json={"action": "start"}, headers=auth_headers)
+    assert r.status_code == 400
+    body = r.json()
+    assert (body["error"], body["detail"], body["why"], body["part"]) == ("start_failed", "words", why, part)
+    monkeypatch.setattr(docker_stacks, "execute_stack_action", lambda *_a, **_kw: {"success": False})
+    r = client.post("/api/docker/stacks/web/action", json={"action": "start"}, headers=auth_headers)
+    assert r.status_code == 400 and r.json()["detail"] == "Stack action 'start' failed" and "why" not in r.json()

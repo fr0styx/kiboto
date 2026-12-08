@@ -854,6 +854,8 @@ Storage: a ZFS pool taken in from another system no longer leaves empty folders 
 
 Check the signature no longer says "Signature does not match" for a signed image that also carries a large attestation: parts too large to read are skipped, and a signature that could not be read is said as such.
 
+Starting an app from the Apps list now says why Docker refused (a port in use and by which app, or a missing folder) and offers Change the port or Make the folder, as the details window does.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

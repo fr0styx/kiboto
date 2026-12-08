@@ -993,7 +993,14 @@ async def post_docker_stack_action(stack_name: str, req: StackActionRequest):
 
     res = await asyncio.to_thread(execute_stack_action, stack_name, req.action)
     if not res.get("success"):
-        raise HTTPException(status_code=400, detail=res.get("error", f"Stack action '{req.action}' failed"))
+        if res.get("why"):  # a part refused to start: the same cause and words as a single app's Start
+            raise ApiError(
+                400,
+                res.get("error") or f"Stack action '{req.action}' failed",
+                "start_failed",
+                extra={"why": res["why"], "part": res.get("part")},
+            )
+        raise HTTPException(status_code=400, detail=res.get("error") or f"Stack action '{req.action}' failed")
     return res
 
 

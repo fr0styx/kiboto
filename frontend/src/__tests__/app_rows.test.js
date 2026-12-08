@@ -14,10 +14,21 @@ vi.mock('../api.js', () => {
 });
 const toasts = [];
 const confirms = [];
+const actionToasts = [];
+const opened = [];
+const made = [];
 vi.mock('../toast.js', () => ({
   showToast: (msg, kind) => toasts.push([msg, kind]),
+  showActionToast: (msg, label, onAction) => actionToasts.push([msg, label, onAction]),
   showConfirmToast: (title, msg, ok) => confirms.push([title, msg, ok]),
   showBottomSheet: () => {},
+}));
+
+vi.mock('../components/container-modal.js', () => ({
+  openContainerInspector: (...a) => opened.push(a),
+}));
+vi.mock('../components/app-why-stopped.js', () => ({
+  makeMissingFolder: async (path) => made.push(path) > 0,
 }));
 
 const { appOf, mergeApps, appUpdateInfo, partIds, appMenu, runAppAction, doneSaid, askAppUpdate, isAppRow } =
@@ -37,6 +48,9 @@ beforeEach(() => {
   calls.length = 0;
   toasts.length = 0;
   confirms.length = 0;
+  actionToasts.length = 0;
+  opened.length = 0;
+  made.length = 0;
   answers = {};
 });
 
@@ -167,5 +181,51 @@ describe('whole-app actions', () => {
     answers['POST /api/docker/stacks/immich/action'] = new Error('No containers found');
     await runAppAction(app, 'stop');
     expect(toasts.at(-1)).toEqual(['immich: No containers found', 'error']);
+  });
+
+  const refused = (why) =>
+    Object.assign(new Error("Stack action 'start' failed"), {
+      error: 'start_failed',
+      body: { error: 'start_failed', why, part: { id: 'id-web', name: 'web' } },
+    });
+
+  it('a refused start says why, like the details window, with its fix one tap away', async () => {
+    const reload = vi.fn();
+    answers['POST /api/docker/stacks/immich/action'] = refused({ kind: 'port_in_use', port: 18135, holder: 'blog' });
+    expect(await runAppAction(app, 'start', { reload })).toBe(false);
+    expect(toasts).toEqual([]);
+    const [msg, label, fix] = actionToasts.at(-1);
+    expect(msg).toBe('immich: Port 18135 is already used by blog. Give this app another port, or stop blog first.');
+    expect(label).toBe('Change the port');
+    await fix();
+    expect(opened).toEqual([['id-web', 'web', 'ports']]);
+
+    answers['POST /api/docker/stacks/immich/action'] = refused({ kind: 'folder_missing', path: '/mnt/tank/app/cache' });
+    await runAppAction(app, 'start', { reload });
+    expect(actionToasts.at(-1).slice(0, 2)).toEqual([
+      'immich: The folder /mnt/tank/app/cache it uses is not there. Make the folder, or pick another one for this app.',
+      'Make the folder',
+    ]);
+    await actionToasts.at(-1)[2]();
+    expect(made).toEqual(['/mnt/tank/app/cache']);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refusal without a fix, or without the part, is a plain error with the words', async () => {
+    answers['POST /api/docker/stacks/immich/action'] = refused({ kind: 'other', text: 'exec failed' });
+    await runAppAction(app, 'start');
+    expect(toasts.at(-1)).toEqual(["immich: Stack action 'start' failed", 'error']);
+    answers['POST /api/docker/stacks/immich/action'] = Object.assign(new Error('x'), {
+      body: { why: { kind: 'port_in_use', port: 81, holder: '' } },
+    });
+    await runAppAction(app, 'start');
+    expect(toasts.at(-1)).toEqual([
+      'immich: Port 81 is already used by another program on this machine. Give this app another port, or stop the program that uses it.',
+      'error',
+    ]);
+    answers['POST /api/docker/stacks/immich/action'] = refused({ kind: 'folder_missing', path: '' });
+    await runAppAction(app, 'start');
+    expect(toasts.at(-1)[1]).toBe('error');
+    expect(actionToasts).toEqual([]);
   });
 });
