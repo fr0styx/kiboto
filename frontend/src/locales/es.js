@@ -14164,6 +14164,7 @@ export default {
   "fan.bios": "LOS LLEVA LA PLACA",
   "fan.bios_title": "Kiboto solo lee los ventiladores de este PC; los ajustes de la propia placa los controlan.",
   "srv.no_pool_yet": "Primero crea un grupo de almacenamiento. Kiboto no guarda máquinas virtuales, imágenes de instalación ni apps en el disco del sistema.",
+  "srv.sysmove_under_way": "Kiboto está moviendo lo que había en el disco del sistema a un grupo de almacenamiento. Inténtalo de nuevo cuando termine.",
   "sdm.vms": "máquinas virtuales: {n}",
   "sdm.apps": "apps: {names}",
   "sdm.kind_vms": "Máquinas virtuales",

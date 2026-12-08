@@ -12,7 +12,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel, Field
 
-from backend.api.pool_first import pool_first
+from backend.api.pool_first import no_move_under_way, pool_first
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.errors import ApiError
 from backend.services import vm_clone, vm_qemu
@@ -245,7 +245,7 @@ class VmCloneRequest(BaseModel):
     linked: bool = False
 
 
-@router.post("/{vm_id}/clone", dependencies=[*MANAGE, Depends(pool_first)])
+@router.post("/{vm_id}/clone", dependencies=[*MANAGE, Depends(pool_first), Depends(no_move_under_way)])
 async def clone_vm(
     vm_id: VmId, req: VmCloneRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ):
@@ -299,7 +299,7 @@ class VmImportRequest(BaseModel):
     autostart: bool = False
 
 
-@router.post("/import", dependencies=[*MANAGE, Depends(pool_first)])
+@router.post("/import", dependencies=[*MANAGE, Depends(pool_first), Depends(no_move_under_way)])
 async def import_vm(req: VmImportRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """A new machine from a file in the ISO folders: OVA or OVF (VMware, VirtualBox), or a disk
     (vmdk, vdi, vhdx, qcow2, raw), its format read from the file. The disks are converted to qcow2

@@ -51,12 +51,19 @@ ISO_SOURCES = ("storage", "data")
 ONLY_THESE = "Kiboto moves only machines, installer images and apps' folders."
 LINKED = "A folder on the pool on the way to that place is a link: Kiboto copies only into the pool's own folders."
 HELD_SAID = "The machine is being moved to a storage pool; start it when that is done."
+UNDER_WAY = "Kiboto is moving what was on the system disk to a storage pool. Try again when that is done."
 _LOCK = threading.Lock()
 _BUSY: set[str] = set()  # the job moving now
 
 
 class MoveRefused(ValueError):
     """The move can't be done (or go on); the message says why."""
+
+
+def under_way() -> bool:
+    """A move runs now (a job, or settling one cut off by a restart): nothing new goes into what
+    moves meanwhile, as it would be left behind or deleted with the source (OS10-STORAGE-1)."""
+    return bool(_BUSY)
 
 
 def journal_file() -> str:
@@ -170,13 +177,59 @@ _PROCS: list[subprocess.Popen[str]] = []  # the copy programs this process start
 
 def mark_of(dst: str) -> str:
     """The note beside a copy (never in it): {"done": false} while it is made, then {"done": true,
-    "changed": [...]}, the files the move changed on purpose (a disk's backing-file name, a Compose
-    file's folders). Removed with the source."""
+    "changed": [...], "seen": {...}}, the files the move changed on purpose (a disk's backing-file
+    name, a Compose file's folders) and the size and time each had at the source when it was
+    copied. Removed with the source."""
     return dst + MARK
 
 
-def _note(dst: str, done: bool, changed: list[str] | None = None) -> None:
-    atomic_write_json(mark_of(dst), {"done": done, "changed": sorted(changed or [])})
+def _note(dst: str, done: bool, changed: list[str] | None = None, src: str = "") -> None:
+    seen = {n: _stamp(os.path.join(src, n)) for n in changed or []} if src else {}
+    atomic_write_json(mark_of(dst), {"done": done, "changed": sorted(changed or []), "seen": seen})
+
+
+def _stamp(path: str) -> list[int]:
+    st = os.lstat(path)
+    return [st.st_size, st.st_mtime_ns]
+
+
+def _same_time(a: int, b: int) -> bool:
+    """Two modification times (ns) are the same; a file system that keeps whole seconds only has
+    the copy's (or the source's) time cut to the second."""
+    second = 1_000_000_000
+    return a == b or (a // second == b // second and (a % second == 0 or b % second == 0))
+
+
+def changed_since_copy(kind: str, src: str, dst: str) -> str:
+    """The first thing at the source that is no longer as its copy on the pool has it: missing
+    from the copy, another kind, a link that points elsewhere, a file of another size or time (a
+    file the move changed on purpose: other than when it was copied). "" when nothing changed.
+    Names, sizes and times only: reading every file again would take as long as the copy did."""
+    seen = (_noted(dst) or {}).get("seen")
+    seen = seen if isinstance(seen, dict) else {}
+    skip = _skip(kind, dst)
+    for top, dirs, files in os.walk(src):
+        rel = os.path.relpath(top, src)
+        for entry in dirs + files:
+            name = os.path.normpath(os.path.join(rel, entry))
+            x, y = os.path.join(top, entry), os.path.join(dst, name)
+            sx = os.lstat(x)
+            try:
+                sy = os.lstat(y)
+            except OSError:
+                return name
+            if stat.S_IFMT(sx.st_mode) != stat.S_IFMT(sy.st_mode):
+                return name
+            if stat.S_ISLNK(sx.st_mode) and os.readlink(x) != os.readlink(y):
+                return name
+            if not stat.S_ISREG(sx.st_mode):
+                continue
+            was = seen.get(name) if name in skip else [sy.st_size, sy.st_mtime_ns]
+            if was is None:  # changed on purpose, noted before sizes were kept: as before
+                continue
+            if sx.st_size != was[0] or not _same_time(sx.st_mtime_ns, int(was[1])):
+                return name
+    return ""
 
 
 def _noted(dst: str) -> dict[str, Any] | None:
@@ -529,7 +582,7 @@ def _copy_folder(kind: str, name: str, src: str, dst: str) -> list[str]:
             shutil.rmtree(part, ignore_errors=True)
     # the copy is whole: always marked finished (with what it changed, if anything), or the door
     # never lets the source go (sysmove.drop asks for the mark; DOOR-11 found in a trial)
-    _note(dst, True, changed)
+    _note(dst, True, changed, src)  # with the source's stamps of what it changed (looked over again at the drop)
     if merge:
         for entry in os.listdir(part):
             os.rename(os.path.join(part, entry), os.path.join(dst, entry))
@@ -561,7 +614,7 @@ def copy_here(kind: str, name: str, pool: str) -> dict[str, Any]:
             finally:
                 if not made and (_noted(dst) or {}).get("done") is False:  # the half copy goes
                     _drop_new("vms", src, dst)
-            _note(dst, True, changed)
+            _note(dst, True, changed, src)
         else:
             changed = _copy_folder(kind, name, src, dst)
     finally:
@@ -636,6 +689,10 @@ def drop_here(kind: str, name: str, pool: str, which: str) -> bool:
             for entry in os.listdir(src):  # each image is on the pool before any goes
                 if not os.path.lexists(os.path.join(dst, entry)):
                     raise MoveRefused(f"{entry} is not on the pool: the source stays.")
+        changed = changed_since_copy(kind, src, dst)
+        if changed:  # written after it was compared (a machine made or changed meanwhile)
+            logger.warning("[Move] %s stays: %s changed there after it was copied to %s", src, changed, dst)
+            raise MoveRefused(f"{changed} changed after it was copied: the source stays.")
         shutil.rmtree(src)
         with contextlib.suppress(FileNotFoundError):
             os.remove(mark_of(dst))
@@ -975,6 +1032,14 @@ def settle() -> list[str]:
     doc = _journal()
     if not doc.get("items"):
         return []
+    _BUSY.add("settle")
+    try:
+        return _settle(doc)
+    finally:
+        _BUSY.discard("settle")
+
+
+def _settle(doc: dict[str, Any]) -> list[str]:
     try:  # the door may still be copying for the web process that went: stopped first
         if (_via("sysmove.halt", halt_here) or {}).get("stopped"):
             logger.warning("[Move] the copy cut off by the restart was stopped; rolling back")

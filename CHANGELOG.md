@@ -728,6 +728,10 @@ Drive Health: on Kiboto OS in a virtual machine, its virtio disks now open their
 
 Storage: a move from the system disk where nothing could be copied (a folder on the pool was a link) now rolls back cleanly, and the next move can start without the error "a move cut off before could not be finished".
 
+Storage: a move from the system disk no longer deletes the old machines folder when a machine was made or changed there after it was copied; the old folder stays and the move says which file changed.
+
+Virtual machines: while a move from the system disk runs, making, cloning, importing or restoring a machine, growing a disk, and taking, reverting or deleting a snapshot are refused with a message saying why, and scheduled snapshots wait until the move is done.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

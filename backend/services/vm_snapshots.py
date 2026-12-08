@@ -423,14 +423,15 @@ def run_due_schedules(
 ) -> list[dict[str, Any]]:
     """Run all due VM snapshot schedules and prune excess `auto-` snapshots. A stopped machine whose
     drives sleep waits (never woken for it, unless it is three periods late), and one whose disks did
-    not change since its last scheduled snapshot gets no identical new one (AV-16)."""
+    not change since its last scheduled snapshot gets no identical new one (AV-16). A machine being
+    moved or restored waits too."""
     ts = time.time() if now is None else float(now)
     all_scheds = list_schedules()
     due_ids = [vid for vid, s in all_scheds.items() if is_schedule_due(s, ts)]
     if not due_ids:
         return []
 
-    from backend.services import vm_qemu
+    from backend.services import vm_qemu, vm_store
 
     vms = vms_loader() if vms_loader is not None else vm_qemu.load_vms()
     vm_map = {str(v.get("id")): v for v in vms if isinstance(v, dict) and v.get("id")}
@@ -446,6 +447,9 @@ def run_due_schedules(
             done[vm_id] = {"last_run": ts, "last_status": "skipped:vm_missing"}
             results.append({"vm_id": vm_id, "ok": False, "status": "skipped:vm_missing"})
             continue
+        if vm_id in vm_store.MOVING:  # being moved or restored: its disks are not written meanwhile
+            results.append({"vm_id": vm_id, "ok": False, "status": "waiting"})
+            continue  # still due: it runs at the first look after the move
         disk_path = _disk_of(vm, vm_id)
         is_running = bool(running_checker(vm_id))
         if not is_running and _waits_for_drives(vm_id, sched, disk_path, ts, asleep):

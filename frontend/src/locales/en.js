@@ -14164,6 +14164,7 @@ export default {
   "fan.bios": "RUN BY THE BOARD",
   "fan.bios_title": "Kiboto only reads the fans on this PC; the board's own settings run them.",
   "srv.no_pool_yet": "Make a storage pool first. Kiboto keeps no virtual machines, installer images or apps on the system disk.",
+  "srv.sysmove_under_way": "Kiboto is moving what was on the system disk to a storage pool. Try again when that is done.",
   "sdm.vms": "virtual machines: {n}",
   "sdm.apps": "apps: {names}",
   "sdm.kind_vms": "Virtual machines",

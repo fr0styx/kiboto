@@ -14164,6 +14164,7 @@ export default {
   "fan.bios": "VOM BOARD GESTEUERT",
   "fan.bios_title": "Kiboto liest die Lüfter dieses PCs nur; die Einstellungen des Boards steuern sie.",
   "srv.no_pool_yet": "Legen Sie zuerst einen Speicherpool an. Kiboto legt keine virtuellen Maschinen, Installationsabbilder oder Apps auf der Systemfestplatte ab.",
+  "srv.sysmove_under_way": "Kiboto verschiebt gerade, was auf der Systemfestplatte lag, in einen Speicherpool. Versuchen Sie es erneut, wenn das abgeschlossen ist.",
   "sdm.vms": "virtuelle Maschinen: {n}",
   "sdm.apps": "Apps: {names}",
   "sdm.kind_vms": "Virtuelle Maschinen",

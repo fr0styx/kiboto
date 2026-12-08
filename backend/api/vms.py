@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from backend import legacy_names, page_key
-from backend.api.pool_first import pool_first
+from backend.api.pool_first import no_move_under_way, pool_first
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import DATA_DIR, HOST_PROC, POOL_PATH, VM_ISO_DIR, logger
 from backend.confirmations import require_confirmation
@@ -825,7 +825,14 @@ def _cloud_seed(new_vm: dict[str, Any], raw: dict[str, Any] | None) -> None:
     new_vm["cloud_init_user"] = settings["user"]
 
 
-@router.post("", dependencies=[Depends(require_scope("vms:manage", "system:config")), Depends(pool_first)])
+@router.post(
+    "",
+    dependencies=[
+        Depends(require_scope("vms:manage", "system:config")),
+        Depends(pool_first),
+        Depends(no_move_under_way),
+    ],
+)
 @vm_qemu.locked
 def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Provisions a new virtual machine with dynamic headroom validation and volume mappings.
@@ -996,6 +1003,7 @@ class VmRestoreRequest(BaseModel):
     "/backups/{backup_id}/restore",
     dependencies=[
         Depends(require_scope("vms:manage", "system:config")),
+        Depends(no_move_under_way),
         Depends(require_confirmation("vm.restore")),
     ],
 )
@@ -1932,6 +1940,7 @@ def resize_vm_disk(
     target_vm = next((v for v in vms if v["id"] == vm_id), None)
     if not target_vm:
         raise HTTPException(status_code=404, detail="Virtual machine not found.")
+    no_move_under_way()
 
     vm_dir = child_path(pool_places.vms_root(DATA_DIR), vm_id)
     os.makedirs(vm_dir, exist_ok=True)
@@ -2221,7 +2230,10 @@ async def get_vm_snapshots(vm_id: VmId):
     return enriched
 
 
-@router.post("/{vm_id}/snapshots", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
+@router.post(
+    "/{vm_id}/snapshots",
+    dependencies=[Depends(require_scope("vms:manage", "system:config")), Depends(no_move_under_way)],
+)
 async def create_vm_snapshot(vm_id: VmId, req: VmSnapshotCreateRequest):
     """Creates a live snapshot (savevm via QMP if running, qemu-img if stopped)."""
     vms = vm_qemu._load_vms()
@@ -2332,7 +2344,7 @@ class VmRevertRequest(BaseModel):
 
 @router.post(
     "/{vm_id}/snapshots/{snapshot_name}/revert",
-    dependencies=[Depends(require_scope("vms:manage", "system:config"))],
+    dependencies=[Depends(require_scope("vms:manage", "system:config")), Depends(no_move_under_way)],
 )
 async def revert_vm_snapshot(vm_id: VmId, snapshot_name: str, req: VmRevertRequest | None = None):
     """Puts the machine back to a snapshot. A live snapshot brings its memory back too: at once
@@ -2407,6 +2419,7 @@ async def _keep_before_revert(vm_id: str, target_vm: dict[str, Any], disk_path: 
     "/{vm_id}/snapshots/{snapshot_name}",
     dependencies=[
         Depends(require_scope("vms:manage", "system:config")),
+        Depends(no_move_under_way),
         Depends(require_confirmation("storage.snapshot.delete")),
     ],
 )

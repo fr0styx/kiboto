@@ -14164,6 +14164,7 @@ export default {
   "fan.bios": "GÉRÉS PAR LA CARTE",
   "fan.bios_title": "Kiboto lit seulement les ventilateurs de ce PC ; les réglages de la carte les pilotent.",
   "srv.no_pool_yet": "Créez d'abord un pool de stockage. Kiboto ne garde ni machines virtuelles, ni images d'installation, ni apps sur le disque système.",
+  "srv.sysmove_under_way": "Kiboto déplace ce qui se trouvait sur le disque système vers un pool de stockage. Réessayez une fois que c'est terminé.",
   "sdm.vms": "machines virtuelles : {n}",
   "sdm.apps": "apps : {names}",
   "sdm.kind_vms": "Machines virtuelles",

@@ -4,6 +4,7 @@ there by hand, a missing mark or a copy reached through a link."""
 
 import json
 import os
+import shutil
 
 import pytest
 
@@ -18,6 +19,7 @@ def _copy(box, mark):  # noqa: F811
     dst = box.pool / "appdata" / "jellyfin"
     dst.mkdir(parents=True)
     (dst / "config.xml").write_text("<x/>")
+    shutil.copystat(box.app / "config.xml", dst / "config.xml")  # a real copy keeps the times
     if mark is not None:
         (box.pool / "appdata" / ("jellyfin" + mv.MARK)).write_text(json.dumps(mark))
     return dst

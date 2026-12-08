@@ -394,7 +394,9 @@ def test_each_machine_gets_a_place_of_its_own_and_the_copy_takes_no_acl_from_the
     assert get(disk, mv.ACLS[0]) is None and get(f"{pool}/vms/vm-1", mv.ACLS[0]) is None
     assert mv._rights(disk) == mv._rights(str(box.vm / "disk.qcow2"))  # as the machine's own disk was
     assert box.made == [f"{pool}/vms", f"{pool}/vms/vm-1"]  # the machines' folder and each machine's
-    assert json.loads(Path(mv.mark_of(f"{pool}/vms")).read_text()) == {"done": True, "changed": ["vm-1/disk.qcow2"]}
+    note = json.loads(Path(mv.mark_of(f"{pool}/vms")).read_text())
+    assert {k: note[k] for k in ("done", "changed")} == {"done": True, "changed": ["vm-1/disk.qcow2"]}
+    assert note["seen"] == {"vm-1/disk.qcow2": mv._stamp(str(box.vm / "disk.qcow2"))}  # the source as it was
 
 
 def test_the_compare_checks_owners_rights_and_acls(tmp_path, monkeypatch):
@@ -862,3 +864,142 @@ def test_the_copy_is_written_down_before_the_door_is_asked(box, monkeypatch):
     mv._write(doc)
     mv._go(doc)
     assert seen[0] == ("sysmove.copy", True)
+
+
+# --- the source is looked over again before it goes; nothing new while the move runs (OS10-STORAGE-1) ----
+
+
+def test_a_machine_made_after_the_compare_keeps_the_old_folder(box, monkeypatch):
+    real_rewrite = mv.rewrite_machines
+
+    def meanwhile(old, new):  # between the compare and the switch-over, a new machine on the system disk
+        (box.data / "vms" / "vm-2").mkdir()
+        (box.data / "vms" / "vm-2" / "disk.qcow2").write_bytes(b"QFI\xfbnew")
+        real_rewrite(old, new)
+
+    monkeypatch.setattr(mv, "rewrite_machines", meanwhile)
+    doc = {"pool": _real(box.pool), "items": [{"kind": "vms", "name": "vms", "state": "planned", "copying": False}]}
+    mv._write(doc)
+    problems = mv._go(doc)
+    assert problems and "vm-2 changed after it was copied: the source stays." in problems[0]
+    assert (box.data / "vms" / "vm-2" / "disk.qcow2").read_bytes() == b"QFI\xfbnew" and box.vm.is_dir()
+    assert doc["items"][0]["state"] == "switched" and os.path.exists(mv.journal_file())
+
+
+def test_the_recheck_finds_a_file_written_after_the_copy(box):
+    pool = _real(box.pool)
+    mv.copy_here("vms", "vms", pool)
+    dst = f"{pool}/vms"
+    assert mv.changed_since_copy("vms", str(box.data / "vms"), dst) == ""
+    base = box.vm / "base.qcow2"
+    st = os.stat(base)
+    os.utime(base, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))  # written meanwhile, same size
+    assert mv.changed_since_copy("vms", str(box.data / "vms"), dst) == "vm-1/base.qcow2"
+    with pytest.raises(mv.MoveRefused, match="changed after it was copied"):
+        mv.drop_here("vms", "vms", pool, "old")
+    assert base.is_file()
+    os.utime(base, ns=(st.st_atime_ns, st.st_mtime_ns))
+    os.remove(f"{dst}/vm-1/base.qcow2")
+    os.symlink("elsewhere", f"{dst}/vm-1/base.qcow2")
+    assert mv.changed_since_copy("vms", str(box.data / "vms"), dst) == "vm-1/base.qcow2"  # another kind
+    os.remove(f"{dst}/vm-1/base.qcow2")
+    assert mv.changed_since_copy("vms", str(box.data / "vms"), dst) == "vm-1/base.qcow2"  # missing
+
+
+def test_a_file_the_move_changed_is_held_to_how_it_was_when_copied(box):
+    pool = _real(box.pool)
+    mv.copy_here("vms", "vms", pool)
+    dst, disk = f"{pool}/vms", box.vm / "disk.qcow2"
+    with open(f"{dst}/vm-1/disk.qcow2", "ab") as f:  # the backing file's new name, as qemu-img writes it
+        f.write(b"/new/place")
+    assert mv.changed_since_copy("vms", str(box.data / "vms"), dst) == ""
+    disk.write_bytes(b"QFI\xfbchild+snapshot")  # a snapshot taken at the source meanwhile
+    assert mv.changed_since_copy("vms", str(box.data / "vms"), dst) == "vm-1/disk.qcow2"
+    note = json.loads(Path(mv.mark_of(dst)).read_text())
+    note.pop("seen")  # a note written before sizes were kept: that file is left out, as before
+    Path(mv.mark_of(dst)).write_text(json.dumps(note))
+    assert mv.changed_since_copy("vms", str(box.data / "vms"), dst) == ""
+
+
+def test_links_compare_by_where_they_point(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    os.symlink("one", a / "l")
+    os.symlink("two", b / "l")
+    assert mv.changed_since_copy("app", str(a), str(b)) == "l"
+    os.remove(b / "l")
+    os.symlink("one", b / "l")
+    assert mv.changed_since_copy("app", str(a), str(b)) == ""
+
+
+def test_a_file_system_with_whole_seconds_counts_as_the_same_time():
+    t = 1_900_000_000_123_456_789
+    assert mv._same_time(t, t) and mv._same_time(t, 1_900_000_000_000_000_000)
+    assert not mv._same_time(t, t + 1) and not mv._same_time(t, 1_900_000_001_000_000_000)
+
+
+def test_a_move_under_way_includes_settling_one_cut_off(box, monkeypatch):
+    seen = []
+    monkeypatch.setattr(mv, "_settle", lambda doc: seen.append(mv.under_way()) or [])
+    assert mv.under_way() is False
+    mv._write({"pool": _real(box.pool), "items": [{"kind": "isos", "name": "storage", "state": "switched"}]})
+    assert mv.settle() == [] and seen == [True] and mv.under_way() is False
+
+
+def _vm_routes():
+    return [
+        ("post", "/api/vms", {}),
+        ("post", "/api/vms/vm-1/clone", {"name": "copy"}),
+        ("post", "/api/vms/import", {"path": "/x/y.qcow2"}),
+        ("post", "/api/vms/vm-1/snapshots", {"name": "s"}),
+        ("post", "/api/vms/vm-1/snapshots/s/revert", {}),
+        ("delete", "/api/vms/vm-1/snapshots/s", None),
+        ("post", "/api/vms/backups/b-1/restore", {}),
+    ]
+
+
+@pytest.mark.real_confirmations
+def test_machines_are_not_made_or_changed_while_the_move_runs(monkeypatch, client, auth_headers):
+    from backend.hardware.pal import system_disk
+
+    monkeypatch.setattr(system_disk, "waits_for_pool", lambda: False)
+    monkeypatch.setattr(mv, "_BUSY", {"job-1"})
+    for method, url, body in _vm_routes():
+        kw = {"json": body} if body is not None else {}
+        res = getattr(client, method)(url, headers=auth_headers, **kw)
+        assert res.status_code == 409, (url, res.text)
+        assert res.json()["error"] == "sysmove_under_way", (url, res.text)
+    monkeypatch.setattr(mv, "_BUSY", set())
+    res = client.post("/api/vms", headers=auth_headers, json={})
+    assert res.status_code == 422, res.text  # no move: the request itself is looked at
+
+
+def test_a_disk_is_not_grown_while_the_move_runs(monkeypatch):
+    from backend.api import vms as route
+    from backend.errors import ApiError
+    from backend.services import vm_qemu
+
+    monkeypatch.setattr(vm_qemu, "_load_vms", lambda: [{"id": "vm-1", "name": "Den", "disk_size_gb": 8}])
+    monkeypatch.setattr(mv, "_BUSY", {"job-1"})
+    req = route.VmDiskResizeRequest(new_size_gb=16)
+    with pytest.raises(ApiError) as e:
+        route.resize_vm_disk("vm-1", req, type("P", (), {"username": "sam"})())
+    assert e.value.status_code == 409 and e.value.text == {"msg_key": "srv.sysmove_under_way", "params": {}}
+
+
+def test_a_scheduled_snapshot_waits_while_its_machine_moves(monkeypatch):
+    from backend.services import vm_snapshots, vm_store
+
+    monkeypatch.setattr(vm_snapshots, "list_schedules", lambda: {"vm-1": {"enabled": True}})
+    monkeypatch.setattr(vm_snapshots, "is_schedule_due", lambda s, ts: True)
+    monkeypatch.setattr(vm_snapshots, "_write_last", lambda done: None)
+    monkeypatch.setattr(vm_store, "MOVING", {"vm-1"})
+    made = []
+    out = vm_snapshots.run_due_schedules(
+        now=1_900_000_000.0,
+        vms_loader=lambda: [{"id": "vm-1", "disk_path": "/nowhere/disk.qcow2"}],
+        running_checker=lambda vm_id: False,
+        snapshot_fn=lambda *a, **kw: made.append(a) or {},
+    )
+    assert out == [{"vm_id": "vm-1", "ok": False, "status": "waiting"}] and made == []

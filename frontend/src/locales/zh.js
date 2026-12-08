@@ -14164,6 +14164,7 @@ export default {
   "fan.bios": "由主板控制",
   "fan.bios_title": "Kiboto 只读取这台电脑的风扇；由主板自己的设置控制。",
   "srv.no_pool_yet": "请先创建存储池。Kiboto 不会把虚拟机、安装映像或应用放在系统盘上。",
+  "srv.sysmove_under_way": "Kiboto 正在把系统盘上的内容移到存储池。完成后请再试一次。",
   "sdm.vms": "虚拟机：{n}",
   "sdm.apps": "应用：{names}",
   "sdm.kind_vms": "虚拟机",

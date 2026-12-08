@@ -21,7 +21,11 @@ def _mark(box, doc):  # noqa: F811
 def test_an_app_copied_with_no_compose_change_lets_its_source_go(box):  # noqa: F811
     pool = _real(box.pool)
     assert mv.copy_here("app", "jellyfin", pool)["changed"] == []
-    assert json.loads((box.pool / "appdata" / ("jellyfin" + mv.MARK)).read_text()) == {"done": True, "changed": []}
+    assert json.loads((box.pool / "appdata" / ("jellyfin" + mv.MARK)).read_text()) == {
+        "done": True,
+        "changed": [],
+        "seen": {},
+    }
     assert DROP(kind="app", name="jellyfin", pool=pool, which="old") is True
     assert not box.app.exists() and (box.pool / "appdata" / "jellyfin" / "config.xml").read_text() == "<x/>"
 
