@@ -836,6 +836,8 @@ On Kiboto OS an administrator sees the pool that holds people's private folders 
 
 WebDAV from home keeps working while an account is locked by wrong passwords from outside, and no longer extends that lock to home.
 
+A mapped drive that keeps reconnecting while its account is switched off (for example outside sign-in hours) no longer counts as wrong passwords and can't lock the account or block the computer.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

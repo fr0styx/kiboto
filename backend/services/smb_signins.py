@@ -2,8 +2,9 @@
 
 On a machine set up for Kiboto, its file server writes each failed sign-in as a JSON line
 (samba_host.global_lines: auth_json_audit at level 2, failures only). Every EVERY_SECS the new
-lines are read: each failure goes to the block-list (ip_block: 20 in 15 minutes block the address
-for an hour) and, for a Kiboto account, into that account's one budget of guesses, which the web
+lines are read: each failure but a refusal for the account's state (NOT_A_GUESS) goes to the
+block-list (ip_block: 20 in 15 minutes block the address for an hour) and, a wrong password for a
+Kiboto account (GUESSED_WRONG), into that account's one budget of guesses, which the web
 sign-in, WebDAV and SFTP count into too (login_lockout, OS10-SEC-13); the round's failures go to
 the sign-in history, one entry per address and account with how many. A lock refuses the person's
 sign-ins at Kiboto's own doors; Samba isn't asked, so their drives keep working with the right
@@ -24,6 +25,32 @@ from backend.config import logger
 from backend.services.samba_host import AUTH_LOG
 
 EVERY_SECS = 10
+# What Samba's audit line says ("status") when the password was wrong: NT_STATUS_WRONG_PASSWORD for a
+# known account; NT_STATUS_LOGON_FAILURE where it reports a bad password under the general word. Only
+# these count toward an account's budget of guesses.
+GUESSED_WRONG = frozenset(
+    {
+        "NT_STATUS_WRONG_PASSWORD",  # gitleaks:allow (a Samba status name, no secret)
+        "NT_STATUS_LOGON_FAILURE",
+    }
+)
+# Refusals for the account's state, not for a guess: turned off (its hours, an administrator), locked,
+# expired, a sign-in kind or computer it may not use, a password that must change. A mapped drive that
+# reconnects after a person's hours sends their right password again and again; none of these count
+# toward the account or the address's block-list. They still show in the sign-in history.
+NOT_A_GUESS = frozenset(
+    {
+        "NT_STATUS_ACCOUNT_DISABLED",
+        "NT_STATUS_ACCOUNT_LOCKED_OUT",
+        "NT_STATUS_ACCOUNT_EXPIRED",
+        "NT_STATUS_ACCOUNT_RESTRICTION",
+        "NT_STATUS_INVALID_LOGON_HOURS",
+        "NT_STATUS_INVALID_WORKSTATION",
+        "NT_STATUS_LOGON_TYPE_NOT_GRANTED",
+        "NT_STATUS_PASSWORD_EXPIRED",
+        "NT_STATUS_PASSWORD_MUST_CHANGE",
+    }
+)
 _at: dict[str, Any] = {"ino": None, "off": None, "said": ""}  # where reading stopped; off None: not started
 
 
@@ -105,6 +132,8 @@ def check_once(path: str = AUTH_LOG) -> int:
     failures = new_failures(path)
     homes: dict[str, bool] = {}  # each address judged once a round: a burst of guesses asks once
     for f in failures:
+        if f.get("status") in NOT_A_GUESS:  # the account's state refused it: no guess to count
+            continue
         if ip_block.record_auth_failure(f["ip"], "SMB"):
             log_security_event("auth.lockout", "failure", actor_ip=f["ip"], details={"service": "SMB"})
         _count_for_account(f, homes)
@@ -129,10 +158,12 @@ def account_name(client_account: str) -> str:
 def _count_for_account(failure: dict[str, str], homes: dict[str, bool]) -> None:
     """A wrong SMB password for a Kiboto account goes into its one budget (OS10-SEC-13), marked from
     home or not as the other doors mark theirs (OS10-SEC-10). A name with no account is left to
-    the address's block-list: it locks nobody."""
+    the address's block-list: it locks nobody. Only a wrong password counts (GUESSED_WRONG)."""
     from backend.services import home_address, login_lockout
     from backend.users_db import get_user_by_username
 
+    if failure.get("status") not in GUESSED_WRONG:
+        return
     name = account_name(failure.get("user") or "")
     if not name or not get_user_by_username(name):
         return
