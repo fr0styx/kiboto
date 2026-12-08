@@ -61,3 +61,11 @@ def test_the_asleep_guard_decides_from_the_path_words(disk):
     assert touched == []  # no link resolved, no "does it exist" on the sleeping disk
     assert br.folder_asleep(str(awake)) is False
     assert br.folder_asleep("/etc") is False  # outside the folders: refused later, not asked here
+
+
+@pytest.mark.real_confirmations
+def test_opening_a_folder_asks_before_anything_reads_its_disk(client, auth_headers, disk):
+    sleeping, _awake, touched, _state = disk
+    r = client.get("/api/browse", params={"path": str(sleeping / "deep" / "folder")}, headers=auth_headers)
+    assert r.status_code == 428 and r.json()["action"] == "folder.wake"
+    assert touched == []  # the access check's link resolving waits for the person's yes

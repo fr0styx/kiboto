@@ -878,6 +878,8 @@ Updates: going back to an earlier kept version no longer fails with "the earlier
 
 Opening a folder on a sleeping disk no longer wakes the disk while checking whether it is asleep.
 
+Saying no to waking a sleeping disk in File Explorer now really leaves it asleep.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

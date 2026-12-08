@@ -561,11 +561,12 @@ async def browse(
     short while at most; `fresh=1` reads it again), sorted here with `sort` and `order` (folders
     first), hidden items left out with `hidden=0` (`hidden_count` says how many); `can_write` says
     whether the person may change things in it, and a folder's `size` is null (unknown)."""
-    await asyncio.to_thread(check_user_path_access, path, principal, allow_list=True)
+    # asked before the access check: it resolves the folder's links, which reads the sleeping disk
     if await asyncio.to_thread(folder_asleep, path):
         from backend.confirmations import confirm_or_raise
 
         confirm_or_raise(request, principal, "folder.wake", path)
+    await asyncio.to_thread(check_user_path_access, path, principal, allow_list=True)
     view = (sort, order, hidden, fresh == "1")
     result = await asyncio.to_thread(cached_listing, path, dirs_only == "1", principal, view)
     writable = await asyncio.to_thread(can_write, str(result.get("current") or path), principal)
