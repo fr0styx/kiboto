@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1251 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1257 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -116,11 +116,16 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/auth/audit` | `audit:read` | Get Security Audit Logs |
 | `GET` | `/api/v1/auth/audit/export` | `audit:read` | The security log as a CSV file, to keep a record outside the NAS |
+| `GET` | `/api/v1/auth/avatar-presets` | signed in | The ready-made pictures, in the order the picker shows them |
+| `GET` | `/api/v1/auth/avatar-presets/{preset_id}` | signed in | One ready-made picture (SVG) |
+| `GET` | `/api/v1/auth/avatar/{user_id}` | signed in | A person's picture for anyone signed in (404: none, the page shows the initial) |
 | `GET` | `/api/v1/auth/first-run` | public | Whether the first sign-in is still waiting, and where its password is found: so the sign-in page can say it |
 | `POST` | `/api/v1/auth/lock` | signed in | Locks the calling session: everything but the lock screen's own requests is refused until it is unlocked |
 | `POST` | `/api/v1/auth/login` | public ⏱ | Login |
 | `POST` | `/api/v1/auth/logout` | signed in | Logout |
 | `GET` | `/api/v1/auth/me` | signed in | Get Current User Profile |
+| `DELETE` | `/api/v1/auth/me/avatar` | signed in | Back to the coloured initial |
+| `POST` | `/api/v1/auth/me/avatar` | signed in | The signed-in person's picture: an upload, one of their own photos, or a ready-made picture |
 | `PUT` | `/api/v1/auth/me/preferences` | signed in | The signed-in person's own settings (B11, UX-23); only the keys sent change |
 | `POST` | `/api/v1/auth/me/smb-password` | signed in ⏱ | A password for the network shares only, shown once (B11, SEC-28): with two-factor sign-in on, the account password no longer opens SMB, w… |
 | `GET` | `/api/v1/auth/me/ways-in` | signed in | What else signs in as this person besides the password, for "This wasn't me": their passkeys, their access tokens, and whether the shared… |
@@ -155,6 +160,7 @@ request and response schemas.
 | `DELETE` | `/api/v1/users/{user_id}` | `users:delete` | Deletes the account; their files are kept in a renamed folder, given to someone or deleted (Users decision 7) |
 | `GET` | `/api/v1/users/{user_id}` | signed in | Get User Detail |
 | `PUT` | `/api/v1/users/{user_id}` | signed in | Update User Endpoint |
+| `DELETE` | `/api/v1/users/{user_id}/avatar` | `users:write` | An administrator takes a kid's picture away (Users & roles); the kid sees their initial again |
 | `POST` | `/api/v1/users/{user_id}/lost-device` | `users:write` ⏱ | A lost phone or tablet (Users decision 8): sign the person out everywhere and, if asked, turn off their two-step code |
 | `POST` | `/api/v1/users/{user_id}/password` | signed in ⏱ | Change User Password |
 | `GET` | `/api/v1/users/{user_id}/sessions` | `users:write` | Where someone is signed in (Users decision 8): a short id per session, never its hash |

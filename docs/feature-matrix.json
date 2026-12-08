@@ -790,6 +790,14 @@
           "note": "Everyone picks a picture from everyone's set or adds their own (up to 50 pictures and 50 MB together, seen only by them, and kept in settings backups); guests pick but do not add. An admin's choice is the household default for anyone who has not picked one, and Household default goes back to it. Admins add pictures to everyone's set and choose the household default."
         },
         {
+          "id": "profile_picture",
+          "name": "Each person's picture",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Through the API for now (POST /api/v1/auth/me/avatar): an upload, one of the person's own photos (only a file they may open, never another person's private folder) or one of twelve ready-made drawings, cut to a square. Kept as 256 and 64 pixel WebP files in Kiboto's data folder, so showing one wakes no drive; the camera's place, time and device are removed. Kids change theirs, guests change nothing, and an administrator can take a kid's picture away. Pictures show only to signed-in people: none on the sign-in page."
+        },
+        {
           "name": "Tokens for scripts and apps that end when unused",
           "beside": "yes",
           "linux": "yes",
@@ -1042,7 +1050,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "A switch under Security, off by default, shows each person's name on the sign-in page to pick instead of typing it; anyone who can open the sign-in page then sees every name. No roles or two-step state are shown."
+          "note": "A switch under Security, off by default, shows each person's name on the sign-in page to pick instead of typing it; anyone who can open the sign-in page then sees every name. No roles, pictures or two-step state are shown."
         },
         {
           "id": "activity_log",

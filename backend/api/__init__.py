@@ -14,6 +14,7 @@ from backend.api.app_git import router as app_git_router
 from backend.api.app_scan import router as app_scan_router
 from backend.api.app_use import router as app_use_router
 from backend.api.auth import router as auth_router
+from backend.api.avatars import router as avatars_router
 from backend.api.backup import router as backup_router
 from backend.api.calendar import router as calendar_router
 from backend.api.cast import router as cast_router
@@ -110,6 +111,7 @@ api_router.include_router(passkeys_router)
 api_router.include_router(invites_router)
 api_router.include_router(immich_router)
 api_router.include_router(auth_router)
+api_router.include_router(avatars_router)
 api_router.include_router(desktop_lock_router)  # the lock screen, held by the server
 api_router.include_router(user_data_router)
 api_router.include_router(protection_router)
@@ -186,6 +188,7 @@ api_router.include_router(dlna_router)  # the DLNA media server for TVs at home 
 __all__ = [
     "api_router",
     "auth_router",
+    "avatars_router",
     "stats_router",
     "fans_router",
     "led_router",

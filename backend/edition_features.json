@@ -446,6 +446,11 @@
    "linux": "yes",
    "os": "check"
   },
+  "profile_picture": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "ransomware_canaries": {
    "beside": "yes",
    "linux": "yes",

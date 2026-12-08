@@ -628,6 +628,7 @@ class GetCurrentUserProfileResponse(_Doc):
 
     advanced: bool
     ai: GetCurrentUserProfileResponseAi
+    avatar_color: str | None = None
     avatar_url: str | None = None
     choose_own_password: bool | None = None
     display_name: str
@@ -5311,6 +5312,33 @@ class LogoutResponse(_Doc):
     status: str
 
 
+class SetMyAvatarResponse(_Doc):
+    """POST /auth/me/avatar"""
+
+    avatar_url: str
+    preset: str | None = None
+
+
+class RemoveMyAvatarResponse(_Doc):
+    """DELETE /auth/me/avatar"""
+
+    avatar_url: str
+    preset: str | None = None
+
+
+class ResetKidAvatarResponse(_Doc):
+    """DELETE /users/{user_id}/avatar"""
+
+    avatar_url: str
+    status: str
+
+
+class ListAvatarPresetsResponse(_Doc):
+    """GET /auth/avatar-presets"""
+
+    presets: list[Any]
+
+
 class NewSmbPasswordResponse(_Doc):
     """POST /auth/me/smb-password"""
 
@@ -9192,6 +9220,7 @@ class PutVmSnapshotScheduleResponse(_Doc):
 # Route ("METHOD /path" under /api/v1) -> its response schema
 ROUTE_RESPONSES: dict[str, Any] = {
     "DELETE /ai/apps/keys/{token_id}": DeleteAppKeyResponse,
+    "DELETE /auth/me/avatar": RemoveMyAvatarResponse,
     "DELETE /auth/passkeys/{pk_id}": PasskeyDeleteResponse,
     "DELETE /backup/apps/{backup_id}": DeleteAppBackupEndpointResponse,
     "DELETE /backup/schedule/{job_id}": RemoveBackupJobResponse,
@@ -9230,6 +9259,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "DELETE /system/restore/staged": DiscardStagedResponse,
     "DELETE /tokens/{token_id}": DeleteTokenResponse,
     "DELETE /users/{user_id}": DeleteUserEndpointResponse,
+    "DELETE /users/{user_id}/avatar": ResetKidAvatarResponse,
     "DELETE /users/{user_id}/passkeys": AdminRemovePasskeysResponse,
     "DELETE /videos/captions": CaptionsCancelResponse,
     "DELETE /vms/backup-plans/{plan_id}": DeleteBackupPlanResponse,
@@ -9246,6 +9276,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "GET /ai/openai/models": OpenaiModelsResponse,
     "GET /ai/pack": PackStatusResponse,
     "GET /auth/audit": GetSecurityAuditLogsResponse,
+    "GET /auth/avatar-presets": ListAvatarPresetsResponse,
     "GET /auth/me": GetCurrentUserProfileResponse,
     "GET /auth/me/ways-in": MyWaysInResponse,
     "GET /auth/mfa/status": GetMfaStatusResponse,
@@ -9446,6 +9477,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "POST /ai/pack/use": PackUseResponse,
     "POST /auth/login": LoginResponse,
     "POST /auth/logout": LogoutResponse,
+    "POST /auth/me/avatar": SetMyAvatarResponse,
     "POST /auth/me/smb-password": NewSmbPasswordResponse,
     "POST /auth/mfa/challenge": MfaChallengeResponse,
     "POST /auth/mfa/disable": DisableMfaResponse,

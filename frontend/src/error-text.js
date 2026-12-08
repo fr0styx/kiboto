@@ -174,6 +174,16 @@ const MESSAGES = {
   desktop_failed: () => t('err.desktop_failed', "The desktop couldn't be opened."),
   admin_copy_refused: () => t('err.admin_copy_refused', "A copy of the administrator account can't be made like that."),
   not_an_image: () => t('err.not_an_image', 'This is not a disc image.'),
+  guest: () => t('err.guest', "A guest account can't change its profile."),
+  not_a_picture: () => t('err.not_a_picture', "This file isn't a picture Kiboto can read."),
+  too_many_pixels: () => t('err.too_many_pixels', 'This picture has too many pixels.'),
+  too_large: () => t('err.too_large', 'This picture is too large (at most 20 MB).'),
+  bad_crop: () => t('err.bad_crop', 'The part of the picture you chose lies outside it. Choose it again.'),
+  no_access: () => t('err.no_access', "You can't open this photo."),
+  bad_account: () => t('err.bad_account', 'This is not an account Kiboto knows.'),
+  not_a_kid: () => t('err.not_a_kid', "Only a kid's picture can be removed here."),
+  no_picture: () => t('err.no_picture', 'There is no picture to remove.'),
+  unknown_preset: () => t('err.unknown_preset', 'There is no such ready-made picture.'),
   too_many_uploads: () =>
     t('err.too_many_uploads', "You have many uploads that haven't finished. Let them finish or cancel some."),
   too_much_staged: () =>

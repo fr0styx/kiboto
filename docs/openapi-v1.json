@@ -22343,6 +22343,17 @@
      "ai": {
       "$ref": "#/components/schemas/GetCurrentUserProfileResponseAi"
      },
+     "avatar_color": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Avatar Color"
+     },
      "avatar_url": {
       "anyOf": [
        {
@@ -45313,6 +45324,28 @@
        }
       ],
       "title": "Apps Details"
+     },
+     "avatar_color": {
+      "anyOf": [
+       {
+        "enum": [
+         "",
+         "teal",
+         "amber",
+         "green",
+         "blue",
+         "coral",
+         "gold",
+         "violet",
+         "slate"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Avatar Color"
      },
      "clock_format": {
       "anyOf": [
@@ -78910,6 +78943,136 @@
     ]
    }
   },
+  "/api/v1/auth/avatar-presets": {
+   "get": {
+    "description": "The ready-made pictures, in the order the picker shows them.",
+    "operationId": "list_avatar_presets_api_v1_auth_avatar_presets_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response List Avatar Presets Api V1 Auth Avatar Presets Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "List Avatar Presets",
+    "tags": [
+     "Authentication & Security"
+    ]
+   }
+  },
+  "/api/v1/auth/avatar-presets/{preset_id}": {
+   "get": {
+    "description": "One ready-made picture (SVG).",
+    "operationId": "get_avatar_preset_api_v1_auth_avatar_presets__preset_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "preset_id",
+      "required": true,
+      "schema": {
+       "title": "Preset Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Get Avatar Preset Api V1 Auth Avatar Presets  Preset Id  Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Avatar Preset",
+    "tags": [
+     "Authentication & Security"
+    ]
+   }
+  },
+  "/api/v1/auth/avatar/{user_id}": {
+   "get": {
+    "description": "A person's picture for anyone signed in (404: none, the page shows the initial). The address\nnames the version, so the browser keeps it; the ETag answers a recheck without the bytes.",
+    "operationId": "get_avatar_api_v1_auth_avatar__user_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "size",
+      "required": false,
+      "schema": {
+       "default": 256,
+       "title": "Size",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Get Avatar Api V1 Auth Avatar  User Id  Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Avatar",
+    "tags": [
+     "Authentication & Security"
+    ]
+   }
+  },
   "/api/v1/auth/first-run": {
    "get": {
     "description": "Whether the first sign-in is still waiting, and where its password is found: so the sign-in\npage can say it. Tells nothing an attempt to sign in would not.",
@@ -79164,6 +79327,139 @@
      }
     },
     "summary": "Get Current User Profile",
+    "tags": [
+     "Authentication & Security"
+    ]
+   }
+  },
+  "/api/v1/auth/me/avatar": {
+   "delete": {
+    "description": "Back to the coloured initial.",
+    "operationId": "remove_my_avatar_api_v1_auth_me_avatar_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Remove My Avatar Api V1 Auth Me Avatar Delete"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Remove My Avatar",
+    "tags": [
+     "Authentication & Security"
+    ]
+   },
+   "post": {
+    "description": "The signed-in person's picture: an upload, one of their own photos, or a ready-made picture.",
+    "operationId": "set_my_avatar_api_v1_auth_me_avatar_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "x",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X"
+      }
+     },
+     {
+      "in": "query",
+      "name": "y",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Y"
+      }
+     },
+     {
+      "in": "query",
+      "name": "s",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "S"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "photo_path": {
+          "maxLength": 4096,
+          "type": "string"
+         },
+         "preset": {
+          "maxLength": 40,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "image/*": {
+       "schema": {
+        "format": "binary",
+        "type": "string"
+       }
+      }
+     },
+     "description": "The picture's bytes (JPEG, PNG, WebP, GIF, HEIC, AVIF), with the crop in the query (x, y: the square's left and top edge as fractions of the upright picture's width and height; s: its side as a fraction of the shorter side). Or JSON: {photo_path} for one of the person's own photos (the same crop), or {preset} for a ready-made picture."
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Set My Avatar Api V1 Auth Me Avatar Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Set My Avatar",
     "tags": [
      "Authentication & Security"
     ]
@@ -123619,6 +123915,54 @@
     "summary": "Update User Endpoint",
     "tags": [
      "Authentication & Security"
+    ]
+   }
+  },
+  "/api/v1/users/{user_id}/avatar": {
+   "delete": {
+    "description": "An administrator takes a kid's picture away (Users & roles); the kid sees their initial again.",
+    "operationId": "reset_kid_avatar_api_v1_users__user_id__avatar_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Reset Kid Avatar Api V1 Users  User Id  Avatar Delete"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Reset Kid Avatar",
+    "tags": [
+     "Authentication & Security"
+    ],
+    "x-required-scopes": [
+     "users:write"
     ]
    }
   },

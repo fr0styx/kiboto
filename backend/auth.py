@@ -225,11 +225,20 @@ _STREAMING_ENDPOINTS = (
 _LINK_UPLOAD = re.compile(r"^/api/(?:fs/)?shared/[^/]+/upload/?$")
 
 
+# a picture for My account: the route keeps its own 20 MB limit (services/avatars.py MAX_UPLOAD_BYTES) and
+# answers too_large past it; the default body limit (16 MB) refused pictures of 16 to 20 MB first, with words
+# about File Explorer that do not fit here
+_AVATAR_UPLOAD = "/api/auth/me/avatar"
+_AVATAR_BODY_BYTES = 20 * 1024 * 1024 + 64 * 1024
+
+
 def body_limit_for(path: str) -> int:
     """Largest request body accepted on `path`."""
     norm_path = (path or "").replace("/api/v1/", "/api/")
     if any(norm_path.startswith(prefix) for prefix in _STREAMING_ENDPOINTS) or _LINK_UPLOAD.match(norm_path):
         return getattr(config, "MAX_UPLOAD_BYTES", 64 * 1024 * 1024 * 1024)
+    if norm_path.rstrip("/") == _AVATAR_UPLOAD:
+        return max(config.MAX_BODY_BYTES, _AVATAR_BODY_BYTES)
     return config.MAX_BODY_BYTES
 
 

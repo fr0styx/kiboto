@@ -659,6 +659,8 @@ def list_users(db_path: str | None = None) -> list[dict[str, Any]]:
                    u.status, u.must_change_password, u.avatar_url, u.home_directory,
                    u.storage_quota_bytes, u.mfa_enabled, u.idp_type, u.created_at, u.last_login_at, u.last_login_ip,
                    u.signin_hours_json,
+                   CASE WHEN json_valid(u.preferences_json)
+                        THEN json_extract(u.preferences_json, '$.avatar_color') END AS avatar_color,
                    (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS signed_in
             FROM users u
             JOIN roles r ON u.role_id = r.id
@@ -672,6 +674,7 @@ def list_users(db_path: str | None = None) -> list[dict[str, Any]]:
         for r in rows:
             d = dict(r)
             d["mfa_enabled"] = bool(d.get("mfa_enabled", 0))
+            d["avatar_color"] = d.get("avatar_color") if isinstance(d.get("avatar_color"), str) else ""
             # the edit dialog and the kids' rules show them (NUX-18)
             d["signin_hours"] = from_json(d.pop("signin_hours_json", None))
             res.append(d)
@@ -1031,6 +1034,13 @@ def update_user_profile(
     if changed and was and status is None and role_id is not None and role_id != was["role_id"]:
         _sign_in_changed(was["username"])  # SFTP and WebDAV serve by role: all storage, or a home folder
     return changed
+
+
+def set_avatar_url(user_id: str, url: str, db_path: str | None = None) -> bool:
+    """Keeps the address of the account's picture ("" for none): backend/services/avatars.py."""
+    with users_db_session(db_path) as conn:
+        res = conn.execute("UPDATE users SET avatar_url = ?, updated_at = ? WHERE id = ?", (url, time.time(), user_id))
+    return res.rowcount > 0
 
 
 def _network_follows_status(user_id: str, active: bool) -> None:

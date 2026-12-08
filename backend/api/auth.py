@@ -1313,6 +1313,8 @@ class MyPreferences(BaseModel):
     # the person's own clock, on every device: "auto" (their browser's zone) or a zone name
     timezone: str | None = Field(default=None, max_length=64)
     clock_format: Literal["12", "24"] | None = None
+    # the colour of the initial shown while the person has no picture ("" the theme's own; services/avatars.py)
+    avatar_color: Literal["", "teal", "amber", "green", "blue", "coral", "gold", "violet", "slate"] | None = None
     # when the newest event-log entry the person has seen was reported: read marks follow the
     # account, not the browser (SET-13)
     events_seen: float | None = Field(default=None, ge=0, le=4e10)
@@ -1419,6 +1421,7 @@ def get_current_user_profile(request: Request):
         # session opens the dialog again (must_change_password above also counts the default password)
         "choose_own_password": bool(user.get("must_change_password")),
         "avatar_url": user.get("avatar_url", ""),
+        "avatar_color": (user.get("preferences") or {}).get("avatar_color") or "",
         "home_directory": user.get("home_directory", ""),
         "storage_quota_bytes": user.get("storage_quota_bytes", 0),
         "quota_enforcement": _quota_enforcement(user),
@@ -1482,6 +1485,7 @@ def _locked_profile(user: dict[str, Any], is_def_pwd: bool) -> dict[str, Any]:
         "idp_type": user.get("idp_type", "local"),
         "must_change_password": False,
         "avatar_url": user.get("avatar_url", ""),
+        "avatar_color": (user.get("preferences") or {}).get("avatar_color") or "",
         "home_directory": "",
         "storage_quota_bytes": 0,
         "quota_enforcement": None,
@@ -1549,7 +1553,8 @@ def list_public_users():
             {
                 "username": u["username"],
                 "display_name": u.get("display_name") or u["username"],
-                "avatar_url": u.get("avatar_url") or "",
+                # the sign-in page shows no pictures (My account): only a signed-in page can load one
+                "avatar_url": "",
             }
             for u in users
             if u.get("status") == "active"
@@ -2144,6 +2149,9 @@ def delete_user_endpoint(
             from backend.services.wallpaper_choice import forget_person
 
             forget_person(str(user_id))  # and their own wallpapers
+            from backend.services import avatars
+
+            avatars.remove(str(user_id))  # and their picture
             from backend.services.share_link_owners import delete_links_of
 
             try:
@@ -2532,3 +2540,5 @@ lockout_remaining = _lockout_remaining
 rate_limited = _rate_limited
 register_failure = _register_failure
 role_within = _role_within
+# shared with the pictures' routes (backend/api/avatars.py)
+authenticated_user = _get_authenticated_user

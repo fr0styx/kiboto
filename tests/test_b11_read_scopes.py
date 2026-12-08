@@ -10,6 +10,9 @@ ANY_SIGNED_IN = {
     # their own account, sign-in and devices
     "/api/v1/auth/me": "their own account",
     "/api/v1/auth/me/ways-in": "their own passkeys, tokens and shared folders password, names only (UI-11)",
+    "/api/v1/auth/avatar/{user_id}": "a person's picture, shown wherever their initial was (My account)",
+    "/api/v1/auth/avatar-presets": "the ready-made pictures to choose from",
+    "/api/v1/auth/avatar-presets/{preset_id}": "one ready-made picture",
     "/api/v1/snapshots/mine": "their own private folder's snapshots (E3)",
     "/api/v1/snapshots/mine/{name}/browse": "one of their own private folder's snapshots, checked in the route (E3)",
     "/api/v1/auth/mfa/status": "their own two-factor state",

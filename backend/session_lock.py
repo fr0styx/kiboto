@@ -35,9 +35,16 @@ def open_while_locked(method: str, path: str) -> bool:
     return method == "OPTIONS" or (method, norm) in _OPEN_WHILE_LOCKED
 
 
+def own_picture(method: str, path: str, sess: dict[str, Any]) -> bool:
+    """The session's own picture, which the lock card shows (no one else's: backend/api/avatars.py)."""
+    norm = path.replace("/api/v1/", "/api/").rstrip("/")
+    user_id = str(sess.get("user_id") or "")
+    return method == "GET" and bool(user_id) and norm == f"/api/auth/avatar/{user_id}"
+
+
 def refused(method: str, path: str, sess: dict[str, Any]) -> bool:
     """A request of a locked session that is not one the lock screen needs (auth_middleware answers 423)."""
-    return bool(sess.get("locked")) and not open_while_locked(method, path)
+    return bool(sess.get("locked")) and not open_while_locked(method, path) and not own_picture(method, path, sess)
 
 
 def event_stream(message: dict[str, Any]) -> bool:
