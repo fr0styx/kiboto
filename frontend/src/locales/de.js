@@ -14103,6 +14103,7 @@ export default {
   "seclog.terminal_allowed": "{user} hat mit dem Passwort eines Administrators ein Root-Terminal in einer App geöffnet",
   "srv.share_link_role": "Kinder und Gäste können keine Links für Außenstehende erstellen.",
   "srv.share_link_private": "Links können nicht in den privaten Ordner von {owner} führen. Kopieren Sie die Dateien in einen freigegebenen Ordner und teilen Sie sie von dort.",
+  "srv.rights_not_changed": "Rechte für {name} nicht geändert (nicht geänderte Elemente: {failed} von {total}): Die Elemente gehören einem Konto, für das Kiboto sie nicht ändern darf.",
   "links.by_kid": "Erstellt von {who}, einem Kind oder Gast: Kinder und Gäste erstellen keine Links, daher funktioniert er nicht mehr",
   "links.sealed": "Im privaten Ordner einer anderen Person: Öffnen Sie diesen Ordner im Datei-Explorer, um den Link zu kopieren",
   "srv.block_own_self": "Das ist Ihre eigene Adresse: Eine Sperre würde Sie aus Kiboto aussperren. Sie kann hier nicht gesperrt werden.",

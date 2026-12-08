@@ -14103,6 +14103,7 @@ export default {
   "seclog.terminal_allowed": "{user} opened a root terminal in an app, with an administrator's password",
   "srv.share_link_role": "Kids and guests can't make links for outsiders.",
   "srv.share_link_private": "Links can't reach {owner}'s private folder. Copy the files to a shared folder and share them from there.",
+  "srv.rights_not_changed": "Rights not changed for {name} (items not changed: {failed} of {total}): they belong to an account Kiboto may not change them for.",
   "links.by_kid": "Made by {who}, a kid or guest: kids and guests make no links, so it no longer works",
   "links.sealed": "In another person's private folder: open that folder in the File Explorer to copy the link",
   "srv.block_own_self": "This is your own address: blocking it would shut you out of Kiboto. It can't be blocked here.",

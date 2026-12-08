@@ -259,6 +259,12 @@ class TestPermissions:
         r = client.put("/api/fs/permissions", json={**same, "mode_octal": "600"}, headers=auth_headers)
         assert r.status_code == 403 and r.json()["error"] == "rights_not_changed", r.text
         assert "a.txt" in r.json()["detail"] and r.json()["failed"] == 1
+        said = r.json()["text"]  # shown in the reader's language (OS9-UI-18)
+        assert said["msg_key"] == "srv.rights_not_changed" and said["params"] == {
+            "name": "a.txt",
+            "failed": 1,
+            "total": 1,
+        }
         r = client.put(
             "/api/fs/permissions", json={"path": work, "mode_octal": "700", "recursive": True}, headers=auth_headers
         )

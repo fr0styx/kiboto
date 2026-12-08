@@ -752,6 +752,8 @@ Uploads: the older phone inbox now counts against the person's space and, like w
 
 People in photos now says plainly that photos in kids' private folders are left out, instead of "kids' photos".
 
+When Files can't change the rights of some items, the message now says which and how many in your language instead of a generic error.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

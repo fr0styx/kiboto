@@ -820,6 +820,7 @@ export default {
   "srv.pw_too_short": "Password must be at least {n, plural, one {# character} other {# characters}}.",
   "srv.qn_same_times": "The start and end times must differ.",
   "srv.qn_times": "Use times like 23:00 and 07:00.",
+  "srv.rights_not_changed": "Rights not changed for {name} (items not changed: {failed} of {total}): they belong to an account Kiboto may not change them for.",
   "srv.root_service_down": "Kiboto's root service is not running, so this can't be done now. Restart the machine; if it stays, the diagnostics file says why.",
   "srv.sched_no_clock": "This NAS's wake-up clock can't be set from Kiboto, so it would not come back on by itself.",
   "srv.sched_no_night": "Choose at least one night.",

@@ -14103,6 +14103,7 @@ export default {
   "seclog.terminal_allowed": "{user} 使用管理员密码在应用中打开了 root 终端",
   "srv.share_link_role": "儿童和访客不能创建给外部人员的链接。",
   "srv.share_link_private": "链接无法指向 {owner} 的私人文件夹。请把文件复制到共享文件夹，再从那里分享。",
+  "srv.rights_not_changed": "{name} 的权限未更改（未更改的项目：{failed} / {total}）：它们属于 Kiboto 无权更改的帐户。",
   "links.by_kid": "由 {who}（儿童或访客）创建：儿童和访客不能创建链接，因此它已失效",
   "links.sealed": "在他人的私人文件夹中：请在文件资源管理器中打开该文件夹以复制链接",
   "srv.block_own_self": "这是你自己的地址：封锁它会把你挡在 Kiboto 之外。这里不能封锁它。",

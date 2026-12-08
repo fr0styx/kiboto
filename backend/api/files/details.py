@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from backend.api.files.common import _contained
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
-from backend.errors import ApiError
+from backend.errors import ApiError, said
 from backend.fsutil import prune_protected
 from backend.ignored_errors import ignored
 from backend.services.path_access import check_user_path_access
@@ -513,11 +513,13 @@ async def fs_update_permissions(
     total, failed = await asyncio.to_thread(_apply_permissions)
     if failed:  # never "updated" when nothing or not all changed (FM-11)
         more = f" and {len(failed) - 1} more of the {total} items" if len(failed) > 1 else ""
+        name = os.path.basename(failed[0]) or failed[0]
         raise ApiError(
             403,
-            f"The rights of {os.path.basename(failed[0]) or failed[0]}{more} could not be changed: they belong "
+            f"The rights of {name}{more} could not be changed: they belong "
             "to an account Kiboto may not change them for.",
             error="rights_not_changed",
+            text=said("rights_not_changed", name=name, failed=len(failed), total=total),
             extra={"failed": len(failed), "total": total},
         )
     return {"status": "ok", "path": req.path, "recursive": req.recursive}
