@@ -446,9 +446,16 @@ def end_here(vm_id: str, force: bool, run: Run | None = None) -> bool:
     heard). The web user cannot signal it: it runs as the machines' own user. SIGKILL for force,
     else SIGTERM; never the unit's stop command (its power button waits up to STOP_WAIT_SECS)."""
     sig = "SIGKILL" if force else "SIGTERM"
-    done = (run or _run)(["systemctl", "kill", f"--signal={sig}", f"{unit_of(vm_id)}.service"], timeout=15)
+    run = run or _run
+    unit = f"{unit_of(vm_id)}.service"
+    done = run(["systemctl", "kill", f"--signal={sig}", unit], timeout=15)
     if done.returncode != 0:
         raise ValueError(f"The machine could not be ended: {(done.stderr or done.stdout or '').strip()[:300]}")
+    # Force off leaves the unit "failed" (killed by a signal): every machine turned off was listed as a
+    # failed unit of the system until its next start. Nothing is lost: a forced end has no exit status
+    # worth keeping, and the next start clears it the same way.
+    if force and wait_unit_gone(unit, run):
+        run(["systemctl", "reset-failed", unit], timeout=15)
     return True
 
 

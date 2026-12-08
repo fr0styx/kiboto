@@ -251,12 +251,22 @@ def test_the_root_service_ends_the_machines_unit():
     vm_unit.end_here("vm1", False, run=run)
     assert run.calls == [
         ["systemctl", "kill", "--signal=SIGKILL", "kiboto-vm-vm1.service"],
+        # Force off: once the unit is down it is not left listed as a failed unit of the system
+        ["systemctl", "show", "-p", "ActiveState", "--value", "kiboto-vm-vm1.service"],
+        ["systemctl", "reset-failed", "kiboto-vm-vm1.service"],
         ["systemctl", "kill", "--signal=SIGTERM", "kiboto-vm-vm1.service"],
     ]
     with pytest.raises(ValueError, match="not loaded"):
         vm_unit.end_here("vm1", True, run=Run(rc=1))
     with pytest.raises(ValueError):
         vm_unit.end_here("../x", True, run=run)
+
+
+def test_a_unit_still_going_down_after_force_off_is_not_reset(monkeypatch):
+    monkeypatch.setattr(vm_unit, "wait_unit_gone", lambda unit, run, *_a, **_kw: False)
+    run = Run()
+    assert vm_unit.end_here("vm1", True, run=run) is True
+    assert not [c for c in run.calls if c[:2] == ["systemctl", "reset-failed"]]
 
 
 def test_the_door_ends_a_unit_only_with_exactly_its_arguments(audit, monkeypatch):

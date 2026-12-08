@@ -894,6 +894,8 @@ On phones the Jobs panel opens as a sheet from the bottom, as tall as its list, 
 
 When an app could not be started and Kiboto offers the fix (change the port, make the folder), the message is shown as an error.
 
+Turning a virtual machine off with Force off no longer leaves it listed among the system's failed services.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
