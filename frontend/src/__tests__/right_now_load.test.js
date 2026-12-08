@@ -32,7 +32,8 @@ describe('Right now: the load', () => {
       'on 1 core',
       '5 and 15 min: 0.20 · 0.30',
     ]);
-    expect(tile.hasAttribute('data-advanced-only')).toBe(true); // an expert's figure (UI-16)
+    // it says what it means now ("on 1 core"), so everyone sees it, not only with Advanced on
+    expect(tile.hasAttribute('data-advanced-only')).toBe(false);
     renderRightNow(document.getElementById('right-now'), { cpu: { util: 3 } }, []);
     expect(document.querySelector('.right-now-load')).toBeNull();
   });

@@ -253,7 +253,7 @@ describe('the Now tiles say what a number means', () => {
     );
     expect(busy?.textContent).toBe('Load6.84on 8 cores5 and 15 min: 5.00 · 4.00');
     expect(busy?.querySelector('.right-now-bar')?.className).toBe('right-now-bar is-warn'); // 0.86 a core
-    expect(busy?.hasAttribute('data-advanced-only')).toBe(true);
+    expect(busy?.hasAttribute('data-advanced-only')).toBe(false); // for everyone (8 Dec)
     const calm = rightNowTiles({ cpu: { util: 5, cores: 8, load_avg: [2, 1, 1] } }).find((t) =>
       t.classList.contains('right-now-load')
     );

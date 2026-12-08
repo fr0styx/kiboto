@@ -1000,6 +1000,8 @@ Performance → Right now reads top to bottom: what the server is doing, then th
 
 The browser tests' setup keeps its downloaded system packages fresh and gives up on a stalled package mirror after 10 seconds, so one slow mirror no longer holds a CI run for 18 minutes.
 
+Performance's Load tile, which now says how many cores share the load, shows for everyone instead of only with Advanced on.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 
