@@ -14458,4 +14458,10 @@ export default {
   "myac.pwd_never": "Not changed since the account was made",
   "myac.pwd_changed": "Changed {date}",
   "myac.no_email": "None",
+  "seclog.avatar": "{user} changed their picture",
+  "seclog.avatar_reset": "{user} removed a kid's picture",
+  "seclog.profile": "{user} changed their name or e-mail address",
+  "myac.reset_kid": "Remove their picture",
+  "myac.reset_kid_ask": "Remove {name}'s picture? They see their initial again and can choose a new picture.",
+  "myac.reset_kid_done": "The picture was removed.",
 };

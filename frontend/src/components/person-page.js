@@ -5,7 +5,7 @@ import { deviceName } from '../device-name.js';
 import { ApiError, api, apiFetch } from '../api.js';
 import { escapeHtml, copyText } from '../utils.js';
 import { t } from '../i18n.js';
-import { showToast } from '../toast.js';
+import { showConfirmToast, showToast } from '../toast.js';
 import { roleChange, showRole } from './role-change.js';
 import { withOwnPassword } from './admin-password.js';
 import { formatDateTime } from '../format.js';
@@ -18,8 +18,12 @@ export function canBeLimited(user) {
   return !UNLIMITABLE.includes(user.role_id);
 }
 
-/** The page's sections; the parts other modules fill have their own mounts. */
-export function personPageHtml(user, { me, roleName }) {
+/** Roles whose picture an administrator may take away (backend/api/avatars.py reset_kid_avatar). */
+const PICTURE_RESET = ['kid'];
+
+/** The page's sections; the parts other modules fill have their own mounts. `avatarHtml` draws the
+ *  person's picture or initial (session.js hands it over, so this page needs no copy of its own). */
+export function personPageHtml(user, { me, roleName, avatarHtml = null }) {
   const isSelf = Boolean(me && me.id === user.id);
   const active = user.status === 'active';
   const nextStatus = active ? 'disabled' : 'active'; // the status Turn off / Turn on sets
@@ -28,8 +32,14 @@ export function personPageHtml(user, { me, roleName }) {
   const h = (key, en, params) => escapeHtml(t(key, en, params));
   return `<div class="pp-head">
       <button type="button" class="btn-pill-toggle is-small" data-pp-back>${h('pp.back', 'All people')}</button>
+      ${avatarHtml ? avatarHtml(user, 'pp-avatar', false) : ''}
       <h3 class="account-h" id="pp-title" tabindex="-1">${escapeHtml(name)}</h3>
       <p class="pp-sub">${h('pp.signs_in_as', 'Signs in as {name}', { name: user.username })} · ${escapeHtml(roleName)}</p>
+      ${
+        PICTURE_RESET.includes(user.role_id) && user.avatar_url
+          ? `<button type="button" class="btn-pill-toggle is-small" data-pp-picture-reset>${h('myac.reset_kid', 'Remove their picture')}</button>`
+          : ''
+      }
     </div>
     <form class="pp-section" data-pp-form aria-labelledby="pp-who">
       <h4 class="pp-h" id="pp-who">${h('pp.who', 'Who they are')}</h4>
@@ -164,7 +174,11 @@ export async function openPersonPage(user, deps, doc = document) {
     list.insertAdjacentElement('afterend', page);
   }
   _back = /** @type {HTMLElement | null} */ (doc.activeElement);
-  page.innerHTML = personPageHtml(user, { me: deps.me, roleName: deps.roleName(user.role_id) });
+  page.innerHTML = personPageHtml(user, {
+    me: deps.me,
+    roleName: deps.roleName(user.role_id),
+    avatarHtml: deps.avatarHtml,
+  });
   const select = /** @type {HTMLSelectElement} */ (page.querySelector('[data-pp-role]'));
   select.innerHTML = deps.roleOptionsHtml || '';
   showRole(select, user.role_id, deps.roleName(user.role_id));
@@ -183,6 +197,8 @@ export async function openPersonPage(user, deps, doc = document) {
     };
   const remove = /** @type {HTMLElement | null} */ (page.querySelector('[data-pp-remove]'));
   if (remove) remove.onclick = () => deps.remove(user.id, user.username);
+  const picture = /** @type {HTMLElement | null} */ (page.querySelector('[data-pp-picture-reset]'));
+  if (picture) picture.onclick = () => resetPicture(user, deps);
 
   const hoursBox = page.querySelector('[data-pp-hours]');
   const hours = canBeLimited(user) ? await import('./signin-hours.js') : null;
@@ -219,4 +235,26 @@ export async function openPersonPage(user, deps, doc = document) {
   fillDevices(page, user);
   offerAppLink(page, user);
   return page;
+}
+
+/** An administrator takes a kid's picture away, once asked; the kid sees their initial again. */
+export function resetPicture(user, deps) {
+  const name = user.display_name || user.username;
+  showConfirmToast(
+    t('myac.reset_kid', 'Remove their picture'),
+    t('myac.reset_kid_ask', "Remove {name}'s picture? They see their initial again and can choose a new picture.", {
+      name,
+    }),
+    async () => {
+      try {
+        await api.delete(`/api/users/${encodeURIComponent(user.id)}/avatar`);
+        showToast(t('myac.reset_kid_done', 'The picture was removed.'), 'success');
+        deps.reload();
+        // the page that is open shows the initial now, without the button (it kept both until opened again)
+        openPersonPage({ ...user, avatar_url: '' }, deps);
+      } catch (err) {
+        showToast(t('toast.error', 'Error: {detail}', { detail: /** @type {Error} */ (err).message }), 'error');
+      }
+    }
+  );
 }

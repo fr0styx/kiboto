@@ -14458,4 +14458,10 @@ export default {
   "myac.pwd_never": "自账户创建以来未更改",
   "myac.pwd_changed": "于 {date} 更改",
   "myac.no_email": "无",
+  "seclog.avatar": "{user} 更改了自己的头像",
+  "seclog.avatar_reset": "{user} 移除了一个孩子的头像",
+  "seclog.profile": "{user} 更改了自己的名字或电子邮件地址",
+  "myac.reset_kid": "移除其头像",
+  "myac.reset_kid_ask": "要移除 {name} 的头像吗？将重新显示其首字母，之后可以选择新的头像。",
+  "myac.reset_kid_done": "头像已移除。",
 };

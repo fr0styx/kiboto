@@ -13,6 +13,7 @@ import {
   fetchCurrentProfile,
   updateUserInterfaceElements,
   formatRole,
+  avatarHtml,
 } from './session.js';
 import { escapeHtml, trapFocus, copyText } from '../utils.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -343,6 +344,7 @@ export function openPerson(user) {
       resetPassword: showResetPasswordModal,
       setStatus: toggleUserStatus,
       remove: confirmDeleteUser,
+      avatarHtml,
     })
   );
 }

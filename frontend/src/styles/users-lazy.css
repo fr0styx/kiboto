@@ -29,6 +29,7 @@
 /* A person's page (SET-19) */
 .person-page { display: flex; flex-direction: column; gap: 14px; }
 .pp-head { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.pp-avatar { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 1.8rem; font-weight: 700; background: var(--kb-glaze-8); color: var(--kb-text-strong); border: 1px solid var(--kb-line-12); }
 .pp-sub, .pp-line { margin: 0; font-size: var(--kb-fs-xs); color: var(--muted); }
 .pp-section { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--kb-line-7); border-radius: 12px; background: var(--kb-glaze-3); }
 .pp-h { margin: 6px 0 0; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }

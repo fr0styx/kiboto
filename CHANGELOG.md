@@ -928,6 +928,8 @@ A drive whose maker rates it for a lower temperature than usual now counts as to
 
 On a phone, the tab strip of Settings' General pages stays in view while the page scrolls.
 
+Activity names a changed picture, a removed kid's picture and a changed name or e-mail address in words.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
@@ -993,6 +995,8 @@ People change their own display name, and adults their e-mail address with their
 A person's picture shows wherever their initial showed: the top bar, the user menu, Start, People and their own lock screen; without one, their initial in the colour they picked.
 
 My account opens with a profile card; Edit profile changes the display name, the e-mail address (adults, with the current password), the picture (an upload or a photo cut to a circle, a ready-made picture, or none) and the colour of the initial.
+
+A person's page in People shows their picture, and an administrator can remove a kid's picture there.
 
 #### Changed
 

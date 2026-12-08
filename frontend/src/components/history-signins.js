@@ -35,6 +35,9 @@ const WORDS = {
   'user.password.changed': ['signin.password', 'A password was changed by {user}'],
   'user.status.changed': ['signin.status', '{user} turned an account on or off'],
   'user.signin_hours.changed': ['signin.hours_set', "{user} changed someone's sign-in hours"],
+  'user.avatar.changed': ['seclog.avatar', '{user} changed their picture'],
+  'user.avatar.reset': ['seclog.avatar_reset', "{user} removed a kid's picture"],
+  'user.profile.changed': ['seclog.profile', '{user} changed their name or e-mail address'],
   // every other kind the security log can hold (OS9-UI-23f)
   'auth.mfa.disable_failed': ['seclog.mfa_off_failed', '{user} tried to turn off two-step sign-in with a wrong code'],
   'auth.passkey.added': ['seclog.passkey_added', '{user} added a passkey'],

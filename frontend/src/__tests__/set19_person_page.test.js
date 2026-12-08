@@ -3,9 +3,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const get = vi.fn();
 const post = vi.fn();
 const apiFetch = vi.fn();
-vi.mock('../api.js', async (orig) => ({ ApiError: (await orig()).ApiError, api: { get, post }, apiFetch }));
+const del = vi.fn(() => Promise.resolve({}));
+vi.mock('../api.js', async (orig) => ({
+  ApiError: (await orig()).ApiError,
+  api: { get, post, delete: del },
+  apiFetch,
+}));
 const showToast = vi.fn();
-vi.mock('../toast.js', () => ({ showToast, showConfirmToast: vi.fn(), showBottomSheet: vi.fn() }));
+const showConfirmToast = vi.fn();
+vi.mock('../toast.js', () => ({ showToast, showConfirmToast, showBottomSheet: vi.fn() }));
 vi.mock('../utils.js', async (orig) => ({ ...(await orig()), copyText: vi.fn(() => Promise.resolve()) }));
 
 const pp = await import('../components/person-page.js');
@@ -128,5 +134,36 @@ describe("a person's page (SET-19)", () => {
     document.body.innerHTML = '';
     expect(await pp.openPersonPage(lea, deps())).toBeNull();
     pp.closePersonPage();
+  });
+
+  it("shows the person's picture, and an administrator can take a kid's picture away", async () => {
+    const avatarHtml = vi.fn((u, cls) => `<span class="${cls}">${u.display_name[0]}</span>`);
+    const d = { ...deps(), avatarHtml };
+    const kid = { ...lea, avatar_url: '/api/auth/avatar/u2?v=3' };
+    const page = await pp.openPersonPage(kid, d);
+    expect(page.querySelector('.pp-avatar').textContent).toBe('L');
+    expect(avatarHtml).toHaveBeenCalledWith(kid, 'pp-avatar', false);
+    page.querySelector('[data-pp-picture-reset]').click();
+    expect(showConfirmToast).toHaveBeenCalled();
+    expect(del).not.toHaveBeenCalled(); // only once asked
+    await showConfirmToast.mock.calls[0][2]();
+    expect(del).toHaveBeenCalledWith('/api/users/u2/avatar');
+    expect(d.reload).toHaveBeenCalled();
+    // the open page is drawn again at once: the initial, and no button (trial 41)
+    await vi.waitFor(() => expect(document.querySelector('[data-pp-picture-reset]')).toBeNull());
+    expect(avatarHtml).toHaveBeenLastCalledWith({ ...kid, avatar_url: '' }, 'pp-avatar', false);
+    // no picture, or not a kid: nothing to take away
+    const plain = await pp.openPersonPage(lea, d);
+    expect(plain.querySelector('[data-pp-picture-reset]')).toBeNull();
+    const adult = await pp.openPersonPage({ ...kid, role_id: 'share_user' }, d);
+    expect(adult.querySelector('[data-pp-picture-reset]')).toBeNull();
+  });
+
+  it('a refused reset says why', async () => {
+    del.mockRejectedValueOnce(new Error('no'));
+    const page = await pp.openPersonPage({ ...lea, avatar_url: '/api/auth/avatar/u2?v=3' }, deps());
+    page.querySelector('[data-pp-picture-reset]').click();
+    await showConfirmToast.mock.calls.at(-1)[2]();
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('no'), 'error');
   });
 });
