@@ -502,41 +502,74 @@ jobs:
       # The browser download and the system packages Playwright adds (on the runner image only
       # fonts: one slow mirror made them three of a run's four minutes) are kept between runs,
       # keyed by the runner OS and the locked Playwright version (not the image build: GitHub runs two
-      # builds side by side, and a key with the build missed every other run; packages the cache lacks
-      # make apt refuse, and the download below is used)
+      # builds side by side, and a key with the build missed every other run). Ubuntu updates some of
+      # those packages between images; a cache that only ever matched one key then went stale for good
+      # and every run downloaded them again (one run waited 18 minutes on a mirror that timed out each
+      # file). So the newest kept set is restored by prefix, and after a download the packages now
+      # installed are kept again under a key named by their file names.
       - name: Which Playwright and runner OS
         id: pw
         run: echo "key=${ImageOS:-ubuntu}-$(grep -oE '^playwright==[0-9.]+' requirements.lock)" >> "$GITHUB_OUTPUT"
 
-      - name: Cache the Playwright browser and its packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore the Playwright browser and its packages
+        id: pwcache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/ms-playwright
             ~/.cache/kb-playwright-debs
-          key: playwright-${{ steps.pw.outputs.key }}
+          # never an exact match: the newest set for this OS and Playwright wins
+          key: playwright-${{ steps.pw.outputs.key }}-restore
+          restore-keys: playwright-${{ steps.pw.outputs.key }}
 
       - name: Install Python dependencies & Playwright
+        id: pwinstall
+        env:
+          PW_KEY: playwright-${{ steps.pw.outputs.key }}
+          PW_MATCHED: ${{ steps.pwcache.outputs.cache-matched-key }}
         run: |
           python -m pip install --upgrade pip
           pip install --require-hashes -r requirements.lock
           pip install --require-hashes -r requirements-dev.lock
           python scripts/check_lock_versions.py
           debs=~/.cache/kb-playwright-debs
-          # what apt downloads stays in its archive, to be kept for the next run
-          echo 'APT::Keep-Downloaded-Packages "true"; Binary::apt-get::APT::Keep-Downloaded-Packages "true";' \
+          # what apt downloads stays in its archive, to be kept for the next run; a mirror that stops
+          # answering is given up on after 10 s (not 30) and the next one is tried
+          printf '%s\n' 'APT::Keep-Downloaded-Packages "true";' 'Binary::apt-get::APT::Keep-Downloaded-Packages "true";' \
+            'Acquire::http::Timeout "10";' 'Acquire::https::Timeout "10";' 'Acquire::Retries "3";' \
             | sudo tee /etc/apt/apt.conf.d/99kb-keep-debs >/dev/null
           # --no-download: a package the cache lacks makes apt refuse before it changes anything
           if ls "$debs"/*.deb >/dev/null 2>&1 && sudo apt-get install -y -qq --no-download "$debs"/*.deb >/dev/null; then
             python -m playwright install chromium  # its packages came from the cache
-          elif python -m playwright install --with-deps chromium; then
-            mkdir -p "$debs" && cp /var/cache/apt/archives/*.deb "$debs"/ 2>/dev/null || true
           else
-            echo "::warning::Playwright's system packages did not install: the browser alone (the runner image carries its libraries)"
-            python -m playwright install chromium
+            # the kept packages go where apt looks first, so only the ones Ubuntu changed are fetched
+            ls "$debs"/*.deb >/dev/null 2>&1 && sudo cp "$debs"/*.deb /var/cache/apt/archives/
+            if timeout 300 python -m playwright install --with-deps chromium; then
+              # keep exactly the versions now installed, under a key named by them
+              rm -rf "$debs" && mkdir -p "$debs"
+              for f in /var/cache/apt/archives/*.deb; do
+                [ -e "$f" ] || continue
+                pkg=$(dpkg-deb -f "$f" Package) ver=$(dpkg-deb -f "$f" Version)
+                [ "$(dpkg-query -W -f='${Version}' "$pkg" 2>/dev/null)" = "$ver" ] && cp "$f" "$debs"/
+              done
+              key="$PW_KEY-$(ls "$debs" | sha256sum | cut -c1-12)"
+              [ "$key" = "$PW_MATCHED" ] || echo "save=$key" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::Playwright's system packages did not install in 5 minutes: the browser alone (the runner image carries its libraries)"
+              python -m playwright install chromium
+            fi
           fi
           # Run Playwright on the patched Node.js from setup-node, not its bundled copy
           echo "PLAYWRIGHT_NODEJS_PATH=$(command -v node)" >> "$GITHUB_ENV"
+
+      - name: Keep the Playwright browser and its packages for the next run
+        if: steps.pwinstall.outputs.save != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/kb-playwright-debs
+          key: ${{ steps.pwinstall.outputs.save }}
 
       - name: Launch Test Server & Run Playwright E2E Suite
         env:
