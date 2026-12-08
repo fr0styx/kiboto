@@ -268,6 +268,8 @@ SFTP accounts can no longer be given people's private folders, an SFTP account n
 
 Signing a person out everywhere, the lost phone or tablet action, a new password or removing their passkeys now also signs them out of the family portal, and the portal keeps to their sign-in hours.
 
+When a person is turned off or their sign-in hours end, their open network-share (SMB) connections are closed and their SFTP and WebDAV sign-in ends at once, instead of staying open.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

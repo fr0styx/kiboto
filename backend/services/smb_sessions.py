@@ -6,6 +6,7 @@ runs Samba outside Kiboto, returns `supported=False` without touching host proce
 """
 
 import json
+import logging
 import shutil
 from collections.abc import Callable
 from typing import Any
@@ -13,6 +14,7 @@ from typing import Any
 from backend import door, machine_key, runtime
 
 Run = Callable[[list[str]], tuple[int, str, str]]
+logger = logging.getLogger("Kiboto")
 
 MAX_PID = 4_194_304
 
@@ -204,3 +206,34 @@ def disconnect_session(pid: int) -> dict[str, Any]:
     if isinstance(pid, bool) or not isinstance(pid, int) or not (1 <= pid <= MAX_PID):
         raise ValueError("Invalid SMB session PID.")
     return door.via("samba.disconnect_session", disconnect_session_here, pid=int(pid))
+
+
+def _same_person(session_user: str, name: str) -> bool:
+    """smbstatus names the account as "name" or "DOMAIN\\name"."""
+    return session_user.replace("/", "\\").rsplit("\\", 1)[-1].strip().lower() == name.strip().lower()
+
+
+def close_person(name: str) -> int:
+    """Ends every open SMB session of this person; how many ended. Turning an account off only
+    refuses new sessions, so an open mapped drive or a video playing from the person's folder kept
+    working after their hours ended or they were turned off (OS10-SEC-8). Where Samba's sessions
+    can't be read here (the host's own Samba beside another NAS system) nothing is done."""
+    try:
+        live = list_sessions()
+    except (RuntimeError, OSError, ValueError):
+        logger.warning("[Samba] the open sessions could not be read to close those of %s", name, exc_info=True)
+        return 0
+    ended = 0
+    for sess in (live.get("sessions") or []) if live.get("supported") else []:
+        if not sess.get("pid") or not _same_person(str(sess.get("username") or ""), name):
+            continue
+        try:
+            disconnect_session(int(sess["pid"]))
+            ended += 1
+        except LookupError:
+            continue  # it ended by itself in the meantime
+        except (RuntimeError, OSError, ValueError):
+            logger.warning("[Samba] an open session of %s could not be closed", name, exc_info=True)
+    if ended:
+        logger.info("[Samba] closed %d open session(s) of %s", ended, name)
+    return ended

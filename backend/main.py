@@ -588,6 +588,9 @@ def startup_system():
     _door_first()
 
     users_db.on_status_change(_family_signin_follows_status)  # sign-in to other apps follows a person's status
+    from backend.services import smb_hours
+
+    users_db.on_status_change(smb_hours.follow_status)  # a person turned off loses open SMB sessions (OS10-SEC-8)
     users_db.on_people_change(_family_signin_follows_people)  # ... and every other change to the people (SET-19)
     _sign_ins_followed()
     from backend.services.supervisor import install_os_thread_names

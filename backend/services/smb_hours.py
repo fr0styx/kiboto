@@ -5,7 +5,8 @@ temporary password did not reach SMB. Once a minute (the scheduler) each active 
 account is turned off while signin_hours.network_open() says no, and on again when it says yes,
 through the same switch an account's status uses (samba_engine.set_account_enabled). Only the
 accounts this turned off are turned on again: a person an administrator turned off stays off. The
-names it turned off are kept in the data folder, so a restart does not forget them.
+names it turned off are kept in the data folder, so a restart does not forget them. What such a
+person still has open (SMB sessions, the sign-in rclone keeps) is ended with it (OS10-SEC-8).
 """
 
 import os
@@ -14,6 +15,7 @@ from typing import Any
 from backend import config
 from backend.config import logger
 from backend.fsutil import atomic_write_json, locked_json, read_json
+from backend.settings import test_mode
 
 
 def _state_file() -> str:
@@ -42,6 +44,7 @@ def apply(engine: Any = None) -> dict[str, list[str]]:
         for name in sorted(shut - was):
             if eng.set_account_enabled(name, False):
                 off.append(name)
+                shut_out(name)
         for name in sorted(was - shut):
             if (people.get(name) or {}).get("status") != "active":
                 continue  # gone, or turned off by an administrator: it stays as it is
@@ -54,3 +57,22 @@ def apply(engine: Any = None) -> dict[str, list[str]]:
     if off or on:
         logger.info("[Samba] Network accounts off for their hours or password: %s; back on: %s", off, on)
     return {"off": off, "on": on}
+
+
+def shut_out(name: str) -> None:
+    """What a person whose network account was just turned off still has open ends too: their open
+    SMB sessions, and the sign-in rclone keeps for SFTP and WebDAV. Turning the account off only
+    refused new sessions, so a kid's mapped drive kept working after their hours (OS10-SEC-8)."""
+    if test_mode():  # as users_db's hooks: the sessions and servers of the machine running the tests stay
+        return
+    from backend.services import file_sign_ins, smb_sessions
+
+    smb_sessions.close_person(name)
+    file_sign_ins.forget(name)
+
+
+def follow_status(user: dict[str, Any], active: bool) -> None:
+    """users_db's status hook: a person turned off loses their open SMB sessions at once."""
+    name = str((user or {}).get("username") or "")
+    if name and not active:
+        shut_out(name)
