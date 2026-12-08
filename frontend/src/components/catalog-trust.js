@@ -64,13 +64,49 @@ export function trustBadgesHtml(app) {
       ? html`<span class="cat-badge cat-badge-ok" title="${t('apv.trust_curated_hint', 'Kiboto tested this template')}" data-i18n-title="apv.trust_curated_hint">${t('apv.trust_curated', 'Checked by Kiboto')}</span>`
       : html`<span class="cat-badge cat-badge-warn" title="${t('apv.trust_community_hint', 'Made by other people; Kiboto did not review it')}" data-i18n-title="apv.trust_community_hint">${t('apv.trust_community', 'Community')}</span>`,
   ];
-  if (trust.signed)
+  // only a check of the exact digest it installs gives the badge (P2-4)
+  if (trust.signed === true)
     parts.push(html`<span class="cat-badge cat-badge-source">${t('apv.trust_signed', 'Signed image')}</span>`);
+  else if (trust.signature === 'mismatch')
+    parts.push(
+      html`<span class="cat-badge cat-badge-crit">${t('apv.sig_mismatch_badge', 'Signature does not match')}</span>`
+    );
   if (privs.length)
     parts.push(
       html`<span class="cat-badge cat-badge-crit" title="${privs.map(privilegeText).join('; ')}">${t('apv.trust_asks', '{count, plural, one {Asks for # right} other {Asks for # rights}}', { count: privs.length })}</span>`
     );
   return String(html`${parts}`);
+}
+
+// what a signature check found (P2-4): said, never guessed; null (not checked) says only that it can be
+const SIGNATURE = {
+  verified: ['apv.sig_verified', 'Signed by its maker: the signature of this exact image ({digest}) checks out.'],
+  not_signed: ['apv.sig_none', 'No signature was found for this image, so where it comes from cannot be checked.'],
+  mismatch: [
+    'apv.sig_mismatch',
+    'The signature does not match: this image was not signed by its maker, or it was changed. Do not install it unless you know why.',
+  ],
+  unreachable: ['apv.sig_unreachable', 'The signature could not be checked: the registry could not be reached.'],
+  unavailable: ['apv.sig_unavailable', 'Kiboto can’t check signatures on this system.'],
+};
+
+/** A signature check's answer in words ('' for one that says nothing: no signer named). */
+export function signatureText(res) {
+  const [key, english] = SIGNATURE[res?.state] || ['', ''];
+  const digest = String(res?.digest || '')
+    .replace(/^sha256:/, '')
+    .slice(0, 12);
+  return key ? t(key, english, { digest }) : '';
+}
+
+/** The signature line of the install dialog: a check's answer, or "Check the signature" when the
+ *  maker signs and nobody checked this image yet. */
+function signatureLineHtml(trust) {
+  if (!trust.signer) return '';
+  const known = trust.signature ? signatureText({ state: trust.signature }) : '';
+  return html`<li class="adm-sig" data-sig-state="${trust.signature || ''}">
+    <span class="adm-sig-text">${known || t('apv.sig_can_check', 'Its maker signs its images; this one is not checked yet.')}</span>
+    <button type="button" class="btn-pill-toggle is-small adm-sig-check">${t('apv.sig_check', 'Check the signature')}</button></li>`;
 }
 
 /** The trust facts in the install dialog: where it comes from, signed or not, versions, what it may do. */
@@ -83,9 +119,10 @@ export function trustPanelHtml(app) {
       ? t('apv.trust_from_curated', 'From the Kiboto catalog: Kiboto tested this template.')
       : t('apv.trust_from_community', 'From the community catalog: other people made it and Kiboto did not review it.'),
   ];
-  // signed: true or false when it was checked; null (not checked yet) says nothing
-  if (trust.signed === true) lines.push(t('apv.trust_is_signed', 'The image is signed by its maker.'));
-  else if (trust.signed === false)
+  // signed: true or false when it was checked; null (not checked yet) says nothing. A maker the
+  // catalog names gets its own line with the check (signatureLineHtml)
+  if (!trust.signer && trust.signed === true) lines.push(t('apv.trust_is_signed', 'The image is signed by its maker.'));
+  else if (!trust.signer && trust.signed === false)
     lines.push(t('apv.trust_not_signed', 'The image is not signed, so where it comes from cannot be checked.'));
   if (trust.catalog_version && trust.upstream_version && trust.catalog_version !== trust.upstream_version)
     lines.push(
@@ -97,7 +134,7 @@ export function trustPanelHtml(app) {
   else if (trust.catalog_version)
     lines.push(t('apv.trust_version', 'The catalog installs version {catalog}.', { catalog: trust.catalog_version }));
   return String(html`<div class="adm-trust-head">${t('apv.trust_title', 'Before you install')}</div>
-    <ul class="adm-trust-list">${lines.map((l) => html`<li>${l}</li>`)}</ul>
+    <ul class="adm-trust-list">${lines.map((l) => html`<li>${l}</li>`)}${signatureLineHtml(trust)}</ul>
     ${
       privs.length
         ? html`<div class="adm-trust-head">${t('apv.trust_rights', 'What it may do on this machine')}</div>
@@ -133,6 +170,36 @@ export function precheckHtml(res) {
 }
 
 /**
+ * Checks the image's signature when somebody asks (the button in the trust box): never on its own.
+ * The answer is kept on the catalog entry, so the card's "Signed image" badge follows it.
+ * @param {HTMLElement} box the trust box
+ * @param {any} app the catalog entry
+ */
+export async function checkSignature(box, app) {
+  const line = /** @type {HTMLElement | null} */ (box.querySelector('.adm-sig'));
+  const btn = /** @type {HTMLButtonElement | null} */ (box.querySelector('.adm-sig-check'));
+  const text = box.querySelector('.adm-sig-text');
+  if (!line || !btn || !text) return null;
+  btn.disabled = true;
+  text.textContent = t('apv.sig_checking', 'Checking the signature…');
+  let res;
+  try {
+    res = await api.post(`/api/docker/catalog/${encodeURIComponent(app.id)}/signature`);
+  } catch (err) {
+    res = { state: 'unreachable', signed: null, reason: /** @type {Error} */ (err).message };
+  }
+  btn.disabled = false;
+  text.textContent =
+    signatureText(res) || t('apv.sig_can_check', 'Its maker signs its images; this one is not checked yet.');
+  line.dataset.sigState = res?.state || '';
+  if (app.trust && ['verified', 'not_signed', 'mismatch'].includes(res?.state)) {
+    app.trust.signed = res.signed;
+    app.trust.signature = res.state;
+  }
+  return res;
+}
+
+/**
  * Fills the install dialog's trust and check boxes for one catalog app (each stays hidden without data).
  * @param {string} appId
  * @param {Document | HTMLElement} [root]
@@ -146,6 +213,9 @@ export async function fillInstallExtras(appId, root = document) {
   if (trustBox && app) {
     trustBox.innerHTML = trustPanelHtml(app);
     trustBox.hidden = !trustBox.innerHTML;
+    trustBox.onclick = (e) => {
+      if (/** @type {HTMLElement} */ (e.target).closest('.adm-sig-check')) checkSignature(trustBox, app);
+    };
   }
   if (wireBox && app) await showWiresBefore(wireBox, app);
   if (preBox) {

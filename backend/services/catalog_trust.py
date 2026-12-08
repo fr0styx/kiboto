@@ -2,7 +2,8 @@
 
 `trust` on every catalog entry: curated (Kiboto's own list, each one installed and tried before it
 was added) or community (a source someone added, a sideloaded file); whether its image is signed
-(None: not known here); the version this catalog installs and, when the last update check found
+(True or False only from a signature check of the exact digest it installs, kept by
+catalog_signature; None: not checked) and whether its maker signs at all (`signer`); the version this catalog installs and, when the last update check found
 one, the newest upstream; and a plain list of the powers over the machine it asks for.
 
 Only what is on this machine is read: the catalog, its pinned digests and the last update check.
@@ -137,9 +138,14 @@ def trust_of(app: dict[str, Any], upstream: dict[str, str] | None = None) -> dic
 
     image = name_and_tag(str(app.get("image") or ""))
     repo = image.rsplit(":", 1)[0] if ":" in image.rsplit("/", 1)[-1] else image
+    from backend.services import catalog_signature
+
+    kept = catalog_signature.cached(app)  # a check somebody ran for this digest; never a network call
     return {
         "source": "curated" if app.get("source_id") == "builtin" else "community",
-        "signed": None,  # no signature is checked for catalog images yet: not known
+        "signed": kept["signed"] if kept else None,
+        "signature": kept["state"] if kept else None,  # verified, not_signed, mismatch: what the check said
+        "signer": catalog_signature.signer_of(app) is not None,
         "catalog_version": catalog_version(app),
         "upstream_version": (upstream or {}).get(repo),
         "privileges": privileges(app),

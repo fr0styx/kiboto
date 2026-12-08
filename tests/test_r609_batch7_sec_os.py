@@ -196,7 +196,7 @@ def test_luks_current_key_wiring_offline_bundle_and_ovmf_vars_snapshot(tmp_path,
     monkeypatch.setattr(
         image_signature,
         "verify_bundle",
-        lambda b, d, v, t: "https://github.com/fr0styx/kiboto/.github/workflows/ci.yml@refs/tags/v2.2.0",
+        lambda b, d, v, t, **_kw: "https://github.com/fr0styx/kiboto/.github/workflows/ci.yml@refs/tags/v2.2.0",
     )
     ok_res = real_sig.verify_image("sha256:" + "a" * 64, tags_only=True, bundle_path=str(bundle_file))
     assert ok_res.ok is True

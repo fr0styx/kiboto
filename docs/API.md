@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1238 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1239 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -307,6 +307,7 @@ request and response schemas.
 | `PUT` | `/api/v1/docker/apps/{name}/start` | `system:config` | Shows or hides the app in the household's Start menus |
 | `PUT` | `/api/v1/docker/apps/{name}/start/group` | `system:config` | Moves the app to another group of the household's Start menus (Installed apps unless moved) |
 | `POST` | `/api/v1/docker/catalog/{app_id}/precheck` | `containers:manage` | What would stop the install, before anything is pulled: {ok, problems: [{kind, text_key, params}]} with kind port_in_use, arch, disk, mem… |
+| `POST` | `/api/v1/docker/catalog/{app_id}/signature` | `containers:manage` | Whether the image this catalog app installs is signed by the maker its entry names (P2-4): {state, signed, digest, identity, reason}; sta… |
 | `GET` | `/api/v1/docker/check_port` | any of `containers:read`, `containers:manage` | Get Check Port |
 | `GET` | `/api/v1/docker/containers` | any of `containers:read`, `containers:manage` | Get Docker Containers |
 | `POST` | `/api/v1/docker/containers/bulk-action` | any of `containers:write`, `containers:manage` | Post Docker Bulk Action |

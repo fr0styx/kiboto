@@ -1065,3 +1065,11 @@ def _fresh_system_disk_move(monkeypatch):
 
     monkeypatch.setattr(system_disk_move, "_BUSY", set())
     monkeypatch.setattr(system_disk_move, "_PROCS", [])
+
+
+@pytest.fixture(autouse=True)
+def _fresh_catalog_signatures(monkeypatch):
+    """No signature check one test ran is kept for the next (catalog_signature._CACHE, P2-4)."""
+    from backend.services import catalog_signature
+
+    monkeypatch.setattr(catalog_signature, "_CACHE", {})

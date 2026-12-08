@@ -23,6 +23,9 @@ Each template is deployed by backend/services/app_catalog.py through the Docker 
                     no port is mapped, the app answers on its own default_port
   address_bound     True when env (the app's or a companion's) uses {{host}} or {{port}}: the address
                     people open the app at, filled in from the installing browser (app_catalog.with_address)
+  signer            {identity, issuer}: who signs the image, for makers that publish Sigstore signatures
+                    (an anchored certificate-identity pattern and the OIDC issuer, as cosign verify takes
+                    them); the install dialog's "Check the signature" verifies it (catalog_signature)
   logo              icon name from the dashboard-icons set (github.com/homarr-labs/dashboard-icons, png/);
                     or a full https address on GitHub when the set has none (tests/test_pk3_catalog_logos.py
                     checks that every one is published)
@@ -251,6 +254,11 @@ CURATED_APP_CATALOG: list[dict[str, Any]] = [
         "category": "media",
         "description": "Request movies and TV shows for Jellyfin, Emby or Plex (successor of Jellyseerr and Overseerr).",
         "image": "ghcr.io/seerr-team/seerr:latest",
+        # its maker signs each release image with cosign, keyless (catalog_signature)
+        "signer": {
+            "identity": "^https://github\\.com/seerr-team/seerr/\\.github/workflows/release\\.yml@refs/tags/v[0-9][0-9A-Za-z.-]*$",
+            "issuer": "https://token.actions.githubusercontent.com",
+        },
         "default_port": 5055,
         "webui_path": "/",
         "env": {"TZ": "UTC"},
@@ -773,6 +781,11 @@ CURATED_APP_CATALOG: list[dict[str, Any]] = [
         "category": "automation",
         "description": "Open-source home automation that puts local control and privacy first.",
         "image": "ghcr.io/home-assistant/home-assistant:stable",
+        # its maker signs each release image with cosign, keyless (catalog_signature)
+        "signer": {
+            "identity": "^https://github\\.com/home-assistant/core/\\.github/workflows/builder\\.yml@refs/tags/[0-9][0-9A-Za-z.-]*$",
+            "issuer": "https://token.actions.githubusercontent.com",
+        },
         "default_port": 8123,
         "webui_path": "/",
         "env": {"TZ": "UTC"},

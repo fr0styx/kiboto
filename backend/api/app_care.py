@@ -202,6 +202,21 @@ class PrecheckIn(BaseModel):
     share_folders: dict[str, str] | None = None
 
 
+@router.post("/docker/catalog/{app_id}/signature", dependencies=[MANAGE])
+async def post_catalog_signature(app_id: str) -> dict[str, Any]:
+    """Whether the image this catalog app installs is signed by the maker its entry names (P2-4):
+    {state, signed, digest, identity, reason}; state verified, not_signed, mismatch, unreachable,
+    unavailable (this system cannot check) or no_signer. Asks the registry only when somebody asks."""
+    _name_ok(app_id)
+    from backend.services import catalog_signature
+    from backend.services.app_catalog import get_catalog_app
+
+    app = await asyncio.to_thread(get_catalog_app, app_id)
+    if not app:
+        raise HTTPException(status_code=404, detail=f"No catalog app '{app_id}'.")
+    return await asyncio.to_thread(catalog_signature.check, app)
+
+
 @router.post("/docker/catalog/{app_id}/precheck", dependencies=[MANAGE])
 async def post_catalog_precheck(app_id: str, req: PrecheckIn | None = None) -> dict[str, Any]:
     """What would stop the install, before anything is pulled: {ok, problems: [{kind, text_key,

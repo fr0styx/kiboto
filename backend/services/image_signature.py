@@ -210,16 +210,27 @@ def _verifier():
         return verifier
 
 
+def san_uris(cert) -> list[str]:
+    """The URIs a signing certificate names (the signer's identity), for other signature checks."""
+    return _san_uris(cert)
+
+
+def trust_verifier():
+    """The Sigstore verifier (refreshed every few hours), for other signature checks."""
+    return _verifier()
+
+
 STATEMENT_TYPE = "https://in-toto.io/Statement/v1"
 PREDICATE_TYPE = "https://sigstore.dev/cosign/sign/v1"
 
 
-def verify_bundle(bundle_json: bytes, digest: str, verifier=None, tags_only: bool = False) -> str:
-    """Verifies one bundle for a digest. Returns the signer identity; raises on any problem."""
+def verify_bundle(bundle_json: bytes, digest: str, verifier=None, tags_only: bool = False, policy=None) -> str:
+    """Verifies one bundle for a digest. Returns the signer identity; raises on any problem.
+    `policy` is the signer to require (a catalog app's maker); this project's CI when None."""
     from sigstore.models import Bundle
 
     bundle = Bundle.from_json(bundle_json)
-    payload_type, payload = (verifier or _verifier()).verify_dsse(bundle, CiIdentity(tags_only))
+    payload_type, payload = (verifier or _verifier()).verify_dsse(bundle, policy or CiIdentity(tags_only))
     if payload_type != "application/vnd.in-toto+json":
         raise SignatureError(f"unexpected signed content ({payload_type})")
     statement = json.loads(payload)

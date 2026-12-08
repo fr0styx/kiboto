@@ -246,6 +246,8 @@ Make permanent: a passkey removed or an API token revoked since the copy was mad
 
 Make permanent: the root service's administrator password checks, second sign-in steps and the file shares' passwords follow today's accounts, so a password changed since the copy was made is refused.
 
+Catalog: "Check the signature" verifies an app image's Sigstore signature for the exact digest against the maker the catalog names (Home Assistant, Seerr); the "Signed image" badge shows only after it passed.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

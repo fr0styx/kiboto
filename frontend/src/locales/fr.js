@@ -14232,4 +14232,13 @@ export default {
   "apv.fix_mkdir_failed": "Le dossier {path} n'a pas pu être créé : {error}",
   "apv.fix_mkdir_done": "Le dossier {path} existe maintenant. Redémarrez l'app.",
   "err.start_failed": "Docker n'a pas pu démarrer l'app.",
+  "apv.sig_verified": "Signée par son auteur : la signature de cette image précise ({digest}) est valide.",
+  "apv.sig_none": "Aucune signature n'a été trouvée pour cette image : sa provenance ne peut pas être vérifiée.",
+  "apv.sig_mismatch": "La signature ne correspond pas : cette image n'a pas été signée par son auteur, ou elle a été modifiée. Ne l'installez pas sans en connaître la raison.",
+  "apv.sig_unreachable": "La signature n'a pas pu être vérifiée : le registre est injoignable.",
+  "apv.sig_unavailable": "Kiboto ne peut pas vérifier de signatures sur ce système.",
+  "apv.sig_can_check": "Son auteur signe ses images ; celle-ci n'est pas encore vérifiée.",
+  "apv.sig_check": "Vérifier la signature",
+  "apv.sig_checking": "Vérification de la signature…",
+  "apv.sig_mismatch_badge": "Signature non conforme",
 };

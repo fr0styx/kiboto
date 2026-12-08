@@ -14232,4 +14232,13 @@ export default {
   "apv.fix_mkdir_failed": "Der Ordner {path} konnte nicht angelegt werden: {error}",
   "apv.fix_mkdir_done": "Der Ordner {path} ist jetzt da. Starten Sie die App erneut.",
   "err.start_failed": "Docker konnte die App nicht starten.",
+  "apv.sig_verified": "Von seinem Hersteller signiert: Die Signatur genau dieses Images ({digest}) ist gültig.",
+  "apv.sig_none": "Für dieses Image wurde keine Signatur gefunden, daher lässt sich seine Herkunft nicht prüfen.",
+  "apv.sig_mismatch": "Die Signatur passt nicht: Dieses Image wurde nicht von seinem Hersteller signiert oder wurde verändert. Installieren Sie es nur, wenn Sie den Grund kennen.",
+  "apv.sig_unreachable": "Die Signatur konnte nicht geprüft werden: Die Registry war nicht erreichbar.",
+  "apv.sig_unavailable": "Kiboto kann auf diesem System keine Signaturen prüfen.",
+  "apv.sig_can_check": "Der Hersteller signiert seine Images; dieses ist noch nicht geprüft.",
+  "apv.sig_check": "Signatur prüfen",
+  "apv.sig_checking": "Signatur wird geprüft…",
+  "apv.sig_mismatch_badge": "Signatur passt nicht",
 };

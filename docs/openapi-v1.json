@@ -85488,6 +85488,56 @@
     ]
    }
   },
+  "/api/v1/docker/catalog/{app_id}/signature": {
+   "post": {
+    "description": "Whether the image this catalog app installs is signed by the maker its entry names (P2-4):\n{state, signed, digest, identity, reason}; state verified, not_signed, mismatch, unreachable,\nunavailable (this system cannot check) or no_signer. Asks the registry only when somebody asks.",
+    "operationId": "post_catalog_signature_api_v1_docker_catalog__app_id__signature_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app_id",
+      "required": true,
+      "schema": {
+       "title": "App Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Catalog Signature Api V1 Docker Catalog  App Id  Signature Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Catalog Signature",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
   "/api/v1/docker/check_container_name": {
    "get": {
     "operationId": "get_check_container_name_api_v1_docker_check_container_name_get",
