@@ -788,6 +788,8 @@ Video player: two captions on screen at once sit one above the other instead of 
 
 Deleting a person whose private folder is still in use ends their file-sharing sessions and tries again; if it is still busy, the folder is set aside under a name nobody has, so a new person with the same name always starts with an empty folder.
 
+On btrfs pools, quotas are turned on only once a folder gets a size limit, as the lighter simple quotas where the system supports them; a new private folder without a limit no longer slows the whole pool.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

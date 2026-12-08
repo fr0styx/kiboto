@@ -43,9 +43,20 @@ def project_id(path: str) -> int:
 
 
 def _btrfs(path: str, limit: int, run: Callable) -> dict[str, Any]:
+    """A subvolume's limit (STORAGE-5). Quotas are turned on for the pool only when a folder gets a
+    limit, never for a folder without one: quota accounting slows every write and delete on the
+    whole pool. Simple quotas (squota: kernel and btrfs-progs 6.7 or later) where supported, as they
+    cost far less; they count only what is written once they are on, so a folder that was full
+    before can go over its limit by that much. Full quota groups where they are not. Taking the
+    last limit off clears that folder's limit and leaves quotas on for the pool: turning them off
+    would drop the counting of every other subvolume, and a later limit would start from nothing."""
     if _call(run, ["btrfs", "subvolume", "show", path]).returncode != 0:
         return _result(False, None, "This folder is not a btrfs subvolume, so btrfs can't limit it on its own.")
-    _call(run, ["btrfs", "quota", "enable", path])
+    quotas_on = _call(run, ["btrfs", "qgroup", "show", path]).returncode == 0
+    if not limit and not quotas_on:
+        return _result(True, "btrfs-qgroup")  # no limit to hold, and none is turned on for it
+    if not quotas_on and _call(run, ["btrfs", "quota", "enable", "--simple", path]).returncode != 0:
+        _call(run, ["btrfs", "quota", "enable", path])  # btrfs-progs or a kernel without simple quotas
     res = _call(run, ["btrfs", "qgroup", "limit", str(limit) if limit else "none", path])
     if res.returncode != 0:
         return _result(False, None, f"btrfs refused the limit: {(res.stderr or '').strip()[:200]}")
