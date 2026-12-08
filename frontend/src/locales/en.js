@@ -13989,6 +13989,10 @@ export default {
   "err.desktop_failed": "The desktop couldn't be opened.",
   "err.admin_copy_refused": "A copy of the administrator account can't be made like that.",
   "err.not_an_image": "This is not a disc image.",
+  "err.use_my_account": "Change your own name and e-mail address in My account.",
+  "err.kid_email": "A kid's e-mail address is changed by an adult.",
+  "err.bad_email": "This doesn't look like an e-mail address.",
+  "err.bad_name": "Enter a name of 1 to 64 characters, without control characters.",
   "err.guest": "A guest account can't change its profile.",
   "err.not_a_picture": "This file isn't a picture Kiboto can read.",
   "err.too_many_pixels": "This picture has too many pixels.",
@@ -14408,4 +14412,5 @@ export default {
   "actlog.l.avatar_set": "Changed their picture",
   "actlog.l.avatar_remove": "Removed their picture",
   "actlog.l.avatar_reset": "Removed a kid's picture",
+  "actlog.l.profile_change": "Changed their name or e-mail address",
 };

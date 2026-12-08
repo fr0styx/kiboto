@@ -22376,6 +22376,17 @@
       ],
       "title": "Choose Own Password"
      },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
      "display_name": {
       "title": "Display Name",
       "type": "string"
@@ -22425,6 +22436,17 @@
      "must_change_password": {
       "title": "Must Change Password",
       "type": "boolean"
+     },
+     "password_changed_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Password Changed At"
      },
      "preferences": {
       "$ref": "#/components/schemas/GetCurrentUserProfileResponsePreferences"
@@ -45490,6 +45512,44 @@
      }
     },
     "title": "MyPreferences",
+    "type": "object"
+   },
+   "MyProfile": {
+    "properties": {
+     "current_password": {
+      "anyOf": [
+       {
+        "maxLength": 1024,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current Password"
+     },
+     "display_name": {
+      "maxLength": 256,
+      "title": "Display Name",
+      "type": "string"
+     },
+     "email": {
+      "anyOf": [
+       {
+        "maxLength": 320,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Email"
+     }
+    },
+    "required": [
+     "display_name"
+    ],
+    "title": "MyProfile",
     "type": "object"
    },
    "MyWaysInResponse": {
@@ -79504,6 +79564,53 @@
     "tags": [
      "Authentication & Security"
     ]
+   }
+  },
+  "/api/v1/auth/me/profile": {
+   "put": {
+    "description": "The signed-in person's own display name and e-mail address (the e-mail with their current password).",
+    "operationId": "update_my_profile_api_v1_auth_me_profile_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MyProfile"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Update My Profile Api V1 Auth Me Profile Put"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Update My Profile",
+    "tags": [
+     "Authentication & Security"
+    ],
+    "x-rate-limit": {
+     "description": "Wrong current passwords lock e-mail address changes for the account for a while."
+    }
    }
   },
   "/api/v1/auth/me/smb-password": {

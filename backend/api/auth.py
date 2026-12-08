@@ -1422,6 +1422,8 @@ def get_current_user_profile(request: Request):
         "choose_own_password": bool(user.get("must_change_password")),
         "avatar_url": user.get("avatar_url", ""),
         "avatar_color": (user.get("preferences") or {}).get("avatar_color") or "",
+        "created_at": user.get("created_at") or 0,  # "member since" on My account
+        "password_changed_at": user.get("password_changed_at") or 0,  # 0: not since the account was made
         "home_directory": user.get("home_directory", ""),
         "storage_quota_bytes": user.get("storage_quota_bytes", 0),
         "quota_enforcement": _quota_enforcement(user),
@@ -1774,6 +1776,14 @@ def _role_within(caller_scopes: list[str], role_id: str | None) -> bool:
     return all(has_scope(caller_scopes or [], s) for s in role_scopes)
 
 
+def _own_details_changed(current: dict[str, Any], data: UserUpdateRequest) -> bool:
+    """A person's own display name or e-mail address sent with a new value (PUT /auth/me/profile does that)."""
+    name, email = data.display_name, data.email
+    return (name is not None and name.strip() != (current.get("display_name") or "")) or (
+        email is not None and email.strip() != (current.get("email") or "")
+    )
+
+
 @router.put("/users/{user_id}")
 def update_user_endpoint(user_id: str, data: UserUpdateRequest, request: Request):
     current = _get_authenticated_user(request)
@@ -1798,6 +1808,8 @@ def update_user_endpoint(user_id: str, data: UserUpdateRequest, request: Request
         role_to_set = None
         status_to_set = None
         quota_to_set = None
+        if is_self and _own_details_changed(current, data):  # kids and guests have rules there
+            return error_response(403, "Change your name and e-mail address in My account.", error="use_my_account")
 
     before = get_user_by_id(user_id) or {}
     caller_scopes = current.get("scopes") or []

@@ -13989,6 +13989,10 @@ export default {
   "err.desktop_failed": "无法打开桌面。",
   "err.admin_copy_refused": "不能这样创建管理员账户的副本。",
   "err.not_an_image": "这不是光盘映像。",
+  "err.use_my_account": "请在“我的账户”中更改你自己的名字和电子邮件地址。",
+  "err.kid_email": "孩子的电子邮件地址由成人更改。",
+  "err.bad_email": "这看起来不像电子邮件地址。",
+  "err.bad_name": "请输入 1 到 64 个字符的名字，不含控制字符。",
   "err.guest": "访客账户无法更改自己的个人资料。",
   "err.not_a_picture": "这个文件不是 Kiboto 能读取的图片。",
   "err.too_many_pixels": "这张图片的像素太多。",
@@ -14408,4 +14412,5 @@ export default {
   "actlog.l.avatar_set": "更换了自己的头像",
   "actlog.l.avatar_remove": "移除了自己的头像",
   "actlog.l.avatar_reset": "移除了孩子的头像",
+  "actlog.l.profile_change": "更改了自己的名字或电子邮件地址",
 };

@@ -67,6 +67,7 @@ export default {
   "actlog.l.pool_add": "Made a storage pool",
   "actlog.l.pool_erase": "Erased a storage pool",
   "actlog.l.pool_remove": "Disconnected a storage pool",
+  "actlog.l.profile_change": "Changed their name or e-mail address",
   "actlog.l.reboot": "Restarted the NAS",
   "actlog.l.restore_settings": "Restored settings from a backup",
   "actlog.l.rotate_key": "Replaced the secret key",

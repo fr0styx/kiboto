@@ -631,6 +631,7 @@ class GetCurrentUserProfileResponse(_Doc):
     avatar_color: str | None = None
     avatar_url: str | None = None
     choose_own_password: bool | None = None
+    created_at: float | None = None
     display_name: str
     email: str
     home_directory: str | None = None
@@ -640,6 +641,7 @@ class GetCurrentUserProfileResponse(_Doc):
     mfa_enabled: bool
     mfa_setup_required: bool | None = None
     must_change_password: bool  # gitleaks:allow (a field name and its type, not a secret)
+    password_changed_at: float | None = None  # gitleaks:allow (a field name and its type, not a secret)
     preferences: GetCurrentUserProfileResponsePreferences
     quota_enforcement: Any | None = None
     role: str
@@ -5312,6 +5314,15 @@ class LogoutResponse(_Doc):
     status: str
 
 
+class UpdateMyProfileResponse(_Doc):
+    """PUT /auth/me/profile"""
+
+    changed: list[Any]
+    display_name: str
+    email: str
+    status: str
+
+
 class SetMyAvatarResponse(_Doc):
     """POST /auth/me/avatar"""
 
@@ -9705,6 +9716,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "POST /webdav/config": UpdateWebdavConfigResponse,
     "POST /webdav/toggle": ToggleWebdavResponse,
     "PUT /auth/me/preferences": PutMyPreferencesResponse,
+    "PUT /auth/me/profile": UpdateMyProfileResponse,
     "PUT /fs/content-index/settings": FsContentIndexSettingsResponse,
     "PUT /fs/permissions": FsUpdatePermissionsResponse,
     "PUT /fs/photo/edit": FsPhotoEditResponse,

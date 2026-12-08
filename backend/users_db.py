@@ -252,7 +252,8 @@ def init_users_db(db_path: str | None = None) -> None:
                 updated_at REAL NOT NULL,
                 last_login_at REAL,
                 last_login_ip TEXT DEFAULT '',
-                signin_hours_json TEXT DEFAULT ''
+                signin_hours_json TEXT DEFAULT '',
+                password_changed_at REAL DEFAULT 0
             );
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);")
@@ -835,9 +836,10 @@ def update_user_password(
     with users_db_session(db_path) as conn:
         res = conn.execute(
             """
-            UPDATE users SET password_hash = ?, updated_at = ?, must_change_password = 0 WHERE id = ?
+            UPDATE users SET password_hash = ?, updated_at = ?, password_changed_at = ?, must_change_password = 0
+            WHERE id = ?
         """,
-            (new_hash, now, user_id),
+            (new_hash, now, now, user_id),
         )
         conn.execute("DELETE FROM sessions WHERE user_id = ? AND session_id_hash != ?", (user_id, keep_hash))
         if revoke_tokens:

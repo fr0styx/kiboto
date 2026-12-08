@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1257 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1258 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -127,6 +127,7 @@ request and response schemas.
 | `DELETE` | `/api/v1/auth/me/avatar` | signed in | Back to the coloured initial |
 | `POST` | `/api/v1/auth/me/avatar` | signed in | The signed-in person's picture: an upload, one of their own photos, or a ready-made picture |
 | `PUT` | `/api/v1/auth/me/preferences` | signed in | The signed-in person's own settings (B11, UX-23); only the keys sent change |
+| `PUT` | `/api/v1/auth/me/profile` | signed in ⏱ | The signed-in person's own display name and e-mail address (the e-mail with their current password) |
 | `POST` | `/api/v1/auth/me/smb-password` | signed in ⏱ | A password for the network shares only, shown once (B11, SEC-28): with two-factor sign-in on, the account password no longer opens SMB, w… |
 | `GET` | `/api/v1/auth/me/ways-in` | signed in | What else signs in as this person besides the password, for "This wasn't me": their passkeys, their access tokens, and whether the shared… |
 | `POST` | `/api/v1/auth/mfa/challenge` | public ⏱ | Mfa Challenge |

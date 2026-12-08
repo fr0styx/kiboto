@@ -13989,6 +13989,10 @@ export default {
   "err.desktop_failed": "No se pudo abrir el escritorio.",
   "err.admin_copy_refused": "No se puede hacer así una copia de la cuenta de administrador.",
   "err.not_an_image": "Esto no es una imagen de disco.",
+  "err.use_my_account": "Cambia tu propio nombre y tu dirección de correo en Mi cuenta.",
+  "err.kid_email": "La dirección de correo de un niño la cambia un adulto.",
+  "err.bad_email": "Esto no parece una dirección de correo.",
+  "err.bad_name": "Escribe un nombre de 1 a 64 caracteres, sin caracteres de control.",
   "err.guest": "Una cuenta de invitado no puede cambiar su perfil.",
   "err.not_a_picture": "Este archivo no es una imagen que Kiboto pueda leer.",
   "err.too_many_pixels": "Esta imagen tiene demasiados píxeles.",
@@ -14408,4 +14412,5 @@ export default {
   "actlog.l.avatar_set": "Cambió su imagen",
   "actlog.l.avatar_remove": "Quitó su imagen",
   "actlog.l.avatar_reset": "Quitó la imagen de un niño",
+  "actlog.l.profile_change": "Cambió su nombre o su dirección de correo",
 };

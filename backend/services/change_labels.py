@@ -131,6 +131,7 @@ LABELS: dict[tuple[str, str], tuple[str, str]] = {
     ("DELETE", "/api/groups/{name}"): ("group_remove", "Removed a group"),
     ("POST", "/api/invites"): ("invite_add", "Made an invite link"),
     ("DELETE", "/api/invites/{invite_id}"): ("invite_remove", "Removed an invite link"),
+    ("PUT", "/api/auth/me/profile"): ("profile_change", "Changed their name or e-mail address"),
     ("POST", "/api/auth/me/avatar"): ("avatar_set", "Changed their picture"),
     ("DELETE", "/api/auth/me/avatar"): ("avatar_remove", "Removed their picture"),
     ("DELETE", "/api/users/{user_id}/avatar"): ("avatar_reset", "Removed a kid's picture"),

@@ -306,6 +306,8 @@ The setting that keeps automatic self-tests from waking sleeping drives can no l
 
 Pictures are decoded safely (pixel limit, metadata removed), a photo is read only where the person may open it and never from another person's private folder, and the sign-in page shows no pictures.
 
+The people route no longer lets a person change their own name or e-mail address without these checks.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -983,6 +985,8 @@ A drive alert that says to replace a drive has a button that opens Drive Health 
 The replacement guide's last step notices the new drive once it is in and shows its model, serial number, size and Drive Health verdict, read once and never from a sleeping drive.
 
 Each person can have a picture: an upload, one of their own photos in Kiboto or a ready-made drawing, kept small on the system disk without the camera's location data (API first; My account follows).
+
+People change their own display name, and adults their e-mail address with their current password; kids change their name only, guests nothing (API first; My account follows).
 
 #### Changed
 

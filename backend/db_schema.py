@@ -62,6 +62,8 @@ COLUMN_UPGRADES: dict[str, list[tuple[str, str, str]]] = {
         ("api_tokens", "lifetime_days", "REAL DEFAULT 0"),
         # COMP-13: when a family account may be signed in (backend/signin_hours.py)
         ("users", "signin_hours_json", "TEXT DEFAULT ''"),
+        # when the person last chose a password (My account: "Password, changed ..."); 0 = not since then
+        ("users", "password_changed_at", "REAL DEFAULT 0"),
         # SET-19: what an invite gives besides its role (Users decision 11)
         ("invites", "shares_json", "TEXT DEFAULT '{}'"),
         ("invites", "signin_hours_json", "TEXT DEFAULT ''"),

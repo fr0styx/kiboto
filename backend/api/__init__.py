@@ -56,6 +56,7 @@ from backend.api.mcp import router as mcp_router
 from backend.api.media import router as media_router
 from backend.api.media_progress import router as media_progress_router
 from backend.api.metrics import router as metrics_router
+from backend.api.my_profile import router as my_profile_router
 from backend.api.nas_name import router as nas_name_router
 from backend.api.network import router as network_router
 from backend.api.notifications import router as notifications_router
@@ -112,6 +113,7 @@ api_router.include_router(invites_router)
 api_router.include_router(immich_router)
 api_router.include_router(auth_router)
 api_router.include_router(avatars_router)
+api_router.include_router(my_profile_router)
 api_router.include_router(desktop_lock_router)  # the lock screen, held by the server
 api_router.include_router(user_data_router)
 api_router.include_router(protection_router)
@@ -189,6 +191,7 @@ __all__ = [
     "api_router",
     "auth_router",
     "avatars_router",
+    "my_profile_router",
     "stats_router",
     "fans_router",
     "led_router",

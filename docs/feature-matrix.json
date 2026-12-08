@@ -791,11 +791,11 @@
         },
         {
           "id": "profile_picture",
-          "name": "Each person's picture",
+          "name": "Each person's picture and profile",
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Through the API for now (POST /api/v1/auth/me/avatar): an upload, one of the person's own photos (only a file they may open, never another person's private folder) or one of twelve ready-made drawings, cut to a square. Kept as 256 and 64 pixel WebP files in Kiboto's data folder, so showing one wakes no drive; the camera's place, time and device are removed. Kids change theirs, guests change nothing, and an administrator can take a kid's picture away. Pictures show only to signed-in people: none on the sign-in page."
+          "note": "Through the API for now (POST /api/v1/auth/me/avatar, PUT /api/v1/auth/me/profile). A picture: an upload, one of the person's own photos (only a file they may open, never another person's private folder) or one of twelve ready-made drawings, cut to a square. Kept as 256 and 64 pixel WebP files in Kiboto's data folder, so showing one wakes no drive; the camera's place, time and device are removed. Pictures show only to signed-in people: none on the sign-in page. Adults change their picture, display name and e-mail address (a new address takes their current password); kids their picture and display name; guests nothing. The sign-in name stays an administrator's, and an administrator can take a kid's picture away."
         },
         {
           "name": "Tokens for scripts and apps that end when unused",
