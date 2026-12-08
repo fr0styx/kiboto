@@ -872,6 +872,8 @@ Earlier versions and the private folder's days show when each snapshot was taken
 
 Earlier versions: a folder holding group-sharing folders comes back whole; a file Kiboto can't read is named instead of an error.
 
+A test of restoring set-group-id folders no longer fails when the suite runs as root.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

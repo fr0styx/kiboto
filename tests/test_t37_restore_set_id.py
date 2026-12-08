@@ -35,12 +35,16 @@ def _snapshot(tmp_path):
 def test_a_folder_with_set_group_id_folders_comes_back(tmp_path, monkeypatch):
     src = _snapshot(tmp_path)
     _no_set_id_allowed(monkeypatch)
+    # the web process without root and without the door (as a run as root, like_source would give
+    # the set-group-id back: the next test covers that)
+    monkeypatch.setattr(owned, "_me", lambda: 1000)
+    monkeypatch.setattr(owned, "_through_door", lambda: False)
     live = tmp_path / "share" / "Project"
     live.mkdir(parents=True)
     dest = fv._restore_folder(str(live), {"path": str(src), "created": time.time()}, False, None)
     assert (tmp_path / "share" / os.path.basename(dest) / "drafts" / "a.txt").read_text() == "a"
     assert os.readlink(os.path.join(dest, "link")) == "b.txt"
-    assert not os.stat(os.path.join(dest, "drafts")).st_mode & stat.S_ISGID  # given back by like_source as root
+    assert not os.stat(os.path.join(dest, "drafts")).st_mode & stat.S_ISGID  # not given back without root
 
 
 def test_like_source_gives_a_folder_its_set_group_id_back(tmp_path, monkeypatch):
