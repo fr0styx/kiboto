@@ -1018,6 +1018,8 @@ export default {
   "fm.own_go": "Earlier versions",
   "snap.own_title": "Earlier versions of your folder",
   "snap.own_none": "No earlier versions of your folder are kept yet.",
+  "snap.own_no_folder": "You have no private folder here. To get an earlier version of a file or folder back, right-click it in File Explorer and choose Earlier versions…",
+  "snap.own_elsewhere": "Something in a shared folder? Right-click it in File Explorer and choose Earlier versions…",
   "snap.browse_help": "Restore a copy puts the old version next to the current one; nothing is overwritten.",
   "snap.restored": "Restored as {path}",
   "snap.replace_confirm": "Replace the current {path} with the version from this snapshot?",

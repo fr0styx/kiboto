@@ -46,12 +46,12 @@ export function compactFor(roleId) {
  */
 export const DEFAULT_PINS = {
   superadmin: ['fm', 'photos', 'videos', 'kib', 'containers', 'backup', 'management'],
-  // Earlier versions shows only the person's own folder: pinned for adults, not for these two
   storage_admin: ['fm', 'photos', 'videos', 'storage', 'drive-health', 'backup', 'management'],
   app_operator: ['fm', 'containers', 'management'],
   backup_operator: ['fm', 'backup', 'storage', 'management'],
   auditor: ['activity', 'drive-health', 'management'],
-  share_user: ['fm', 'photos', 'videos', 'calendar', 'kib', 'versions', 'management'],
+  // Earlier versions left Start (D4): pinned for no role; a pin a person or household kept opens File Explorer
+  share_user: ['fm', 'photos', 'videos', 'calendar', 'kib', 'management'],
   kid: ['photos', 'videos', 'fm'],
   guest: ['fm', 'photos', 'videos'],
 };

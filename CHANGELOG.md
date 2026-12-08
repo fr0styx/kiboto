@@ -930,6 +930,8 @@ On a phone the Jobs panel opens as a sheet from the bottom of the screen, as tal
 
 Previous versions in File Explorer's right-click menu is now Earlier versions, and it is there for folders too; its panel shows Restore a copy and Replace current only where you may use them, and says why one is missing.
 
+Earlier versions left the Start menu: right-click a file or folder in File Explorer and choose Earlier versions. Start's search still finds it by name (or by previous versions or snapshot) and opens File Explorer at your private folder with its earlier versions; old pins and desktop shortcuts of it open it there too.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

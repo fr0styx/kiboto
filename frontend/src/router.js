@@ -2,8 +2,9 @@
  * Deep links (UX-4): #/apps, #/apps/catalog, #/files, #/photos, #/videos, #/storage, #/shares, #/backup,
  * #/users, #/network, #/power, #/ai, #/vms, #/settings open the one place that does that job; the sidebar's
  * names since SET-18 too: #/people, #/folders, #/kib, #/away, #/notifications, #/security, #/general;
- * the tools that open from cold (app-registry.js): #/bin, #/versions, #/duplicates, #/apps/map, #/jobs;
- * #/links opens File Explorer's Shared by me, #/transfers the copies and uploads in the top bar's ⇅ panel.
+ * the tools that open from cold (app-registry.js): #/bin, #/duplicates, #/apps/map, #/jobs;
+ * #/links opens File Explorer's Shared by me, #/transfers the copies and uploads in the top bar's ⇅ panel,
+ * #/versions File Explorer at the person's own folder with its earlier versions open.
  */
 import { KibotoEventBus } from './event-bus.js';
 
@@ -44,7 +45,8 @@ export const ROUTES = {
   'account/activity': () => inView('mgmt-pane-account', 'my-activity-mount'),
   // the tools that open from cold (app-registry.js): each loads its own module on first use
   bin: () => window.openRecycleBin?.(),
-  versions: () => tool(import('./components/snapshot-browser.js'), (m) => m.openOwnVersions()),
+  // Earlier versions lives in File Explorer now (app-registry.js VIEW_ALIASES), as Links I shared does
+  versions: () => KibotoEventBus.emit('app:open', { id: 'versions' }),
   // Links I shared lives in File Explorer now (app-registry.js VIEW_ALIASES): opened there, or a word on why not
   links: () => KibotoEventBus.emit('app:open', { id: 'links' }),
   // Transfers lives in the top bar's ⇅ panel now (app-registry.js VIEW_ALIASES): opened there, or a word on why not

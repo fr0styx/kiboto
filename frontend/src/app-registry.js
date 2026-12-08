@@ -89,15 +89,6 @@ export const APPS = [
     windowId: 'videos',
     desktopIconId: 'videos-desktop-icon',
   },
-  {
-    id: 'versions',
-    kind: 'tool',
-    title: () => t('fm.own_go', 'Earlier versions'),
-    icon: '#i-clock',
-    group: 'files',
-    keywords: ['snapshot', 'restore', 'previous versions', 'undo', 'get a file back'],
-    route: 'versions',
-  },
   // Installed apps
   {
     id: 'containers',
@@ -330,6 +321,17 @@ export const APP_VIEWS = [
     icon: '#i-upload',
     keywords: ['copy', 'move', 'upload', 'download', 'progress', 'copies', 'uploads'],
   },
+  // Earlier versions, once an entry of its own in Start: now File Explorer's right-click menu, and the
+  // person's own folder with its earlier versions open over it
+  {
+    id: 'versions',
+    app: 'fm',
+    view: 'versions',
+    route: 'versions',
+    title: () => t('fm.own_go', 'Earlier versions'),
+    icon: '#i-clock',
+    keywords: ['snapshot', 'restore', 'previous versions', 'earlier versions', 'undo', 'get a file back'],
+  },
 ];
 
 /** Ids that were stored under another name and are read as their app's id: pins, open windows and
@@ -349,6 +351,7 @@ export const APP_ALIASES = { smart: 'drive-health' };
 export const VIEW_ALIASES = {
   links: { app: 'fm', view: 'shared-links' },
   transfers: { app: 'jobs', view: 'transfers' },
+  versions: { app: 'fm', view: 'versions' },
 };
 
 /** The app and view an old id now opens (or a view's own id: a desktop shortcut Start added for a

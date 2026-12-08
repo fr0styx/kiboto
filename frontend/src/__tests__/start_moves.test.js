@@ -308,7 +308,7 @@ describe('Add to desktop', () => {
     const menu = (k) => labels(menuFor($(`[data-nav="all"] .kb-start-tile[data-key="${k}"]`)));
     expect(menu('calendar')).not.toContain('Add to desktop');
     document.body.click();
-    expect(menu('versions')).toContain('Add to desktop');
+    expect(menu('recycle')).toContain('Add to desktop');
   });
 });
 

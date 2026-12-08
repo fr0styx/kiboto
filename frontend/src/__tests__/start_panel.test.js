@@ -41,7 +41,7 @@ function ctx(over = {}) {
     open: (id) => opened.push(id),
     pinDock: vi.fn(),
     isDockPinned: () => false,
-    canPinDock: (id) => id !== 'versions',
+    canPinDock: (id) => id !== 'recycle',
     addToDesktop: vi.fn(),
     ...over,
   };
@@ -322,7 +322,7 @@ describe('Pinned and All apps', () => {
   it('shows the role’s pins first, then All apps A–Z, each list one tab stop', () => {
     panel.toggleStart(ctx(), { opener: button });
     const pinned = $$('[data-nav="pinned"] .kb-start-tile').map((b) => b.dataset.key);
-    expect(pinned).toEqual(['fm', 'photos', 'videos', 'calendar', 'kib', 'versions', 'management']);
+    expect(pinned).toEqual(['fm', 'photos', 'videos', 'calendar', 'kib', 'management']);
     const all = $$('[data-nav="all"] .kb-start-tile').map((b) => b.textContent.trim());
     expect(all).toEqual([...all].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })));
     for (const nav of ['pinned', 'all'])
@@ -460,9 +460,9 @@ describe('an app’s menu', () => {
     expect(c.pinDock).toHaveBeenCalledWith('calendar');
     menuFor('calendar')[3].click();
     expect(c.addToDesktop).toHaveBeenCalledWith(expect.objectContaining({ id: 'calendar' }));
-    expect(menuFor('versions').map((b) => b.textContent)).not.toContain('Pin to Dock');
-    menuFor('versions')[0].click();
-    expect(opened).toEqual(['versions']);
+    expect(menuFor('recycle').map((b) => b.textContent)).not.toContain('Pin to Dock');
+    menuFor('recycle')[0].click();
+    expect(opened).toEqual(['recycle']);
   });
 
   it('a long press on a touch screen opens it, and the click that ends it opens nothing', async () => {

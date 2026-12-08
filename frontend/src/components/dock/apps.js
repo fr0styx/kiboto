@@ -255,6 +255,11 @@ export const APP_VIEW_OPENERS = {
         .then((m) => m.openSharedLinks())
         .catch((err) => console.error('Could not open the shared links:', err));
     },
+    // Earlier versions (D4): File Explorer at the person's own folder, its earlier versions over it
+    versions: () =>
+      import('../snapshot-browser.js')
+        .then((m) => m.openOwnVersionsInFiles(openFm))
+        .catch((err) => console.error('Could not open the earlier versions:', err)),
   },
   jobs: {
     // the copies, moves and uploads: the ⇅ panel on the person's own running work, as File Explorer's button opens it

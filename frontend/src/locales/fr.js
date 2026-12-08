@@ -1036,6 +1036,8 @@ export default {
   "fm.own_go": "Versions antérieures",
   "snap.own_title": "Versions antérieures de votre dossier",
   "snap.own_none": "Aucune version antérieure de votre dossier n’est encore conservée.",
+  "snap.own_no_folder": "Vous n’avez pas de dossier privé ici. Pour récupérer une version antérieure d’un fichier ou d’un dossier, faites un clic droit dessus dans l’Explorateur de fichiers et choisissez Versions antérieures…",
+  "snap.own_elsewhere": "Quelque chose dans un dossier partagé ? Faites un clic droit dessus dans l’Explorateur de fichiers et choisissez Versions antérieures…",
   "snap.browse_help": "« Restaurer une copie » place l'ancienne version à côté de l'actuelle ; rien n'est écrasé.",
   "snap.restored": "Restauré sous {path}",
   "snap.replace_confirm": "Remplacer {path} par la version de cet instantané ?",

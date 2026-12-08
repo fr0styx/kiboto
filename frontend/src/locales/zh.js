@@ -1030,6 +1030,8 @@ export default {
   "fm.own_go": "较早的版本",
   "snap.own_title": "你的文件夹的较早版本",
   "snap.own_none": "你的文件夹还没有保留较早的版本。",
+  "snap.own_no_folder": "你在这里没有私人文件夹。要找回文件或文件夹的较早版本，请在文件管理器中右键点击它，然后选择“较早的版本…”。",
+  "snap.own_elsewhere": "共享文件夹里的东西？请在文件管理器中右键点击它，然后选择“较早的版本…”。",
   "snap.browse_help": "“恢复副本”会把旧版本放在当前版本旁边，不会覆盖任何内容。",
   "snap.restored": "已恢复为 {path}",
   "snap.replace_confirm": "用此快照中的版本替换当前的 {path}？",

@@ -103,7 +103,7 @@ describe('the registry itself', () => {
   });
 
   it('lists the tools that open from cold and the Settings places a household looks for', () => {
-    for (const id of ['versions', 'duplicates', 'netmap', 'recycle']) expect(appById(id)?.kind, id).toBe('tool');
+    for (const id of ['duplicates', 'netmap', 'recycle']) expect(appById(id)?.kind, id).toBe('tool');
     for (const id of ['storage', 'backup', 'users', 'calendar']) expect(appById(id)?.kind, id).toBe('page');
   });
 
@@ -127,6 +127,7 @@ describe('the registry itself', () => {
     }
     expect(VIEW_ALIASES.links).toEqual({ app: 'fm', view: 'shared-links' });
     expect(VIEW_ALIASES.transfers).toEqual({ app: 'jobs', view: 'transfers' });
+    expect(VIEW_ALIASES.versions).toEqual({ app: 'fm', view: 'versions' });
   });
 
   it('every title is a literal t() call whose English is the en.js text (en-boot stays small)', async () => {
@@ -265,12 +266,10 @@ describe('opening an entry', () => {
   it("each tool's route loads its module and opens it", async () => {
     const w = /** @type {any} */ (window);
     w.openJobsCentre = vi.fn();
-    ROUTES.versions();
     ROUTES.links();
     ROUTES.transfers(); // the ⇅ panel's transfers (VIEW_ALIASES)
     ROUTES['apps/map']();
     await vi.waitFor(() => {
-      expect(tools.openOwnVersions).toHaveBeenCalled();
       expect(tools.openSharedLinks).toHaveBeenCalled();
       expect(w.openJobsCentre).toHaveBeenCalledWith({ tab: 'now', scope: 'mine' });
       expect(tools.openNetworkMap).toHaveBeenCalled();

@@ -1030,6 +1030,8 @@ export default {
   "fm.own_go": "Versiones anteriores",
   "snap.own_title": "Versiones anteriores de tu carpeta",
   "snap.own_none": "Aún no se guardan versiones anteriores de tu carpeta.",
+  "snap.own_no_folder": "Aquí no tienes carpeta privada. Para recuperar una versión anterior de un archivo o una carpeta, haz clic derecho sobre ello en el Explorador de archivos y elige Versiones anteriores…",
+  "snap.own_elsewhere": "¿Algo en una carpeta compartida? Haz clic derecho sobre ello en el Explorador de archivos y elige Versiones anteriores…",
   "snap.browse_help": "«Restaurar una copia» deja la versión antigua junto a la actual; no se sobrescribe nada.",
   "snap.restored": "Restaurado como {path}",
   "snap.replace_confirm": "¿Sustituir {path} por la versión de esta instantánea?",

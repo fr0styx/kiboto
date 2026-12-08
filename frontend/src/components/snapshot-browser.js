@@ -228,27 +228,45 @@ export async function rollbackShare(name, after = null) {
   }
 }
 
-/** The days a person's own private folder was kept (E3), as buttons that open each. */
-export function ownDaysHtml(list) {
+/** The days a person's own private folder was kept (E3), as buttons that open each; `folder`
+ *  false: the person has no private folder here. */
+export function ownDaysHtml(list, folder = true) {
+  if (!folder)
+    return `<p class="snap-help">${escapeHtml(t('snap.own_no_folder', 'You have no private folder here. To get an earlier version of a file or folder back, right-click it in File Explorer and choose Earlier versions…'))}</p>`;
+  const elsewhere = `<p class="snap-help">${escapeHtml(t('snap.own_elsewhere', 'Something in a shared folder? Right-click it in File Explorer and choose Earlier versions…'))}</p>`;
   if (!list.length)
-    return `<p class="snap-help">${escapeHtml(t('snap.own_none', 'No earlier versions of your folder are kept yet.'))}</p>`;
+    return `<p class="snap-help">${escapeHtml(t('snap.own_none', 'No earlier versions of your folder are kept yet.'))}</p>${elsewhere}`;
   return `<ul class="snap-own-days">${list
     .map((s) => {
       const when = s.created_at ? formatDateTime(Number(s.created_at) * 1000) : s.name.slice(s.name.indexOf('@') + 1);
       return `<li><button type="button" class="btn-pill-toggle is-small" data-snap-own="${escapeHtml(s.name)}">${escapeHtml(when)}</button></li>`;
     })
-    .join('')}</ul>`;
+    .join('')}</ul>${elsewhere}`;
 }
 
-/** A person's own private folder's earlier versions (E3): pick a day, then its files. */
-export async function openOwnVersions() {
-  let list;
+/**
+ * Start's Earlier versions (D4): File Explorer at the person's own private folder (as it was, for
+ * someone without one), with that folder's earlier versions open over it.
+ * @param {(path: string | null) => any} openFiles File Explorer's opener (dock/apps.js)
+ */
+export async function openOwnVersionsInFiles(openFiles) {
+  // not answered: File Explorer opens as it was, and openOwnVersions asks again and says what went wrong
+  const mine = await api.get('/api/snapshots/mine').catch(() => null);
+  openFiles(mine?.path || null);
+  return openOwnVersions(mine);
+}
+
+/** A person's own private folder's earlier versions (E3): pick a day, then its files. `known`: the
+ *  answer of GET /api/snapshots/mine, when the caller has it already. */
+export async function openOwnVersions(known = null) {
+  let mine = known;
   try {
-    list = (await api.get('/api/snapshots/mine')).snapshots || [];
+    mine ||= await api.get('/api/snapshots/mine');
   } catch (e) {
     showToast(e.message || String(e), 'error');
     return;
   }
+  const list = mine?.snapshots || [];
   let dlg = document.getElementById('snapshot-browser');
   if (!dlg) {
     dlg = document.createElement('dialog');
@@ -259,7 +277,7 @@ export async function openOwnVersions() {
   }
   dlg.innerHTML = `<header class="snap-head"><h2 id="snapshot-browser-title">${escapeHtml(t('snap.own_title', 'Earlier versions of your folder'))}</h2>
     <button type="button" class="btn-pill-toggle is-ghost is-small" data-snap-close>${escapeHtml(t('diagnostics.close_btn', 'Close'))}</button></header>
-    <div class="snap-body">${ownDaysHtml(list)}</div>`;
+    <div class="snap-body">${ownDaysHtml(list, mine?.folder !== '')}</div>`;
   dlg.onclick = (e) => {
     const day = /** @type {HTMLElement} */ (e.target).closest('[data-snap-own]');
     if (/** @type {HTMLElement} */ (e.target).closest('[data-snap-close]')) dlg.close();

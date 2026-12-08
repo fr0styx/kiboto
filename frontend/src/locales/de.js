@@ -1030,6 +1030,8 @@ export default {
   "fm.own_go": "Frühere Versionen",
   "snap.own_title": "Frühere Versionen Ihres Ordners",
   "snap.own_none": "Von Ihrem Ordner sind noch keine früheren Versionen aufbewahrt.",
+  "snap.own_no_folder": "Sie haben hier keinen privaten Ordner. Um eine frühere Version einer Datei oder eines Ordners zurückzuholen, klicken Sie im Datei-Explorer mit der rechten Maustaste darauf und wählen Sie Frühere Versionen…",
+  "snap.own_elsewhere": "Etwas in einem freigegebenen Ordner? Klicken Sie im Datei-Explorer mit der rechten Maustaste darauf und wählen Sie Frühere Versionen…",
   "snap.browse_help": "„Kopie wiederherstellen“ legt die alte Version neben die aktuelle; nichts wird überschrieben.",
   "snap.restored": "Wiederhergestellt als {path}",
   "snap.replace_confirm": "Die aktuelle Datei {path} durch die Version aus diesem Snapshot ersetzen?",

@@ -94,12 +94,12 @@ describe('turned on', () => {
     KibotoEventBus.emit('app:open', { id: 'no-such-app' });
     expect(stored().apps).toEqual(['drive-health', 'fm', 'videos', 'photos']);
     KibotoEventBus.emit('app:open', { id: 'photos' }); // again: to the front, once
-    for (const id of ['calendar', 'versions', 'backup']) KibotoEventBus.emit('app:open', { id });
-    expect(stored().apps).toEqual(['backup', 'versions', 'calendar', 'photos', 'drive-health', 'fm']);
+    for (const id of ['calendar', 'recycle', 'backup']) KibotoEventBus.emit('app:open', { id });
+    expect(stored().apps).toEqual(['backup', 'recycle', 'calendar', 'photos', 'drive-health', 'fm']);
     panel.close();
     await open();
     expect($('#kb-start-recent-h').textContent).toBe('Recent');
-    expect(recentKeys()).toEqual(['backup', 'versions', 'calendar', 'photos', 'drive-health', 'fm']);
+    expect(recentKeys()).toEqual(['backup', 'recycle', 'calendar', 'photos', 'drive-health', 'fm']);
     const navs = $$('.kb-start-home [data-nav]').map((l) => l.dataset.nav);
     expect(navs.indexOf('recent')).toBe(navs.indexOf('pinned') + 1);
     expect($$('[data-nav="recent"] .kb-start-tile[tabindex="0"]')).toHaveLength(1);
@@ -260,6 +260,6 @@ describe('Add to desktop (the first load’s check)', () => {
     document.body.click();
     expect(menu('calendar')).not.toContain('Add to desktop');
     document.body.click();
-    expect(menu('versions')).toContain('Add to desktop');
+    expect(menu('recycle')).toContain('Add to desktop');
   });
 });

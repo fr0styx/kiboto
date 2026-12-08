@@ -38,7 +38,7 @@ class Pal:
 def test_each_person_lists_only_their_own(homes, monkeypatch):
     monkeypatch.setattr(snaps, "_pool_of", lambda name, pal: "tank")
     out = snaps.own_snapshots(ALICE, Pal())
-    assert out["folder"] == "alice"
+    assert out["folder"] == "alice" and out["path"] == str(homes / "alice")  # Start opens Files there (D4)
     assert [s["name"] for s in out["snapshots"]] == ["homes.alice@auto-20261201-0100", "homes.alice@auto-20261130-0100"]
     assert [s["name"] for s in snaps.own_snapshots(BOB, Pal())["snapshots"]] == ["homes.bob@auto-20261201-0100"]
 
@@ -57,7 +57,11 @@ def test_their_own_is_allowed(homes):
 
 def test_no_private_folder_lists_nothing(homes, monkeypatch):
     monkeypatch.setattr("backend.services.user_spaces.home_of", lambda name: "/elsewhere/" + name)
-    assert snaps.own_share(ALICE) == "" and snaps.own_snapshots(ALICE, Pal()) == {"folder": "", "snapshots": []}
+    assert snaps.own_share(ALICE) == "" and snaps.own_snapshots(ALICE, Pal()) == {
+        "folder": "",
+        "path": "",
+        "snapshots": [],
+    }
     with pytest.raises(PermissionError):
         snaps.is_own("homes.alice@auto-20261201-0100", ALICE)
 

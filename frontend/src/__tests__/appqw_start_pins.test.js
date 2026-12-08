@@ -1,7 +1,6 @@
 /**
- * Earlier versions (#/versions) only ever shows the person's own private folder, so it is pinned
- * for the household's adults, not for the storage administrator and backup operator, whose Start
- * pins the places they look after. A person's own saved pins are kept as they are.
+ * Earlier versions (#/versions) left the Start list (D4): it lives in File Explorer now, so no role
+ * starts with it pinned. A person's own saved pins are kept as they are, and its pin opens it there.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { DEFAULT_PINS, PINS_STORE, defaultPins, pinsFor } from '../components/start/start-model.js';
@@ -9,8 +8,8 @@ import { DEFAULT_PINS, PINS_STORE, defaultPins, pinsFor } from '../components/st
 describe('the pins a role starts with', () => {
   beforeEach(() => localStorage.clear());
 
-  it('Earlier versions is pinned for adults, not for storage administrators or backup operators', () => {
-    expect(DEFAULT_PINS.share_user).toContain('versions');
+  it('Earlier versions is pinned for no role', () => {
+    for (const role of Object.keys(DEFAULT_PINS)) expect(DEFAULT_PINS[role], role).not.toContain('versions');
     expect(defaultPins('storage_admin')).not.toContain('versions');
     expect(defaultPins('backup_operator')).not.toContain('versions');
   });

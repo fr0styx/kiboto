@@ -351,10 +351,13 @@ def own_share(principal: Any) -> str:
 
 
 def own_snapshots(principal: Any, pal: Any = None) -> dict[str, Any]:
-    """This person's private-folder snapshots, newest first (E3)."""
+    """This person's private-folder snapshots, newest first (E3), and where their folder is, which
+    Start's Earlier versions opens File Explorer at (D4)."""
+    from backend import places
+
     share = own_share(principal)
     if not share:
-        return {"folder": "", "snapshots": []}
+        return {"folder": "", "path": "", "snapshots": []}
     pal = pal or _pal()
     pool_id = _pool_of(share, pal)
     mine = [
@@ -363,7 +366,12 @@ def own_snapshots(principal: Any, pal: Any = None) -> dict[str, Any]:
         if str(s.get("name", "")).startswith(f"{share}@")
     ]
     mine.sort(key=lambda s: s["name"], reverse=True)
-    return {"folder": share[len(HOMES) + 1 :], "snapshots": mine}
+    folder = share[len(HOMES) + 1 :]
+    return {
+        "folder": folder,
+        "path": os.path.join(os.path.normpath(places.recorded("homes")), folder),
+        "snapshots": mine,
+    }
 
 
 def is_own(name: str, principal: Any) -> None:

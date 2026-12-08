@@ -73,6 +73,9 @@ a shared folder only an administrator does that; in your own private folder, you
 folder comes back from **Backup → Get something back**. Your private folder keeps earlier versions of its own, which you open and get files back from
 yourself.
 
+**Earlier versions** was an entry of the Start menu; the Start menu's search still finds it by that
+name and opens File Explorer at your private folder with its earlier versions open.
+
 ## Links
 
 - **Share link**: a link to a file or folder for someone without an account, working for

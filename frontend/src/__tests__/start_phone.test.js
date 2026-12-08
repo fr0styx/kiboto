@@ -274,7 +274,6 @@ describe('entries per person', () => {
       'videos',
       'calendar',
       'kib',
-      'versions',
       'management',
     ]);
     expect(row('containers')).not.toBeNull();
