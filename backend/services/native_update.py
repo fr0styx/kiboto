@@ -753,7 +753,8 @@ def _in_the_owners_name(data_dir: str, what: list[str]) -> str:
     st = os.stat(data_dir)
     if os.geteuid() != 0 or st.st_uid == 0:
         if what[0] == "take":
-            return data_snapshot.take_snapshot(what[1], label=what[2], extra=json.loads(what[3]))
+            keep = what[4] if len(what) > 4 else None
+            return data_snapshot.take_snapshot(what[1], label=what[2], extra=json.loads(what[3]), protect=keep)
         data_snapshot.restore_snapshot(what[1], what[2])
         return ""
     _hand_back(data_dir)  # what root left there earlier is the owner's to replace
@@ -1262,7 +1263,9 @@ def _go_back(m: dict[str, Any], prefix: str, run: Any) -> str:
     rel, data_dir = m["to"], m["data_dir"]
     try:
         m["restore"] = _in_the_owners_name(
-            data_dir, ["take", data_dir, "before-revert", json.dumps({"kind": "revert"})]
+            # keep the snapshot this puts back: taking one prunes the oldest, and it may be that one
+            data_dir,
+            ["take", data_dir, "before-revert", json.dumps({"kind": "revert"}), m["snapshot"]],
         )
         m["data_changed"] = True  # from here on the data of now is what a way back puts in
         _mark(prefix, m)
@@ -1387,7 +1390,8 @@ def _code_for_going_back(snap: dict[str, Any], prefix: str = PREFIX) -> str:
     """Whose code runs the way back: the release gone back to, which ran here before, not the one
     being left, which may be the broken one (an error in its `back`, a damaged venv). The release
     being left only where the one gone back to has no venv, or is too old to go back the way this
-    one does (before Kiboto without root and the console's revert)."""
+    one does (before Kiboto without root and the console's revert, or before its before-revert
+    snapshot kept the one being put back)."""
     current = os.path.realpath(os.path.join(prefix, "current"))
     rel = _release_named(str(snap.get("from_release") or ""), prefix)
     if not rel or not os.access(os.path.join(rel, "venv", "bin", "python"), os.X_OK):
@@ -1395,9 +1399,14 @@ def _code_for_going_back(snap: dict[str, Any], prefix: str = PREFIX) -> str:
     try:
         with open(os.path.join(rel, "backend", "services", "native_update.py"), encoding="utf-8") as f:
             code = f.read()
+        with open(os.path.join(rel, "backend", "services", "data_snapshot.py"), encoding="utf-8") as f:
+            snap_code = f.read()
     except OSError:
         return current
-    return os.path.realpath(rel) if "def _root_for_older" in code and '"back-latest"' in code else current
+    # its before-revert snapshot must keep the snapshot it puts back (protect): an older release's
+    # pruning deletes it, and the revert then fails after the page was told it had begun
+    able = "def _root_for_older" in code and '"back-latest"' in code and "protect=protect" in snap_code
+    return os.path.realpath(rel) if able else current
 
 
 def _one_at_a_time(run: Any) -> None:

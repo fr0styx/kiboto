@@ -433,10 +433,17 @@ def test_deleting_a_copy_asks_first(client, auth_headers, monkeypatch):
 
 
 # --- OS9-OSIMAGE-11: going back runs the code of the version gone back to ---------------------------
-def _release(prefix, name, code='def _root_for_older():\n    pass\n# "back-latest"\n', venv=True):
+def _release(
+    prefix,
+    name,
+    code='def _root_for_older():\n    pass\n# "back-latest"\n',
+    venv=True,
+    snap="take_snapshot(a, protect=protect)\n",
+):
     rel = prefix / "releases" / name
     (rel / "backend" / "services").mkdir(parents=True)
     (rel / "backend" / "services" / "native_update.py").write_text(code)
+    (rel / "backend" / "services" / "data_snapshot.py").write_text(snap)
     if venv:
         (rel / "venv" / "bin").mkdir(parents=True)
         (rel / "venv" / "bin" / "python").write_text("")
@@ -454,6 +461,9 @@ def test_going_back_runs_the_code_of_the_version_gone_back_to(tmp_path):
     bare = _release(prefix, "2.1.2-7654321-20261203", venv=False)
     assert native_update._code_for_going_back({"from_release": bare.name}, str(prefix)) == current
     assert native_update._code_for_going_back({"from_release": "../x"}, str(prefix)) == current
+    # 2.1.3 can go back, but its before-revert snapshot prunes the one it is about to put back
+    unsafe = _release(prefix, "2.1.3-1111111-20261205", snap="take_snapshot(a, label=b)\n")
+    assert native_update._code_for_going_back({"from_release": unsafe.name}, str(prefix)) == current
     (good / "backend" / "services" / "native_update.py").unlink()
     assert native_update._code_for_going_back({"from_release": good.name}, str(prefix)) == current
 

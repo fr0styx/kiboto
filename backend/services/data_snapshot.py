@@ -306,13 +306,15 @@ def restore_snapshot(snapshot_dir: str, data_dir: str) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    """`take <data folder> <label> <extra as JSON>` prints the snapshot's folder; `restore <snapshot>
-    <data folder>` puts one back. For the updater, which runs this as the data folder's owner."""
+    """`take <data folder> <label> <extra as JSON> [<snapshot to keep>]` prints the snapshot's folder;
+    `restore <snapshot> <data folder>` puts one back. For the updater, which runs this as the data
+    folder's owner. The snapshot to keep is one a revert is about to put back: pruning must not take it."""
     import sys
 
     try:
-        if argv[1:2] == ["take"] and len(argv) == 5:
-            print(take_snapshot(argv[2], label=argv[3], extra=json.loads(argv[4])))
+        if argv[1:2] == ["take"] and len(argv) in (5, 6):
+            protect = argv[5] if len(argv) == 6 else None
+            print(take_snapshot(argv[2], label=argv[3], extra=json.loads(argv[4]), protect=protect))
             return 0
         if argv[1:2] == ["restore"] and len(argv) == 4:
             restore_snapshot(argv[2], argv[3])
@@ -320,6 +322,11 @@ def main(argv: list[str]) -> int:
     except (OSError, ValueError) as e:
         print(str(e), file=sys.stderr)
         return 1
+    print(
+        "usage: data_snapshot take <data folder> <label> <extra as JSON> [<snapshot to keep>]"
+        " | restore <snapshot> <data folder>",
+        file=sys.stderr,
+    )
     return 2
 
 
