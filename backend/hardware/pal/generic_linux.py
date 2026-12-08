@@ -508,6 +508,31 @@ def zfs_mounts_outside(
     return found
 
 
+def drop_empty_folders(folder: str, below: list[str] | None = None) -> int:
+    """Empty folders under `folder` that a pool's mounts left on the system disk, removed: the
+    read-only look at a ZFS pool from elsewhere (altroot) makes one for each of its file systems
+    (folder/tank, folder/var/lib/x). Only `below` (mount points as the pool states them) when given,
+    with their empty parents up to `folder`, else every empty folder under it. Never a mount point,
+    never a folder with anything in it, never `folder` itself. Returns how many went."""
+    top = os.path.normpath(folder)
+    if below is None:
+        paths = [d for d, _subs, _files in os.walk(top, topdown=False) if d != top]
+    else:
+        paths = [os.path.normpath(os.path.join(top, b.lstrip("/"))) for b in below]
+    gone = 0
+    for path in paths:
+        while path != top and _inside(path, top) and not os.path.islink(path) and not os.path.ismount(path):
+            try:
+                os.rmdir(path)  # only when empty
+            except OSError:
+                break
+            gone += 1
+            if below is None:
+                break  # the walk reaches the parents by itself
+            path = os.path.dirname(path)
+    return gone
+
+
 def zfs_mount_inside(
     name: str, folder: str, outside: list[dict[str, str]], run: Callable[[list[str]], tuple[int, str, str]]
 ) -> None:
@@ -2090,6 +2115,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         mp = p.get("mountpoint") or ""
         if mp and os.path.isdir(mp) and not os.path.ismount(mp):
             pool_registry.unprotect(mp, self._run_cmd)
+            drop_empty_folders(mp)  # mount folders a read-only look at it made (altroot)
             try:
                 os.rmdir(mp)  # only when empty
             except OSError:
@@ -2239,6 +2265,9 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             self._look_at(pool.id, guid, True)  # back to reading only, as it was
             raise RuntimeError(f"{pool.name} could not be opened for changes: {(err or out).strip()}")
         if outside:
+            # the read-only look made a folder on the system disk for each of these: gone before the
+            # pool's root mounts over them and hides them
+            drop_empty_folders(own, [o["mountpoint"] for o in outside])
             zfs_mount_inside(pool.id, own, outside, self._run_cmd)
         _c, zmnt, _e = self._run_cmd(["zfs", "get", "-Hp", "-o", "value", "mountpoint", pool.id])
         row = pool_registry.record(
