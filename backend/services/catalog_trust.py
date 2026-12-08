@@ -145,6 +145,7 @@ def trust_of(app: dict[str, Any], upstream: dict[str, str] | None = None) -> dic
         "source": "curated" if app.get("source_id") == "builtin" else "community",
         "signed": kept["signed"] if kept else None,
         "signature": kept["state"] if kept else None,  # verified, not_signed, mismatch: what the check said
+        "signature_digest": (kept.get("digest") or None) if kept else None,  # the image that check was of
         "signer": catalog_signature.signer_of(app) is not None,
         "catalog_version": catalog_version(app),
         "upstream_version": (upstream or {}).get(repo),

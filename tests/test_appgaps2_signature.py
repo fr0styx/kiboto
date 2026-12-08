@@ -146,8 +146,9 @@ def test_a_cosign_signature_that_verifies_gives_the_badge_for_that_digest_only(m
     # the catalog shows it, from what was kept, without asking anyone
     trust = catalog_trust.trust_of(APP)
     assert (trust["signed"], trust["signature"], trust["signer"]) == (True, "verified", True)
+    assert trust["signature_digest"] == DIGEST  # the install dialog names the image that was checked
     other = catalog_trust.trust_of({**APP, "image": f"ghcr.io/maker/app:2@{OTHER}"})
-    assert other["signed"] is None and other["signature"] is None
+    assert other["signed"] is None and other["signature"] is None and other["signature_digest"] is None
 
 
 def test_a_signature_that_does_not_verify_is_a_mismatch(monkeypatch):

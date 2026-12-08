@@ -54,6 +54,7 @@ def test_trust_says_where_it_comes_from_and_which_versions():
         "source": "community",
         "signed": None,
         "signature": None,
+        "signature_digest": None,
         "signer": False,
         "catalog_version": "latest",
         "upstream_version": "f" * 12,

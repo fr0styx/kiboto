@@ -858,6 +858,8 @@ Starting an app from the Apps list now says why Docker refused (a port in use an
 
 Starting a virtual machine right after Force off no longer fails with a server error: Kiboto waits for the last run to finish stopping, and says so in plain words if it takes too long.
 
+The install dialog names the image a passed signature check was for, instead of showing empty brackets.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

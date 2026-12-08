@@ -14315,6 +14315,7 @@ export default {
   "apv.fix_mkdir_done": "The folder {path} is there now. Start the app again.",
   "err.start_failed": "Docker couldn't start the app.",
   "apv.sig_verified": "Signed by its maker: the signature of this exact image ({digest}) checks out.",
+  "apv.sig_verified_plain": "Signed by its maker: the signature of this exact image checks out.",
   "apv.sig_none": "No signature was found for this image, so where it comes from cannot be checked.",
   "apv.sig_mismatch": "The signature does not match: this image was not signed by its maker, or it was changed. Do not install it unless you know why.",
   "apv.sig_unreachable": "The signature could not be checked: the registry could not be reached.",

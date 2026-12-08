@@ -14315,6 +14315,7 @@ export default {
   "apv.fix_mkdir_done": "Le dossier {path} existe maintenant. Redémarrez l'app.",
   "err.start_failed": "Docker n'a pas pu démarrer l'app.",
   "apv.sig_verified": "Signée par son auteur : la signature de cette image précise ({digest}) est valide.",
+  "apv.sig_verified_plain": "Signée par son auteur : la signature de cette image précise est valide.",
   "apv.sig_none": "Aucune signature n'a été trouvée pour cette image : sa provenance ne peut pas être vérifiée.",
   "apv.sig_mismatch": "La signature ne correspond pas : cette image n'a pas été signée par son auteur, ou elle a été modifiée. Ne l'installez pas sans en connaître la raison.",
   "apv.sig_unreachable": "La signature n'a pas pu être vérifiée : le registre est injoignable.",

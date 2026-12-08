@@ -95,12 +95,15 @@ const SIGNATURE = {
   unavailable: ['apv.sig_unavailable', 'Kiboto can’t check signatures on this system.'],
 };
 
-/** A signature check's answer in words ('' for one that says nothing: no signer named). */
+/** A signature check's answer in words ('' for one that says nothing: no signer named). A verified
+ *  answer names the image it checked; without its digest it says so without empty brackets. */
 export function signatureText(res) {
-  const [key, english] = SIGNATURE[res?.state] || ['', ''];
   const digest = String(res?.digest || '')
     .replace(/^sha256:/, '')
     .slice(0, 12);
+  if (res?.state === 'verified' && !digest)
+    return t('apv.sig_verified_plain', 'Signed by its maker: the signature of this exact image checks out.');
+  const [key, english] = SIGNATURE[res?.state] || ['', ''];
   return key ? t(key, english, { digest }) : '';
 }
 
@@ -108,7 +111,7 @@ export function signatureText(res) {
  *  maker signs and nobody checked this image yet. */
 function signatureLineHtml(trust) {
   if (!trust.signer) return '';
-  const known = trust.signature ? signatureText({ state: trust.signature }) : '';
+  const known = trust.signature ? signatureText({ state: trust.signature, digest: trust.signature_digest }) : '';
   return html`<li class="adm-sig" data-sig-state="${trust.signature || ''}">
     <span class="adm-sig-text">${known || t('apv.sig_can_check', 'Its maker signs its images; this one is not checked yet.')}</span>
     <button type="button" class="btn-pill-toggle is-small adm-sig-check">${t('apv.sig_check', 'Check the signature')}</button></li>`;
@@ -200,6 +203,7 @@ export async function checkSignature(box, app) {
   if (app.trust && ['verified', 'not_signed', 'mismatch'].includes(res?.state)) {
     app.trust.signed = res.signed;
     app.trust.signature = res.state;
+    app.trust.signature_digest = res.digest || null;
   }
   return res;
 }

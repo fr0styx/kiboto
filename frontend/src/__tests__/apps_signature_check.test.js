@@ -80,6 +80,32 @@ describe('the answer in words', () => {
   });
 });
 
+describe('the install dialog names the image a kept answer was for', () => {
+  it('a verified answer kept by the server shows its digest, never empty brackets', () => {
+    const div = document.createElement('div');
+    div.innerHTML = trustPanelHtml(app({ signed: true, signature: 'verified', signature_digest: DIGEST }));
+    expect(div.querySelector('.adm-sig-text')?.textContent).toBe(
+      'Signed by its maker: the signature of this exact image (abababababab) checks out.'
+    );
+    div.innerHTML = trustPanelHtml(app({ signed: true, signature: 'verified' })); // an older server
+    const text = div.querySelector('.adm-sig-text')?.textContent || '';
+    expect(text).toBe('Signed by its maker: the signature of this exact image checks out.');
+    expect(text).not.toContain('()');
+    expect(signatureText({ state: 'verified', digest: '' })).not.toContain('()');
+  });
+
+  it('a check run in the dialog keeps the digest for the next time it opens', async () => {
+    const entry = app();
+    const box = document.createElement('div');
+    box.innerHTML = trustPanelHtml(entry);
+    vi.spyOn(api, 'post').mockResolvedValue({ state: 'verified', signed: true, digest: DIGEST });
+    await checkSignature(box, entry);
+    expect(entry.trust.signature_digest).toBe(DIGEST);
+    box.innerHTML = trustPanelHtml(entry);
+    expect(box.querySelector('.adm-sig-text')?.textContent).toContain('(abababababab)');
+  });
+});
+
 describe('a signature that could not be read', () => {
   it('is said as "could not be checked", not red, and not kept on the entry', async () => {
     expect(signatureText({ state: 'unreadable', digest: DIGEST })).toBe(

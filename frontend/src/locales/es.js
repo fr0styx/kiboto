@@ -14315,6 +14315,7 @@ export default {
   "apv.fix_mkdir_done": "La carpeta {path} ya existe. Vuelve a iniciar la app.",
   "err.start_failed": "Docker no pudo iniciar la app.",
   "apv.sig_verified": "Firmada por su autor: la firma de esta imagen exacta ({digest}) es válida.",
+  "apv.sig_verified_plain": "Firmada por su autor: la firma de esta imagen exacta es válida.",
   "apv.sig_none": "No se encontró ninguna firma para esta imagen, así que no se puede comprobar su origen.",
   "apv.sig_mismatch": "La firma no coincide: esta imagen no la firmó su autor o fue modificada. No la instales a menos que sepas por qué.",
   "apv.sig_unreachable": "No se pudo comprobar la firma: no se pudo contactar con el registro.",
