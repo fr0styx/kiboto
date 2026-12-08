@@ -6,24 +6,31 @@ import { applyAdvanced } from '../components/management/overview.js';
 
 const doc = () => new DOMParser().parseFromString(markup, 'text/html');
 
-describe('Activity opens on History; Right now is for everyone (SET-27 Activity 2, UI-16)', () => {
-  it("the event log is Activity's first tab, and left Settings", () => {
+describe('Performance opens on Right now; History is its second tab (SET-27 Activity 2, UI-16)', () => {
+  it('Right now is the first tab and the one shown; the event log is the second, and left Settings', () => {
     const d = doc();
     const act = /** @type {HTMLElement} */ (d.getElementById('mgmt-sec-activity'));
     const tabs = [...act.querySelectorAll('.mgmt-inner-tab')].map(
       (t) => /** @type {HTMLElement} */ (t).dataset.tabTarget
     );
-    expect(tabs).toEqual(['mgmt-pane-events', 'mgmt-pane-metrics']);
+    expect(tabs).toEqual(['mgmt-pane-metrics', 'mgmt-pane-events']);
+    const now = /** @type {HTMLElement} */ (act.querySelector('#mgmt-tab-now'));
+    const history = /** @type {HTMLElement} */ (act.querySelector('#mgmt-tab-history'));
+    expect([now.classList.contains('active'), now.getAttribute('aria-selected')]).toEqual([true, 'true']);
+    expect([history.classList.contains('active'), history.getAttribute('aria-selected')]).toEqual([false, 'false']);
+    expect(/** @type {HTMLElement} */ (act.querySelector('#mgmt-pane-metrics')).style.display).toBe('block');
+    expect(/** @type {HTMLElement} */ (act.querySelector('#mgmt-pane-events')).style.display).toBe('none');
     expect(act.querySelector('#mgmt-pane-events #events-list')).not.toBeNull();
     expect(d.getElementById('mgmt-sec-system-group')?.querySelector('[data-tab-target="mgmt-pane-events"]')).toBeNull();
     // Right now shows with Advanced off too: a new owner saw only History (UI-16)
-    const now = /** @type {HTMLElement} */ (act.querySelector('#mgmt-tab-now'));
     expect(now.hasAttribute('data-advanced-tab') || now.hasAttribute('data-advanced-only')).toBe(false);
   });
 
-  it('links open History; Activity is no longer an Advanced page', () => {
-    expect(SUBPANE_MAP['mgmt-sec-activity']).toEqual({ section: 'mgmt-sec-activity', pane: 'mgmt-pane-events' });
-    expect(SUBPANE_MAP['mgmt-pane-events'].section).toBe('mgmt-sec-activity');
+  it('the page, the sidebar and #/performance open Right now; a link to History still opens History', () => {
+    expect(SUBPANE_MAP['mgmt-sec-activity']).toEqual({ section: 'mgmt-sec-activity', pane: 'mgmt-pane-metrics' });
+    expect(SUBPANE_MAP['activity']).toEqual({ section: 'mgmt-sec-activity', pane: 'mgmt-pane-metrics' });
+    expect(SUBPANE_MAP['mgmt-pane-events']).toEqual({ section: 'mgmt-sec-activity', pane: 'mgmt-pane-events' });
+    expect(SUBPANE_MAP['mgmt-sec-events']).toEqual({ section: 'mgmt-sec-activity', pane: 'mgmt-pane-events' });
     expect(SUBPANE_MAP['mgmt-pane-metrics'].pane).toBe('mgmt-pane-metrics');
     expect(ADVANCED_ROUTES).not.toContain('activity');
     expect(ADVANCED_SECTIONS).not.toContain('mgmt-sec-activity');

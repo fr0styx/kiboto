@@ -980,6 +980,8 @@ On a phone an item's ··· menu in File Explorer has Earlier versions, and the 
 
 Start menu: administrators start with Pinned and groups again; only guests and children start compact.
 
+Settings → Performance opens on Right now, its first tab; History is the second tab, and links to History still open it.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

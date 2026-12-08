@@ -163,9 +163,9 @@ export function setDeployButtonTone(btn, tone) {
 export const SUBPANE_MAP = {
   // --- Pillar 1: Dashboard & Telemetry ---
   'dashboard': { section: 'mgmt-sec-activity', pane: 'mgmt-pane-metrics' },
-  'activity': { section: 'mgmt-sec-activity', pane: 'mgmt-pane-events' }, // History first (SET-27)
+  'activity': { section: 'mgmt-sec-activity', pane: 'mgmt-pane-metrics' }, // Right now first (SET-27); History by name
   'telemetry': { section: 'mgmt-sec-activity', pane: 'mgmt-pane-metrics' },
-  'mgmt-sec-activity': { section: 'mgmt-sec-activity', pane: 'mgmt-pane-events' },
+  'mgmt-sec-activity': { section: 'mgmt-sec-activity', pane: 'mgmt-pane-metrics' },
   'mgmt-sec-metrics': { section: 'mgmt-sec-activity', pane: 'mgmt-pane-metrics' },
   'mgmt-pane-metrics': { section: 'mgmt-sec-activity', pane: 'mgmt-pane-metrics' },
 

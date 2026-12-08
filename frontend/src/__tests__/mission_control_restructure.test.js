@@ -261,7 +261,7 @@ describe('Mission Control Navigation Restructure & Hardware Agnosticism', () => 
   it('verifies complete 7-Pillar SUBPANE_MAP coverage and subtab aliases', () => {
     // Pillar 1: Dashboard & Telemetry
     expect(SUBPANE_MAP['dashboard']).toEqual({ section: 'mgmt-sec-activity', pane: 'mgmt-pane-metrics' });
-    expect(SUBPANE_MAP['activity']).toEqual({ section: 'mgmt-sec-activity', pane: 'mgmt-pane-events' }); // History first (SET-27)
+    expect(SUBPANE_MAP['activity']).toEqual({ section: 'mgmt-sec-activity', pane: 'mgmt-pane-metrics' }); // Right now first (SET-27)
     expect(SUBPANE_MAP['telemetry']).toEqual({ section: 'mgmt-sec-activity', pane: 'mgmt-pane-metrics' });
 
     // Pillar 2: Storage & Disks

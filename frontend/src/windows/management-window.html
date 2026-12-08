@@ -1256,21 +1256,22 @@
         </div>
 
           <div id="mgmt-sec-activity" class="mgmt-detail-card" style="display: none;">
-            <!-- SET-27: History (what happened) first, then Right now (the charts) for everyone (UI-16);
-                 only its expert details (load, each device's figures, zoom) wait for Advanced -->
+            <!-- SET-27: Right now (what the server is doing, the charts) first and the page it opens on, then
+                 History (what happened); both for everyone (UI-16); only Right now's expert details (each
+                 device's figures, zoom) wait for Advanced. A link that asks for History opens History. -->
             <div class="mgmt-sticky-subnav">
               <div class="mgmt-inner-tabs" role="tablist">
-                <button class="mgmt-inner-tab active" role="tab" aria-selected="true" data-tab-target="mgmt-pane-events" id="mgmt-tab-history">
-                  <svg class="ic ic-14"><use href="#i-clock"/></svg>
-                  <span data-i18n="act.tab_history">History</span>
-                </button>
-                <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-metrics" id="mgmt-tab-now">
+                <button class="mgmt-inner-tab active" role="tab" aria-selected="true" data-tab-target="mgmt-pane-metrics" id="mgmt-tab-now">
                   <svg class="ic ic-14"><use href="#i-cpu"/></svg>
                   <span data-i18n="act.tab_now">Right now</span>
                 </button>
+                <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-events" id="mgmt-tab-history">
+                  <svg class="ic ic-14"><use href="#i-clock"/></svg>
+                  <span data-i18n="act.tab_history">History</span>
+                </button>
               </div>
             </div>
-            <div id="mgmt-pane-events" class="mgmt-tab-pane" style="display: block;">
+            <div id="mgmt-pane-events" class="mgmt-tab-pane" style="display: none;">
           <div class="mgmt-card-intro" style="display: flex; justify-content: space-between; align-items: center;">
             <div>
               <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-storage"/></svg> <span data-i18n="mgmt.events_title">History</span></div>
@@ -1283,7 +1284,7 @@
             </div>
           </div>
         </div>
-            <div id="mgmt-pane-metrics" class="mgmt-tab-pane" style="display: none;">
+            <div id="mgmt-pane-metrics" class="mgmt-tab-pane" style="display: block;">
               <div class="mgmt-card-intro">
                 <div>
                   <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-cpu"/></svg> <span data-i18n="mgmt.telemetry_title">Right now</span></div>
