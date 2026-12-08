@@ -195,10 +195,11 @@ def active() -> dict[str, dict[str, Any]]:
 
 
 # --- the reading ----------------------------------------------------------------------------------
-def kernel_name(dev: str) -> str | None:
+def kernel_name(dev: str, valid: re.Pattern[str] = VALID_DEV) -> str | None:
     """The drive's name as the kernel lists it, or None when there is no such drive. What follows
-    uses the kernel's own string, never the one the request brought (CodeQL py/path-injection)."""
-    if not VALID_DEV.match(dev):
+    uses the kernel's own string, never the one the request brought (CodeQL py/path-injection).
+    `valid`: the names asked about (the checks: SATA/SAS and NVMe; Drive Health reads virtio too)."""
+    if not valid.match(dev):
         return None
     try:
         names = os.listdir(os.path.join(HOST_SYS, "block"))

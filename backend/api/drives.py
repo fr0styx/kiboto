@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.auth import require_scope
-from backend.hardware.disks import _discover_disks, cached_smart_detail, read_smart_detail
+from backend.hardware.disks import DRIVE_NAME_RE, _discover_disks, cached_smart_detail, read_smart_detail
 from backend.state import Z_STATE
 
 router = APIRouter(tags=["Drive Health"])
@@ -164,7 +164,7 @@ def drive_history(dev: str, days: int = 30) -> dict[str, Any]:
     from backend.services import drive_health
 
     dev = dev.removeprefix("/dev/")
-    if not re.fullmatch(r"(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)", dev):
+    if not DRIVE_NAME_RE.fullmatch(dev):  # virtio disks (vda) too; never a partition
         raise HTTPException(status_code=400, detail="Invalid device parameter.")
     days = max(1, min(int(days), HISTORY_MAX_DAYS))
     samples = get_smart_history_samples(dev, days=days, bucket_secs=max(3600, days * 86400 // 120))
@@ -176,7 +176,7 @@ def drive_history(dev: str, days: int = 30) -> dict[str, Any]:
     }
 
 
-DEV_RE = re.compile(r"(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)")
+DEV_RE = DRIVE_NAME_RE
 
 
 def _dev_and_serial(key: str) -> tuple[str | None, str]:

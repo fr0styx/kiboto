@@ -968,6 +968,11 @@ def read_disk_temps_and_io(allow_sync_poll: bool = False):
 
 
 VALID_DEV_PATTERN = re.compile(r"^(sd[a-z]+|nvme[0-9]+n[0-9]+|vd[a-z]+|xvd[a-z]+|[a-zA-Z0-9_\-\.:]+)$")
+# the whole drives Drive Health reads: SATA/SAS (sda), NVMe namespaces (nvme0n1) and virtio disks
+# (vda; xvda on Xen), which a Kiboto OS machine in a VM has. No partitions (vda1), nothing else.
+DRIVE_NAME_RE = re.compile(r"^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+|x?vd[a-z]{1,2})$")
+# sysfs gives some drives only their PCI vendor id ("0x1af4" for a virtio disk) and no model
+_VENDOR_NAMES = {"0x1af4": "Virtio block device"}
 
 
 def _parse_self_test_log(doc: Any) -> Any:
@@ -1496,6 +1501,8 @@ def _sysfs_removable_fallback(dev_name: str) -> tuple[str, str, str, str, str] |
     sys_size = _read_sysfs("size")
     cap_str = f"{(int(sys_size) * 512) / (1024**3):.1f} GB" if sys_size.isdigit() and int(sys_size) > 0 else ""
     combined = f"{sys_vendor} {sys_model}".strip()
+    if not sys_model and sys_vendor.lower() in _VENDOR_NAMES:
+        combined = _VENDOR_NAMES[sys_vendor.lower()]  # "Virtio block device", not "0x1af4"
     model = f"{combined} ({cap_str})".strip() if cap_str else combined
     serial = "N/A (Removable Media)" if sys_removable else "N/A"
     raw_text = (

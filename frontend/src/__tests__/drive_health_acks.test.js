@@ -36,6 +36,10 @@ describe('Drive Health acknowledgements', () => {
     expect(serialOf({ serial: 'S1' }, { serial: 'Hidden while in standby' })).toBe('S1');
     expect(serialOf({ serial: 'S1' }, { serial: 'S2' })).toBe('S2');
     expect(serialOf({}, null)).toBe('');
+    // a virtio disk has none: "N/A" is no serial, so the page asks by its device name
+    expect(serialOf({ dev: 'vda', serial: 'N/A' }, { serial: '' })).toBe('');
+    expect(serialOf({ serial: 'N/A (Removable Media)' }, null)).toBe('');
+    expect(serialOf({ serial: 'Unknown' }, { serial: 'NAS-123' })).toBe('NAS-123');
   });
 
   it('sends the finding and reloads', async () => {

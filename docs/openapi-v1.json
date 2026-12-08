@@ -89230,7 +89230,7 @@
       "name": "dev",
       "required": true,
       "schema": {
-       "pattern": "^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)$",
+       "pattern": "^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+|x?vd[a-z]{1,2})$",
        "title": "Dev",
        "type": "string"
       }

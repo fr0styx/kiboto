@@ -85,7 +85,9 @@ def box(monkeypatch):
     idents = {d: {"serial": s, "model": "M", "fstype": "", "pttype": ""} for d, s in
               (("sda", "OLD1"), ("sdb", "GOOD2"), ("sdc", "NEW3"), ("sdd", "CHK4"), ("sde", "TINY5"))}  # fmt: skip
     monkeypatch.setattr("backend.hardware.pal_storage.get_storage_platform", Adapter)
-    monkeypatch.setattr("backend.services.drive_check.kernel_name", lambda dev: dev if dev in idents else None)
+    monkeypatch.setattr(
+        "backend.services.drive_check.kernel_name", lambda dev, *_a, **_kw: dev if dev in idents else None
+    )
     monkeypatch.setattr("backend.services.drive_check.size_bytes", lambda dev: G8)
     monkeypatch.setattr("backend.services.drive_check.parts", lambda dev: [dev, f"{dev}1"])
     monkeypatch.setattr("backend.services.drive_check.temperature", lambda dev: state.temps.get(dev))

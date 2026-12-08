@@ -274,9 +274,10 @@ def _with_plan(view: dict[str, Any], adapter: Any, pool: Any) -> str:
 def offer(dev: str) -> dict[str, Any]:
     """Whether "Copy to the spare now" is offered for this drive, and everything the dialog shows.
     LookupError: no such drive."""
+    from backend.hardware.disks import DRIVE_NAME_RE
     from backend.services import drive_check
 
-    name = drive_check.kernel_name(dev)
+    name = drive_check.kernel_name(dev, DRIVE_NAME_RE)  # a virtio disk (vda) is answered like any other
     if name is None:
         raise LookupError("That drive is not there.")
     view = _base(name)

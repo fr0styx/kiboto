@@ -12,10 +12,11 @@ from pydantic import BaseModel, Field
 from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, require_scope
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError, said
+from backend.hardware.disks import DRIVE_NAME_RE
 from backend.services import spare_copy
 
 router = APIRouter(tags=["Drive Health"])
-DEV = Path(..., pattern=r"^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)$")
+DEV = Path(..., pattern=DRIVE_NAME_RE.pattern)  # a virtio disk (vda) is answered like any other
 SERIAL = r"^[A-Za-z0-9][A-Za-z0-9 _.:/+-]{0,63}$"
 
 

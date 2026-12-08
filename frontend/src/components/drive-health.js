@@ -40,9 +40,11 @@ export function roleWord(role) {
   return known ? t(known[0], known[1]) : role || '';
 }
 
+const NO_SERIAL = /^(unknown|n\/a\b)/i;
 /** A serial number, model or reading worth showing: the hardware layer writes "Unknown" (or
- * "Unknown (Standby)") when it could not read one. */
-export const shownSerial = (serial) => (serial && !String(serial).startsWith('Unknown') ? serial : '');
+ * "Unknown (Standby)") when it could not read one, and "N/A" for a drive that has none (a virtio
+ * disk, a USB stick). */
+export const shownSerial = (serial) => (serial && !NO_SERIAL.test(String(serial)) ? serial : '');
 import { bringToFront, makeDraggable } from './dock.js';
 import { showToast } from '../toast.js';
 import { announceChange } from '../a11y.js';
@@ -141,11 +143,12 @@ function findingButton(f) {
   return '';
 }
 
-// The serial a drive goes by; a sleeping drive's reading hides it ("Hidden while in standby")
+// The serial a drive goes by; a sleeping drive's reading hides it ("Hidden while in standby"), and a
+// drive without one ("N/A") goes by its device name where a serial is asked for (its timeline)
 export const serialOf = (drive, detail) =>
   [detail && detail.serial, drive && drive.serial]
     .map((s) => String(s || '').trim())
-    .find((s) => s && !/standby/i.test(s)) || '';
+    .find((s) => s && !/standby/i.test(s) && shownSerial(s)) || '';
 
 /** "I know about this" on a finding to watch or plan for, or what was acknowledged and its undo. */
 function ackHtml(f, canAck) {

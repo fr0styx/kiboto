@@ -16,6 +16,9 @@ describe('words on Drive Health', () => {
     expect(shownSerial('WD-123')).toBe('WD-123');
     expect(shownSerial(null)).toBe('');
     expect(shownSerial('Unknown (Standby)')).toBe('');
+    expect(shownSerial('N/A')).toBe('');
+    expect(shownSerial('n/a (Removable Media)')).toBe('');
+    expect(shownSerial('NAS-123')).toBe('NAS-123');
     expect(shownSerial(1234)).toBe(1234);
     await setLanguage('de');
     expect(roleWord('data')).toBe('Daten');
