@@ -760,6 +760,8 @@ Send-me-files links and files shared from a phone now accept files larger than 1
 
 A send-me-files link can no longer be made on a folder Kiboto can't write into, and a file sent to such a folder is refused with a plain message instead of a server error.
 
+Activity's counts by person and by address no longer include file changes older than the log keeps.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

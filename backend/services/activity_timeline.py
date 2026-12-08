@@ -445,9 +445,16 @@ def _file_row(d: dict[str, Any], homes: str) -> dict[str, Any]:
     }
 
 
-def _files(f: Filters, cursor: Any, limit: int) -> list[dict[str, Any]]:
+def _file_kept_since() -> float:
+    """The oldest time a file row is shown or counted: the log's keep time (FM-21, T20-4)."""
     import time
 
+    from backend.services import file_activity
+
+    return time.time() - file_activity.RETENTION_DAYS * 86400
+
+
+def _files(f: Filters, cursor: Any, limit: int) -> list[dict[str, Any]]:
     from backend.db import db_read_session
     from backend.services import file_activity
 
@@ -458,7 +465,7 @@ def _files(f: Filters, cursor: Any, limit: int) -> list[dict[str, Any]]:
             return []
         where, args = _file_where(f, cols)
         where.append("ts >= ?")  # never older than the log keeps rows, pruned or not yet (FM-21)
-        args.append(time.time() - file_activity.RETENTION_DAYS * 86400)
+        args.append(_file_kept_since())
         c_sql, c_args = _cursor_sql(_RANK["file"], cursor, "ts")
         if c_sql:
             where.append(c_sql)
@@ -643,6 +650,8 @@ def groups(f: Filters, by: str, limit: int = 50) -> list[dict[str, Any]]:
                 fcols = _file_columns(conn)
                 if fcols:
                     where, args = _file_where(f, fcols)
+                    where.append("ts >= ?")  # counted as the list shows them: within the keep time
+                    args.append(_file_kept_since())
                     col = cols["file"]
                     sql = f"SELECT {col}, COUNT(*), MAX(ts) FROM file_activity"
                     sql += (" WHERE " + " AND ".join(where) if where else "") + f" GROUP BY {col} COLLATE NOCASE"

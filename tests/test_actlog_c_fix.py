@@ -305,6 +305,21 @@ def test_file_rows_past_the_keep_time_never_show_and_are_pruned_on_read(monkeypa
     assert left == ["/mnt/user/Docs/new.pdf"]
 
 
+def test_groups_count_only_file_rows_within_the_keep_time(client, auth_headers, monkeypatch):
+    """T20-4: the counts by person or address match what the list shows, not rows past the keep time."""
+    from backend.services import file_activity
+
+    monkeypatch.setattr(file_activity, "_last_prune", [time.time()])  # not pruned on read here
+    for days in (file_activity.RETENTION_DAYS + 1, file_activity.RETENTION_DAYS + 30):
+        _file_row(NOW - days * 86400, "/mnt/user/Docs/old.pdf")
+    _file_row(NOW - 5, "/mnt/user/Docs/new.pdf")
+    people = tl.groups(tl.Filters(homes=HOMES, sources=("file",)), "person")
+    assert [(g["key"], g["count"]) for g in people] == [("sam", 1)]
+    r = client.get("/api/activity/groups?by=person", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert {g["key"]: g["count"] for g in r.json()["groups"]}.get("sam") == 1
+
+
 def test_a_search_never_matches_inside_a_home_kept_elsewhere(monkeypatch):
     from backend.services import file_activity
 
