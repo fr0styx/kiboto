@@ -68,7 +68,8 @@ def test_the_front_adds_its_proof_to_what_it_passes_on(monkeypatch):
     basic = "Basic " + base64.b64encode(b"anna:pw").decode()
     client.request("PROPFIND", "/", headers={"authorization": basic})
     pair = base64.b64decode(seen[-1][6:]).decode()
-    assert pair == "anna:pw\x00" + webdav_front.front_env()[webdav_front.FRONT_ENV]
+    # 192.0.2.9 with nothing in front is judged home: the proof says so (OS10-SEC-10)
+    assert pair == "anna:pw\x00home:" + webdav_front.front_env()[webdav_front.FRONT_ENV]
     assert webdav_front.with_front_proof("Bearer x") == "Bearer x"
     assert webdav_front.with_front_proof("Basic !!!") == "Basic !!!"
 

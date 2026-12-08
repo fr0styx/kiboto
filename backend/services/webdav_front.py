@@ -119,6 +119,9 @@ def auth_proxy_command(script: str) -> str:
 # it before checking anything, so a guess there can never be right.
 FRONT_ENV = "KIBOTO_DAV_FRONT"
 FRONT_SEP = "\x00"
+# A sign-in the front judged to come from home carries this before the secret (OS10-SEC-10): the proxy
+# then holds only a lock that holds at home, as the front did. Nobody without the secret can make either.
+HOME_PROOF = "home:"
 _FRONT_SECRET = secrets.token_urlsafe(24)
 
 
@@ -127,15 +130,17 @@ def front_env() -> dict[str, str]:
     return {FRONT_ENV: _FRONT_SECRET}
 
 
-def with_front_proof(authorization: str) -> str:
-    """A Basic Authorization header with the front's secret after the password; others as given."""
+def with_front_proof(authorization: str, home: bool = False) -> str:
+    """A Basic Authorization header with the front's secret after the password, marked when the
+    front judged the request to come from home; others as given."""
     if not authorization.lower().startswith("basic "):
         return authorization
     try:
         pair = base64.b64decode(authorization[6:].strip(), validate=True).decode("utf-8")
     except (ValueError, UnicodeDecodeError):
         return authorization
-    return "Basic " + base64.b64encode(f"{pair}{FRONT_SEP}{_FRONT_SECRET}".encode()).decode()
+    proof = f"{HOME_PROOF}{_FRONT_SECRET}" if home else _FRONT_SECRET
+    return "Basic " + base64.b64encode(f"{pair}{FRONT_SEP}{proof}".encode()).decode()
 
 
 def _client() -> httpx.AsyncClient:
@@ -194,6 +199,14 @@ def tell_changed(request: Request, path: str, prefix: str, gate: Gate, status: i
         ignored("backend.services.webdav_front.tell_changed")
 
 
+def _too_many(wait: int) -> Response:
+    return PlainTextResponse(
+        "Too many failed sign-ins for this account. Try again later.",
+        status_code=429,
+        headers={"Retry-After": str(wait)},
+    )
+
+
 async def forward(request: Request, path: str, port: int, gate: Gate, prefix: str = "") -> Response:
     """Sends a request on to rclone at 127.0.0.1:port and streams its answer back.
 
@@ -210,11 +223,7 @@ async def forward(request: Request, path: str, port: int, gate: Gate, prefix: st
     if user:
         wait = await asyncio.to_thread(gate.wait, user, from_home=bool(home))
         if wait > 0:
-            return PlainTextResponse(
-                "Too many failed sign-ins for this account. Try again later.",
-                status_code=429,
-                headers={"Retry-After": str(wait)},
-            )
+            return _too_many(wait)
     observe_write(request, path, prefix, gate)
     info = None
     if request.method == "DELETE":  # what a folder held, before it is gone
@@ -231,8 +240,8 @@ async def forward(request: Request, path: str, port: int, gate: Gate, prefix: st
     # httpx would ask rclone for gzip by itself, and the answer is passed on as it comes: a client
     # that asked for no encoding must get none (PK-2)
     headers.setdefault("accept-encoding", "identity")
-    if headers.get("authorization"):
-        headers["authorization"] = with_front_proof(headers["authorization"])
+    if headers.get("authorization"):  # the proxy holds the lock as this front did: at home or not
+        headers["authorization"] = with_front_proof(headers["authorization"], home=bool(home))
     if prefix:
         headers["host"] = f"127.0.0.1:{port}"
         dest = headers.get("destination", "")
@@ -247,6 +256,11 @@ async def forward(request: Request, path: str, port: int, gate: Gate, prefix: st
         await client.aclose()
         return PlainTextResponse("The WebDAV server is not running.", status_code=502)
     if resp.status_code == 401 and user:
+        locked = await asyncio.to_thread(gate.wait, user, from_home=bool(home))
+        if locked > 0:  # refused for a lock set meanwhile, before any password was checked: no guess
+            await resp.aclose()
+            await client.aclose()
+            return _too_many(locked)
         gate.failed(gate.client_ip(request))
         await asyncio.to_thread(gate.user_failed, user, from_home=home)
     tell_changed(request, path, prefix, gate, resp.status_code, info)

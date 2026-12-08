@@ -199,22 +199,31 @@ def sftp_folders(shares: list, pool_path: str) -> list[str]:
     return [r for r in found if r and not share_homes.covers(r)]
 
 
-FRONT_ENV, FRONT_SEP = "KIBOTO_DAV_FRONT", "\x00"  # as webdav_front's
+FRONT_ENV, FRONT_SEP, HOME_PROOF = "KIBOTO_DAV_FRONT", "\x00", "home:"  # as webdav_front's
+
+
+def front_says(password: str, argv: list[str]) -> tuple[str, bool]:
+    """(WebDAV's password without the proof Kiboto's WebDAV front adds to it, whether the front
+    judged the sign-in to come from home). rclone listens on loopback, where a local program could
+    try passwords the front never counts; without the front's secret (given to rclone's environment
+    by the WebDAV engine) the sign-in is refused before any password is checked, so nothing guessed
+    there can be right (OS10-SEC-17). The proxy sees no address: "from home" is the front's word,
+    carried in that proof, never a header a client could set (OS10-SEC-10). SFTP, and an rclone
+    started without the secret, are as before: not from home."""
+    secret = legacy_names.getenv(FRONT_ENV, "")
+    if not secret or "sftp" in argv[1:]:
+        return password, False
+    given, sep, proof = password.rpartition(FRONT_SEP)
+    if sep and hmac.compare_digest(proof, secret):
+        return given, False
+    if sep and hmac.compare_digest(proof, HOME_PROOF + secret):
+        return given, True
+    sys.exit(1)  # not through the front: no guess, nothing counted
 
 
 def through_front(password: str, argv: list[str]) -> str:
-    """WebDAV's password without the proof Kiboto's WebDAV front adds to it. rclone listens on
-    loopback, where a local program could try passwords the front never counts; without the
-    front's secret (given to rclone's environment by the WebDAV engine) the sign-in is refused
-    before any password is checked, so nothing guessed there can be right (OS10-SEC-17). SFTP,
-    and an rclone started without the secret, are as before."""
-    secret = legacy_names.getenv(FRONT_ENV, "")
-    if not secret or "sftp" in argv[1:]:
-        return password
-    given, sep, proof = password.rpartition(FRONT_SEP)
-    if not sep or not hmac.compare_digest(proof, secret):
-        sys.exit(1)  # not through the front: no guess, nothing counted
-    return given
+    """front_says' password alone."""
+    return front_says(password, argv)[0]
 
 
 def _counted_here(argv: list[str]) -> bool:
@@ -272,7 +281,7 @@ def main():
     username = str(req.get("user") or "").strip()
     passwords_ok, keys_ok = sign_in_ways(sys.argv)
     password = str(req.get("pass") or "") if passwords_ok else ""
-    password = through_front(password, sys.argv)
+    password, from_home = front_says(password, sys.argv)
     public_key = str(req.get("public_key") or "").strip() if keys_ok else ""
 
     if not username:
@@ -281,7 +290,9 @@ def main():
     lock_key = login_lockout.name_key(username)
     db_path = os.environ.get("USERS_DB_PATH") or getattr(config, "USERS_DB_PATH", None)
     account = _account(username, db_path)
-    if login_lockout.door_wait(username) > 0:  # checked first; see _counted_here
+    # checked first (see _counted_here); a lock from outside does not hold for what the WebDAV front
+    # let in from home. SFTP has no address here: every lock holds for it
+    if login_lockout.door_wait(username, from_home=from_home) > 0:
         sys.exit(1)
     counted_here = _counted_here(sys.argv)
 
