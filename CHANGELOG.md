@@ -710,6 +710,8 @@ Drive Health: an NVMe self-test that was stopped before it finished (by a restar
 
 Virtual machines: a machine made with a raw disk gets a raw disk instead of one its system saw as a few hundred KiB, and a machine whose disk file is in another format than it is set to is not started; it says why.
 
+Kiboto OS: adding a person while the private folders' place is a link is refused with the link named, instead of making an account with no private folder.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

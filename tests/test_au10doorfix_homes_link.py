@@ -91,3 +91,17 @@ def test_a_root_service_failure_on_a_limit_is_logged_not_a_500(client, auth_head
     monkeypatch.setattr(user_spaces, "set_quota", refused)
     r = client.put(f"/api/users/{user['id']}", json={"storage_quota_bytes": 5 << 30}, headers=auth_headers)
     assert r.status_code == 200, r.text
+
+
+def test_making_a_person_is_refused_before_the_account_is_made(client, auth_headers, linked_homes):
+    """A trial made the account with no folder (200, and a traceback in the log): refused up front now."""
+    pool, asked = linked_homes
+    r = client.post(
+        "/api/users",
+        json={"username": "hl_lea", "password": "Some-Pass-12345", "role_id": "kid"},
+        headers=auth_headers,
+    )
+    assert r.status_code == 409, r.text
+    body = r.json()
+    assert body["error"] == "place_not_a_folder" and str(pool / "homes") in body["detail"]
+    assert get_user_by_username("hl_lea") is None and asked == []

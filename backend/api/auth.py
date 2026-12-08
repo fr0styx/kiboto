@@ -1616,6 +1616,11 @@ def create_new_user(
         return error_response(400, f"There is no role called '{data.role_id}'.", error="unknown_role")
     if not _role_within(principal.scopes, data.role_id):
         return error_response(403, "You can't give someone more permissions than you have.", error="forbidden")
+    from backend.services.user_spaces import homes_link_refusal
+
+    link = homes_link_refusal(data.username)  # the root service would refuse its folder: no account then
+    if link:
+        return _not_a_folder(link)
 
     import uuid
 
