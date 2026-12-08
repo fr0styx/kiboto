@@ -10,6 +10,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from backend import owned
 from backend.api.files.common import _contained, record_activity
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
@@ -129,7 +130,7 @@ def _restore(req: TrashRestoreRequest, principal: AuthenticatedPrincipal) -> dic
     dest_dir = _contained(os.path.dirname(dest), must_exist=False)
     dest = _contained(dest, must_exist=False)
     check_user_path_access(dest, principal, write=True)
-    os.makedirs(dest_dir, exist_ok=True)
+    owned.make_dirs(dest_dir)  # a folder made again is like the one it is in, not Kiboto's own (FM-18)
     if os.path.lexists(dest):
         dest = os.path.join(dest_dir, f"restored_{int(time.time())}_{orig_name}")
     shutil.move(source, dest)

@@ -4,6 +4,7 @@ days from then and the size limit leaves it alone until those end."""
 
 import os
 import time
+import uuid
 
 import pytest
 
@@ -207,3 +208,34 @@ def test_the_bin_view_shows_every_shares_bin(client, auth_headers):
 
     res = client.post("/api/fs/trash/restore", json={"item_id": item["trash_id"]}, headers=auth_headers)
     assert res.status_code == 200 and os.path.exists(src)
+
+
+def test_folders_made_for_a_bin_or_a_restore_are_like_the_folder_they_are_in(client, auth_headers, monkeypatch):
+    """FM-18: the bin opened before its first delete and the folders a restore makes again are made
+    like the folder they are in (owned.make_dirs), never plain folders of Kiboto's own: Samba,
+    running as the person, moves what they delete over SMB into the bin."""
+    from backend import owned
+
+    made = []
+    real_make = owned.make_dirs
+    monkeypatch.setattr(owned, "make_dirs", lambda path, **_kw: made.append(os.path.realpath(path)) or real_make(path))
+    root = config.ALLOWED_BROWSE_ROOTS[0]
+    share = os.path.realpath(os.path.join(root, f"binmade{uuid.uuid4().hex[:8]}"))
+    os.makedirs(share)
+    assert client.get(f"/api/browse?path={share}/.RecycleBin", headers=auth_headers).status_code == 200
+    assert os.path.join(share, ".RecycleBin") in made
+    folder = os.path.join(share, "Docs", "2026")
+    os.makedirs(folder)
+    src = os.path.join(folder, "plan.txt")
+    with open(src, "w") as f:
+        f.write("plan")
+    assert client.post("/api/fs/delete", json={"path": src}, headers=auth_headers).status_code == 200
+    os.rmdir(folder)
+    os.rmdir(os.path.dirname(folder))
+    item = next(
+        i for i in client.get("/api/fs/trash", headers=auth_headers).json()["items"] if i["original_path"] == src
+    )
+    made.clear()
+    res = client.post("/api/fs/trash/restore", json={"item_id": item["id"]}, headers=auth_headers)
+    assert res.status_code == 200 and os.path.isfile(src), res.text
+    assert folder in made

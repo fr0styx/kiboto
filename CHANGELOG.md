@@ -734,6 +734,8 @@ Virtual machines: while a move from the system disk runs, making, cloning, impor
 
 Storage: an installer image uploaded while a move from the system disk was running no longer leaves the move unfinished for good; it is copied to the pool too before the old folder is deleted, and uploads and catalog downloads wait until the move is done.
 
+Files: a shared folder's Recycle Bin opened before its first delete, and folders a restore makes again, now belong to the folder's people, so deletes and writes over SMB keep working there.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

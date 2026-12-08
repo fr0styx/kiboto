@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from backend import owned
 from backend.auth import AuthenticatedPrincipal
 from backend.config import logger
 from backend.fsutil import resolve_within
@@ -33,7 +34,9 @@ def _contained(path, must_exist=True):
     if must_exist and not os.path.exists(real):
         if os.path.basename(real.rstrip("/")) == ".RecycleBin":
             with contextlib.suppress(OSError):
-                os.makedirs(real, exist_ok=True)
+                # like the shared folder, as recycle_bin makes it: the file server, running as the
+                # person, moves what they delete over SMB into it (FM-18)
+                owned.make_dirs(real)
                 return real
         raise HTTPException(status_code=404, detail="Path does not exist.")
     return real
