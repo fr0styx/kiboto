@@ -36,3 +36,16 @@ def test_a_log_that_cannot_be_read_does_not_stop_the_sign_in(monkeypatch):
 
     monkeypatch.setattr(users_db, "users_db_session", boom)
     assert known_devices.previous_signin("u1") is None
+
+
+def test_the_last_sign_in_written_wins_even_if_the_clock_went_back(tmp_path, monkeypatch):
+    import time as _time
+
+    path = str(tmp_path / "users.db")
+    users_db.init_users_db(path)
+    real = _time.time()
+    monkeypatch.setattr(users_db.time, "time", lambda: real + 3600)  # the clock was an hour ahead
+    users_db.log_security_event("auth.login.success", "success", actor_id="u1", actor_user_agent="old", db_path=path)
+    monkeypatch.setattr(users_db.time, "time", lambda: real)  # then put right
+    users_db.log_security_event("auth.login.success", "success", actor_id="u1", actor_user_agent=UA, db_path=path)
+    assert known_devices.previous_signin("u1", db_path=path)["user_agent"] == UA
