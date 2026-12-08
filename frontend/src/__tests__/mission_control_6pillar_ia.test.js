@@ -58,9 +58,10 @@ describe('Mission Control 6-Pillar Information Architecture & Hardware Agnostici
       'mgmt-sec-ups',
       'mgmt-sec-system-group',
       'mgmt-sec-wallpaper',
-      'mgmt-sec-calendar', // its own section since APP-C
       'mgmt-sec-ai',
     ]);
+
+    for (const id of ['mgmt-sec-calendar', 'mgmt-pane-calendar', 'calendar']) expect(SUBPANE_MAP[id]).toBeUndefined(); // an app since D2
 
     keys.forEach((key) => {
       const mapping = SUBPANE_MAP[key];

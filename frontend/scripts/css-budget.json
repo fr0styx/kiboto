@@ -1,9 +1,9 @@
 {
-  "important": 3361,
+  "important": 3356,
   "buttonClasses": 76,
-  "inlineStyles": 964,
+  "inlineStyles": 954,
   "emojiIcons": 2,
-  "colours": 2490,
+  "colours": 2479,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -16,7 +16,7 @@
     "frontend/src/styles/07-toolkit-drawer.css": 2,
     "frontend/src/styles/09-drawer-cards.css": 4,
     "frontend/src/styles/10-lcd-preview.css": 1,
-    "frontend/src/styles/11-fans-smart.css": 57,
+    "frontend/src/styles/11-fans-smart.css": 52,
     "frontend/src/styles/12-cloud-remote.css": 117,
     "frontend/src/styles/14-tablet-overlay.css": 1,
     "frontend/src/styles/15-studio-mobile.css": 13,
@@ -98,7 +98,7 @@
     "frontend/src/components/vm/edit-modal.js": 11,
     "frontend/src/components/vm/iso-manager.js": 5,
     "frontend/src/components/vm/shared.js": 4,
-    "frontend/src/components/widgets.js": 18,
+    "frontend/src/components/widgets.js": 16,
     "frontend/src/folder-browser.js": 4,
     "frontend/src/look.js": 20,
     "frontend/src/modals.js": 16,
@@ -164,6 +164,6 @@
     "frontend/src/utils.js": 1,
     "frontend/src/vm-console-direct.css": 2,
     "frontend/src/windows/drawer.html": 103,
-    "frontend/src/windows/management-window.html": 34
+    "frontend/src/windows/management-window.html": 25
   }
 }

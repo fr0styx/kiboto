@@ -31,16 +31,16 @@ describe('calendar labels', () => {
 
   it('the widget and the calendar window use them', async () => {
     document.body.innerHTML = `
-      <div id="widget-calendar"><span id="w-cal-month"></span><span id="w-cal-country-badge"></span><div id="w-calendar-grid"></div></div>
-      <div id="modal-calendar-notes"><span id="modal-cal-month-title"></span><div id="modal-cal-grid"></div>
-        <div id="modal-cal-selected-date-str"></div><div id="modal-cal-selected-sub"></div><div id="modal-cal-agenda-list"></div></div>`;
+      <div id="widget-calendar"><span id="w-cal-month"></span><span id="w-cal-country-badge"></span><div id="w-calendar-grid"></div></div>`;
     W.saveWidgetConfig({ calendarCountry: 'DE' });
     await setLanguage('de');
     W.renderCalendar();
     expect(document.getElementById('w-cal-month').textContent).toMatch(/2026|2027/);
     expect([...document.querySelectorAll('#w-calendar-grid .cal-weekday')].map((e) => e.textContent)[0]).toBe('So');
-    W.initCalendarView('2026-03-10');
-    expect(document.getElementById('modal-cal-month-title').textContent).toBe('März 2026');
-    expect(document.querySelector('#modal-cal-grid .cal-weekday').textContent).toBe('So');
+    const C = await import('../components/calendar-app/calendar-app.js');
+    C.openCalendarApp({ day: '2026-03-10' });
+    expect(document.querySelector('[data-calw-month]').textContent).toBe('März 2026');
+    expect(document.querySelector('[data-calw-grid] .cal-weekday').textContent).toBe('So');
+    C.closeCalendarApp();
   });
 });

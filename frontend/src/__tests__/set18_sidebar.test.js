@@ -10,14 +10,13 @@ const html = readFileSync(resolve(__dirname, '../windows/management-window.html'
 const nav = () => html.slice(html.indexOf('<nav class="mgmt-sidebar-nav"'), html.indexOf('</nav>'));
 
 describe('the sidebar (SET-18)', () => {
-  it('has the approved entries in order, Calendar kept, Files and Apps gone', () => {
+  it('has the approved entries in order, Files, Apps and Calendar gone (Calendar is its own app)', () => {
     const keys = [...nav().matchAll(/class="mgmt-sidebar-text" data-i18n="([a-z_.]+)"/g)].map((m) => m[1]);
     // the first row is the search field (SET-20), not an entry
     expect(nav().indexOf('id="mgmt-search-input"')).toBeLessThan(nav().indexOf('mgmt-sidebar-item'));
     expect(keys).toEqual([
       'mgmt.sidebar_overview',
       'mgmt.sidebar_activity',
-      'mgmt.sidebar_calendar',
       'mgmt.sidebar_storage',
       'mgmt.sidebar_shared_folders',
       'mgmt.sidebar_backup',
@@ -87,7 +86,6 @@ describe('the sidebar (SET-18)', () => {
       ['security', 'mgmt-pane-security'],
       ['general', 'mgmt-pane-about'],
       ['connections', 'mgmt-pane-connections'],
-      ['calendar', 'mgmt-sec-calendar'],
     ]) {
       expect(routeFromHash(`#/${route}`)).toBe(route);
       ROUTES[route]();

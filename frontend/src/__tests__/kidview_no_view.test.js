@@ -32,19 +32,19 @@ function realSidebar() {
   document.body.append(/** @type {Element} */ (doc.querySelector('.mgmt-sidebar-nav')));
 }
 
-/** A small Settings window: Overview, Calendar and Appearance. */
+/** A small Settings window: Overview, Storage, General and Appearance. */
 const WINDOW = `
   <div id="management-modal-overlay"><div id="management-window"><div id="management-window-header"><span id="management-header-title-text"></span></div>
     <nav class="mgmt-sidebar-nav">
       <button class="mgmt-sidebar-item active" data-mgmt-target="management-hub-view"></button>
       <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-storage" data-route="storage"></button>
-      <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-calendar" data-route="calendar"></button>
+      <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-system-group" data-route="general"></button>
       <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-wallpaper" data-route="appearance"></button>
     </nav>
     <div id="management-hub-view"><h2 class="mgmt-hub-heading">Overview</h2></div>
     <div id="management-detail-container" style="display:none">
       <div id="mgmt-sec-storage" class="mgmt-detail-card" style="display:none"></div>
-      <div id="mgmt-sec-calendar" class="mgmt-detail-card" style="display:none"></div>
+      <div id="mgmt-sec-system-group" class="mgmt-detail-card" style="display:none"></div>
       <div id="mgmt-sec-wallpaper" class="mgmt-detail-card" style="display:none"></div>
     </div></div></div>`;
 
@@ -79,7 +79,7 @@ describe("Settings' Overview for someone without system:view", () => {
     hideUnusable(document, KID);
     expect(overviewEntry().hidden).toBe(true);
     const home = homeEntry();
-    expect(home?.dataset.mgmtTarget).toBe('mgmt-sec-calendar');
+    expect(home?.dataset.mgmtTarget).toBe('mgmt-sec-wallpaper'); // Calendar, once first, is an app of its own (D2)
     expect(home?.hidden).toBe(false);
   });
 
@@ -141,12 +141,12 @@ describe('Settings opens on the first entry for a kid, on the Overview for the o
   const shown = (id) => /** @type {HTMLElement} */ (document.getElementById(id)).style.display;
   const statusAsked = () => get.mock.calls.some(([url]) => url === '/api/system/status-summary');
 
-  it('a kid lands on Calendar and the status is not asked for', async () => {
+  it('a kid lands on their first entry and the status is not asked for', async () => {
     get = vi.spyOn(api, 'get').mockResolvedValue({});
     signIn(KID);
     window.openManagementWindow();
     expect(shown('management-hub-view')).toBe('none');
-    expect(shown('mgmt-sec-calendar')).toBe('block');
+    expect(shown('mgmt-sec-system-group')).toBe('block');
     expect(overviewEntry().classList.contains('active')).toBe(false);
     expect(statusAsked()).toBe(false);
   });
@@ -166,7 +166,7 @@ describe('Settings opens on the first entry for a kid, on the Overview for the o
     expect(shown('management-hub-view')).toBe('grid');
     signIn(KID);
     expect(shown('management-hub-view')).toBe('none');
-    expect(shown('mgmt-sec-calendar')).toBe('block');
+    expect(shown('mgmt-sec-system-group')).toBe('block');
   });
 });
 

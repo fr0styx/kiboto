@@ -226,6 +226,13 @@ export const KNOWN_APPS = {
         .then((m) => m.openActivityApp(opts || {}))
         .catch((err) => console.error('Could not open Activity:', err)),
   }),
+  calendar: registered('calendar', {
+    // Calendar, its own app since D2 (it was a Settings page); its module loads on first use
+    launch: (opts = {}) =>
+      import('../calendar-app/calendar-app.js')
+        .then((m) => m.openCalendarApp(opts || {}))
+        .catch((err) => console.error('Could not open Calendar:', err)),
+  }),
   // the Jobs window (top bar); first load, so its global is there
   jobs: registered('jobs', {
     launch: () => /** @type {any} */ (window).openJobsCentre?.(),

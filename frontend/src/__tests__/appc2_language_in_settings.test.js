@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SUBPANE_MAP } from '../components/management.js';
+import { CALENDAR_IDS, SUBPANE_MAP } from '../components/management.js';
 
 const html = fs.readFileSync(path.resolve(__dirname, '../windows/management-window.html'), 'utf8');
 
@@ -33,13 +33,13 @@ describe('Time, Language & Region lives in Settings (APP-C)', () => {
   });
 });
 
-describe('Calendar has a section of its own (APP-C)', () => {
-  it('its pane is in the Calendar section, which the sidebar opens', () => {
-    expect(element('mgmt-sec-calendar')).toContain('id="mgmt-pane-calendar"');
-    expect(element('mgmt-sec-wallpaper')).not.toContain('mgmt-pane-calendar');
-    expect(html).toContain('data-mgmt-target="mgmt-sec-calendar"');
+describe('Calendar left Settings for a window of its own (D2)', () => {
+  it('has no Settings page or sidebar entry, and its old names open the app', () => {
+    expect(html).not.toContain('mgmt-sec-calendar');
+    expect(html).not.toContain('mgmt-pane-calendar');
     for (const key of ['mgmt-sec-calendar', 'mgmt-pane-calendar', 'calendar']) {
-      expect(SUBPANE_MAP[key]).toEqual({ section: 'mgmt-sec-calendar', pane: 'mgmt-pane-calendar' });
+      expect(SUBPANE_MAP[key]).toBeUndefined();
+      expect(CALENDAR_IDS.has(key)).toBe(true);
     }
   });
 });

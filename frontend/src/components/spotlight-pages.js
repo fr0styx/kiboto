@@ -17,7 +17,6 @@ export const PAGES = [
     'sp.kw_activity',
     'activity, slow, load, cpu, memory, history, events, log, what happened',
   ],
-  ['calendar', 'mgmt.sidebar_calendar', 'Calendar', 'sp.kw_calendar', 'dates, agenda, appointments'],
   ['storage', 'mgmt.sidebar_storage', 'Storage', 'sp.kw_storage', 'disks, drives, pools, space, full, raid, parity'],
   [
     'folders',

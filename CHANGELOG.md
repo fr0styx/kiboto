@@ -1074,6 +1074,8 @@ My account is one page in four groups (Profile, Sign-in and security, My activit
 
 Photos: Folders remembers the folder you were in and opens there again, on any device; a folder that is gone or no longer yours opens the top instead.
 
+Calendar is now an app in its own window, opened from Start, the dock, the desktop calendar widget and the phone's Calendar tile, with a month and a week view, the day's items and editor side by side, and outside calendars behind a gear. It is no longer a page in Settings; old links open the app.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

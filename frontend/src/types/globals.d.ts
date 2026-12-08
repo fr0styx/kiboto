@@ -33,7 +33,6 @@ declare global {
     attachGlassTimePicker: any;
     bringToFront: any;
     closeAllFileManagerWindows: any;
-    closeCalendarModal: any;
     closeDeletePresetModal: any;
     closeDrawer: any;
     closeEventDetailModal: any;
@@ -48,10 +47,8 @@ declare global {
     deployComposeStackSnippet: any;
     DockManager: any;
     executeContextAction: any;
-    exportCalendarIcs: any;
     fetchAndRenderSecurityPosture: any;
     fetchCalendarEvents: any;
-    fetchCalendarFeeds: any;
     fetchDashboardLayout: any;
     formatDisplayTime: any;
     formatTime24: any;
@@ -65,7 +62,6 @@ declare global {
     handleSecurityAdvisorClick: any;
     hideDesktopContextMenu: any;
     hideWidgetContextMenu: any;
-    initCalendarView: any;
     initDockSettingsControls: any;
     initGlassTimePickers: any;
     initParabolicDockMagnification: any;
@@ -84,7 +80,6 @@ declare global {
     mountTabsInDrawer: any;
     navigateToPath: any;
     openAddDesktopShortcutModal: any;
-    openCalendarModal: any;
     openConsoleWindow: any;
     openContainerInspector: any;
     openContainersManager: any;

@@ -17,6 +17,8 @@ describe('Batch 2.1b (r574): Lazy-loaded Management section fragments', () => {
     expect(sections['mgmt-sec-ai']).toContain('id="mgmt-pane-ai-chat"');
     expect(sections['mgmt-sec-wallpaper']).toContain('id="widget-reset-defaults-btn"');
     expect(sections['mgmt-sec-ups']).toContain('id="mgmt-sec-ups"');
+    expect(sections['mgmt-sec-vms']).toContain('id="btn-mgmt-vm-refresh"');
+    expect(raw).not.toContain('id="mgmt-sec-calendar"'); // Calendar is an app of its own (D2)
   });
 
   it('hydrates virtual:mgmt-shell first and lazily hydrates every lazy section on demand', async () => {
@@ -69,9 +71,9 @@ describe('Batch 2.1b (r574): Lazy-loaded Management section fragments', () => {
       'mgmt-sec-wallpaper',
       'mgmt-sec-ups',
       'mgmt-sec-network',
-      'mgmt-sec-calendar',
       'mgmt-sec-away',
       'mgmt-sec-activity',
+      'mgmt-sec-vms',
     ]) {
       expect(isManagementSectionReady(id)).toBe(false);
       await ensureManagementSection(id);

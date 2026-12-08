@@ -1,4 +1,4 @@
-/** NUX-15: Mission Control's lists drawn by widgets.js use classes, not inline styles. */
+/** NUX-15: the lists drawn by widgets.js and the Calendar app use classes, not inline styles. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.stubGlobal(
@@ -7,13 +7,13 @@ vi.stubGlobal(
 );
 const { api } = await import('../api.js');
 const W = await import('../components/widgets.js');
+const C = await import('../components/calendar-app/calendar-app.js');
 
 describe("Mission Control's lists from widgets.js", () => {
   beforeEach(() => {
     localStorage.clear();
     document.body.innerHTML = `
-      <div id="modal-cal-selected-date-str"></div><div id="modal-cal-selected-sub"></div>
-      <div id="modal-calendar-notes" style="display: none;"></div><div id="modal-cal-agenda-list"></div>
+      ${C.windowHtml()}
       <div id="modal-clock-timezone"><input id="tz-search-input"><div id="tz-items-list" tabindex="0" role="listbox"></div></div>
       <div id="modal-tz-preview-time"></div><div id="modal-tz-preview-date"></div>
       <button id="btn-tz-fmt-12"></button><button id="btn-tz-fmt-24"></button>`;
@@ -21,8 +21,10 @@ describe("Mission Control's lists from widgets.js", () => {
 
   it('a day with nothing on it says so', () => {
     W.saveWidgetConfig({ calendarCountry: 'US' });
-    W.renderDayAgenda('2026-03-03');
-    const list = document.getElementById('modal-cal-agenda-list');
+    C.state.events = {};
+    C.state.day = '2026-03-03';
+    C.renderAgenda();
+    const list = document.querySelector('[data-calw-agenda]');
     expect(list.querySelector('.cag-empty .cag-empty-title')).not.toBeNull();
     expect(list.querySelector('[style]')).toBeNull();
   });
@@ -35,9 +37,10 @@ describe("Mission Control's lists from widgets.js", () => {
         { id: 't1', date: '2026-03-04', type: 'task', title: 'Pay rent', completed: true },
       ],
     });
-    await W.fetchCalendarEvents('2026-03-01', '2026-03-31');
-    W.renderDayAgenda('2026-03-04');
-    const list = document.getElementById('modal-cal-agenda-list');
+    C.state.cursor = new Date(2026, 2, 1);
+    C.state.day = '2026-03-04';
+    await C.loadEvents();
+    const list = document.querySelector('[data-calw-agenda]');
     expect(list.querySelector('.cag-time').textContent).toContain('09:30');
     expect(list.querySelector('.cag-badge-warn')).not.toBeNull();
     expect(list.querySelector('.cag-note').textContent).toBe('Bring the card');

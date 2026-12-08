@@ -155,6 +155,10 @@
    "id": "activity",
    "icon": "#i-activity"
   },
+  "calendar": {
+   "id": "calendar",
+   "icon": "#i-calendar"
+  },
   "jobs": {
    "id": "jobs",
    "icon": "#i-chip"

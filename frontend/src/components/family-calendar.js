@@ -126,7 +126,7 @@ export function familyCalendarBody(info, onAdd) {
       className: 'invite-meta',
       textContent: t(
         'fc.desktop',
-        'On the Kiboto desktop: in the office suite, open Calendar, choose Share in the family calendar’s menu, copy the subscription link and paste it under Calendar Feeds with + Add Feed.'
+        'On the Kiboto desktop: in the office suite, open Calendar, choose Share in the family calendar’s menu and copy the subscription link. Then, in Kiboto’s Calendar app, open Outside calendars, choose Add feed and paste it.'
       ),
     })
   );

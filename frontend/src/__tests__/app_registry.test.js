@@ -104,7 +104,8 @@ describe('the registry itself', () => {
 
   it('lists the tools that open from cold and the Settings places a household looks for', () => {
     for (const id of ['netmap', 'recycle']) expect(appById(id)?.kind, id).toBe('tool');
-    for (const id of ['storage', 'backup', 'users', 'calendar']) expect(appById(id)?.kind, id).toBe('page');
+    for (const id of ['storage', 'backup', 'users']) expect(appById(id)?.kind, id).toBe('page');
+    expect(appById('calendar')).toMatchObject({ kind: 'app', route: 'calendar', windowId: 'calendar' }); // its own app since D2
   });
 
   it('each view opens in an app with a dock launcher and an opener for it; each alias has its view, under the old id', async () => {

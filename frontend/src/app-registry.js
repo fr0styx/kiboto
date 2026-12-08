@@ -164,13 +164,17 @@ export const APPS = [
     windowId: 'kib',
   },
   {
+    // its own app since D2 (it was a Settings page): the route and the id stay, so links, pins and
+    // shortcuts saved before open the app
     id: 'calendar',
-    kind: 'page',
+    kind: 'app',
     title: () => t('mgmt.sidebar_calendar', 'Calendar'),
+    subtitle: () => t('calw.sp_sub', 'Your notes, tasks and events, with reminders on your phone'),
     icon: '#i-calendar',
     group: 'tools',
-    keywords: ['dates', 'agenda', 'appointments', 'reminders'],
+    keywords: ['dates', 'agenda', 'appointments', 'reminders', 'events', 'tasks', 'notes', 'ical', 'google calendar'],
     route: 'calendar',
+    windowId: 'calendar',
   },
   // Storage & backup
   {

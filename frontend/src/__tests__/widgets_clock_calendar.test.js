@@ -1,25 +1,23 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+// Calendar is an app of its own (D2): the widget opens it, at the day clicked
+const calendarApp = vi.hoisted(() => ({ openCalendarApp: vi.fn() }));
+vi.mock('../components/calendar-app/calendar-app.js', () => calendarApp);
+
 import {
   openTimezoneModal,
   closeTimezoneModal,
   setupTimezoneModalEvents,
   openCalendarModal,
-  closeCalendarModal,
-  setupCalendarModalEvents,
   setupWidgetSettingsEvents,
   applyWidgetConfig,
   loadWidgetConfig,
   saveWidgetConfig,
-  renderTimezoneList,
-  updateTzModalPreview,
-  renderModalCalendarGrid,
-  renderCalendar,
   initTimezoneControls,
-  initCalendarView,
 } from '../components/widgets.js';
 import { api } from '../api.js';
 
-describe('Desktop Widgets - Time Clock & Calendar Modal Interactivity', () => {
+describe('Desktop Widgets - Time Clock & Calendar Interactivity', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.restoreAllMocks();
@@ -87,31 +85,6 @@ describe('Desktop Widgets - Time Clock & Calendar Modal Interactivity', () => {
           </div>
         </div>
       </div>
-
-      <!-- Calendar Modal -->
-      <div id="modal-calendar-notes" class="smart-modal-backdrop" role="dialog" aria-modal="true" style="display: none;">
-        <div class="smart-modal-window">
-          <div class="smart-modal-header">
-            <span class="smart-modal-title">Calendar and reminders</span>
-            <button class="win-btn close-btn" id="modal-cal-notes-close-btn" title="Close"></button>
-          </div>
-          <div class="smart-modal-body">
-            <span id="modal-cal-month-title">October 2026</span>
-            <button id="btn-modal-cal-prev">Prev</button>
-            <button id="btn-modal-cal-next">Next</button>
-            <button id="btn-modal-cal-today">Today</button>
-            <div id="modal-cal-grid"></div>
-            <div id="modal-cal-selected-date-str"></div>
-            <div id="modal-cal-selected-sub"></div>
-            <div id="modal-cal-agenda-list"></div>
-            <input type="text" id="cal-new-note-title" />
-            <input type="time" id="cal-new-note-time" />
-            <select id="cal-new-note-type"><option value="note">Note</option></select>
-            <button type="button" id="btn-cal-save-note">Add</button>
-            <div id="cal-feeds-list"></div>
-          </div>
-        </div>
-      </div>
     `;
 
     loadWidgetConfig();
@@ -121,7 +94,7 @@ describe('Desktop Widgets - Time Clock & Calendar Modal Interactivity', () => {
     applyWidgetConfig();
     setupWidgetSettingsEvents();
     setupTimezoneModalEvents();
-    setupCalendarModalEvents();
+    calendarApp.openCalendarApp.mockClear();
 
     vi.spyOn(api, 'get').mockImplementation(async (url) => {
       if (url.includes('/api/calendar/events')) return { events: [] };
@@ -229,101 +202,55 @@ describe('Desktop Widgets - Time Clock & Calendar Modal Interactivity', () => {
     });
   });
 
-  describe('Calendar Widget & Calendar Notes Modal', () => {
-    it('opens calendar modal with .open class and display:flex when openCalendarModal() is called', () => {
-      const modal = document.getElementById('modal-calendar-notes');
-      expect(modal.classList.contains('open')).toBe(false);
-      expect(modal.style.display).toBe('none');
+  describe('Calendar Widget opens the Calendar app', () => {
+    const opened = () => calendarApp.openCalendarApp.mock.calls.map((c) => c[0]);
 
+    it('openCalendarModal() opens the app, never Settings', async () => {
+      window.openManagementWindow = vi.fn();
       openCalendarModal();
-
-      expect(modal.classList.contains('open')).toBe(true);
-      expect(modal.style.display).toBe('flex');
+      await vi.waitFor(() => expect(opened()).toEqual([{ day: '' }]));
+      openCalendarModal('2026-10-19');
+      await vi.waitFor(() => expect(opened().at(-1)).toEqual({ day: '2026-10-19' }));
+      expect(window.openManagementWindow).not.toHaveBeenCalled();
     });
 
-    it('removes .open class and sets display:none when closeCalendarModal() is called', () => {
-      const modal = document.getElementById('modal-calendar-notes');
-      openCalendarModal();
-      expect(modal.classList.contains('open')).toBe(true);
-
-      closeCalendarModal();
-      expect(modal.classList.contains('open')).toBe(false);
-      expect(modal.style.display).toBe('none');
-    });
-
-    it('opens modal when clicking on a calendar day cell (.cal-day)', () => {
-      const dayCell = document.querySelector('.cal-day');
-      const modal = document.getElementById('modal-calendar-notes');
-
+    it('a click on a day opens the app on that day', async () => {
+      const dayCell = /** @type {HTMLElement} */ (
+        document.querySelector('#w-calendar-grid .cal-day[data-day]:not(.cal-other-month)')
+      );
       dayCell.click();
-
-      expect(modal.classList.contains('open')).toBe(true);
-      expect(modal.style.display).toBe('flex');
+      const dd = String(dayCell.dataset.day).padStart(2, '0');
+      await vi.waitFor(() => expect(opened().at(-1)?.day).toMatch(new RegExp(`^\\d{4}-\\d{2}-${dd}$`)));
     });
 
-    it('opens modal when clicking on the holiday glance bar (#w-cal-glance-bar)', () => {
-      const glanceBar = document.getElementById('w-cal-glance-bar');
-      const modal = document.getElementById('modal-calendar-notes');
-
-      glanceBar.click();
-
-      expect(modal.classList.contains('open')).toBe(true);
-      expect(modal.style.display).toBe('flex');
+    it('a day of the next or last month opens that month', async () => {
+      const other = /** @type {HTMLElement | null} */ (
+        document.querySelector('#w-calendar-grid .cal-day.cal-other-month')
+      );
+      if (!other) return; // a month that fills its weeks exactly
+      other.click();
+      await vi.waitFor(() => expect(opened().length).toBe(1));
+      expect(opened()[0].day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
 
-    it('opens modal when clicking anywhere else on the calendar widget', () => {
-      const wCalendar = document.getElementById('widget-calendar');
-      const modal = document.getElementById('modal-calendar-notes');
-
-      wCalendar.click();
-
-      expect(modal.classList.contains('open')).toBe(true);
-      expect(modal.style.display).toBe('flex');
+    it('the holiday line and the rest of the widget open it too, and Enter does', async () => {
+      const glance = document.getElementById('w-cal-glance-bar');
+      glance.dataset.dateKey = '2026-10-12';
+      glance.click();
+      await vi.waitFor(() => expect(opened().at(-1)).toEqual({ day: '2026-10-12' }));
+      document.getElementById('widget-calendar').click();
+      await vi.waitFor(() => expect(opened().length).toBe(2));
+      document
+        .getElementById('widget-calendar')
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await vi.waitFor(() => expect(opened().length).toBe(3));
     });
 
-    it('does not open modal when navigating months with prev/next buttons', () => {
-      const prevBtn = document.getElementById('w-cal-prev');
-      const nextBtn = document.getElementById('w-cal-next');
-      const modal = document.getElementById('modal-calendar-notes');
-
-      prevBtn.click();
-      expect(modal.classList.contains('open')).toBe(false);
-
-      nextBtn.click();
-      expect(modal.classList.contains('open')).toBe(false);
-    });
-
-    it('closes modal when clicking the close button (#modal-cal-notes-close-btn)', () => {
-      const modal = document.getElementById('modal-calendar-notes');
-      const closeBtn = document.getElementById('modal-cal-notes-close-btn');
-
-      openCalendarModal();
-      expect(modal.classList.contains('open')).toBe(true);
-
-      closeBtn.click();
-      expect(modal.classList.contains('open')).toBe(false);
-      expect(modal.style.display).toBe('none');
-    });
-
-    it('closes modal when clicking directly on the backdrop overlay', () => {
-      const modal = document.getElementById('modal-calendar-notes');
-      openCalendarModal();
-
-      modal.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-      expect(modal.classList.contains('open')).toBe(false);
-      expect(modal.style.display).toBe('none');
-    });
-
-    it('closes modal when pressing the Escape key', () => {
-      const modal = document.getElementById('modal-calendar-notes');
-      openCalendarModal();
-      expect(modal.classList.contains('open')).toBe(true);
-
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-
-      expect(modal.classList.contains('open')).toBe(false);
-      expect(modal.style.display).toBe('none');
+    it('does not open when navigating months with prev/next buttons', async () => {
+      document.getElementById('w-cal-prev').click();
+      document.getElementById('w-cal-next').click();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(opened()).toEqual([]);
     });
   });
 
@@ -337,15 +264,6 @@ describe('Desktop Widgets - Time Clock & Calendar Modal Interactivity', () => {
       expect(openMgmtSpy).toHaveBeenCalledWith('mgmt-sec-system-group', 'mgmt-pane-language'); // Settings since APP-C
     });
 
-    it('calls window.openManagementWindow with calendar section and subtab when openCalendarModal is invoked', () => {
-      const openMgmtSpy = vi.fn();
-      window.openManagementWindow = openMgmtSpy;
-
-      openCalendarModal('2026-10-19');
-
-      expect(openMgmtSpy).toHaveBeenCalledWith('mgmt-sec-calendar', 'mgmt-pane-calendar'); // its own section since APP-C
-    });
-
     it('initializes timezone list and clock preview with initTimezoneControls without crashing', () => {
       expect(() => initTimezoneControls()).not.toThrow();
 
@@ -355,16 +273,6 @@ describe('Desktop Widgets - Time Clock & Calendar Modal Interactivity', () => {
 
       const tzList = document.getElementById('tz-items-list');
       expect(tzList.children.length).toBeGreaterThan(0);
-    });
-
-    it('initializes calendar grid and day agenda with initCalendarView', () => {
-      expect(() => initCalendarView('2026-10-19')).not.toThrow();
-
-      const grid = document.getElementById('modal-cal-grid');
-      expect(grid.children.length).toBeGreaterThan(0);
-
-      const title = document.getElementById('modal-cal-selected-date-str');
-      expect(title.textContent).toContain('2026');
     });
   });
 });

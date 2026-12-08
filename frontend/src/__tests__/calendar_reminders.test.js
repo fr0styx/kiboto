@@ -11,6 +11,7 @@ vi.mock('../api.js', () => ({
 vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 const pushCard = vi.hoisted(() => ({ pushSupport: vi.fn(() => ({ ok: true })), enablePush: vi.fn(async () => {}) }));
 vi.mock('../components/push-card.js', () => pushCard);
+vi.mock('../components/dock.js', () => ({ makeDraggable: vi.fn(), bringToFront: vi.fn() }));
 
 import { api } from '../api.js';
 import { showToast } from '../toast.js';
@@ -161,29 +162,34 @@ describe('where a reminder leads', () => {
 
 describe('the editor in Calendar', () => {
   it('saves the chosen reminder and shows the bell on the new item', async () => {
-    const widgets = await import('../components/widgets.js');
-    document.body.innerHTML = `
-      <div id="modal-calendar-notes">
-        <div id="modal-cal-month-title"></div><div id="modal-cal-grid"></div>
-        <div id="modal-cal-selected-date-str"></div><div id="modal-cal-selected-sub"></div>
-        <input id="cal-new-note-title" value="Bake"><input id="cal-new-note-time" value="14:30">
-        <select id="cal-new-note-type"><option value="reminder">r</option></select>
-        <input id="cal-new-note-desc"><input id="cal-new-note-category">
-        <select id="cal-new-note-remind">${remindOptionsHtml(15)}</select>
-        <button id="btn-cal-save-note"></button>
-        <div id="cal-push-hint" hidden></div>
-        <div id="modal-cal-agenda-list"></div>
-      </div>`;
-    api.get.mockImplementation(async (url) =>
-      url.includes('/api/push/devices') ? [{ id: 'a' }] : { events: [], feeds: [] }
-    );
-    api.post.mockImplementation(async (_url, body) => ({ note: { id: 'n1', source: 'local', ...body } }));
-    widgets.initCalendarView('2026-12-24');
-    document.getElementById('btn-cal-save-note')?.click();
-    await vi.waitFor(() => expect(document.querySelector('#modal-cal-agenda-list .cag-bell')).not.toBeNull());
+    const app = await import('../components/calendar-app/calendar-app.js');
+    /** @type {any[]} */
+    const saved = [];
+    api.get.mockImplementation(async (url) => {
+      if (url.includes('/api/push/devices')) return [{ id: 'a' }];
+      if (url.includes('/api/calendar/events')) return { events: saved };
+      return { feeds: [] };
+    });
+    api.post.mockImplementation(async (_url, body) => {
+      const note = { id: 'n1', source: 'local', ...body };
+      saved.push(note);
+      return { note };
+    });
+    app.openCalendarApp({ day: '2026-12-24' });
+    const form = /** @type {HTMLFormElement} */ (document.querySelector('[data-calw-editor]'));
+    const f = /** @type {any} */ (form.elements);
+    expect(f.date.value).toBe('2026-12-24');
+    f.title.value = 'Bake';
+    f.time.value = '14:30';
+    f.type.value = 'reminder';
+    f.remind.value = '15';
+    form.requestSubmit();
+    await vi.waitFor(() => expect(document.querySelector('[data-calw-agenda] .cag-bell')).not.toBeNull());
     expect(api.post).toHaveBeenCalledWith(
       '/api/calendar/notes',
-      expect.objectContaining({ remind_minutes: 15, date: '2026-12-24' })
+      expect.objectContaining({ remind_minutes: 15, date: '2026-12-24', time: '14:30', type: 'reminder' })
     );
+    expect(f.title.value).toBe(''); // ready for the next one
+    app.closeCalendarApp();
   });
 });

@@ -47,6 +47,8 @@ VIEWS = [
     ("mission-control", "window.openManagementWindow && window.openManagementWindow()", "#management-window"),
     ("file-manager", "window.openFileManager && window.openFileManager()", ".file-manager-window"),
     ("containers", "window.openContainersManager && window.openContainersManager()", "#containers-manager-window"),
+    # an app of its own since D2 (it was a Settings page); the old link opens it
+    ("calendar", "location.hash = '#/calendar'", "#calendar-window"),
 ]
 
 
@@ -78,7 +80,6 @@ PANES = [
     "mgmt-pane-theme",
     "mgmt-pane-glass",
     "mgmt-pane-widgets",
-    "mgmt-sec-calendar",
 ]
 MGMT = "#management-window"
 

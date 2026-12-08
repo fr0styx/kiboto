@@ -79,6 +79,7 @@ describe('known apps', () => {
       'Photos',
       'Videos',
       'Activity',
+      'Calendar',
       'Jobs',
       'Kib',
     ]);

@@ -259,16 +259,16 @@
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
-.smart-modal-backdrop:not(#console-modal-overlay):not(#management-modal-overlay):not(#app-deploy-modal-overlay):not(#modal-new-cloud-remote):not(#modal-vm-snapshots):not(#modal-clock-timezone):not(#modal-calendar-notes):not(.open) {
+.smart-modal-backdrop:not(#console-modal-overlay):not(#management-modal-overlay):not(#app-deploy-modal-overlay):not(#modal-new-cloud-remote):not(#modal-vm-snapshots):not(#modal-clock-timezone):not(.open) {
   display: none !important;
   opacity: 0 !important;
   pointer-events: none !important;
   visibility: hidden !important;
 }
-.smart-modal-backdrop:not(#console-modal-overlay):not(#management-modal-overlay):not(#app-deploy-modal-overlay):not(#modal-new-cloud-remote):not(#modal-vm-snapshots):not(#modal-clock-timezone):not(#modal-calendar-notes):not(.open) * {
+.smart-modal-backdrop:not(#console-modal-overlay):not(#management-modal-overlay):not(#app-deploy-modal-overlay):not(#modal-new-cloud-remote):not(#modal-vm-snapshots):not(#modal-clock-timezone):not(.open) * {
   pointer-events: none !important;
 }
-.smart-modal-backdrop:not(#console-modal-overlay):not(#management-modal-overlay):not(#app-deploy-modal-overlay):not(#modal-new-cloud-remote):not(#modal-vm-snapshots):not(#modal-clock-timezone):not(#modal-calendar-notes).open {
+.smart-modal-backdrop:not(#console-modal-overlay):not(#management-modal-overlay):not(#app-deploy-modal-overlay):not(#modal-new-cloud-remote):not(#modal-vm-snapshots):not(#modal-clock-timezone).open {
   display: flex !important;
   opacity: 1 !important;
   pointer-events: auto !important;
@@ -276,36 +276,25 @@
 }
 
 .smart-modal-backdrop#modal-clock-timezone.open,
-.smart-modal-backdrop#modal-calendar-notes.open,
-.smart-modal-backdrop#modal-clock-timezone[style*="display: flex"],
-.smart-modal-backdrop#modal-calendar-notes[style*="display: flex"] {
+.smart-modal-backdrop#modal-clock-timezone[style*="display: flex"] {
   display: flex !important;
   opacity: 1 !important;
   pointer-events: auto !important;
   visibility: visible !important;
 }
 
-.smart-modal-backdrop#modal-clock-timezone:not(.open):not([style*="display: flex"]),
-.smart-modal-backdrop#modal-calendar-notes:not(.open):not([style*="display: flex"]) {
+.smart-modal-backdrop#modal-clock-timezone:not(.open):not([style*="display: flex"]) {
   display: none !important;
   opacity: 0 !important;
   pointer-events: none !important;
   visibility: hidden !important;
 }
 
-.smart-modal-backdrop#modal-clock-timezone:not(.open):not([style*="display: flex"]) *,
-.smart-modal-backdrop#modal-calendar-notes:not(.open):not([style*="display: flex"]) * {
+.smart-modal-backdrop#modal-clock-timezone:not(.open):not([style*="display: flex"]) * {
   pointer-events: none !important;
 }
 
-/* In-Flow Mission Control Display for Calendar & Timezone Cards */
-.mgmt-tab-pane #modal-calendar-notes {
-  display: grid !important;
-  opacity: 1 !important;
-  visibility: visible !important;
-  pointer-events: auto !important;
-}
-
+/* In-Flow Mission Control Display for the Timezone Card */
 .mgmt-tab-pane #modal-clock-timezone {
   display: block !important;
   opacity: 1 !important;
@@ -313,13 +302,6 @@
   pointer-events: auto !important;
 }
 
-@media (max-width: 768px) {
-  .mgmt-tab-pane #modal-calendar-notes {
-    grid-template-columns: 1fr !important;
-  }
-}
-
-#mgmt-sec-wallpaper:has(#mgmt-pane-calendar:not([style*="display: none"])) .desktop-twin-preview-wrapper,
 #mgmt-sec-wallpaper:has(#mgmt-pane-language:not([style*="display: none"])) .desktop-twin-preview-wrapper {
   display: none !important;
 }

@@ -84,11 +84,9 @@ for (const [name, id] of Object.entries({
   connections: 'pane-connections', // its own Advanced page (SET-23, decision 8)
 }))
   ROUTES[name] = () => section(`mgmt-${id}`);
-// Calendar, at a day when a link names one (a reminder's notification)
+// Calendar, its own app (D2), at a day when a link names one (a reminder's notification)
 ROUTES.calendar = (day = '') =>
-  day
-    ? import('./components/widgets.js').then((m) => m.openCalendarModal(day)).catch(() => section('mgmt-sec-calendar'))
-    : section('mgmt-sec-calendar');
+  tool(import('./components/calendar-app/calendar-app.js'), (m) => m.openCalendarApp({ day }));
 
 /** Opens a section of the Settings window by its id. */
 function section(id) {

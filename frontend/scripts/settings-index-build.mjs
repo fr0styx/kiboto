@@ -80,9 +80,8 @@ const HEADING_CLASS =
 // words that say what a button does to the page, not which setting it is
 const GENERIC =
   /^(\W*\s*)?(refresh|save|cancel|test|copy|preview|reset|all|today|previous month|next month|stop|pause|resume|export|rename|delete|close|open|search|filter|sort:?|\+ add|add|apply|use it|discard changes)$/i;
-// pages of content (a calendar, chats, a log, the machines): their headings, not their buttons
+// pages of content (chats, a log, the machines): their headings, not their buttons
 const CONTENT = new Set([
-  'mgmt-pane-calendar',
   'mgmt-pane-ai-chat',
   'mgmt-pane-ai-rag',
   'mgmt-pane-events',

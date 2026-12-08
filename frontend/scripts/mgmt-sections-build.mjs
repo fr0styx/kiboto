@@ -14,9 +14,9 @@ export const LAZY_MGMT_SECTION_IDS = [
   'mgmt-sec-wallpaper',
   'mgmt-sec-ups',
   'mgmt-sec-network',
-  'mgmt-sec-calendar',
   'mgmt-sec-away',
   'mgmt-sec-activity',
+  'mgmt-sec-vms', // since Calendar left Settings (D2), so the shell stays under half
 ];
 
 const SHELL_VIRTUAL_ID = 'virtual:mgmt-shell';

@@ -5,10 +5,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../api.js', () => ({
   api: { get: vi.fn(async () => ({ events: [], feeds: [] })), post: vi.fn(), put: vi.fn() },
+  auth: { getToken: () => '' },
+  pageHeaders: () => ({}),
 }));
+vi.mock('../components/dock.js', () => ({ makeDraggable: vi.fn(), bringToFront: vi.fn() }));
 
 import { api } from '../api.js';
-import { eventRange, initCalendarView } from '../components/widgets.js';
+import { eventRange } from '../components/widgets.js';
+import { closeCalendarApp, openCalendarApp } from '../components/calendar-app/calendar-app.js';
 
 const eventCalls = () => api.get.mock.calls.map((c) => c[0]).filter((u) => u.startsWith('/api/calendar/events'));
 
@@ -22,14 +26,15 @@ describe('the days the calendar asks events for', () => {
   });
 
   it('asks the server for real dates when the calendar opens in December and moves on to January', () => {
-    document.body.innerHTML = `<div id="modal-calendar-notes" style="display:none">
-      <button id="btn-modal-cal-prev"></button><button id="btn-modal-cal-next"></button></div>`;
-    initCalendarView('2026-12-05');
+    document.body.innerHTML = '';
+    openCalendarApp({ day: '2026-12-05' });
+    const btn = (act) => /** @type {HTMLElement} */ (document.querySelector(`[data-calw="${act}"]`));
     expect(eventCalls()).toContain('/api/calendar/events?start_date=2026-11-01&end_date=2027-01-28');
-    document.getElementById('btn-modal-cal-next').click();
+    btn('next').click();
     expect(eventCalls().at(-1)).toBe('/api/calendar/events?start_date=2026-12-01&end_date=2027-02-28');
-    document.getElementById('btn-modal-cal-prev').click();
-    document.getElementById('btn-modal-cal-prev').click();
+    btn('prev').click();
+    btn('prev').click();
     expect(eventCalls().at(-1)).toBe('/api/calendar/events?start_date=2026-10-01&end_date=2026-12-28');
+    closeCalendarApp();
   });
 });

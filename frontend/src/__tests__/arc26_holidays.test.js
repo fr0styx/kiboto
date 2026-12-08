@@ -7,11 +7,14 @@ vi.stubGlobal(
 );
 const { setLanguage } = await import('../i18n.js');
 const W = await import('../components/widgets.js');
+const C = await import('../components/calendar-app/calendar-app.js');
 
-const agenda = () => document.getElementById('modal-cal-agenda-list').textContent;
+const agenda = () => document.querySelector('[data-calw-agenda]').textContent;
+const dayTitle = () => document.querySelector('[data-calw-daytitle]').textContent;
 const day = (country, key) => {
   W.saveWidgetConfig({ calendarCountry: country });
-  W.renderDayAgenda(key);
+  C.state.day = key;
+  C.renderAgenda();
   return agenda();
 };
 
@@ -19,8 +22,7 @@ describe('holidays in the day view', () => {
   beforeAll(() => localStorage.clear());
   afterAll(() => vi.unstubAllGlobals());
   beforeEach(() => {
-    document.body.innerHTML =
-      '<div id="modal-cal-selected-date-str"></div><div id="modal-cal-selected-sub"></div><div id="modal-cal-agenda-list"></div>';
+    document.body.innerHTML = String(C.windowHtml());
   });
 
   it.each([
@@ -56,8 +58,8 @@ describe('holidays in the day view', () => {
     await setLanguage('de');
     try {
       day('DE', '2026-04-03');
-      expect(document.getElementById('modal-cal-selected-date-str').textContent).toContain('April 2026');
-      expect(document.getElementById('modal-cal-selected-date-str').textContent).toContain('Freitag');
+      expect(dayTitle()).toContain('April 2026');
+      expect(dayTitle()).toContain('Freitag');
     } finally {
       await setLanguage('en');
     }

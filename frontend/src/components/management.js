@@ -160,6 +160,9 @@ export function setDeployButtonTone(btn, tone) {
   btn.style.color = 'var(--text, #e6eaea)';
 }
 
+/** Calendar's old Settings page and its names: links to them open the Calendar app (D2). */
+export const CALENDAR_IDS = new Set(['mgmt-sec-calendar', 'mgmt-pane-calendar', 'calendar']);
+
 export const SUBPANE_MAP = {
   // --- Pillar 1: Dashboard & Telemetry ---
   'dashboard': { section: 'mgmt-sec-activity', pane: 'mgmt-pane-metrics' },
@@ -276,9 +279,6 @@ export const SUBPANE_MAP = {
   'mgmt-sec-dock': { section: 'mgmt-sec-wallpaper', pane: 'mgmt-pane-dock' },
   'mgmt-pane-screensaver': { section: 'mgmt-sec-wallpaper', pane: 'mgmt-pane-screensaver' },
   'mgmt-sec-screensaver': { section: 'mgmt-sec-wallpaper', pane: 'mgmt-pane-screensaver' },
-  'mgmt-sec-calendar': { section: 'mgmt-sec-calendar', pane: 'mgmt-pane-calendar' },
-  'mgmt-pane-calendar': { section: 'mgmt-sec-calendar', pane: 'mgmt-pane-calendar' },
-  'calendar': { section: 'mgmt-sec-calendar', pane: 'mgmt-pane-calendar' },
   'mgmt-sec-language': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-language' },
   'mgmt-pane-language': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-language' },
   'timezone': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-language' },
@@ -950,10 +950,6 @@ export function initManagement() {
       if (typeof window.initTimezoneControls === 'function') {
         window.initTimezoneControls();
       }
-    } else if (paneId === 'mgmt-pane-calendar') {
-      if (typeof window.initCalendarView === 'function') {
-        window.initCalendarView();
-      }
     } else if (paneId === 'mgmt-pane-metrics') {
       import('./right-now.js').then((m) => m.installRightNow()).catch(() => {}); // SET-27 Activity 3
       // the chart's code loads when its page opens: it came with Settings, in the first seconds
@@ -1263,6 +1259,12 @@ export function initManagement() {
   }
 
   function showSection(targetId, specificPane = null, subTabId = null) {
+    if (CALENDAR_IDS.has(targetId) || CALENDAR_IDS.has(specificPane || '')) {
+      // Calendar is an app of its own (D2): an old link to its Settings page opens the app
+      document.getElementById('kiboto-mgmt-early-style')?.remove(); // a reload that had it open
+      KibotoEventBus.emit('app:open', { id: 'calendar' });
+      return false;
+    }
     KibotoEventBus.emit('mgmt:page-shown');
     const earlyStyle = document.getElementById('kiboto-mgmt-early-style');
     if (earlyStyle) earlyStyle.remove();
@@ -1367,8 +1369,6 @@ export function initManagement() {
     let sectionName = t('mgmt.title', 'Settings');
     if (targetId === 'mgmt-sec-wallpaper') {
       sectionName = t('mgmt.appearance_title', 'Appearance');
-    } else if (targetId === 'mgmt-sec-calendar') {
-      sectionName = t('mgmt.sidebar_calendar', 'Calendar');
     } else if (targetId === 'mgmt-sec-activity') {
       sectionName = t('mgmt.activity_title', 'Performance');
     } else if (targetId === 'mgmt-sec-network') {
@@ -1723,22 +1723,6 @@ export function initManagement() {
   // Refresh is wired once, by initUpsDrawerControls (two handlers gave two messages, SET-15)
   onManagementDom(() => initUpsDrawerControls(), 'mgmt-sec-ups');
 
-  // Virtual Machines refresh, launch window & create wizard buttons
-  const refreshVmBtn = document.getElementById('btn-mgmt-vm-refresh');
-  if (refreshVmBtn) {
-    refreshVmBtn.addEventListener('click', () => {
-      fetchAndRenderMgmtVms();
-      showToast(t('toast.vm_fleet_refreshed', 'VM fleet refreshed.'), 'info');
-    });
-  }
-
-  const launchVmWinBtn = document.getElementById('btn-mgmt-vm-launch-window');
-  if (launchVmWinBtn) {
-    launchVmWinBtn.addEventListener('click', () => {
-      if (typeof window.openVmManager === 'function') window.openVmManager();
-    });
-  }
-
   const launchDockerWinBtn = document.getElementById('btn-mgmt-docker-launch-window');
   if (launchDockerWinBtn) {
     launchDockerWinBtn.addEventListener('click', () => {
@@ -1750,30 +1734,48 @@ export function initManagement() {
     });
   }
 
-  const wireVmCreate = (btnId) => {
-    const btn = document.getElementById(btnId);
-    if (btn) {
-      btn.addEventListener('click', () => {
-        import('./vm-manager.js').then((m) => {
-          if (typeof m.openVmCreateWizard === 'function') m.openVmCreateWizard(); // what to run first (VM rebuild)
-        });
+  // Virtual Machines refresh, launch window & create wizard buttons: the section arrives on first open
+  onManagementDom(() => {
+    const refreshVmBtn = document.getElementById('btn-mgmt-vm-refresh');
+    if (refreshVmBtn) {
+      refreshVmBtn.addEventListener('click', () => {
+        fetchAndRenderMgmtVms();
+        showToast(t('toast.vm_fleet_refreshed', 'VM fleet refreshed.'), 'info');
       });
     }
-  };
-  wireVmCreate('btn-mgmt-vm-create');
-  wireVmCreate('btn-mgmt-vm-create-empty');
-  wireVmCreate('btn-mgmt-vm-start-wizard');
 
-  const btnIsoLibrary = document.getElementById('btn-mgmt-vm-iso-library');
-  if (btnIsoLibrary && !btnIsoLibrary.dataset.bound) {
-    btnIsoLibrary.dataset.bound = '1';
-    btnIsoLibrary.addEventListener('click', async () => {
-      const { openIsoManagerModal } = await import('./vm-manager.js');
-      if (typeof openIsoManagerModal === 'function') {
-        openIsoManagerModal('catalog');
+    const launchVmWinBtn = document.getElementById('btn-mgmt-vm-launch-window');
+    if (launchVmWinBtn) {
+      launchVmWinBtn.addEventListener('click', () => {
+        if (typeof window.openVmManager === 'function') window.openVmManager();
+      });
+    }
+
+    const wireVmCreate = (btnId) => {
+      const btn = document.getElementById(btnId);
+      if (btn) {
+        btn.addEventListener('click', () => {
+          import('./vm-manager.js').then((m) => {
+            if (typeof m.openVmCreateWizard === 'function') m.openVmCreateWizard(); // what to run first (VM rebuild)
+          });
+        });
       }
-    });
-  }
+    };
+    wireVmCreate('btn-mgmt-vm-create');
+    wireVmCreate('btn-mgmt-vm-create-empty');
+    wireVmCreate('btn-mgmt-vm-start-wizard');
+
+    const btnIsoLibrary = document.getElementById('btn-mgmt-vm-iso-library');
+    if (btnIsoLibrary && !btnIsoLibrary.dataset.bound) {
+      btnIsoLibrary.dataset.bound = '1';
+      btnIsoLibrary.addEventListener('click', async () => {
+        const { openIsoManagerModal } = await import('./vm-manager.js');
+        if (typeof openIsoManagerModal === 'function') {
+          openIsoManagerModal('catalog');
+        }
+      });
+    }
+  }, 'mgmt-sec-vms');
 
   // Hardware drawer shortcuts & cross-pillar navigators
   const btnOpenFans = document.getElementById('btn-open-fans-drawer');

@@ -347,7 +347,6 @@ export default {
   "mw.loading_vlan_sub_interfaces": "Loading VLAN sub-interfaces…",
   "mw.loading_wallpaper_gallery": "Loading wallpaper gallery…",
   "mw.scanning_hal_disk_devices": "Scanning HAL disk devices…",
-  "mw.to_sync_google_calendar_in_google": "To sync Google Calendar: In Google Calendar Settings > Integrate calendar > Copy \"Secret address in iCal format\" (.ics) URL.",
   "nbnd.summary_counts": "{bonds, plural, one {# bond} other {# bonds}} · {bridges, plural, one {# bridge} other {# bridges}} · {vlans, plural, one {# VLAN} other {# VLANs}}",
   "nd.nics_heading": "Interface counters",
   "nd.no_nics": "No physical network interfaces found.",

@@ -10,9 +10,9 @@ const SECTION_LOADERS = {
   'mgmt-sec-wallpaper': () => import('virtual:mgmt-section/mgmt-sec-wallpaper'),
   'mgmt-sec-ups': () => import('virtual:mgmt-section/mgmt-sec-ups'),
   'mgmt-sec-network': () => import('virtual:mgmt-section/mgmt-sec-network'),
-  'mgmt-sec-calendar': () => import('virtual:mgmt-section/mgmt-sec-calendar'),
   'mgmt-sec-away': () => import('virtual:mgmt-section/mgmt-sec-away'),
   'mgmt-sec-activity': () => import('virtual:mgmt-section/mgmt-sec-activity'),
+  'mgmt-sec-vms': () => import('virtual:mgmt-section/mgmt-sec-vms'),
 };
 
 const waiters = [];

@@ -109,7 +109,17 @@ async function loadMatcher() {
 
 // Spotlight's apps, in this order. Their data comes from the app registry; the ids they had stay, so
 // the rights and Advanced tables keyed by them (route-access.js, advanced.js) keep working.
-const SPOTLIGHT_APPS = ['management', 'fm', 'console', 'drive-health', 'containers', 'recycle', 'kib', 'activity'];
+const SPOTLIGHT_APPS = [
+  'management',
+  'fm',
+  'console',
+  'drive-health',
+  'containers',
+  'recycle',
+  'kib',
+  'activity',
+  'calendar',
+];
 const SPOTLIGHT_ID = { management: 'app-mc', console: 'app-screen', 'drive-health': 'app-smart' };
 const GLYPH = {
   management: '🖥️',
@@ -120,6 +130,7 @@ const GLYPH = {
   recycle: '🗑️',
   kib: '🧠',
   activity: '🕘',
+  calendar: '📅',
 };
 
 /** A registry app as a Spotlight entry: it opens as the dock opens it (app:open, dock/apps.js), and
