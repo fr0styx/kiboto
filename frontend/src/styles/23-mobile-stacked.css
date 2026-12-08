@@ -371,8 +371,9 @@
     border-radius: 12px !important;
   }
 
-  /* 1. File Explorer & VM Manager Window on Mobile */
-  .os-window,
+  /* 1. File Explorer & VM Manager Window on Mobile (the Jobs panel is a sheet: 52-jobs-centre.css;
+     :where keeps this rule's weight) */
+  .os-window:where(:not(.jobs-centre-window)),
   .file-manager-window,
   .vm-manager-window,
   .containers-manager-window {

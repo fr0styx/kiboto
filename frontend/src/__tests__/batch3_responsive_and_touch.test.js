@@ -202,7 +202,10 @@ describe('Batch 3: Responsive Layout Overhaul & Touch Navigation (<1024px & Mobi
         /#management-modal-overlay\s+#management-window[^{]*\{[^}]*min-width:\s*0\s*!important/
       );
       expect(cssContent).toMatch(/\.smart-modal-window:not\(#copy-toast\)[^{]*\{[^}]*min-width:\s*0\s*!important/);
-      expect(cssContent).toMatch(/\.os-window,\s*\.file-manager-window[^{]*\{[^}]*min-width:\s*0\s*!important/);
+      // the Jobs panel is left out of the full-page rule (it is a sheet): :where keeps the rule's weight
+      expect(cssContent).toMatch(
+        /\.os-window:where\(:not\(\.jobs-centre-window\)\),\s*\.file-manager-window[^{]*\{[^}]*min-width:\s*0\s*!important/
+      );
     });
 
     it('ensures .win-btn visual circle is compact (<=16px) with 44px touch pseudo-element', () => {

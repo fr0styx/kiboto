@@ -47,6 +47,13 @@ describe('the sheet', () => {
     expect(rule(STACKED, 'body.mobile-mode .os-window')).not.toMatch(/top:\s*48px/); // no other copy of it
   });
 
+  it('the phone layout’s full-page window rule leaves the panel out too (it forced top: 48px)', () => {
+    const PHONE = css('styles/23-mobile-stacked.css');
+    expect(rule(PHONE, '.os-window:where(:not(.jobs-centre-window))')).toMatch(/top:\s*48px\s*!important/);
+    expect(rule(PHONE, '.os-window')).not.toMatch(/top:\s*48px/);
+    expect(rule(PHONE, '.file-manager-window')).toMatch(/top:\s*48px\s*!important/); // the other windows stay pages
+  });
+
   it('is anchored to the bottom, as tall as its list up to the top bar, with round top corners', () => {
     for (const sel of [
       'body.mobile-mode .os-window.jobs-centre-window',

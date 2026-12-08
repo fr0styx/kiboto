@@ -890,6 +890,8 @@ Duplicate files left the Start menu: its search, old pins, Storage's Find duplic
 
 An app whose folder on the storage is gone is no longer started on a new empty folder: Start says the folder is missing and offers to make it, and the app's details say why it did not start.
 
+On phones the Jobs panel opens as a sheet from the bottom, as tall as its list, instead of a full page.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
