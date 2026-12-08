@@ -454,8 +454,9 @@ class _Zfs:
         _run(["zfs", "destroy", "--", f"{self.src}@{snap}"])
 
     def copies(self) -> list[str]:
-        """This job's copies on the replica, newest first."""
-        return sorted(self._snaps(self.tgt, True), reverse=True)
+        """This job's copies on the replica, newest first. A replica that can't be read says why
+        (a changed host key, say) rather than looking empty."""
+        return sorted(self._snaps(self.tgt, True, strict=True), reverse=True)
 
     def bring_back(self, snap: str, name: str) -> str:
         """The replica's copy `snap`, received beside the source as a dataset of its own named
@@ -826,8 +827,9 @@ class _Btrfs:
         return found
 
     def copies(self) -> list[str]:
-        """This job's copies on the replica, newest first."""
-        return sorted(self._remote(), reverse=True)
+        """This job's copies on the replica, newest first. A replica that can't be read says why
+        (a changed host key, say) rather than looking empty."""
+        return sorted(self._remote(strict=True), reverse=True)
 
     def bring_back(self, snap: str, name: str) -> str:
         """The replica's copy `snap`, received into a folder of the pool's own, then made a
