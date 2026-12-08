@@ -68,3 +68,26 @@ def test_a_unit_only_as_root_where_systemd_runs(monkeypatch):
 def test_a_remote_named_like_a_unit_type_is_still_a_service(engine):
     res = engine.mount_remote("photos.mount")
     assert res["unit"] == "kiboto-cloud-photos.mount.service"
+
+
+def test_a_refused_mount_leaves_no_folder_it_made(engine, tmp_path, monkeypatch):
+    """A trial: a mount refused before rclone started (the web user's folders) left an empty folder."""
+    monkeypatch.setattr(re_, "web_user_ids", lambda: (1000, 1000))
+    monkeypatch.setattr(re_, "allow_other_users", lambda: None)
+
+    def refused(*_a, **_kw):
+        raise OSError("the cache folder is a link")
+
+    monkeypatch.setattr(re_, "as_web_user", refused)
+    with pytest.raises(re_.MountNotStarted):
+        engine.mount_remote("box")
+    assert not (tmp_path / "remotes" / "box").exists()
+
+
+def test_a_failed_mount_keeps_a_folder_that_was_there_before(engine, tmp_path):
+    """Only a folder this attempt made goes: one that was there (the person's own, empty) stays."""
+    (tmp_path / "remotes" / "box").mkdir(parents=True)
+    engine.answer = 1
+    with pytest.raises(RuntimeError, match="unit failed"):
+        engine.mount_remote("box")
+    assert (tmp_path / "remotes" / "box").is_dir()

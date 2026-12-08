@@ -714,6 +714,8 @@ Kiboto OS: adding a person while the private folders' place is a link is refused
 
 Kiboto OS: an off-site backup whose result file can't be written is stopped before it reads anything, and its settings file is not left behind.
 
+A cloud drive that could not be mounted no longer leaves an empty folder under the cloud folders.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

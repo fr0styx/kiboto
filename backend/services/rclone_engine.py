@@ -22,7 +22,6 @@ from typing import Any, Optional
 
 import backend.config as config
 from backend import owned
-from backend.ignored_errors import ignored
 from backend.proc import run_bounded
 from backend.services.webdav_engine import ensure_fuse_device
 
@@ -1102,62 +1101,70 @@ class RcloneEngine:
             if self._check_is_mounted(name, mount_path):
                 return {"status": "already_mounted", "path": mount_path}
 
+            made = not os.path.lexists(mount_path)
             os.makedirs(mount_path, exist_ok=True)
-            rclone_bin = self._get_rclone_bin()
-
-            target_spec = f"{name}:{remote_path}" if remote_path else f"{name}:"
-            log_file = os.path.join(self.cache_dir, f"rclone_mount_{name}.log")
-            cmd = [
-                rclone_bin,
-                "mount",
-                target_spec,
-                mount_path,
-                "--config",
-                self.config_file,
-                "--vfs-cache-mode",
-                vfs_cache,
-                "--cache-dir",
-                self.cache_dir,
-                *([] if self.owner else ["--allow-other"]),  # a person's own account: Kiboto alone reads it
-                "--dir-cache-time",
-                "30s",
-                "--poll-interval",
-                "1m",
-                "--log-file",
-                log_file,
-                "--log-level",
-                "NOTICE",
-            ]
-            if read_only:
-                cmd.append("--read-only")
-            if _as_unit():
-                return self._mount_as_unit(name, cmd, mount_path, log_file)
-
-            logger.info(f"[RCLONE] Mounting {target_spec} -> {mount_path} (cache={vfs_cache})...")
             try:
-                proc = subprocess.Popen(
-                    cmd,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                )
-                time.sleep(1.0)
-                if proc.poll() is not None:
-                    raise mount_failure("", _log_tail(log_file), proc.returncode)
-
-                self._active_mounts[name] = {
-                    "proc": proc,
-                    "pid": proc.pid,
-                    "started_at": time.time(),
-                    "mount_path": mount_path,
-                }
-                logger.info(f"[RCLONE] Remote '{name}' successfully mounted (PID: {proc.pid})")
-                return {"status": "mounted", "name": name, "path": mount_path, "pid": proc.pid}
-            except Exception as e:
+                return self._mount_at(name, remote_path, vfs_cache, read_only, mount_path)
+            except BaseException as e:
                 logger.error(f"[RCLONE] Mount failure for {name}: {e}")
-                # Try to cleanup empty dir
-                with contextlib.suppress(OSError):
-                    os.rmdir(mount_path)
+                if made:  # a refused or failed mount leaves no folder of its own behind, never one it found
+                    with contextlib.suppress(OSError):
+                        os.rmdir(mount_path)  # only when empty
                 raise
+
+    def _mount_at(
+        self, name: str, remote_path: str, vfs_cache: str, read_only: bool, mount_path: str
+    ) -> dict[str, Any]:
+        """mount_remote's work once its folder is there: rclone started on it (as a unit of its own
+        where it outlives this process)."""
+        rclone_bin = self._get_rclone_bin()
+
+        target_spec = f"{name}:{remote_path}" if remote_path else f"{name}:"
+        log_file = os.path.join(self.cache_dir, f"rclone_mount_{name}.log")
+        cmd = [
+            rclone_bin,
+            "mount",
+            target_spec,
+            mount_path,
+            "--config",
+            self.config_file,
+            "--vfs-cache-mode",
+            vfs_cache,
+            "--cache-dir",
+            self.cache_dir,
+            *([] if self.owner else ["--allow-other"]),  # a person's own account: Kiboto alone reads it
+            "--dir-cache-time",
+            "30s",
+            "--poll-interval",
+            "1m",
+            "--log-file",
+            log_file,
+            "--log-level",
+            "NOTICE",
+        ]
+        if read_only:
+            cmd.append("--read-only")
+        if _as_unit():
+            return self._mount_as_unit(name, cmd, mount_path, log_file)
+
+        logger.info(f"[RCLONE] Mounting {target_spec} -> {mount_path} (cache={vfs_cache})...")
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        time.sleep(1.0)
+        if proc.poll() is not None:
+            raise mount_failure("", _log_tail(log_file), proc.returncode)
+
+        self._active_mounts[name] = {
+            "proc": proc,
+            "pid": proc.pid,
+            "started_at": time.time(),
+            "mount_path": mount_path,
+        }
+        logger.info(f"[RCLONE] Remote '{name}' successfully mounted (PID: {proc.pid})")
+        return {"status": "mounted", "name": name, "path": mount_path, "pid": proc.pid}
 
     def unmount_remote(self, name: str) -> dict[str, Any]:
         """Unmounts /mnt/remotes/{name} and cleans up mount directory."""
@@ -1244,11 +1251,7 @@ class RcloneEngine:
             capture_output=True,
             text=True,
         )
-        if res.returncode != 0:
-            try:
-                os.rmdir(mount_path)
-            except OSError:
-                ignored("backend.services.rclone_engine.RcloneEngine._mount_as_unit.rmdir")
+        if res.returncode != 0:  # mount_remote removes the folder when it made it
             raise mount_failure(res.stderr or "", _log_tail(log_file), res.returncode)
         self._active_mounts[name] = {"unit": unit, "started_at": time.time(), "mount_path": mount_path}
         logger.info("[RCLONE] Remote '%s' mounted as %s", name, unit)
