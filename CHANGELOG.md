@@ -288,6 +288,8 @@ On Kiboto OS an SFTP account with no folders gets its own folder on the pool tha
 
 An SFTP account's folder "homes" means the real homes folder, which SFTP refuses as private folders; on Kiboto OS a folder on the system disk can't be an SFTP folder.
 
+Shared-folder (SMB) drives follow a person's sign-in hours again: outside them the network account is turned off and open drives are closed.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

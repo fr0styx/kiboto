@@ -90,10 +90,20 @@ def allowed(hours: dict[str, Any] | None, now: datetime | None = None) -> bool:
     return any(_row_allows(r, now) for r in rows_of(hours))
 
 
+def of_account(user: dict[str, Any] | None) -> dict[str, Any] | None:
+    """An account's hours in either shape users_db gives: a row as stored (signin_hours_json), or a
+    row of list_users(), which has them read already (signin_hours). Reading only the stored key
+    found no hours in list_users() rows, so SMB was never shut outside a person's hours."""
+    user = user or {}
+    if "signin_hours_json" in user:
+        return from_json(user.get("signin_hours_json"))
+    return from_json(user.get("signin_hours"))
+
+
 def account_allowed(user: dict[str, Any] | None) -> bool:
-    """Whether an account (as users_db reads it: hours stored as signin_hours_json) may be signed in
-    now: for the doors that check a password or a cookie themselves (WebDAV's page, proxy sign-in)."""
-    return allowed(from_json((user or {}).get("signin_hours_json")))
+    """Whether an account (a users_db row, either shape: of_account) may be signed in now: for the
+    doors that check a password or a cookie themselves (WebDAV's page, proxy sign-in), and SMB."""
+    return allowed(of_account(user))
 
 
 def network_open(user: dict[str, Any] | None) -> bool:
