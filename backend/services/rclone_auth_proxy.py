@@ -111,9 +111,12 @@ def _combine(named: list[tuple[str, str]]) -> str:
 def admin_upstreams(pool_path: str, username: str, home: str) -> str | None:
     """What an administrator signing in over SFTP or WebDAV is served (OS10-SEC-2): None when the
     storage holds no private folders (all of it, as before); else every top folder of the storage
-    but the homes folder, under its own name (so the app-folder excludes, written for the storage
-    root, still hold), and the administrator's own private folder under their name. Other people's
-    private folders open only in Files, after the administrator's password; "" when nothing is left."""
+    under its own name (so the app-folder excludes, written for the storage root, still hold), and
+    the administrator's own private folder under their name. A top folder that is the homes folder
+    is left out; one that holds it (on Kiboto OS the pool, <pool>/homes) is kept when the server
+    hides the homes folder in it (share_homes.hidden_homes), else left out as well. A homes folder
+    left on Kiboto OS's system disk is never served. Other people's private folders open only in
+    Files, after the administrator's password; "" when nothing is left."""
     from backend.services import share_homes
 
     if not share_homes.covers(pool_path):
@@ -123,7 +126,9 @@ def admin_upstreams(pool_path: str, username: str, home: str) -> str | None:
         with os.scandir(pool_path) as entries:
             for entry in sorted(entries, key=lambda e: e.name.lower()):
                 # rclone's local backend skips links: only real folders, as when it served the root
-                if entry.is_dir(follow_symlinks=False) and not share_homes.covers(entry.path):
+                if not entry.is_dir(follow_symlinks=False) or share_homes.left_on_system_disk(entry.path, pool_path):
+                    continue
+                if not share_homes.covers(entry.path) or share_homes.hidden_below(entry.path):
                     named.append((entry.name, entry.path))
     except OSError:
         return ""

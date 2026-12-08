@@ -105,7 +105,9 @@ def internal_port(public: int) -> int:
     return port_behind(public)
 
 
-def rclone_command(internal: int, cache_dir: str) -> list[str]:
+def rclone_command(internal: int, cache_dir: str, hidden: list[str] | None = None) -> list[str]:
+    """rclone's SFTP server behind the front. `hidden`: the filter flags of share_homes.hidden_homes,
+    worked out once with the environment that tells the auth proxy what they hide."""
     from backend import rclone_bin
     from backend.config import POOL_PATH
     from backend.fsutil import protected_rclone_excludes
@@ -124,6 +126,7 @@ def rclone_command(internal: int, cache_dir: str) -> list[str]:
         # "sftp": the proxy then follows SFTP's own sign-in setting (passwords, keys or both)
         auth_proxy_command(os.path.join(SCRIPT_DIR, "rclone_auth_proxy.py")) + " sftp",
         *protected_rclone_excludes(POOL_PATH),
+        *(hidden or []),
     ]
 
 
@@ -231,9 +234,12 @@ def main(argv: list[str]) -> int:
         ours = False
     # its umask and group: what it makes in a shared folder can be changed over the network share too
     how = owned.for_helper(POOL_PATH, ours)
+    from backend.services import share_homes
+
+    hidden, hidden_env = share_homes.hidden_homes(POOL_PATH)  # an administrator keeps the pool that holds the homes
     proc = subprocess.Popen(
-        rclone_command(internal, cache_dir),
-        env={**os.environ, FAIL_LOG_ENV: fail_log},
+        rclone_command(internal, cache_dir, hidden),
+        env={**os.environ, FAIL_LOG_ENV: fail_log, **hidden_env},
         umask=how["umask"],
         group=how.get("group"),
     )

@@ -64,6 +64,70 @@ def others_private(path: str, username: str) -> bool:
     return bool(owner) and owner != str(username or "").strip().lower()
 
 
+# rclone's WebDAV and SFTP servers hide the homes folder inside a pool from everyone they serve (the
+# filter flags of hidden_homes), and tell their auth proxy which homes folders they hide, in this variable
+# of their environment: the proxy then keeps that pool in an administrator's view (admin_upstreams).
+HIDDEN_ENV = "KIBOTO_HOMES_HIDDEN"
+
+
+def hidden_homes(pool_path: str) -> tuple[list[str], dict[str, str]]:
+    """(rclone filter flags, environment) for a WebDAV or SFTP server whose accounts are served
+    folders of `pool_path`: each homes folder that lies inside a top folder of it (on Kiboto OS
+    <pool>/homes) is hidden, so an administrator can be served that pool without the private
+    folders in it. A homes folder that is itself a top folder is left out of the view instead, and
+    one outside `pool_path` is never served from it."""
+    base = os.path.realpath(pool_path) if pool_path else ""
+    flags: list[str] = []
+    hidden: list[str] = []
+    for root in _homes_roots() if base else []:
+        rel = os.path.relpath(root, base)
+        if rel.startswith("..") or os.sep not in rel or any(c in root for c in "\n\r*?[]{}\\"):
+            continue
+        rel = rel.replace(os.sep, "/")
+        flags += ["--exclude", f"/{rel}/**", "--exclude", f"/{rel}"]
+        hidden.append(root)
+    return flags, ({HIDDEN_ENV: "\n".join(hidden)} if hidden else {})
+
+
+def _homes_roots() -> list[str]:
+    from backend import places
+
+    return [r.rstrip("/") or "/" for r in places.homes_roots()]
+
+
+def hidden_below(folder: str) -> bool:
+    """Whether `folder` holds homes folders only below it and the server asking (its environment,
+    HIDDEN_ENV) hides every one of them: then it may be served whole. False for a homes folder
+    itself, a folder inside one, or one holding a homes folder the server does not hide (it was
+    moved there after the server started)."""
+    real = real_path(folder).rstrip("/")
+    if not real:
+        return False
+    hidden = set(filter(None, os.environ.get(HIDDEN_ENV, "").split("\n")))
+    held = []
+    for root in _homes_roots():
+        if real == root or real.startswith(root + "/"):
+            return False
+        if root.startswith(real + "/"):
+            held.append(root)
+    return bool(held) and all(root in hidden for root in held)
+
+
+def left_on_system_disk(path: str, pool_path: str) -> bool:
+    """Whether `path` is, or lies in, a homes folder left in the storage folder on Kiboto OS's system
+    disk while people's private folders are on a pool: an earlier install's, which may still hold
+    old private folders. Nothing serves it to anyone."""
+    from backend.hardware.pal import system_disk
+
+    if not pool_path or not system_disk.applies():
+        return False
+    old = os.path.realpath(os.path.join(pool_path, "homes"))
+    real = real_path(path)
+    if not (real == old or real.startswith(old + "/")) or old in _homes_roots():
+        return False
+    return system_disk.on_it(old)
+
+
 def smb_forces(share: Any) -> bool:
     """The file server opens every file of this share as one user or group."""
     return bool(

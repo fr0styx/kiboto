@@ -256,6 +256,13 @@ class WebdavEngine:
 
             # the app's own folders stay hidden whatever a user's root is (SEC-3)
             cmd += protected_rclone_excludes(config.POOL_PATH if os.path.exists(proxy_script) else root)
+            if proc_env is not None and os.path.exists(proxy_script):
+                from backend.services import share_homes
+
+                # the homes inside a pool hidden from everyone: an administrator keeps that pool
+                hidden, hidden_env = share_homes.hidden_homes(config.POOL_PATH)
+                cmd += hidden
+                proc_env.update(hidden_env)
             from backend.services.ransomware_guard import writes_frozen
 
             if cfg.get("read_only") or writes_frozen():

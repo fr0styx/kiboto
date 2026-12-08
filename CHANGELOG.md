@@ -294,6 +294,8 @@ The WebDAV page and the family portal say when it is the sign-in hours that keep
 
 Lost phone counts the family portal sessions it ended.
 
+A private-folders folder left on Kiboto OS's system disk by an earlier install is no longer shown over SFTP, WebDAV or the WebDAV page.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -827,6 +829,8 @@ Apps moved off the system disk always go to the apps' pool, so their backups and
 Force eject of a busy pool now works: Kiboto lists the programs holding files on it, and after you agree stops Kiboto's own services cleanly and closes the others (ended after 10 seconds) before ejecting; the system and Kiboto itself are never stopped.
 
 SFTP accounts can upload into their own folder again, and an upload the folder refuses over SFTP or WebDAV now ends in an error instead of looking finished.
+
+On Kiboto OS an administrator sees the pool that holds people's private folders again over SFTP and WebDAV, with its shared folders and without other people's private folders.
 
 #### New
 

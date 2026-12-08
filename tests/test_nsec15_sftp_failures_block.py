@@ -115,7 +115,7 @@ def test_main_gives_rclone_the_log(monkeypatch, tmp_path):
         "backend.owned.for_helper", lambda folder, ours: seen.update(ours=ours) or {"umask": 0o002, "group": 100}
     )
     monkeypatch.setattr("backend.hardware.pal_storage.get_storage_platform", no_platform)
-    monkeypatch.setattr(sf, "rclone_command", lambda internal, cache: ["rclone"])
+    monkeypatch.setattr(sf, "rclone_command", lambda internal, cache, hidden=None: ["rclone"])
     monkeypatch.setattr("backend.rclone_bin.why_not_for_sftp", lambda binary="", **_kw: "")  # new enough
     monkeypatch.setattr(sf, "internal_port", lambda p: 1)
     monkeypatch.setattr(sf.asyncio, "run", lambda coro: coro.close() or 0)

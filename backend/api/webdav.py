@@ -414,16 +414,17 @@ async def _proxy_webdav(request: Request, path: str = ""):
     return await forward(request, path, engine.internal_port(), gate(), prefix="/webdav")
 
 
-def _others_private_for(user_info: dict[str, Any]) -> Any:
+def _others_private_for(user_info: dict[str, Any], pool_path: str = "") -> Any:
     """For an administrator, who is served all of the storage: whether a path is in another person's
-    private folder, which the page neither lists nor opens (OS10-SEC-2). None for everyone else,
-    who is served their own folder only."""
+    private folder, which the page neither lists nor opens (OS10-SEC-2), or in a homes folder left on
+    Kiboto OS's system disk while the homes are on a pool. None for everyone else, who is served
+    their own folder only."""
     if not user_info.get("is_admin"):
         return None
     from backend.services import share_homes
 
     name = str(user_info.get("username") or "")
-    return lambda path: share_homes.others_private(path, name)
+    return lambda path: share_homes.others_private(path, name) or share_homes.left_on_system_disk(path, pool_path)
 
 
 def _home_made(username: str) -> str:
@@ -501,7 +502,7 @@ async def webdav_proxy_subpath(request: Request, path: str):
         logger.warning(f"[WEBDAV] Directory traversal attempt rejected: {one_line(path)} -> {one_line(abs_target)}")
         raise HTTPException(status_code=403, detail="Access denied: path traversal detected.")
 
-    hide = _others_private_for(user_info)
+    hide = _others_private_for(user_info, base_pool)
     if hide is not None and hide(abs_target):
         # an administrator opens other people's private folders only in Files, after their password
         raise HTTPException(status_code=404, detail="The requested file or directory does not exist.")
