@@ -45,6 +45,29 @@ def test_a_link_in_place_of_the_machines_folder_is_refused(pool, monkeypatch, tm
     assert os.listdir(target) == []
 
 
+def test_an_existing_name_through_a_link_is_refused_not_answered_folder(pool, monkeypatch, tmp_path):
+    """A trial: place_make for a machine already in the linked folder answered OK "folder", as the
+    name's existence was asked before the machines' folder was checked."""
+    target = tmp_path / "elsewhere"
+    (target / "vm-aaa").mkdir(parents=True)
+    (pool / "vms").symlink_to(target)
+    monkeypatch.setattr(pool_places, "vms_root", lambda d: str(pool / "vms"))
+    with pytest.raises(vm_places.PlaceRefused):
+        vm_places.make_here("vm-aaa")
+
+
+def test_a_machines_own_folder_that_is_a_link_is_refused(pool, monkeypatch, tmp_path):
+    (tmp_path / "elsewhere").mkdir()
+    (pool / "vms").mkdir()
+    (pool / "vms" / "vm-bbb").symlink_to(tmp_path / "elsewhere")
+    monkeypatch.setattr(pool_places, "vms_root", lambda d: str(pool / "vms"))
+    with pytest.raises(vm_places.PlaceRefused, match="is a link"):
+        vm_places.make_here("vm-bbb")
+    (pool / "vms" / "vm-ccc").mkdir()
+    monkeypatch.setattr(vm_places, "kind", lambda path: "folder")
+    assert vm_places.make_here("vm-ccc") == "folder"  # a real one that is there is answered as before
+
+
 def test_a_place_the_pool_list_names_is_not_a_pool_in_the_door(pool, monkeypatch, tmp_path):
     monkeypatch.setattr(pool_places, "vms_root", lambda d: "/run/modprobe.d")
     with pytest.raises(vm_places.PlaceRefused):

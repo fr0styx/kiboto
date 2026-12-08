@@ -170,15 +170,20 @@ def make_here(vm_id: str) -> str:
     folder above it."""
     from backend import owned
 
-    path = path_of(vm_store.checked_vm_id(vm_id))
-    if os.path.exists(path):
-        return kind(path)
+    vm_id = vm_store.checked_vm_id(vm_id)
+    # the machines' folder first (inside the door root() refuses a link on the way to it), then the
+    # machine's own: a name that is there already counts only as a real folder, never through a link
     if not managed():
         raise PlaceRefused("The machines' folder is not on a pool here.")
+    top = root()
+    path = os.path.join(top, vm_id)
+    if os.path.islink(path):
+        raise PlaceRefused("The machine's folder is a link, not a folder.")
+    if os.path.exists(path):
+        return kind(path)
     make = getattr(_pal(), "_make_share_dir", None)
     if make is None:
         return "missing"
-    top = root()
     if not os.path.exists(top):
         make(top)
         _give_to_web_user(top)
