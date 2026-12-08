@@ -442,6 +442,14 @@ export class FmSidebarTree {
         </div>`
             : ''
         }
+        ${
+          canOpen('duplicates', currentUser()) // its one action moves copies to the Recycle Bin: not for guests
+            ? `<div class="fm-tree-item" data-free-space role="button" tabindex="0" data-i18n-title="fsp.hint" title="${escapeHtml(t('fsp.hint', 'Files kept more than once, of every kind'))}">
+          <span class="fm-tree-icon" aria-hidden="true">🧹</span>
+          <span class="fm-tree-label">${escapeHtml(t('fsp.title', 'Free up space'))}</span>
+        </div>`
+            : ''
+        }
         <div class="fm-tree-item" data-photos-app role="button" tabindex="0">
           <span class="fm-tree-icon" aria-hidden="true">📷</span>
           <span class="fm-tree-label">${escapeHtml(t('photos.title', 'Photos'))}</span>
@@ -538,6 +546,7 @@ export class FmSidebarTree {
         else if (p) this.fm.loadPath(p);
         else if ('recent' in item.dataset) this.fm.showRecent?.();
         else if ('sharedLinks' in item.dataset) import('./shared-links.js').then((m) => m.openSharedLinks());
+        else if ('freeSpace' in item.dataset) import('./fm-free-space.js').then((m) => m.openFreeSpace());
         else if ('photosApp' in item.dataset) import('./photos-app/photos-app.js').then((m) => m.openPhotos());
         else if ('videosApp' in item.dataset) import('./videos/videos-app.js').then((m) => m.openVideosApp());
         else if (item.dataset.mediaPath) openContinueItem(item, openFilePreviewModal);
