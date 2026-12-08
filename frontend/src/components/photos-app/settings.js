@@ -226,7 +226,8 @@ export async function openSettings(/** @type {HTMLElement} */ win, /** @type {Sh
   }
   const admin = Boolean(st.is_admin && st.household);
   let tab = opts.tab === 'household' && admin ? 'household' : 'me';
-  win.insertAdjacentHTML('beforeend', String(sheetHtml(admin, tab)));
+  // inside the app's area, under the title bar, so the window's own buttons stay in reach
+  (win.querySelector('.pa-layout') || win).insertAdjacentHTML('beforeend', String(sheetHtml(admin, tab)));
   const sheet = /** @type {HTMLElement} */ (win.querySelector('[data-pa-settings]'));
   const panel = /** @type {HTMLElement} */ (sheet.querySelector('[data-set-panel]'));
   // focus stays in the sheet (Tab, Escape) and goes back to the gear when it closes (OS10-UI-7)

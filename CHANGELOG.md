@@ -898,6 +898,8 @@ Turning a virtual machine off with Force off no longer leaves it listed among th
 
 Drive Health on a virtual machine's disks: the model reads "Virtual disk", no self-test is offered on a disk that has none, and the line about the oldest drive only shows with a number of years.
 
+Photo settings opens as a solid panel inside the Photos window instead of a see-through sheet over all of it.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
