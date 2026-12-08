@@ -882,6 +882,8 @@ Saying no to waking a sleeping disk in File Explorer now really leaves it asleep
 
 Opening File Explorer no longer wakes a sleeping disk that holds one of your favorite folders.
 
+Folder sizes in File Explorer no longer wake a sleeping disk to say that it is asleep.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

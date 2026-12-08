@@ -362,6 +362,10 @@ def _one_size(raw: str, principal: AuthenticatedPrincipal) -> dict:
 
     if under_remotes(raw):  # the remotes folder or a cloud folder is never walked to count it (ADR 0021)
         return _size_answer("too_big")
+    from backend.api.files.browse import asleep_by_words
+
+    if asleep_by_words(raw):  # from the path's words: resolving its links would read the sleeping disk
+        return _size_answer("asleep")
     try:
         target = _contained(raw, must_exist=False)
     except HTTPException:

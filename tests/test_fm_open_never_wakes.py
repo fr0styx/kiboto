@@ -89,3 +89,12 @@ def test_the_favorites_list_leaves_a_sleeping_disk_alone(client, auth_headers, d
         "asleep": True,
     }
     assert by_path[str(awake)]["available"] is True and "asleep" not in by_path[str(awake)]
+
+
+def test_folder_sizes_say_asleep_without_reading_the_disk(client, auth_headers, disk):
+    sleeping, _awake, touched, _state = disk
+    folder = str(sleeping / "deep" / "folder")
+    r = client.post("/api/fs/folder-sizes", json={"paths": [folder]}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["sizes"][folder]["state"] == "asleep"
+    assert touched == []  # the path's links are resolved only on an awake disk
