@@ -868,6 +868,8 @@ Drive Health on a Kiboto OS machine in a VM shows the history, timeline and copy
 
 Making a folder inside a locked or read-only folder now says so in plain words instead of reporting a server error.
 
+Earlier versions and the private folder's days show when each snapshot was taken, newest first.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

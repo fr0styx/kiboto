@@ -70,6 +70,24 @@ def is_subvolume(path: str) -> bool:
         return False
 
 
+_AUTO_STAMP = re.compile(r"@auto-(\d{8})-(\d{4})(\d{2})?$")
+
+
+def _snapshot_time(name: str, path: str) -> float:
+    """When a snapshot was taken. Kiboto's own names carry it ("<share>@auto-YYYYMMDD-HHMM", in UTC);
+    the top folder's mtime is the share's, not the snapshot's, so it is only the fallback for other names."""
+    import calendar
+
+    m = _AUTO_STAMP.search(name)
+    if m:
+        with contextlib.suppress(ValueError):  # only looks like Kiboto's ("@auto-20261399-2500"): the folder's time
+            return float(calendar.timegm(time.strptime(m.group(1) + m.group(2) + (m.group(3) or "00"), "%Y%m%d%H%M%S")))
+    try:
+        return os.stat(path).st_mtime
+    except OSError:
+        return 0.0
+
+
 def _mount_rows(mounts: str = "/proc/mounts") -> list[tuple[str, str, str]]:
     try:
         with open(mounts, encoding="utf-8") as f:
@@ -2789,11 +2807,10 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                         continue
                     p = os.path.join(snaps_dir, entry)
                     if os.path.isdir(p):
-                        stat = os.stat(p)
                         item = {
                             "name": entry,
                             "path": p,
-                            "created_at": stat.st_mtime,
+                            "created_at": _snapshot_time(entry, p),
                             "pool_id": pool_id,
                             "worm_mode": None,
                             "retention_until": None,
