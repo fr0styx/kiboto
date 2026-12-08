@@ -494,11 +494,12 @@ describe('Pinned', () => {
   it('a newly shared app goes in when the row has room; the person’s pins stay theirs', async () => {
     user = MEMBER;
     localStorage.setItem(model.PINS_STORE, JSON.stringify(['fm', 'management']));
-    replies['/api/apps/mine'] = { apps: [] };
+    // one app shared before: with twelve entries or fewer Start is one grid without Pinned
+    replies['/api/apps/mine'] = { apps: [app('jellyfin')] };
     await openStart();
     panel.close();
     src.resetSources();
-    replies['/api/apps/mine'] = { apps: [app('immich')] };
+    replies['/api/apps/mine'] = { apps: [app('jellyfin'), app('immich')] };
     await openStart();
     expect(model.storedPins()).toEqual(['fm', 'docker:immich', 'management']);
     pick(menu(tile('docker:immich', 'pinned')), 'Unpin from Start').click();

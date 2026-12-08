@@ -25,7 +25,7 @@ vi.mock('../components/transfer-center.js', () => ({ transferCenter: { toggle: t
 vi.mock('../components/management/duplicates.js', () => ({ openDuplicates: tools.openDuplicates }));
 vi.mock('../components/container-network-map.js', () => ({ openNetworkMap: tools.openNetworkMap }));
 
-const { APPS, APP_GROUPS, appById } = await import('../app-registry.js');
+const { APPS, APP_GROUPS, APP_VIEWS, VIEW_ALIASES, appById } = await import('../app-registry.js');
 const { KNOWN_APPS } = await import('../components/dock/apps.js');
 const { ROUTES } = await import('../router.js');
 const { ROUTE_SCOPES, canOpen } = await import('../route-access.js');
@@ -103,9 +103,30 @@ describe('the registry itself', () => {
   });
 
   it('lists the tools that open from cold and the Settings places a household looks for', () => {
-    for (const id of ['versions', 'links', 'transfers', 'duplicates', 'netmap', 'recycle'])
+    for (const id of ['versions', 'transfers', 'duplicates', 'netmap', 'recycle'])
       expect(appById(id)?.kind, id).toBe('tool');
     for (const id of ['storage', 'backup', 'users', 'calendar']) expect(appById(id)?.kind, id).toBe('page');
+  });
+
+  it('each view opens in an app with a dock launcher and an opener for it; each alias has its view, under the old id', async () => {
+    const { APP_VIEW_OPENERS } = await import('../components/dock/apps.js');
+    const ids = APP_VIEWS.map((v) => v.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const v of APP_VIEWS) {
+      expect(KNOWN_APPS, v.id).toHaveProperty([v.app]);
+      expect(typeof APP_VIEW_OPENERS[v.app]?.[v.view], v.id).toBe('function');
+      expect(ROUTE_SCOPES, v.id).toHaveProperty([v.route]); // gated like the app's own way to it
+      expect(appById(v.id), v.id).toBeNull(); // no longer an app of its own
+      if (v.icon) expect(INDEX, `${v.id}: ${v.icon}`).toContain(`<symbol id="${v.icon.slice(1)}"`);
+    }
+    for (const [old, to] of Object.entries(VIEW_ALIASES)) {
+      expect(
+        APP_VIEWS.find((v) => v.id === old),
+        old
+      ).toMatchObject(to);
+      expect(appById(old), old).toBeNull();
+    }
+    expect(VIEW_ALIASES.links).toEqual({ app: 'fm', view: 'shared-links' });
   });
 
   it('every title is a literal t() call whose English is the en.js text (en-boot stays small)', async () => {
@@ -186,7 +207,9 @@ describe('every launcher maps to one registry entry', () => {
     // links that are not places of their own (the clock dialog, the card slots, a pane of General),
     // #/settings (Security's group, for older alert links), and Connections, which Spotlight does not list yet
     const notPlaces = ['time', 'cards', 'machine', 'settings', 'connections'];
-    const gaps = Object.keys(ROUTES).filter((r) => !entriesFor(r).length && !inSpotlightPages(r));
+    // an old entry's route opens its new home through its alias (app-registry.js VIEW_ALIASES)
+    const moved = (r) => Object.keys(VIEW_ALIASES).some((old) => targetOf(r) === `app:${old}`);
+    const gaps = Object.keys(ROUTES).filter((r) => !entriesFor(r).length && !inSpotlightPages(r) && !moved(r));
     expect(gaps.sort().join(' ')).toEqual([...notPlaces].sort().join(' '));
     for (const r of Object.keys(ROUTES)) expect(entriesFor(r).length, r).toBeLessThanOrEqual(1);
   });

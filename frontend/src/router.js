@@ -2,8 +2,8 @@
  * Deep links (UX-4): #/apps, #/apps/catalog, #/files, #/photos, #/videos, #/storage, #/shares, #/backup,
  * #/users, #/network, #/power, #/ai, #/vms, #/settings open the one place that does that job; the sidebar's
  * names since SET-18 too: #/people, #/folders, #/kib, #/away, #/notifications, #/security, #/general;
- * the tools that open from cold (app-registry.js): #/bin, #/versions, #/links, #/transfers, #/duplicates,
- * #/apps/map, #/jobs.
+ * the tools that open from cold (app-registry.js): #/bin, #/versions, #/transfers, #/duplicates,
+ * #/apps/map, #/jobs; #/links opens File Explorer's Shared by me.
  */
 import { KibotoEventBus } from './event-bus.js';
 
@@ -45,7 +45,8 @@ export const ROUTES = {
   // the tools that open from cold (app-registry.js): each loads its own module on first use
   bin: () => window.openRecycleBin?.(),
   versions: () => tool(import('./components/snapshot-browser.js'), (m) => m.openOwnVersions()),
-  links: () => tool(import('./components/shared-links.js'), (m) => m.openSharedLinks()),
+  // Links I shared lives in File Explorer now (app-registry.js VIEW_ALIASES): opened there, or a word on why not
+  links: () => KibotoEventBus.emit('app:open', { id: 'links' }),
   // pressed again, Transfers closes, as File Explorer's button does
   transfers: () => tool(import('./components/transfer-center.js'), (m) => m.transferCenter.toggle()),
   duplicates: () => tool(import('./components/management/duplicates.js'), (m) => m.openDuplicates()),

@@ -822,6 +822,8 @@ Video player: night mode in the sound menu makes loud scenes quieter and voices 
 
 Videos: "Save for offline" on a film's page makes a smaller 720p copy on the NAS in the background, which you then download to your phone. It is off until an administrator gives these copies room in Video settings; copies never wake a sleeping drive, and they go when the film changes or is deleted.
 
+Links I shared moved out of the Start menu into File Explorer, where its side panel lists your links under Shared by me; Start's search still finds it by its old name and opens it there, and old pins and desktop shortcuts of it open it there too.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

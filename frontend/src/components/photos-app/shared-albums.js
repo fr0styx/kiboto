@@ -1,6 +1,6 @@
 // Shared family albums in the Photos app: everyone invited (people and groups) adds photos; each
 // person sees the photos in folders they may open. The maker can make a share link for outsiders
-// with today's share links (listed under "Links I shared").
+// with today's share links (listed in File Explorer under "Shared by me").
 import { html, raw } from '../../html.js';
 import { getLanguage, t } from '../../i18n.js';
 import { showToast, showDangerConfirm, showPromptToast } from '../../toast.js';
@@ -196,12 +196,12 @@ async function sendLink(
     const made = days
       ? t(
           'phs.link_made_days',
-          'Anyone with this link sees the photos you added to this album. Days before it stops working: {n}. Stop it sooner under Links I shared.',
+          'Anyone with this link sees the photos you added to this album. Days before it stops working: {n}. Stop it sooner in File Explorer under Shared by me.',
           { n: days }
         )
       : t(
           'phs.link_made_never',
-          'Anyone with this link and its password sees the photos you added to this album until you stop it under Links I shared.'
+          'Anyone with this link and its password sees the photos you added to this album until you stop it in File Explorer under Shared by me.'
         );
     slot.innerHTML = html`<div class="pa-link" role="status">
       <p class="pa-note">${made}</p>

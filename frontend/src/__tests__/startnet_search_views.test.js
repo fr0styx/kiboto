@@ -95,7 +95,7 @@ afterEach(() => {
   off();
   panel.close();
   KibotoEventBus.emit('session:user', null);
-  APP_VIEWS.splice(0, APP_VIEWS.length); // the registry's table starts empty
+  APP_VIEWS.splice(APP_VIEWS.indexOf(VIEW), 1); // only the test's own entry: the registry's stay
 });
 
 describe('the model: which views a person finds', () => {

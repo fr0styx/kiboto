@@ -438,7 +438,7 @@ export class FmSidebarTree {
           canOpen('links', currentUser()) // Start's rule: only for people who can make and list links
             ? `<div class="fm-tree-item" data-shared-links role="button" tabindex="0">
           <span class="fm-tree-icon" aria-hidden="true">🔗</span>
-          <span class="fm-tree-label">${escapeHtml(t('links.title', 'Links I shared'))}</span>
+          <span class="fm-tree-label">${escapeHtml(t('fm.shared_by_me', 'Shared by me'))}</span>
         </div>`
             : ''
         }

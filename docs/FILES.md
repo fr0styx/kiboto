@@ -68,6 +68,10 @@ yourself.
 - **Send me files**: a link others use to upload into one of your folders. The activity log
   notes each file that arrives.
 
+**Shared by me** in the File Explorer's side panel lists every link you made, with what it opens
+and how long it works, and stops one. It was **Links I shared** in the Start menu; the Start
+menu's search still finds it by that name and opens it here.
+
 ## Videos
 
 **Videos** (in the dock, and in the File Explorer's sidebar) shows Continue watching, Recently

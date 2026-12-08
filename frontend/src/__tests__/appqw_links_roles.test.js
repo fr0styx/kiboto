@@ -15,8 +15,8 @@ vi.mock('../api.js', () => ({
 }));
 
 const { canOpen, hasScope } = await import('../route-access.js');
-const { APPS } = await import('../app-registry.js');
-const { visibleApps } = await import('../components/start/start-model.js');
+const { APPS, APP_VIEWS } = await import('../app-registry.js');
+const { viewItems, visibleApps } = await import('../components/start/start-model.js');
 const { FmSidebarTree } = await import('../components/file-manager-helpers.js');
 
 // the system roles (backend/users_db.py DEFAULT_ROLES)
@@ -47,11 +47,13 @@ describe('Links I shared, by role', () => {
     expect(canOpen('links', null)).toBe(true); // shown until the account is known
   });
 
-  it('is listed in Start (and its phone list) only for them', () => {
+  it('Start (and its phone list) finds it in search only for them, and lists it for nobody', () => {
     const ctx = (user) => ({ user, canOpen, hasScope, advancedOn: () => true, hasLcd: () => false });
     for (const role of Object.keys(ROLES)) {
       const ids = visibleApps(APPS, ctx(person(role))).map((a) => a.id);
-      expect(ids.includes('links'), role).toBe(MAY.includes(role));
+      expect(ids.includes('links'), role).toBe(false); // it lives in File Explorer (startnet-3)
+      const found = viewItems(APP_VIEWS, APPS, ctx(person(role)), () => {}).map((i) => i.key);
+      expect(found.includes('links'), role).toBe(MAY.includes(role));
     }
   });
 

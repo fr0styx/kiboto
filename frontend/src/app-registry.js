@@ -99,15 +99,6 @@ export const APPS = [
     route: 'versions',
   },
   {
-    id: 'links',
-    kind: 'tool',
-    title: () => t('links.title', 'Links I shared'),
-    icon: '#i-globe',
-    group: 'files',
-    keywords: ['share link', 'shared', 'public link', 'send a file'],
-    route: 'links',
-  },
-  {
     id: 'transfers',
     kind: 'tool',
     title: () => t('transfers.title', 'Transfers'),
@@ -327,7 +318,18 @@ export const APPS = [
  * who may open both.
  * @type {AppView[]}
  */
-export const APP_VIEWS = [];
+export const APP_VIEWS = [
+  // Links I shared, once an entry of its own in Start: now File Explorer's "Shared by me"
+  {
+    id: 'links',
+    app: 'fm',
+    view: 'shared-links',
+    route: 'links',
+    title: () => t('links.title', 'Links I shared'),
+    icon: '#i-globe',
+    keywords: ['share link', 'shared', 'shared by me', 'public link', 'send a file'],
+  },
+];
 
 /** Ids that were stored under another name and are read as their app's id: pins, open windows and
  *  desktop shortcuts saved before keep working, and the stored values stay as they are, so an older
@@ -343,7 +345,7 @@ export const APP_ALIASES = { smart: 'drive-health' };
  * them). The view's APP_VIEWS entry carries the old id as its own, so search finds it by its old name.
  * @type {Record<string, {app: string, view: string}>}
  */
-export const VIEW_ALIASES = {};
+export const VIEW_ALIASES = { links: { app: 'fm', view: 'shared-links' } };
 
 /** The app and view an old id now opens (or a view's own id: a desktop shortcut Start added for a
  *  search result), or null. */

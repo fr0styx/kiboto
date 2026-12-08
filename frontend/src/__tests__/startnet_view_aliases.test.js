@@ -52,7 +52,7 @@ const start = await import('../components/start/start-button.js');
 const panel = await import('../components/start/start-panel.js');
 const phone = await import('../components/start/start-phone.js');
 const src = await import('../components/start/start-sources.js');
-const { canPin } = await import('../components/dock/apps.js');
+const { APP_VIEW_OPENERS, canPin } = await import('../components/dock/apps.js');
 const { launchShortcut } = await import('../components/desktop-shortcuts.js');
 
 // the system roles (backend/users_db.py DEFAULT_ROLES)
@@ -65,9 +65,9 @@ const ROLES = {
 const person = (role) => ({ id: `u-${role}`, role_id: role, username: role, scopes: ROLES[role], ai: { chat: false } });
 const MAY = ['superadmin', 'share_user']; // who may open the view (route-access.js links)
 
-// an old entry, now File Explorer's links view; its view carries the old id
+// an old entry, now a view of File Explorer gated like its links place; its view carries the old id
 const OLD = 'zz-old';
-const VIEW = { id: OLD, app: 'fm', view: 'shared-links', route: 'links', title: () => 'Quokka links' };
+const VIEW = { id: OLD, app: 'fm', view: 'zz-quokka', route: 'links', title: () => 'Quokka links' };
 const CLOSED = 'Quokka links is now in File Explorer. Your account cannot open it there.';
 
 const $ = (s) => /** @type {HTMLElement} */ (document.querySelector(s));
@@ -86,7 +86,8 @@ beforeEach(() => {
   localStorage.clear();
   document.body.innerHTML = '<button id="elsewhere">x</button>';
   APP_VIEWS.push(VIEW);
-  VIEW_ALIASES[OLD] = { app: 'fm', view: 'shared-links' };
+  VIEW_ALIASES[OLD] = { app: 'fm', view: 'zz-quokka' };
+  APP_VIEW_OPENERS.fm['zz-quokka'] = APP_VIEW_OPENERS.fm['shared-links']; // opens as the links list does
   w.openFileManager = vi.fn();
   openSharedLinks.mockClear();
   toasts.length = 0;
@@ -97,14 +98,15 @@ afterEach(() => {
   off();
   panel.close();
   KibotoEventBus.emit('session:user', null);
-  APP_VIEWS.splice(0, APP_VIEWS.length); // the registry's tables start empty
+  APP_VIEWS.splice(APP_VIEWS.indexOf(VIEW), 1); // only the test's own entry: the registry's stay
   delete VIEW_ALIASES[OLD];
+  delete APP_VIEW_OPENERS.fm['zz-quokka'];
   delete w.openFileManager;
 });
 
 describe('the alias table', () => {
   it('maps an old id to its new app and view; anything else is no alias', () => {
-    expect(movedTo(OLD)).toEqual({ app: 'fm', view: 'shared-links' });
+    expect(movedTo(OLD)).toEqual({ app: 'fm', view: 'zz-quokka' });
     expect(movedTo('fm')).toBeNull();
     expect(movedTo('constructor')).toBeNull();
     expect(movedTo('')).toBeNull();
@@ -150,7 +152,7 @@ describe('opening an old id (a desktop shortcut, a link, any launcher)', () => {
 
   it('a view asked for directly is checked the same way', async () => {
     KibotoEventBus.emit('session:user', person('guest'));
-    KibotoEventBus.emit('app:open', { id: 'fm', view: 'shared-links' });
+    KibotoEventBus.emit('app:open', { id: 'fm', view: 'zz-quokka' });
     await vi.waitFor(() => expect(toasts).toEqual([[CLOSED, 'info']]));
     expect(w.openFileManager).not.toHaveBeenCalled();
   });
@@ -184,7 +186,7 @@ describe('Start pins of the old id, per role', () => {
       expect(tile.textContent).toContain('Quokka links');
       tile.click();
       if (MAY.includes(role)) {
-        expect(seen, role).toEqual([{ id: 'fm', view: 'shared-links' }]);
+        expect(seen, role).toEqual([{ id: 'fm', view: 'zz-quokka' }]);
         expect(toasts, role).toEqual([]);
       } else {
         expect(seen, role).toEqual([]); // nothing opens
@@ -247,7 +249,7 @@ describe("the phone's Pinned", () => {
     localStorage.setItem(model.PINS_STORE, JSON.stringify(['fm', OLD]));
     await show('share_user');
     row(OLD).click();
-    expect(seen).toEqual([{ id: 'fm', view: 'shared-links' }]);
+    expect(seen).toEqual([{ id: 'fm', view: 'zz-quokka' }]);
     phone.resetPhoneApps();
     src.resetSources();
     seen = [];
@@ -294,9 +296,10 @@ describe("Settings' default pins per role (start-defaults.js)", () => {
   });
 
   it('the model names the closed entries by the view, never search entries', () => {
-    const items = model.closedAliasItems(VIEW_ALIASES, APP_VIEWS, APPS, new Set(), () => {});
+    const aliases = { [OLD]: VIEW_ALIASES[OLD] };
+    const items = model.closedAliasItems(aliases, APP_VIEWS, APPS, new Set(), () => {});
     expect(items.map((i) => [i.key, i.name, i.listed, i.closed])).toEqual([[OLD, 'Quokka links', false, true]]);
-    expect(model.closedAliasItems(VIEW_ALIASES, APP_VIEWS, APPS, new Set([OLD]), () => {})).toEqual([]);
+    expect(model.closedAliasItems(aliases, APP_VIEWS, APPS, new Set([OLD]), () => {})).toEqual([]);
     const bare = model.closedAliasItems({ 'zz-bare': { app: 'nothing', view: 'x' } }, [], APPS, new Set(), () => {});
     expect(bare[0]).toMatchObject({ key: 'zz-bare', name: 'zz-bare', icon: '#i-grid', group: 'tools' });
   });
