@@ -194,6 +194,7 @@ class PhotosPrefsIn(BaseModel):
     my_uploads: bool | None = None
     link_days: int | None = None
     link_password: bool | None = None
+    folder: str | None = Field(default=None, max_length=photo_settings.MAX_FOLDER)
 
 
 class PhotosHouseholdIn(BaseModel):

@@ -41,7 +41,7 @@ export const S = {
   /** @type {any} the person's own photo settings (For me), from the overview */ prefs: null,
   /** @type {any} */ albums: null,
   /** @type {{title: string, chosen: Set<string>, done: (paths: string[]) => void, items?: any[]}|null} */ pick: null,
-  folder: '', // the folder the Folders view showed last ("" for the top)
+  folder: '', // the folder the Folders view showed last ("" for the top), kept in the person's settings
   started: false, // the first open follows the person's "Start with" (Timeline or Folders)
   seq: 0, // the view drawn last: a slower, older one that answers after it is dropped
   opens: 0, // openPhotos calls: a later one takes over from an earlier one still loading the overview
@@ -573,11 +573,19 @@ const foldersCtx = {
   bindTiles,
   switcher: switchHtml,
   bindSwitch,
-  remember: (/** @type {string} */ path) => {
-    S.folder = path;
-  },
+  remember: (/** @type {string} */ path) => rememberFolder(path),
   openSettings: (/** @type {any} */ opts) => showSettings(opts),
 };
+
+/** The folder Folders shows: kept in the person's own photo settings, so Photos opens there on any
+ *  device. A failed save only loses next time's folder. */
+export function rememberFolder(/** @type {string} */ path) {
+  S.folder = path;
+  if (!S.prefs || S.prefs.folder === path) return null;
+  S.prefs = { ...S.prefs, folder: path };
+  if (S.overview) S.overview.prefs = S.prefs;
+  return photosApi.setMine({ folder: path }).catch(() => null);
+}
 
 /** Shows one of the views; `then` draws something else in it instead (e.g. an album). */
 export function setView(/** @type {string} */ view, /** @type {(() => void)|undefined} */ then = undefined) {
@@ -621,7 +629,8 @@ export function setView(/** @type {string} */ view, /** @type {(() => void)|unde
     same: () => import('./look-alike.js').then((m) => m.renderLookAlike(ctx)),
     people: () => renderPeople(ctx),
     shared: () => renderShared(ctx),
-    folders: () => renderFolders(foldersCtx, S.folder),
+    // the folder kept in the settings may be gone or no longer allowed: then the top, quietly
+    folders: () => renderFolders(foldersCtx, S.folder, { quiet: Boolean(S.folder) && S.folder === S.prefs?.folder }),
   };
   return /** @type {Record<string, () => any>} */ (draw)[view]?.();
 }
@@ -665,6 +674,7 @@ export async function openPhotos(
     return win;
   }
   if (opts.folder) S.folder = opts.folder;
+  else if (!S.started) S.folder = S.overview?.prefs?.folder || ''; // where this person left Folders, on any device
   applyPrefs(S.overview?.prefs || null, false);
   S.started = true;
   const first = fresh && S.prefs?.start === 'folders' ? 'folders' : asked;

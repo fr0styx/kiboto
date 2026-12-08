@@ -52472,6 +52472,18 @@
    },
    "PhotosPrefsIn": {
     "properties": {
+     "folder": {
+      "anyOf": [
+       {
+        "maxLength": 4096,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Folder"
+     },
      "group": {
       "anyOf": [
        {

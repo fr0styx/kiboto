@@ -83,8 +83,9 @@ function noFoldersHtml(/** @type {any} */ ov) {
   );
 }
 
-/** Draws the Folders view at `path` ("" for the top) into ctx.main. */
-export async function renderFolders(/** @type {FoldersCtx} */ ctx, path = '') {
+/** Draws the Folders view at `path` ("" for the top) into ctx.main; `quiet`: a folder that is gone
+ *  falls back to the top without a word (the one kept from last time). */
+export async function renderFolders(/** @type {FoldersCtx} */ ctx, path = '', { quiet = false } = {}) {
   const my = ctx.turn();
   const box = ctx.main;
   box.scrollTop = 0; // a folder opened starts at its top
@@ -96,7 +97,7 @@ export async function renderFolders(/** @type {FoldersCtx} */ ctx, path = '') {
     if (!ctx.isCurrent(my)) return null;
     // a folder that is gone from Photos' list: back to the top instead of a dead end
     if (path && /** @type {any} */ (err)?.body?.error === 'not_a_photo_folder') {
-      showToast(errorText(err), 'warn');
+      if (!quiet) showToast(errorText(err), 'warn');
       ctx.remember('');
       return renderFolders(ctx, '');
     }

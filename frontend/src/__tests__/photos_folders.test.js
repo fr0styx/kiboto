@@ -205,6 +205,47 @@ describe('in the window', () => {
     expect(view().querySelector('.pa-title').textContent).toBe('Trips');
   });
 
+  it('opens where the person left Folders, on any device, and keeps each folder walked to', async () => {
+    app.S.started = false;
+    const prefs = { start: 'folders', people: true, map: true, on_this_day: true, folder: '/mnt/user/Photos/Trips' };
+    answers['/api/photos/overview'] = { ...overview, prefs };
+    await app.openPhotos();
+    await flush();
+    expect(view().querySelector('.pa-title').textContent).toBe('Trips');
+    expect(calls.filter((c) => c[0] === 'PUT')).toEqual([]); // the folder it opened at is saved already
+    view().querySelector('[data-crumb="/mnt/user/Photos"]').click();
+    await flush();
+    expect(calls.filter((c) => c[0] === 'PUT').at(-1)).toEqual([
+      'PUT',
+      '/api/photos/settings/me',
+      { folder: '/mnt/user/Photos' },
+    ]);
+    expect(app.S.prefs.folder).toBe('/mnt/user/Photos');
+    // a save that fails loses only next time's folder
+    answers['PUT /api/photos/settings/me'] = new Error('down');
+    view().querySelector('[data-crumb=""]').click();
+    await flush();
+    expect(view().querySelector('.pa-title').textContent).toBe('All folders');
+    expect(toasts).toEqual([]);
+  });
+
+  it('a kept folder that is gone or no longer allowed opens the top without a word', async () => {
+    app.S.started = false;
+    const gone = Object.assign(new Error('nope'), { body: { error: 'not_a_photo_folder' } });
+    answers['/api/photos/folders'] = (url) => {
+      if (url.includes('path=%2F')) throw gone;
+      return TOP;
+    };
+    const prefs = { start: 'folders', people: true, map: true, on_this_day: true, folder: '/mnt/user/Old' };
+    answers['/api/photos/overview'] = { ...overview, prefs };
+    await app.openPhotos();
+    await flush();
+    expect(view().querySelector('.pa-title').textContent).toBe('All folders');
+    expect(toasts).toEqual([]);
+    expect(app.S.folder).toBe('');
+    expect(calls.filter((c) => c[0] === 'PUT').at(-1)[2]).toEqual({ folder: '' });
+  });
+
   it('says when Kib still reads the folder, and shows a sleeping drive from the index without waking it', async () => {
     answers['/api/photos/folders'] = () =>
       TRIPS({ state: 'scanning', found: 5, days: [{ date: '', count: 1, items: [photo(1, { asleep: true })] }] });

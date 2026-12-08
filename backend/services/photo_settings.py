@@ -1,8 +1,8 @@
 """Photo settings: each person's own ("For me") and the household's ("Household", administrators).
 
 For me: how Photos starts and sorts (Timeline or Folders, newest or oldest first, by day, month or
-year), People (shown or not, people this person hides), Memories (On this day, year albums, dates
-to skip), the map (shown or not, how fine its squares are), whether the person's own phone uploads
+year) and the folder Folders showed last, People (shown or not, people this person hides),
+Memories (On this day, year albums, dates to skip), the map (shown or not, how fine its squares are), whether the person's own phone uploads
 show, and the default end of a new album link (30 days unless they pick 7 days or never) and
 whether it asks for a password (no by default).
 
@@ -36,6 +36,7 @@ LINK_DAYS = (0, 7, 30)  # 0: the link never ends (it then needs a password, as b
 CELLS = {"coarse": 5.0, "normal": 2.0, "fine": 0.5}
 MAX_HIDDEN = 500
 MAX_SKIPS = 366
+MAX_FOLDER = 4096
 DEFAULTS: dict[str, Any] = {
     "start": "timeline",
     "order": "newest",
@@ -50,6 +51,7 @@ DEFAULTS: dict[str, Any] = {
     "my_uploads": True,
     "link_days": 30,
     "link_password": False,
+    "folder": "",  # the folder Folders showed last ("" for the top); Photos checks it again on open
 }
 HOUSE_SWITCHES = ("raw", "jxl", "immich", "auto_add")
 RAW_EXTRA = frozenset(RAW_EXTS - {".dng"})  # DNG is read anyway
@@ -72,6 +74,12 @@ def _day(text: Any) -> str | None:
     return s if 1 <= month <= 12 and 1 <= day <= 31 else None
 
 
+def _a_folder(path: str) -> bool:
+    """Whether `path` can be the folder Folders showed last: "" (the top) or a full path. Whether
+    the person may still open it is asked when Photos shows it, never here."""
+    return path == "" or (path.startswith("/") and len(path) <= MAX_FOLDER and "\x00" not in path)
+
+
 def clean_prefs(raw: Any, base: dict[str, Any] | None = None) -> dict[str, Any]:
     """The person's settings with every value checked; a value missing or not allowed stays as
     it is in `base` (the defaults unless given)."""
@@ -89,6 +97,9 @@ def clean_prefs(raw: Any, base: dict[str, Any] | None = None) -> dict[str, Any]:
     if isinstance(hidden, list):
         ids = [int(i) for i in hidden if isinstance(i, int) and not isinstance(i, bool) and i > 0]
         out["hidden_people"] = sorted(set(ids))[:MAX_HIDDEN]
+    folder = raw.get("folder")
+    if isinstance(folder, str) and _a_folder(folder):
+        out["folder"] = folder
     skips = raw.get("skip_dates")
     if isinstance(skips, list):
         days = [d for d in (_day(s) for s in skips) if d]

@@ -1052,6 +1052,8 @@ A guest account can no longer change the colour of its initial.
 
 My account is one page in four groups (Profile, Sign-in and security, My activity and data, Connected services) with an index that stays in view; the password is a row whose form opens in place, and Sign out is in the profile card.
 
+Photos: Folders remembers the folder you were in and opens there again, on any device; a folder that is gone or no longer yours opens the top instead.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

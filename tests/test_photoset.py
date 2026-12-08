@@ -385,6 +385,21 @@ def test_the_settings_routes(client, auth_headers, watched, monkeypatch):
     assert client.post("/api/photos/settings/scan", headers=kid).status_code == 403
 
 
+def test_the_folder_shown_last_is_kept_with_the_person(client, auth_headers):
+    """Folders remembers its folder in the person's own settings, so any device opens there."""
+    assert photo_settings.prefs("ann")["folder"] == ""
+    assert photo_settings.save_prefs("ann", {"folder": "/mnt/user/Photos/2024"})["folder"] == "/mnt/user/Photos/2024"
+    for bad in ("relative/path", "/x\x00y", "/" + "a" * 5000, 7, None):
+        assert photo_settings.save_prefs("ann", {"folder": bad})["folder"] == "/mnt/user/Photos/2024"
+    assert photo_settings.save_prefs("ann", {"folder": ""})["folder"] == ""
+    assert "folder" not in photo_settings._all_prefs()["ann"]  # the default is not written
+    put = client.put("/api/photos/settings/me", json={"folder": "/mnt/user/Photos/Trips"}, headers=auth_headers)
+    assert put.status_code == 200 and put.json()["me"]["folder"] == "/mnt/user/Photos/Trips"
+    assert (
+        client.get("/api/photos/overview", headers=auth_headers).json()["prefs"]["folder"] == "/mnt/user/Photos/Trips"
+    )
+
+
 def test_the_folders_route_and_memories(client, auth_headers, watched, monkeypatch):
     _engine, root = watched
     monkeypatch.setattr(sleep_wait, "path_asleep", lambda *a, **k: False)
