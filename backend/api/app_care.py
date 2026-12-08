@@ -254,8 +254,9 @@ class PrecheckIn(BaseModel):
 @router.post("/docker/catalog/{app_id}/signature", dependencies=[MANAGE])
 async def post_catalog_signature(app_id: str) -> dict[str, Any]:
     """Whether the image this catalog app installs is signed by the maker its entry names (P2-4):
-    {state, signed, digest, identity, reason}; state verified, not_signed, mismatch, unreachable,
-    unavailable (this system cannot check) or no_signer. Asks the registry only when somebody asks."""
+    {state, signed, digest, identity, reason}; state verified, not_signed, mismatch, unreadable (a
+    signature part could not be read), unreachable, unavailable (this system cannot check) or
+    no_signer. Asks the registry only when somebody asks."""
     _name_ok(app_id)
     from backend.services import catalog_signature
     from backend.services.app_catalog import get_catalog_app

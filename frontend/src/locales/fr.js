@@ -14317,6 +14317,7 @@ export default {
   "apv.sig_none": "Aucune signature n'a été trouvée pour cette image : sa provenance ne peut pas être vérifiée.",
   "apv.sig_mismatch": "La signature ne correspond pas : cette image n'a pas été signée par son auteur, ou elle a été modifiée. Ne l'installez pas sans en connaître la raison.",
   "apv.sig_unreachable": "La signature n'a pas pu être vérifiée : le registre est injoignable.",
+  "apv.sig_unreadable": "La signature n'a pas pu être vérifiée : une partie n'a pas pu être lue. Cela ne veut pas dire qu'elle est fausse.",
   "apv.sig_unavailable": "Kiboto ne peut pas vérifier de signatures sur ce système.",
   "apv.sig_can_check": "Son auteur signe ses images ; celle-ci n'est pas encore vérifiée.",
   "apv.sig_check": "Vérifier la signature",

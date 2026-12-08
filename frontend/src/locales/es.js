@@ -14317,6 +14317,7 @@ export default {
   "apv.sig_none": "No se encontró ninguna firma para esta imagen, así que no se puede comprobar su origen.",
   "apv.sig_mismatch": "La firma no coincide: esta imagen no la firmó su autor o fue modificada. No la instales a menos que sepas por qué.",
   "apv.sig_unreachable": "No se pudo comprobar la firma: no se pudo contactar con el registro.",
+  "apv.sig_unreadable": "No se pudo comprobar la firma: una parte no se pudo leer. Eso no significa que sea incorrecta.",
   "apv.sig_unavailable": "Kiboto no puede comprobar firmas en este sistema.",
   "apv.sig_can_check": "Su autor firma sus imágenes; esta aún no se ha comprobado.",
   "apv.sig_check": "Comprobar la firma",

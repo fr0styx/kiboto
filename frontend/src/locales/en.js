@@ -14317,6 +14317,7 @@ export default {
   "apv.sig_none": "No signature was found for this image, so where it comes from cannot be checked.",
   "apv.sig_mismatch": "The signature does not match: this image was not signed by its maker, or it was changed. Do not install it unless you know why.",
   "apv.sig_unreachable": "The signature could not be checked: the registry could not be reached.",
+  "apv.sig_unreadable": "The signature could not be checked: a part of it could not be read. That does not mean it is wrong.",
   "apv.sig_unavailable": "Kiboto can’t check signatures on this system.",
   "apv.sig_can_check": "Its maker signs its images; this one is not checked yet.",
   "apv.sig_check": "Check the signature",

@@ -87,6 +87,11 @@ const SIGNATURE = {
     'The signature does not match: this image was not signed by its maker, or it was changed. Do not install it unless you know why.',
   ],
   unreachable: ['apv.sig_unreachable', 'The signature could not be checked: the registry could not be reached.'],
+  // parts were there but none could be read (too large, or broken): nothing is known, so it is not red
+  unreadable: [
+    'apv.sig_unreadable',
+    'The signature could not be checked: a part of it could not be read. That does not mean it is wrong.',
+  ],
   unavailable: ['apv.sig_unavailable', 'Kiboto can’t check signatures on this system.'],
 };
 

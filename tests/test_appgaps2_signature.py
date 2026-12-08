@@ -315,3 +315,81 @@ def test_a_cosign_signature_becomes_a_sigstore_bundle_with_its_log_entry(monkeyp
     policy = cs.SignerPolicy(IDENTITY, ISSUER)
     assert cs.verify_legacy(sig, DIGEST, policy, {"u": {}}, Verifier()) == good
     assert made == {"sig": b"sig", "entry": ("ENTRY", {"u": {}}), "payload": PAYLOAD, "bundle": "B", "policy": policy}
+
+
+BIG = "sha256:" + "f0" * 32  # an attestation layer over the part cap: never downloaded
+
+
+class AttestedRegistry(Registry):
+    """A digest with two referrers: a provenance attestation too large to read, and the real bundle."""
+
+    def __init__(self, with_bundle=True, broken=False):
+        super().__init__()
+        self.with_bundle, self.broken = with_bundle, broken
+
+    def __call__(self, request):
+        path = request.url.path
+        if request.headers.get("Authorization") == "Bearer t0k":
+            if path == f"/v2/maker/app/referrers/{DIGEST}":
+                refs = [
+                    {"artifactType": "application/vnd.dev.sigstore.bundle.v0.3+json", "digest": "sha256:" + "dd" * 32}
+                ]
+                if self.with_bundle:
+                    refs.append(
+                        {
+                            "artifactType": "application/vnd.dev.sigstore.bundle.v0.3+json",
+                            "digest": "sha256:" + "ee" * 32,
+                        }
+                    )
+                self.asked.append(path)
+                return httpx.Response(200, json={"manifests": refs})
+            if path == "/v2/maker/app/manifests/sha256:" + "dd" * 32:
+                self.asked.append(path)
+                layer = {
+                    "mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json",
+                    "digest": BIG,
+                    "size": cs._MAX_BLOB + 1,
+                }
+                if self.broken:
+                    layer = {**layer, "digest": BUNDLE_DIGEST, "size": 9}
+                return httpx.Response(200, json={"subject": {"digest": DIGEST}, "layers": [layer]})
+            if path == f"/v2/maker/app/blobs/{BIG}":
+                pytest.fail("a part over the cap is never downloaded")
+            if self.broken and path == f"/v2/maker/app/blobs/{BUNDLE_DIGEST}":
+                self.asked.append(path)
+                return httpx.Response(200, content=b"not what the digest names")
+        return super().__call__(request)
+
+
+def test_a_part_too_large_to_read_is_skipped_and_the_real_bundle_still_verifies(monkeypatch):
+    monkeypatch.setattr(
+        image_signature, "verify_bundle", lambda bundle, digest, verifier=None, policy=None, **_kw: "signer@v3"
+    )
+    res = cs.check(APP, _client(AttestedRegistry()))
+    assert (res["state"], res["signed"], res["identity"]) == ("verified", True, "signer@v3")
+
+
+def test_parts_that_cannot_be_read_are_unreadable_never_a_mismatch_and_not_kept(monkeypatch):
+    res = cs.check(APP, _client(AttestedRegistry(with_bundle=False)))
+    assert (res["state"], res["signed"], res["digest"]) == ("unreadable", None, DIGEST)
+    assert "too large" in res["reason"]
+    assert cs._CACHE == {}  # asked again next time
+    assert catalog_trust.trust_of(APP)["signature"] is None
+    broken = cs.check(APP, _client(AttestedRegistry(with_bundle=False, broken=True)))
+    assert broken["state"] == "unreadable" and "corrupted" in broken["reason"]
+
+
+def test_a_cosign_payload_that_cannot_be_read_is_skipped(monkeypatch):
+    big = {**SIG_LAYER, "digest": BIG, "size": cs._MAX_BLOB + 1}
+    res = cs.check(APP, _client(Registry(sig_layers=[big])))
+    assert res["state"] == "unreadable" and res["signed"] is None
+
+
+def test_a_broken_registry_answer_is_unreadable_not_a_mismatch(monkeypatch):
+    def handler(request):
+        if request.url.path == f"/v2/maker/app/referrers/{DIGEST}":
+            return httpx.Response(200, content=b"{not json")
+        return Registry()(request)
+
+    res = cs.check(APP, _client(handler))
+    assert res["state"] == "unreadable" and res["signed"] is None

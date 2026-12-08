@@ -14317,6 +14317,7 @@ export default {
   "apv.sig_none": "没有找到这个镜像的签名，因此无法确认它的来源。",
   "apv.sig_mismatch": "签名不匹配：这个镜像不是作者签名的，或者已被改动。除非你知道原因，否则不要安装。",
   "apv.sig_unreachable": "无法检查签名：无法连接镜像仓库。",
+  "apv.sig_unreadable": "无法检查签名：其中一部分无法读取。这并不表示签名有问题。",
   "apv.sig_unavailable": "Kiboto 无法在这个系统上检查签名。",
   "apv.sig_can_check": "它的作者会为镜像签名；这个镜像还没有检查。",
   "apv.sig_check": "检查签名",

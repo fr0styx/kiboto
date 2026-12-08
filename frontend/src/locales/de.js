@@ -14317,6 +14317,7 @@ export default {
   "apv.sig_none": "Für dieses Image wurde keine Signatur gefunden, daher lässt sich seine Herkunft nicht prüfen.",
   "apv.sig_mismatch": "Die Signatur passt nicht: Dieses Image wurde nicht von seinem Hersteller signiert oder wurde verändert. Installieren Sie es nur, wenn Sie den Grund kennen.",
   "apv.sig_unreachable": "Die Signatur konnte nicht geprüft werden: Die Registry war nicht erreichbar.",
+  "apv.sig_unreadable": "Die Signatur konnte nicht geprüft werden: Ein Teil davon ließ sich nicht lesen. Das heißt nicht, dass sie falsch ist.",
   "apv.sig_unavailable": "Kiboto kann auf diesem System keine Signaturen prüfen.",
   "apv.sig_can_check": "Der Hersteller signiert seine Images; dieses ist noch nicht geprüft.",
   "apv.sig_check": "Signatur prüfen",

@@ -80,6 +80,24 @@ describe('the answer in words', () => {
   });
 });
 
+describe('a signature that could not be read', () => {
+  it('is said as "could not be checked", not red, and not kept on the entry', async () => {
+    expect(signatureText({ state: 'unreadable', digest: DIGEST })).toBe(
+      'The signature could not be checked: a part of it could not be read. That does not mean it is wrong.'
+    );
+    const entry = app();
+    const box = document.createElement('div');
+    box.innerHTML = trustPanelHtml(entry);
+    vi.spyOn(api, 'post').mockResolvedValue({ state: 'unreadable', signed: null, digest: DIGEST });
+    const res = await checkSignature(box, entry);
+    expect(res?.state).toBe('unreadable');
+    expect(box.querySelector('.adm-sig')?.getAttribute('data-sig-state')).toBe('unreadable');
+    expect(box.querySelector('.adm-sig-text')?.textContent).toContain('could not be read');
+    expect(entry.trust.signature).toBeNull();
+    expect(badges(entry)).toEqual(['Checked by Kiboto']);
+  });
+});
+
 describe('checking', () => {
   it('runs only when asked, says the answer and keeps it on the catalog entry', async () => {
     const entry = app();

@@ -17,8 +17,11 @@ Two places a signature lives are read:
 
 The answer is said, never guessed: verified (only for this digest and this signer), not_signed (no
 signature found), mismatch (a signature that does not verify, or from another signer, or for another
-image), unreachable (the registry or the log could not be reached: nothing is known), unavailable
-(this system has no sigstore library), no_signer (the catalog names none). It runs only when somebody
+image), unreadable (signature parts were found but none could be read: too large to fetch, or a
+broken answer; nothing is known, so it is never called a mismatch), unreachable (the registry or the
+log could not be reached: nothing is known), unavailable (this system has no sigstore library),
+no_signer (the catalog names none). A part too large to read (a provenance attestation hung on the
+same digest, say) is skipped without downloading it, and the others are still checked. It runs only when somebody
 asks (the install dialog's "Check the signature"), never in the background and never while the
 catalog is listed; answers are kept per digest and signer, except "unreachable".
 """
@@ -164,8 +167,20 @@ def _json(r: httpx.Response) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def sigstore_bundles(reg: Registry, digest: str) -> list[bytes]:
-    """Sigstore bundles stored as referrers of the digest (the referrers API, else its fallback tag)."""
+def _read_part(reg: Registry, layer: dict[str, Any], skipped: list[str] | None) -> bytes | None:
+    """One signature part's bytes, or None when it is too large to fetch (never downloaded) or its
+    download is broken; why is added to `skipped`, so the other parts are still checked."""
+    try:
+        return reg.blob(str(layer.get("digest") or ""), int(layer.get("size") or 0))
+    except ValueError as exc:
+        if skipped is not None:
+            skipped.append(str(exc))
+        return None
+
+
+def sigstore_bundles(reg: Registry, digest: str, skipped: list[str] | None = None) -> list[bytes]:
+    """Sigstore bundles stored as referrers of the digest (the referrers API, else its fallback tag).
+    A part that cannot be read is left out and said in `skipped`."""
     refs: list[dict[str, Any]] = []
     r = reg.get(f"referrers/{digest}", _INDEX)
     if r.status_code == 200:
@@ -186,12 +201,15 @@ def sigstore_bundles(reg: Registry, digest: str) -> list[bytes]:
             continue
         for layer in manifest.get("layers") or []:
             if str(layer.get("mediaType") or "").startswith(_BUNDLE_PREFIX):
-                found.append(reg.blob(str(layer.get("digest") or ""), int(layer.get("size") or 0)))
+                part = _read_part(reg, layer, skipped)
+                if part is not None:
+                    found.append(part)
     return found
 
 
-def legacy_signatures(reg: Registry, digest: str) -> list[dict[str, Any]]:
-    """cosign's `sha256-<hex>.sig` signatures: [{payload, signature, certificate, log_index}]."""
+def legacy_signatures(reg: Registry, digest: str, skipped: list[str] | None = None) -> list[dict[str, Any]]:
+    """cosign's `sha256-<hex>.sig` signatures: [{payload, signature, certificate, log_index}]. A payload
+    that cannot be read is left out and said in `skipped`."""
     r = reg.get(f"manifests/{digest.replace(':', '-')}.sig", _MANIFESTS)
     if r.status_code in (404, 400):
         return []
@@ -204,9 +222,12 @@ def legacy_signatures(reg: Registry, digest: str) -> list[dict[str, Any]]:
             log_index = int(json.loads(ann.get(_REKOR_ANN) or "{}")["Payload"]["logIndex"])
         except (ValueError, KeyError, TypeError):
             log_index = -1
+        payload = _read_part(reg, layer, skipped)
+        if payload is None:
+            continue
         found.append(
             {
-                "payload": reg.blob(str(layer.get("digest") or ""), int(layer.get("size") or 0)),
+                "payload": payload,
                 "signature": str(ann[_SIG_ANN]),
                 "certificate": str(ann[_CERT_ANN]),
                 "log_index": log_index,
@@ -321,6 +342,13 @@ def _resolve_digest(app: dict[str, Any]) -> str:
     return found if found and _DIGEST_RE.match(found) else ""
 
 
+def _unreadable(app: dict[str, Any], digest: str, why: str) -> dict[str, Any]:
+    """Signature parts were there but none could be read: nothing is known (not a mismatch), and the
+    answer is not kept, so the next "Check the signature" asks again."""
+    logger.info("[Catalog] The signature of %s could not be read: %s", app.get("id"), why)
+    return _answer("unreadable", digest, reason=f"a signature part could not be read ({why})"[:300])
+
+
 def check(app: dict[str, Any], client: httpx.Client | None = None) -> dict[str, Any]:
     """Whether the image this app installs is signed by the maker its catalog entry names. Never raises."""
     signer = signer_of(app)
@@ -341,7 +369,10 @@ def check(app: dict[str, Any], client: httpx.Client | None = None) -> dict[str, 
     http = client or httpx.Client(timeout=TIMEOUT_S, follow_redirects=True)
     try:
         reg = Registry(http, registry, repo)
-        bundles, legacy = sigstore_bundles(reg, digest), legacy_signatures(reg, digest)
+        skipped: list[str] = []
+        bundles, legacy = sigstore_bundles(reg, digest, skipped), legacy_signatures(reg, digest, skipped)
+        if not bundles and not legacy and skipped:
+            return _unreadable(app, digest, "; ".join(skipped))
         if not bundles and not legacy:
             answer = _answer("not_signed", digest, reason="no signature was found for this image")
         else:
@@ -351,7 +382,7 @@ def check(app: dict[str, Any], client: httpx.Client | None = None) -> dict[str, 
         logger.info("[Catalog] The signature of %s could not be checked: %s", app.get("id"), exc)
         return _answer("unreachable", digest, reason=f"the registry could not be reached ({exc})"[:300])
     except ValueError as exc:  # a broken answer from the registry: no signature that can be read
-        answer = _answer("mismatch", digest, reason=str(exc)[:300])
+        return _unreadable(app, digest, str(exc))
     finally:
         if own:
             http.close()
