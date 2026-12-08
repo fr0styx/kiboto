@@ -160,7 +160,7 @@ class TestV13Features(unittest.TestCase):
         )
         for lang in ("en", "de", "zh", "fr", "es"):
             content = open(os.path.join(locales, f"{lang}.js"), encoding="utf-8").read()  # noqa: SIM115
-            for key in ("dock.management", "mgmt.telemetry_title", "settings.title"):
+            for key in ("dock.management", "mgmt.telemetry_desc", "settings.title"):
                 self.assertIn(f'"{key}":', content, f"{key} missing in {lang}")
 
     def test_batch3_features_and_translations(self):

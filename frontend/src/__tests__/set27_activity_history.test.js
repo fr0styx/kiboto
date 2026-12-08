@@ -26,6 +26,16 @@ describe('Performance opens on Right now; History is its second tab (SET-27 Acti
     expect(now.hasAttribute('data-advanced-tab') || now.hasAttribute('data-advanced-only')).toBe(false);
   });
 
+  it('says "Right now" once in the tab, with the intro line under it and "Now" above the tiles', () => {
+    const pane = /** @type {HTMLElement} */ (doc().getElementById('mgmt-pane-metrics'));
+    // the tab, a section title and the tiles' heading all said it (8 Dec): the title went
+    expect(pane.querySelector('.mgmt-card-intro-title')).toBeNull();
+    expect(pane.querySelector('[data-i18n="mgmt.telemetry_desc"]')?.textContent).toBe(
+      'What the server is doing now, and how busy it has been over time.'
+    );
+    expect(pane.querySelector('#act-now-title')?.textContent).toBe('Now');
+  });
+
   it('the page, the sidebar and #/performance open Right now; a link to History still opens History', () => {
     expect(SUBPANE_MAP['mgmt-sec-activity']).toEqual({ section: 'mgmt-sec-activity', pane: 'mgmt-pane-metrics' });
     expect(SUBPANE_MAP['activity']).toEqual({ section: 'mgmt-sec-activity', pane: 'mgmt-pane-metrics' });

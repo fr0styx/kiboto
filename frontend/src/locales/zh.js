@@ -1649,7 +1649,6 @@ export default {
   "mgmt.wallpaper_delete": "删除壁纸",
   "mgmt.wallpaper_upload": "上传新壁纸",
   "mgmt.wallpaper_theme_default": "默认桌面主题",
-  "mgmt.telemetry_title": "当前状态",
   "mgmt.telemetry_desc": "服务器当前在做什么，以及一段时间内的繁忙程度。",
   "mgmt.cpu_ram": "处理器与内存",
   "mgmt.storage_disks": "硬盘",

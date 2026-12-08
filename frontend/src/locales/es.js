@@ -1649,7 +1649,6 @@ export default {
   "mgmt.wallpaper_delete": "Eliminar",
   "mgmt.wallpaper_upload": "Subir nueva imagen",
   "mgmt.wallpaper_theme_default": "Tema de escritorio por defecto",
-  "mgmt.telemetry_title": "Ahora",
   "mgmt.telemetry_desc": "Lo que hace el servidor ahora y lo ocupado que ha estado con el tiempo.",
   "mgmt.cpu_ram": "Procesador y memoria",
   "mgmt.storage_disks": "Discos",
