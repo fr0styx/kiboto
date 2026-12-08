@@ -30,6 +30,22 @@ ExecStart=/opt/kiboto/current/venv/bin/python -m backend.services.host_door
 ExecStopPost=-/opt/kiboto/current/venv/bin/python -m backend.services.boot_environments carry-at-stop
 Restart=on-failure
 RestartSec=2
+# OS10-DOOR-14: what the root service takes on, as far as its work allows (ADR 0006). Nothing that
+# gives it a file system of its own (ProtectSystem, PrivateTmp, ReadWritePaths, ProtectKernel*,
+# ProtectHome): it mounts pools, cloud folders, cards and copies of the system for everyone, writes
+# /etc, loads modules and sets kernel settings, and those must reach the whole machine.
+# - NoNewPrivileges: nothing it starts gains rights through a set-user-ID program or file
+#   capabilities; it already is root, and what runs as someone else (scripts, machines, cloud
+#   folders) starts as a unit of its own through systemd, not as its child
+NoNewPrivileges=yes
+# - LockPersonality: no other execution domain (personality) for it or what it starts
+LockPersonality=yes
+# - RestrictRealtime: no real-time scheduling, which could starve the machine
+RestrictRealtime=yes
+# - SystemCallFilter: system calls that are obsolete or only emulate other CPUs (vm86, modify_ldt)
+#   are refused with EPERM; nothing it runs uses them
+SystemCallFilter=~@obsolete @cpu-emulation
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target

@@ -26,6 +26,12 @@ Restart=on-failure
 RestartSec=3
 # virtual machines are shut down cleanly when Kiboto stops
 TimeoutStopSec=150
+# Its protections come with the web user (on by default: the host door's unit turns it on):
+# kiboto.service.d/web-user.conf, written by backend/services/web_user.py, runs Kiboto as the user
+# kiboto with no new privileges, a read-only system but for its own folders (ProtectSystem=strict,
+# ReadWritePaths), a /tmp of its own (PrivateTmp) and only the address families it uses
+# (OS10-DOOR-14). Run as root (web_user off) Kiboto mounts and writes /etc itself, so this unit
+# itself has none of them.
 
 [Install]
 WantedBy=multi-user.target

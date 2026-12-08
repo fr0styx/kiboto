@@ -40,7 +40,8 @@ behind a handful of entry points (the storage adapter, `samba_host`, `host_basic
   arguments: no shell, no free-form command, no path outside the storage folders and Kiboto's own
   data folder. The Docker allow-list proxy moves into it, since the Docker socket is root.
 - **`kiboto`**, the web app and everything else, runs as the unprivileged user `kiboto`, with
-  `NoNewPrivileges`, `ProtectSystem=strict` and no capabilities. It asks the door for anything
+  `NoNewPrivileges`, `ProtectSystem=strict` and no capabilities (the full list is under "The
+  services' protections" below). It asks the door for anything
   that changes the machine.
 
 The operations are the entry points above, not the programs: `storage.create_pool`,
@@ -85,6 +86,33 @@ the last step:
 8. People's files: the group and ACL, the door's `chown`.
 9. The switch: `kiboto.service` runs as `kiboto` with no capabilities; a test fails the build if
    the backend runs a system program outside the door.
+
+### The services' protections (OS10-DOOR-14)
+
+The web process's are written with the web user, in `kiboto.service.d/web-user.conf`
+(`backend/services/web_user.py`; brought up to date at the door's next start on a machine set up
+before):
+
+| Directive | Why |
+| --- | --- |
+| `User=kiboto`, `CapabilityBoundingSet=CAP_NET_BIND_SERVICE` | no root, only the low ports (HTTPS on 443) |
+| `NoNewPrivileges`, `RestrictSUIDSGID` | no rights gained through set-user-ID programs, none made |
+| `ProtectKernelModules`, `ProtectKernelTunables`, `ProtectControlGroups` | the door loads modules and sets kernel settings |
+| `ProtectSystem=strict` with `ReadWritePaths=` the data folder, `/mnt`, `/media`, `/run/kiboto-vms` (and the storage root where it is elsewhere) | the system is read-only to it; it writes its own data (its home too), the pools and what Kiboto mounts, and the machines' sockets |
+| `PrivateTmp` | a `/tmp` of its own: nothing it leaves there is shared with another process |
+| `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK` | web, casting and mDNS; the door, Docker proxy and machine sockets; addresses and disk events. No raw packets or Bluetooth, for it or what it starts |
+| `LockPersonality` | no other execution domain |
+
+Run as root (`web_user off`), Kiboto mounts and writes `/etc` itself, so `kiboto.service` itself
+carries none of these.
+
+The door (`kiboto-door.service`) is root and works on the whole machine: it mounts pools, cloud
+folders, cards and copies of the system for everyone, writes `/etc`, loads modules and sets kernel
+settings. Anything that gives it a file system of its own (`ProtectSystem`, `PrivateTmp`,
+`ReadWritePaths`, `ProtectKernel*`, `ProtectHome`) would keep its mounts from the machine, so it
+takes only what needs none: `NoNewPrivileges` (what runs as someone else starts as a systemd unit
+of its own, never as its child), `LockPersonality`, `RestrictRealtime`, and
+`SystemCallFilter=~@obsolete @cpu-emulation` (refused with EPERM).
 
 ## What stays as it is
 

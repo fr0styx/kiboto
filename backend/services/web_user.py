@@ -264,6 +264,41 @@ LockPersonality=yes
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 """
+# OS10-DOOR-14: what ADR 0006 promises the web process beside the user (docs/adr/0006-web-without-root.md):
+# - ProtectSystem=strict: the whole file system is read-only to it, but for the folders it keeps
+#   (ReadWritePaths): its data folder (also its home), the storage root and what Kiboto mounts in
+#   /mnt and /media (pools, cloud folders, USB disks), and /run/kiboto-vms (the virtual machines'
+#   sockets, shared with QEMU's own account). /dev, /proc and /sys stay as the lines above leave them;
+#   the root service's sockets in /run are still reached (connecting is not writing).
+# - PrivateTmp=yes: a /tmp and /var/tmp of its own, gone when it stops; nothing it puts there is
+#   meant for another process (the machines' sockets fall back to /tmp only without /run/kiboto-vms).
+# - RestrictAddressFamilies: IPv4 and IPv6 (the web pages, casting, mDNS), local sockets (the root
+#   service, the Docker proxy, the machines' monitors) and netlink (network addresses, disks coming
+#   and going); no raw packets, Bluetooth or other families, for it or anything it starts.
+PROTECTIONS = """ProtectSystem=strict
+ReadWritePaths={paths}
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+"""
+
+
+def unit_text(data_dir: str = "", pool_path: str = "") -> str:
+    """The drop-in for kiboto.service: the user and the protections above, with the data folder and
+    the storage root this machine has (kiboto.env may move them)."""
+    data_dir = data_dir or os.environ.get("DATA_DIR") or DATA
+    pool = pool_path or os.environ.get("POOL_PATH") or "/mnt/storage"
+    if not _plain(data_dir):  # a folder a unit file can't name as it is: no read-only system, never no start
+        return UNIT
+    paths = [os.path.normpath(data_dir), "-/mnt", "-/media", "-" + VM_RUN_DIR]
+    if _plain(pool) and not os.path.normpath(pool).startswith(("/mnt/", "/media/")):
+        paths.append("-" + os.path.normpath(pool))  # a storage root kept elsewhere
+    return UNIT + PROTECTIONS.format(paths=" ".join(paths))
+
+
+def _plain(path: str) -> bool:
+    """An absolute path a unit file names as it is: no spaces, quotes, backslashes or % specifiers."""
+    return os.path.isabs(path) and not any(c.isspace() or c in "\"'\\%" for c in path)
+
 
 Run = Callable[..., tuple[int, str]]
 
@@ -436,13 +471,33 @@ def turn_on(do: Run | None = None, drop_in: str = DROP_IN, data_dir: str = "", m
     if drop_in == DROP_IN:
         ensure_ptrace_scope(do=do)
         _write_elevation_marker(ELEVATION_TICKET_MARK)
-    os.makedirs(os.path.dirname(drop_in), exist_ok=True)
-    with open(drop_in + ".new", "w", encoding="utf-8") as f:
-        f.write(UNIT)
-    os.replace(drop_in + ".new", drop_in)
+    _write_drop_in(drop_in, unit_text(data_dir))
     do(["systemctl", "daemon-reload"], timeout=60)
     logger.warning("[WebUser] kiboto.service runs as %s from its next start", USER)
     return problems
+
+
+def _write_drop_in(drop_in: str, text: str) -> None:
+    os.makedirs(os.path.dirname(drop_in), exist_ok=True)
+    with open(drop_in + ".new", "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(drop_in + ".new", drop_in)
+
+
+def brought_up_to_date(do: Run, drop_in: str = DROP_IN, data_dir: str = "") -> bool:
+    """A drop-in written by an older Kiboto is written again as this one has it (new protections:
+    OS10-DOOR-14), from Kiboto's next start. True when it was."""
+    want = unit_text(data_dir)
+    try:
+        with open(drop_in, encoding="utf-8") as f:
+            if f.read() == want:
+                return False
+    except OSError:
+        return False
+    _write_drop_in(drop_in, want)
+    do(["systemctl", "daemon-reload"], timeout=60)
+    logger.warning("[WebUser] kiboto.service's protections brought up to date: from its next start")
+    return True
 
 
 def _write_elevation_marker(mark: str) -> bool:
@@ -625,7 +680,7 @@ def default(
     of the door, with Kiboto stopped, does it). Returns which of these it was."""
     do = do or run
     if is_on(drop_in):
-        return "already on"
+        return "already on" + (" (protections brought up to date)" if brought_up_to_date(do, drop_in, data_dir) else "")
     if os.path.exists(mark):
         return "kept off by root"
     if not os.path.exists(managed):

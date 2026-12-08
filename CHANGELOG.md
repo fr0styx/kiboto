@@ -258,6 +258,8 @@ Kiboto OS: the lowest version an update installs is now 2.1.4. Installing an old
 
 Kiboto OS: a copy is brought back from another machine only once an administrator has confirmed that machine with their password; Kiboto then remembers its identity (SSH host key) and brings copies back only from it.
 
+Kiboto OS: Kiboto's web service now sees the system read-only except its own folders, has a temporary folder of its own and uses only the network kinds it needs; the root service refuses gaining rights and a few system calls nothing uses.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
