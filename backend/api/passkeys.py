@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
+from backend import users_db
 from backend.api.auth import (
     build_session_response,
     clear_failures,
@@ -147,6 +148,7 @@ def passkey_register(
     user = _me(principal)
     if not user:
         return error_response(403, "Passkeys belong to a person signed in to Kiboto.", error="not_a_person")
+    first = not users_db.smb_has_own_password(user)
     try:
         added = passkeys.register_finish(user, req.ticket, req.credential, req.name)
     except passkeys.PasskeyError as e:
@@ -159,7 +161,29 @@ def passkey_register(
         actor_ip=client_ip(request),
         details={"name": added["name"]},
     )
-    return {"added": added, "passkeys": passkeys.list_for(user["id"])}
+    out: dict[str, Any] = {"added": added, "passkeys": passkeys.list_for(user["id"])}
+    if first:
+        out["smb_password"] = _own_smb_password(user, client_ip(request))
+    return out
+
+
+def _own_smb_password(user: dict[str, Any], ip: str) -> dict[str, str] | None:
+    """The first passkey closes the shared folders to the account password, which SMB would take
+    without the second step (OS10-SEC-5): they get a password of their own, shown once in the answer,
+    and open sessions end, so a mapped drive asks for it. When Samba can't take one, the account
+    password is still shut out (a password nobody knows) and Security makes one later; None then."""
+    password = users_db.set_smb_password(user["id"])
+    if not password:
+        users_db.seal_smb_for_two_factor(user["id"])
+    from backend.services import smb_sessions
+
+    smb_sessions.close_person(user["username"])
+    if not password:
+        return None
+    log_security_event(
+        "auth.smb_password", "success", actor_id=user["id"], actor_username=user["username"], actor_ip=ip
+    )
+    return {"username": user["username"], "password": password}
 
 
 @router.patch("/auth/passkeys/{pk_id}")

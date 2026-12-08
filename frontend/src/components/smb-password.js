@@ -1,12 +1,20 @@
 /**
  * A separate password for the shared folders over the network (SMB), for accounts with two-step
- * sign-in (B11, SEC-28): SMB can't ask for a code, so since 1.12 the account password no longer
- * opens the shares. The password is shown once; making a new one replaces it.
+ * sign-in (B11, SEC-28) or a passkey (OS10-SEC-5): SMB can't ask for the second step, so the
+ * account password no longer opens the shares. The password is shown once; making a new one replaces it.
  */
 import { ApiError, apiFetch } from '../api.js';
 import { t } from '../i18n.js';
 import { showToast, showPromptToast } from '../toast.js';
 import { copyText } from '../utils.js';
+
+/** The Shared folders password button and the line saying why it is there (SEC-28, OS10-SEC-5). */
+export function showSmbPasswordButton(on, doc = document) {
+  for (const id of ['btn-smb-password', 'smb-password-why']) {
+    const node = doc.getElementById(id);
+    if (node) node.hidden = !on;
+  }
+}
 
 /** Shows the new password once, with a copy button. */
 export function renderSmbPassword(box, { username, password }) {

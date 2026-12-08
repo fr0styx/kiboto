@@ -274,6 +274,10 @@ WebDAV sign-ins are now accepted only through Kiboto's own WebDAV front, which c
 
 Administrators who sign in over SFTP, WebDAV or the WebDAV page no longer see other people's private folders; Files still opens them after the administrator's password
 
+With a passkey as the second step, the WebDAV page, WebDAV and SFTP no longer accept the account password alone
+
+Adding your first passkey gives the shared folders (SMB) a password of their own, shown once; mapped drives ask for it, and Security makes a new one
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

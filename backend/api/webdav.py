@@ -29,6 +29,7 @@ from backend.services import outside_page
 from backend.services.webdav_engine import get_webdav_engine
 from backend.services.webdav_portal import render_webdav_login, render_webdav_portal
 from backend.signin_hours import account_allowed
+from backend.users_db import smb_has_own_password
 
 logger = logging.getLogger("Kiboto.WebDAVApi")
 
@@ -205,8 +206,9 @@ async def webdav_portal_login(request: Request):
         if await asyncio.to_thread(verify_password, password, user.get("password_hash", "")):
             if user.get("must_change_password"):
                 return _login_page(request, 403, "change_pw", "Change your Kiboto password before using WebDAV.")
-            if user.get("mfa_enabled"):
-                # The portal has no second-factor step; a password alone must not open the files.
+            if smb_has_own_password(user):
+                # The portal has no second-factor step (a code or a passkey, OS10-SEC-5); a password
+                # alone must not open the files.
                 return _login_page(
                     request, 403, "two_step", "Accounts with two-step sign-in open WebDAV files from inside Kiboto."
                 )
@@ -318,7 +320,7 @@ def _get_webdav_portal_user(request: Request, cfg: dict[str, Any]) -> dict[str, 
             if (
                 user
                 and user.get("status") == "active"
-                and not user.get("mfa_enabled")
+                and not smb_has_own_password(user)  # a second step since the cookie was made
                 and account_allowed(user)  # the cookie works only within the sign-in hours (COMP-13)
             ):
                 is_admin = user.get("role_id") in ("superadmin", "storage_admin")

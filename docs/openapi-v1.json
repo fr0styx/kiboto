@@ -28931,6 +28931,17 @@
      "recovery_codes_count": {
       "title": "Recovery Codes Count",
       "type": "number"
+     },
+     "smb_own_password": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Smb Own Password"
      }
     },
     "required": [

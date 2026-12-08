@@ -551,7 +551,8 @@ def _password_was_right(user: dict, password: str, ip: str, target_username: str
     if not second_step:
         _clear_failures(ip)
         _clear_failures(f"user:{target_username}@{ip}")
-    if user.get("idp_type") != "ldap" and not user.get("mfa_enabled") and not user.get("must_change_password"):
+    # a code or a passkey: SMB has a password of its own (SEC-28, OS10-SEC-5)
+    if user.get("idp_type") != "ldap" and not second_step and not user.get("must_change_password"):
         _hand_password_to_samba_again(user["username"], password)
 
 
@@ -970,7 +971,9 @@ async def new_smb_password(data: SmbPasswordRequest, request: Request):
         _register_failure(lock_key, is_ip=False)
         return error_response(403, "Enter your current password.", error="invalid_credentials")
     _clear_failures(lock_key)
-    if not (get_user_mfa(user["id"]) or {}).get("mfa_enabled"):
+    from backend.users_db import smb_has_own_password
+
+    if not smb_has_own_password({**user, "mfa_enabled": (get_user_mfa(user["id"]) or {}).get("mfa_enabled")}):
         return error_response(400, "Your account password already opens the network shares.", error="not_needed")
     from backend.users_db import set_smb_password
 
@@ -1085,9 +1088,14 @@ def get_mfa_status(request: Request):
     if not user:
         return error_response(401, "Not authenticated.")
     user_mfa = get_user_mfa(user["id"])
+    from backend.users_db import smb_has_own_password
+
+    mfa_on = bool(user_mfa.get("mfa_enabled")) if user_mfa else False
     return {
-        "mfa_enabled": bool(user_mfa.get("mfa_enabled")) if user_mfa else False,
+        "mfa_enabled": mfa_on,
         "recovery_codes_count": user_mfa.get("recovery_codes_count", 0) if user_mfa else 0,
+        # a code or a passkey: the shared folders have a password of their own (SEC-28, OS10-SEC-5)
+        "smb_own_password": smb_has_own_password({**user, "mfa_enabled": mfa_on}),
     }
 
 

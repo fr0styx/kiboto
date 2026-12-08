@@ -96,6 +96,37 @@ async function render(win = window) {
   }
 }
 
+/**
+ * The first passkey closes the shared folders to the account password (OS10-SEC-5): the new
+ * shared folders password is shown once under Two-step sign-in, with why mapped drives stop. When
+ * the server could not make one (`made` null), the person is told to make one there.
+ */
+export async function tellSmbPassword(made, doc = document) {
+  const smb = await import('./smb-password.js');
+  smb.showSmbPasswordButton(true, doc);
+  if (!made) {
+    showToast(
+      t(
+        'smb.passkey_sealed',
+        'With a passkey, your account password no longer opens the shared folders over the network. Make a shared folders password under Two-step sign-in.'
+      ),
+      'warning'
+    );
+    return;
+  }
+  const box = doc.getElementById('smb-password-box');
+  smb.renderSmbPassword(box, made);
+  const note = doc.createElement('p');
+  note.className = 'smb-pw-note';
+  note.setAttribute('role', 'status');
+  note.textContent = t(
+    'smb.passkey_made',
+    'With a passkey, your account password no longer opens the shared folders over the network. Mapped drives stop until you enter this new password on each computer.'
+  );
+  box?.prepend(note);
+  box?.scrollIntoView?.({ block: 'nearest' });
+}
+
 /** Loads the card and wires it once. */
 export async function loadPasskeysCard(win = window) {
   const card = shell();
@@ -114,8 +145,9 @@ export async function loadPasskeysCard(win = window) {
           if (name === null) return;
           const who = await askWhoYouAre();
           if (!who) return;
-          await addPasskey(api, name.trim(), navigator.credentials, who);
+          const done = await addPasskey(api, name.trim(), navigator.credentials, who);
           showToast(t('passkeys.added', 'Passkey added. Next time, choose "Sign in with a passkey".'), 'success');
+          if (done && 'smb_password' in done) await tellSmbPassword(done.smb_password);
         } else if (rename) {
           const name = win.prompt(t('passkeys.rename_prompt', 'New name'), '') ?? '';
           if (!name.trim()) return;

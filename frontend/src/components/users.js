@@ -610,10 +610,11 @@ export async function load2FAStatus() {
 
     if (btnEnable) btnEnable.style.display = isEnabled ? 'none' : 'inline-flex';
     if (btnDisable) btnDisable.style.display = isEnabled ? 'inline-flex' : 'none';
-    // SEC-28: with two-step sign-in the shared folders need their own password
+    // SEC-28, OS10-SEC-5: with a code or a passkey the shared folders need their own password
+    const ownSmb = data.smb_own_password ?? isEnabled;
     for (const id of ['btn-smb-password', 'smb-password-why']) {
       const node = document.getElementById(id);
-      if (node) node.hidden = !isEnabled;
+      if (node) node.hidden = !ownSmb;
     }
   } catch (err) {
     console.warn('[USERS] Failed to fetch 2FA status:', err);

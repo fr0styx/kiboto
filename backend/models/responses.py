@@ -678,6 +678,7 @@ class GetMfaStatusResponse(_Doc):
 
     mfa_enabled: bool
     recovery_codes_count: float
+    smb_own_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
 
 
 class GetMyActiveSessionsResponseSessionsItem(_Doc):

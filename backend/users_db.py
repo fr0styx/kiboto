@@ -853,14 +853,34 @@ def update_user_password(
             user = get_user_by_id(user_id, db_path=db_path)
             if user:
                 _sign_in_changed(user["username"])
-            # a two-factor account's password never opens SMB: it has its own SMB password (SEC-28)
-            if user and not user.get("mfa_enabled"):
+            # a two-factor or passkey account's password never opens SMB: it has its own (SEC-28, SEC-5)
+            if user and not smb_has_own_password(user, db_path=db_path):
                 eng = _samba_engine()
                 if eng is not None:
                     eng.sync_samba_user(username=user["username"], password=new_password)
         except Exception:
             ignored("backend.users_db.update_user_password")
     return res.rowcount > 0
+
+
+def passkey_second_step(user_id: str, db_path: str | None = None) -> bool:
+    """Whether the person has a passkey that works as their second step (one made for the family
+    portal only does not). Read here, not in services/passkeys, which needs the WebAuthn library:
+    rclone's auth proxy asks it for every SFTP and WebDAV sign-in (OS10-SEC-5)."""
+    try:
+        with users_db_session(db_path, readonly=True) as conn:
+            row = conn.execute(
+                "SELECT 1 FROM passkeys WHERE user_id = ? AND portal_only = 0 LIMIT 1", (str(user_id or ""),)
+            ).fetchone()
+    except sqlite3.OperationalError:  # a store made before passkeys: nobody has one
+        return False
+    return row is not None
+
+
+def smb_has_own_password(user: dict[str, Any], db_path: str | None = None) -> bool:
+    """A person whose account password must not open the shared folders: SMB can't ask for the second
+    step, so with a code (SEC-28) or a passkey (OS10-SEC-5) they reach them with a password of their own."""
+    return bool(user.get("mfa_enabled")) or passkey_second_step(str(user.get("id") or ""), db_path=db_path)
 
 
 def _smb_password() -> str:
@@ -906,6 +926,23 @@ def seal_smb_for_existing_two_factor(marker: str, db_path: str | None = None) ->
     with open(marker, "w", encoding="utf-8") as f:
         f.write(f"{len(ids)}\n")
     return len(ids)
+
+
+def seal_smb_for_existing_passkeys(marker: str, db_path: str | None = None) -> list[str]:
+    """Once: people who had a passkey as their second step before it closed their shared folders to
+    the account password (OS10-SEC-5), without a code (those were sealed in 1.12). Returns their names."""
+    if os.path.exists(marker):
+        return []
+    with users_db_session(db_path) as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT u.id, u.username FROM users u JOIN passkeys p ON p.user_id = u.id "
+            "WHERE p.portal_only = 0 AND COALESCE(u.mfa_enabled, 0) = 0"
+        ).fetchall()
+    for row in rows:
+        seal_smb_for_two_factor(row["id"], db_path=db_path)
+    with open(marker, "w", encoding="utf-8") as f:
+        f.write(f"{len(rows)}\n")
+    return [str(r["username"]) for r in rows]
 
 
 def _evict_user_caches(user_id: str) -> None:

@@ -245,6 +245,30 @@ def run_1_12_once() -> int:
     return n
 
 
+MARKER_SMB_SECOND_STEP = ".security-upgrade-passkey-smb"
+SMB_SEAL_TITLE = "Your shared folders need their own password"
+SMB_SEAL_TEXT = (
+    "You sign in to Kiboto with a passkey, so your account password no longer opens the shared "
+    "folders over the network. Make a shared folders password in Settings, Security, Two-step "
+    "sign-in; mapped drives ask for it."
+)
+
+
+def run_passkey_smb_once() -> list[str]:
+    """OS10-SEC-5: people who already had a passkey as their second step stop reaching SMB with
+    their account password, as a code's owners did in 1.12; each is told (their own alert route or
+    mail) and makes a shared folders password in Security. Returns their names."""
+    from backend.services.notifications import notify_person
+    from backend.users_db import seal_smb_for_existing_passkeys
+
+    people = seal_smb_for_existing_passkeys(os.path.join(config.DATA_DIR, MARKER_SMB_SECOND_STEP))
+    for name in people:
+        notify_person(name, SMB_SEAL_TITLE, SMB_SEAL_TEXT)
+    if people:
+        logger.warning("[SecurityUpgrade] %s passkey account(s) need a shared folders password", len(people))
+    return people
+
+
 MARKER_2_0_2 = ".security-upgrade-2.0.2-family-shares"
 
 

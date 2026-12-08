@@ -32,7 +32,7 @@ from backend.fsutil import safe_serve_root
 from backend.ignored_errors import ignored
 from backend.passwords import verify_password
 from backend.services import login_lockout
-from backend.users_db import get_user_by_username
+from backend.users_db import get_user_by_username, smb_has_own_password
 
 logger = logging.getLogger("Kiboto")
 
@@ -296,13 +296,13 @@ def main():
     # 2. Check user in SQLite users.db
     if not authenticated:
         user = account
-        # WebDAV and SFTP have no second-factor step, so accounts with two-factor sign-in
-        # use a dedicated SFTP/WebDAV account instead of their Kiboto password.
+        # WebDAV and SFTP have no second-factor step, so accounts with two-factor sign-in (a code,
+        # or a passkey: OS10-SEC-5) use a dedicated SFTP/WebDAV account instead of their password.
         if (
             user
             and user.get("status") == "active"
             and not user.get("must_change_password")
-            and not user.get("mfa_enabled")
+            and not smb_has_own_password(user, db_path=db_path)
         ):
             if password and verify_password(password, user.get("password_hash", "")):
                 from backend.signin_hours import allowed, from_json
