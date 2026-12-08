@@ -401,12 +401,11 @@ def _file_where(f: Filters, cols: set[str]) -> tuple[list[str], list[Any]]:
         where.append("(CASE WHEN via LIKE '%token%' THEN 'app' WHEN username = '' THEN 'kiboto' ELSE 'person' END) = ?")
         args.append(f.trigger)
     if f.q:
-        inside = f.homes.rstrip("/") + "/%" if f.homes else "\x00"
-        where.append(
-            "((path LIKE ? ESCAPE '\\' AND path NOT LIKE ?) OR (target LIKE ? ESCAPE '\\' AND target NOT LIKE ?)"
-            " OR username LIKE ? ESCAPE '\\')"
-        )
-        args += [_like(f.q), inside, _like(f.q), inside, _like(f.q)]
+        # never inside any home folder, the homes root's or one kept elsewhere (FM-21)
+        in_path, path_args = _outside_homes("path", f)
+        in_target, target_args = _outside_homes("target", f)
+        where.append(f"({in_path} OR {in_target} OR username LIKE ? ESCAPE '\\')")
+        args += [*path_args, *target_args, _like(f.q)]
     return where, args
 
 

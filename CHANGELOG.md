@@ -844,6 +844,8 @@ Security: after turning on two-step sign-in or adding a first passkey, a mapped 
 
 "Last sign-in" after signing in shows the newest sign-in even if the clock was set back since.
 
+Activity's search no longer shows file rows from a home folder kept outside the homes root.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

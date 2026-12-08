@@ -326,3 +326,17 @@ def test_a_search_never_matches_inside_a_home_kept_elsewhere(monkeypatch):
     monkeypatch.setattr(file_activity, "other_homes", lambda homes=None: (("/mnt/disk2/sam-home", False),))
     _event(5, NOW - 1, "Copied", "Copied /mnt/disk2/sam-home/divorce.pdf to the bin")
     assert tl.page(tl.Filters(homes=HOMES, q="divorce"))["items"] == []
+
+
+def test_a_file_row_search_never_matches_inside_a_home_kept_elsewhere(monkeypatch):
+    """T36-7: the file rows' search skips homes kept outside the homes root, as the event search does."""
+    from backend.services import file_activity
+
+    monkeypatch.setattr(file_activity, "_last_prune", [time.time()])
+    monkeypatch.setattr(file_activity, "other_homes", lambda homes=None: (("/mnt/disk2/sam-home", False),))
+    _file_row(NOW - 5, "/mnt/disk2/sam-home/divorce.pdf")
+    _file_row(NOW - 4, HOMES + "/sam/divorce-root.pdf")
+    _file_row(NOW - 3, "/mnt/user/Docs/divorce-shared.pdf")
+    shown = json.dumps(tl.page(tl.Filters(homes=HOMES, q="divorce", sources=("file",)))["items"])
+    assert "divorce-shared.pdf" in shown
+    assert "sam-home" not in shown and "divorce-root" not in shown
