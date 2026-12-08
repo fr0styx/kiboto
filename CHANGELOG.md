@@ -932,6 +932,8 @@ Activity names a changed picture, a removed kid's picture and a changed name or 
 
 Photos: people you hide in Photo settings now really leave your People; "Show hidden people" shows them again, each with a Show again button.
 
+An error message with a fix button (such as Make the folder) has a red heading like other errors, and on a phone its text uses the full width with the button underneath.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -64,7 +64,8 @@ export function showActionToast(msg, actionText, onAction, durationMs = 10000, t
 
   const isErr = type === 'error';
   const toast = document.createElement('div');
-  toast.className = 'top-toast-item';
+  // an error's heading is red like any error toast's (it was the brand colour)
+  toast.className = isErr ? 'top-toast-item is-error' : 'top-toast-item';
   toast.style.borderLeft = `4px solid ${isErr ? EDGE.error : EDGE.info}`;
   if (isErr) toast.setAttribute('role', 'alert');
   const tag = isErr ? t('toast.error_heading', 'Error') : t('toast.notification', 'Notification');
