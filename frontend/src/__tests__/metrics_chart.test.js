@@ -77,7 +77,7 @@ describe('the history chart', () => {
       <select id="metrics-range-select"><option value="1h">1h</option><option value="24h" selected>24h</option><option value="7d">7d</option></select>
       <button id="metrics-reset-zoom-btn" style="display:none;">Reset Zoom</button>
       <div class="metrics-device-filter-row">
-        <button class="metrics-device-btn active" data-metric-group="all">All</button>
+        <button class="metrics-device-btn active" data-metric-group="system">Processor and memory</button>
         <button class="metrics-device-btn" data-metric-group="disks">Storage Disks</button>
         <button class="metrics-device-btn" data-metric-group="network">Network Bandwidth</button>
         <button class="metrics-device-btn" data-metric-group="fans">Cooling Fans</button>
@@ -88,7 +88,7 @@ describe('the history chart', () => {
   });
   afterEach(async () => {
     vi.useRealTimers();
-    document.querySelector('[data-metric-group="all"]').click();
+    document.querySelector('[data-metric-group="system"]').click();
     await setLanguage('en');
   });
 
@@ -96,7 +96,7 @@ describe('the history chart', () => {
     state.latestStats = { net: { interfaces: { eth1: { rx: '250.0 MB/s', tx: '120.0 MB/s', is_physical: true } } } };
     api.get.mockResolvedValue([SAMPLE]);
     await fetchAndRenderMetrics(false);
-    expect(strip()).toMatch(/^Stored reading from \d/); // it looked like a live reading
+    expect(strip()).toMatch(/^Last reading at \d/); // it looked like a live reading
     expect(strip()).toContain('Processor:45 °C · 12 %');
     expect(strip()).toContain('Memory:38 %');
     expect(strip()).toContain('sda:34 °C');
@@ -187,8 +187,26 @@ describe('the history chart', () => {
     expect(drawn.length).toBeGreaterThan(0);
   });
 
+  it('opens on Processor and memory, each unit on its own axis, and keeps the last group chosen', async () => {
+    api.get.mockResolvedValue([SAMPLE, LATER]);
+    await fetchAndRenderMetrics(false);
+    const sys = drawn.at(-1);
+    expect(sys.data.datasets.map((d) => d.label)).toEqual(['CPU temp (°C)', 'CPU util (%)', 'Memory (%)']);
+    expect(sys.data.datasets.map((d) => d.yAxisID)).toEqual(['temp', undefined, undefined]);
+    expect(sys.options.scales.y).toMatchObject({ max: 100, title: { text: 'Use (%)' } });
+    expect(sys.options.scales.temp).toMatchObject({ position: 'right', title: { text: 'Temperature (°C)' } });
+    document.querySelector('[data-metric-group="fans"]').click();
+    await vi.waitFor(() => expect(drawn.at(-1).data.datasets[0].label).toBe('Fan 1 (RPM)'));
+    // the page is drawn again (another language, a reload of the section): Fans stays chosen
+    document.querySelector('[data-metric-group="system"]').classList.add('active');
+    document.querySelector('[data-metric-group="fans"]').classList.remove('active');
+    initMetricsChart();
+    expect(document.querySelector('.metrics-device-btn.active')?.getAttribute('data-metric-group')).toBe('fans');
+    expect(document.querySelector('[data-metric-group="fans"]')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('switches the group buttons', () => {
-    const all = document.querySelector('[data-metric-group="all"]');
+    const all = document.querySelector('[data-metric-group="system"]');
     const net = document.querySelector('[data-metric-group="network"]');
     net.click();
     expect(all.classList.contains('active')).toBe(false);
@@ -226,7 +244,7 @@ describe('what the chart makes of its data', () => {
   it('labels a point by its range and says what the row of values is', () => {
     expect(view.pointLabel(1700000000, '24h')).toMatch(/^\d{1,2}:\d{2}/);
     expect(view.pointLabel(1700000000, '30d')).toMatch(/\d{1,2}\/\d{1,2}/);
-    expect(view.readingNote([SAMPLE], '24h')).toMatch(/^Stored reading from /);
+    expect(view.readingNote([SAMPLE], '24h')).toMatch(/^Last reading at /);
     expect(view.readingNote([SAMPLE], '7d')).toMatch(/^Average of the 30 minutes up to /);
     expect(view.readingNote([SAMPLE], '30d')).toMatch(/^Average of the 120 minutes up to /);
     expect(view.readingNote([], '24h')).toBe('');

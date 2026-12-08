@@ -60,7 +60,7 @@ export function readingNote(data, range) {
   const time = formatTime(last.ts, undefined, '');
   return AVERAGED[range]
     ? t('mch.avg_note', 'Average of the {minutes} minutes up to {time}', { minutes: AVERAGED[range], time })
-    : t('mch.sample_note', 'Stored reading from {time}', { time });
+    : t('mch.sample_note', 'Last reading at {time}', { time });
 }
 
 /** The row of values: [name, value, look] per reading; a sleeping drive says so. */

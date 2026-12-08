@@ -3,7 +3,7 @@
   "buttonClasses": 76,
   "inlineStyles": 967,
   "emojiIcons": 2,
-  "colours": 2494,
+  "colours": 2490,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -82,7 +82,7 @@
     "frontend/src/components/management/security.js": 6,
     "frontend/src/components/management/system.js": 18,
     "frontend/src/components/management/ups.js": 13,
-    "frontend/src/components/metrics-chart.js": 27,
+    "frontend/src/components/metrics-chart.js": 23,
     "frontend/src/components/metrics-view.js": 4,
     "frontend/src/components/phone-backup.js": 2,
     "frontend/src/components/remote-access.js": 2,

@@ -48,4 +48,16 @@ describe('Performance opens on Right now; History is its second tab (SET-27 Acti
     expect(document.getElementById('right-now')?.hasAttribute('data-advanced-only')).toBe(false);
     expect(document.getElementById('metricsChart')?.closest('[data-advanced-only]')).toBeNull();
   });
+
+  it('Over time opens on Processor and memory with no "All", and its row of values wraps', () => {
+    const act = /** @type {HTMLElement} */ (doc().getElementById('mgmt-sec-activity'));
+    const groups = [...act.querySelectorAll('.metrics-device-btn')].map(
+      (b) => /** @type {HTMLElement} */ (b).dataset.metricGroup
+    );
+    expect(groups).toEqual(['system', 'disks', 'network', 'fans']);
+    expect(act.querySelector('.metrics-device-btn.active')?.getAttribute('data-metric-group')).toBe('system');
+    const strip = /** @type {HTMLElement} */ (act.querySelector('#metrics-device-summary-strip'));
+    expect(strip.hasAttribute('data-side-scroll')).toBe(false); // it wraps: no bare sideways scrollbar
+    expect(strip.hasAttribute('tabindex')).toBe(false);
+  });
 });

@@ -21,7 +21,10 @@ import {
 
 let _metricsChart = null;
 let _metricsRange = '24h';
-let _metricsGroup = 'all'; // 'all' | 'system' | 'disks' | 'fans'
+// 'system' | 'disks' | 'network' | 'fans'; it opens on the processor and memory and keeps the
+// person's last choice while the page is loaded. "All" drew °C and % on one axis and is gone: every
+// line it had is in Processor and memory or in Drives.
+let _metricsGroup = 'system';
 let _cachedData = null;
 let _ChartLib = null;
 let _renderRequestId = 0;
@@ -251,49 +254,14 @@ export async function fetchAndRenderMetrics(skipFetch = false) {
         beginAtZero: true,
         title: {
           display: true,
-          text: t('mch.util_temp', 'Utilization (%) / temp (°C)'),
+          text: t('mch.use_axis', 'Use (%)'),
           font: { size: 11 },
           color: colors.muted,
         },
       },
     };
 
-    if (_metricsGroup === 'system') {
-      datasets.push({
-        label: t('mch.cpu_temp', 'CPU temp (°C)'),
-        data: data.map((d) => d.cpu_temp),
-        borderColor: '#f87171',
-        backgroundColor: 'rgba(248, 113, 113, 0.12)',
-        borderWidth: 2,
-        tension: 0.3,
-        fill: true,
-        pointRadius: 0,
-        pointHoverRadius: 4,
-      });
-      datasets.push({
-        label: t('mch.cpu_util', 'CPU util (%)'),
-        data: data.map((d) => d.cpu_util),
-        borderColor: '#4fd8c4',
-        backgroundColor: 'rgba(79, 216, 196, 0.08)',
-        borderWidth: 2,
-        tension: 0.3,
-        fill: false,
-        pointRadius: 0,
-        pointHoverRadius: 4,
-      });
-      datasets.push({
-        label: t('mch.memory', 'Memory (%)'),
-        data: data.map((d) => d.mem_pct),
-        borderColor: '#a78bfa',
-        backgroundColor: 'rgba(167, 139, 250, 0.08)',
-        borderWidth: 2,
-        tension: 0.3,
-        fill: false,
-        pointRadius: 0,
-        pointHoverRadius: 4,
-      });
-      scales.y.max = 100;
-    } else if (_metricsGroup === 'disks') {
+    if (_metricsGroup === 'disks') {
       const temps = driveNames(data).map((name) => driveSeries(data, name));
       driveNames(data).forEach((diskName, idx) => {
         datasets.push({
@@ -396,15 +364,16 @@ export async function fetchAndRenderMetrics(skipFetch = false) {
       scales.y.title.text = t('mch.rate_axis', 'Throughput ({unit})', { unit: unitStr });
       scales.y.beginAtZero = true;
     } else {
-      // 'all' view: CPU, RAM, Disk Temps (clean single 0-100 scale, no conflicting fan RPM axis)
+      // Processor and memory: % on the left, the processor's °C on the right
       datasets.push({
         label: t('mch.cpu_temp', 'CPU temp (°C)'),
         data: data.map((d) => d.cpu_temp),
+        yAxisID: 'temp', // degrees have their own axis, on the right: not on the % one
         borderColor: '#f87171',
-        backgroundColor: 'rgba(248, 113, 113, 0.1)',
+        backgroundColor: 'rgba(248, 113, 113, 0.12)',
         borderWidth: 2,
         tension: 0.3,
-        fill: false,
+        fill: true,
         pointRadius: 0,
         pointHoverRadius: 4,
       });
@@ -412,35 +381,31 @@ export async function fetchAndRenderMetrics(skipFetch = false) {
         label: t('mch.cpu_util', 'CPU util (%)'),
         data: data.map((d) => d.cpu_util),
         borderColor: '#4fd8c4',
-        borderWidth: 1.5,
+        backgroundColor: 'rgba(79, 216, 196, 0.08)',
+        borderWidth: 2,
         tension: 0.3,
+        fill: false,
         pointRadius: 0,
+        pointHoverRadius: 4,
       });
       datasets.push({
         label: t('mch.memory', 'Memory (%)'),
         data: data.map((d) => d.mem_pct),
         borderColor: '#a78bfa',
-        borderWidth: 1.5,
+        backgroundColor: 'rgba(167, 139, 250, 0.08)',
+        borderWidth: 2,
         tension: 0.3,
+        fill: false,
         pointRadius: 0,
+        pointHoverRadius: 4,
       });
-
-      // each drive's line in the 'all' view
-      driveNames(data).forEach((diskName, idx) => {
-        datasets.push({
-          label: `${diskName} (°C)`,
-          data: driveSeries(data, diskName),
-          borderColor: DISK_COLORS[idx % DISK_COLORS.length],
-          backgroundColor: 'transparent',
-          borderWidth: 1.5,
-          tension: 0.3,
-          spanGaps: false,
-          pointRadius: 0,
-          pointHoverRadius: 4,
-        });
-      });
-
       scales.y.max = 100;
+      scales.temp = {
+        position: 'right',
+        grid: { drawOnChartArea: false },
+        title: { display: true, text: t('mch.temp_axis', 'Temperature (°C)'), font: { size: 11 }, color: colors.muted },
+        ...axisRange([data.map((d) => d.cpu_temp)], { floor: 20, step: 5 }),
+      };
     }
 
     if (reqId !== _renderRequestId) return;
@@ -550,13 +515,14 @@ export function initMetricsChart() {
 
   // Device category filter buttons
   document.querySelectorAll('.metrics-device-btn').forEach((btn) => {
-    btn.setAttribute('aria-pressed', String(btn.classList.contains('active')));
+    btn.classList.toggle('active', btn.dataset.metricGroup === _metricsGroup);
+    btn.setAttribute('aria-pressed', String(btn.dataset.metricGroup === _metricsGroup));
     btn.addEventListener('click', () => {
       document.querySelectorAll('.metrics-device-btn').forEach((b) => {
         b.classList.toggle('active', b === btn);
         b.setAttribute('aria-pressed', String(b === btn)); // the chosen group was shown by colour only
       });
-      _metricsGroup = btn.dataset.metricGroup || 'all';
+      _metricsGroup = btn.dataset.metricGroup || 'system';
       fetchAndRenderMetrics(true); // Re-use cached history data for instant tab switching
     });
   });

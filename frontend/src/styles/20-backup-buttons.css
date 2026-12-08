@@ -528,10 +528,10 @@
 }
 .metrics-device-summary-strip {
   display: flex;
+  flex-wrap: wrap; /* the chips wrap: a bare sideways scrollbar hid half of them */
+  align-items: center;
   gap: 8px;
   margin-bottom: 12px;
-  overflow-x: auto;
-  padding-bottom: 4px;
 }
 .device-metric-pill {
   display: inline-flex;
