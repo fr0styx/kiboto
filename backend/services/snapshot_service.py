@@ -1231,7 +1231,8 @@ def _convert_quietly(share: str, root: str, pal: Any) -> str:
 
     with share_quiet.quiet_share(share, root, share_quiet.runner_of(pal), freeze=True) as q:
         old = pal.convert_to_subvolume(root, before_swap=q.thaw)
-    logger.warning("[Snapshots] %s is a subvolume now; its old folder is kept as %s", share, old)
+    made = "dataset" if ".before-dataset-" in os.path.basename(old) else "subvolume"  # ZFS keeps it so named
+    logger.warning("[Snapshots] %s is a %s now; its old folder is kept as %s", share, made, old)
     try:
         from backend.state import add_event
 

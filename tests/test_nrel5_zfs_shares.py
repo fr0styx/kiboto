@@ -285,3 +285,27 @@ def test_a_mounted_snapshot_is_unmounted_before_it_is_destroyed(zfs, tmp_path, m
     assert a.delete_snapshot("tank", "photos@auto-1")["status"] == "deleted"
     verbs = [c[0] if c[0] == "umount" else c[1] for c in fake.calls]
     assert verbs.index("umount") < verbs.index("destroy") and not os.path.exists(view)
+
+
+@pytest.mark.parametrize(
+    "old, said",
+    [("/pool/tank/photos.before-dataset-20261207-101500", "dataset"),
+     ("/pool/tank/photos.before-subvolume-20261207-101500", "subvolume")],
+)  # fmt: skip
+def test_the_log_says_dataset_on_zfs_and_subvolume_on_btrfs(monkeypatch, caplog, old, said):
+    """A trial's log said "photos is a subvolume now" for a ZFS dataset."""
+    import contextlib
+    import types
+
+    from backend.services import share_quiet, snapshot_service
+
+    @contextlib.contextmanager
+    def quiet(*_a, **_kw):
+        yield types.SimpleNamespace(thaw=lambda: None)
+
+    monkeypatch.setattr(share_quiet, "quiet_share", quiet)
+    monkeypatch.setattr(share_quiet, "runner_of", lambda pal: None)
+    pal = types.SimpleNamespace(convert_to_subvolume=lambda root, before_swap=None, **_kw: old)
+    with caplog.at_level("WARNING"):
+        assert snapshot_service._convert_quietly("photos", "/pool/tank/photos", pal) == old
+    assert f"photos is a {said} now" in caplog.text
