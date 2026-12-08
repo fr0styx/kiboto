@@ -107,6 +107,7 @@ export default {
   "err.person_session_required": "La contraseña de otra persona solo se puede cambiar con la sesión iniciada en Kiboto.",
   "err.pool_in_use": "Hay programas que aún tienen archivos abiertos en este grupo.",
   "err.pool_locked": "Una instantánea de este grupo está bloqueada, así que el grupo aún no se puede borrar.",
+  "err.pool_mount_failed": "Se encontró el pool, pero no se pudo montar, así que no se incorporó nada.",
   "err.push_taken": "Este navegador ya recibe los avisos de otra persona. Esa persona puede desactivarlos primero para este dispositivo en Mi cuenta.",
   "err.rate_limited": "Demasiados intentos.",
   "err.recovery_key": "Esa no es la clave de recuperación.",

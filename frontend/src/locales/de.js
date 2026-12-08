@@ -14015,6 +14015,7 @@ export default {
   "err.not_a_photo_folder": "Dieser Ordner gehört nicht zu den Ordnern, die Fotos liest.",
   "err.door_refused": "Der Root-Dienst hat die Änderung nicht angenommen, daher hat sich nichts geändert. Versuchen Sie es erneut.",
   "err.pool_in_use": "Programme haben noch Dateien auf diesem Pool geöffnet.",
+  "err.pool_mount_failed": "Der Pool wurde gefunden, konnte aber nicht eingebunden werden. Es wurde nichts übernommen.",
   "err.pool_locked": "Ein Snapshot auf diesem Pool ist gesperrt, daher kann der Pool noch nicht gelöscht werden.",
   "err.mountpoints_outside": "Einige Dateisysteme dieses Pools würden außerhalb seines Ordners eingehängt. Stimmen Sie zuerst zu, sie zu verschieben.",
   "users.del_unfinished": "Einige Daten der Person konnten noch nicht entfernt werden. Das Sicherheitsprotokoll zeigt, welche.",

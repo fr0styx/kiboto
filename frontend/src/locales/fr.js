@@ -14015,6 +14015,7 @@ export default {
   "err.not_a_photo_folder": "Ce dossier ne fait pas partie des dossiers que Photos lit.",
   "err.door_refused": "Le service root n'a pas accepté la modification, rien n'a donc changé. Réessayez.",
   "err.pool_in_use": "Des programmes ont encore des fichiers ouverts sur ce pool.",
+  "err.pool_mount_failed": "Le pool a été trouvé mais n'a pas pu être monté : rien n'a été repris.",
   "err.pool_locked": "Un instantané de ce pool est verrouillé : le pool ne peut pas encore être effacé.",
   "err.mountpoints_outside": "Certains systèmes de fichiers de ce pool seraient montés hors de son dossier. Acceptez d'abord de les déplacer.",
   "users.del_unfinished": "Certaines de ses données n'ont pas encore pu être supprimées. Le journal de sécurité indique lesquelles.",

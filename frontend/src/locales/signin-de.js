@@ -107,6 +107,7 @@ export default {
   "err.person_session_required": "Das Passwort einer anderen Person kann nur geändert werden, während Sie bei Kiboto angemeldet sind.",
   "err.pool_in_use": "Programme haben noch Dateien auf diesem Pool geöffnet.",
   "err.pool_locked": "Ein Snapshot auf diesem Pool ist gesperrt, daher kann der Pool noch nicht gelöscht werden.",
+  "err.pool_mount_failed": "Der Pool wurde gefunden, konnte aber nicht eingebunden werden. Es wurde nichts übernommen.",
   "err.push_taken": "Dieser Browser erhält bereits die Benachrichtigungen einer anderen Person. Diese kann sie zuerst unter „Mein Konto“ für dieses Gerät ausschalten.",
   "err.rate_limited": "Zu viele Versuche.",
   "err.recovery_key": "Das ist nicht der Wiederherstellungsschlüssel.",

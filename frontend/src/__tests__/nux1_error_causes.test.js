@@ -42,3 +42,11 @@ describe('every slug the server sends has its own words (OS9-UI-18)', () => {
     expect(explain('x', 'too_many_uploads', { code: 429 })).toContain('uploads');
   });
 });
+
+describe('a pool take-in whose mount failed says so', () => {
+  it('names the failed mount, not a sentence picked by the status code', () => {
+    const msg = explain('mount failed', 'pool_mount_failed', { code: 422 });
+    expect(msg).not.toBe(explain('mount failed', 'no_such_slug', { code: 422 }));
+    expect(msg).toMatch(/eingebunden|mounted/);
+  });
+});

@@ -14015,6 +14015,7 @@ export default {
   "err.not_a_photo_folder": "此文件夹不在“照片”读取的文件夹之中。",
   "err.door_refused": "root 服务没有接受此更改，所以什么都没有改变。请重试。",
   "err.pool_in_use": "仍有程序在此池上打开了文件。",
+  "err.pool_mount_failed": "已找到该池，但无法挂载，因此没有接管任何内容。",
   "err.pool_locked": "此池上的一个快照已锁定，因此暂时无法擦除该池。",
   "err.mountpoints_outside": "此池的部分文件系统会挂载到其文件夹之外。请先同意移动它们。",
   "users.del_unfinished": "其部分数据暂时无法删除。安全日志列出了具体内容。",

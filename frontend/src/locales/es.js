@@ -14015,6 +14015,7 @@ export default {
   "err.not_a_photo_folder": "Esta carpeta no es una de las carpetas que lee Fotos.",
   "err.door_refused": "El servicio root no aceptó el cambio, así que no cambió nada. Inténtalo de nuevo.",
   "err.pool_in_use": "Hay programas que aún tienen archivos abiertos en este grupo.",
+  "err.pool_mount_failed": "Se encontró el pool, pero no se pudo montar, así que no se incorporó nada.",
   "err.pool_locked": "Una instantánea de este grupo está bloqueada, así que el grupo aún no se puede borrar.",
   "err.mountpoints_outside": "Algunos sistemas de archivos de este grupo se montarían fuera de su carpeta. Acepta primero moverlos.",
   "users.del_unfinished": "Algunos de sus datos aún no se pudieron quitar. El registro de seguridad indica cuáles.",

@@ -207,6 +207,8 @@ const MESSAGES = {
     ),
   pool_locked: () => t('err.pool_locked', "A snapshot on this pool is locked, so the pool can't be erased yet."),
   pool_in_use: () => t('err.pool_in_use', 'Programs still have files open on this pool.'),
+  pool_mount_failed: () =>
+    t('err.pool_mount_failed', 'The pool was found but could not be mounted, so nothing was taken in.'),
 };
 
 // The server's own words for a message shown in another language, for the toast's "Details"

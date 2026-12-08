@@ -934,6 +934,8 @@ Photos: people you hide in Photo settings now really leave your People; "Show hi
 
 An error message with a fix button (such as Make the folder) has a red heading like other errors, and on a phone its text uses the full width with the button underneath.
 
+Storage no longer says a pool was imported when taking it in by its label failed; it shows why the pool could not be mounted.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -14015,6 +14015,7 @@ export default {
   "err.not_a_photo_folder": "This folder is not one of the folders Photos reads.",
   "err.door_refused": "The root service did not take the change, so nothing changed. Try again.",
   "err.pool_in_use": "Programs still have files open on this pool.",
+  "err.pool_mount_failed": "The pool was found but could not be mounted, so nothing was taken in.",
   "err.pool_locked": "A snapshot on this pool is locked, so the pool can't be erased yet.",
   "err.mountpoints_outside": "Some of this pool's file systems would mount outside its folder. Agree to move them first.",
   "users.del_unfinished": "Some of their data could not be removed yet. The security log lists what.",

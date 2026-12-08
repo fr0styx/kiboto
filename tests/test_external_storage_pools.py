@@ -276,6 +276,17 @@ def test_storage_api_export_and_discover(client, auth_headers):
         assert imp_res.json()["status"] == "imported"
 
 
+def test_a_failed_take_in_is_an_error_not_a_200(client, auth_headers):
+    """A pool taken in by its label whose mount failed answered 200 with "status": "error" inside,
+    and the page said it was imported."""
+    platform = MagicMock()
+    platform.import_pool.return_value = {"status": "error", "pool_id": "dt", "message": "Failed to mount: no label"}
+    with patch("backend.api.storage.get_storage_platform", return_value=platform):
+        res = client.post("/api/storage/pools/import", json={"pool_id": "dt", "fs_type": "ext4"}, headers=auth_headers)
+    assert res.status_code == 422
+    assert res.json()["error"] == "pool_mount_failed" and "no label" in res.json()["detail"]
+
+
 def test_a_failed_import_leaves_no_locked_folder_behind(tmp_path, monkeypatch):
     adapter = GenericLinuxStorageAdapter()
     ran = []

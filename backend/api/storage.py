@@ -1287,11 +1287,16 @@ def import_storage_pool(req: StoragePoolImportRequest) -> dict[str, Any]:
     more: dict[str, Any] = {k: v for k, v in (("guid", req.guid), ("force", req.force)) if v}
     try:
         done = adapter.import_pool(pool_id=req.pool_id, fs_type=req.fs_type, target_mount=req.target_mount, **more)
+        if isinstance(done, dict) and done.get("status") == "error":
+            # nothing was taken in (the mount by its label failed): an error, not a 200 the page read as done
+            raise ApiError(422, str(done.get("message") or "The pool could not be mounted."), "pool_mount_failed")
         from backend.services import moved_in, offsite_backup
 
         moved_in.fit_if_pending(also=offsite_backup.refit_paths)  # settings from another install wait for it
         _samba_follows_pools()
         return done
+    except ApiError:
+        raise
     except PoolUsedElsewhere as e:
         raise ApiError(409, str(e), "pool_used_elsewhere", text=said("pool_used_elsewhere", pool=req.pool_id)) from e
     except PlatformCapabilityError as e:

@@ -107,6 +107,7 @@ export default {
   "err.person_session_required": "只有登录 Kiboto 时才能更改其他人的密码。",
   "err.pool_in_use": "仍有程序在此池上打开了文件。",
   "err.pool_locked": "此池上的一个快照已锁定，因此暂时无法擦除该池。",
+  "err.pool_mount_failed": "已找到该池，但无法挂载，因此没有接管任何内容。",
   "err.push_taken": "此浏览器已在接收另一个人的提醒。对方可以先在“我的账户”中为此设备关闭提醒。",
   "err.rate_limited": "尝试次数过多。",
   "err.recovery_key": "这不是恢复密钥。",
