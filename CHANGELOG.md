@@ -726,6 +726,8 @@ VMs: a machine whose disk file is in another format than its settings say is now
 
 Drive Health: on Kiboto OS in a virtual machine, its virtio disks now open their details and self-test history instead of an "Invalid device" error.
 
+Storage: a move from the system disk where nothing could be copied (a folder on the pool was a link) now rolls back cleanly, and the next move can start without the error "a move cut off before could not be finished".
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

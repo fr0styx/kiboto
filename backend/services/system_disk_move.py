@@ -615,7 +615,15 @@ def drop_here(kind: str, name: str, pool: str, which: str) -> bool:
     copy (a rollback), only while the source is there and the copy is the source's. True when removed."""
     pool = _pool_here(pool)
     src, dst = pair(kind, name, pool)
-    _plain_way(pool, dst)
+    try:
+        _plain_way(pool, dst)
+    except MoveRefused:
+        if which != "new":
+            raise
+        # a copy is never made through a link, and nothing is deleted through one: a rollback
+        # leaves it all as it is
+        logger.warning("[Move] nothing removed at %s: a folder on the way there is a link", dst)
+        return False
     shutil.rmtree(dst + PART, ignore_errors=True)
     if which == "old":
         if not os.path.isdir(dst) or (_noted(dst) or {}).get("done") is False:
@@ -793,6 +801,14 @@ def _via(op: str, here: Any, **args: Any) -> Any:
     return door.via(op, here, **args)
 
 
+def _copy(doc: dict[str, Any], item: dict[str, Any], **args: Any) -> None:
+    """The door copies one item, written down first: a rollback asks the door to remove a copy
+    only when one was asked for."""
+    item["copying"] = True
+    _write(doc)
+    _via("sysmove.copy", copy_here, **args)
+
+
 def _move_vms(doc: dict[str, Any], item: dict[str, Any]) -> None:
     from backend import places
     from backend.services import vm_qemu, vm_store
@@ -808,7 +824,7 @@ def _move_vms(doc: dict[str, Any], item: dict[str, Any]) -> None:
             raise MoveRefused("A machine was started: shut it down and move again.")
         src, dst = pair("vms", "vms", pool)
         if item["state"] == "planned":
-            _via("sysmove.copy", copy_here, kind="vms", name="vms", pool=pool)
+            _copy(doc, item, kind="vms", name="vms", pool=pool)
             _mark(doc, item, "copied")
         _via("sysmove.place", place_here, pool=pool)
         places.record("vms", dst)
@@ -825,7 +841,7 @@ def _move_vms(doc: dict[str, Any], item: dict[str, Any]) -> None:
 def _move_isos(doc: dict[str, Any], item: dict[str, Any]) -> None:
     src, dst = pair("isos", item["name"], doc["pool"])
     if item["state"] == "planned":
-        _via("sysmove.copy", copy_here, kind="isos", name=item["name"], pool=doc["pool"])
+        _copy(doc, item, kind="isos", name=item["name"], pool=doc["pool"])
         _mark(doc, item, "copied")
     rewrite_machines(src, dst)
     _mark(doc, item, "switched")
@@ -848,7 +864,7 @@ def _move_app(doc: dict[str, Any], item: dict[str, Any]) -> None:
         for cname in running:
             _stop(cname)
     if item["state"] == "stopped":
-        _via("sysmove.copy", copy_here, kind="app", name=name, pool=pool)
+        _copy(doc, item, kind="app", name=name, pool=pool)
         _mark(doc, item, "copied")
     for cname in item.get("containers") or []:
         if cname not in item["remade"]:
@@ -865,7 +881,8 @@ def _move_app(doc: dict[str, Any], item: dict[str, Any]) -> None:
 
 def _roll_back(doc: dict[str, Any], item: dict[str, Any]) -> None:
     """A step not switched over goes back to how it was: the copy deleted, an app's containers
-    pointed back at the source and started as they were."""
+    pointed back at the source and started as they were. An item no copy was asked for has
+    nothing on the pool, so it needs nothing of the door."""
     try:
         src, dst = pair(item["kind"], item["name"], doc["pool"])
     except MoveRefused:
@@ -878,7 +895,8 @@ def _roll_back(doc: dict[str, Any], item: dict[str, Any]) -> None:
         for cname in running:
             if cname not in back:
                 _start(cname)
-    _via("sysmove.drop", drop_here, kind=item["kind"], name=item["name"], pool=doc["pool"], which="new")
+    if item.get("copying") is not False:  # a journal from before this says nothing: maybe asked
+        _via("sysmove.drop", drop_here, kind=item["kind"], name=item["name"], pool=doc["pool"], which="new")
     _mark(doc, item, "rolled_back")
 
 
@@ -926,7 +944,11 @@ def start(pool: str, owner: str | None = None) -> dict[str, Any]:
             raise MoveRefused(machines["problem"])
         if not p["fits"]:
             raise MoveRefused("The pool has not enough free space for what would move.")
-        items = [{"kind": i["kind"], "name": i["name"], "state": "planned"} for i in p["items"] if not i["problem"]]
+        items = [
+            {"kind": i["kind"], "name": i["name"], "state": "planned", "copying": False}
+            for i in p["items"]
+            if not i["problem"]
+        ]
         if not items:
             raise MoveRefused("Nothing can move now.")
         doc = {"pool": p["pool"], "items": items}

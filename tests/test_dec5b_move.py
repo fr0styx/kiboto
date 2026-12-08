@@ -699,9 +699,9 @@ def test_an_app_is_never_copied_through_a_link_on_the_pool(box, tmp_path, where)
     pool = _real(box.pool)
     with pytest.raises(mv.MoveRefused, match="is a link"):
         mv.copy_here("app", "jellyfin", pool)
-    with pytest.raises(mv.MoveRefused, match="is a link"):
-        mv.drop_here("app", "jellyfin", pool, "new")
-    assert os.listdir(elsewhere) == [] and box.app.is_dir()
+    (elsewhere / "theirs").write_text("not Kiboto's")
+    assert mv.drop_here("app", "jellyfin", pool, "new") is False  # a rollback deletes nothing through it
+    assert os.listdir(elsewhere) == ["theirs"] and box.app.is_dir()
 
 
 def test_machines_and_images_are_never_copied_through_a_link_on_the_pool(box, tmp_path):
@@ -801,3 +801,64 @@ def test_every_door_operation_refuses_a_place_that_is_not_a_pool(box, pool):
     with pytest.raises(mv.MoveRefused, match="not a storage pool"):
         mv.plan(where)
     assert box.app.is_dir() and not box.ran and os.listdir(box.pool) == []
+
+
+# --- a move where nothing could be copied leaves nothing behind (MV-1) ------------------------------------
+
+
+def _at_once(monkeypatch):
+    class Now:
+        def __init__(self, target, **_kw):
+            self.target = target
+
+        def start(self):
+            self.target()
+
+    monkeypatch.setattr(mv.threading, "Thread", Now)
+
+
+def test_a_move_where_every_item_is_refused_rolls_back_and_clears_the_journal(box, tmp_path, monkeypatch, caplog):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    os.symlink(elsewhere, box.pool / "vms")
+    os.symlink(elsewhere, box.pool / "appdata")
+    _at_once(monkeypatch)
+    with caplog.at_level("WARNING"):
+        mv.start(str(box.pool))
+    assert not os.path.exists(mv.journal_file())
+    assert "could not be rolled back" not in caplog.text and "is a link" in caplog.text
+    assert os.listdir(elsewhere) == [] and (box.vm / "disk.qcow2").is_file() and box.app.is_dir()
+    assert (box.storage / "isos" / "d.iso").is_file() and box.docker.containers["jellyfin"]["running"] is True
+    assert mv.plan(str(box.pool))["items"]  # all still there to move once the links are gone
+
+
+def test_an_item_no_copy_was_asked_for_rolls_back_without_the_door(box, monkeypatch):
+    asked = []
+    real_via = mv._via
+    monkeypatch.setattr(mv, "_via", lambda op, here, **kw: asked.append(op) or real_via(op, here, **kw))
+    box.running.add("vm-1")  # started after the plan: the machines' step stops before any copy
+    doc = {"pool": _real(box.pool), "items": [{"kind": "vms", "name": "vms", "state": "planned", "copying": False}]}
+    mv._write(doc)
+    assert "started" in mv._go(doc)[0]
+    assert asked == [] and doc["items"][0]["state"] == "rolled_back" and not os.path.exists(mv.journal_file())
+
+
+def test_a_journal_from_before_still_has_its_copy_removed(box, monkeypatch):
+    asked = []
+    monkeypatch.setattr(mv, "_via", lambda op, here, **kw: asked.append((op, kw.get("which"))))
+    doc = {"pool": _real(box.pool), "items": [{"kind": "isos", "name": "storage", "state": "planned"}]}
+    mv._write(doc)
+    assert mv.settle() == []
+    assert ("sysmove.drop", "new") in asked and not os.path.exists(mv.journal_file())
+
+
+def test_the_copy_is_written_down_before_the_door_is_asked(box, monkeypatch):
+    seen = []
+    monkeypatch.setattr(mv, "_via", lambda op, here, **kw: seen.append((op, mv._journal()["items"][0].get("copying"))))
+    doc = {
+        "pool": _real(box.pool),
+        "items": [{"kind": "isos", "name": "storage", "state": "planned", "copying": False}],
+    }
+    mv._write(doc)
+    mv._go(doc)
+    assert seen[0] == ("sysmove.copy", True)
