@@ -17,6 +17,16 @@ import { formatBytes } from '../format.js';
 
 const SHOW_AFTER_MS = 700; // quick operations finish without the panel popping up
 const ACTIVE = new Set(['pending', 'running', 'paused']);
+// a transfer's status in the ⇅ panel's words (jobs-centre.js STATUS): the server's jobs use these
+const JOB_STATUS = {
+  pending: 'queued',
+  running: 'running',
+  paused: 'paused',
+  completed: 'done',
+  failed: 'error',
+  cancelled: 'cancelled',
+  interrupted: 'interrupted',
+};
 const ICON = {
   copy: '⧉',
   move: '➜',
@@ -202,7 +212,8 @@ class TransferCenter {
 
   async clearFinished() {
     for (const [id, task] of this.tasks) {
-      if (!ACTIVE.has(task.status)) this.tasks.delete(id);
+      // one a restart stopped waits for Resume or Dismiss, on the server too (clear_completed_tasks)
+      if (!ACTIVE.has(task.status) && task.status !== 'interrupted') this.tasks.delete(id);
     }
     try {
       await api.delete('/api/fs/transfers/completed');
@@ -269,6 +280,8 @@ class TransferCenter {
   }
 
   render() {
+    // the ⇅ panel (jobs-centre.js) lists the transfers with the server's jobs and counts them
+    KibotoEventBus.emit('transfers:changed', this);
     const list = Array.from(this.tasks.values()).sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
     const active = list.filter((tk) => ACTIVE.has(tk.status)).length;
     document.querySelectorAll('.fm-transfers-count-badge').forEach((badge) => {
@@ -285,6 +298,67 @@ class TransferCenter {
       .slice(0, 20)
       .map((task) => this.cardHtml(task))
       .join('');
+  }
+
+  /** How far a task is, 0 to 100, or null while its size is not known yet. */
+  percentOf(task) {
+    const s = task.status;
+    if (s === 'completed') return 100;
+    let pct = Number(task.percent) || 0;
+    if (task.total_bytes > 0) pct = Math.max(pct, (task.processed_bytes / task.total_bytes) * 100);
+    else if (task.total_files > 0) pct = Math.max(pct, (task.processed_files / task.total_files) * 100);
+    else if (ACTIVE.has(s)) return null;
+    return Math.max(0, Math.min(100, pct));
+  }
+
+  /** The buttons a task offers, as [action, label]: the same the Transfers panel had. */
+  actsOf(task) {
+    const s = task.status;
+    const isLocal = this.local.has(task.id);
+    const acts = [];
+    if (!isLocal && s === 'running') acts.push(['pause', t('transfers.pause', 'Pause')]);
+    if (!isLocal && s === 'paused') acts.push(['resume', t('transfers.resume', 'Resume')]);
+    if (!isLocal && s === 'interrupted') {
+      acts.push(['resume', t('transfers.resume', 'Resume')]);
+      if (task.can_undo) acts.push(['undo', t('transfers.undo', 'Undo')]);
+      acts.push(['dismiss', t('transfers.dismiss', 'Dismiss')]);
+    }
+    if (ACTIVE.has(s) && (!isLocal || this.local.get(task.id)?.cancel))
+      acts.push(['cancel', t('transfers.cancel', 'Cancel')]);
+    return acts;
+  }
+
+  /**
+   * One task as a row of the ⇅ panel (jobs-centre.js), in the shape of the server's jobs: copies,
+   * moves and archives from the server, uploads and deletes running in this browser (`mine`).
+   */
+  asJob(task) {
+    const s = task.status;
+    const isLocal = this.local.has(task.id);
+    const skipped = task.result?.skipped || 0;
+    let detail = '';
+    if (ACTIVE.has(s)) detail = taskStatus(task);
+    else if (s === 'completed' && (skipped || task.error)) detail = taskStatus(task);
+    else if (s === 'failed') detail = task.error || '';
+    return {
+      id: String(task.id),
+      kind: isLocal ? task.kind : 'transfer',
+      title: taskLabel(task),
+      status: JOB_STATUS[s] || 'running',
+      owner: isLocal ? null : task.owner,
+      mine: isLocal,
+      percent: this.percentOf(task),
+      detail,
+      file: ACTIVE.has(s) ? task.current_file || '' : '',
+      started_at: task.created_at || task.started_at || null,
+      finished_at: task.completed_at || null,
+      acts: this.actsOf(task),
+    };
+  }
+
+  /** Every task as a row of the ⇅ panel. */
+  asJobs() {
+    return Array.from(this.tasks.values()).map((task) => this.asJob(task));
   }
 
   cardHtml(task) {
@@ -563,6 +637,7 @@ class TransferCenter {
           percent: status === 'completed' ? 100 : tk.percent,
           speed_bps: 0,
           eta_seconds: null,
+          completed_at: Date.now() / 1000, // where it goes in the ⇅ panel's Finished list
         });
         self.local.set(id, {});
       },

@@ -347,6 +347,13 @@
           "note": "Every window is built the same way and keeps its own folder, size and place, and all of them come back after a reload. A click on the dock icon brings the window used last forward; a middle click, the dock menu, More → New window or Ctrl+Alt+N opens another, and each one closes on its own. A change reloads only the windows showing that folder, keeping the scroll, the selection and a search, and never asks to wake a disk. The list says what each file is, shows folder sizes for the rows in view on awake disks (“Asleep” otherwise), has breadcrumbs whose › opens the folders inside, and greys out what a folder you may only read does not allow. Letters jump to a name, PageUp and PageDown move a screenful, and Ctrl+Z undoes the last move, rename or delete."
         },
         {
+          "name": "Jobs (⇅ in the top bar): copies, uploads and every background job in one panel",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "The ⇅ button in the top bar (Jobs; its tip says copies, uploads and other jobs) shows how many jobs are running and opens one panel: copies, moves and archives on the NAS, uploads and deletes running in this browser, and every other background job (backups, imports, AI indexing, app updates and the rest) in one list, newest first, with progress. Now and Finished are its two tabs; administrators, who see everyone's jobs, also pick Mine or Everyone. A copy or move keeps its own buttons there (pause, resume, cancel, undo after a restart, dismiss) and shows once, not also as a job; Clear empties Finished. The panel connects to the live list of transfers when it opens, whatever opened it. Tried in tests, not yet on a real machine."
+        },
+        {
           "id": "fm_tabs_split",
           "name": "File Explorer: tabs, split view, Properties, Recent and a preview pane",
           "beside": "check",

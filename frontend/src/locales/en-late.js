@@ -1167,6 +1167,8 @@ export default {
   "jobs.e.app_update_failed": "{name} could not be updated: {reason}.",
   "jobs.e.app_update_stuck": "{name} could not be updated: {reason}. Could not put back: {stuck}.",
   "jobs.e.apps_update_some": "Updated {done}. Not updated: {failed}.",
+  "jobs.recent": "Recent",
+  "jobs.running": "Running",
   "jobs.storage_analysis": "Space in {share}",
   "jobs.storage_analysis_detail": "{files} files, {size}",
   "jobs.t.ai_index": "Indexing files for AI search",

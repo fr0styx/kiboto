@@ -888,6 +888,8 @@ Videos: "Save for offline" on a film's page makes a smaller 720p copy on the NAS
 
 Links I shared moved out of the Start menu into File Explorer, where its side panel lists your links under Shared by me; Start's search still finds it by its old name and opens it there, and old pins and desktop shortcuts of it open it there too.
 
+The Jobs panel (the ⇅ button in the top bar) now shows your copies, moves, uploads and deletes in one list with every other background job, with pause, resume, cancel and undo, under two tabs, Now and Finished; administrators also choose between their own jobs and everyone's.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

@@ -72,6 +72,42 @@
 @keyframes jobs-slide { from { margin-left: 0; } to { margin-left: 60%; } }
 .jobs-detail { margin-top: 6px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .jobs-empty { color: var(--muted); font-size: 13px; padding: 4px 0; }
+/* Now / Finished, and Mine / Everyone for administrators: two small switches above the list */
+.jobs-switches { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
+.jobs-seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: 8px; border: 1px solid var(--kb-line-12); background: var(--kb-glaze-4); }
+.jobs-seg[hidden] { display: none; }
+.jobs-seg-btn {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.jobs-seg-btn:is([aria-selected="true"], [aria-pressed="true"]) { background: var(--kb-glaze-10); color: var(--fg); }
+.jobs-seg-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.jobs-seg-n:empty { display: none; }
+.jobs-seg-n { margin-left: 2px; color: var(--lt-ink-brand, var(--brand)); font-variant-numeric: tabular-nums; }
+.jobs-heading-row:has(.jobs-clear[hidden]) { display: none; }
+.jobs-heading-row { justify-content: flex-end; margin-bottom: 8px; }
+/* a transfer's own buttons: pause, resume, undo, dismiss (cancel keeps the red one above) */
+.jobs-acts { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.jobs-act {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--kb-line-14);
+  background: var(--kb-glaze-6);
+  color: var(--fg);
+  font-size: 13px;
+  cursor: pointer;
+}
+.jobs-act:hover { background: var(--kb-glaze-10); }
+.jobs-file { font-family: monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (prefers-reduced-motion: reduce) { .jobs-bar-fill.is-indeterminate { animation: none; } }
 
 /* a pool's running check on its card in Storage (pool-scrub-progress.js) */

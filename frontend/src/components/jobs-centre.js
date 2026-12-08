@@ -1,6 +1,10 @@
 /**
- * Jobs centre (Batch 4): everything running and recently finished, from /api/jobs, with
- * progress and cancel. A top-bar button shows how many jobs are running.
+ * Jobs centre (Batch 4), the top bar's ⇅ panel: everything running and recently finished, from
+ * /api/jobs, with progress and cancel. A top-bar button shows how many jobs are running.
+ *
+ * Copies, moves, uploads and deletes (transfer-center.js, loaded when the panel opens) are rows of
+ * the same list, with the Transfers panel's pause, resume, undo and dismiss: Now and Finished, and
+ * for administrators, who see everyone's jobs, Mine and Everyone.
  */
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
@@ -9,6 +13,7 @@ import { t } from '../i18n.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from './dock.js';
 import { showToast } from '../toast.js';
 import { announceChange } from '../a11y.js';
+import { KibotoEventBus } from '../event-bus.js';
 
 const BADGE_POLL_MS = 15000;
 const OPEN_POLL_MS = 2000;
@@ -16,6 +21,13 @@ const DOCK_ID = 'jobs';
 let _badgeTimer = null;
 let _openTimer = null;
 let _win = null;
+let _tab = 'now'; // Now or Finished
+let _scope = 'everyone'; // Mine or Everyone, for those who see everyone's jobs
+let _data = null; // the last /api/jobs answer
+let _xfer = null; // transfer-center.js's transferCenter, once loaded
+// Now: running, waiting, paused, and a transfer a restart stopped (it waits for Resume or Dismiss)
+const NOW = new Set(['queued', 'running', 'paused', 'interrupted']);
+const RUNNING = new Set(['queued', 'running', 'paused']);
 
 const KIND = {
   transfer: ['jobs.kind_transfer', 'File transfer'],
@@ -40,6 +52,10 @@ const KIND = {
   rollback: ['jobs.kind_rollback', 'Snapshot'],
   convert: ['jobs.kind_convert', 'Snapshot'],
   photo_import: ['jobs.kind_photo_import', 'Photo import'],
+  // uploads and deletes run in this browser (transfer-center.js)
+  upload: ['jobs.kind_upload', 'Upload'],
+  delete: ['jobs.kind_delete', 'Delete'],
+  trash: ['jobs.kind_delete', 'Delete'],
   app_update: ['jobs.kind_app_update', 'App update'],
   apps_update_all: ['jobs.kind_app_update', 'App update'],
   app_scan: ['jobs.kind_app_scan', 'App check'],
@@ -65,6 +81,7 @@ const STATUS = {
   done: ['jobs.status_done', 'Done'],
   error: ['jobs.status_error', 'Failed'],
   cancelled: ['jobs.status_cancelled', 'Cancelled'],
+  interrupted: ['transfers.interrupted', 'Stopped by a restart'],
 };
 const label = (map, key) => (map[key] ? t(map[key][0], map[key][1]) : key);
 
@@ -114,24 +131,79 @@ export function jobRowHtml(job, active) {
     active && job.can_cancel
       ? `<button type="button" class="jobs-cancel" data-job-cancel="${escapeHtml(job.id)}">${escapeHtml(t('jobs.cancel', 'Cancel'))}</button>`
       : '';
+  // a transfer's own buttons (transfer-center.js actsOf): pause, resume, undo, dismiss, cancel
+  const acts = (job.acts || [])
+    .map(
+      ([act, name]) =>
+        `<button type="button" class="${act === 'cancel' ? 'jobs-cancel' : 'jobs-act'}" data-act="${escapeHtml(act)}" data-id="${escapeHtml(job.id)}">${escapeHtml(name)}</button>`
+    )
+    .join('');
   const detail = jobDetail(job);
+  const file = job.file
+    ? `<div class="jobs-detail jobs-file" title="${escapeHtml(job.file)}">${escapeHtml(job.file)}</div>`
+    : '';
   return `<li class="jobs-row is-${escapeHtml(job.status)}">
     <div class="jobs-row-head">
       <span class="jobs-kind">${escapeHtml(label(KIND, job.kind))}</span>
       <span class="jobs-title">${escapeHtml(jobTitle(job))}</span>
       <span class="jobs-status">${escapeHtml(label(STATUS, job.status))}${pct !== null && active ? ` · ${escapeHtml(jobPercent(pct))}` : ''}</span>
-      ${when}${cancel}
+      ${when}${cancel}${acts ? `<span class="jobs-acts">${acts}</span>` : ''}
     </div>
-    ${bar}
+    ${bar}${file}
     ${detail ? `<div class="jobs-detail">${escapeHtml(detail)}</div>` : ''}
   </li>`;
 }
 
+/** The account signed in here (route-access.js keeps it), or null. */
+function me() {
+  return /** @type {any} */ (globalThis).kibotoUser || null;
+}
+
+/** Whether this account sees everyone's jobs: the server's rule (backend/api/jobs.py _everyone). */
+export function seesEveryone(user = me()) {
+  const scopes = user?.scopes || [];
+  return scopes.includes('*') || scopes.includes('system:*') || scopes.includes('system:manage');
+}
+
+/**
+ * The server's jobs and this browser's transfers (transfer-center.js asJob) as one list, Now and
+ * Finished, each newest first. A transfer the transfers stream knows is one row, its own (with
+ * pause, undo and the rest), not also the server's job of it (transfer:<id>).
+ */
+export function mergeJobs(data, transfers = []) {
+  const known = new Set(transfers.map((j) => `transfer:${j.id}`));
+  const all = [...((data && data.active) || []), ...((data && data.history) || [])]
+    .filter((j) => !known.has(j.id))
+    .concat(transfers);
+  const now = all.filter((j) => NOW.has(j.status)).sort((a, b) => (b.started_at || 0) - (a.started_at || 0));
+  const finished = all.filter((j) => !NOW.has(j.status)).sort((a, b) => (b.finished_at || 0) - (a.finished_at || 0));
+  return { now, finished };
+}
+
+/** Mine: the jobs this person started (uploads and deletes in this browser too); system jobs and
+ *  other people's stay under Everyone. */
+export function onlyMine(list, user = me()) {
+  const name = String(user?.username || '').toLowerCase();
+  return list.filter((j) => j.mine || (name && String(j.owner || '').toLowerCase() === name));
+}
+
+/** Draws both lists from the last answer and the transfers (`data` null: the last answer again). */
 export function renderJobs(data, root = document) {
-  const active = (data && data.active) || [];
-  const history = ((data && data.history) || []).slice(0, 30);
-  const run = root.getElementById ? root.getElementById('jobs-active-list') : root.querySelector('#jobs-active-list');
-  const rec = root.getElementById ? root.getElementById('jobs-history-list') : root.querySelector('#jobs-history-list');
+  if (data) _data = data;
+  const merged = mergeJobs(_data, _xfer ? _xfer.asJobs() : []);
+  const running = merged.now.filter((j) => RUNNING.has(j.status)).length;
+  const everyone = seesEveryone();
+  const mine = everyone && _scope === 'mine';
+  const active = mine ? onlyMine(merged.now) : merged.now;
+  const history = (mine ? onlyMine(merged.finished) : merged.finished).slice(0, 30);
+  const find = (/** @type {string} */ id) =>
+    root.getElementById ? root.getElementById(id) : root.querySelector(`#${id}`);
+  const run = find('jobs-active-list');
+  const rec = find('jobs-history-list');
+  const scope = find('jobs-scope');
+  if (scope) scope.hidden = !everyone;
+  const nowN = find('jobs-now-n');
+  if (nowN) nowN.textContent = active.length ? String(active.length) : '';
   if (run) {
     run.innerHTML = active.length
       ? active.map((j) => jobRowHtml(j, true)).join('')
@@ -146,14 +218,46 @@ export function renderJobs(data, root = document) {
       ? history.map((j) => jobRowHtml(j, false)).join('')
       : `<li class="jobs-empty">${escapeHtml(t('jobs.none_recent', 'No finished jobs yet.'))}</li>`;
   }
-  setJobsBadge(active.length);
+  setJobsBadge(running);
   // UX-28: say when the number of running jobs changes, not each progress update
   announceChange(
     'jobs-running',
-    active.length
-      ? t('a11y.jobs_running', '{n, plural, one {# job running} other {# jobs running}}', { n: active.length })
+    running
+      ? t('a11y.jobs_running', '{n, plural, one {# job running} other {# jobs running}}', { n: running })
       : t('a11y.jobs_none', 'No jobs running.')
   );
+}
+
+// the transfers change between two answers from the server: the count and the lists follow at once
+KibotoEventBus.on('transfers:changed', (center) => {
+  if (center) _xfer = center;
+  renderJobs(null);
+});
+
+/** Shows Now or Finished, and Mine or Everyone, as chosen. */
+function showChoice() {
+  if (!_win) return;
+  for (const tab of /** @type {NodeListOf<HTMLElement>} */ (_win.querySelectorAll('[data-jobs-tab]'))) {
+    const on = tab.dataset.jobsTab === _tab;
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;
+    const panel = _win.querySelector(`#${tab.getAttribute('aria-controls')}`);
+    if (panel) /** @type {HTMLElement} */ (panel).hidden = !on;
+  }
+  for (const b of /** @type {NodeListOf<HTMLElement>} */ (_win.querySelectorAll('[data-jobs-scope]')))
+    b.setAttribute('aria-pressed', String(b.dataset.jobsScope === _scope));
+  renderJobs(null);
+}
+
+/** Loads the transfers and connects them to the server's live list, whatever opened the panel. */
+function loadTransfers() {
+  return import('./transfer-center.js')
+    .then((m) => {
+      _xfer = m.transferCenter;
+      _xfer.connect();
+      renderJobs(null);
+    })
+    .catch((err) => console.warn('[Kiboto] the transfers could not load', err));
 }
 
 let _jobsShown = 0;
@@ -184,6 +288,7 @@ export async function clearJobHistory() {
   } catch (e) {
     showToast(t('jobs.clear_failed', 'The list could not be cleared.'), 'error');
   }
+  if (_xfer) await _xfer.clearFinished(); // finished transfers too
   return refreshJobs();
 }
 
@@ -217,13 +322,25 @@ function ensureWindow() {
         </div>
       </div>
       <div class="jobs-body">
-        <h3 class="jobs-heading">${escapeHtml(t('jobs.running', 'Running'))}</h3>
-        <ul id="jobs-active-list" class="jobs-list"></ul>
-        <div class="jobs-heading-row">
-          <h3 class="jobs-heading">${escapeHtml(t('jobs.recent', 'Recent'))}</h3>
-          <button type="button" class="jobs-clear" id="jobs-history-clear" hidden>${escapeHtml(t('jobs.clear', 'Clear'))}</button>
+        <div class="jobs-switches">
+          <div class="jobs-seg" role="tablist" aria-label="${escapeHtml(t('jobs.title', 'Jobs'))}" data-i18n-aria-label="jobs.title">
+            <button type="button" class="jobs-seg-btn" role="tab" id="jobs-tab-now" aria-controls="jobs-now" data-jobs-tab="now">${escapeHtml(t('jobs.now', 'Now'))} <span class="jobs-seg-n" id="jobs-now-n"></span></button>
+            <button type="button" class="jobs-seg-btn" role="tab" id="jobs-tab-finished" aria-controls="jobs-finished" data-jobs-tab="finished">${escapeHtml(t('jobs.finished', 'Finished'))}</button>
+          </div>
+          <div class="jobs-seg" role="group" id="jobs-scope" aria-label="${escapeHtml(t('jobs.whose', 'Whose jobs'))}" data-i18n-aria-label="jobs.whose" hidden>
+            <button type="button" class="jobs-seg-btn" data-jobs-scope="mine">${escapeHtml(t('jobs.mine', 'Mine'))}</button>
+            <button type="button" class="jobs-seg-btn" data-jobs-scope="everyone">${escapeHtml(t('jobs.everyone', 'Everyone'))}</button>
+          </div>
         </div>
-        <ul id="jobs-history-list" class="jobs-list"></ul>
+        <div role="tabpanel" id="jobs-now" aria-labelledby="jobs-tab-now">
+          <ul id="jobs-active-list" class="jobs-list"></ul>
+        </div>
+        <div role="tabpanel" id="jobs-finished" aria-labelledby="jobs-tab-finished" hidden>
+          <div class="jobs-heading-row">
+            <button type="button" class="jobs-clear" id="jobs-history-clear" hidden>${escapeHtml(t('jobs.clear', 'Clear'))}</button>
+          </div>
+          <ul id="jobs-history-list" class="jobs-list"></ul>
+        </div>
       </div>`;
     document.body.appendChild(el);
     _win = el;
@@ -238,8 +355,32 @@ function ensureWindow() {
   on('#jobs-centre-min', minimizeJobsCentre);
   on('#jobs-centre-max', toggleMaximizeJobsCentre);
   on('#jobs-history-clear', clearJobHistory);
+  _win.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
+    // the arrow keys move between Now and Finished (a tab list)
+    const tab = /** @type {HTMLElement} */ (e.target).closest?.('[data-jobs-tab]');
+    if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    _tab = _tab === 'now' ? 'finished' : 'now';
+    if (e.key === 'Home') _tab = 'now';
+    if (e.key === 'End') _tab = 'finished';
+    showChoice();
+    /** @type {HTMLElement | null} */ (_win.querySelector(`[data-jobs-tab="${_tab}"]`))?.focus();
+  });
   _win.addEventListener('click', async (e) => {
-    const btn = /** @type {HTMLElement} */ (e.target).closest('[data-job-cancel]');
+    const target = /** @type {HTMLElement} */ (e.target);
+    const choice = target.closest('[data-jobs-tab], [data-jobs-scope]');
+    if (choice) {
+      const el = /** @type {HTMLElement} */ (choice);
+      if (el.dataset.jobsTab) _tab = el.dataset.jobsTab;
+      if (el.dataset.jobsScope) _scope = el.dataset.jobsScope;
+      showChoice();
+      return;
+    }
+    if (target.closest('[data-act]')) {
+      _xfer?.onAction(e); // a transfer's pause, resume, undo, dismiss or cancel
+      return;
+    }
+    const btn = target.closest('[data-job-cancel]');
     if (!btn) return;
     btn.disabled = true;
     try {
@@ -268,7 +409,13 @@ function dock() {
   return typeof window !== 'undefined' ? window.DockManager : null;
 }
 
-export function openJobsCentre() {
+/**
+ * Opens the panel; `tab` (now, finished) and `scope` (mine, everyone) pick what it shows first.
+ * @param {{tab?: string, scope?: string}} [opts]
+ */
+export function openJobsCentre(opts = {}) {
+  if (opts.tab === 'now' || opts.tab === 'finished') _tab = opts.tab;
+  if (opts.scope === 'mine' || opts.scope === 'everyone') _scope = opts.scope;
   const win = ensureWindow();
   win.hidden = false;
   win.classList.remove('window-minimized');
@@ -289,7 +436,9 @@ export function openJobsCentre() {
   } catch (e) {
     /* tests */
   }
+  showChoice();
   refreshJobs();
+  loadTransfers();
   clearInterval(_openTimer);
   // a minimized window keeps its place in the dock but stops asking for updates
   _openTimer = setInterval(() => {
@@ -338,12 +487,13 @@ export function initJobsCentre() {
     btn.type = 'button';
     btn.id = 'topbar-jobs-btn';
     btn.className = 'topbar-jobs-btn';
-    btn.title = t('jobs.title', 'Jobs');
-    btn.setAttribute('data-i18n-title', 'jobs.title');
+    // the name stays Jobs; the tip says what is in it (copies and uploads too, D5)
+    btn.title = t('jobs.tip', 'Copies, uploads and other jobs');
+    btn.setAttribute('data-i18n-title', 'jobs.tip');
     btn.setAttribute('aria-label', t('jobs.title', 'Jobs'));
     btn.setAttribute('data-i18n-aria-label', 'jobs.title'); // followed when the language arrives or changes
     btn.innerHTML = `<span class="topbar-jobs-icon" aria-hidden="true">⇅</span><span id="topbar-jobs-count" class="topbar-jobs-count" hidden>0</span>`;
-    btn.addEventListener('click', openJobsCentre);
+    btn.addEventListener('click', () => openJobsCentre());
     pills.insertBefore(btn, pills.firstChild);
   }
   window.openJobsCentre = openJobsCentre;
@@ -360,4 +510,8 @@ export function _resetJobsCentreForTesting() {
   _badgeTimer = null;
   _openTimer = null;
   _win = null;
+  _tab = 'now';
+  _scope = 'everyone';
+  _data = null;
+  _xfer = null;
 }
