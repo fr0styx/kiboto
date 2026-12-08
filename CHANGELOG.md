@@ -956,6 +956,8 @@ Kiboto OS install image: the encrypted entry's key in the start menu is L; E ope
 
 Kiboto OS: when the first setup stops, the reason on the screen is no longer cut off in the middle of a word.
 
+Virtual machines: a machine with the desktop app (SPICE) turned on starts again; before, every start failed.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

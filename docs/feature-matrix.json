@@ -706,7 +706,7 @@
           "beside": "partly",
           "linux": "partly",
           "os": "check",
-          "note": "Not in the smaller -core image. Turned on per machine, used from its next start: the machine gets a SPICE port and a sound card, and Desktop app hands out a Remote Viewer (virt-viewer) file whose password works for one minute, only to someone on the home network or the tailnet. Kiboto OS installs QEMU's SPICE module. As a Companion the file connects only when Kiboto's container shares the host's network, which the standard setup does not. Tried in tests, not yet on a virtual machine or real hardware."
+          "note": "Not in the smaller -core image. Turned on per machine, used from its next start: the machine gets a SPICE port and a sound card, and Desktop app hands out a Remote Viewer (virt-viewer) file whose password works for one minute, only to someone on the home network or the tailnet. Kiboto OS installs QEMU's SPICE module. As a Companion the file connects only when Kiboto's container shares the host's network, which the standard setup does not. A start-up bug found by the first VM trial is fixed; a re-trial follows. Not yet tried on real hardware."
         },
         {
           "id": "vm_remote_desktop",

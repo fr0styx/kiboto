@@ -572,3 +572,73 @@ def test_telling_guacd_is_best_effort():
             raise ConnectionResetError("gone")
 
     asyncio.run(guac_tunnel._say_disconnect(Gone()))  # logged only
+
+
+_REFS = ("bus", "chardev", "drive", "netdev", "audiodev", "fsdev")
+
+
+def _undefined_refs(cmd):
+    """Every bus=, chardev=, drive=, netdev=, audiodev= and fsdev= must name an id defined earlier
+    in the command (a bus is a device's id plus .N): QEMU refuses the start otherwise."""
+    ids, buses, missing = set(), set(), []
+    for arg in cmd:
+        fields = dict(f.split("=", 1) for f in arg.split(",") if "=" in f)
+        for ref in _REFS:
+            want = fields.get(ref)
+            if want and want not in (buses if ref == "bus" else ids):
+                missing.append(f"{ref}={want}")
+        if fields.get("id"):
+            ids.add(fields["id"])
+            buses.update(f"{fields['id']}.{n}" for n in range(4))
+    return missing
+
+
+def _whole_command(tmp_path, monkeypatch, **vm_fields):
+    from backend.services import vm_qemu, vm_unit, vm_usb
+
+    module = tmp_path / "ui-spice-core.so"
+    module.write_text("")
+    monkeypatch.setattr(vm_spice, "MODULE_GLOBS", (str(module),))
+    monkeypatch.setattr(vm_usb, "plugged", lambda *_a, **_kw: [])  # never the real USB bus
+    monkeypatch.setattr(vm_unit, "in_units", lambda *_a, **_kw: True)
+    monkeypatch.setattr(vm_unit, "stop_socket", lambda vm_id, **_kw: str(tmp_path / f"{vm_id}-stop.sock"))
+    disk = tmp_path / "disk.qcow2"
+    disk.write_bytes(b"q")
+    vm = {"id": "vm1", "name": "Den", "machine": "q35", "firmware": "seabios", **vm_fields}
+    return vm_qemu._build_qemu_cmd(
+        qemu_bin="/usr/bin/qemu-system-x86_64",
+        vm_id="vm1",
+        vm_dir=str(tmp_path),
+        target_vm=vm,
+        ram_mb=1024,
+        has_kvm=False,
+        disk_path=str(disk),
+        vnc_display=3,
+        sock_path=str(tmp_path / "serial.sock"),
+        qmp_path=str(tmp_path / "qmp.sock"),
+        qga_path=str(tmp_path / "qga.sock"),
+        use_bridge=False,
+        bridge_name="br0",
+        bridge_helper="/usr/lib/qemu/qemu-bridge-helper",
+        tap="",
+        mac="52:54:00:12:34:56",
+    )
+
+
+def test_the_reference_check_catches_a_port_before_its_bus():
+    assert _undefined_refs(["-device", "virtserialport,bus=qga-serial.0,chardev=c0"]) == [
+        "bus=qga-serial.0",
+        "chardev=c0",
+    ]
+    assert _undefined_refs(["-chardev", "socket,id=c0", "-device", "virtio-serial-pci,id=qga-serial"]) == []
+
+
+@pytest.mark.parametrize("clipboard", [False, True])
+def test_a_machine_with_spice_on_gets_a_command_qemu_can_start(data, tmp_path, monkeypatch, clipboard):
+    vm_desktop.set_machine("vm1", spice=True)
+    cmd = _whole_command(tmp_path, monkeypatch, clipboard_channel=clipboard)
+    assert "-spice" in cmd
+    assert _undefined_refs(cmd) == []  # the SPICE agent port came before the serial bus (8 Dec trial)
+    ports = [a for a in cmd if "name=com.redhat.spice.0" in a]
+    assert len(ports) == 1  # SPICE and the clipboard channel on together: one port of that name
+    assert ("chardev=vdagent0" in ports[0]) is clipboard
