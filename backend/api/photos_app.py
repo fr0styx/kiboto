@@ -84,12 +84,26 @@ async def photos_overview(principal: AuthenticatedPrincipal = Depends(get_curren
 
 @router.get("/photos/timeline", dependencies=[READ])
 async def photos_timeline(
-    offset: int = 0, limit: int = 200, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+    offset: int = 0,
+    limit: int = 200,
+    group: str | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
-    """Every photo of the person's by the day (month or year, as they chose) it was taken, newest
-    first unless they chose oldest, a page at a time."""
+    """Every photo of the person's by the day (month or year, as they chose, or as `group` asks: the
+    app's Days zoom asks for days) it was taken, newest first unless they chose oldest, a page at a
+    time."""
     p = await asyncio.to_thread(photo_settings.prefs, _user(principal))
-    return await asyncio.to_thread(photo_library.timeline, principal, offset, limit, p["group"], p["order"] == "oldest")
+    by = group if group in photo_library.GROUP_LEN else p["group"]
+    return await asyncio.to_thread(photo_library.timeline, principal, offset, limit, by, p["order"] == "oldest")
+
+
+@router.get("/photos/timeline/months", dependencies=[READ])
+async def photos_timeline_months(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The timeline's months in its order, each with its count, its places and up to five covers with
+    a thumbnail Kib keeps: what the app's Years and Months zooms and its date scrubber are drawn
+    from, before any photo of a month is loaded. From Kib's index alone (no drive wakes)."""
+    p = await asyncio.to_thread(photo_settings.prefs, _user(principal))
+    return await asyncio.to_thread(photo_library.months, principal, p["order"] == "oldest")
 
 
 @router.get("/photos/folders", dependencies=[READ])
@@ -194,6 +208,7 @@ class PhotosPrefsIn(BaseModel):
     my_uploads: bool | None = None
     link_days: int | None = None
     link_password: bool | None = None
+    square: bool | None = None
     folder: str | None = Field(default=None, max_length=photo_settings.MAX_FOLDER)
 
 

@@ -219,6 +219,50 @@ def timeline(principal: Any, offset: int = 0, limit: int = 200, group: str = "da
     return page(_lights(mine(principal)), principal, offset, limit, group, oldest)
 
 
+MAX_COVERS = 5  # a month's mosaic in the Months zoom
+MAX_MONTH_PLACES = 2
+_MONTH_EXTRA = ", p.location_label, (p.thumb_webp IS NOT NULL) AS has_thumb"
+
+
+def _spread(ids: list[int], n: int) -> list[int]:
+    """Up to n of the ids, spread evenly from the first to the last (not five of one burst)."""
+    if len(ids) <= n:
+        return ids
+    return [ids[round(i * (len(ids) - 1) / (n - 1))] for i in range(n)]
+
+
+def months(principal: Any, oldest: bool = False) -> dict[str, Any]:
+    """The timeline's months in its order: how many photos each holds, the places they show most and
+    up to five photos with a thumbnail Kib keeps (a mosaic, a year's cover). The app builds its zoom
+    levels and date scrubber from it and loads each month at its offset in the timeline (the sum of
+    the counts before it). Read from the index alone, like every view: no drive wakes."""
+    sign = 1.0 if oldest else -1.0
+    rows = sorted(
+        ((_time(r), r["canonical_path"], r) for r in mine(principal, extra=_MONTH_EXTRA)),
+        key=lambda x: (sign * x[0], x[1]),
+    )
+    groups: dict[str, list[Any]] = {}  # insertion order is the timeline's order
+    for ts, _path, r in rows:
+        groups.setdefault(_day(ts)[:7], []).append(r)
+    out: list[dict[str, Any]] = []
+    for key, group in groups.items():
+        places: dict[str, int] = {}
+        for r in group:
+            name = place_parts(r["location_label"] or "")[0]
+            if name:
+                places[name] = places.get(name, 0) + 1
+        covers = [int(r["file_id"]) for r in group if r["has_thumb"]]
+        out.append(
+            {
+                "month": key,
+                "count": len(group),
+                "places": sorted(places, key=lambda k: -places[k])[:MAX_MONTH_PLACES],
+                "covers": _spread(covers, MAX_COVERS),
+            }
+        )
+    return {"total": len(rows), "order": "oldest" if oldest else "newest", "months": out}
+
+
 def years(principal: Any) -> list[dict[str, Any]]:
     """Year albums: each year the person's photos were taken in, newest first, with how many."""
     counts: dict[int, int] = {}

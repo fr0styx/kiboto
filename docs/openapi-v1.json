@@ -52652,6 +52652,17 @@
       ],
       "title": "Skip Dates"
      },
+     "square": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Square"
+     },
      "start": {
       "anyOf": [
        {
@@ -109279,7 +109290,7 @@
   },
   "/api/v1/photos/timeline": {
    "get": {
-    "description": "Every photo of the person's by the day (month or year, as they chose) it was taken, newest\nfirst unless they chose oldest, a page at a time.",
+    "description": "Every photo of the person's by the day (month or year, as they chose, or as `group` asks: the\napp's Days zoom asks for days) it was taken, newest first unless they chose oldest, a page at a\ntime.",
     "operationId": "photos_timeline_api_v1_photos_timeline_get",
     "parameters": [
      {
@@ -109300,6 +109311,22 @@
        "default": 200,
        "title": "Limit",
        "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "group",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Group"
       }
      }
     ],
@@ -109325,6 +109352,37 @@
      }
     },
     "summary": "Photos Timeline",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/timeline/months": {
+   "get": {
+    "description": "The timeline's months in its order, each with its count, its places and up to five covers with\na thumbnail Kib keeps: what the app's Years and Months zooms and its date scrubber are drawn\nfrom, before any photo of a month is loaded. From Kib's index alone (no drive wakes).",
+    "operationId": "photos_timeline_months_api_v1_photos_timeline_months_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Photos Timeline Months",
     "tags": [
      "Photos"
     ],
