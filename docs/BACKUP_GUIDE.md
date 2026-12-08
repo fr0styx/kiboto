@@ -178,6 +178,9 @@ to every device.
   **Bring back…** on a job lists the copies on the replica; the one you choose comes back to
   this machine as a new folder beside the original (`<name>.restored-<time>`), so neither the
   original nor the replica is changed. Move what you need from there, or make it a shared folder.
+  On Kiboto OS the first copy brought back from another machine asks for an administrator's
+  password: the root service then keeps a record of that machine with its identity (SSH host key)
+  and brings copies back only from it. Forgetting the machine's identity drops the record too.
   On TrueNAS use its own Replication Tasks; on Unraid use an off-site backup.
 
 

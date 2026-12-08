@@ -4,6 +4,7 @@
  * back could only be done by hand before.
  */
 import { api } from '../../api.js';
+import { postWithOwnPassword } from '../admin-password.js';
 import { formatDateTime } from '../../format.js';
 import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
@@ -99,7 +100,14 @@ export async function openBringBack(id, name) {
   go.onclick = async () => {
     go.disabled = true;
     try {
-      await api.post(`/api/storage/replication/jobs/${encodeURIComponent(id)}/bring-back`, { snapshot: pick.value });
+      // the first copy from another machine asks for your password: the root service then keeps a record of it
+      const res = await postWithOwnPassword(`/api/storage/replication/jobs/${encodeURIComponent(id)}/bring-back`, {
+        snapshot: pick.value,
+      });
+      if (!res) {
+        go.disabled = false; // the password was not given: nothing started
+        return;
+      }
       showToast(
         t('repl.back_started', 'Bringing the copy back. The Jobs centre follows it; it lands beside the original.'),
         'success'

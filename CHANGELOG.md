@@ -256,6 +256,8 @@ For people with an age limit, an archive or disc image named like a film or show
 
 Kiboto OS: the lowest version an update installs is now 2.1.4. Installing an older version, going back to a kept release older than that, or starting or making permanent a copy of the system from before it asks for an administrator's password, checked by the root service.
 
+Kiboto OS: a copy is brought back from another machine only once an administrator has confirmed that machine with their password; Kiboto then remembers its identity (SSH host key) and brings copies back only from it.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

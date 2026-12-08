@@ -182,7 +182,7 @@ def test_replication_run_blocks_disallowed_commands_and_bring_back_uses_server_c
             seen.append(snap)
             return "/mnt/tank/" + name
 
-    monkeypatch.setattr(re_mod, "_engine", lambda job, adapter, key: FakeEngine())
+    monkeypatch.setattr(re_mod, "_engine", lambda job, adapter, key, known_hosts="": FakeEngine())
     monkeypatch.setattr(re_mod, "restored_name", lambda job: "restored-1")
     out = re_mod.bring_back({"source_pool": "tank", "target_pool": "tank"}, "kiboto-snap-1", adapter=object())
     assert out == {"snapshot": "kiboto-snap-1", "path": "/mnt/tank/restored-1"}

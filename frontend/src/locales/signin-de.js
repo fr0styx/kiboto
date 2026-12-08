@@ -95,6 +95,7 @@ export default {
   "err.push_taken": "Dieser Browser erhält bereits die Benachrichtigungen einer anderen Person. Diese kann sie zuerst unter „Mein Konto“ für dieses Gerät ausschalten.",
   "err.rate_limited": "Zu viele Versuche.",
   "err.recovery_key": "Das ist nicht der Wiederherstellungsschlüssel.",
+  "err.remote_not_confirmed": "Der andere Rechner konnte nicht bestätigt werden: Er hat nicht geantwortet, oder seine Identität (SSH-Hostschlüssel) ist nicht die erwartete.",
   "err.removed": "Das wurde aus Kiboto entfernt.",
   "err.request_failed": "Die Anfrage konnte nicht abgeschlossen werden.",
   "err.restored_settings": "Die wiederhergestellten Einstellungen können so nicht verwendet werden.",

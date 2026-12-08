@@ -2457,6 +2457,12 @@
    },
    "BringBackRequest": {
     "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
      "snapshot": {
       "maxLength": 256,
       "minLength": 1,
@@ -55071,6 +55077,12 @@
       "default": false,
       "title": "As New",
       "type": "boolean"
+     },
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
      },
      "name": {
       "anyOf": [
@@ -116045,7 +116057,7 @@
   },
   "/api/v1/storage/replication/jobs/{job_id}/bring-back": {
    "post": {
-    "description": "One copy back on this machine, as a new folder beside the source: the source and the\nreplica stay as they are (B11). Runs in the background; the Jobs centre follows it.",
+    "description": "One copy back on this machine, as a new folder beside the source: the source and the\nreplica stay as they are (B11). Runs in the background; the Jobs centre follows it. Kiboto OS:\nfrom another machine only one the root service holds a record of, made the first time with your\npassword (409 admin_password_needed until then), checked by the root service (OS10-DOOR-5).",
     "operationId": "bring_back_replica_copy_api_v1_storage_replication_jobs__job_id__bring_back_post",
     "parameters": [
      {
@@ -116073,9 +116085,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Bring Back Replica Copy Api V1 Storage Replication Jobs  Job Id  Bring Back Post",
-         "type": "object"
+         "title": "Response Bring Back Replica Copy Api V1 Storage Replication Jobs  Job Id  Bring Back Post"
         }
        }
       },

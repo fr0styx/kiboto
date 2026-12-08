@@ -61,6 +61,11 @@ const MESSAGES = {
   unsupported_media_type: () => t('err.unsupported', "The server can't use that kind of file."),
   validation_error: () => t('err.validation_error', "Some of the values aren't valid."),
   rate_limited: () => t('err.rate_limited', 'Too many attempts.'),
+  remote_not_confirmed: () =>
+    t(
+      'err.remote_not_confirmed',
+      'The other machine could not be confirmed: it did not answer, or its identity (SSH host key) is not the one expected.'
+    ),
   internal_error: () => t('err.internal_error', 'Something went wrong on the server.'),
   unavailable: () => t('err.unavailable', "That part of the server isn't available right now."),
   timeout: () => t('err.timeout', "The server didn't answer in time."),

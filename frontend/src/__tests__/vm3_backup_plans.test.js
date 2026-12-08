@@ -96,7 +96,7 @@ describe('scheduled machine backups (ADR 0015)', () => {
     expect(root.querySelector('a[href="/api/vms/backup-plans/abcdef123456/test-shot"]')).not.toBeNull();
     root.querySelector('[data-plan-act="run"]').click();
     await flush();
-    expect(api.post).toHaveBeenCalledWith('/api/vms/backup-plans/abcdef123456/run', {}, undefined);
+    expect(api.post).toHaveBeenCalledWith('/api/vms/backup-plans/abcdef123456/run', {}); // no go-ahead given: the server asks
   });
 
   it('moves a machine that is off into its own dataset on a yes', async () => {
@@ -283,7 +283,7 @@ describe('scheduled machine backups: the other paths (ADR 0015)', () => {
     );
     r.querySelector('[data-plan-act="test"]').click();
     await flush();
-    expect(api.post).toHaveBeenCalledWith('/api/vms/backup-plans/abcdef123456/test', {}, undefined);
+    expect(api.post).toHaveBeenCalledWith('/api/vms/backup-plans/abcdef123456/test', {});
     expect(toasts()).toContain('error: It did not work: It stopped with an error.');
     api.post.mockRejectedValueOnce(new Error('busy'));
     r.querySelector('[data-plan-act="run"]').click();
@@ -378,11 +378,12 @@ describe('scheduled machine backups: the other paths (ADR 0015)', () => {
     expect(toasts()).toContain('error: Restore failed: no room');
     modal.querySelector('[data-copy-act="over"]').click();
     await flush();
-    expect(api.post).toHaveBeenLastCalledWith(
-      '/api/vms/backup-plans/abcdef123456/restore',
-      { vm_id: 'v1', snapshot: 'kiboto-repl-x-20261203-010000', as_new: false, name: null },
-      undefined
-    );
+    expect(api.post).toHaveBeenLastCalledWith('/api/vms/backup-plans/abcdef123456/restore', {
+      vm_id: 'v1',
+      snapshot: 'kiboto-repl-x-20261203-010000',
+      as_new: false,
+      name: null,
+    }); // over a machine: no go-ahead sent, the server's confirmation asks
     expect(toasts()).toContain('success: The copy was restored as web.');
     expect(after).toHaveBeenCalled();
   });

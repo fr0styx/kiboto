@@ -8,7 +8,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.auth import require_scope
+from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.confirmations import require_confirmation
 from backend.paging import PageParams
 from backend.services.replication_engine import availability, get_replication_engine, public_key, validate
@@ -97,6 +97,8 @@ def run_replication_job(job_id: str) -> dict[str, Any]:
 
 class BringBackRequest(BaseModel):
     snapshot: str = Field(..., min_length=1, max_length=256, pattern=r"^[A-Za-z0-9_.:@-]+$")
+    # Kiboto OS: a machine the root service holds no record of yet is confirmed with your password (OS10-DOOR-5)
+    current_password: str = Field(default="", max_length=256)
 
 
 @router.get("/jobs/{job_id}/copies", dependencies=[Depends(require_scope("storage:admin"))])
@@ -112,12 +114,25 @@ def list_replica_copies(job_id: str) -> dict[str, Any]:
 
 
 @router.post("/jobs/{job_id}/bring-back", dependencies=[Depends(require_scope("storage:admin"))])
-def bring_back_replica_copy(job_id: str, req: BringBackRequest) -> dict[str, Any]:
+def bring_back_replica_copy(
+    job_id: str, req: BringBackRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> Any:
     """One copy back on this machine, as a new folder beside the source: the source and the
-    replica stay as they are (B11). Runs in the background; the Jobs centre follows it."""
+    replica stay as they are (B11). Runs in the background; the Jobs centre follows it. Kiboto OS:
+    from another machine only one the root service holds a record of, made the first time with your
+    password (409 admin_password_needed until then), checked by the root service (OS10-DOOR-5)."""
+    from backend.services import replication_remotes
+
     _available()
+    engine = get_replication_engine()
+    job = engine.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Replication job not found")
+    asked = replication_remotes.confirmed(job, principal.user_id or "", req.current_password)
+    if asked is not None:
+        return asked
     try:
-        return get_replication_engine().bring_back_async(job_id, req.snapshot)
+        return engine.bring_back_async(job_id, req.snapshot)
     except KeyError:
         raise HTTPException(status_code=404, detail="Replication job not found") from None
 

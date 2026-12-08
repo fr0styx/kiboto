@@ -174,7 +174,9 @@ while it is off). Runs are jobs, and the plans appear in the protection list
   other pool healthy (`zpool list -o health`, `btrfs device stats -c`); no data is read.
 - **Restore** from a copy: as a new machine (new id, name and MAC) or over the machine while off;
   the replaced files stay in `.replaced-<stamp>` inside its folder until its next good backup. A
-  copy on another NAS is brought back first (`replication.bring_back`) and removed after.
+  copy on another NAS is brought back first (`replication.bring_back`) and removed after; on Kiboto OS
+  only from a NAS the host door holds a record of (`replication.remote_save`, made with an
+  administrator's password, its host key pinned: OS10-DOOR-5).
 - **APIs**: `GET/POST /api/vms/backup-plans`, `PUT/DELETE /api/vms/backup-plans/{id}`,
   `POST …/{id}/run`, `POST …/{id}/test`, `GET …/{id}/test-shot`, `GET …/{id}/copies?vm_id=`,
   `POST …/{id}/restore` (confirmed: `vm.plan_restore`), `GET /api/vms/{vm_id}/place`,

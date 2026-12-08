@@ -306,11 +306,15 @@ def repl(op: str, job: dict[str, Any], **args: Any) -> Any:
     here = {  # where this process does it itself: with its own SSH key, as the Replication page does
         "replication.run": lambda job: re_.replicate(job),
         "replication.copies": lambda job: re_.copies(job),
-        "replication.bring_back": lambda job, snapshot: re_.bring_back(job, snapshot),
+        "replication.bring_back": lambda job, snapshot, remote_id="": re_.bring_back(job, snapshot),
         "replication.open_copy": lambda job, snapshot: re_.open_copy(job, snapshot, get_storage_platform()),
         "replication.close_copy": lambda job: re_.close_copy(job, get_storage_platform()),
         "replication.check_copy": lambda job, snapshot: re_.check_copy(job, snapshot, get_storage_platform()),
     }[op]
+    if op == "replication.bring_back":  # from another machine: the root service's record of it (OS10-DOOR-5)
+        from backend.services.replication_remotes import remote_id_for
+
+        args["remote_id"] = remote_id_for(job)
     return door.via(op, here, job=job, **args)
 
 

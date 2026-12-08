@@ -5,6 +5,7 @@
  * default); and moving the machine into a dataset of its own, which plans need, on a person's yes.
  */
 import { api } from '../../api.js';
+import { postWithOwnPassword } from '../admin-password.js';
 import { signedUrl } from '../../signed-url.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
@@ -123,7 +124,9 @@ export function placeHtml(place, vm) {
 }
 
 async function startJob(url, body, root, words, options = undefined) {
-  const res = await api.post(url, body || {}, options);
+  // a restore from another NAS the root service holds no record of asks for your password first
+  const res = await postWithOwnPassword(url, body || {}, options);
+  if (res === null) return { status: 'cancelled', error: '' };
   const jobId = res?.job_id;
   if (!jobId) return { status: 'done', error: '' };
   return followVmJob(jobId, (job) => showProgress(root, job, words));
@@ -417,6 +420,7 @@ async function restore(plan, vmId, snapshot, asNew, name, modal) {
     // nothing is replaced and the click is the answer.
     asNew ? { confirmed: true } : undefined
   );
+  if (end.status === 'cancelled') throw Object.assign(new Error(t('common.cancel', 'Cancel')), { error: 'cancelled' });
   if (end.status === 'error') throw new Error(end.error || t('vmx.err_generic', 'It stopped with an error.'));
 }
 

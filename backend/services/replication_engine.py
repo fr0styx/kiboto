@@ -29,6 +29,9 @@ from typing import Any
 from backend import legacy_names
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, json_locked, read_json
+from backend.services.replication_remotes import HOST_KEY_SAID
+from backend.services.replication_remotes import HOST_NAME as _HOST
+from backend.services.replication_remotes import USER_NAME as _USER
 
 REPLICATION_JOBS_FILE = os.path.join(DATA_DIR, "replication_jobs.json")
 REPLICATION_HISTORY_FILE = os.path.join(DATA_DIR, "replication_history.json")
@@ -37,8 +40,6 @@ INTERVALS = {"hourly": 3600, "daily": 86400, "weekly": 7 * 86400}
 CALENDAR = {"daily": "%Y-%m-%d", "weekly": "%G-%V", "monthly": "%Y-%m"}
 OWNED = ("zettos", "generic_linux")  # where Kiboto manages the pools itself
 _NAME = re.compile(r"^[A-Za-z0-9_\-./]{1,256}$")
-_HOST = re.compile(r"^[A-Za-z0-9_\-.:]{1,256}$")
-_USER = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]{0,31}$")
 _CHUNK = 1 << 20
 # Kiboto OS: the host door signs in to the other machine with a key of its own for replication, never
 # root's, and remembers that machine's host key the first time (known_hosts beside it)
@@ -50,11 +51,6 @@ KEY = KEY_DIR + "/id_ed25519"
 # first copy where no key is accepted on first contact): said in words, with a key the page acts on
 CHANGED_HOST = "host_key_changed"
 TEST_SUFFIX = "-kbtest"  # a ZFS replica's copy opened for a test start: a clone beside it (ADR 0015)
-HOST_KEY_SAID = (
-    "Kiboto does not recognise the other machine: its identity (SSH host key) is not the one Kiboto "
-    "remembered. If that machine was reinstalled, forget its old key and run the copy again; if not, "
-    "someone may be in between."
-)
 
 
 class ReplicationError(RuntimeError):
@@ -198,11 +194,15 @@ def _ok(argv: list[str]) -> bool:
 class _Side:
     """Where commands for the target run: here, or on the other machine over SSH."""
 
-    def __init__(self, job: dict[str, Any], key: str = ""):
+    def __init__(self, job: dict[str, Any], key: str = "", known_hosts: str = ""):
         self.remote = job.get("target_type", "local") != "local"
         own_key = ["-i", key, "-o", "IdentitiesOnly=yes"] if key else []
-        own_key += ["-o", f"UserKnownHostsFile={os.path.dirname(key)}/known_hosts"] if key else []
-        own_key += ["-o", "StrictHostKeyChecking=accept-new"]  # a machine met for the first time is remembered
+        if known_hosts:  # the root service's record of the machine (OS10-DOOR-5): its pinned key, and no other
+            own_key += ["-o", f"UserKnownHostsFile={known_hosts}", "-o", "GlobalKnownHostsFile=/dev/null"]
+            own_key += ["-o", "StrictHostKeyChecking=yes"]
+        else:
+            own_key += ["-o", f"UserKnownHostsFile={os.path.dirname(key)}/known_hosts"] if key else []
+            own_key += ["-o", "StrictHostKeyChecking=accept-new"]  # a machine met for the first time is remembered
         self.ssh = [
             "ssh",
             *own_key,
@@ -1007,9 +1007,9 @@ def _made_snapshot(job: dict[str, Any], engine: Any) -> str:
     return snap
 
 
-def _engine(job: dict[str, Any], adapter: Any, key: str) -> Any:
+def _engine(job: dict[str, Any], adapter: Any, key: str, known_hosts: str = "") -> Any:
     validate(job)
-    side = _Side(job, key)
+    side = _Side(job, key, known_hosts)
     kind = _fs_type(adapter, str(job["source_pool"]))
     return _Zfs(job, side) if kind == "zfs" else _Btrfs(job, side, adapter)
 
@@ -1029,14 +1029,16 @@ def copies(job: dict[str, Any], adapter: Any = None, key: str = "") -> list[str]
     return _engine(job, adapter, key).copies()
 
 
-def bring_back(job: dict[str, Any], snapshot: str, adapter: Any = None, key: str = "") -> dict[str, Any]:
+def bring_back(
+    job: dict[str, Any], snapshot: str, adapter: Any = None, key: str = "", known_hosts: str = ""
+) -> dict[str, Any]:
     """One of the replica's copies, back on this machine as a new folder beside the source (B11):
     the source and the replica are left as they are. Returns where it is."""
     if adapter is None:
         from backend.hardware.pal_storage import get_storage_platform
 
         adapter = get_storage_platform()
-    engine = _engine(job, adapter, key)
+    engine = _engine(job, adapter, key, known_hosts)
     if not isinstance(snapshot, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,200}", snapshot) or ".." in snapshot:
         raise ValueError("That copy is not on the replica.")  # one plain name, never a path
     matched = next((c for c in engine.copies() if c == snapshot), None)
@@ -1129,10 +1131,18 @@ def copies_here(job: dict[str, Any]) -> list[str]:
     return copies(job, adapter, key)
 
 
-def bring_back_here(job: dict[str, Any], snapshot: str) -> dict[str, Any]:
-    """The host door's operation: one copy back beside the source."""
+def bring_back_here(job: dict[str, Any], snapshot: str, remote_id: str = "") -> dict[str, Any]:
+    """The host door's operation: one copy back beside the source. From another machine only one the
+    door holds a record of (OS10-DOOR-5), named by its id: host, user and port are the record's,
+    never the job's, and its host key is the one pinned there."""
     adapter, key = _door_checked(job)
-    return bring_back(job, snapshot, adapter, key)
+    if not key:
+        return bring_back(job, snapshot, adapter, key)
+    from backend.services import replication_remotes
+
+    rec = replication_remotes.record_here(remote_id)
+    job = {**job, "target_host": rec["host"], "target_user": rec["user"], "target_port": rec["port"]}
+    return bring_back(job, snapshot, adapter, key, rec["known_hosts"])
 
 
 def run_here(job: dict[str, Any]) -> dict[str, Any]:
@@ -1182,7 +1192,10 @@ def forget_host_here(host: Any, port: Any) -> bool:
         raise ValueError("Not forgetting: that is not the name of a machine.")
     if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
         raise ValueError("Not forgetting: that is not a port.")
-    return _forget_in(host, port, os.path.join(KEY_DIR, "known_hosts"))
+    from backend.services import replication_remotes
+
+    dropped = replication_remotes.forget_here(host, port)  # its record goes too: a new one takes the password
+    return _forget_in(host, port, os.path.join(KEY_DIR, "known_hosts")) or dropped > 0
 
 
 def _forget_in(host: str, port: int, known: str) -> bool:
@@ -1419,8 +1432,11 @@ class ReplicationEngine:
         try:
             from backend import door, runtime
 
-            if runtime.without_root():
-                res = door.via("replication.bring_back", bring_back_here, job=job, snapshot=snapshot)
+            if runtime.without_root():  # from another machine: the root service's record of it (OS10-DOOR-5)
+                from backend.services.replication_remotes import remote_id_for
+
+                rid = remote_id_for(job)
+                res = door.via("replication.bring_back", bring_back_here, job=job, snapshot=snapshot, remote_id=rid)
             else:
                 res = bring_back(job, snapshot)
         except (ReplicationError, ValueError, RuntimeError, OSError) as e:

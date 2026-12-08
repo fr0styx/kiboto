@@ -156,8 +156,9 @@ def password_needed() -> Any:
 
 
 def refused_by_root(e: Exception) -> Any:
-    """The answer for what the root service said of an older version: the password asked for (its
-    refusal for want of one), or a wrong one (403, as admin_copy says it); None for anything else."""
+    """The answer for what the root service said of an administrator's password: a wrong one (403, as
+    admin_copy says it) or too many (429), or, for an older version, the password asked for (its
+    refusal for want of one); None for anything else, the root service being down included."""
     from backend.door import RootServiceDown
     from backend.errors import error_response, said
 

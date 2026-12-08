@@ -136,7 +136,7 @@ def test_the_door_knows_both_operations_and_checks_the_pools(monkeypatch):
     from backend.services import host_door
 
     assert set(host_door.OPERATIONS["replication.copies"].args) == {"job"}
-    assert set(host_door.OPERATIONS["replication.bring_back"].args) == {"job", "snapshot"}
+    assert set(host_door.OPERATIONS["replication.bring_back"].args) == {"job", "snapshot", "remote_id"}
     monkeypatch.setattr(pal_storage, "get_storage_platform", lambda *a, **k: Adapter("zfs"))
     with pytest.raises(ValueError):
         re_.copies_here(dict(JOB, source_pool="elsewhere"))
@@ -169,6 +169,9 @@ def test_the_routes(monkeypatch, client, auth_headers):
         eng, "list_copies", lambda job_id: ["s2", "s1"] if job_id == "j1" else (_ for _ in ()).throw(KeyError(job_id))
     )
     monkeypatch.setattr(eng, "bring_back_async", lambda job_id, snap: {"status": "started", "job_id": job_id})
+    monkeypatch.setattr(
+        eng, "get_job", lambda job_id: dict(JOB, id=job_id, target_type="local") if job_id == "j1" else None
+    )
     h = auth_headers
     base = "/api/storage/replication/jobs"
     assert client.get(f"{base}/j1/copies", headers=h).json() == {"copies": ["s2", "s1"]}

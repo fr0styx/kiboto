@@ -95,6 +95,7 @@ export default {
   "err.push_taken": "Ce navigateur reçoit déjà les alertes d'une autre personne. Elle peut d'abord les désactiver pour cet appareil dans Mon compte.",
   "err.rate_limited": "Trop de tentatives.",
   "err.recovery_key": "Ce n’est pas la clé de récupération.",
+  "err.remote_not_confirmed": "L'autre machine n'a pas pu être confirmée : elle n'a pas répondu, ou son identité (clé d'hôte SSH) n'est pas celle attendue.",
   "err.removed": "Cela a été retiré de Kiboto.",
   "err.request_failed": "La demande n'a pas pu aboutir.",
   "err.restored_settings": "Les réglages restaurés ne peuvent pas être utilisés ainsi.",

@@ -1397,6 +1397,15 @@ def _replication(name: str) -> Callable[..., Any]:
     return run
 
 
+def _remotes(name: str) -> Callable[..., Any]:
+    def run(**kw: Any) -> Any:
+        from backend.services import replication_remotes
+
+        return getattr(replication_remotes, name)(**kw)
+
+    return run
+
+
 def _sysmove(name: str) -> Callable[..., Any]:
     """system_disk_move's own function: what stayed on the system disk moved to a pool (APPSVM-4);
     the folders are worked out there from a kind, a name and a pool the kernel has mounted."""
@@ -1752,7 +1761,16 @@ OPERATIONS: dict[str, Operation] = {
     "replication.run": Operation(_replicate, {"job": MAP}, max_len=512),
     "replication.key": Operation(_replication_key, {}),
     "replication.copies": Operation(_replication("copies_here"), {"job": MAP}, max_len=512),
-    "replication.bring_back": Operation(_replication("bring_back_here"), {"job": MAP, "snapshot": TEXT}, max_len=512),
+    "replication.bring_back": Operation(
+        _replication("bring_back_here"), {"job": MAP, "snapshot": TEXT, "remote_id": TEXT}, max_len=512
+    ),
+    # OS10-DOOR-5: the machines a copy comes back from, written only with an administrator's password
+    "replication.remotes": Operation(_remotes("list_here"), {}),
+    "replication.remote_save": Operation(
+        _remotes("save_here"),
+        {"host": TEXT, "user": TEXT, "port": NUMBER, "fingerprint": TEXT, "user_id": TEXT, "password": TEXT},
+        max_len=256,
+    ),
     "replication.forget_host": Operation(_forget_replication_host, {"host": TEXT, "port": NUMBER}, max_len=256),
     # ADR 0015: a machine's copy opened for a test start or a restore, closed again, checked over SSH
     "replication.open_copy": Operation(_replication("open_copy_here"), {"job": MAP, "snapshot": TEXT}, max_len=512),

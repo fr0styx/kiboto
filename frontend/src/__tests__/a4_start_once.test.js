@@ -53,7 +53,7 @@ describe('start from a copy once', () => {
     });
     expect(post).not.toHaveBeenCalled(); // nothing before the answer
     await vi.mocked(showConfirmToast).mock.calls[0][2]();
-    expect(post).toHaveBeenCalledWith('/api/system/machine/boot-environments/start-once', { name: COPY.name }, {});
+    expect(post).toHaveBeenCalledWith('/api/system/machine/boot-environments/start-once', { name: COPY.name });
     expect(dlg.querySelector('#hbe-once-note')).not.toBeNull();
     dlg.querySelector('[data-hbe-cancel-once]').click();
     await flush();

@@ -56,6 +56,8 @@ class PlanRestoreRequest(BaseModel):
     snapshot: str = Field(..., pattern=SNAPSHOT)
     as_new: bool = False
     name: str | None = Field(None, max_length=64)
+    # Kiboto OS: another NAS the root service holds no record of yet is confirmed with your password (OS10-DOOR-5)
+    current_password: str = Field(default="", max_length=256)
 
 
 def _available() -> None:
@@ -171,8 +173,17 @@ def restore_from_backup_plan(
 ):
     """A copy back as a new machine, or over its machine while it is off (its disks kept until the
     next good backup); as a job."""
+    from backend.services import replication_remotes
+
     _available()
-    _plan(plan_id)
+    plan = _plan(plan_id)
+    try:
+        job = plans.job_for(plan, req.vm_id)
+    except plans.PlanRefused as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    asked = replication_remotes.confirmed(job, principal.user_id or "", req.current_password)
+    if asked is not None:
+        return asked
     try:
         return plans.restore_async(plan_id, req.vm_id, req.snapshot, req.as_new, req.name, owner=principal.username)
     except plans.PlanRefused as e:
