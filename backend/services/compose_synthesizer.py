@@ -479,14 +479,15 @@ def get_container_full_details(cid_or_name: str, allow_unmasked: bool = False) -
 
 def _with_port_holder(condition: dict[str, Any], own: tuple[str, ...]) -> dict[str, Any]:
     """The condition with the app that holds a taken port named (P1-2): only when a start failed
-    on a port, from the list of apps Kiboto already keeps."""
+    on a port, from the list of apps read fresh (the kept one can be 30 s old and miss an app that
+    started since: the holder was then called "another program")."""
     why = condition.get("start_error")
     if not why or why.get("kind") != "port_in_use":
         return condition
     from backend.hardware import docker_start_error
     from backend.hardware.docker_stats import read_docker_containers
 
-    return {**condition, "start_error": docker_start_error.with_holder(why, read_docker_containers(), own)}
+    return {**condition, "start_error": docker_start_error.with_holder(why, read_docker_containers(force=True), own)}
 
 
 def get_container_logs_chunk(cid_or_name: str, tail: int = 200) -> dict[str, Any]:

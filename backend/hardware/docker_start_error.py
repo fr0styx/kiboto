@@ -104,8 +104,14 @@ def sentence(why: dict[str, Any] | None) -> str:
         return ""
     if why.get("kind") == "port_in_use":
         holder = str(why.get("holder") or "")
-        by = holder if holder else "another program on this machine"
-        return f"Port {why.get('port')} is already used by {by}. Change this app's port, or stop {by} first."
+        if holder:
+            return (
+                f"Port {why.get('port')} is already used by {holder}. Change this app's port, or stop {holder} first."
+            )
+        return (
+            f"Port {why.get('port')} is already used by another program on this machine. "
+            "Change this app's port, or stop the program that uses it."
+        )
     if why.get("kind") == "folder_missing":
         return f"The folder {why.get('path')} it uses is not there. Make the folder, or pick another one."
     return ""

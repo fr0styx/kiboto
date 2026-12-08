@@ -97,7 +97,10 @@ def test_the_sentence_names_the_holder_or_another_program():
     assert se.sentence({"kind": "port_in_use", "port": 8080, "holder": "media"}) == (
         "Port 8080 is already used by media. Change this app's port, or stop media first."
     )
-    assert "another program on this machine" in se.sentence({"kind": "port_in_use", "port": 81, "holder": ""})
+    assert se.sentence({"kind": "port_in_use", "port": 81, "holder": ""}) == (
+        "Port 81 is already used by another program on this machine. "
+        "Change this app's port, or stop the program that uses it."
+    )
     assert se.sentence(se.explain(NO_SOURCE)).startswith("The folder /mnt/disk3/media it uses is not there.")
     assert se.sentence(se.explain(OTHER)) == "" and se.sentence(None) == ""
 
@@ -136,8 +139,8 @@ def test_the_condition_carries_the_start_error_never_an_old_one_of_a_running_app
 def test_the_details_window_names_the_app_that_holds_the_port(data, monkeypatch):
     asked = []
 
-    def rows():
-        asked.append(1)
+    def rows(**kw):
+        asked.append(kw)
         return ROWS
 
     monkeypatch.setattr(ds, "read_docker_containers", rows)
@@ -145,7 +148,7 @@ def test_the_details_window_names_the_app_that_holds_the_port(data, monkeypatch)
     assert cond["start_error"]["holder"] == "media"
     folder = dc.of_inspect(_inspect("created", NO_SOURCE))
     assert cs._with_port_holder(folder, ("e" * 12, "web")) is folder
-    assert asked == [1]  # the list is read only for a taken port
+    assert asked == [{"force": True}]  # read fresh, and only for a taken port
 
 
 def _refusing(message, status=500):
@@ -165,7 +168,7 @@ def sock(data, monkeypatch):
     monkeypatch.setattr(ds, "docker_sock", lambda: "/var/run/docker.sock")
     monkeypatch.setattr(ds.os.path, "exists", lambda _p: True)
     monkeypatch.setattr(ds, "_CACHED_CONTAINERS", [])
-    monkeypatch.setattr(ds, "read_docker_containers", lambda: ROWS)
+    monkeypatch.setattr(ds, "read_docker_containers", lambda **_kw: ROWS)
 
 
 def test_a_refused_start_says_the_port_and_its_holder(sock, monkeypatch):
@@ -254,3 +257,17 @@ def test_the_stack_route_sends_start_failed_with_the_why_and_the_part(client, au
     monkeypatch.setattr(docker_stacks, "execute_stack_action", lambda *_a, **_kw: {"success": False})
     r = client.post("/api/docker/stacks/web/action", json={"action": "start"}, headers=auth_headers)
     assert r.status_code == 400 and r.json()["detail"] == "Stack action 'start' failed" and "why" not in r.json()
+
+
+def test_a_refused_start_reads_the_apps_fresh_so_a_holder_started_moments_ago_is_named(data, monkeypatch):
+    """The kept list (up to 30 s old while nobody watches) did not have the app that had just taken
+    the port, and the holder was called "another program on this machine"."""
+    stale = [r for r in ROWS if r["name"] != "qbittorrent-app-1"]
+    monkeypatch.setattr(ds, "docker_sock", lambda: "/var/run/docker.sock")
+    monkeypatch.setattr(ds.os.path, "exists", lambda _p: True)
+    monkeypatch.setattr(ds, "_CACHED_CONTAINERS", [])
+    monkeypatch.setattr(ds, "read_docker_containers", lambda force=False, **_kw: ROWS if force else stale)
+    monkeypatch.setattr(ds, "UnixHTTPConnection", _refusing(ALLOCATED))
+    assert ds.container_action("web", "start")["why"]["holder"] == "media"
+    cond = cs._with_port_holder(dc.of_inspect(_inspect("created", ALLOCATED)), ("e" * 12, "web"))
+    assert cond["start_error"]["holder"] == "media"

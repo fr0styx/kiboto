@@ -744,7 +744,8 @@ def start_refused(container_id: str, err_msg: str) -> dict[str, Any]:
     why = docker_start_error.explain(err_msg)
     if not why or why["kind"] == "other":
         return {"success": False, "error": err_msg}
-    why = docker_start_error.with_holder(why, read_docker_containers(), _keys_of(container_id))
+    # read fresh: the kept list can be up to _DOCKER_IDLE_TTL old and miss the app that took the port
+    why = docker_start_error.with_holder(why, read_docker_containers(force=True), _keys_of(container_id))
     return {"success": False, "error": docker_start_error.sentence(why) or err_msg, "why": why}
 
 

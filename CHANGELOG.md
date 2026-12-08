@@ -860,6 +860,8 @@ Starting a virtual machine right after Force off no longer fails with a server e
 
 The install dialog names the image a passed signature check was for, instead of showing empty brackets.
 
+When an app cannot start because its port is taken, Kiboto names the app that holds it even if that app started only moments before.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
