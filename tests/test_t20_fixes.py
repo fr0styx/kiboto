@@ -47,3 +47,62 @@ def test_quota_use_and_downloads_skip_the_same_names():
     assert user_spaces._ARRIVING == fsutil.UNFINISHED_UPLOADS
     assert fsutil.left_out_of_downloads(".kb-upload-ab.part") and fsutil.left_out_of_downloads(".RecycleBin")
     assert not fsutil.unfinished_upload("report.kb-upload-x") and not fsutil.unfinished_upload(".RecycleBin")
+
+
+# ---- T20-2: send-me-files and the phone inbox take files over the plain body limit -------------------
+
+
+def _link(token, folder, **item):
+    import time
+
+    from backend.api.files import share_links
+
+    links = share_links._load_share_links()
+    links[token] = {
+        "token": token,
+        "kind": "upload",
+        "path": folder,
+        "is_dir": True,
+        "created_by": "admin",
+        "created_at": time.time(),
+        "expires_at": time.time() + 3600,
+        "has_password": False,
+        "max_upload_mb": 10,
+        **item,
+    }
+    share_links._save_share_links(links)
+
+
+@pytest.fixture
+def inbox_share():
+    import shutil
+
+    from backend import config
+
+    folder = os.path.join(config.POOL_PATH, "t20_inbox")
+    os.makedirs(folder, exist_ok=True)
+    yield folder
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_big_files_reach_a_send_me_files_link_and_the_phone_inbox(client, auth_headers, inbox_share, monkeypatch):
+    from backend import config
+    from backend.auth import body_limit_for
+
+    monkeypatch.setattr(config, "MAX_BODY_BYTES", 1024 * 1024)
+    big = b"x" * (2 * 1024 * 1024)
+    _link("t20-big", inbox_share)
+    r = client.post("/api/fs/shared/t20-big/upload", content=big, headers={"X-File-Name": "film.bin"})
+    assert r.status_code == 200, r.text
+    assert os.path.getsize(os.path.join(inbox_share, "film.bin")) == len(big)
+    r = client.post("/api/fs/inbox?filename=clip.bin", content=big, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert os.path.getsize(r.json()["path"]) == len(big)
+    os.remove(r.json()["path"])
+    # the link's own limit still holds, and nothing else under the link grows
+    _link("t20-small", inbox_share, max_upload_mb=1)
+    r = client.post("/api/fs/shared/t20-small/upload", content=big, headers={"X-File-Name": "too.bin"})
+    assert r.status_code == 413 and not os.path.exists(os.path.join(inbox_share, "too.bin"))
+    assert body_limit_for("/api/shared/t/upload") == config.MAX_UPLOAD_BYTES
+    assert body_limit_for("/api/fs/shared/t") == config.MAX_BODY_BYTES
+    assert body_limit_for("/api/fs/shared/t/photo/1") == config.MAX_BODY_BYTES

@@ -5,6 +5,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 import threading
 import time
@@ -212,13 +213,22 @@ def extract_token(request: Request) -> str:
     return query_credential_allowed(request.query_params.get("ticket", "") or request.query_params.get("token", ""))
 
 
-_STREAMING_ENDPOINTS = ("/api/fs/upload", "/api/vms/isos/upload", "/api/system/restore", "/api/backup/upload")
+_STREAMING_ENDPOINTS = (
+    "/api/fs/upload",
+    "/api/fs/inbox",  # a file shared from a phone, sent whole (an older installed app)
+    "/api/vms/isos/upload",
+    "/api/system/restore",
+    "/api/backup/upload",
+)
+# a file sent through a send-me-files link: /api/fs/shared/<token>/upload or /api/shared/<token>/upload;
+# its own limits (the link's size limit, the quota, free space) apply in the route
+_LINK_UPLOAD = re.compile(r"^/api/(?:fs/)?shared/[^/]+/upload/?$")
 
 
 def body_limit_for(path: str) -> int:
     """Largest request body accepted on `path`."""
     norm_path = (path or "").replace("/api/v1/", "/api/")
-    if any(norm_path.startswith(prefix) for prefix in _STREAMING_ENDPOINTS):
+    if any(norm_path.startswith(prefix) for prefix in _STREAMING_ENDPOINTS) or _LINK_UPLOAD.match(norm_path):
         return getattr(config, "MAX_UPLOAD_BYTES", 64 * 1024 * 1024 * 1024)
     return config.MAX_BODY_BYTES
 

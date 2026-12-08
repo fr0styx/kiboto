@@ -756,6 +756,8 @@ When Files can't change the rights of some items, the message now says which and
 
 Folder sizes in Files no longer count uploads that are still arriving or were left unfinished.
 
+Send-me-files links and files shared from a phone now accept files larger than 16 MiB, up to the link's own limit.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
