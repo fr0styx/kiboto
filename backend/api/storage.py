@@ -67,6 +67,11 @@ class StoragePoolExportRequest(BaseModel):
     force: bool = False
 
 
+class PoolAllowChangesRequest(BaseModel):
+    # the person agreed to move the pool's file systems that mount outside its own folder (STORAGE-3)
+    rewrite_mountpoints: bool = False
+
+
 class StoragePoolImportRequest(BaseModel):
     pool_id: str = Field(..., pattern=POOL_NAME_PATTERN)  # a name, never an option or a path
     fs_type: str = Field("zfs", pattern=r"^[a-z0-9]{1,16}$")
@@ -1183,14 +1188,27 @@ def export_storage_pool(pool_id: PoolId, req: StoragePoolExportRequest = Storage
     "/pools/{pool_id}/allow-changes",
     dependencies=[Depends(require_scope("storage:admin"))],
 )
-def allow_pool_changes(pool_id: PoolId) -> dict[str, Any]:
-    """Opens for writing a pool that was imported read-only; it is then one of this system's pools."""
+def allow_pool_changes(pool_id: PoolId, req: PoolAllowChangesRequest = PoolAllowChangesRequest()) -> Any:  # noqa: B008
+    """Opens for writing a pool that was imported read-only; it is then one of this system's pools.
+    A pool with file systems that would mount outside its own folder in the storage folder is left
+    as it is until the person agrees to move them (409 mountpoints_outside lists them; then again
+    with rewrite_mountpoints, STORAGE-3)."""
     adapter = get_storage_platform()
     allow = getattr(adapter, "allow_changes", None)
     if allow is None or adapter.get_capabilities().is_observer_mode:
         raise HTTPException(status_code=403, detail=f"Not available on {adapter.get_platform_type().value}.")
     try:
-        return allow(pool_id)
+        done = allow(pool_id, rewrite=req.rewrite_mountpoints)
+        if isinstance(done, dict) and done.get("status") == "asks":
+            where = ", ".join(f"{o['dataset']} ({o['mountpoint']})" for o in done.get("outside") or [])
+            return error_response(
+                409,
+                f"These file systems would mount outside {done.get('folder')}: {where}.",
+                error="mountpoints_outside",
+                folder=done.get("folder"),
+                outside=done.get("outside") or [],
+            )
+        return done
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except RuntimeError as e:

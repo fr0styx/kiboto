@@ -1630,7 +1630,7 @@ OPERATIONS: dict[str, Operation] = {
     "storage.export_pool": Operation(_storage("export_pool"), {"pool_id": TEXT, "force": ON}, max_len=128),
     "storage.destroy_pool": Operation(_storage("destroy_pool"), {"pool_id": TEXT}, max_len=128),
     "storage.erase_pool": Operation(_places_after(_storage("erase_pool")), {"pool_id": TEXT}, max_len=128),
-    "storage.allow_changes": Operation(_storage("allow_changes"), {"pool_id": TEXT}, max_len=128),
+    "storage.allow_changes": Operation(_storage("allow_changes"), {"pool_id": TEXT, "rewrite": ON}, max_len=128),
     "storage.replace_plan": Operation(_storage("replace_plan"), {"pool_id": TEXT}, max_len=128),
     # which drives "Delete and erase drives" would erase: their labels are root's to read
     "storage.erase_plan": Operation(_storage("erase_plan"), {"pool_id": TEXT}, max_len=128),

@@ -186,6 +186,11 @@ const MESSAGES = {
   start_failed: () => t('err.start_failed', "Docker couldn't start the app."),
   wire_plan_changed: () => t('err.wire_plan_changed', 'What would be sent changed since you looked. Look at it again.'),
   wire_refused: () => t('err.wire_refused', "The other app didn't take the details, so nothing changed."),
+  mountpoints_outside: () =>
+    t(
+      'err.mountpoints_outside',
+      "Some of this pool's file systems would mount outside its folder. Agree to move them first."
+    ),
 };
 
 // The server's own words for a message shown in another language, for the toast's "Details"

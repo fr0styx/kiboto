@@ -228,8 +228,7 @@ def test_import_pool_zfs():
         "readonly=on",
         "-o",
         "cachefile=none",
-        "-o",
-        "nosuid,nodev",
+        "-N",
         "ext_das_vault",
     ]
     assert res["read_only"] is True

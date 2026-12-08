@@ -56,6 +56,7 @@ export default {
   "err.list_not_allowed": "Seuls les adultes du foyer modifient les listes familiales.",
   "err.list_too_many": "Il y a déjà autant de listes familiales que possible.",
   "err.mfa_setup_required": "Activez la connexion en deux étapes avant de continuer : votre rôle l'exige.",
+  "err.mountpoints_outside": "Certains systèmes de fichiers de ce pool seraient montés hors de son dossier. Acceptez d'abord de les déplacer.",
   "err.netbird_failed": "NetBird n’a pas pu être configuré.",
   "err.network": "Le serveur est injoignable.",
   "err.next_bad_gateway": "Vérifiez la connexion à Internet ou à l’autre appareil, puis réessayez.",

@@ -1149,7 +1149,9 @@ function bindTopologyTreeEvents(tree, container) {
             showToast(t('toast.pool_changes_allowed', '“{pid}” can now be changed.', { pid }), 'success');
             fetchAndRenderStorageTopology(container);
           } catch (err) {
-            showToast(err.message || t('chassis.allow_changes_failed', 'Could not allow changes'), 'error');
+            if (err.error === 'mountpoints_outside')
+              askToMoveMounts(pid, err.body, () => fetchAndRenderStorageTopology(container));
+            else showToast(err.message || t('chassis.allow_changes_failed', 'Could not allow changes'), 'error');
           }
         },
         null,
@@ -1165,6 +1167,38 @@ function bindTopologyTreeEvents(tree, container) {
       return;
     }
   });
+}
+
+/**
+ * A pool from elsewhere whose file systems would mount outside its own folder (/tank, over
+ * /var/lib): nothing is rewritten until the administrator agrees, after seeing each one (STORAGE-3).
+ * Cancel leaves the pool open for reading only, as it is.
+ */
+export function askToMoveMounts(pid, body, done = () => {}) {
+  const list = (body?.outside || []).map((o) => `${o.dataset} → ${o.mountpoint}`).join('\n');
+  showDangerConfirm(
+    t('chassis.move_mounts_title', 'Move its folders into the storage folder?'),
+    `${t(
+      'chassis.move_mounts_msg',
+      '“{pool}” would mount these outside its own folder, where they could cover the system’s own folders. Kiboto moves them under {folder} and then allows changes.',
+      { pool: pid, folder: body?.folder || '' }
+    )}\n\n${list}`,
+    async () => {
+      try {
+        await api.post(`/api/storage/pools/${encodeURIComponent(pid)}/allow-changes`, { rewrite_mountpoints: true });
+        showToast(t('toast.pool_changes_allowed', '“{pid}” can now be changed.', { pid }), 'success');
+        done();
+      } catch (e) {
+        showToast(e.message || t('chassis.allow_changes_failed', 'Could not allow changes'), 'error');
+      }
+    },
+    null,
+    {
+      okText: t('chassis.move_mounts_ok', 'Move and allow changes'),
+      cancelText: t('common.cancel', 'Cancel'),
+      allowHtml: false,
+    }
+  );
 }
 
 /**

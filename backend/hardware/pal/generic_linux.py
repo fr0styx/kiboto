@@ -483,6 +483,57 @@ def zfs_compat_args() -> list[str]:
     return []
 
 
+def _inside(path: str, folder: str) -> bool:
+    return path == folder or path.startswith(folder.rstrip("/") + "/")
+
+
+def zfs_mounts_outside(
+    name: str, folder: str, run: Callable[[list[str]], tuple[int, str, str]]
+) -> list[dict[str, str]]:
+    """The pool's file systems that would mount outside `folder` (its own folder in the storage
+    folder) once it is imported for good: each {"dataset", "mountpoint"}, the mount point as the
+    pool has it (without the altroot of a read-only take-in). "none" and "legacy" never mount."""
+    _c, alt, _e = run(["zpool", "get", "-H", "-o", "value", "altroot", name])
+    alt = alt.strip().rstrip("/") if alt.strip() not in ("", "-") else ""
+    code, out, _e = run(["zfs", "list", "-H", "-o", "name,mountpoint", "-r", "-t", "filesystem", name])
+    found = []
+    for line in out.splitlines() if code == 0 else []:
+        dataset, _tab, mp = line.partition("\t")
+        if not mp.startswith("/"):
+            continue  # none, legacy, -
+        if alt and _inside(mp, alt):
+            mp = mp[len(alt) :] or "/"
+        if not _inside(os.path.normpath(mp), os.path.normpath(folder)):
+            found.append({"dataset": dataset, "mountpoint": mp})
+    return found
+
+
+def zfs_mount_inside(
+    name: str, folder: str, outside: list[dict[str, str]], run: Callable[[list[str]], tuple[int, str, str]]
+) -> None:
+    """After the person agreed (STORAGE-3), with the pool imported unmounted (-N): its root mounts on
+    `folder`, every other file system listed in `outside` takes its place under its parent again
+    (zfs inherit), then the pool's file systems are mounted."""
+    if any(o["dataset"] == name for o in outside):
+        run(["zfs", "set", f"mountpoint={folder}", name])
+    for o in outside:
+        if o["dataset"] != name:
+            run(["zfs", "inherit", "mountpoint", o["dataset"]])
+    zfs_mount_all(name, run)
+
+
+def zfs_mount_all(
+    name: str, run: Callable[[list[str]], tuple[int, str, str]], options: list[str] | None = None
+) -> None:
+    """Each file system of the pool that mounts by itself (canmount on), mounted (with these
+    temporary `options`). One that won't (locked, already mounted) is left as it is."""
+    code, out, _e = run(["zfs", "list", "-H", "-o", "name,canmount", "-r", "-t", "filesystem", name])
+    for line in out.splitlines() if code == 0 else []:
+        dataset, _tab, canmount = line.partition("\t")
+        if canmount.strip() == "on":
+            run(["zfs", "mount", *(options or []), dataset])
+
+
 def _through_door(op: str, here: Any, **args: Any) -> Any:
     """`here(**args)`, or the same in the host door where it runs (ADR 0006). The door runs this
     adapter too, so what it answers is what `here` would; a platform refusal comes back as one."""
@@ -2079,30 +2130,62 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             time.sleep(_BUSY_WAIT_SECS)
         return code, out, err
 
-    def allow_changes(self, pool_id: str) -> dict[str, Any]:
+    def _look_at(self, name: str, which: str, force: bool) -> tuple[int, str, str]:
+        """A ZFS pool opened for reading only, by `which` (its id or name), never over a folder of
+        the system's (STORAGE-3): imported unmounted first; when every file system of it mounts
+        inside its own folder in the storage folder (a pool Kiboto made elsewhere) they are mounted
+        there, else it is opened again with that folder as its altroot (-R), so /tank or
+        /var/lib/... land inside it. The import's (code, out, err)."""
+        own = os.path.join(self._pool_path, pool_rules.pool_id(name))
+        look = ["zpool", "import", "-o", "readonly=on", "-o", "cachefile=none"]
+        forced = ["-f"] if force else []
+        code, out, err = self._run_cmd([*look, "-N", *forced, which])
+        if code != 0:
+            return code, out, err
+        safe = ",".join(pool_registry.SAFE_OPTIONS)
+        if not zfs_mounts_outside(name, own, self._run_cmd):
+            zfs_mount_all(name, self._run_cmd, ["-o", safe])
+            return code, out, err
+        code, out, err = self._export_when_free(name)
+        if code == 0:
+            code, out, err = self._run_cmd([*look, "-o", safe, "-R", own, *forced, which])
+        return code, out, err
+
+    def allow_changes(self, pool_id: str, rewrite: bool = False) -> dict[str, Any]:
         """Opens for writing a ZFS pool that was imported read-only, and writes it down as one of
         this system's pools. The person answered the "used by another system" question at import,
         so that refusal is passed here.
 
-        Through the host door where it runs (ADR 0006)."""
-        return _through_door("storage.allow_changes", self._allow_changes_here, pool_id=pool_id)
+        Its file systems mount inside its own folder in the storage folder (STORAGE-3). Where one
+        would mount elsewhere (/tank, over /var/lib), nothing changes until the person agrees:
+        without `rewrite` the answer is {"status": "asks", "outside": [...]} and the pool stays as it
+        is; with it they are moved under the pool's folder first.
 
-    def _allow_changes_here(self, pool_id: str) -> dict[str, Any]:
+        Through the host door where it runs (ADR 0006)."""
+        return _through_door("storage.allow_changes", self._allow_changes_here, pool_id=pool_id, rewrite=bool(rewrite))
+
+    def _allow_changes_here(self, pool_id: str, rewrite: bool = False) -> dict[str, Any]:
         """allow_changes's own work, in this process."""
         pool = self.resolve_pool(pool_id)
         if pool.fs_type != "zfs" or not pool.read_only:
             return {"status": "unchanged", "pool_id": pool.id}
+        own = os.path.join(self._pool_path, pool.id)
+        outside = zfs_mounts_outside(pool.id, own, self._run_cmd)
+        if outside and not rewrite:
+            return {"status": "asks", "pool_id": pool.id, "folder": own, "outside": outside}
         guid = pool_registry.read_uuid("zfs", pool.id, "", self._run_cmd) or pool.id
         code, out, err = self._export_when_free(pool.id)
         if code != 0:
             raise RuntimeError(f"{pool.name} is in use and could not be reopened: {(err or out).strip()}")
-        code, out, err = self._run_cmd(["zpool", "import", guid])
+        held = ["-N"] if outside else []  # nothing mounts before its place is inside the pool's folder
+        code, out, err = self._run_cmd(["zpool", "import", *held, guid])
         if code != 0 and _used_elsewhere(err or out):
-            code, out, err = self._run_cmd(["zpool", "import", "-f", guid])
+            code, out, err = self._run_cmd(["zpool", "import", *held, "-f", guid])
         if code != 0:
-            safe = ",".join(pool_registry.SAFE_OPTIONS)
-            self._run_cmd(["zpool", "import", "-o", "readonly=on", "-o", "cachefile=none", "-o", safe, "-f", guid])
+            self._look_at(pool.id, guid, True)  # back to reading only, as it was
             raise RuntimeError(f"{pool.name} could not be opened for changes: {(err or out).strip()}")
+        if outside:
+            zfs_mount_inside(pool.id, own, outside, self._run_cmd)
         _c, zmnt, _e = self._run_cmd(["zfs", "get", "-Hp", "-o", "value", "mountpoint", pool.id])
         row = pool_registry.record(
             pool.id, "zfs", pool.fs_profile or "", guid, [], zmnt.strip() or f"/{pool.id}", origin="imported"
@@ -2171,17 +2254,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             # A pool from elsewhere is opened for reading only and is not kept across a restart:
             # nothing on it changes until the person allows changes (allow_changes). Its datasets are
             # mounted without set-user-ID files or devices (DOOR-19), for this import only.
-            cmd = [
-                "zpool",
-                "import",
-                "-o",
-                "readonly=on",
-                "-o",
-                "cachefile=none",
-                "-o",
-                ",".join(pool_registry.SAFE_OPTIONS),
-            ]
-            code, out, err = self._run_cmd(cmd + (["-f"] if force else []) + [guid or pool_id])
+            code, out, err = self._look_at(pool_id, guid or pool_id, force)
             if code != 0:
                 why = (err or out).strip()
                 if not force and _used_elsewhere(why):

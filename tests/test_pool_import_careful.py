@@ -18,7 +18,8 @@ ELSEWHERE = (
     "Last accessed by oldnas (hostid=8a3c11) at Sat Nov 14 2026\n"
     "The pool can be imported, use 'zpool import -f' to import the pool.\n",
 )
-LOOK = ["zpool", "import", "-o", "readonly=on", "-o", "cachefile=none", "-o", "nosuid,nodev"]
+# opened unmounted first: where its file systems mount is read before any is mounted (STORAGE-3)
+LOOK = ["zpool", "import", "-o", "readonly=on", "-o", "cachefile=none", "-N"]
 
 
 class Tools:

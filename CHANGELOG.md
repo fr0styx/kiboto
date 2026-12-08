@@ -260,6 +260,8 @@ Kiboto OS: a copy is brought back from another machine only once an administrato
 
 Kiboto OS: Kiboto's web service now sees the system read-only except its own folders, has a temporary folder of its own and uses only the network kinds it needs; the root service refuses gaining rights and a few system calls nothing uses.
 
+A ZFS pool taken in from another system mounts inside its own folder under the storage folder, never over the system's own folders; before allowing changes, Kiboto lists any of its folders that would mount elsewhere and moves them only after you agree.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

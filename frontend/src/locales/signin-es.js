@@ -56,6 +56,7 @@ export default {
   "err.list_not_allowed": "Solo los adultos del hogar cambian las listas familiares.",
   "err.list_too_many": "Ya hay tantas listas familiares como es posible.",
   "err.mfa_setup_required": "Activa el inicio de sesión en dos pasos antes de continuar: tu rol lo exige.",
+  "err.mountpoints_outside": "Algunos sistemas de archivos de este grupo se montarían fuera de su carpeta. Acepta primero moverlos.",
   "err.netbird_failed": "No se pudo configurar NetBird.",
   "err.network": "No se pudo contactar con el servidor.",
   "err.next_bad_gateway": "Comprueba la conexión a internet o al otro dispositivo y vuelve a intentarlo.",
