@@ -29,7 +29,7 @@ from backend.passwords import hash_password, verify_password
 from backend.rate_limit import rate_limit
 from backend.services import outside_page, public_links
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access, user_can_access_path
-from backend.services.private_pass import holds_homes
+from backend.services.private_pass import holds_homes, link_owner
 
 router = APIRouter()
 
@@ -226,6 +226,7 @@ async def create_share_link(
             status_code=403,
             detail="This folder holds everyone's private folders. Share a folder inside it instead.",
         )
+    await asyncio.to_thread(refuse_others_private, real_target, principal.username or "")
     # a video above the maker's own age limit can't be handed out (OS9-FILESMEDIA-2)
     await asyncio.to_thread(check_rating, real_target, principal)
 
@@ -502,12 +503,34 @@ def _creator(created_by: str) -> AuthenticatedPrincipal | None:
     )
 
 
+def refuse_others_private(real_target: str, maker: str) -> None:
+    """No link reaches another person's private folder, not even an administrator's with that
+    folder open (FM-5): a link is handed to people without an account and outlives the password
+    entry. The files can be copied to a shared folder and shared from there."""
+    owner = link_owner(real_target, maker)
+    if owner:
+        raise ApiError(
+            403,
+            f"Links can't reach {owner}'s private folder. Copy the files to a shared folder and share them from there.",
+            "share_link_private",
+            text=said("share_link_private", owner=owner),
+        )
+
+
+def _reaches_others_private(item: dict[str, Any]) -> bool:
+    """A link (made before FM-5 too) whose folder or file is in another person's private folder."""
+    path = str(item.get("path") or "")
+    if path and not os.path.isabs(path):
+        path = resolve_within(path, ALLOWED_BROWSE_ROOTS) or ""
+    return bool(path) and bool(link_owner(path, str(item.get("created_by") or "")))
+
+
 def _share_creator_can_read(created_by: str | None, real_target: str) -> bool:
     """A link works only while the person who made it is active and can still read the item.
     Links saved before creators were recorded (no created_by) keep working; none serves a folder
     that holds the private folders (FM-1)."""
-    if holds_homes(real_target):
-        return False
+    if holds_homes(real_target) or link_owner(real_target, created_by or ""):
+        return False  # nor one in another person's private folder (FM-5)
     if not created_by:
         return True
     creator = _creator(created_by)
@@ -834,7 +857,8 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
 
     if item.get("expires_at") and now > item["expires_at"]:
         return _closed(page, request, "expired", 410, "Share link has expired", maker)
-    if await asyncio.to_thread(_stopped, item):  # kept for an administrator, but stopped
+    # kept for an administrator, but stopped; or one into another person's private folder (FM-5)
+    if await asyncio.to_thread(_stopped, item) or await asyncio.to_thread(_reaches_others_private, item):
         return _closed(page, request, "gone", 410, "This share link is no longer available")
 
     if item.get("kind") == "upload":  # a send-me-files page: the folder itself is never shown (NFEAT-2)
@@ -985,6 +1009,8 @@ async def upload_to_shared_folder(token: str, request: Request):
             raise HTTPException(status_code=401, detail="The password is missing or wrong.")
         await _reset_share_rate_limit(ip)
     folder = await asyncio.to_thread(_upload_folder, item)
+    if await asyncio.to_thread(_reaches_others_private, {**item, "path": folder}):  # FM-5
+        raise HTTPException(status_code=410, detail="This link is no longer available.")
     if not await asyncio.to_thread(_share_creator_can_write, item.get("created_by"), folder):
         raise HTTPException(status_code=410, detail="This link is no longer available.")
     declared = request.headers.get("content-length") or ""

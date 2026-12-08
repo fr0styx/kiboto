@@ -351,15 +351,37 @@ def link_paths(link: dict[str, Any]) -> list[str]:
     readable = photo_index.readable(creator)
     writable = indexed_path_checker(creator, write=True)
     return [
-        i["path"] for i in album["items"] if i.get("added_by") == me and readable(i["path"]) and writable(i["path"])
+        i["path"]
+        for i in album["items"]
+        if i.get("added_by") == me
+        and readable(i["path"])
+        and writable(i["path"])
+        and not _others_private(i["path"], me)
     ]
+
+
+def _others_private(path: str, maker: str) -> bool:
+    """A photo in another person's private folder: never on a link's page, even when its maker is an
+    administrator who could open that folder (FM-5). Decided from the path alone."""
+    from backend.services.private_pass import link_owner
+
+    return bool(link_owner(path, maker, resolve=False))
 
 
 def link_reach(album: dict[str, Any], principal: Any) -> dict[str, int]:
     """How many of the album's photos a link `principal` makes would show (`count`), of how many
     (`album_count`), so the maker is told before sending it; a link that would show none is refused,
     since it opens an empty page."""
-    count = len(link_paths({"created_by": getattr(principal, "username", ""), "album_id": album.get("id")}))
+    maker = str(getattr(principal, "username", "") or "")
+    count = len(link_paths({"created_by": maker, "album_id": album.get("id")}))
+    me = maker.lower()
+    if not count and any(i.get("added_by") == me and _others_private(i["path"], me) for i in album.get("items") or []):
+        raise Refused(
+            400,
+            "album_link_private",
+            "A link never shows photos from another person's private folder. Copy them to a shared folder, "
+            "add them from there and make the link again.",
+        )
     if not count:
         raise Refused(
             400,
@@ -386,6 +408,10 @@ def link_photo(link: dict[str, Any], n: int) -> str | None:
         return None
     real = resolve_within(paths[n], ALLOWED_BROWSE_ROOTS)
     if real is None or not photo_formats.is_image(real) or photo_screen.encrypted(real):
+        return None
+    from backend.services.private_pass import link_owner
+
+    if link_owner(paths[n], _user(creator)):  # where the file really is, too (FM-5)
         return None
     try:
         for path in (paths[n], real):  # as stored and as found: either may name another person's cloud

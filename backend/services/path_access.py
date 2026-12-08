@@ -167,7 +167,7 @@ def _refuse_private_without_pass(req_path: str, principal: AuthenticatedPrincipa
     path = raw if os.path.isabs(raw) else (resolve_within(raw, ALLOWED_BROWSE_ROOTS) if raw else "")
     owner = private_pass.shut_to(path or "", principal)
     if owner:
-        raise private_pass.refusal(owner, raw)
+        raise private_pass.refusal(owner, raw, principal)
 
 
 def refuse_private_inside(req_path: str, principal: AuthenticatedPrincipal) -> None:
@@ -180,7 +180,7 @@ def refuse_private_inside(req_path: str, principal: AuthenticatedPrincipal) -> N
     path = raw if os.path.isabs(raw) else (resolve_within(raw, ALLOWED_BROWSE_ROOTS) if raw else "")
     owner = private_pass.shut_inside(path or "", principal)
     if owner:
-        raise private_pass.refusal(owner, raw)
+        raise private_pass.refusal(owner, raw, principal)
 
 
 def refuse_encrypted_mount(path: str) -> None:

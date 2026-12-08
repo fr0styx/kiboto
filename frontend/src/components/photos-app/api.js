@@ -87,6 +87,11 @@ export function errorText(/** @type {any} */ err) {
         'photos.err_album_link_empty',
         'A link shows only the photos you added yourself and may change, and this album has none of them.'
       ),
+    album_link_private: () =>
+      t(
+        'photos.err_album_link_private',
+        "A link never shows photos from another person's private folder. Copy them to a shared folder, add them from there and make the link again."
+      ),
     person_not_found: () => t('photos.err_person_not_found', 'This person is not in photos you can open.'),
     faces_guest: () => t('photos.err_faces_guest', "Kids and guests can't name or hide people."),
     not_a_photo_folder: () =>

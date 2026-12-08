@@ -97,6 +97,7 @@ describe('server calls', () => {
       'album_needs_title',
       'album_too_many',
       'album_link_role',
+      'album_link_private',
       'person_not_found',
       'faces_guest',
     ])

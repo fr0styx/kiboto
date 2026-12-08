@@ -248,6 +248,10 @@ Make permanent: the root service's administrator password checks, second sign-in
 
 Catalog: "Check the signature" verifies an app image's Sigstore signature for the exact digest against the maker the catalog names (Home Assistant, Seerr); the "Signed image" badge shows only after it passed.
 
+Share, send-me-files and album links never reach another person's private folder, not even an administrator's; links made before stop working. To share such files, copy them to a shared folder first.
+
+Administrators signed in through a sign-in proxy (Authelia, Authentik) no longer open other people's private folders; there is no password step for them, so these folders stay shut.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

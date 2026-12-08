@@ -918,6 +918,8 @@ async def open_private_folder(data: PrivateFolderPass, request: Request):
     owner = private_pass.others_owner(data.path, principal)
     if not owner:
         return error_response(400, "That is not another person's private folder.", error="not_private")
+    if private_pass.proxy_signed_in(principal):  # no Kiboto session to keep it open in (FM-6)
+        raise private_pass.refusal(owner, data.path, principal)
     lock_key = f"private-pass:{user['id']}"
     wait = _lockout_remaining(lock_key)
     if wait > 0:
