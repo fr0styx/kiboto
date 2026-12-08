@@ -14156,6 +14156,7 @@ export default {
   "ci.term_needs_admin": "[terminal refused: an administrator's password is needed for this app's terminal. Open the terminal again to give it.]",
   "ci.term_refused": "[terminal refused: {reason}]",
   "srv.video_rating_limit_move": "Your age limit doesn't allow copying, moving or renaming this video.",
+  "srv.video_rating_packed": "Your age limit doesn't allow this file: its name is that of a film or show the limit hides.",
   "fanb.title": "Fans on this PC",
   "fanb.desc": "Kiboto drives fans by itself only on boards it knows. On this PC it only reads them, and the board's own settings run them. To let Kiboto drive some, turn this on and choose which fans cool the drives; the others stay with the board.",
   "fanb.on": "Let Kiboto drive the fans you choose",

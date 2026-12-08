@@ -252,6 +252,8 @@ Share, send-me-files and album links never reach another person's private folder
 
 Administrators signed in through a sign-in proxy (Authelia, Authentik) no longer open other people's private folders; there is no password step for them, so these folders stay shut.
 
+For people with an age limit, an archive or disc image named like a film or show their limit hides is refused like the video itself: it can't be opened, extracted, downloaded, copied or renamed, and the refusal says why.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

@@ -262,6 +262,13 @@ def _refuse_rated(paths: list[str], principal: AuthenticatedPrincipal) -> None:
     refuse_rated_copies(paths, principal)
 
 
+def _refuse_rated_archive(path: str, principal: AuthenticatedPrincipal) -> None:
+    """An archive named like a film the person's age limit hides is not extracted (FM-8)."""
+    from backend.api.files.media_player import check_rating
+
+    check_rating(path, principal)
+
+
 def ask_before_leaving_encryption(sources: list[str], destination_dir: str, confirmed: bool) -> None:
     """Files from an open encrypted folder into a cloud folder that doesn't encrypt them: the page
     asks first (409 leaves_encryption), then sends the request again with leave_encryption_ok."""
@@ -517,6 +524,7 @@ async def fs_archive_extract(
     if arc_canonical is None or not os.path.isfile(arc_canonical):
         raise HTTPException(status_code=404, detail="Archive file not found or outside allowed folders.")
     await asyncio.to_thread(check_user_path_access, req.archive_path, principal)
+    await asyncio.to_thread(_refuse_rated_archive, arc_canonical, principal)
     ask_before_leaving_encryption([arc_canonical], dest_canonical, req.leave_encryption_ok)
 
     task = transfer_manager.submit_archive_extract(

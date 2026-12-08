@@ -14156,6 +14156,7 @@ export default {
   "ci.term_needs_admin": "[terminal rechazado: el terminal de esta app necesita la contraseña de un administrador. Vuelve a abrir el terminal para escribirla.]",
   "ci.term_refused": "[terminal rechazado: {reason}]",
   "srv.video_rating_limit_move": "Tu límite de edad no permite copiar, mover ni cambiar el nombre de este vídeo.",
+  "srv.video_rating_packed": "Tu límite de edad no permite este archivo: su nombre es el de una película o serie que el límite oculta.",
   "fanb.title": "Ventiladores de este PC",
   "fanb.desc": "Kiboto solo controla los ventiladores por sí mismo en placas que conoce. En este PC solo los lee, y los ajustes de la propia placa los controlan. Para que Kiboto controle algunos, activa esto y elige qué ventiladores enfrían los discos; los demás siguen con la placa.",
   "fanb.on": "Dejar que Kiboto controle los ventiladores que elijas",

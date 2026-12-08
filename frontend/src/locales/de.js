@@ -14156,6 +14156,7 @@ export default {
   "ci.term_needs_admin": "[Terminal abgelehnt: Für das Terminal dieser App ist das Passwort eines Administrators nötig. Öffnen Sie das Terminal erneut, um es einzugeben.]",
   "ci.term_refused": "[Terminal abgelehnt: {reason}]",
   "srv.video_rating_limit_move": "Ihre Altersgrenze erlaubt nicht, dieses Video zu kopieren, zu verschieben oder umzubenennen.",
+  "srv.video_rating_packed": "Ihre Altersgrenze erlaubt diese Datei nicht: Sie trägt den Namen eines Films oder einer Serie, die die Altersgrenze ausblendet.",
   "fanb.title": "Lüfter dieses PCs",
   "fanb.desc": "Kiboto steuert Lüfter von sich aus nur auf Boards, die es kennt. Auf diesem PC liest es sie nur, und die Einstellungen des Boards steuern sie. Damit Kiboto einige steuert, schalten Sie dies ein und wählen Sie, welche Lüfter die Laufwerke kühlen; die anderen bleiben beim Board.",
   "fanb.on": "Kiboto die gewählten Lüfter steuern lassen",

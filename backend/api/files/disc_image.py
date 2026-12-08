@@ -25,10 +25,13 @@ router = APIRouter()
 
 
 def _image(path: str, principal: AuthenticatedPrincipal) -> str:
+    from backend.api.files.media_player import check_rating
+
     check_user_path_access(path, principal)
     real = contained(path, must_exist=True)
     if os.path.isdir(real) or not disc_image.is_image_name(real):
         raise ApiError(409, "This is not a disc image.", error="not_an_image")
+    check_rating(real, principal)  # an image named like a film the person's age limit hides (FM-8)
     return real
 
 

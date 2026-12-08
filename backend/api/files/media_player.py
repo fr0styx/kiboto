@@ -58,9 +58,13 @@ def check_rating(path: str, principal: AuthenticatedPrincipal) -> None:
         return
     video = os.path.normpath(str(path))
     if not video_library.is_video(video):  # a subtitle or .nfo is judged as its video (FM-20)
-        if os.path.splitext(video)[1].lower() not in video_ratings.SIDECAR_EXTS:
+        packed = video.lower().endswith(video_ratings.PACKED_EXTS)
+        if not packed and os.path.splitext(video)[1].lower() not in video_ratings.SIDECAR_EXTS:
             return
         if video_ratings.limit_for(principal.username or "") is None:
+            return
+        if packed:  # an archive or disc image, by its own name (FM-8)
+            _check_packed(video, principal.username or "")
             return
         video = video_ratings.sidecar_video(video) or ""
         if not video:
@@ -68,6 +72,20 @@ def check_rating(path: str, principal: AuthenticatedPrincipal) -> None:
     if not video_ratings.allows_path(principal.username or "", video):
         raise ApiError(
             403, "This video is not allowed by your age limit.", "video_rating_limit", text=said("video_rating_limit")
+        )
+
+
+def _check_packed(path: str, username: str) -> None:
+    """403 for an archive or disc image named like a film or episode the person's age limit hides."""
+    from backend.services import video_ratings
+
+    stand_in = video_ratings.packed_video(path)
+    if stand_in and not video_ratings.allows_path(username, stand_in):
+        raise ApiError(
+            403,
+            "Your age limit doesn't allow this file: its name is that of a film or show the limit hides.",
+            "video_rating_packed",
+            text=said("video_rating_packed"),
         )
 
 
@@ -101,7 +119,12 @@ def _videos_in(path: str) -> list[str]:
     from backend.services import video_catalog, video_library
 
     if not os.path.isdir(path):
-        return [path] if video_library.is_video(path) else []
+        if video_library.is_video(path):
+            return [path]
+        from backend.services import video_ratings
+
+        packed = video_ratings.packed_video(path)  # an archive or disc image named like a film (FM-8)
+        return [packed] if packed else []
     top = path.rstrip("/") + "/"
     found = {e["path"] for e in video_catalog.entries() if str(e.get("path") or "").startswith(top)}
     seen = 0

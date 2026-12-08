@@ -225,6 +225,33 @@ def sidecar_video(path: str, by_folder: dict[str, list[str]] | None = None) -> s
     return videos[0] if stem.lower() == "movie" and len(videos) == 1 else None
 
 
+# archives and disc images (longest first, so "x.tar.gz" loses ".tar.gz", not ".gz")
+PACKED_EXTS = tuple(
+    sorted(
+        (".zip", ".rar", ".7z", ".tar", ".tgz", ".tbz2", ".txz", ".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst")
+        + (".gz", ".bz2", ".xz", ".zst", ".iso", ".img", ".nrg", ".mdf"),
+        key=len,
+        reverse=True,
+    )
+)
+
+
+def packed_video(path: str) -> str | None:
+    """For an archive or disc image whose own name reads as a film or an episode ("Film (2010).iso",
+    one in a Films folder), the video path that name stands for, to judge it as that video (FM-8);
+    None for any other file. No drive is read: only the name and the folder's kind decide, so an
+    archive named like anything else is left to folder permissions."""
+    name = os.path.basename(str(path or ""))
+    ext = next((e for e in PACKED_EXTS if name.lower().endswith(e)), "")
+    if not ext or len(name) == len(ext):
+        return None
+    from backend.services import video_catalog, video_names
+
+    stand_in = os.path.join(os.path.dirname(path), name[: -len(ext)] + ".mkv")
+    kind = video_names.classify(stand_in, video_catalog.folder_kinds()).get("kind")
+    return stand_in if kind in ("film", "episode") else None
+
+
 def principal_check(principal: Any) -> Callable[[str], bool] | None:
     """Kib's search and chat (OS9-FILESMEDIA-17): for a person with a limit, path -> whether they may
     see it, a video as the player decides and anything else always; None for everyone else. A limit

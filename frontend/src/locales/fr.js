@@ -14156,6 +14156,7 @@ export default {
   "ci.term_needs_admin": "[terminal refusé : le terminal de cette app demande le mot de passe d'un administrateur. Rouvrez le terminal pour le saisir.]",
   "ci.term_refused": "[terminal refusé : {reason}]",
   "srv.video_rating_limit_move": "Votre limite d'âge ne permet pas de copier, déplacer ou renommer cette vidéo.",
+  "srv.video_rating_packed": "Votre limite d'âge n'autorise pas ce fichier : son nom est celui d'un film ou d'une série que la limite masque.",
   "fanb.title": "Ventilateurs de ce PC",
   "fanb.desc": "Kiboto ne pilote les ventilateurs de lui-même que sur les cartes qu'il connaît. Sur ce PC, il les lit seulement, et les réglages de la carte les pilotent. Pour que Kiboto en pilote certains, activez ceci et choisissez quels ventilateurs refroidissent les disques ; les autres restent à la carte.",
   "fanb.on": "Laisser Kiboto piloter les ventilateurs choisis",

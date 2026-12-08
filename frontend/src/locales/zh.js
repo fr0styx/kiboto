@@ -14156,6 +14156,7 @@ export default {
   "ci.term_needs_admin": "[终端被拒绝：这个应用的终端需要管理员的密码。请重新打开终端来输入。]",
   "ci.term_refused": "[终端被拒绝：{reason}]",
   "srv.video_rating_limit_move": "你的年龄限制不允许复制、移动或重命名此视频。",
+  "srv.video_rating_packed": "你的年龄限制不允许此文件：它的名称是该限制隐藏的电影或剧集的名称。",
   "fanb.title": "这台电脑的风扇",
   "fanb.desc": "Kiboto 只会在它认识的主板上自行控制风扇。在这台电脑上它只读取风扇，由主板自己的设置控制。要让 Kiboto 控制部分风扇，请打开此项，并选择哪些风扇为硬盘散热；其余风扇仍由主板控制。",
   "fanb.on": "让 Kiboto 控制你选择的风扇",
