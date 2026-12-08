@@ -503,15 +503,33 @@ def _page_streamline(draw, stats, c):
     _drive_strip(draw, stats.get("disks") or [], c, top=bottom + 6)
 
 
+# The words Drive Health uses for a verdict (drive_health.LABELS), coloured by how bad it is; the
+# panel used to say FAIL/WARN/OK from the raw SMART health, which disagreed with the page.
+_LABEL_TONE = {
+    "now_replace": "crit",
+    "now_other": "crit",
+    "soon_replace": "warn",
+    "soon_other": "warn",
+    "watch": "warn",
+    "ok": "ok2",
+}
+NEEDS_ATTENTION = ("now_replace", "now_other", "soon_replace", "soon_other")
+
+
 def _disk_state(disk: dict, c: dict) -> tuple[str, str]:
-    health = str(disk.get("health") or "").lower()
-    if health in ("failing", "failed", "critical", "bad") or disk.get("risk") == "high":
-        return "FAIL", c["crit"]
-    if health in ("warning", "warn") or disk.get("risk") == "medium":
-        return "WARN", c["warn"]
-    if disk.get("standby") or health == "standby":
-        return "STBY", c["muted"]
-    return "OK", c["ok2"]
+    """(words, colour) for a drive: its Drive Health label and score ("Replace soon 45"); a sleeping
+    drive that is not in trouble says Asleep, one not judged yet says so."""
+    from backend.drive_health import LABELS
+
+    key = str(disk.get("health_label") or "unknown")
+    if key not in LABELS:
+        key = "unknown"
+    asleep = bool(disk.get("standby")) or str(disk.get("health") or "").lower() == "standby"
+    if asleep and key not in NEEDS_ATTENTION:
+        return "Asleep", c["muted"]
+    score = disk.get("health_score")
+    words = LABELS[key] + (f" {int(score)}" if isinstance(score, (int, float)) and key != "unknown" else "")
+    return words, c[_LABEL_TONE.get(key, "muted")]
 
 
 def _disk_temp(disk: dict) -> str:
@@ -541,7 +559,7 @@ def _drive_strip(draw, disks, c, top):
             anchor="lm",
         )
         _text(draw, (x0 + w - 8, top + 13), _disk_temp(d), font("regular", 11), c["fg"], anchor="rm")
-        _text(draw, (x0 + 10, top + 30), label, font("bold", 9), color, anchor="lm")
+        _text(draw, (x0 + 10, top + 30), label, font("bold", 9), color, max_w=w - 16, anchor="lm")
 
 
 def _bay_slots(stats: dict, disks: list[dict]) -> list[tuple[str, dict | None]]:
@@ -564,7 +582,7 @@ def _bay_slots(stats: dict, disks: list[dict]) -> list[tuple[str, dict | None]]:
 def _page_bays(draw, stats, c):
     disks = [d for d in (stats.get("disks") or []) if isinstance(d, dict)]
     tiles = _bay_slots(stats, disks)
-    bad = [d for _label, d in tiles if d and _disk_state(d, c)[0] in ("FAIL", "WARN")]
+    bad = [d for _label, d in tiles if d and d.get("health_label") in NEEDS_ATTENTION]
     if bad:
         _section_title(draw, "Drive bays & SMART", f"{len(bad)} need attention", c["warn"], c)
     else:
@@ -601,8 +619,8 @@ def _page_bays(draw, stats, c):
             max_w=w - 10,
             anchor="mm",
         )
-        _text(draw, (cx - 4, top + 83), _disk_temp(disk), font("regular", 10), c["fg"], anchor="rm")
-        _text(draw, (cx + 2, top + 83), label, font("bold", 9), color, anchor="lm")
+        _text(draw, (cx, top + 77), _disk_temp(disk), font("regular", 10), c["fg"], anchor="mm")
+        _text(draw, (cx, top + 90), label, font("bold", 9), color, max_w=w - 8, anchor="mm")
 
 
 class _Peaks:

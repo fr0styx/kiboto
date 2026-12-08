@@ -12,6 +12,7 @@ import subprocess
 import time
 from typing import Any, Optional
 
+from backend import drive_health
 from backend.config import HDD_CRITICAL_TEMP, HDD_WARN_TEMP, NVME_CRITICAL_TEMP, NVME_WARN_TEMP, logger
 from backend.db import log_smart_metrics
 from backend.hardware import smart_read
@@ -45,6 +46,14 @@ class SmartTelemetryEngine:
         from backend.hardware import power_state
 
         return power_state.probe(dev_path, protocol, path=dev_path)
+
+    @staticmethod
+    def _temp_limits(doc: dict[str, Any], nvme: bool) -> tuple:
+        """Warm and hot limits, never above the drive's own rated maximum, like Drive Health, the
+        alerts and the fans."""
+        warn = NVME_WARN_TEMP if nvme else HDD_WARN_TEMP
+        crit = NVME_CRITICAL_TEMP if nvme else HDD_CRITICAL_TEMP
+        return drive_health.cap_to_rated(warn, crit, (doc.get("temperature") or {}).get("op_limit_max"))
 
     @classmethod
     def decode_smart_json(cls, doc: dict[str, Any], is_nvme: bool, protocol: str = "sat") -> tuple:
@@ -165,8 +174,7 @@ class SmartTelemetryEngine:
                     temp = temp_from_190
 
         # Health verdict synthesis
-        crit_temp = NVME_CRITICAL_TEMP if (is_nvme or protocol == "nvme") else HDD_CRITICAL_TEMP
-        warn_temp = NVME_WARN_TEMP if (is_nvme or protocol == "nvme") else HDD_WARN_TEMP
+        warn_temp, crit_temp = cls._temp_limits(doc, is_nvme or protocol == "nvme")
         health = "ok"
 
         if (

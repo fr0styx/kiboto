@@ -1262,7 +1262,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "partly",
-          "note": "Kiboto OS draws the screen with the plain renderer. The D4's screen is not drawn yet."
+          "note": "Each drive on the screen shows the words and score Drive Health gives it (Healthy, Keep an eye on it, Replace soon, Replace now), or Asleep. Kiboto OS draws the screen with the plain renderer. The D4's screen is not drawn yet."
         },
         {
           "id": "lcd_splash",

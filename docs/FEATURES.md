@@ -196,7 +196,7 @@ What the words mean:
 | --- | --- | --- | --- |
 | Fans: curves, quiet at night, fan stop while drives sleep<br><sub>On the D4 the kernel keeps the fans, and Kiboto shows them. On a PC that isn't a Zettlab board Kiboto only reads the fans until you turn fan control on and choose which fans cool the drives; when it stops, each fan gets the board's own settings back.</sub> | Yes | Yes | Yes |
 | Light bar<br><sub>The Zettlab D4's too, without the rainbow effect. Breathe, Flow, Chase and Flashing can blend into a second colour.</sub> | Yes | Yes | Being checked |
-| Front screen<br><sub>Kiboto OS draws the screen with the plain renderer. The D4's screen is not drawn yet.</sub> | Yes | Yes | Partly |
+| Front screen<br><sub>Each drive on the screen shows the words and score Drive Health gives it (Healthy, Keep an eye on it, Replace soon, Replace now), or Asleep. Kiboto OS draws the screen with the plain renderer. The D4's screen is not drawn yet.</sub> | Yes | Yes | Partly |
 | Start-up and shutdown animation on the front screen<br><sub>Off by default: Kiboto's logo, moving (the bar fills or empties, the eyes blink), Kib (its start-up waits until Kiboto is ready, then finishes), or your own animation from a GIF, animated PNG or WebP (640 x 172, at most 10 seconds), with a preview and a button to play it on the screen. Plays when Kiboto starts and stops. Needs a front screen Kiboto can draw on.</sub> | Yes | Yes | Yes |
 | Card copies from the SD and microSD slots | Yes | Yes | Yes |
 | Fan watchdog beside the app<br><sub>On Kiboto OS it runs in the machine's root service, which outlives a web process that hangs.</sub> | Yes | Yes | Yes |

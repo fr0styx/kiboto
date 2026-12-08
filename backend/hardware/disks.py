@@ -857,6 +857,14 @@ def poll_all_disks_smart(force: bool = False):
         concurrent.futures.wait(futures, timeout=15.0)
 
 
+def _verdict_words(v: dict | None) -> dict[str, Any]:
+    """The Drive Health verdict as the front panel shows it: the page's label key (drive_health.LABELS)
+    and its 0-100 score; "unknown" and no score before the drive was first judged."""
+    v = v or {}
+    key = v.get("label_key") or drive_health.label_key_for(str(v.get("verdict") or ""), str(v.get("kind") or ""))
+    return {"health_label": key, "health_score": v.get("score")}
+
+
 def read_disk_temps_and_io(allow_sync_poll: bool = False):
     """
     Fast, non-blocking telemetry method (<1ms):
@@ -906,6 +914,7 @@ def read_disk_temps_and_io(allow_sync_poll: bool = False):
 
     out = []
     show_os = SHOW_OS_DISK
+    verdicts = Z_STATE.smart.snapshot("verdicts")
     for d in _discover_disks():
         dev_name = d["dev"]
         role = d["role"]
@@ -953,6 +962,7 @@ def read_disk_temps_and_io(allow_sync_poll: bool = False):
                 "health": health,
                 "risk": risk_level,
                 "risk_advice": risk.get("advice", ""),
+                **_verdict_words(verdicts.get(dev_name)),
                 "standby": is_standby,
                 "active": io_active,
                 "is_nvme": is_nvme,
@@ -1301,6 +1311,7 @@ def remember_verdict(dev_name: str, result: dict) -> None:
         {
             "verdict": verdict,
             "kind": (top or {}).get("kind", ""),
+            "label_key": result.get("label_key") or drive_health.label_key_for(verdict, (top or {}).get("kind", "")),
             "summary": result.get("summary", ""),
             "summary_key": result.get("summary_key", ""),
             "summary_params": result.get("summary_params") or {},

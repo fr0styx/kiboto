@@ -175,9 +175,9 @@ def _nothing_switches_off() -> bool:
 
 def _hot_parts() -> dict[str, Any]:
     """What is too hot right now, from the last readings the fans used (no drive is asked): awake
-    drives at their limit (55 °C, NVMe 75 °C) and the processor near its own limit (Hardware 3, the status
+    drives at their limit (55 °C, NVMe 75 °C, or the drive's rated maximum when lower) and the processor near its own limit (Hardware 3, the status
     sentence: "too hot" said nothing about what)."""
-    from backend.config import HDD_CRITICAL_TEMP, NVME_CRITICAL_TEMP
+    from backend import drive_health
     from backend.services.fan_control import cpu_critical_c
     from backend.state import Z_STATE
 
@@ -188,7 +188,8 @@ def _hot_parts() -> dict[str, Any]:
         if temp is None or d.get("standby"):
             continue
         nvme = d.get("is_nvme") or str(d.get("dev", "")).startswith("nvme") or str(d.get("name", "")).startswith("nv")
-        if temp >= (NVME_CRITICAL_TEMP if nvme else HDD_CRITICAL_TEMP):
+        # the fans' own limit: the usual one, lower when the drive is rated lower
+        if temp >= drive_health.critical_for(str(d.get("dev") or d.get("name") or ""), bool(nvme)):
             drives.append({"name": str(d.get("name") or d.get("dev") or "?"), "temp": round(temp)})
     cpu = (stats.get("cpu") or {}).get("temp")
     return {"drives": drives, "cpu": round(cpu) if cpu is not None and cpu >= cpu_critical_c() else None}

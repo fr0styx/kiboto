@@ -920,6 +920,8 @@ Automatic drive self-tests no longer start when Kiboto cannot tell whether a dri
 
 A drive running a self-test is asked how far it is once every 10 seconds instead of twice.
 
+A drive whose maker rates it for a lower temperature than usual now counts as too hot at that rating on the Overview and in its basic health, as it already did in Drive Health, the alerts and the fan control.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
@@ -1015,6 +1017,8 @@ Performance no longer repeats "Right now" as a section title under its own tab.
 Performance's Over time chart opens on the group each person chose last, on any device.
 
 The website's edition list shows each feature as one short line with what each edition can do; a feature's details open when its name is clicked or tapped.
+
+The front screen shows each drive with the same words and score as Drive Health (Healthy, Keep an eye on it, Replace soon, Replace now) instead of FAIL, WARN or OK.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

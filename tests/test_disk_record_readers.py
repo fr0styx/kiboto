@@ -24,6 +24,8 @@ RECORD_FIELDS = {
     "health",
     "risk",
     "risk_advice",
+    "health_label",
+    "health_score",
     "standby",
     "active",
     "is_nvme",

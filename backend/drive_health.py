@@ -71,6 +71,12 @@ def limits_for(nvme: bool, own: Any = None, rated_max: Any = None) -> tuple[int,
         warm, hot = own, own + 10
     else:
         warm, hot = usual_limits(nvme)
+    return cap_to_rated(warm, hot, rated_max)
+
+
+def cap_to_rated(warm: int, hot: int, rated_max: Any) -> tuple[int, int]:
+    """(warm, too hot) lowered to a drive's rated maximum when it reports a believable one: "too
+    hot" at the rating, "warm" at least 5 °C under it. Every temperature check uses this rule."""
     rated = _rated(rated_max)
     if rated is not None and rated < hot:
         hot = rated
@@ -1055,6 +1061,16 @@ LABELS = {  # label key -> English label (dh.label.<key> in the locale files)
 }
 
 
+def label_key_for(verdict: str, kind: str) -> str:
+    """The LABELS key a verdict reads as: ok and watch as they are, soon and now by whether the
+    finding behind them asks for a new drive ("Replace soon") or something else ("Needs attention")."""
+    if verdict in (OK, WATCH):
+        return verdict
+    if verdict in (SOON, NOW):
+        return f"{verdict}_{'replace' if kind == REPLACE else 'other'}"
+    return "unknown"
+
+
 def assess(
     readings: dict[str, Any] | None,
     history: list[dict[str, Any]] | None = None,
@@ -1111,10 +1127,7 @@ def summarize(findings: list[dict[str, Any]], trends: list[dict[str, Any]] | Non
     Also used again after the owner acknowledged some of them (drive_notes.apply_acks)."""
     worst = max((f["severity"] for f in findings), key=lambda s: ORDER[s], default=OK)
     top = next((f for f in findings if f["severity"] == worst), None)
-    if worst in (OK, WATCH):
-        label_key = worst
-    else:
-        label_key = f"{worst}_{'replace' if top and top['kind'] == REPLACE else 'other'}"
+    label_key = label_key_for(worst, top["kind"] if top else "")
     trouble = bool(top and worst != OK)
     return {
         "verdict": worst,
