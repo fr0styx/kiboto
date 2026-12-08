@@ -1006,6 +1006,8 @@ The readings above Performance's Over time chart show only the group the chart i
 
 Performance no longer repeats "Right now" as a section title under its own tab.
 
+Performance's Over time chart opens on the group each person chose last, on any device.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

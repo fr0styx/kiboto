@@ -29,12 +29,12 @@ vi.mock('chart.js', () => {
     Filler: part,
   };
 });
-vi.mock('../api.js', () => ({ api: { get: vi.fn() } }));
+vi.mock('../api.js', () => ({ api: { get: vi.fn(), put: vi.fn(async () => ({})) } }));
 
 const { api } = await import('../api.js');
 const { state } = await import('../state.js');
 const { setLanguage } = await import('../i18n.js');
-const { initMetricsChart, fetchAndRenderMetrics, stopMetricsRefresh, showMetricsPage } =
+const { initMetricsChart, fetchAndRenderMetrics, stopMetricsRefresh, showMetricsPage, savedGroup } =
   await import('../components/metrics-chart.js');
 const view = await import('../components/metrics-view.js');
 
@@ -185,6 +185,32 @@ describe('the history chart', () => {
     Object.defineProperty(canvas, 'offsetParent', { configurable: true, get: () => null });
     await vi.advanceTimersByTimeAsync(view.REFRESH_MS * 3);
     expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens on the group the person chose last, kept with their account on any device', async () => {
+    const g = /** @type {any} */ (globalThis);
+    g.kibotoUser = { preferences: { perf_group: 'disks' } };
+    try {
+      document.querySelector('[data-metric-group="system"]').classList.add('active');
+      initMetricsChart();
+      expect(document.querySelector('.metrics-device-btn.active')?.getAttribute('data-metric-group')).toBe('disks');
+      api.put.mockClear();
+      document.querySelector('[data-metric-group="network"]').click();
+      expect(api.put).toHaveBeenCalledTimes(1);
+      expect(api.put).toHaveBeenCalledWith('/api/auth/me/preferences', { perf_group: 'network' });
+      expect(g.kibotoUser.preferences.perf_group).toBe('network');
+      api.put.mockClear();
+      document.querySelector('[data-metric-group="network"]').click();
+      expect(api.put).not.toHaveBeenCalled(); // the same choice is not sent again
+      g.kibotoUser = { user: { preferences: {} } };
+      document.querySelector('[data-metric-group="fans"]').click();
+      expect(g.kibotoUser.user.preferences.perf_group).toBe('fans');
+      expect(savedGroup({ preferences: { perf_group: 'everything' } })).toBeNull();
+      expect(savedGroup(null)).toBeNull();
+      expect(savedGroup({ user: { preferences: { perf_group: 'fans' } } })).toBe('fans');
+    } finally {
+      delete g.kibotoUser;
+    }
   });
 
   it('opening the page wires it once and draws the chart', async () => {

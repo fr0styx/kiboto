@@ -1307,6 +1307,8 @@ class MyPreferences(BaseModel):
     files_live: bool | None = None
     # the Apps window's "Show Docker details" (SET-25, Apps decision 1)
     apps_details: bool | None = None
+    # which readings Performance's Over time chart opens on: the person's last choice, on every device
+    perf_group: Literal["system", "disks", "network", "fans"] | None = None
     look: LookPreference | None = None
     # the person's own clock, on every device: "auto" (their browser's zone) or a zone name
     timezone: str | None = Field(default=None, max_length=64)

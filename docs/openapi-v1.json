@@ -45396,6 +45396,23 @@
        }
       ]
      },
+     "perf_group": {
+      "anyOf": [
+       {
+        "enum": [
+         "system",
+         "disks",
+         "network",
+         "fans"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Perf Group"
+     },
      "player": {
       "anyOf": [
        {

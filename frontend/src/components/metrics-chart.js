@@ -21,8 +21,8 @@ import {
 
 let _metricsChart = null;
 let _metricsRange = '24h';
-// 'system' | 'disks' | 'network' | 'fans'; it opens on the processor and memory and keeps the
-// person's last choice while the page is loaded. "All" drew °C and % on one axis and is gone: every
+// 'system' | 'disks' | 'network' | 'fans'; it opens on the person's last choice (kept with their
+// account, savedGroup) or on the processor and memory. "All" drew °C and % on one axis and is gone: every
 // line it had is in Processor and memory or in Drives.
 let _metricsGroup = 'system';
 let _cachedData = null;
@@ -79,6 +79,28 @@ function formatRate(bytesSec) {
     unitIdx++;
   }
   return `${formatFixed(val, unitIdx === 0 ? 0 : 1)} ${units[unitIdx]}`;
+}
+
+const GROUPS = ['system', 'disks', 'network', 'fans'];
+
+function signedIn() {
+  return /** @type {any} */ (globalThis).kibotoUser || null;
+}
+
+/** The group the person chose last, kept with their account so it opens there on any device
+ *  (8 Dec); null when they have not chosen one. */
+export function savedGroup(u = signedIn()) {
+  const prefs = (u && (u.preferences || u.user?.preferences)) || {};
+  return GROUPS.includes(prefs.perf_group) ? prefs.perf_group : null;
+}
+
+/** Keeps the chosen group with the account (and in the copy this page holds). */
+function keepGroup(group) {
+  const u = signedIn();
+  if (!u || savedGroup(u) === group) return;
+  const holder = u.preferences ? u : u.user && u.user.preferences ? u.user : u;
+  holder.preferences = { ...(holder.preferences || {}), perf_group: group };
+  api.put('/api/auth/me/preferences', { perf_group: group }).catch(() => {});
 }
 
 function updateSummaryStrip(data) {
@@ -502,7 +524,8 @@ export function initMetricsChart() {
     });
   }
 
-  // Device category filter buttons
+  // Device category filter buttons; it opens on the person's last choice, kept with their account
+  _metricsGroup = savedGroup() || _metricsGroup;
   document.querySelectorAll('.metrics-device-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.metricGroup === _metricsGroup);
     btn.setAttribute('aria-pressed', String(btn.dataset.metricGroup === _metricsGroup));
@@ -512,6 +535,7 @@ export function initMetricsChart() {
         b.setAttribute('aria-pressed', String(b === btn)); // the chosen group was shown by colour only
       });
       _metricsGroup = btn.dataset.metricGroup || 'system';
+      keepGroup(_metricsGroup);
       fetchAndRenderMetrics(true); // Re-use cached history data for instant tab switching
     });
   });
