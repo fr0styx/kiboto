@@ -360,13 +360,12 @@ def test_the_scheduler_minute_asks_the_scan(monkeypatch):
 
 
 def test_without_a_recorded_digest_trivy_never_runs(monkeypatch):
-    from backend.services import image_ref
-
-    monkeypatch.setattr(image_ref, "pinned", lambda image: image)
+    # the Docker proxy reads the recorded digest, so the scanner and the proxy agree on it
+    monkeypatch.setattr(dp, "trivy_ref", lambda **_kw: dp.TRIVY_IMAGE)
     assert tv.pinned_ok() is False
     with pytest.raises(tv.TrivyError):
         tv.spec(["image"], [], False)
-    monkeypatch.setattr(image_ref, "pinned", lambda image: PINNED)
+    monkeypatch.setattr(dp, "trivy_ref", lambda **_kw: PINNED)
     assert tv.pinned_ok() and tv.image_ref() == PINNED
 
 
@@ -380,8 +379,7 @@ def test_each_run_is_locked_down(monkeypatch):
     assert not any("docker.sock" in b for b in hc["Binds"])
     assert "TRIVY_SKIP_VERSION_CHECK=true" in s["Env"] and "TRIVY_DISABLE_TELEMETRY=true" in s["Env"]
     assert tv.spec([], [], network=True)["HostConfig"]["NetworkMode"] == "bridge"
-    # the proxy lets this container be made without the elevation header
-    assert dp.check_request("POST", "/containers/create", {}, json.dumps(s).encode())[0]
+    # how the proxy judges it, with its binds in Kiboto's data folder: tests/test_app_scan_gate.py
 
 
 def fake_docker(monkeypatch, wait_code=0, logs=b"", image_status=200):

@@ -20,12 +20,12 @@ import secrets
 import shutil
 from typing import Any
 
-from backend import docker_client, product, runtime
+from backend import docker_client, docker_proxy, product, runtime
 from backend.config import DATA_DIR, docker_sock, logger
 from backend.fsutil import read_json
 
-IMAGE = "aquasec/trivy:0.69.3"
-DIR = os.path.join(DATA_DIR, "trivy")
+IMAGE = docker_proxy.TRIVY_IMAGE
+DIR = os.path.join(DATA_DIR, docker_proxy.TRIVY_FOLDER)
 NAME = "kiboto-trivy"
 MEMORY = 1536 * 1024 * 1024
 DB_TIMEOUT = 1800.0  # the database download on a slow line
@@ -44,6 +44,10 @@ ENV = [
     "TRIVY_DISABLE_TELEMETRY=true",
 ]
 _ID = re.compile(r"^sha256:([0-9a-f]{64})$")
+# its binds are in Kiboto's data folder, which the Docker proxy holds as the host's: on Kiboto OS the
+# root service signs a ticket for exactly this locked-down run (docker_proxy._kiboto_trivy); on the
+# Companion the header alone lets it through
+ELEVATED = {"X-Kiboto-Elevated": "1"}
 OFFLINE = ["--cache-dir", "/cache", "--skip-db-update", "--skip-java-db-update", "--offline-scan", "--quiet"]
 
 
@@ -66,9 +70,7 @@ def sub(name: str) -> str:
 
 def image_ref() -> str:
     """Trivy's image at the digest that shipped with this version; TrivyError when none was recorded."""
-    from backend.services.image_ref import pinned
-
-    ref = pinned(IMAGE)
+    ref = docker_proxy.trivy_ref()
     if "@sha256:" not in ref:
         raise TrivyError("This Kiboto version has no tested Trivy image recorded, so the scan can't start.")
     return ref
@@ -106,7 +108,7 @@ def host_dir() -> str:
     base = host_data_dir(me)
     if not base:
         raise TrivyError("Kiboto's data folder isn't a folder on the host, so Trivy can't keep its files there.")
-    return os.path.join(base, "trivy")
+    return os.path.join(base, docker_proxy.TRIVY_FOLDER)
 
 
 def _owner() -> str:
@@ -161,7 +163,8 @@ def _last_words(cid: str) -> str:
 def run(args: list[str], binds: list[str], network: bool = False, timeout: float = MATCH_TIMEOUT) -> None:
     """One Trivy run in a fresh container, removed afterwards. TrivyError says why it failed."""
     name = f"{NAME}-{secrets.token_hex(4)}"
-    status, made = docker_client.request("POST", f"/containers/create?name={name}", spec(args, binds, network))
+    body = spec(args, binds, network)
+    status, made = docker_client.request("POST", f"/containers/create?name={name}", body, headers=ELEVATED)
     if status not in (200, 201) or not isinstance(made, dict) or not made.get("Id"):
         raise TrivyError(f"Trivy's container could not be created ({status}).")
     cid = str(made["Id"])

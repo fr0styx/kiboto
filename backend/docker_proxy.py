@@ -10,7 +10,8 @@ which itself never gets a Docker socket (ADR 0009); several at once (/images/get
 
 Creating a container (or an exec) that could take over the host needs the request
 header `X-Kiboto-Elevated: 1`. Only flows the user confirms send it (installing an
-app after its security review, recreating an existing container, the self-updater).
+app after its security review, recreating an existing container, the self-updater),
+and Kiboto's own helpers (the tier mover, the app image scan's Trivy run).
 Every elevated request is written to data/docker-proxy-audit.log.
 
 Elevated means any of: privileged, host PID/IPC/user namespace, dangerous
@@ -618,6 +619,78 @@ def _is_kiboto_image(image: str) -> bool:
     return img == "ghcr.io/fr0styx/kiboto" or img.startswith(("ghcr.io/fr0styx/kiboto:", "ghcr.io/fr0styx/kiboto@"))
 
 
+# Kiboto's own Trivy run (services/app_scan_trivy, ADR 0009): its image, pinned to the digest this
+# version shipped with, and the folder in Kiboto's data it keeps its files in; app_scan_trivy takes
+# both from here (no upward import)
+TRIVY_IMAGE = "aquasec/trivy:0.69.3"
+TRIVY_FOLDER = "trivy"
+_UID_GID = re.compile(r"^(\d+):(\d+)$")
+_TRIVY_SECURITY_OPTS = ("no-new-privileges", "no-new-privileges:true", "no-new-privileges=true")
+# the digests recorded at release (services/image_ref reads the same file); read here too, as the
+# proxy and the root service import nothing from services
+DIGESTS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "services", "catalog_digests.json")
+_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+
+def trivy_ref() -> str:
+    """Trivy's image at the digest recorded for this version (unchanged, no digest, when none was)."""
+    try:
+        with open(DIGESTS_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    digest = data.get(TRIVY_IMAGE) if isinstance(data, dict) else None
+    return f"{TRIVY_IMAGE}@{digest}" if isinstance(digest, str) and _DIGEST.match(digest) else TRIVY_IMAGE
+
+
+def _in_trivy_folder(src: str) -> bool:
+    """A bind source inside <Kiboto's data folder>/trivy, by its name and by where it really leads (a
+    link left inside that leads out is not in it)."""
+    from backend import config
+
+    data = str(getattr(config, "DATA_DIR", "") or "")
+    if not data.startswith("/") or not src.startswith("/"):
+        return False
+    real_folder = os.path.join(os.path.realpath(data), TRIVY_FOLDER)
+    names = (os.path.join(os.path.normpath(data), TRIVY_FOLDER), real_folder)
+    try:
+        real = os.path.realpath(src)
+    except (OSError, ValueError):
+        return False
+    return _under(os.path.normpath(src), names) and _under(real, (real_folder,))
+
+
+def _trivy_shape(parsed: dict[str, Any], hc: dict[str, Any]) -> bool:
+    """The locked-down container app_scan_trivy.spec makes, and nothing more."""
+    ref = trivy_ref()
+    if "@sha256:" not in ref or parsed.get("Image") != ref or parsed.get("Entrypoint") is not None:
+        return False
+    user = _UID_GID.match(str(parsed.get("User") or ""))
+    if not user or int(user.group(1)) == 0 or int(user.group(2)) == 0:
+        return False  # neither root nor root's group
+    if hc.get("CapDrop") != ["ALL"] or hc.get("ReadonlyRootfs") is not True:
+        return False
+    if str(hc.get("NetworkMode") or "") not in ("none", "bridge"):
+        return False
+    shut = ("CapAdd", "Privileged", "Devices", "Mounts", "VolumesFrom", "PidMode", "IpcMode", "UsernsMode")
+    if any(hc.get(k) for k in (*shut, "UTSMode", "CgroupnsMode", "DeviceCgroupRules")):
+        return False
+    return all(str(o).lower() in _TRIVY_SECURITY_OPTS for o in hc.get("SecurityOpt") or [])
+
+
+def _kiboto_trivy(path: str, parsed: dict[str, Any], never: list[str]) -> bool:
+    """Kiboto's own Trivy run (app image scan): the pinned Trivy image, locked down (_trivy_shape),
+    and no bind but the scan's own folder in Kiboto's data; those binds are all it needs a ticket for."""
+    hc = parsed.get("HostConfig") or {}
+    if path != "/containers/create" or not isinstance(hc, dict) or not _trivy_shape(parsed, hc):
+        return False
+    binds = hc.get("Binds") or []
+    if not isinstance(binds, list) or not all(isinstance(b, str) and _in_trivy_folder(_bind_source(b)) for b in binds):
+        return False
+    allowed = {f"bind {_risky_host_path(_bind_source(b))}" for b in binds}
+    return all(r in allowed for r in never)
+
+
 def os_reasons(path: str, parsed: dict[str, Any]) -> list[str]:
     """elevated_reasons, and on Kiboto OS NET_ADMIN too (decision 16): with it a container changes
     the host's firewall and routes. Elsewhere it is not one (the Companion stays as it was)."""
@@ -639,9 +712,11 @@ def reasons_here(path: str, parsed: dict[str, Any]) -> list[str]:
 def password_reasons(path: str, parsed: dict[str, Any]) -> list[str]:
     """What in a create/exec body is the host's root or its whole network (see _never_with_ticket),
     unless it is Kiboto's own helper: on Kiboto OS such a request is signed only after an admin's
-    password."""
+    password. Kiboto's own helpers: the tier mover and the app image scan's Trivy run."""
     never = [r for r in os_reasons(path, parsed) if _never_with_ticket(r)]
-    return [] if not never or _kiboto_helper(path, parsed, never) else never
+    if not never or _kiboto_helper(path, parsed, never) or _kiboto_trivy(path, parsed, never):
+        return []
+    return never
 
 
 def judge_elevation(method: str, target: str, body: bytes | None = None) -> tuple[bool, str, list[str]]:

@@ -946,6 +946,8 @@ The feature list on kiboto.net and GitHub says what each edition can really do: 
 
 The feature list no longer says Companion on plain Linux shows open SMB sessions, or that a machine's desktop file and remote desktop work in the standard Companion setup.
 
+The app image weakness scan could not start its scanner on Kiboto OS or download its database; Kiboto now lets exactly its own locked-down scanner through.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
