@@ -722,6 +722,8 @@ VMs: shared folders no longer offer a VirtIO-FS choice that did nothing; they sh
 
 VMs: when a machine fails to start, its card and "Why it stopped" now show the reason instead of the error log's date line.
 
+VMs: a machine whose disk file is in another format than its settings say is now refused with a clear message in your language, not as a server error.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

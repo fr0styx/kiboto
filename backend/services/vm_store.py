@@ -418,8 +418,8 @@ def make_primary_disk(target_vm: dict[str, Any], disk_path: str, qemu_img: str, 
 QCOW2_MAGIC = b"QFI\xfb"  # the first bytes of every qcow2 file, what qemu-img info knows it by
 
 
-def disk_format_problem(vm: dict[str, Any], disk_path: str) -> str | None:
-    """Why the machine's main disk file is not in the format the machine reads it as, or None. A
+def disk_format_mismatch(vm: dict[str, Any], disk_path: str) -> tuple[str, str] | None:
+    """(format the file is in, format the machine reads it as) when they differ, else None. A
     qcow2 file read as raw shows the system inside the container instead of its disk, and a raw
     file read as qcow2 does not open. Read from the file's first bytes, the way qemu-img info tells
     qcow2 from raw; a file that cannot be read, or is too small to be a disk, is left to QEMU."""
@@ -432,8 +432,15 @@ def disk_format_problem(vm: dict[str, Any], disk_path: str) -> str | None:
     if len(head) < 512:
         return None
     found = "qcow2" if head.startswith(QCOW2_MAGIC) else "raw"
-    if found == said:
+    return None if found == said else (found, said)
+
+
+def disk_format_problem(vm: dict[str, Any], disk_path: str) -> str | None:
+    """Why the machine's main disk file is not in the format the machine reads it as, or None."""
+    mismatch = disk_format_mismatch(vm, disk_path)
+    if not mismatch:
         return None
+    found, said = mismatch
     return (
         f"The VM disk file is a {found} image, but the machine is set to read it as {said}, so it was not "
         "started: the system inside would see a broken disk."

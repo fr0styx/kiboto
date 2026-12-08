@@ -13883,6 +13883,7 @@ export default {
   "err.vm_start_refused": "Die virtuelle Maschine kann noch nicht starten.",
   "err.vm_settings_changed": "Die Geräte, Freigaben oder Datenträger dieser Maschine haben sich geändert, seit ihre Einstellungen geöffnet wurden.",
   "err.vm_force_off_failed": "Die virtuelle Maschine läuft noch. Versuchen Sie es gleich noch einmal.",
+  "err.vm_disk_format": "Die Festplatte der virtuellen Maschine hat nicht das Format, das in ihren Einstellungen steht. Sie wurde daher nicht gestartet.",
   "err.faces_off": "Personen in Fotos ist auf diesem NAS ausgeschaltet.",
   "err.faces_guest": "Kinder und Gäste können Personen nicht benennen oder ausblenden.",
   "err.person_not_found": "Diese Person ist in keinem Foto, das Sie öffnen können.",

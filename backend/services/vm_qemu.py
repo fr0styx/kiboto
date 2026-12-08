@@ -949,7 +949,8 @@ def _prepare_qemu_primary_disk(
             vm_store._LAST_QEMU_ERRORS[vm_id] = err_msg
             return disk_path, err_msg
     elif wrong := vm_store.disk_format_problem(target_vm, disk_path):
-        logger.error("[VM-%s] %s", vm_id, wrong)
+        # a refusal of the machine's own settings, not a fault of the NAS (the start checks say it first)
+        logger.warning("[VM-%s] %s", vm_id, wrong)
         target_vm["last_error"] = wrong
         vm_store._LAST_QEMU_ERRORS[vm_id] = wrong
         return disk_path, wrong

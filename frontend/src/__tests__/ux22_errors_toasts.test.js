@@ -23,6 +23,15 @@ describe("UX-22: errors in the person's language", () => {
     expect(detailsFor(msg)).toBe('A share named Photos already exists.');
     expect(explain('boom', 'some_new_code', { code: 500 })).toBe('Auf dem Server ist ein Fehler aufgetreten.');
   });
+
+  it('words a VM disk in the wrong format by its own code', async () => {
+    await setLanguage('de');
+    const said = 'The VM disk file is a qcow2 image, but the machine is set to read it as raw, so it was not started.';
+    const msg = explain(said, 'vm_disk_format', { code: 409 });
+    expect(msg).toContain('Format');
+    expect(msg).not.toBe(explain(said, 'some_new_code', { code: 409 }));
+    expect(detailsFor(msg)).toBe(said);
+  });
 });
 
 describe('UX-27: humane toasts', () => {

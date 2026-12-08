@@ -118,6 +118,7 @@ export default {
   "err.unsupported": "El servidor no puede usar ese tipo de archivo.",
   "err.user_exists": "Ya existe alguien con ese nombre.",
   "err.validation_error": "Algunos valores no son válidos.",
+  "err.vm_disk_format": "El disco de la máquina virtual no tiene el formato que indican sus ajustes, así que no se inició.",
   "err.vm_failed": "La máquina virtual no pudo hacerlo.",
   "err.vm_force_off_failed": "La máquina virtual sigue en marcha. Vuelve a intentarlo en un momento.",
   "err.vm_settings_changed": "Los dispositivos, carpetas compartidas o discos de esta máquina cambiaron desde que se abrieron sus ajustes.",

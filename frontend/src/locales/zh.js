@@ -13883,6 +13883,7 @@ export default {
   "err.vm_start_refused": "虚拟机暂时无法启动。",
   "err.vm_settings_changed": "自从打开这台机器的设置以来，它的设备、共享或磁盘已更改。",
   "err.vm_force_off_failed": "虚拟机仍在运行。请稍后再试。",
+  "err.vm_disk_format": "虚拟机磁盘的格式与其设置不符，因此没有启动。",
   "err.faces_off": "这台 NAS 上的“照片中的人物”已关闭。",
   "err.faces_guest": "儿童和访客不能为人物命名或隐藏人物。",
   "err.person_not_found": "你能打开的照片中没有这个人。",

@@ -118,6 +118,7 @@ export default {
   "err.unsupported": "服务器无法使用这种文件类型。",
   "err.user_exists": "已存在同名用户。",
   "err.validation_error": "部分输入值无效。",
+  "err.vm_disk_format": "虚拟机磁盘的格式与其设置不符，因此没有启动。",
   "err.vm_failed": "虚拟机无法完成这个操作。",
   "err.vm_force_off_failed": "虚拟机仍在运行。请稍后再试。",
   "err.vm_settings_changed": "自从打开这台机器的设置以来，它的设备、共享或磁盘已更改。",

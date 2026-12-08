@@ -9,16 +9,17 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from backend.services import vm_clone, vm_devices, vm_host
+from backend.services import vm_clone, vm_devices, vm_host, vm_store
 
 SRV = "srv."  # the server texts' key prefix in the locale files
 
 
 def start_problem(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable[[str], bool]) -> dict[str, Any] | None:
     """None when the machine may start, else {"slug", "text", "text_key", "params"}: its disks are
-    still being copied, a device it is given is in use by another running machine, or there is not
-    enough free memory or disk space. `text` is the English sentence; `text_key` and `params` word
-    it in the reader's language ("" when the sentence has no key of its own)."""
+    still being copied, its main disk file is not in the format it reads it as, a device it is given
+    is in use by another running machine, or there is not enough free memory or disk space. `text`
+    is the English sentence; `text_key` and `params` word it in the reader's language ("" when the
+    sentence has no key of its own)."""
     if vm_clone.still_copying(vm):
         return {
             "slug": "vm_still_copying",
@@ -26,6 +27,9 @@ def start_problem(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable
             "text_key": SRV + "vmx_still_copying",
             "params": {},
         }
+    wrong = _disk_format_problem(vm)
+    if wrong:
+        return {"slug": "vm_disk_format", "text": wrong, "text_key": "", "params": {}}
     held = vm_devices.conflict(vm, vms, alive)
     if held:
         return {"slug": "vm_device_in_use", **held}
@@ -35,3 +39,15 @@ def start_problem(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable
     if why:
         return {"slug": "vm_start_refused", "text": why, "text_key": "", "params": {}}
     return None
+
+
+def _disk_format_problem(vm: dict[str, Any]) -> str | None:
+    """The main disk file is in another format than the machine reads it as (a qcow2 file read as
+    raw). Only a disk inside the VM or storage folders is read; the start refuses any other."""
+    try:
+        path = vm.get("disk_path") or vm_store.vm_file(vm.get("id"), "disk.qcow2")
+    except ValueError:
+        return None
+    if not vm_store._confined(path, vm_store._vm_disk_roots(), "file"):
+        return None
+    return vm_store.disk_format_problem(vm, path)

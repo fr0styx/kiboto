@@ -3,11 +3,12 @@ whatever the record said); QEMU then opened it as raw and the system inside saw 
 itself, a disk of about 196 KiB. The disk is now made in the record's format, and a start refuses,
 in plain words, a disk file whose format is not the one the machine reads it as."""
 
+import logging
 import subprocess
 
 import pytest
 
-from backend.services import vm_qemu, vm_store, vm_view
+from backend.services import vm_host, vm_qemu, vm_start_checks, vm_store, vm_view
 
 
 def _runner(calls, described=None):
@@ -83,3 +84,48 @@ def test_the_start_refuses_the_mismatch_in_plain_words(tmp_path, files, monkeypa
     # the same machine with a qcow2 record starts as before
     vm = {"id": "vm-raw", "name": "den", "disk_format": "qcow2", "disk_path": qcow}
     assert vm_qemu._prepare_qemu_primary_disk("vm-raw", str(tmp_path), vm, str(tmp_path / "err.log")) == (qcow, None)
+
+
+def test_the_mismatch_is_logged_as_a_warning_not_an_error(tmp_path, files, monkeypatch, caplog):
+    qcow, _raw, _tiny = files
+    monkeypatch.setattr(vm_store, "_primary_disk_problem", lambda vm, path, **_kw: None)
+    monkeypatch.setattr(vm_store, "main_disk_base", lambda vm, path, **_kw: (None, None))
+    vm = {"id": "vm-raw", "name": "den", "disk_format": "raw", "disk_path": qcow}
+    with caplog.at_level(logging.WARNING):
+        vm_qemu._prepare_qemu_primary_disk("vm-raw", str(tmp_path), vm, str(tmp_path / "err.log"))
+    said = [r for r in caplog.records if "is a qcow2 image" in r.getMessage()]
+    assert said and all(r.levelno == logging.WARNING for r in said)
+
+
+def test_the_start_checks_name_the_mismatch_with_its_own_slug(files, monkeypatch):
+    qcow, raw, _tiny = files
+    monkeypatch.setattr(vm_store, "_confined", lambda p, roots, kind="file", **_kw: p)
+    monkeypatch.setattr(vm_host, "start_refusal", lambda *a, **_kw: "")
+    monkeypatch.setattr(vm_host, "real_available_bytes", lambda *a, **_kw: None)
+    monkeypatch.setattr(vm_host, "disk_free_bytes", lambda *a, **_kw: -1)
+    vm = {"id": "vm-raw", "name": "den", "disk_format": "raw", "disk_path": qcow}
+    problem = vm_start_checks.start_problem(vm, [vm], lambda _i: False)
+    assert problem and problem["slug"] == "vm_disk_format" and "is a qcow2 image" in problem["text"]
+    assert problem["text_key"] == "" and problem["params"] == {}  # worded by its slug (error-text.js)
+    assert vm_start_checks.start_problem({**vm, "disk_path": raw}, [vm], lambda _i: False) is None
+    # a disk outside the VM and storage folders is not read here: the start refuses it on its own
+    monkeypatch.setattr(vm_store, "_confined", lambda p, roots, kind="file", **_kw: None)
+    assert vm_start_checks.start_problem(vm, [vm], lambda _i: False) is None
+    # a machine whose disk is not made yet has nothing to compare
+    assert vm_start_checks.start_problem({"id": "vm-new", "disk_format": "raw"}, [], lambda _i: False) is None
+
+
+def test_the_start_route_answers_409_with_its_own_slug(client, auth_headers, files, monkeypatch):
+    qcow, _raw, _tiny = files
+    machine = {"id": "vm-raw", "name": "den", "state": "stopped", "ram_gb": 1, "disk_format": "raw", "disk_path": qcow}
+    monkeypatch.setattr(vm_qemu, "_load_vms", lambda: [machine])
+    monkeypatch.setattr(vm_store, "_confined", lambda p, roots, kind="file", **_kw: p)
+    monkeypatch.setattr(vm_host, "start_refusal", lambda *a, **_kw: "")
+    monkeypatch.setattr(vm_host, "real_available_bytes", lambda *a, **_kw: None)
+    monkeypatch.setattr(vm_host, "disk_free_bytes", lambda *a, **_kw: -1)
+    started = []
+    monkeypatch.setattr(vm_qemu, "_start_qemu", lambda *a, **_kw: started.append(a) or (True, None))
+    r = client.post("/api/vms/vm-raw/action", json={"action": "start"}, headers=auth_headers)
+    assert r.status_code == 409, r.text
+    assert r.json()["error"] == "vm_disk_format" and "is a qcow2 image" in r.json()["detail"]
+    assert started == []

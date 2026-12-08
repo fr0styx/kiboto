@@ -13883,6 +13883,7 @@ export default {
   "err.vm_start_refused": "The virtual machine can't start yet.",
   "err.vm_settings_changed": "This machine's devices, shares or disks changed since its settings were opened.",
   "err.vm_force_off_failed": "The virtual machine is still running. Try again in a moment.",
+  "err.vm_disk_format": "The virtual machine's disk isn't in the format its settings say, so it wasn't started.",
   "err.faces_off": "People in photos is off on this NAS.",
   "err.faces_guest": "Kids and guests can't name or hide people.",
   "err.person_not_found": "This person is not in photos you can open.",
