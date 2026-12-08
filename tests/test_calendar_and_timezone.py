@@ -173,5 +173,6 @@ def test_export_calendar_ics(client, auth_headers):
     text = res.text
     assert "BEGIN:VCALENDAR" in text
     assert "SUMMARY:System Maintenance" in text
-    assert "DTSTART:20261025T090000" in text
+    assert "DTSTART;TZID=UTC:20261025T090000" in text  # timed items carry the household zone (UTC here)
+    assert "BEGIN:VTIMEZONE" in text
     assert "END:VCALENDAR" in text

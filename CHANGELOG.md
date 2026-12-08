@@ -958,6 +958,12 @@ Kiboto OS: when the first setup stops, the reason on the screen is no longer cut
 
 Virtual machines: a machine with the desktop app (SPICE) turned on starts again; before, every start failed.
 
+Calendar: a repeating event from a subscribed calendar (Google, school, holidays) now shows on every day it repeats, not only the first.
+
+Calendar: events from a subscribed calendar in another time zone now show at the right local time.
+
+Calendar: the exported .ics file keeps titles and notes with commas, semicolons or line breaks intact, and carries the time zone, so other calendar apps import it correctly.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

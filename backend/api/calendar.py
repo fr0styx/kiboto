@@ -7,7 +7,6 @@ Adheres strictly to AGENTS.md §1.2 Spindown-Safe and §1.4 Cryptographic Securi
 import asyncio
 import logging
 import os
-import re
 import time
 import urllib.request
 import uuid
@@ -19,7 +18,7 @@ from pydantic import BaseModel, Field, field_validator
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.fsutil import atomic_write_json, locked_json, read_json
 from backend.logging_config import one_line
-from backend.services import calendar_reminders, family_dav
+from backend.services import calendar_reminders, family_dav, ical_items
 from backend.services.ssrf_guard import validate_public_url
 
 logger = logging.getLogger(__name__)
@@ -121,93 +120,12 @@ def _mutate(change: Any) -> Any:
     return out
 
 
-def _parse_ical_datetime(dt_str: str) -> dict[str, str]:
-    """
-    Parses iCal DTSTART/DTEND string (e.g. 20261019, 20261019T143000Z, TZID=...:20261019T103000).
-    Returns {'date': 'YYYY-MM-DD', 'time': 'HH:MM' or ''}.
-    """
-    val = dt_str.split(":")[-1].strip()
-    # Match YYYYMMDD
-    m_date = re.match(r"^(\d{4})(\d{2})(\d{2})", val)
-    if not m_date:
-        return {"date": "", "time": ""}
-    year, month, day = m_date.groups()
-    date_str = f"{year}-{month}-{day}"
-
-    time_str = ""
-    m_time = re.search(r"T(\d{2})(\d{2})", val)
-    if m_time:
-        hr, mn = m_time.groups()
-        time_str = f"{hr}:{mn}"
-
-    return {"date": date_str, "time": time_str}
-
-
 def _parse_ics_content(ics_text: str, feed_id: str, feed_name: str, feed_color: str) -> list[dict[str, Any]]:
     """
-    Parses standard RFC 5545 iCalendar content into event dictionaries.
+    Parses RFC 5545 iCalendar content into event dictionaries (backend/services/ical_items.py): every
+    start of a repeating event in the window the feed keeps, each time in the household's time zone.
     """
-    events = []
-    # Unfold lines (RFC 5545 §3.1)
-    unfolded = re.sub(r"\r?\n[ \t]", "", ics_text)
-    lines = unfolded.splitlines()
-
-    in_event = False
-    curr_event: dict[str, Any] = {}
-
-    for raw_line in lines:
-        line = raw_line.strip()
-        if not line:
-            continue
-
-        if line == "BEGIN:VEVENT":
-            in_event = True
-            curr_event = {
-                "id": str(uuid.uuid4()),
-                "feed_id": feed_id,
-                "feed_name": feed_name,
-                "feed_color": feed_color,
-                "type": "event",
-                "source": "synced",
-                "completed": False,
-            }
-            continue
-
-        if line == "END:VEVENT":
-            if in_event and curr_event.get("date") and curr_event.get("title"):
-                events.append(curr_event)
-            in_event = False
-            curr_event = {}
-            continue
-
-        if not in_event:
-            continue
-
-        if ":" not in line:
-            continue
-
-        prop, _, val = line.partition(":")
-        prop_upper = prop.upper()
-
-        if prop_upper.startswith("SUMMARY"):
-            curr_event["title"] = val.replace("\\,", ",").replace("\\;", ";").replace("\\n", " ")
-        elif prop_upper.startswith("DESCRIPTION"):
-            curr_event["description"] = val.replace("\\,", ",").replace("\\;", ";").replace("\\n", "\n")
-        elif prop_upper.startswith("DTSTART"):
-            dt = _parse_ical_datetime(line)
-            if dt["date"]:
-                curr_event["date"] = dt["date"]
-                curr_event["time"] = dt["time"]
-        elif prop_upper.startswith("DTEND"):
-            dt = _parse_ical_datetime(line)
-            if dt["time"]:
-                curr_event["end_time"] = dt["time"]
-        elif prop_upper.startswith("LOCATION"):
-            curr_event["location"] = val.replace("\\,", ",").replace("\\;", ";")
-        elif prop_upper.startswith("UID"):
-            curr_event["uid"] = val
-
-    return events
+    return ical_items.feed_items(ics_text, feed_id, feed_name, feed_color)
 
 
 def _feed_target(url: str) -> tuple[str | None, str, str]:
@@ -582,17 +500,6 @@ async def sync_all_calendar_feeds(principal: AuthenticatedPrincipal = Depends(ge
 # -------------------------------------------------------------------------
 # Export & Import
 # -------------------------------------------------------------------------
-def _valarm(note: dict[str, Any], summary: str) -> list[str]:
-    """The note's reminder as an iCalendar alarm: -PT<n>M before a timed start; an all-day note's
-    counts from 09:00 of its day, which is 540 minutes after the day's start."""
-    minutes = note.get("remind_minutes")
-    if not calendar_reminders.valid_minutes(minutes) or minutes is None:
-        return []
-    offset = -minutes if note.get("time") else calendar_reminders.ALL_DAY_HOUR * 60 - minutes
-    trigger = f"-PT{-offset}M" if offset < 0 else f"PT{offset}M"
-    return ["BEGIN:VALARM", "ACTION:DISPLAY", f"TRIGGER:{trigger}", f"DESCRIPTION:{summary}", "END:VALARM"]
-
-
 @router.get("/export")
 async def export_calendar_ics(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """
@@ -602,40 +509,7 @@ async def export_calendar_ics(principal: AuthenticatedPrincipal = Depends(get_cu
         store = await asyncio.to_thread(_load_calendar_store)
 
     notes = [n for n in store.get("notes", []) if _is_mine(n, principal)]
-
-    lines = [
-        "BEGIN:VCALENDAR",
-        "VERSION:2.0",
-        "PRODID:-//Kiboto//Desktop Calendar 1.0//EN",
-        "CALSCALE:GREGORIAN",
-        "METHOD:PUBLISH",
-        "X-WR-CALNAME:Kiboto Reminders & Notes",
-    ]
-
-    for n in notes:
-        d_raw = (n.get("date") or "").replace("-", "")
-        t_raw = (n.get("time") or "").replace(":", "")
-        dtstart = f"{d_raw}T{t_raw}00" if t_raw else d_raw
-        uid = n.get("id") or str(uuid.uuid4())
-        summary = (n.get("title") or "Note").replace("\n", " ")
-        desc = (n.get("description") or "").replace("\n", "\\n")
-
-        lines.extend(
-            [
-                "BEGIN:VEVENT",
-                f"UID:{uid}@kiboto.local",
-                f"DTSTART:{dtstart}",
-                f"SUMMARY:{summary}",
-                f"DESCRIPTION:{desc}",
-                f"CATEGORIES:{n.get('category', 'Personal')}",
-                f"STATUS:{'COMPLETED' if n.get('completed') else 'CONFIRMED'}",
-                *_valarm(n, summary),
-                "END:VEVENT",
-            ]
-        )
-
-    lines.append("END:VCALENDAR")
-    content = "\r\n".join(lines) + "\r\n"
+    content = ical_items.export_text(notes)
 
     return Response(
         content=content,
