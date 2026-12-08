@@ -61,15 +61,51 @@ export function binConfirmText(paths, files = []) {
       });
 }
 
-/** A message inside the file grid: a grid holds rows of cells. */
-export function gridMessage(content) {
+/** A message inside the file grid: a grid holds rows of cells. `wide`: across every column of the
+ *  icon view too (a banner), not in the first tile's width. */
+export function gridMessage(content, wide = false) {
   const row = document.createElement('div');
   row.setAttribute('role', 'row');
+  if (wide) row.className = 'fm-msg-row';
   const cell = document.createElement('div');
   cell.setAttribute('role', 'gridcell');
   cell.append(content);
   row.append(cell);
   return row;
+}
+
+/**
+ * A warning banner across the file area (a folder on a sleeping disk, one that couldn't be opened):
+ * the warning icon, the sentence on one line where it fits, the buttons at its end. It was a narrow
+ * centred column, one word a line in the icon view, with its button in a tile at the top left.
+ * @param {string} cls the banner's own class (fm-asleep, fm-load-failed)
+ * @param {string} text
+ * @param {Array<[string, () => void]>} buttons label and action of each, in order
+ * @param {string} [role]
+ */
+export function warnBanner(cls, text, buttons, role = 'status') {
+  const box = document.createElement('div');
+  box.className = `fm-banner ${cls}`;
+  box.setAttribute('role', role);
+  const icon = document.createElement('span');
+  icon.className = 'fm-banner-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.textContent = '\u26a0'; // drawn as the warning icon (icons.js)
+  const words = document.createElement('p');
+  words.className = 'fm-banner-text';
+  words.textContent = text;
+  const end = document.createElement('div');
+  end.className = 'fm-banner-actions';
+  for (const [label, act] of buttons) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-pill-toggle is-small';
+    btn.textContent = label;
+    btn.addEventListener('click', act);
+    end.append(btn);
+  }
+  box.append(icon, words, end);
+  return box;
 }
 
 /** What Organize Media really did: files already at the target are kept, never replaced (SET-28). */

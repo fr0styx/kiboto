@@ -98,6 +98,7 @@ import {
   allInBin,
   binConfirmText,
   gridMessage,
+  warnBanner,
   organizeResultToasts,
   loadFailReason,
   firstOpenSize,
@@ -2539,29 +2540,16 @@ export class FileManagerWindow {
     const spacer = /** @type {HTMLElement | null} */ (this.spacer);
     if (spacer) spacer.style.height = '0px';
     list.style.transform = 'none';
-    const box = document.createElement('div');
-    box.className = 'fm-asleep fm-load-failed';
-    box.setAttribute('role', 'alert');
-    const text = document.createElement('p');
-    text.textContent = t('fm.cant_open', "This folder couldn't be opened: {reason}", { reason });
-    const again = document.createElement('button');
-    again.type = 'button';
-    again.className = 'btn-pill-toggle';
-    again.textContent = t('fm.try_again', 'Try again');
-    again.addEventListener('click', () => this.loadPath(path));
-    box.append(text, again);
+    /** @type {Array<[string, () => void]>} */
+    const buttons = [[t('fm.try_again', 'Try again'), () => this.loadPath(path)]];
     if (this.currentPath && this.currentPath !== path) {
-      const back = document.createElement('button');
-      back.type = 'button';
-      back.className = 'btn-pill-toggle';
-      back.textContent = t('fm.back_to', 'Back to {name}', {
-        name: this.currentPath.split('/').filter(Boolean).pop() || '/',
-      });
-      back.addEventListener('click', () => this.loadPath(this.currentPath));
-      box.append(back);
+      const name = this.currentPath.split('/').filter(Boolean).pop() || '/';
+      buttons.push([t('fm.back_to', 'Back to {name}', { name }), () => this.loadPath(this.currentPath)]);
     }
+    const said = t('fm.cant_open', "This folder couldn't be opened: {reason}", { reason });
+    const box = warnBanner('fm-load-failed', said, buttons, 'alert');
     list.setAttribute('role', 'grid');
-    list.replaceChildren(gridMessage(box)); // a grid holds rows, also for its alert (axe, CI 18 Nov)
+    list.replaceChildren(gridMessage(box, true)); // a grid holds rows, also for its alert (axe, CI 18 Nov)
   }
 
   /** The folder wasn't opened because its disk is asleep and the person said no to waking it. */
@@ -2574,19 +2562,11 @@ export class FileManagerWindow {
     const spacer = /** @type {HTMLElement | null} */ (this.spacer);
     if (spacer) spacer.style.height = '0px';
     list.style.transform = 'none';
-    const box = document.createElement('div');
-    box.className = 'fm-asleep';
-    box.setAttribute('role', 'status');
-    const text = document.createElement('p');
-    text.textContent = t('fm.asleep', "This folder's disk is asleep, so it wasn't opened.");
-    const wake = document.createElement('button');
-    wake.type = 'button';
-    wake.className = 'btn-pill-toggle';
-    wake.textContent = t('fm.wake_open', 'Wake it and open');
-    wake.addEventListener('click', () => this.loadPath(path, isNavigatingHistory, keepSelection));
-    box.append(text, wake);
+    const box = warnBanner('fm-asleep', t('fm.asleep', "This folder's disk is asleep, so it wasn't opened."), [
+      [t('fm.wake_open', 'Wake it and open'), () => this.loadPath(path, isNavigatingHistory, keepSelection)],
+    ]);
     list.setAttribute('role', 'grid');
-    list.replaceChildren(gridMessage(box));
+    list.replaceChildren(gridMessage(box, true));
   }
 
   renderViewport() {

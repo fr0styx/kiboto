@@ -884,6 +884,8 @@ Opening File Explorer no longer wakes a sleeping disk that holds one of your fav
 
 Folder sizes in File Explorer no longer wake a sleeping disk to say that it is asleep.
 
+File Explorer's "disk is asleep" and "couldn't be opened" messages are a warning banner across the file area, readable on a phone too.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
