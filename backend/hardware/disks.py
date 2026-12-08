@@ -1509,15 +1509,22 @@ def _sysfs_removable_fallback(dev_name: str) -> tuple[str, str, str, str, str] |
     if not sys_model and sys_vendor.lower() in _VENDOR_NAMES:
         combined = _VENDOR_NAMES[sys_vendor.lower()]  # "Virtual disk", not "0x1af4"
     model = f"{combined} ({cap_str})".strip() if cap_str else combined
-    serial = "N/A (Removable Media)" if sys_removable else "N/A"
+    # a virtual disk has its serial in sysfs (the -drive serial=); USB bridges and SD readers usually do not
+    serial = _read_sysfs("serial") or ("N/A (Removable Media)" if sys_removable else "N/A")
+    kind = _VENDOR_NAMES.get(sys_vendor.lower()) if not sys_model else None
     raw_text = (
-        f"Device: /dev/{dev_name} (USB Mass Storage / Flash Media)\n"
+        f"Device: /dev/{dev_name} ({kind or 'USB Mass Storage / Flash Media'})\n"
         f"Vendor: {sys_vendor}\n"
         f"Model: {sys_model}\n"
         f"Capacity: {cap_str}\n"
         f"Removable: {'Yes' if sys_removable else 'No'}\n\n"
-        "Notice: Removable flash cards and USB storage bridges do not support\n"
-        "ATA S.M.A.R.T. commands. The device is online, responsive, and available for I/O."
+        + (
+            "Notice: A virtual disk has no S.M.A.R.T. of its own: the host machine looks after\n"
+            "the real drive. The device is online, responsive, and available for I/O."
+            if kind
+            else "Notice: Removable flash cards and USB storage bridges do not support\n"
+            "ATA S.M.A.R.T. commands. The device is online, responsive, and available for I/O."
+        )
     )
     return model, serial, "N/A (Flash Media)", "PASSED", raw_text
 

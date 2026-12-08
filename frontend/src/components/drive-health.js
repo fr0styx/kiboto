@@ -272,7 +272,7 @@ function testsSectionHtml(tests, detail, active, noTests = false) {
         ${run}
         <button type="button" class="btn-pill-toggle" data-dh-find>${escapeHtml(t('dh.find', 'Find this drive'))}</button>
       </div>
-      <ul class="dh-tests" id="dh-tests">${testRowsHtml(rows)}</ul>${testsMoreHtml(rows)}
+      ${noTests ? '' : `<ul class="dh-tests" id="dh-tests">${testRowsHtml(rows)}</ul>${testsMoreHtml(rows)}`}
     </section>`;
 }
 
@@ -313,6 +313,7 @@ export function detailHtml(drive, detail, tests) {
   const active = (tests && tests.active_test) || drive.active_test;
   const serial = serialOf(drive, detail);
   const notes = _notes[serial] || null;
+  const noTests = Boolean(health?.no_self_test || drive.no_self_test); // a virtual disk: nothing to run
   return `
     ${headHtml(drive, health)}
     ${summaryCardHtml(health, notes)}
@@ -321,10 +322,9 @@ export function detailHtml(drive, detail, tests) {
     ${sleepNoteHtml(health, asleep)}${claimHtml(health, notes)}
     ${findingsSectionHtml(health, serial)}
     ${timelineSectionHtml()}
-    ${testsSectionHtml(tests, detail, active, Boolean(health?.no_self_test || drive.no_self_test))}
+    ${testsSectionHtml(tests, detail, active, noTests)}
     <section class="dh-section" id="dh-newcheck" hidden></section>
-    <div class="dh-schedule" id="dh-schedule"></div>
-    <div id="dh-schedule-edit"></div>
+    ${noTests ? '' : '<div class="dh-schedule" id="dh-schedule"></div>\n    <div id="dh-schedule-edit"></div>'}
     <div id="dh-digest" hidden></div>
     <div id="dh-strict" hidden></div>
     <div id="dh-spare-auto" hidden></div>
@@ -895,9 +895,10 @@ async function loadSchedule(pane) {
     sched.textContent = _schedule
       ? scheduleText(_schedule)
       : t('dh.sched_unknown', 'The schedule of the automatic tests could not be read.');
-  if (_schedule) {
+  const editHost = pane.querySelector('#dh-schedule-edit'); // none on a disk without self-tests
+  if (_schedule && editHost) {
     const { mountScheduleEditor } = await import('./drive-health-schedule.js');
-    mountScheduleEditor(pane.querySelector('#dh-schedule-edit'), _schedule, (saved) => {
+    mountScheduleEditor(editHost, _schedule, (saved) => {
       _schedule = saved;
       const line = pane.querySelector('#dh-schedule');
       if (line) line.textContent = scheduleText(saved);

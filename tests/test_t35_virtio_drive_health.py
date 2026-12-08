@@ -105,3 +105,28 @@ def test_drive_health_marks_a_virtual_disk_as_one_without_self_tests(monkeypatch
     row = drives._summary({"dev": "vda"}, {"drive_health": vda})
     assert row["no_self_test"] is True
     assert "no_self_test" not in drives._summary({"dev": "sda"}, {"drive_health": sda})
+
+
+def test_a_virtio_disk_shows_its_serial_and_says_it_is_virtual(monkeypatch, tmp_path):
+    """Drive Health said serial "N/A" and "USB Mass Storage / Flash Media" for a virtual disk that has a serial."""
+    blk = tmp_path / "block" / "vdb"
+    (blk / "device").mkdir(parents=True)
+    (blk / "device" / "vendor").write_text("0x1af4\n")
+    (blk / "serial").write_text("KBISODATA1\n")
+    (blk / "size").write_text(str(8 * 1024**3 // 512))
+    monkeypatch.setattr(disks, "HOST_SYS", str(tmp_path))
+    model, serial, _hours, _health, raw = disks._sysfs_removable_fallback("vdb")
+    assert (model, serial) == ("Virtual disk (8.0 GB)", "KBISODATA1")
+    assert "(Virtual disk)" in raw and "Flash Media" not in raw and "host machine" in raw
+
+
+def test_a_usb_stick_without_a_serial_still_says_so(monkeypatch, tmp_path):
+    blk = tmp_path / "block" / "sdz"
+    (blk / "device").mkdir(parents=True)
+    (blk / "device" / "vendor").write_text("SanDisk\n")
+    (blk / "device" / "model").write_text("Ultra\n")
+    (blk / "removable").write_text("1\n")
+    (blk / "size").write_text(str(8 * 1024**3 // 512))
+    monkeypatch.setattr(disks, "HOST_SYS", str(tmp_path))
+    _model, serial, _hours, _health, raw = disks._sysfs_removable_fallback("sdz")
+    assert serial == "N/A (Removable Media)" and "USB Mass Storage / Flash Media" in raw

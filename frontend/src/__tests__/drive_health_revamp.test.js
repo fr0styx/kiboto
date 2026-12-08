@@ -51,6 +51,18 @@ describe('Drive Health revamp', () => {
     expect(fromDetail).not.toContain('data-dh-test=');
   });
 
+  it("shows no test list and no automatic-test schedule on a virtual machine's disk", () => {
+    const tests = { history: [], active_test: null };
+    const real = detailHtml({ dev: 'sda', model: 'Example HDD' }, { drive_health: {} }, tests);
+    expect(real).toContain('id="dh-tests"');
+    expect(real).toContain('id="dh-schedule"');
+    expect(real).toContain('id="dh-schedule-edit"');
+    const vda = detailHtml({ dev: 'vda', no_self_test: true }, null, tests);
+    expect(vda).not.toContain('id="dh-tests"');
+    expect(vda).not.toContain('id="dh-schedule"');
+    expect(vda).not.toContain('id="dh-schedule-edit"');
+  });
+
   it('names the kind of drive', () => {
     expect(kindText({ protocol: 'nvme' })).toBe('NVMe SSD');
     expect(kindText({ protocol: 'ata', rotation_rpm: 0 })).toBe('SATA SSD');

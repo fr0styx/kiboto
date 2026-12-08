@@ -902,6 +902,10 @@ Photo settings opens as a solid panel inside the Photos window instead of a see-
 
 A storage pool made after Kiboto started no longer shows as Not found with a critical alert while it is mounted and in use.
 
+Drive Health no longer shows a self-test list or an automatic-test schedule for a virtual machine's disk, which cannot run self-tests.
+
+Drive Health shows a virtual disk's own serial number and says it is a virtual disk instead of USB flash media.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
