@@ -1,8 +1,9 @@
 /**
  * Start's compact view (one A–Z list: no Pinned, no groups, no Start options) goes by the person's
- * role, not by how many entries they can open (start-model.js compactFor). Guests, children and
- * every administrator role get it however many entries they have; an adult or an auditor keeps
- * Pinned and the groups switch however few. Checked on the desktop panel and on the phone's All apps page.
+ * role, not by how many entries they can open (start-model.js compactFor). Guests and children
+ * start with it however many entries they have; adults, auditors and every administrator role keep
+ * Pinned and the groups switch however few. Each person's own choice (Settings → Appearance → Dock)
+ * wins over their role's. Checked on the desktop panel and on the phone's All apps page.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
@@ -41,8 +42,9 @@ const ROLES = {
   kid: ['shares:read', 'shares:user_write'],
   guest: ['shares:read'],
 };
-const COMPACT = ['guest', 'kid', 'superadmin', 'admin', 'storage_admin', 'app_operator', 'backup_operator'];
-const FULL = ['share_user', 'auditor']; // adults, and read-only monitoring
+const COMPACT = ['guest', 'kid'];
+// adults, read-only monitoring and every administrator role
+const FULL = ['share_user', 'auditor', 'superadmin', 'admin', 'storage_admin', 'app_operator', 'backup_operator'];
 const person = (role) => ({ id: `u-${role}`, role_id: role, username: role, scopes: ROLES[role], ai: { chat: false } });
 const app = (i) => ({
   name: `app${i}`,
@@ -116,7 +118,7 @@ async function openPhone(role) {
 }
 
 describe('the desktop panel', () => {
-  it('an adult with twelve entries or fewer, and an auditor, keep Pinned, the groups switch and Start options', async () => {
+  it('adults, auditors and administrators keep Pinned, the groups switch and Start options', async () => {
     householdOf(1);
     for (const role of FULL) {
       panel.close();
@@ -129,7 +131,7 @@ describe('the desktop panel', () => {
     }
   });
 
-  it('a guest, a child and every administrator role with more than twelve entries get the compact grid', async () => {
+  it('a guest and a child with more than twelve entries get the compact grid', async () => {
     householdOf(14);
     for (const role of COMPACT) {
       panel.close();
@@ -144,7 +146,7 @@ describe('the desktop panel', () => {
 });
 
 describe("the phone's All apps", () => {
-  it('an adult with twelve entries or fewer, and an auditor, keep Pinned and the groups switch', async () => {
+  it('adults, auditors and administrators keep Pinned and the groups switch', async () => {
     householdOf(1);
     for (const role of FULL) {
       phone.resetPhoneApps();
@@ -157,7 +159,7 @@ describe("the phone's All apps", () => {
     }
   });
 
-  it('a guest, a child and every administrator role with more than twelve entries get one list', async () => {
+  it('a guest and a child with more than twelve entries get one list', async () => {
     householdOf(14);
     for (const role of COMPACT) {
       phone.resetPhoneApps();
@@ -167,5 +169,39 @@ describe("the phone's All apps", () => {
       expect($$('.phone-all-home .phone-all-h3').length, role).toBe(0);
       expect($('.phone-all-view'), role).toBeNull();
     }
+  });
+});
+
+describe("each person's own choice of layout", () => {
+  it("wins over the role's, both ways, and is kept with the account", async () => {
+    const model = await import('../components/start/start-model.js');
+    const { DESKTOP_KEYS } = await import('../account-desktop-prefs.js');
+    expect(DESKTOP_KEYS).toContain(model.LAYOUT_STORE);
+    householdOf(1);
+    localStorage.setItem(model.LAYOUT_STORE, 'compact');
+    await openDesktop('superadmin');
+    expect($('#kb-start').classList.contains('kb-start-compact')).toBe(true);
+    panel.close();
+    localStorage.setItem(model.LAYOUT_STORE, 'regular');
+    await openDesktop('kid');
+    expect($('#kb-start').classList.contains('kb-start-compact')).toBe(false);
+    expect($('[data-nav="pinned"]')).not.toBeNull();
+  });
+
+  it('Settings → Appearance → Dock shows the layout in use and keeps a change', async () => {
+    const model = await import('../components/start/start-model.js');
+    const pane = document.createElement('div');
+    pane.innerHTML =
+      '<button class="start-layout-btn" data-layout="regular"></button><button class="start-layout-btn" data-layout="compact"></button>';
+    document.body.append(pane);
+    KibotoEventBus.emit('session:user', person('storage_admin'));
+    KibotoEventBus.emit('settings:start-defaults', pane);
+    const [regular, compact] = /** @type {HTMLButtonElement[]} */ ([...pane.querySelectorAll('button')]);
+    await vi.waitFor(() => expect(regular.getAttribute('aria-checked')).toBe('true'));
+    expect(compact.getAttribute('aria-checked')).toBe('false');
+    compact.click();
+    expect(localStorage.getItem(model.LAYOUT_STORE)).toBe('compact');
+    expect(compact.classList.contains('active')).toBe(true);
+    expect(model.compactFor('storage_admin')).toBe(true);
   });
 });

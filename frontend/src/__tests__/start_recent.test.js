@@ -127,8 +127,9 @@ describe('turned on', () => {
     expect(recentKeys()).toEqual(['photos']);
   });
 
-  it('an administrator gets one grid: no Recent and no options to turn it on', async () => {
+  it('the compact grid has no Recent and no options to turn it on', async () => {
     localStorage.setItem(model.RECENT_STORE, JSON.stringify({ on: true, apps: ['photos'] }));
+    localStorage.setItem(model.LAYOUT_STORE, 'compact');
     KibotoEventBus.emit('session:user', { ...OWNER, role_id: 'superadmin' });
     await open();
     expect($('#kb-start').classList.contains('kb-start-compact')).toBe(true);

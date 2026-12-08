@@ -14,29 +14,61 @@ export const SEEN_STORE = 'kiboto_start_seen_v1'; // gitleaks:allow (a storage k
 /** Recent (stage 6a): {on, apps}; absent while the person has not turned it on (the default). The
  *  first-load stub (start-button.js) records into it under the same name. */
 export const RECENT_STORE = 'kiboto_start_recent_v1'; // gitleaks:allow (a storage key name)
+/** The person's own choice of Start's layout: 'compact' or 'regular'; absent: their role's. */
+export const LAYOUT_STORE = 'kiboto_start_layout_v1'; // gitleaks:allow (a storage key name)
 /** How many recently opened apps Start shows. */
 export const RECENT_MAX = 6;
 /** The first row of Pinned: apps shared with the person fill it after the role's pins. */
 export const PIN_ROW = 8;
 /** How many household apps the "seen" and "hidden" lists remember (the account keeps 64 KiB in all). */
 const LIST_MAX = 200;
-/** The roles whose Start is one A–Z list: no Pinned, no groups, no Recent and no Start options.
- *  Guests and children, and every administrator role ('admin' is the older name of superadmin).
- *  Adults (share_user), Auditors and any other role get Pinned and groups, however few entries
- *  they can open. */
-const COMPACT_ROLES = new Set([
-  'guest',
-  'kid',
-  'superadmin',
-  'admin',
-  'storage_admin',
-  'app_operator',
-  'backup_operator',
-]);
+/** The roles whose Start starts as one A–Z list: no Pinned, no groups, no Recent and no Start options.
+ *  Guests and children; everyone else (administrators included) starts with Pinned and groups.
+ *  Each person can switch in Settings → Appearance → Dock (LAYOUT_STORE), and their choice wins. */
+const COMPACT_ROLES = new Set(['guest', 'kid']);
 
-/** Whether a person of this role gets Start's compact view (desktop and phone alike). */
+/** The layout the person picked, or null while they never picked one (their role's applies). */
+export function storedLayout() {
+  try {
+    const v = store()?.getItem(LAYOUT_STORE);
+    return v === 'compact' || v === 'regular' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether this person's Start is the compact view (desktop and phone alike): their own choice,
+ *  else their role's. */
 export function compactFor(roleId) {
-  return COMPACT_ROLES.has(roleId);
+  const own = storedLayout();
+  return own ? own === 'compact' : COMPACT_ROLES.has(roleId);
+}
+
+/** Keeps the person's choice of layout (with their account, like their pins). */
+export function writeLayout(layout) {
+  writeStore(LAYOUT_STORE, layout === 'compact' ? 'compact' : 'regular');
+}
+
+/** Settings → Appearance → Dock: the Start layout buttons show the layout in use and keep a change. */
+export function mountLayoutSwitch(pane, roleId) {
+  const btns = /** @type {HTMLButtonElement[]} */ ([...(pane?.querySelectorAll('.start-layout-btn') || [])]);
+  const show = () => {
+    const now = compactFor(roleId) ? 'compact' : 'regular';
+    for (const b of btns) {
+      const on = b.dataset.layout === now;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-checked', String(on));
+    }
+  };
+  for (const b of btns) {
+    if (b.dataset.wired) continue;
+    b.dataset.wired = '1';
+    b.addEventListener('click', () => {
+      writeLayout(b.dataset.layout);
+      show();
+    });
+  }
+  show();
 }
 
 /**

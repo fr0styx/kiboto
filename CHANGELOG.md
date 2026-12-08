@@ -918,6 +918,8 @@ The Jobs panel (the ⇅ button in the top bar) now shows your copies, moves, upl
 
 A folder's earlier versions can be restored too, as a whole copy beside it or, for administrators and in your own private folder, in its place; a restore counts against your storage limit and leaves the pool's last gigabyte free.
 
+Start menu: pick Regular or Compact under Settings → Appearance → Dock; the choice follows your account.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.
@@ -939,6 +941,8 @@ Previous versions in File Explorer's right-click menu is now Earlier versions, a
 Earlier versions left the Start menu: right-click a file or folder in File Explorer and choose Earlier versions. Start's search still finds it by name (or by previous versions or snapshot) and opens File Explorer at your private folder with its earlier versions; old pins and desktop shortcuts of it open it there too.
 
 On a phone an item's ··· menu in File Explorer has Earlier versions, and the versions panel and your private folder's list of earlier versions open as sheets from the bottom with buttons big enough to tap; Back closes them.
+
+Start menu: administrators start with Pinned and groups again; only guests and children start compact.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

@@ -132,10 +132,18 @@ describe('who sees what', () => {
     expect(seen).not.toContain('users');
     expect(seen).not.toContain('kib'); // no AI switch for guests
   });
-  it('the compact view goes by role, not by how many entries a person has', () => {
-    const compact = ['guest', 'kid', 'superadmin', 'admin', 'storage_admin', 'app_operator', 'backup_operator'];
-    for (const role of compact) expect(compactFor(role), role).toBe(true);
-    for (const role of ['share_user', 'auditor', 'custom', '']) expect(compactFor(role), role).toBe(false);
+  it('the compact view starts by role, not by how many entries a person has', () => {
+    for (const role of ['guest', 'kid']) expect(compactFor(role), role).toBe(true);
+    const regular = [
+      'superadmin',
+      'admin',
+      'storage_admin',
+      'app_operator',
+      'backup_operator',
+      'share_user',
+      'auditor',
+    ];
+    for (const role of [...regular, 'custom', '']) expect(compactFor(role), role).toBe(false);
     expect(compactFor(undefined)).toBe(false);
   });
   it('Kib only when the household lets this role ask it', () => {

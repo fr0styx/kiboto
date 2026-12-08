@@ -242,6 +242,15 @@ export function openPhoneApps(launcher) {
 
 /* ---------- Settings (stage 6b): the household's Start pins per role, for administrators ---------- */
 
+// Settings → Appearance → Dock: everyone picks Start's layout (compact or regular) there
+KibotoEventBus.on?.('settings:start-defaults', (/** @type {HTMLElement | null} */ pane) => {
+  const user = currentUser();
+  if (!pane || !user) return;
+  import('./start-model.js')
+    .then((m) => m.mountLayoutSwitch(pane, user.role_id))
+    .catch((err) => console.error('Could not show the Start layout switch:', err));
+});
+
 // Settings → Appearance → Desktop asks for the editor each time its Dock pane opens (management.js)
 KibotoEventBus.on?.('settings:start-defaults', (/** @type {HTMLElement | null} */ pane) => {
   const user = currentUser();
