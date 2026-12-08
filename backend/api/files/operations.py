@@ -5,6 +5,7 @@ Part of backend/api/fs.py, split out by ARC-5."""
 import asyncio
 import os
 import shutil
+import sqlite3
 import time
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -181,6 +182,7 @@ async def delete_item(req: DeleteRequest, principal: AuthenticatedPrincipal, lis
             else:
                 await asyncio.to_thread(os.remove, target_unresolved)
             await asyncio.to_thread(record_activity, "delete_permanent", target_unresolved, principal)
+            await asyncio.to_thread(forget_in_index, [target_unresolved])
             return {"status": "ok", "message": "Item permanently deleted"}
 
         # Recycle Bin logic instead of hard delete
@@ -218,6 +220,7 @@ async def delete_item(req: DeleteRequest, principal: AuthenticatedPrincipal, lis
             )
         await asyncio.to_thread(photo_sidecars.to_bin, sidecars, recycle_dir, dest_name)  # a photo's .xmp goes too
         await asyncio.to_thread(record_activity, "delete", target_unresolved, principal, detail="to the Recycle Bin")
+        await asyncio.to_thread(forget_in_index, [target_unresolved])
         from backend.api.files import labels
 
         await asyncio.to_thread(labels.deleted, req.path, target_unresolved)  # the labels wait in the bin too
@@ -232,6 +235,20 @@ async def delete_item(req: DeleteRequest, principal: AuthenticatedPrincipal, lis
     except Exception as e:
         logger.error(f"[FS] Delete/Recycle failed: {e}")
         raise HTTPException(status_code=500, detail="Failed to process delete request") from e
+
+
+def forget_in_index(paths: list[str]) -> None:
+    """What Kib's index knows of deleted items goes now (Photos, look-alikes, search), not at the
+    folder's next reading. Only an index that is open or on disk: none is made for it. A failure
+    leaves them to that next reading."""
+    from backend.services import rag_engine
+
+    try:
+        if rag_engine._RAG_ENGINE is None and not os.path.exists(rag_engine.RAG_DB_PATH):
+            return
+        rag_engine.get_rag_engine().forget_paths(paths)
+    except (OSError, sqlite3.Error, RuntimeError, ValueError) as e:
+        logger.warning("[FS] Kib's index still lists %d deleted item(s) until it reads the folder: %s", len(paths), e)
 
 
 async def _delete_in_remote(target: str, principal: AuthenticatedPrincipal) -> dict:

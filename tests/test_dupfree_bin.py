@@ -158,17 +158,25 @@ def test_photos_that_look_the_same_come_from_kibs_index(client, auth_headers, fi
             ],
         }
     ]
-    asked = []
+    asked, forgotten = [], []
 
     class Engine:
         def duplicates(self, principal, limit, kind=None, **_kw):
             asked.append(kind)
             return {"groups": groups, "total_groups": 1, "wasted_bytes": 9 * KB}
 
-    monkeypatch.setattr("backend.services.rag_engine.get_rag_engine", lambda: Engine())
+        def forget_paths(self, paths, **_kw):
+            forgotten.extend(paths)
+            return len(paths)
+
+    # the index is open, whatever another test left in the data folder: the move also takes the photo out of it
+    engine = Engine()
+    monkeypatch.setattr("backend.services.rag_engine._RAG_ENGINE", engine)
+    monkeypatch.setattr("backend.services.rag_engine.get_rag_engine", lambda: engine)
     r = _bin(client, auth_headers, [{"keep": films["s1"], "move": [films["s2"]]}], source="photos")
     assert r.json()["status"] == "ok" and asked == ["photo"]
     assert os.path.exists(films["s1"]) and not os.path.exists(films["s2"])
+    assert [os.path.basename(p) for p in forgotten] == [os.path.basename(films["s2"])]
 
 
 def test_a_guest_cannot_move_anything(client, films):

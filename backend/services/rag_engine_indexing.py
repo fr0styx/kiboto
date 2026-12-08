@@ -208,6 +208,34 @@ class RagIndexingMixin:
         logger.info("[RAG] Forgot folder %s: %s", sanitize_string(norm), removed)
         return {"status": "ok", "folder": norm, "removed": removed}
 
+    def forget_paths(self, paths: list[str]) -> int:
+        """Drops what the index knows of items Kiboto just deleted or put in a Recycle Bin (a folder:
+        everything under it), so Photos, look-alikes and search stop showing them before the folder
+        is read again. Unlike forget_folder nothing is excluded: a file put there later is learned as
+        usual. Reads nothing from the drives. How many files went."""
+        wanted = set()
+        for p in paths:
+            norm = os.path.normpath(str(p or "").strip())
+            if norm and norm not in (".", "/"):
+                wanted.update({norm, os.path.realpath(norm)})  # the index keeps the real path
+        if not wanted or not os.path.exists(self.db_path):
+            return 0
+        gone = 0
+        with self._write_lock:
+            self._ensure_schema()
+            conn = self._get_conn(readonly=False)
+            try:
+                for norm in sorted(wanted):
+                    prefix = norm.rstrip("/") + "/"
+                    under = "(canonical_path = ? OR substr(canonical_path, 1, ?) = ?)"
+                    args = (norm, len(prefix), prefix)
+                    self._drop_file_vectors(conn, f"SELECT file_id FROM indexed_files WHERE {under}", args)
+                    gone += conn.execute(f"DELETE FROM indexed_files WHERE {under}", args).rowcount or 0
+                conn.commit()
+            finally:
+                conn.close()
+        return gone
+
     def flush_index(self) -> dict[str, Any]:
         """
         Stops active syncs and wipes all indexed files, document chunks, photo assets,
