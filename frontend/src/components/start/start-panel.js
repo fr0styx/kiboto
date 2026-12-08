@@ -23,7 +23,7 @@ import { html } from '../../html.js';
 import { closeAppMenu, openAppMenu } from '../app-menu.js';
 import { lockScreen, mayPower, openAccount, openPower, signOut, switchPerson } from '../dock/account-actions.js';
 import {
-  COMPACT_MAX,
+  compactFor,
   HIDDEN_STORE,
   PINS_STORE,
   RECENT_STORE,
@@ -227,8 +227,8 @@ function allAppsHtml(items, view) {
 
 function homeHtml(user) {
   const items = listed();
-  if (items.length <= COMPACT_MAX) {
-    // few entries (guests, most children): one grid, A–Z, no sections
+  if (compactFor(user.role_id)) {
+    // guests, children and administrator roles (compactFor): one grid, A–Z, no sections
     return html`<h2 class="sr-only" id="kb-start-all-h">${t('stm.all', 'All apps')}</h2>
       ${listHtml(byName(items, getLanguage()), 'all', 'kb-start-grid', 'kb-start-all-h')}${hiddenNote()}`;
   }
@@ -318,7 +318,7 @@ function footHtml(user) {
           : ''
       }
       ${
-        listed().length > COMPACT_MAX
+        !compactFor(user.role_id)
           ? html`<button type="button" class="btn-pill-toggle kb-start-opts" aria-haspopup="menu" aria-label="${t('stm.options', 'Start options')}" data-i18n-aria-label="stm.options" title="${t('stm.options', 'Start options')}" data-i18n-title="stm.options">
             <svg class="ic" aria-hidden="true"><use href="#i-sliders" /></svg>
           </button>`
@@ -382,7 +382,7 @@ function render() {
   );
   _panel.setAttribute('aria-label', t('stm.button', 'Start'));
   _pending = false;
-  _panel.classList.toggle('kb-start-compact', listed().length <= COMPACT_MAX);
+  _panel.classList.toggle('kb-start-compact', compactFor(user.role_id));
   const home = /** @type {HTMLElement} */ (_panel.querySelector('.kb-start-home'));
   home.innerHTML = homeHtml(user);
   /** @type {HTMLElement} */ (_panel.querySelector('.kb-start-foot')).innerHTML = footHtml(user);

@@ -22,7 +22,8 @@ const { KibotoEventBus } = await import('../event-bus.js');
 const phone = await import('../components/start/start-phone.js');
 const model = await import('../components/start/start-model.js');
 
-const OWNER = { id: 'u1', role_id: 'superadmin', display_name: 'Robin', scopes: ['*'], ai: { chat: true } };
+// an adult with every right: every administrator role, guests and children get the compact view
+const OWNER = { id: 'u1', role_id: 'share_user', display_name: 'Robin', scopes: ['*'], ai: { chat: true } };
 const GUEST = { id: 'u2', role_id: 'guest', username: 'visitor', scopes: ['shares:read'], ai: { chat: false } };
 let user = OWNER;
 let opened = [];

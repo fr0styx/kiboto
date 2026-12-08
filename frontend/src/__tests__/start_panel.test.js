@@ -21,7 +21,8 @@ const auth = await import('../components/auth.js');
 const panel = await import('../components/start/start-panel.js');
 const { PINS_STORE, VIEW_STORE } = await import('../components/start/start-model.js');
 
-const OWNER = { id: 'u1', role_id: 'superadmin', display_name: 'Robin', scopes: ['*'], ai: { chat: true } };
+// an adult with every right: every administrator role, guests and children get the compact view
+const OWNER = { id: 'u1', role_id: 'share_user', display_name: 'Robin', scopes: ['*'], ai: { chat: true } };
 const GUEST = { id: 'u2', role_id: 'guest', username: 'visitor', scopes: ['shares:read'], ai: { chat: false } };
 
 let user = OWNER;
@@ -298,13 +299,13 @@ describe('search', () => {
 
   it('a right-clicked result’s menu item gives focus back to the box, not the page', () => {
     panel.toggleStart(ctx(), { opener: button });
-    type('calendar');
+    type('backup');
     $('#kb-start-opt-0').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     expect(document.activeElement.closest('.cw-menu')).not.toBeNull();
     $$('.cw-menu [role="menuitem"]')
       .find((b) => b.textContent === 'Pin to Start')
       .click();
-    expect(JSON.parse(localStorage.getItem(PINS_STORE))).toContain('calendar');
+    expect(JSON.parse(localStorage.getItem(PINS_STORE))).toContain('backup');
     expect(document.activeElement).toBe($('#kb-start-search'));
     expect(panel.isOpen()).toBe(true);
   });
@@ -321,7 +322,7 @@ describe('Pinned and All apps', () => {
   it('shows the role’s pins first, then All apps A–Z, each list one tab stop', () => {
     panel.toggleStart(ctx(), { opener: button });
     const pinned = $$('[data-nav="pinned"] .kb-start-tile').map((b) => b.dataset.key);
-    expect(pinned).toEqual(['fm', 'photos', 'videos', 'kib', 'containers', 'backup', 'management']);
+    expect(pinned).toEqual(['fm', 'photos', 'videos', 'calendar', 'kib', 'versions', 'management']);
     const all = $$('[data-nav="all"] .kb-start-tile').map((b) => b.textContent.trim());
     expect(all).toEqual([...all].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })));
     for (const nav of ['pinned', 'all'])
@@ -427,23 +428,23 @@ describe('an app’s menu', () => {
   it('right-click: Open, Pin or Unpin in Start, Pin to dock, Add to desktop; pins follow the person', () => {
     const c = ctx();
     panel.toggleStart(c, { opener: button });
-    const tile = $('[data-nav="all"] .kb-start-tile[data-key="calendar"]');
+    const tile = $('[data-nav="all"] .kb-start-tile[data-key="backup"]');
     tile.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     const menu = $('.cw-menu');
     expect(menu.getAttribute('role')).toBe('menu');
     const labels = $$('.cw-menu [role="menuitem"]').map((b) => b.textContent);
     expect(labels).toEqual(['Open', 'Pin to Start', 'Pin to Dock', 'Add to desktop']);
     $$('.cw-menu [role="menuitem"]')[1].click();
-    expect(JSON.parse(localStorage.getItem(PINS_STORE))).toContain('calendar');
-    expect($$('[data-nav="pinned"] .kb-start-tile').map((b) => b.dataset.key)).toContain('calendar');
+    expect(JSON.parse(localStorage.getItem(PINS_STORE))).toContain('backup');
+    expect($$('[data-nav="pinned"] .kb-start-tile').map((b) => b.dataset.key)).toContain('backup');
     // again: now Unpin
-    $('[data-nav="pinned"] .kb-start-tile[data-key="calendar"]').dispatchEvent(
+    $('[data-nav="pinned"] .kb-start-tile[data-key="backup"]').dispatchEvent(
       new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
     );
     const items = $$('.cw-menu [role="menuitem"]');
     expect(items[1].textContent).toBe('Unpin from Start');
     items[1].click();
-    expect(JSON.parse(localStorage.getItem(PINS_STORE))).not.toContain('calendar');
+    expect(JSON.parse(localStorage.getItem(PINS_STORE))).not.toContain('backup');
   });
 
   it('Pin to dock and Add to desktop go to the dock and desktop; Open opens', () => {

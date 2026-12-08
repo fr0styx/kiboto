@@ -22,7 +22,8 @@ const model = await import('../components/start/start-model.js');
 const { DESKTOP_KEYS } = await import('../account-desktop-prefs.js');
 const { SHORTCUTS_STORAGE_KEY } = await import('../components/desktop-shortcuts.js');
 
-const OWNER = { id: 'u1', role_id: 'superadmin', display_name: 'Robin', scopes: ['*'], ai: { chat: true } };
+// an adult with every right: every administrator role, guests and children get the compact view
+const OWNER = { id: 'u1', role_id: 'share_user', display_name: 'Robin', scopes: ['*'], ai: { chat: true } };
 const MEMBER = {
   id: 'u3',
   role_id: 'share_user',
@@ -126,13 +127,22 @@ describe('turned on', () => {
     expect(recentKeys()).toEqual(['photos']);
   });
 
-  it('a person with few apps gets one grid: no Recent and no options to turn it on', async () => {
+  it('an administrator gets one grid: no Recent and no options to turn it on', async () => {
     localStorage.setItem(model.RECENT_STORE, JSON.stringify({ on: true, apps: ['photos'] }));
-    KibotoEventBus.emit('session:user', MEMBER);
+    KibotoEventBus.emit('session:user', { ...OWNER, role_id: 'superadmin' });
     await open();
     expect($('#kb-start').classList.contains('kb-start-compact')).toBe(true);
     expect($('[data-nav="recent"]')).toBeNull();
     expect($('.kb-start-opts')).toBeNull();
+  });
+
+  it('an adult with few apps still gets Recent and the options to turn it off', async () => {
+    localStorage.setItem(model.RECENT_STORE, JSON.stringify({ on: true, apps: ['photos'] }));
+    KibotoEventBus.emit('session:user', MEMBER);
+    await open();
+    expect($('#kb-start').classList.contains('kb-start-compact')).toBe(false);
+    expect(recentKeys()).toEqual(['photos']);
+    expect($('.kb-start-opts')).not.toBeNull();
   });
 
   it('Clear empties it and Recent stays on; focus goes to the search box', async () => {

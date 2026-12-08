@@ -20,7 +20,7 @@ import { html } from '../../html.js';
 import { showActionToast } from '../../toast.js';
 import { openAppMenu } from '../app-menu.js';
 import {
-  COMPACT_MAX,
+  compactFor,
   HIDDEN_STORE,
   PINS_STORE,
   RECENT_STORE,
@@ -290,8 +290,8 @@ function hiddenNote() {
 
 function homeHtml(user, items) {
   const loc = getLanguage();
-  if (items.length <= COMPACT_MAX) {
-    // few entries (guests, most children): one list, A–Z, no sections
+  if (compactFor(user.role_id)) {
+    // guests, children and administrator roles (compactFor): one list, A–Z, no sections
     const az = [...items].sort((a, b) => collator(loc).compare(a.name, b.name));
     return html`${listHtml(az, t('stm.all', 'All apps'))}${hiddenNote()}`;
   }
@@ -372,7 +372,7 @@ function render() {
     _ctx.toast?.(text, 'info')
   );
   const items = listed();
-  const compact = items.length <= COMPACT_MAX;
+  const compact = compactFor(user.role_id);
   _page.classList.toggle('phone-all-compact', compact);
   /** @type {HTMLElement} */ ($('#phone-all-h')).textContent = t('stm.all', 'All apps');
   /** @type {HTMLElement} */ ($('.phone-all-tools')).innerHTML = toolsHtml(compact);

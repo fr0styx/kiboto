@@ -2,11 +2,11 @@
 // pins and who sees what, the pins and view kept per person, and the arrow keys in a grid.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
-  COMPACT_MAX,
   HIDDEN_STORE,
   PIN_ROW,
   SEEN_STORE,
   hiddenKeys,
+  compactFor,
   markOpened,
   noteSeen,
   pinIfRoom,
@@ -125,13 +125,18 @@ describe('who sees what', () => {
     expect(ids(null)).toEqual([]);
     expect(mayList(null, gates(person('guest')))).toBe(false);
   });
-  it('a guest sees Files, Photos, Videos and the places open to everyone: few enough for one grid', () => {
+  it('a guest sees Files, Photos, Videos and the places open to everyone', () => {
     const seen = ids(person('guest'));
     expect(seen).toEqual(expect.arrayContaining(['fm', 'photos', 'videos', 'management']));
     expect(seen).not.toContain('containers');
     expect(seen).not.toContain('users');
     expect(seen).not.toContain('kib'); // no AI switch for guests
-    expect(seen.length).toBeLessThanOrEqual(COMPACT_MAX);
+  });
+  it('the compact view goes by role, not by how many entries a person has', () => {
+    const compact = ['guest', 'kid', 'superadmin', 'admin', 'storage_admin', 'app_operator', 'backup_operator'];
+    for (const role of compact) expect(compactFor(role), role).toBe(true);
+    for (const role of ['share_user', 'auditor', 'custom', '']) expect(compactFor(role), role).toBe(false);
+    expect(compactFor(undefined)).toBe(false);
   });
   it('Kib only when the household lets this role ask it', () => {
     expect(ids(person('kid'))).not.toContain('kib');

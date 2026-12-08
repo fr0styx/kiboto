@@ -832,6 +832,8 @@ Before sign-in, a browser in German, Chinese, French or Spanish loads only the s
 
 Two-way sync names the two copies of a file changed on both sides name.path1 and name.path2 (was name..path1 and name..path2).
 
+Start's compact view (one A to Z list without Pinned, groups or Recent) now goes to guests, children and everyone with an administrator role (including storage, app and backup operators), whatever the number of apps; adults and Auditors keep Pinned and groups, even with only a few apps.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

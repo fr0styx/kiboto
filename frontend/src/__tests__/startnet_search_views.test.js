@@ -40,7 +40,8 @@ const src = await import('../components/start/start-sources.js');
 const spotlight = await import('../components/spotlight.js');
 await import('../components/dock/apps.js'); // app:open opens an app at a view
 
-const OWNER = { id: 'u1', role_id: 'superadmin', display_name: 'Robin', scopes: ['*'], ai: { chat: true } };
+// an adult with every right: every administrator role, guests and children get the compact view
+const OWNER = { id: 'u1', role_id: 'share_user', display_name: 'Robin', scopes: ['*'], ai: { chat: true } };
 const KID = { id: 'u3', role_id: 'kid', username: 'kim', scopes: ['shares:read', 'shares:user_write'], ai: {} };
 const ADULT = {
   id: 'u4',

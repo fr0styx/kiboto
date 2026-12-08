@@ -3,7 +3,8 @@
  * another app. A Start pin, a desktop shortcut or a link that still holds the old id opens the new
  * app at that view; when the new home is closed to the person, they read a short message instead,
  * never a pin that silently vanishes or a blank window. Stored pins are never rewritten. Checked on
- * the Start lists of each role (administrator, adult, kid, guest), on the desktop and the phone.
+ * the Start lists of each role, on the desktop and the phone (administrators, kids and guests get
+ * the compact grid, without Pinned).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
@@ -19,8 +20,8 @@ vi.mock('../toast.js', async (orig) => ({
   .../** @type {any} */ (await orig()),
   showToast: vi.fn((msg, kind) => toasts.push([msg, kind])),
 }));
-// enough household apps that every role gets Pinned (twelve entries or fewer show one grid without it)
-const HOUSEHOLD = Array.from({ length: 13 }, (_, i) => ({
+// one household app: the checks wait until Start has drawn it (the list arrives after the first draw)
+const HOUSEHOLD = Array.from({ length: 1 }, (_, i) => ({
   name: `app${i}`,
   stack: '',
   logo: '',
@@ -59,10 +60,19 @@ const { launchShortcut } = await import('../components/desktop-shortcuts.js');
 const ROLES = {
   superadmin: ['*'],
   share_user: ['shares:read', 'shares:user_write', 'system:view', 'ai:knowledge:read'],
+  // an adult whose account lacks the right to make links (no shares:user_write): Pinned, but closed
+  reader: ['shares:read', 'system:view', 'ai:knowledge:read'],
   kid: ['shares:read', 'shares:user_write'],
   guest: ['shares:read'],
 };
-const person = (role) => ({ id: `u-${role}`, role_id: role, username: role, scopes: ROLES[role], ai: { chat: false } });
+const ROLE_OF = { reader: 'share_user' };
+const person = (key) => ({
+  id: `u-${key}`,
+  role_id: ROLE_OF[key] || key,
+  username: key,
+  scopes: ROLES[key],
+  ai: { chat: false },
+});
 const MAY = ['superadmin', 'share_user']; // who may open the view (route-access.js links)
 
 // an old entry, now a view of File Explorer gated like its links place; its view carries the old id
@@ -174,13 +184,20 @@ describe('Start pins of the old id, per role', () => {
   }
   const pinnedTile = (key) => $(`#kb-start [data-nav="pinned"] [data-key="${key}"]`);
 
-  it('stays in Pinned for every role: it opens the new home, or says why it cannot', async () => {
+  it('stays in Pinned for every role that has Pinned: it opens the new home, or says why it cannot', async () => {
     for (const role of Object.keys(ROLES)) {
       localStorage.setItem(model.PINS_STORE, JSON.stringify(['fm', OLD]));
       panel.close();
       toasts.length = 0;
       seen = [];
       await openAs(role);
+      if (model.compactFor(person(role).role_id)) {
+        // administrator roles, guests and children: one A–Z grid, no Pinned; the old id is no entry of it
+        expect($('#kb-start [data-nav="pinned"]'), role).toBeNull();
+        expect($(`#kb-start [data-key="${OLD}"]`), role).toBeNull();
+        expect(JSON.parse(localStorage.getItem(model.PINS_STORE) || '[]'), role).toEqual(['fm', OLD]);
+        continue;
+      }
       const tile = pinnedTile(OLD);
       expect(tile, role).not.toBeNull();
       expect(tile.textContent).toContain('Quokka links');
@@ -245,7 +262,7 @@ describe("the phone's Pinned", () => {
   }
   const row = (key) => $(`.phone-all-home [data-nav="pinned"] .phone-all-open[data-key="${key}"]`);
 
-  it('an adult opens the new home from the old pin; a kid reads why not', async () => {
+  it('an adult opens the new home from the old pin; one without the links right reads why not; a kid has no Pinned', async () => {
     localStorage.setItem(model.PINS_STORE, JSON.stringify(['fm', OLD]));
     await show('share_user');
     row(OLD).click();
@@ -253,10 +270,15 @@ describe("the phone's Pinned", () => {
     phone.resetPhoneApps();
     src.resetSources();
     seen = [];
-    await show('kid');
+    await show('reader');
     row(OLD).click();
     expect(seen).toEqual([]);
     expect(toasts).toEqual([[CLOSED, 'info']]);
+    phone.resetPhoneApps();
+    src.resetSources();
+    await show('kid');
+    expect($('.phone-all').classList.contains('phone-all-compact')).toBe(true);
+    expect($('.phone-all-home [data-nav="pinned"]')).toBeNull();
     expect(JSON.parse(localStorage.getItem(model.PINS_STORE) || '[]')).toEqual(['fm', OLD]);
   });
 });

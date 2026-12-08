@@ -20,8 +20,24 @@ export const RECENT_MAX = 6;
 export const PIN_ROW = 8;
 /** How many household apps the "seen" and "hidden" lists remember (the account keeps 64 KiB in all). */
 const LIST_MAX = 200;
-/** A person who can open this many entries or fewer gets one grid, without sections. */
-export const COMPACT_MAX = 12;
+/** The roles whose Start is one A–Z list: no Pinned, no groups, no Recent and no Start options.
+ *  Guests and children, and every administrator role ('admin' is the older name of superadmin).
+ *  Adults (share_user), Auditors and any other role get Pinned and groups, however few entries
+ *  they can open. */
+const COMPACT_ROLES = new Set([
+  'guest',
+  'kid',
+  'superadmin',
+  'admin',
+  'storage_admin',
+  'app_operator',
+  'backup_operator',
+]);
+
+/** Whether a person of this role gets Start's compact view (desktop and phone alike). */
+export function compactFor(roleId) {
+  return COMPACT_ROLES.has(roleId);
+}
 
 /**
  * The pins a role starts with, in order (each only if the person may open it). Settings is last;

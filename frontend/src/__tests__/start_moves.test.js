@@ -19,7 +19,8 @@ const model = await import('../components/start/start-model.js');
 const reorder = await import('../components/start/start-reorder.js');
 const { PINS_STORE } = model;
 
-const OWNER = { id: 'u1', role_id: 'superadmin', display_name: 'Robin', scopes: ['*'], ai: { chat: true } };
+// an adult with every right: every administrator role, guests and children get the compact view
+const OWNER = { id: 'u1', role_id: 'share_user', display_name: 'Robin', scopes: ['*'], ai: { chat: true } };
 
 let opened = [];
 let button;

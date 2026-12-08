@@ -1,8 +1,8 @@
 // The phone's All apps tab (the Start menu on a phone): the Apps tab is All apps for everyone, with
 // the entries Start shows that person,
 // Pinned on top, A–Z by letter (per language, Chinese by pinyin) or in groups, a search field, a ⋯
-// menu beside every row and a long press for the same menu, a letter picker, compact mode for few
-// entries; a tablet held upright gets the desktop panel as a bottom sheet; axe finds nothing.
+// menu beside every row and a long press for the same menu, a letter picker, compact mode for guests,
+// children and administrators; a tablet held upright gets the desktop panel as a bottom sheet; axe finds nothing.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import axe from 'axe-core';
 
@@ -46,7 +46,8 @@ const { PINS_STORE, VIEW_STORE, HIDDEN_STORE } = await import('../components/sta
 const shell = await import('../components/phone-shell.js');
 const panel = await import('../components/start/start-panel.js');
 
-const OWNER = { id: 'u1', role_id: 'superadmin', display_name: 'Robin', scopes: ['*'], ai: { chat: true } };
+// an adult with every right: every administrator role, guests and children get the compact view
+const OWNER = { id: 'u1', role_id: 'share_user', display_name: 'Robin', scopes: ['*'], ai: { chat: true } };
 const MEMBER = {
   id: 'u3',
   role_id: 'share_user',
@@ -259,7 +260,7 @@ describe('the tab bar', () => {
 });
 
 describe('entries per person', () => {
-  it('an administrator: Pinned on top, App Center as one entry, A–Z by letter, a ⋯ beside every row', async () => {
+  it('an adult with every right: Pinned on top, App Center as one entry, A–Z by letter, a ⋯ beside every row', async () => {
     await show();
     const page = $('.phone-all');
     expect(page.getAttribute('aria-labelledby')).toBe('phone-all-h');
@@ -271,9 +272,9 @@ describe('entries per person', () => {
       'fm',
       'photos',
       'videos',
+      'calendar',
       'kib',
-      'containers',
-      'backup',
+      'versions',
       'management',
     ]);
     expect(row('containers')).not.toBeNull();
@@ -363,18 +364,18 @@ describe('entries per person', () => {
 describe('the ⋯ menu', () => {
   it('Open and Pin for a Kiboto app; an unpin can be undone', async () => {
     await show();
-    more('versions').click();
-    expect(lastMenu().title).toBe(row('versions').textContent.trim());
+    more('backup').click();
+    expect(lastMenu().title).toBe(row('backup').textContent.trim());
     expect(lastMenu().items.map((i) => i.label)).toEqual(['Open', 'Pin to Start']);
     item('Pin to Start').onClick();
-    expect(JSON.parse(localStorage.getItem(PINS_STORE))).toContain('versions');
-    expect(row('versions', '.phone-all-home ul:first-of-type')).not.toBeNull();
-    more('versions').click();
+    expect(JSON.parse(localStorage.getItem(PINS_STORE))).toContain('backup');
+    expect(row('backup', '.phone-all-home ul:first-of-type')).not.toBeNull();
+    more('backup').click();
     item('Unpin from Start').onClick();
-    expect(JSON.parse(localStorage.getItem(PINS_STORE))).not.toContain('versions');
+    expect(JSON.parse(localStorage.getItem(PINS_STORE))).not.toContain('backup');
     expect(undo[0].action).toBe('Undo');
     undo[0].fn();
-    expect(JSON.parse(localStorage.getItem(PINS_STORE))).toContain('versions');
+    expect(JSON.parse(localStorage.getItem(PINS_STORE))).toContain('backup');
     more('fm').click();
     item('Open').onClick();
     expect(opened).toEqual(['fm']);

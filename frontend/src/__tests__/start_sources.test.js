@@ -30,7 +30,8 @@ const panel = await import('../components/start/start-panel.js');
 const src = await import('../components/start/start-sources.js');
 const model = await import('../components/start/start-model.js');
 
-const OWNER = { id: 'u1', role_id: 'superadmin', display_name: 'Robin', scopes: ['*'], ai: { chat: true } };
+// an adult with every right: every administrator role, guests and children get the compact view
+const OWNER = { id: 'u1', role_id: 'share_user', display_name: 'Robin', scopes: ['*'], ai: { chat: true } };
 const MEMBER = {
   id: 'u3',
   role_id: 'share_user',
@@ -494,7 +495,7 @@ describe('Pinned', () => {
   it('a newly shared app goes in when the row has room; the person’s pins stay theirs', async () => {
     user = MEMBER;
     localStorage.setItem(model.PINS_STORE, JSON.stringify(['fm', 'management']));
-    // one app shared before: with twelve entries or fewer Start is one grid without Pinned
+    // one app shared before this visit: only the newly shared one goes in
     replies['/api/apps/mine'] = { apps: [app('jellyfin')] };
     await openStart();
     panel.close();

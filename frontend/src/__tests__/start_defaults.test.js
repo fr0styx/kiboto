@@ -29,7 +29,8 @@ const model = await import('../components/start/start-model.js');
 const editor = await import('../components/start/start-defaults.js');
 await import('../components/start/start-button.js');
 
-const OWNER = { id: 'u1', role_id: 'superadmin', display_name: 'Robin', scopes: ['*'], ai: { chat: true } };
+// an adult with every right: every administrator role, guests and children get the compact view
+const OWNER = { id: 'u1', role_id: 'share_user', display_name: 'Robin', scopes: ['*'], ai: { chat: true } };
 const MEMBER = {
   id: 'u3',
   role_id: 'share_user',

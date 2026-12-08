@@ -2,8 +2,9 @@
 
 A 390x844 touch phone: the Apps tab is All apps for everyone, a row opens its app as a
 page with the tab still current, Back comes back to the list, a long press opens the row's menu,
-a letter heading opens the letter picker, and the ⋯ buttons are at least 44 px. Needs the live test
-server, like test_e2e_a11y.py.
+and the ⋯ buttons are at least 44 px. The test account is an administrator, so it gets the compact
+list (no Pinned, no letter headings; start-model.js compactFor); the letter picker is checked in
+frontend/src/__tests__/start_phone.test.js. Needs the live test server, like test_e2e_a11y.py.
 """
 
 import os
@@ -60,11 +61,9 @@ def test_all_apps_on_a_phone():
         for w, h in page.evaluate(SIZES):
             assert w >= 44 and h >= 44, f"a target of {w}x{h} px is under 44 px"
 
-        # the letter picker: a heading opens it, a letter closes it and moves there
-        page.tap(".phone-all-lbtn")
-        page.wait_for_selector(".phone-all-picker", state="visible", timeout=4000)
-        page.tap(".phone-all-pick:last-child")
-        page.wait_for_selector(".phone-all-picker", state="detached", timeout=4000)
+        # an administrator gets the compact list: one A-Z list without Pinned or letter headings
+        page.wait_for_selector(".phone-all.phone-all-compact", state="attached", timeout=4000)
+        assert not page.query_selector(".phone-all-lbtn"), "an administrator's list has letter headings"
 
         # a long press opens the row's menu (the shared bottom sheet); Cancel closes it
         page.evaluate(LONG_PRESS, '.phone-all-open[data-key="photos"]')
