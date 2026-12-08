@@ -720,7 +720,7 @@
  "outside.dav_download": "Télécharger",
  "outside.dav_empty": "Ce dossier est vide.",
  "outside.dav_filter": "Filtrer les fichiers et dossiers…",
- "outside.dav_hours": "Ce compte ne peut pas se connecter à cette heure.",
+ "outside.dav_hours": "Ce compte est en dehors de ses heures de connexion. Réessayez quand elles commencent.",
  "outside.dav_path": "Chemin",
  "outside.dav_sign_in": "Se connecter",
  "outside.dav_sign_out": "Se déconnecter",

@@ -720,7 +720,7 @@
  "outside.dav_download": "Descargar",
  "outside.dav_empty": "Esta carpeta está vacía.",
  "outside.dav_filter": "Filtrar archivos y carpetas…",
- "outside.dav_hours": "Esta cuenta no puede iniciar sesión a esta hora.",
+ "outside.dav_hours": "Esta cuenta está fuera de su horario de inicio de sesión. Vuelve a intentarlo cuando empiece.",
  "outside.dav_path": "Ruta",
  "outside.dav_sign_in": "Iniciar sesión",
  "outside.dav_sign_out": "Cerrar sesión",

@@ -13804,7 +13804,7 @@ export default {
   "outside.dav_wait": "失败次数太多。请在 {n, plural, other {# 秒}}后再试。",
   "outside.dav_change_pw": "使用 WebDAV 之前，请先更改你的 Kiboto 密码。",
   "outside.dav_two_step": "启用两步登录的账户请在 Kiboto 内打开 WebDAV 文件。",
-  "outside.dav_hours": "这个账户现在不能登录。",
+  "outside.dav_hours": "现在不在这个账户的登录时间内。请在登录时间开始后再试。",
   "outside.dav_wrong": "用户名或密码错误。",
   "outside.dav_desktop": "Kiboto 桌面",
   "outside.dav_sign_out": "退出登录",

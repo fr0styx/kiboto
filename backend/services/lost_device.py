@@ -29,10 +29,10 @@ def carry_out(
     from backend.services import mfa_policy, passkeys, web_push
     from backend.users_db import disable_user_mfa, get_user_mfa, list_user_sessions, revoke_all_sessions_for_user
 
-    ended = 0
+    ended = 0  # Kiboto's own sessions and the family portal's that ended with them
     if sign_out:
         ended = len(list_user_sessions(target["id"]))
-        revoke_all_sessions_for_user(target["id"])
+        ended += revoke_all_sessions_for_user(target["id"]) or 0
     two_step_off = False
     if turn_off_two_step and (get_user_mfa(target["id"]) or {}).get("mfa_enabled"):
         two_step_off = bool(disable_user_mfa(target["id"]))
@@ -40,7 +40,7 @@ def carry_out(
     passkeys_removed = 0
     if remove_passkeys:
         passkeys_removed = len(passkeys.list_for(target["id"]))
-        passkeys.forget_user(target["id"])
+        ended += passkeys.forget_user(target["id"]) or 0  # the portal's sessions those passkeys opened
     alerts_removed = web_push.forget_person(str(target.get("username") or ""))
     return {
         "sessions_ended": ended,

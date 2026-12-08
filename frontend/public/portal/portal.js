@@ -20,6 +20,7 @@ export const TEXT = {
     asleep: 'This folder is on a drive that is asleep. Try again later.',
     close: 'Close',
     failed: 'That didn’t work: {why}',
+    why_hours: 'It’s outside your sign-in hours. Try again when they start.',
   },
   de: {
     off: 'Das Familienportal ist ausgeschaltet.',
@@ -36,6 +37,7 @@ export const TEXT = {
     asleep: 'Dieser Ordner liegt auf einem Laufwerk, das schläft. Versuchen Sie es später noch einmal.',
     close: 'Schließen',
     failed: 'Das hat nicht geklappt: {why}',
+    why_hours: 'Es ist außerhalb Ihrer Anmeldezeiten. Versuchen Sie es wieder, wenn sie beginnen.',
   },
   fr: {
     off: 'Le portail familial est désactivé.',
@@ -52,6 +54,7 @@ export const TEXT = {
     asleep: 'Ce dossier est sur un disque en veille. Réessayez plus tard.',
     close: 'Fermer',
     failed: 'Ça n’a pas marché : {why}',
+    why_hours: 'Vous êtes en dehors de vos heures de connexion. Réessayez quand elles commencent.',
   },
   es: {
     off: 'El portal familiar está desactivado.',
@@ -68,6 +71,7 @@ export const TEXT = {
     asleep: 'Esta carpeta está en un disco que duerme. Vuelve a intentarlo más tarde.',
     close: 'Cerrar',
     failed: 'No ha funcionado: {why}',
+    why_hours: 'Estás fuera de tu horario de inicio de sesión. Vuelve a intentarlo cuando empiece.',
   },
   zh: {
     off: '家庭门户已关闭。',
@@ -84,6 +88,7 @@ export const TEXT = {
     asleep: '此文件夹所在的硬盘正在休眠。请稍后再试。',
     close: '关闭',
     failed: '没有成功：{why}',
+    why_hours: '现在不在你的登录时间内。请在登录时间开始后再试。',
   },
 };
 
@@ -182,6 +187,7 @@ async function call(method, url, body) {
   if (!res.ok) {
     const err = new Error(data.detail || data.message || String(res.status));
     /** @type {any} */ (err).status = res.status;
+    /** @type {any} */ (err).reason = res.headers?.get?.('x-kiboto-reason') || '';
     throw err;
   }
   return data;
@@ -234,8 +240,14 @@ function el(tag, attrs = {}, text = '') {
   return node;
 }
 
+/** Why a step failed: in the page's language when the server names the reason, else its words. */
+export function failedWhy(err) {
+  const key = err && err.reason ? `why_${err.reason}` : '';
+  return key && TEXT.en[key] ? tr(key) : String((err && err.message) || '');
+}
+
 function failed(err) {
-  return el('p', { class: 'error', role: 'alert' }, tr('failed', { why: err.message }));
+  return el('p', { class: 'error', role: 'alert' }, tr('failed', { why: failedWhy(err) }));
 }
 
 const trail = [];

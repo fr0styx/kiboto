@@ -1567,7 +1567,9 @@ def revoke_session_by_hash(session_id_hash_prefix: str, user_id: str, db_path: s
     return deleted
 
 
-def revoke_all_sessions_for_user(user_id: str, except_token: str | None = None, db_path: str | None = None) -> None:
+def revoke_all_sessions_for_user(user_id: str, except_token: str | None = None, db_path: str | None = None) -> int:
+    """Ends the person's sessions (all but except_token's); returns how many sessions kept elsewhere
+    (the family portal's) ended with them."""
     _bump_people()  # the devices list follows (SET-19)
     except_hash = hashlib.sha256(except_token.encode("utf-8")).hexdigest() if except_token else ""
     with users_db_session(db_path) as conn:
@@ -1577,7 +1579,7 @@ def revoke_all_sessions_for_user(user_id: str, except_token: str | None = None, 
             conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
     with _SESSION_CACHE_LOCK:
         _SESSION_CACHE.clear()
-    sessions_ended(user_id)
+    return sessions_ended(user_id)
 
 
 # hook(user_id), called when a person's sessions are ended (sign out everywhere, a lost device, a
@@ -1591,12 +1593,16 @@ def on_sessions_ended(hook: Any) -> None:
         _SESSIONS_ENDED_HOOKS.append(hook)
 
 
-def sessions_ended(user_id: str) -> None:
+def sessions_ended(user_id: str) -> int:
+    """Tells the hooks; returns how many sessions they ended (a hook may return its count)."""
+    ended = 0
     for hook in list(_SESSIONS_ENDED_HOOKS):
         try:
-            hook(user_id)
+            got = hook(user_id)
+            ended += got if isinstance(got, int) and not isinstance(got, bool) else 0
         except (OSError, ValueError, RuntimeError, KeyError):
             logger.warning("[Users] sessions kept elsewhere for %s were not ended", user_id, exc_info=True)
+    return ended
 
 
 def list_user_sessions(user_id: str, db_path: str | None = None) -> list[dict[str, Any]]:

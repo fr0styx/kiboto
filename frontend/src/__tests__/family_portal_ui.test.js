@@ -167,3 +167,19 @@ describe('the portal page (ADR 0007)', () => {
     expect(portal.credentialJSON({ toJSON: () => ({ id: 'own' }) })).toEqual({ id: 'own' });
   });
 });
+
+describe('family portal: why a step failed', () => {
+  it('says it is the sign-in hours in the page language, else the server words', () => {
+    portal.setLang('de');
+    expect(portal.failedWhy({ reason: 'hours', message: 'x' })).toContain('Anmeldezeiten');
+    portal.setLang('zh');
+    expect(portal.failedWhy({ reason: 'hours', message: 'x' })).toContain('登录时间');
+    expect(portal.failedWhy({ reason: 'unknown', message: 'the server said' })).toBe('the server said');
+    expect(portal.failedWhy({ message: 'plain' })).toBe('plain');
+    portal.setLang('en');
+  });
+
+  it('every language has the hours words', () => {
+    for (const lang of Object.keys(portal.TEXT)) expect(portal.TEXT[lang].why_hours).toBeTruthy();
+  });
+});

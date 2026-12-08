@@ -19,6 +19,8 @@ from backend import rate_limit
 from backend.services import family_portal, passkeys
 
 router = APIRouter(prefix="/portal", include_in_schema=False)
+OUTSIDE_HOURS = "It's outside your sign-in hours. Try again when they start."
+REASON_HEADER = "X-Kiboto-Reason"  # a word the page turns into its own language
 COOKIE = "kiboto_portal"
 FAIL_LIMIT, FAIL_WINDOW = 10, 900  # failed sign-ins per address
 
@@ -122,6 +124,10 @@ def signin_finish(req: Signed, request: Request) -> JSONResponse:
     except passkeys.PasskeyError as e:
         raise _failed(request, str(e)) from e
     user = family_portal.active_user(user_id) if family_portal.allowed(user_id) else None
+    if not user and family_portal.allowed(user_id) and family_portal.outside_hours(user_id):
+        # the right passkey outside the sign-in hours: said so (the page in its own language, by the
+        # reason), and not counted as a failed try
+        raise HTTPException(status_code=403, detail=OUTSIDE_HOURS, headers={REASON_HEADER: "hours"})
     if not user:
         raise _failed(request, "This passkey's account can't use the family portal.")
     return _signed_in(request, user)

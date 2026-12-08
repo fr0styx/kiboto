@@ -720,7 +720,7 @@
  "outside.dav_download": "下载",
  "outside.dav_empty": "这个文件夹是空的。",
  "outside.dav_filter": "筛选文件和文件夹…",
- "outside.dav_hours": "这个账户现在不能登录。",
+ "outside.dav_hours": "现在不在这个账户的登录时间内。请在登录时间开始后再试。",
  "outside.dav_path": "路径",
  "outside.dav_sign_in": "登录",
  "outside.dav_sign_out": "退出登录",

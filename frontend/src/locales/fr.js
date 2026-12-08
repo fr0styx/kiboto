@@ -13804,7 +13804,7 @@ export default {
   "outside.dav_wait": "Trop de tentatives échouées. Réessayez dans {n, plural, one {# seconde} other {# secondes}}.",
   "outside.dav_change_pw": "Changez votre mot de passe Kiboto avant d’utiliser WebDAV.",
   "outside.dav_two_step": "Les comptes avec connexion en deux étapes ouvrent les fichiers WebDAV depuis Kiboto.",
-  "outside.dav_hours": "Ce compte ne peut pas se connecter à cette heure.",
+  "outside.dav_hours": "Ce compte est en dehors de ses heures de connexion. Réessayez quand elles commencent.",
   "outside.dav_wrong": "Nom d’utilisateur ou mot de passe incorrect.",
   "outside.dav_desktop": "Bureau Kiboto",
   "outside.dav_sign_out": "Se déconnecter",

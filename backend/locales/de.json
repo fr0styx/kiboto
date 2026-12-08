@@ -720,7 +720,7 @@
  "outside.dav_download": "Herunterladen",
  "outside.dav_empty": "Dieser Ordner ist leer.",
  "outside.dav_filter": "Dateien und Ordner filtern…",
- "outside.dav_hours": "Dieses Konto kann sich zu dieser Zeit nicht anmelden.",
+ "outside.dav_hours": "Es ist außerhalb der Anmeldezeiten dieses Kontos. Versuchen Sie es wieder, wenn sie beginnen.",
  "outside.dav_path": "Pfad",
  "outside.dav_sign_in": "Anmelden",
  "outside.dav_sign_out": "Abmelden",

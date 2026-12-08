@@ -290,6 +290,10 @@ An SFTP account's folder "homes" means the real homes folder, which SFTP refuses
 
 Shared-folder (SMB) drives follow a person's sign-in hours again: outside them the network account is turned off and open drives are closed.
 
+The WebDAV page and the family portal say when it is the sign-in hours that keep someone out, and the right passkey at the wrong hour no longer counts as a failed try.
+
+Lost phone counts the family portal sessions it ended.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

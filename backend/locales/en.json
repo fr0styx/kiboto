@@ -720,7 +720,7 @@
  "outside.dav_download": "Download",
  "outside.dav_empty": "This folder is empty.",
  "outside.dav_filter": "Filter files and folders…",
- "outside.dav_hours": "This account can't be signed in at this time.",
+ "outside.dav_hours": "It's outside this account's sign-in hours. Try again when they start.",
  "outside.dav_path": "Path",
  "outside.dav_sign_in": "Sign in",
  "outside.dav_sign_out": "Sign out",

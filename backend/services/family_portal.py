@@ -153,6 +153,15 @@ def active_user(user_id: str) -> dict[str, Any] | None:
     return user if user and user.get("status") == "active" and account_allowed(user) else None
 
 
+def outside_hours(user_id: str) -> bool:
+    """An active person turned away only by their sign-in hours: the portal says so, rather than
+    that the passkey's account can't use it."""
+    from backend.signin_hours import account_allowed
+
+    user = users_db.get_user_by_id(user_id) if user_id else None
+    return bool(user and user.get("status") == "active" and not account_allowed(user))
+
+
 def start_session(user_id: str) -> str:
     token = PREFIX + secrets.token_urlsafe(32)
     now = time.time()

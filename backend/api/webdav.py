@@ -239,7 +239,9 @@ async def webdav_portal_login(request: Request):
             if not account_allowed(user):
                 # outside the account's sign-in hours (COMP-13): refused, but the right password
                 # isn't a failed sign-in, so nothing is counted against the account
-                return _login_page(request, 403, "hours", "This account can't be signed in at this time.")
+                return _login_page(
+                    request, 403, "hours", "It's outside this account's sign-in hours. Try again when they start."
+                )
             authenticated = True
             is_admin = user.get("role_id") in ("superadmin", "storage_admin")
 

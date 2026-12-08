@@ -259,18 +259,19 @@ def delete(user_id: str, pk_id: str) -> bool:
     return gone
 
 
-def forget_user(user_id: str) -> None:
+def forget_user(user_id: str) -> int:
+    """Removes all the person's passkeys; returns how many portal sessions ended with them."""
     with _db() as conn:
         conn.execute("DELETE FROM passkeys WHERE user_id = ?", (user_id,))
-    _end_portal_sessions(user_id)
+    return _end_portal_sessions(user_id)
 
 
-def _end_portal_sessions(user_id: str) -> None:
+def _end_portal_sessions(user_id: str) -> int:
     """The family portal signs in only with a passkey: a removed one (a lost phone's) must not keep
     the portal sessions it opened (OS10-SEC-7). users_db's hook reaches the portal, which imports us."""
     from backend import users_db
 
-    users_db.sessions_ended(user_id)
+    return users_db.sessions_ended(user_id)
 
 
 def _protects(user: dict[str, Any]) -> bool:
