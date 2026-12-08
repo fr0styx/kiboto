@@ -1829,7 +1829,8 @@ async function renderContainerEditTab(cid) {
   const currentName = ov.name || _activeCname || '';
   const currentImage = ov.image || '';
   const currentNetwork = ov.network_mode || 'bridge';
-  const currentRestart = ov.restart_policy || 'unless-stopped';
+  // the details always name the policy ("no" for Docker's empty one), as the Overview reads it
+  const currentRestart = ov.restart_policy || 'no';
   const isToolkit =
     ['kiboto', ...OLD_OWN_CONTAINERS].includes(currentName) ||
     (cid && window.location.hostname && cid.startsWith(window.location.hostname));

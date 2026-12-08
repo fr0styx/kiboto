@@ -104,6 +104,28 @@ describe('container inspector on classes (NUX-15)', () => {
     expect(term.textContent).toContain('hello');
   });
 
+  it('starts the edit form\'s restart policy from the app\'s own, "no" included', async () => {
+    // the details always name a policy (Docker's empty one comes as "no"); a missing one is "no"
+    // too, as the Overview shows it, never "unless-stopped" that Save would then write
+    for (const [sent, shown] of [
+      ['no', 'no'],
+      ['always', 'always'],
+      ['on-failure', 'on-failure'],
+      ['unless-stopped', 'unless-stopped'],
+      [undefined, 'no'],
+    ]) {
+      _resetContainerModalForTesting();
+      const d = details();
+      if (sent === undefined) delete d.overview.restart_policy;
+      else d.overview.restart_policy = sent;
+      vi.spyOn(api, 'get').mockResolvedValue(d);
+      initContainerModal();
+      await openContainerInspector(CID, 'jellyfin');
+      await switchContainerTab('edit');
+      expect(byId('cie-select-restart').value).toBe(shown);
+    }
+  });
+
   it('builds the edit form, locked for Kiboto itself', async () => {
     // Kiboto itself, under its name and under the one an install made before the rebrand kept
     for (const name of ['jellyfin', 'kiboto', OLD_OWN_CONTAINERS[0]]) {
