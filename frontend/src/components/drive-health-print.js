@@ -10,7 +10,7 @@ import { formatBytes, formatDateTime } from '../format.js';
 import { findingText, labelText, warrantyText } from './drive-health-report.js';
 import { forecastLine, riskLine, signalLines, reasonText, warrantyInfo, leadFinding } from './drive-health-summary.js';
 import { groupByDay } from './drive-health-timeline.js';
-import { mergeTests } from './drive-health-tests.js';
+import { mergeTests, reportHtml } from './drive-health-tests.js';
 
 // Print colours: named ones only (the page is printed on paper, not themed)
 const STYLE = `
@@ -20,6 +20,7 @@ const STYLE = `
   table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: 3px 8px 3px 0; vertical-align: top; border-bottom: 1px solid gainsboro; }
   th { font-weight: 600; } .verdict { font-size: 14pt; font-weight: 700; } .score { font-size: 24pt; font-weight: 800; }
   ul { margin: 4px 0; padding-left: 18px; } pre { white-space: pre-wrap; font-size: 8pt; border: 1px solid silver; padding: 8px; }
+  .report { font-size: 9pt; margin: 0 0 6px 12px; } .report h5 { font-size: 9pt; margin: 6px 0 2px; }
   section { break-inside: avoid-page; } .card { break-inside: avoid; margin-bottom: 8px; }
   @page { margin: 16mm; }
 `;
@@ -109,7 +110,9 @@ function testsSection(tests, detail) {
   return `<table><tbody>${runs
     .map(
       (r) =>
-        `<tr><td>${esc(r.long ? t('dh.test_long', 'Long test') : t('dh.test_short', 'Short test'))}</td><td>${esc(r.passed ? t('dh.test_passed', 'Passed') : r.status || t('dh.test_failed', 'Failed'))}</td><td>${esc(r.ts ? when(r.ts) : r.hours ? t('dhp.test_at_hours', 'at {h} hours on', { h: r.hours }) : '')}</td></tr>`
+        `<tr><td>${esc(r.long ? t('dh.test_long', 'Long test') : t('dh.test_short', 'Short test'))}</td><td>${esc(r.passed ? t('dh.test_passed', 'Passed') : r.status || t('dh.test_failed', 'Failed'))}</td><td>${esc(r.ts ? when(r.ts) : r.hours ? t('dhp.test_at_hours', 'at {h} hours on', { h: r.hours }) : '')}</td></tr>${
+          r.report ? `<tr><td colspan="3"><div class="report">${reportHtml(r.report)}</div></td></tr>` : ''
+        }`
     )
     .join('')}</tbody></table>`;
 }

@@ -14382,4 +14382,5 @@ export default {
   "fsp.r_changed": "This changed since the search, so it stays. Search again before moving it.",
   "phsame.none": "No photos that look the same. Kib finds them as it reads your photos.",
   "phsame.summary": "Sets: {n}; {size} could be freed.",
+  "dhp.test_report": "Test report",
 };

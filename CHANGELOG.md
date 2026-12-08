@@ -972,6 +972,8 @@ File Explorer's Free up space finds files kept more than once, of every kind and
 
 Photos has a Photos that look the same view: keep one photo of each look-alike set and move the others to the Recycle Bin.
 
+Drive Health's self-test list opens the full report of each test Kiboto ran, and the printed or PDF health report includes those reports.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

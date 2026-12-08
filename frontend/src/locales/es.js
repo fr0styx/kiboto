@@ -14382,4 +14382,5 @@ export default {
   "fsp.r_changed": "Esto cambió desde la búsqueda, así que se queda. Vuelve a buscar antes de moverlo.",
   "phsame.none": "No hay fotos que se vean iguales. Kib las encuentra mientras lee tus fotos.",
   "phsame.summary": "Grupos: {n}; se podrían liberar {size}.",
+  "dhp.test_report": "Informe de la prueba",
 };

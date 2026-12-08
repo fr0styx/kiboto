@@ -14382,4 +14382,5 @@ export default {
   "fsp.r_changed": "Das hat sich seit der Suche geändert, deshalb bleibt es. Suchen Sie erneut, bevor Sie es verschieben.",
   "phsame.none": "Keine Fotos, die gleich aussehen. Kib findet sie, während es Ihre Fotos liest.",
   "phsame.summary": "Sätze: {n}; {size} könnten frei werden.",
+  "dhp.test_report": "Testbericht",
 };

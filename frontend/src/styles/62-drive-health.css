@@ -162,6 +162,15 @@ th[aria-sort] .dh-sort { text-decoration: underline; text-underline-offset: 3px;
 .dh-test { grid-template-columns: 1fr auto auto; row-gap: 2px; }
 .dh-test-extra { grid-column: 1 / -1; font-size: var(--kb-fs-xs); color: var(--muted); }
 .dh-tests + .btn-pill-toggle { margin-top: 6px; }
+.dh-test.has-report { display: block; }
+.dh-test-report > summary { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; row-gap: 2px; cursor: pointer; list-style: none; }
+.dh-test-report > summary::-webkit-details-marker { display: none; }
+.dh-test-open { grid-column: 1 / -1; font-size: var(--kb-fs-xs); color: var(--muted); text-decoration: underline; }
+.dh-test-report[open] .dh-test-open { color: var(--kb-text); }
+.dh-report { margin-top: 6px; color: var(--kb-text); font-size: var(--kb-fs-xs); }
+.dh-report h5 { margin: 8px 0 2px; font-size: var(--kb-fs-sm); }
+.dh-report p, .dh-report ul { margin: 2px 0; }
+.dh-report ul { padding-left: 18px; }
 .dhs-row select[hidden] { display: none; }
 .dh-digest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; font-size: var(--kb-fs-sm, 13px); }
 

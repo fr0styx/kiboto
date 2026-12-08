@@ -40,6 +40,7 @@ export function mergeTests(runs, log) {
     tempStart: r.temp_start ?? null,
     tempEnd: r.temp_end ?? null,
     lba: r.lba_first_error,
+    report: String(r.report_markdown || ''),
   }));
   const theirs = (log || [])
     .map((e) => ({
@@ -89,9 +90,47 @@ function testRow(r) {
     r.source === 'drive' ? t('dhp.test_from_drive', "from the drive's own log") : '',
   ].filter(Boolean);
   const tone = r.passed ? 'is-ok' : r.aborted ? 'is-stopped' : 'is-now';
-  return `<li class="dh-test ${tone}"><span>${escapeHtml(kind)}</span><span>${escapeHtml(result)}</span><span class="dh-when">${escapeHtml(when)}</span>${
+  const cells = `<span>${escapeHtml(kind)}</span><span>${escapeHtml(result)}</span><span class="dh-when">${escapeHtml(when)}</span>${
     extra.length ? `<span class="dh-test-extra">${escapeHtml(extra.join(' · '))}</span>` : ''
-  }</li>`;
+  }`;
+  if (!r.report) return `<li class="dh-test ${tone}">${cells}</li>`;
+  // a run Kiboto stored its report for opens it in place (the report used to reach only Activity)
+  return `<li class="dh-test ${tone} has-report"><details class="dh-test-report"><summary>${cells}<span class="dh-test-open">${escapeHtml(
+    t('dhp.test_report', 'Test report')
+  )}</span></summary><div class="dh-report">${reportHtml(r.report)}</div></details></li>`;
+}
+
+const inline = (s) =>
+  escapeHtml(s)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
+
+/**
+ * A stored test report (Markdown that Kiboto wrote, holding the drive's own model and serial) as
+ * HTML: headings, bullet lists, bold and code only. Every piece of text is escaped first, so
+ * nothing the drive reports can become markup.
+ */
+export function reportHtml(md) {
+  const out = [];
+  let list = [];
+  const flush = () => {
+    if (list.length) out.push(`<ul>${list.join('')}</ul>`);
+    list = [];
+  };
+  for (const raw of String(md || '').split(/\r?\n/)) {
+    const line = raw.trimEnd();
+    const item = /^\s*[-*]\s+(.*)$/.exec(line);
+    if (item) {
+      list.push(`<li>${inline(item[1])}</li>`);
+      continue;
+    }
+    flush();
+    const head = /^#{1,6}\s+(.*)$/.exec(line);
+    if (head) out.push(`<h5>${inline(head[1])}</h5>`);
+    else if (line.trim()) out.push(`<p>${inline(line)}</p>`);
+  }
+  flush();
+  return out.join('');
 }
 
 /** The list items: the newest runs, or all of them. */

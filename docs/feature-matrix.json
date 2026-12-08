@@ -239,7 +239,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "A drive's page says the verdict in one sentence, what to do and its score; charts with dates, units and the warm and too-hot limits over 7, 30 or 90 days, each with its values as a table; what changed; Kiboto's and the drive's own self-tests in one list; every reading explained in plain words; every drive side by side with a map of the bays; a report to print or save as a PDF. On a phone the list and a drive's page are two views."
+          "note": "A drive's page says the verdict in one sentence, what to do and its score; charts with dates, units and the warm and too-hot limits over 7, 30 or 90 days, each with its values as a table; what changed; Kiboto's and the drive's own self-tests in one list, where each test Kiboto ran opens its full report; every reading explained in plain words; every drive side by side with a map of the bays; a report to print or save as a PDF, with each test's report. On a phone the list and a drive's page are two views."
         },
         {
           "name": "Drive Health: trend warnings, Careful checks, SAS and NVMe error logs",

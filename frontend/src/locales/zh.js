@@ -14382,4 +14382,5 @@ export default {
   "fsp.r_changed": "这在查找后发生了变化，因此保留。移动前请重新查找。",
   "phsame.none": "没有看起来相同的照片。Kib 读取你的照片时会找到它们。",
   "phsame.summary": "组数：{n}；可释放 {size}。",
+  "dhp.test_report": "测试报告",
 };
