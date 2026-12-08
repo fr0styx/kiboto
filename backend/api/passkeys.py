@@ -179,7 +179,7 @@ def _own_smb_password(user: dict[str, Any], ip: str) -> dict[str, str] | None:
         users_db.seal_smb_for_two_factor(user["id"])
     from backend.services import smb_sessions
 
-    smb_sessions.close_person(user["username"])
+    smb_sessions.close_person(user["username"], password_replaced=True)
     users_db.second_step_added(user["username"])
     if not password:
         return None

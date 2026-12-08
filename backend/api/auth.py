@@ -851,7 +851,7 @@ def _end_open_drives(username: str) -> None:
         return
     from backend.services import smb_sessions
 
-    smb_sessions.close_person(username)
+    smb_sessions.close_person(username, password_replaced=True)
 
 
 @router.post("/auth/mfa/enable")

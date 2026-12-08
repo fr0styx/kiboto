@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from collections import Counter
 from typing import Any
@@ -52,6 +53,49 @@ NOT_A_GUESS = frozenset(
     }
 )
 _at: dict[str, Any] = {"ino": None, "off": None, "said": ""}  # where reading stopped; off None: not started
+
+RETRY_GRACE_S = 600  # a computer still trying the old password: this long after its last try
+RETRY_CAP_S = 86400  # and never longer than a day after the password changed
+_retrying: dict[tuple[str, str], list[float]] = {}  # (account, address) -> [until, cap]
+_retry_lock = threading.Lock()
+
+
+def address_of(remote: str) -> str:
+    """The address of an open session as smbstatus gives it ("10.0.2.15", "ipv4:10.0.2.15:445")."""
+    remote = str(remote or "").strip()
+    return ip_of(remote) if remote.startswith(("ipv4:", "ipv6:")) else remote.strip("[]")
+
+
+def expect_retries(name: str, addresses: list[str], now: float | None = None) -> None:
+    """Kiboto itself just replaced or sealed this person's SMB password and ended their open
+    sessions (two-factor on, the first passkey): the computers those sessions came from keep trying
+    the old password for a while. From those addresses, for that account, the refusals are still
+    kept in the sign-in history but are not guesses: they never count toward the account's lockout
+    or the address's block-list, which would shut everyone on that computer out for an hour. The
+    allowance runs RETRY_GRACE_S after the last such try, RETRY_CAP_S at most, and only for these
+    addresses: anyone else guessing that account is counted as before."""
+    at = time.time() if now is None else now
+    account = account_name(name)
+    with _retry_lock:
+        for address in {address_of(a) for a in addresses if a}:
+            if account and address:
+                _retrying[(account, address)] = [at + RETRY_GRACE_S, at + RETRY_CAP_S]
+
+
+def _an_expected_retry(failure: dict[str, str], now: float) -> bool:
+    """A wrong password from a computer still using the password Kiboto just replaced (expect_retries);
+    each such try keeps the allowance going a while longer, up to its cap."""
+    if failure.get("status") not in GUESSED_WRONG:
+        return False
+    key = (account_name(failure.get("user") or ""), failure.get("ip") or "")
+    with _retry_lock:
+        for k in [k for k, (until, cap) in _retrying.items() if now > min(until, cap)]:
+            del _retrying[k]
+        held = _retrying.get(key)
+        if not held:
+            return False
+        held[0] = min(now + RETRY_GRACE_S, held[1])
+        return True
 
 
 def ip_of(remote: str) -> str:
@@ -131,8 +175,11 @@ def check_once(path: str = AUTH_LOG) -> int:
 
     failures = new_failures(path)
     homes: dict[str, bool] = {}  # each address judged once a round: a burst of guesses asks once
+    now = time.time()
     for f in failures:
         if f.get("status") in NOT_A_GUESS:  # the account's state refused it: no guess to count
+            continue
+        if _an_expected_retry(f, now):  # their own computer, still on the password Kiboto replaced
             continue
         if ip_block.record_auth_failure(f["ip"], "SMB"):
             log_security_event("auth.lockout", "failure", actor_ip=f["ip"], details={"service": "SMB"})
@@ -186,3 +233,5 @@ def keep_watching(rounds: int | None = None) -> None:
 
 def _reset_for_tests() -> None:
     _at.update(ino=None, off=None, said="")
+    with _retry_lock:
+        _retrying.clear()

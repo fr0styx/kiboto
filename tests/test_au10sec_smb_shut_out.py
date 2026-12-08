@@ -38,7 +38,7 @@ def test_a_person_turned_off_loses_open_sessions(recorded):
 
 def test_tests_leave_the_machine_alone(monkeypatch):
     called = []
-    monkeypatch.setattr(smb_sessions, "close_person", lambda name: called.append(name))
+    monkeypatch.setattr(smb_sessions, "close_person", lambda name, **_kw: called.append(name))
     smb_hours.shut_out("kid")  # test mode is on
     assert called == []
 

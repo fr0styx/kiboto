@@ -213,20 +213,25 @@ def _same_person(session_user: str, name: str) -> bool:
     return session_user.replace("/", "\\").rsplit("\\", 1)[-1].strip().lower() == name.strip().lower()
 
 
-def close_person(name: str) -> int:
+def close_person(name: str, password_replaced: bool = False) -> int:
     """Ends every open SMB session of this person; how many ended. Turning an account off only
     refuses new sessions, so an open mapped drive or a video playing from the person's folder kept
     working after their hours ended or they were turned off (OS10-SEC-8). Where Samba's sessions
-    can't be read here (the host's own Samba beside another NAS system) nothing is done."""
+    can't be read here (the host's own Samba beside another NAS system) nothing is done.
+    `password_replaced`: Kiboto just replaced their SMB password, so the computers of these sessions
+    will try the old one again for a while; those tries are not counted as guesses
+    (smb_signins.expect_retries)."""
     try:
         live = list_sessions()
     except (RuntimeError, OSError, ValueError):
         logger.warning("[Samba] the open sessions could not be read to close those of %s", name, exc_info=True)
         return 0
     ended = 0
+    addresses: list[str] = []
     for sess in (live.get("sessions") or []) if live.get("supported") else []:
         if not sess.get("pid") or not _same_person(str(sess.get("username") or ""), name):
             continue
+        addresses.append(str(sess.get("client_ip") or ""))
         try:
             disconnect_session(int(sess["pid"]))
             ended += 1
@@ -234,6 +239,10 @@ def close_person(name: str) -> int:
             continue  # it ended by itself in the meantime
         except (RuntimeError, OSError, ValueError):
             logger.warning("[Samba] an open session of %s could not be closed", name, exc_info=True)
+    if password_replaced and addresses:
+        from backend.services import smb_signins
+
+        smb_signins.expect_retries(name, addresses)
     if ended:
         logger.info("[Samba] closed %d open session(s) of %s", ended, name)
     return ended
