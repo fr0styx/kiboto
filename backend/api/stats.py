@@ -67,6 +67,40 @@ def family_view(data: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+# ADR 0010: the list of apps (names, images, ports) is for people who may see the apps; everyone
+# else with the system view (a Family member, a Viewer of storage or backups) gets counts only, from
+# /docker/summary. The stream and /stats used to hand them the whole `docker` list.
+def sees_apps(principal: AuthenticatedPrincipal) -> bool:
+    return principal.is_system or principal.has_any_scope("containers:read", "containers:manage")
+
+
+def without_apps(data: dict[str, Any]) -> dict[str, Any]:
+    """A stats payload (full or delta) without the list of apps."""
+    return {k: v for k, v in data.items() if k != "docker"}
+
+
+_last_noapps: tuple[str, str | None] = ("", None)
+
+
+def noapps_payload(payload: str) -> str | None:
+    """One SSE frame without the list of apps; None when the list was all it carried."""
+    global _last_noapps
+    if not payload.startswith("data: ") or '"docker"' not in payload:
+        return payload
+    if _last_noapps[0] == payload:
+        return _last_noapps[1]
+    try:
+        data = json.loads(payload[6:])
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    view = without_apps(data)
+    out = f"data: {fast_dumps(view)}\n\n" if view else None
+    _last_noapps = (payload, out)
+    return out
+
+
 _last_family: tuple[str, str | None] = ("", None)
 
 
@@ -90,7 +124,9 @@ def family_payload(payload: str) -> str | None:
 @router.get("/stats")
 def get_stats(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     data = collect()
-    return data if sees_full_stats(principal) else family_view(data)
+    if not sees_full_stats(principal):
+        return family_view(data)
+    return data if sees_apps(principal) else without_apps(data)
 
 
 MAX_SSE_SUBSCRIBERS = 32
@@ -112,6 +148,7 @@ async def stats_stream(request: Request, principal: AuthenticatedPrincipal = Dep
     if not initial:
         initial = await asyncio.to_thread(collect)
     full = sees_full_stats(principal)
+    apps = sees_apps(principal)
     q = await broadcaster.subscribe(initial)
     from backend.auth import extract_token, is_internal_token
     from backend.hardware import docker_stats
@@ -133,8 +170,10 @@ async def stats_stream(request: Request, principal: AuthenticatedPrincipal = Dep
                         break
                     if not full:
                         payload = family_payload(payload)
-                        if payload is None:
-                            continue
+                    elif not apps:
+                        payload = noapps_payload(payload)
+                    if payload is None:
+                        continue
                     yield payload
                 except TimeoutError:
                     yield ": keepalive\n\n"

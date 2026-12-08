@@ -310,6 +310,8 @@ The people route no longer lets a person change their own name or e-mail address
 
 Family calendar: phones are set up only with the office suite's encrypted address in your private network (Tailscale). Before, the iPhone profile and the Android code sent the Kiboto name and password unencrypted over the home network; without an encrypted address the card now explains how to get one instead.
 
+The live system stats no longer list every app's name, picture and ports for people who may not see the apps (Family members, storage and backup Viewers); they keep the counts, as the app access rules say.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
