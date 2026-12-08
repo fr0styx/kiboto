@@ -202,6 +202,17 @@ def mark_added(path: str) -> bool:
     return True
 
 
+def unmark_added(path: str) -> None:
+    """mark_added undone: the folder could not be added, so it is tried again (FM-22)."""
+    norm = os.path.normpath(str(path or ""))
+    with locked_json(_house_file()):
+        data = _house_raw()
+        done = [str(p) for p in data.get("auto_added") or []]
+        if norm in done:
+            data["auto_added"] = [p for p in done if p != norm]
+            atomic_write_json(_house_file(), data)
+
+
 def uploads_folder(username: str) -> str:
     """The person's own Phone uploads folder (it may not exist yet)."""
     from backend import places

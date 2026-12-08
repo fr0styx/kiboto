@@ -699,6 +699,9 @@ def update_watched_folders(
             _not_a_cloud(vp, list_key)
             if vp not in validated_list:
                 validated_list.append(vp)
+        if list_key == "watched_paths":  # folders that leave the list lose their app tick (FM-22)
+            for gone in sorted(set(current) - set(validated_list)):
+                media_folders.forget(gone)
         current = validated_list  # an empty list is allowed: Kib then reads nothing
 
     updated_cfg = rag.update_config({list_key: current})

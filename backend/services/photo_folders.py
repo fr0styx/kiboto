@@ -199,12 +199,19 @@ def scan_now(principal: Any) -> dict[str, Any]:
 
 def auto_add(path: str) -> bool:
     """Adds a folder photos arrive in (Phone uploads, an import's destination) to the folders
-    Photos reads, once, when the household has that on. True when it was added now."""
-    from backend.services import photo_settings
+    Photos reads, once, when the household has that on. True when it was added now; a folder Kib
+    was told to forget is never added, and one that could not be added is tried again later."""
+    from backend.services import content_search, photo_settings
 
-    if not photo_settings.mark_added(path):
+    norm = os.path.normpath(path)
+    if content_search.excluded(norm):  # an administrator told Kib to forget it: never put back (FM-22)
         return False
-    return _add(os.path.normpath(path))
+    if not photo_settings.mark_added(norm):
+        return False
+    if _add(norm):
+        return True
+    photo_settings.unmark_added(norm)  # tried again on the next visit
+    return False
 
 
 def _add(path: str) -> bool:

@@ -234,8 +234,11 @@ def change_folder(action: str, path: str) -> bool:
     watched = [os.path.normpath(str(p)) for p in (cfg.get("watched_paths") or []) if str(p).strip()]
     excluded = [os.path.normpath(str(p)) for p in (cfg.get("excluded_paths") or []) if str(p).strip()]
     if action == "remove":
+        from backend.services import media_folders
+
         rag.update_config({"watched_paths": [w for w in watched if w != path]})
         rag.remove_deferred_path(path)
+        media_folders.forget(path)  # added again later, it starts at both apps (FM-22)
         return False
     parent = folder_inside(path, [e for e in excluded if e != path])
     if parent:
@@ -253,6 +256,17 @@ def change_folder(action: str, path: str) -> bool:
     return False
 
 
+def excluded(path: str) -> bool:
+    """Kib was told to forget this folder or one that holds it."""
+    from backend.services.rag_engine import get_rag_engine
+
+    norm = os.path.normpath(str(path or "").strip())
+    told = [
+        os.path.normpath(str(p)) for p in (get_rag_engine().get_config().get("excluded_paths") or []) if str(p).strip()
+    ]
+    return any(norm == e or norm.startswith(e.rstrip(os.sep) + os.sep) for e in told)
+
+
 def forget_home(home: str) -> int:
     """A removed person's home folder, and folders inside it, leave the folders Kib reads and the
     ones it was told to forget, and its queue. How many entries went."""
@@ -265,12 +279,17 @@ def forget_home(home: str) -> int:
     cfg = rag.get_config()
     changes: dict[str, list[str]] = {}
     gone = 0
+    from backend.services import media_folders
+
     for key in ("watched_paths", "excluded_paths"):
         now = [os.path.normpath(str(p)) for p in (cfg.get(key) or []) if str(p).strip()]
         kept = [p for p in now if p != top and not p.startswith(top + os.sep)]
         if len(kept) != len(now):
             changes[key] = kept
             gone += len(now) - len(kept)
+        if key == "watched_paths":
+            for p in set(now) - set(kept):
+                media_folders.forget(p)
     if changes:
         rag.update_config(changes)
     rag.remove_deferred_path(top)

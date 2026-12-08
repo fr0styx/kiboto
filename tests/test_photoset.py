@@ -127,6 +127,50 @@ def test_auto_add_puts_the_folder_on_the_list_once(monkeypatch):
     assert photo_folders.auto_add("/mnt/user/Imports") is False and len(added) == 1
 
 
+def test_auto_add_skips_forgotten_folders_and_tries_a_failed_add_again(monkeypatch):
+    """FM-22: a folder an administrator told Kib to forget (or one inside it) is never put back, and
+    one whose add failed is not marked done, so the next visit tries again."""
+    from backend.services import content_search
+
+    monkeypatch.setattr(content_search, "excluded", lambda p: p.startswith("/mnt/user/homes/ben"))
+    tries = []
+    monkeypatch.setattr(photo_folders, "_add", lambda p: tries.append(p) or len(tries) > 1)
+    assert photo_folders.auto_add("/mnt/user/homes/ben/Phone uploads") is False and tries == []
+    assert photo_folders.auto_add("/mnt/user/homes/ivy/Phone uploads") is False  # the add failed
+    assert photo_folders.auto_add("/mnt/user/homes/ivy/Phone uploads") is True  # tried again
+    assert photo_folders.auto_add("/mnt/user/homes/ivy/Phone uploads") is False and len(tries) == 2
+
+
+def test_a_folder_leaving_kibs_list_loses_its_app_tick(monkeypatch):
+    from backend.services import content_search
+
+    class Rag:
+        cfg = {
+            "watched_paths": ["/mnt/user/Clips", "/mnt/user/homes/sam/Phone uploads"],
+            "excluded_paths": ["/mnt/user/Old"],
+        }
+
+        def get_config(self):
+            return self.cfg
+
+        def update_config(self, changes):
+            self.cfg = {**self.cfg, **changes}
+            return self.cfg
+
+        def remove_deferred_path(self, path):
+            return None
+
+    rag = Rag()
+    monkeypatch.setattr("backend.services.rag_engine.get_rag_engine", lambda: rag)
+    media_folders.set_apps("/mnt/user/Clips", "photos")
+    media_folders.set_apps("/mnt/user/homes/sam/Phone uploads", "videos")
+    content_search.change_folder("remove", "/mnt/user/Clips")
+    content_search.forget_home("/mnt/user/homes/sam")
+    left = media_folders.table()
+    assert "/mnt/user/Clips" not in left and "/mnt/user/homes/sam/Phone uploads" not in left
+    assert content_search.excluded("/mnt/user/Old/a") and not content_search.excluded("/mnt/user/Older")
+
+
 # ---------- one list, an app tick per folder ----------
 
 
@@ -137,14 +181,16 @@ def test_every_folder_shows_in_both_apps_until_ticked_otherwise():
     assert media_folders.apps_of("/mnt/user/Films") == "videos"
     assert media_folders.left_out("photos") == ["/mnt/user/Films"] and media_folders.left_out("videos") == []
     media_folders.set_apps("/mnt/user/Films", "both")
-    assert media_folders.table() == {}
+    left = media_folders.table()
+    assert "/mnt/user/Clips" not in left and "/mnt/user/homes/sam/Phone uploads" not in left
     with pytest.raises(ValueError):
         media_folders.set_apps("/mnt/user/Films", "music")
     with pytest.raises(ValueError):
         media_folders.set_apps("", "photos")
     media_folders.set_apps("/mnt/user/Scans", "photos")
     media_folders.forget("/mnt/user/Scans/")
-    assert media_folders.table() == {}
+    left = media_folders.table()
+    assert "/mnt/user/Clips" not in left and "/mnt/user/homes/sam/Phone uploads" not in left
 
 
 def test_a_folder_for_videos_only_leaves_photos(lib):
