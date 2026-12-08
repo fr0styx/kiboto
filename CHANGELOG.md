@@ -918,6 +918,8 @@ Performance's history chart uses the light theme's colours (its legend was white
 
 Automatic drive self-tests no longer start when Kiboto cannot tell whether a drive is asleep: the drive is skipped and the reason is noted, so a sleeping drive is never woken for a test.
 
+A drive running a self-test is asked how far it is once every 10 seconds instead of twice.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

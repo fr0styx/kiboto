@@ -1923,7 +1923,9 @@ def _unknown_result(dev_name: str) -> dict:
 
 
 def _probe_active_smart_output(dev: str, dtype: str, is_nvme: bool) -> tuple[bool, dict | None, str]:
-    """Query JSON and text smartctl -x output for an active self-test; returns (standby, doc, raw_text)."""
+    """One smartctl -x read of a drive running a self-test, every poll (B15): (standby, doc, raw_text).
+    The JSON answer carries everything the text one does, so the text read runs only when no JSON
+    came back (an old smartctl, an error); reading both put two smartctl runs on the drive every 10 s."""
     doc = None
     try:
         cmd_j = ["smartctl", "-x", "-j", "-d", dtype]
@@ -1937,6 +1939,8 @@ def _probe_active_smart_output(dev: str, dtype: str, is_nvme: bool) -> tuple[boo
             doc = json.loads(rj.stdout)
     except (OSError, ValueError, RuntimeError):
         doc = None
+    if doc:
+        return False, doc, ""
 
     try:
         cmd_raw = ["smartctl", "-x", "-d", dtype]

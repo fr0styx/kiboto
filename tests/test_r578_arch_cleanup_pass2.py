@@ -44,9 +44,15 @@ def test_probe_active_smart_output_standby_and_normal():
 
     ok_json = types.SimpleNamespace(returncode=0, stdout='{"smart_status": {"passed": true}}', stderr="")
     ok_raw = types.SimpleNamespace(returncode=0, stdout="Self-test passed", stderr="")
-    with patch.object(disks.smart_read, "run", side_effect=[ok_json, ok_raw]):
+    with patch.object(disks.smart_read, "run", side_effect=[ok_json, ok_raw]) as run:
         st, doc, raw = disks._probe_active_smart_output("/dev/nvme0", "nvme", True)
-    assert st is False and doc == {"smart_status": {"passed": True}} and "Self-test passed" in raw
+    assert st is False and doc == {"smart_status": {"passed": True}} and raw == ""
+    assert run.call_count == 1  # the JSON answer is enough: one smartctl run per poll (B15)
+
+    no_json = types.SimpleNamespace(returncode=0, stdout="", stderr="")
+    with patch.object(disks.smart_read, "run", side_effect=[no_json, ok_raw]) as run:
+        st, doc, raw = disks._probe_active_smart_output("/dev/nvme0", "nvme", True)
+    assert st is False and doc is None and "Self-test passed" in raw and run.call_count == 2
 
     with patch.object(disks.smart_read, "run", side_effect=[OSError("err1"), OSError("err2")]):
         st, doc, raw = disks._probe_active_smart_output("/dev/nvme0", "nvme", True)

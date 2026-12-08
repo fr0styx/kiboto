@@ -73,6 +73,22 @@ def test_progress_is_tracked_while_running(watch):
     assert Z_STATE.active_smart_tests["sdb"]["last_pct"] == 70 and events == []
 
 
+def test_a_running_test_is_read_once_per_poll(watch, monkeypatch):
+    """B15: one smartctl run per running test each poll, not a JSON read and a text read."""
+    out, _, _, _ = watch
+    out["doc"] = _ata_doc(243, "Self-test routine in progress...")
+    inner, calls = disks.subprocess.run, []
+
+    def counting(cmd, **kw):
+        calls.append(list(cmd))
+        return inner(cmd, **kw)
+
+    monkeypatch.setattr(disks.subprocess, "run", counting)
+    disks.check_active_smart_tests()
+    assert len([c for c in calls if any("smartctl" in str(x) for x in c)]) == 1
+    assert Z_STATE.active_smart_tests["sdb"]["last_pct"] == 70
+
+
 def test_a_passed_test_is_recorded(watch):
     out, events, logged, notes = watch
     out["doc"] = _ata_doc(
