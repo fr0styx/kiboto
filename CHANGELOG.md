@@ -280,6 +280,10 @@ Adding your first passkey gives the shared folders (SMB) a password of their own
 
 The WebDAV page's sign-in no longer reaches programs on other ports and works only from the browser and address it was made on; everyone signs in to the page once more
 
+Wrong passwords coming only from outside your home network no longer lock you out at home; each address keeps its own limit
+
+Wrong passwords on shared-folder (SMB) drives now count toward the same account limit as the other ways in, without switching your drives off
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

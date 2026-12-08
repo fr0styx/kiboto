@@ -39,7 +39,7 @@ def gate() -> Any:
     """How the WebDAV front reaches the rest of Kiboto (backend.services.webdav_front.Gate):
     looked up on each call, so a test can stand in for any of them."""
     from backend import auth
-    from backend.services import ip_block, login_lockout, ransomware_guard, webdav_activity
+    from backend.services import home_address, ip_block, login_lockout, ransomware_guard, webdav_activity
     from backend.services.webdav_front import Gate
 
     return Gate(
@@ -49,17 +49,19 @@ def gate() -> Any:
         observe=lambda *a, **k: ransomware_guard.get_guard().observe(*a, **k),
         changed=lambda **k: webdav_activity.changed(**k),  # the activity log (share_activity)
         before=lambda *a: webdav_activity.before(*a),
-        wait=lambda name: login_lockout.door_wait(name),  # one budget per account, every door's
+        # one budget per account, every door's; a lock from outside doesn't hold at home (OS10-SEC-10)
+        wait=lambda name, from_home=False: login_lockout.door_wait(name, from_home=from_home),
         user_failed=_wrong_password,
+        home=lambda request: home_address.request_from_home(request, auth.client_ip(request)),
     )
 
 
-def _wrong_password(name: str) -> None:
+def _wrong_password(name: str, from_home: bool | None = None) -> None:
     """A wrong WebDAV password for `name`, counted where the other doors count it (login_lockout)."""
     from backend.services import login_lockout
     from backend.users_db import get_user_by_username
 
-    login_lockout.door_failure(name, bool(get_user_by_username(name)))
+    login_lockout.door_failure(name, bool(get_user_by_username(name)), from_home=from_home)
 
 
 def _serves_files() -> bool:

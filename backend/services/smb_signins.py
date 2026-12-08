@@ -3,8 +3,11 @@
 On a machine set up for Kiboto, its file server writes each failed sign-in as a JSON line
 (samba_host.global_lines: auth_json_audit at level 2, failures only). Every EVERY_SECS the new
 lines are read: each failure goes to the block-list (ip_block: 20 in 15 minutes block the address
-for an hour), and the round's failures go to the sign-in history, one entry per address and
-account with how many. Kiboto starts reading at the end of the file, so failures from before a
+for an hour) and, for a Kiboto account, into that account's one budget of guesses, which the web
+sign-in, WebDAV and SFTP count into too (login_lockout, OS10-SEC-13); the round's failures go to
+the sign-in history, one entry per address and account with how many. A lock refuses the person's
+sign-ins at Kiboto's own doors; Samba isn't asked, so their drives keep working with the right
+password. Kiboto starts reading at the end of the file, so failures from before a
 restart are not counted twice.
 
 Elsewhere the host's or the container's own Samba writes no such log and nothing is read."""
@@ -100,9 +103,11 @@ def check_once(path: str = AUTH_LOG) -> int:
     from backend.users_db import get_user_by_username, log_security_event
 
     failures = new_failures(path)
+    homes: dict[str, bool] = {}  # each address judged once a round: a burst of guesses asks once
     for f in failures:
         if ip_block.record_auth_failure(f["ip"], "SMB"):
             log_security_event("auth.lockout", "failure", actor_ip=f["ip"], details={"service": "SMB"})
+        _count_for_account(f, homes)
     named: Counter[tuple[str, str | None, str | None]] = Counter()
     for f in failures:
         who = get_user_by_username(f["user"]) if f["user"] else None  # the person sees it in My activity
@@ -114,6 +119,27 @@ def check_once(path: str = AUTH_LOG) -> int:
             "smb.login.failure", "failure", actor_id=uid, actor_username=user, actor_ip=ip, details={"count": count}
         )
     return len(failures)
+
+
+def account_name(client_account: str) -> str:
+    """The account a client signed in as: "sam" from "sam", "DEN\\sam" or "sam@den"."""
+    return str(client_account or "").rpartition("\\")[2].partition("@")[0].strip().lower()
+
+
+def _count_for_account(failure: dict[str, str], homes: dict[str, bool]) -> None:
+    """A wrong SMB password for a Kiboto account goes into its one budget (OS10-SEC-13), marked from
+    home or not as the other doors mark theirs (OS10-SEC-10). A name with no account is left to
+    the address's block-list: it locks nobody."""
+    from backend.services import home_address, login_lockout
+    from backend.users_db import get_user_by_username
+
+    name = account_name(failure.get("user") or "")
+    if not name or not get_user_by_username(name):
+        return
+    ip = failure["ip"]
+    if ip not in homes:
+        homes[ip] = home_address.from_home(ip, {}, ip)
+    login_lockout.door_failure(name, True, from_home=homes[ip])
 
 
 def keep_watching(rounds: int | None = None) -> None:

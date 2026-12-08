@@ -210,7 +210,10 @@ async def webdav_portal_login(request: Request):
     user = get_user_by_username(username) if username else None
     # an account's guesses are one budget, whichever door they come through (the web sign-in, WebDAV,
     # SFTP); checked first, and a try refused here checks no password, so nothing is counted for it
-    wait = login_lockout.door_wait(username) if username else 0
+    from backend.services.home_address import request_from_home
+
+    home = request_from_home(request)  # an account's lock from outside doesn't hold at home (OS10-SEC-10)
+    wait = login_lockout.door_wait(username, from_home=home) if username else 0
     if wait > 0:
         return _login_page(
             request,
@@ -260,7 +263,7 @@ async def webdav_portal_login(request: Request):
         ip_block.record_auth_failure(client_ip(request), "WebDAV")  # M5
         # and per account (SEC-34): the same counter direct WebDAV and SFTP sign-ins use
         if username:
-            login_lockout.door_failure(username, bool(user))
+            login_lockout.door_failure(username, bool(user), from_home=home)
         return _login_page(request, 200, "wrong", "Wrong user name or password.")
 
 

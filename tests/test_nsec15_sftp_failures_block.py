@@ -147,7 +147,7 @@ def test_proxy_notes_wrong_passwords_and_locked_accounts(tmp_path, monkeypatch):
     log = tmp_path / "f.log"
     monkeypatch.setenv("KIBOTO_AUTH_FAIL_LOG", str(log))
     assert _run_proxy(monkeypatch, "nobody", "wrong") == 1
-    monkeypatch.setattr(login_lockout, "remaining", lambda key: 30)
+    monkeypatch.setattr(login_lockout, "remaining", lambda key, **_kw: 30)
     assert _run_proxy(monkeypatch, "nobody", "wrong") == 1
     assert len(log.read_text().splitlines()) == 2
 

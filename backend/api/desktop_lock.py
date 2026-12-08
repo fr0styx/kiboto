@@ -16,6 +16,7 @@ from backend.api.auth import (
     clear_failures,
     create_mfa_token,
     credential_user,
+    from_home,
     lockout_remaining,
     rate_limited,
     recheck_signin,
@@ -87,8 +88,9 @@ def _second_step_ok(user: dict[str, Any], code: str, recovery: str) -> bool:
 
 
 def _failed(user: dict[str, Any], ip: str, request: Request, reason: str) -> None:
+    home = from_home(request)
     for key in _attempt_keys(user["username"].lower(), ip):
-        register_failure(key, is_ip=key == ip)
+        register_failure(key, is_ip=key == ip, from_home=home)
     log_security_event(
         "auth.login.failure",
         "failure",
@@ -143,8 +145,9 @@ async def unlock_desktop(req: UnlockRequest, request: Request) -> Any:
     if not user:
         return error_response(400, "Only a person's own sign-in can be unlocked.", error="no_lock")
     ip = client_ip(request)
+    home = from_home(request)
     for key in _attempt_keys(user["username"].lower(), ip):
-        remaining = lockout_remaining(key)
+        remaining = lockout_remaining(key, home)
         if remaining > 0:
             return rate_limited(remaining)
 

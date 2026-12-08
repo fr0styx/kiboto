@@ -159,16 +159,28 @@ def _on_bridge(key: str) -> bool:
     return bridge_peers.on_bridge(key.rpartition("@")[2])
 
 
-def _lockout_remaining(key: str) -> int:
+def _lockout_remaining(key: str, from_home: bool = False) -> int:
+    """Seconds `key` waits. An account's lock does not hold at a home address when every failure
+    came from outside (`from_home`, OS10-SEC-10); per-address locks always hold."""
     if _on_bridge(key):
         return 0
     key = _norm_key(key)
-    shared = _shared_store().remaining(key) if key.startswith("account:") else 0
+    if not key.startswith("account:"):
+        from_home = False
+    shared = _shared_store().remaining(key, from_home=from_home) if key.startswith("account:") else 0
     with _failures_lock:
         entry = _failures.get(key)
-        if not entry:
+        if not entry or (from_home and not entry.get("home", True)):
             return shared
         return max(shared, int(entry["locked_until"] - time.time()))
+
+
+def _from_home(request: Request) -> bool:
+    """A request from the home network, a VPN or the tailnet, never through a tunnel or a public
+    proxy (home_address.from_home, as Watch together and console links judge it)."""
+    from backend.services import home_address
+
+    return home_address.request_from_home(request, _client_ip(request))
 
 
 def _shared_store():
@@ -179,7 +191,9 @@ def _shared_store():
     return login_lockout
 
 
-def _register_failure(key: str, is_ip: bool = False) -> None:
+def _register_failure(key: str, is_ip: bool = False, from_home: bool | None = None) -> None:
+    """One more failure for `key`. For an account, `from_home` says whether it came from home (None:
+    not known, counted as home): see _lockout_remaining."""
     if _on_bridge(key):
         return
     now = time.time()
@@ -196,7 +210,7 @@ def _register_failure(key: str, is_ip: bool = False) -> None:
     shared = 0
     if key.startswith("account:"):
         threshold, cap = _FREE_ATTEMPTS_ACCOUNT, _MAX_ACCOUNT_LOCK_SECS
-        shared = _shared_store().register_failure(key, threshold, cap)  # with WebDAV's and SFTP's
+        shared = _shared_store().register_failure(key, threshold, cap, from_home=from_home)  # with the other doors'
     with _failures_lock:
         if len(_failures) > 1000:
             expired = [
@@ -205,7 +219,8 @@ def _register_failure(key: str, is_ip: bool = False) -> None:
             for k in expired:
                 _failures.pop(k, None)
 
-        entry = _failures.setdefault(key, {"count": 0, "locked_until": 0.0, "last_seen": now})
+        entry = _failures.setdefault(key, {"count": 0, "locked_until": 0.0, "last_seen": now, "home": False})
+        entry["home"] = bool(entry.get("home", True)) or from_home is not False
         entry["count"] = max(entry["count"] + 1, shared)
         entry["last_seen"] = now
         over = entry["count"] - threshold
@@ -237,6 +252,7 @@ def _rate_limited(remaining: int):
 
 # shared with the other routes that ask for the password again (machine.py: SSH keys, A9)
 lockout_remaining = _lockout_remaining
+from_home = _from_home  # an account's lock from outside doesn't hold at home (desktop_lock.py too)
 ip_key = _ip_key  # share-link passwords count IPv6 per /64 too (files/share_links.py)
 register_failure = _register_failure
 rate_limited = _rate_limited
@@ -588,7 +604,7 @@ def _inline_second_step(
     if not mfa_ok:
         _register_failure(ip)
         _register_failure(f"user:{target_username}@{ip}")
-        _register_failure(f"account:{target_username}")
+        _register_failure(f"account:{target_username}", from_home=_from_home(request))
         log_security_event(
             "auth.mfa.failure",
             "failure",
@@ -631,7 +647,8 @@ async def login(req: LoginRequest, request: Request):
     remaining_user = _lockout_remaining(user_key)
     if remaining_user > 0:
         return _rate_limited(remaining_user)
-    remaining_account = _lockout_remaining(account_key)
+    home = _from_home(request)
+    remaining_account = _lockout_remaining(account_key, home)
     if remaining_account > 0:
         return _rate_limited(remaining_account)
 
@@ -669,7 +686,7 @@ async def login(req: LoginRequest, request: Request):
     if not ok or not user:
         _register_failure(ip, is_ip=True)
         _register_failure(user_key, is_ip=False)
-        _register_failure(account_key)
+        _register_failure(account_key, from_home=home)
         # a name with no account may be a password typed in the wrong field: not kept, nor sent to
         # syslog (OS9-UI-23g)
         named = target_username if user else NO_SUCH_ACCOUNT
@@ -754,7 +771,8 @@ def mfa_challenge(req: MfaChallengeRequest, request: Request):
     if remaining_user > 0:
         return _rate_limited(remaining_user)
     # codes guessed from many addresses count against the account too, as passwords do (NSEC-14)
-    remaining_account = _lockout_remaining(f"account:{target_username}")
+    home = _from_home(request)
+    remaining_account = _lockout_remaining(f"account:{target_username}", home)
     if remaining_account > 0:
         return _rate_limited(remaining_account)
 
@@ -779,7 +797,7 @@ def mfa_challenge(req: MfaChallengeRequest, request: Request):
     if not mfa_ok:
         _register_failure(ip)
         _register_failure(f"user:{target_username}@{ip}")
-        _register_failure(f"account:{target_username}")
+        _register_failure(f"account:{target_username}", from_home=home)
         log_security_event(
             "auth.mfa.failure",
             "failure",

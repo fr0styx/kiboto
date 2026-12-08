@@ -47,7 +47,7 @@ def test_the_code_step_checks_the_account_lockout(client, monkeypatch):
     from backend.api import auth
 
     monkeypatch.setattr(auth, "verify_mfa_token", lambda t: {"u": "mia", "uid": "u1"})
-    monkeypatch.setattr(auth, "_lockout_remaining", lambda key: 300 if key == "account:mia" else 0)
+    monkeypatch.setattr(auth, "_lockout_remaining", lambda key, *_a, **_kw: 300 if key == "account:mia" else 0)
     r = client.post("/api/auth/mfa/challenge", json={"mfa_token": "mfa_x", "mfa_code": "123456"})
     assert r.status_code == 429
 

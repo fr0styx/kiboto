@@ -63,8 +63,12 @@ def _nothing(*_a: Any, **_k: Any) -> None:
     return None
 
 
-def _no_wait(_name: str) -> int:
+def _no_wait(_name: str, **_kw: Any) -> int:
     return 0
+
+
+def _home_unknown(_request: Request) -> bool | None:
+    return None
 
 
 @dataclass
@@ -73,7 +77,9 @@ class Gate:
     tells it: a failed sign-in, a write for the ransomware guard, a change that succeeded for the
     activity log (`changed`, with what `before` found out before a DELETE was passed on). `wait` is
     how long a name's sign-ins wait (its account's lock, which every door counts into), and
-    `user_failed` counts a wrong password for a name."""
+    `user_failed` counts a wrong password for a name; both are told whether the request came from
+    home (`home`: None when that is not known), as an account's lock from outside does not hold
+    there (OS10-SEC-10)."""
 
     client_ip: Callable[[Request], str]
     blocked: Callable[[str], bool]
@@ -81,8 +87,9 @@ class Gate:
     observe: Callable[..., Any]
     changed: Callable[..., Any] = field(default=_nothing)
     before: Callable[..., Any] = field(default=_nothing)
-    wait: Callable[[str], int] = field(default=_no_wait)
-    user_failed: Callable[[str], Any] = field(default=_nothing)
+    wait: Callable[..., int] = field(default=_no_wait)
+    user_failed: Callable[..., Any] = field(default=_nothing)
+    home: Callable[[Request], bool | None] = field(default=_home_unknown)
 
 
 def internal_port(public: int) -> int:
@@ -192,8 +199,9 @@ async def forward(request: Request, path: str, port: int, gate: Gate, prefix: st
     a try checks no password, so nothing is counted for it. Every wrong password rclone answers is
     counted here, the ones it answers from its cache without asking Kiboto included."""
     user = _basic_user(request).strip()
+    home = gate.home(request) if user else None
     if user:
-        wait = await asyncio.to_thread(gate.wait, user)
+        wait = await asyncio.to_thread(gate.wait, user, from_home=bool(home))
         if wait > 0:
             return PlainTextResponse(
                 "Too many failed sign-ins for this account. Try again later.",
@@ -233,7 +241,7 @@ async def forward(request: Request, path: str, port: int, gate: Gate, prefix: st
         return PlainTextResponse("The WebDAV server is not running.", status_code=502)
     if resp.status_code == 401 and user:
         gate.failed(gate.client_ip(request))
-        await asyncio.to_thread(gate.user_failed, user)
+        await asyncio.to_thread(gate.user_failed, user, from_home=home)
     tell_changed(request, path, prefix, gate, resp.status_code, info)
 
     async def body():

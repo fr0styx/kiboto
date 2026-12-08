@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 FREE_ATTEMPTS = 5
 MAX_LOCK_SECS = 15 * 60
 FORGET_AFTER_SECS = 3600
-# one account's failures through every door (the web sign-in, WebDAV, SFTP), counted together: an
+# one account's failures through every door (the web sign-in, WebDAV, SFTP, SMB), counted together: an
 # account's guesses are one budget, however many ways in there are (api/auth.py's account lockout)
 ACCOUNT_FREE_ATTEMPTS = 20
 ACCOUNT_MAX_LOCK_SECS = 5 * 60
@@ -65,12 +65,21 @@ def _with_store(fn: Callable[[dict[str, Any]], tuple[Any, bool]]) -> Any:
         return result
 
 
-def remaining(key: str) -> int:
-    """Seconds left on the lock for `key` (0 = not locked)."""
+def _waits(entry: dict[str, Any], from_home: bool, now: float) -> int:
+    """Seconds a sign-in waits on this entry. From a home address it waits only when a failure came
+    from home too: an account locked by guesses from the internet alone keeps the household signing
+    in at home (OS10-SEC-10). An entry from before that, or a failure whose address is not known (an
+    SFTP sign-in), counts as from home."""
+    if from_home and not entry.get("home", True):
+        return 0
+    return max(0, math.ceil(float(entry.get("locked_until", 0) or 0) - now))  # up: 0.4 s left is still locked
+
+
+def remaining(key: str, from_home: bool = False) -> int:
+    """Seconds left on the lock for `key` (0 = not locked) for a sign-in from home or not."""
 
     def read(data):
-        entry = data.get(key) or {}
-        return max(0, math.ceil(entry.get("locked_until", 0) - time.time())), False  # up: 0.4 s left is still locked
+        return _waits(data.get(key) or {}, from_home, time.time()), False
 
     try:
         return _with_store(read)
@@ -78,12 +87,16 @@ def remaining(key: str) -> int:
         return 0
 
 
-def register_failure(key: str, free: int = FREE_ATTEMPTS, cap: int = MAX_LOCK_SECS) -> int:
-    """One more failure for `key`; its count now (0 when it could not be counted)."""
+def register_failure(
+    key: str, free: int = FREE_ATTEMPTS, cap: int = MAX_LOCK_SECS, from_home: bool | None = None
+) -> int:
+    """One more failure for `key`; its count now (0 when it could not be counted). `from_home`: whether
+    it came from a home address (None: not known, counted as home; see _waits)."""
 
     def bump(data):
         now = time.time()
-        entry = data.setdefault(key, {"count": 0, "locked_until": 0.0, "last_seen": now})
+        entry = data.setdefault(key, {"count": 0, "locked_until": 0.0, "last_seen": now, "home": False})
+        entry["home"] = bool(entry.get("home", True)) or from_home is not False
         entry["count"] = int(entry.get("count", 0)) + 1
         entry["last_seen"] = now
         over = entry["count"] - free
@@ -193,14 +206,14 @@ def account_key(name: str) -> str:
     return f"account:{name.strip().lower()}"
 
 
-def account_remaining(name: str) -> int:
+def account_remaining(name: str, from_home: bool = False) -> int:
     """Seconds an account waits, after failures through any door (0 = it does not)."""
-    return remaining(account_key(name))
+    return remaining(account_key(name), from_home=from_home)
 
 
-def account_failure(name: str) -> int:
+def account_failure(name: str, from_home: bool | None = None) -> int:
     """A failed sign-in to an existing account through any door, counted in its one budget."""
-    return register_failure(account_key(name), ACCOUNT_FREE_ATTEMPTS, ACCOUNT_MAX_LOCK_SECS)
+    return register_failure(account_key(name), ACCOUNT_FREE_ATTEMPTS, ACCOUNT_MAX_LOCK_SECS, from_home=from_home)
 
 
 def name_key(name: str) -> str:
@@ -208,7 +221,7 @@ def name_key(name: str) -> str:
     return f"webdav:{name.strip().lower()}"
 
 
-def door_wait(name: str) -> int:
+def door_wait(name: str, from_home: bool = False) -> int:
     """Seconds a sign-in as `name` through WebDAV or SFTP waits: its account's lock, which every door
     counts into, or for a name with no account its own. Only one of the two is ever counted for a
     name (door_failure), so both are read, without looking the account up."""
@@ -216,7 +229,7 @@ def door_wait(name: str) -> int:
 
     def read(data):
         now = time.time()
-        return max(math.ceil((data.get(k) or {}).get("locked_until", 0) - now) for k in keys), False
+        return max(_waits(data.get(k) or {}, from_home, now) for k in keys), False
 
     try:
         return max(0, int(_with_store(read) or 0))
@@ -224,10 +237,12 @@ def door_wait(name: str) -> int:
         return 0
 
 
-def door_failure(name: str, is_account: bool) -> int:
-    """A wrong password for `name` at WebDAV or SFTP: an account's goes into its one budget, a name
-    with no account counts on its own."""
-    return account_failure(name) if is_account else register_failure(name_key(name))
+def door_failure(name: str, is_account: bool, from_home: bool | None = None) -> int:
+    """A wrong password for `name` at WebDAV, SFTP or SMB: an account's goes into its one budget, a
+    name with no account counts on its own."""
+    if is_account:
+        return account_failure(name, from_home)
+    return register_failure(name_key(name), from_home=from_home)
 
 
 def clear(key: str) -> None:

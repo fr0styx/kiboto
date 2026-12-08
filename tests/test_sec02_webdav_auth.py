@@ -205,7 +205,7 @@ def test_the_portal_speaks_the_visitors_language(env, tmp_path, monkeypatch):
     wrong = client.post("/webdav/auth/login", data={"username": name, "password": "nope"}, headers=de)
     assert "Benutzername oder Passwort ist falsch." in wrong.text and 'name="password"' in wrong.text
     login_lockout.clear(f"webdav:{name}")
-    monkeypatch.setattr(login_lockout, "door_wait", lambda name: 30)
+    monkeypatch.setattr(login_lockout, "door_wait", lambda name, **_kw: 30)
     locked = client.post("/webdav/auth/login", data={"username": name, "password": "nope"}, headers=de)
     assert locked.status_code == 429 and "in 30 Sekunden erneut" in locked.text
     (tmp_path / "gran" / "Fotos").mkdir(parents=True)
