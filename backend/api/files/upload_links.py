@@ -12,6 +12,7 @@ where only the maker is told, without the file's name.
 
 import asyncio
 import base64
+import errno
 import hashlib
 import html
 import json
@@ -32,7 +33,7 @@ from fastapi.responses import Response
 
 from backend import owned
 from backend.config import logger
-from backend.errors import ApiError
+from backend.errors import ApiError, said
 from backend.fsutil import move_to_free_name
 from backend.services import malware_scan, outside_page
 
@@ -47,7 +48,7 @@ const pw = document.getElementById('pw');
 const list = document.getElementById('list');
 const token = page.dataset.token;
 const say = JSON.parse(page.dataset.say);
-const why = { 401: say.wrong_pw, 404: say.closed, 410: say.closed, 413: say.no_room, 429: say.busy, 507: say.disk_full };
+const why = { 401: say.wrong_pw, 403: say.unwritable, 404: say.closed, 410: say.closed, 413: say.no_room, 429: say.busy, 507: say.disk_full };
 function row(name) {
   const li = document.createElement('li');
   li.textContent = name + ' … ';
@@ -95,7 +96,26 @@ _SAID = {
     "disk_full": ("outside.send_disk_full", "not sent: the NAS has no room for that file"),
     "closed": ("outside.send_closed", "not sent: this link no longer works"),
     "busy": ("outside.send_busy", "not sent: too many files at once. Try again later."),
+    "unwritable": (
+        "outside.send_unwritable",
+        "not sent: the folder doesn't take files right now. Tell the person who sent you the link.",
+    ),
 }
+
+UNWRITABLE = (
+    "Kiboto can't write into this folder, so a send-me-files link can't put files there. Choose another folder."
+)
+
+
+def unwritable() -> ApiError:
+    """The refusal for a folder Kiboto's own account can't write into (T20-3): to the maker when the
+    link is made, to the sender (their page says it in their language) when a file arrives."""
+    return ApiError(403, UNWRITABLE, "upload_link_unwritable", text=said("upload_link_unwritable"))
+
+
+def writable(folder: str) -> bool:
+    """Kiboto's own account (the web process) may make files in the folder."""
+    return os.path.isdir(folder) and os.access(folder, os.W_OK | os.X_OK)
 
 
 def page(token: str, item: dict[str, Any], lang: str = "en") -> Response:
@@ -223,12 +243,18 @@ async def receive(item: dict[str, Any], folder: str, request: Request) -> tuple[
     part = os.path.join(folder, f".kb-upload-{secrets.token_hex(6)}.part")
     written = 0
     try:
-        async with aiofiles.open(part, "wb") as f:
-            async for chunk in request.stream():
-                written += len(chunk)
-                if written > size:
-                    raise HTTPException(status_code=400, detail="The file was bigger than it said.")
-                await f.write(chunk)
+        try:
+            async with aiofiles.open(part, "wb") as f:
+                async for chunk in request.stream():
+                    written += len(chunk)
+                    if written > size:
+                        raise HTTPException(status_code=400, detail="The file was bigger than it said.")
+                    await f.write(chunk)
+        except OSError as e:
+            if e.errno not in (errno.EACCES, errno.EPERM, errno.EROFS):
+                raise
+            logger.warning("[UploadLink] Kiboto can't write into %s", folder)
+            raise unwritable() from None
         if written != size:
             raise HTTPException(status_code=400, detail="The upload stopped before the end.")
         final = await asyncio.to_thread(land, part, folder, name)

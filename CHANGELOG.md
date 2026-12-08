@@ -758,6 +758,8 @@ Folder sizes in Files no longer count uploads that are still arriving or were le
 
 Send-me-files links and files shared from a phone now accept files larger than 16 MiB, up to the link's own limit.
 
+A send-me-files link can no longer be made on a folder Kiboto can't write into, and a file sent to such a folder is refused with a plain message instead of a server error.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

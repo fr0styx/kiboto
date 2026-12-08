@@ -909,6 +909,7 @@ export default {
   "srv.tiering_no_folder": "There is no such shared folder, or moving old files is not on for it.",
   "srv.tiering_no_slow": "Choose the slower pool this folder's old files move to.",
   "srv.update_rolled_back": "{app} was put back on the version it ran before: after the update {reason}.",
+  "srv.upload_link_unwritable": "Kiboto can't write into this folder, so a send-me-files link can't put files there. Choose another folder.",
   "srv.username_length": "A user name has 2 to 32 characters.",
   "srv.username_machine": "That name belongs to one of the machine's own accounts. Choose another.",
   "srv.username_unsafe": "A user name can't start with a dot or contain slashes.",

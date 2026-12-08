@@ -799,5 +799,6 @@
  "outside.send_sent": "已发送",
  "outside.send_title": "发送文件",
  "outside.send_to": "把文件发送到 {folder}。",
+ "outside.send_unwritable": "未发送：该文件夹目前无法接收文件。请告诉给你发送链接的人。",
  "outside.send_wrong_pw": "未发送：密码缺失或错误"
 }

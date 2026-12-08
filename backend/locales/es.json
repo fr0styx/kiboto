@@ -799,5 +799,6 @@
  "outside.send_sent": "enviado",
  "outside.send_title": "Enviar archivos",
  "outside.send_to": "Envía archivos a {folder}.",
+ "outside.send_unwritable": "no enviado: la carpeta no acepta archivos ahora. Avisa a la persona que te envió el enlace.",
  "outside.send_wrong_pw": "no enviado: falta la contraseña o no es correcta"
 }

@@ -236,6 +236,8 @@ async def create_share_link(
     is_dir = await asyncio.to_thread(os.path.isdir, real_target)
     if req.kind == "upload" and not is_dir:
         raise HTTPException(status_code=400, detail="Only a folder can receive files.")
+    if req.kind == "upload" and not await asyncio.to_thread(upload_links.writable, real_target):
+        raise upload_links.unwritable()  # every file sent would fail (T20-3)
     token = secrets.token_urlsafe(24)
     now = time.time()
     expires_at = (now + (req.expires_hours * 3600)) if req.expires_hours and req.expires_hours > 0 else None

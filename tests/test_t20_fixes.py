@@ -106,3 +106,41 @@ def test_big_files_reach_a_send_me_files_link_and_the_phone_inbox(client, auth_h
     assert body_limit_for("/api/shared/t/upload") == config.MAX_UPLOAD_BYTES
     assert body_limit_for("/api/fs/shared/t") == config.MAX_BODY_BYTES
     assert body_limit_for("/api/fs/shared/t/photo/1") == config.MAX_BODY_BYTES
+
+
+# ---- T20-3: a folder Kiboto can't write into is refused in plain words --------------------------------
+
+
+def test_a_link_folder_kiboto_cant_write_is_refused_not_a_500(client, auth_headers, inbox_share, monkeypatch):
+    import errno
+
+    from backend.api.files import upload_links
+
+    def refuse(*_a, **_kw):
+        raise PermissionError(errno.EACCES, "Permission denied")
+
+    monkeypatch.setattr(upload_links.aiofiles, "open", refuse)
+    _link("t20-ro", inbox_share)
+    r = client.post("/api/fs/shared/t20-ro/upload", content=b"hello", headers={"X-File-Name": "a.txt"})
+    assert r.status_code == 403, r.text
+    assert r.json()["error"] == "upload_link_unwritable"
+    assert r.json()["text"]["msg_key"] == "srv.upload_link_unwritable"
+    assert [n for n in os.listdir(inbox_share) if n.startswith(".kb-upload-")] == []
+    page = client.get("/api/fs/shared/t20-ro", headers={"Accept": "text/html"}).text
+    assert "403: say.unwritable" in page and "the folder doesn" in page  # the sender's page says why
+
+    monkeypatch.setattr(upload_links, "writable", lambda _f: False)
+    made = client.post(
+        "/api/fs/share-links", json={"path": inbox_share, "kind": "upload", "expires_hours": 2}, headers=auth_headers
+    )
+    assert made.status_code == 403 and made.json()["error"] == "upload_link_unwritable", made.text
+    assert "Choose another folder" in made.json()["detail"]
+    plain = client.post("/api/fs/share-links", json={"path": inbox_share, "expires_hours": 2}, headers=auth_headers)
+    assert plain.status_code == 200  # a download link needs no writing
+
+
+def test_writable_asks_the_folder(tmp_path):
+    from backend.api.files import upload_links
+
+    assert upload_links.writable(str(tmp_path))
+    assert not upload_links.writable(str(tmp_path / "missing"))

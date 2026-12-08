@@ -799,5 +799,6 @@
  "outside.send_sent": "sent",
  "outside.send_title": "Send files",
  "outside.send_to": "Send files to {folder}.",
+ "outside.send_unwritable": "not sent: the folder doesn't take files right now. Tell the person who sent you the link.",
  "outside.send_wrong_pw": "not sent: the password is missing or wrong"
 }
