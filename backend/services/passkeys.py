@@ -253,12 +253,24 @@ def rename(user_id: str, pk_id: str, name: str) -> bool:
 
 def delete(user_id: str, pk_id: str) -> bool:
     with _db() as conn:
-        return conn.execute("DELETE FROM passkeys WHERE id = ? AND user_id = ?", (pk_id, user_id)).rowcount > 0
+        gone = conn.execute("DELETE FROM passkeys WHERE id = ? AND user_id = ?", (pk_id, user_id)).rowcount > 0
+    if gone:
+        _end_portal_sessions(user_id)
+    return gone
 
 
 def forget_user(user_id: str) -> None:
     with _db() as conn:
         conn.execute("DELETE FROM passkeys WHERE user_id = ?", (user_id,))
+    _end_portal_sessions(user_id)
+
+
+def _end_portal_sessions(user_id: str) -> None:
+    """The family portal signs in only with a passkey: a removed one (a lost phone's) must not keep
+    the portal sessions it opened (OS10-SEC-7). users_db's hook reaches the portal, which imports us."""
+    from backend import users_db
+
+    users_db.sessions_ended(user_id)
 
 
 def _protects(user: dict[str, Any]) -> bool:

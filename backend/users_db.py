@@ -842,6 +842,8 @@ def update_user_password(
     # Clear in-memory cache
     with _SESSION_CACHE_LOCK:
         _SESSION_CACHE.clear()
+    if res.rowcount > 0:
+        sessions_ended(user_id)
     if revoke_tokens:
         _evict_user_caches(user_id)
     if res.rowcount > 0 and user_id == "admin-00000000-0000-0000-0000-000000000001":
@@ -1538,6 +1540,26 @@ def revoke_all_sessions_for_user(user_id: str, except_token: str | None = None, 
             conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
     with _SESSION_CACHE_LOCK:
         _SESSION_CACHE.clear()
+    sessions_ended(user_id)
+
+
+# hook(user_id), called when a person's sessions are ended (sign out everywhere, a lost device, a
+# new password): for sessions kept elsewhere, such as the family portal's, which this module must
+# not import. Those kept reading the person's files after "sign out everywhere" (OS10-SEC-7).
+_SESSIONS_ENDED_HOOKS: list[Any] = []
+
+
+def on_sessions_ended(hook: Any) -> None:
+    if hook not in _SESSIONS_ENDED_HOOKS:
+        _SESSIONS_ENDED_HOOKS.append(hook)
+
+
+def sessions_ended(user_id: str) -> None:
+    for hook in list(_SESSIONS_ENDED_HOOKS):
+        try:
+            hook(user_id)
+        except (OSError, ValueError, RuntimeError, KeyError):
+            logger.warning("[Users] sessions kept elsewhere for %s were not ended", user_id, exc_info=True)
 
 
 def list_user_sessions(user_id: str, db_path: str | None = None) -> list[dict[str, Any]]:

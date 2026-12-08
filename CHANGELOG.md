@@ -266,6 +266,8 @@ A pool can't be erased while any snapshot on it holds a compliance lock; the ref
 
 SFTP accounts can no longer be given people's private folders, an SFTP account no longer opens the private folder of a person with its name, and SFTP accounts and people can no longer share a name.
 
+Signing a person out everywhere, the lost phone or tablet action, a new password or removing their passkeys now also signs them out of the family portal, and the portal keeps to their sign-in hours.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

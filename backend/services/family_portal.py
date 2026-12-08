@@ -17,6 +17,7 @@ import threading
 import time
 from typing import Any
 
+from backend import users_db
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, read_json
 
@@ -144,10 +145,12 @@ def use_invite(token: str) -> None:
 
 
 def active_user(user_id: str) -> dict[str, Any] | None:
-    from backend.users_db import get_user_by_id
+    """The person while they may use the portal now: active, and inside their sign-in hours, which
+    the portal ignored, so a kid used it at night (OS10-SEC-7)."""
+    from backend.signin_hours import account_allowed
 
-    user = get_user_by_id(user_id) if user_id else None
-    return user if user and user.get("status") == "active" else None
+    user = users_db.get_user_by_id(user_id) if user_id else None
+    return user if user and user.get("status") == "active" and account_allowed(user) else None
 
 
 def start_session(user_id: str) -> str:
@@ -193,6 +196,10 @@ def end_sessions(user_id: str = "") -> int:
         for k in gone:
             _SESSIONS.pop(k, None)
     return len(gone)
+
+
+# "sign out everywhere", a lost device and a new password end the portal's sessions too (OS10-SEC-7)
+users_db.on_sessions_ended(end_sessions)
 
 
 def principal_for(user: dict[str, Any]):
