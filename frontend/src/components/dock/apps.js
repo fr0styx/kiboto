@@ -256,6 +256,10 @@ export const APP_VIEW_OPENERS = {
         .catch((err) => console.error('Could not open the shared links:', err));
     },
   },
+  jobs: {
+    // the copies, moves and uploads: the ⇅ panel on the person's own running work, as File Explorer's button opens it
+    transfers: () => /** @type {any} */ (window).openJobsCentre?.({ tab: 'now', scope: 'mine' }),
+  },
 };
 
 // A desktop icon (data-action="open-app", dom-actions.js), Spotlight and later Start open an app as

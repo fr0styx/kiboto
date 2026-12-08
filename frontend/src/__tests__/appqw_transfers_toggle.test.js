@@ -28,6 +28,7 @@ vi.mock('../components/dock.js', () => ({
 }));
 const { transferCenter } = await import('../components/transfer-center.js');
 const { ROUTES } = await import('../router.js');
+const { KibotoEventBus } = await import('../event-bus.js');
 await import('../components/jobs-centre.js'); // the top bar's ⇅ panel, where the transfers are shown
 const panelShown = () => !(/** @type {HTMLElement} */ (document.getElementById('jobs-centre-window')).hidden);
 
@@ -45,13 +46,18 @@ describe('the Transfers panel on its own', () => {
     transferCenter.toggle(false);
   });
 
-  it("Start's entry opens it and, pressed again, closes it", async () => {
+  it("File Explorer's button opens it and, pressed again, closes it; #/transfers opens it", async () => {
     transferCenter.toggle(false);
-    await ROUTES.transfers();
+    transferCenter.toggle();
     expect(transferCenter.isOpen).toBe(true);
     expect(panelShown()).toBe(true);
-    await ROUTES.transfers();
+    transferCenter.toggle();
     expect(transferCenter.isOpen).toBe(false);
     expect(panelShown()).toBe(false);
+    const asked = [];
+    const off = KibotoEventBus.on('app:open', (d) => asked.push(d));
+    ROUTES.transfers(); // Transfers left Start: its old link goes to the panel (VIEW_ALIASES)
+    off?.();
+    expect(asked).toEqual([{ id: 'transfers' }]);
   });
 });

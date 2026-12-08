@@ -902,6 +902,8 @@ Start's compact view (one A to Z list without Pinned, groups or Recent) now goes
 
 File Explorer's Transfers button now opens the Jobs panel on your own copies and uploads, and a copy that takes a while makes the ⇅ button in the top bar pulse instead of opening a Transfers window by itself.
 
+Transfers left the Start menu: your copies and uploads are in the Jobs panel (the ⇅ button in the top bar). Start's search still finds Transfers by name and opens the panel, and old pins and desktop shortcuts of it open it there too.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

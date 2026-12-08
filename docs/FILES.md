@@ -54,6 +54,14 @@ shown, so the drive stays asleep; it appears once the drive is awake.
 When an upload has the same name as a file already there, **Replace** puts the old one in
 the Recycle Bin and **Keep both** keeps both.
 
+## Copies, moves and uploads
+
+Copies, moves, uploads and deletes show in **Jobs**, the ⇅ button in the top bar, with the
+other work running in the background: under **Now** while they run, with pause, resume and
+cancel, and under **Finished** after. File Explorer's **Transfers** button opens it on your own.
+A copy that takes more than a moment makes the ⇅ button pulse. **Transfers** was an entry in the
+Start menu; the Start menu's search still finds it by that name and opens Jobs.
+
 ## Earlier versions
 
 **Previous versions…** on a file or folder lists the earlier versions the NAS kept.

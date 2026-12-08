@@ -35,6 +35,8 @@ export const ROUTE_SCOPES = {
   notifications: ['system:config'],
   security: ['system:config'],
   connections: ['system:config'],
+  // the copies and uploads in the ⇅ panel: the server's rule for the transfers list (backend/api/files/tasks.py)
+  transfers: ['shares:read', 'storage:read', 'system:view'],
   // the Photos and Videos apps (their desktop icons): the servers' READ (backend/api/photos_app.py, videos.py)
   photos: ['shares:read', 'storage:read', 'system:view'],
   videos: ['shares:read', 'storage:read', 'system:view'],

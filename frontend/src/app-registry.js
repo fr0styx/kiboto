@@ -98,15 +98,6 @@ export const APPS = [
     keywords: ['snapshot', 'restore', 'previous versions', 'undo', 'get a file back'],
     route: 'versions',
   },
-  {
-    id: 'transfers',
-    kind: 'tool',
-    title: () => t('transfers.title', 'Transfers'),
-    icon: '#i-upload',
-    group: 'files',
-    keywords: ['copy', 'move', 'upload', 'download', 'progress'],
-    route: 'transfers',
-  },
   // Installed apps
   {
     id: 'containers',
@@ -329,6 +320,16 @@ export const APP_VIEWS = [
     icon: '#i-globe',
     keywords: ['share link', 'shared', 'shared by me', 'public link', 'send a file'],
   },
+  // Transfers, once an entry of its own in Start: now the copies and uploads in the top bar's ⇅ panel (Jobs)
+  {
+    id: 'transfers',
+    app: 'jobs',
+    view: 'transfers',
+    route: 'transfers',
+    title: () => t('transfers.title', 'Transfers'),
+    icon: '#i-upload',
+    keywords: ['copy', 'move', 'upload', 'download', 'progress', 'copies', 'uploads'],
+  },
 ];
 
 /** Ids that were stored under another name and are read as their app's id: pins, open windows and
@@ -345,7 +346,10 @@ export const APP_ALIASES = { smart: 'drive-health' };
  * them). The view's APP_VIEWS entry carries the old id as its own, so search finds it by its old name.
  * @type {Record<string, {app: string, view: string}>}
  */
-export const VIEW_ALIASES = { links: { app: 'fm', view: 'shared-links' } };
+export const VIEW_ALIASES = {
+  links: { app: 'fm', view: 'shared-links' },
+  transfers: { app: 'jobs', view: 'transfers' },
+};
 
 /** The app and view an old id now opens (or a view's own id: a desktop shortcut Start added for a
  *  search result), or null. */
