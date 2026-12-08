@@ -185,6 +185,22 @@ from backend.hardware.docker_stats import container_action, read_docker_containe
 logger = logging.getLogger("Kiboto")
 
 
+# the drive names Drive Health reads: SATA/SAS (sda), NVMe namespaces (nvme0n1) and virtio disks
+# (vda, xvda on Xen), which a Kiboto OS machine in a VM has. No partitions, nothing else.
+_DRIVE_NAME = re.compile(r"^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+|x?vd[a-z]{1,2})$")
+
+
+def _drive_name(dev: str) -> str:
+    """The drive's kernel name from "/dev/sda", "sda" or the short "nv0", else 400."""
+    dev = dev.removeprefix("/dev/")
+    m = re.fullmatch(r"nv([0-9]+)", dev)
+    if m:
+        dev = f"nvme{m.group(1)}n1"
+    if not _DRIVE_NAME.fullmatch(dev):
+        raise HTTPException(status_code=400, detail="Invalid device parameter.")
+    return dev
+
+
 async def _confirm_wake(request: Request, principal: AuthenticatedPrincipal, dev: str) -> None:
     """A sleeping drive is only woken after the person confirms it (428 "disk.wake" until then)."""
     if await asyncio.to_thread(is_drive_asleep, dev):
@@ -198,13 +214,7 @@ async def disk_detail(
     wake: bool = False,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
-    if dev.startswith("/dev/"):
-        dev = dev.replace("/dev/", "")
-    m = re.match(r"^nv([0-9]+)$", dev)
-    if m:
-        dev = f"nvme{m.group(1)}n1"
-    if not re.fullmatch(r"^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)$", dev):
-        raise HTTPException(status_code=400, detail="Invalid device parameter.")
+    dev = _drive_name(dev)
     if wake:
         await _confirm_wake(request, principal, dev)
     # A reading under 30 s old is reused (Drive Health has usually just taken it); waking reads anew.
@@ -216,13 +226,7 @@ async def disk_wake(
     payload: dict, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ):
     dev = str(payload.get("dev", "sda"))
-    if dev.startswith("/dev/"):
-        dev = dev.replace("/dev/", "")
-    m = re.match(r"^nv([0-9]+)$", dev)
-    if m:
-        dev = f"nvme{m.group(1)}n1"
-    if not re.fullmatch(r"^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)$", dev):
-        raise HTTPException(status_code=400, detail="Invalid device parameter.")
+    dev = _drive_name(dev)
     await _confirm_wake(request, principal, dev)
     detail = await asyncio.to_thread(read_smart_detail, dev, True)
     return {"success": True, "dev": dev, "detail": detail}
@@ -234,13 +238,7 @@ async def disk_smart_test(
 ):
     dev = str(req.dev)
     test_type = str(req.test_type)
-    if dev.startswith("/dev/"):
-        dev = dev.replace("/dev/", "")
-    m = re.match(r"^nv([0-9]+)$", dev)
-    if m:
-        dev = f"nvme{m.group(1)}n1"
-    if not re.fullmatch(r"^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)$", dev):
-        raise HTTPException(status_code=400, detail="Invalid device parameter.")
+    dev = _drive_name(dev)
     await _confirm_wake(request, principal, dev)  # a self-test spins a sleeping drive up
     return await asyncio.to_thread(run_disk_smart_test, dev, test_type)
 
@@ -249,13 +247,7 @@ async def disk_smart_test(
 async def get_disk_smart_tests(dev: str | None = None, limit: int = Query(20, ge=1, le=500)):
     """Returns persistent historical self-test runs and latest diagnostic report."""
     if dev:
-        if dev.startswith("/dev/"):
-            dev = dev.replace("/dev/", "")
-        m = re.match(r"^nv([0-9]+)$", dev)
-        if m:
-            dev = f"nvme{m.group(1)}n1"
-        if not re.fullmatch(r"^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)$", dev):
-            raise HTTPException(status_code=400, detail="Invalid device parameter.")
+        dev = _drive_name(dev)
     from backend.db import get_latest_smart_test_result, get_smart_test_history
 
     history = await asyncio.to_thread(get_smart_test_history, dev, limit)

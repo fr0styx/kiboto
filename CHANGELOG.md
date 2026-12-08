@@ -724,6 +724,8 @@ VMs: when a machine fails to start, its card and "Why it stopped" now show the r
 
 VMs: a machine whose disk file is in another format than its settings say is now refused with a clear message in your language, not as a server error.
 
+Drive Health: on Kiboto OS in a virtual machine, its virtio disks now open their details and self-test history instead of an "Invalid device" error.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
