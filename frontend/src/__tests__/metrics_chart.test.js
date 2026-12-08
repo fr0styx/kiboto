@@ -99,17 +99,26 @@ describe('the history chart', () => {
     expect(strip()).toMatch(/^Last reading at \d/); // it looked like a live reading
     expect(strip()).toContain('Processor:45 °C · 12 %');
     expect(strip()).toContain('Memory:38 %');
-    expect(strip()).toContain('sda:34 °C');
+    expect(strip()).not.toContain('sda'); // only the readings of the group the chart is on (8 Dec)
+    document.querySelector('[data-metric-group="disks"]').click();
+    await vi.waitFor(() => expect(strip()).toContain('sda:34 °C'));
     expect(strip()).toContain('sdb:Asleep'); // it showed the temperature the drive had when it fell asleep
     expect(document.querySelector('.dmp-val.is-hot').textContent).toBe('58 °C');
-    expect(strip()).toContain('Fan 1:950 RPM'); // "Rear Fan", "Drive Bay Fan", "CPU Fan" were one machine's
-    expect(strip()).toContain('Fan 4:No reading');
-    expect(strip()).toContain('Network:↓ 1.5 MB/s · ↑ 512.0 KB/s');
     expect(strip()).toContain('Drive activity:R 2.0 MB/s · W 1.0 MB/s');
+    expect(strip()).not.toContain('Processor');
+    document.querySelector('[data-metric-group="fans"]').click();
+    await vi.waitFor(() => expect(strip()).toContain('Fan 1:950 RPM')); // "Rear Fan", "Drive Bay Fan", "CPU Fan" were one machine's
+    expect(strip()).toContain('Fan 4:No reading');
+    document.querySelector('[data-metric-group="network"]').click();
+    await vi.waitFor(() => expect(strip()).toContain('Network:↓ 1.5 MB/s · ↑ 512.0 KB/s'));
     expect(strip()).not.toContain('eth1'); // live values were mixed into the stored row
+    document.querySelector('[data-metric-group="disks"]').click();
     await setLanguage('de');
-    expect(strip()).toContain('sdb:Schläft');
-    expect(strip()).toContain('Lüfter 1:950 RPM');
+    await vi.waitFor(() => expect(strip()).toContain('sdb:Schläft'));
+    document.querySelector('[data-metric-group="fans"]').click();
+    await vi.waitFor(() => expect(strip()).toContain('Lüfter 1:950 RPM'));
+    await setLanguage('en');
+    document.querySelector('[data-metric-group="system"]').click();
   });
 
   it('says that it is loading, that there is nothing yet, and that it could not load', async () => {
@@ -265,11 +274,44 @@ describe('what the chart makes of its data', () => {
     expect(view.readingPills(null)).toEqual([]);
     expect(
       view
-        .readingPills([
-          { cpu_temp: 1, cpu_util: 2, mem_pct: 3, disks: [{ name: 'sdq', temp: null, standby: false }, {}] },
-        ])
+        .readingPills(
+          [{ cpu_temp: 1, cpu_util: 2, mem_pct: 3, disks: [{ name: 'sdq', temp: null, standby: false }, {}] }],
+          'disks'
+        )
         .at(-1)
     ).toEqual(['sdq', 'No reading', 'muted']);
+  });
+
+  it('shows only the readings of the group the chart is on', () => {
+    const last = {
+      cpu_temp: 50,
+      cpu_util: 30,
+      mem_pct: 60,
+      disks: [
+        { name: 'sda', temp: 41, standby: false },
+        { name: 'sdb', standby: true },
+      ],
+      fans: [900, null],
+      net_rx: 2048,
+      net_tx: 1024,
+      disk_read: 10,
+      disk_write: 0,
+    };
+    const names = (g) => view.readingPills([last], g, (n) => `${n}B`).map(([n]) => n);
+    expect(names('system')).toEqual(['Processor', 'Memory']);
+    expect(names(undefined)).toEqual(['Processor', 'Memory']);
+    expect(names('disks')).toEqual(['sda', 'sdb', 'Drive activity']);
+    expect(view.readingPills([last], 'disks', (n) => `${n}B`).at(-1)).toEqual(['Drive activity', 'R 10B · W 0B', '']);
+    expect(view.readingPills([{ ...last, disk_read: 0 }], 'disks').map(([n]) => n)).toEqual(['sda', 'sdb']);
+    expect(view.readingPills([last], 'network', (n) => `${n}B`)).toEqual([['Network', '↓ 2048B · ↑ 1024B', '']]);
+    expect(view.readingPills([{ ...last, net_rx: 0, net_tx: undefined }], 'network')).toEqual([
+      ['Network', '↓ 0 · ↑ 0', ''],
+    ]);
+    expect(view.readingPills([last], 'fans')).toEqual([
+      ['Fan 1', '900 RPM', ''],
+      ['Fan 2', 'No reading', 'muted'],
+    ]);
+    expect(view.readingPills([last], 'nothing')).toEqual([]);
   });
 
   it('takes the chart’s colours from the theme', () => {

@@ -1002,6 +1002,8 @@ The browser tests' setup keeps its downloaded system packages fresh and gives up
 
 Performance's Load tile, which now says how many cores share the load, shows for everyone instead of only with Advanced on.
 
+The readings above Performance's Over time chart show only the group the chart is on, instead of every reading at once.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

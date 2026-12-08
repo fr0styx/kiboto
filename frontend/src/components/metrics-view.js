@@ -63,27 +63,38 @@ export function readingNote(data, range) {
     : t('mch.sample_note', 'Last reading at {time}', { time });
 }
 
-/** The row of values: [name, value, look] per reading; a sleeping drive says so. */
-export function readingPills(data) {
+/** The row of values above the chart: [name, value, look] per reading of the group the chart
+ *  shows ('system', 'disks', 'network' or 'fans'); a sleeping drive says so. It listed every
+ *  reading whatever the chart showed, repeating the Now tiles and the Hardware drawer. */
+export function readingPills(data, group = 'system', rate = (n) => String(n)) {
   const last = data && data[data.length - 1];
   if (!last) return [];
-  const pills = [
-    [t('mch.cpu', 'Processor'), `${last.cpu_temp} °C · ${last.cpu_util} %`, ''],
-    [t('mch.mem', 'Memory'), `${last.mem_pct} %`, ''],
-  ];
-  for (const d of last.disks || []) {
-    if (!d || !d.name) continue;
-    if (d.standby) pills.push([d.name, t('mch.asleep', 'Asleep'), 'muted']);
-    else if (typeof d.temp === 'number') pills.push([d.name, `${d.temp} °C`, d.temp > 50 ? 'hot' : 'ok']);
-    else pills.push([d.name, t('mch.no_reading', 'No reading'), 'muted']);
+  const pills = [];
+  if (group === 'system') {
+    pills.push([t('mch.cpu', 'Processor'), `${last.cpu_temp} °C · ${last.cpu_util} %`, '']);
+    pills.push([t('mch.mem', 'Memory'), `${last.mem_pct} %`, '']);
+  } else if (group === 'disks') {
+    for (const d of last.disks || []) {
+      if (!d || !d.name) continue;
+      if (d.standby) pills.push([d.name, t('mch.asleep', 'Asleep'), 'muted']);
+      else if (typeof d.temp === 'number') pills.push([d.name, `${d.temp} °C`, d.temp > 50 ? 'hot' : 'ok']);
+      else pills.push([d.name, t('mch.no_reading', 'No reading'), 'muted']);
+    }
+    if ((last.disk_read || 0) > 0 || (last.disk_write || 0) > 0) {
+      const io = `R ${rate(last.disk_read || 0)} · W ${rate(last.disk_write || 0)}`;
+      pills.push([t('mch.drive_io_name', 'Drive activity'), io, '']);
+    }
+  } else if (group === 'network') {
+    pills.push([t('mch.net_name', 'Network'), `↓ ${rate(last.net_rx || 0)} · ↑ ${rate(last.net_tx || 0)}`, '']);
+  } else if (group === 'fans') {
+    (last.fans || []).forEach((rpm, i) => {
+      pills.push([
+        t('mch.fan_n', 'Fan {n}', { n: i + 1 }),
+        typeof rpm === 'number' ? `${rpm} RPM` : t('mch.no_reading', 'No reading'),
+        typeof rpm === 'number' ? '' : 'muted',
+      ]);
+    });
   }
-  (last.fans || []).forEach((rpm, i) => {
-    pills.push([
-      t('mch.fan_n', 'Fan {n}', { n: i + 1 }),
-      typeof rpm === 'number' ? `${rpm} RPM` : t('mch.no_reading', 'No reading'),
-      typeof rpm === 'number' ? '' : 'muted',
-    ]);
-  });
   return pills;
 }
 

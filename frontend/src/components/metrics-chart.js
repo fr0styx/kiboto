@@ -104,19 +104,8 @@ function updateSummaryStrip(data) {
   const note = document.createElement('div');
   note.className = 'metrics-reading-note';
   note.textContent = readingNote(data, _metricsRange);
-  const latest = data[data.length - 1];
-  const pills = readingPills(data).map(([name, value, look]) => pill(name, value, look));
-  pills.push(
-    pill(t('mch.net_name', 'Network'), `↓ ${formatRate(latest.net_rx || 0)} · ↑ ${formatRate(latest.net_tx || 0)}`)
-  );
-  if ((latest.disk_read || 0) > 0 || (latest.disk_write || 0) > 0) {
-    pills.push(
-      pill(
-        t('mch.drive_io_name', 'Drive activity'),
-        `R ${formatRate(latest.disk_read || 0)} · W ${formatRate(latest.disk_write || 0)}`
-      )
-    );
-  }
+  // only the readings of the group the chart shows
+  const pills = readingPills(data, _metricsGroup, formatRate).map(([name, value, look]) => pill(name, value, look));
   strip.replaceChildren(note, ...pills);
 }
 
