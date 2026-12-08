@@ -296,6 +296,8 @@ Lost phone counts the family portal sessions it ended.
 
 A private-folders folder left on Kiboto OS's system disk by an earlier install is no longer shown over SFTP, WebDAV or the WebDAV page.
 
+Adding a first passkey stops the account password working over SFTP and WebDAV at once, not a few minutes later.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

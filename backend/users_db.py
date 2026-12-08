@@ -1119,6 +1119,14 @@ def on_sign_in_change(hook: Any) -> None:
         _SIGN_IN_HOOKS.append(hook)
 
 
+def second_step_added(username: str) -> None:
+    """A passkey that is a second step was added (OS10-SEC-5): the account password stops opening
+    SFTP and WebDAV, as when two-factor is turned on (enable_user_mfa), so the servers forget the
+    sign-ins they kept with it. Without this the bare password kept working there until rclone's
+    cache ran out."""
+    _sign_in_changed(username)
+
+
 def _sign_in_changed(username: str) -> None:
     if test_mode():  # as the status hooks: the servers of the machine running the tests are left alone
         return

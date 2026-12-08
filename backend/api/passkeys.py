@@ -171,13 +171,16 @@ def _own_smb_password(user: dict[str, Any], ip: str) -> dict[str, str] | None:
     """The first passkey closes the shared folders to the account password, which SMB would take
     without the second step (OS10-SEC-5): they get a password of their own, shown once in the answer,
     and open sessions end, so a mapped drive asks for it. When Samba can't take one, the account
-    password is still shut out (a password nobody knows) and Security makes one later; None then."""
+    password is still shut out (a password nobody knows) and Security makes one later; None then.
+    SFTP and WebDAV refuse the account password from now on too: their servers start again, which
+    ends what rclone kept of a sign-in with it (users_db.second_step_added)."""
     password = users_db.set_smb_password(user["id"])
     if not password:
         users_db.seal_smb_for_two_factor(user["id"])
     from backend.services import smb_sessions
 
     smb_sessions.close_person(user["username"])
+    users_db.second_step_added(user["username"])
     if not password:
         return None
     log_security_event(
