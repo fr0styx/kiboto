@@ -300,6 +300,8 @@ Adding a first passkey stops the account password working over SFTP and WebDAV a
 
 Turning on two-step sign-in ends the person's open network drive connections, so a drive mapped with the account password has to use the shared folders' own password.
 
+Replace current in an item's earlier versions is now refused on the server for people who are not administrators in a shared folder (it stays theirs in their own private folder); everyone who may write in a folder restores a copy instead, which never overwrites anything, and the list of versions no longer shows them the snapshots' names.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -907,6 +909,8 @@ Videos: "Save for offline" on a film's page makes a smaller 720p copy on the NAS
 Links I shared moved out of the Start menu into File Explorer, where its side panel lists your links under Shared by me; Start's search still finds it by its old name and opens it there, and old pins and desktop shortcuts of it open it there too.
 
 The Jobs panel (the ⇅ button in the top bar) now shows your copies, moves, uploads and deletes in one list with every other background job, with pause, resume, cancel and undo, under two tabs, Now and Finished; administrators also choose between their own jobs and everyone's.
+
+A folder's earlier versions can be restored too, as a whole copy beside it or, for administrators and in your own private folder, in its place; a restore counts against your storage limit and leaves the pool's last gigabyte free.
 
 #### Changed
 

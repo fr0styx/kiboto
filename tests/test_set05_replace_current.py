@@ -22,7 +22,7 @@ def doc(tmp_path, monkeypatch):
         f.write("as it is today")
     old = tmp_path / "plan.txt"
     old.write_text("as it was last week")
-    monkeypatch.setattr(file_versions, "version_path", lambda p, version_id: str(old))
+    monkeypatch.setattr(file_versions, "version_path", lambda p, version_id, **_kw: str(old))
     yield path
     shutil.rmtree(FOLDER, ignore_errors=True)
 

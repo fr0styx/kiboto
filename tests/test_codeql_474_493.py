@@ -23,7 +23,7 @@ def test_a_version_is_never_restored_through_a_symlink_out_of_the_shares(pool_tr
     os.symlink(secret, link)
     src = tmp_path / "old.txt"
     src.write_text("old version")
-    monkeypatch.setattr(file_versions, "version_path", lambda path, vid: str(src))
+    monkeypatch.setattr(file_versions, "version_path", lambda path, vid, **_kw: str(src))
     try:
         with pytest.raises(PermissionError, match="outside the shared folders"):
             file_versions.restore_version(link, "v1", overwrite=True)

@@ -476,6 +476,11 @@ def _room_for(folder: str, need: int) -> None:
         )
 
 
+def room_for(folder: str, need: int) -> None:
+    """_room_for for other writers that fill a folder as an upload does (a restored earlier version)."""
+    _room_for(folder, need)
+
+
 def _open_session(req: UploadInitRequest, principal: AuthenticatedPrincipal, folder: str, filename: str) -> dict:
     """Makes the staging folder, notes it and keeps the session; returns the session."""
     from backend.services import upload_staging

@@ -56,6 +56,12 @@ def _is_files_admin(principal: AuthenticatedPrincipal | None) -> bool:
     )
 
 
+def files_admin(principal: AuthenticatedPrincipal | None) -> bool:
+    """Whether this account administers files: every folder opens to it (another person's private
+    folder after the administrator's own password)."""
+    return _is_files_admin(principal)
+
+
 # guests read and change nothing, their own private folder included (STORAGE-22)
 READ_ONLY_ROLES = ("guest",)
 

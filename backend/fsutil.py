@@ -330,6 +330,25 @@ def move_to_free_name(src: str, folder: str, name: str, tries: int = 10000) -> s
     return None
 
 
+def move_dir_to_free_name(src: str, folder: str, name: str, tries: int = 10000) -> str | None:
+    """move_to_free_name for a finished folder: each name is claimed with an empty folder made by
+    mkdir (which fails when the name is taken), then `src` is renamed onto it, so two copies of one
+    name never land in each other. None when all `tries` names are taken."""
+    for n in range(1, tries + 1):
+        candidate = os.path.join(folder, name if n == 1 else f"{name} ({n})")
+        try:
+            os.mkdir(candidate, 0o700)
+        except FileExistsError:
+            continue
+        try:
+            os.replace(src, candidate)  # onto the empty folder just claimed
+        except OSError:
+            os.rmdir(candidate)  # the claim, never someone's folder
+            raise
+        return candidate
+    return None
+
+
 def _inside(path: str, folder: str) -> bool:
     return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
 

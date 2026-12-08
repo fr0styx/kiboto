@@ -65,8 +65,11 @@ Start menu; the Start menu's search still finds it by that name and opens Jobs.
 ## Earlier versions
 
 **Previous versions…** on a file or folder lists the earlier versions the NAS kept.
-**Restore a copy** puts the old version next to the current one; nothing is overwritten.
-Your private folder keeps earlier versions of its own, which you open and get files back from
+**Restore a copy** puts the old version next to the current one under a free name; nothing is
+overwritten. Anyone who may write in that folder can do it, and a folder comes back whole.
+**Replace current** puts the old version in its place and the current one in the Recycle Bin: in
+a shared folder only an administrator does that; in your own private folder, you do. A whole shared
+folder comes back from **Backup → Get something back**. Your private folder keeps earlier versions of its own, which you open and get files back from
 yourself.
 
 ## Links

@@ -96556,6 +96556,7 @@
   },
   "/api/v1/fs/versions": {
    "get": {
+    "description": "The item's earlier versions, and what this person may do with them. Someone who is not an\nadministrator of files gets each version's time, never the snapshot's name.",
     "operationId": "get_versions_api_v1_fs_versions_get",
     "parameters": [
      {
@@ -96708,6 +96709,7 @@
   },
   "/api/v1/fs/versions/restore": {
    "post": {
+    "description": "Restores a copy beside the item (anyone who may write there), or replaces it (administrators,\nand each person in their own private folder: 403 otherwise). What it writes counts against the\nperson's space and the pool's last free gigabyte, as an upload does.",
     "operationId": "restore_version_api_v1_fs_versions_restore_post",
     "requestBody": {
      "content": {
