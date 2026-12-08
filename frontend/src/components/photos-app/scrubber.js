@@ -1,0 +1,181 @@
+// Photos' date scrubber: a slim rail on the right edge of the timeline with the years on it. It widens
+// on hover or drag, a label with the month and year follows the pointer, and dragging or clicking
+// jumps there. It is a slider for the keyboard (up/down a month, Page Up/Down a year, Home/End) and
+// is built from the months' counts alone, so it never waits for a thumbnail. On a phone it is a grab
+// tab that shows the month while dragging (photos-app-lazy.css).
+import { html } from '../../html.js';
+import { t } from '../../i18n.js';
+
+/** @typedef {{key: string, top: number, height: number}} Place  a month and where it sits in the timeline */
+
+const MIN_GAP = 18; // year labels never closer than this (px on the rail)
+
+/**
+ * The year labels on a rail `rail` px tall for months laid out over `total` px: the first month of
+ * each year, a label left out when it would sit closer than MIN_GAP to the one kept before it.
+ * @param {Place[]} months @param {number} total @param {number} rail
+ * @returns {{year: string, y: number, i: number}[]}
+ */
+export function yearMarks(months, total, rail, gap = MIN_GAP) {
+  /** @type {{year: string, y: number, i: number}[]} */ const out = [];
+  let last = -Infinity;
+  let year = null;
+  months.forEach((m, i) => {
+    const y = m.key.slice(0, 4);
+    if (y === year) return;
+    year = y;
+    const at = total > 0 ? (m.top / total) * rail : 0;
+    if (at - last < gap || at > rail - 8) return;
+    out.push({ year: y, y: Math.round(at), i });
+    last = at;
+  });
+  return out;
+}
+
+/**
+ * The month a key moves to from month `i`: up/down one month, Page Up/Down to the same place in the
+ * year before or after (the nearest month there), Home/End the first and last. null for other keys.
+ * @param {string} key @param {number} i @param {string[]} keys the months' keys ("2026-10"), in the timeline's order
+ */
+export function scrubKey(key, i, keys) {
+  const last = keys.length - 1;
+  if (last < 0) return null;
+  if (key === 'ArrowUp' || key === 'ArrowLeft') return Math.max(0, i - 1);
+  if (key === 'ArrowDown' || key === 'ArrowRight') return Math.min(last, i + 1);
+  if (key === 'Home') return 0;
+  if (key === 'End') return last;
+  if (key !== 'PageUp' && key !== 'PageDown') return null;
+  const step = key === 'PageUp' ? -1 : 1;
+  const year = keys[i]?.slice(0, 4);
+  let j = i;
+  while (j >= 0 && j <= last && keys[j].slice(0, 4) === year) j += step;
+  if (j < 0) return 0;
+  if (j > last) return last;
+  // the year before or after: the month there nearest to this one
+  const target = keys[j].slice(0, 4);
+  const month = Number(keys[i].slice(5, 7));
+  const off = (/** @type {number} */ k) => Math.abs(Number(keys[k].slice(5, 7)) - month);
+  let best = j;
+  for (let k = j; k >= 0 && k <= last && keys[k].slice(0, 4) === target; k += step) if (off(k) < off(best)) best = k;
+  return best;
+}
+
+/** The rail's markup, empty until mounted. */
+export function scrubberHtml() {
+  return html`<div class="pa-scrub" role="slider" tabindex="0" aria-orientation="vertical" data-pa-rail
+      data-i18n-aria-label="photos.scrub" aria-label="${t('photos.scrub', 'Jump to a date')}" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+    <span class="pa-scrub-years" aria-hidden="true" data-pa-years></span>
+    <span class="pa-scrub-thumb" aria-hidden="true" data-pa-thumb></span>
+    <span class="pa-scrub-bubble" aria-hidden="true" data-pa-bubble hidden></span>
+  </div>`;
+}
+
+/**
+ * Puts the scrubber to work in `host`.
+ * @param {HTMLElement} host
+ * @param {{months: () => Place[], total: () => number, title: (key: string) => string,
+ *   jump: (y: number) => void, toMonth: (i: number) => void, signal: AbortSignal}} api
+ */
+export function mountScrubber(host, api) {
+  host.innerHTML = String(scrubberHtml());
+  const rail = /** @type {HTMLElement} */ (host.querySelector('[data-pa-rail]'));
+  const years = /** @type {HTMLElement} */ (host.querySelector('[data-pa-years]'));
+  const thumb = /** @type {HTMLElement} */ (host.querySelector('[data-pa-thumb]'));
+  const bubble = /** @type {HTMLElement} */ (host.querySelector('[data-pa-bubble]'));
+  const opts = { signal: api.signal };
+  const height = () => rail.clientHeight || 400;
+  let now = 0;
+  let dragging = false;
+
+  const monthAt = (/** @type {number} */ y) => {
+    const list = api.months();
+    let i = 0;
+    while (i < list.length - 1 && list[i + 1].top <= y) i++;
+    return i;
+  };
+  const yOf = (/** @type {MouseEvent} */ e) => {
+    const r = rail.getBoundingClientRect();
+    return Math.min(Math.max(e.clientY - r.top, 0), height());
+  };
+  const show = (/** @type {number} */ y) => {
+    const list = api.months();
+    const at = (y / height()) * api.total();
+    const m = list[monthAt(at)];
+    if (!m) return at;
+    bubble.textContent = api.title(m.key);
+    bubble.style.top = `${Math.round(y)}px`;
+    bubble.hidden = false;
+    return at;
+  };
+  const drag = (/** @type {PointerEvent} */ e) => {
+    api.jump(show(yOf(e)));
+  };
+
+  rail.addEventListener(
+    'pointerdown',
+    (e) => {
+      dragging = true;
+      rail.classList.add('is-dragging');
+      rail.setPointerCapture?.(e.pointerId);
+      drag(e);
+      e.preventDefault();
+    },
+    opts
+  );
+  rail.addEventListener(
+    'pointermove',
+    (e) => {
+      if (dragging) drag(e);
+      else show(yOf(e));
+    },
+    opts
+  );
+  const end = () => {
+    dragging = false;
+    rail.classList.remove('is-dragging');
+    bubble.hidden = true;
+  };
+  rail.addEventListener('pointerup', end, opts);
+  rail.addEventListener('pointercancel', end, opts);
+  rail.addEventListener('pointerleave', () => !dragging && end(), opts);
+  rail.addEventListener(
+    'keydown',
+    (e) => {
+      const to = scrubKey(
+        e.key,
+        now,
+        api.months().map((m) => m.key)
+      );
+      if (to === null) return;
+      e.preventDefault();
+      api.toMonth(to);
+    },
+    opts
+  );
+
+  return {
+    /** Draws the year labels again (the months' places changed). */
+    marks() {
+      const list = api.months();
+      rail.setAttribute('aria-valuemax', String(Math.max(0, list.length - 1)));
+      years.innerHTML = String(
+        html`${yearMarks(list, api.total(), height()).map(
+          (m) => html`<span class="pa-scrub-year" data-y="${m.y}">${m.year || t('photos.no_date', 'No date')}</span>`
+        )}`
+      );
+      years.querySelectorAll('[data-y]').forEach((el) => {
+        /** @type {HTMLElement} */ (el).style.top = `${/** @type {HTMLElement} */ (el).dataset.y}px`;
+      });
+    },
+    /** The month shown at the top is month i, the view's top at y of the timeline's total. */
+    at(/** @type {number} */ i, /** @type {number} */ y) {
+      const list = api.months();
+      now = i;
+      const m = list[i];
+      rail.setAttribute('aria-valuenow', String(i));
+      if (m) rail.setAttribute('aria-valuetext', api.title(m.key));
+      const total = api.total();
+      thumb.style.top = `${Math.round(total > 0 ? (y / total) * height() : 0)}px`;
+    },
+  };
+}

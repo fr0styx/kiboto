@@ -20,7 +20,7 @@
 
 /* the view on the right: it scrolls by itself, never the window or the page */
 .pa-main { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; outline: none; }
-.pa-view { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 24px; }
+.pa-view { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 24px; }
 .pa-pickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--kb-line-8); background: var(--kb-glaze-6); }
 .pa-pickbar[hidden] { display: none; }
 .pa-pick-title { font-weight: 600; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
@@ -153,4 +153,99 @@
 .pa-folder-cards { margin-bottom: 16px; }
 @media (max-width: 768px) {
   .pa-crumb { min-height: 36px; }
+}
+
+/* the Timeline (timeline.js): its tools over the view, the stage that holds the view with the month bar
+   and the date rail over its right edge, the photos in justified rows (no corner radius inside the grid) */
+.pa-tools { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--kb-line-8); }
+.pa-tools[hidden] { display: none; }
+.pa-zoom { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--kb-radius); background: var(--kb-shade-25); }
+.pa-zoom-btn { min-height: 30px; padding: 0 12px; border: 0; border-radius: var(--kb-radius-sm); background: transparent; color: var(--kb-text-muted); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; }
+.pa-zoom-btn:hover { background: var(--kb-glaze-5); color: var(--kb-text-strong); }
+.pa-zoom-btn[aria-pressed="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); }
+.pa-zoom-btn:focus-visible, .pa-icon-btn:focus-visible, .pa-vmenu-item:focus-visible, .pa-year:focus-visible, .pa-month:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.pa-tools-count { flex: 1 1 auto; }
+.pa-vopts { position: relative; }
+.pa-icon-btn { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: var(--kb-radius-sm); background: transparent; color: var(--kb-text-muted); cursor: pointer; }
+.pa-icon-btn:hover, .pa-icon-btn[aria-expanded="true"] { background: var(--kb-glaze-5); color: var(--kb-text-strong); }
+.pa-icon-btn .zi { width: 16px; height: 16px; }
+.pa-vmenu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 25; min-width: 200px; padding: 6px; border: 1px solid var(--kb-line-14); border-radius: var(--kb-radius); background: var(--lt-b-132023e0, var(--kb-menu-surface)); box-shadow: 0 12px 36px var(--kb-shade-40); }
+.pa-vmenu[hidden] { display: none; }
+.pa-vmenu-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 8px 10px; border: 0; border-radius: var(--kb-radius-sm); background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-xs); text-align: left; cursor: pointer; }
+.pa-vmenu-item:hover { background: var(--kb-glaze-12); color: var(--kb-text-strong); }
+.pa-vmenu-check { width: 16px; height: 16px; flex: 0 0 auto; box-sizing: border-box; border: 2px solid var(--kb-line-14); border-radius: 4px; }
+.pa-vmenu-item[aria-checked="true"] .pa-vmenu-check { border-color: var(--brand); background: var(--brand); }
+.pa-vmenu-item[aria-checked="true"] .pa-vmenu-check::after { content: ''; display: block; width: 4px; height: 8px; margin: 0 auto; border: solid var(--kb-text-strong); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.pa-stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* the grid keeps its own place when rows come and go: the browser's scroll anchoring would move it twice */
+.pa-vt { position: relative; margin-right: 26px; overflow-anchor: none; }
+/* the rail stands in for the scroll bar, which it would cover */
+.pa-view.is-railed { scrollbar-width: none; }
+.pa-view.is-railed::-webkit-scrollbar { display: none; }
+.pa-vrow { position: absolute; left: 0; right: 0; margin: 0; box-sizing: border-box; }
+.pa-mhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 14px 0 0; overflow: hidden; }
+.pa-mhead-t, .pa-mbar-t { font-size: var(--kb-fs-heading); font-weight: 800; color: var(--kb-text-strong); }
+.pa-mhead-sub, .pa-mbar-sub { font-size: var(--kb-fs-xs); font-weight: 400; color: var(--kb-text-muted); }
+.pa-dhead { display: flex; align-items: center; gap: 8px; padding: 0 0 6px; font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); white-space: nowrap; overflow: hidden; }
+.pa-dhead-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--kb-text-muted); }
+.pa-dhead-count { margin-left: auto; flex: 0 0 auto; font-size: var(--kb-fs-xs); font-weight: 400; color: var(--kb-text-muted); }
+.pa-jrow { display: flex; gap: 4px; }
+.pa-jrow .pa-tile { flex: 0 0 auto; height: 100%; aspect-ratio: auto; border-radius: 0; }
+.pa-jrow .pa-tile:hover img { filter: brightness(1.08); }
+.pa-jrow .pa-tile:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
+/* photos not loaded yet: plain rows (placeholders stay neutral) */
+.pa-jrest { background: repeating-linear-gradient(to bottom, var(--kb-shade-25) 0 150px, transparent 150px 154px); opacity: 0.6; }
+.pa-mbar { position: absolute; top: 0; left: 0; right: 26px; z-index: 6; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 16px; border-bottom: 1px solid var(--kb-line-8); background: var(--lt-b-132023e0, var(--kb-menu-surface)); pointer-events: none; }
+.pa-mbar[hidden] { display: none; }
+/* the date rail: slim at rest, wider with its years on hover, drag or focus */
+.pa-scrub-host { position: absolute; top: 0; right: 0; bottom: 0; z-index: 7; width: 26px; }
+.pa-scrub-host[hidden] { display: none; }
+.pa-scrub { position: absolute; top: 8px; right: 0; bottom: 8px; width: 26px; touch-action: none; cursor: ns-resize; outline: none; transition: width 0.15s ease; }
+.pa-scrub:hover, .pa-scrub:focus-visible, .pa-scrub.is-dragging { width: 56px; background: var(--kb-glaze-5); border-radius: var(--kb-radius-sm) 0 0 var(--kb-radius-sm); }
+.pa-scrub:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring); }
+.pa-scrub-years { position: absolute; inset: 0; }
+.pa-scrub-year { position: absolute; right: 6px; font-size: var(--kb-fs-xs); line-height: 1; color: var(--kb-text-muted); opacity: 0; transition: opacity 0.15s ease; }
+.pa-scrub:hover .pa-scrub-year, .pa-scrub:focus-visible .pa-scrub-year, .pa-scrub.is-dragging .pa-scrub-year { opacity: 1; }
+.pa-scrub-thumb { position: absolute; right: 4px; width: 12px; height: 3px; margin-top: -1px; border-radius: 2px; background: var(--kb-text-accent); }
+.pa-scrub-bubble { position: absolute; right: calc(100% + 6px); transform: translateY(-50%); padding: 6px 10px; border: 1px solid var(--kb-line-14); border-radius: var(--kb-radius-sm); background: var(--lt-b-132023e0, var(--kb-menu-surface)); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; pointer-events: none; }
+.pa-scrub-bubble[hidden] { display: none; }
+/* Years and Months: tiles from the months' counts and the covers Kib keeps */
+.pa-years, .pa-months { list-style: none; margin: 0 26px 16px 0; padding: 0; display: grid; gap: 10px; }
+.pa-years { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.pa-months { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.pa-year, .pa-month { position: relative; width: 100%; display: flex; flex-direction: column; gap: 2px; padding: 0 0 8px; border: 0; border-radius: var(--kb-radius); overflow: hidden; background: var(--kb-glaze-3); color: var(--kb-text); text-align: left; cursor: pointer; }
+.pa-year:hover, .pa-month:hover { background: var(--kb-glaze-6); }
+.pa-zpic { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: var(--kb-shade-25); }
+.pa-year-n { padding: 6px 10px 0; font-size: var(--kb-fs-heading); font-weight: 800; color: var(--kb-text-strong); }
+.pa-year-count, .pa-month-count, .pa-month-places { padding: 0 10px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); overflow-wrap: anywhere; }
+.pa-month-name { padding: 6px 10px 0; font-weight: 700; color: var(--kb-text-strong); }
+.pa-mon-y { margin: 4px 0 8px; font-size: var(--kb-fs-heading); font-weight: 800; color: var(--kb-text-strong); }
+.pa-mosaic { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 2px; aspect-ratio: 4 / 3; overflow: hidden; background: var(--kb-shade-25); }
+.pa-mosaic img { width: 100%; height: 100%; min-height: 0; object-fit: cover; display: block; grid-column: span 3; }
+.pa-mosaic[data-n="1"] img { grid-column: 1 / -1; grid-row: span 2; }
+.pa-mosaic[data-n="2"] img { grid-row: span 2; }
+.pa-mosaic[data-n="3"] img:first-child { grid-column: span 6; }
+.pa-mosaic[data-n="5"] img:nth-child(n + 3) { grid-column: span 2; }
+.pa-mosaic .pa-zblank { grid-column: 1 / -1; grid-row: span 2; aspect-ratio: auto; }
+@media (max-width: 768px) {
+  .pa-tools { padding: 6px 10px; gap: 8px; }
+  .pa-zoom-btn, .pa-icon-btn { min-height: 44px; }
+  .pa-icon-btn { width: 44px; }
+  .pa-vmenu-item { min-height: 44px; }
+  .pa-vt, .pa-years, .pa-months { margin-right: 0; }
+  .pa-years { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .pa-months { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+  /* a floating date pill while scrolling instead of the bar */
+  .pa-mbar { left: 50%; right: auto; top: 8px; transform: translateX(-50%); padding: 6px 14px; border: 1px solid var(--kb-line-14); border-radius: 999px; opacity: 0; transition: opacity 0.2s ease; }
+  .pa-mbar.is-scrolling { opacity: 1; }
+  .pa-mbar-t { font-size: var(--kb-fs-xs); }
+  .pa-mbar-sub { display: none; }
+  /* a grab tab on the edge; the month shows beside it while dragging */
+  .pa-scrub-host { width: 24px; }
+  .pa-scrub, .pa-scrub:hover, .pa-scrub:focus-visible, .pa-scrub.is-dragging { width: 24px; background: transparent; }
+  .pa-scrub-years { display: none; }
+  .pa-scrub-thumb { right: 0; width: 20px; height: 44px; margin-top: -22px; border-radius: 10px 0 0 10px; background: var(--lt-b-132023e0, var(--kb-menu-surface)); border: 1px solid var(--kb-line-14); border-right: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pa-scrub, .pa-scrub-year, .pa-mbar { transition: none; }
 }

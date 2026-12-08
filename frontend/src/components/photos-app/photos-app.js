@@ -1,5 +1,6 @@
 // Photos: an app of its own (in the dock, and "Photos" in File Explorer's sidebar). It reads Kib's
-// photo index, never a drive: the timeline by day, On this day, places and things, a map, people
+// photo index, never a drive: the timeline (justified rows, Years · Months · Days, a date scrubber:
+// timeline.js), On this day, places and things, a map, people
 // (off until an administrator turns it on), shared family albums and search. Timeline and Folders
 // share one switch: Folders walks the folders Photos reads (folders.js). A photo opens in the
 // picture viewer; one on a sleeping drive asks first.
@@ -24,6 +25,7 @@ import {
 import { renderFolders, switchHtml } from './folders.js';
 import { renderPeople } from './people.js';
 import { renderShared } from './shared-albums.js';
+import { renderTimeline, stopTimeline } from './timeline.js';
 import '../../styles/photos-app-lazy.css';
 import { signedUrl } from '../../signed-url.js';
 
@@ -119,7 +121,12 @@ export function windowHtml() {
       </nav>
       <main class="pa-main" tabindex="-1">
         <div class="pa-pickbar" data-pa-pickbar hidden></div>
-        <div class="pa-view" data-pa-view></div>
+        <div class="pa-tools" data-pa-tools hidden></div>
+        <div class="pa-stage" data-pa-stage>
+          <div class="pa-view" data-pa-view></div>
+          <div class="pa-mbar" data-pa-mbar aria-hidden="true" hidden></div>
+          <div class="pa-scrub-host" data-pa-scrub hidden></div>
+        </div>
       </main>
     </div>
   </div>`;
@@ -239,7 +246,7 @@ function bindSwitch(/** @type {HTMLElement} */ box) {
 /**
  * Shows a list of photos by day, a page at a time ("Show more"), with a Back button when `back`
  * names the view to go back to. Tiles open the photo, or tick it while photos are being chosen.
- * @param {string} title @param {(offset: number) => Promise<any>} load @param {{back?: string, asleepAll?: boolean, switcher?: boolean}} [opts]
+ * @param {string} title @param {(offset: number) => Promise<any>} load @param {{back?: string, asleepAll?: boolean}} [opts]
  */
 export async function showList(title, load, opts = {}) {
   const my = turn();
@@ -268,7 +275,7 @@ export async function showList(title, load, opts = {}) {
   if (!isCurrent(my)) return null;
   const draw = () => {
     const items = flatten(days);
-    box.innerHTML = html`${opts.switcher ? switchHtml('timeline') : ''}<div class="pa-head">
+    box.innerHTML = html`<div class="pa-head">
         ${opts.back ? html`<button type="button" class="btn-pill-toggle is-ghost is-small" data-pa-back>${t('photos.back', 'Back')}</button>` : ''}
         <h2 class="pa-title">${title}</h2>
         <span class="pa-count">${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: total })}</span>
@@ -278,7 +285,6 @@ export async function showList(title, load, opts = {}) {
       ${next !== null ? html`<button type="button" class="btn-pill-toggle pa-more" data-pa-more>${t('photos.more', 'Show more')}</button>` : ''}`;
     paintTiles(box, items);
     box.querySelector('[data-pa-back]')?.addEventListener('click', () => setView(/** @type {string} */ (opts.back)));
-    if (opts.switcher) bindSwitch(box);
     const moreBtn = /** @type {HTMLButtonElement|null} */ (box.querySelector('[data-pa-more]'));
     moreBtn?.addEventListener('click', async () => {
       if (moreBtn.disabled) return; // a second press would add the same page twice
@@ -577,6 +583,41 @@ const foldersCtx = {
   openSettings: (/** @type {any} */ opts) => showSettings(opts),
 };
 
+/** What the Timeline draws with (timeline.js). */
+const timelineCtx = {
+  get main() {
+    return viewEl();
+  },
+  get win() {
+    return document.getElementById(WIN_ID);
+  },
+  get tools() {
+    return /** @type {HTMLElement} */ ($('[data-pa-tools]'));
+  },
+  get stage() {
+    return /** @type {HTMLElement} */ ($('[data-pa-stage]'));
+  },
+  get scrub() {
+    return /** @type {HTMLElement} */ ($('[data-pa-scrub]'));
+  },
+  get bar() {
+    return /** @type {HTMLElement} */ ($('[data-pa-mbar]'));
+  },
+  prefs: () => S.prefs,
+  turn,
+  isCurrent,
+  chosen: () => (S.pick ? S.pick.chosen : null),
+  onChosen: () => drawPickBar(),
+  switcher: switchHtml,
+  bindSwitch,
+  /** the person's own view choices (Square tiles): kept at once, saved for next time */
+  savePrefs: (/** @type {any} */ changes) => {
+    if (S.prefs) S.prefs = { ...S.prefs, ...changes };
+    if (S.overview) S.overview.prefs = S.prefs;
+    return photosApi.setMine(changes);
+  },
+};
+
 /** The folder Folders shows: kept in the person's own photo settings, so Photos opens there on any
  *  device. A failed save only loses next time's folder. */
 export function rememberFolder(/** @type {string} */ path) {
@@ -591,6 +632,7 @@ export function rememberFolder(/** @type {string} */ path) {
 export function setView(/** @type {string} */ view, /** @type {(() => void)|undefined} */ then = undefined) {
   S.view = view;
   markNav(view);
+  stopTimeline(); // its rail, month bar and tools belong to it alone
   turn(); // whatever an older view still loads is dropped, also when `then` draws without a turn
   S.drawn = { view, then, blind: !S.overview };
   const box = $('[data-pa-view]');
@@ -621,7 +663,7 @@ export function setView(/** @type {string} */ view, /** @type {(() => void)|unde
     return;
   }
   const draw = {
-    timeline: () => showList(navLabel('timeline'), (o) => photosApi.timeline(o), { switcher: true }),
+    timeline: () => renderTimeline(timelineCtx),
     onthisday: showOnThisDay,
     places: () => showSmart('places'),
     things: () => showSmart('things'),

@@ -19,7 +19,10 @@ const albumUrl = (/** @type {string} */ id, part = '') => `/api/photos/shared-al
 
 export const photosApi = {
   overview: () => api.get('/api/photos/overview'),
-  timeline: (offset = 0) => api.get(`/api/photos/timeline?${query({ offset, limit: PAGE })}`),
+  // `group` "day" for the Timeline's Days zoom; left out, the person's own "Group photos by"
+  timeline: (offset = 0, limit = PAGE, group = '') =>
+    api.get(`/api/photos/timeline?${query({ offset, limit, group })}`),
+  months: () => api.get('/api/photos/timeline/months'),
   onThisDay: (date = '') => api.get(`/api/photos/on-this-day?${query({ date })}`),
   albums: () => api.get('/api/photos/albums'),
   album: (/** @type {string} */ kind, /** @type {string} */ key, offset = 0) =>

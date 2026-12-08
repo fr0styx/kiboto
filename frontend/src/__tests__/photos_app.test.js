@@ -724,24 +724,26 @@ describe('the window', () => {
     app.S.pick = null;
     app.S.folder = '';
     answers['/api/photos/overview'] = overview;
-    answers['/api/photos/timeline'] = (url) =>
-      url.includes('offset=0')
-        ? { total: 3, next_offset: 2, days: days(['2024-05-02', [photo(1), photo(2)]]) }
-        : { total: 3, next_offset: null, days: days(['2024-05-02', [photo(3)]]) };
+    answers['/api/photos/timeline/months'] = {
+      total: 3,
+      months: [{ month: '2024-05', count: 3, places: [], covers: [1] }],
+    };
+    answers['/api/photos/timeline'] = {
+      total: 3,
+      next_offset: null,
+      days: days(['2024-05-02', [photo(1), photo(2), photo(3)]]),
+    };
   });
 
-  it('opens on the timeline, pages with Show more and registers in the dock', async () => {
+  it('opens on the timeline, loads its month by day and registers in the dock', async () => {
     window.DockManager = dm();
     const win = await app.openPhotos();
     expect(window.DockManager.register).toHaveBeenCalledWith('photos', win, '#i-camera', 'Photos');
-    expect(view().querySelectorAll('.pa-tile')).toHaveLength(2);
+    await vi.waitFor(() => expect(view().querySelectorAll('.pa-tile')).toHaveLength(3));
+    expect(calls.map((c) => c[1])).toContain('/api/photos/timeline?offset=0&limit=3&group=day');
     expect(document.querySelector('[data-view="timeline"]').getAttribute('aria-current')).toBe('page');
-    view().querySelector('[data-pa-more]').click();
-    await flush();
-    await flush();
-    expect(view().querySelectorAll('.pa-tile')).toHaveLength(3);
-    expect(view().querySelectorAll('.pa-day')).toHaveLength(1);
-    expect(view().querySelector('[data-pa-more]')).toBeNull();
+    expect(view().querySelectorAll('.pa-dhead')).toHaveLength(1);
+    expect(view().querySelector('[data-pa-more]')).toBeNull(); // no Show more: months load as they come near
     view().querySelector('.pa-tile[data-i="2"]').click();
     await vi.waitFor(() => expect(viewer).toHaveBeenCalledWith(photo(3).path, 'p3.jpg', null, expect.any(Array))); // the picture viewer loads lazily
 
@@ -864,8 +866,7 @@ describe('the window', () => {
     await app.openPhotos();
     const done = vi.fn();
     app.pick('Choose photos for Summer', done);
-    await flush();
-    await flush();
+    await vi.waitFor(() => expect(view().querySelector('.pa-tile[data-i="1"]')).not.toBeNull());
     const bar = document.querySelector('[data-pa-pickbar]');
     expect(bar.hidden).toBe(false);
     expect(bar.querySelector('[data-pick-done]').disabled).toBe(true);
@@ -900,6 +901,7 @@ describe('the window', () => {
     await nav('timeline');
     expect(app.S.pick).toBeNull();
     expect(bar.hidden).toBe(true);
+    await vi.waitFor(() => expect(view().querySelector('.pa-tile[data-i="0"]')).not.toBeNull());
     view().querySelector('.pa-tile[data-i="0"]').click();
     await vi.waitFor(() => expect(viewer).toHaveBeenCalled()); // a tile opens again instead of being chosen
   });
@@ -917,33 +919,8 @@ describe('the window', () => {
     expect(bar.innerHTML).toBe('');
   });
 
-  it('adds a page once however often Show more is pressed while it loads', async () => {
-    await app.openPhotos();
-    let release;
-    let asked = 0;
-    answers['/api/photos/timeline'] = (url) => {
-      if (url.includes('offset=0'))
-        return { total: 3, next_offset: 2, days: days(['2024-05-02', [photo(1), photo(2)]]) };
-      asked += 1;
-      return new Promise((r) => {
-        release = () => r({ total: 3, next_offset: null, days: days(['2024-05-02', [photo(3)]]) });
-      });
-    };
-    await nav('timeline');
-    const more = view().querySelector('[data-pa-more]');
-    more.click();
-    expect(more.disabled).toBe(true);
-    more.click();
-    await flush();
-    expect(asked).toBe(1);
-    release();
-    await flush();
-    await flush();
-    expect(view().querySelectorAll('.pa-tile')).toHaveLength(3);
-  });
-
   it('says when a list cannot be read or shown further', async () => {
-    answers['/api/photos/timeline'] = new Error('index locked');
+    answers['/api/photos/timeline/months'] = new Error('index locked');
     await app.openPhotos();
     expect(view().textContent).toContain('index locked');
     let n = 0;

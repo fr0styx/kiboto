@@ -1086,6 +1086,8 @@ Photos: Folders remembers the folder you were in and opens there again, on any d
 
 Calendar is now an app in its own window, opened from Start, the dock, the desktop calendar widget and the phone's Calendar tile, with a month and a week view, the day's items and editor side by side, and outside calendars behind a gear. It is no longer a page in Settings; old links open the app.
 
+Photos: the Timeline keeps each photo's shape in even rows (or square tiles, a switch in its view options kept for each person), with short day headings, the month at the top while scrolling and a Years · Months · Days zoom (buttons, Ctrl or Cmd with the wheel, a pinch, + and -). A date scrubber on the right edge (a grab tab on a phone) jumps to any month, also from the keyboard. Months load as you scroll instead of behind Show more, and the arrow keys move between photos.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

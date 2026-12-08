@@ -51,6 +51,7 @@ describe('Photos views that answer late', () => {
     answers = {
       '/api/photos/overview': { index: true, photos: 3, is_admin: true, can_name: true, me: 'ann' },
       '/api/photos/map': MAP,
+      '/api/photos/timeline/months': { total: 1, months: [{ month: '2024-05', count: 1, places: [], covers: [] }] },
       '/api/photos/timeline': {
         total: 1,
         next_offset: null,
@@ -101,17 +102,17 @@ describe('Photos views that answer late', () => {
     expect(view().textContent).not.toContain('People in photos is off');
 
     const list = later();
-    answers['/api/photos/timeline'] = () => list.promise;
+    answers['/api/photos/timeline/months'] = () => list.promise;
     answers['/api/photos/folders'] = { path: '', crumbs: [], folders: [], state: 'ready', found: 0, days: [] };
     nav('timeline');
     app.setView('folders'); // the Timeline | Folders switch
-    list.open({ total: 1, next_offset: null, days: [{ date: '2024-05-02', count: 1, items: [photo(2)] }] });
+    list.open({ total: 1, months: [{ month: '2024-05', count: 1, places: [], covers: [] }] });
     await flush();
     expect(view().textContent).toContain('Photos has no folders to show yet');
     expect(view().querySelector('.pa-tile')).toBeNull();
   });
 
-  it('Shared albums (slow) then Map; Show more answering after a view change draws nothing', async () => {
+  it('Shared albums (slow) then Map; a month answering after a view change draws nothing', async () => {
     const albums = later();
     answers['/api/photos/shared-albums'] = () => albums.promise;
     nav('shared');
@@ -122,13 +123,10 @@ describe('Photos views that answer late', () => {
     expect(view().textContent).not.toContain('Holiday');
 
     const more = later();
-    answers['/api/photos/timeline'] = (url) =>
-      url.includes('offset=0')
-        ? { total: 2, next_offset: 1, days: [{ date: '2024-05-02', count: 1, items: [photo(1)] }] }
-        : more.promise;
+    answers['/api/photos/timeline'] = () => more.promise;
     nav('timeline');
     await flush();
-    view().querySelector('[data-pa-more]').click();
+    expect(view().querySelector('[data-pa-vt]')).not.toBeNull();
     nav('map');
     await flush();
     more.open({ total: 2, next_offset: null, days: [{ date: '2024-05-01', count: 1, items: [photo(3)] }] });
