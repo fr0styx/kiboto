@@ -292,15 +292,22 @@ def _place(part: str, digest: str, folder: str, name: str, known: set[str]) -> s
     stem, ext = os.path.splitext(name)
     for n in range(1, 1000):
         target = os.path.join(folder, name if n == 1 else f"{stem} ({n}){ext}")
-        if not os.path.exists(target):
+        try:  # the name is claimed first: two imports into one folder never land on each other (FM-24)
+            os.close(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        except FileExistsError:
+            if os.path.getsize(target) == os.path.getsize(part) and _sha256_file(target) == digest:
+                os.remove(part)
+                known.add(digest)
+                return None
+            continue
+        try:
             os.replace(part, target)
-            owned.like_folder(target)
-            known.add(digest)
-            return target
-        if os.path.getsize(target) == os.path.getsize(part) and _sha256_file(target) == digest:
-            os.remove(part)
-            known.add(digest)
-            return None
+        except OSError:
+            os.unlink(target)  # the claim, never someone's photo
+            raise
+        owned.like_folder(target)
+        known.add(digest)
+        return target
     os.remove(part)
     raise OSError(f"too many files named {name}")
 
@@ -328,6 +335,9 @@ def file_entry(e: Entry, when: float | None, destination: str, known: set[str]) 
     finally:
         if part and os.path.exists(part):
             os.remove(part)
+
+
+STALE_PART_S = 6 * 3600  # a part file not written for this long belongs to no running import
 
 
 class Importer:
@@ -372,16 +382,21 @@ class Importer:
             logger.warning("[PhotoImport] %s failed: %s", e.path, exc)
 
     def tidy(self) -> None:
-        """Removes the staging folder when it is empty (it is, unless the NAS stopped mid-copy),
-        and the one an import before 2.0.2 left under its old name."""
+        """Removes the staging folder when it is empty (it is, unless the NAS stopped mid-copy, or
+        another import into the same folder runs), and the one an import before 2.0.2 left under
+        its old name."""
         for name in (".kb-import", "." + "zn-import"):
             staging = os.path.join(self.destination, name)
             if not os.path.isdir(staging):
                 continue
             try:
                 for n in os.listdir(staging):
-                    if n.endswith(".part"):
-                        os.remove(os.path.join(staging, n))
+                    # another import into this folder may be writing its part now: only what a
+                    # stopped one left long ago goes (FM-24)
+                    # (st_ctime: the part is dated to the photo just before it is placed)
+                    p = os.path.join(staging, n)
+                    if n.endswith(".part") and time.time() - os.stat(p).st_ctime > STALE_PART_S:
+                        os.remove(p)
                 os.rmdir(staging)
             except OSError:
                 logger.debug("Could not tidy %s", staging, exc_info=True)  # kept: something else is in it

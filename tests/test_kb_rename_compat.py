@@ -17,8 +17,10 @@ def test_a_password_wrapped_under_the_old_name_still_signs_in():
     assert passwords.needs_rehash(old)  # the next sign-in stores it as Argon2id
 
 
-def test_an_old_import_staging_folder_is_tidied(tmp_path):
+def test_an_old_import_staging_folder_is_tidied(tmp_path, monkeypatch):
     from backend.services import photo_import
+
+    monkeypatch.setattr(photo_import, "STALE_PART_S", -1)  # parts a stopped import left long ago
 
     for name in (".kb-import", "." + "zn-import"):
         os.makedirs(tmp_path / name)

@@ -740,6 +740,8 @@ Activity: file changes are no longer kept or shown past 90 days when few are wri
 
 Photos: adding phone folders by themselves no longer puts back a folder Kib was told to forget, tries again after a failed add, and a folder taken off Kib's list starts again in both Photos and Videos.
 
+Photos: two imports into the same folder at once (iCloud, Takeout) no longer overwrite or remove each other's photos.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

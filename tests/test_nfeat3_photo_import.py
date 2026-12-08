@@ -232,3 +232,35 @@ def test_the_api_inspects_and_starts(client, auth_headers, tmp_path, monkeypatch
         "/api/media/photo-import", json={"source": str(empty), "destination": str(root / "x")}, headers=auth_headers
     )
     assert none.status_code == 400
+
+
+def test_two_imports_into_one_folder_keep_each_others_files(tmp_path, monkeypatch):
+    """FM-24: a name is claimed before the photo is moved onto it, a failed move takes back only
+    its claim, and tidying leaves another import's part file alone until it is long stale."""
+    folder = tmp_path / "2026" / "12"
+    folder.mkdir(parents=True)
+    (folder / "IMG_1234.HEIC").write_bytes(b"theirs")
+    part = tmp_path / "mine.part"
+    part.write_bytes(b"mine")
+    digest = photo_import._sha256_file(str(part))
+
+    def refuse(src, dst):
+        raise OSError("disk gone")
+
+    monkeypatch.setattr(photo_import.os, "replace", refuse)
+    with pytest.raises(OSError):
+        photo_import._place(str(part), digest, str(folder), "IMG_1234.HEIC", set())
+    monkeypatch.undo()
+    assert sorted(p.name for p in folder.iterdir()) == ["IMG_1234.HEIC"]
+    assert (folder / "IMG_1234.HEIC").read_bytes() == b"theirs"
+    placed = photo_import._place(str(part), digest, str(folder), "IMG_1234.HEIC", set())
+    assert placed == str(folder / "IMG_1234 (2).HEIC") and (folder / "IMG_1234.HEIC").read_bytes() == b"theirs"
+
+    staging = tmp_path / ".kb-import"
+    staging.mkdir()
+    (staging / ".kb-import-abc.part").write_bytes(b"being written")
+    photo_import.Importer(str(tmp_path), str(tmp_path)).tidy()
+    assert (staging / ".kb-import-abc.part").exists()  # another import's: kept
+    monkeypatch.setattr(photo_import, "STALE_PART_S", -1)
+    photo_import.Importer(str(tmp_path), str(tmp_path)).tidy()
+    assert not staging.exists()
