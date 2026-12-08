@@ -373,6 +373,7 @@ export default {
   "now.cores_used": "{n, plural, one {≈ {cores} core} other {≈ {cores} cores}}",
   "now.drives_awake": "{n, plural, one {The drive is awake.} other {All # drives are awake.}}",
   "now.jobs_title": "{n, plural, one {# job running} other {# jobs running}}",
+  "now.load_cores": "{n, plural, one {on # core} other {on # cores}}",
   "now.n_drives": "{n, plural, one {# drive} other {# drives}}",
   "nsfn.processed": "Processed {n, plural, one {# packet} other {# packets}}",
   "nsfn.summary_counts": "{drops} dropped · {sq} time squeezes across {cpus, plural, one {# CPU} other {# CPUs}}",

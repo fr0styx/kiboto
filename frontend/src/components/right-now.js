@@ -182,7 +182,79 @@ function tile(label, value, sub = '', pct = null, cls = '') {
   return box;
 }
 
-/** Processor, memory, drives and load at a glance. */
+/** Bytes a second in the reader's numbers ("1.2 MB/s"); copied from the chart's, not imported. */
+export function rate(bytesSec) {
+  let val = Number(bytesSec) || 0;
+  if (val <= 0) return '0 B/s';
+  const units = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
+  let i = 0;
+  while (val >= 1024 && i < units.length - 1) {
+    val /= 1024;
+    i++;
+  }
+  return `${formatFixed(val, i === 0 ? 0 : 1)} ${units[i]}`;
+}
+
+/** The network in and out now, from the live stats. */
+function netTile(s) {
+  const net = s.net || {};
+  const rx = Number(net.rx_rate);
+  const tx = Number(net.tx_rate);
+  if (!Number.isFinite(rx) || !Number.isFinite(tx)) return null;
+  const box = tile(t('mch.net_name', 'Network'), `↓ ${rate(rx)}`, `↑ ${rate(tx)}`);
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', t('now.net_said', 'Network: in {rx}, out {tx}', { rx: rate(rx), tx: rate(tx) }));
+  return box;
+}
+
+/** The hottest reading: the processor or an awake drive, whichever is hotter, and which. */
+export function hottest(s) {
+  const st = s || {};
+  let best = null;
+  const cpu = Number(st.cpu && st.cpu.temp);
+  if (Number.isFinite(cpu) && cpu > 0) best = { temp: cpu, what: t('now.cpu', 'Processor') };
+  for (const d of Array.isArray(st.disks) ? st.disks : []) {
+    const temp = Number(d && d.temp);
+    if (!d || d.standby || !Number.isFinite(temp) || temp <= 0) continue;
+    if (!best || temp > best.temp)
+      best = { temp, what: t('now.hot_drive', 'Drive {name}', { name: d.name || d.dev || '' }) };
+  }
+  return best;
+}
+
+/** Kib's accelerator (a graphics processor or an NPU), only when the stats measure one. */
+function accelTile(s) {
+  const kind = s.ai_accelerator;
+  const dev = kind === 'gpu' || kind === 'npu' ? s[kind] : null;
+  const util = Number(dev && dev.util_pct);
+  if (!dev || !dev.present || dev.util_pct == null || !Number.isFinite(util)) return null;
+  const label = kind === 'gpu' ? t('now.accel_gpu', 'Graphics processor') : t('now.accel_npu', 'AI processor');
+  return tile(label, `${Math.round(util)}%`, t('now.accel_sub', 'used by Kib'), util);
+}
+
+/** The load beside the cores it is shared by ("6.84 on 8 cores"), coloured by the load per core. */
+function loadTile(s) {
+  const load = loadLine(s);
+  if (!load) return null;
+  const cores = coresOf(s);
+  const l = s.cpu.load_avg.map((v) => formatFixed(Number(v) || 0, 2));
+  const perCore = ((Number(s.cpu.load_avg[0]) || 0) / cores) * 100;
+  const box = tile(
+    t('now.load_label', 'Load'),
+    l[0],
+    t('now.load_cores', '{n, plural, one {on # core} other {on # cores}}', { n: cores }),
+    perCore
+  );
+  box.append(
+    el('span', 'right-now-tile-sub', t('now.load_sub', '5 and 15 min: {rest}', { rest: l.slice(1).join(' · ') }))
+  );
+  box.classList.add('right-now-load');
+  box.toggleAttribute('data-advanced-only', true); // an expert's figure: shown with Advanced on (UI-16)
+  box.title = load;
+  return box;
+}
+
+/** Processor, memory, Kib's accelerator, network, the hottest reading, drives and load at a glance. */
 export function rightNowTiles(stats) {
   const s = stats || {};
   const out = [];
@@ -197,25 +269,22 @@ export function rightNowTiles(stats) {
       : '';
     out.push(tile(t('now.mem', 'Memory'), `${Math.round(mem)}%`, sub, mem));
   }
+  const hot = hottest(s);
   const disks = (Array.isArray(s.disks) ? s.disks : []).filter((d) => d && !d.is_nvme);
-  if (disks.length) {
-    const awake = disks.filter((d) => !d.standby).length;
-    out.push(tile(t('now.drives', 'Drives'), `${awake} / ${disks.length}`, t('now.drives_sub', 'awake')));
-  }
-  const load = loadLine(stats);
-  if (load) {
-    const l = s.cpu.load_avg.map((v) => formatFixed(Number(v) || 0, 2));
-    const box = tile(
-      t('now.load_label', 'Load'),
-      l[0],
-      t('now.load_sub', '5 and 15 min: {rest}', { rest: l.slice(1).join(' · ') })
-    );
-    box.classList.add('right-now-load');
-    box.toggleAttribute('data-advanced-only', true); // an expert's figure: shown with Advanced on (UI-16)
-    box.title = load;
-    out.push(box);
-  }
-  return out;
+  out.push(
+    accelTile(s),
+    netTile(s),
+    hot && tile(t('now.hottest', 'Hottest'), `${Math.round(hot.temp)} °C`, hot.what),
+    disks.length
+      ? tile(
+          t('now.drives', 'Drives'),
+          `${disks.filter((d) => !d.standby).length} / ${disks.length}`,
+          t('now.drives_sub', 'awake')
+        )
+      : null,
+    loadTile(s)
+  );
+  return out.filter(Boolean);
 }
 
 function panel(title, extra = null) {

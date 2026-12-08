@@ -13,6 +13,9 @@ import {
   appUse,
   appLabel,
   loadCatalogNames,
+  rightNowTiles,
+  hottest,
+  rate,
 } from '../components/right-now.js';
 
 const inspector = vi.hoisted(() => vi.fn());
@@ -233,5 +236,73 @@ describe('Apps by use counts the processor like the rest of the page', () => {
     renderRightNow(mount, BUSY, []);
     expect(mount.querySelector('button.right-now-row')).toBeNull();
     expect(mount.querySelectorAll('.right-now-rows li').length).toBe(2);
+  });
+});
+
+describe('the Now tiles say what a number means', () => {
+  const texts = (stats) => rightNowTiles(stats).map((t) => t.textContent);
+
+  it('gives the load its cores, coloured by the load on each core', () => {
+    const busy = rightNowTiles({ cpu: { util: 50, cores: 8, load_avg: [6.84, 5, 4] } }).find((t) =>
+      t.classList.contains('right-now-load')
+    );
+    expect(busy?.textContent).toBe('Load6.84on 8 cores5 and 15 min: 5.00 · 4.00');
+    expect(busy?.querySelector('.right-now-bar')?.className).toBe('right-now-bar is-warn'); // 0.86 a core
+    expect(busy?.hasAttribute('data-advanced-only')).toBe(true);
+    const calm = rightNowTiles({ cpu: { util: 5, cores: 8, load_avg: [2, 1, 1] } }).find((t) =>
+      t.classList.contains('right-now-load')
+    );
+    expect(calm?.querySelector('.right-now-bar')?.className).toBe('right-now-bar'); // 2 on 8 cores is calm
+    expect(texts({ cpu: { util: 5, cores: 1, load_avg: [0.5, 0, 0] } }).pop()).toContain('on 1 core');
+  });
+
+  it('adds the network now and the hottest reading, and says which', () => {
+    const stats = {
+      cpu: { util: 5, temp: 48 },
+      net: { rx_rate: 1258291, tx_rate: 2048 },
+      disks: [
+        { name: 'sda', temp: 51, standby: false },
+        { name: 'sdb', temp: 60, standby: true },
+        { name: 'nvme0n1', temp: 44, is_nvme: true },
+      ],
+    };
+    const all = rightNowTiles(stats);
+    const net = all.find((t) => t.textContent?.startsWith('Network'));
+    expect(net?.textContent).toBe('Network↓ 1.2 MB/s↑ 2.0 KB/s');
+    expect(net?.getAttribute('aria-label')).toBe('Network: in 1.2 MB/s, out 2.0 KB/s');
+    expect(texts(stats)).toContain('Hottest51 °CDrive sda');
+    expect(hottest({ cpu: { temp: 70 }, disks: [{ name: 'sda', temp: 51 }] })?.what).toBe('Processor');
+    expect(hottest({ cpu: {}, disks: [{ standby: true, temp: 40 }] })).toBeNull();
+    expect(rate(0)).toBe('0 B/s');
+    expect(rate(500)).toBe('500 B/s');
+    expect(texts({ cpu: { util: 5 }, net: {} }).some((x) => x.startsWith('Network'))).toBe(false);
+  });
+
+  it("shows Kib's accelerator only when the stats measure one", () => {
+    const gpu = { present: true, util_pct: 37.4 };
+    expect(texts({ ai_accelerator: 'gpu', gpu })).toContain('Graphics processor37%used by Kib');
+    expect(texts({ ai_accelerator: 'npu', npu: { present: true, util_pct: 5 } })).toContain(
+      'AI processor5%used by Kib'
+    );
+    expect(texts({ ai_accelerator: '', gpu })).toEqual([]);
+    expect(texts({ ai_accelerator: 'gpu', gpu: { present: true, util_pct: null } })).toEqual([]);
+    expect(texts({ ai_accelerator: 'npu', npu: { present: false, util_pct: 3 } })).toEqual([]);
+  });
+
+  it('keeps the drives tile, in a grid that wraps', () => {
+    const all = texts({
+      cpu: { util: 5, temp: 40, cores: 4, load_avg: [1, 1, 1] },
+      mem: { pct: 20 },
+      net: { rx_rate: 1, tx_rate: 1 },
+      disks: [{ name: 'sda', standby: false, temp: 30 }],
+    });
+    expect(all.map((x) => x.split(/[0-9↓]/)[0])).toEqual([
+      'Processor',
+      'Memory',
+      'Network',
+      'Hottest',
+      'Drives',
+      'Load',
+    ]);
   });
 });

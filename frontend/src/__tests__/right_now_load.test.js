@@ -27,7 +27,11 @@ describe('Right now: the load', () => {
     const tile = /** @type {HTMLElement} */ (document.querySelector('.right-now-load'));
     expect(tile.title).toBe('Load (1, 5, 15 min): 0.10 · 0.20 · 0.30'); // the whole line on hover
     expect(tile.querySelector('.right-now-tile-value').textContent).toBe('0.10');
-    expect(tile.querySelector('.right-now-tile-sub').textContent).toBe('5 and 15 min: 0.20 · 0.30');
+    // the cores that share it, then the 5 and 15 minute figures
+    expect([...tile.querySelectorAll('.right-now-tile-sub')].map((n) => n.textContent)).toEqual([
+      'on 1 core',
+      '5 and 15 min: 0.20 · 0.30',
+    ]);
     expect(tile.hasAttribute('data-advanced-only')).toBe(true); // an expert's figure (UI-16)
     renderRightNow(document.getElementById('right-now'), { cpu: { util: 3 } }, []);
     expect(document.querySelector('.right-now-load')).toBeNull();

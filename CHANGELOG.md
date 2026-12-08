@@ -986,6 +986,8 @@ Settings → Performance opens on Right now, its first tab; History is the secon
 
 Apps by use names App Center apps by their App Center name, shows the image beside a container that only has Docker's made-up name, and opens an app's details from its row.
 
+Performance → Right now: the load says how many cores share it and is coloured by the load per core; new tiles show the network now and the hottest temperature (processor or drive, and which), and Kib's graphics processor or NPU when it has one.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 
