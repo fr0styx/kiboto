@@ -742,6 +742,8 @@ Photos: adding phone folders by themselves no longer puts back a folder Kib was 
 
 Photos: two imports into the same folder at once (iCloud, Takeout) no longer overwrite or remove each other's photos.
 
+Uploads: the older phone inbox now counts against the person's space and, like whole-file uploads, keeps 1 GB of the pool free; unfinished send-me-files uploads stay out of folder downloads.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

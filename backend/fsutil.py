@@ -423,7 +423,7 @@ def is_protected(path: str) -> bool:
 def left_out_of_downloads(name: str) -> bool:
     """A name a folder download never carries (SET-01): the folder's Recycle Bin, which the file list
     does not show either, and uploads that are not finished."""
-    return name == ".RecycleBin" or name.startswith((".kiboto_tmp_", ".kiboto_staging_"))
+    return name == ".RecycleBin" or name.startswith((".kiboto_tmp_", ".kiboto_staging_", ".kb-upload-"))
 
 
 def prune_download(dirpath: str, dirnames: list[str], filenames: list[str]) -> None:

@@ -87,11 +87,18 @@ async def fs_inbox_upload(
         name = f"shared{name}"
     await asyncio.to_thread(owned.make_dirs, inbox)
     target = os.path.join(inbox, name)
-    staging = os.path.join(inbox, f".kiboto_tmp_{secrets.token_hex(8)}")
+    hold = secrets.token_hex(8)
+    # the person's quota and the free-space floor, as every other upload (FM-16)
+    allowed = await asyncio.to_thread(_hold_whole, principal, inbox, name, request, hold)
+    staging = os.path.join(inbox, f".kiboto_tmp_{hold}")
     try:
+        written = 0
         async with aiofiles.open(staging, "wb") as f_out:
             async for chunk in request.stream():
                 if chunk:
+                    written += len(chunk)
+                    if allowed is not None and written > allowed:
+                        raise ApiError(507, "This upload would go over your space.", error="over_quota")
                     await f_out.write(chunk)
         landed = await asyncio.to_thread(move_to_free_name, staging, inbox, name)
         if landed is None:
@@ -99,6 +106,7 @@ async def fs_inbox_upload(
         target = landed
         owned.like_folder(target)
     finally:
+        _release(principal, hold)
         if os.path.exists(staging):
             os.remove(staging)
     await asyncio.to_thread(_observe, "write", target, principal)
@@ -106,6 +114,30 @@ async def fs_inbox_upload(
     malware_scan.queue_scan(target, "inbox", getattr(principal, "username", "") or "")  # NFEAT-11
     name = os.path.basename(target)
     return {"status": "ok", "path": target, "name": os.path.basename(target)}
+
+
+def _hold_whole(principal: AuthenticatedPrincipal, folder: str, name: str, request: Request, hold: str) -> int | None:
+    """For a file sent whole: its declared size held against the person's quota (released with
+    _release) and checked against the free-space floor; how many bytes it may still write."""
+    from backend.services.user_spaces import QuotaExceeded, check_upload, release_upload
+
+    declared = int(request.headers.get("content-length") or 0)
+    try:
+        allowed = check_upload(principal.username, os.path.join(folder, name), declared, key=hold)
+    except QuotaExceeded as e:
+        raise ApiError(507, str(e), error="over_quota") from None
+    try:
+        _room_for(folder, declared)
+    except ApiError:
+        release_upload(principal.username, hold)
+        raise
+    return allowed
+
+
+def _release(principal: AuthenticatedPrincipal, hold: str) -> None:
+    from backend.services.user_spaces import release_upload
+
+    release_upload(principal.username, hold)
 
 
 # An upload onto a name that is taken (SET-05). It used to replace the file with no question and
@@ -216,6 +248,11 @@ async def fs_upload(
         allowed = check_upload(principal.username, file_path, declared, key=hold)
     except QuotaExceeded as e:
         raise ApiError(507, str(e), error="over_quota") from None
+    try:
+        await asyncio.to_thread(_room_for, target_canonical, declared)  # the free-space floor (FM-16)
+    except ApiError:
+        release_upload(principal.username, hold)
+        raise
 
     staging_file = os.path.join(target_canonical, f".kiboto_tmp_{hold}_{filename}")
     try:
@@ -434,7 +471,7 @@ def _room_for(folder: str, need: int) -> None:
     if free - need < UPLOAD_FREE_FLOOR:
         raise ApiError(
             507,
-            "Not enough free space for this file. While it arrives it needs twice its size free, plus 1 GB.",
+            "Not enough free space for this file: 1 GB of the pool always stays free.",
             error="disk_full",
         )
 

@@ -76,3 +76,34 @@ def test_a_chunked_upload_needs_twice_its_size_free_until_it_is_joined(client, a
     free[0] = UPLOAD_FREE_FLOOR + 10
     end = client.post("/api/fs/upload/complete", json={"upload_id": uid}, headers=auth_headers)
     assert end.status_code == 200, end.text
+
+
+def test_whole_uploads_and_the_phone_inbox_keep_the_floor_and_the_quota(client, auth_headers, updir, monkeypatch):
+    """FM-16: a file sent whole (/fs/upload) and the older phone inbox keep the 1 GB floor, and the
+    inbox counts against the person's quota like every other upload."""
+    from backend.api import fs as fs_api
+    from backend.api.files.uploads import UPLOAD_FREE_FLOOR
+    from backend.fsutil import left_out_of_downloads
+    from backend.services import user_spaces
+
+    monkeypatch.setattr(
+        fs_api.shutil, "disk_usage", lambda p: shutil._ntuple_diskusage(10**12, 0, UPLOAD_FREE_FLOOR + 5)
+    )
+    whole = client.post(
+        "/api/fs/upload", params={"path": updir, "filename": "a.bin"}, content=b"0123456789", headers=auth_headers
+    )
+    assert whole.status_code == 507 and whole.json()["error"] == "disk_full", whole.text
+    inbox = client.post("/api/fs/inbox", params={"filename": "b.bin"}, content=b"0123456789", headers=auth_headers)
+    assert inbox.status_code == 507 and inbox.json()["error"] == "disk_full", inbox.text
+    monkeypatch.setattr(fs_api.shutil, "disk_usage", lambda p: shutil._ntuple_diskusage(10**12, 0, 10**11))
+
+    def over(*a, **k):
+        raise user_spaces.QuotaExceeded(9 * 1024**3, 10 * 1024**3, 2 * 1024**3)
+
+    monkeypatch.setattr(user_spaces, "check_upload", over)
+    inbox = client.post("/api/fs/inbox", params={"filename": "b.bin"}, content=b"0123456789", headers=auth_headers)
+    assert inbox.status_code == 507 and inbox.json()["error"] == "over_quota", inbox.text
+    monkeypatch.setattr(user_spaces, "check_upload", lambda *a, **k: 4)
+    inbox = client.post("/api/fs/inbox", params={"filename": "b.bin"}, content=b"0123456789", headers=auth_headers)
+    assert inbox.status_code == 507 and inbox.json()["error"] == "over_quota", inbox.text
+    assert left_out_of_downloads(".kb-upload-0a1b2c.part")
