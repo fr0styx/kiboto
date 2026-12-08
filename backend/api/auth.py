@@ -51,6 +51,7 @@ from backend.paging import PageParams
 from backend.password_policy import password_problem, said_of
 from backend.passwords import hash_password, is_legacy_hash, needs_rehash, verify_password
 from backend.services import admin_copy, mfa_policy
+from backend.settings import test_mode as _testing
 from backend.totp import (
     generate_qr_svg,
     generate_recovery_codes,
@@ -840,6 +841,19 @@ def setup_mfa(request: Request):
     }
 
 
+def _end_open_drives(username: str) -> None:
+    """Two-factor on: the account password no longer opens the shared folders, but Samba only refuses
+    new sessions, so an open mapped drive kept using it. Its open sessions end, as at the first
+    passkey (api/passkeys._own_smb_password), and the drive asks for the shared folders' own
+    password. Not while tests run: the test machine's own Samba is left alone, as users_db's
+    sign-in hook leaves its SFTP and WebDAV."""
+    if _testing():
+        return
+    from backend.services import smb_sessions
+
+    smb_sessions.close_person(username)
+
+
 @router.post("/auth/mfa/enable")
 async def enable_mfa(data: MfaEnableRequest, request: Request):
     user = _get_authenticated_user(request)
@@ -899,6 +913,7 @@ async def enable_mfa(data: MfaEnableRequest, request: Request):
     from backend.users_db import seal_smb_for_two_factor
 
     seal_smb_for_two_factor(user["id"])  # SMB needs its own password from now on (SEC-28)
+    await run_in_threadpool(_end_open_drives, user["username"])
 
     log_security_event(
         "auth.mfa.enabled",

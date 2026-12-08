@@ -298,6 +298,8 @@ A private-folders folder left on Kiboto OS's system disk by an earlier install i
 
 Adding a first passkey stops the account password working over SFTP and WebDAV at once, not a few minutes later.
 
+Turning on two-step sign-in ends the person's open network drive connections, so a drive mapped with the account password has to use the shared folders' own password.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
