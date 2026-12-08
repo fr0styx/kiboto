@@ -68,6 +68,16 @@ HARDENING = (
 TPM_GROUP_UMASK = ("", "0007")  # "": the web user's own group
 QEMU_GROUP_UMASK = ("users", "0002")
 _CPUS = re.compile(r"[0-9]{1,4}")
+# a unit Force off just ended still runs its stop command for a moment: systemd keeps its name until
+# it is inactive (or failed), and a start in that moment was refused with "already loaded"
+UNIT_GONE_SECS = 10.0
+UNIT_GONE_POLL = 0.2
+_BUSY_STATES = ("active", "activating", "deactivating", "reloading")
+STILL_STOPPING = "The machine is still stopping from its last run. Start it again in a few seconds."
+
+
+class StillStopping(ValueError):
+    """The machine's unit from its last run did not go within UNIT_GONE_SECS."""
 
 
 def vm_socket_dir(vm_id: str) -> str:
@@ -264,6 +274,25 @@ def machine_user() -> str:
     return VM_USER
 
 
+def wait_unit_gone(
+    unit: str,
+    run: Run,
+    clock: Callable[[], float] = time.monotonic,
+    pause: Callable[[float], object] = time.sleep,
+    secs: float = UNIT_GONE_SECS,
+) -> bool:
+    """Root: waits until the unit is no longer active or on its way down (inactive, failed, or not
+    known); False when it is still there after `secs`."""
+    deadline = clock() + secs
+    while True:
+        done = run(["systemctl", "show", "-p", "ActiveState", "--value", unit], timeout=15)
+        if done.returncode != 0 or (done.stdout or "").strip() not in _BUSY_STATES:
+            return True
+        if clock() >= deadline:
+            return False
+        pause(UNIT_GONE_POLL)
+
+
 def start_here(
     vm_id: str,
     argv: list[str],
@@ -274,10 +303,13 @@ def start_here(
     here: str = "",
     find: Callable[[str], str] | None = None,
     cpus: str = "",
+    clock: Callable[[], float] = time.monotonic,
+    pause: Callable[[float], object] = time.sleep,
 ) -> int:
     """Root: starts `argv` (QEMU, or swtpm for tpm) in the machine's own unit, as Kiboto's user.
     Returns its process id (0 when it did not start). Only those programs, only absolute paths.
-    `cpus` ("2,3"): the processors the machine is kept to (CPUAffinity=; taskset can't start here)."""
+    `cpus` ("2,3"): the processors the machine is kept to (CPUAffinity=; taskset can't start here).
+    A unit of the last run still on its way down is waited for (StillStopping when it stays)."""
     run = run or _run
     affinity = cpu_affinity(cpus)
     unit = unit_of(vm_id, tpm)
@@ -304,6 +336,8 @@ def start_here(
         run(["systemctl", "stop", unit], timeout=30)
         if user != "root":  # state an earlier swtpm made 0640 in its own group: Kiboto's to read too
             share_tpm_state_here(os.path.join(os.path.dirname(log_path), "tpm"), user)
+    if not wait_unit_gone(unit, run, clock, pause):
+        raise StillStopping(STILL_STOPPING)
     run(["systemctl", "reset-failed", unit], timeout=15)  # the last run's end, kept for its exit status
     cmd = [
         "systemd-run",

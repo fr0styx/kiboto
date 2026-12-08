@@ -856,6 +856,8 @@ Check the signature no longer says "Signature does not match" for a signed image
 
 Starting an app from the Apps list now says why Docker refused (a port in use and by which app, or a missing folder) and offers Change the port or Make the folder, as the details window does.
 
+Starting a virtual machine right after Force off no longer fails with a server error: Kiboto waits for the last run to finish stopping, and says so in plain words if it takes too long.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

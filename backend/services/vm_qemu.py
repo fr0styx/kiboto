@@ -1170,6 +1170,9 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
         return True, None
     except Exception as e:
         err_msg = str(e)
+        if vm_unit.STILL_STOPPING in err_msg:  # its last run's unit is still going down: not a fault
+            logger.warning("[VM-%s] not started yet: its last run is still stopping", vm_id)
+            return False, vm_unit.STILL_STOPPING
         logger.error("Exception spawning QEMU for VM '%s': %s", target_vm["name"], err_msg)
         with open(err_log_path, "w", encoding="utf-8") as f:
             f.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Exception starting QEMU: {err_msg}\n")

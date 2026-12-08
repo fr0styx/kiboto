@@ -11380,6 +11380,7 @@ export default {
   "srv.vmx_preset_no_image": "Download {name} first.",
   "srv.vmx_preset_bad_cloud": "Choose an Ubuntu or Debian cloud image.",
   "srv.vmx_still_copying": "Its disks are still being copied. It can start when the job is done.",
+  "srv.vmx_still_stopping": "The machine is still stopping from its last run. Start it again in a few seconds.",
   "srv.vmx_must_be_off": "Shut the machine down first: its disks must hold still while they are copied.",
   "srv.vmx_tpm_unreadable": "The machine's TPM state could not be read, so the clone was not made. Start the machine once and try again.",
   "srv.vmx_name_bad": "A name has 2 to 64 letters, digits, hyphens or underscores, and no spaces.",

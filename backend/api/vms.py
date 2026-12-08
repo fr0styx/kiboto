@@ -1655,12 +1655,22 @@ def start_warnings(target_vm: dict[str, Any]) -> list[dict[str, Any]]:
     return []
 
 
+def _refuse_if_still_stopping(err_msg: str | None) -> None:
+    """A start right after Force off, while the last run's unit is still going down: a 409 in plain
+    words (try again), not a failed start; nothing is recorded as the machine's error."""
+    from backend.services import vm_unit, vm_view
+
+    if err_msg == vm_unit.STILL_STOPPING:
+        raise vm_view.refusal(409, err_msg, "vm_still_stopping", "srv.vmx_still_stopping")
+
+
 async def _start(vm_id: str, target_vm: dict[str, Any], vnc_port: int) -> dict[str, Any]:
     """Starts the machine and returns the fields to save."""
     await asyncio.to_thread(_start_checks, vm_id, target_vm)
     vm_guest._forget_vm_ip(vm_id)
     ok, err_msg = await asyncio.to_thread(vm_qemu._start_qemu, target_vm, vnc_port)
     if not ok:
+        _refuse_if_still_stopping(err_msg)
         await asyncio.to_thread(vm_qemu.save_fields, vm_id, {"state": "stopped", "last_error": err_msg})
         raise ShownServerError(
             f"Failed to start virtual machine '{target_vm['name']}': {err_msg}", error="vm_start_failed"
@@ -1706,6 +1716,7 @@ async def execute_vm_action(
             await asyncio.sleep(0.5)
             ok, err_msg = await asyncio.to_thread(vm_qemu._start_qemu, target_vm, vnc_port)
             if not ok:
+                _refuse_if_still_stopping(err_msg)
                 await asyncio.to_thread(vm_qemu.save_fields, vm_id, {"state": "stopped", "last_error": err_msg})
                 # the cause is shown: every 500 was replaced by one generic sentence (SET-14)
                 raise ShownServerError(
