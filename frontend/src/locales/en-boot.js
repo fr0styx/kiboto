@@ -694,6 +694,7 @@ export default {
   "srv.fm_bad_name": "That name can't be used: it can't be empty, \".\" or \"..\", or contain slashes.",
   "srv.fm_batch_clash": "Two items would both be called \"{name}\". Give each its own name.",
   "srv.fm_batch_loop": "\"{name}\" is part of a ring of names (A to B, B to A). Rename one of them in two steps.",
+  "srv.fm_mkdir_not_writable": "Kiboto may not write in {parent}: it is locked or read-only.",
   "srv.fm_name_taken": "There is already something called \"{name}\" here. Choose another name.",
   "srv.fw_home_bad": "Not a home network: {nets}. Type a network like 198.51.100.0/24.",
   "srv.fw_home_self": "You are connected from a network that would no longer be home. Add it, or tick \"Kiboto (this page)\" first, or you would shut yourself out.",

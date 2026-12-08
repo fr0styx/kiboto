@@ -2000,6 +2000,7 @@ export default {
   "srv.own_app_name_taken": "已存在名为 {name} 的应用。请在 Stacks 中打开它进行修改。",
   "srv.own_app_folder_has_file": "{folder} 中已有应用文件。请换一个名字，或先删除该文件。",
   "srv.fm_bad_name": "这个名称不能用：不能为空、不能是“.”或“..”，也不能包含斜杠。",
+  "srv.fm_mkdir_not_writable": "Kiboto 无法写入 {parent}：该文件夹已锁定或为只读。",
   "srv.photo_orient_upright": "正向",
   "srv.photo_orient_mirrored": "左右镜像",
   "srv.photo_orient_half_turn": "上下颠倒",

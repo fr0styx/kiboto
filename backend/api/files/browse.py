@@ -4,6 +4,7 @@ Part of backend/api/fs.py, split out by ARC-5."""
 
 import asyncio
 import contextlib
+import errno
 import json
 import os
 import re
@@ -20,6 +21,7 @@ from backend import owned, places
 from backend.api.files.common import _contained
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
+from backend.errors import ApiError, said
 from backend.fsutil import is_protected, resolve_within, root_for
 from backend.ignored_errors import ignored
 from backend.models.schemas import MkdirRequest
@@ -764,6 +766,14 @@ def _do_mkdir(path: str):
         owned.make_dirs(target)  # like the folder it is made in, so its people can put files in it
     except OSError as e:
         logger.warning(f"[MKDIR] Failed to create {target}: {e}")
+        if isinstance(e, PermissionError) or e.errno in (errno.EPERM, errno.EACCES, errno.EROFS):
+            # a locked (immutable) or read-only parent, or no right to write there: said, not a 500
+            raise ApiError(
+                403,
+                f"Kiboto may not write in {parent}: it is locked or read-only.",
+                "folder_not_writable",
+                text=said("fm_mkdir_not_writable", parent=parent),
+            ) from e
         raise HTTPException(status_code=500, detail="Unable to create folder.") from e
     return {"status": "ok", "path": target}
 

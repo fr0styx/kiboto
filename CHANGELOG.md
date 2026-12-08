@@ -864,6 +864,8 @@ When an app cannot start because its port is taken, Kiboto names the app that ho
 
 Drive Health on a Kiboto OS machine in a VM shows the history, timeline and copy-to-spare state of its virtio disks, and names them "Virtio block device" instead of a vendor number.
 
+Making a folder inside a locked or read-only folder now says so in plain words instead of reporting a server error.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

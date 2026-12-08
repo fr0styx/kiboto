@@ -2000,6 +2000,7 @@ export default {
   "srv.own_app_name_taken": "Une app nommée {name} existe déjà. Ouvrez-la depuis Stacks pour la modifier.",
   "srv.own_app_folder_has_file": "{folder} contient déjà un fichier d'app. Choisissez un autre nom, ou supprimez d'abord ce fichier.",
   "srv.fm_bad_name": "Ce nom n'est pas possible : il ne peut pas être vide, « . » ou « .. », ni contenir de barres obliques.",
+  "srv.fm_mkdir_not_writable": "Kiboto ne peut pas écrire dans {parent} : le dossier est verrouillé ou en lecture seule.",
   "srv.photo_orient_upright": "Droite",
   "srv.photo_orient_mirrored": "En miroir",
   "srv.photo_orient_half_turn": "À l'envers",

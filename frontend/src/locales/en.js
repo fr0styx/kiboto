@@ -2000,6 +2000,7 @@ export default {
   "srv.own_app_name_taken": "An app named {name} exists already. Open it from Stacks to change it.",
   "srv.own_app_folder_has_file": "{folder} already holds an app file. Choose another name, or remove that file first.",
   "srv.fm_bad_name": "That name can't be used: it can't be empty, \".\" or \"..\", or contain slashes.",
+  "srv.fm_mkdir_not_writable": "Kiboto may not write in {parent}: it is locked or read-only.",
   "srv.photo_orient_upright": "Upright",
   "srv.photo_orient_mirrored": "Mirrored",
   "srv.photo_orient_half_turn": "Turned upside down",
