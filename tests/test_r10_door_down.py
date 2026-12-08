@@ -80,3 +80,30 @@ def test_an_older_door_that_runs_is_not_called_down(monkeypatch):
     with pytest.raises(PermissionError) as e:
         door.via("x.new", _denied)
     assert not isinstance(e.value, door.RootServiceDown)
+
+
+def test_a_read_only_system_folder_or_a_failing_root_tool_says_the_same(monkeypatch):
+    """VM trial 31 (C5): with the door stopped, start-once gave a bare 500 instead of saying so."""
+    import errno
+    import subprocess
+
+    monkeypatch.setattr(door, "available", lambda sock=None: False)
+    monkeypatch.setattr(runtime, "without_root", lambda: True)
+
+    def read_only():
+        raise OSError(errno.EROFS, "Read-only file system: '/boot/grub/grubenv'")
+
+    def tool_failed():
+        raise subprocess.CalledProcessError(1, ["grub-editenv", "set"], output="", stderr="Permission denied")
+
+    for here in (read_only, tool_failed):
+        with pytest.raises(door.RootServiceDown):
+            door.via("boot.start_once", here)
+    # other failures stay what they are
+    with pytest.raises(FileNotFoundError):
+        door.via("x.read", lambda: (_ for _ in ()).throw(FileNotFoundError(2, "gone")))
+    with pytest.raises(ValueError):
+        door.via("x.read", lambda: (_ for _ in ()).throw(ValueError("not a copy")))
+    monkeypatch.setattr(runtime, "without_root", lambda: False)
+    with pytest.raises(subprocess.CalledProcessError):
+        door.via("boot.start_once", tool_failed)

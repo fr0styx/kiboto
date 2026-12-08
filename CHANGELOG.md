@@ -776,6 +776,8 @@ Kiboto OS: after Make permanent, passwords changed and passkeys or tokens remove
 
 Replication: when the other machine can't be reached or its identity changed, listing copies and bringing one back now say so, instead of "That copy is not on the replica".
 
+Kiboto OS: when the root service is stopped, actions such as starting once from a kept system copy now say "the root service is not running" instead of a bare server error.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -200,12 +200,20 @@ class RootServiceDown(PermissionError):
 def _here(here: Callable[..., Any], args: dict[str, Any]) -> Any:
     """`here(**args)` in this process. Where this process has no root (Kiboto OS), a door that does
     not answer cannot be stood in for: a permission error then says the root service is down."""
+    import errno
+    import subprocess
+
     try:
         return here(**args)
-    except PermissionError as e:
+    except (OSError, subprocess.CalledProcessError) as e:
         from backend import runtime
 
-        if runtime.without_root() and not isinstance(e, RootServiceDown):
+        # what root's tools say without root: a refusal, a read-only system folder (the service's
+        # ProtectSystem), or the tool itself exiting non-zero (btrfs, grub-editenv run as the web user)
+        lacks_root = isinstance(e, (PermissionError, subprocess.CalledProcessError)) or (
+            isinstance(e, OSError) and e.errno == errno.EROFS
+        )
+        if lacks_root and runtime.without_root() and not isinstance(e, RootServiceDown):
             raise RootServiceDown() from e
         raise
 
