@@ -904,6 +904,8 @@ File Explorer's Transfers button now opens the Jobs panel on your own copies and
 
 Transfers left the Start menu: your copies and uploads are in the Jobs panel (the ⇅ button in the top bar). Start's search still finds Transfers by name and opens the panel, and old pins and desktop shortcuts of it open it there too.
 
+On a phone the Jobs panel opens as a sheet from the bottom of the screen, as tall as its list, instead of taking the whole screen; Back closes it.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

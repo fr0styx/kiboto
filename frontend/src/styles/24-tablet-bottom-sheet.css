@@ -466,8 +466,9 @@ body.mobile-mode #desktop-widgets-container .cal-glance-bar {
     resize: none !important;
   }
 
-  /* 1. File Explorer & App Windows on Mobile */
-  body.mobile-mode .os-window,
+  /* 1. File Explorer & App Windows on Mobile (the Jobs panel is a sheet: 52-jobs-centre.css;
+     :where keeps this rule's weight, which the phone layout's own window rules count on) */
+  body.mobile-mode .os-window:where(:not(.jobs-centre-window)),
   body.mobile-mode .file-manager-window,
   body.mobile-mode .vm-manager-window,
   body.mobile-mode .containers-manager-window {
