@@ -262,6 +262,8 @@ Kiboto OS: Kiboto's web service now sees the system read-only except its own fol
 
 A ZFS pool taken in from another system mounts inside its own folder under the storage folder, never over the system's own folders; before allowing changes, Kiboto lists any of its folders that would mount elsewhere and moves them only after you agree.
 
+A pool can't be erased while any snapshot on it holds a compliance lock; the refusal names each snapshot and its date. Snapshots under a governance lock are named in the erase dialog.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

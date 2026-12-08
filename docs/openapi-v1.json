@@ -114461,7 +114461,7 @@
   },
   "/api/v1/storage/pools/{pool_id}/erase-plan": {
    "get": {
-    "description": "Which drives \"Delete pool and erase its drives\" would erase, each confirmed on disk (S29).",
+    "description": "Which drives \"Delete pool and erase its drives\" would erase, each confirmed on disk (S29).\nWhile a snapshot on the pool holds a compliance lock the erase is refused (409 pool_locked,\nnaming each and its date); governance locks come with the plan, for the dialog to warn\n(WORM-ERASE).",
     "operationId": "get_pool_erase_plan_api_v1_storage_pools__pool_id__erase_plan_get",
     "parameters": [
      {
@@ -114480,9 +114480,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Pool Erase Plan Api V1 Storage Pools  Pool Id  Erase Plan Get",
-         "type": "object"
+         "title": "Response Get Pool Erase Plan Api V1 Storage Pools  Pool Id  Erase Plan Get"
         }
        }
       },

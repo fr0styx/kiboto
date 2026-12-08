@@ -312,6 +312,7 @@
     "list_pools": "(self) -> list[StoragePool]",
     "list_shares": "(self) -> list[NetworkShare]",
     "list_snapshots": "(self, pool_id: str) -> list[dict[str, typing.Any]]",
+    "locked_snapshots": "(self, pool_id: str) -> list[dict[str, typing.Any]]",
     "make_share_folder": "(self, path: str, quota_bytes: int = 0) -> dict[str, typing.Any]",
     "readable_snapshot_path": "(self, snap: dict[str, typing.Any]) -> str",
     "rename_pool": "(self, pool_id: str, new_name: str) -> dict[str, typing.Any]",

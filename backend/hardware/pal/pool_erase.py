@@ -16,6 +16,7 @@ drives (decision A): mkfs.btrfs, blkid and wipefs work on files.
 import contextlib
 import os
 import re
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -260,6 +261,16 @@ def program_name(pid: int, proc: str = "") -> str:
         name = ""
     name = "".join(c for c in name if c.isprintable())
     return f"{name} ({pid})" if name else f"PID {pid}"
+
+
+def no_compliance_lock(p: dict[str, Any], locks: list[dict[str, Any]]) -> None:
+    """Refuses (EraseRefused) while any snapshot on the pool holds a compliance lock (WORM-ERASE): a
+    lock no one may lift before its date, the pool's erase included. Each is named with its date.
+    Governance locks do not refuse: the confirm dialog names them."""
+    held = [x for x in locks if x.get("mode") == "compliance"]
+    if held:
+        dates = ", ".join(f"{x['name']} (until {time.strftime('%Y-%m-%d', time.localtime(x['until']))})" for x in held)
+        raise EraseRefused(f"{p['name']} can't be erased while snapshots on it hold a compliance lock: {dates}.")
 
 
 def holders(p: dict[str, Any], run: Run, containers: list[dict[str, Any]]) -> None:

@@ -1114,8 +1114,11 @@ def _erase_guard(pool_id: str, req: PoolEraseRequest, principal: AuthenticatedPr
 
 
 @router.get("/pools/{pool_id}/erase-plan", dependencies=[Depends(require_scope("storage:admin"))])
-def get_pool_erase_plan(pool_id: PoolId) -> dict[str, Any]:
-    """Which drives "Delete pool and erase its drives" would erase, each confirmed on disk (S29)."""
+def get_pool_erase_plan(pool_id: PoolId) -> Any:
+    """Which drives "Delete pool and erase its drives" would erase, each confirmed on disk (S29).
+    While a snapshot on the pool holds a compliance lock the erase is refused (409 pool_locked,
+    naming each and its date); governance locks come with the plan, for the dialog to warn
+    (WORM-ERASE)."""
     adapter = get_storage_platform()
     try:
         plan = adapter.erase_plan(pool_id)
@@ -1125,6 +1128,15 @@ def get_pool_erase_plan(pool_id: PoolId) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except RuntimeError as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
+    held = [x for x in plan.get("locks") or [] if x.get("mode") == "compliance"]
+    if held:
+        names = ", ".join(str(x["name"]) for x in held)
+        return error_response(
+            409,
+            f"{plan.get('name') or pool_id} can't be erased while snapshots on it hold a compliance lock: {names}.",
+            error="pool_locked",
+            locks=held,
+        )
     root = str(plan.get("mountpoint") or "").rstrip("/")
     shares = [sh.name for sh in adapter.list_shares() if root and _under(str(sh.mountpoint or ""), root)]
     return {**plan, "shares": shares}

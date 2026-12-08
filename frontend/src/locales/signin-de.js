@@ -95,6 +95,7 @@ export default {
   "err.payload_too_large": "Das ist zu groß zum Senden.",
   "err.person_not_found": "Diese Person ist in keinem Foto, das Sie öffnen können.",
   "err.person_session_required": "Das Passwort einer anderen Person kann nur geändert werden, während Sie bei Kiboto angemeldet sind.",
+  "err.pool_locked": "Ein Snapshot auf diesem Pool ist gesperrt, daher kann der Pool noch nicht gelöscht werden.",
   "err.push_taken": "Dieser Browser erhält bereits die Benachrichtigungen einer anderen Person. Diese kann sie zuerst unter „Mein Konto“ für dieses Gerät ausschalten.",
   "err.rate_limited": "Zu viele Versuche.",
   "err.recovery_key": "Das ist nicht der Wiederherstellungsschlüssel.",

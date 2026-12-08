@@ -9,7 +9,8 @@ vi.mock('../toast.js', () => ({
 }));
 import { showToast, showDangerConfirm, showPromptToast } from '../toast.js';
 import { api } from '../api.js';
-import { eraseButtonHtml, erasePool } from '../components/chassis-visualizer.js';
+import { eraseButtonHtml, erasePool, lockedWords } from '../components/chassis-visualizer.js';
+import { ApiError } from '../api.js';
 
 describe('erase a pool (S29)', () => {
   beforeEach(() => vi.restoreAllMocks());
@@ -55,5 +56,34 @@ describe('erase a pool (S29)', () => {
     vi.spyOn(api, 'post').mockRejectedValue(new Error('target is busy'));
     expect(await erasePool('tank')).toBe(false);
     expect(showToast).toHaveBeenLastCalledWith('target is busy', 'error');
+  });
+
+  it('refuses while a snapshot holds a compliance lock, naming each and its date (WORM-ERASE)', async () => {
+    const until = Date.UTC(2027, 2, 7, 12) / 1000;
+    const locks = [{ name: 'monthly', mode: 'compliance', until }];
+    vi.spyOn(api, 'get').mockRejectedValue(
+      new ApiError('refused', { status: 409, error: 'pool_locked', body: { error: 'pool_locked', locks } })
+    );
+    expect(await erasePool('tank')).toBe(false);
+    const said = showToast.mock.calls.at(-1)[0];
+    expect(said).toContain("tank can't be erased while snapshots on it hold a compliance lock: monthly (until ");
+    expect(said).toContain('2027');
+    expect(showDangerConfirm).not.toHaveBeenCalled();
+  });
+
+  it('warns in the dialog about snapshots under a governance lock', async () => {
+    const until = Date.UTC(2027, 2, 7, 12) / 1000;
+    vi.spyOn(api, 'get').mockResolvedValue({
+      drives: ['/dev/sdb1'],
+      locks: [{ name: 'weekly', mode: 'governance', until }],
+    });
+    let said = '';
+    showDangerConfirm.mockImplementation((title, msg, ok, cancel) => {
+      said = msg;
+      cancel();
+    });
+    expect(await erasePool('tank')).toBe(false);
+    expect(said).toContain('These snapshots have a governance lock and are deleted with the pool: weekly (until ');
+    expect(lockedWords([])).toBe('');
   });
 });

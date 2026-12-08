@@ -13,7 +13,7 @@ import { showToast, showConfirmToast, showDangerConfirm, showPromptToast } from 
 import '../state.js';
 import { makeDraggable, bringToFront, DockManager } from './dock.js';
 
-import { formatBytes as formatSize, formatFixed } from '../format.js';
+import { formatBytes as formatSize, formatDate, formatFixed } from '../format.js';
 import { emptyStateHtml } from './empty-state.js';
 import { setIconLabel } from '../ui/primitives.js';
 import { installSftpSettings, portLine } from './sftp-settings.js';
@@ -4218,6 +4218,13 @@ export function eraseButtonHtml(pool) {
   return `<button class="btn-pool-erase btn-pill-toggle is-danger" data-pool-id="${escapeHtml(pool.id)}">${escapeHtml(t('chassis.erase_pool', 'Delete and erase drives'))}</button>`;
 }
 
+/** Locked snapshots as the erase dialog names them: "daily-1 (until 7 Mar 2027), weekly-2 (…)". */
+export function lockedWords(locks) {
+  return (locks || [])
+    .map((x) => t('chassis.locked_until', '{name} (until {date})', { name: x.name, date: formatDate(x.until) }))
+    .join(', ');
+}
+
 /**
  * Shows exactly which drives would be erased and which shared folders stop working, asks for the
  * pool's name and the password, then erases. Returns true when it did.
@@ -4227,14 +4234,29 @@ export async function erasePool(pid, done = () => {}) {
   try {
     plan = await api.get(`/api/storage/pools/${encodeURIComponent(pid)}/erase-plan`);
   } catch (err) {
-    showToast(err.message || t('chassis.erase_refused', 'This pool cannot be erased with certainty.'), 'error');
+    const msg =
+      err.error === 'pool_locked'
+        ? t('chassis.erase_locked', "{pool} can't be erased while snapshots on it hold a compliance lock: {snaps}.", {
+            pool: pid,
+            snaps: lockedWords(err.body?.locks),
+          })
+        : err.message || t('chassis.erase_refused', 'This pool cannot be erased with certainty.');
+    showToast(msg, 'error');
     return false;
   }
   const shares = (plan.shares || []).length
     ? t('chassis.erase_shares', 'These shared folders stop working: {shares}.', { shares: plan.shares.join(', ') })
     : '';
+  const governed = (plan.locks || []).filter((x) => x.mode === 'governance');
+  const locks = governed.length
+    ? t('chassis.erase_governance', 'These snapshots have a governance lock and are deleted with the pool: {snaps}.', {
+        snaps: lockedWords(governed),
+      })
+    : '';
   const msg =
-    `${t('chassis.erase_pool_msg', 'Everything on these drives is lost: {drives}.', { drives: (plan.drives || []).join(', ') })} ${shares}`.trim();
+    `${t('chassis.erase_pool_msg', 'Everything on these drives is lost: {drives}.', { drives: (plan.drives || []).join(', ') })} ${shares} ${locks}`
+      .replace(/\s+/g, ' ')
+      .trim();
   const ok = await new Promise((resolve) =>
     showDangerConfirm(
       t('chassis.erase_pool_title', 'Delete {pool} and erase its drives', { pool: pid }),

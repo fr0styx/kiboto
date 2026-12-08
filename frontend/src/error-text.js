@@ -191,6 +191,7 @@ const MESSAGES = {
       'err.mountpoints_outside',
       "Some of this pool's file systems would mount outside its folder. Agree to move them first."
     ),
+  pool_locked: () => t('err.pool_locked', "A snapshot on this pool is locked, so the pool can't be erased yet."),
 };
 
 // The server's own words for a message shown in another language, for the toast's "Details"

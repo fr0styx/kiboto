@@ -2019,9 +2019,32 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         from backend.hardware.pal import pool_erase
 
         try:
-            return pool_erase.plan(self.resolve_pool(pool_id), self._run_cmd)
+            p = pool_erase.plan(self.resolve_pool(pool_id), self._run_cmd)
         except pool_erase.EraseRefused as e:
             raise RuntimeError(_said_plainly(e, pool_id)) from e
+        # the snapshots under a lock that still runs: compliance refuses the erase, governance warns
+        return {**p, "locks": self.locked_snapshots(p["pool"])}
+
+    def locked_snapshots(self, pool_id: str) -> list[dict[str, Any]]:
+        """The pool's snapshots whose WORM lock still runs (WORM-ERASE): each {"name", "mode",
+        "until"}, compliance first, then by date. In the door, root's own record counts (by name or
+        the snapshot's identity) as delete_snapshot reads it; elsewhere the lock file beside them."""
+        snaps = self.list_snapshots(pool_id)
+        pool_path = os.path.realpath(self.get_pool_path(pool_id))
+        zfs = {str(s["name"]): str(s["zfs"]) for s in snaps if s.get("zfs")}
+        now, found = time.time(), []
+        for snap in snaps:
+            name = str(snap["name"])
+            held = None
+            if door.inside():
+                meta = os.path.join(pool_path, "@snapshots", f".{name}.worm.json")
+                ident = _snapshot_ident(self._run_cmd, str(snap.get("zfs") or ""), str(snap.get("path") or ""))
+                held = worm_locks.in_door(pool_id, pool_path, name, meta, ident, self._run_cmd, zfs)
+            held = held or snap
+            mode, until = str(held.get("worm_mode") or "").lower(), float(held.get("retention_until") or 0)
+            if mode in worm_locks.MODES and until > now:
+                found.append({"name": name, "mode": mode, "until": until})
+        return sorted(found, key=lambda x: (worm_locks.MODES.index(x["mode"]), x["until"]))
 
     def erase_pool(self, pool_id: str) -> dict[str, Any]:
         """Deletes the pool and erases exactly the drives the plan confirmed (S29).
@@ -2036,6 +2059,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         p: dict[str, Any] = {}
         try:
             p = pool_erase.plan(self.resolve_pool(pool_id), self._run_cmd)
+            pool_erase.no_compliance_lock(p, self.locked_snapshots(p["pool"]))
             pool_erase.holders(p, self._run_cmd, _running_containers())
             erased = pool_erase.execute(p, self._run_cmd)
         except pool_erase.EraseRefused as e:
