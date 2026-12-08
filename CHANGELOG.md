@@ -974,6 +974,8 @@ Photos has a Photos that look the same view: keep one photo of each look-alike s
 
 Drive Health's self-test list opens the full report of each test Kiboto ran, and the printed or PDF health report includes those reports.
 
+Drive Health's "Compare all drives" table has a 30-day trend column that says whether each drive got better, stayed the same or got worse.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

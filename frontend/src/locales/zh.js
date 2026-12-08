@@ -14383,4 +14383,10 @@ export default {
   "phsame.none": "没有看起来相同的照片。Kib 读取你的照片时会找到它们。",
   "phsame.summary": "组数：{n}；可释放 {size}。",
   "dhp.test_report": "测试报告",
+  "dhp.c_trend": "30 天趋势",
+  "dhp.trend_better": "变好",
+  "dhp.trend_same": "不变",
+  "dhp.trend_worse": "变差",
+  "dhp.trend_said": "与 30 天前相比：",
+  "dhp.trend_title": "与 30 天前相比：{word}",
 };

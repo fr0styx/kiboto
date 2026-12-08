@@ -824,6 +824,25 @@ export async function ackFinding(code, on) {
   }
 }
 
+/** Every drive's stored timeline (30 days), by serial, for the compare table's trend: read from
+ *  what Kiboto keeps, never from the drives. */
+async function timelinesBySerial(drives) {
+  const out = {};
+  await Promise.all(
+    drives
+      .filter((d) => d.serial)
+      .map((d) =>
+        api
+          .get(`/api/drives/${encodeURIComponent(d.serial)}/timeline?days=30`)
+          .then((r) => {
+            if (r && Array.isArray(r.events)) out[d.serial] = r.events;
+          })
+          .catch(() => {})
+      )
+  );
+  return out;
+}
+
 /** Every drive's stored values (latest day), by serial, for the compare table's wear and errors. */
 async function attrsBySerial(drives) {
   const out = {};
@@ -855,12 +874,13 @@ export async function showCompare() {
   back.className = 'dh-back';
   back.dataset.dhBack = '';
   back.textContent = t('dhp.back', 'All drives');
-  const [attrs, bays] = await Promise.all([
+  const [attrs, timelines, bays] = await Promise.all([
     attrsBySerial(drives),
+    timelinesBySerial(drives),
     import('./drive-health-bays.js').then(async (m) => m.bayMap(await m.readBays(), drives, pick)),
   ]);
   if (!pane.querySelector('.dh-compare')) return; // a drive was opened meanwhile
-  pane.replaceChildren(back, compareTable(drives, _notes, pick, 'health', false, { attrs, bays }));
+  pane.replaceChildren(back, compareTable(drives, _notes, pick, 'health', false, { attrs, timelines, bays }));
 }
 
 /** The purchase and warranty form in place of "About this drive". */

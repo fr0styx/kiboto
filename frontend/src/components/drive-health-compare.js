@@ -3,7 +3,8 @@
  * wear, errors, age, size, warranty), to see at a glance which one is hottest, oldest, most worn
  * or out of warranty. A row opens that drive. Built from what the list already has and the stored
  * values (`extra.attrs`, by serial): nothing is read from the drives for it. A column no drive has
- * a value for (an older server sends no score or risk) is left out.
+ * a value for (an older server sends no score or risk) is left out. The trend (better, same or
+ * worse over 30 days) comes from each drive's stored timeline (`extra.timelines`, by serial).
  */
 import { t } from '../i18n.js';
 import { formatBytes, formatNumber } from '../format.js';
@@ -34,6 +35,35 @@ export function errorsOf(d, attrs) {
   return counts.length ? counts.reduce((a, b) => a + b, 0) : null;
 }
 
+const STEP = { ok: 0, watch: 1, soon: 2, now: 3 };
+const stepOf = (key) => STEP[String(key || '').split('_')[0]];
+const TREND_ORDER = { worse: 0, same: 1, better: 2 };
+
+/**
+ * 'better', 'same' or 'worse' over the timeline's window: the verdict now against the one the
+ * window began with (the first verdict change's "was"), and worse whenever a first error appeared.
+ * null when there is no timeline for the drive.
+ */
+export function trendOf(d, events) {
+  if (!Array.isArray(events)) return null;
+  if (events.some((e) => e && e.kind === 'first_error')) return 'worse';
+  const verdicts = events.filter((e) => e && e.kind === 'verdict').sort((a, b) => a.ts - b.ts);
+  const last = verdicts[verdicts.length - 1];
+  const end = stepOf(d.label_key) ?? stepOf(d.verdict) ?? stepOf(last?.params?.label_key);
+  const first = verdicts[0]?.params || {};
+  const start = stepOf(first.was) ?? stepOf(first.label_key) ?? end;
+  if (start == null || end == null || end === start) return 'same';
+  return end > start ? 'worse' : 'better';
+}
+
+/** The trend in words, and the arrow shown before them. */
+export function trendWords(trend) {
+  if (trend === 'better') return { arrow: '↑', word: t('dhp.trend_better', 'Better') };
+  if (trend === 'worse') return { arrow: '↓', word: t('dhp.trend_worse', 'Worse') };
+  if (trend === 'same') return { arrow: '→', word: t('dhp.trend_same', 'Same') };
+  return null;
+}
+
 const scoreOf = (d) => (d.score != null ? Number(d.score) : null);
 const riskOf = (d) => (d.risk && d.risk.times != null ? Number(d.risk.times) : null);
 const warrantyEnd = (d, note) => (d.warranty && d.warranty.ends) || note(d).warranty_until || '';
@@ -42,6 +72,7 @@ const warrantyEnd = (d, note) => (d.warranty && d.warranty.ends) || note(d).warr
 export function columns(notes, extra = {}) {
   const note = (d) => (d.serial && notes && notes[d.serial]) || {};
   const attrs = (d) => (extra.attrs && d.serial && extra.attrs[d.serial]) || null;
+  const trend = (d) => trendOf(d, (extra.timelines && d.serial && extra.timelines[d.serial]) || null);
   const dash = '–';
   return [
     {
@@ -74,6 +105,13 @@ export function columns(notes, extra = {}) {
             : t('dhp.c_risk_times', '{x}× usual', { x: formatNumber(riskOf(d), { maximumFractionDigits: 1 }) }),
       value: (d) => (riskOf(d) != null ? -riskOf(d) : Infinity),
       optional: (d) => riskOf(d) != null,
+    },
+    {
+      key: 'trend',
+      head: t('dhp.c_trend', '30-day trend'),
+      text: (d) => trendWords(trend(d))?.word || dash,
+      value: (d) => TREND_ORDER[trend(d) || ''] ?? Infinity,
+      optional: (d) => trend(d) != null,
     },
     {
       key: 'temp',
@@ -155,6 +193,7 @@ export function compareTable(drives, notes, onPick, key = 'health', reverse = fa
   table.dataset.cards = ''; // a phone shows each drive as a card, each value under its heading (61-touch.css)
   const head = document.createElement('tr');
   const cols = shownColumns(drives, notes, extra);
+  const trend = (d) => trendOf(d, (extra.timelines && d.serial && extra.timelines[d.serial]) || null);
   for (const c of cols) {
     const th = document.createElement('th');
     th.scope = 'col';
@@ -186,6 +225,17 @@ export function compareTable(drives, notes, onPick, key = 'health', reverse = fa
         open.textContent = c.text(d);
         open.addEventListener('click', () => onPick(d.dev));
         cell.append(open);
+      } else if (c.key === 'trend' && trendWords(trend(d))) {
+        const words = /** @type {{arrow: string, word: string}} */ (trendWords(trend(d)));
+        const arrow = document.createElement('span');
+        arrow.setAttribute('aria-hidden', 'true');
+        arrow.className = `dh-trend is-${trend(d)}`;
+        arrow.textContent = `${words.arrow} `;
+        const said = document.createElement('span');
+        said.className = 'sr-only';
+        said.textContent = t('dhp.trend_said', 'Compared with 30 days ago:');
+        cell.title = t('dhp.trend_title', 'Compared with 30 days ago: {word}', { word: words.word });
+        cell.append(arrow, said, ` ${words.word}`);
       } else if (c.key === 'health') {
         const pill = document.createElement('span');
         pill.className = `dh-pill is-${d.verdict || 'unknown'}`;

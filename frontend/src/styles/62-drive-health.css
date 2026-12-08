@@ -243,3 +243,6 @@ button.dh-bay:hover, button.dh-bay:focus-visible { background: var(--card-hi); }
 :root body.phone-shell .drive-health-window .dh-tl-text { grid-column: 1 / -1; }
 :root body.phone-shell .drive-health-window .dhr-cards { grid-template-columns: minmax(0, 1fr); }
 :root body.phone-shell .drive-health-window .dh-card, :root body.phone-shell .drive-health-window .dh-test-buttons .btn-pill-toggle { min-height: 44px; }
+.dh-trend.is-worse { color: var(--crit); }
+.dh-trend.is-better { color: var(--ok2); }
+.dh-trend.is-same { color: var(--muted); }

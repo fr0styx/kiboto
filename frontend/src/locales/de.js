@@ -14383,4 +14383,10 @@ export default {
   "phsame.none": "Keine Fotos, die gleich aussehen. Kib findet sie, während es Ihre Fotos liest.",
   "phsame.summary": "Sätze: {n}; {size} könnten frei werden.",
   "dhp.test_report": "Testbericht",
+  "dhp.c_trend": "Verlauf (30 Tage)",
+  "dhp.trend_better": "Besser",
+  "dhp.trend_same": "Unverändert",
+  "dhp.trend_worse": "Schlechter",
+  "dhp.trend_said": "Verglichen mit vor 30 Tagen:",
+  "dhp.trend_title": "Verglichen mit vor 30 Tagen: {word}",
 };
