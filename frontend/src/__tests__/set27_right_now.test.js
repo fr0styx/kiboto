@@ -1,4 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import indexHtml from '../../index.html?raw';
+
+const lazyCss = readFileSync(resolve(__dirname, '..', 'styles/management-lazy.css'), 'utf8');
 import { KibotoEventBus } from '../event-bus.js';
 import { api } from '../api.js';
 import {
@@ -304,5 +309,37 @@ describe('the Now tiles say what a number means', () => {
       'Drives',
       'Load',
     ]);
+  });
+});
+
+describe('Right now reads top to bottom', () => {
+  it('Now, then the jobs, then the apps by use, one under the other', () => {
+    document.body.innerHTML = '<section id="right-now" hidden></section>';
+    const mount = /** @type {HTMLElement} */ (document.getElementById('right-now'));
+    renderRightNow(mount, { cpu: { util: 1 }, docker: DOCKER }, [
+      { id: 'j', title: 'Parity check', status: 'running', percent: 8 },
+    ]);
+    const parts = [...mount.children].map((c) => c.className);
+    expect(parts).toEqual(['right-now-line', 'right-now-tiles', 'right-now-cols']);
+    const panels = [...mount.querySelectorAll('.right-now-cols > .right-now-panel')];
+    expect(panels.map((p) => p.classList.contains('right-now-jobs'))).toEqual([true, false]);
+    expect(panels[1].classList.contains('right-now-apps')).toBe(true);
+    // one column at every width: side by side, the apps read before the jobs below them
+    expect(lazyCss).toMatch(/\.right-now-cols \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/);
+  });
+
+  it('a reload on History brings the page back on Performance, not on System', () => {
+    // the early script up to the style it adds, its open blocks closed: the CSS it builds is asserted
+    let src = indexHtml.slice(indexHtml.indexOf('var owRaw'), indexHtml.indexOf('if (subCss) {'));
+    src += '}'.repeat(src.split('{').length - src.split('}').length);
+    const store = {
+      kiboto_open_windows_v1: JSON.stringify({
+        windows: { management: { open: true, activePane: 'mgmt-pane-events' } },
+      }),
+    };
+    const css = new Function('localStorage', `${src}\nreturn subCss;`)({ getItem: (k) => store[k] ?? null });
+    expect(css).toContain('#mgmt-sec-activity { display: block !important; }');
+    expect(css).toContain('#mgmt-pane-events { display: block !important; }');
+    expect(css).not.toContain('#mgmt-sec-system-group {');
   });
 });

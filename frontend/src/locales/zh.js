@@ -1625,7 +1625,6 @@ export default {
   "mgmt.subtab_disks_chassis": "硬盘",
   "mgmt.subtab_security": "安全性",
   "mgmt.subtab_users": "用户与权限",
-  "mgmt.subtab_events": "事件日志",
   "mgmt.subtab_backups": "备份与恢复",
   "mgmt.subtab_replication": "快照同步与复制",
   "mgmt.backups_title": "备份、快照与灾难恢复",

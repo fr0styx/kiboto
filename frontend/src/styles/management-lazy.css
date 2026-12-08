@@ -523,8 +523,8 @@
 .right-now-bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--pct, 0%); border-radius: inherit; background: var(--brand); }
 .right-now-bar.is-warn::after { background: var(--warn); }
 .right-now-bar.is-bad::after { background: var(--err); }
-.right-now-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--kb-space-2); }
-.right-now-cols > :only-child { grid-column: 1 / -1; }
+/* jobs, then apps by use, one under the other: the page reads top to bottom */
+.right-now-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--kb-space-2); }
 .right-now-panel { display: flex; flex-direction: column; gap: var(--kb-space-2); padding: 12px 14px; border: 1px solid var(--kb-line-8); border-radius: 10px; min-width: 0; }
 .right-now-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--kb-space-2); min-height: 32px; }
 .right-now-h { margin: 0; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); }
@@ -537,7 +537,6 @@
 .right-now-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--kb-text-strong); }
 .right-now-use { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @container (max-width: 640px) {
-  .right-now-cols { grid-template-columns: minmax(0, 1fr); }
   .right-now-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* General -> Front panel (SET-30) */

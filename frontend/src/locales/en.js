@@ -1626,7 +1626,6 @@ export default {
   "mgmt.subtab_disks_chassis": "Drives",
   "mgmt.subtab_security": "Security",
   "mgmt.subtab_users": "Users & roles",
-  "mgmt.subtab_events": "Event Log",
   "mgmt.subtab_backups": "Backups & recovery",
   "mgmt.backups_title": "Backups, Snapshots & Disaster Recovery",
   "mgmt.app_backups_title": "App backups",

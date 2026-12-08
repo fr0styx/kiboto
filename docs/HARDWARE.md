@@ -33,4 +33,4 @@ The Hardware page used to list them all; they are now where you would look for t
   Technical details**.
 - The array's state, drives, parity check and mover: **Storage → Pools → Storage details**.
 - The AI chip: **Kib → Advanced**.
-- The load: **Activity → Right now**.
+- The load, beside the cores that share it: **Settings → Performance → Right now** (with Advanced on).

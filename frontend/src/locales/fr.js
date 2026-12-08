@@ -1631,7 +1631,6 @@ export default {
   "mgmt.subtab_disks_chassis": "Disques",
   "mgmt.subtab_security": "Sécurité",
   "mgmt.subtab_users": "Utilisateurs & rôles",
-  "mgmt.subtab_events": "Journal d'événements",
   "mgmt.subtab_backups": "Sauvegardes & restauration",
   "mgmt.subtab_replication": "Réplication",
   "mgmt.backups_title": "Sauvegardes, Instantanés & Reprise après Sinistre",

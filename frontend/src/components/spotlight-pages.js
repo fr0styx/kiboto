@@ -80,7 +80,8 @@ export const PAGES = [
 
 // tabs inside a page: [the page whose rights it needs, pane, name key, name, words key, words]
 export const TABS = [
-  ['activity', 'mgmt-pane-events', 'mgmt.subtab_events', 'Event Log', 'sp.kw_t_events', 'log, audit, errors, warnings'],
+  // Performance's second tab, by the name it carries there (it was found as "Event Log")
+  ['activity', 'mgmt-pane-events', 'act.tab_history', 'History', 'sp.kw_t_events', 'log, audit, errors, warnings'],
   [
     'general',
     'mgmt-pane-language',

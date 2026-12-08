@@ -56,9 +56,9 @@ describe('Spotlight finds Settings pages (SET-20)', () => {
     expect(words(undefined)).toEqual([]);
     expect(tabItems()).toHaveLength(TABS.length);
     window.openManagementSection = vi.fn();
-    tabItems()
-      .find((i) => i.id === 'tab-mgmt-pane-events')
-      .run();
+    const history = tabItems().find((i) => i.id === 'tab-mgmt-pane-events');
+    expect(history.title).toBe('History'); // the tab's own name on Performance, not "Event Log"
+    history.run();
     expect(window.openManagementSection).toHaveBeenCalledWith('mgmt-pane-events');
     delete window.openManagementSection;
     expect(() => tabItems()[0].run()).not.toThrow();

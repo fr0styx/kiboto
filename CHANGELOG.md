@@ -910,6 +910,8 @@ Performance → Apps by use shows each app's share of the whole processor (Docke
 
 Performance → Over time: the row of last values wraps instead of scrolling sideways, and says "Last reading at" its time.
 
+Search finds Performance's History tab by its name (it said "Event Log"), and a reload with History open no longer flashes the System page first.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
@@ -991,6 +993,8 @@ Apps by use names App Center apps by their App Center name, shows the image besi
 Performance → Right now: the load says how many cores share it and is coloured by the load per core; new tiles show the network now and the hottest temperature (processor or drive, and which), and Kib's graphics processor or NPU when it has one.
 
 Performance → Over time opens on Processor and memory, with the processor's temperature on its own °C axis; the "All" chart, which mixed °C and % on one axis, is gone (its lines are in Processor and memory and in Drives).
+
+Performance → Right now reads top to bottom: what the server is doing, then the jobs running, then the apps by use, then the chart.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
