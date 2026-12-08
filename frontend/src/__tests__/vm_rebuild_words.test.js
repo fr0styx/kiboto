@@ -23,7 +23,7 @@ import { sparkPoints, agentInstallLines } from '../components/vm/details.js';
 import { scheduleFailure, snapKind } from '../components/vm/snapshot-words.js';
 import { isOrphan, restoredName, backupList } from '../components/vm/backups.js';
 import { copyName } from '../components/vm/clone-export.js';
-import { currentNetwork, editExtraPayload, networkChoices } from '../components/vm/edit-extra.js';
+import { currentNetwork, editExtraHtml, editExtraPayload, networkChoices } from '../components/vm/edit-extra.js';
 import { vmState } from '../components/vm/state.js';
 
 const CRASHED = {
@@ -286,14 +286,43 @@ describe('snapshots, backups, copies and settings (VM rebuild)', () => {
       <select id="vm-edit-disk-bus"><option value="sata" selected>s</option></select>
       <input type="checkbox" id="vm-edit-secure-boot" checked />
       <input type="checkbox" id="vm-edit-autostart-x" checked />
-      <input id="vm-edit-auto-order" value="250" /><input id="vm-edit-auto-delay" value="45" /></div>`;
+      <input id="vm-edit-auto-order" value="1" /><input id="vm-edit-auto-delay" value="0" /></div>`;
+    /** @type {HTMLInputElement} */ (document.getElementById('vm-edit-auto-order')).value = '250';
+    /** @type {HTMLInputElement} */ (document.getElementById('vm-edit-auto-delay')).value = '45';
     expect(editExtraPayload(document.getElementById('m'))).toEqual({
       bridge: 'nat',
       disk_bus: 'sata',
       secure_boot: true,
       autostart: true,
-      autostart_order: 99,
+      autostart_order: 250,
       autostart_delay_s: 45,
     });
+  });
+
+  it('takes the start order the server takes (0 to 999) and clamps beyond it', () => {
+    document.body.innerHTML = `<div id="m"><input type="checkbox" id="vm-edit-autostart-x" checked />
+      <input id="vm-edit-auto-order" value="5" /></div>`;
+    const m = document.getElementById('m');
+    const order = /** @type {HTMLInputElement} */ (document.getElementById('vm-edit-auto-order'));
+    order.value = '0';
+    expect(editExtraPayload(m).autostart_order).toBe(0);
+    order.value = '4000';
+    expect(editExtraPayload(m).autostart_order).toBe(999);
+  });
+
+  it('keeps the stored start order and wait when their fields are left alone', () => {
+    const vm = { name: 'den', autostart: { on: true, order: 0, delay_s: 30 } };
+    document.body.innerHTML = `<div id="m">${String(editExtraHtml(vm))}</div>`;
+    const m = document.getElementById('m');
+    const order = /** @type {HTMLInputElement} */ (document.getElementById('vm-edit-auto-order'));
+    expect(order.min).toBe('0');
+    expect(order.max).toBe('999');
+    expect(order.value).toBe('0');
+    const out = editExtraPayload(m);
+    expect(out.autostart).toBe(true);
+    expect('autostart_order' in out).toBe(false);
+    expect('autostart_delay_s' in out).toBe(false);
+    order.value = '';
+    expect('autostart_order' in editExtraPayload(m)).toBe(false);
   });
 });

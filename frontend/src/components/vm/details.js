@@ -102,7 +102,7 @@ function factsHtml(vm) {
     [
       t('vmx.f_auto', 'Starts with the NAS'),
       auto.on
-        ? t('vmx.auto_yes', 'Yes, number {order}, then waits {delay} s', { order: auto.order || 1, delay: auto.delay })
+        ? t('vmx.auto_yes', 'Yes, number {order}, then waits {delay} s', { order: auto.order, delay: auto.delay })
         : t('vmx.auto_no', 'No'),
     ],
   ].filter(Boolean);

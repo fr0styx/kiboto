@@ -716,6 +716,8 @@ Kiboto OS: an off-site backup whose result file can't be written is stopped befo
 
 A cloud drive that could not be mounted no longer leaves an empty folder under the cloud folders.
 
+VMs: saving a machine's settings no longer changes its place in the start order; the order now goes from 0 to 999, like the server's.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

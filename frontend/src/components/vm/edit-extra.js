@@ -70,9 +70,9 @@ export function editExtraHtml(vm) {
         <span>${t('vmx.auto_on', 'Start this machine when the NAS starts')}</span></label>
       <div class="vmx-auto-row">
         <label for="vm-edit-auto-order">${t('vmx.auto_order', 'Order')}</label>
-        <input id="vm-edit-auto-order" class="vmx-input is-num" type="number" min="1" max="99" value="${auto.order || 1}" />
+        <input id="vm-edit-auto-order" class="vmx-input is-num" type="number" min="0" max="999" value="${auto.order}" />
         <label for="vm-edit-auto-delay">${t('vmx.auto_delay', 'Then wait (seconds)')}</label>
-        <input id="vm-edit-auto-delay" class="vmx-input is-num" type="number" min="0" max="600" value="${auto.delay || 0}" />
+        <input id="vm-edit-auto-delay" class="vmx-input is-num" type="number" min="0" max="600" value="${auto.delay}" />
       </div>
       <p class="vmx-hint">${t('vmx.auto_hint', 'Lower numbers start first. The wait gives a machine time to come up before the next one starts, for example a router before the machines behind it.')}</p>
     </fieldset>
@@ -99,9 +99,13 @@ export function bindEditExtra(modal) {
 /** The fields the block adds to the PUT. */
 export function editExtraPayload(modal) {
   const val = (sel) => /** @type {HTMLInputElement | null} */ (modal.querySelector(sel));
-  const num = (sel, lo, hi, dflt) => {
-    const n = Number(val(sel)?.value);
-    return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : dflt;
+  /** A number field clamped to the server's range; null when it is blank or left as drawn, so the stored value stays. */
+  const num = (sel, lo, hi) => {
+    const el = val(sel);
+    const raw = (el?.value ?? '').trim();
+    if (!el || raw === '' || raw === el.defaultValue) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : null;
   };
   const out = {};
   if (val('#vm-edit-network')) out.bridge = val('#vm-edit-network').value;
@@ -110,8 +114,10 @@ export function editExtraPayload(modal) {
   if (val('#vm-edit-clip-channel')) out.clipboard_channel = !!val('#vm-edit-clip-channel').checked;
   if (val('#vm-edit-autostart-x')) {
     out.autostart = !!val('#vm-edit-autostart-x').checked;
-    out.autostart_order = num('#vm-edit-auto-order', 1, 99, 1);
-    out.autostart_delay_s = num('#vm-edit-auto-delay', 0, 600, 0);
+    const order = num('#vm-edit-auto-order', 0, 999);
+    const delay = num('#vm-edit-auto-delay', 0, 600);
+    if (order !== null) out.autostart_order = order;
+    if (delay !== null) out.autostart_delay_s = delay;
   }
   return out;
 }
