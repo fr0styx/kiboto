@@ -514,8 +514,8 @@ def like_source(src: str, dst: str, expect: os.stat_result | None = None) -> Non
                 continue
             made = os.path.join(there, name)
             _hand(made, *_not_roots(made, had))
-            if stat.S_IMODE(had.st_mode) & (stat.S_ISUID | stat.S_ISGID) and not stat.S_ISDIR(had.st_mode):
-                _no_set_id(made, had)
+            if stat.S_IMODE(had.st_mode) & (stat.S_ISUID | stat.S_ISGID):
+                _no_set_id(made, had)  # a file loses set-id; a folder gets its set-group-id back (T37)
 
 
 def like_before(path: str, before: os.stat_result | None) -> None:

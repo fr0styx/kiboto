@@ -870,6 +870,8 @@ Making a folder inside a locked or read-only folder now says so in plain words i
 
 Earlier versions and the private folder's days show when each snapshot was taken, newest first.
 
+Earlier versions: a folder holding group-sharing folders comes back whole; a file Kiboto can't read is named instead of an error.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -11,6 +11,7 @@ versions are the snapshots that hold it (D6): each is restored as a copy beside 
 import hashlib
 import os
 import shutil
+import stat
 import tempfile
 import threading
 import time
@@ -236,7 +237,10 @@ def restore_version(path: str, version_id: str, overwrite: bool = False, binned:
     fd, tmp = tempfile.mkstemp(prefix=".kiboto-restore-", dir=folder)
     os.close(fd)
     try:
-        shutil.copy2(src, tmp)
+        try:
+            _copy_file(src, tmp)
+        except PermissionError:  # only its owner may read it: said without the snapshot's path (T37)
+            raise PermissionError(f"{os.path.basename(real)} can't be read by Kiboto in that version.") from None
         owned.like_before(tmp, before)
         if overwrite:
             _bin_current(real, binned)
@@ -267,6 +271,36 @@ def _bin_current(real: str, binned: list[str] | None) -> None:
             binned.append(kept)
 
 
+_SET_ID = stat.S_ISUID | stat.S_ISGID
+
+
+def _copy_file(src: str, dst: str) -> None:
+    shutil.copyfile(src, dst, follow_symlinks=False)
+    had = os.stat(src)
+    os.chmod(dst, stat.S_IMODE(had.st_mode) & ~_SET_ID)
+    os.utime(dst, ns=(had.st_atime_ns, had.st_mtime_ns))
+
+
+def _copy_tree(src: str, dst: str) -> None:
+    """A folder copied whole, links as links, without set-id bits: the web process may not set them
+    (RestrictSUIDSGID), and owned.like_source gives a folder its set-group-id back as root. A file
+    Kiboto cannot read stops the copy with PermissionError, said in plain words by the caller."""
+    os.mkdir(dst, 0o700)
+    with os.scandir(src) as entries:
+        for e in entries:
+            to = os.path.join(dst, e.name)
+            if e.is_symlink():
+                os.symlink(os.readlink(e.path), to)
+            elif e.is_dir(follow_symlinks=False):
+                _copy_tree(e.path, to)
+            elif e.is_file(follow_symlinks=False):
+                _copy_file(e.path, to)
+            # sockets, fifos and devices are not copied back
+    had = os.stat(src)
+    os.chmod(dst, stat.S_IMODE(had.st_mode) & ~_SET_ID)
+    os.utime(dst, ns=(had.st_atime_ns, had.st_mtime_ns))
+
+
 def _restore_folder(real: str, version: dict[str, Any], overwrite: bool, binned: list[str] | None) -> str:
     """A folder as it was in the snapshot, whole, with its owners as they were (owned.like_source):
     built in a hidden folder beside it, then put in its place (the folder as it is now goes to the
@@ -275,7 +309,11 @@ def _restore_folder(real: str, version: dict[str, Any], overwrite: bool, binned:
     stage = tempfile.mkdtemp(prefix=".kiboto-restore-", dir=parent)
     built = os.path.join(stage, "copy")
     try:
-        shutil.copytree(src, built, symlinks=True)
+        try:
+            _copy_tree(src, built)
+        except PermissionError as e:  # a file only its owner may read (T37): said, never a 500
+            what = os.path.basename(str(e.filename or "")) or "Something in it"
+            raise PermissionError(f"{what} can't be read by Kiboto, so the folder was not restored.") from None
         if overwrite:
             _bin_current(real, binned)
             if os.path.lexists(real):  # no Recycle Bin on its disk: it is replaced all the same
