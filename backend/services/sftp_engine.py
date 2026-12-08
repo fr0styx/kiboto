@@ -138,6 +138,7 @@ def make_own_folder(username: str, pool: str) -> str:
     if not path:  # Kiboto OS before its first pool: no folder is made on the system disk
         raise ValueError(NO_POOL_FOR_OWN)
     if os.path.isdir(path):
+        _served_can_write(path)  # one made before it was handed over gets it now
         return path
     try:
         if runtime.managed_host():
@@ -151,7 +152,19 @@ def make_own_folder(username: str, pool: str) -> str:
             os.makedirs(path, exist_ok=True)
     except (OSError, RuntimeError) as e:
         raise ValueError(f"The SFTP account's own folder could not be made: {e}") from e
+    _served_can_write(path)
     return path
+
+
+def _served_can_write(path: str) -> None:
+    """The own folder is made root's (0755), and SFTP writes as Kiboto's own user in the shared
+    folders' group: every upload was refused there, out of the client's sight. It goes to the file
+    server's user and group as a shared folder does (owned.to_people, through the host door on
+    Kiboto OS): the folder itself, nothing above or beside it."""
+    from backend import owned
+
+    if not owned.to_people(path, "nobody", "users"):
+        logger.debug("[SFTP] %s was not handed over (it was before, or it is not Kiboto's)", path)
 
 
 def person_named(name: str) -> bool:
@@ -163,8 +176,8 @@ def person_named(name: str) -> bool:
         return True
 
 
-def own_folders_missing() -> list[tuple[str, bool]]:
-    """SFTP accounts with no folders that land in a folder of their own which is missing, as (name,
+def _own_folder_accounts() -> list[tuple[str, str, bool]]:
+    """SFTP accounts with no folders that land in a folder of their own, as (name, that folder,
     whether it is an account made before OS10-SEC-3 whose name a person has)."""
     from backend import config as _config
     from backend.services.rclone_auth_proxy import sftp_own_folder
@@ -174,22 +187,31 @@ def own_folders_missing() -> list[tuple[str, bool]]:
     found = []
     for u in raw if isinstance(raw, list) else []:
         name = str(u.get("username") or "") if isinstance(u, dict) else ""
-        own = sftp_own_folder(pool, name)
-        if not name or u.get("shares") or (own and os.path.isdir(own)):
+        if not name or u.get("shares"):
             continue
         if u.get("own_folder"):
-            found.append((name, False))
+            found.append((name, sftp_own_folder(pool, name), False))
         elif person_named(name):
-            found.append((name, True))
+            found.append((name, sftp_own_folder(pool, name), True))
     return found
+
+
+def own_folders_missing() -> list[tuple[str, bool]]:
+    """SFTP accounts with no folders that land in a folder of their own which is missing, as (name,
+    whether it is an account made before OS10-SEC-3 whose name a person has)."""
+    return [(name, shadows) for name, own, shadows in _own_folder_accounts() if not (own and os.path.isdir(own))]
 
 
 def _make_missing_own_folders() -> None:
     """At each start: an account that lands in a folder of its own gets it, so it still signs in.
     An account made before OS10-SEC-3 keeps homes/<name> unless a person has its name; then it
-    lands in its own (empty) folder, its files stay where they are, and one line says so."""
+    lands in its own (empty) folder, its files stay where they are, and one line says so. An own
+    folder made before it was handed over (_served_can_write) is handed over now."""
     from backend import config as _config
 
+    for _name, own, _shadows in _own_folder_accounts():
+        if own and os.path.isdir(own):  # made before it was handed over: SFTP could not write there
+            _served_can_write(own)
     for name, shadows in own_folders_missing():
         try:
             path = make_own_folder(name, getattr(_config, "POOL_PATH", "/mnt/user"))

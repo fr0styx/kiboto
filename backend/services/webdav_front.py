@@ -97,6 +97,13 @@ def internal_port(public: int) -> int:
     return public + 10000 if public <= 55535 else public - 10000
 
 
+# How rclone's WebDAV and SFTP servers keep what is uploaded: in their cache folder first, written into the
+# shared folder when the client closes the file. With --vfs-write-back 0 that write is done before the close
+# is answered, so a folder that refuses it (or a full disk) reaches the client as an error; after the default
+# 5 s it was done in the background, and the client was told the upload had worked.
+SERVE_CACHE_FLAGS = ["--vfs-cache-mode", "writes", "--vfs-write-back", "0s", "--dir-cache-time", "10s"]
+
+
 def auth_proxy_command(script: str) -> str:
     """rclone's --auth-proxy, run by this Python: the image ships the script without the
     execute bit, and rclone then refused every sign-in ("permission denied")."""

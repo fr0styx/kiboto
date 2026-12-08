@@ -208,7 +208,7 @@ class WebdavEngine:
 
             cfg = self.load_config()
             port = int(cfg.get("port", config.WEBDAV_PORT))
-            from backend.services.webdav_front import auth_proxy_command, internal_port
+            from backend.services.webdav_front import SERVE_CACHE_FLAGS, auth_proxy_command, internal_port
 
             internal = internal_port(port)
             root = str(cfg.get("root_path", config.POOL_PATH))
@@ -231,10 +231,7 @@ class WebdavEngine:
                     "webdav",
                     "--addr",
                     f"127.0.0.1:{internal}",
-                    "--vfs-cache-mode",
-                    "writes",
-                    "--dir-cache-time",
-                    "10s",
+                    *SERVE_CACHE_FLAGS,
                     "--auth-proxy",
                     auth_proxy_command(proxy_script),
                 ]
@@ -246,10 +243,7 @@ class WebdavEngine:
                     root,
                     "--addr",
                     f"127.0.0.1:{internal}",
-                    "--vfs-cache-mode",
-                    "writes",
-                    "--dir-cache-time",
-                    "10s",
+                    *SERVE_CACHE_FLAGS,
                 ]
                 username = cfg.get("username", "admin") or "admin"
                 password = str(cfg.get("password") or "")

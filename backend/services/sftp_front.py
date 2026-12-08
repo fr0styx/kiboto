@@ -109,7 +109,7 @@ def rclone_command(internal: int, cache_dir: str) -> list[str]:
     from backend import rclone_bin
     from backend.config import POOL_PATH
     from backend.fsutil import protected_rclone_excludes
-    from backend.services.webdav_front import auth_proxy_command
+    from backend.services.webdav_front import SERVE_CACHE_FLAGS, auth_proxy_command
 
     return [
         rclone_bin.path(),  # Kiboto's own, new enough that every wrong password reaches the proxy (SFTP-1)
@@ -117,10 +117,7 @@ def rclone_command(internal: int, cache_dir: str) -> list[str]:
         "sftp",
         "--addr",
         f"127.0.0.1:{internal}",
-        "--vfs-cache-mode",
-        "writes",
-        "--dir-cache-time",
-        "10s",
+        *SERVE_CACHE_FLAGS,
         "--cache-dir",
         cache_dir,
         "--auth-proxy",
