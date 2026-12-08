@@ -286,6 +286,8 @@ Wrong passwords on shared-folder (SMB) drives now count toward the same account 
 
 On Kiboto OS an SFTP account with no folders gets its own folder on the pool that holds people's private folders, not on the system disk; before the first pool it is refused with why, and the log says so once.
 
+An SFTP account's folder "homes" means the real homes folder, which SFTP refuses as private folders; on Kiboto OS a folder on the system disk can't be an SFTP folder.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.

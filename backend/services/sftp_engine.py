@@ -396,18 +396,22 @@ Match Group sftpusers
 
         from backend import config as _config
         from backend.fsutil import safe_serve_root
+        from backend.hardware.pal import system_disk
+        from backend.services.rclone_auth_proxy import sftp_share_path
 
         pool = getattr(_config, "POOL_PATH", "/mnt/user")
         from backend.services import share_homes
 
         for s in user_data.get("shares", []) or []:
-            root = safe_serve_root(s if os.path.isabs(str(s)) else os.path.join(pool, str(s)), pool)
+            root = safe_serve_root(sftp_share_path(str(s), pool), pool)
             if root is None:
                 raise ValueError(
                     f"'{s}' cannot be shared over SFTP: it is outside the shares or holds Kiboto's own data."
                 )
             if share_homes.covers(root):
                 raise ValueError(f"'{s}' holds people's private folders: choose a folder outside the homes folder.")
+            if system_disk.new_share_problem(root):  # Kiboto OS: a folder on the system disk, as for SMB
+                raise ValueError(f"'{s}': {system_disk.ON_SYSTEM_DISK[0]}")
         if not user_data.get("shares"):
             make_own_folder(username, pool)
 

@@ -160,6 +160,18 @@ def sftp_own_folder(pool_path: str, username: str) -> str:
     return os.path.join(root, SFTP_OWN, username.strip().lower()) if root else ""
 
 
+def sftp_share_path(share: str, pool_path: str) -> str:
+    """The folder an SFTP account's share names: a full path as it is, else inside the storage
+    folder. "homes" is the real homes folder (refused as private folders), not a folder of that
+    name in the storage folder: on Kiboto OS that was an old empty folder on the system disk."""
+    text = str(share or "")
+    if text.strip("/").lower() == "homes":
+        from backend import places
+
+        return places.homes_root()
+    return text if os.path.isabs(text) else os.path.join(pool_path, text)
+
+
 def sftp_no_folder_root(pool_path: str, entry: dict, person_named_so: bool) -> str:
     """Where an SFTP account given no folders lands. One made since OS10-SEC-3 (`own_folder`) has a
     folder of its own. One made before keeps homes/<name>, where its files are, while no person has
@@ -178,7 +190,7 @@ def sftp_folders(shares: list, pool_path: str) -> list[str]:
     is, holds or lies inside people's private folders (share_homes.covers, OS10-SEC-3)."""
     from backend.services import share_homes
 
-    found = (safe_serve_root(s if os.path.isabs(s) else os.path.join(pool_path, s), pool_path) for s in shares)
+    found = (safe_serve_root(sftp_share_path(s, pool_path), pool_path) for s in shares)
     return [r for r in found if r and not share_homes.covers(r)]
 
 

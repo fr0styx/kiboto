@@ -148,11 +148,11 @@ def _where(user: dict) -> dict:
     has, which lands in its own folder instead of homes/<name> (its files were not moved)."""
     from backend import config
     from backend.services import share_homes
-    from backend.services.rclone_auth_proxy import sftp_no_folder_root
+    from backend.services.rclone_auth_proxy import sftp_no_folder_root, sftp_share_path
 
     pool = getattr(config, "POOL_PATH", "/mnt/user")
     shares = [str(s) for s in user.get("shares") or []]
-    full = [s if os.path.isabs(s) else os.path.join(pool, s) for s in shares]
+    full = [sftp_share_path(s, pool) for s in shares]
     shadows = not full and not user.get("own_folder") and _is_person(str(user.get("username") or ""))
     return {
         "home_dir": ", ".join(full) if full else sftp_no_folder_root(pool, user, shadows),
