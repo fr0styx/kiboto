@@ -63638,6 +63638,19 @@
     "title": "SaveClientPreferencesResponsePreferences",
     "type": "object"
    },
+   "ScanRequest": {
+    "properties": {
+     "min_size": {
+      "default": 1048576,
+      "maximum": 1099511627776.0,
+      "minimum": 4096.0,
+      "title": "Min Size",
+      "type": "integer"
+     }
+    },
+    "title": "ScanRequest",
+    "type": "object"
+   },
    "ScanSettings": {
     "properties": {
      "enabled": {
@@ -91880,6 +91893,113 @@
      }
     },
     "summary": "Fs Download Zip Post",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/duplicates": {
+   "get": {
+    "description": "The person's last search (result null before the first), a page of its sets, and the job\nwhile one runs. Reads Kiboto's own record only: no disk of the pool is touched.",
+    "operationId": "get_duplicates_api_v1_fs_duplicates_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Duplicates Api V1 Fs Duplicates Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Duplicates",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/duplicates/scan": {
+   "post": {
+    "description": "Starts looking for identical files in every folder the person may read. It reads every one\nof those folders, so their disks wake; it never runs by itself.",
+    "operationId": "scan_duplicates_api_v1_fs_duplicates_scan_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScanRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Scan Duplicates",
     "tags": [
      "File System & Shares"
     ],

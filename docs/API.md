@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1247 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1249 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -408,6 +408,8 @@ request and response schemas.
 | `GET` | `/api/v1/fs/download` | any of `shares:read`, `storage:read`, `system:view` | Fs Download |
 | `GET` | `/api/v1/fs/download-zip` | any of `shares:read`, `storage:read`, `system:view` ⏱ | Streams a zip archive containing multiple selected files or folders without staging on disk |
 | `POST` | `/api/v1/fs/download-zip` | any of `shares:read`, `storage:read`, `system:view` | The same zip for a selection too long for an address (FM-1): a JSON body {"paths": [...]}, or a form with one `paths` field per item (a b… |
+| `GET` | `/api/v1/fs/duplicates` | any of `shares:read`, `storage:read`, `system:view` | The person's last search (result null before the first), a page of its sets, and the job while one runs |
+| `POST` | `/api/v1/fs/duplicates/scan` | any of `shares:read`, `storage:read`, `system:view` | Starts looking for identical files in every folder the person may read |
 | `DELETE` | `/api/v1/fs/favorites` | any of `shares:read`, `storage:read`, `system:view` | Fs Remove Favorite |
 | `GET` | `/api/v1/fs/favorites` | any of `shares:read`, `storage:read`, `system:view` | The signed-in user's favorite folders; ones that are gone or no longer allowed are marked |
 | `POST` | `/api/v1/fs/favorites` | any of `shares:read`, `storage:read`, `system:view` | Fs Add Favorite |

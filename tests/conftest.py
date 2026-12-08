@@ -547,6 +547,7 @@ def _a_pool_record_of_its_own(monkeypatch, tmp_path):
 # rule 31).
 _PROCESS_STORES = (
     ("app_logos", "_INDEX"),
+    ("dup_finder", "_RUNNING"),
     ("public_links", "_DNS_CACHE"),
     ("samba_trusted", "_SAID"),
     ("change_record", "_queue"),

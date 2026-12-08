@@ -14349,4 +14349,7 @@ export default {
   "apv.wire_write_failed": "没有做任何更改：{error}",
   "err.wire_plan_changed": "要发送的内容在你查看后已经变了。请再看一遍。",
   "err.wire_refused": "另一个应用没有接受这些信息，所以没有做任何更改。",
+  "jobs.kind_dup_files": "重复文件",
+  "jobs.dup_files": "正在查找重复文件",
+  "jobs.dup_files_detail": "{files} 个文件，已读取 {read}",
 };

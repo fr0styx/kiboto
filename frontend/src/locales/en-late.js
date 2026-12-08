@@ -1163,6 +1163,8 @@ export default {
   "jobs.d.slow_check": "A storage check is running, so this takes longer.",
   "jobs.d.slow_parity": "A parity check is running, so this takes longer.",
   "jobs.d.slow_rebuild": "A drive is being rebuilt, so this takes longer.",
+  "jobs.dup_files": "Looking for duplicate files",
+  "jobs.dup_files_detail": "{files} files, {read} read",
   "jobs.e.app_update_back": "{name} could not be updated: {reason}. The parts already updated went back to their old versions.",
   "jobs.e.app_update_failed": "{name} could not be updated: {reason}.",
   "jobs.e.app_update_stuck": "{name} could not be updated: {reason}. Could not put back: {stuck}.",

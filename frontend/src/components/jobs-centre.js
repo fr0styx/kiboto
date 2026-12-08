@@ -61,6 +61,7 @@ const KIND = {
   app_scan: ['jobs.kind_app_scan', 'App check'],
   stack_apply: ['jobs.kind_app_install', 'App'],
   storage_analysis: ['jobs.kind_storage_analysis', 'Space used'],
+  dup_files: ['jobs.kind_dup_files', 'Duplicate files'],
   vm_clone: ['jobs.kind_vm', 'Virtual machine'],
   vm_export: ['jobs.kind_vm', 'Virtual machine'],
   vm_import: ['jobs.kind_vm', 'Virtual machine'],

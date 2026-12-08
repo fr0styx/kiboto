@@ -224,6 +224,11 @@ def _roots(path: str | None, scope: str, principal) -> list[str]:
     return [r for r in inner if os.path.isdir(r)]
 
 
+def everywhere(principal) -> list[str]:
+    """Every storage folder a search "everywhere" starts from; the duplicate search's too (D3)."""
+    return _roots(None, "everywhere", principal)
+
+
 @router.get("/fs/search", dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))])
 async def fs_search(
     q: str = "",

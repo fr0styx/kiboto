@@ -14349,4 +14349,7 @@ export default {
   "apv.wire_write_failed": "No se cambió nada: {error}",
   "err.wire_plan_changed": "Lo que se enviaría ha cambiado desde que lo miraste. Vuelve a revisarlo.",
   "err.wire_refused": "La otra app no aceptó los datos, así que no cambió nada.",
+  "jobs.kind_dup_files": "Archivos duplicados",
+  "jobs.dup_files": "Buscando archivos duplicados",
+  "jobs.dup_files_detail": "{files} archivos, {read} leídos",
 };

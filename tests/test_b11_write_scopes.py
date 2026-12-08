@@ -62,6 +62,7 @@ READ_LIKE = {
     "/api/v1/push/test": "a test message to their own devices",
     "/api/v1/docker/updates/check": "looks up newer images; changes nothing",
     "/api/v1/fs/checksum": "reads a file",
+    "/api/v1/fs/duplicates/scan": "looks for identical files where they may read; keeps only their own result (D3)",
     "/api/v1/fs/folder-size": "reads a folder (asks before waking a drive)",
     "/api/v1/fs/folder-sizes": "reads folders' sizes (never wakes a drive)",
     "/api/v1/fs/download-zip": "a zip of what they may read, for a selection too long for an address",

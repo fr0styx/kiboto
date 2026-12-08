@@ -28,6 +28,7 @@ from backend.api.dlna import router as dlna_router
 from backend.api.docker import router as docker_router
 from backend.api.drive_check import router as drive_check_router
 from backend.api.drives import router as drives_router
+from backend.api.duplicate_files import router as duplicate_files_router
 from backend.api.encrypted_folders import router as encrypted_folders_router
 from backend.api.family_access import router as family_access_router
 from backend.api.family_filter import router as family_filter_router
@@ -130,6 +131,7 @@ api_router.include_router(app_use_router)  # each person's own apps (ADR 0010)
 api_router.include_router(start_menu_router)  # the household's Start menu settings: default pins per role
 api_router.include_router(catalog_router)
 api_router.include_router(fs_router)
+api_router.include_router(duplicate_files_router)  # File Explorer's Free up space (D3)
 api_router.include_router(photos_router)  # the picture viewer
 api_router.include_router(diagnostics_router)
 api_router.include_router(notifications_router)
