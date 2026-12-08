@@ -133,14 +133,22 @@ STYLE = """
 .group{padding-block:44px}
 .group h2{font-size:clamp(24px,2.6vw,30px)}
 .fm{width:100%;border-collapse:collapse;margin-top:18px;font-size:16px;font-variant-numeric:tabular-nums}
-.fm th,.fm td{text-align:left;vertical-align:top;padding:14px 12px 14px 0;border-top:1px solid var(--line)}
+.fm th,.fm td{text-align:left;vertical-align:top;padding:11px 12px 11px 0;border-top:1px solid var(--line)}
 .fm thead th{font-family:var(--font-mono);font-weight:400;font-size:13px;color:var(--muted);border-top:0;padding-top:0}
 .fm tbody th{font-weight:700;width:42%}
-.fm tbody th small{display:block;font-weight:400;font-size:14.5px;color:var(--muted);margin-top:4px;max-width:34em}
+.fm tbody th small{display:block;font-weight:400;font-size:14.5px;color:var(--muted);margin-top:6px;max-width:34em}
+.fm summary{cursor:pointer;list-style:none;display:inline}
+.fm summary::-webkit-details-marker{display:none}
+.fm summary::after{content:"";display:inline-block;width:6px;height:6px;margin:0 0 3px 10px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}
+.fm details[open] summary::after{transform:rotate(-135deg);margin-bottom:0}
+.fm summary:hover{color:var(--primary-text)}
+.fm summary:focus-visible{outline:2px solid var(--primary-text);outline-offset:3px;border-radius:3px}
+.hint{margin-top:22px;color:var(--muted);font-size:15px}
+@media (prefers-reduced-motion:reduce){.fm summary::after{transition:none}}
 @media (max-width:760px){
 .fm thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .fm,.fm tbody,.fm tr,.fm th,.fm td{display:block;width:auto}
-.fm tr{border-top:1px solid var(--line);padding:14px 0}
+.fm tr{border-top:1px solid var(--line);padding:11px 0}
 .fm th,.fm td{border:0;padding:3px 0}
 .fm td{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
 .fm td::before{content:attr(data-col);color:var(--muted);font-size:14.5px;flex:1}
@@ -234,7 +242,12 @@ def page(matrix: dict) -> str:
         f'      <li><span class="st s-{key}">{e(word)}</span> {e(MEANING[key])}</li>'
         for key, word in matrix["states"].items()
     ]
-    out += ["    </ul>", "  </div>", "</section>"]
+    out += [
+        "    </ul>",
+        '    <p class="hint">Each line shows a feature and what each edition can do. Click or tap a name to read the details.</p>',
+        "  </div>",
+        "</section>",
+    ]
     for n, group in enumerate(matrix["groups"]):
         out += [
             f'<section class="group{" alt" if n % 2 == 0 else ""}">',
@@ -247,7 +260,6 @@ def page(matrix: dict) -> str:
             "      <tbody>",
         ]
         for feature in group["features"]:
-            note = f"<small>{e(feature['note'])}</small>" if feature.get("note") else ""
             cells = ""
             for c in cols:
                 value = feature[c["id"]]
@@ -256,7 +268,11 @@ def page(matrix: dict) -> str:
                     cells += f'<td{label}><span class="st s-{value}">{e(matrix["states"][value])}</span></td>'
                 else:
                     cells += f"<td{label}>{e(value)}</td>"
-            out.append(f'        <tr><th scope="row">{e(feature["name"])}{note}</th>{cells}</tr>')
+            # the list shows the names; a name with more to say opens in place (no script: the site allows none)
+            name = e(feature["name"])
+            if feature.get("note"):
+                name = f"<details><summary>{name}</summary><small>{e(feature['note'])}</small></details>"
+            out.append(f'        <tr><th scope="row">{name}</th>{cells}</tr>')
         out += ["      </tbody>", "    </table>", "  </div>", "</section>"]
     out += [
         '<section class="band">',

@@ -1008,6 +1008,8 @@ Performance no longer repeats "Right now" as a section title under its own tab.
 
 Performance's Over time chart opens on the group each person chose last, on any device.
 
+The website's edition list shows each feature as one short line with what each edition can do; a feature's details open when its name is clicked or tapped.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

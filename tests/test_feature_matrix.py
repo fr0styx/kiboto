@@ -90,7 +90,15 @@ def test_a_note_is_shown_under_the_name_and_escaped():
     matrix = _matrix()
     matrix["groups"][0]["features"][0]["note"] = "Not in <core>."
     assert "<br><sub>Not in <core>.</sub>" in feature_matrix.markdown(matrix)
-    assert "<small>Not in &lt;core&gt;.</small>" in feature_matrix.page(matrix)
+    page = feature_matrix.page(matrix)
+    assert "<details><summary>Pools</summary><small>Not in &lt;core&gt;.</small></details>" in page
+    assert "<details open" not in page  # the list shows names only until one is opened
+
+
+def test_a_feature_without_a_note_is_a_plain_name():
+    page = feature_matrix.page(_matrix())
+    assert '<th scope="row">Pools</th>' in page
+    assert "<details" not in page
 
 
 @pytest.fixture
