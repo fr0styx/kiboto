@@ -117538,7 +117538,7 @@
     ]
    },
    "post": {
-    "description": "Configures automated Short and Extended SMART test schedules.\nPreserves skip_if_standby=True invariant to never spin up sleeping drives.",
+    "description": "Configures automated Short and Extended SMART test schedules. Sleeping drives are never woken\nfor them: skip_if_standby is always true, and asking for false answers 400\n{\"code\": \"skip_if_standby_required\"}.",
     "operationId": "update_smart_test_schedule_api_v1_storage_smart_schedule_post",
     "requestBody": {
      "content": {

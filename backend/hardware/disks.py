@@ -1685,6 +1685,33 @@ def _self_test_here(dev_name: str, action: str) -> tuple[int, str, str]:
     return r.returncode, (r.stdout or "") + ("\n" + r.stderr if r.stderr else ""), r.stderr or ""
 
 
+SKIP_WORDS = {
+    "standby": "Drive {dev} is in standby mode. Skipping self-test to preserve platter sleep.",
+    "unknown": "Could not tell whether drive {dev} is asleep. Skipping self-test so it is not woken.",
+}
+
+
+def _why_not_now(dev_name: str, clean_name: str) -> str | None:
+    """Why an automatic self-test leaves this drive alone: "standby" (asleep), "unknown" (the sleep
+    check could not answer: a timeout, smartctl missing, an error, so it may be asleep), or None
+    (awake: the test may start)."""
+    from backend.hardware import power_state
+
+    _, cached_health = Z_STATE.cached_smart_data.get(dev_name, Z_STATE.cached_smart_data.get(clean_name, (None, None)))
+    if cached_health == "standby":
+        return "standby"
+    try:
+        from backend.hardware.smart_engine import SmartEngine
+
+        state = SmartEngine.sleep_state(_resolve_dev_path(dev_name))
+    except Exception:
+        ignored("backend.hardware.disks.run_disk_smart_test")
+        return "unknown"
+    if state == power_state.STANDBY:
+        return "standby"
+    return "unknown" if state == power_state.UNKNOWN else None
+
+
 def run_disk_smart_test(dev_name: str, test_type: str = "short", skip_if_standby: bool = False):
     """
     Triggers or aborts an active S.M.A.R.T. self-test on the target disk via smartctl.
@@ -1697,26 +1724,16 @@ def run_disk_smart_test(dev_name: str, test_type: str = "short", skip_if_standby
 
     # Invariant: Never wake sleeping drive platters during automated scheduled self-tests
     if skip_if_standby:
-        _, cached_health = Z_STATE.cached_smart_data.get(
-            dev_name, Z_STATE.cached_smart_data.get(clean_name, (None, None))
-        )
-        is_sleeping = cached_health == "standby"
-        if not is_sleeping:
-            try:
-                from backend.hardware.smart_engine import SmartEngine
-
-                dev_path = _resolve_dev_path(dev_name)
-                is_sleeping = SmartEngine.is_device_sleeping(dev_path)
-            except Exception:
-                ignored("backend.hardware.disks.run_disk_smart_test")
-
-        if is_sleeping:
+        why = _why_not_now(dev_name, clean_name)
+        if why:
+            logger.info("[SMART] %s self-test on %s skipped: %s", test_type, clean_name, why)
             return {
                 "success": False,
                 "skipped": True,
+                "reason": why,
                 "dev": dev_name,
                 "test_type": test_type,
-                "output": f"Drive {dev_name} is in standby mode. Skipping self-test to preserve platter sleep.",
+                "output": SKIP_WORDS[why].format(dev=dev_name),
             }
 
     is_nvme = clean_name.startswith("nvme")

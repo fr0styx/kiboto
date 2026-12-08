@@ -1455,11 +1455,20 @@ def get_smart_test_schedule() -> dict[str, Any]:
 @router.post("/smart/schedule", dependencies=[Depends(require_scope("storage:admin"))])
 def update_smart_test_schedule(req: SmartScheduleUpdateRequest) -> dict[str, Any]:
     """
-    Configures automated Short and Extended SMART test schedules.
-    Preserves skip_if_standby=True invariant to never spin up sleeping drives.
+    Configures automated Short and Extended SMART test schedules. Sleeping drives are never woken
+    for them: skip_if_standby is always true, and asking for false answers 400
+    {"code": "skip_if_standby_required"}.
     """
     from backend.services.scheduler import save_smart_schedule, schedule_view
 
+    if req.skip_if_standby is False:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "skip_if_standby_required",
+                "message": "Automatic self-tests never wake a sleeping drive; this cannot be turned off.",
+            },
+        )
     payload = {k: v for k, v in req.model_dump().items() if v is not None}
     return schedule_view(save_smart_schedule(payload))
 

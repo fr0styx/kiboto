@@ -93,7 +93,7 @@ def test_samba_engine_conf_includes_read_write_lists_and_quota(tmp_path):
         assert "# storage quota = 100G" in conf_text
 
 
-@patch("backend.hardware.smart_engine.SmartEngine.is_device_sleeping", return_value=True)
+@patch("backend.hardware.smart_engine.SmartEngine.sleep_state", return_value="standby")
 def test_smart_self_test_skips_when_device_sleeping(mock_is_sleeping):
     from backend.state import Z_STATE
 

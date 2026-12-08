@@ -42,6 +42,8 @@ def get_smart_schedule() -> dict[str, Any]:
         cfg = {}
     merged = dict(DEFAULT_SMART_SCHEDULE)
     merged.update(cfg)
+    # an older file (or a hand edit) may say false: automatic tests still never wake a drive
+    merged["skip_if_standby"] = True
     return merged
 
 
@@ -139,7 +141,7 @@ def save_smart_schedule(cfg: dict[str, Any]) -> dict[str, Any]:
     current["extended_test_interval"] = ext_int
     current["extended_test_day"] = run_day(ext_int, cfg.get("extended_test_day", current["extended_test_day"]))
     current["extended_test_hour"] = max(0, min(23, int(cfg.get("extended_test_hour", current["extended_test_hour"]))))
-    current["skip_if_standby"] = bool(cfg.get("skip_if_standby", True))
+    current["skip_if_standby"] = True  # never wake a sleeping drive: not a choice (see get_smart_schedule)
     current["scrub_interval"] = scrub_int
     current["scrub_day"] = max(1, min(31, int(cfg.get("scrub_day", current.get("scrub_day", 1)))))
     current["scrub_hour"] = max(0, min(23, int(cfg.get("scrub_hour", current.get("scrub_hour", 4)))))

@@ -302,6 +302,8 @@ Turning on two-step sign-in ends the person's open network drive connections, so
 
 Replace current in an item's earlier versions is now refused on the server for people who are not administrators in a shared folder (it stays theirs in their own private folder); everyone who may write in a folder restores a copy instead, which never overwrites anything, and the list of versions no longer shows them the snapshots' names.
 
+The setting that keeps automatic self-tests from waking sleeping drives can no longer be turned off through the API.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -913,6 +915,8 @@ Performance → Over time: the row of last values wraps instead of scrolling sid
 Search finds Performance's History tab by its name (it said "Event Log"), and a reload with History open no longer flashes the System page first.
 
 Performance's history chart uses the light theme's colours (its legend was white on a light page) and follows a switch between light and dark; on a phone, app and job names wrap instead of being cut off.
+
+Automatic drive self-tests no longer start when Kiboto cannot tell whether a drive is asleep: the drive is skipped and the reason is noted, so a sleeping drive is never woken for a test.
 
 #### New
 

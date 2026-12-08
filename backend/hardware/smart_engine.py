@@ -32,10 +32,19 @@ class SmartTelemetryEngine:
         Non-invasive power mode query. Returns True if drive is in STANDBY or SLEEP mode.
         Executes smartctl -n standby or hdparm -C without triggering spindle spinup.
         """
+        from backend.hardware import power_state
+
+        return cls.sleep_state(dev_path, protocol) == power_state.STANDBY
+
+    @classmethod
+    def sleep_state(cls, dev_path: str, protocol: str | None = None) -> str:
+        """The probe's whole answer: power_state.STANDBY, ACTIVE, UNREACHABLE or UNKNOWN (smartctl
+        could not be run or did not finish). A caller that must never wake a drive reads UNKNOWN as
+        "cannot tell", not as awake."""
         # the app's one probe (NARC-2): smartctl -n standby, read by smart_power's rule
         from backend.hardware import power_state
 
-        return power_state.probe(dev_path, protocol, path=dev_path) == power_state.STANDBY
+        return power_state.probe(dev_path, protocol, path=dev_path)
 
     @classmethod
     def decode_smart_json(cls, doc: dict[str, Any], is_nvme: bool, protocol: str = "sat") -> tuple:
