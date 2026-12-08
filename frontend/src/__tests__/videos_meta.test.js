@@ -399,9 +399,8 @@ describe('in the Videos window', () => {
     const host = makeHost();
     const h = homeMod.createHome(host);
     answers['/api/videos/home'] = {
-      continue: [],
-      next_up: [],
-      recent: [ITEM],
+      up_next: [],
+      new_films: [ITEM],
       lists: [],
       counts: { films: 1, shows: 0, home: 0 },
       indexed: true,

@@ -86,9 +86,11 @@ describe('the home markup', () => {
     expect(home.pctStep(500, 100)).toBe(100);
     const out = String(
       home.homeHtml({
-        continue: [film('A.mkv', { position: 30, duration: 120, finished: false })],
-        next_up: [film('S01E02.mkv', { kind: 'episode', show: 'Harbour Lights', season: 1, episode: 2 })],
-        recent: [
+        up_next: [
+          film('A.mkv', { position: 30, duration: 120, finished: false }),
+          film('S01E02.mkv', { kind: 'episode', show: 'Harbour Lights', season: 1, episode: 2, next: true }),
+        ],
+        new_films: [
           film('B.mp4', {
             kind: 'film',
             title: 'Bright Hill',
@@ -105,12 +107,11 @@ describe('the home markup', () => {
         indexed: true,
       })
     );
-    expect(out).toContain('Continue watching');
+    expect(out).toContain('Up next');
     expect(out).toContain('data-pct="30"');
     expect(out).toContain('2 min left');
-    expect(out).toContain('Next up');
     expect(out).toContain('Harbour Lights');
-    expect(out).toContain('S1 E2');
+    expect(out).toContain('Next: S1 E2');
     expect(out).toContain('Bright Hill');
     expect(out).toContain('2001');
     expect(out).toContain('Watched');
@@ -120,10 +121,10 @@ describe('the home markup', () => {
     expect(out).toContain('data-vapp-go="list:7"');
     expect(out).not.toContain('Empty');
     expect(out).toContain('data-vapp-new-list');
-    // films open their page; Continue watching plays at once
+    // films open their page; Up next plays at once
     expect(out).toContain('data-vapp-detail="/mnt/user/media/Films/B.mp4"');
     expect(out).toContain('data-vapp-open="/mnt/user/media/Films/A.mkv"');
-    expect(out).toContain('data-vapp-row="continue"');
+    expect(out).toContain('data-vapp-row="up"');
     expect(out).not.toContain('vapp-note');
   });
 
@@ -137,7 +138,7 @@ describe('the home markup', () => {
     expect(String(home.homeHtml({ why: 'no_videos' }))).toContain('found no videos');
     expect(String(home.homeHtml({ why: 'not_read' }))).toContain('while their drives are awake');
     expect(String(home.homeHtml({ indexed: true }))).toContain('data-vapp-go="settings"');
-    const partial = String(home.homeHtml({ continue: [film('A.mkv')], indexed: false }));
+    const partial = String(home.homeHtml({ up_next: [film('A.mkv')], indexed: false }));
     expect(partial).toContain('vapp-note');
     expect(String(home.listHtml([], 'nothing here'))).toContain('nothing here');
     expect(String(home.listHtml([film('C.webm')], 'x'))).toContain('data-vapp-open');
@@ -149,8 +150,8 @@ describe('the Videos window', () => {
   it('opens from the records, goes into a folder, searches, and goes back', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     answers['/api/videos/home'] = {
-      continue: [film('A.mkv', { progress: { position: 10, duration: 100 } })],
-      recent: [film('B.mp4')],
+      up_next: [film('A.mkv', { progress: { position: 10, duration: 100 } })],
+      new_home: [film('B.mp4')],
       counts: { films: 0, shows: 1, home: 2 },
       indexed: true,
     };
@@ -176,7 +177,8 @@ describe('the Videos window', () => {
     // only the NAS's records: one request, no folder listing
     expect(calls.map((c) => c[1])).toEqual(['/api/videos/home']);
     const body = bodyOf(win);
-    expect(body.querySelectorAll('[data-vapp-open]').length).toBe(2);
+    // the banner's Resume and the two tiles play at once
+    expect(body.querySelectorAll('[data-vapp-open]').length).toBe(3);
     // a section with nothing in it has no tab
     const tab = (name) => /** @type {HTMLElement} */ (win.querySelector(`[data-vapp-tab="${name}"]`));
     expect(tab('films').hidden).toBe(true);

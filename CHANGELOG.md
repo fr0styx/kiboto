@@ -1098,6 +1098,8 @@ Calendar is now an app in its own window, opened from Start, the dock, the deskt
 
 Photos: the Timeline keeps each photo's shape in even rows (or square tiles, a switch in its view options kept for each person), with short day headings, the month at the top while scrolling and a Years · Months · Days zoom (buttons, Ctrl or Cmd with the wheel, a pinch, + and -). A date scrubber on the right edge (a grab tab on a phone) jumps to any month, also from the keyboard. Months load as you scroll instead of behind Show more, and the arrow keys move between photos.
 
+Videos: Home opens with a banner for the video you were watching (Resume and Show details) and a line about the library (folders, videos, sleeping drives, what is being read). Up next shows one card per show, new episodes come grouped by show, and every tile has its title and a line such as the minutes left. Rows scroll sideways on their own and work with the arrow keys, and Remove from Up next can be undone.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

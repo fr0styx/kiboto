@@ -1,6 +1,7 @@
 /**
- * The Videos window's views: Home (Continue watching, Next up, Recently added, My list and the
- * family lists), Films, TV shows and a show's seasons, Home videos by month, Folders inside folders,
+ * The Videos window's views: Home (the library line, the Up next banner, then rows: Up next with one
+ * card per show, new episodes grouped by show, new films, new home videos, My list and the family
+ * lists; videos-tiles.js draws them, videos-rows.js moves through them), Films, TV shows and a show's seasons, Home videos by month, Folders inside folders,
  * a film's detail page, search, a list and Video settings (videos-settings.js: the folders, and for
  * administrators TMDb, OpenSubtitles, age limits and sharing; each person's own part). Everything comes
  * from GET /api/videos/* (the NAS reads its index and the person's records, never a folder), so
@@ -14,7 +15,7 @@ import { api } from '../../api.js';
 import { signedUrl } from '../../signed-url.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
-import { showDangerConfirm, showPromptToast, showToast } from '../../toast.js';
+import { showActionToast, showDangerConfirm, showPromptToast, showToast } from '../../toast.js';
 import { bindLongPress, changeList, listName, mark, menuEntries, openMenu } from './videos-actions.js';
 import { detailHtml, loadInfo } from './videos-detail.js';
 import { POLL_MS, downloadCopy, errorText, offlineAct, offlineActive, offlineHtml } from './videos-offline.js';
@@ -30,27 +31,26 @@ import {
   saveView,
   toolsHtml,
 } from './videos-sections.js';
-import { firstSeason, seLabel, showHtml } from './videos-show.js';
+import { firstSeason, showHtml } from './videos-show.js';
+import { bindRows } from './videos-rows.js';
+import {
+  cardHtml,
+  cardTitle,
+  leftText,
+  newShowHtml,
+  rowHtml,
+  rowShape,
+  shownName,
+  showCardHtml,
+  spotHtml,
+  statusHtml,
+  statusWords,
+} from './videos-tiles.js';
+
+export { cardHtml, cardTitle, pctStep, shownName, showCardHtml } from './videos-tiles.js';
 
 export const SEARCH_DELAY_MS = 250;
 export const TABS = ['home', 'films', 'shows', 'clips', 'folders'];
-
-/** The name without its extension, for a card. */
-export function shownName(name) {
-  return String(name || '').replace(/\.[^.]+$/, '') || String(name || '');
-}
-
-/** 0–100 in steps of 10, for the bar's width (CSS picks it by data-pct). */
-export function pctStep(position, duration) {
-  if (!duration || !position) return 0;
-  return Math.max(10, Math.min(100, Math.round((position / duration) * 10) * 10));
-}
-
-function leftText(p) {
-  if (!p || !p.duration || p.finished) return '';
-  const left = Math.max(1, Math.ceil((p.duration - (p.position || 0)) / 60));
-  return t('vapp.min_left', '{n} min left', { n: left });
-}
 
 function folderOf(path) {
   const parts = String(path || '').split('/');
@@ -62,65 +62,6 @@ const lastPart = (path) =>
     .split('/')
     .filter(Boolean)
     .pop() || String(path || '');
-
-/** What a card calls a video: a film's title, a show's name for an episode, else the file's name. */
-export function cardTitle(item) {
-  if (item.kind === 'episode' && item.show) return item.show;
-  if (item.kind === 'film' && item.title) return item.title;
-  return shownName(item.name);
-}
-
-function cardSub(item, fallback) {
-  if (item.kind === 'episode')
-    return [seLabel(item), item.title && item.title !== shownName(item.name) ? item.title : '']
-      .filter(Boolean)
-      .join(' · ');
-  if (item.kind === 'film' && item.year) return String(item.year);
-  return fallback;
-}
-
-/**
- * One video's card. opts.detail: the card opens the detail page (films, episodes) instead of playing;
- * opts.letter: the A–Z letter it sorts under. `progress` is the person's place in it.
- */
-export function cardHtml(item, sub = '', opts = /** @type {{detail?: boolean, letter?: string}} */ ({})) {
-  const p = item.progress || (item.position != null ? item : null);
-  const pct = p && !p.finished ? pctStep(p.position, p.duration) : 0;
-  const name = cardTitle(item);
-  const extra = (item.kind ? cardSub(item, '') : '') || sub;
-  return html`<li class="vapp-item" data-vapp-item="${item.path}" ${opts.letter ? html`data-vapp-letter-of="${opts.letter}"` : ''}>
-    <button type="button" class="vapp-card" ${opts.detail ? html`data-vapp-detail="${item.path}"` : html`data-vapp-open="${item.path}" data-vapp-name="${item.name}"`} title="${item.path}">
-      <span class="vapp-poster" aria-hidden="true">
-        ${item.poster_url ? html`<img class="vapp-img" src="${signedUrl(item.poster_url)}" alt="" loading="lazy" decoding="async">` : ''}
-        <svg class="vapp-ph" viewBox="0 0 24 24"><use href="#i-video"/></svg>
-        ${p && p.finished ? html`<span class="vapp-done">${t('vapp.watched', 'Watched')}</span>` : ''}
-        ${pct ? html`<span class="vapp-bar"><span class="vapp-fill" data-pct="${pct}"></span></span>` : ''}
-      </span>
-      <span class="vapp-name">${name}</span>
-      ${extra ? html`<span class="vapp-sub">${extra}</span>` : ''}
-    </button>
-    <button type="button" class="vapp-more" data-vapp-more="${item.path}" aria-label="${t('vmark.more_for', 'More for {name}', { name })}">⋯</button>
-  </li>`;
-}
-
-export function showCardHtml(s, letter = '') {
-  const facts = [
-    t('vshow.count_eps', '{n, plural, one {# episode} other {# episodes}}', { n: s.count || 0 }),
-    s.watched ? t('vshow.watched_of', '{n} of {total} watched', { n: s.watched, total: s.count }) : '',
-  ].filter(Boolean);
-  const done = s.count && s.watched >= s.count;
-  return html`<li class="vapp-item" ${letter ? html`data-vapp-letter-of="${letter}"` : ''}>
-    <button type="button" class="vapp-card" data-vapp-show="${s.key}" title="${s.name}">
-      <span class="vapp-poster" aria-hidden="true">
-        ${s.poster_url ? html`<img class="vapp-img" src="${signedUrl(s.poster_url)}" alt="" loading="lazy" decoding="async">` : ''}
-        <svg class="vapp-ph" viewBox="0 0 24 24"><use href="#i-video"/></svg>
-        ${done ? html`<span class="vapp-done">${t('vapp.watched', 'Watched')}</span>` : ''}
-      </span>
-      <span class="vapp-name">${s.name}</span>
-      <span class="vapp-sub">${facts.join(' · ')}</span>
-    </button>
-  </li>`;
-}
 
 export function folderCardHtml(f) {
   return html`<li class="vapp-item">
@@ -139,7 +80,7 @@ function section(key, title, cards, opts = /** @type {{wide?: boolean, more?: st
   if (!cards.length) return '';
   return html`<section class="vapp-section" aria-labelledby="vapp-h-${key}">
     <div class="vapp-section-head">
-      <h3 class="vapp-h" id="vapp-h-${key}">${title}</h3>
+      <h2 class="vapp-h" id="vapp-h-${key}">${title}</h2>
       ${opts.more ? html`<button type="button" class="vapp-link" data-vapp-go="${opts.more}">${opts.moreText || t('vhome.see_all', 'See all')}</button>` : ''}
     </div>
     <ul class="vapp-row${opts.wide ? ' is-grid' : ''}" role="list" data-vapp-row="${key}">${cards}</ul>
@@ -149,19 +90,21 @@ function section(key, title, cards, opts = /** @type {{wide?: boolean, more?: st
 /** Films and episodes open their page; home videos and the rows that resume play at once. */
 const opensPage = (item) => item.kind === 'film' || item.kind === 'episode';
 
+/** A row of videos on Home, tall only when every tile in it has a real poster. */
+function videoRow(key, title, items, opts = /** @type {{play?: boolean, more?: string, moreText?: string}} */ ({})) {
+  const shape = opts.play ? 'wide' : rowShape(items);
+  const cards = items.map((i) => cardHtml(i, folderOf(i.path), { detail: !opts.play && opensPage(i), shape }));
+  return rowHtml(key, title, cards, { shape, more: opts.more, moreText: opts.moreText });
+}
+
 function listsHtml(lists) {
   return (lists || [])
     .filter((l) => l.items && l.items.length)
     .map((l) =>
-      section(
-        `list-${l.id}`,
-        listName(l),
-        l.items.map((i) => cardHtml(i, folderOf(i.path), { detail: opensPage(i) })),
-        {
-          more: `list:${l.id}`,
-          moreText: l.count > l.items.length ? t('vhome.see_all_n', 'See all {n}', { n: l.count }) : '',
-        }
-      )
+      videoRow(`list-${l.id}`, listName(l), l.items, {
+        more: `list:${l.id}`,
+        moreText: l.count > l.items.length ? t('vhome.see_all_n', 'See all {n}', { n: l.count }) : '',
+      })
     );
 }
 
@@ -172,20 +115,25 @@ export function limitNote(d) {
     : '';
 }
 
-/** The home from GET /api/videos/home. */
+/**
+ * The home from GET /api/videos/home: the library line, the Up next banner, then the rows (Up next
+ * plays at once; new episodes open their show; new films and the lists open a film's page).
+ */
 export function homeHtml(data) {
   const d = data || {};
-  const cont = (d.continue || []).map((i) => cardHtml(i, leftText(i)));
-  const next = (d.next_up || []).map((i) => cardHtml(i, ''));
-  const recent = (d.recent || []).map((i) => cardHtml(i, folderOf(i.path), { detail: opensPage(i) }));
-  const lists = listsHtml(d.lists);
-  if (!cont.length && !next.length && !recent.length && !lists.length) return emptyHtml(d);
-  return html`${limitNote(d)}${section('continue', t('vapp.continue', 'Continue watching'), cont)}
-    ${section('next', t('vhome.next_up', 'Next up'), next)}
-    ${section('recent', t('vapp.recent', 'Recently added'), recent)}
-    ${lists}
+  const up = d.up_next || [];
+  const shows = (d.new_shows || []).map(newShowHtml);
+  const rows = [
+    videoRow('up', t('vhome.next_up', 'Up next'), up, { play: true }),
+    rowHtml('new-shows', t('vhome.new_episodes', 'New episodes'), shows, { shape: 'wide' }),
+    videoRow('new-films', t('vhome.new_films', 'New films'), d.new_films || []),
+    videoRow('new-home', t('vhome.new_home', 'New home videos'), d.new_home || [], { play: true }),
+    ...listsHtml(d.lists),
+  ].filter(Boolean);
+  if (!rows.length) return html`${statusHtml(d.status, d.can_manage)}${emptyHtml(d)}`;
+  return html`${statusHtml(d.status, d.can_manage)}${limitNote(d)}${spotHtml(up[0])}${rows}
     ${d.can_make_lists ? html`<div class="vapp-actions is-foot"><button type="button" class="btn-pill-toggle is-ghost is-small" data-vapp-new-list>${t('vlist.new', 'New family list…')}</button></div>` : ''}
-    ${d.indexed ? '' : html`<p class="vapp-note">${t('vapp.not_indexed', 'Recently added and your folders appear once Kib has looked through your folders.')}</p>`}`;
+    ${d.indexed ? '' : html`<p class="vapp-note">${t('vapp.not_indexed', 'New videos and your folders appear once Kib has looked through your folders.')}</p>`}`;
 }
 
 /** Nothing to show yet: the reason, and where to go from here. */
@@ -326,6 +274,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     plays: { asleep: false, plays: null, checking: false },
     lists: /** @type {any[] | null} */ (null),
     lib: /** @type {any} */ (null),
+    unrows: /** @type {null | (() => void)} */ (null), // undoes the rows' keys and side-scroll cues
     setMod: /** @type {any} */ (null),
   };
   const enc = encodeURIComponent;
@@ -343,9 +292,9 @@ export function createHome(host, get = (u) => api.get(u)) {
       title: () => t('vapp.title', 'Videos'),
       paint: (d) => homeHtml(d),
       items: (d) => [
-        ...(d.continue || []),
-        ...(d.next_up || []),
-        ...(d.recent || []),
+        ...(d.up_next || []),
+        ...(d.new_films || []),
+        ...(d.new_home || []),
         ...(d.lists || []).flatMap((l) => l.items || []),
       ],
     },
@@ -443,7 +392,9 @@ export function createHome(host, get = (u) => api.get(u)) {
     const d = st.data;
     st.items = v.items(d) || [];
     st.byPath = new Map(st.items.filter(Boolean).map((i) => [i.path, i]));
+    st.unrows?.();
     say(v.paint(d));
+    st.unrows = bindRows(host.body);
     host.heading.textContent = v.title(st.cur.arg, d);
   }
 
@@ -563,13 +514,16 @@ export function createHome(host, get = (u) => api.get(u)) {
   const MARKED = {
     watched: () => t('vmark.done_watched', 'Marked as watched.'),
     unwatched: () => t('vmark.done_unwatched', 'Marked as not watched.'),
-    hide: () => t('vmark.done_hide', 'Removed from Continue watching.'),
+    hide: () => t('vmark.done_hide', 'Removed from Up next.'),
+    unhide: () => t('vmark.done_unhide', 'Back in Up next.'),
   };
 
   async function doMark(paths, act) {
     try {
       await mark(paths, act);
-      showToast(MARKED[act](), 'success');
+      // taken off Up next: Undo puts it back (until then it stays off until watched again)
+      if (act === 'hide') showActionToast(MARKED.hide(), t('vmark.undo', 'Undo'), () => doMark(paths, 'unhide'));
+      else showToast(MARKED[act](), 'success');
       refresh();
     } catch (err) {
       showToast(
@@ -715,7 +669,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     const row = anchor?.closest?.('[data-vapp-row]')?.getAttribute('data-vapp-row') || '';
     const lists = await listsNow().catch(() => []);
     const inLists = lists.filter((l) => (l.items || []).some((i) => i.path === path)).map((l) => String(l.id));
-    const where = row === 'continue' ? 'continue' : st.cur.view === 'list' ? 'list' : '';
+    const where = row === 'up' ? 'continue' : st.cur.view === 'list' ? 'list' : '';
     const entries = menuEntries({ item, where, listId: st.cur.arg, lists, inLists });
     openMenu(root(), anchor, entries, cardTitle(item), (act, arg) => runMenu(item, act, arg));
   }
@@ -723,6 +677,7 @@ export function createHome(host, get = (u) => api.get(u)) {
   function runMenu(item, act, arg) {
     if (act === 'play') play(item.path, item.name);
     else if (act === 'details') go('detail', item.path);
+    else if (act === 'show') go('show', item.show_key);
     else if (act === 'watched' || act === 'unwatched' || act === 'hide') doMark([item.path], act);
     else if (act === 'list-add') doList(arg, [item.path], 'add');
     else if (act === 'list-remove') doList(arg, [item.path], 'remove');
@@ -744,6 +699,27 @@ export function createHome(host, get = (u) => api.get(u)) {
           : { act: 'list-add', arg: String(l.id), label: t('vlist.add_to', 'Add to {name}', { name: l.name }) }
       );
     openMenu(root(), anchor, entries, t('vlist.family_lists', 'Family lists'), (act, arg) => runMenu(d.item, act, arg));
+  }
+
+  /** The library line's details as a sheet (phones and narrow windows show only its button). */
+  function statusSheet(anchor) {
+    const d = st.data || {};
+    const w = statusWords(d.status);
+    const entries = d.can_manage ? [{ act: 'folders', label: t('kibs.choose', 'Choose folders') }] : [];
+    const lines = [
+      w.counts,
+      w.reading,
+      w.sleep,
+      d.can_manage ? '' : t('vhome.ask_admin', 'Ask an admin to add folders'),
+    ];
+    openMenu(
+      root(),
+      anchor,
+      entries,
+      t('vhome.status_label', 'Library status'),
+      () => go('settings'),
+      lines.filter(Boolean)
+    );
   }
 
   // ---- events -----------------------------------------------------------------------------------
@@ -771,6 +747,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     ['vappListRename', (v) => renameList(v)],
     ['vappListDelete', (v) => deleteList(v)],
     ['vappFiles', (v) => host.files(v || null)],
+    ['vappStatusOpen', (_v, _d, el) => statusSheet(el)],
   ];
   const CLICK_SEL = CLICKS.map(([k]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}]`).join(',');
 
@@ -860,6 +837,13 @@ export function createHome(host, get = (u) => api.get(u)) {
     if (img && img.tagName === 'IMG') img.closest('.vapp-poster')?.classList.add('is-plain');
   }
 
+  // a poster in a wide tile (no wide picture cached) is shown whole, not cropped to a sliver
+  function onImgLoad(e) {
+    const img = /** @type {HTMLImageElement} */ (e.target);
+    if (img && img.tagName === 'IMG' && img.naturalHeight > img.naturalWidth)
+      img.closest('.vapp-poster.is-wide')?.classList.add('is-tall-art');
+  }
+
   function onTab(e) {
     const b = /** @type {HTMLElement} */ (e.target).closest?.('[data-vapp-tab]');
     if (!b) return;
@@ -885,6 +869,7 @@ export function createHome(host, get = (u) => api.get(u)) {
   host.body.addEventListener('keydown', onKey);
   host.body.addEventListener('contextmenu', onContext);
   host.body.addEventListener('error', onImgError, true);
+  host.body.addEventListener('load', onImgLoad, true);
   host.search.addEventListener('input', onInput);
   host.search.addEventListener('keydown', onSearchKey);
   host.tabs?.addEventListener('click', onTab);
@@ -914,6 +899,7 @@ export function createHome(host, get = (u) => api.get(u)) {
       return st.stack.map((s) => s.view);
     },
     destroy() {
+      st.unrows?.();
       clearTimeout(st.timer);
       clearTimeout(st.offTimer);
       st.seq++;

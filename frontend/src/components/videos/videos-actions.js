@@ -37,12 +37,13 @@ export function menuEntries(ctx) {
     { act: 'play', label: t('vdet.play', 'Play') },
     { act: 'details', label: t('vmark.details', 'Details') },
   ];
+  if (it.kind === 'episode' && it.show_key) out.push({ act: 'show', label: t('vhome.go_show', 'Go to show') });
   out.push(
     done
       ? { act: 'unwatched', label: t('vmark.unwatched', 'Mark as not watched') }
       : { act: 'watched', label: t('vmark.watched', 'Mark as watched') }
   );
-  if (ctx.where === 'continue') out.push({ act: 'hide', label: t('vmark.hide', 'Remove from Continue watching') });
+  if (ctx.where === 'continue') out.push({ act: 'hide', label: t('vmark.hide', 'Remove from Up next') });
   for (const list of ctx.lists || []) {
     if (!list.can_edit) continue;
     const id = String(list.id);
@@ -57,9 +58,10 @@ export function menuEntries(ctx) {
   return out;
 }
 
-export function menuHtml(entries, title) {
-  return html`<div class="vapp-menu-sheet" role="menu" aria-label="${title}">
+export function menuHtml(entries, title, lines = /** @type {string[]} */ ([])) {
+  return html`<div class="vapp-menu-sheet" role="${entries.length ? 'menu' : 'dialog'}" aria-label="${title}" tabindex="-1">
     <div class="vapp-menu-title">${title}</div>
+    ${lines.map((line) => html`<p class="vapp-menu-line">${line}</p>`)}
     ${entries.map(
       (e) =>
         html`<button type="button" role="menuitem" class="vapp-menu-item" data-vmenu="${e.act}" data-vmenu-arg="${e.arg || ''}">${e.label}</button>`
@@ -68,14 +70,15 @@ export function menuHtml(entries, title) {
 }
 
 /**
- * Opens the menu in `host` (the window) near `anchor`; `run(act, arg)` does what was picked.
- * Returns a function that closes it. Escape, a click outside and picking an entry close it.
+ * Opens the menu in `host` (the window) near `anchor`; `run(act, arg)` does what was picked; `lines`
+ * are words above the entries (the library line's details). Returns a function that closes it.
+ * Escape, a click outside and picking an entry close it.
  */
-export function openMenu(host, anchor, entries, title, run) {
+export function openMenu(host, anchor, entries, title, run, lines = /** @type {string[]} */ ([])) {
   host.querySelector('.vapp-menu')?.remove();
   const box = document.createElement('div');
   box.className = 'vapp-menu';
-  box.innerHTML = String(menuHtml(entries, title));
+  box.innerHTML = String(menuHtml(entries, title, lines));
   host.append(box);
   const hostRect = host.getBoundingClientRect();
   const at = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
@@ -119,7 +122,9 @@ export function openMenu(host, anchor, entries, title, run) {
   });
   document.addEventListener('mousedown', outside, true);
   document.addEventListener('touchstart', outside, true);
-  /** @type {HTMLElement | null} */ (box.querySelector('.vapp-menu-item'))?.focus();
+  /** @type {HTMLElement | null} */ (
+    box.querySelector('.vapp-menu-item') || box.querySelector('.vapp-menu-sheet')
+  )?.focus();
   return close;
 }
 

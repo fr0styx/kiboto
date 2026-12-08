@@ -104,7 +104,12 @@ afterEach(() => {
 
 describe('the Settings button and the page around it', () => {
   it('is called Settings with the gear, opens "Video settings" and hides the tabs until Back', async () => {
-    answers['/api/videos/home'] = { continue: [], recent: [], counts: { films: 1, shows: 1, home: 1 }, indexed: true };
+    answers['/api/videos/home'] = {
+      up_next: [],
+      new_films: [],
+      counts: { films: 1, shows: 1, home: 1 },
+      indexed: true,
+    };
     answers['/api/videos/library'] = lib({ can_set_online: false, can_set_limits: false });
     const win = app.openVideosApp();
     const btn = /** @type {HTMLElement} */ (win.querySelector('[data-vapp-settings]'));

@@ -49,6 +49,15 @@ VIEWS = [
     ("containers", "window.openContainersManager && window.openContainersManager()", "#containers-manager-window"),
     # an app of its own since D2 (it was a Settings page); the old link opens it
     ("calendar", "location.hash = '#/calendar'", "#calendar-window"),
+    # Videos opens on Home: the Up next banner, rows of titled tiles and the library line. The windows
+    # opened above are closed first: they open at the same spot, and the file manager's buttons would
+    # sit under Videos' own (axe counts a covered button as a neighbour of the close button).
+    (
+        "videos",
+        "document.querySelectorAll('.os-window.open').forEach((w) => { w.classList.remove('open'); "
+        "w.style.display = 'none'; }); location.hash = '#/videos'",
+        "#videos-window",
+    ),
 ]
 
 
@@ -212,6 +221,10 @@ def test_main_views_have_no_serious_accessibility_issues():
         page.keyboard.press("Escape")
         page.evaluate("() => document.getElementById('drawer-close-btn')?.click()")
         page.wait_for_timeout(400)
+        # App Center was closed before Videos was checked: open it again for its clean-up dialog
+        if not page.is_visible("#btn-cw-prune"):
+            page.evaluate("() => window.openContainersManager && window.openContainersManager()")
+            page.wait_for_timeout(1200)
         if page.is_visible("#btn-cw-prune"):
             page.evaluate("() => document.getElementById('btn-cw-prune').click()")  # the setup wizard may cover it
             try:

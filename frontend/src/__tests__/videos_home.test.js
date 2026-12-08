@@ -38,9 +38,11 @@ vi.mock('../api.js', () => ({
   },
 }));
 const toasts = [];
+const actionToasts = [];
 let promptAnswer = 'Weekend films';
 vi.mock('../toast.js', () => ({
   showToast: (msg, kind) => toasts.push([kind, msg]),
+  showActionToast: (msg, action, run) => actionToasts.push([msg, action, run]),
   showDangerConfirm: (_title, _msg, ok) => ok(),
   showPromptToast: (_title, _msg, _def, ok) => ok(promptAnswer),
   showConfirmToast: vi.fn(),
@@ -111,6 +113,7 @@ let h;
 beforeEach(() => {
   calls.length = 0;
   toasts.length = 0;
+  actionToasts.length = 0;
   answers = {};
   promptAnswer = 'Weekend films';
   document.body.innerHTML = '';
@@ -338,8 +341,8 @@ describe("a show's page", () => {
 
 describe('marks and lists from the ⋯ menu', () => {
   const homeData = () => ({
-    continue: [film('Amber', { position: 300, duration: 6000 })],
-    recent: [film('Birch')],
+    up_next: [film('Amber', { position: 300, duration: 6000 })],
+    new_films: [film('Birch')],
     lists: [
       { id: 'mine', name: '', family: false, count: 0, can_edit: true, items: [] },
       { id: 4, name: 'Friday nights', family: true, count: 1, can_edit: true, items: [film('Cobalt')] },
@@ -381,17 +384,17 @@ describe('marks and lists from the ⋯ menu', () => {
     expect(actions.listName({ family: true, name: 'Kids' })).toBe('Kids');
   });
 
-  it('marks watched, takes a film off Continue watching and changes lists, by path only', async () => {
+  it('marks watched, takes a film off Up next (with Undo) and changes lists, by path only', async () => {
     answers['/api/videos/home'] = homeData;
     answers['/api/videos/lists'] = allLists;
     await h.home();
     await shown(host);
     expect(host.tabs.querySelector('[data-vapp-tab="shows"]')?.hasAttribute('hidden')).toBe(true);
-    // Continue watching: the ⋯ button
-    click(host, `[data-vapp-row="continue"] [data-vapp-more]`);
+    // Up next: the ⋯ button
+    click(host, `[data-vapp-row="up"] [data-vapp-more]`);
     await vi.waitFor(() => expect(host.root.querySelector('.vapp-menu')).toBeTruthy());
     const menu = /** @type {HTMLElement} */ (host.root.querySelector('.vapp-menu'));
-    expect(menu.textContent).toContain('Remove from Continue watching');
+    expect(menu.textContent).toContain('Remove from Up next');
     expect(document.activeElement?.getAttribute('data-vmenu')).toBe('play');
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     expect(document.activeElement?.getAttribute('data-vmenu')).toBe('details');
@@ -401,7 +404,15 @@ describe('marks and lists from the ⋯ menu', () => {
       expect(calls).toContainEqual(['POST', '/api/videos/marks', { paths: [film('Amber').path], action: 'hide' }])
     );
     expect(host.root.querySelector('.vapp-menu')).toBeNull();
-    expect(toasts).toContainEqual(['success', 'Removed from Continue watching.']);
+    // Undo puts it back: the mark is taken off again, watched or not stays as it was
+    await vi.waitFor(() => expect(actionToasts.length).toBe(1));
+    expect(actionToasts[0][0]).toBe('Removed from Up next.');
+    expect(actionToasts[0][1]).toBe('Undo');
+    actionToasts[0][2]();
+    await vi.waitFor(() =>
+      expect(calls).toContainEqual(['POST', '/api/videos/marks', { paths: [film('Amber').path], action: 'unhide' }])
+    );
+    await vi.waitFor(() => expect(toasts).toContainEqual(['success', 'Back in Up next.']));
     // nothing opened the file: only the NAS's records were asked
     expect(calls.filter((c) => c[0] === 'GET').every((c) => c[1].startsWith('/api/videos/'))).toBe(true);
 
@@ -777,6 +788,285 @@ describe('Video settings: folders', () => {
   });
 });
 
+describe('Home: tiles, Up next banner, library line and rows (vidui-a)', () => {
+  const tiles = () => import('../components/videos/videos-tiles.js');
+  const posterFilm = (title, over = {}) =>
+    film(title, { art: 'poster', poster_url: `/api/videos/art?id=${title}`, ...over });
+  const show = (over = {}) => ({
+    key: 'lantern street',
+    kind: 'show',
+    name: 'Lantern Street',
+    count: 3,
+    unwatched: 3,
+    first: { season: 1, episode: 7 },
+    last: { season: 1, episode: 9 },
+    poster_url: '/api/videos/art?id=t2&kind=poster',
+    backdrop_url: '/api/videos/art?id=t2&kind=backdrop',
+    art: 'poster',
+    ...over,
+  });
+  const resumeEp = ep(4, 2, {
+    title: 'Second Light',
+    position: 600,
+    duration: 1680,
+    finished: false,
+    updated: 9,
+    plot: 'The family gathers at the pier house.',
+    backdrop_url: '/api/videos/art?id=t1&kind=backdrop',
+  });
+  const status = (over = {}) => ({
+    folders: 3,
+    videos: 1240,
+    asleep: [],
+    reading: { active: false, files: 0, folder: '' },
+    ...over,
+  });
+
+  it('a row is tall only when every tile has a real poster; one frame grab makes it all wide', async () => {
+    const m = await tiles();
+    expect(m.rowShape([posterFilm('Amber'), posterFilm('Birch')])).toBe('tall');
+    expect(m.rowShape([posterFilm('Amber'), film('Birch', { art: 'frame' })])).toBe('wide');
+    expect(m.rowShape([posterFilm('Amber', { kind: 'episode' })])).toBe('wide'); // episodes are wide
+    expect(m.rowShape([])).toBe('wide');
+    const tall = String(homeMod.homeHtml({ new_films: [posterFilm('Amber'), posterFilm('Birch')], indexed: true }));
+    expect(tall).toContain('class="vapp-row is-tall"');
+    expect(tall).not.toContain('vapp-poster is-wide');
+    const mixed = document.createElement('div');
+    mixed.innerHTML = String(
+      homeMod.homeHtml({ new_films: [posterFilm('Amber'), film('Birch', { art: 'frame' })], indexed: true })
+    );
+    const row = /** @type {HTMLElement} */ (mixed.querySelector('[data-vapp-row="new-films"]'));
+    expect(row.className).toBe('vapp-row is-wide');
+    expect(row.querySelectorAll('.vapp-poster.is-wide')).toHaveLength(2); // never both shapes in one row
+    // Up next and new episodes are always wide; a wide tile takes the wide picture first
+    const up = document.createElement('div');
+    up.innerHTML = String(homeMod.homeHtml({ up_next: [resumeEp], new_shows: [show()], indexed: true }));
+    expect(up.querySelector('[data-vapp-row="up"]')?.className).toBe('vapp-row is-wide');
+    expect(up.querySelector('[data-vapp-row="new-shows"] img')?.getAttribute('src')).toContain('kind=backdrop');
+  });
+
+  it('two lines under every tile, minutes left kept, the whole text in the tooltip', async () => {
+    const m = await tiles();
+    expect(m.metaLine(resumeEp)).toBe('S4 E2 · 18 min left');
+    expect(m.metaLine(ep(1, 7, { title: 'Seeker Camp', next: true }))).toBe('Next: S1 E7 · Seeker Camp');
+    expect(m.metaLine(ep(1, 3, { title: 'Tide' }))).toBe('S1 E3 · Tide');
+    expect(m.metaLine(film('Saltmarsh', { year: 2021, progress: { position: 3540, duration: 6000 } }))).toBe(
+      '2021 · 41 min left'
+    );
+    expect(
+      m.metaLine(film('Copper Bay', { year: 2019, progress: { position: 6720, duration: 6720, finished: true } }))
+    ).toBe('2019 · 1 h 52 min');
+    expect(m.metaLine(film('Short', { year: null, progress: done }), 'Films')).toBe('2 min');
+    const clip = { path: '/p/VID_1.mp4', name: 'VID_1.mp4', kind: 'home', position: 10, duration: 130 };
+    expect(m.metaLine(clip, 'DCIM')).toBe('Home video · 2 min left');
+    expect(m.metaLine({ ...clip, position: null }, 'DCIM')).toBe('DCIM');
+    expect(m.addedLine(show())).toBe('S1 E7–E9 added');
+    expect(m.addedLine(show({ last: { season: 2, episode: 2 } }))).toBe('S1 E7 – S2 E2 added');
+    expect(m.addedLine(show({ count: 1, last: { season: 1, episode: 7 } }))).toBe('S1 E7 added');
+    const box = document.createElement('div');
+    box.innerHTML = String(m.cardHtml(resumeEp, '', { shape: 'wide' }));
+    expect(box.querySelector('.vapp-name')?.textContent).toBe('Harbour Lights');
+    expect(box.querySelector('.vapp-sub')?.textContent).toBe('S4 E2 · 18 min left');
+    expect(box.querySelector('.vapp-card')?.getAttribute('title')).toBe('Harbour Lights · S4 E2 · 18 min left');
+    expect(box.querySelector('.vapp-fill')?.getAttribute('data-pct')).toBe('40');
+    box.innerHTML = String(m.newShowHtml(show()));
+    expect(box.querySelector('.vapp-new')?.textContent).toBe('3 new');
+    expect(box.querySelector('.vapp-sub')?.textContent).toBe('S1 E7–E9 added');
+    expect(box.querySelector('[data-vapp-show="lantern street"]')).not.toBeNull();
+    box.innerHTML = String(m.newShowHtml(show({ unwatched: 0 })));
+    expect(box.querySelector('.vapp-new')).toBeNull();
+    box.innerHTML = String(m.cardHtml(ep(1, 7, { next: true }), '', { shape: 'wide' }));
+    expect(box.querySelector('.vapp-new')?.textContent).toBe('Next');
+  });
+
+  it('a tile without a picture is a title card on the neutral surface', async () => {
+    const m = await tiles();
+    const box = document.createElement('div');
+    box.innerHTML = String(m.cardHtml(film('The Ninth Winter', { poster_url: null }), '', { shape: 'tall' }));
+    const poster = /** @type {HTMLElement} */ (box.querySelector('.vapp-poster'));
+    expect(poster.classList.contains('is-plain')).toBe(true);
+    expect(poster.querySelector('img')).toBeNull();
+    expect(poster.querySelector('.vapp-tcard-title')?.textContent).toBe('The Ninth Winter');
+    expect(poster.querySelector('use')?.getAttribute('href')).toContain('zi-video');
+    expect(poster.getAttribute('style')).toBeNull(); // no colour wash
+    box.innerHTML = String(m.showCardHtml({ key: 'q', name: 'Quiet Rivers', count: 8, watched: 0 }));
+    expect(box.querySelector('.vapp-tcard-title')?.textContent).toBe('Quiet Rivers');
+    expect(box.querySelector('use')?.getAttribute('href')).toContain('zi-tv');
+    // with a picture: the card stays under it, for while it loads or when its drive sleeps
+    box.innerHTML = String(m.cardHtml(posterFilm('Amber')));
+    expect(box.querySelector('.vapp-poster.is-plain')).toBeNull();
+    expect(box.querySelector('img + .vapp-tcard, .vapp-tcard + img')).not.toBeNull();
+  });
+
+  it('the Up next banner: the first video, Resume and details; none when nothing waits', async () => {
+    const box = document.createElement('div');
+    box.innerHTML = String(homeMod.homeHtml({ up_next: [resumeEp, film('Amber')], indexed: true }));
+    const spot = /** @type {HTMLElement} */ (box.querySelector('[data-vapp-spot]'));
+    expect(spot.querySelector('.vapp-spot-title')?.textContent).toBe('Harbour Lights');
+    expect(spot.querySelector('.vapp-spot-meta')?.textContent).toBe('S4 E2 · Second Light · 18 min left');
+    expect(spot.querySelector('.vapp-spot-plot')?.textContent).toBe('The family gathers at the pier house.');
+    expect(spot.querySelector('img')?.getAttribute('src')).toContain('kind=backdrop');
+    const resume = /** @type {HTMLElement} */ (spot.querySelector('.vapp-spot-btn.is-primary'));
+    expect(resume.textContent).toContain('Resume S4 E2');
+    expect(resume.dataset.vappOpen).toBe(resumeEp.path);
+    expect(spot.querySelector('[data-vapp-show="harbour lights"]')?.textContent).toBe('Show details');
+    expect(spot.querySelector('video, [autoplay]')).toBeNull(); // nothing plays by itself
+    // the same video is also the row's first tile (what a narrow window shows instead)
+    expect(box.querySelector('[data-vapp-row="up"] .vapp-item')?.getAttribute('data-vapp-item')).toBe(resumeEp.path);
+    const m = await tiles();
+    const filmSpot = String(m.spotHtml(film('Saltmarsh', { year: 2021, position: 2472, duration: 6000 })));
+    expect(filmSpot).toContain('Resume at 41:12');
+    expect(filmSpot).toContain(`data-vapp-detail="${film('Saltmarsh').path}"`);
+    expect(String(m.spotHtml(ep(1, 7, { next: true, show_key: 'x' })))).toContain('Play S1 E7');
+    expect(String(m.spotHtml(film('Cobalt')))).toContain('>Play<');
+    expect(String(homeMod.homeHtml({ up_next: [], new_films: [film('Amber')], indexed: true }))).not.toContain(
+      'data-vapp-spot'
+    );
+    // in the window: Resume plays, Show details opens the show
+    answers['/api/videos/home'] = { up_next: [resumeEp], indexed: true, counts: { films: 0, shows: 1, home: 0 } };
+    answers['/api/videos/show?key=harbour%20lights'] = { key: 'harbour lights', name: 'Harbour Lights', seasons: [] };
+    await h.home();
+    await shown(host);
+    click(host, '.vapp-spot-btn.is-primary');
+    expect(host.open).toHaveBeenCalledWith(resumeEp.path, resumeEp.name, null, {});
+    click(host, '.vapp-spot [data-vapp-show]');
+    await vi.waitFor(() => expect(h.view).toBe('show'));
+  });
+
+  it('the library line: folders, videos, reading, drives asleep, and who can add folders', async () => {
+    const m = await tiles();
+    const box = document.createElement('div');
+    box.innerHTML = String(m.statusHtml(status({ asleep: ['Films'] }), true));
+    const line = /** @type {HTMLElement} */ (box.querySelector('.vapp-status-line'));
+    expect(line.textContent).toMatch(/3 folders · 1,?240 videos/);
+    expect(line.textContent).toContain('Films is on a sleeping drive: its new videos appear when the drive wakes.');
+    expect(line.querySelector('[data-vapp-go="settings"]')?.textContent).toBe('Choose folders');
+    box.innerHTML = String(
+      m.statusHtml(status({ asleep: ['Films', 'TV'], reading: { active: true, files: 7, folder: 'TV' } }), false)
+    );
+    expect(box.textContent).toContain('Folders on sleeping drives: 2.');
+    expect(box.textContent).toContain('Reading TV… Files read so far: 7.');
+    expect(box.textContent).toContain('Ask an admin to add folders');
+    expect(box.querySelector('[data-vapp-go]')).toBeNull();
+    expect(box.querySelector('.vapp-dot.is-reading')).not.toBeNull();
+    expect(box.querySelector('[data-vapp-status-open]')?.textContent?.trim()).toBe('2');
+    expect(m.statusHtml(null, true)).toBe('');
+    // the phone button opens the same words as a sheet; Choose folders goes to Video settings
+    answers['/api/videos/home'] = {
+      up_next: [film('Amber')],
+      status: status({ asleep: ['Films'] }),
+      can_manage: true,
+      indexed: true,
+    };
+    answers['/api/videos/library'] = { folders: [], can_manage: true };
+    await h.home();
+    await shown(host);
+    click(host, '[data-vapp-status-open]');
+    const sheet = /** @type {HTMLElement} */ (host.root.querySelector('.vapp-menu'));
+    expect(sheet.textContent).toContain('Library status');
+    expect(sheet.textContent).toContain('Films is on a sleeping drive');
+    /** @type {HTMLElement} */ (sheet.querySelector('[data-vmenu="folders"]')).click();
+    await vi.waitFor(() => expect(h.view).toBe('settings'));
+    // someone who can't add folders gets the words and no button; focus goes into the sheet
+    answers['/api/videos/home'] = { up_next: [film('Amber')], status: status(), can_manage: false, indexed: true };
+    await h.home();
+    await shown(host);
+    click(host, '[data-vapp-status-open]');
+    const words = /** @type {HTMLElement} */ (host.root.querySelector('.vapp-menu'));
+    expect(words.querySelector('[data-vmenu]')).toBeNull();
+    expect(words.textContent).toContain('Ask an admin to add folders');
+    expect(document.activeElement).toBe(words.querySelector('.vapp-menu-sheet'));
+  });
+
+  it('a row is one Tab stop; the arrow keys move inside it, the arrow buttons scroll it', async () => {
+    answers['/api/videos/home'] = {
+      up_next: [
+        film('Amber', { position: 9, duration: 99 }),
+        film('Birch', { position: 9, duration: 99 }),
+        film('Cobalt', { position: 9, duration: 99 }),
+      ],
+      new_films: [posterFilm('Dune'), posterFilm('Elm')],
+      indexed: true,
+    };
+    await h.home();
+    await shown(host);
+    const row = /** @type {HTMLElement} */ (host.body.querySelector('[data-vapp-row="up"]'));
+    const cards = /** @type {HTMLElement[]} */ ([...row.querySelectorAll('.vapp-card')]);
+    expect(cards.map((c) => c.tabIndex)).toEqual([0, -1, -1]);
+    expect([...row.querySelectorAll('.vapp-more')].every((b) => /** @type {HTMLElement} */ (b).tabIndex === -1)).toBe(
+      true
+    );
+    expect(row.dataset.sideWatch).toBe('1'); // the side-scroll cue follows the row
+    const other = /** @type {HTMLElement} */ (host.body.querySelector('[data-vapp-row="new-films"] .vapp-card'));
+    expect(other.tabIndex).toBe(0); // each row has its own stop
+    const key = (el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    cards[0].focus();
+    key(cards[0], 'ArrowRight');
+    expect(document.activeElement).toBe(cards[1]);
+    expect(cards.map((c) => c.tabIndex)).toEqual([-1, 0, -1]);
+    key(cards[1], 'End');
+    expect(document.activeElement).toBe(cards[2]);
+    key(cards[2], 'ArrowRight'); // the end stays the end
+    expect(document.activeElement).toBe(cards[2]);
+    key(cards[2], 'Home');
+    expect(document.activeElement).toBe(cards[0]);
+    key(cards[0], 'ArrowLeft');
+    expect(document.activeElement).toBe(cards[0]);
+    cards[2].focus(); // a click or Tab into another tile moves the stop there
+    expect(cards.map((c) => c.tabIndex)).toEqual([-1, -1, 0]);
+    // the arrow buttons scroll the row only (no scrollIntoView)
+    row.scrollBy = vi.fn();
+    Object.defineProperty(row, 'clientWidth', { value: 400, configurable: true });
+    /** @type {HTMLElement} */ (host.body.querySelector('[data-vapp-row="up"] ~ .vapp-arrow.is-end')).click();
+    expect(row.scrollBy).toHaveBeenCalledWith({ left: 340, behavior: 'smooth' });
+    /** @type {HTMLElement} */ (host.body.querySelector('[data-vapp-row="up"] ~ .vapp-arrow.is-start')).click();
+    expect(row.scrollBy).toHaveBeenLastCalledWith({ left: -340, behavior: 'smooth' });
+    const rows = await import('../components/videos/videos-rows.js');
+    const bare = document.createElement('ul');
+    bare.scrollLeft = 0;
+    rows.scrollRow(bare, 1);
+    expect(bare.scrollLeft).toBeGreaterThanOrEqual(0);
+    // a tile that is cut off at the edge is scrolled into the row's view
+    const view = { left: 0, right: 300 };
+    row.getBoundingClientRect = () => /** @type {DOMRect} */ (view);
+    row.scrollLeft = 0;
+    cards[2].getBoundingClientRect = () => /** @type {DOMRect} */ ({ left: 280, right: 520 });
+    rows.keepInView(row, cards[2]);
+    expect(row.scrollLeft).toBe(228);
+    // drawn again: the old rows are let go
+    h.destroy();
+    expect(row.dataset.sideWatch).toBeUndefined();
+    h = homeMod.createHome(host);
+  });
+
+  it('Up next: Go to show for an episode; a poster in a wide tile is shown whole', async () => {
+    const acts = actions
+      .menuEntries({ item: ep(1, 2, { show_key: 'harbour lights' }), where: 'continue' })
+      .map((e) => e.act);
+    expect(acts.slice(0, 4)).toEqual(['play', 'details', 'show', 'watched']);
+    expect(acts).toContain('hide');
+    answers['/api/videos/home'] = {
+      up_next: [ep(1, 2, { show_key: 'harbour lights', position: 5, duration: 50 })],
+      indexed: true,
+    };
+    answers['/api/videos/lists'] = { lists: [] };
+    answers['/api/videos/show?key=harbour%20lights'] = { key: 'harbour lights', name: 'Harbour Lights', seasons: [] };
+    await h.home();
+    await shown(host);
+    const poster = /** @type {HTMLElement} */ (host.body.querySelector('[data-vapp-row="up"] .vapp-poster'));
+    const img = document.createElement('img');
+    Object.defineProperty(img, 'naturalWidth', { value: 342 });
+    Object.defineProperty(img, 'naturalHeight', { value: 513 });
+    poster.append(img);
+    img.dispatchEvent(new Event('load'));
+    expect(poster.classList.contains('is-tall-art')).toBe(true);
+    click(host, '[data-vapp-row="up"] [data-vapp-more]');
+    await vi.waitFor(() => expect(host.root.querySelector('[data-vmenu="show"]')).toBeTruthy());
+    /** @type {HTMLElement} */ (host.root.querySelector('[data-vmenu="show"]')).click();
+    await vi.waitFor(() => expect(h.view).toBe('show'));
+  });
+});
+
 describe('search', () => {
   it('groups shows, films, episodes, home videos and spoken words', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -846,6 +1136,35 @@ describe('the phone layout', () => {
     expect(phone).toMatch(/\.vapp-az \{ display: none; \}/);
   });
 
+  it("Home follows the window's width, not the screen's: a narrow window drops the banner and shows the library button", () => {
+    expect(rule('.vapp-body')).toContain('container: vapp / size');
+    const narrow = css.slice(css.indexOf('@container vapp (max-width: 519px)'));
+    const block = narrow.slice(0, narrow.indexOf('\n}'));
+    expect(block).toMatch(/\.vapp-spot \{ display: none; \}/);
+    expect(block).toMatch(/\.vapp-row\.is-wide \{ --vapp-tile: 72cqw; \}/);
+    expect(block).toMatch(/\.vapp-status-line \{ display: none; \}/);
+    expect(block).toMatch(/\.vapp-status-btn \{ display: inline-flex; \}/);
+    expect(rule('.vapp-spot')).toContain('height: min(240px, 40cqh)');
+    expect(rule('.vapp-status-btn')).toContain('min-height: 44px');
+    // rows scroll on their own; the old phone grid column is gone
+    expect(rule('.vapp-row')).toContain('overflow-x: auto');
+    expect(css).not.toContain('grid-auto-columns: 128px');
+  });
+
+  it('text on pictures sits on the always-dark scrim, never on a theme shade, and no colour is typed in', () => {
+    for (const sel of ['.vapp-more', '.vapp-arrow', '.vapp-spot', '.vapp-spot-btn']) {
+      expect(rule(sel)).toContain('rgb(var(--kb-on-scrim-rgb))');
+      expect(rule(sel)).not.toContain('--kb-shade-40');
+    }
+    expect(rule('.vapp-bar')).toContain('rgba(var(--kb-scrim-rgb), 0.6)');
+    expect(rule('.vapp-new')).toContain('background: var(--kb-badge-new)');
+    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+    expect(css).not.toContain('!important');
+    const tokens = readFileSync(resolve(__dirname, '../styles/00-tokens.css'), 'utf8');
+    expect(tokens).toMatch(/--kb-scrim-rgb: 7, 14, 16;/);
+    expect(tokens).toMatch(/--kb-on-scrim-rgb: 242, 247, 247;/);
+  });
+
   it('no Videos code scrolls the page (no scrollIntoView)', () => {
     for (const f of [
       'videos-home.js',
@@ -855,6 +1174,8 @@ describe('the phone layout', () => {
       'videos-library.js',
       'videos-settings.js',
       'videos-actions.js',
+      'videos-tiles.js',
+      'videos-rows.js',
     ]) {
       expect(readFileSync(resolve(__dirname, '../components/videos', f), 'utf8')).not.toContain('scrollIntoView(');
     }
