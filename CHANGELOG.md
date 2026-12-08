@@ -912,6 +912,8 @@ Performance → Over time: the row of last values wraps instead of scrolling sid
 
 Search finds Performance's History tab by its name (it said "Event Log"), and a reload with History open no longer flashes the System page first.
 
+Performance's history chart uses the light theme's colours (its legend was white on a light page) and follows a switch between light and dark; on a phone, app and job names wrap instead of being cut off.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

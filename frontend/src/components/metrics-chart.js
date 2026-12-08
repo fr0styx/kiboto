@@ -531,4 +531,14 @@ export function initMetricsChart() {
   window.addEventListener('kiboto:lang-changed', () => {
     if (_cachedData) fetchAndRenderMetrics(true); // the row of values and the states too, not only a drawn chart
   });
+
+  // and on a switch between light and dark: the chart's colours are read from the theme when it is
+  // drawn, so the legend and the grid kept the other theme's colours (white legend on a light page)
+  let light = document.body.classList.contains('theme-light');
+  new MutationObserver(() => {
+    const now = document.body.classList.contains('theme-light');
+    if (now === light) return;
+    light = now;
+    if (_cachedData) fetchAndRenderMetrics(true);
+  }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 }

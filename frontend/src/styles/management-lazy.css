@@ -519,6 +519,7 @@
 .right-now-tile-label { font-size: var(--kb-fs-xs); color: var(--muted); }
 .right-now-tile-value { font-size: var(--kb-fs-lg); font-weight: 700; color: var(--kb-text-strong); font-variant-numeric: tabular-nums; }
 .right-now-tile-sub { font-size: var(--kb-fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.right-now-load .right-now-tile-sub { white-space: normal; } /* the 5 and 15 min figures wrap on a phone */
 .right-now-bar { position: relative; display: block; height: 4px; border-radius: 2px; background: var(--kb-line-8); overflow: hidden; }
 .right-now-bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--pct, 0%); border-radius: inherit; background: var(--brand); }
 .right-now-bar.is-warn::after { background: var(--warn); }
@@ -538,6 +539,7 @@
 .right-now-use { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @container (max-width: 640px) {
   .right-now-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .right-now-name { white-space: normal; overflow-wrap: anywhere; } /* a phone has no hover to show a cut name */
 }
 /* General -> Front panel (SET-30) */
 .front-panel { display: flex; flex-direction: column; gap: 6px; }

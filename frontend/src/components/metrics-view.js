@@ -90,8 +90,13 @@ export function readingPills(data) {
 /** Colours for the chart's text and grid from the theme: fixed light greys were unreadable in
  *  light mode (1.4:1 for the legend). */
 export function chartColors(root = document.documentElement) {
-  const css = typeof getComputedStyle === 'function' ? getComputedStyle(root) : null;
-  const pick = (name, fallback) => (css && css.getPropertyValue(name).trim()) || fallback;
+  // the light theme sets its colours on <body> (body.theme-light), the dark ones are on :root:
+  // read the body first, or the light page got the dark theme's white legend
+  const sheets =
+    typeof getComputedStyle === 'function'
+      ? [document.body, root].filter(Boolean).map((el) => getComputedStyle(el))
+      : [];
+  const pick = (name, fallback) => sheets.map((css) => css.getPropertyValue(name).trim()).find(Boolean) || fallback;
   return {
     text: pick('--fg', '#c9d6d7'),
     muted: pick('--muted', '#95a8ab'),

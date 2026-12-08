@@ -205,6 +205,20 @@ describe('the history chart', () => {
     expect(document.querySelector('[data-metric-group="fans"]')?.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('is drawn again in the new colours when the theme turns light or dark', async () => {
+    api.get.mockResolvedValue([SAMPLE, LATER]);
+    await fetchAndRenderMetrics(false);
+    const before = drawn.length;
+    document.body.classList.add('kb-tinted'); // another class: nothing to redraw
+    await Promise.resolve();
+    expect(drawn.length).toBe(before);
+    document.body.classList.add('theme-light');
+    await vi.waitFor(() => expect(drawn.length).toBe(before + 1));
+    document.body.classList.remove('theme-light', 'kb-tinted');
+    await vi.waitFor(() => expect(drawn.length).toBe(before + 2));
+    expect(api.get).toHaveBeenCalledTimes(1); // the stored readings are drawn again, not read again
+  });
+
   it('switches the group buttons', () => {
     const all = document.querySelector('[data-metric-group="system"]');
     const net = document.querySelector('[data-metric-group="network"]');
@@ -265,5 +279,11 @@ describe('what the chart makes of its data', () => {
     document.documentElement.style.removeProperty('--fg');
     document.documentElement.style.removeProperty('--muted');
     expect(view.chartColors().text).toBe('#c9d6d7');
+    // the light theme's colours live on <body>: they win over the dark ones on :root
+    document.documentElement.style.setProperty('--fg', '#eeeeee');
+    document.body.style.setProperty('--fg', '#0e1c1e');
+    expect(view.chartColors().text).toBe('#0e1c1e');
+    document.body.style.removeProperty('--fg');
+    document.documentElement.style.removeProperty('--fg');
   });
 });
