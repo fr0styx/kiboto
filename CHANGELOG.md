@@ -876,6 +876,8 @@ A test of restoring set-group-id folders no longer fails when the suite runs as 
 
 Updates: going back to an earlier kept version no longer fails with "the earlier data could not be put back" when it was the oldest kept data snapshot; that snapshot is now kept while the way back runs.
 
+Opening a folder on a sleeping disk no longer wakes the disk while checking whether it is asleep.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
