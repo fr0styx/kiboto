@@ -62,10 +62,6 @@ export async function streamStart(url, asked, fetchImpl = globalThis.fetch) {
   }
 }
 
-const SKIP_MIN_S = 0.25; // a gap this small is not worth a seek
-const SKIP_MAX_S = 10; // key frames are seconds apart; more means the start probe was wrong
-const SKIP_WAIT_MS = 15000;
-
 /**
  * @param {{media: any, urlFor: (start: number) => string, onStatus: (kind: string, detail?: any) => void,
  *   fetchImpl?: FetchLike, delays?: number[], debounceMs?: number, timers?: any}} o
@@ -111,32 +107,10 @@ export function createLiveSource(o) {
         offset = s;
         onStatus('offset', { offset });
       }
-      // a copied stream starts at the key frame before the asked time: go on from the asked frame once
-      // it has arrived, instead of showing again the seconds already seen ("it goes back a few frames")
-      if (at - s > SKIP_MIN_S && at - s < SKIP_MAX_S) skipAhead(my, at - s);
+      // a copied stream starts at the key frame before the asked time and plays from there: the
+      // browser can't seek inside a live stream (seekable is empty), so setting currentTime sends
+      // it back to the stream's start ("it plays a second, then jumps back to where I clicked")
     });
-  }
-
-  /** Moves the restarted stream to `gap` seconds in once that part is loaded (gives up after a while). */
-  function skipAhead(my, gap) {
-    let wait = null;
-    const done = () => {
-      media.removeEventListener?.('progress', tryIt);
-      media.removeEventListener?.('timeupdate', tryIt);
-      timers.clearTimeout(wait);
-    };
-    function tryIt() {
-      if (!alive || my !== seq || (media.currentTime || 0) >= gap) return done();
-      const b = media.buffered;
-      if (b && b.length && b.end(b.length - 1) >= gap + 0.3) {
-        media.currentTime = gap;
-        done();
-      }
-    }
-    media.addEventListener?.('progress', tryIt);
-    media.addEventListener?.('timeupdate', tryIt);
-    wait = timers.setTimeout(done, SKIP_WAIT_MS);
-    tryIt();
   }
 
   /** Where the viewer is in the file now (the restarted stream's clock plus where it started). */

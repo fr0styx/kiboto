@@ -180,10 +180,12 @@ export function parseVtt(text) {
   return cues;
 }
 
-/** Cue line for the person's position setting (null keeps the cue's own). */
+/** Cue line for the person's position setting, in text lines (negative: from the bottom; null keeps
+ * the cue's own). Lines, not a percentage: the browser stacks two cues shown at once only when they
+ * snap to lines; at a percentage it draws them over each other (a song line over dialogue). */
 export function cueLine(pos) {
-  if (pos === 'top') return 5;
-  if (pos === 'raised') return 75;
+  if (pos === 'top') return 1;
+  if (pos === 'raised') return -4;
   return null;
 }
 
@@ -202,7 +204,7 @@ function applySettings(cue, settings, line) {
     if (k === 'position' && v && 'position' in cue) cue.position = parseFloat(v);
   }
   if (line != null && 'line' in cue) {
-    cue.snapToLines = false;
+    cue.snapToLines = true;
     cue.line = line;
   }
 }

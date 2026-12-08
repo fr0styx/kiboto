@@ -780,6 +780,10 @@ Kiboto OS: when the root service is stopped, actions such as starting once from 
 
 Videos: the menu on a film or show card is nearly solid, so the posters behind it no longer show through its items.
 
+Video player: after moving along the timeline, a converted video no longer plays a second and then jumps back.
+
+Video player: two captions on screen at once sit one above the other instead of drawn over each other.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

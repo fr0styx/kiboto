@@ -247,7 +247,11 @@ describe('subtitles', () => {
     }
     expect(fillTrack(track, cues, 0.5 - 90, 'top', Cue)).toBe(1);
     expect(track.removeCue).toHaveBeenCalledTimes(1);
-    expect(added[0]).toMatchObject({ startTime: 10.5, endTime: 12.5, line: 5, snapToLines: false });
+    expect(added[0]).toMatchObject({ startTime: 10.5, endTime: 12.5, line: 1, snapToLines: true });
+    // raised: lines from the bottom, so two cues shown at once stack instead of drawing over each other
+    added.length = 0;
+    fillTrack(track, cues, 0.5 - 90, 'raised', Cue);
+    expect(added[0]).toMatchObject({ line: -4, snapToLines: true });
   });
 
   it('refilling a track that is switched off leaves one set of cues, not one more each time (stacked captions)', () => {
@@ -391,7 +395,8 @@ describe('live conversion: picks up where the viewer is', () => {
     return m;
   }
 
-  it('a copied stream that starts at the key frame before goes on from the asked frame once it has arrived', async () => {
+  it('a copied stream that starts at the key frame before plays from there and is never moved', async () => {
+    // the browser can't seek inside a live stream: currentTime set there went back to the stream's start
     resetHeadProbe();
     const media = mediaWithClock();
     const fetchImpl = vi.fn(async () => ({ status: 200, ok: true, json: async () => ({ start: 57 }) }));
@@ -399,11 +404,10 @@ describe('live conversion: picks up where the viewer is', () => {
     const live = createLiveSource({ media, urlFor: url, onStatus: () => {}, fetchImpl });
     live.start(60);
     await vi.waitFor(() => expect(live.offset).toBe(57));
-    media.emit('progress'); // nothing loaded yet: stays
-    expect(media.currentTime).toBe(0);
     media.buffered = { length: 1, end: () => 4 };
     media.emit('progress');
-    expect(media.currentTime).toBe(3); // 57 + 3: the frame asked for, not three seconds before it
+    media.emit('timeupdate');
+    expect(media.currentTime).toBe(0); // the clock reads 57 + currentTime: honest, with no jump
     expect(media.listeners('progress')).toBe(0);
     resetHeadProbe();
   });
