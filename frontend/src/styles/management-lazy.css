@@ -531,6 +531,9 @@
 .right-now-rows { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: var(--kb-fs-xs); }
 .right-now-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 4px; align-items: baseline; }
 .right-now-rows li .right-now-bar { grid-column: 1 / -1; }
+.right-now-rows li:has(> .right-now-row) { display: block; }
+.right-now-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 4px; align-items: baseline; width: 100%; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.right-now-row:hover .right-now-name { text-decoration: underline; }
 .right-now-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--kb-text-strong); }
 .right-now-use { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @container (max-width: 640px) {

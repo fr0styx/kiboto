@@ -8325,6 +8325,8 @@ export default {
   "now.drives_some": "{awake} 在运行，{asleep} 块在休眠。",
   "now.n_drives": "{n, plural, other {# 块硬盘}}",
   "now.apps_title": "按占用排序的应用",
+  "now.cores_used": "{n, plural, other {≈ {cores} 个核心}}",
+  "now.app_details": "{name} 的详情",
   "front.title": "前面板",
   "front.light": "前灯",
   "front.screen": "前屏幕",

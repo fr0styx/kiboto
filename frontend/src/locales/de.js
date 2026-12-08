@@ -8325,6 +8325,8 @@ export default {
   "now.drives_some": "{awake} wach, {asleep} schlafen.",
   "now.n_drives": "{n, plural, one {# Laufwerk} other {# Laufwerke}}",
   "now.apps_title": "Apps nach Auslastung",
+  "now.cores_used": "{n, plural, one {≈ {cores} Kern} other {≈ {cores} Kerne}}",
+  "now.app_details": "Details zu {name}",
   "front.title": "Vorderseite",
   "front.light": "Leuchte vorne",
   "front.screen": "Bildschirm vorne",

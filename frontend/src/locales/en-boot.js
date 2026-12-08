@@ -370,6 +370,7 @@ export default {
   "nfss.client_detail": "{states, plural, one {# open state} other {# open states}} · {name}",
   "nfss.summary_values": "{clients, plural, one {# connected client} other {# connected clients}} · {exports, plural, one {# active export} other {# active exports}}",
   "nnb.summary_counts": "{routes, plural, one {# route} other {# routes}} · {neigh, plural, one {# LAN neighbor} other {# LAN neighbors}} · {reach, plural, one {# reachable} other {# reachable}}",
+  "now.cores_used": "{n, plural, one {≈ {cores} core} other {≈ {cores} cores}}",
   "now.drives_awake": "{n, plural, one {The drive is awake.} other {All # drives are awake.}}",
   "now.jobs_title": "{n, plural, one {# job running} other {# jobs running}}",
   "now.n_drives": "{n, plural, one {# drive} other {# drives}}",

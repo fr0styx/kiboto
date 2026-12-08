@@ -41,6 +41,75 @@ export async function refreshJobs(now = Date.now()) {
   return _jobs;
 }
 
+/** How many processors (logical cores) the server has; Docker counts 100 % per core. */
+export function coresOf(stats) {
+  const n = Number(stats && stats.cpu && stats.cpu.cores);
+  return Number.isFinite(n) && n >= 1 ? n : 1;
+}
+
+/** An app's share of the whole processor, 0 to 100, counted like the processor tile: Docker's
+ *  figure is per core, so an app using four of eight cores said 400 % beside a 50 % processor. */
+export function shareOf(c, cores) {
+  return Math.max(0, Math.min(100, (Number(c && c.cpu_pct) || 0) / Math.max(1, Number(cores) || 1)));
+}
+
+/** An image's name as people know it ("nginx:1.27", not "docker.io/library/nginx:1.27"); copied
+ *  from the catalog's, not imported, so this lazy module pulls no other code into its chunk. */
+function imageRepo(image) {
+  return String(image || '')
+    .toLowerCase()
+    .replace(/@sha256:[a-f0-9]+$/, '')
+    .replace(/:[^/:]+$/, '')
+    .replace(/^(docker\.io\/)?(library\/)?/, '');
+}
+const shortImage = (image) => String(image || '').replace(/^(docker\.io\/)?(library\/)?/, '');
+
+// Docker's own made-up names ("peaceful_robinson"): they say nothing about the app
+const MADE_UP_NAME = /^[a-z]+_[a-z]+\d*$/;
+let _catalogNames = new Map(); // image -> the App Center's name for it
+let _catalogAsked = false;
+
+/** The name an app goes by here: its App Center name when Kiboto installed it from the catalog;
+ *  Docker's made-up name with the image beside it when nothing else names it. */
+export function appLabel(c, names = _catalogNames) {
+  const name = String((c && c.name) || '');
+  if (c && c.kiboto_app) {
+    const known = names.get(imageRepo(c.image));
+    if (known) return known;
+  }
+  if (c && !c.stack && !c.kiboto_app && c.image && MADE_UP_NAME.test(name)) return `${name} · ${shortImage(c.image)}`;
+  return name;
+}
+
+/** The App Center's names, read once when an app it installed is listed; a failure keeps the
+ *  container names (someone who may not see the catalog). */
+export async function loadCatalogNames() {
+  if (_catalogAsked) return _catalogNames;
+  _catalogAsked = true;
+  try {
+    const res = await api.get('/api/docker/catalog');
+    const apps = res?.templates || res?.apps || (Array.isArray(res) ? res : []);
+    const names = new Map();
+    for (const app of apps) {
+      const repo = imageRepo(app && app.image);
+      if (repo && app.name && !names.has(repo)) names.set(repo, String(app.name));
+    }
+    _catalogNames = names;
+  } catch (_) {
+    /* no catalog for this person: the container names stay */
+  }
+  return _catalogNames;
+}
+
+/** Whether this person manages the apps (and so may open an app's details); copied from the Apps
+ *  window's check, not imported, for the same reason as imageRepo. */
+function managesApps(user = /** @type {any} */ (globalThis).kibotoUser) {
+  if (!user) return true;
+  return (user.scopes || []).some(
+    (s) => ['*', '*:read', 'system:view', 'system:config'].includes(s) || String(s).startsWith('containers:')
+  );
+}
+
 /** The apps using the processor most (Kiboto's own parts left out), at most five. */
 export function topApps(docker, n = 5) {
   return (Array.isArray(docker) ? docker : [])
@@ -57,8 +126,9 @@ export function rightNowSentences(stats) {
   const out = [];
   if (cpu < BUSY_PCT) {
     out.push(t('now.quiet', 'Quiet.'));
-  } else if (apps[0] && (apps[0].cpu_pct || 0) >= cpu / 2) {
-    out.push(t('now.busy_app', 'The processor is busy: {app} is using most of it.', { app: apps[0].name }));
+  } else if (apps[0] && shareOf(apps[0], coresOf(s)) >= cpu / 2) {
+    // both are shares of the whole processor
+    out.push(t('now.busy_app', 'The processor is busy: {app} is using most of it.', { app: appLabel(apps[0]) }));
   } else {
     out.push(t('now.busy', 'The processor is busy ({pct}%).', { pct: Math.round(cpu) }));
   }
@@ -192,19 +262,42 @@ function jobsBlock(jobs) {
   return box;
 }
 
-function appsBlock(apps) {
+/** One app's figures: its share of the whole processor, "≈ 4.8 cores" once it uses a whole core
+ *  or more, and its memory. */
+export function appUse(c, cores) {
+  const pct = Number(c && c.cpu_pct) || 0;
+  const parts = [`${formatFixed(shareOf(c, cores), 1)}%`];
+  if (pct >= 100) {
+    const n = Math.round(pct / 10) / 10;
+    parts.push(
+      t('now.cores_used', '{n, plural, one {≈ {cores} core} other {≈ {cores} cores}}', { n, cores: formatFixed(n, 1) })
+    );
+  }
+  if (c && c.mem_used) parts.push(`${formatFixed(c.mem_used / (1024 * 1024), 0)} MB`);
+  return parts.join(' · ');
+}
+
+function appsBlock(apps, cores) {
   const box = panel(t('now.apps_title', 'Apps by use'));
+  box.classList.add('right-now-apps');
   const list = el('ol', 'right-now-rows');
+  const canOpen = managesApps();
   for (const c of apps) {
     const li = el('li');
-    const name = el('span', 'right-now-name', c.name);
-    name.title = c.name;
-    const mem = c.mem_used ? `${formatFixed(c.mem_used / (1024 * 1024), 0)} MB` : '';
-    li.append(
-      name,
-      el('span', 'right-now-use', [`${formatFixed(c.cpu_pct || 0, 1)}%`, mem].filter(Boolean).join(' · '))
-    );
-    li.append(bar(c.cpu_pct || 0));
+    const label = appLabel(c);
+    const name = el('span', 'right-now-name', label);
+    name.title = label;
+    const row = canOpen && c.id ? el('button', 'right-now-row') : li;
+    row.append(name, el('span', 'right-now-use', appUse(c, cores)), bar(shareOf(c, cores)));
+    if (row !== li) {
+      // the app's details, as the Apps window opens them
+      row.setAttribute('type', 'button');
+      row.setAttribute('aria-label', t('now.app_details', 'Details of {name}', { name: label }));
+      row.addEventListener('click', () =>
+        import('./container-modal.js').then((m) => m.openContainerInspector(c.id, c.name)).catch(() => {})
+      );
+      li.append(row);
+    }
     list.append(li);
   }
   box.append(list);
@@ -236,7 +329,12 @@ export function renderRightNow(mount = document.getElementById('right-now'), sta
   const apps = topApps(stats && stats.docker);
   const panels = [];
   if (jobs && jobs.length) panels.push(jobsBlock(jobs));
-  if (apps.length) panels.push(appsBlock(apps));
+  if (apps.length) panels.push(appsBlock(apps, coresOf(stats)));
+  if (!_catalogAsked && managesApps() && apps.some((c) => c.kiboto_app)) {
+    loadCatalogNames()
+      .then(() => mount.isConnected && renderRightNow(mount, state.latestStats || stats, _jobs))
+      .catch(() => {});
+  }
   if (panels.length) {
     const cols = el('div', 'right-now-cols');
     cols.append(...panels);

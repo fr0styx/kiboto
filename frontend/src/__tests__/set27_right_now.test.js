@@ -8,7 +8,15 @@ import {
   installRightNow,
   runningJobs,
   refreshJobs,
+  coresOf,
+  shareOf,
+  appUse,
+  appLabel,
+  loadCatalogNames,
 } from '../components/right-now.js';
+
+const inspector = vi.hoisted(() => vi.fn());
+vi.mock('../components/container-modal.js', () => ({ openContainerInspector: inspector }));
 
 const DOCKER = [
   { name: 'jellyfin', state: 'running', cpu_pct: 61.2, mem_used: 512 * 1024 * 1024 },
@@ -140,5 +148,90 @@ describe('Right now at a glance', () => {
     expect(mount.querySelector('.right-now-open').classList.contains('btn-pill-toggle')).toBe(true);
     expect(mount.querySelector('.right-now-jobs .right-now-bar')).not.toBeNull();
     delete globalThis.openJobsCentre;
+  });
+});
+
+describe('Apps by use counts the processor like the rest of the page', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete globalThis.kibotoUser;
+  });
+  // Docker counts 100 % per core: on 8 cores these two use 4.8 and 3.9 cores beside a 70 % processor
+  const BUSY = {
+    cpu: { util: 70, cores: 8 },
+    docker: [
+      { id: 'a1', name: 'jellyfin', state: 'running', cpu_pct: 475.7, mem_used: 512 * 1024 * 1024 },
+      { id: 'b2', name: 'immich', state: 'running', cpu_pct: 385.3 },
+    ],
+  };
+
+  it("shows each app's share of the whole processor, and the cores only from one core up", () => {
+    expect(coresOf(BUSY)).toBe(8);
+    expect(coresOf({ cpu: {} })).toBe(1);
+    expect(shareOf(BUSY.docker[0], 8)).toBeCloseTo(59.46, 2);
+    expect(shareOf({ cpu_pct: 900 }, 4)).toBe(100);
+    expect(appUse(BUSY.docker[0], 8)).toBe('59.5% · ≈ 4.8 cores · 512 MB');
+    expect(appUse({ cpu_pct: 60 }, 8)).toBe('7.5%');
+    expect(appUse({ cpu_pct: 100 }, 8)).toBe('12.5% · ≈ 1.0 core');
+  });
+
+  it('draws the bars to that share, not full for every busy app', () => {
+    document.body.innerHTML = '<section id="right-now" hidden></section>';
+    const mount = /** @type {HTMLElement} */ (document.getElementById('right-now'));
+    renderRightNow(mount, BUSY, []);
+    const bars = [...mount.querySelectorAll('.right-now-rows .right-now-bar')].map((b) =>
+      /** @type {HTMLElement} */ (b).style.getPropertyValue('--pct')
+    );
+    expect(bars.map((b) => Math.round(parseFloat(b)))).toEqual([59, 48]);
+    expect(mount.textContent).toContain('≈ 3.9 cores');
+  });
+
+  it('says an app is using most of the processor only when its share is', () => {
+    expect(rightNowSentences(BUSY)[0]).toBe('The processor is busy: jellyfin is using most of it.');
+    const one = { cpu: { util: 70, cores: 8 }, docker: [{ name: 'plex', state: 'running', cpu_pct: 60 }] };
+    expect(rightNowSentences(one)[0]).toBe('The processor is busy (70%).');
+  });
+
+  it("names an app by its App Center name, or Docker's made-up name with its image", async () => {
+    expect(appLabel({ name: 'peaceful_robinson', image: 'kiboto:test' })).toBe('peaceful_robinson · kiboto:test');
+    expect(appLabel({ name: 'peaceful_robinson', image: 'docker.io/library/nginx:1.27' })).toBe(
+      'peaceful_robinson · nginx:1.27'
+    );
+    expect(appLabel({ name: 'web_app', stack: 'shop', image: 'nginx' })).toBe('web_app');
+    expect(appLabel({ name: 'paperless', image: 'paperless-ngx' })).toBe('paperless');
+    const names = new Map([['jellyfin/jellyfin', 'Jellyfin']]);
+    expect(appLabel({ name: 'jf', kiboto_app: true, image: 'jellyfin/jellyfin:10.10' }, names)).toBe('Jellyfin');
+    expect(appLabel({ name: 'jf', kiboto_app: true, image: 'other/thing' }, names)).toBe('jf');
+
+    const get = vi
+      .spyOn(api, 'get')
+      .mockResolvedValue({ templates: [{ name: 'Jellyfin', image: 'jellyfin/jellyfin:latest' }, { image: '' }] });
+    document.body.innerHTML = '<section id="right-now" hidden></section>';
+    const mount = /** @type {HTMLElement} */ (document.getElementById('right-now'));
+    const stats = {
+      cpu: { util: 1, cores: 4 },
+      docker: [{ id: 'c3', name: 'jf', kiboto_app: true, state: 'running', cpu_pct: 4, image: 'jellyfin/jellyfin' }],
+    };
+    renderRightNow(mount, stats, []);
+    await vi.waitFor(() =>
+      expect(mount.querySelector('.right-now-apps .right-now-name')?.textContent).toBe('Jellyfin')
+    );
+    expect(get).toHaveBeenCalledWith('/api/docker/catalog');
+    await loadCatalogNames(); // asked once
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens an app's details from its row, for someone who manages the apps", async () => {
+    document.body.innerHTML = '<section id="right-now" hidden></section>';
+    const mount = /** @type {HTMLElement} */ (document.getElementById('right-now'));
+    renderRightNow(mount, BUSY, []);
+    const row = /** @type {HTMLButtonElement} */ (mount.querySelector('button.right-now-row'));
+    expect(row.getAttribute('aria-label')).toBe('Details of jellyfin');
+    row.click();
+    await vi.waitFor(() => expect(inspector).toHaveBeenCalledWith('a1', 'jellyfin'));
+    globalThis.kibotoUser = { scopes: ['files:read'] };
+    renderRightNow(mount, BUSY, []);
+    expect(mount.querySelector('button.right-now-row')).toBeNull();
+    expect(mount.querySelectorAll('.right-now-rows li').length).toBe(2);
   });
 });

@@ -906,6 +906,8 @@ Drive Health no longer shows a self-test list or an automatic-test schedule for 
 
 Drive Health shows a virtual disk's own serial number and says it is a virtual disk instead of USB flash media.
 
+Performance → Apps by use shows each app's share of the whole processor (Docker counts per core), so the bars and the busy sentence match the processor figure; an app's row adds about how many cores it uses.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
@@ -981,6 +983,8 @@ On a phone an item's ··· menu in File Explorer has Earlier versions, and the 
 Start menu: administrators start with Pinned and groups again; only guests and children start compact.
 
 Settings → Performance opens on Right now, its first tab; History is the second tab, and links to History still open it.
+
+Apps by use names App Center apps by their App Center name, shows the image beside a container that only has Docker's made-up name, and opens an app's details from its row.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
