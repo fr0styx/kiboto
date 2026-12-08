@@ -8,7 +8,7 @@ back in text people read.
 |---|---|---|
 | **Backups**, backup job | Hyper-Backup, 3-2-1 pipeline | Copies of your files or settings kept somewhere else, on a schedule |
 | **Snapshots** | checkpoints (for shares) | Read-only point-in-time copies of a share on the same disks |
-| **Previous versions** | — | Earlier copies of one file, taken from its snapshots |
+| **Earlier versions** | Previous versions | Earlier copies of one file or folder, taken from its snapshots |
 | **Recycle Bin** | Trash, System Trash | Where deleted files wait until the bin is emptied |
 | **Apps** | Containers, Docker (in everyday text) | Programs installed from the app catalog |
 | **Ask Kib** | Chatbot, Kib Studio, NAS Copilot | The chat that answers questions about your files and your server |

@@ -96605,7 +96605,7 @@
   },
   "/api/v1/fs/versions/available": {
    "get": {
-    "description": "Whether the file has earlier versions, and how many (FM-1), for \"Previous versions\" in the\nmenu. Never wakes a disk: a file on a sleeping one answers available false, state \"asleep\".",
+    "description": "Whether the file or folder has earlier versions, and how many (FM-1), for \"Earlier versions\" in\nthe menu; a folder's only for someone who may restore it there. Never wakes a disk: an item on a\nsleeping one answers available false, state \"asleep\".",
     "operationId": "versions_available_api_v1_fs_versions_available_get",
     "parameters": [
      {

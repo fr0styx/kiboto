@@ -1452,18 +1452,19 @@ export class FmContextMenu {
         this.handleAction(item.dataset.act);
       });
     });
-    if (one && !isDir && !inBin) this.offerVersions(fileItem);
+    if (one && !inBin) this.offerVersions(fileItem); // a file's or a folder's (D6)
     if (!inBin && (one ? isDir : !fileItem)) offerTextIndex(this, one ? fileItem.path : this.fm.currentPath); // ADR 0020
   }
 
-  /** "Previous versions…" joins the open menu once the server says the file has some. */
+  /** "Earlier versions…" joins the open menu once the server says the file or folder has some
+   *  that this person may use (a folder's only where they may restore it). */
   async offerVersions(item) {
     if (!(await hasVersions(item.path, item.mtime))) return;
     const menu = this.menuEl;
     if (FmContextMenu.current !== this || this.targetItem !== item || !menu || menu.style.display === 'none') return;
     if (menu.querySelector('[data-act="versions"]')) return;
     const box = document.createElement('div');
-    box.innerHTML = ctxItem('versions', '🕘', t('fm.versions_menu', 'Previous versions…'));
+    box.innerHTML = ctxItem('versions', '🕘', t('fm.versions_menu', 'Earlier versions…'));
     const row = /** @type {HTMLElement} */ (box.firstElementChild);
     const before = menu.querySelector('[data-act="ask-kib"]');
     if (before) before.before(row);

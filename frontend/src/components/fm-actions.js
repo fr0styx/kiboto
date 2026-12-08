@@ -127,8 +127,8 @@ export function clashesWithFolder(conflicts, src) {
 const _versions = new Map();
 
 /**
- * Whether a file has earlier versions, from GET /fs/versions/available (no disk is woken), kept per
- * file and change time: "Previous versions" is offered only where there are some. A file on a
+ * Whether a file or folder has earlier versions, from GET /fs/versions/available (no disk is woken), kept per
+ * item and change time: "Earlier versions" is offered only where there are some. One on a
  * sleeping disk, or a failed question, is asked again next time.
  * @param {string} path
  * @param {number} [mtime]

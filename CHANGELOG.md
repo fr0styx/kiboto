@@ -928,6 +928,8 @@ Transfers left the Start menu: your copies and uploads are in the Jobs panel (th
 
 On a phone the Jobs panel opens as a sheet from the bottom of the screen, as tall as its list, instead of taking the whole screen; Back closes it.
 
+Previous versions in File Explorer's right-click menu is now Earlier versions, and it is there for folders too; its panel shows Restore a copy and Replace current only where you may use them, and says why one is missing.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

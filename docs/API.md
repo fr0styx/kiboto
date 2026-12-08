@@ -508,7 +508,7 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/fs/versions` | any of `shares:read`, `shares:user_write`, `storage:read`, `storage:write`, `storage:admin` | The item's earlier versions, and what this person may do with them |
-| `GET` | `/api/v1/fs/versions/available` | any of `shares:read`, `shares:user_write`, `storage:read`, `storage:write`, `storage:admin` | Whether the file has earlier versions, and how many (FM-1), for "Previous versions" in the menu |
+| `GET` | `/api/v1/fs/versions/available` | any of `shares:read`, `shares:user_write`, `storage:read`, `storage:write`, `storage:admin` | Whether the file or folder has earlier versions, and how many (FM-1), for "Earlier versions" in the menu; a folder's only for someone who… |
 | `GET` | `/api/v1/fs/versions/download` | any of `shares:read`, `shares:user_write`, `storage:read`, `storage:write`, `storage:admin` | Download Version |
 | `POST` | `/api/v1/fs/versions/restore` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Restores a copy beside the item (anyone who may write there), or replaces it (administrators, and each person in their own private folder… |
 | `GET` | `/api/v1/watch/sessions` | any of `shares:read`, `storage:read`, `system:view` | The sessions this person hosts |

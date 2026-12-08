@@ -1,6 +1,8 @@
 /**
- * Previous versions of a file (missing feature 7): the copies its snapshots keep, newest first,
- * to open, restore beside the file, or put back in its place.
+ * Earlier versions of a file or a folder (missing feature 7; folders since D6): the copies its
+ * snapshots keep, newest first, to open (a file), restore beside it, or put back in its place. What
+ * this person may do comes from the server's answer (`can_copy`, `can_replace`): a button the server
+ * would refuse is never shown, and nothing is guessed from the person's role.
  */
 import { api } from '../api.js';
 import { signedUrl, SHORT_URL_SECS } from '../signed-url.js';
@@ -39,17 +41,44 @@ function noVersionsText(name) {
   );
 }
 
-export function versionsHtml(name, versions) {
+/** Under the title: why a button is missing, when one is (the server's answer said so). */
+function rightsNote(may) {
+  if (!may.copy && !may.replace)
+    return t(
+      'fm.versions_look_only',
+      "You can look at these versions, but you can't restore one here: you only read this folder."
+    );
+  if (!may.replace)
+    return t(
+      'fm.versions_copy_only',
+      'Restore a copy puts the earlier version beside the current one. In a shared folder, only an administrator replaces the current one.'
+    );
+  return '';
+}
+
+/**
+ * @param {string} name
+ * @param {any[]} versions
+ * @param {{ folder?: boolean, copy?: boolean, replace?: boolean }} [may] what the server said: a
+ *   folder (no Open, no size), and which of the two restores this person may do
+ */
+export function versionsHtml(name, versions, may = {}) {
   if (!versions.length) return `<p class="fm-versions-empty">${escapeHtml(noVersionsText(name))}</p>`;
-  return `<ul class="fm-versions-list">${versions
+  const note = rightsNote(may);
+  const kept = (v) => t('fm.versions_kept', 'kept {when}', { when: formatDateTime(v.created) });
+  return `${note ? `<p class="fm-versions-note">${escapeHtml(note)}</p>` : ''}<ul class="fm-versions-list">${versions
     .map(
       (v) => `<li class="fm-versions-row" data-version="${escapeHtml(v.id)}">
-        <div class="fm-versions-when"><strong>${escapeHtml(formatDateTime(v.mtime))}</strong>
-          <span>${escapeHtml(formatBytes(v.size))} · ${escapeHtml(t('fm.versions_kept', 'kept {when}', { when: formatDateTime(v.created) }))}</span></div>
+        <div class="fm-versions-when">${
+          may.folder
+            ? `<strong>${escapeHtml(kept(v))}</strong>`
+            : `<strong>${escapeHtml(formatDateTime(v.mtime))}</strong>
+          <span>${escapeHtml(formatBytes(v.size))} · ${escapeHtml(kept(v))}</span>`
+        }</div>
         <div class="fm-versions-actions">
-          <button type="button" class="btn-pill-toggle" data-act="open">${escapeHtml(t('fm.versions_open', 'Open'))}</button>
-          <button type="button" class="btn-pill-toggle" data-act="copy">${escapeHtml(t('fm.versions_restore_copy', 'Restore a copy'))}</button>
-          <button type="button" class="btn-pill-toggle" data-act="replace">${escapeHtml(t('fm.versions_replace', 'Replace current'))}</button>
+          ${may.folder ? '' : `<button type="button" class="btn-pill-toggle" data-act="open">${escapeHtml(t('fm.versions_open', 'Open'))}</button>`}
+          ${may.copy ? `<button type="button" class="btn-pill-toggle" data-act="copy">${escapeHtml(t('fm.versions_restore_copy', 'Restore a copy'))}</button>` : ''}
+          ${may.replace ? `<button type="button" class="btn-pill-toggle" data-act="replace">${escapeHtml(t('fm.versions_replace', 'Replace current'))}</button>` : ''}
         </div>
       </li>`
     )
@@ -66,7 +95,7 @@ export async function openPreviousVersions(path, name, onChange = null) {
   dialog.setAttribute('aria-modal', 'true');
   dialog.setAttribute('aria-labelledby', `${DIALOG_ID}-title`);
   dialog.innerHTML = `<div class="fm-versions-card">
-      <div class="fm-versions-head"><h2 id="${DIALOG_ID}-title">${escapeHtml(t('fm.versions_title', 'Previous versions of {name}', { name }))}</h2>
+      <div class="fm-versions-head"><h2 id="${DIALOG_ID}-title">${escapeHtml(t('fm.versions_title', 'Earlier versions of {name}', { name }))}</h2>
         <button type="button" class="win-btn close-btn" data-act="close" aria-label="${escapeHtml(t('diagnostics.close_btn', 'Close'))}" data-i18n-aria-label="diagnostics.close_btn"></button></div>
       <div class="fm-versions-body" aria-live="polite">${escapeHtml(t('fm.versions_loading', 'Looking for earlier versions…'))}</div>
     </div>`;
@@ -77,14 +106,16 @@ export async function openPreviousVersions(path, name, onChange = null) {
   dialog.querySelector('[data-act="close"]').focus();
 
   const body = dialog.querySelector('.fm-versions-body');
-  let versions;
+  let answer;
   try {
-    versions = (await api.get(`/api/fs/versions?path=${encodeURIComponent(path)}`))?.versions || [];
+    answer = (await api.get(`/api/fs/versions?path=${encodeURIComponent(path)}`)) || {};
   } catch (err) {
     body.textContent = t('fm.versions_failed', 'Could not look for earlier versions: {error}', { error: err.message });
     return dialog;
   }
-  body.innerHTML = versionsHtml(name, versions);
+  const folder = answer.folder === true;
+  const may = { folder, copy: answer.can_copy === true, replace: answer.can_replace === true };
+  body.innerHTML = versionsHtml(name, answer.versions || [], may);
 
   dialog.addEventListener('click', async (e) => {
     if (e.target === dialog) return done();
@@ -117,11 +148,16 @@ export async function openPreviousVersions(path, name, onChange = null) {
         showToast(t('toast.restore_failed', 'Restore failed: {error}', { error: err.message }), 'error');
       }
     };
-    if (act === 'copy') restore(false);
-    else if (act === 'replace') {
+    if (act === 'copy' && may.copy) restore(false);
+    else if (act === 'replace' && may.replace) {
       showConfirmToast(
         t('fm.versions_replace_title', 'Replace {name}?', { name }),
-        t('fm.versions_replace_msg', 'The file as it is now is replaced by this earlier version.'),
+        folder
+          ? t(
+              'fm.versions_folder_replace_msg',
+              'The folder as it is now goes to the Recycle Bin, and this earlier version takes its place.'
+            )
+          : t('fm.versions_replace_msg', 'The file as it is now is replaced by this earlier version.'),
         () => restore(true),
         null,
         { okText: t('fm.versions_replace', 'Replace current'), destructive: true }

@@ -34,7 +34,7 @@ describe('Previous versions (missing feature 7)', () => {
   });
 
   it('restores a copy, or replaces the file after confirming, then refreshes', async () => {
-    api.get.mockResolvedValue({ versions: V });
+    api.get.mockResolvedValue({ versions: V, can_copy: true, can_replace: true });
     api.post.mockResolvedValue({ path: '/mnt/user/plan (version 2026-01-01 0000).txt' });
     const onChange = vi.fn();
     document.getElementById('opener').focus();
@@ -62,7 +62,7 @@ describe('Previous versions (missing feature 7)', () => {
   });
 
   it('opens a version in a new tab and closes on Escape', async () => {
-    api.get.mockResolvedValue({ versions: V });
+    api.get.mockResolvedValue({ versions: V, can_copy: true, can_replace: true });
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     const dialog = await openPreviousVersions('/mnt/user/plan.txt', 'plan.txt');
     dialog.querySelector('[data-act="open"]').click();
@@ -76,7 +76,7 @@ describe('Previous versions (missing feature 7)', () => {
     api.get.mockRejectedValueOnce(new Error('boom'));
     const dialog = await openPreviousVersions('/mnt/user/plan.txt', 'plan.txt');
     expect(dialog.textContent).toContain('boom');
-    api.get.mockResolvedValue({ versions: V });
+    api.get.mockResolvedValue({ versions: V, can_copy: true, can_replace: true });
     api.post.mockRejectedValueOnce(new Error('disk full'));
     const d2 = await openPreviousVersions('/mnt/user/plan.txt', 'plan.txt');
     d2.querySelector('[data-act="copy"]').click();

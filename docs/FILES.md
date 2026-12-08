@@ -64,7 +64,8 @@ Start menu; the Start menu's search still finds it by that name and opens Jobs.
 
 ## Earlier versions
 
-**Previous versions…** on a file or folder lists the earlier versions the NAS kept.
+Right-click a file or folder and choose **Earlier versions…** (on a phone, it is in the item's
+**···** menu) to list the earlier versions the NAS kept; the panel shows only what you may do there.
 **Restore a copy** puts the old version next to the current one under a free name; nothing is
 overwritten. Anyone who may write in that folder can do it, and a folder comes back whole.
 **Replace current** puts the old version in its place and the current one in the Recycle Bin: in
