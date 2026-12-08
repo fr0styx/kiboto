@@ -272,7 +272,7 @@ describe('connect dialog and KVM checks (NUX-20)', () => {
     expect(text).toContain('ssh 10.0.0.9');
     expect(text).not.toContain('root@');
     expect(text).toContain('10.0.0.9:3389');
-    expect(text).toContain('Mount the shared folders (VirtIO-FS / 9p)');
+    expect(text).toContain('Mount the shared folders (virtio 9p)');
     expect(document.querySelector('.btn-copy-mount-cmd').textContent).toBe('Copy');
     expect(document.getElementById('vm-connect-close').textContent.trim()).toBe('Close');
   });

@@ -147,6 +147,23 @@ describe('the light refresh keeps the full records (VM R1)', () => {
     expect(body.seen_counts).toEqual({ usb_passthrough: 1, pci_passthrough: 1, host_shares: 1, secondary_disks: 1 });
   });
 
+  it('Settings shows and sends the 9p driver the NAS really shares folders with, whatever the record says', async () => {
+    vmState.list = [lightVm()];
+    answer([['/api/vms/v1', () => fullVm()]]);
+    api.put.mockResolvedValue({ id: 'v1' });
+    const modal = await openVmEditModal('v1');
+    expect(modal).not.toBeNull();
+    const row = /** @type {HTMLElement} */ (document.querySelector('#vm-edit-host-shares-list .host-share-row'));
+    expect(row.querySelector('select.share-driver')).toBeNull();
+    expect(row.textContent).toContain('9p');
+    expect(row.textContent).not.toContain('VirtIO-FS');
+    /** @type {HTMLButtonElement} */ (document.querySelector('#btn-edit-add-host-share')).click();
+    /** @type {HTMLButtonElement} */ (document.querySelector('#vm-edit-submit')).click();
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalled());
+    const body = api.put.mock.calls[0][1];
+    expect(body.host_shares.map((s) => s.driver)).toEqual(['9p', '9p']);
+  });
+
   it('Settings does not open, and nothing is saved, when the machine cannot be read', async () => {
     vmState.list = [lightVm()];
     api.get.mockImplementation(async (url) => {

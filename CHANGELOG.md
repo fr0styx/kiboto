@@ -718,6 +718,8 @@ A cloud drive that could not be mounted no longer leaves an empty folder under t
 
 VMs: saving a machine's settings no longer changes its place in the start order; the order now goes from 0 to 999, like the server's.
 
+VMs: shared folders no longer offer a VirtIO-FS choice that did nothing; they show 9p, the way the NAS really shares them.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -74,7 +74,7 @@ const ico = (e) => `<span aria-hidden="true">${e}</span>`;
 
 /**
  * Opens Multi-Protocol VM Connection Modal (#modal-vm-connect)
- * Displays interactive quick-connect details for Web GUI, Serial TTY, Native VNC, SSH, RDP, and VirtIO-FS
+ * Displays interactive quick-connect details for Web GUI, Serial TTY, Native VNC, SSH, RDP, and 9p
  */
 export function openVmConnectModal(vmId, vmObj = null) {
   let modal = document.getElementById('modal-vm-connect');
@@ -189,7 +189,7 @@ export function openVmConnectModal(vmId, vmObj = null) {
           </div>
         </div>
 
-        <!-- Option 5: Host Storage Shares (VirtIO-FS / 9p) -->
+        <!-- Option 5: Host Storage Shares (virtio 9p) -->
         ${
           hostShares.length > 0
             ? `
@@ -197,7 +197,7 @@ export function openVmConnectModal(vmId, vmObj = null) {
             <div class="vmk-row-6">
               <span class="vmk-fs14">📂</span>
               <div>
-                <div class="vmk-xs-bold-strong">${t('vmc.mount_title', 'Mount the shared folders (VirtIO-FS / 9p)')}</div>
+                <div class="vmk-xs-bold-strong">${t('vmc.mount_title', 'Mount the shared folders (virtio 9p)')}</div>
                 <div class="vmk-xs-muted">${t('vmc.mount_desc', 'Run this inside the VM to reach the folders shared with it')}</div>
               </div>
             </div>

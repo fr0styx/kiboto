@@ -449,11 +449,11 @@ export async function openVmEditModal(vmId, vmObj = null) {
           <button type="button" class="btn-pill-toggle is-ghost is-small" id="btn-edit-pci-page">${t('vmpci.open', 'PCI and graphics cards…')}</button>
         </div>
 
-        <!-- Host Folder Passthrough (VirtIO-FS / 9p) -->
+        <!-- Host Folder Passthrough (virtio 9p) -->
         <div class="vme-box">
           <div class="vme-row-4">
             <div>
-              <span class="vme-xs-bold-strong">${t('vmd.folders_title', 'Host folders in the VM (VirtIO-FS / 9p)')}</span>
+              <span class="vme-xs-bold-strong">${t('vmd.folders_title', 'Host folders in the VM (virtio 9p)')}</span>
               <div class="vme-xs-muted-3">${t('vmd.folders_desc', 'Show host folders (/mnt/user/appdata, /mnt/storage) inside the VM')}</div>
             </div>
             <button type="button" id="btn-edit-add-host-share" class="btn-pill-toggle is-small">
@@ -709,10 +709,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
       row.innerHTML = `
       <input type="text" class="share-host-path vme-xs-strong-box-grow" placeholder="/mnt/user/appdata" value="${escapeHtml(share.host_path || '/mnt/user/appdata')}" />
       <input type="text" class="share-mount-tag vme-xs-strong-box-grow-2" placeholder="appdata" value="${escapeHtml(share.mount_tag || 'appdata')}" />
-      <select class="share-driver" style="flex: 1; padding: 6px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong);">
-        <option value="virtiofs" ${share.driver === 'virtiofs' ? 'selected' : ''}>${'VirtIO-FS'}</option>
-        <option value="9p" ${share.driver === '9p' ? 'selected' : ''}>9p</option>
-      </select>
+      <span class="share-driver" translate="no" style="flex: 1; padding: 6px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted);">9p</span>
       <select class="share-mode" style="width: 60px; padding: 6px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong);">
         <option value="rw" ${!shareReadOnly(share) ? 'selected' : ''}>RW</option>
         <option value="ro" ${shareReadOnly(share) ? 'selected' : ''}>RO</option>
@@ -1041,9 +1038,8 @@ export async function openVmEditModal(vmId, vmObj = null) {
         modal.querySelectorAll('.host-share-row').forEach((row) => {
           const p = row.querySelector('.share-host-path')?.value?.trim();
           const t = row.querySelector('.share-mount-tag')?.value?.trim();
-          const d = row.querySelector('.share-driver')?.value || 'virtiofs';
           const ro = row.querySelector('.share-mode')?.value === 'ro';
-          if (p && t) hostShares.push(shareRecord(p, t, d, ro));
+          if (p && t) hostShares.push(shareRecord(p, t, '9p', ro) /* the NAS shares folders over virtio 9p only */);
         });
 
         const { disks: secondaryDisks, grow } = disksFromRows(modal.querySelectorAll('.secondary-disk-row'));

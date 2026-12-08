@@ -221,11 +221,11 @@ export function openVmCreateModal() {
           </div>
         </div>
 
-        <!-- Step 4: Host Volume Mappings (VirtIO-FS / 9p) -->
+        <!-- Step 4: Host Volume Mappings (virtio 9p) -->
         <div data-vm-step="3" class="vmc-box">
           <div class="vmc-row-4">
             <div>
-              <span class="vmc-xs-bold-strong">${t('vmd.folders_title', 'Host folders in the VM (VirtIO-FS / 9p)')}</span>
+              <span class="vmc-xs-bold-strong">${t('vmd.folders_title', 'Host folders in the VM (virtio 9p)')}</span>
               <div class="vmc-xs-muted">${t('vmd.folders_desc', 'Show host folders (/mnt/user/appdata, /mnt/storage) inside the VM')}</div>
             </div>
             <button type="button" id="btn-add-host-share" class="btn-pill-toggle is-small">
@@ -525,10 +525,7 @@ export function openVmCreateModal() {
       row.innerHTML = `
         <input type="text" class="share-host-path vmc-xs-strong-box-grow" placeholder="/mnt/user/appdata" value="/mnt/user/appdata" />
         <input type="text" class="share-mount-tag vmc-xs-strong-box-grow-2" placeholder="appdata" value="appdata" />
-        <select class="share-driver" style="flex: 1; padding: 6px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong);">
-          <option value="virtiofs">${'VirtIO-FS'}</option>
-          <option value="9p">9p</option>
-        </select>
+        <span class="share-driver" translate="no" style="flex: 1; padding: 6px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted);">9p</span>
         <select class="share-mode" style="width: 60px; padding: 6px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong);">
           <option value="rw">RW</option>
           <option value="ro">RO</option>
@@ -759,10 +756,11 @@ export function openVmCreateModal() {
       modal.querySelectorAll('.host-share-row').forEach((row) => {
         const host_path = row.querySelector('.share-host-path')?.value?.trim();
         const mount_tag = row.querySelector('.share-mount-tag')?.value?.trim();
-        const driver = row.querySelector('.share-driver')?.value || 'virtiofs';
         const mode = row.querySelector('.share-mode')?.value || 'rw';
         if (host_path && mount_tag) {
-          host_shares.push(shareRecord(host_path, mount_tag, driver, mode === 'ro'));
+          host_shares.push(
+            shareRecord(host_path, mount_tag, '9p', mode === 'ro') /* the NAS shares over virtio 9p only */
+          );
         }
       });
 

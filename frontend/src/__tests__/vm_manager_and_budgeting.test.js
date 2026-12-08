@@ -453,7 +453,7 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       expect(titleTxt.textContent).toContain('KVM GUI');
     });
 
-    it('supports host folder passthrough (VirtIO-FS / 9p) and secondary disks in create modal', async () => {
+    it('supports host folder passthrough (9p) and secondary disks in create modal', async () => {
       api.post.mockResolvedValue({ id: 'vm-shares', name: 'appdata-vm' });
       initVmManager();
       openVmCreateModal();
@@ -468,6 +468,8 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
 
       const shareRow = modal.querySelector('.host-share-row');
       expect(shareRow).not.toBeNull();
+      expect(shareRow.querySelector('select.share-driver')).toBeNull(); // the NAS shares over 9p only
+      expect(shareRow.textContent).not.toContain('VirtIO-FS');
       shareRow.querySelector('.share-host-path').value = '/mnt/user/appdata';
       shareRow.querySelector('.share-mount-tag').value = 'appdata_mount';
 
@@ -494,6 +496,7 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
               expect.objectContaining({
                 host_path: '/mnt/user/appdata',
                 mount_tag: 'appdata_mount',
+                driver: '9p',
               }),
             ]),
             secondary_disks: expect.arrayContaining([
@@ -1020,6 +1023,8 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
 
       const shareRow = modal.querySelector('.host-share-row');
       expect(shareRow).not.toBeNull();
+      expect(shareRow.querySelector('select.share-driver')).toBeNull(); // the NAS shares over 9p only
+      expect(shareRow.textContent).not.toContain('VirtIO-FS');
       shareRow.querySelector('.share-host-path').value = '/mnt/storage/media';
       shareRow.querySelector('.share-mount-tag').value = 'media_share';
 
