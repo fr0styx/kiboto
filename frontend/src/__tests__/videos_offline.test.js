@@ -1,6 +1,6 @@
-// Copies to watch offline (Videos P3-5): hidden while off, Save for offline on a film's page, the
-// job's words (waiting for the disk), Cancel, the Download of the small copy and Delete; the
-// household's room and the person's copies in Video settings.
+// Copies to watch offline (Videos P3-5): hidden while off, Save for offline in a film page's ⋯ menu
+// (vidui-b), the job's words under the page's buttons (waiting for the disk), Stop, the Download of
+// the small copy and Delete; the household's room and the person's copies in Video settings.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const calls = [];
@@ -45,33 +45,33 @@ const copy = { path: FILM, name: 'Amber.mkv', bytes: 350 * 1024 * 1024, made_at:
 
 const box = (o) => {
   const el = document.createElement('div');
-  el.innerHTML = String(off.offlineHtml(o));
+  el.innerHTML = String(off.offlineLine(o));
   return el;
 };
+const acts = (o) => off.offlineEntries(o).map((e) => e.act);
 
 describe('the film page part', () => {
   it('shows nothing while an administrator has the copies off', () => {
-    expect(String(off.offlineHtml(null))).toBe('');
+    expect(String(off.offlineLine(null))).toBe('');
+    expect(off.offlineEntries(null)).toEqual([]);
   });
 
-  it('says what the job is doing, in words', () => {
-    expect(box({ copy: null, job: null }).querySelector('[data-vapp-offline="save"]')?.textContent).toBe(
-      'Save for offline'
-    );
+  it('says what the job is doing, in words; the ⋯ menu holds what can be done', () => {
+    expect(off.offlineEntries({ copy: null, job: null })).toEqual([{ act: 'off-save', label: 'Save for offline' }]);
+    expect(box({ copy: null, job: null }).textContent.trim()).toBe('');
     const asleep = box({ copy: null, job: job({ waiting: 'disk' }) });
     expect(asleep.textContent).toContain('Waiting for the disk to wake up. The copy starts then.');
-    expect(asleep.querySelector('[data-vapp-offline="cancel"]')).not.toBeNull();
+    expect(acts({ copy: null, job: job({ waiting: 'disk' }) })).toEqual(['off-cancel']);
     expect(box({ copy: null, job: job() }).textContent).toContain('Waiting for its turn…');
     expect(box({ copy: null, job: job({ status: 'running' }) }).textContent).toContain('Making a phone-sized copy…');
-    const failed = box({ copy: null, job: job({ status: 'error', error_key: 'offline_too_big' }) });
-    expect(failed.textContent).toContain('This copy would not fit in the space left for offline copies.');
-    expect(failed.querySelector('[data-vapp-offline="save"]')).not.toBeNull(); // try again
+    const failed = { copy: null, job: job({ status: 'error', error_key: 'offline_too_big' }) };
+    expect(box(failed).textContent).toContain('This copy would not fit in the space left for offline copies.');
+    expect(acts(failed)).toEqual(['off-save']); // try again
     expect(box({ copy: null, job: job({ status: 'cancelled' }) }).textContent).toContain('The copy was cancelled.');
-    const ready = box({ copy, job: job({ status: 'done' }) });
-    expect(ready.querySelector('[data-vapp-offline="download"]')?.textContent).toMatch(
-      /^Download the phone copy \(350/
-    );
-    expect(ready.querySelector('[data-vapp-offline="delete"]')).not.toBeNull();
+    const ready = { copy, job: job({ status: 'done' }) };
+    expect(off.offlineEntries(ready)[0].label).toMatch(/^Download the phone copy \(350/);
+    expect(acts(ready)).toEqual(['off-download', 'off-delete']);
+    expect(box(ready).textContent).toMatch(/The phone copy is ready \(350.*⋯ menu/);
     expect(off.offlineActive({ job: job({ status: 'running' }) })).toBe(true);
     expect(off.offlineActive({ job: job({ status: 'done' }) })).toBe(false);
     expect(off.offlineActive(null)).toBe(false);
@@ -130,6 +130,14 @@ describe('Save for offline on a film’s page', () => {
   });
   const q = (sel) => /** @type {HTMLElement} */ (host.body.querySelector(sel));
   const shown = () => vi.waitFor(() => expect(host.body.getAttribute('aria-busy')).toBe('false'));
+  /** Opens the page's ⋯ and picks an entry (null when the menu has no such entry). */
+  const pick = (act) => {
+    q('[data-vapp-detail-more]').click();
+    const entry = /** @type {HTMLElement | null} */ (host.root.querySelector(`[data-vmenu="${act}"]`));
+    entry?.click();
+    host.root.querySelector('.vapp-menu')?.remove();
+    return entry;
+  };
 
   beforeEach(() => {
     calls.length = 0;
@@ -149,6 +157,8 @@ describe('Save for offline on a film’s page', () => {
     await h.detail(FILM);
     await shown();
     expect(q('[data-vapp-offline-slot]')).toBeNull();
+    q('[data-vapp-detail-more]').click();
+    expect(host.root.querySelector('[data-vmenu^="off-"]')).toBeNull();
   });
 
   it('starts the job, follows it until the copy is ready, downloads and deletes it', async () => {
@@ -157,22 +167,24 @@ describe('Save for offline on a film’s page', () => {
     await h.detail(FILM);
     await shown();
     answers['POST /api/videos/offline'] = { copy: null, job: job({ waiting: 'disk' }) };
-    q('[data-vapp-offline="save"]').click();
+    expect(pick('off-save')).not.toBeNull();
     await vi.waitFor(() => expect(host.body.textContent).toContain('Waiting for the disk to wake up'));
     expect(calls).toContainEqual(['POST', '/api/videos/offline', { path: FILM }]);
     answers[`/api/videos/offline/item?path=${enc(FILM)}`] = { copy, job: job({ status: 'done' }) };
     await vi.advanceTimersByTimeAsync(off.POLL_MS);
-    await vi.waitFor(() => expect(q('[data-vapp-offline="download"]')).not.toBeNull());
+    await vi.waitFor(() => expect(host.body.textContent).toContain('The phone copy is ready'));
     const asked = calls.filter((c) => c[1].startsWith('/api/videos/offline/item')).length;
     await vi.advanceTimersByTimeAsync(off.POLL_MS * 2);
     expect(calls.filter((c) => c[1].startsWith('/api/videos/offline/item')).length).toBe(asked); // done: no more asking
     const spy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    q('[data-vapp-offline="download"]').click();
+    expect(pick('off-download')).not.toBeNull();
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
     answers[`DELETE /api/videos/offline?path=${enc(FILM)}`] = { copy: null, job: job({ status: 'done' }) };
-    q('[data-vapp-offline="delete"]').click();
-    await vi.waitFor(() => expect(q('[data-vapp-offline="save"]')).not.toBeNull());
+    expect(pick('off-delete')).not.toBeNull();
+    await vi.waitFor(() => expect(host.body.textContent).not.toContain('The phone copy is ready'));
+    expect(calls).toContainEqual(['DELETE', `/api/videos/offline?path=${enc(FILM)}`]);
+    expect(pick('off-save')).not.toBeNull(); // the menu offers a new copy again
   });
 
   it('a refusal says why', async () => {
@@ -180,7 +192,7 @@ describe('Save for offline on a film’s page', () => {
     await h.detail(FILM);
     await shown();
     answers['POST /api/videos/offline'] = Object.assign(new Error('full'), { error: 'offline_full', status: 507 });
-    q('[data-vapp-offline="save"]').click();
+    pick('off-save');
     await vi.waitFor(() =>
       expect(toasts).toContainEqual(['error', 'The space for offline copies is full. Delete a copy first.'])
     );

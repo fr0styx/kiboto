@@ -106,34 +106,45 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('what online details add to the pages', () => {
-  it('the small parts: banner, rating and genres, credit', () => {
-    expect(meta.bannerHtml('')).toBe('');
-    expect(String(meta.bannerHtml('/x.jpg'))).toContain('class="vapp-banner"');
-    expect(meta.tagsHtml(null, [])).toBe('');
-    const tags = String(meta.tagsHtml('PG-13', ['Drama', 'Mystery', 'War', 'Family', 'Sport']));
-    expect(tags).toContain('>PG-13<');
-    expect(tags).toContain('Drama · Mystery · War · Family');
-    expect(tags).not.toContain('Sport');
-    expect(String(meta.tagsHtml(null, ['Drama']))).not.toContain('vapp-rating');
+  it('the small parts: backdrop, the facts line with rating and genres, credit', () => {
+    expect(meta.backdropHtml('')).toBe('');
+    expect(String(meta.backdropHtml('/x.jpg'))).toContain('class="vapp-backdrop"');
+    expect(meta.metaLineHtml([], null, [])).toBe('');
+    const line = String(
+      meta.metaLineHtml([2017, '', '1 h 52 min'], 'PG-13', ['Drama', 'Mystery', 'War', 'Family', 'Sport'])
+    );
+    expect(line).toContain('>PG-13<');
+    expect(line).toContain('Drama · Mystery · War · Family');
+    expect(line).not.toContain('Sport');
+    const el = document.createElement('div');
+    el.innerHTML = line;
+    expect(el.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      '2017 · 1 h 52 min · PG-13 · Drama · Mystery · War · Family'
+    );
+    expect(String(meta.metaLineHtml([], null, ['Drama']))).not.toContain('vapp-rating');
     expect(meta.creditHtml('')).toBe('');
     expect(String(meta.creditHtml('tmdb'))).toContain('not endorsed or certified by TMDB');
   });
 
-  it("a film's page shows the backdrop, poster, plot, rating, genres, credit and the subtitle button", () => {
+  it("a film's page shows the backdrop behind its header, poster, plot, rating, genres, credit and the subtitle entry", () => {
     const d = { item: ITEM, folder: '/mnt/user/media/Films', details: DETAILS, subtitles_online: true, lists: [] };
     const el = document.createElement('div');
     el.innerHTML = String(detail.detailHtml(d, null, PLAYS, []));
-    expect(el.querySelector('.vapp-banner-img')?.getAttribute('src')).toBe(DETAILS.backdrop_url);
+    // the backdrop is inside the header (behind it), not a band above it
+    expect(el.querySelector('.vapp-head.has-art > .vapp-backdrop .vapp-backdrop-img')?.getAttribute('src')).toBe(
+      DETAILS.backdrop_url
+    );
     expect(el.querySelector('.vapp-poster img')?.getAttribute('src')).toBe(ITEM.poster_url);
     expect(el.querySelector('.vapp-plot')?.textContent).toBe(DETAILS.plot);
     expect(el.querySelector('.vapp-rating')?.textContent).toBe('PG-13');
     expect(el.querySelector('.vapp-genres')?.textContent).toBe('Drama · Mystery');
     expect(el.querySelector('.vapp-credit')).not.toBeNull();
-    expect(el.querySelector('[data-vapp-subs]')).not.toBeNull();
+    expect(detail.detailEntries(d, []).map((e) => e.act)).toContain('subs');
     el.innerHTML = String(detail.detailHtml({ ...d, details: {}, subtitles_online: false }, null, PLAYS, []));
-    expect(el.querySelector('.vapp-banner')).toBeNull();
+    expect(el.querySelector('.vapp-backdrop')).toBeNull();
+    expect(el.querySelector('.vapp-head.has-art')).toBeNull();
     expect(el.querySelector('.vapp-credit')).toBeNull();
-    expect(el.querySelector('[data-vapp-subs]')).toBeNull();
+    expect(detail.detailEntries({ ...d, subtitles_online: false }, []).map((e) => e.act)).not.toContain('subs');
   });
 
   it("a show's page shows TMDb's plot, rating and genres", () => {
@@ -451,7 +462,8 @@ describe('in the Videos window', () => {
     await h.detail(PATH);
     await shown(host);
     expect(host.body.querySelector('.vapp-rating')?.textContent).toBe('PG-13');
-    /** @type {HTMLElement} */ (host.body.querySelector('[data-vapp-subs]')).click();
+    /** @type {HTMLElement} */ (host.body.querySelector('[data-vapp-detail-more]')).click();
+    /** @type {HTMLElement} */ (host.root.querySelector('[data-vmenu="subs"]')).click();
     await vi.waitFor(() => expect(host.root.querySelector('.vapp-dialog')).not.toBeNull());
     expect(host.root.querySelector('.vapp-dialog')?.textContent).toContain('Subtitles for Lantern Bay');
     h.destroy();

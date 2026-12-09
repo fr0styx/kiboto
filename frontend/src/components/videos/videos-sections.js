@@ -1,31 +1,45 @@
 /**
- * The Videos sections: Films, TV shows and Home videos as grids with sort, a watched filter, years
- * for films and an A–Z jump, and Home videos grouped by month. Sorting and filtering happen in the
- * browser on the list already loaded (GET /api/videos/section reads the NAS's index once); the
- * choice follows the person (their account's "videos" preference).
+ * The Videos sections (vidui-b): Films, TV shows and Home videos as grids with a real toolbar: sort
+ * (Recently added, Name, Year, Rating, Last watched), the watched filter chips, a Filter menu with
+ * genres and decades, how many are shown, and compact tiles; the A–Z jump on long lists sorted by
+ * name. Home videos come grouped by month like Photos ("October 2026 · 14 videos"). Sorting and
+ * filtering happen in the browser on the list already loaded (GET /api/videos/section reads the
+ * NAS's index once); the sort, the filter chip, the tile size and Hide spoilers follow the person
+ * (their account's "videos" preference).
  */
 import { api } from '../../api.js';
 import { formatDate } from '../../format.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 
-export const SORTS = ['added', 'name', 'year', 'watched'];
+export const SORTS = ['added', 'name', 'year', 'rating', 'watched'];
+export const DENSITIES = ['comfortable', 'compact'];
 export const SHOWS = ['all', 'unwatched', 'started', 'watched'];
 export const AZ_MIN = 30; // the A–Z jump appears on lists longer than this
 
 const natural = (a, b) =>
   String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' });
 
-/** The person's sort and filter (their account's, else the defaults). */
+/** The person's sort, filter, tile size and Hide spoilers (their account's, else the defaults). */
 export function savedView(user = /** @type {any} */ (globalThis).kibotoUser) {
   const prefs = (user && (user.preferences || user.user?.preferences)) || {};
   const v = prefs.videos || {};
-  return { sort: SORTS.includes(v.sort) ? v.sort : 'added', show: SHOWS.includes(v.show) ? v.show : 'all' };
+  return {
+    sort: SORTS.includes(v.sort) ? v.sort : 'added',
+    show: SHOWS.includes(v.show) ? v.show : 'all',
+    density: DENSITIES.includes(v.density) ? v.density : 'comfortable',
+    spoilers: v.spoilers === true,
+  };
 }
 
-/** Keeps the sort and filter with the person's account (and on this page at once). */
+/** Keeps the view with the person's account (and on this page at once); the whole view goes each time. */
 export function saveView(view, user = /** @type {any} */ (globalThis).kibotoUser) {
-  const videos = { sort: view.sort, show: view.show };
+  const videos = {
+    sort: view.sort,
+    show: view.show,
+    density: view.density === 'compact' ? 'compact' : 'comfortable',
+    spoilers: view.spoilers === true,
+  };
   if (user) {
     const holder = user.preferences ? user : user.user && user.user.preferences ? user.user : user;
     holder.preferences = { ...(holder.preferences || {}), videos };
@@ -63,18 +77,22 @@ export function decadeOf(year) {
 }
 
 /**
- * Sorts and filters a loaded list. kind: films | shows | home; view: {sort, show, decade}.
+ * Sorts and filters a loaded list. kind: films | shows | home; view: {sort, show, decade, genre}.
+ * Rating sorts by the age the rating suits, youngest first, the unrated last.
  */
 export function arrange(items, kind, view) {
   const show = view.show || 'all';
   let out = (items || []).filter((i) => show === 'all' || (kind === 'shows' ? showState(i) : stateOf(i)) === show);
-  if (kind === 'films' && view.decade) out = out.filter((i) => decadeOf(i.year) === Number(view.decade));
+  if (kind !== 'home' && view.decade) out = out.filter((i) => decadeOf(i.year) === Number(view.decade));
+  if (kind !== 'home' && view.genre) out = out.filter((i) => (i.genres || []).includes(view.genre));
   const title = (i) => (kind === 'shows' ? i.name : i.title || i.name);
   const watchedAt = (i) => (kind === 'shows' ? i.last_watched : i.progress && i.progress.updated) || 0;
+  const age = (i) => (i.age == null ? 99 : Number(i.age));
   const sorters = {
     added: (a, b) => (b.seen || 0) - (a.seen || 0) || natural(title(a), title(b)),
     name: (a, b) => natural(title(a), title(b)),
     year: (a, b) => (b.year || 0) - (a.year || 0) || natural(title(a), title(b)),
+    rating: (a, b) => age(a) - age(b) || natural(title(a), title(b)),
     watched: (a, b) => watchedAt(b) - watchedAt(a) || natural(title(a), title(b)),
   };
   if (kind === 'home') return out; // the NAS sends them newest month first
@@ -106,6 +124,7 @@ function sortSelect(view, kind) {
     added: t('vsec.sort_added', 'Recently added'),
     name: t('vsec.sort_name', 'Name A–Z'),
     year: t('vsec.sort_year', 'Year'),
+    rating: t('vsec.sort_rating', 'Age rating'),
     watched: t('vsec.sort_watched', 'Last watched'),
   };
   const sorts = kind === 'shows' ? SORTS.filter((s) => s !== 'year') : SORTS;
@@ -115,14 +134,59 @@ function sortSelect(view, kind) {
     </select></label>`;
 }
 
-function decades(items, view) {
-  const all = [...new Set(items.map((i) => decadeOf(i.year)).filter(Boolean))].sort((a, b) => b - a);
-  if (all.length < 2) return '';
-  return html`<label class="vapp-field"><span>${t('vsec.years', 'Years')}</span>
-    <select class="vapp-select" data-vapp-decade>
-      <option value="">${t('vsec.all_years', 'All years')}</option>
-      ${all.map((d) => html`<option value="${d}" ${String(view.decade) === String(d) ? 'selected' : ''}>${t('vsec.decade', '{n}s', { n: d })}</option>`)}
-    </select></label>`;
+/** The decades in a list, newest first. */
+export function decadesIn(items) {
+  return [...new Set((items || []).map((i) => decadeOf(i.year)).filter(Boolean))].sort((a, b) => b - a);
+}
+
+/** The genres in a list, the most common first (at most 16). */
+export function genresIn(items) {
+  const n = new Map();
+  for (const i of items || []) for (const g of i.genres || []) n.set(g, (n.get(g) || 0) + 1);
+  return [...n]
+    .sort((a, b) => b[1] - a[1] || natural(a[0], b[0]))
+    .slice(0, 16)
+    .map(([g]) => g);
+}
+
+/** The Filter menu's entries: genres and decades, each a group of choices with "All" first. */
+export function filterEntries(items, view) {
+  const genres = genresIn(items);
+  const decs = decadesIn(items);
+  const out = [];
+  if (genres.length) {
+    out.push({ head: t('vsec.genre', 'Genre') });
+    out.push({ act: 'genre', arg: '', label: t('vsec.all_genres', 'All genres'), checked: !view.genre });
+    for (const g of genres) out.push({ act: 'genre', arg: g, label: g, checked: view.genre === g });
+  }
+  if (decs.length > 1) {
+    out.push({ head: t('vsec.years', 'Years') });
+    out.push({ act: 'decade', arg: '', label: t('vsec.all_years', 'All years'), checked: !view.decade });
+    for (const d of decs)
+      out.push({
+        act: 'decade',
+        arg: String(d),
+        label: t('vsec.decade', '{n}s', { n: d }),
+        checked: String(view.decade) === String(d),
+      });
+  }
+  return out;
+}
+
+function filterButton(all, view) {
+  if (!filterEntries(all, view).length) return '';
+  const on = [view.genre, view.decade ? t('vsec.decade', '{n}s', { n: view.decade }) : ''].filter(Boolean);
+  return html`<button type="button" class="vapp-chip vapp-filter-btn${on.length ? ' is-on' : ''}" data-vapp-filters aria-haspopup="menu"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-sliders-horizontal"/></svg>${
+    on.length ? t('vsec.filter_on', 'Filter: {what}', { what: on.join(' · ') }) : t('vsec.filter', 'Filter')
+  }</button>`;
+}
+
+/** How many are shown: "Films: 214", or "Films: 18 of 214" while a filter leaves some out. */
+export function countText(kind, shownN, allN) {
+  const n = shownN === allN ? String(allN) : t('vsec.n_of', '{n} of {total}', { n: shownN, total: allN });
+  if (kind === 'shows') return t('vsec.n_shows', 'TV shows: {n}', { n });
+  if (kind === 'home') return t('vsec.n_home', 'Home videos: {n}', { n });
+  return t('vsec.n_films', 'Films: {n}', { n });
 }
 
 /** The letters a sorted-by-name list starts with, for the A–Z jump. */
@@ -141,19 +205,37 @@ function azHtml(letters) {
       </select></label>`;
 }
 
-/** The toolbar above a section's grid. */
+/**
+ * The toolbar above a section's grid: sort, the watched chips, Filter (genres, decades), how many
+ * are shown and the Compact switch; the A–Z jump on its own line under them.
+ */
 export function toolsHtml(kind, all, shown, view) {
   const letters = view.sort === 'name' && shown.length > AZ_MIN ? lettersIn(shown, kind) : [];
+  const compact = view.density === 'compact';
   return html`<div class="vapp-tools" role="toolbar" aria-label="${t('vsec.tools', 'Sort and filter')}" data-i18n-aria-label="vsec.tools">
     ${kind === 'home' ? '' : sortSelect(view, kind)}
     ${chips(view)}
-    ${kind === 'films' ? decades(all, view) : ''}
+    ${kind === 'home' ? '' : filterButton(all, view)}
+    <span class="vapp-total" role="status">${countText(kind, shown.length, all.length)}</span>
+    <button type="button" class="vapp-chip vapp-density" data-vapp-density aria-pressed="${compact ? 'true' : 'false'}" title="${t('vsec.compact_hint', 'Smaller tiles, more on screen')}" data-i18n-title="vsec.compact_hint">${t('vsec.compact', 'Compact')}</button>
     ${letters.length > 1 ? azHtml(letters) : ''}
   </div>`;
 }
 
-/** Cards grouped under month headings (Home videos). */
-export function monthsHtml(items, card) {
+/** A grid's shape: tall (2:3) only when every tile has a real poster, else wide (16:9). */
+export function gridShape(items, kind) {
+  const list = (items || []).filter(Boolean);
+  if (kind === 'home' || !list.length) return 'wide';
+  return list.every((i) => i.art === 'poster') ? 'tall' : 'wide';
+}
+
+/** A grid of tiles in the section's shape and the person's tile size. */
+export function gridHtml(cards, shape, view) {
+  return html`<ul class="vapp-row is-grid is-${shape}${view && view.density === 'compact' ? ' is-compact' : ''}" role="list">${cards}</ul>`;
+}
+
+/** Home videos grouped under month headings like Photos: "October 2026 · 14 videos", wide tiles. */
+export function monthsHtml(items, card, view = /** @type {any} */ (null)) {
   const groups = new Map();
   for (const i of items) {
     const key = i.month || '';
@@ -163,8 +245,8 @@ export function monthsHtml(items, card) {
   return html`${[...groups].map(
     ([month, list], n) =>
       html`<section class="vapp-section" aria-labelledby="vapp-m-${n}">
-        <h3 class="vapp-h" id="vapp-m-${n}">${monthLabel(month)} <span class="vapp-count">${list.length}</span></h3>
-        <ul class="vapp-row is-grid" role="list">${list.map(card)}</ul>
+        <h3 class="vapp-h is-month" id="vapp-m-${n}">${monthLabel(month)}<span class="vapp-count"> · ${t('vapp.count', '{n, plural, one {# video} other {# videos}}', { n: list.length })}</span></h3>
+        ${gridHtml(list.map(card), 'wide', view)}
       </section>`
   )}`;
 }

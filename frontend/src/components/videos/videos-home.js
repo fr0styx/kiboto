@@ -17,13 +17,16 @@ import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showActionToast, showDangerConfirm, showPromptToast, showToast } from '../../toast.js';
 import { bindLongPress, changeList, listName, mark, menuEntries, openMenu } from './videos-actions.js';
-import { detailHtml, loadInfo } from './videos-detail.js';
-import { POLL_MS, downloadCopy, errorText, offlineAct, offlineActive, offlineHtml } from './videos-offline.js';
+import { detailEntries, detailHtml, loadInfo } from './videos-detail.js';
+import { POLL_MS, downloadCopy, errorText, offlineAct, offlineActive, offlineLine } from './videos-offline.js';
 import { whyText } from './videos-library.js';
 import {
   AZ_MIN,
   arrange,
   chipKeys,
+  filterEntries,
+  gridHtml,
+  gridShape,
   jumpTo,
   letterOf,
   monthsHtml,
@@ -31,7 +34,7 @@ import {
   saveView,
   toolsHtml,
 } from './videos-sections.js';
-import { firstSeason, showHtml } from './videos-show.js';
+import { firstSeason, showEntries, showHtml } from './videos-show.js';
 import { bindRows } from './videos-rows.js';
 import {
   cardHtml,
@@ -179,13 +182,16 @@ export function sectionHtml(kind, all, view) {
   const shown = arrange(all, kind, view);
   const az = view.sort === 'name' && shown.length > AZ_MIN;
   const letter = (i) => (az ? letterOf(kind === 'shows' ? i.name : i.title || i.name) : '');
+  const shape = gridShape(shown, kind); // tall only when every tile has a real poster
   const card = (i) =>
-    kind === 'shows' ? showCardHtml(i, letter(i)) : cardHtml(i, '', { detail: kind === 'films', letter: letter(i) });
+    kind === 'shows'
+      ? showCardHtml(i, letter(i), shape)
+      : cardHtml(i, '', { detail: kind === 'films', letter: letter(i), shape });
   const body = !shown.length
     ? html`<p class="vapp-note">${t('vsec.none_match', 'Nothing here matches. Show all to see everything.')}</p>`
     : kind === 'home'
-      ? monthsHtml(shown, card)
-      : html`<ul class="vapp-row is-grid" role="list">${shown.map(card)}</ul>`;
+      ? monthsHtml(shown, card, view)
+      : gridHtml(shown.map(card), shape, view);
   return html`${toolsHtml(kind, all, shown, view)}${body}`;
 }
 
@@ -268,7 +274,8 @@ export function createHome(host, get = (u) => api.get(u)) {
     data: /** @type {any} */ (null),
     items: /** @type {any[]} */ ([]),
     byPath: new Map(),
-    look: { ...savedView(), decade: '' },
+    look: { ...savedView(), decade: '', genre: '' },
+    factsOpen: false, // the detail page's Details section, kept open across its repaints
     season: /** @type {any} */ (null),
     info: /** @type {any} */ (null),
     plays: { asleep: false, plays: null, checking: false },
@@ -316,13 +323,14 @@ export function createHome(host, get = (u) => api.get(u)) {
     show: {
       load: (k) => get(`/api/videos/show?key=${enc(k)}`),
       title: (k, d) => (d && d.name) || '',
-      paint: (d) => showHtml(d, st.season ?? firstSeason(d)),
+      paint: (d) => showHtml(d, st.season ?? firstSeason(d), st.look.spoilers),
       items: (d) => (d.seasons || []).flatMap((s) => s.episodes),
     },
     detail: {
       load: (p) => Promise.all([get(`/api/videos/item?path=${enc(p)}`), listsNow().catch(() => [])]).then(([d]) => d),
       title: (p, d) => (d && d.item ? cardTitle(d.item) : shownName(lastPart(p))),
-      paint: (d) => detailHtml(d, st.info, st.plays, st.lists || []),
+      paint: (d) =>
+        detailHtml(d, st.info, st.plays, st.lists || [], { open: st.factsOpen, spoilers: st.look.spoilers }),
       items: (d) => [d.item],
     },
     settings: {
@@ -331,7 +339,7 @@ export function createHome(host, get = (u) => api.get(u)) {
         return st.setMod.loadSettings(get);
       },
       title: () => t('vset.title', 'Video settings'),
-      paint: (d) => st.setMod.settingsHtml(d),
+      paint: (d) => st.setMod.settingsHtml({ ...d, view: st.look }),
       items: () => [],
     },
     search: {
@@ -442,7 +450,16 @@ export function createHome(host, get = (u) => api.get(u)) {
   function after(view, d, my) {
     if (view === 'detail') pollOffline(my);
     if (view === 'settings') {
-      st.lib = st.setMod.bindSettings({ body: host.body, get, data: d, reload: () => refresh() });
+      st.lib = st.setMod.bindSettings({
+        body: host.body,
+        get,
+        data: d,
+        reload: () => refresh(),
+        onView: (patch) => {
+          st.look = { ...st.look, ...patch };
+          saveView(st.look);
+        },
+      });
     } else if (view === 'detail' && st.plays.checking) {
       loadInfo(d, get).then((got) => {
         if (my !== st.seq) return;
@@ -463,6 +480,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     if (view !== 'show' || st.cur.arg !== arg) st.season = null;
     if (view !== 'detail' || st.cur.arg !== arg) {
       st.info = null;
+      st.factsOpen = false;
       st.plays = { asleep: false, plays: null, checking: false };
     }
     st.cur = { view, arg: String(arg || '') };
@@ -645,7 +663,7 @@ export function createHome(host, get = (u) => api.get(u)) {
 
   function drawOffline() {
     const slot = host.body.querySelector('[data-vapp-offline-slot]');
-    if (slot && st.data) slot.outerHTML = String(offlineHtml(st.data.offline));
+    if (slot && st.data) slot.outerHTML = String(offlineLine(st.data.offline)) || '<div data-vapp-offline-slot></div>';
   }
 
   /** While the copy is waiting or being made, the page asks again every few seconds. */
@@ -701,6 +719,47 @@ export function createHome(host, get = (u) => api.get(u)) {
     openMenu(root(), anchor, entries, t('vlist.family_lists', 'Family lists'), (act, arg) => runMenu(d.item, act, arg));
   }
 
+  /** The detail page's ⋯: what is not one of its three buttons (videos-detail.js detailEntries). */
+  function detailMenu(anchor) {
+    const d = st.data;
+    if (!d || !d.item) return;
+    openMenu(root(), anchor, detailEntries(d, st.lists || []), cardTitle(d.item), (act) => runDetail(act, anchor));
+  }
+
+  const OFFLINE_ACTS = {
+    'off-save': 'save',
+    'off-cancel': 'cancel',
+    'off-delete': 'delete',
+    'off-download': 'download',
+  };
+
+  function runDetail(act, anchor) {
+    const it = st.data.item;
+    if (act === 'watched' || act === 'unwatched') doMark([it.path], act);
+    else if (act === 'family') familyMenu(anchor);
+    else if (act === 'files') host.files(st.data.folder || null);
+    else if (act === 'download') host.download?.(it.path, it.name);
+    else if (act === 'subs') findSubs(anchor);
+    else if (OFFLINE_ACTS[act]) offline(OFFLINE_ACTS[act]);
+  }
+
+  /** The show page's ⋯: marking the season shown as watched or not. */
+  function showMenu(anchor) {
+    const d = st.data;
+    if (!d) return;
+    const entries = showEntries(d, st.season ?? firstSeason(d));
+    openMenu(root(), anchor, entries, d.name || '', (act) => doMark(seasonPaths(), act.replace('season-', '')));
+  }
+
+  /** The section toolbar's Filter: genres and decades, each picked from its own group. */
+  function filtersMenu(anchor) {
+    const d = st.data || {};
+    const all = (st.cur.view === 'shows' ? d.shows : d.items) || [];
+    openMenu(root(), anchor, filterEntries(all, st.look), t('vsec.filter', 'Filter'), (act, arg) =>
+      setLook(act === 'genre' ? { genre: arg } : { decade: arg }, '[data-vapp-filters]')
+    );
+  }
+
   /** The library line's details as a sheet (phones and narrow windows show only its button). */
   function statusSheet(anchor) {
     const d = st.data || {};
@@ -733,16 +792,17 @@ export function createHome(host, get = (u) => api.get(u)) {
     ['vappFolder', (v) => go('folder', v)],
     ['vappGo', (v) => (v.startsWith('list:') ? go('list', v.slice(5)) : go(v, ''))],
     ['vappMore', (v, _d, el) => itemMenu(v, el)],
-    ['vappMark', (v) => doMark([st.data.item.path], v)],
     ['vappList', (v, d) => doList(v, [st.data.item.path], d.vappListAct || 'add')],
-    ['vappListsMenu', (_v, _d, el) => familyMenu(el)],
-    ['vappDownload', () => host.download?.(st.data.item.path, st.data.item.name)],
-    ['vappSubs', (_v, _d, el) => findSubs(el)],
-    ['vappOffline', (v) => offline(v)],
+    ['vappDetailMore', (_v, _d, el) => detailMenu(el)],
+    ['vappShowMore', (_v, _d, el) => showMenu(el)],
     ['vappSeason', (v) => pickSeason(v)],
-    ['vappSeasonMark', (v) => doMark(seasonPaths(), v)],
     ['vappLetter', (v) => jumpTo(host.body, v)],
     ['vappFilter', (v) => setLook({ show: v }, `[data-vapp-filter="${v}"]`)],
+    ['vappFilters', (_v, _d, el) => filtersMenu(el)],
+    [
+      'vappDensity',
+      () => setLook({ density: st.look.density === 'compact' ? 'comfortable' : 'compact' }, '[data-vapp-density]'),
+    ],
     ['vappNewList', () => newList()],
     ['vappListRename', (v) => renameList(v)],
     ['vappListDelete', (v) => deleteList(v)],
@@ -775,17 +835,21 @@ export function createHome(host, get = (u) => api.get(u)) {
 
   function setLook(patch, focusSel = '') {
     st.look = { ...st.look, ...patch };
-    if ('sort' in patch || 'show' in patch) saveView(st.look);
+    if (['sort', 'show', 'density', 'spoilers'].some((k) => k in patch)) saveView(st.look);
     const top = host.body.scrollTop;
     paint();
-    host.body.scrollTop = 'decade' in patch || 'show' in patch ? 0 : top;
+    host.body.scrollTop = 'decade' in patch || 'show' in patch || 'genre' in patch ? 0 : top;
     if (focusSel) /** @type {HTMLElement | null} */ (host.body.querySelector(focusSel))?.focus();
   }
 
   function onChange(e) {
     const el = /** @type {HTMLSelectElement} */ (e.target);
     if (el.matches?.('[data-vapp-sort]')) setLook({ sort: el.value }, '[data-vapp-sort]');
-    else if (el.matches?.('[data-vapp-decade]')) setLook({ decade: el.value }, '[data-vapp-decade]');
+    else if (el.matches?.('[data-vapp-spoilers]'))
+      setLook(
+        { spoilers: /** @type {HTMLInputElement} */ (/** @type {unknown} */ (el)).checked },
+        '[data-vapp-spoilers]'
+      );
     else if (el.matches?.('[data-vapp-letter-pick]') && el.value) jumpTo(host.body, el.value);
   }
 
@@ -831,6 +895,12 @@ export function createHome(host, get = (u) => api.get(u)) {
     }
   }
 
+  // the detail page's Details section stays as the person left it when the page is drawn again
+  function onToggle(e) {
+    const el = /** @type {HTMLDetailsElement} */ (e.target);
+    if (el && el.matches?.('[data-vapp-facts]')) st.factsOpen = el.open;
+  }
+
   // a poster the NAS could not give (its drive sleeps): the plain card shows instead
   function onImgError(e) {
     const img = /** @type {HTMLElement} */ (e.target);
@@ -868,6 +938,7 @@ export function createHome(host, get = (u) => api.get(u)) {
   host.body.addEventListener('change', onChange);
   host.body.addEventListener('keydown', onKey);
   host.body.addEventListener('contextmenu', onContext);
+  host.body.addEventListener('toggle', onToggle, true);
   host.body.addEventListener('error', onImgError, true);
   host.body.addEventListener('load', onImgLoad, true);
   host.search.addEventListener('input', onInput);

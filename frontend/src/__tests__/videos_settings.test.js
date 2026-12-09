@@ -145,12 +145,12 @@ describe('what each person sees', () => {
   it('an administrator: household sections in order, then For you, then Privacy', () => {
     const body = render(ADMIN);
     expect(ids(body, '.vset-group.is-house [data-vset-sec]')).toEqual(['folders', 'online', 'limits', 'sharing']);
-    expect(ids(body, '.vset-group.is-you [data-vset-sec]')).toEqual(['playback', 'yours']);
+    expect(ids(body, '.vset-group.is-you [data-vset-sec]')).toEqual(['playback', 'browse', 'yours']);
     expect(ids(body, '[data-vset-sec]').at(-1)).toBe('privacy');
     const jumps = [...body.querySelectorAll('[data-vset-jump]')].map(
       (b) => /** @type {HTMLElement} */ (b).dataset.vsetJump
     );
-    expect(jumps).toEqual(['folders', 'online', 'limits', 'sharing', 'playback', 'yours', 'privacy']);
+    expect(jumps).toEqual(['folders', 'online', 'limits', 'sharing', 'playback', 'browse', 'yours', 'privacy']);
     expect(body.querySelector('.vset-nav')?.getAttribute('aria-label')).toBe('On this page');
     // every section is named by its heading for screen readers
     for (const sec of body.querySelectorAll('[data-vset-sec]')) {
@@ -209,7 +209,7 @@ describe('what each person sees', () => {
       online: null,
       ratings: null,
     });
-    expect(ids(body, '[data-vset-sec]')).toEqual(['folders', 'playback', 'privacy']);
+    expect(ids(body, '[data-vset-sec]')).toEqual(['folders', 'playback', 'browse', 'privacy']);
   });
 
   it('someone who sets age limits but not the online keys', () => {
@@ -369,6 +369,22 @@ describe('playback and subtitles, for each person', () => {
     const sent = calls.filter((c) => c[0] === 'PUT' && c[1] === '/api/auth/me/preferences');
     expect(sent.length).toBe(1);
     expect(sent[0][2].player).toMatchObject({ quality: null, subPos: 'top', surround: false, subSize: 'l' });
+    bound.destroy();
+  });
+
+  it('Hide spoilers is off unless the person turned it on, and a change goes to their Videos view', () => {
+    const d = { lib: lib({ can_manage: false }), online: null, ratings: null };
+    const box = (body) => /** @type {HTMLInputElement} */ (body.querySelector('[data-vset-view="spoilers"]'));
+    expect(box(render(d)).checked).toBe(false);
+    const body = render({ ...d, view: { spoilers: true } });
+    expect(box(body).checked).toBe(true);
+    expect(box(body).closest('label')?.textContent).toContain('Hide spoilers');
+    const onView = vi.fn();
+    const bound = set.bindSettings({ body, get: vi.fn(), data: d, reload: vi.fn(), onView });
+    box(body).checked = false;
+    box(body).dispatchEvent(new Event('change', { bubbles: true }));
+    expect(onView).toHaveBeenCalledWith({ spoilers: false });
+    expect(body.querySelector('[data-vset-view-said]')?.textContent).toBe('Saved.');
     bound.destroy();
   });
 

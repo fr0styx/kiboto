@@ -9,6 +9,7 @@
  * banner (art on the right behind a dark scrim, Resume and details; never plays or turns by itself)
  * and a line about the library: folders, videos, drives asleep, what Kib reads now.
  */
+import { formatDate, formatTime } from '../../format.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { signedUrl } from '../../signed-url.js';
@@ -46,11 +47,38 @@ export function runtime(secs) {
   return h ? t('vdet.hours', '{h} h {m} min', { h, m: mins % 60 }) : t('vdet.minutes', '{n} min', { n: mins });
 }
 
-/** What a card calls a video: a film's title, a show's name for an episode, else the file's name. */
+/**
+ * When a home video was taken, in words: {day: "12 May 2024", time: "10:15" or ''} from the NAS's
+ * `taken` ("2024-05-12" or "2024-05-12T10:15", the camera's own clock, so shown as it is).
+ */
+export function takenWords(item) {
+  const m = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/.exec(String((item && item.taken) || ''));
+  if (!m) return { day: '', time: '' };
+  const utc = { timeZone: 'UTC' };
+  return {
+    day: formatDate(`${m[1]}T12:00:00Z`, { day: 'numeric', month: 'long', year: 'numeric', ...utc }, ''),
+    time: m[2] ? formatTime(`${m[1]}T${m[2]}:00Z`, { hour: '2-digit', minute: '2-digit', ...utc }, '') : '',
+  };
+}
+
+/**
+ * What a card calls a video: a film's title, a show's name for an episode, a home video whose name a
+ * camera made up by the day it was taken, else the file's name.
+ */
 export function cardTitle(item) {
   if (item.kind === 'episode' && item.show) return item.show;
   if (item.kind === 'film' && item.title) return item.title;
+  if (item.kind === 'home' && item.auto_name) return takenWords(item).day || shownName(item.name);
   return shownName(item.name);
+}
+
+/** A home video's line under its tile: the time (or the day, when the title is its name) and its length. */
+function homeLine(item, p) {
+  const when = takenWords(item);
+  const dated = item.auto_name && when.day;
+  const length = leftText(p) || runtime(p && p.duration);
+  const first = (dated ? when.time : when.day) || (length ? t('vhome.home_video', 'Home video') : '');
+  return [first, length].filter(Boolean).join(' · ');
 }
 
 /** "S4 E2" with the episode's own name when it has one. */
@@ -76,6 +104,7 @@ export function metaLine(item, fallback = '') {
     const length = left || (p && p.finished ? runtime(p.duration) : '');
     return [item.year ? String(item.year) : '', length].filter(Boolean).join(' · ') || fallback;
   }
+  if (item.kind === 'home') return homeLine(item, p) || fallback;
   return left ? [t('vhome.home_video', 'Home video'), left].join(' · ') : fallback;
 }
 
@@ -138,7 +167,8 @@ export function cardHtml(
   </li>`;
 }
 
-export function showCardHtml(s, letter = '') {
+/** A show's tile in TV shows and search: tall with its poster, wide in a grid of frame grabs. */
+export function showCardHtml(s, letter = '', shape = 'tall') {
   const facts = [
     t('vshow.count_eps', '{n, plural, one {# episode} other {# episodes}}', { n: s.count || 0 }),
     s.watched ? t('vshow.watched_of', '{n} of {total} watched', { n: s.watched, total: s.count }) : '',
@@ -147,7 +177,7 @@ export function showCardHtml(s, letter = '') {
   const chips = done ? html`<span class="vapp-done">${t('vapp.watched', 'Watched')}</span>` : '';
   return html`<li class="vapp-item" ${letter ? html`data-vapp-letter-of="${letter}"` : ''}>
     <button type="button" class="vapp-card" data-vapp-show="${s.key}" title="${[s.name, ...facts].join(' · ')}">
-      ${artHtml({ ...s, kind: 'show' }, s.name, 'tall', chips)}
+      ${artHtml({ ...s, kind: 'show' }, s.name, shape, chips)}
       <span class="vapp-name">${s.name}</span>
       <span class="vapp-sub">${facts.join(' · ')}</span>
     </button>

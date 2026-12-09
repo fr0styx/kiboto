@@ -58,13 +58,21 @@ export function menuEntries(ctx) {
   return out;
 }
 
+/**
+ * The menu's markup. An entry is {act, arg?, label}; {head} starts a group under a small heading;
+ * an entry with `checked` is one choice of a group (a radio item with a tick when chosen).
+ */
 export function menuHtml(entries, title, lines = /** @type {string[]} */ ([])) {
-  return html`<div class="vapp-menu-sheet" role="${entries.length ? 'menu' : 'dialog'}" aria-label="${title}" tabindex="-1">
+  const items = entries.filter((e) => !e.head);
+  return html`<div class="vapp-menu-sheet" role="${items.length ? 'menu' : 'dialog'}" aria-label="${title}" tabindex="-1">
     <div class="vapp-menu-title">${title}</div>
     ${lines.map((line) => html`<p class="vapp-menu-line">${line}</p>`)}
-    ${entries.map(
-      (e) =>
-        html`<button type="button" role="menuitem" class="vapp-menu-item" data-vmenu="${e.act}" data-vmenu-arg="${e.arg || ''}">${e.label}</button>`
+    ${entries.map((e) =>
+      e.head
+        ? html`<div class="vapp-menu-group" role="presentation">${e.head}</div>`
+        : e.checked != null
+          ? html`<button type="button" role="menuitemradio" aria-checked="${e.checked ? 'true' : 'false'}" class="vapp-menu-item" data-vmenu="${e.act}" data-vmenu-arg="${e.arg || ''}"><span class="vapp-menu-tick" aria-hidden="true">${e.checked ? html`<svg class="zi" focusable="false"><use href="/zi-sprite.svg#zi-check"/></svg>` : ''}</span>${e.label}</button>`
+          : html`<button type="button" role="menuitem" class="vapp-menu-item" data-vmenu="${e.act}" data-vmenu-arg="${e.arg || ''}">${e.label}</button>`
     )}
   </div>`;
 }

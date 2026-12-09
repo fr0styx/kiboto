@@ -1,28 +1,67 @@
 /**
- * What online details add to a film's or show's page (Videos P2): a backdrop banner, the age
- * rating, the genres and TMDb's credit line. The details come from the NAS's own cache
- * (GET /api/videos/item and /api/videos/show), which the household fills from TMDb in the
+ * The top of a film's, episode's or show's page (vidui-b) and what online details add to it: the
+ * cached TMDb backdrop behind the header under a scrim that is dark in every theme (so the words on
+ * it stay readable in light themes too), the poster at the left, the title in the display size, one
+ * line of facts (year · length · age rating · genres), the plot, one primary button, at most two
+ * more and a "⋯" for the rest; TMDb's credit line under the page. The details come from the NAS's
+ * own cache (GET /api/videos/item and /api/videos/show), which the household fills from TMDb in the
  * background once an administrator set a key; the page never asks the internet itself.
  */
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { signedUrl } from '../../signed-url.js';
 
-/** The banner above the page, when TMDb gave a backdrop. */
-export function bannerHtml(url) {
+/** The backdrop behind the header, when TMDb gave one ('' otherwise). */
+export function backdropHtml(url) {
   return url
-    ? html`<div class="vapp-banner" aria-hidden="true"><img class="vapp-banner-img" src="${signedUrl(url)}" alt="" decoding="async"></div>`
+    ? html`<span class="vapp-backdrop" aria-hidden="true"><img class="vapp-backdrop-img" src="${signedUrl(url)}" alt="" decoding="async"></span>`
     : '';
 }
 
-/** The rating badge and the genres, on one line ('' when there are neither). */
-export function tagsHtml(rating, genres) {
+/** The facts line: the plain facts joined by dots, the age rating as a small badge, then the genres. */
+export function metaLineHtml(facts, rating, genres) {
   const list = (genres || []).slice(0, 4);
-  if (!rating && !list.length) return '';
-  return html`<p class="vapp-tags">
-    ${rating ? html`<span class="vapp-rating" title="${t('vmeta.rating', 'Age rating')}" data-i18n-title="vmeta.rating">${rating}</span>` : ''}
-    ${list.length ? html`<span class="vapp-genres">${list.join(' · ')}</span>` : ''}
-  </p>`;
+  const plain = (facts || []).filter(Boolean);
+  if (!plain.length && !rating && !list.length) return '';
+  const parts = [
+    ...plain.map((f) => html`<span>${f}</span>`),
+    rating
+      ? html`<span class="vapp-rating" title="${t('vmeta.rating', 'Age rating')}" data-i18n-title="vmeta.rating">${rating}</span>`
+      : '',
+    list.length ? html`<span class="vapp-genres">${list.join(' · ')}</span>` : '',
+  ].filter(Boolean);
+  return html`<p class="vapp-metaline">${parts.map((p, i) => html`${i ? html` <span class="vapp-dotsep" aria-hidden="true">·</span> ` : ''}${p}`)}</p>`;
+}
+
+/**
+ * The header. h: {backdrop, poster, blur (an unwatched episode's own frame while Hide spoilers is
+ * on), title, line (the episode's "S2 E4 · title"), facts, rating, genres, extra, plot, actions,
+ * after}.
+ */
+export function headHtml(h) {
+  return html`<header class="vapp-head${h.backdrop ? ' has-art' : ''}">
+    ${backdropHtml(h.backdrop)}
+    <div class="vapp-hero">
+      <span class="vapp-poster is-hero${h.blur ? ' is-spoiler' : ''}" aria-hidden="true">
+        ${h.poster ? html`<img class="vapp-img" src="${signedUrl(h.poster)}" alt="" decoding="async">` : ''}
+        <svg class="vapp-ph" viewBox="0 0 24 24"><use href="#i-video"/></svg>
+      </span>
+      <div class="vapp-hero-text">
+        <h3 class="vapp-title">${h.title}</h3>
+        ${h.line ? html`<p class="vapp-epline">${h.line}</p>` : ''}
+        ${metaLineHtml(h.facts, h.rating, h.genres)}
+        ${h.extra || ''}
+        ${h.plot || ''}
+        <div class="vapp-actions is-head">${h.actions}</div>
+        ${h.after || ''}
+      </div>
+    </div>
+  </header>`;
+}
+
+/** The "⋯" button at the end of a header's buttons; `attr` names what it opens. */
+export function moreButtonHtml(attr) {
+  return html`<button type="button" class="vapp-hbtn is-icon" ${attr} aria-haspopup="menu" aria-label="${t('vdet.more', 'More actions')}" data-i18n-aria-label="vdet.more" title="${t('vdet.more', 'More actions')}" data-i18n-title="vdet.more"><svg class="vapp-more-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>`;
 }
 
 /** TMDb's terms ask for this line wherever its data shows. */

@@ -182,12 +182,22 @@ describe('sections', () => {
 
   it("the person's choice comes from and goes to their account", async () => {
     const user = { preferences: { videos: { sort: 'name', show: 'watched' } } };
-    expect(sections.savedView(user)).toEqual({ sort: 'name', show: 'watched' });
-    expect(sections.savedView({ preferences: { videos: { sort: 'nope' } } })).toEqual({ sort: 'added', show: 'all' });
-    expect(sections.savedView(null)).toEqual({ sort: 'added', show: 'all' });
-    await sections.saveView({ sort: 'year', show: 'all', decade: '1990' }, user);
-    expect(user.preferences.videos).toEqual({ sort: 'year', show: 'all' });
-    expect(calls).toContainEqual(['PUT', '/api/auth/me/preferences', { videos: { sort: 'year', show: 'all' } }]);
+    const plain = { density: 'comfortable', spoilers: false };
+    expect(sections.savedView(user)).toEqual({ sort: 'name', show: 'watched', ...plain });
+    expect(sections.savedView({ preferences: { videos: { sort: 'nope', density: 'huge' } } })).toEqual({
+      sort: 'added',
+      show: 'all',
+      ...plain,
+    });
+    expect(sections.savedView(null)).toEqual({ sort: 'added', show: 'all', ...plain });
+    expect(sections.savedView({ preferences: { videos: { density: 'compact', spoilers: true } } })).toMatchObject({
+      density: 'compact',
+      spoilers: true,
+    });
+    await sections.saveView({ sort: 'year', show: 'all', decade: '1990', genre: 'Drama' }, user);
+    const sent = { sort: 'year', show: 'all', ...plain };
+    expect(user.preferences.videos).toEqual(sent);
+    expect(calls).toContainEqual(['PUT', '/api/auth/me/preferences', { videos: sent }]);
   });
 
   it('Films: sort, filter chips with arrow keys, years, and the A–Z jump scrolls the section only', async () => {
@@ -206,7 +216,11 @@ describe('sections', () => {
     sort.value = 'name';
     sort.dispatchEvent(new Event('change', { bubbles: true }));
     await vi.waitFor(() =>
-      expect(calls).toContainEqual(['PUT', '/api/auth/me/preferences', { videos: { sort: 'name', show: 'all' } }])
+      expect(calls).toContainEqual([
+        'PUT',
+        '/api/auth/me/preferences',
+        { videos: { sort: 'name', show: 'all', density: 'comfortable', spoilers: false } },
+      ])
     );
     expect(host.body.querySelector('.vapp-az')).toBeTruthy();
     expect(document.activeElement).toBe(host.body.querySelector('[data-vapp-sort]'));
@@ -227,10 +241,13 @@ describe('sections', () => {
     click(host, '[data-vapp-filter="watched"]');
     expect(host.body.textContent).toContain('Nothing here matches');
     click(host, '[data-vapp-filter="all"]');
-    const decade = /** @type {HTMLSelectElement} */ (host.body.querySelector('[data-vapp-decade]'));
-    decade.value = '2010';
-    decade.dispatchEvent(new Event('change', { bubbles: true }));
+    // decades are in the Filter menu (no genres known here, so only years)
+    click(host, '[data-vapp-filters]');
+    expect(host.root.querySelector('.vapp-menu [data-vmenu="genre"]')).toBeNull();
+    /** @type {HTMLElement} */ (host.root.querySelector('[data-vmenu="decade"][data-vmenu-arg="2010"]')).click();
     expect(host.body.querySelectorAll('[data-vapp-detail]').length).toBe(13);
+    expect(host.body.querySelector('[data-vapp-filters]')?.textContent).toContain('Filter: 2010s');
+    expect(host.body.querySelector('.vapp-total')?.textContent).toBe('Films: 13 of 40');
   });
 
   it('TV shows and Home videos by month; empty sections say how Kiboto sorts', async () => {
@@ -317,7 +334,7 @@ describe("a show's page", () => {
     expect(host.body.querySelector('.vapp-season[aria-selected="true"]')?.textContent).toBe('Season 1');
     expect(host.body.querySelectorAll('.vapp-ep.is-done .vapp-tick').length).toBe(1);
     expect(host.body.textContent).toContain('10 min left');
-    expect(host.body.querySelector('.vapp-actions .is-primary')?.textContent).toBe('Resume S1 E2');
+    expect(host.body.querySelector('.vapp-actions .is-primary')?.textContent?.trim()).toBe('Resume S1 E2');
     const tabs = [...host.body.querySelectorAll('.vapp-season')].map((b) => b.textContent);
     expect(tabs).toEqual(['Season 1', 'Season 2', 'Specials']);
     click(host, '[data-vapp-season="2"]');
@@ -326,7 +343,8 @@ describe("a show's page", () => {
     document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     expect(host.body.querySelector('.vapp-season[aria-selected="true"]')?.textContent).toBe('Specials');
     document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
-    click(host, '[data-vapp-season-mark]');
+    click(host, '[data-vapp-show-more]');
+    /** @type {HTMLElement} */ (host.root.querySelector('[data-vmenu="season-watched"]')).click();
     await vi.waitFor(() =>
       expect(calls).toContainEqual(['POST', '/api/videos/marks', { paths: [ep(2, 1).path], action: 'watched' }])
     );
@@ -535,6 +553,13 @@ describe('the detail page', () => {
   });
   const path = `/api/videos/item?path=${encodeURIComponent(film('Amber').path)}`;
   const info = `/api/fs/media/info?path=${encodeURIComponent(film('Amber').path)}`;
+  /** Opens the page's ⋯ and picks an entry; returns it (null when the menu has none such). */
+  const pick = (act) => {
+    click(host, '[data-vapp-detail-more]');
+    const entry = /** @type {HTMLElement | null} */ (host.root.querySelector(`.vapp-menu [data-vmenu="${act}"]`));
+    entry?.click();
+    return entry;
+  };
 
   it('while the drive sleeps: no file is read and the page says so', async () => {
     answers[path] = () => item({ asleep: true });
@@ -545,14 +570,14 @@ describe('the detail page', () => {
     expect(host.body.textContent).toContain('Its drive is asleep');
     expect(host.body.textContent).toContain('A lighthouse keeper and a storm.');
     expect(calls.some((c) => c[1].startsWith('/api/fs/'))).toBe(false);
-    expect(host.body.querySelector('[data-vapp-play="resume"]')?.textContent).toBe('Resume at 22:33');
+    expect(host.body.querySelector('[data-vapp-play="resume"]')?.textContent?.trim()).toBe('Resume at 22:33');
     click(host, '[data-vapp-play="resume"]');
     expect(host.open).toHaveBeenCalledWith(film('Amber').path, 'Amber.mkv', null, { from: 'resume' });
     click(host, '[data-vapp-play="start"]');
     expect(host.open).toHaveBeenLastCalledWith(film('Amber').path, 'Amber.mkv', null, { from: 'start' });
-    click(host, '[data-vapp-download]');
+    pick('download');
     expect(host.download).toHaveBeenCalledWith(film('Amber').path, 'Amber.mkv');
-    click(host, `[data-vapp-files="${FILMS}"]`);
+    pick('files');
     expect(host.files).toHaveBeenCalledWith(FILMS);
     click(host, '[data-vapp-list="mine"]');
     await vi.waitFor(() =>
@@ -563,7 +588,7 @@ describe('the detail page', () => {
       ])
     );
     await shown(host);
-    click(host, '[data-vapp-mark="watched"]');
+    pick('watched');
     await vi.waitFor(() =>
       expect(calls).toContainEqual(['POST', '/api/videos/marks', { paths: [film('Amber').path], action: 'watched' }])
     );
@@ -596,7 +621,7 @@ describe('the detail page', () => {
     expect(host.body.textContent).toContain('Chapters');
     expect(host.body.textContent).toContain('In: Friday nights');
     expect(host.body.querySelector('[data-vapp-plays]')?.textContent).toMatch(/as it is|converts it/);
-    click(host, '[data-vapp-lists-menu]');
+    pick('family'); // the ⋯ entry opens the family lists' own menu
     expect(host.root.querySelector('[data-vmenu="list-remove"][data-vmenu-arg="4"]')).toBeTruthy();
     /** @type {HTMLElement} */ (host.root.querySelector('[data-vmenu="list-add"][data-vmenu-arg="6"]')).click();
     await vi.waitFor(() =>
@@ -617,7 +642,7 @@ describe('the detail page', () => {
       detail.detailHtml({ item: ep(1, 2, { progress: done }), folder: SHOW, lists: [] }, null, { asleep: false }, [])
     );
     expect(epPage).toContain('data-vapp-show="harbour lights"');
-    expect(epPage).toContain('Mark as not watched');
+    expect(detail.detailEntries({ item: ep(1, 2, { progress: done }) }, [])[0].label).toBe('Mark as not watched');
     const failed = await detail.loadInfo({ asleep: false, item: film('Amber') }, async () => {
       throw new Error('gone');
     });
@@ -1103,6 +1128,277 @@ describe('search', () => {
   });
 });
 
+describe('detail and show pages, browse grids and home videos (vidui-b)', () => {
+  const amber = (over = {}) => ({
+    item: film('Amber', { size: 2_000_000_000, seen: 1_700_000_000, rating: 'PG-13', ...over }),
+    folder: FILMS,
+    lists: [],
+    asleep: true,
+    details: { plot: 'A storm.', genres: ['Drama'], backdrop_url: '/api/videos/art?id=a&kind=backdrop' },
+  });
+  const LISTS = [
+    { id: 'mine', family: false, can_edit: true, items: [] },
+    { id: 4, name: 'Friday nights', family: true, can_edit: true, items: [] },
+  ];
+  const page = (d, info = null, lists = LISTS, opts = {}) => {
+    const el = document.createElement('div');
+    el.innerHTML = String(detail.detailHtml(d, info, { asleep: d.asleep, plays: null }, lists, opts));
+    return el;
+  };
+  const buttons = (el) => [...el.querySelectorAll('.vapp-actions.is-head > button')];
+
+  it('one primary button, at most two more and a ⋯; the rest is in the ⋯ menu, each only when allowed', () => {
+    const resuming = page(amber({ progress: { position: 1353, duration: 5400 } }));
+    const btns = buttons(resuming);
+    expect(btns.filter((b) => b.classList.contains('is-primary')).length).toBe(1);
+    expect(btns[0].classList.contains('is-primary')).toBe(true);
+    expect(btns.map((b) => b.textContent?.trim())).toEqual([
+      'Resume at 22:33',
+      'Play from the start',
+      'Add to My list',
+      '',
+    ]);
+    expect(btns.at(-1)?.getAttribute('aria-label')).toBe('More actions');
+    expect(btns.at(-1)?.hasAttribute('data-vapp-detail-more')).toBe(true);
+    // not started, no My list: Play and ⋯ only
+    expect(buttons(page(amber(), null, [])).map((b) => b.textContent?.trim())).toEqual(['Play', '']);
+    // the ⋯ menu: everything else; family lists, subtitles and the offline copy only when allowed
+    const acts = (d, lists = LISTS) => detail.detailEntries(d, lists).map((e) => e.act);
+    expect(acts(amber())).toEqual(['watched', 'family', 'files', 'download']);
+    expect(acts(amber(), [{ id: 4, family: true, can_edit: false }])).toEqual(['watched', 'files', 'download']);
+    expect(acts({ ...amber(), subtitles_online: true, offline: { copy: null, job: null } })).toEqual([
+      'watched',
+      'family',
+      'files',
+      'download',
+      'subs',
+      'off-save',
+    ]);
+    expect(acts(amber({ progress: done }))[0]).toBe('unwatched');
+    // the header: backdrop behind it, title, one line of facts with the rating and genres
+    expect(resuming.querySelector('.vapp-head.has-art .vapp-backdrop')).not.toBeNull();
+    expect(resuming.querySelector('.vapp-title')?.textContent).toBe('Amber');
+    expect(resuming.querySelector('.vapp-metaline')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      '2000 · 1 h 30 min · PG-13 · Drama'
+    );
+  });
+
+  it('the file facts are collapsed; tracks only while awake; the section stays open across a repaint', async () => {
+    const asleep = page(amber());
+    const facts = /** @type {HTMLDetailsElement} */ (asleep.querySelector('details[data-vapp-facts]'));
+    expect(facts.open).toBe(false);
+    expect(facts.querySelector('summary')?.textContent).toBe('Details');
+    expect(facts.textContent).toContain('Amber.mkv');
+    expect(facts.textContent).not.toContain('Picture');
+    expect(facts.querySelector('[data-vapp-plays]')?.textContent).toContain('Its drive is asleep');
+    const info = { duration: 5400, video: { codec: 'h264', width: 1920, height: 1080 } };
+    const awake = page({ ...amber(), asleep: false }, info, LISTS, { open: true });
+    expect(/** @type {HTMLDetailsElement} */ (awake.querySelector('details[data-vapp-facts]')).open).toBe(true);
+    expect(awake.querySelector('.vapp-facts')?.textContent).toContain('1920×1080');
+    // in the window: opened by the person, it stays open when the tracks arrive and the page is drawn again
+    let release = () => {};
+    answers[`/api/videos/item?path=${encodeURIComponent(film('Amber').path)}`] = () => ({ ...amber(), asleep: false });
+    answers[`/api/fs/media/info?path=${encodeURIComponent(film('Amber').path)}`] = () =>
+      new Promise((ok) => (release = () => ok(info)));
+    answers['/api/videos/lists'] = { lists: LISTS };
+    await h.detail(film('Amber').path);
+    await shown(host);
+    const box = /** @type {HTMLDetailsElement} */ (host.body.querySelector('details[data-vapp-facts]'));
+    box.open = true;
+    box.dispatchEvent(new Event('toggle'));
+    release();
+    await vi.waitFor(() => expect(host.body.textContent).toContain('1920×1080'));
+    expect(/** @type {HTMLDetailsElement} */ (host.body.querySelector('details[data-vapp-facts]')).open).toBe(true);
+  });
+
+  it("an episode's page: S2 E4 · title, all episodes of its show; Hide spoilers hides an unwatched episode's plot", () => {
+    const d = {
+      item: ep(2, 4, { title: 'Fog Bell', art: 'frame', poster_url: '/api/videos/poster?path=x' }),
+      folder: SHOW,
+      lists: [],
+      asleep: true,
+      details: { plot: 'The bell rings.' },
+    };
+    const open = page(d);
+    expect(open.querySelector('.vapp-title')?.textContent).toBe('Harbour Lights');
+    expect(open.querySelector('.vapp-epline')?.textContent).toBe('S2 E4 · Fog Bell');
+    expect(open.querySelector('[data-vapp-show="harbour lights"]')?.textContent).toBe('All episodes of Harbour Lights');
+    expect(open.querySelector('.vapp-plot')?.textContent).toBe('The bell rings.');
+    const hidden = page(d, null, [], { spoilers: true });
+    expect(hidden.querySelector('[data-vapp-plot-hidden]')).not.toBeNull();
+    expect(hidden.textContent).not.toContain('The bell rings.');
+    expect(hidden.querySelector('.vapp-poster.is-hero.is-spoiler')).not.toBeNull(); // its own frame
+    // watched: nothing to spoil; the show's real poster is never blurred
+    const seen = page({ ...d, item: { ...d.item, progress: done } }, null, [], { spoilers: true });
+    expect(seen.querySelector('.vapp-plot')?.textContent).toBe('The bell rings.');
+    const poster = page({ ...d, item: { ...d.item, art: 'poster' } }, null, [], { spoilers: true });
+    expect(poster.querySelector('.is-spoiler')).toBeNull();
+  });
+
+  it('the show page: backdrop behind the header, episode rows with their own picture, progress and ticks; Hide spoilers on and off', async () => {
+    const still = (n) => `/api/videos/poster?path=e${n}`;
+    const show = {
+      key: 'harbour lights',
+      name: 'Harbour Lights',
+      year: 2019,
+      backdrop_url: '/api/videos/art?id=h&kind=backdrop',
+      poster_url: '/api/videos/art?id=h&kind=poster',
+      seasons: [
+        {
+          season: 1,
+          episodes: [
+            ep(1, 1, { progress: { ...done, duration: 2880 }, still_url: still(1), poster_url: '/show.jpg' }),
+            ep(1, 2, { progress: { position: 600, duration: 1200 }, still_url: still(2) }),
+            ep(1, 3, { still_url: still(3) }),
+          ],
+        },
+      ],
+      next: ep(1, 2),
+      next_how: 'resume',
+    };
+    answers['/api/videos/show?key=harbour%20lights'] = () => show;
+    await h.show('harbour lights');
+    await shown(host);
+    expect(host.body.querySelector('.vapp-head.has-art > .vapp-backdrop')).not.toBeNull();
+    const rows = [...host.body.querySelectorAll('.vapp-ep')];
+    const img = (r) => r.querySelector('.vapp-poster.is-wide.is-ep img')?.getAttribute('src') || '';
+    expect(rows.map(img).map((src) => src.split('&')[0])).toEqual([still(1), still(2), still(3)]); // not the show's poster
+    expect(rows[0].querySelector('.vapp-sub')?.textContent).toBe('S1 E1 · 48 min · Watched');
+    expect(rows[0].querySelector('.vapp-tick')).not.toBeNull();
+    expect(rows[1].querySelector('.vapp-fill')?.getAttribute('data-pct')).toBe('50');
+    expect(rows[1].querySelector('.vapp-sub')?.textContent).toBe('S1 E2 · 20 min · 10 min left');
+    expect(rows[2].querySelector('.vapp-ep-title')?.textContent).toBe('3 · Tide 1.3');
+    expect(host.body.querySelectorAll('.is-spoiler').length).toBe(0); // off by default
+    const box = /** @type {HTMLInputElement} */ (host.body.querySelector('[data-vapp-spoilers]'));
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    // the episodes not watched yet are blurred under "Not seen yet"; the watched one is not
+    const blurred = [...host.body.querySelectorAll('.vapp-ep .is-spoiler')].map((p) =>
+      p.closest('.vapp-ep')?.getAttribute('data-vapp-item')
+    );
+    expect(blurred).toEqual([ep(1, 2).path, ep(1, 3).path]);
+    expect(host.body.querySelector('.vapp-unseen')?.textContent).toBe('Not seen yet');
+    await vi.waitFor(() =>
+      expect(calls).toContainEqual([
+        'PUT',
+        '/api/auth/me/preferences',
+        { videos: { sort: 'added', show: 'all', density: 'comfortable', spoilers: true } },
+      ])
+    );
+    expect(document.activeElement?.hasAttribute('data-vapp-spoilers')).toBe(true);
+    const again = /** @type {HTMLInputElement} */ (host.body.querySelector('[data-vapp-spoilers]'));
+    again.checked = false;
+    again.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(host.body.querySelectorAll('.is-spoiler').length).toBe(0);
+    // ⋯ holds Mark season as watched
+    expect(showMod.showEntries(show, 1)).toEqual([{ act: 'season-watched', label: 'Mark season as watched' }]);
+    const allDone = { ...show, seasons: [{ season: 1, episodes: [ep(1, 1, { progress: done })] }] };
+    expect(showMod.showEntries(allDone, 1)[0].act).toBe('season-unwatched');
+  });
+
+  it('browse toolbar: rating sort, a genre filter, the count, and Compact kept with the person', async () => {
+    const items = [
+      film('Cobalt', { rating: 'R', age: 17, genres: ['Drama'], art: 'poster' }),
+      film('Amber', { rating: 'G', age: 0, genres: ['Family', 'Drama'], art: 'poster' }),
+      film('Birch', { art: 'poster' }),
+    ];
+    expect(sections.arrange(items, 'films', { sort: 'rating', show: 'all' }).map((i) => i.title)).toEqual([
+      'Amber',
+      'Cobalt',
+      'Birch',
+    ]);
+    expect(sections.genresIn(items)).toEqual(['Drama', 'Family']);
+    expect(sections.countText('shows', 3, 3)).toBe('TV shows: 3');
+    expect(sections.countText('home', 1, 4)).toBe('Home videos: 1 of 4');
+    expect(sections.gridShape(items, 'films')).toBe('tall');
+    expect(sections.gridShape([...items, film('Dune')], 'films')).toBe('wide'); // one frame grab: all wide
+    expect(sections.gridShape([{ art: 'poster' }], 'home')).toBe('wide');
+    answers['/api/videos/section?kind=films'] = { kind: 'films', items };
+    await h.section('films');
+    await shown(host);
+    expect(host.body.querySelector('.vapp-row.is-grid.is-tall')).not.toBeNull();
+    expect(host.body.querySelector('.vapp-total')?.textContent).toBe('Films: 3');
+    const sort = /** @type {HTMLSelectElement} */ (host.body.querySelector('[data-vapp-sort]'));
+    expect([...sort.options].map((o) => o.value)).toEqual(['added', 'name', 'year', 'rating', 'watched']);
+    click(host, '[data-vapp-filters]');
+    const menu = /** @type {HTMLElement} */ (host.root.querySelector('.vapp-menu'));
+    expect([...menu.querySelectorAll('.vapp-menu-group')].map((g) => g.textContent)).toEqual(['Genre']);
+    expect(menu.querySelector('[data-vmenu="genre"][data-vmenu-arg=""]')?.getAttribute('aria-checked')).toBe('true');
+    /** @type {HTMLElement} */ (menu.querySelector('[data-vmenu="genre"][data-vmenu-arg="Family"]')).click();
+    expect([...host.body.querySelectorAll('[data-vapp-detail]')].length).toBe(1);
+    expect(host.body.querySelector('.vapp-total')?.textContent).toBe('Films: 1 of 3');
+    expect(document.activeElement?.hasAttribute('data-vapp-filters')).toBe(true);
+    click(host, '[data-vapp-filters]');
+    expect(host.root.querySelector('[data-vmenu="genre"][data-vmenu-arg="Family"]')?.getAttribute('role')).toBe(
+      'menuitemradio'
+    );
+    /** @type {HTMLElement} */ (host.root.querySelector('[data-vmenu="genre"][data-vmenu-arg=""]')).click();
+    expect([...host.body.querySelectorAll('[data-vapp-detail]')].length).toBe(3);
+    // Compact: smaller tiles, kept with the person's account
+    expect(host.body.querySelector('[data-vapp-density]')?.getAttribute('aria-pressed')).toBe('false');
+    click(host, '[data-vapp-density]');
+    expect(host.body.querySelector('.vapp-row.is-grid.is-compact')).not.toBeNull();
+    expect(host.body.querySelector('[data-vapp-density]')?.getAttribute('aria-pressed')).toBe('true');
+    await vi.waitFor(() =>
+      expect(calls).toContainEqual([
+        'PUT',
+        '/api/auth/me/preferences',
+        { videos: { sort: 'added', show: 'all', density: 'compact', spoilers: false } },
+      ])
+    );
+    // TV shows: frame-grab shows make the grid wide
+    answers['/api/videos/section?kind=shows'] = {
+      kind: 'shows',
+      shows: [{ key: 'a', name: 'Alder', count: 2, watched: 0, art: 'frame', genres: ['Drama'] }],
+    };
+    await h.section('shows');
+    await shown(host);
+    expect(host.body.querySelector('.vapp-row.is-grid.is-wide.is-compact .vapp-poster.is-wide')).not.toBeNull();
+  });
+
+  it('home videos look like Photos: month headings with a count, wide tiles called by their date', async () => {
+    answers['/api/videos/section?kind=home'] = {
+      kind: 'home',
+      items: [
+        {
+          path: '/p/VID_20241012_101500.mp4',
+          name: 'VID_20241012_101500.mp4',
+          kind: 'home',
+          month: '2024-10',
+          taken: '2024-10-12T10:15',
+          auto_name: true,
+          progress: { position: 30, duration: 150 },
+        },
+        {
+          path: '/p/Birthday cake.mp4',
+          name: 'Birthday cake.mp4',
+          kind: 'home',
+          month: '2024-10',
+          taken: '2024-10-03',
+          auto_name: false,
+        },
+        { path: '/p/clip.mp4', name: 'clip.mp4', kind: 'home', month: '' },
+      ],
+    };
+    await h.section('clips');
+    await shown(host);
+    const heads = [...host.body.querySelectorAll('.vapp-h.is-month')].map((h2) => h2.textContent);
+    expect(heads).toEqual(['October 2024 · 2 videos', 'No date · 1 video']);
+    expect(host.body.querySelectorAll('.vapp-row.is-grid.is-wide').length).toBe(2);
+    expect(host.body.querySelector('.vapp-poster:not(.is-wide)')).toBeNull();
+    const tiles = [...host.body.querySelectorAll('.vapp-card')];
+    const text = (c, sel) => c.querySelector(sel)?.textContent;
+    expect(text(tiles[0], '.vapp-name')).toBe('October 12, 2024');
+    expect(text(tiles[0], '.vapp-sub')).toBe('10:15 AM · 2 min left');
+    expect(text(tiles[1], '.vapp-name')).toBe('Birthday cake'); // a title a person gave stays
+    expect(text(tiles[1], '.vapp-sub')).toBe('October 3, 2024');
+    expect(text(tiles[2], '.vapp-name')).toBe('clip');
+    expect(host.body.querySelector('.vapp-total')?.textContent).toBe('Home videos: 3');
+    expect(homeMod.cardTitle({ kind: 'home', name: 'VID_1.mp4', auto_name: true, taken: '' })).toBe('VID_1');
+  });
+});
+
 describe('the phone layout', () => {
   const css = readFileSync(resolve(__dirname, '../styles/videos-lazy.css'), 'utf8');
   const rule = (sel, text = css) => {
@@ -1165,6 +1461,33 @@ describe('the phone layout', () => {
     expect(tokens).toMatch(/--kb-on-scrim-rgb: 242, 247, 247;/);
   });
 
+  it('the detail and show pages follow the window: poster above the title under 520 px, a shorter header under 420 px high', () => {
+    const block = (q) => {
+      const at = css.indexOf(q);
+      const rest = css.slice(at);
+      return at < 0 ? '' : rest.slice(0, rest.indexOf('\n}'));
+    };
+    const narrow = [...css.matchAll(/@container vapp \(max-width: 519px\) \{([\s\S]*?)\n\}/g)]
+      .map((m) => m[1])
+      .join('');
+    expect(narrow).toMatch(/\.vapp-hero \{ flex-direction: column;/);
+    expect(narrow).toMatch(/\.vapp-poster\.is-hero \{[^}]*width: 120px/);
+    expect(narrow).toMatch(/\.vapp-poster\.is-ep \{[^}]*width: 112px/);
+    const short = [...css.matchAll(/@container vapp \(max-height: 420px\) \{([\s\S]*?)\n\}/g)]
+      .map((m) => m[1])
+      .join('');
+    expect(short).toMatch(/\.vapp-head\.has-art \{[^}]*padding-top: 12px/);
+    expect(short).toMatch(/\.vapp-poster\.is-hero \{[^}]*width: 96px/);
+    expect(block('@media (max-width: 768px)')).not.toMatch(/\.vapp-hero \{/); // the window decides, not the screen
+    // words on the backdrop sit on the always-dark scrim, in every theme
+    expect(rule('.vapp-head.has-art')).toContain('background: rgb(var(--kb-scrim-rgb))');
+    expect(rule('.vapp-head.has-art')).toContain('color: rgb(var(--kb-on-scrim-rgb))');
+    expect(rule('.vapp-backdrop::after')).toContain('rgba(var(--kb-scrim-rgb), 0.7) 100%');
+    expect(rule('.vapp-unseen')).toContain('rgba(var(--kb-scrim-rgb), 0.75)');
+    expect(rule('.vapp-poster.is-spoiler .vapp-img')).toContain('filter: blur(');
+    expect(css).not.toContain('.vapp-banner');
+  });
+
   it('no Videos code scrolls the page (no scrollIntoView)', () => {
     for (const f of [
       'videos-home.js',
@@ -1176,6 +1499,7 @@ describe('the phone layout', () => {
       'videos-actions.js',
       'videos-tiles.js',
       'videos-rows.js',
+      'videos-meta.js',
     ]) {
       expect(readFileSync(resolve(__dirname, '../components/videos', f), 'utf8')).not.toContain('scrollIntoView(');
     }

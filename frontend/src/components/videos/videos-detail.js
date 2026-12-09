@@ -1,10 +1,12 @@
 /**
- * A film's or episode's detail page in the Videos window: poster, title, year, season and
- * episode, the plot Kib read from its .nfo, the file's name, folder, size and the date Kiboto first
- * saw it, and the buttons (Play or Resume, Play from the start, Mark watched, Add to a list, Show in
- * File Explorer, Download, Find subtitles online, and Save for offline when an administrator turned
- * copies to watch offline on: videos-offline.js). With the household's online details on, TMDb's
- * backdrop, poster, plot, genres and age rating show too (from the NAS's cache; the .nfo wins).
+ * A film's or episode's detail page in the Videos window (vidui-b): the cached TMDb backdrop behind
+ * the top under a scrim, the poster, the title, one line of facts (year · length · age rating ·
+ * genres), the plot, then ONE primary button (Resume at 41:12 / Play), at most two more (Play from
+ * the start while resuming; My list) and a "⋯" with the rest (Mark watched, Family lists…, Show in
+ * File Explorer, Download, Find subtitles online… and the copy to watch offline, each only when the
+ * person may use it). An episode says "S2 E4 · title" and links to all episodes of its show. The
+ * file's facts (file, folder, size, picture, sound…) sit in a collapsed Details section. With Hide
+ * spoilers on, an unwatched episode's plot and its own frame stay hidden.
  *
  * GET /api/videos/item reads only the NAS's records. The file's tracks (picture, sound, subtitles,
  * chapters) and whether it plays here as it is or is converted come from /api/fs/media/info, which
@@ -15,10 +17,9 @@ import { currentLocale, formatBytes, formatDate } from '../../format.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { listName } from './videos-actions.js';
-import { bannerHtml, creditHtml, tagsHtml } from './videos-meta.js';
-import { offlineHtml } from './videos-offline.js';
+import { creditHtml, headHtml, moreButtonHtml } from './videos-meta.js';
+import { offlineEntries, offlineLine } from './videos-offline.js';
 import { seLabel } from './videos-show.js';
-import { signedUrl } from '../../signed-url.js';
 
 export function clock(secs) {
   const s = Math.max(0, Math.floor(Number(secs) || 0));
@@ -97,72 +98,103 @@ export function playsLine(data) {
   );
 }
 
-/** The detail page. d = GET /api/videos/item; info = /api/fs/media/info or null; plays as playsLine takes. */
-export function detailHtml(d, info, plays, lists) {
-  const it = d.item || {};
-  const det = { ...(info && info.details ? info.details : {}), ...(d.details || {}) };
-  const p = it.progress || null;
-  const at = resumeAt(p);
+/**
+ * What the detail page's "⋯" holds (vidui-b): Mark watched, Family lists… (only with a family list
+ * the person may change), Show in File Explorer, Download, Find subtitles online… (only while a
+ * subtitle account is set) and the copy to watch offline (only while an administrator has it on).
+ */
+export function detailEntries(d, lists) {
+  const p = (d.item || {}).progress || null;
   const done = Boolean(p && p.finished);
-  const title = (it.kind === 'episode' ? it.show : '') || det.title || it.title || it.name;
-  const sub = [
-    it.kind === 'episode'
-      ? [seLabel(it), it.title && it.title !== it.name ? it.title : ''].filter(Boolean).join(' · ')
-      : '',
-    det.year || it.year,
-    info && info.duration ? lengthText(info.duration) : '',
-    done ? t('vapp.watched', 'Watched') : '',
+  const family = (lists || []).some((l) => l.family && l.can_edit);
+  return [
+    done
+      ? { act: 'unwatched', label: t('vmark.unwatched', 'Mark as not watched') }
+      : { act: 'watched', label: t('vmark.watched', 'Mark as watched') },
+    family ? { act: 'family', label: t('vlist.family_menu', 'Family lists…') } : null,
+    { act: 'files', label: t('vapp.show_in_files', 'Show in File Explorer') },
+    { act: 'download', label: t('vdet.download', 'Download') },
+    d.subtitles_online ? { act: 'subs', label: t('vmeta.find_subs', 'Find subtitles online…') } : null,
+    ...offlineEntries(d.offline),
   ].filter(Boolean);
-  const facts = [
+}
+
+/** The file's facts for the collapsed Details section: the NAS's records, then its tracks (awake only). */
+function factsOf(d, info) {
+  const it = d.item || {};
+  return [
     [t('vdet.file', 'File'), it.name],
     [t('vdet.folder', 'Folder'), d.folder],
     it.size ? [t('vdet.size', 'Size'), formatBytes(it.size, { decimals: 1 })] : null,
     it.seen ? [t('vdet.added', 'Added'), formatDate(it.seen)] : null,
     ...trackFacts(info),
   ].filter(Boolean);
+}
+
+/** The plot, or for an unwatched episode while Hide spoilers is on, a line saying it is hidden. */
+function plotHtml(text, hidden) {
+  if (hidden)
+    return html`<p class="vapp-plot is-hidden" data-vapp-plot-hidden>${t('vdet.plot_hidden', 'The plot is hidden until you watch it (Hide spoilers is on).')}</p>`;
+  return text ? html`<p class="vapp-plot">${text}</p>` : '';
+}
+
+/**
+ * The detail page. d = GET /api/videos/item; info = /api/fs/media/info or null; plays as playsLine
+ * takes; opts.open: the Details section is open; opts.spoilers: the person hides spoilers.
+ */
+export function detailHtml(d, info, plays, lists, opts = /** @type {{open?: boolean, spoilers?: boolean}} */ ({})) {
+  const it = d.item || {};
+  const det = { ...(info && info.details ? info.details : {}), ...(d.details || {}) };
+  const p = it.progress || null;
+  const at = resumeAt(p);
+  const done = Boolean(p && p.finished);
+  const episode = it.kind === 'episode';
+  const secret = Boolean(opts.spoilers && episode && !done);
   const inLists = new Set((d.lists || []).map(String));
   const mine = (lists || []).find((l) => l.id === 'mine');
-  const family = (lists || []).filter((l) => l.family && l.can_edit);
   const familyIn = (lists || []).filter((l) => l.family && inLists.has(String(l.id))).map((l) => listName(l));
+  const poster = det.poster_url || it.poster_url;
+  const actions = html`<button type="button" class="vapp-hbtn is-primary" data-vapp-play="${at ? 'resume' : 'start'}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-play"/></svg>${
+    at ? t('vdet.resume_at', 'Resume at {time}', { time: clock(at) }) : t('vdet.play', 'Play')
+  }</button>
+    ${at ? html`<button type="button" class="vapp-hbtn" data-vapp-play="start">${t('vdet.from_start', 'Play from the start')}</button>` : ''}
+    ${
+      mine
+        ? html`<button type="button" class="vapp-hbtn" data-vapp-list="mine" data-vapp-list-act="${inLists.has('mine') ? 'remove' : 'add'}" aria-pressed="${inLists.has('mine') ? 'true' : 'false'}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-${inLists.has('mine') ? 'check' : 'plus'}"/></svg>${
+            inLists.has('mine') ? t('vlist.in_mine', 'In My list') : t('vlist.add_mine', 'Add to My list')
+          }</button>`
+        : ''
+    }
+    ${moreButtonHtml('data-vapp-detail-more')}`;
+  const facts = factsOf(d, info);
   return html`<article class="vapp-detail">
-    ${bannerHtml(det.backdrop_url)}
-    <div class="vapp-hero">
-      <span class="vapp-poster is-hero" aria-hidden="true">
-        ${det.poster_url || it.poster_url ? html`<img class="vapp-img" src="${signedUrl(det.poster_url || it.poster_url)}" alt="" decoding="async">` : ''}
-        <svg class="vapp-ph" viewBox="0 0 24 24"><use href="#i-video"/></svg>
-      </span>
-      <div class="vapp-hero-text">
-        <h3 class="vapp-title">${title}</h3>
-        ${sub.length ? html`<p class="vapp-sub">${sub.join(' · ')}</p>` : ''}
-        ${tagsHtml(it.rating, det.genres)}
-        ${it.kind === 'episode' && it.show_key ? html`<button type="button" class="btn-pill-toggle is-ghost is-small" data-vapp-show="${it.show_key}">${t('vdet.all_episodes', 'All episodes of {show}', { show: it.show })}</button>` : ''}
-        ${det.plot ? html`<p class="vapp-plot">${det.plot}</p>` : html`<div class="vapp-plot-slot" data-vapp-plot-slot></div>`}
-        <div class="vapp-actions">
-          <button type="button" class="btn-pill-toggle is-primary" data-vapp-play="${at ? 'resume' : 'start'}">${
-            at ? t('vdet.resume_at', 'Resume at {time}', { time: clock(at) }) : t('vdet.play', 'Play')
-          }</button>
-          ${at ? html`<button type="button" class="btn-pill-toggle" data-vapp-play="start">${t('vdet.from_start', 'Play from the start')}</button>` : ''}
-          <button type="button" class="btn-pill-toggle" data-vapp-mark="${done ? 'unwatched' : 'watched'}">${
-            done ? t('vmark.unwatched', 'Mark as not watched') : t('vmark.watched', 'Mark as watched')
-          }</button>
-          ${
-            mine
-              ? html`<button type="button" class="btn-pill-toggle" data-vapp-list="mine" data-vapp-list-act="${inLists.has('mine') ? 'remove' : 'add'}" aria-pressed="${inLists.has('mine') ? 'true' : 'false'}">${
-                  inLists.has('mine') ? t('vlist.in_mine', 'In My list') : t('vlist.add_mine', 'Add to My list')
-                }</button>`
-              : ''
-          }
-          ${family.length ? html`<button type="button" class="btn-pill-toggle" data-vapp-lists-menu aria-haspopup="menu">${t('vlist.family_menu', 'Family lists…')}</button>` : ''}
-          <button type="button" class="btn-pill-toggle is-ghost" data-vapp-files="${d.folder}">${t('vapp.show_in_files', 'Show in File Explorer')}</button>
-          <button type="button" class="btn-pill-toggle is-ghost" data-vapp-download>${t('vdet.download', 'Download')}</button>
-          ${d.subtitles_online ? html`<button type="button" class="btn-pill-toggle is-ghost" data-vapp-subs aria-haspopup="dialog">${t('vmeta.find_subs', 'Find subtitles online…')}</button>` : ''}
-        </div>
-        ${offlineHtml(d.offline)}
-        <p class="vapp-plays${plays.asleep ? ' is-asleep' : ''}" data-vapp-plays aria-live="polite">${playsLine(plays)}</p>
-      </div>
-    </div>
-    <dl class="vapp-facts">${facts.map(([k, v]) => html`<div class="vapp-fact"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
+    ${headHtml({
+      backdrop: det.backdrop_url,
+      poster,
+      blur: secret && it.art !== 'poster',
+      title: (episode ? it.show : '') || det.title || it.title || it.name,
+      line: episode ? [seLabel(it), it.title && it.title !== it.name ? it.title : ''].filter(Boolean).join(' · ') : '',
+      facts: [
+        det.year || it.year,
+        lengthText((info && info.duration) || (p && p.duration)),
+        done ? t('vapp.watched', 'Watched') : '',
+      ],
+      rating: it.rating,
+      genres: det.genres,
+      extra:
+        episode && it.show_key
+          ? html`<button type="button" class="vapp-link vapp-head-link" data-vapp-show="${it.show_key}">${t('vdet.all_episodes', 'All episodes of {show}', { show: it.show })}</button>`
+          : '',
+      plot: plotHtml(det.plot, secret && Boolean(det.plot)),
+      actions,
+      after: offlineLine(d.offline),
+    })}
     ${familyIn.length ? html`<p class="vapp-note">${t('vlist.in_family', 'In: {names}', { names: familyIn.join(', ') })}</p>` : ''}
+    <details class="vapp-details" data-vapp-facts ${opts.open ? 'open' : ''}>
+      <summary class="vapp-details-sum">${t('vmark.details', 'Details')}</summary>
+      <dl class="vapp-facts">${facts.map(([k, v]) => html`<div class="vapp-fact"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
+      <p class="vapp-plays${plays.asleep ? ' is-asleep' : ''}" data-vapp-plays aria-live="polite">${playsLine(plays)}</p>
+    </details>
     ${creditHtml(det.source)}
   </article>`;
 }

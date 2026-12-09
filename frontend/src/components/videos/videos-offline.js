@@ -1,6 +1,6 @@
 /**
- * Copies to watch offline (Videos P3-5): "Save for offline" on a film's page makes a smaller copy
- * (720p) on the NAS as a background job, then a Download button gives it to the phone, which keeps
+ * Copies to watch offline (Videos P3-5): "Save for offline" in a film's ⋯ menu makes a smaller copy
+ * (720p) on the NAS as a background job, then "Download the phone copy" gives it to the phone, which keeps
  * it in its own Files or gallery app. Off until an administrator gives these copies room in Video
  * settings (then the page shows nothing of it); the person's copies are listed there too.
  *
@@ -46,24 +46,34 @@ function jobLine(job) {
   return '';
 }
 
-/** The film page's part: o = {copy, job} from the NAS, or null while the feature is off. */
-export function offlineHtml(o) {
+/**
+ * The film page's "⋯" entries for its copy (vidui-b): o = {copy, job} from the NAS, or null while
+ * the feature is off (then there are none).
+ */
+export function offlineEntries(o) {
+  if (!o) return [];
+  if (o.copy)
+    return [
+      {
+        act: 'off-download',
+        label: t('voff.download', 'Download the phone copy ({size})', { size: size(o.copy.bytes) }),
+      },
+      { act: 'off-delete', label: t('voff.delete', 'Delete the phone copy') },
+    ];
+  if (offlineActive(o)) return [{ act: 'off-cancel', label: t('voff.stop', 'Stop making the phone copy') }];
+  return [{ act: 'off-save', label: t('voff.save', 'Save for offline') }];
+}
+
+/** Under the page's buttons: what the copy's job is doing, or that the copy is ready ('' while off). */
+export function offlineLine(o) {
   if (!o) return '';
   const job = o.job || null;
-  let buttons;
-  if (o.copy) {
-    buttons = html`<button type="button" class="btn-pill-toggle" data-vapp-offline="download">${t('voff.download', 'Download the phone copy ({size})', { size: size(o.copy.bytes) })}</button>
-      <button type="button" class="btn-pill-toggle is-ghost" data-vapp-offline="delete">${t('voff.delete', 'Delete the phone copy')}</button>`;
-  } else if (offlineActive(o)) {
-    buttons = html`<button type="button" class="btn-pill-toggle is-ghost" data-vapp-offline="cancel">${t('voff.cancel', 'Cancel')}</button>`;
-  } else {
-    buttons = html`<button type="button" class="btn-pill-toggle" data-vapp-offline="save" data-i18n-title="voff.save_hint" title="${t('voff.save_hint', 'Makes a smaller copy (720p) on the NAS that you can download to your phone.')}">${t('voff.save', 'Save for offline')}</button>`;
-  }
-  const line = job && !o.copy ? jobLine(job) : '';
-  return html`<div data-vapp-offline-slot>
-    <div class="vapp-actions">${buttons}</div>
-    ${line ? html`<p class="vapp-note" role="status" aria-live="polite">${line}</p>` : ''}
-  </div>`;
+  const line = o.copy
+    ? t('voff.ready', 'The phone copy is ready ({size}). Download it from the ⋯ menu.', { size: size(o.copy.bytes) })
+    : job
+      ? jobLine(job)
+      : '';
+  return html`<div data-vapp-offline-slot>${line ? html`<p class="vapp-note" role="status" aria-live="polite">${line}</p>` : ''}</div>`;
 }
 
 /** Saves, stops or deletes the film's copy; resolves to the new {copy, job}. */

@@ -1052,6 +1052,8 @@ Select photos in Photos (the Select button, a circle on a photo or a day, Shift 
 
 Photos says what Kib is doing: how many files it has read so far, or how many folders wait for their drive to wake. An empty library says who adds folders.
 
+Videos: Films and TV shows have a toolbar with sort (including age rating), a Filter menu for genres and decades, how many are shown and Compact tiles, kept for each person. Home videos come by month like photos, each called by the day it was taken.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.
@@ -1111,6 +1113,10 @@ Calendar is now an app in its own window, opened from Start, the dock, the deskt
 Photos: the Timeline keeps each photo's shape in even rows (or square tiles, a switch in its view options kept for each person), with short day headings, the month at the top while scrolling and a Years · Months · Days zoom (buttons, Ctrl or Cmd with the wheel, a pinch, + and -). A date scrubber on the right edge (a grab tab on a phone) jumps to any month, also from the keyboard. Months load as you scroll instead of behind Show more, and the arrow keys move between photos.
 
 Videos: Home opens with a banner for the video you were watching (Resume and Show details) and a line about the library (folders, videos, sleeping drives, what is being read). Up next shows one card per show, new episodes come grouped by show, and every tile has its title and a line such as the minutes left. Rows scroll sideways on their own and work with the arrow keys, and Remove from Up next can be undone.
+
+Videos: a film's or episode's page shows its backdrop behind the title, one line of facts (year, length, age rating, genres) and one main button (Resume or Play) with at most two more; everything else (Mark watched, family lists, Show in File Explorer, Download, subtitles online, the offline copy) is in the ⋯ menu, and the file's details are in a section you open.
+
+Videos: a show's page has its backdrop behind the header and episode rows with each episode's own picture, length, progress and a watched tick. Turn on Hide spoilers (in Video settings or above the episodes) to blur the pictures and hide the plots of episodes you have not watched yet.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

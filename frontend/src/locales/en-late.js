@@ -1656,6 +1656,8 @@ export default {
   "vmm.restart_vm": "Restart VM",
   "vmm.safe_ceiling": "Safe limit for VMs:",
   "vmm.start_vm": "Start VM",
+  "voff.cancel": "Cancel",
+  "voff.save_hint": "Makes a smaller copy (720p) on the NAS that you can download to your phone.",
   "vsn.disk": "Disk only",
   "vsn.h_backup": "Backup / file",
   "vsn.h_created": "Created",

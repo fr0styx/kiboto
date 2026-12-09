@@ -236,6 +236,14 @@ export function savePref(el, save = savePrefs) {
   return save({ [name]: el.value });
 }
 
+/** The person's own way of browsing: Hide spoilers (off unless they turn it on). view = their Videos view. */
+export function browseHtml(view) {
+  return html`<div class="vonl-card">
+    <label class="vonl-check"><input type="checkbox" data-vset-view="spoilers" ${view && view.spoilers ? 'checked' : ''}> ${t('vset.spoilers', 'Hide spoilers: blur the pictures and hide the plots of episodes you have not watched yet')}</label>
+    <p class="vonl-status" role="status" aria-live="polite" data-vset-view-said></p>
+  </div>`;
+}
+
 function privacyBody() {
   const points = [
     t(
@@ -280,6 +288,7 @@ export function sectionsFor(d) {
     house.push({ id: 'offline', title: t('voff.sec_house', 'Copies to watch offline'), body: capHtml(d.offline) });
   const you = [
     { id: 'playback', title: t('vset.playback', 'Playback and subtitles'), body: playbackHtml(d.prefs || loadPrefs()) },
+    { id: 'browse', title: t('vset.browsing', 'Browsing'), body: browseHtml(d.view) },
   ];
   if (d.offline && d.offline.enabled)
     you.push({ id: 'saved', title: t('voff.sec_you', 'Saved for offline'), body: copiesHtml(d.offline) });
@@ -332,7 +341,8 @@ export function jumpToSection(body, id) {
  * The page's behaviour inside host.body: the folder buttons and the online settings (their own
  * modules), the "On this page" jumps and the buttons to other places. While Kib reads, only the
  * Folders section is read again, so a key half typed into another section is not lost.
- * host: {body, get, data, reload()}; returns {destroy()}.
+ * host: {body, get, data, reload(), onView?(patch)} (onView keeps a change to the person's Videos
+ * view, such as Hide spoilers); returns {destroy()}.
  */
 export function bindSettings(host) {
   let lib = /** @type {any} */ (null);
@@ -369,6 +379,14 @@ export function bindSettings(host) {
 
   function onChange(e) {
     const el = /** @type {HTMLSelectElement} */ (e.target);
+    if (el.matches?.('[data-vset-view]')) {
+      host.onView?.({
+        [el.dataset.vsetView || '']: /** @type {HTMLInputElement} */ (/** @type {unknown} */ (el)).checked,
+      });
+      const said = host.body.querySelector('[data-vset-view-said]');
+      if (said) said.textContent = t('vonl.saved', 'Saved.');
+      return;
+    }
     if (!el.matches?.('[data-vset-pref]')) return;
     savePref(el);
     const said = host.body.querySelector('[data-vset-pref-said]');
