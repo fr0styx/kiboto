@@ -19,6 +19,5 @@
   "frontend/src/components/time-picker.js": 3,
   "frontend/src/components/vm/connect-modal.js": 1,
   "frontend/src/components/vm/console.js": 2,
-  "frontend/src/components/vm/create-modal.js": 2,
   "frontend/src/toast.js": 11
 }

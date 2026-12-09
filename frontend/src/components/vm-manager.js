@@ -61,7 +61,6 @@ export {
   setConsoleFocus,
   showConsoleBanner,
 } from './vm/console.js';
-export { openVmCreateModal } from './vm/create-modal.js';
 export { openVmCreateWizard } from './vm/create-wizard.js';
 export { openQemuErrorModal, openVmEditModal } from './vm/edit-modal.js';
 export { OFFICIAL_ISO_CATALOG, openIsoManagerModal } from './vm/iso-manager.js';

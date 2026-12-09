@@ -11,10 +11,9 @@ import { showToast, showConfirmToast, showDangerConfirm } from '../../toast.js';
 import { vmState } from './state.js';
 import { openVmDialog } from './dialog.js';
 import { followVmJob, progressHtml, showProgress } from './jobs.js';
+import { nameOk } from './words.js';
 import { isOff } from './power.js';
 import { mountPlanCard } from './backup-plans.js';
-
-const NAME_RE = /^[a-zA-Z0-9_-]{2,64}$/;
 
 /** The backups list from either answer shape. */
 export const backupList = (data) => (Array.isArray(data) ? data : data?.backups || []);
@@ -85,7 +84,7 @@ export function restoreAsNew(b, after = () => {}) {
     title: t('vmx.bk_as_new', 'Restore as a new machine'),
     body: html`<label class="vmx-label" for="vmx-restore-name">${t('vmx.new_name', 'Name of the new machine')}</label>
       <input id="vmx-restore-name" class="vmx-input" type="text" maxlength="64" value="${suggested}" />
-      <p class="vmx-hint">${t('vmd.name_rule', 'Letters, numbers, - and _ only, 2 to 64 characters.')}</p>
+      <p class="vmx-hint">${t('vmd.name_rule', '2 to 64 characters. Spaces are fine; / \\ < > " and ` are not.')}</p>
       <p class="vmx-hint">${t('vmx.bk_new_hint', 'The backup is copied into a new machine. The original machine, if it still exists, is not changed.')}</p>
       ${progressHtml()}`,
     footer: html`<button type="button" class="btn-pill-toggle is-small" data-x="cancel">${t('common.cancel', 'Cancel')}</button>
@@ -96,7 +95,7 @@ export function restoreAsNew(b, after = () => {}) {
   go?.addEventListener('click', async () => {
     const input = /** @type {HTMLInputElement} */ (modal.querySelector('#vmx-restore-name'));
     const name = input.value.trim();
-    if (!NAME_RE.test(name)) {
+    if (!nameOk(name)) {
       input.setAttribute('aria-invalid', 'true');
       input.focus();
       return;

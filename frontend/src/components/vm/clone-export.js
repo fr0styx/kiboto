@@ -10,8 +10,7 @@ import { showToast } from '../../toast.js';
 import { vmState } from './state.js';
 import { openVmDialog } from './dialog.js';
 import { followVmJob, progressHtml, showProgress } from './jobs.js';
-
-const NAME_RE = /^[a-zA-Z0-9_-]{2,64}$/;
+import { nameOk } from './words.js';
 
 /** A free name for a copy: "name-copy", "name-copy-2", … */
 export function copyName(base, vms = vmState.list) {
@@ -53,7 +52,7 @@ export function openCloneDialog(vm) {
   go.addEventListener('click', async () => {
     const input = /** @type {HTMLInputElement} */ (modal.querySelector('#vmx-clone-name'));
     const name = input.value.trim();
-    if (!NAME_RE.test(name)) {
+    if (!nameOk(name)) {
       input.setAttribute('aria-invalid', 'true');
       input.focus();
       return;

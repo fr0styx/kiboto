@@ -6,7 +6,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import folderBrowserSrc from '../folder-browser.js?raw';
 import editModalSrc from '../components/vm/edit-modal.js?raw';
-import createModalSrc from '../components/vm/create-modal.js?raw';
 import stackModalSrc from '../components/stack-modal.js?raw';
 import dockerSrc from '../components/management/docker.js?raw';
 
@@ -110,7 +109,6 @@ describe('a dialog bound to its caller', () => {
   it('each one says so right where it registers', () => {
     expect(folderBrowserSrc).toContain("forgetOnReload?.('fb')");
     expect(editModalSrc).toContain("forgetOnReload?.('modal-vm-edit')");
-    expect(createModalSrc).toContain("forgetOnReload?.('modal-vm-create')");
     expect(stackModalSrc).toContain("forgetOnReload?.('stack-inspector')");
     expect(dockerSrc).toContain("forgetOnReload?.('app-deploy')");
   });

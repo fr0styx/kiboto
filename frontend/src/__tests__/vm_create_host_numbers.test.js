@@ -1,98 +1,76 @@
-/** VMs report 18: the new-machine dialog uses this NAS's numbers, fetched when the VM window has not. */
+/** VMs report 18: the new-machine flow uses this NAS's numbers, fetched when the VM window has not;
+ *  since the full form was merged in (VM redesign) its ready sizes and "More options" live there. */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api } from '../api.js';
-import * as toast from '../toast.js';
 import { vmState } from '../components/vm/state.js';
-import { openVmCreateModal } from '../components/vm/create-modal.js';
+import { openVmCreateWizard, sizeOf, SIZES } from '../components/vm/create-wizard.js';
 
 const flush = () => new Promise((r) => setTimeout(r, 20));
+const wiz = () => /** @type {HTMLElement} */ (document.getElementById('modal-vm-wizard'));
+const q = (sel) => /** @type {HTMLInputElement} */ (wiz().querySelector(sel));
+
+function serve(tel) {
+  return vi.spyOn(api, 'get').mockImplementation(async (url) => {
+    if (url === '/api/vms/telemetry') return tel;
+    if (url === '/api/vms/usb-picker')
+      return [
+        { vendor_id: '1d6b', product_id: '0002', is_root_hub: true, description: 'root hub' },
+        { vendor_id: '10c4', product_id: 'ea60', description: 'Zigbee' },
+      ];
+    return [];
+  });
+}
 
 describe('new machine from Settings (VMs report 18)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     document.body.innerHTML = '';
     vmState.telemetry = null;
+    vmState.list = [];
   });
 
-  it('fetches the host numbers first and shows them', async () => {
+  it('fetches the host numbers first and keeps the size inside them; More options can go past the safe limit', async () => {
     vmState.telemetry = null;
-    const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
-      if (url === '/api/vms/telemetry')
-        return {
-          memory_budget: { safe_slider_max_gb: 11, override_max_ram_gb: 15 },
-          cpu_capacity: { host_threads: 4 },
-        };
-      return [];
+    const get = serve({
+      memory_budget: { safe_slider_max_gb: 11, total_host_ram_gb: 16 },
+      cpu_capacity: { host_threads: 4 },
     });
-    await openVmCreateModal();
+    openVmCreateWizard({ isoPath: '/isos/My Distro 1.0.iso' });
     await flush();
     expect(get).toHaveBeenCalledWith('/api/vms/telemetry');
-    expect(document.getElementById('vm-slider-max-label')?.textContent).toBe('Safe max: 11 GB');
-    expect(document.body.textContent).not.toContain('Safe max: 28 GB');
+    expect(q('#vmx-wiz-name').value).toBe('my-distro-1-0'); // named after the disc
+    /** @type {HTMLElement} */ (wiz().querySelector('[data-wiz="next"]')).click();
+    expect(q('#vmx-wiz-ram').max).toBe('11');
+    // the ready sizes, kept inside this NAS: Large asks 4 CPUs and 8 GB, both fit
+    /** @type {HTMLElement} */ (wiz().querySelector('[data-size="large"]')).click();
+    expect(q('#vmx-wiz-cpu').value).toBe('4');
+    expect(q('#vmx-wiz-ram').value).toBe('8');
+    expect(q('#vmx-wiz-disk-gb').value).toBe('80');
+    expect(wiz().querySelector('[data-size="large"]').getAttribute('aria-pressed')).toBe('true');
+    q('#vmx-wiz-cpu').value = '3';
+    q('#vmx-wiz-cpu').dispatchEvent(new Event('input', { bubbles: true }));
+    expect(wiz().querySelector('[data-size="large"]').getAttribute('aria-pressed')).toBe('false');
+    const over = q('#vmx-wiz-override');
+    over.checked = true;
+    over.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(q('#vmx-wiz-ram').max).toBe('16');
   });
 
-  it('says the limit is not known when the server does not answer', async () => {
-    vmState.telemetry = null;
-    vi.spyOn(api, 'get').mockImplementation(async (url) => {
-      if (url === '/api/vms/telemetry') throw new Error('down');
-      return [];
-    });
-    await openVmCreateModal();
-    await flush();
-    expect(document.getElementById('vm-slider-max-label')?.textContent).toContain('is not known');
+  it('knows which ready size the numbers are', () => {
+    vmState.telemetry = { memory_budget: { safe_slider_max_gb: 32 }, cpu_capacity: { host_threads: 16 } };
+    expect(sizeOf({ ...SIZES.medium })).toBe('medium');
+    expect(sizeOf({ vcpus: 3, ram_gb: 4, disk_size_gb: 40 })).toBe('');
   });
 
   it("the USB list leaves out the NAS's root hubs (VMs report 26)", async () => {
     vmState.telemetry = { memory_budget: { safe_slider_max_gb: 8 }, cpu_capacity: { host_threads: 4 } };
-    vi.spyOn(api, 'get').mockImplementation(async (url) => {
-      if (url === '/api/vms/usb-devices')
-        return [
-          { vendor_id: '1d6b', product_id: '0002', description: 'Root Hub (1)', is_root_hub: true },
-          { vendor_id: '046d', product_id: 'c52b', description: 'Logitech Receiver' },
-          null,
-          { vendor_id: '1234', product_id: '5678', product: 'Game Pad' },
-        ];
-      return [];
-    });
-    await openVmCreateModal();
+    serve(vmState.telemetry);
+    openVmCreateWizard();
     await flush();
-    const opts = [...document.querySelectorAll('#modal-vm-create select option')].map((o) => o.textContent || '');
-    expect(opts.some((o) => o.includes('Logitech Receiver'))).toBe(true);
-    expect(opts.some((o) => o.includes('Root Hub'))).toBe(false);
-    expect(opts.some((o) => o.includes('Game Pad'))).toBe(true);
-  });
-
-  it('only root hubs means no devices to offer', async () => {
-    vmState.telemetry = { memory_budget: { safe_slider_max_gb: 8 }, cpu_capacity: { host_threads: 4 } };
-    for (const devs of [[{ vendor_id: '1d6b', product_id: '0003', is_root_hub: true }], { error: 'x' }]) {
-      vi.restoreAllMocks();
-      vi.spyOn(api, 'get').mockImplementation(async (url) => (url === '/api/vms/usb-devices' ? devs : []));
-      await openVmCreateModal();
-      await flush();
-      expect(document.getElementById('modal-vm-create')?.textContent).toContain('No USB devices found');
-    }
-  });
-
-  it('marks the UPS the NAS uses and asks before adding it (VMs report 26)', async () => {
-    vmState.telemetry = { memory_budget: { safe_slider_max_gb: 8 }, cpu_capacity: { host_threads: 4 } };
-    vi.spyOn(api, 'get').mockImplementation(async (url) =>
-      url === '/api/vms/usb-devices'
-        ? [
-            { vendor_id: '051d', product_id: '0002', description: 'APC UPS', nas_use: 'ups' },
-            { vendor_id: '046d', product_id: 'c52b', description: 'Receiver' },
-          ]
-        : []
+    /** @type {HTMLElement} */ (wiz().querySelector('[data-choice="haos"]')).click();
+    const sticks = [...wiz().querySelectorAll('input[data-usb]')].map(
+      (b) => /** @type {HTMLElement} */ (b).dataset.usb
     );
-    const ask = vi.spyOn(toast, 'showConfirmToast').mockImplementation((msg, ok) => ok());
-    await openVmCreateModal();
-    await flush();
-    const sel = /** @type {HTMLSelectElement} */ (document.querySelector('#vm-create-host-usb-select'));
-    const ups = [...sel.options].find((o) => o.textContent?.includes('APC UPS'));
-    expect(ups?.textContent).toContain('(used by this NAS: the UPS)');
-    sel.value = ups?.value || '';
-    /** @type {HTMLButtonElement} */ (document.querySelector('#btn-create-add-usb-device')).click();
-    expect(ask).toHaveBeenCalled();
-    expect(document.body.textContent).toContain('APC UPS');
-    /** @type {HTMLButtonElement} */ (document.querySelector('#btn-create-add-usb-device')).click(); // already there
+    expect(sticks).toEqual(['10c4:ea60']);
   });
 });

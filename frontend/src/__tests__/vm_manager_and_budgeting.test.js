@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   initVmManager,
-  openVmCreateModal,
   loadVmDashboard,
   copyToClipboard,
   openVmConsole,
@@ -210,70 +209,6 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       expect(document.body.innerHTML).toContain('ubuntu-prod');
     });
 
-    it('opens create modal with dynamic sliders and advanced override toggle', () => {
-      initVmManager();
-      openVmCreateModal();
-
-      const modal = document.getElementById('modal-vm-create');
-      expect(modal).not.toBeNull();
-      expect(modal.classList.contains('open')).toBe(true);
-
-      const ramSlider = modal.querySelector('#vm-create-ram-slider');
-      const overrideToggle = modal.querySelector('#vm-override-toggle');
-      const overridePill = modal.querySelector('#vm-override-pill');
-
-      expect(ramSlider).not.toBeNull();
-      expect(overrideToggle).not.toBeNull();
-      expect(overridePill.style.display).toBe('none');
-
-      // Toggle Advanced Override ON
-      overrideToggle.checked = true;
-      overrideToggle.dispatchEvent(new Event('change'));
-      expect(overridePill.style.display).toBe('inline-block');
-
-      // Toggle Advanced Override OFF
-      overrideToggle.checked = false;
-      overrideToggle.dispatchEvent(new Event('change'));
-      expect(overridePill.style.display).toBe('none');
-    });
-
-    it('submits create VM form and invokes api.post', async () => {
-      api.post.mockResolvedValue({ id: 'vm-new', name: 'my-alpine' });
-      initVmManager();
-      openVmCreateModal();
-
-      const modal = document.getElementById('modal-vm-create');
-      modal.querySelector('#vm-create-name').value = 'my-alpine';
-      modal.querySelector('#vm-create-submit').click();
-
-      await vi.waitFor(() => {
-        expect(api.post).toHaveBeenCalledWith(
-          '/api/vms',
-          expect.objectContaining({
-            name: 'my-alpine',
-            os_family: 'linux',
-            disk_format: 'qcow2',
-          })
-        );
-      });
-    });
-
-    it('asserts smart-modal-backdrop and closes create modal on cancel button', () => {
-      initVmManager();
-      openVmCreateModal();
-
-      const modal = document.getElementById('modal-vm-create');
-      expect(modal.classList.contains('smart-modal-backdrop')).toBe(true);
-      expect(modal.querySelector('.smart-modal-window')).not.toBeNull();
-
-      const cancelBtn = modal.querySelector('#vm-create-cancel');
-      expect(cancelBtn).not.toBeNull();
-      cancelBtn.click();
-
-      expect(modal.classList.contains('open')).toBe(false);
-      expect(modal.style.display).toBe('none');
-    });
-
     it('renders VM card action buttons with design system classes and triggers confirm toast on delete', async () => {
       api.get.mockImplementation((url) => {
         if (url === '/api/vms') {
@@ -452,65 +387,8 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       expect(titleTxt.textContent).toContain('KVM GUI');
     });
 
-    it('supports host folder passthrough (9p) and secondary disks in create modal', async () => {
-      api.post.mockResolvedValue({ id: 'vm-shares', name: 'appdata-vm' });
-      initVmManager();
-      openVmCreateModal();
-
-      const modal = document.getElementById('modal-vm-create');
-      expect(modal).not.toBeNull();
-
-      // Add Host Folder Share
-      const btnAddShare = modal.querySelector('#btn-add-host-share');
-      expect(btnAddShare).not.toBeNull();
-      btnAddShare.click();
-
-      const shareRow = modal.querySelector('.host-share-row');
-      expect(shareRow).not.toBeNull();
-      expect(shareRow.querySelector('select.share-driver')).toBeNull(); // the NAS shares over 9p only
-      expect(shareRow.textContent).not.toContain('VirtIO-FS');
-      shareRow.querySelector('.share-host-path').value = '/mnt/user/appdata';
-      shareRow.querySelector('.share-mount-tag').value = 'appdata_mount';
-
-      // Add Secondary Virtual Disk
-      const btnAddDisk = modal.querySelector('#btn-add-secondary-disk');
-      expect(btnAddDisk).not.toBeNull();
-      btnAddDisk.click();
-
-      const diskRow = modal.querySelector('.secondary-disk-row');
-      expect(diskRow).not.toBeNull();
-      diskRow.querySelector('.disk-name').value = 'secondary-data';
-      diskRow.querySelector('.disk-size').value = '100';
-
-      // Submit
-      modal.querySelector('#vm-create-name').value = 'appdata-vm';
-      modal.querySelector('#vm-create-submit').click();
-
-      await vi.waitFor(() => {
-        expect(api.post).toHaveBeenCalledWith(
-          '/api/vms',
-          expect.objectContaining({
-            name: 'appdata-vm',
-            host_shares: expect.arrayContaining([
-              expect.objectContaining({
-                host_path: '/mnt/user/appdata',
-                mount_tag: 'appdata_mount',
-                driver: '9p',
-              }),
-            ]),
-            secondary_disks: expect.arrayContaining([
-              expect.objectContaining({
-                name: 'secondary-data',
-                size_gb: 100,
-              }),
-            ]),
-          })
-        );
-      });
-    });
-
-    it('mounts ISO Manager Modal as an os-window with Official OS Catalog and Local Storage upload', () => {
-      openIsoManagerModal('catalog');
+    it('mounts ISO Manager Modal as an os-window with Official OS Catalog and Local Storage upload', async () => {
+      await openIsoManagerModal('catalog'); // it reads the real installer folder first
 
       const modal = document.getElementById('modal-iso-manager');
       expect(modal).not.toBeNull();
@@ -541,7 +419,7 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
 
       const dropzone = modal.querySelector('#iso-dropzone');
       expect(dropzone).not.toBeNull();
-      expect(dropzone.innerHTML).toContain('/mnt/user/isos');
+      expect(dropzone.innerHTML).toContain('the installer folder'); // the server named no folder here
     });
 
     it('captures keyboard events exclusively in VM console and manages focus state', () => {
@@ -1103,79 +981,8 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       });
     });
 
-    it('renders and submits advanced configuration (firmware, TPM, video adapter, USB passthrough) in create and edit modals', async () => {
-      // 1. Test in Create Modal
-      api.get.mockImplementation((url) => {
-        if (url === '/api/vms/usb-devices') {
-          return Promise.resolve([
-            {
-              vendor_id: '10c4',
-              product_id: 'ea60',
-              description: 'CP2102 Zigbee Dongle',
-              manufacturer: 'Silicon Labs',
-            },
-          ]);
-        }
-        return Promise.resolve([]);
-      });
-      api.post.mockResolvedValue({ id: 'vm-adv-new', name: 'win11-prod' });
-
-      initVmManager();
-      openVmCreateModal();
-
-      const createModal = document.getElementById('modal-vm-create');
-      expect(createModal).not.toBeNull();
-
-      // Configure Firmware & TPM
-      const uefiRadio = createModal.querySelector('input[name="vm-create-firmware"][value="uefi"]');
-      expect(uefiRadio).not.toBeNull();
-      uefiRadio.checked = true;
-
-      const tpmToggle = createModal.querySelector('#vm-create-tpm');
-      expect(tpmToggle).not.toBeNull();
-      tpmToggle.checked = true;
-
-      // Configure Video Adapter
-      const videoSelect = createModal.querySelector('#vm-create-gpu-driver');
-      expect(videoSelect).not.toBeNull();
-      videoSelect.value = 'qxl';
-
-      // Add Custom USB Device
-      const btnToggleCustom = createModal.querySelector('#btn-create-toggle-custom-usb');
-      btnToggleCustom.click();
-      createModal.querySelector('#vm-create-custom-vid').value = '10c4';
-      createModal.querySelector('#vm-create-custom-pid').value = 'ea60';
-      createModal.querySelector('#vm-create-custom-desc').value = 'Zigbee Gateway';
-      createModal.querySelector('#btn-create-add-custom-usb').click();
-
-      const usbCard = createModal.querySelector('.usb-device-card');
-      expect(usbCard).not.toBeNull();
-      expect(usbCard.textContent).toContain('Zigbee Gateway');
-      expect(usbCard.textContent).toContain('10c4:ea60');
-
-      // Submit Create
-      createModal.querySelector('#vm-create-name').value = 'win11-prod';
-      createModal.querySelector('#vm-create-submit').click();
-
-      await vi.waitFor(() => {
-        expect(api.post).toHaveBeenCalledWith(
-          '/api/vms',
-          expect.objectContaining({
-            name: 'win11-prod',
-            firmware: 'uefi',
-            tpm_enabled: true,
-            video_adapter: 'qxl',
-            usb_passthrough: expect.arrayContaining([
-              expect.objectContaining({
-                vendor_id: '10c4',
-                product_id: 'ea60',
-                description: 'Zigbee Gateway',
-              }),
-            ]),
-          })
-        );
-      });
-
+    it('renders and submits advanced configuration (firmware, TPM, video adapter, USB passthrough) in the edit modal', async () => {
+      // the create half went with the full form: the one create flow has these in "More options" (VM redesign)
       // 2. Test in Edit Modal
       const existingVm = {
         id: 'vm-edit-adv',
@@ -1282,7 +1089,7 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       expect(toggleBtn.classList.contains('active')).toBe(false);
     });
 
-    it('supports dragging and full OS window controls (minimize, maximize, close) on VM Edit and Create configuration modals', async () => {
+    it('supports dragging and full OS window controls (minimize, maximize, close) on the VM Edit configuration modal', async () => {
       const mockVm = {
         id: 'vm-controls-test',
         name: 'test-controls-vm',
@@ -1329,26 +1136,6 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       // Close button closes modal
       editCloseBtn.click();
       expect(editModal.classList.contains('open')).toBe(false);
-
-      // 2. Verify Create Modal Controls
-      openVmCreateModal();
-      const createModal = document.getElementById('modal-vm-create');
-      expect(createModal).not.toBeNull();
-      expect(createModal.querySelector('#vm-create-modal-min')).not.toBeNull();
-      expect(createModal.querySelector('#vm-create-modal-max')).not.toBeNull();
-      expect(createModal.querySelector('#vm-modal-close')).not.toBeNull();
-
-      // Create Maximize toggle
-      const createWin = createModal.querySelector('.smart-modal-window');
-      const createMaxBtn = createModal.querySelector('#vm-create-modal-max');
-      createMaxBtn.click();
-      expect(createWin.classList.contains('maximized')).toBe(true);
-      createMaxBtn.click();
-      expect(createWin.classList.contains('maximized')).toBe(false);
-
-      // Close create modal
-      createModal.querySelector('#vm-modal-close').click();
-      expect(createModal.classList.contains('open')).toBe(false);
     });
 
     it('enforces single carriage return and preventDefault on Enter in Serial TTY mode', () => {

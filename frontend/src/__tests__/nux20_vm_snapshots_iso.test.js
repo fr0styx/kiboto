@@ -144,25 +144,28 @@ describe('ISO library (NUX-20)', () => {
     vmState.isos = [];
   });
 
-  it('names the tabs, the upload area and an empty folder', async () => {
+  it('names the tabs, the upload area and an empty folder, with the folder the server names (6)', async () => {
     vmState.isos = [];
+    vmState.telemetry = null;
+    api.get.mockImplementation(async (url) => (url === '/api/vms/telemetry' ? { iso_dir: '/mnt/tank/vms/isos' } : []));
     await openIsoManagerModal('local');
     const modal = document.getElementById('modal-iso-manager');
     const text = modal.textContent;
     for (const w of [
       'ISO library',
       'Download catalog',
-      'On this NAS (/mnt/user/isos)',
+      'On this NAS (/mnt/tank/vms/isos)',
       'Drag ISO files here to upload them',
       'Saved to:',
       '.iso and .img files up to 50 GB',
       'Choose an ISO file…',
-      'Images in /mnt/user/isos',
+      'Images in /mnt/tank/vms/isos',
       'Refresh',
     ]) {
       expect(text).toContain(w);
     }
-    expect(modal.querySelector('#local-iso-list').textContent).toBe('No ISO images in /mnt/user/isos yet.');
+    expect(modal.querySelector('#local-iso-list').textContent).toBe('No ISO images in /mnt/tank/vms/isos yet.');
+    expect(text).not.toContain('/mnt/user/isos'); // no fixed Unraid path any more
     expect(modal.querySelector(`#prog-stat-${first.id}`).textContent).toBe('Ready');
     expect(modal.querySelector(`.btn-dl-catalog[data-id="${first.id}"]`).textContent.trim()).toBe('⬇ Download');
   });
@@ -170,13 +173,16 @@ describe('ISO library (NUX-20)', () => {
   it('marks an image already on the NAS and asks before deleting it', async () => {
     vmState.isos = [{ name: first.filename, path: `/mnt/user/isos/${first.filename}`, size_formatted: '2.6 GB' }];
     // the library reads the installer folders when it opens (SET-14): the server answers with the same image
-    api.get.mockImplementation(async (url) => (url === '/api/vms/isos' ? vmState.isos : []));
+    vmState.telemetry = null;
+    api.get.mockImplementation(async (url) =>
+      url === '/api/vms/isos' ? vmState.isos : url === '/api/vms/telemetry' ? { iso_dir: '/mnt/tank/vms/isos' } : []
+    );
     await openIsoManagerModal('local');
     await new Promise((r) => setTimeout(r, 0));
     const modal = document.getElementById('modal-iso-manager');
     const card = modal.querySelector(`.btn-dl-catalog[data-id="${first.id}"]`).closest('.catalog-card');
     expect(card.textContent).toContain('✓ On this NAS');
-    expect(card.textContent).toContain('Downloaded to /mnt/user/isos');
+    expect(card.textContent).toContain('Downloaded to /mnt/tank/vms/isos'); // the folder read when it opened
     expect(card.querySelector('.btn-boot-catalog-iso').textContent.trim()).toBe('▶ Create VM');
     expect(card.querySelector('.btn-dl-catalog').textContent.trim()).toBe('✓ Ready');
     expect(modal.querySelector('.btn-boot-iso').textContent).toBe('▶ Create VM');

@@ -1138,6 +1138,8 @@ Virtual machines: names may contain spaces, and new machines use the private net
 
 Virtual machines: each machine has its own page (overview with live graphs, snapshots, backups, devices and settings); the list shows one main button per machine and a short menu.
 
+Virtual machines: one way to make a machine, also from the ISO library's Boot, with Small, Medium and Large sizes and More options for firmware, the security chip, screen, disk type, a driver disc and extra memory.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".
@@ -1157,6 +1159,8 @@ Activity says how long entries are really kept, following the security log's ret
 Photos: closing the window right after scrolling the timeline no longer leaves an error behind.
 
 Virtual machines: the list says when it cannot be read and offers Try again, and accounts that may only look no longer see buttons that are refused.
+
+Virtual machines: machine names may contain spaces in every form, and the ISO library names this NAS's real installer folder instead of a fixed Unraid path.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

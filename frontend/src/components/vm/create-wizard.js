@@ -1,8 +1,10 @@
 /**
- * A new virtual machine (VM rebuild): first what to run (six choices), then its details, then its
- * size, network and shared folder (sensible defaults per choice), then a review. Create downloads
- * what is missing (the installer, Home Assistant's disk, the Windows driver disc), makes the machine
- * and, when asked, starts it. The full form with every setting stays one link away.
+ * A new virtual machine, the one way to make one (VM rebuild; VM redesign, 9 Dec: the full form was
+ * merged in): first what to run (six choices), then its name and details, then its size (Small,
+ * Medium, Large, or the sliders), network and shared folder, with "More options" for the rest
+ * (firmware, security chip, screen, disk type, driver disc, more memory than the safe limit), then a
+ * review. Create downloads what is missing (the installer, Home Assistant's disk, the Windows driver
+ * disc), makes the machine and, when asked, starts it. The ISO library's Boot opens it on its disc.
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -12,9 +14,16 @@ import { vmState } from './state.js';
 import { openVmDialog } from './dialog.js';
 import { followVmJob, jobDetail } from './jobs.js';
 import { loadIsos } from './isos.js';
-import { openVmCreateModal } from './create-modal.js';
 import { networkChoices } from './edit-extra.js';
-import { defaultNetwork, mountCommand, networkChoiceWords, networkUnusableWords, refusalText } from './words.js';
+import {
+  defaultNetwork,
+  isoDir,
+  mountCommand,
+  nameOk,
+  networkChoiceWords,
+  networkUnusableWords,
+  refusalText,
+} from './words.js';
 import {
   CHOICE_IDS,
   IMPORT_RE,
@@ -31,7 +40,6 @@ import {
   suggestName,
 } from './create-choices.js';
 
-const NAME_RE = /^[a-zA-Z0-9_-]{2,64}$/;
 const WINDOWS_PAGE = 'https://www.microsoft.com/software-download/windows11';
 export const STEP_COUNT = 4;
 
@@ -66,6 +74,8 @@ export function newWizardState() {
     ownKind: 'iso',
     autostart: false,
     startNow: true,
+    size: '',
+    driverPick: '',
     catalogId: '',
     data: { catalog: [], isos: [], disks: [], shares: [], usb: [] },
   };
@@ -82,8 +92,7 @@ function stepWhat(s) {
         <strong>${c.title}</strong><span>${c.desc}</span>
       </button>`
     )}
-  </div>
-  <button type="button" class="btn-pill-toggle is-ghost is-small" data-wiz="advanced">${t('vmx.advanced', 'All settings (the full form)…')}</button>`;
+  </div>`;
 }
 
 // ---------- step 2: details ----------
@@ -91,7 +100,7 @@ function stepWhat(s) {
 function nameField(s) {
   return html`<label class="vmx-label" for="vmx-wiz-name">${t('vmd.name_label', 'VM name *')}</label>
     <input id="vmx-wiz-name" class="vmx-input" type="text" maxlength="64" value="${s.name}" aria-describedby="vmx-wiz-name-rule" />
-    <p class="vmx-hint" id="vmx-wiz-name-rule">${t('vmd.name_rule', 'Letters, numbers, - and _ only, 2 to 64 characters.')}</p>`;
+    <p class="vmx-hint" id="vmx-wiz-name-rule">${t('vmd.name_rule', '2 to 64 characters. Spaces are fine; / \\ < > " and ` are not.')}</p>`;
 }
 
 function entryRadios(list, s, emptyText) {
@@ -105,6 +114,12 @@ function entryRadios(list, s, emptyText) {
           <span class="vmx-hint">${e.downloaded ? t('vmx.dl_have', 'Already on the NAS') : t('vmx.dl_size', 'Downloads {size}', { size: e.size_formatted || '' })}</span></span>
       </label>`
     )}</fieldset>`;
+}
+
+/** The list with the disc the flow was opened on (the ISO library's Boot), even before it is listed. */
+function withPicked(list, path) {
+  if (!path || list.some((i) => i.path === path)) return list;
+  return [...list, { path, name: String(path).split('/').pop(), size_formatted: '' }];
 }
 
 function isoOptions(list, selected, noneText) {
@@ -121,7 +136,8 @@ function detailsWindows(s) {
   return html`<ol class="vmx-guide">
       <li><span class="vmx-guide-text">${t('vmx.win_step_dl', 'Download Windows 11 from Microsoft: choose “Windows 11 disk image (ISO)” and your language.')}</span>
         <a class="btn-pill-toggle is-small" href="${entry?.guided_url || WINDOWS_PAGE}" target="_blank" rel="noopener noreferrer">${t('vmx.win_open', 'Open Microsoft’s download page')}</a></li>
-      <li><span class="vmx-guide-text">${t('vmx.win_step_put', 'Put the file in the NAS’s installer folder, or upload it in the ISO library. Kiboto finds it there by itself.')}</span>
+      <li><span class="vmx-guide-text">${t('vmx.win_step_put', 'Put the file in the NAS’s installer folder, or upload it in the ISO library. Kiboto finds it there by itself.')}
+        <code class="vmx-path" translate="no">${isoDir(vmState.telemetry)}</code></span>
         <button type="button" class="btn-pill-toggle is-small" data-wiz="rescan">${t('vmx.win_look', 'Look again')}</button></li>
       <li><label class="vmx-label" for="vmx-wiz-iso">${t('vmx.win_step_pick', 'Choose the Windows installer:')}</label>
         <select id="vmx-wiz-iso" class="tz-select vmx-select">${isoOptions(isos, s.isoPath, isos.length ? t('vmx.own_none', 'Choose…') : t('vmx.win_none', 'Not found yet'))}</select></li>
@@ -187,7 +203,7 @@ function detailsOwn(s) {
         <span><strong>${t('vmx.own_disk', 'Start from a disk file (copied, the original stays)')}</strong></span></label>
     </fieldset>
     <label class="vmx-label" for="vmx-wiz-iso">${t('vmx.own_iso_pick', 'Installer')}</label>
-    <select id="vmx-wiz-iso" class="tz-select vmx-select">${isoOptions(s.data.isos, s.isoPath, t('vmx.own_none', 'Choose…'))}</select>
+    <select id="vmx-wiz-iso" class="tz-select vmx-select">${isoOptions(withPicked(s.data.isos, s.isoPath), s.isoPath, t('vmx.own_none', 'Choose…'))}</select>
     <label class="vmx-label" for="vmx-wiz-disk">${t('vmx.own_disk_pick', 'Disk file')}</label>
     <select id="vmx-wiz-disk" class="tz-select vmx-select">${isoOptions(s.data.disks, s.diskImagePath, t('vmx.own_none', 'Choose…'))}</select>
     <label class="vmx-label" for="vmx-wiz-os">${t('vmd.os_family', 'OS family')}</label>
@@ -203,7 +219,8 @@ function detailsOwn(s) {
 
 function detailsImport(s) {
   const files = [...s.data.disks, ...s.data.isos].filter((f) => IMPORT_RE.test(f.name));
-  return html`<p class="vmx-hint">${t('vmx.imp_hint', 'Put the file in the installer folder first (or upload it in the ISO library). Its disks are converted and copied; the file stays as it is.')}</p>
+  return html`<p class="vmx-hint">${t('vmx.imp_hint', 'Put the file in the installer folder first (or upload it in the ISO library). Its disks are converted and copied; the file stays as it is.')}
+    <code class="vmx-path" translate="no">${isoDir(vmState.telemetry)}</code></p>
     <label class="vmx-label" for="vmx-wiz-import">${t('vmx.imp_pick', 'The file to import')}</label>
     <select id="vmx-wiz-import" class="tz-select vmx-select">${isoOptions(files, s.importPath, files.length ? t('vmx.own_none', 'Choose…') : t('vmx.imp_none', 'No OVA, vmdk, vdi, vhdx or qcow2 file found'))}</select>
     <label class="vmx-label" for="vmx-wiz-import-path">${t('vmx.imp_path', 'Or its full path on the NAS')}</label>
@@ -241,12 +258,100 @@ function stepDetails(s) {
 
 // ---------- step 3: size, network, shared folder ----------
 
+/** Ready sizes (VMCreate mockup): processors, memory and disk, kept inside this NAS's limits. */
+export const SIZES = {
+  small: { vcpus: 1, ram_gb: 2, disk_size_gb: 20 },
+  medium: { vcpus: 2, ram_gb: 4, disk_size_gb: 40 },
+  large: { vcpus: 4, ram_gb: 8, disk_size_gb: 80 },
+};
+
+/** The ready size that matches the machine's numbers now, or ''. */
+export function sizeOf(hw, telemetry = vmState.telemetry) {
+  return (
+    Object.keys(SIZES).find((k) => {
+      const fit = fitToHost({ ...hw, ...SIZES[k] }, telemetry);
+      return fit.vcpus === hw.vcpus && fit.ram_gb === hw.ram_gb && fit.disk_size_gb === hw.disk_size_gb;
+    }) || ''
+  );
+}
+
+function sizeWords(k) {
+  const z = SIZES[k];
+  const title = {
+    small: t('vmnew.small', 'Small'),
+    medium: t('vmnew.medium', 'Medium'),
+    large: t('vmnew.large', 'Large'),
+  }[k];
+  return {
+    title,
+    sub: t('vmnew.size_sub', '{n} CPU · {ram} GB · {disk} GB disk', {
+      n: z.vcpus,
+      ram: z.ram_gb,
+      disk: z.disk_size_gb,
+    }),
+  };
+}
+
+/** The memory the slider allows: the safe limit, or all the NAS's memory when that is allowed. */
+function ramLimit(s) {
+  const mem = vmState.telemetry?.memory_budget || {};
+  const safe = Number(mem.safe_slider_max_gb) || 16;
+  return s.hw.override ? Math.max(safe, Math.floor(Number(mem.total_host_ram_gb) || safe)) : safe;
+}
+
+/** Whether the security chip can start on this NAS (swtpm installed), said beside its switch. */
+function tpmBadge() {
+  if (vmState.telemetry?.kvm?.vtpm_available === false)
+    return html`<span class="kb-tag kb-tag--warn vm-tpm-badge unavailable" title="${t('vm.tpm_unavailable_hint', 'Install the swtpm package on the host (or update the container image) to use vTPM.')}" data-i18n-title="vm.tpm_unavailable_hint">${t('vm.tpm_unavailable', 'swtpm not installed')}</span>`;
+  return html`<span class="kb-tag kb-tag--ok vm-tpm-badge">${t('vm.tpm_available', 'Security chip (vTPM) available')}</span>`;
+}
+
+function moreOptions(s) {
+  const d = s.hw;
+  const sel = (v, now) => (v === now ? 'selected' : '');
+  const drivers = s.data.isos.filter((i) => i.path !== s.isoPath);
+  return html`<details class="vmx-more-opts" data-more ${s.moreOpen ? 'open' : ''}>
+    <summary>${t('vmnew.more', 'More options')}</summary>
+    <fieldset class="vmx-choices"><legend>${t('vmnew.firmware', 'Firmware')}</legend>
+      <label class="vmx-radio"><input type="radio" name="vmx-fw" value="seabios" ${d.firmware !== 'uefi' ? 'checked' : ''} /><span>${t('vmnew.fw_bios', 'BIOS (older systems)')}</span></label>
+      <label class="vmx-radio"><input type="radio" name="vmx-fw" value="uefi" ${d.firmware === 'uefi' ? 'checked' : ''} /><span>${t('vmnew.fw_uefi', 'UEFI (Windows 11 and newer systems)')}</span></label>
+    </fieldset>
+    <label class="vmx-check"><input type="checkbox" id="vmx-wiz-tpm" ${d.tpm_enabled ? 'checked' : ''} /><span>${t('vmnew.tpm', 'Security chip (TPM)')}</span></label>
+    ${tpmBadge()}
+    <label class="vmx-check"><input type="checkbox" id="vmx-wiz-secure" ${d.secure_boot ? 'checked' : ''} /><span>${t('vmnew.secure', 'Secure Boot (needs UEFI)')}</span></label>
+    <label class="vmx-label" for="vmx-wiz-video">${t('vmnew.video', 'Screen')}</label>
+    <select id="vmx-wiz-video" class="tz-select vmx-select">
+      <option value="virtio-gpu" ${sel('virtio-gpu', d.video_adapter)}>${t('vmnew.v_virtio', 'Standard (virtio)')}</option>
+      <option value="vga" ${sel('vga', d.video_adapter)}>${t('vmnew.v_vga', 'Compatible (VGA)')}</option>
+      <option value="qxl" ${sel('qxl', d.video_adapter)}>QXL</option>
+      <option value="none" ${sel('none', d.video_adapter)}>${t('vmnew.v_none', 'None: text console only')}</option>
+    </select>
+    <label class="vmx-label" for="vmx-wiz-bus">${t('vmnew.bus', 'Disk type')}</label>
+    <select id="vmx-wiz-bus" class="tz-select vmx-select">
+      <option value="virtio" ${sel('virtio', d.disk_bus)}>${t('vmnew.bus_virtio', 'Fast (virtio; Windows needs the driver disc)')}</option>
+      <option value="sata" ${sel('sata', d.disk_bus)}>${t('vmnew.bus_sata', 'SATA (slower, every system sees it)')}</option>
+      <option value="nvme" ${sel('nvme', d.disk_bus)}>NVMe</option>
+    </select>
+    <label class="vmx-label" for="vmx-wiz-driver">${t('vmd.driver_iso_label', 'Driver disc (optional)')}</label>
+    <select id="vmx-wiz-driver" class="tz-select vmx-select">${isoOptions(drivers, s.driverPick, t('vmd.driver_iso_none', 'None'))}</select>
+    <label class="vmx-check"><input type="checkbox" id="vmx-wiz-override" ${d.override ? 'checked' : ''} />
+      <span>${t('vmnew.override', 'Allow more memory than the safe limit (the NAS itself may run short)')}</span></label>
+  </details>`;
+}
+
 function stepSize(s) {
   const threads = Number(vmState.telemetry?.cpu_capacity?.host_threads) || 8;
-  const ramMax = Number(vmState.telemetry?.memory_budget?.safe_slider_max_gb) || 16;
+  const ramMax = ramLimit(s);
   const nets = networkChoices();
   const win = s.hw.os_family === 'windows';
-  return html`<div class="vmx-size-grid">
+  const now = sizeOf(s.hw);
+  return html`<div class="vm-presets" role="group" aria-label="${t('vmnew.sizes', 'Size')}" data-i18n-aria-label="vmnew.sizes">
+      ${Object.keys(SIZES).map((k) => {
+        const w = sizeWords(k);
+        return html`<button type="button" class="vm-preset" data-size="${k}" aria-pressed="${now === k ? 'true' : 'false'}"><strong>${w.title}</strong><span>${w.sub}</span></button>`;
+      })}
+    </div>
+    <div class="vmx-size-grid">
       <label class="vmx-label" for="vmx-wiz-cpu">${t('vmx.cpu', 'Processor')}: <output id="vmx-wiz-cpu-out">${t('vmx.vcpus', '{n, plural, one {# processor} other {# processors}}', { n: s.hw.vcpus })}</output></label>
       <input id="vmx-wiz-cpu" type="range" min="1" max="${threads}" step="1" value="${s.hw.vcpus}" />
       <label class="vmx-label" for="vmx-wiz-ram">${t('vm.memory', 'Memory')}: <output id="vmx-wiz-ram-out">${t('vmx.ram_gb', '{gb} GB memory', { gb: s.hw.ram_gb })}</output></label>
@@ -284,7 +389,8 @@ function stepSize(s) {
       ${win || !s.data.shares.length ? '' : html`<p class="vmx-hint">${t('vmx.share_how', 'Inside Linux: {command}', { command: shareHint(s.data.shares[0]) })}</p>`}
     </fieldset>
     <label class="vmx-check"><input type="checkbox" id="vmx-wiz-auto" ${s.autostart ? 'checked' : ''} /><span>${t('vmd.autostart', 'Start with the NAS')}</span></label>
-    <label class="vmx-check"><input type="checkbox" id="vmx-wiz-start" ${s.startNow ? 'checked' : ''} /><span>${t('vmx.start_now', 'Start it when it is made')}</span></label>`;
+    <label class="vmx-check"><input type="checkbox" id="vmx-wiz-start" ${s.startNow ? 'checked' : ''} /><span>${t('vmx.start_now', 'Start it when it is made')}</span></label>
+    ${moreOptions(s)}`;
 }
 
 // ---------- step 4: review ----------
@@ -395,6 +501,37 @@ function readSize(root, s) {
   });
   s.autostart = !!q(root, '#vmx-wiz-auto')?.checked;
   s.startNow = !!q(root, '#vmx-wiz-start')?.checked;
+  const more = root.querySelector('[data-more]');
+  if (!more) return;
+  s.moreOpen = /** @type {HTMLDetailsElement} */ (more).open;
+  s.hw.firmware = q(root, 'input[name="vmx-fw"]:checked')?.value || s.hw.firmware;
+  s.hw.tpm_enabled = !!q(root, '#vmx-wiz-tpm')?.checked;
+  s.hw.secure_boot = s.hw.firmware === 'uefi' && !!q(root, '#vmx-wiz-secure')?.checked;
+  s.hw.video_adapter = q(root, '#vmx-wiz-video')?.value || s.hw.video_adapter;
+  s.hw.disk_bus = q(root, '#vmx-wiz-bus')?.value || s.hw.disk_bus;
+  s.hw.override = !!q(root, '#vmx-wiz-override')?.checked;
+  s.driverPick = q(root, '#vmx-wiz-driver')?.value || '';
+  if (s.driverPick) s.driverIsoPath = s.driverPick;
+}
+
+/** Sets the sliders and the disk to a ready size. */
+function applySize(root, s, key) {
+  const fit = fitToHost({ ...s.hw, ...SIZES[key] }, vmState.telemetry);
+  const set = (sel, v) => {
+    const el = q(root, sel);
+    if (el) {
+      el.value = String(v);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  };
+  set('#vmx-wiz-cpu', fit.vcpus);
+  set('#vmx-wiz-ram', fit.ram_gb);
+  set('#vmx-wiz-disk-gb', fit.disk_size_gb);
+  root
+    .querySelectorAll('[data-size]')
+    .forEach((b) =>
+      b.setAttribute('aria-pressed', /** @type {HTMLElement} */ (b).dataset.size === key ? 'true' : 'false')
+    );
 }
 
 /** What stops the wizard leaving a step, in words, or "". */
@@ -412,8 +549,8 @@ export function stepProblem(s) {
     const why = cloudProblem(s.cloud);
     if (why) return why;
   }
-  if (!NAME_RE.test(s.name)) return t('vmd.name_rule', 'Letters, numbers, - and _ only, 2 to 64 characters.');
-  if (vmState.list.some((v) => v.name === s.name))
+  if (!nameOk(s.name)) return t('vmd.name_rule', '2 to 64 characters. Spaces are fine; / \\ < > " and ` are not.');
+  if (vmState.list.some((v) => String(v.name).toLowerCase() === s.name.toLowerCase()))
     return t('vmx.name_taken', 'A machine with this name exists already.');
   return '';
 }
@@ -586,9 +723,22 @@ async function loadData(s) {
   if (!s.network || s.network === 'nat') s.network = defaultNetwork(vmState.networks, wantsHome(s));
 }
 
-/** Opens the wizard. */
-export function openVmCreateWizard() {
+/**
+ * Opens the wizard. `isoPath` (the ISO library's Boot) starts it on "your own ISO" with that disc.
+ * @param {{ isoPath?: string }} [opts]
+ */
+export function openVmCreateWizard(opts = {}) {
   const s = newWizardState();
+  if (opts.isoPath) {
+    s.choice = 'own';
+    s.ownKind = 'iso';
+    s.isoPath = opts.isoPath;
+    s.step = 2;
+    s.name = suggestName(
+      String(opts.isoPath).split('/').pop(),
+      vmState.list.map((v) => v.name)
+    );
+  }
   const names = stepNames();
   const { modal, close } = openVmDialog({
     id: 'modal-vm-wizard',
@@ -669,11 +819,10 @@ export function openVmCreateWizard() {
       }
       return go(2);
     }
+    const size = /** @type {HTMLElement | null} */ (target.closest('[data-size]'))?.dataset.size;
+    if (size) return applySize(stepBox, s, size);
     const act = /** @type {HTMLElement | null} */ (target.closest('[data-wiz]'))?.dataset.wiz;
-    if (act === 'advanced') {
-      close();
-      openVmCreateModal();
-    } else if (act === 'rescan') {
+    if (act === 'rescan') {
       readDetails(stepBox, s);
       await loadIsos();
       s.data.isos = vmState.isos || [];
@@ -693,6 +842,11 @@ export function openVmCreateWizard() {
         );
     }
     if (el.id === 'vmx-wiz-name') s.nameTouched = true;
+    if (el.id === 'vmx-wiz-override') {
+      s.hw.override = el.checked;
+      const ram = q(stepBox, '#vmx-wiz-ram');
+      if (ram) ram.max = String(ramLimit(s));
+    }
   });
   stepBox.addEventListener('input', (e) => {
     const el = /** @type {HTMLInputElement} */ (e.target);
@@ -704,6 +858,21 @@ export function openVmCreateWizard() {
       );
     if (el.id === 'vmx-wiz-ram')
       q(stepBox, '#vmx-wiz-ram-out').textContent = t('vmx.ram_gb', '{gb} GB memory', { gb: Number(el.value) });
+    if (['vmx-wiz-cpu', 'vmx-wiz-ram', 'vmx-wiz-disk-gb'].includes(el.id)) {
+      // a ready size stays pressed only while the numbers are its own
+      const hw = {
+        ...s.hw,
+        vcpus: Number(q(stepBox, '#vmx-wiz-cpu')?.value) || s.hw.vcpus,
+        ram_gb: Number(q(stepBox, '#vmx-wiz-ram')?.value) || s.hw.ram_gb,
+        disk_size_gb: Number(q(stepBox, '#vmx-wiz-disk-gb')?.value) || s.hw.disk_size_gb,
+      };
+      const now = sizeOf(hw);
+      stepBox
+        .querySelectorAll('[data-size]')
+        .forEach((b) =>
+          b.setAttribute('aria-pressed', /** @type {HTMLElement} */ (b).dataset.size === now ? 'true' : 'false')
+        );
+    }
   });
   btn('cancel').addEventListener('click', close);
   btn('back').addEventListener('click', () => go(s.step - 1));

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { initVmManager, loadVmDashboard, openVmCreateModal } from '../components/vm-manager.js';
+import { initVmManager, loadVmDashboard, openVmCreateWizard } from '../components/vm-manager.js';
 import { api } from '../api.js';
 
 vi.mock('../api.js', () => ({
@@ -24,8 +24,10 @@ async function openCreateWith(kvm) {
   });
   initVmManager();
   await loadVmDashboard();
-  openVmCreateModal();
-  return document.querySelector('#modal-vm-create .vm-tpm-badge');
+  openVmCreateWizard({ isoPath: '/isos/win.iso' }); // the one create flow: "More options" on the size step
+  await new Promise((r) => setTimeout(r, 0));
+  document.querySelector('#modal-vm-wizard [data-wiz="next"]').click();
+  return document.querySelector('#modal-vm-wizard .vm-tpm-badge');
 }
 
 describe('vTPM availability badge', () => {
@@ -43,7 +45,7 @@ describe('vTPM availability badge', () => {
 
   it('shows the Windows 11 badge when swtpm is available', async () => {
     const badge = await openCreateWith({ state: 'active', vtpm_available: true });
-    expect(badge.classList.contains('unavailable')).toBe(false);
+    expect(badge.classList.contains('unavailable')).toBe(false); // the one create flow (VM redesign)
     expect(badge.textContent).toContain('Security chip (vTPM) available');
     expect(badge.textContent).not.toContain('Windows 11');
   });

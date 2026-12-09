@@ -1,9 +1,9 @@
 {
   "important": 3356,
   "buttonClasses": 76,
-  "inlineStyles": 954,
+  "inlineStyles": 933,
   "emojiIcons": 2,
-  "colours": 2479,
+  "colours": 2472,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -94,7 +94,6 @@
     "frontend/src/components/vm/connect-modal.js": 9,
     "frontend/src/components/vm/console-ansi.js": 51,
     "frontend/src/components/vm/console.js": 15,
-    "frontend/src/components/vm/create-modal.js": 7,
     "frontend/src/components/vm/edit-modal.js": 11,
     "frontend/src/components/vm/iso-manager.js": 5,
     "frontend/src/components/vm/shared.js": 4,

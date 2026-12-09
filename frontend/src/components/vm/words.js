@@ -248,3 +248,18 @@ export function refusalText(err) {
   if (d && d.text_key) return keyText(d.text_key, d.params, err?.message || '');
   return err?.detail || err?.message || t('vmx.err_generic', 'It stopped with an error.');
 }
+
+/** The NAS's real installer folder, as the server says (VM_ISO_DIR or <pool>/vms/isos), or words
+ *  for it while that is not known (audit problem 6: the windows named one fixed Unraid path).
+ *  @param {any} tel the host's numbers (GET /api/vms/telemetry) */
+export function isoDir(tel) {
+  return tel?.iso_dir || t('viso.the_folder', 'the installer folder');
+}
+
+/** The server's machine-name rule (vm_names.checked): 2 to 64 characters once trimmed, spaces
+ *  welcome, no slash, backslash, angle brackets, quote, backtick or control character. Files and
+ *  services are named by the machine's id, never by this name. */
+export function nameOk(name) {
+  const n = String(name || '').trim();
+  return n.length >= 2 && n.length <= 64 && !/[\x00-\x1f\x7f/\\<>"`]/.test(n);
+}

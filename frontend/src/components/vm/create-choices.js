@@ -250,6 +250,7 @@ export function createPayload(s) {
     display_adapter: d.video_adapter,
     bridge: s.network || 'nat',
     autostart: !!s.autostart,
+    override_limits: !!d.override, // "More options": more memory than the safe limit
     host_shares: (s.shares || []).map((sh) => ({
       host_path: sh.path,
       mount_tag: sh.tag || sh.name,

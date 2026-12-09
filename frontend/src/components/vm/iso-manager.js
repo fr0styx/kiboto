@@ -7,8 +7,9 @@ import { showToast, showConfirmToast } from '../../toast.js';
 import { t } from '../../i18n.js';
 import { makeDraggable, bringToFront } from '../dock.js';
 import { vmState } from './state.js';
+import { isoDir } from './words.js';
 import { loadIsos } from './isos.js';
-import { openVmCreateModal } from './create-modal.js';
+import { openVmCreateWizard } from './create-wizard.js';
 import { loadVmDashboard } from '../vm-manager.js';
 import { formatFixed } from '../../format.js';
 import { setIconLabel } from '../../ui/primitives.js';
@@ -116,10 +117,19 @@ export const OFFICIAL_ISO_CATALOG = [
 
 let _isoPollTimers = {};
 
+/** The NAS's real installer folder (from the server), or words for it (audit problem 6). */
+const dirOf = () => isoDir(vmState.telemetry);
+
 /**
  * Opens ISO Management Modal (#modal-iso-manager) as an independent Desktop OS Window
  */
 export async function openIsoManagerModal(initialTab = 'catalog') {
+  if (!vmState.telemetry?.iso_dir) {
+    // the real folder comes from the server (opened before the VM window read the host's numbers)
+    const tel = await api.get('/api/vms/telemetry').catch(() => null);
+    if (tel && typeof tel === 'object' && !Array.isArray(tel))
+      vmState.telemetry = { ...(vmState.telemetry || {}), ...tel };
+  }
   let modal = document.getElementById('modal-iso-manager');
   if (!modal) {
     modal = document.createElement('div');
@@ -151,7 +161,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
           <span>${ico('🌐')} ${t('viso.tab_catalog', 'Download catalog')}</span>
         </button>
         <button id="tab-btn-local" class="btn-pill-toggle vmi-grow">
-          <span>${ico('📁')} ${t('viso.tab_local', 'On this NAS ({path})', { path: '/mnt/user/isos' })}</span>
+          <span>${ico('📁')} ${escapeHtml(t('viso.tab_local', 'On this NAS ({path})', { path: dirOf() }))}</span>
         </button>
       </div>
 
@@ -159,7 +169,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
         <!-- Tab 1: Official Catalog -->
         <div id="tab-content-catalog">
           <div class="vmi-xs-muted">
-            ${t('viso.catalog_desc', 'Checked operating system images you can download to your storage pool in one click')} (<code class="vmi-accent">/mnt/user/isos</code>).
+            ${t('viso.catalog_desc', 'Checked operating system images you can download to your storage pool in one click')} (<code class="vmi-accent" translate="no">${escapeHtml(dirOf())}</code>).
           </div>
           <div class="catalog-grid vmi-x-2" id="catalog-grid-container" style="display: grid;">
             <!-- Rendered by renderCatalogCards() -->
@@ -172,7 +182,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
           <div id="iso-dropzone" class="iso-dropzone kb-box" style="padding: 24px; text-align: center; cursor: pointer; transition: 0.2s; transition-property: background-color, border-color, color, box-shadow, opacity, transform;">
             <div class="vmi-fs28">💿</div>
             <div class="vmi-fs13-bold-strong">${t('viso.drop', 'Drag ISO files here to upload them')}</div>
-            <div class="vmi-xs-muted-2">${t('viso.dest', 'Saved to:')} <code class="vmi-accent">/mnt/user/isos</code> • ${t('viso.types', '.iso and .img files up to 50 GB')}</div>
+            <div class="vmi-xs-muted-2">${t('viso.dest', 'Saved to:')} <code class="vmi-accent" translate="no">${escapeHtml(dirOf())}</code> • ${t('viso.types', '.iso and .img files up to 50 GB')}</div>
             <input type="file" id="iso-file-input" accept=".iso,.img"  style="display: none;"/>
             <button id="btn-browse-iso" class="btn-pill-toggle vmi-x-3">${t('viso.browse', 'Choose an ISO file…')}</button>
           </div>
@@ -191,7 +201,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
           <!-- Existing Local Files Table -->
           <div class="vmi-x-4">
             <div class="vmi-row-2">
-              <div class="vmi-xs-bold-strong">${t('viso.found', 'Images in {path}', { path: '/mnt/user/isos' })}</div>
+              <div class="vmi-xs-bold-strong">${escapeHtml(t('viso.found', 'Images in {path}', { path: dirOf() }))}</div>
               <button id="btn-refresh-local-isos" class="btn-pill-toggle is-small">${ico('↺')} ${t('vm.refresh', 'Refresh')}</button>
             </div>
             <div class="vmi-x-5" id="local-iso-list" style="display: flex;"></div>
@@ -355,9 +365,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
         if (progBar) progBar.style.width = '100%';
         if (progRate) progRate.textContent = t('ui.upload_complete', 'Upload complete');
         showToast(
-          t('toast.iso_uploaded_successfully_to_mnt_user', "ISO '{name}' uploaded successfully to /mnt/user/isos", {
-            name: file.name,
-          }),
+          t('viso.up_named', "ISO '{name}' was uploaded to {path}", { name: file.name, path: dirOf() }),
           'success'
         );
         await Promise.all([loadVmDashboard(), loadIsos()]);
@@ -393,7 +401,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
     if (!localList) return;
 
     if (!vmState.isos || vmState.isos.length === 0) {
-      localList.innerHTML = `<div class="vmi-xs-muted-3">${t('viso.none', 'No ISO images in {path} yet.', { path: '/mnt/user/isos' })}</div>`;
+      localList.innerHTML = `<div class="vmi-xs-muted-3">${escapeHtml(t('viso.none', 'No ISO images in {path} yet.', { path: dirOf() }))}</div>`;
     } else {
       localList.innerHTML = vmState.isos
         .map(
@@ -421,9 +429,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
           const path = btn.dataset.path;
           if (window.DockManager) window.DockManager.minimize('vm-iso-manager');
           else modal.style.display = 'none';
-          openVmCreateModal();
-          const select = /** @type {HTMLSelectElement} */ (document.getElementById('vm-create-iso'));
-          if (select) select.value = path;
+          openVmCreateWizard({ isoPath: path }); // the one way to make a machine, on this disc
         };
       });
 
@@ -495,7 +501,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
           if (targetBar) targetBar.style.width = '100%';
           if (targetPct) targetPct.textContent = t('preview.actual_size', '100%');
           if (targetStat) {
-            targetStat.textContent = t('ui.downloaded_to_mnt_user_isos', 'Downloaded to /mnt/user/isos');
+            targetStat.textContent = t('viso.dl_to', 'Downloaded to {path}', { path: dirOf() });
             targetStat.dataset.tone = 'ok';
           }
           if (btn) {
@@ -504,7 +510,8 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
             btn.dataset.tone = 'ok';
           }
           showToast(
-            t('toast.downloaded_to_mnt_user_isos', "Downloaded '{name}' to /mnt/user/isos", {
+            t('viso.dl_named', "Downloaded '{name}' to {path}", {
+              path: dirOf(),
               name: task.name || catalogId,
             }),
             'success'
@@ -562,7 +569,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
           <!-- Download Progress Bar (Hidden by default or shown if in-flight) -->
           <div id="prog-wrap-${item.id}" style="${inStorage ? 'display: block;' : 'display: none;'} margin-bottom: 10px;">
             <div class="vmi-row-xs-2">
-              <span id="prog-stat-${item.id}" style="color: ${inStorage ? '#34d399' : '#4fd8c4'};">${inStorage ? t('ui.downloaded_to_mnt_user_isos', 'Downloaded to /mnt/user/isos') : t('viso.ready', 'Ready')}</span>
+              <span id="prog-stat-${item.id}" style="color: ${inStorage ? '#34d399' : '#4fd8c4'};">${inStorage ? escapeHtml(t('viso.dl_to', 'Downloaded to {path}', { path: dirOf() })) : t('viso.ready', 'Ready')}</span>
               <span class="vmi-bold-strong" id="prog-pct-${item.id}">${inStorage ? '100%' : '0%'}</span>
             </div>
             <div class="vmi-box-3">
@@ -614,7 +621,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
         try {
           const res = await api.post(`/api/vms/catalog/${id}/download`);
           if (res && res.status === 'already_present') {
-            showToast(t('toast.iso_already_exists_in_mnt_user', `ISO already exists in /mnt/user/isos`), 'info');
+            showToast(t('viso.exists_in', 'That ISO is already in {path}', { path: dirOf() }), 'info');
             await Promise.all([loadVmDashboard(), loadIsos()]);
             renderCatalogCards();
             renderLocalIsoList();
@@ -641,12 +648,11 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
       btn.onclick = () => {
         const fn = btn.dataset.filename;
         const isoObj = (vmState.isos || []).find((i) => i.name.toLowerCase() === fn.toLowerCase());
-        const isoPath = isoObj ? isoObj.path : `/mnt/user/isos/${fn}`;
+        const dir = vmState.telemetry?.iso_dir;
+        const isoPath = isoObj ? isoObj.path : dir ? `${String(dir).replace(/\/+$/, '')}/${fn}` : '';
         if (window.DockManager) window.DockManager.minimize('vm-iso-manager');
         else modal.style.display = 'none';
-        openVmCreateModal();
-        const select = /** @type {HTMLSelectElement} */ (document.getElementById('vm-create-iso'));
-        if (select) select.value = isoPath;
+        openVmCreateWizard({ isoPath });
       };
     });
   }

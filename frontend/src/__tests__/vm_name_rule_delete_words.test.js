@@ -9,9 +9,10 @@ describe('VM names and delete (VMs report 24-25)', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('the create form shows the rule the server enforces', () => {
-    const create = src('components/vm/create-modal.js');
-    expect(create).toContain('id="vm-create-name-rule"');
-    expect(create).toContain('/^[a-zA-Z0-9_-]{2,64}$/');
+    const create = src('components/vm/create-wizard.js'); // the one create flow
+    expect(create).toContain('id="vmx-wiz-name-rule"');
+    expect(create).toContain('nameOk(s.name)');
+    expect(src('components/vm/words.js')).toContain('n.length >= 2 && n.length <= 64'); // shared with copy and restore
     const server = readFileSync(resolve(__dirname, '../../../backend/api/vms.py'), 'utf8');
     expect(server).toContain('min_length=2, max_length=64'); // spaces are fine: the rule is vm_names.checked
     expect(readFileSync(resolve(__dirname, '../../../backend/services/vm_names.py'), 'utf8')).toContain(
