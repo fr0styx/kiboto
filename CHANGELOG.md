@@ -1262,6 +1262,18 @@ Activity: changes that had no description of their own now read as a plain sente
 
 Activity: you can choose to get an e-mail too when your account signs in on a new device.
 
+Activity: My activity and Household are now lists grouped by day, with a plain sentence and an icon per entry, repeats merged, When and Type filters you can see and clear, and "Show older".
+
+My activity: a "Needs a look" box for a sign-in from a new device or repeated wrong passwords, the devices signed in now with Sign out, and who else can see your activity.
+
+Activity: kids get a plain list without devices or places, with a summary of their week on top.
+
+Activity: Household shows the week in numbers, people as faces to filter by, and saves exactly what is shown as CSV or JSON; system events show only when you choose them.
+
+Activity has its own Settings: when it opens, how times show, what is recorded, recording per shared folder, who sees it, how long it is kept, alerts and the syslog copy.
+
+Activity now lives only in its own app: Settings → Security, My account and History lead there instead of showing a copy.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".

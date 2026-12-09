@@ -1,6 +1,6 @@
 /**
  * The Activity app's window: My activity for everyone, the household's timeline only for
- * administrators and Auditors (audit:read). Someone without it never gets the tab and the window
+ * administrators and Viewers (audit:read) and Storage admins (activity:files, file changes only). Someone without it never gets the tab and the window
  * never asks the server for the household's entries (the server refuses them too: actlog tests).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -13,8 +13,8 @@ const MEMBER = { scopes: ['shares:read', 'shares:user_write', 'system:view'] };
 
 /** Every URL the window asked for. */
 const asked = () => vi.mocked(api.get).mock.calls.map(([url]) => String(url));
-const household = () => asked().filter((u) => u.startsWith('/api/activity?') || u.startsWith('/api/activity/groups'));
-const mine = () => asked().filter((u) => u.startsWith('/api/activity/mine'));
+const household = () => asked().filter((u) => u.startsWith('/api/activity?'));
+const mine = () => asked().filter((u) => u.startsWith('/api/activity/mine?'));
 
 let dock;
 beforeEach(() => {
@@ -37,23 +37,27 @@ const pane = (view) => /** @type {HTMLElement} */ (win().querySelector(`[data-ac
 
 describe('which views a person gets', () => {
   it('the household only with audit:read; My activity for everyone', () => {
-    expect(viewsFor(ADMIN)).toEqual(['all', 'mine']);
-    expect(viewsFor(AUDITOR)).toEqual(['all', 'mine']);
+    expect(viewsFor(ADMIN)).toEqual(['mine', 'all']);
+    expect(viewsFor(AUDITOR)).toEqual(['mine', 'all']);
+    expect(viewsFor({ scopes: ['storage:*', 'activity:files'] })).toEqual(['mine', 'all']);
     expect(viewsFor(MEMBER)).toEqual(['mine']);
     expect(viewsFor(null)).toEqual(['mine']);
   });
 
-  it('a view that is not allowed falls back to the first allowed', () => {
+  it('a view that is not allowed falls back to the one the person opens on', () => {
     expect(pickView('all', ['mine'])).toBe('mine');
-    expect(pickView('mine', ['all', 'mine'])).toBe('mine');
-    expect(pickView('', ['all', 'mine'])).toBe('all');
+    expect(pickView('mine', ['mine', 'all'])).toBe('mine');
+    expect(pickView('', ['mine', 'all'], ADMIN)).toBe('mine');
+    const opensOnHousehold = { ...ADMIN, preferences: { activity: { open: 'household' } } };
+    expect(pickView('', ['mine', 'all'], opensOnHousehold)).toBe('all');
+    expect(pickView('', ['mine'], opensOnHousehold)).toBe('mine');
   });
 });
 
 describe('the Activity window', () => {
-  it('an administrator gets both tabs and the household first', async () => {
+  it('an administrator gets both tabs, the household drawn when asked for', async () => {
     /** @type {any} */ (globalThis).kibotoUser = ADMIN;
-    openActivityApp();
+    openActivityApp({ view: 'all' });
     expect(win().classList.contains('open')).toBe(true);
     expect(dock.register).toHaveBeenCalledWith(DOCK_ID, win(), '#i-activity', 'Activity');
     expect(dock.restore).toHaveBeenCalledWith(DOCK_ID);
@@ -92,6 +96,28 @@ describe('the Activity window', () => {
     await vi.waitFor(() => expect(mine().length).toBe(1));
     expect(household()).toEqual([]);
     expect(win().querySelector('[data-actapp-mount="all"]')?.childElementCount).toBe(0);
+  });
+
+  it("Settings opens in the window and Back (or the phone's Back) returns to the list", async () => {
+    /** @type {any} */ (globalThis).kibotoUser = MEMBER;
+    openActivityApp();
+    /** @type {HTMLElement} */ (win().querySelector('[data-actw="settings"]')).click();
+    expect(pane('settings').hidden).toBe(false);
+    expect(pane('mine').hidden).toBe(true);
+    expect(/** @type {HTMLElement} */ (win().querySelector('[data-actw="back"]')).hidden).toBe(false);
+    await vi.waitFor(() => expect(pane('settings').querySelector('.actset-me')).not.toBeNull());
+    expect(/** @type {any} */ (win()).pageBack()).toBe(true);
+    expect(pane('mine').hidden).toBe(false);
+    expect(/** @type {any} */ (win()).pageBack()).toBe(false);
+    showView(win(), 'settings');
+    /** @type {HTMLElement} */ (win().querySelector('[data-actw="back"]')).click();
+    expect(win().dataset.view).toBe('mine');
+  });
+
+  it("History's links open the household already filtered", async () => {
+    /** @type {any} */ (globalThis).kibotoUser = ADMIN;
+    openActivityApp({ view: 'all', category: 'signins' });
+    await vi.waitFor(() => expect(household().some((u) => u.includes('category=signins'))).toBe(true));
   });
 
   it('opens once: a second open brings the same window forward', () => {

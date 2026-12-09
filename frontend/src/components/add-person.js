@@ -31,7 +31,10 @@ export const MORE_ROLES = () => [
   [
     'storage_admin',
     t('ap.role_storage', 'Storage admin'),
-    t('ap.role_storage_d', 'Drives, pools and shares, and can open every private folder'),
+    t(
+      'ap.role_storage_d',
+      'Drives, pools and shares, can open every private folder, and sees file changes in shared folders'
+    ),
   ],
   [
     'backup_operator',

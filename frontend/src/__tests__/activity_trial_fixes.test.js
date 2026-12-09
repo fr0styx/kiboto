@@ -220,7 +220,7 @@ describe('My activity', () => {
   it('says who else sees it from the roles the server lists, in every language', () => {
     for (const d of [en, de, es, fr, zh]) expect(d['actlog.mine_who']).toContain('{roles}');
     const js = fs.readFileSync(path.resolve(SRC, 'components/my-activity.js'), 'utf8');
-    expect(js).toContain(en['actlog.mine_what']); // the fallback is the English text
+    expect(js).toContain(en['actv.mine_what']); // the fallback is the English text
   });
 
   it('its intro and the "This wasn’t me" text keep a space from what follows; tags keep their spelling', () => {

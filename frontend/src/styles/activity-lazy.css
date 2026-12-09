@@ -1,36 +1,98 @@
-/* Activity: the timeline, My activity and the Activity app. Loads with frontend/src/components/activity-rows.js,
-   which every activity screen draws its entries with (Settings, History and the app alike). */
-.actlog-filters, .actlog-when, .actlog-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
-.actlog-filters input { flex: 1 1 150px; min-width: 0; }
-.actlog-filters select, .actlog-when select { flex: 0 1 auto; width: auto; max-width: 100%; }
-.actlog-range { font-size: var(--kb-fs-sm); font-weight: 600; color: var(--kb-text-strong); }
+/* Activity: the app's window, My activity, Household and its Settings. Loads with frontend/src/components/activity-rows.js,
+   which every activity list draws its entries with. Tokens only: the window follows Appearance's glass, cards sit on it. */
+.actlog-filters { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }
+.actlog-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.actlog-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border: 1px solid var(--kb-line-10); border-radius: 999px; background: var(--kb-glaze-3); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); cursor: pointer; }
+.actlog-chip:hover, .actlog-chip:focus-visible { border-color: var(--kb-line-18); }
+.actlog-chip.active { background: color-mix(in srgb, var(--brand) 16%, transparent); border-color: color-mix(in srgb, var(--brand) 55%, transparent); color: var(--kb-text-strong); font-weight: 600; }
+.actlog-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.actlog-dot.is-signins, .actlog-row.is-signins .actlog-ic { --act-tint: var(--brand); }
+.actlog-dot.is-files, .actlog-row.is-files .actlog-ic { --act-tint: var(--ok); }
+.actlog-dot.is-apps, .actlog-row.is-apps .actlog-ic { --act-tint: var(--warn); }
+.actlog-dot.is-storage, .actlog-row.is-storage .actlog-ic { --act-tint: var(--ok2); }
+.actlog-dot { background: var(--act-tint, var(--muted)); }
+.actlog-search-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.actlog-search-row .actlog-q { flex: 1 1 200px; min-width: 0; }
+.actlog-marks { display: contents; }
+.actlog-mark { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; border: 1px solid color-mix(in srgb, var(--brand) 55%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--brand) 12%, transparent); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); cursor: pointer; }
+.actlog-clear[hidden], .actlog-older[hidden] { display: none; }
+.actlog-face { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); background: color-mix(in srgb, var(--face, var(--brand)) 45%, transparent); }
+.actlog-face.is-violet { --face: var(--ok); }
+.actlog-face.is-amber { --face: var(--warn); }
+.actlog-face.is-green { --face: var(--ok2); }
+.actlog-face.is-coral { --face: var(--crit); }
+.actlog-face.is-blue { --face: var(--brand); }
+.actlog-face-chip { padding-left: 6px; }
+
+/* the list: day headings, rows with an icon, the sentence, a second line and the time */
 .actlog-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.actlog-day { padding: 10px 2px 4px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); text-transform: none; }
-.actlog-row, .actlog-group { border-bottom: 1px solid var(--kb-line-6); }
-.actlog-line { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.actlog-list.is-loading { opacity: 0.6; }
+.actlog-day { display: flex; align-items: baseline; gap: 8px; padding: 14px 4px 6px; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
+.actlog-day-d { font-weight: 400; color: var(--muted); font-size: var(--kb-fs-xs); }
+.actlog-row { border-bottom: 1px solid var(--kb-line-6); }
+.actlog-line { display: flex; align-items: flex-start; gap: 12px; width: 100%; min-height: 44px; padding: 8px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .actlog-line:hover, .actlog-line:focus-visible { background: var(--kb-glaze-3); }
-.actlog-time { flex: none; width: 52px; font-size: var(--kb-fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; padding-top: 2px; }
+.actlog-ic { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--act-tint, var(--kb-text-strong)); background: color-mix(in srgb, var(--act-tint, var(--muted)) 16%, transparent); }
+.actlog-ic .ic { width: 16px; height: 16px; }
+.actlog-row.is-refused .actlog-ic, .actlog-row.is-failed .actlog-ic { --act-tint: var(--crit); }
+.actlog-row.is-warning .actlog-ic { --act-tint: var(--warn); }
 .actlog-main { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .actlog-what { font-weight: 600; color: var(--kb-text-strong); overflow-wrap: anywhere; }
 .actlog-more, .actlog-sub { font-size: var(--kb-fs-xs); color: var(--muted); overflow-wrap: anywhere; }
-.actlog-more { font-family: var(--font-mono); }
-.actlog-tags { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
-/* the tags are written in sentence case ("Sign-ins"), like the chips: the plain tag's capitals stay off */
+.actlog-tags { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.actlog-time { font-size: var(--kb-fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.actlog-count { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: var(--kb-glaze-8); font-size: var(--kb-fs-xs); text-align: center; color: var(--kb-text-strong); }
 .actlog .kb-tag--plain { text-transform: none; }
 .actlog-row.is-refused .actlog-what, .actlog-row.is-failed .actlog-what { color: var(--kb-text-crit); }
-.actlog-details { padding: 4px 4px 12px 62px; }
-.actlog-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 8px; font-size: var(--kb-fs-sm); }
+.actlog-details { padding: 4px 4px 14px 48px; }
+.actlog-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0 0 10px; font-size: var(--kb-fs-sm); }
 .actlog-facts dt { color: var(--muted); }
 .actlog-facts dd { margin: 0; color: var(--kb-text-strong); overflow-wrap: anywhere; }
 .actlog-tech { margin: 0 0 8px; }
 .actlog-tech > summary { cursor: pointer; font-size: var(--kb-fs-xs); color: var(--muted); margin-bottom: 6px; }
-.actlog-json { margin: 0; padding: 8px 10px; max-height: 240px; overflow: auto; border-radius: 8px; border: 1px solid var(--kb-line-7); background: var(--kb-glaze-3); font-size: var(--kb-fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.actlog-json { margin: 0; padding: 8px 10px; max-height: 240px; overflow: auto; border-radius: 8px; border: 1px solid var(--kb-line-7); background: var(--kb-surface, var(--kb-glaze-6)); font-size: var(--kb-fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
 .actlog-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.actlog-msg:empty { display: none; }
-.actlog-notme { margin-top: 12px; padding: 12px 14px; }
+.actlog-older { margin-top: 10px; }
+.actlog-kept { margin: 12px 0 0; }
+.actlog-kept:empty { display: none; }
+
+/* states: loading, empty with a way further back, not allowed, an error with Try again */
+.actlog-state { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px 4px; color: var(--muted); }
+.actlog-state p { margin: 0; }
+.actlog-state.is-error p { color: var(--kb-text-crit); }
+
+/* cards on the glass: Needs a look, This week, devices, who sees it, This wasn't me */
+.actlog-look, .actlog-week, .actlog-devices, .actlog-who-sees, .actlog-notme { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--kb-line-8); border-radius: var(--kb-radius, 10px); background: var(--kb-surface, var(--kb-glaze-6)); }
+.actlog-look { border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.actlog-h { margin: 0 0 8px; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
+.actlog-look .actlog-h { color: var(--warn); }
+.actlog-look-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 6px 0; }
+.actlog-look-item + .actlog-look-item { border-top: 1px solid var(--kb-line-6); }
+.actlog-look-text { flex: 1 1 240px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.actlog-look-text span { font-size: var(--kb-fs-xs); color: var(--muted); }
+.actlog-week ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.actlog-week li { display: flex; align-items: baseline; gap: 6px; font-size: var(--kb-fs-sm); color: var(--muted); }
+.actlog-week b { font-size: var(--kb-fs-lg, 18px); color: var(--kb-text-strong); }
+.actlog-week li.is-warn b { color: var(--warn); }
+.actlog-devices ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.actlog-device { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--kb-line-6); }
+.actlog-device-t { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.actlog-device-t span { font-size: var(--kb-fs-xs); color: var(--muted); }
+.actlog-this { font-size: var(--kb-fs-xs); color: var(--muted); }
+.actlog-n { font-weight: 400; color: var(--muted); }
+.actlog-notme-title { font-weight: 700; color: var(--kb-text-strong); margin-bottom: 4px; }
+.actlog-mine-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
+.actlog--mine.is-kid .actlog-mine-grid { grid-template-columns: minmax(0, 1fr); }
+.actlog-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
+.actlog-seen { margin: 0; }
+.actlog-dl { position: relative; }
+.actlog-dl > summary { list-style: none; }
+.actlog-dl > summary::-webkit-details-marker { display: none; }
+.actlog-dl-menu { position: absolute; right: 0; z-index: 3; display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding: 8px; border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius-sm, 8px); background: var(--kb-surface, var(--kb-glaze-12)); }
+
+/* the admin forms (Activity → Settings): syslog copy, alerts, missing entries */
 .actlog-losses { margin: 0 0 12px; padding: 12px 14px; }
 .actlog-losses ul { margin: 4px 0 0; padding-left: 18px; }
-.actlog-notme-title { font-weight: 700; color: var(--kb-text-strong); margin-bottom: 4px; }
 .actlog-syslog-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 12px; margin: 8px 0; }
 .actlog-syslog-grid label, .actlog-checks label { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-sm); color: var(--muted); }
 .actlog-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0; }
@@ -38,22 +100,42 @@
 .actlog-alerts { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--kb-line-6); }
 .actlog-status { font-size: var(--kb-fs-sm); color: var(--muted); }
 .actlog-status.is-crit { color: var(--kb-text-crit); }
-@media (max-width: 600px) {
-  .actlog-line { flex-wrap: wrap; }
-  .actlog-time { width: auto; }
-  .actlog-main { flex-basis: 100%; order: 2; }
-  .actlog-tags { order: 1; margin-left: auto; }
-  .actlog-details { padding-left: 4px; }
-  .actlog-filters input, .actlog-filters select { flex: 1 1 40%; }
-  .actlog-filters .actlog-q, .actlog-range { flex: 1 1 100%; }
-  .actlog-range { order: -1; }
-}
+
+/* Activity → Settings: For me above Household */
+.actset { max-width: 720px; }
+.actset-sec { margin: 0 0 18px; padding: 0 0 14px; border-bottom: 1px solid var(--kb-line-8); }
+.actset-title { margin: 8px 0 2px; font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); }
+.actset-h { margin: 0 0 6px; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
+.actset-row { margin: 8px 0; padding: 0; border: 0; }
+.actset-row legend { margin-bottom: 4px; font-size: var(--kb-fs-sm); color: var(--muted); }
+.actset-choice { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin-right: 14px; color: var(--kb-text-strong); }
+.actset-lines { list-style: none; margin: 0 0 8px; padding: 0; }
+.actset-line { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--kb-line-6); }
+.actset-line > span:first-child, .actset-line .kb-toggle { flex: 1; min-width: 0; }
+.actset-line b { display: block; color: var(--kb-text-strong); font-weight: 600; }
+.actset-line small { display: block; font-size: var(--kb-fs-xs); color: var(--muted); }
+.actset-lock { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--kb-glaze-8); font-size: var(--kb-fs-xs); color: var(--muted); }
+.actset-field { display: flex; flex-direction: column; gap: 4px; max-width: 320px; margin: 0 0 10px; font-size: var(--kb-fs-sm); color: var(--muted); }
 
 /* the Activity app's window (activity-app.js); on a phone it fills the screen like every window */
-.activity-window { width: 760px; max-width: calc(100vw - 32px); height: 620px; max-height: calc(100vh - 120px); min-width: 320px; min-height: 280px; display: none; flex-direction: column; }
+.activity-window { width: 900px; max-width: calc(100vw - 32px); height: 660px; max-height: calc(100vh - 120px); min-width: 320px; min-height: 280px; display: none; flex-direction: column; }
 .actapp-ic { width: 14px; height: 14px; }
-.actapp-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 0; }
-.actapp-tabs[hidden], .actapp-tabs [hidden], .actapp-view[hidden] { display: none; }
+.actapp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px 0; }
+.actapp-tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--kb-glaze-6); margin-right: auto; }
+.actapp-tab { min-height: 32px; padding: 4px 14px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: var(--kb-fs-sm); font-weight: 600; cursor: pointer; }
+.actapp-tab.active { background: var(--kb-surface, var(--kb-glaze-12)); color: var(--kb-text-strong); }
+.actapp-back { margin-right: auto; }
+.actapp-gear { display: inline-flex; align-items: center; gap: 6px; }
+.actapp-gear .ic { width: 14px; height: 14px; }
+.actapp-tabs[hidden], .actapp-bar [hidden], .actapp-view[hidden] { display: none; }
 .actapp-body { flex: 1 1 auto; overflow: auto; padding: 12px 16px 16px; }
-/* an intro line keeps the app's space from what follows (My activity's chips, "This wasn't me"'s buttons) */
-.actapp-view > .kb-sub, .actlog--mine > .kb-sub, .actlog-notme > .kb-sub { margin: 0 0 10px; }
+.actlog--mine > .kb-sub, .actlog-notme > .kb-sub { margin: 0 0 10px; }
+
+@media (max-width: 768px) {
+  .actlog-mine-grid { grid-template-columns: minmax(0, 1fr); }
+  .actlog-chip, .actlog-mark, .actapp-tab, .actset-choice, .actlog .btn-pill-toggle, .actapp-bar .btn-pill-toggle { min-height: 44px; }
+  .actlog-line { gap: 10px; }
+  .actlog-details { padding-left: 4px; }
+  .actlog-tags { flex-direction: column; align-items: flex-end; }
+  .actapp-body { padding: 10px 12px 16px; }
+}

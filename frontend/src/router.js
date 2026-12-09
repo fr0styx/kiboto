@@ -47,9 +47,9 @@ export const ROUTES = {
   hardware: () => section('mgmt-sec-hardware'),
   appearance: () => section('mgmt-sec-wallpaper'),
   overview: () => section('management-hub-view'),
-  // the Activity timeline (the Activity app, also under Security), My activity in My account
+  // the Activity app: Settings → Security and My account only lead there
   'security/activity': () => KibotoEventBus.emit('app:open', { id: 'activity' }),
-  'account/activity': () => inView('mgmt-pane-account', 'my-activity-mount'),
+  'account/activity': () => KibotoEventBus.emit('app:open', { id: 'activity' }), // opens on My activity unless set otherwise
   // the tools that open from cold (app-registry.js): each loads its own module on first use
   bin: () => window.openRecycleBin?.(),
   // Earlier versions lives in File Explorer now (app-registry.js VIEW_ALIASES), as Links I shared does
@@ -67,13 +67,6 @@ export const ROUTES = {
 /** Opens a tool once its module has loaded; a module that fails to load is logged, not thrown. */
 function tool(loading, open) {
   return loading.then(open).catch((e) => console.warn('[Kiboto] could not open', e));
-}
-
-/** Opens a section and brings one of its parts into view once it is drawn. */
-function inView(id, part) {
-  const opened = section(id);
-  setTimeout(() => document.getElementById(part)?.scrollIntoView?.({ block: 'start' }), 400);
-  return opened;
 }
 
 // the sidebar's names (SET-18, X2), as one small table: the older names above keep working

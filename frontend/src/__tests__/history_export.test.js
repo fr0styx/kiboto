@@ -64,7 +64,7 @@ describe('History export', () => {
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('no right'), 'error');
   });
 
-  it('the History bar has the button; it is hidden on Files', async () => {
+  it('the History bar has the button; Needs a look keeps it', async () => {
     document.body.innerHTML = '<div><div id="events-list"></div></div>';
     renderEventLog([
       { id: 1, ts: Math.floor(Date.now() / 1000), level: 'info', title: 'Backup finished', message: 'm' },
@@ -72,8 +72,8 @@ describe('History export', () => {
     const bar = document.querySelector('.history-controls');
     const button = /** @type {HTMLButtonElement} */ (bar.querySelector('.history-export'));
     expect(button.textContent).toBe('Save as a file');
-    /** @type {HTMLElement} */ (bar.querySelector('[data-filter="files"]')).click();
-    expect(button.hidden).toBe(true);
+    /** @type {HTMLElement} */ (bar.querySelector('[data-filter="look"]')).click();
+    expect(button.hidden).toBe(false);
     /** @type {HTMLElement} */ (bar.querySelector('[data-filter="all"]')).click();
     expect(button.hidden).toBe(false);
     const made = [];

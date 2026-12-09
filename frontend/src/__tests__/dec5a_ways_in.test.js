@@ -41,13 +41,15 @@ describe('"This wasn\'t me" lists what else signs in as the person', () => {
     document.body.innerHTML = '<div id="m"></div>';
     const get = vi.spyOn(api, 'get').mockResolvedValue({ items: [], next: null });
     await renderMyActivity(document.getElementById('m'));
-    expect(get).toHaveBeenCalledTimes(1); // nothing extra until the list is opened
+    const ways = () => get.mock.calls.filter(([u]) => String(u) === '/api/auth/me/ways-in');
+    expect(ways()).toHaveLength(0); // nothing extra until the list is opened
+    get.mockClear();
     const box = /** @type {HTMLDetailsElement} */ (document.querySelector('.actlog-ways-box'));
     get.mockResolvedValueOnce({ passkeys: [], tokens: [], smb: 'account' });
     box.open = true;
     box.dispatchEvent(new Event('toggle'));
     await vi.waitFor(() => expect(box.querySelectorAll('.actlog-way').length).toBe(1));
-    expect(String(get.mock.calls[1][0])).toBe('/api/auth/me/ways-in');
+    expect(String(get.mock.calls[0][0])).toBe('/api/auth/me/ways-in');
     const bare = document.createElement('details');
     bare.innerHTML = '<p class="actlog-ways-msg"></p><ul class="actlog-ways"></ul>';
     get.mockRejectedValueOnce(new Error('offline'));

@@ -1,17 +1,19 @@
 /**
- * Activity: the activity screen as an app of its own. It opens from Spotlight, from Settings →
- * Security, and from a desktop shortcut or a dock pin that a person adds themselves; it is on
- * nobody's desktop or dock by default. Everyone gets My activity (their own sign-ins and changes,
- * /api/activity/mine); administrators and Auditors (audit:read) also get the household's timeline
- * (/api/activity). The server checks both itself: this window only decides which tabs to show.
- * Loaded the first time it opens, never with the page.
+ * Activity: the one place for the activity timeline, an app of its own. It opens from Spotlight,
+ * from links in Settings → Security, My account and History, and from a desktop shortcut or a dock
+ * pin that a person adds themselves. Everyone gets My activity (/api/activity/mine); administrators
+ * and Viewers (audit:read) also get the Household view (/api/activity), and Storage admins the
+ * household's file changes in shared folders (activity:files). Its own Settings hold the person's
+ * choices (For me) and the household's (what is recorded, keep times, alerts, the syslog copy).
+ * The server checks every right itself: this window only decides what to draw. Loaded the first
+ * time it opens, never with the page.
  */
 import { t } from '../i18n.js';
 import { html } from '../html.js';
 import { wireTablist } from './tab-a11y.js';
 import { makeDraggable, bringToFront } from './dock.js';
 import { maySeeActivity, renderActivityLog } from './activity-log.js';
-import { renderMyActivity } from './my-activity.js';
+import { myPrefs, renderMyActivity, roleName } from './my-activity.js';
 import '../styles/activity-lazy.css';
 
 export const WIN_ID = 'activity-window';
@@ -22,14 +24,17 @@ export const VIEWS = /** @type {const} */ (['all', 'mine']);
 const dm = () => /** @type {any} */ (window).DockManager;
 const title = () => t('actapp.title', 'Activity');
 
-/** The views this person may open: the household's timeline only with audit:read. */
+/** The views this person may open: the household's only with audit:read or activity:files. */
 export function viewsFor(user = /** @type {any} */ (globalThis).kibotoUser) {
-  return maySeeActivity(user) ? ['all', 'mine'] : ['mine'];
+  return maySeeActivity(user) ? ['mine', 'all'] : ['mine'];
 }
 
-/** The view to show: the one asked for when allowed, else the first allowed. */
-export function pickView(asked, views) {
-  return views.includes(asked) ? asked : views[0];
+/** The view to show: the one asked for when allowed, else the one the person opens on
+ *  (Activity → Settings → For me), else My activity. */
+export function pickView(asked, views, user = /** @type {any} */ (globalThis).kibotoUser) {
+  if (views.includes(asked)) return asked;
+  const usual = myPrefs(user).open === 'household' ? 'all' : 'mine';
+  return views.includes(usual) ? usual : views[0];
 }
 
 function hide(win, how) {
@@ -66,17 +71,23 @@ function ensureWindow() {
         <div class="os-window-title"><svg class="ic actapp-ic" aria-hidden="true"><use href="${ICON}"/></svg><span id="actapp-title" data-i18n="actapp.title">${title()}</span></div>
         <div class="os-window-controls">${ctl('min', 'min-btn', 'window.minimize', 'Minimize')}${ctl('close', 'close-btn', 'diagnostics.close_btn', 'Close')}</div>
       </div>
-      <nav class="actapp-tabs" role="tablist" aria-label="${t('actapp.views', 'Whose activity')}" data-i18n-aria-label="actapp.views" hidden>
-        <button type="button" class="btn-pill-toggle history-chip" role="tab" data-actapp-view="all" data-tab-target="actapp-pane-all" aria-selected="false">${t('actapp.everyone', 'Everyone at home')}</button>
-        <button type="button" class="btn-pill-toggle history-chip" role="tab" data-actapp-view="mine" data-tab-target="actapp-pane-mine" aria-selected="false">${t('account.my_activity', 'My activity')}</button>
-      </nav>
+      <div class="actapp-bar">
+        <nav class="actapp-tabs" role="tablist" aria-label="${t('actapp.views', 'Whose activity')}" data-i18n-aria-label="actapp.views">
+          <button type="button" class="actapp-tab" role="tab" data-actapp-view="mine" data-tab-target="actapp-pane-mine" aria-selected="false">${t('account.my_activity', 'My activity')}</button>
+          <button type="button" class="actapp-tab" role="tab" data-actapp-view="all" data-tab-target="actapp-pane-all" aria-selected="false">${t('actv.household', 'Household')}</button>
+        </nav>
+        <button type="button" class="btn-pill-toggle actapp-back" data-actw="back" hidden>${t('actv.back', 'Back')}</button>
+        <button type="button" class="btn-pill-toggle actapp-gear" data-actw="settings" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg> ${t('actv.settings', 'Settings')}</button>
+      </div>
       <div class="actapp-body">
-        <section class="actapp-view" id="actapp-pane-all" data-actapp-pane="all" role="tabpanel" hidden>
-          <p class="kb-sub">${t('actlog.what', 'Everything Kiboto recorded: sign-ins, every change made through Kiboto, file activity and system events.')} <span data-actlog-kept></span></p>
-          <div class="actapp-mount" data-actapp-mount="all"></div>
-        </section>
         <section class="actapp-view" id="actapp-pane-mine" data-actapp-pane="mine" role="tabpanel" hidden>
           <div class="actapp-mount" data-actapp-mount="mine"></div>
+        </section>
+        <section class="actapp-view" id="actapp-pane-all" data-actapp-pane="all" role="tabpanel" hidden>
+          <div class="actapp-mount" data-actapp-mount="all"></div>
+        </section>
+        <section class="actapp-view" id="actapp-pane-settings" data-actapp-pane="settings" aria-label="${t('actv.settings', 'Settings')}" data-i18n-aria-label="actv.settings" hidden>
+          <div class="actapp-mount" data-actapp-mount="settings"></div>
         </section>
       </div>
     </div>`
@@ -84,6 +95,18 @@ function ensureWindow() {
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   win.querySelector('[data-actw="min"]')?.addEventListener('click', () => hide(win, 'min'));
   win.querySelector('[data-actw="close"]')?.addEventListener('click', () => closeWindow());
+  win
+    .querySelector('[data-actw="settings"]')
+    ?.addEventListener('click', () =>
+      win.dataset.view === 'settings' ? showView(win, win.dataset.last || '') : showView(win, 'settings')
+    );
+  win.querySelector('[data-actw="back"]')?.addEventListener('click', () => showView(win, win.dataset.last || ''));
+  // the phone's own Back: from Settings to the list first, then it closes the window
+  /** @type {any} */ (win).pageBack = () => {
+    if (win.dataset.view !== 'settings') return false;
+    showView(win, win.dataset.last || '');
+    return true;
+  };
   win.querySelector('.actapp-tabs')?.addEventListener('click', (ev) => {
     const tab = /** @type {HTMLElement | null} */ (
       /** @type {HTMLElement} */ (ev.target).closest('[data-actapp-view]')
@@ -97,12 +120,18 @@ function ensureWindow() {
   return win;
 }
 
-/** Shows one view, drawing it the first time; returns the view shown. */
+/** Shows one view (or Settings), drawing it the first time; returns the view shown. */
 export function showView(win, asked) {
   const views = viewsFor();
-  const view = pickView(asked, views);
+  const view = asked === 'settings' ? 'settings' : pickView(asked, views);
+  if (view !== 'settings') win.dataset.last = view;
+  win.dataset.view = view;
   const tabs = /** @type {HTMLElement} */ (win.querySelector('.actapp-tabs'));
-  tabs.hidden = views.length < 2; // someone who sees only their own needs no tabs
+  tabs.hidden = views.length < 2 || view === 'settings'; // someone who sees only their own needs no tabs
+  /** @type {HTMLElement} */ (win.querySelector('[data-actw="back"]')).hidden = view !== 'settings';
+  const gear = /** @type {HTMLElement} */ (win.querySelector('[data-actw="settings"]'));
+  gear.hidden = view === 'settings';
+  gear.setAttribute('aria-pressed', view === 'settings' ? 'true' : 'false');
   win.querySelectorAll('[data-actapp-view]').forEach((b) => {
     const el = /** @type {HTMLElement} */ (b);
     const v = el.dataset.actappView || '';
@@ -116,7 +145,11 @@ export function showView(win, asked) {
   const mount = /** @type {HTMLElement} */ (win.querySelector(`[data-actapp-mount="${view}"]`));
   if (!mount.dataset.drawn) {
     mount.dataset.drawn = '1';
-    if (view === 'all') renderActivityLog(mount, { compact: true });
+    const friendly = myPrefs().times !== 'exact';
+    if (view === 'all')
+      renderActivityLog(mount, { friendly, roleName, ...(/** @type {any} */ (win)._actFilters || {}) });
+    else if (view === 'settings')
+      import('./activity-settings.js').then((m) => m.renderActivitySettingsPage(mount)).catch(() => {});
     else renderMyActivity(mount, { before: openAccount });
   }
   return view;
@@ -124,11 +157,17 @@ export function showView(win, asked) {
 
 /**
  * Opens Activity (or brings it forward).
- * @param {{ view?: string }} [opts] 'all' for the household's timeline (administrators and
- *   Auditors), 'mine' for the person's own; the default is the first this person may see.
+ * @param {{ view?: string, category?: string, span?: string }} [opts] 'all' for the household's
+ *   timeline, 'mine' for the person's own, 'settings' for its Settings; the default is the view
+ *   the person opens on. `category` and `span` start the Household view filtered (History's links).
  */
 export function openActivityApp(opts = {}) {
   const win = ensureWindow();
+  if (opts?.category || opts?.span) {
+    /** @type {any} */ (win)._actFilters = { category: opts.category || '', span: opts.span || 'week' };
+    const all = /** @type {HTMLElement | null} */ (win.querySelector('[data-actapp-mount="all"]'));
+    if (all) delete all.dataset.drawn; // drawn again with the filters asked for
+  }
   const d = dm();
   if (d) {
     if (!d.windows?.[DOCK_ID]) d.register(DOCK_ID, win, ICON, title());

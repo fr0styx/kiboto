@@ -1,26 +1,37 @@
 /**
- * Activity (Settings → Security): one timeline of everything Kiboto records, for administrators
- * and Auditors (audit:read). Sign-ins and security events, every change made through Kiboto, file
- * activity and the event log, newest first; filtered, paged, grouped and exported on the server
- * (/api/activity). It replaces the separate security log and File activity lists. Loaded when the
- * Security page or History's Sign-ins and Files chips open, never on first paint.
+ * Activity's Household view: one timeline of everything Kiboto records, for administrators and
+ * Viewers (audit:read); a Storage admin (activity:files) reads file changes in shared folders only.
+ * Sign-ins and security events, every change made through Kiboto, file activity and, with the
+ * System kind or the household's switch, the event log; newest first, filtered with chips (When,
+ * Kind, Who) and exported on the server (/api/activity). Loaded with the Activity app, never on
+ * first paint.
  */
 import { api, ApiError } from '../api.js';
 import { t } from '../i18n.js';
-import { formatDate, formatDateTime } from '../format.js';
+import { formatDate } from '../format.js';
 import { html } from '../html.js';
 import { showToast, showDangerConfirm } from '../toast.js';
-import { dayLabel } from './events.js';
-import { CATEGORIES, TRIGGERS, categoryLabel, triggerLabel, entryRow, isAdmin } from './activity-rows.js';
+import { CATEGORIES, WHEN, chipRow, drawDays, isAdmin, pressChip, stateHtml } from './activity-rows.js';
 import { KibotoEventBus } from '../event-bus.js';
 
 const DAY = 86400;
 export const SPANS = { day: DAY, week: 7 * DAY, month: 30 * DAY, quarter: 90 * DAY, year: 365 * DAY, all: 0 };
 
-/** May this account read the activity (administrators and Auditors)? */
+function scopesOf(user) {
+  return (user && (user.scopes || user.user?.scopes)) || [];
+}
+
+/** May this account read the whole household's activity (administrators and Viewers)? */
+export function mayReadAll(user = /** @type {any} */ (globalThis).kibotoUser) {
+  const scopes = scopesOf(user);
+  return scopes.includes('*') || scopes.includes('audit:read') || scopes.includes('audit:*');
+}
+
+/** May this account open the Household view at all: the whole of it, or file changes in shared
+ *  folders only (Storage admins, activity:files)? */
 export function maySeeActivity(user = /** @type {any} */ (globalThis).kibotoUser) {
-  const scopes = (user && (user.scopes || user.user?.scopes)) || [];
-  return scopes.includes('*') || scopes.includes('audit:read');
+  const scopes = scopesOf(user);
+  return mayReadAll(user) || scopes.includes('activity:files') || scopes.includes('activity:*');
 }
 
 export { isAdmin };
@@ -62,7 +73,7 @@ export function renderActivityLink(host = document.getElementById('activity-log-
   if (!host) return null;
   host.hidden = false;
   host.innerHTML = html`<div class="kb-title">${t('actapp.title', 'Activity')}</div>
-    <div class="kb-sub is-spaced">${t('actapp.settings_intro', 'Sign-ins, every change made through Kiboto, file activity and system events, in one timeline. It opens in the Activity app, which Spotlight finds too.')}</div>
+    <div class="kb-sub is-spaced">${t('actv.link_security', 'Sign-ins, every change made through Kiboto, file activity and system events live in the Activity app. Its Settings hold what is recorded, how long it is kept, alerts and the copy to a syslog server.')}</div>
     <button type="button" class="btn-pill-toggle is-primary" data-actapp-open>${t('actapp.open', 'Open Activity')}</button>`;
   host
     .querySelector('[data-actapp-open]')
@@ -100,243 +111,288 @@ export function rangeLabel(f, now = Date.now() / 1000) {
   });
 }
 
-function el(tag, attrs = {}, text = '') {
-  const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'class') n.className = v;
-    else n.setAttribute(k, v);
-  }
-  if (text) n.textContent = text;
-  return n;
+/** Who reads the household's activity, in one line: "Seen by administrators and Viewers; Storage
+ *  admins: file changes only" (from GET /api/activity/options `readers`). */
+export function seenByText(readers, names) {
+  const all = (readers || []).filter((r) => !r.files_only).map((r) => names(r));
+  const files = (readers || []).filter((r) => r.files_only).map((r) => names(r));
+  if (!all.length && !files.length) return '';
+  const first = t('actv.seen_by', 'Seen by {roles}', { roles: all.join(', ') });
+  return files.length
+    ? `${first}; ${t('actv.seen_files', '{roles}: file changes only', { roles: files.join(', ') })}`
+    : first;
 }
 
-function select(label, options, value = '') {
-  const s = /** @type {HTMLSelectElement} */ (el('select', { class: 'tz-select-input', 'aria-label': label }));
-  for (const [v, text] of options) {
-    const o = /** @type {HTMLOptionElement} */ (el('option', { value: v }, text));
-    if (v === value) o.selected = true;
-    s.append(o);
-  }
-  return s;
+/** The "This week" card's figures, in words (GET /api/activity/summary `counts`). */
+export function weekFigures(c) {
+  if (!c) return [];
+  return [
+    [c.signins, t('actv.wk_signins', 'sign-ins')],
+    [c.new_devices, t('actv.wk_devices', 'new devices'), c.new_devices ? 'warn' : ''],
+    [c.failed_signins, t('actv.wk_wrong', 'wrong passwords'), c.failed_signins >= 3 ? 'warn' : ''],
+    [c.files, t('actv.wk_files', 'files changed')],
+    [c.settings, t('actv.wk_settings', 'settings changed')],
+    [c.apps, t('actv.wk_apps', 'app changes')],
+  ];
 }
 
-function filterBar(f) {
-  const q = /** @type {HTMLInputElement} */ (
-    el('input', {
-      type: 'search',
-      class: 'tz-select-input actlog-q',
-      placeholder: t('actlog.search', 'Search the activity'),
-      'aria-label': t('actlog.search', 'Search the activity'),
-    })
-  );
-  const person = /** @type {HTMLInputElement} */ (
-    el('input', {
-      type: 'search',
-      class: 'tz-select-input',
-      placeholder: t('actlog.person', 'Person'),
-      'aria-label': t('actlog.person', 'Person'),
-    })
-  );
-  const address = /** @type {HTMLInputElement} */ (
-    el('input', {
-      type: 'search',
-      class: 'tz-select-input',
-      placeholder: t('actlog.device_or_address', 'Device or address'),
-      'aria-label': t('actlog.device_or_address', 'Device or address'),
-    })
-  );
-  const category = select(
-    t('actlog.category', 'Category'),
-    [['', t('actlog.cat.any', 'Everything')], ...CATEGORIES.map((c) => [c, categoryLabel(c)])],
-    f.category
-  );
-  const trigger = select(
-    t('actlog.trigger', 'Triggered by'),
-    [['', t('actlog.by.anyone', 'Anyone or anything')], ...TRIGGERS.map((c) => [c, triggerLabel(c)])],
-    f.trigger
-  );
-  const span = select(
-    t('actlog.period', 'Period'),
-    [
-      ['day', t('actlog.span.day', 'A day')],
-      ['week', t('actlog.span.week', 'A week')],
-      ['month', t('actlog.span.month', '30 days')],
-      ['quarter', t('actlog.span.quarter', '90 days')],
-      ['year', t('actlog.span.year', 'A year')],
-      ['all', t('actlog.span.all', 'Everything')],
-    ],
-    f.span
-  );
-  const group = select(
-    t('actlog.group', 'Show'),
-    [
-      ['', t('actlog.group.none', 'Every entry')],
-      ['person', t('actlog.group.person', 'By person')],
-      ['address', t('actlog.group.address', 'By address')],
-    ],
-    f.group
-  );
-  q.value = f.q || '';
-  person.value = f.person || '';
-  address.value = f.address || '';
-  return { q, person, address, category, trigger, span, group };
+export function weekCardHtml(counts, title = t('actv.this_week', 'This week')) {
+  const figures = weekFigures(counts).filter(([n], i) => i < 3 || n);
+  if (!figures.length) return '';
+  return html`<section class="actlog-week" aria-label="${title}"><h3 class="actlog-h">${title}</h3><ul>${figures.map(
+    ([n, word, look]) => html`<li class="${look ? `is-${look}` : ''}"><b>${n || 0}</b> <span>${word}</span></li>`
+  )}</ul></section>`;
+}
+
+/** The Kind chips: everything, each category; System only in the household view. */
+export function kindChips(withSystem) {
+  const words = {
+    signins: ['actlog.cat.signins', 'Sign-ins'],
+    settings: ['actlog.cat.settings', 'Settings'],
+    files: ['actlog.cat.files', 'Files'],
+    apps: ['actlog.cat.apps', 'Apps'],
+    storage: ['actlog.cat.storage', 'Storage'],
+    system: ['actlog.cat.system', 'System'],
+  };
+  return [
+    ['', 'actlog.cat.any', 'Everything'],
+    ...CATEGORIES.filter((c) => withSystem || c !== 'system').map((c) => [c, ...words[c]]),
+  ];
+}
+
+/** "Person: sam ×" marks for the filters that are on beyond the chips (person, address, search). */
+function marksHtml(f) {
+  const marks = [];
+  if (f.person) marks.push(['person', t('actv.mark_person', 'Person: {v}', { v: f.person })]);
+  if (f.address) marks.push(['address', t('actv.mark_address', 'Address: {v}', { v: f.address })]);
+  if (f.q) marks.push(['q', t('actv.mark_q', 'Search: {v}', { v: f.q })]);
+  return marks
+    .map(
+      ([k, words]) =>
+        html`<button type="button" class="actlog-mark" data-unmark="${k}" aria-label="${t('actv.unmark', 'Remove the filter {what}', { what: words })}">${words} <span aria-hidden="true">×</span></button>`
+    )
+    .join('');
+}
+
+const FACE_LOOKS = ['teal', 'violet', 'amber', 'blue', 'coral', 'green'];
+
+/** The Who chip's faces: the people with the most entries (GET /api/activity/groups?by=person). */
+function facesHtml(groups, chosen) {
+  const people = (groups || []).filter((g) => g.key).slice(0, 8);
+  if (!people.length) return '';
+  return html`<div class="actlog-chips actlog-who" role="group" aria-label="${t('actv.who', 'Who')}" data-i18n-aria-label="actv.who">
+    <button type="button" class="actlog-chip${chosen ? '' : ' active'}" data-who="" aria-pressed="${chosen ? 'false' : 'true'}">${t('actv.who_all', 'Everyone')}</button>
+    ${people.map(
+      (g, i) =>
+        html`<button type="button" class="actlog-chip actlog-face-chip${g.key === chosen ? ' active' : ''}" data-who="${g.key}" aria-pressed="${g.key === chosen ? 'true' : 'false'}"><span class="actlog-face is-${FACE_LOOKS[i % FACE_LOOKS.length]}" aria-hidden="true">${String(g.key).slice(0, 1).toUpperCase()}</span>${g.key}</button>`
+    )}
+  </div>`;
 }
 
 /**
- * Draws the Activity screen into `host`.
+ * Draws the Household view into `host`.
  * @param {HTMLElement | null} host
- * @param {{ category?: string, compact?: boolean, now?: () => number }} [opts]
+ * @param {{ category?: string, span?: string, person?: string, friendly?: boolean, now?: () => number, roleName?: (r: any) => string }} [opts]
  */
 export async function renderActivityLog(host = document.getElementById('activity-log-mount'), opts = {}) {
   if (!host) return null;
   const now = opts.now || (() => Date.now() / 1000);
   const f = {
-    span: 'week',
+    span: opts.span || 'week',
     end: 0,
-    group: '',
     category: opts.category || '',
-    trigger: '',
-    person: '',
+    person: opts.person || '',
     address: '',
     q: '',
   };
+  const DEFAULTS = { span: 'week', category: '', person: '', address: '', q: '' };
   const admin = isAdmin();
-  const bar = filterBar(f);
-  const prev = el('button', { type: 'button', class: 'btn-pill-toggle is-small' }, t('actlog.earlier', 'Earlier'));
-  const next = el('button', { type: 'button', class: 'btn-pill-toggle is-small' }, t('actlog.later', 'Later'));
-  const range = el('span', { class: 'actlog-range', 'aria-live': 'polite' });
-  const csv = el(
-    'button',
-    { type: 'button', class: 'btn-pill-toggle is-small' },
-    t('actlog.export_csv', 'Save as CSV')
-  );
-  const json = el(
-    'button',
-    { type: 'button', class: 'btn-pill-toggle is-small' },
-    t('actlog.export_json', 'Save as JSON')
-  );
-  const list = el('ol', { class: 'actlog-list', 'aria-label': t('actlog.title', 'Activity') });
-  const msg = el('p', { class: 'kb-sub actlog-msg', role: 'status' });
-  const more = /** @type {HTMLButtonElement} */ (
-    el('button', { type: 'button', class: 'btn-pill-toggle' }, t('actlog.older', 'Older'))
-  );
-  more.hidden = true;
+  const all = mayReadAll();
+  const rowOpts = { admin, full: all, friendly: Boolean(opts.friendly) };
+  host.hidden = false;
+  host.classList.add('actlog', 'actlog--household');
+  host.innerHTML = html`
+    <div class="actlog-top">
+      <p class="kb-sub actlog-seen" data-actlog-seen></p>
+      <details class="actlog-dl">
+        <summary class="btn-pill-toggle">${t('actv.download', 'Download these')}</summary>
+        <div class="actlog-dl-menu">
+          <button type="button" class="btn-pill-toggle" data-save="csv">${t('actlog.export_csv', 'Save as CSV')}</button>
+          <button type="button" class="btn-pill-toggle" data-save="json">${t('actlog.export_json', 'Save as JSON')}</button>
+        </div>
+      </details>
+    </div>
+    <div class="actlog-week-mount"></div>
+    <div class="actlog-filters">
+      ${chipRow('when', t('actv.when', 'When'), WHEN, f.span)}
+      ${all ? chipRow('cat', t('actv.kind', 'Type'), kindChips(true), f.category, true) : ''}
+      <div class="actlog-who-mount"></div>
+      <div class="actlog-search-row">
+        <input type="search" class="tz-select-input actlog-q" placeholder="${t('actlog.search', 'Search the activity')}" aria-label="${t('actlog.search', 'Search the activity')}" data-i18n-aria-label="actlog.search">
+        <span class="actlog-marks"></span>
+        <button type="button" class="btn-pill-toggle actlog-clear" hidden>${t('actv.clear', 'Clear')}</button>
+      </div>
+    </div>
+    <div class="actlog-state-mount"></div>
+    <ol class="actlog-list" aria-label="${t('actv.household', 'Household')}" data-i18n-aria-label="actv.household"></ol>
+    <button type="button" class="btn-pill-toggle actlog-older" hidden>${t('actv.older', 'Show older')}</button>
+    <p class="kb-sub actlog-kept" data-actlog-kept></p>`;
+  const $ = (sel) => /** @type {HTMLElement} */ (host.querySelector(sel));
+  const list = $('.actlog-list');
+  const state = $('.actlog-state-mount');
+  const older = /** @type {HTMLButtonElement} */ ($('.actlog-older'));
+  const q = /** @type {HTMLInputElement} */ ($('.actlog-q'));
+  const rowsByKey = new Map();
   let cursor = null;
   let ticket = 0;
 
-  function readBar() {
-    f.q = bar.q.value;
-    f.person = bar.person.value;
-    f.address = bar.address.value;
-    f.category = bar.category.value;
-    f.trigger = bar.trigger.value;
-    f.span = bar.span.value;
-    f.group = bar.group.value;
+  function drawFilters() {
+    pressChip(host, 'when', f.span);
+    pressChip(host, 'cat', f.category);
+    pressChip(host, 'who', f.person);
+    $('.actlog-marks').innerHTML = marksHtml({
+      ...f,
+      person: host.querySelector(`[data-who="${CSS.escape(f.person)}"]`) ? '' : f.person,
+    });
+    $('.actlog-clear').hidden = Object.entries(DEFAULTS).every(([k, v]) => f[k] === v);
+    host
+      .querySelectorAll('[data-chips]')
+      .forEach((row) =>
+        row.classList.toggle(
+          'is-on',
+          Boolean(row.querySelector('.active:not([data-when="week"]):not([data-cat=""]):not([data-who=""])'))
+        )
+      );
   }
 
-  function drawRange() {
-    range.textContent = rangeLabel(f, now());
-    const all = !SPANS[f.span];
-    prev.hidden = all;
-    next.hidden = all;
-    /** @type {HTMLButtonElement} */ (next).disabled = !f.end;
-  }
-
-  function onAction(ev) {
-    const b = /** @type {HTMLElement} */ (ev.target).closest('[data-act]');
-    if (!b) return;
-    const li = /** @type {HTMLElement} */ (b.closest('.actlog-row'));
-    const row = rowsByKey.get(li?.dataset.key || '');
-    if (!row) return;
-    const act = /** @type {HTMLElement} */ (b).dataset.act;
-    if (act === 'person') {
-      bar.person.value = row.person;
-      load(false);
-    } else if (act === 'address') {
-      bar.address.value = row.address;
-      load(false);
-    } else if (act === 'block') blockAddress(row.address);
-  }
-
-  const rowsByKey = new Map();
-
-  function drawRows(items, append) {
-    if (!append) {
-      list.replaceChildren();
-      rowsByKey.clear();
+  async function loadWho() {
+    try {
+      const p = activityParams({ ...f, person: '' }, now());
+      p.set('by', 'person');
+      const res = await api.get(`/api/activity/groups?${p}`);
+      $('.actlog-who-mount').innerHTML = facesHtml(res.groups, f.person);
+      drawFilters();
+    } catch {
+      $('.actlog-who-mount').innerHTML = '';
     }
-    let day = list.dataset.day || '';
-    for (const row of items) {
-      rowsByKey.set(row.key, row);
-      const label = dayLabel(row.ts);
-      if (label !== day) {
-        day = label;
-        list.append(el('li', { class: 'actlog-day', role: 'presentation' }, label));
-      }
-      list.append(entryRow(row, { admin }));
-    }
-    list.dataset.day = day;
   }
 
-  function drawGroups(groups) {
-    list.replaceChildren();
-    rowsByKey.clear();
-    list.dataset.day = '';
-    for (const g of groups) {
-      const li = el('li', { class: 'actlog-group' });
-      li.innerHTML = html`<button type="button" class="actlog-line">
-        <span class="actlog-main">
-          <span class="actlog-what">${g.key || t('actlog.nobody', 'No one named')}</span>
-          <span class="actlog-sub">${t('actlog.last_seen', 'Last {when}', { when: formatDateTime(g.last) })}</span>
-        </span>
-        <span class="kb-tag kb-tag--plain">${t('actlog.count', 'Entries: {n}', { n: g.count })}</span>
-      </button>`;
-      li.querySelector('button')?.addEventListener('click', () => {
-        if (f.group === 'person') bar.person.value = g.key;
-        else bar.address.value = g.key;
-        bar.group.value = '';
-        load(false);
-      });
-      list.append(li);
+  async function loadWeek() {
+    try {
+      const res = await api.get('/api/activity/summary');
+      $('.actlog-week-mount').innerHTML = weekCardHtml(res.counts);
+    } catch {
+      $('.actlog-week-mount').innerHTML = '';
     }
   }
 
   async function load(append = false) {
-    readBar();
-    drawRange();
+    drawFilters();
     const mine = ++ticket;
     const p = activityParams(f, now());
-    msg.textContent = '';
+    p.set('limit', '100');
+    if (append && cursor) p.set('cursor', cursor);
+    if (!append) {
+      list.setAttribute('aria-busy', 'true');
+      list.classList.add('is-loading');
+      state.innerHTML = list.children.length ? '' : stateHtml('loading', t('actv.loading', 'Loading the activity…'));
+    }
     try {
-      if (f.group) {
-        p.set('by', f.group);
-        const res = await api.get(`/api/activity/groups?${p}`);
-        if (mine !== ticket) return;
-        drawGroups(res.groups || []);
-        more.hidden = true;
-        if (!(res.groups || []).length) msg.textContent = t('actlog.none', 'Nothing in this period matches.');
-        return;
-      }
-      p.set('limit', '100');
-      if (append && cursor) p.set('cursor', cursor);
       const res = await api.get(`/api/activity?${p}`);
       if (mine !== ticket) return;
+      if (res.files_only)
+        $('[data-actlog-seen]').textContent = t(
+          'actv.files_only_me',
+          'You see file changes in shared folders only: no sign-ins, devices or addresses.'
+        );
       const kept = keptText(res.retention);
-      if (kept)
-        (host.closest('.actapp-view') || host)
-          .querySelectorAll('[data-actlog-kept]')
-          .forEach((k) => (k.textContent = kept));
-      drawRows(res.items || [], append);
-      cursor = res.next || null;
-      more.hidden = !cursor;
-      if (!append && !(res.items || []).length) msg.textContent = t('actlog.none', 'Nothing in this period matches.');
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) {
-        host.hidden = true; // only for administrators and Auditors
-        return;
+      if (kept) host.querySelectorAll('[data-actlog-kept]').forEach((k) => (k.textContent = kept));
+      if (!append) {
+        list.replaceChildren();
+        list.dataset.day = '';
+        rowsByKey.clear();
       }
-      msg.textContent = t('actlog.load_failed', "Couldn't load the activity: {error}", { error: err?.message || '' });
+      for (const row of res.items || []) rowsByKey.set(row.key, row);
+      drawDays(list, res.items || [], rowOpts);
+      cursor = res.next || null;
+      older.hidden = !cursor;
+      state.innerHTML =
+        !append && !(res.items || []).length
+          ? stateHtml('empty', emptyText(f), f.span === 'all' ? '' : t('actv.further', 'Look further back'))
+          : '';
+    } catch (err) {
+      if (mine !== ticket) return;
+      list.replaceChildren();
+      older.hidden = true;
+      state.innerHTML =
+        err instanceof ApiError && err.status === 403
+          ? stateHtml(
+              'denied',
+              t(
+                'actv.denied',
+                "Only administrators and Viewers see the household's activity. Your own is under My activity."
+              )
+            )
+          : stateHtml(
+              'error',
+              t('actlog.load_failed', "Couldn't load the activity: {error}", { error: err?.message || '' }),
+              t('actv.retry', 'Try again')
+            );
+    } finally {
+      if (mine === ticket) {
+        list.removeAttribute('aria-busy');
+        list.classList.remove('is-loading');
+      }
     }
+  }
+
+  function setFilter(changes) {
+    Object.assign(f, changes);
+    load(false);
+    if ('span' in changes || 'category' in changes || 'q' in changes) loadWho();
+  }
+
+  host.onclick = (ev) => {
+    const el = /** @type {HTMLElement} */ (ev.target);
+    const chip = /** @type {HTMLElement | null} */ (el.closest('[data-when],[data-cat],[data-who]'));
+    if (chip) {
+      if (chip.dataset.when !== undefined) setFilter({ span: chip.dataset.when, end: 0 });
+      else if (chip.dataset.cat !== undefined) setFilter({ category: chip.dataset.cat });
+      else setFilter({ person: chip.dataset.who || '' });
+      return;
+    }
+    const unmark = /** @type {HTMLElement | null} */ (el.closest('[data-unmark]'))?.dataset.unmark;
+    if (unmark) {
+      if (unmark === 'q') q.value = '';
+      setFilter({ [unmark]: '' });
+      return;
+    }
+    if (el.closest('.actlog-clear')) {
+      q.value = '';
+      setFilter({ ...DEFAULTS });
+      return;
+    }
+    if (el.closest('[data-state-act]')) {
+      if (state.querySelector('.is-empty')) setFilter({ span: wider(f.span) });
+      else load(false);
+      return;
+    }
+    const save = /** @type {HTMLElement | null} */ (el.closest('[data-save]'))?.dataset.save;
+    if (save) {
+      saveAs(save);
+      return;
+    }
+    const act = /** @type {HTMLElement | null} */ (el.closest('[data-act]'));
+    if (act) onAction(act);
+  };
+
+  function onAction(b) {
+    const row = rowsByKey.get(/** @type {HTMLElement} */ (b.closest('.actlog-row'))?.dataset.key || '');
+    if (!row) return;
+    const what = b.dataset.act;
+    if (what === 'person') setFilter({ person: row.person });
+    else if (what === 'address') setFilter({ address: row.address });
+    else if (what === 'block') blockAddress(row.address);
   }
 
   function blockAddress(ip) {
@@ -366,10 +422,10 @@ export async function renderActivityLog(host = document.getElementById('activity
   }
 
   async function saveAs(format) {
-    readBar();
     const p = activityParams(f, now());
     p.set('format', format);
     const day = new Date(now() * 1000).toISOString().slice(0, 10);
+    /** @type {HTMLDetailsElement} */ ($('.actlog-dl')).open = false;
     try {
       await api.downloadBlob(`/api/activity/export?${p}`, `kiboto-activity-${day}.${format}`, {
         onHeaders: (headers) => {
@@ -394,52 +450,40 @@ export async function renderActivityLog(host = document.getElementById('activity
   }
 
   let timer = null;
-  const later = () => {
+  q.addEventListener('input', () => {
     clearTimeout(timer);
-    timer = setTimeout(() => load(false), 300);
-  };
-  for (const input of [bar.q, bar.person, bar.address]) input.addEventListener('input', later);
-  for (const s of [bar.category, bar.trigger, bar.group]) s.addEventListener('change', () => load(false));
-  bar.span.addEventListener('change', () => {
-    f.end = 0;
-    load(false);
+    timer = setTimeout(() => setFilter({ q: q.value.trim() }), 300);
   });
-  prev.addEventListener('click', () => {
-    f.end = (f.end || now()) - SPANS[f.span];
-    load(false);
-  });
-  next.addEventListener('click', () => {
-    const end = (f.end || now()) + SPANS[f.span];
-    f.end = end >= now() - 60 ? 0 : end;
-    load(false);
-  });
-  csv.addEventListener('click', () => saveAs('csv'));
-  json.addEventListener('click', () => saveAs('json'));
-  more.addEventListener('click', () => load(true));
-  list.addEventListener('click', onAction);
-
-  /** The intro: what the timeline holds; how long it is kept follows once the server says. */
-  function intro() {
-    const p = el(
-      'div',
-      { class: 'kb-sub is-spaced' },
-      t(
-        'actlog.what',
-        'Everything Kiboto recorded: sign-ins, every change made through Kiboto, file activity and system events.'
-      ) + ' '
-    );
-    p.append(el('span', { 'data-actlog-kept': '' }));
-    return p;
-  }
-
-  host.hidden = false;
-  host.classList.add('actlog');
-  const head = opts.compact ? [] : [el('div', { class: 'kb-title' }, t('actlog.title', 'Activity')), intro()];
-  const filters = el('div', { class: 'actlog-filters' });
-  filters.append(bar.q, bar.person, bar.address, bar.category, bar.trigger);
-  const when = el('div', { class: 'actlog-when' });
-  when.append(bar.span, prev, range, next, bar.group, csv, json);
-  host.replaceChildren(...head, filters, when, msg, list, more);
+  older.addEventListener('click', () => load(true));
+  api
+    .get('/api/activity/options')
+    .then((o) => {
+      const line = seenByText(o.readers, opts.roleName || ((r) => r.name));
+      if (line && all) $('[data-actlog-seen]').textContent = line;
+    })
+    .catch(() => {});
+  loadWeek();
+  loadWho();
   await load(false);
-  return { load, filters: f, bar };
+  return { load, filters: f, setFilter };
+}
+
+/** The empty list's words: what was looked through. */
+function emptyText(f) {
+  const words = {
+    day: t('actv.none_day', 'Nothing today.'),
+    week: t('actv.none_week', 'Nothing in the last 7 days.'),
+    month: t('actv.none_month', 'Nothing in the last 30 days.'),
+    year: t('actv.none_year', 'Nothing in the last year.'),
+  };
+  return (
+    (f.category || f.person || f.address || f.q ? t('actv.none_match', 'Nothing matches these filters.') + ' ' : '') +
+    (words[f.span] || t('actv.none_all', 'Nothing kept yet.'))
+  );
+}
+
+/** The next wider When: Today → 7 days → 30 days → a year → everything kept. */
+export function wider(span) {
+  const order = WHEN.map(([v]) => v);
+  return order[Math.min(order.indexOf(span) + 1, order.length - 1)] || 'all';
 }

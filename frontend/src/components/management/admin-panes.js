@@ -15,11 +15,10 @@ export function loadSecurityPane() {
   import('../account-security.js').then((m) => m.installAccountSecurity()).catch(() => {});
   if (adminToo) {
     import('../guard-panel.js').then((m) => m.renderGuardPanel()).catch(() => {});
-    import('../activity-settings.js').then((m) => m.renderActivitySettings()).catch(() => {}); // syslog, alerts
     fetchAndRenderSecurityPosture();
   }
-  // Activity: one timeline for administrators and Auditors (it replaced File activity, FEAT-12); it
-  // opens in the Activity app, and this card leads there
+  // Activity lives only in its own app (with its syslog copy and alerts under its Settings); this card
+  // leads there, for everyone who reads the household's activity
   import('../activity-log.js').then((m) => m.maySeeActivity() && m.renderActivityLink()).catch(() => {});
   return adminToo;
 }
@@ -34,7 +33,7 @@ export function loadAccountPane() {
   // the password form and Sign out: settings.js wires them only at the desktop, never on a phone
   import('../account-security.js').then((m) => m.installAccountSecurity()).catch(() => {});
   import('./user-data.js').then((m) => m.installMyData()).catch(() => {}); // your data (B8)
-  import('../my-activity.js').then((m) => m.renderMyActivity()).catch(() => {}); // their own sign-ins and changes
+  import('../my-activity.js').then((m) => m.renderMyActivityLink()).catch(() => {}); // a way to the Activity app
   const videos = document.getElementById('acc-open-video-settings'); // own TMDb/OpenSubtitles keys live there (setui-b)
   if (videos) videos.onclick = () => KibotoEventBus.emit('app:open', { id: 'videos', view: 'settings' });
   import('./photo-settings-row.js').then((m) => m.installPhotoSettingsRow()).catch(() => {}); // a way to Photo settings

@@ -320,7 +320,10 @@ export const ROLE_CHOICES = () => [
   ],
   [
     'storage_admin',
-    t('role.storage_admin_option', 'Storage admin: drives, pools and shares, and can open every private folder'),
+    t(
+      'role.storage_admin_option',
+      'Storage admin: drives, pools and shares, can open every private folder, and sees file changes in shared folders'
+    ),
   ],
   [
     'backup_operator',

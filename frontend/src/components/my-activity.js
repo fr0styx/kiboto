@@ -1,24 +1,29 @@
 /**
- * My activity (Settings → My account): every person's own sign-ins, with the device and the
- * address, and the changes they made, newest first. The server reads the account from the
- * session (/api/activity/mine), so nobody sees anyone else's entries. "This wasn't me" leads to
- * what already helps: a new password, and signing out every other device; and it lists what else
- * signs in as the person (passkeys, access tokens, the shared folders password), each with a link
- * to where it is removed or changed.
+ * My activity (the Activity app; everyone): a person's own sign-ins and the changes they made, in
+ * plain sentences by day, newest first. The server reads the account from the session
+ * (/api/activity/mine), so nobody sees anyone else's entries. "Needs a look" puts sign-ins from a
+ * new device and repeated wrong passwords on top ("This was me", "Sign out that device"); the
+ * devices signed in now sit beside the list; "Who else can see this" says it truly. A kid gets a
+ * plain list without devices or addresses, with this week's counts on top. "This wasn't me" leads
+ * to a new password and signing out every other device, and lists what else signs in as the person.
  */
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { formatDateTime } from '../format.js';
 import { html } from '../html.js';
-import { dayLabel } from './events.js';
-import { entryRow, isAdmin } from './activity-rows.js';
+import { showToast, showDangerConfirm } from '../toast.js';
+import { deviceName } from '../device-name.js';
+import { WHEN, chipRow, drawDays, isAdmin, placeWord, pressChip, stateHtml, timeText } from './activity-rows.js';
 
 export const CHIPS = [
   ['', 'actlog.cat.any', 'Everything'],
   ['signins', 'actlog.cat.signins', 'Sign-ins'],
   ['settings', 'actlog.cat.settings', 'Settings'],
   ['files', 'actlog.cat.files', 'Files'],
+  ['apps', 'actlog.cat.apps', 'Apps'],
+  ['storage', 'actlog.cat.storage', 'Storage'],
 ];
+const SPAN_SECS = { day: 86400, week: 7 * 86400, month: 30 * 86400, year: 365 * 86400, all: 0 };
 
 // Kiboto's own roles by their names in the role list; a household's own role keeps the name it was given
 const ROLE_NAMES = {
@@ -32,16 +37,32 @@ const ROLE_NAMES = {
   guest: ['role.guest', 'Guest'],
 };
 
+/** A role by its name in the reader's language (Kiboto's own) or the name the household gave it. */
+export function roleName(r) {
+  return ROLE_NAMES[r.id] ? t(ROLE_NAMES[r.id][0], ROLE_NAMES[r.id][1]) : r.name;
+}
+
 /**
- * Who else sees a person's entries: every role that holds audit:read today, as the server lists
- * them (GET /api/activity/mine `readers`). The words named administrators and Viewers only, and
- * left out Storage admins and any role the household made (Activity audit).
- * @param {{ id: string, name: string }[] | undefined} readers
+ * Who else sees a person's entries, as the server lists the roles (GET /api/activity/mine
+ * `readers`): all of them (audit:read), or only file changes in shared folders (`files_only`,
+ * Storage admins, 9 Dec answers). The words had named administrators and Viewers only.
+ * @param {{ id: string, name: string, files_only?: boolean }[] | undefined} readers
  */
 export function readersText(readers) {
   if (!readers?.length) return '';
-  const names = readers.map((r) => (ROLE_NAMES[r.id] ? t(ROLE_NAMES[r.id][0], ROLE_NAMES[r.id][1]) : r.name));
-  return t('actlog.mine_who', 'Besides you, people with these roles see them: {roles}.', { roles: names.join(', ') });
+  const all = readers.filter((r) => !r.files_only).map(roleName);
+  const files = readers.filter((r) => r.files_only).map(roleName);
+  const out = [];
+  if (all.length)
+    out.push(
+      t('actlog.mine_who', 'Besides you, people with these roles see them: {roles}.', { roles: all.join(', ') })
+    );
+  if (files.length)
+    out.push(
+      t('actv.mine_files', '{roles} see only your file changes in shared folders.', { roles: files.join(', ') })
+    );
+  out.push(t('actv.mine_nobody', 'Nobody can change or delete it, you included.'));
+  return out.join(' ');
 }
 
 /** Puts the password fields of My account in view and the cursor in the first one. */
@@ -153,34 +174,261 @@ export async function goTo(go, before = null) {
   return run();
 }
 
+/** The person's own Activity settings (Activity → Settings → For me). */
+export function myPrefs(user = /** @type {any} */ (globalThis).kibotoUser) {
+  const prefs = (user && (user.preferences || user.user?.preferences)) || {};
+  return { open: 'mine', times: 'friendly', mail_new_device: false, ok: [], ...(prefs.activity || {}) };
+}
+
+/** Keeps the person's Activity settings with their account (and in the copy this page holds). */
+export function saveMyPrefs(changes, user = /** @type {any} */ (globalThis).kibotoUser) {
+  const next = { ...myPrefs(user), ...changes };
+  if (user) {
+    const holder = user.preferences ? user : user.user?.preferences ? user.user : user;
+    holder.preferences = { ...(holder.preferences || {}), activity: next };
+  }
+  return api.put('/api/auth/me/preferences', { activity: next }).then(() => next);
+}
+
+/** Whether the signed-in person is a kid: their list is plain (no devices, addresses or download). */
+export function isKid(user = /** @type {any} */ (globalThis).kibotoUser) {
+  return String(user?.role_id || user?.user?.role_id || '') === 'kid';
+}
+
+/** "Needs a look": the attention items not marked "This was me" (GET /api/activity/mine/attention). */
+export function attentionItems(att, ok = [], { plain = false } = {}) {
+  const out = [];
+  const place = (x) =>
+    plain || !(x.address || x.outside)
+      ? ''
+      : x.outside
+        ? t('actv.outside', 'from outside the home')
+        : t('actv.at_home', 'at home');
+  for (const d of att?.new_devices || [])
+    if (!ok.includes(d.key))
+      out.push({
+        key: d.key,
+        kind: 'device',
+        device: plain ? '' : d.device,
+        title: t('actv.look_device', "You signed in on a device this NAS hadn't seen before"),
+        sub: [plain ? '' : d.device, timeText(d.ts), place(d)].filter(Boolean).join(' · '),
+      });
+  const w = att?.wrong_passwords;
+  if (w && !ok.includes(w.key))
+    out.push({
+      key: w.key,
+      kind: 'wrong',
+      title: t('actv.look_wrong', 'Wrong passwords for your account: {n}', { n: w.count }),
+      sub: [formatDateTime(w.ts), plain ? '' : w.device, place(w)].filter(Boolean).join(' · '),
+    });
+  return out;
+}
+
+function lookHtml(items) {
+  if (!items.length) return '';
+  return html`<section class="actlog-look" aria-labelledby="actlog-look-h">
+    <h3 class="actlog-h" id="actlog-look-h">${t('actv.needs_look', 'Needs a look')}</h3>
+    ${items.map(
+      (i) => html`<div class="actlog-look-item" data-look="${i.key}">
+        <div class="actlog-look-text"><b>${i.title}</b><span>${i.sub}</span></div>
+        <div class="actlog-actions">
+          <button type="button" class="btn-pill-toggle" data-ok="${i.key}">${t('actv.was_me', 'This was me')}</button>
+          ${
+            i.kind === 'device' && i.device
+              ? html`<button type="button" class="btn-pill-toggle is-danger" data-signout-device="${i.device}">${t('actv.sign_out_device', 'Sign out that device')}</button>`
+              : html`<button type="button" class="btn-pill-toggle" data-go="password">${t('actv.change_pw', 'Change password')}</button>`
+          }
+        </div>
+      </div>`
+    )}
+  </section>`;
+}
+
+/** The devices signed in now (GET /api/auth/sessions), each with Sign out; this one says so. */
+export function devicesHtml(sessions) {
+  const list = sessions || [];
+  if (!list.length) return '';
+  return html`<section class="actlog-devices" aria-labelledby="actlog-dev-h">
+    <h3 class="actlog-h" id="actlog-dev-h">${t('actv.signed_in_now', 'Signed in now')} <span class="actlog-n">${list.length}</span></h3>
+    <ul>${list.map(
+      (s) => html`<li class="actlog-device">
+        <span class="actlog-device-t"><b>${deviceName(s.user_agent) || t('actv.unknown_device', 'A device')}</b>
+        <span>${[s.ip_address ? placeWord(s.ip_address) : '', s.last_active_at ? formatDateTime(s.last_active_at) : ''].filter(Boolean).join(' · ')}</span></span>
+        ${
+          s.is_current
+            ? html`<span class="actlog-this">${t('actv.this_one', 'This one')}</span>`
+            : html`<button type="button" class="btn-pill-toggle" data-signout="${s.session_id_hash}">${t('actv.sign_out', 'Sign out')}</button>`
+        }
+      </li>`
+    )}</ul>
+    ${list.length > 1 ? html`<button type="button" class="btn-pill-toggle is-danger" data-signout-others>${t('users.sign_out_others', 'Sign out everywhere else')}</button>` : ''}
+    <p class="kb-sub">${t('actv.places_note', 'At home or outside is read from the network address.')}</p>
+  </section>`;
+}
+
+/** The words under the list: how long entries are kept, and that the home folder never is. */
+export function mineKeptText(r) {
+  const years = (d) =>
+    d === 365
+      ? t('actv.a_year', 'a year')
+      : d === 730
+        ? t('actv.two_years', 'two years')
+        : t('actlog.days', '{n, plural, one {# day} other {# days}}', { n: d });
+  const signins = r?.signins ? years(r.signins) : t('actv.until_deleted', 'until deleted');
+  const files = years(r?.files || 90);
+  return t(
+    'actv.mine_kept',
+    'Sign-ins and settings are kept for {signins}, file changes for {files}. Your home folder is never recorded.',
+    { signins, files }
+  );
+}
+
 /**
  * @param {HTMLElement | null} host
- * @param {{ before?: () => Promise<unknown> }} [opts] `before` runs ahead of "This wasn't me" and
- *   "My signed-in devices": the Activity app opens Settings → My account with it, where they live.
+ * @param {{ before?: () => Promise<unknown> }} [opts] `before` runs ahead of the buttons that lead to
+ *   Settings → My account (a new password, passkeys): the Activity app opens it with it.
  */
 export async function renderMyActivity(host = document.getElementById('my-activity-mount'), opts = {}) {
   if (!host) return null;
-  let category = '';
+  const kid = isKid();
+  const f = { span: 'week', category: '' };
   let cursor = null;
+  let ticket = 0;
   host.classList.add('actlog', 'actlog--mine');
+  host.classList.toggle('is-kid', kid);
   host.innerHTML = html`
-    <p class="kb-sub">${t('actlog.mine_what', 'Your own sign-ins, with the device and the address, and the changes you made.')} <span data-actlog-readers></span></p>
-    <div class="actlog-chips" role="group" data-i18n-aria-label="actlog.category" aria-label="${t('actlog.category', 'Category')}">
-      ${CHIPS.map(
-        ([value, key, en]) =>
-          html`<button type="button" class="btn-pill-toggle history-chip${value ? '' : ' active'}" data-cat="${value}" aria-pressed="${value ? 'false' : 'true'}">${t(key, en)}</button>`
-      )}
-      <button type="button" class="btn-pill-toggle is-small" data-go="devices">${t('actlog.my_devices', 'My signed-in devices')}</button>
+    <p class="kb-sub">${kid ? t('actv.kid_what', 'What you did with your account.') : t('actv.mine_what', 'Everything done with your account, on any device.')}</p>
+    <div class="actlog-week-mount"></div>
+    <div class="actlog-look-mount"></div>
+    <div class="actlog-mine-grid">
+      <div class="actlog-mine-main">
+        <div class="actlog-filters">
+          ${chipRow('when', t('actv.when', 'When'), WHEN, f.span)}
+          ${chipRow('cat', t('actv.kind', 'Type'), CHIPS, f.category, true)}
+          <button type="button" class="btn-pill-toggle actlog-clear" hidden>${t('actv.clear', 'Clear')}</button>
+        </div>
+        <div class="actlog-state-mount"></div>
+        <ol class="actlog-list" data-i18n-aria-label="account.my_activity" aria-label="${t('account.my_activity', 'My activity')}"></ol>
+        <button type="button" class="btn-pill-toggle actlog-older" hidden>${t('actv.older', 'Show older')}</button>
+        <p class="kb-sub actlog-kept" data-actlog-kept></p>
+      </div>
+      <aside class="actlog-mine-side">
+        <div class="actlog-devices-mount"></div>
+        <section class="actlog-who-sees" aria-labelledby="actlog-who-h">
+          <h3 class="actlog-h" id="actlog-who-h">${t('actv.who_sees', 'Who else can see this')}</h3>
+          <p class="kb-sub" data-actlog-readers></p>
+        </section>
+      </aside>
     </div>
-    <p class="kb-sub actlog-msg" role="status"></p>
-    <ol class="actlog-list" data-i18n-aria-label="account.my_activity" aria-label="${t('account.my_activity', 'My activity')}"></ol>
-    <button type="button" class="btn-pill-toggle actlog-older" hidden>${t('actlog.older', 'Older')}</button>
-    <div class="actlog-notme kb-box">
+    ${kid ? '' : notMeHtml()}`;
+  const $ = (sel) => /** @type {HTMLElement} */ (host.querySelector(sel));
+  const list = $('.actlog-list');
+  const state = $('.actlog-state-mount');
+  const older = /** @type {HTMLButtonElement} */ ($('.actlog-older'));
+  const rowOpts = { mine: true, actions: false, admin: isAdmin(), plain: kid, friendly: myPrefs().times !== 'exact' };
+
+  async function load(append = false) {
+    pressChip(host, 'when', f.span);
+    pressChip(host, 'cat', f.category);
+    $('.actlog-clear').hidden = f.span === 'week' && !f.category;
+    const mine = ++ticket;
+    const p = new URLSearchParams({ limit: '50' });
+    if (f.category) p.set('category', f.category);
+    if (SPAN_SECS[f.span]) p.set('since', String(Math.floor(Date.now() / 1000 - SPAN_SECS[f.span])));
+    if (append && cursor) p.set('cursor', cursor);
+    if (!append) {
+      list.setAttribute('aria-busy', 'true');
+      if (!list.children.length) state.innerHTML = stateHtml('loading', t('actv.loading', 'Loading the activity…'));
+    }
+    let res;
+    try {
+      res = await api.get(`/api/activity/mine?${p}`);
+    } catch (err) {
+      if (mine !== ticket) return;
+      list.removeAttribute('aria-busy');
+      state.innerHTML = stateHtml(
+        'error',
+        t('actlog.load_failed', "Couldn't load the activity: {error}", { error: err?.message || '' }),
+        t('actv.retry', 'Try again')
+      );
+      return;
+    }
+    if (mine !== ticket) return;
+    list.removeAttribute('aria-busy');
+    $('[data-actlog-readers]').textContent = readersText(res.readers);
+    $('[data-actlog-kept]').textContent = mineKeptText(res.retention);
+    if (!append) {
+      list.replaceChildren();
+      list.dataset.day = '';
+    }
+    drawDays(list, res.items || [], rowOpts);
+    cursor = res.next || null;
+    older.hidden = !cursor;
+    state.innerHTML =
+      !append && !(res.items || []).length
+        ? stateHtml(
+            'empty',
+            f.span === 'all' && !f.category
+              ? t('actlog.mine_none', 'Nothing recorded for you yet.')
+              : t('actv.mine_none_here', 'Nothing here for you in this time.'),
+            f.span === 'all' ? '' : t('actv.further', 'Look further back')
+          )
+        : '';
+  }
+
+  async function loadSide() {
+    try {
+      const att = await api.get('/api/activity/mine/attention');
+      $('.actlog-look-mount').innerHTML = lookHtml(attentionItems(att, myPrefs().ok, { plain: kid }));
+    } catch {
+      $('.actlog-look-mount').innerHTML = '';
+    }
+    if (kid) {
+      api
+        .get('/api/activity/mine/summary')
+        .then((s) => ($('.actlog-week-mount').innerHTML = kidWeekHtml(s.counts)))
+        .catch(() => {});
+      return;
+    }
+    try {
+      $('.actlog-devices-mount').innerHTML = devicesHtml((await api.get('/api/auth/sessions')).sessions);
+    } catch {
+      $('.actlog-devices-mount').innerHTML = '';
+    }
+  }
+
+  host.onclick = (ev) =>
+    onMineClick(/** @type {HTMLElement} */ (ev.target), { f, load, loadSide, state, before: opts.before });
+  older.addEventListener('click', () => load(true));
+  const ways = /** @type {HTMLDetailsElement | null} */ (host.querySelector('.actlog-ways-box'));
+  ways?.addEventListener('toggle', () => {
+    if (ways.open && !ways.dataset.loaded) loadWaysIn(ways);
+  });
+  loadSide();
+  await load(false);
+  return { load, filters: f };
+}
+
+/** This week's counts in a kid's words, above their list. */
+export function kidWeekHtml(c) {
+  if (!c) return '';
+  const total = Object.entries(c)
+    .filter(([k]) => !['failed_signins', 'new_devices'].includes(k))
+    .reduce((n, [, v]) => n + (Number(v) || 0), 0);
+  return html`<section class="actlog-week is-kid" aria-label="${t('actv.this_week', 'This week')}" data-i18n-aria-label="actv.this_week"><h3 class="actlog-h">${t('actv.this_week', 'This week')}</h3><ul>
+    <li><b>${c.signins || 0}</b> <span>${t('actv.wk_signins', 'sign-ins')}</span></li>
+    <li><b>${c.files || 0}</b> <span>${t('actv.wk_files', 'files changed')}</span></li>
+    <li><b>${total}</b> <span>${t('actv.wk_all', 'things in all')}</span></li>
+  </ul></section>`;
+}
+
+function notMeHtml() {
+  return html`<div class="actlog-notme kb-box">
       <div class="actlog-notme-title">${t('actlog.not_me', "This wasn't me")}</div>
       <p class="kb-sub">${t('actlog.not_me_desc', "If you see a sign-in or a change you don't recognise, choose a new password, then sign out every other device.")}</p>
       <div class="actlog-actions">
         <button type="button" class="btn-pill-toggle" data-go="password">${t('actlog.new_password', 'Choose a new password')}</button>
-        <button type="button" class="btn-pill-toggle is-danger" data-go="signout">${t('users.sign_out_others', 'Sign out everywhere else')}</button>
+        <button type="button" class="btn-pill-toggle is-danger" data-signout-others>${t('users.sign_out_others', 'Sign out everywhere else')}</button>
       </div>
       <details class="actlog-ways-box">
         <summary>${t('actlog.ways_title', 'What else signs in as you')}</summary>
@@ -188,72 +436,93 @@ export async function renderMyActivity(host = document.getElementById('my-activi
         <ul class="actlog-ways"></ul>
       </details>
     </div>`;
-  const list = /** @type {HTMLElement} */ (host.querySelector('.actlog-list'));
-  const msg = /** @type {HTMLElement} */ (host.querySelector('.actlog-msg'));
-  const older = /** @type {HTMLButtonElement} */ (host.querySelector('.actlog-older'));
-  const admin = isAdmin();
+}
 
-  async function load(append = false) {
-    const p = new URLSearchParams({ limit: '50' });
-    if (category) p.set('category', category);
-    if (append && cursor) p.set('cursor', cursor);
-    msg.textContent = '';
-    let res;
-    try {
-      res = await api.get(`/api/activity/mine?${p}`);
-    } catch (err) {
-      msg.textContent = t('actlog.load_failed', "Couldn't load the activity: {error}", { error: err?.message || '' });
-      return;
-    }
-    const who = readersText(res.readers);
-    if (who) /** @type {HTMLElement} */ (host.querySelector('[data-actlog-readers]')).textContent = who;
-    if (!append) {
-      list.replaceChildren();
-      list.dataset.day = '';
-    }
-    let day = list.dataset.day || '';
-    for (const row of res.items || []) {
-      const label = dayLabel(row.ts);
-      if (label !== day) {
-        day = label;
-        const h = document.createElement('li');
-        h.className = 'actlog-day';
-        h.setAttribute('role', 'presentation');
-        h.textContent = label;
-        list.append(h);
-      }
-      list.append(entryRow(row, { mine: true, actions: false, admin }));
-    }
-    list.dataset.day = day;
-    cursor = res.next || null;
-    older.hidden = !cursor;
-    if (!append && !(res.items || []).length) msg.textContent = t('actlog.mine_none', 'Nothing recorded for you yet.');
+/** Signs out every session of this account on a device of that kind, after asking. */
+export async function signOutDevice(device, after = () => {}) {
+  const { sessions } = await api.get('/api/auth/sessions');
+  const hits = (sessions || []).filter((s) => !s.is_current && deviceName(s.user_agent) === device);
+  if (!hits.length) {
+    showToast(t('actv.device_gone', 'That device is not signed in any more.'), 'info');
+    return 0;
   }
+  return new Promise((resolve) =>
+    showDangerConfirm(
+      t('actv.sign_out_device', 'Sign out that device'),
+      t('actv.sign_out_device_q', '{device} will have to sign in again. Sign it out?', { device }),
+      async () => {
+        for (const s of hits) await api.delete(`/api/auth/sessions/${encodeURIComponent(s.session_id_hash)}`);
+        showToast(t('actv.signed_out', '{device} is signed out', { device }), 'success');
+        after();
+        resolve(hits.length);
+      }
+    )
+  );
+}
 
-  // one listener however often My account opens: the newest render's replaces the last one
-  host.onclick = (ev) => {
-    const target = /** @type {HTMLElement} */ (ev.target);
-    const chip = /** @type {HTMLElement | null} */ (target.closest('[data-cat]'));
-    if (chip) {
-      category = chip.dataset.cat || '';
-      host.querySelectorAll('[data-cat]').forEach((c) => {
-        const on = c === chip;
-        c.classList.toggle('active', on);
-        c.setAttribute('aria-pressed', on ? 'true' : 'false');
-      });
-      load(false);
-      return;
+/** Signs out every other device, after asking (the same as My account's button). */
+export function signOutEverywhereElse(after = () => {}) {
+  showDangerConfirm(
+    t('users.sign_out_others', 'Sign out everywhere else'),
+    t('actv.sign_out_others_q', 'Every other device and browser will have to sign in again. This one stays signed in.'),
+    async () => {
+      try {
+        await api.delete('/api/auth/sessions');
+        showToast(t('actv.signed_out_others', 'Every other device is signed out'), 'success');
+        after();
+      } catch {
+        showToast(t('users.sign_out_failed', 'That device could not be signed out. Try again.'), 'error');
+      }
     }
-    const go = /** @type {HTMLElement | null} */ (target.closest('[data-go]'))?.dataset.go;
-    if (go) goTo(go, opts.before);
-  };
-  older.addEventListener('click', () => load(true));
-  const ways = /** @type {HTMLDetailsElement} */ (host.querySelector('.actlog-ways-box'));
-  ways.addEventListener('toggle', () => {
-    if (ways.open && !ways.dataset.loaded) loadWaysIn(ways);
+  );
+}
+
+/** One click in My activity: a chip, Clear, Try again, a Needs a look answer, a sign-out, a go-button. */
+async function onMineClick(el, { f, load, loadSide, state, before }) {
+  const chip = /** @type {HTMLElement | null} */ (el.closest('[data-when],[data-cat]'));
+  if (chip) {
+    if (chip.dataset.when !== undefined) f.span = chip.dataset.when;
+    else f.category = chip.dataset.cat || '';
+    return load(false);
+  }
+  if (el.closest('.actlog-clear')) {
+    Object.assign(f, { span: 'week', category: '' });
+    return load(false);
+  }
+  if (el.closest('[data-state-act]')) {
+    if (state.querySelector('.is-empty'))
+      f.span = WHEN[Math.min(WHEN.findIndex(([v]) => v === f.span) + 1, WHEN.length - 1)][0];
+    return load(false);
+  }
+  const ok = /** @type {HTMLElement | null} */ (el.closest('[data-ok]'))?.dataset.ok;
+  if (ok) {
+    const keep = [ok, ...myPrefs().ok.filter((k) => k !== ok)].slice(0, 40);
+    el.closest('.actlog-look-item')?.remove();
+    return saveMyPrefs({ ok: keep }).catch(() => {});
+  }
+  const device = /** @type {HTMLElement | null} */ (el.closest('[data-signout-device]'))?.dataset.signoutDevice;
+  const failed = () =>
+    showToast(t('users.sign_out_failed', 'That device could not be signed out. Try again.'), 'error');
+  if (device) return signOutDevice(device, loadSide).catch(failed);
+  const one = /** @type {HTMLElement | null} */ (el.closest('[data-signout]'))?.dataset.signout;
+  if (one) {
+    await api.delete(`/api/auth/sessions/${encodeURIComponent(one)}`).catch(failed);
+    return loadSide();
+  }
+  if (el.closest('[data-signout-others]')) return signOutEverywhereElse(loadSide);
+  const go = /** @type {HTMLElement | null} */ (el.closest('[data-go]'))?.dataset.go;
+  if (go) return goTo(go, before);
+}
+
+/** My account's way to the Activity app, where the person's own activity and devices live. */
+export function renderMyActivityLink(host = document.getElementById('my-activity-mount')) {
+  if (!host) return null;
+  host.innerHTML = html`<p class="kb-sub is-spaced">${t('actv.link_mine', 'Your sign-ins, the devices signed in as you, your changes and who else can see them are in the Activity app.')}</p>
+    <button type="button" class="btn-pill-toggle is-primary" data-actapp-open>${t('actapp.open', 'Open Activity')}</button>`;
+  host.querySelector('[data-actapp-open]')?.addEventListener('click', () => {
+    import('./activity-app.js').then((m) => m.openActivityApp({ view: 'mine' })).catch(() => {});
   });
-  await load(false);
-  return { load };
+  return host;
 }
 
 /** Fills "What else signs in as you" once, when it is first opened. */

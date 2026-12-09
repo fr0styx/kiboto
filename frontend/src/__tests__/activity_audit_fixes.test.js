@@ -63,14 +63,24 @@ describe('My activity opened again and again', () => {
     const revoke = vi.fn();
     document.getElementById('btn-revoke-all-sessions')?.addEventListener('click', revoke);
     const get = vi.spyOn(api, 'get').mockResolvedValue({ items: [], next: null });
+    const del = vi.spyOn(api, 'delete').mockResolvedValue({});
+    const asks = vi.spyOn(toast, 'showDangerConfirm').mockImplementation((_t, _m, ok) => {
+      ok();
+      return /** @type {any} */ (undefined);
+    });
+    vi.spyOn(toast, 'showToast').mockImplementation(() => /** @type {any} */ (undefined));
     const host = /** @type {HTMLElement} */ (document.getElementById('m'));
     for (let i = 0; i < 3; i++) await renderMyActivity(host);
     get.mockClear();
+    const lists = () => get.mock.calls.filter(([u]) => String(u).startsWith('/api/activity/mine?'));
     /** @type {HTMLElement} */ (host.querySelector('[data-cat="signins"]')).click();
-    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(1));
-    expect(String(get.mock.calls[0][0])).toContain('category=signins');
-    /** @type {HTMLElement} */ (host.querySelector('[data-go="signout"]')).click();
-    expect(revoke).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(lists()).toHaveLength(1));
+    expect(String(lists()[0][0])).toContain('category=signins');
+    /** @type {HTMLElement} */ (host.querySelector('.actlog-notme [data-signout-others]')).click();
+    await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1));
+    expect(asks).toHaveBeenCalledTimes(1);
+    expect(del).toHaveBeenCalledWith('/api/auth/sessions');
+    expect(revoke).not.toHaveBeenCalled();
   });
 });
 

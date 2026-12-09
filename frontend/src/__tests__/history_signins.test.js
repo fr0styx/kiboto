@@ -58,49 +58,39 @@ describe('History -> Sign-ins (Activity report section 4, row 5)', () => {
     );
   });
 
-  it('the chip shows for an administrator and switches History to the Activity timeline of sign-ins', async () => {
+  it('Sign-ins and Files lead to the Activity app, already filtered; History keeps its own list', async () => {
     /** @type {any} */ (globalThis).kibotoUser = { scopes: ['*'] };
     document.body.innerHTML = '<div><div id="events-list"></div></div>';
+    vi.spyOn(api, 'get').mockResolvedValue({ items: [], next: null });
     renderEventLog([{ id: 1, ts: now, level: 'info', title: 'x', message: 'y' }]);
-    const chip = /** @type {HTMLElement} */ (document.querySelector('[data-filter="signins"]'));
-    await vi.waitFor(() => expect(chip.hidden).toBe(false));
-    const get = vi.spyOn(api, 'get').mockResolvedValue({
-      items: [
-        {
-          key: 's:1',
-          source: 'security',
-          id: 1,
-          ts: now,
-          kind: 'auth.logout',
-          person: 'anna',
-          category: 'signins',
-          trigger: 'person',
-          result: 'ok',
-        },
-      ],
-      next: null,
+    const link = /** @type {HTMLElement} */ (document.querySelector('[data-open-activity="signins"]'));
+    await vi.waitFor(() => expect(link.hidden).toBe(false));
+    expect(link.classList.contains('history-chip')).toBe(false); // not a filter of History
+    link.click();
+    const win = await vi.waitFor(() => {
+      const w = document.getElementById('activity-window');
+      if (!w) throw new Error('not open yet');
+      return w;
     });
-    chip.click();
-    await vi.waitFor(() => expect(document.getElementById('events-list')?.textContent).toContain('anna signed out'));
-    expect(String(get.mock.calls.at(-1)?.[0])).toContain('category=signins');
-    renderEventLog([{ id: 2, ts: now, level: 'info', title: 'new', message: 'z' }]); // stays on the sign-ins
-    expect(document.getElementById('events-list')?.textContent).toContain('anna signed out');
-    /** @type {HTMLElement} */ (document.querySelector('[data-filter="all"]')).click();
-    expect(document.getElementById('events-list')?.textContent).toContain('new');
+    expect(win.dataset.view).toBe('all');
+    await vi.waitFor(() =>
+      expect(vi.mocked(api.get).mock.calls.some(([u]) => String(u).includes('category=signins'))).toBe(true)
+    );
+    expect(document.getElementById('events-list')?.textContent).toContain('x');
+    win.remove();
   });
 
-  it('Files shows the same timeline of file activity, for the same people', async () => {
-    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['audit:read'] };
+  it('a Storage admin gets Files but not Sign-ins; a family member neither', async () => {
+    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['storage:*', 'activity:files'] };
     document.body.innerHTML = '<div><div id="events-list"></div></div>';
     renderEventLog([{ id: 1, ts: now, level: 'info', title: 'x', message: 'y' }]);
-    const chip = /** @type {HTMLElement} */ (document.querySelector('[data-filter="files"]'));
-    await vi.waitFor(() => expect(chip.hidden).toBe(false));
-    const get = vi.spyOn(api, 'get').mockResolvedValue({ items: [], next: null });
-    chip.click();
-    await vi.waitFor(() =>
-      expect(document.getElementById('events-list')?.textContent).toContain('Nothing in this period matches.')
-    );
-    expect(String(get.mock.calls.at(-1)?.[0])).toContain('category=files');
-    expect(/** @type {HTMLElement} */ (document.querySelector('.history-search')).hidden).toBe(true);
+    const files = /** @type {HTMLElement} */ (document.querySelector('[data-open-activity="files"]'));
+    await vi.waitFor(() => expect(files.hidden).toBe(false));
+    expect(/** @type {HTMLElement} */ (document.querySelector('[data-open-activity="signins"]')).hidden).toBe(true);
+    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['shares:read'] };
+    document.body.innerHTML = '<div><div id="events-list"></div></div>';
+    renderEventLog([{ id: 2, ts: now, level: 'info', title: 'x', message: 'y' }]);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(/** @type {HTMLElement} */ (document.querySelector('[data-open-activity="files"]')).hidden).toBe(true);
   });
 });

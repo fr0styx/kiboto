@@ -62,7 +62,7 @@ describe('a row’s stored fields', () => {
     expect(host.querySelector('.actlog-row')).not.toBeNull();
     expect(host.querySelector('.actlog-json')).toBeNull();
     expect(host.querySelector('[data-actlog-readers]')?.textContent).toBe(
-      'Besides you, people with these roles see them: Administrator, Storage admin, Viewer, Night watch.'
+      'Besides you, people with these roles see them: Administrator, Storage admin, Viewer, Night watch. Nobody can change or delete it, you included.'
     );
     /** @type {any} */ (globalThis).kibotoUser = ADMIN;
     await renderMyActivity(host);
@@ -106,7 +106,10 @@ describe('how long entries are kept', () => {
     document.body.append(host);
     vi.spyOn(api, 'get').mockResolvedValue({ items: [], next: null, retention: { signins: 0, files: 90, events: 90 } });
     await renderActivityLog(host);
-    expect(host.querySelector('.kb-sub')?.textContent).toContain('Everything Kiboto recorded');
+    expect(host.querySelector('[data-actlog-seen]')?.textContent).toBe('');
     expect(host.querySelector('[data-actlog-kept]')?.textContent).toContain('until they are deleted');
+    vi.mocked(api.get).mockResolvedValue({ items: [], next: null, files_only: true });
+    await renderActivityLog(host);
+    expect(host.querySelector('[data-actlog-seen]')?.textContent).toContain('file changes in shared folders only');
   });
 });

@@ -11,14 +11,14 @@ export const DRAWN = [
   ['recovery-key-card', 'rkey.title', 'Recovery key', '', ''],
   ['sec-guard-card', 'guard.title', 'Ransomware guard', '', ''],
   [
-    'activity-settings-mount',
+    'activity-log-mount', // the card that leads to Activity, whose Settings hold these
     'actlog.syslog_title',
     'Copy to a syslog server',
     'actlog.syslog_desc',
     'A copy on another machine (a router, a Raspberry Pi, a log server) that nobody on this NAS can change afterwards. Off by default.',
   ],
   [
-    'activity-settings-mount',
+    'activity-log-mount',
     'actlog.alerts_title',
     'Alerts about activity',
     'actlog.alerts_desc',
@@ -211,13 +211,13 @@ export const APP_SETTINGS = [
   ],
   [
     'activity',
-    'security',
+    'activity',
     'setx.app_settings',
     '{app} settings',
     'actapp.title',
     'Activity',
     'activity record, how long, syslog, audit, sign-ins',
-    { mount: 'activity-settings-mount' },
+    { app: 'activity', view: 'settings' },
   ],
   [
     'kib',

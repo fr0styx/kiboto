@@ -32,13 +32,7 @@ describe('an administrator’s set-up is not drawn for anyone else (SET-03)', ()
   });
 
   it('marks the administrator cards of the Security and Notifications tabs', () => {
-    for (const id of [
-      'sec-advisor-card',
-      'sec-guard-card',
-      'sec-sso-card',
-      'sec-ldap-card',
-      'activity-settings-mount',
-    ]) {
+    for (const id of ['sec-advisor-card', 'sec-guard-card', 'sec-sso-card', 'sec-ldap-card']) {
       const tag = html.match(new RegExp(`<div id="${id}"[^>]*>`));
       expect(tag && tag[0], id).toContain('data-admin-only');
     }

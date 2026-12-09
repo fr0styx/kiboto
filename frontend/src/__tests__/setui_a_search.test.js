@@ -100,8 +100,8 @@ describe('the apps’ own settings', () => {
     });
     expect(find('kib').find((i) => i.kind === 'a')?.sub).toBe('Opens in Kib');
     const activity = idx.settingsEntries().find((i) => i.id === 'app|activity');
-    expect(activity).toMatchObject({ anchor: '#activity-settings-mount', open: undefined });
-    expect(activity?.path.startsWith('Security')).toBe(true);
+    expect(activity).toMatchObject({ anchor: '', open: { app: 'activity', view: 'settings' } });
+    expect(activity?.path).toBe('Activity › Settings');
   });
 
   it('opens the app at its Settings, or the page of Settings that holds them', async () => {

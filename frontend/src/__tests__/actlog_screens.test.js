@@ -86,15 +86,16 @@ describe('activity rows', () => {
 
   it('writes each store as a sentence', () => {
     expect(entrySentence(change).text).toBe('Added a shared folder');
-    expect(entrySentence({ ...change, kind: '', area: 'network' }).text).toBe('Changed network');
+    expect(entrySentence({ ...change, kind: '', area: 'network' }).text).toBe('Changed network settings');
+    expect(entrySentence({ ...change, kind: '', area: 'other' }).text).toBe('Changed something');
     expect(entrySentence(signin).text).toContain('tomas');
     const file = entrySentence({
       source: 'file',
       kind: 'rename',
       fields: { path: '/Family/a.txt', target: '/Family/b.txt' },
     });
-    expect(file.text).toContain('/Family/a.txt');
-    expect(file.more).toBe('→ /Family/b.txt');
+    expect(file.text).toBe('Renamed: a.txt');
+    expect(file.more).toBe('to b.txt');
     expect(entrySentence({ source: 'file', kind: 'delete', fields: { detail: 'via SMB' } }).more).toBe('via SMB');
     const ev = entrySentence({
       source: 'event',
@@ -177,16 +178,25 @@ describe('Activity screen', () => {
     expect(rangeLabel({ span: 'week', end: 0 }, NOW)).toContain('–');
   });
 
-  it('draws the timeline, filters, pages, groups, blocks and exports', async () => {
+  it('draws the timeline with chips, faces, marks, Clear, paging, blocks and exports', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     /** @type {any} */ (globalThis).kibotoUser = { scopes: ['*'] };
     const host = document.createElement('div');
     document.body.append(host);
     const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
-      if (String(url).startsWith('/api/activity/groups')) return { groups: [{ key: 'mira', count: 3, last: NOW }] };
-      if (String(url).includes('cursor='))
-        return { items: [{ ...change, key: 'c:1', ts: NOW - 3 * 86400 }], next: null };
-      return { items: [change, signin], next: 'x:1' };
+      const u = String(url);
+      if (u.startsWith('/api/activity/groups')) return { groups: [{ key: 'mira', count: 3, last: NOW }] };
+      if (u.startsWith('/api/activity/summary'))
+        return { counts: { signins: 4, new_devices: 1, failed_signins: 3, files: 2 } };
+      if (u.startsWith('/api/activity/options'))
+        return {
+          readers: [
+            { id: 'superadmin', name: 'SuperAdmin' },
+            { id: 'storage_admin', name: 'StorageAdmin', files_only: true },
+          ],
+        };
+      if (u.includes('cursor=')) return { items: [{ ...change, key: 'c:1', ts: NOW - 3 * 86400 }], next: null };
+      return { items: [change, signin], next: 'x:1', retention: { signins: 365, files: 90, events: 90 } };
     });
     const post = vi.spyOn(api, 'post').mockResolvedValue({});
     const down = vi.spyOn(api, 'downloadBlob').mockResolvedValue(undefined);
@@ -196,82 +206,89 @@ describe('Activity screen', () => {
     });
     vi.spyOn(toast, 'showToast').mockImplementation(() => /** @type {any} */ (undefined));
     const view = await renderActivityLog(host, { now: () => NOW });
-    expect(host.querySelector('.kb-title')?.textContent).toBe('Activity');
     expect(host.querySelectorAll('.actlog-row')).toHaveLength(2);
-    // older page
-    const older = /** @type {HTMLButtonElement} */ (
-      [...host.querySelectorAll('button')].find((b) => b.textContent === 'Older')
+    await vi.waitFor(() => expect(host.querySelector('.actlog-week')?.textContent).toContain('wrong passwords'));
+    await vi.waitFor(() =>
+      expect(host.querySelector('[data-actlog-seen]')?.textContent).toContain('file changes only')
     );
+    expect(host.querySelector('[data-actlog-kept]')?.textContent).toContain('365 days');
+    // older page
+    const older = /** @type {HTMLButtonElement} */ (host.querySelector('.actlog-older'));
     expect(older.hidden).toBe(false);
     older.click();
     await vi.waitFor(() => expect(host.querySelectorAll('.actlog-row')).toHaveLength(3));
-    // only this person
-    /** @type {HTMLElement} */ (host.querySelector('[data-key="c:7"] [data-act="person"]')).click();
-    await vi.waitFor(() => expect(String(get.mock.calls.at(-1)?.[0])).toContain('person=mira'));
-    expect(view?.bar.person.value).toBe('mira');
+    // a face from the Who chip, then Everyone again
+    const face = await vi.waitFor(() => {
+      const b = host.querySelector('[data-who="mira"]');
+      if (!b) throw new Error('no faces yet');
+      return /** @type {HTMLElement} */ (b);
+    });
+    face.click();
+    await vi.waitFor(() => expect(String(get.mock.calls.at(-1)?.[0] || '')).toBeTruthy());
+    expect(get.mock.calls.some(([u]) => String(u).includes('person=mira'))).toBe(true);
+    expect(view?.filters.person).toBe('mira');
+    /** @type {HTMLElement} */ (host.querySelector('.actlog-clear')).click();
+    await vi.waitFor(() => expect(view?.filters.person).toBe(''));
+    // only this address shows a mark that takes it off again
     /** @type {HTMLElement} */ (host.querySelector('[data-key="s:3"] [data-act="address"]')).click();
-    await vi.waitFor(() => expect(String(get.mock.calls.at(-1)?.[0])).toContain('address=198.51.100.7'));
+    await vi.waitFor(() => expect(host.querySelector('[data-unmark="address"]')).not.toBeNull());
+    expect(get.mock.calls.some(([u]) => String(u).includes('address=198.51.100.7'))).toBe(true);
+    /** @type {HTMLElement} */ (host.querySelector('[data-unmark="address"]')).click();
+    await vi.waitFor(() => expect(view?.filters.address).toBe(''));
     // block
     /** @type {HTMLElement} */ (host.querySelector('[data-key="s:3"] [data-act="block"]')).click();
     await vi.waitFor(() =>
       expect(post).toHaveBeenCalledWith('/api/security/ip-blocks', expect.objectContaining({ ip: '198.51.100.7' }))
     );
-    // earlier / later
-    const earlier = /** @type {HTMLButtonElement} */ (
-      [...host.querySelectorAll('button')].find((b) => b.textContent === 'Earlier')
+    // the When and Type chips
+    /** @type {HTMLElement} */ (host.querySelector('[data-when="month"]')).click();
+    await vi.waitFor(() =>
+      expect(host.querySelector('[data-when="month"]')?.getAttribute('aria-pressed')).toBe('true')
     );
-    const later = /** @type {HTMLButtonElement} */ (
-      [...host.querySelectorAll('button')].find((b) => b.textContent === 'Later')
-    );
-    expect(later.disabled).toBe(true);
-    earlier.click();
-    await vi.waitFor(() => expect(String(get.mock.calls.at(-1)?.[0])).toContain('until='));
-    expect(later.disabled).toBe(false);
-    later.click();
-    await vi.waitFor(() => expect(later.disabled).toBe(true));
+    expect(get.mock.calls.some(([u]) => String(u).includes(`since=${NOW - SPANS.month}`))).toBe(true);
+    /** @type {HTMLElement} */ (host.querySelector('[data-cat="system"]')).click();
+    await vi.waitFor(() => expect(get.mock.calls.some(([u]) => String(u).includes('category=system'))).toBe(true));
+    expect(/** @type {HTMLElement} */ (host.querySelector('.actlog-clear')).hidden).toBe(false);
     // a text filter waits for typing to stop
-    view?.bar.q.dispatchEvent(new Event('input'));
-    view.bar.q.value = 'share';
-    view?.bar.q.dispatchEvent(new Event('input'));
+    const q = /** @type {HTMLInputElement} */ (host.querySelector('.actlog-q'));
+    q.value = 'share';
+    q.dispatchEvent(new Event('input'));
     vi.advanceTimersByTime(350);
-    await vi.waitFor(() => expect(String(get.mock.calls.at(-1)?.[0])).toContain('q=share'));
-    // span change
-    view.bar.span.value = 'all';
-    view?.bar.span.dispatchEvent(new Event('change'));
-    await vi.waitFor(() => expect(earlier.hidden).toBe(true));
-    // grouping
-    view.bar.group.value = 'person';
-    view?.bar.group.dispatchEvent(new Event('change'));
-    await vi.waitFor(() => expect(host.querySelector('.actlog-group')?.textContent).toContain('Entries: 3'));
-    /** @type {HTMLElement} */ (host.querySelector('.actlog-group button')).click();
-    await vi.waitFor(() => expect(host.querySelectorAll('.actlog-row').length).toBeGreaterThan(0));
-    expect(view?.bar.group.value).toBe('');
-    // export
-    /** @type {HTMLButtonElement} */ (
-      [...host.querySelectorAll('button')].find((b) => b.textContent === 'Save as CSV')
-    ).click();
-    /** @type {HTMLButtonElement} */ (
-      [...host.querySelectorAll('button')].find((b) => b.textContent === 'Save as JSON')
-    ).click();
+    await vi.waitFor(() => expect(get.mock.calls.some(([u]) => String(u).includes('q=share'))).toBe(true));
+    await vi.waitFor(() => expect(host.querySelector('[data-unmark="q"]')).not.toBeNull());
+    /** @type {HTMLElement} */ (host.querySelector('[data-unmark="q"]')).click();
+    await vi.waitFor(() => expect(q.value).toBe(''));
+    // export of the current filter
+    /** @type {HTMLElement} */ (host.querySelector('[data-save="csv"]')).click();
+    /** @type {HTMLElement} */ (host.querySelector('[data-save="json"]')).click();
     await vi.waitFor(() => expect(down).toHaveBeenCalledTimes(2));
     expect(String(down.mock.calls[0][0])).toContain('format=csv');
+    expect(String(down.mock.calls[0][0])).toContain('category=system');
     expect(String(down.mock.calls[0][1])).toMatch(/^kiboto-activity-\d{4}-\d{2}-\d{2}\.csv$/);
   });
 
-  it('says when nothing matches, when loading fails, and hides for a 403', async () => {
+  it('says when nothing matches with a way further back, an error with Try again, and a 403 calmly', async () => {
     const host = document.createElement('div');
     vi.spyOn(toast, 'showToast').mockImplementation(() => /** @type {any} */ (undefined));
-    const get = vi.spyOn(api, 'get').mockResolvedValueOnce({ items: [], next: null });
-    await renderActivityLog(host, { compact: true, category: 'files', now: () => NOW });
-    expect(host.querySelector('.kb-title')).toBeNull();
-    expect(host.querySelector('.actlog-msg')?.textContent).toBe('Nothing in this period matches.');
-    expect(String(get.mock.calls[0][0])).toContain('category=files');
-    get.mockRejectedValueOnce(new Error('offline'));
+    let answer = () => Promise.resolve({ items: [], next: null });
+    const get = vi
+      .spyOn(api, 'get')
+      .mockImplementation((url) => (String(url).startsWith('/api/activity?') ? answer() : Promise.resolve({})));
+    await renderActivityLog(host, { category: 'files', span: 'day', now: () => NOW });
+    expect(host.querySelector('.actlog-state.is-empty')?.textContent).toContain('Nothing today.');
+    expect(get.mock.calls.some(([u]) => String(u).includes('category=files'))).toBe(true);
+    /** @type {HTMLElement} */ (host.querySelector('[data-state-act]')).click(); // look further back
+    await vi.waitFor(() => expect(host.querySelector('[data-when="week"]')?.getAttribute('aria-pressed')).toBe('true'));
+    answer = () => Promise.reject(new Error('offline'));
     await renderActivityLog(host, { now: () => NOW });
-    expect(host.querySelector('.actlog-msg')?.textContent).toContain('offline');
-    get.mockRejectedValueOnce(new ApiError('no', { status: 403 }));
+    expect(host.querySelector('.actlog-state.is-error')?.textContent).toContain('offline');
+    answer = () => Promise.resolve({ items: [signin], next: null });
+    /** @type {HTMLElement} */ (host.querySelector('[data-state-act]')).click(); // Try again
+    await vi.waitFor(() => expect(host.querySelectorAll('.actlog-row')).toHaveLength(1));
+    answer = () => Promise.reject(new ApiError('no', { status: 403 }));
     await renderActivityLog(host, { now: () => NOW });
-    expect(host.hidden).toBe(true);
+    expect(host.hidden).toBe(false);
+    expect(host.querySelector('.actlog-state.is-denied')?.textContent).toContain('Only administrators and Viewers');
     expect(await renderActivityLog(null)).toBeNull();
   });
 
@@ -289,9 +306,7 @@ describe('Activity screen', () => {
     await renderActivityLog(host, { now: () => NOW });
     /** @type {HTMLElement} */ (host.querySelector('[data-act="block"]')).click();
     await vi.waitFor(() => expect(String(shown.mock.calls.at(-1)?.[0])).toContain('denied'));
-    /** @type {HTMLButtonElement} */ (
-      [...host.querySelectorAll('button')].find((b) => b.textContent === 'Save as CSV')
-    ).click();
+    /** @type {HTMLElement} */ (host.querySelector('[data-save="csv"]')).click();
     await vi.waitFor(() => expect(String(shown.mock.calls.at(-1)?.[0])).toContain('disk full'));
   });
 });
@@ -300,33 +315,39 @@ describe('My activity', () => {
   it('asks the server for the own entries only and pages them', async () => {
     const host = document.createElement('div');
     document.body.append(host);
-    const get = vi
-      .spyOn(api, 'get')
-      .mockResolvedValueOnce({ items: [change], next: 'c:7' })
-      .mockResolvedValueOnce({ items: [{ ...change, key: 'c:2', ts: NOW - 5 * 86400 }], next: null })
-      .mockResolvedValueOnce({ items: [], next: null })
-      .mockRejectedValueOnce(new Error('offline'));
+    const answers = [
+      { items: [change], next: 'c:7' },
+      { items: [{ ...change, key: 'c:2', ts: NOW - 5 * 86400 }], next: null },
+      { items: [], next: null },
+    ];
+    const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (!String(url).startsWith('/api/activity/mine?')) return {};
+      const next = answers.shift();
+      if (!next) throw new Error('offline');
+      return next;
+    });
     await renderMyActivity(host);
-    expect(String(get.mock.calls[0][0])).toMatch(/^\/api\/activity\/mine\?/);
-    expect(String(get.mock.calls[0][0])).not.toContain('person');
+    const mine = () => get.mock.calls.map(([u]) => String(u)).filter((u) => u.startsWith('/api/activity/mine?'));
+    expect(mine()[0]).not.toContain('person');
     expect(host.querySelectorAll('.actlog-row')).toHaveLength(1);
     expect(host.querySelector('.actlog-row [data-act]')).toBeNull();
     /** @type {HTMLButtonElement} */ (host.querySelector('.actlog-older')).click();
     await vi.waitFor(() => expect(host.querySelectorAll('.actlog-row')).toHaveLength(2));
-    expect(String(get.mock.calls[1][0])).toContain('cursor=c%3A7');
+    expect(mine()[1]).toContain('cursor=c%3A7');
     /** @type {HTMLElement} */ (host.querySelector('[data-cat="signins"]')).click();
     await vi.waitFor(() =>
-      expect(host.querySelector('.actlog-msg')?.textContent).toBe('Nothing recorded for you yet.')
+      expect(host.querySelector('.actlog-state.is-empty')?.textContent).toContain('Nothing here for you in this time.')
     );
-    expect(String(get.mock.calls[2][0])).toContain('category=signins');
+    expect(mine()[2]).toContain('category=signins');
     expect(host.querySelector('[data-cat="signins"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(/** @type {HTMLElement} */ (host.querySelector('.actlog-clear')).hidden).toBe(false);
     /** @type {HTMLElement} */ (host.querySelector('[data-cat="files"]')).click();
-    await vi.waitFor(() => expect(host.querySelector('.actlog-msg')?.textContent).toContain('offline'));
-    expect(CHIPS).toHaveLength(4);
+    await vi.waitFor(() => expect(host.querySelector('.actlog-state.is-error')?.textContent).toContain('offline'));
+    expect(CHIPS).toHaveLength(6);
     expect(await renderMyActivity(null)).toBeNull();
   });
 
-  it('"This wasn\'t me" leads to a new password and signing out the other devices', async () => {
+  it('"This wasn\'t me" leads to a new password; the go-buttons find My account', async () => {
     document.body.innerHTML =
       '<input id="sec-cur-pwd"><input id="sec-new-pwd"><button id="btn-revoke-all-sessions"></button><div id="users-pane-sessions"></div><div id="m"></div>';
     const revoke = vi.fn();
@@ -335,10 +356,9 @@ describe('My activity', () => {
     const host = /** @type {HTMLElement} */ (document.getElementById('m'));
     await renderMyActivity(host);
     /** @type {HTMLElement} */ (host.querySelector('[data-go="password"]')).click();
-    expect(document.activeElement?.id).toBe('sec-cur-pwd');
-    /** @type {HTMLElement} */ (host.querySelector('[data-go="signout"]')).click();
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('sec-cur-pwd'));
+    expect(signOutOthers(document)).toBe(true);
     expect(revoke).toHaveBeenCalledTimes(1);
-    /** @type {HTMLElement} */ (host.querySelector('[data-go="devices"]')).click();
     const empty = document.implementation.createHTMLDocument('');
     expect(goToPassword(empty)).toBe(false);
     expect(signOutOthers(empty)).toBe(false);

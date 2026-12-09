@@ -304,6 +304,12 @@ export const APP_VIEW_OPENERS = {
         .catch((err) => console.error('Could not open the Virtual Machines settings:', err)),
   },
   kib: { settings: () => /** @type {any} */ (window).openKibWindow?.('settings') },
+  activity: {
+    settings: () =>
+      import('../activity-app.js')
+        .then((m) => m.openActivityApp({ view: 'settings' }))
+        .catch((err) => console.error('Could not open Activity settings:', err)),
+  },
 };
 
 // A desktop icon (data-action="open-app", dom-actions.js), Spotlight and later Start open an app as
