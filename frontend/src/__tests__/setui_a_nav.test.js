@@ -31,9 +31,11 @@ function realSidebar() {
   document.body.append(/** @type {Element} */ (doc.getElementById('mgmt-sec-storage')));
 }
 
-// ids that leave Settings: App Center's own window, Kib's Ask and Search window, the Calendar app
+// ids that leave Settings: App Center's own window, Kib's window (its settings too, setui-b), the
+// Calendar app, the Virtual Machines' settings, and Performance, a page with no sidebar entry (setui-b)
+const APP_SECTIONS = new Set(['mgmt-sec-docker', 'mgmt-sec-ai', 'mgmt-sec-vms', 'mgmt-sec-activity']);
 const LEAVES = (id, to) =>
-  to.section === 'mgmt-sec-docker' || CALENDAR_IDS.has(id) || /ai-(chat|rag|visual)|^(chatbot|chat|rag)$/.test(id);
+  APP_SECTIONS.has(to.section) || CALENDAR_IDS.has(id) || /ai-(chat|rag|visual)|^(chatbot|chat|rag)$/.test(id);
 
 /** The page an old id opens, as showSection finds it: the id's section and pane, then the sidebar's entry. */
 function landing(id) {
@@ -66,7 +68,7 @@ describe('the page addresses', () => {
         /* routes into other windows that this test does not build */
       }
       const id = open.mock.calls[0]?.[0];
-      if (!id) continue;
+      if (!id || LEAVES(id, SUBPANE_MAP[id] || { section: id })) continue;
       const page = landing(id)?.getAttribute('data-settings-page');
       if (!page) lost.push(`${name} → ${id}`);
     }
@@ -84,9 +86,7 @@ describe('the page addresses', () => {
       'mgmt-pane-storage-topo': 'storage/drives',
       'mgmt-pane-storage-shares': 'folders/folders',
       'mgmt-pane-backups': 'backup/backup',
-      'mgmt-sec-ai': 'apps/kib',
-      'mgmt-pane-vms-kvm': 'apps/vms',
-      'mgmt-pane-events': 'apps/performance',
+      'mgmt-pane-apps': 'apps/apps',
       'mgmt-pane-network-ports': 'network/network',
       'mgmt-pane-network-wireguard': 'away/away',
       'mgmt-sec-system-group': 'security/security',
@@ -122,9 +122,17 @@ describe('the page addresses', () => {
     expect(settingsTarget('mgmt-pane-users')).toBeNull(); // an old id: showSection maps it itself
     expect(pageEntry('../x')).toBeNull();
     expect(pageEntry('system/machine')?.getAttribute('data-settings-page')).toBe('system/about'); // split up (setui-b)
+    // Kib's, the machines' and Performance's pages left the sidebar for their apps (setui-b)
+    expect(pageEntry('settings/apps')?.getAttribute('data-settings-page')).toBe('apps/apps');
+    expect(settingsTarget('settings/apps/kib')).toEqual({
+      hub: false,
+      section: 'mgmt-sec-ai',
+      pane: 'mgmt-pane-ai-index',
+    });
+    expect(settingsTarget('settings/apps/vms/')?.section).toBe('mgmt-sec-vms');
+    expect(settingsTarget('settings/apps/performance')?.pane).toBe('mgmt-pane-metrics');
     const apps = /** @type {HTMLElement} */ (document.querySelector('[data-settings-group="apps"]'));
-    /** @type {HTMLElement} */ (document.querySelector('[data-settings-page="apps/kib"]')).hidden = true;
-    expect(firstPage(apps)?.getAttribute('data-settings-page')).toBe('apps/vms');
+    expect(firstPage(apps)?.getAttribute('data-settings-page')).toBe('apps/apps');
     expect(addressOf('')).toBe('#/settings/overview');
   });
 
@@ -195,7 +203,8 @@ describe('the groups follow the open page and the person', () => {
     hideUnusable(document, { username: 'jo', role_id: 'share_user', scopes: ['shares:read', 'system:view'] });
     syncGroups();
     const shown = (g) => !(/** @type {HTMLElement} */ (document.querySelector(`[data-settings-group="${g}"]`)).hidden);
-    expect(['you', 'system', 'apps', 'security', 'hardware'].map(shown)).toEqual([true, true, false, false, false]);
+    // Apps: the photos, videos, files and calendar this person opens (setui-b)
+    expect(['you', 'system', 'apps', 'security', 'hardware'].map(shown)).toEqual([true, true, true, false, false]);
     hideUnusable(document, { username: 'sam', role_id: 'admin', scopes: ['*'] });
     syncGroups();
     expect(['apps', 'security', 'hardware'].map(shown)).toEqual([true, true, true]);

@@ -81,23 +81,10 @@
             <svg class="mgmt-sidebar-svg"><use href="#i-save"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_backup">Backup</span>
           </button>
-          <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="apps" aria-expanded="false" aria-controls="mgmt-pages-apps" title="Apps" data-i18n-title="setx.apps">
+          <button class="mgmt-sidebar-item" data-settings-group="apps" data-settings-page="apps/apps" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-apps" data-route="app-list" title="Apps" data-i18n-title="setx.apps">
             <svg class="mgmt-sidebar-svg"><use href="#i-chip"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="setx.apps">Apps</span>
           </button>
-          <div class="mgmt-sidebar-pages" id="mgmt-pages-apps" role="group" hidden>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="apps/kib" data-mgmt-target="mgmt-sec-ai" data-route="ai">
-              <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_kib">Kib</span>
-              <span class="mgmt-sidebar-badge" id="mgmt-sidebar-ai-badge" translate="no">NPU/GPU</span>
-            </button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="apps/vms" data-mgmt-target="mgmt-sec-vms" data-route="vms">
-              <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_vms">Virtual machines</span>
-              <span class="mgmt-sidebar-badge" id="mgmt-sidebar-vms-badge" style="display: none;">0 VMs</span>
-            </button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="apps/performance" data-mgmt-target="mgmt-sec-activity" data-route="performance">
-              <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_activity">Performance</span>
-            </button>
-          </div>
           <div class="mgmt-sidebar-category mgmt-sidebar-cluster" role="separator"></div>
           <button class="mgmt-sidebar-item" data-settings-group="network" data-settings-page="network/network" data-mgmt-target="mgmt-sec-network" data-route="network" title="Network" data-i18n-title="mgmt.sidebar_network">
             <svg class="mgmt-sidebar-svg"><use href="#i-net"/></svg>
@@ -1552,41 +1539,6 @@
           </div>
 
 
-          <!-- Apps & Containers (Standalone Top-Level Section) -->
-          <div id="mgmt-sec-vms" class="mgmt-detail-card" style="display: none;">
-            <div class="mgmt-sticky-subnav">
-              <div class="mgmt-inner-tabs" role="tablist">
-                <button class="mgmt-inner-tab active" role="tab" aria-selected="true" data-tab-target="mgmt-pane-vms-list">
-                  <svg class="ic ic-14"><use href="#i-vm"/></svg>
-                  <span data-i18n="mgmt.subtab_vms_fleet">Virtual machines</span>
-                </button>
-                <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-vms-kvm">
-                  <svg class="ic ic-14"><use href="#i-cpu"/></svg>
-                  <span data-i18n="mgmt.subtab_vms_kvm">Virtual machine host</span>
-                </button>
-              </div>
-            </div>
-
-            <div id="mgmt-pane-vms-list" class="mgmt-tab-pane" style="display: block;">
-              <div class="mgmt-card-intro">
-                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-vm"/></svg> <span data-i18n="mgmt.vms_title">Virtual machines</span></div>
-                <div class="mgmt-card-intro-desc" data-i18n="vmset.mgmt_desc">The settings for every machine, and each machine’s own, are in the Virtual Machines app.</div>
-              </div>
-              <div class="mgmt-detail-body">
-                <button type="button" class="btn-pill-toggle is-primary" id="btn-mgmt-vm-settings" data-i18n="vmset.mgmt_open">Open Virtual Machines settings</button>
-              </div>
-            </div>
-
-            <div id="mgmt-pane-vms-kvm" class="mgmt-tab-pane" style="display: none;">
-              <div class="mgmt-card-intro">
-                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-cpu"/></svg> <span data-i18n="mgmt.subtab_vms_kvm">Virtual machine host</span></div>
-                <div class="mgmt-card-intro-desc" data-i18n="mw.hardware_assisted_virtualization_status_vhost_ne">Whether this NAS can run virtual machines at full speed, and what it has to give them. In technical terms: hardware virtualization, faster networking (vhost-net) and memory kept back for the NAS.</div>
-              </div>
-              <div class="mgmt-detail-body" id="mgmt-vms-kvm-body">
-              </div>
-            </div>
-          </div>
-
           <div id="mgmt-sec-hardware" class="mgmt-detail-card" style="display: none;">
             <!-- Hardware: Overview first, then a tab for each kind of hardware this NAS has (owner, 30 Nov):
                  Fans, Front screen, LED bar and Copy button show once they are found (management.js). -->
@@ -2724,8 +2676,6 @@
               </div>
               <div class="mgmt-detail-body conn-body">
                 <p class="kb-sub conn-admins" data-i18n="conn.admins_only">Only administrators set up connections.</p>
-                <h3 class="account-h" data-i18n="conn.smart_home" data-admin-only>Smart home</h3>
-                <div class="nsv-grid" id="notif-ha-grid" data-admin-only></div>
                 <h3 class="account-h" data-i18n="conn.tokens" data-admin-only>API tokens</h3>
               <div class="sec-box-4" data-admin-only>
                 <div class="sec-row-4">
@@ -2772,6 +2722,17 @@
                 <h3 class="account-h" data-i18n="conn.signin" data-admin-only>Sign-in for your apps</h3>
                 <div id="sec-sso-card" class="kb-card kb-card--divided" data-admin-only></div>
                 <div id="sec-ldap-card" class="kb-card kb-card--divided" data-admin-only></div>
+              </div>
+            </div>
+            <div id="mgmt-pane-apps" class="mgmt-tab-pane" style="display: none;">
+              <div class="mgmt-card-intro">
+                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-chip"/></svg> <span data-i18n="setx.apps">Apps</span></div>
+                <div class="mgmt-card-intro-desc" data-i18n="setb.apps_desc">Each app keeps its own settings. Open them from here.</div>
+              </div>
+              <div class="mgmt-detail-body">
+                <div id="apps-list-mount" class="kb-card kb-card--divided"></div>
+                <h3 class="account-h" data-i18n="setb.links_other" data-admin-only>Links to other systems</h3>
+                <div class="nsv-grid" id="notif-ha-grid" data-admin-only></div>
               </div>
             </div>
             <div id="mgmt-pane-backups" class="mgmt-tab-pane" style="display: none;">

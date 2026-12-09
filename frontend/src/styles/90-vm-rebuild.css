@@ -270,6 +270,10 @@
 .vmset-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 260px; }
 .vmset-label { font-weight: 600; color: var(--kb-text-strong); }
 .vmset-path { overflow-wrap: anywhere; }
+/* the host's facts (setui-b: from Settings' Virtual machine host tab) */
+.vmset-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 6px 0 0; font-size: var(--kb-fs-xs); }
+.vmset-facts dt { color: var(--kb-text-muted); }
+.vmset-facts dd { margin: 0; overflow-wrap: anywhere; }
 .vmset-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .vmset-switch input { width: 20px; height: 20px; accent-color: var(--kb-text-accent); }
 .vmset-state { font-weight: 600; }

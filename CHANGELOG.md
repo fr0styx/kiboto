@@ -1096,6 +1096,8 @@ Search in Settings and in the Start menu finds the cards drawn by code (pool scr
 
 Virtual machines: a settings page in the app (the gear) where an administrator turns Remote desktop and console share links on or off, stops live links and checks hardware virtualization again.
 
+Settings › Apps lists every app that has its own settings, with a short status and a button that opens them. Home Assistant is set up there too.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.
@@ -1231,6 +1233,10 @@ Settings › Storage has three pages, Drives and pools, Drive care and Cloud dri
 Settings › System has pages of its own on Kiboto OS: Date and time, Start from before an update, Services, Diagnostics, and Restart or shut down. SSH is on Security, Wake-on-LAN and the virtual machine bridge are on Network, and the system disk is on About.
 
 Redfish and SNMP are under Network › Monitoring tools; Security's Connections page is called Keys and company sign-in. Old links still open the right page.
+
+Kib's settings are behind the gear in Kib's window: For me shows what you can do with Kib, Household holds Kib's settings for everyone.
+
+The virtual machine host details (processor threads, faster networking, network bridges) are in the Virtual Machines app's settings; Settings no longer has a page for them.
 
 #### Fixed
 

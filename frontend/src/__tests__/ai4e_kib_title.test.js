@@ -1,9 +1,12 @@
-/** AI decision 8: Settings → Kib is titled "Kib", as in the sidebar (it said "AI"). */
+/**
+ * AI decision 8 named Settings → Kib "Kib". Kib's settings left Settings for the gear in Kib's window
+ * (setui-b): an old link to that page opens the window at its settings and leaves Settings' title alone.
+ */
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { initManagement } from '../components/management.js';
 import { api } from '../api.js';
 
-describe('Settings → Kib title', () => {
+describe('Settings → Kib', () => {
   beforeAll(() => {
     vi.spyOn(api, 'get').mockResolvedValue({});
     vi.spyOn(api, 'post').mockResolvedValue({});
@@ -23,8 +26,16 @@ describe('Settings → Kib title', () => {
     }
   });
 
-  it('is titled Kib', () => {
-    window.openManagementWindow('mgmt-sec-ai');
-    expect(document.getElementById('management-header-title-text').textContent).toBe('Kib');
+  it('opens Kib’s own settings, in its window', () => {
+    const openKib = vi.fn();
+    /** @type {any} */ (window).openKibWindow = openKib;
+    for (const id of ['mgmt-sec-ai', 'ai', 'settings/apps/kib', 'mgmt-pane-ai-index']) {
+      openKib.mockClear();
+      window.openManagementWindow(id);
+      expect(openKib, id).toHaveBeenCalledWith('settings');
+    }
+    expect(document.getElementById('management-header-title-text')?.textContent).toBe('');
+    expect(/** @type {HTMLElement} */ (document.getElementById('mgmt-sec-ai')).style.display).not.toBe('block');
+    delete (/** @type {any} */ (window).openKibWindow);
   });
 });

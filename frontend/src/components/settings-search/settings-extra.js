@@ -51,6 +51,13 @@ export const DRAWN = [
   ['machine-services-mount', 'hsvc.btn_label', 'System services', '', ''],
   ['machine-boot-mount', 'hbe.btn_label', 'Copies before updates', '', ''],
   [
+    'apps-list-mount',
+    'setb.open_settings',
+    'Open settings',
+    'setb.apps_desc',
+    'Each app keeps its own settings. Open them from here.',
+  ],
+  [
     'wake-on-lan-card',
     'wolc.title',
     'Wake-on-LAN',
@@ -183,8 +190,8 @@ export const APP_SETTINGS = [
     '{app} settings',
     'mgmt.sidebar_vms',
     'Virtual machines',
-    'vm, kvm, iso, passthrough, slow mode',
-    { page: 'apps/vms', section: 'mgmt-sec-vms' },
+    'vm, kvm, iso, passthrough, slow mode, vhost-net, bridge',
+    { app: 'vm', view: 'settings' }, // the Virtual Machines' gear (setui-b)
   ],
   [
     'fm',
@@ -214,7 +221,7 @@ export const APP_SETTINGS = [
     'mgmt.sidebar_kib',
     'Kib',
     'ai, assistant, models, folders kib reads, who may use kib',
-    { page: 'apps/kib', section: 'mgmt-sec-ai' },
+    { app: 'kib', view: 'settings' }, // the gear in Kib's window (setui-b)
   ],
 ];
 
@@ -266,7 +273,6 @@ export const SYNONYMS = {
   'mgmt.sidebar_activity': 'event log, events, history, activity, monitor',
   'setx.apps': 'app center, containers, docker, apps and ai',
   'setx.security_check': 'security check, security and access, sign-in',
-  'mgmt.sidebar_vms': 'vm, kvm, virtual machine, qemu',
   'setx.my_alerts': 'my alerts, push, this device',
   'mgmt.sidebar_appearance': 'look, theme, wallpaper',
   'setx.m_scrub': 'scrub, pool check, data errors, bit rot',

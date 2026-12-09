@@ -219,7 +219,7 @@
   "buttons": 0,
   "globals": 4,
   "styles": 0,
-  "templates": 4
+  "templates": 3
  },
  "frontend/src/components/management/ai.js": {
   "buttons": 0,
@@ -560,7 +560,7 @@
  "frontend/src/windows/management-window.html": {
   "buttons": 0,
   "globals": 0,
-  "styles": 306,
+  "styles": 303,
   "templates": 0
  }
 }

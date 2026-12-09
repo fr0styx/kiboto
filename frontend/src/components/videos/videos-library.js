@@ -41,7 +41,10 @@ export function ago(secs, now = Date.now()) {
 export function whyText(why, canManage) {
   const texts = {
     kib_off: canManage
-      ? t('vlib.why_kib_off', 'Kib is turned off, so nothing reads your folders. Turn it on in Settings → Kib.')
+      ? t(
+          'vlib.why_kib_off',
+          'Kib is turned off, so nothing reads your folders. Turn it on in Kib’s settings, the gear in Kib’s window.'
+        )
       : t(
           'vlib.why_kib_off_ask',
           'Kib is turned off, so nothing reads the folders. Ask whoever runs this NAS to turn it on.'
@@ -165,7 +168,7 @@ export function foldersHtml(lib) {
           <ul class="vlib-plain" role="list">${lib.excluded.map((p) => html`<li class="vapp-sub" title="${p}">${p}</li>`)}</ul></details>`
         : ''
     }
-    ${manage ? html`<div class="vapp-actions"><button type="button" class="btn-pill-toggle is-ghost is-small" data-vset-place="kib">${t('vset.open_kib', 'Folder list in Settings → Kib')}</button></div>` : ''}
+    ${manage ? html`<div class="vapp-actions"><button type="button" class="btn-pill-toggle is-ghost is-small" data-vset-place="kib">${t('vset.open_kib', 'Folder list in Kib’s settings')}</button></div>` : ''}
   </div>`;
 }
 

@@ -296,6 +296,14 @@ export const APP_VIEW_OPENERS = {
         .catch((err) => console.error('Could not open Video settings:', err)),
   },
   'drive-health': { settings: () => KibotoEventBus.emit('modal:smart:open', { view: 'settings' }) },
+  // their settings left Settings for the apps (setui-b): the gear in each window
+  vm: {
+    settings: () =>
+      import('../vm-manager.js')
+        .then((m) => m.openVmManagerSettings())
+        .catch((err) => console.error('Could not open the Virtual Machines settings:', err)),
+  },
+  kib: { settings: () => /** @type {any} */ (window).openKibWindow?.('settings') },
 };
 
 // A desktop icon (data-action="open-app", dom-actions.js), Spotlight and later Start open an app as

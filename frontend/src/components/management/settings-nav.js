@@ -14,6 +14,13 @@ const PATH = /^[a-z]+(?:\/[a-z]+)?$/;
 const HUB = 'management-hub-view';
 // pages that were renamed or split (setui-b): an old address lands on the page that holds it now
 const RENAMED = { 'security/connections': 'security/keys', 'system/machine': 'system/about' };
+// pages that left the sidebar for their apps (setui-b): the old address opens the app's settings
+// (management.js openInApp), or Performance's page, which has no sidebar entry
+const LEFT = {
+  'apps/kib': ['mgmt-sec-ai', 'mgmt-pane-ai-index'],
+  'apps/vms': ['mgmt-sec-vms', 'mgmt-pane-vms-list'],
+  'apps/performance': ['mgmt-sec-activity', 'mgmt-pane-metrics'],
+};
 
 /** The group button that holds an entry: the entry itself for a group of one page. */
 export function groupOf(entry, root = document) {
@@ -62,6 +69,8 @@ export function pageEntry(path, root = document) {
 export function settingsTarget(id, root = document) {
   const s = String(id || '');
   if (s !== HUB && !s.startsWith('settings/')) return null;
+  const left = LEFT[s.replace(/^settings\//, '').replace(/\/$/, '')];
+  if (left) return { hub: false, section: left[0], pane: left[1] };
   const entry = s === HUB ? null : pageEntry(s, root);
   const section = entry?.dataset.mgmtTarget || HUB;
   return { hub: section === HUB, section, pane: entry?.dataset.mgmtPane || null };

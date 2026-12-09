@@ -49,6 +49,8 @@ VIEWS = [
     ("containers", "window.openContainersManager && window.openContainersManager()", "#containers-manager-window"),
     # an app of its own since D2 (it was a Settings page); the old link opens it
     ("calendar", "location.hash = '#/calendar'", "#calendar-window"),
+    # Kib's settings: the gear in its window (setui-b; they were a Settings page)
+    ("kib-settings", "window.openKibWindow && window.openKibWindow('settings')", "#kib-settings"),
     # Videos opens on Home: the Up next banner, rows of titled tiles and the library line. The windows
     # opened above are closed first: they open at the same spot, and the file manager's buttons would
     # sit under Videos' own (axe counts a covered button as a neighbour of the close button).
@@ -67,7 +69,7 @@ PANES = [
     "mgmt-pane-storage-care",  # Drive care (setui-b; the hidden disks inventory went)
     "mgmt-pane-storage-remotes",
     "mgmt-pane-network",
-    "mgmt-pane-vms-list",
+    "mgmt-pane-apps",  # Apps: the way into each app's settings (setui-b)
     "mgmt-pane-security",
     "mgmt-pane-users",
     "mgmt-pane-notifications",
@@ -84,7 +86,6 @@ PANES = [
     "mgmt-pane-unraid",
     "mgmt-pane-hardware-copy",
     "mgmt-sec-activity",
-    "mgmt-sec-ai",
     "mgmt-pane-connections",
     "mgmt-pane-sys-services",  # System's own pages (setui-b)
     "mgmt-pane-sys-power",

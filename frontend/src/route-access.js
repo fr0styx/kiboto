@@ -68,6 +68,7 @@ export const ROUTE_ALSO = {
 export const ROUTE_ROLES_OUT = {
   links: ['kid', 'guest'],
   general: ['kid', 'guest'], // Settings shows kids and guests only You (setui-a); About is the household's
+  'app-list': ['kid', 'guest'], // Settings › Apps (setui-b): each row is then checked by its app's own place
 };
 
 /** The server's rule (backend/auth.py has_scope): "*", "*:read" for reads, "area:*", exact. */

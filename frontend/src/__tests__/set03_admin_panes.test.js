@@ -117,7 +117,7 @@ describe('My account (SET-19, decision X4)', () => {
 describe('cards moved from Network (SET-24)', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('Home Assistant, API tokens and sign-in load with Keys and company sign-in, for administrators only (SET-23)', async () => {
+  it('API tokens and sign-in load with Keys and company sign-in, for administrators only (SET-23)', async () => {
     const { loadHomeAssistantCard } = await import('../components/management/home-assistant.js');
     const { renderRedfishCard } = await import('../components/management/connections.js');
     document.body.innerHTML =
@@ -131,13 +131,13 @@ describe('cards moved from Network (SET-24)', () => {
     KibotoEventBus.emit('session:user', { scopes: ['*'] });
     expect(loadConnectionsPane()).toBe(true);
     await flush();
-    for (const f of [loadHomeAssistantCard, renderApiTokens, renderSsoPanel, renderLdapPanel])
-      expect(f).toHaveBeenCalledTimes(1);
+    for (const f of [renderApiTokens, renderSsoPanel, renderLdapPanel]) expect(f).toHaveBeenCalledTimes(1);
     expect(renderRedfishCard).not.toHaveBeenCalled(); // Network › Monitoring tools now (setui-b)
+    expect(loadHomeAssistantCard).not.toHaveBeenCalled(); // Apps › Links to other systems (setui-b)
     expect(/** @type {HTMLElement} */ (document.querySelector('.conn-admins')).hidden).toBe(true);
     loadNotificationsPane();
     await flush();
-    expect(loadHomeAssistantCard).toHaveBeenCalledTimes(1); // not again from Notifications
+    expect(loadHomeAssistantCard).not.toHaveBeenCalled(); // nor from Notifications
   });
 
   it("My account's button opens Connections", () => {

@@ -193,6 +193,11 @@ export function extractSettingsIndex(html) {
       group: words(groupOf(el) || el), // the sidebar's group (setui-a): "Security" for its page "Connections"
       el,
     }));
+  // pages that left the sidebar for an app (setui-b) are still found, under Apps: Kib's settings
+  // (opened in Kib's window, management.js openInApp) and Performance's page
+  for (const [target, pane, key, en] of LEFT_PAGES)
+    if (inWin.some((el) => attr(el, 'id') === target))
+      pages.push({ target, pane, route: '', words: [key, en], group: ['setx.apps', 'Apps'], el: null });
   // the group button of a page under it (aria-controls names the pages' box), or the page itself
   function groupOf(el) {
     const box = up(el, (p) => hasClass(p, 'mgmt-sidebar-pages'));
@@ -265,6 +270,8 @@ export function extractSettingsIndex(html) {
     const first = box && pages.find((p) => up(p.el, (x) => x === box));
     if (first) add('p', words(el), place(first.target, first.pane || first.target), null, null);
   }
+  for (const page of pages.filter((p) => !p.el))
+    add('p', page.words, place(page.target, page.pane || page.target), null, null);
   for (const tab of tabs) {
     const first = byId.get(tab.panes[0]);
     if (tab.words && first) add('t', tab.words, where(kids(first).find(isEl) || first), null, null);
@@ -300,6 +307,12 @@ export function extractSettingsIndex(html) {
     ]);
   return out;
 }
+
+/** Sections whose sidebar page left for an app (setui-b): section, pane, name key and English. */
+export const LEFT_PAGES = [
+  ['mgmt-sec-ai', '', 'mgmt.sidebar_kib', 'Kib'],
+  ['mgmt-sec-activity', '', 'mgmt.sidebar_activity', 'Performance'],
+];
 
 const VIRTUAL_ID = 'virtual:settings-index';
 const RESOLVED_ID = '\0' + VIRTUAL_ID;

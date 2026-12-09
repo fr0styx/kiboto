@@ -45,7 +45,12 @@ describe('the index (built from the markup)', () => {
     const nav = html.slice(html.indexOf('<nav class="mgmt-sidebar-nav"'), html.indexOf('</nav>'));
     const pageKeys = [...nav.matchAll(/class="mgmt-sidebar-text" data-i18n="([a-z_.]+)"/g)].map((m) => m[1]);
     const pages = entries.filter((e) => e[0] === 'p').map((e) => e[1]);
-    expect(pages).toEqual(pageKeys.filter((k) => k !== 'mgmt.sidebar_overview' && k !== 'mgmt.sidebar_search'));
+    // and the pages that left the sidebar for an app, still found under Apps (setui-b)
+    expect(pages).toEqual([
+      ...pageKeys.filter((k) => k !== 'mgmt.sidebar_overview' && k !== 'mgmt.sidebar_search'),
+      'mgmt.sidebar_kib',
+      'mgmt.sidebar_activity',
+    ]);
     expect(entries.filter((e) => e[0] === 't').length).toBeGreaterThanOrEqual(12); // the System card's 9 tabs (setui-a) and Storage's (setui-b) are sidebar pages now
     expect(entries.filter((e) => e[0] === 's').length).toBeGreaterThan(150);
   });
@@ -116,9 +121,9 @@ describe('matching', () => {
     const count = (q, name) => names(q).filter((n) => n.toLowerCase() === name).length;
     expect(count('network', 'network')).toBe(1);
     expect(count('shared folders', 'shared folders')).toBe(1);
-    expect(find('virtual machines').filter((i) => i.name.toLowerCase() === 'virtual machines')).toEqual([
-      expect.objectContaining({ kind: 'p', name: 'Virtual machines' }),
-    ]);
+    // the machines' page left for the app's own settings (setui-b): found as those
+    expect(find('virtual machines').filter((i) => i.name.toLowerCase() === 'virtual machines')).toEqual([]);
+    expect(count('performance', 'performance')).toBe(1);
     expect(settingsEntries().filter((i) => /Virtual Machines/.test(`${i.name} ${i.path}`))).toEqual([]);
     expect(names('history')).toContain('History'); // a tab named unlike its page stays
   });

@@ -20,6 +20,7 @@ const { ROUTES } = await import('../router.js');
 const { ROUTE_SCOPES } = await import('../route-access.js');
 const { TILES } = await import('../components/phone-shell.js');
 const { PAGES } = await import('../components/spotlight-pages.js');
+const { APP_ROWS } = await import('../components/management/apps-page.js');
 const { SYSTEM_SHORTCUTS, createShortcutElement } = await import('../components/desktop-shortcuts.js');
 const { t, setLanguage } = await import('../i18n.js');
 
@@ -74,7 +75,8 @@ describe('one name per app', () => {
 
 describe('Performance (the old Activity page) and Activity (the app)', () => {
   it('Settings, the phone and Spotlight call the page Performance; the app stays Activity', async () => {
-    expect(SETTINGS).toContain('data-i18n="mgmt.sidebar_activity">Performance<');
+    expect(SETTINGS).not.toContain('data-i18n="mgmt.sidebar_activity">Performance<'); // its row on Apps (setui-b)
+    expect(APP_ROWS.find((r) => r.id === 'performance')?.name()).toBe('Performance');
     expect(t('mgmt.activity_title', 'Performance')).toBe('Performance'); // the window's heading on that page
     expect(TILES().find(([route]) => route === 'performance')?.[1]).toBe('Performance');
     const page = PAGES.find(([route]) => route === 'performance');
@@ -98,7 +100,7 @@ describe('Performance (the old Activity page) and Activity (the app)', () => {
     expect(w.openManagementSection.mock.calls).toEqual([['mgmt-sec-activity']]);
     expect(ROUTE_SCOPES.activity).toBeUndefined(); // My activity is everyone's
     expect(ROUTE_SCOPES.performance).toEqual(['logs:read']);
-    expect(SETTINGS).toContain('data-mgmt-target="mgmt-sec-activity" data-route="performance"');
+    expect(APP_ROWS.find((r) => r.id === 'performance')?.route).toBe('performance'); // Apps' row, not the sidebar
     opened.mockRestore();
     delete w.openManagementSection;
   });

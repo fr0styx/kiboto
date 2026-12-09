@@ -9,10 +9,12 @@ afterEach(() => vi.restoreAllMocks());
 const doc = () => new DOMParser().parseFromString(markup, 'text/html');
 
 describe('Connections, an Advanced page (SET-23, Settings decision 8)', () => {
-  it('holds Home Assistant, API tokens and sign-in; Redfish is on Network; the old places do not', () => {
+  it('holds API tokens and sign-in; Redfish is on Network, Home Assistant on Apps; the old places do not', () => {
     const d = doc();
     const pane = /** @type {HTMLElement} */ (d.getElementById('mgmt-pane-connections'));
-    for (const id of ['notif-ha-grid', 'api-tokens-list', 'new-token-name', 'sec-sso-card', 'sec-ldap-card']) {
+    expect(d.getElementById('mgmt-pane-apps')?.querySelector('#notif-ha-grid')).not.toBeNull();
+    expect(pane.querySelector('#notif-ha-grid')).toBeNull();
+    for (const id of ['api-tokens-list', 'new-token-name', 'sec-sso-card', 'sec-ldap-card']) {
       expect(pane.querySelector(`#${id}`), id).not.toBeNull();
     }
     expect(d.getElementById('mgmt-sec-network')?.querySelector('#net-sec-watch #conn-redfish-card')).not.toBeNull();

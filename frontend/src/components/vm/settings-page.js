@@ -74,6 +74,40 @@ function kvmHtml(kvm) {
   </div>`;
 }
 
+/**
+ * What the host has to give machines, said plainly first (it was Settings' "Virtual machine host"
+ * tab until setui-b): its processor threads, faster networking and the bridges on the network.
+ * @param {any} tel GET /api/vms/telemetry
+ */
+export function hostHtml(tel) {
+  if (!tel) return '';
+  /** @type {[string, string][]} */
+  const facts = [];
+  if (tel.cpu_capacity?.host_threads)
+    facts.push([t('mvm.host_threads', 'Processor threads'), String(tel.cpu_capacity.host_threads)]);
+  if (typeof tel.vhost_net === 'boolean')
+    facts.push([
+      t('mvm.vhost', 'Faster networking (vhost-net)'),
+      tel.vhost_net ? t('mvm.supported', 'Supported') : t('mvm.vhost_none', 'Not available'),
+    ]);
+  if (Array.isArray(tel.bridges))
+    facts.push([
+      t('mvm.bridges', 'Network bridges'),
+      tel.bridges.length ? tel.bridges.join(' / ') : t('mvm.bridges_none', 'None found'),
+    ]);
+  if (!facts.length) return '';
+  return html`<div class="vmset-row" id="vmset-host">
+    <div class="vmset-text">
+      <span class="vmset-label">${t('mgmt.subtab_vms_kvm', 'Virtual machine host')}</span>
+      <span class="vmx-hint">${t(
+        'mw.hardware_assisted_virtualization_status_vhost_ne',
+        'Whether this NAS can run virtual machines at full speed, and what it has to give them. In technical terms: hardware virtualization, faster networking (vhost-net) and memory kept back for the NAS.'
+      )}</span>
+      <dl class="vmset-facts">${facts.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>
+    </div>
+  </div>`;
+}
+
 function linksHtml(groups) {
   if (!groups.length) return html`<p class="vmx-hint">${t('vmset.no_links', 'No link is live.')}</p>`;
   return html`${groups.map(
@@ -103,7 +137,7 @@ export function householdHtml(data, admin, sharer) {
   return html`<section class="vmx-panel vmset-part" aria-labelledby="vmset-house">
     <h4 id="vmset-house">${t('vmset.household', 'Household')}</h4>
     <p class="vmx-hint">${t('vmset.house_who', 'For every machine on this NAS. Only administrators can change these.')}</p>
-    ${kvmHtml(data.kvm)}
+    ${kvmHtml(data.kvm)} ${hostHtml(data.tel)}
     ${switchRow('desktop', t('vmset.desktop', 'Remote desktop'), !!desktop.enabled, desktopNote, admin)}
     ${switchRow(
       'share',

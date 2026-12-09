@@ -12,3 +12,14 @@
 /* the window itself is the standard solid app window (25-mobile-ergonomics.css), like Files */
 /* the title bar keeps its height however long the conversation below grows (a flex item shrinks by default) */
 .kib-window > .os-window-header { flex: 0 0 auto; }
+/* the gear: Kib's settings, For me and Household (setui-b), as Photos has its gear */
+.kibw-gear { margin-left: auto; margin-right: 6px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: var(--kb-radius-sm); background: transparent; color: var(--kb-text-muted); cursor: pointer; }
+.kibw-gear:hover, .kibw-gear[aria-pressed="true"] { background: var(--kb-glaze-5); color: var(--kb-text-strong); }
+.kibw-gear:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.kibw-settings { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+.kibw-set-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.kibw-set-can { margin: 6px 0; padding-left: 18px; }
+.kibw-set-state { margin: 4px 0; font-weight: 600; color: var(--kb-text-strong); }
+.kib-window.is-settings .kib-window-tabs, .kib-window.is-settings .kib-window-body, .kibw-settings[hidden] { display: none; }
+/* in the window, Kib's own name and its "Open Kib" button would repeat the window around them */
+.kibw-settings .kib-hero { display: none; }

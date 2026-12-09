@@ -134,7 +134,7 @@ describe('the home markup', () => {
     expect(String(home.homeHtml({ why: 'no_folders', can_manage: true }))).toContain('Add the folders');
     expect(String(home.homeHtml({ why: 'no_folders', can_manage: false }))).toContain('Ask whoever runs this NAS');
     expect(String(home.homeHtml({ why: 'reading' }))).toContain('reading your folders now');
-    expect(String(home.homeHtml({ why: 'kib_off', can_manage: true }))).toContain('Settings → Kib');
+    expect(String(home.homeHtml({ why: 'kib_off', can_manage: true }))).toContain('Kib’s settings'); // the gear (setui-b)
     expect(String(home.homeHtml({ why: 'no_videos' }))).toContain('found no videos');
     expect(String(home.homeHtml({ why: 'not_read' }))).toContain('while their drives are awake');
     expect(String(home.homeHtml({ indexed: true }))).toContain('data-vapp-go="settings"');

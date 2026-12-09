@@ -41,7 +41,7 @@ export function loadAccountPane() {
   return adminToo;
 }
 
-/** Security › Keys and company sign-in (SET-23; setui-b): Home Assistant, API tokens, single
+/** Security › Keys and company sign-in (SET-23; setui-b): API tokens, single
  *  sign-on and LDAP, for administrators.
  *  @returns {boolean} true when the administrator's part was loaded */
 export function loadConnectionsPane() {
@@ -50,7 +50,6 @@ export function loadConnectionsPane() {
   const note = /** @type {HTMLElement | null} */ (pane?.querySelector('.conn-admins') || null);
   if (note) note.hidden = adminToo;
   if (!adminToo) return false;
-  import('./home-assistant.js').then((m) => m.loadHomeAssistantCard()).catch(() => {});
   import('../settings.js').then((m) => m.renderApiTokens && m.renderApiTokens()).catch(() => {});
   import('../sso.js')
     .then((m) => {
@@ -58,7 +57,7 @@ export function loadConnectionsPane() {
       m.renderLdapPanel();
     })
     .catch(() => {});
-  return true; // Redfish and SNMP: Network › Monitoring tools (setui-b)
+  return true; // Redfish and SNMP: Network › Monitoring tools; Home Assistant: Apps (setui-b)
 }
 
 /** @returns {boolean} true when the administrator's part was loaded too */

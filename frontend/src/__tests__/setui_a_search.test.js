@@ -93,7 +93,12 @@ describe('the apps’ own settings', () => {
     expect(photos).toMatchObject({ name: 'Photo settings', path: 'Photos › Settings', sub: 'Opens in Photos' });
     expect(find('app center').find((i) => i.kind === 'a')?.name).toBe('App Center settings');
     expect(find('subtitles').some((i) => i.id === 'app|videos')).toBe(true);
-    expect(find('virtual machines').find((i) => i.kind === 'a')?.path).toBe('Apps › Virtual machines');
+    // the machines' and Kib's settings are in their apps now (setui-b): found by name, opened there
+    expect(find('virtual machines').find((i) => i.kind === 'a')).toMatchObject({
+      path: 'Virtual machines › Settings',
+      sub: 'Opens in Virtual machines',
+    });
+    expect(find('kib').find((i) => i.kind === 'a')?.sub).toBe('Opens in Kib');
     const activity = idx.settingsEntries().find((i) => i.id === 'app|activity');
     expect(activity).toMatchObject({ anchor: '#activity-settings-mount', open: undefined });
     expect(activity?.path.startsWith('Security')).toBe(true);
@@ -106,10 +111,10 @@ describe('the apps’ own settings', () => {
     expect(emit).toHaveBeenCalledWith('app:open', { id: 'photos', view: 'settings' });
     idx.openSettingsResult(at('fm'));
     expect(emit).toHaveBeenCalledWith('app:open', { id: 'fm' });
-    const open = vi.fn();
-    /** @type {any} */ (window).openManagementSection = open;
     idx.openSettingsResult(at('kib'));
-    expect(open).toHaveBeenCalledWith('settings/apps/kib');
+    expect(emit).toHaveBeenCalledWith('app:open', { id: 'kib', view: 'settings' });
+    idx.openSettingsResult(at('vm'));
+    expect(emit).toHaveBeenCalledWith('app:open', { id: 'vm', view: 'settings' });
   });
 
   it('each app opens at its own Settings view', async () => {
@@ -124,6 +129,11 @@ describe('the apps’ own settings', () => {
     expect(openVideosApp).toHaveBeenCalledWith({ settings: true });
     await APP_VIEW_OPENERS.photos.settings();
     expect(openPhotos).toHaveBeenCalledWith({ settings: 'me' });
+    const kib = vi.fn();
+    /** @type {any} */ (window).openKibWindow = kib;
+    APP_VIEW_OPENERS.kib.settings(); // the gear in Kib's window (setui-b)
+    expect(kib).toHaveBeenCalledWith('settings');
+    delete (/** @type {any} */ (window).openKibWindow);
   });
 
   it('a kid finds none of the household apps’ settings', () => {

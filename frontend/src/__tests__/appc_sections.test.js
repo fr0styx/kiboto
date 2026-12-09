@@ -104,10 +104,11 @@ describe('Mission Control tab groups (APP-C)', () => {
     expect(openKib).toHaveBeenCalledWith('mgmt-pane-ai-chat');
     window.openManagementWindow('mgmt-sec-ai', 'mgmt-pane-ai-visual');
     expect(openKib).toHaveBeenLastCalledWith('mgmt-pane-ai-visual');
-    // someone who may not change Kib's settings gets the window, not a page that is not theirs
+    // Kib's settings are behind the gear in its window (setui-b): the window shows For me to someone
+    // who may not change them, Household to those who may
     KibotoEventBus.emit('session:user', { username: 'kid', scopes: ['shares:read'] });
     window.openManagementWindow('mgmt-sec-ai');
-    expect(openKib).toHaveBeenLastCalledWith('mgmt-pane-ai-chat');
+    expect(openKib).toHaveBeenLastCalledWith('settings');
     KibotoEventBus.emit('session:user', null);
   });
 

@@ -19,7 +19,7 @@ describe('Batch 2.1b (r574): Lazy-loaded Management section fragments', () => {
     expect(sections['mgmt-sec-ai']).toContain('id="mgmt-pane-ai-chat"');
     expect(sections['mgmt-sec-wallpaper']).toContain('id="widget-reset-defaults-btn"');
     expect(sections['mgmt-sec-ups']).toContain('id="mgmt-sec-ups"');
-    expect(sections['mgmt-sec-vms']).toContain('id="btn-mgmt-vm-settings"');
+    expect(raw).not.toContain('id="mgmt-sec-vms"'); // the machines' settings are in their app (setui-b)
     expect(raw).not.toContain('id="mgmt-sec-calendar"'); // Calendar is an app of its own (D2)
   });
 
@@ -75,7 +75,7 @@ describe('Batch 2.1b (r574): Lazy-loaded Management section fragments', () => {
       'mgmt-sec-network',
       'mgmt-sec-away',
       'mgmt-sec-activity',
-      'mgmt-sec-vms',
+      'mgmt-sec-system',
     ]) {
       expect(isManagementSectionReady(id)).toBe(false);
       await ensureManagementSection(id);

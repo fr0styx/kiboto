@@ -16,7 +16,6 @@ export const LAZY_MGMT_SECTION_IDS = [
   'mgmt-sec-network',
   'mgmt-sec-away',
   'mgmt-sec-activity',
-  'mgmt-sec-vms', // since Calendar left Settings (D2), so the shell stays under half
   'mgmt-sec-system', // System's own pages (setui-b), so moving pages into their groups keeps the shell's size
 ];
 

@@ -11,7 +11,6 @@ const SECTION_LOADERS = {
   'mgmt-sec-network': () => import('virtual:mgmt-section/mgmt-sec-network'),
   'mgmt-sec-away': () => import('virtual:mgmt-section/mgmt-sec-away'),
   'mgmt-sec-activity': () => import('virtual:mgmt-section/mgmt-sec-activity'),
-  'mgmt-sec-vms': () => import('virtual:mgmt-section/mgmt-sec-vms'),
   'mgmt-sec-system': () => import('virtual:mgmt-section/mgmt-sec-system'),
 };
 

@@ -262,6 +262,7 @@ export const SUBPANE_MAP = {
   'mgmt-pane-machine': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-about' },
   'machine': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-about' },
   'diagnostics': { section: 'mgmt-sec-system', pane: 'mgmt-pane-sys-diag' },
+  'mgmt-pane-apps': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-apps' }, // Apps (setui-b)
   'mgmt-pane-sys-time': { section: 'mgmt-sec-system', pane: 'mgmt-pane-sys-time' },
   'mgmt-pane-sys-boot': { section: 'mgmt-sec-system', pane: 'mgmt-pane-sys-boot' },
   'mgmt-pane-sys-services': { section: 'mgmt-sec-system', pane: 'mgmt-pane-sys-services' },
@@ -1040,8 +1041,6 @@ export function initManagement() {
     } else if (paneId === 'mgmt-pane-about') {
       fetchAndRenderSystemAbout();
       import('./update-mark.js').then((m) => m.refreshUpdateMark()).catch(() => {}); // the daily check's switch
-    } else if (paneId === 'mgmt-pane-vms-list' || paneId === 'mgmt-pane-vms-kvm') {
-      fetchAndRenderMgmtVms();
     } else if (paneId === 'mgmt-pane-hardware-ups') {
       if (typeof fetchAndRenderUpsTelemetry === 'function') fetchAndRenderUpsTelemetry();
     } else if (
@@ -1075,74 +1074,20 @@ export function initManagement() {
     import('./vm-manager.js').then((m) => m.openVmManagerSettings());
   }
 
-  async function fetchAndRenderMgmtVms() {
-    // the machines and their settings are in the Virtual Machines app (its gear); Settings keeps the
-    // counts, the host facts and a link there (vmui-b: the read-only copy of the list is gone)
-    const kvmBody = document.getElementById('mgmt-vms-kvm-body');
-    try {
-      const [tel, list] = await Promise.all([
-        api.get('/api/vms/telemetry').catch(() => null),
-        api.get('/api/vms?light=1').catch(() => []),
-      ]);
-
-      const vmsList = Array.isArray(list) ? list : [];
-      const runningCount = vmsList.filter((v) => v.state === 'running').length;
-      const hubPill = document.getElementById('mgmt-hub-vms-pill');
-      if (hubPill) hubPill.textContent = t('mgx.running', '{count} Running', { count: runningCount });
-      const sideBadge = document.getElementById('mgmt-sidebar-vms-badge');
-      if (sideBadge) {
-        sideBadge.textContent = t('mgx.vms', '{count, plural, one {# VM} other {# VMs}}', { count: vmsList.length });
-        sideBadge.style.display = vmsList.length > 0 ? 'inline-block' : 'none';
-      }
-
-      if (kvmBody && tel?.kvm) {
-        kvmBody.innerHTML = `
-          <div class="mgx-col-box">
-            <div class="mgx-row">
-              <div class="mgx-fs13-bold-strong-2">${t('mvm.virt_ext', 'Hardware virtualization')}</div>
-              <span class="kb-tag ${tel.kvm.state === 'active' ? 'kb-tag--ok' : 'kb-tag--warn'}">
-                ${escapeHtml(tel.kvm.state === 'active' ? t('mvm.kvm_on', 'Hardware virtualization is on') : t('mvm.slow_mode', 'Slow mode: no hardware virtualization'))}
-              </span>
-            </div>
-            <div class="mgx-xs-muted-2">
-              ${escapeHtml(tel.kvm.details || '')}
-            </div>
-            <div class="mgx-grid">
-              ${
-                tel.cpu_capacity?.host_threads
-                  ? `<div class="mgx-box-2">
-                <div class="mgx-xs-muted">${t('mvm.host_threads', 'Processor threads')}</div>
-                <div class="mgx-fs14-bold-strong">${t('mvm.threads', '{count, plural, one {# Thread} other {# Threads}}', { count: tel.cpu_capacity.host_threads })}</div>
-              </div>`
-                  : ''
-              }
-              ${
-                typeof tel.vhost_net === 'boolean'
-                  ? `<div class="mgx-box-2">
-                <div class="mgx-xs-muted">${t('mvm.vhost', 'Faster networking (vhost-net)')}</div>
-                <div class="${tel.vhost_net ? 'mgx-fs14-bold-ok' : 'mgx-fs14-bold-strong'}">${tel.vhost_net ? t('mvm.supported', 'Supported') : t('mvm.vhost_none', 'Not available')}</div>
-              </div>`
-                  : ''
-              }
-              ${
-                Array.isArray(tel.bridges)
-                  ? `<div class="mgx-box-2">
-                <div class="mgx-xs-muted">${t('mvm.bridges', 'Network bridges')}</div>
-                ${
-                  tel.bridges.length
-                    ? `<div class="mgx-fs14-bold-brand" translate="no">${escapeHtml(tel.bridges.join(' / '))}</div>`
-                    : `<div class="mgx-fs14-bold-strong">${t('mvm.bridges_none', 'None found')}</div>`
-                }
-              </div>`
-                  : ''
-              }
-            </div>
-          </div>
-        `;
-      }
-    } catch (err) {
-      console.warn('Failed to load VM telemetry in Settings:', err);
+  /**
+   * Kib's and the Virtual Machines' settings left Settings for the apps (setui-b): an old link to
+   * either page opens the app's own settings (Ask and Search stay the Kib window's tabs).
+   * @returns {boolean} true when the link went to an app
+   */
+  function openInApp(section, pane) {
+    if (section === 'mgmt-sec-vms') {
+      openVmSettingsPage();
+      return true;
     }
+    if (section !== 'mgmt-sec-ai') return false;
+    const ask = /^mgmt-pane-ai-(chat|rag|visual)$/.test(pane || '') ? pane : 'settings'; // a setting found by search too
+    /** @type {any} */ (window).openKibWindow?.(ask);
+    return true;
   }
 
   function showSection(targetId, specificPane = null, subTabId = null) {
@@ -1168,6 +1113,10 @@ export function initManagement() {
       targetId = SUBPANE_MAP[targetId].section;
     } else if (SUBPANE_MAP[targetId]) {
       targetId = SUBPANE_MAP[targetId].section;
+    }
+    if (openInApp(targetId, desiredSubPane)) {
+      document.getElementById('kiboto-mgmt-early-style')?.remove();
+      return false;
     }
     if (isLazyManagementSection(targetId) && !isManagementSectionReady(targetId)) {
       const placeholder = document.getElementById(targetId);
@@ -1267,9 +1216,6 @@ export function initManagement() {
     } else if (targetId === 'mgmt-sec-network') {
       sectionName = t('mgmt.network_sec_title', 'Network & Sharing');
       fetchAndRenderNetworkTopology();
-    } else if (targetId === 'mgmt-sec-vms') {
-      sectionName = t('mgmt.vms_title', 'Virtual machines');
-      fetchAndRenderMgmtVms();
     } else {
       if (targetId === 'mgmt-sec-hardware' || targetId === 'mgmt-sec-services') {
         sectionName = t('mgmt.sidebar_hardware', 'Hardware'); // the page's name, as in the sidebar
@@ -1625,16 +1571,6 @@ export function initManagement() {
       }
     });
   }
-
-  // Virtual Machines refresh, launch window & create wizard buttons: the section arrives on first open
-  onManagementDom(() => {
-    // Settings → Virtual machines opens the app's own settings page (vmui-b)
-    const settingsBtn = document.getElementById('btn-mgmt-vm-settings');
-    if (settingsBtn && !settingsBtn.dataset.bound) {
-      settingsBtn.dataset.bound = '1';
-      settingsBtn.addEventListener('click', () => openVmSettingsPage());
-    }
-  }, 'mgmt-sec-vms');
 
   // Hardware drawer shortcuts & cross-pillar navigators
   const btnOpenFans = document.getElementById('btn-open-fans-drawer');
@@ -2246,11 +2182,6 @@ export function initManagement() {
     } else if (hubView && hubView.style.display !== 'none') {
       showHub();
     }
-  });
-
-  // VM changes listener
-  window.addEventListener('vm-updated', () => {
-    fetchAndRenderMgmtVms();
   });
 
   // Kib Multi-Modal RAG & Visual Search Engine

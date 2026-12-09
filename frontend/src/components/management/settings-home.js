@@ -26,8 +26,8 @@ export const AREA_PAGE = {
   storage: 'storage',
   drives: 'storage',
   backup: 'backup',
-  ai: 'apps/kib',
-  vms: 'apps/vms',
+  ai: 'apps', // the Apps page: each app's own settings (setui-b)
+  vms: 'apps',
   network: 'network',
   security: 'security/security',
   connections: 'security/keys',
