@@ -8,6 +8,7 @@ import mimetypes
 import os
 import secrets
 import shutil
+import stat
 import time
 from typing import Any
 
@@ -167,10 +168,25 @@ def _free_name(folder: str, filename: str) -> str:
     return candidate
 
 
-def _name_taken(filename: str, what: str = "file") -> HTTPException:
+def _name_taken(filename: str, what: str = "file", target: str = "") -> HTTPException:
     exc = HTTPException(status_code=409, detail=f"A {what} named “{filename}” is already there.")
     exc.error = "name_taken"  # type: ignore[attr-defined]  # read by the error handler
+    existing = _existing(target)
+    if existing:
+        exc.body_extra = {"existing": existing}  # type: ignore[attr-defined]  # the clash dialog's Existing side
     return exc
+
+
+def _existing(target: str) -> dict[str, Any] | None:
+    """What is at `target` now (size, date, folder or not), for the page's question; None when it
+    can't be read. It is in the folder being uploaded to, on a drive that is awake for the upload."""
+    if not target:
+        return None
+    try:
+        st = os.lstat(target)
+    except OSError:
+        return None
+    return {"size": st.st_size, "mtime": st.st_mtime, "is_dir": stat.S_ISDIR(st.st_mode)}
 
 
 def _landing_name(folder: str, filename: str, on_conflict: str) -> str:
@@ -181,10 +197,10 @@ def _landing_name(folder: str, filename: str, on_conflict: str) -> str:
     if not os.path.lexists(target):
         return filename
     if on_conflict == "ask":
-        raise _name_taken(filename)
+        raise _name_taken(filename, target=target)
     if on_conflict == "replace":
         if os.path.isdir(target) and not os.path.islink(target):
-            raise _name_taken(filename, "folder")  # a file never replaces a folder
+            raise _name_taken(filename, "folder", target)  # a file never replaces a folder
         return filename
     return _free_name(folder, filename)
 

@@ -73,17 +73,6 @@ describe("File Explorer's Transfers button", () => {
     jobs.closeJobsCentre();
     expect(btn.classList.contains('active')).toBe(false);
   });
-
-  it('its menu entry does the same, with the count', () => {
-    transferCenter.update(copy('t1'));
-    transferCenter.render();
-    expect($('.fm-transfers-count-badge').textContent).toBe('1'); // the badge stays
-    const menu = openMenu($('.fm-toolbar'), document.createElement('button'), 'more');
-    const item = [...(menu?.querySelectorAll('.fm-menu-item') || [])].find((b) => b.textContent?.includes('Transfers'));
-    expect(item?.textContent).toContain('(1)');
-    /** @type {HTMLElement} */ (item).click();
-    expect(shown()).toBe(true);
-  });
 });
 
 describe('a copy that takes a while', () => {

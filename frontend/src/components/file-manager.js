@@ -76,6 +76,8 @@ import {
 } from './fm-actions.js';
 import { askConflicts } from './fm-conflict-dialog.js';
 import { renderStatus, selectedBytes } from './fm-statusbar.js';
+import { installTray } from './fm-transfer-tray.js';
+import { dropAction, markDrop } from './fm-drop.js';
 import { actionList, flatList } from './fm-menu-list.js';
 import { folderSize, forgetFolderSizes, wantFolderSizes } from './fm-folder-sizes.js';
 import { cloudDeleteText } from './fm-cloud.js';
@@ -256,7 +258,6 @@ export class FileManagerWindow {
     this.colType = null;
     this.colMtime = null;
     this.btnViewCompact = null;
-    this.btnTransfersToggle = null;
     this.sidebarTree = null;
     this.marqueeController = null;
     this.contextMenu = null;
@@ -544,7 +545,6 @@ export class FileManagerWindow {
     this.btnViewCompact = q('.fm-btn-view-compact');
     this.btnViewColumn = q('.fm-btn-view-column'); // column view: desktops only (ADR 0022)
     if (this.btnViewColumn && isCompact()) this.btnViewColumn.hidden = true;
-    this.btnTransfersToggle = q('.fm-btn-transfers-toggle');
     this.marqueeBox = q('.fm-marquee-box');
     this.filterBar = q('.fm-search-filters');
     this._onFilters = () => this.liveSearch(0);
@@ -640,6 +640,7 @@ export class FileManagerWindow {
 
     const host = this.host;
     if (!host) makeDraggable(this.windowEl, this.windowEl.querySelector('.os-window-header'), this.dockId);
+    if (!host) installTray(this, this._life.signal); // the transfers running now, in the status bar
 
     const activate = (e) => {
       // a press in the second pane of split view is that pane's (it marks itself)
@@ -900,12 +901,6 @@ export class FileManagerWindow {
     this.btnHidden?.addEventListener('click', () => this.toggleHidden());
 
     // Auxiliary toolbar buttons
-    this.btnTransfersToggle?.addEventListener('click', () => {
-      if (this.transfersCockpit) {
-        this.transfersCockpit.toggle();
-        this.btnTransfersToggle.classList.toggle('active', this.transfersCockpit.isOpen);
-      }
-    });
 
     // Path input and breadcrumbs
     if (this.pathInput) {
@@ -994,19 +989,27 @@ export class FileManagerWindow {
       // Viewport & Subfolder Unified Drag & Drop Engine
       this.viewport.addEventListener('dragover', (e) => {
         e.preventDefault();
-        e.dataTransfer.dropEffect =
-          this.canWrite === false ? 'none' : e.altKey || liveDrag()?.action === 'copy' ? 'copy' : 'move';
 
         // Detect if hovering over a specific subfolder row or card
         const folderItem = /** @type {HTMLElement} */ (e.target).closest('.fm-row, .fm-grid-card');
         const p = folderItem?.dataset?.path;
         const file = p ? this.fileList.find((f) => f.path === p) : null;
         const isDir = Boolean(file && file.is_dir && file.name !== '..');
+        // moves within one place, copies to another; Shift moves, Alt copies; the target says which
+        const action = markDrop(
+          isDir ? folderItem : this.viewport,
+          liveDrag(),
+          isDir ? file.path : this.currentPath,
+          e
+        );
+        if (isDir) this.viewport.removeAttribute('data-drop');
+        e.dataTransfer.dropEffect = !isDir && this.canWrite === false ? 'none' : action;
 
         if (isDir && folderItem) {
           if (this._currentHoveredFolder !== folderItem) {
             if (this._currentHoveredFolder) {
               this._currentHoveredFolder.classList.remove('fm-drop-hover');
+              this._currentHoveredFolder.removeAttribute('data-drop');
             }
             this._currentHoveredFolder = folderItem;
             folderItem.classList.add('fm-drop-hover');
@@ -1015,6 +1018,7 @@ export class FileManagerWindow {
         } else {
           if (this._currentHoveredFolder) {
             this._currentHoveredFolder.classList.remove('fm-drop-hover');
+            this._currentHoveredFolder.removeAttribute('data-drop');
             this._currentHoveredFolder = null;
           }
           this.viewport.classList.add('fm-drop-hover');
@@ -1024,8 +1028,10 @@ export class FileManagerWindow {
       this.viewport.addEventListener('dragleave', (e) => {
         if (!this.viewport.contains(/** @type {Node} */ (e.relatedTarget))) {
           this.viewport.classList.remove('fm-drop-hover');
+          this.viewport.removeAttribute('data-drop');
           if (this._currentHoveredFolder) {
             this._currentHoveredFolder.classList.remove('fm-drop-hover');
+            this._currentHoveredFolder.removeAttribute('data-drop');
             this._currentHoveredFolder = null;
           }
         }
@@ -1035,9 +1041,11 @@ export class FileManagerWindow {
         e.preventDefault();
         e.stopPropagation();
         this.viewport.classList.remove('fm-drop-hover');
+        this.viewport.removeAttribute('data-drop');
         const hoveredFolder = this._currentHoveredFolder;
         if (this._currentHoveredFolder) {
           this._currentHoveredFolder.classList.remove('fm-drop-hover');
+          this._currentHoveredFolder.removeAttribute('data-drop');
           this._currentHoveredFolder = null;
         }
 
@@ -2173,7 +2181,7 @@ export class FileManagerWindow {
     if (payload) {
       setLiveDrag(null);
       if (target === this.currentPath && !this.mayWrite()) return;
-      const action = e.altKey ? 'copy' : payload.action || 'move';
+      const action = dropAction(payload.paths, target, e, payload.action); // within one place it moves
       await executeTransferWithConflictCheck(payload.paths, target, action);
       return;
     }
@@ -4171,9 +4179,7 @@ class SplitSide extends FileManagerWindow {
     if (contentEl) contentEl.style.position = 'relative';
     // the window's own: its details panel, transfers, other windows, split view and the preview pane
     this.windowEl
-      ?.querySelectorAll(
-        ':scope > .fm-toolbar :is(.fm-btn-transfers-toggle, .fm-new-win-btn, .fm-organize-btn, .fm-split-btn, .fm-details-btn)'
-      )
+      ?.querySelectorAll(':scope > .fm-toolbar :is(.fm-new-win-btn, .fm-organize-btn, .fm-split-btn, .fm-details-btn)')
       .forEach((el) => el.remove());
   }
 
@@ -4696,7 +4702,7 @@ export async function executeTransferWithConflictCheck(sources, destinationDir, 
     const checkRes = await api.post('/api/fs/conflict-check', { sources: other, destination_dir: destinationDir });
     let plan = { sources: other, policy: 'merge', policies: {} };
     if (checkRes && checkRes.has_conflict) {
-      const answer = await askConflicts({ conflicts: checkRes.conflicts, action });
+      const answer = await askConflicts({ conflicts: checkRes.conflicts, action, destDir: normDst });
       if (!answer) return { started }; // cancelled: nothing moves, and what was cut stays cut
       plan = planTransfer(other, answer, (s) => clashes(checkRes.conflicts, s));
     }
@@ -4749,7 +4755,7 @@ function startTracked(sources, destinationDir, action, policy, policies = {}, in
  * directly). Resolves { started }.
  */
 export async function showCollisionModal({ sources, destinationDir, action, conflicts, onResolved }) {
-  const answer = await askConflicts({ conflicts, action });
+  const answer = await askConflicts({ conflicts, action, destDir: destinationDir });
   if (!answer) return { started: false };
   const plan = planTransfer(sources, answer, (s) => clashes(conflicts, s));
   if (!plan.sources.length) return { started: false };

@@ -146,34 +146,58 @@ describe('File Explorer Revamp - SOTA Architecture & Advanced Features', () => {
     expect(pane.hidden).toBe(true);
   });
 
-  it("the toolbar's Transfers button opens the top bar's ⇅ panel on the person's running work, and closes it", () => {
+  it('the transfers running now are in the status bar: progress, Pause and Cancel, failures, and All transfers', async () => {
+    const { transferCenter } = await import('../components/transfer-center.js');
+    const { api } = await import('../api.js');
     const inst = getActiveFmInstance();
     const win = inst.windowEl;
-    const btnTransfers = win.querySelector('.fm-btn-transfers-toggle');
-    expect(btnTransfers).not.toBeNull();
+    expect(win.querySelector('.fm-btn-transfers-toggle')).toBeNull(); // the tray took the toolbar button's place
+    const tray = win.querySelector('.fm-statusbar .fm-status-tray');
+    expect(tray.children.length).toBe(0);
+    transferCenter.tasks.clear();
+    transferCenter.update({
+      id: 'c1',
+      kind: 'copy',
+      status: 'running',
+      sources: ['/mnt/user/a', '/mnt/user/b'],
+      destination: '/mnt/user/Films',
+      total_bytes: 200,
+      processed_bytes: 50,
+    });
+    transferCenter.update({
+      id: 'c2',
+      kind: 'move',
+      status: 'failed',
+      error: 'disk full',
+      sources: ['/x'],
+      destination: '/mnt/user/Old',
+    });
+    transferCenter.render();
+    const rows = [...tray.querySelectorAll('.fm-tray-row')];
+    expect(rows.map((r) => r.querySelector('.fm-tray-label').textContent)).toEqual([
+      'Copying 2 items to Films',
+      'Moving 1 item to Old',
+    ]);
+    expect(rows[0].querySelector('progress').getAttribute('value')).toBe('25');
+    expect(rows[1].textContent).toContain('Failed: disk full');
+    expect(win.querySelector('.fm-statusbar').classList.contains('has-tray')).toBe(true);
+    /** @type {HTMLElement} */ (rows[0].querySelector('[data-act="pause"]')).click();
+    await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/fs/transfers/c1/pause', {}));
+    /** @type {HTMLElement} */ (tray.querySelector('[data-act="hide"][data-id="c2"]')).click();
+    expect(tray.querySelectorAll('.fm-tray-row').length).toBe(1); // hidden in this window
     const asked = [];
-    const open = (d) => {
-      asked.push(['open', d]);
-      KibotoEventBus.emit('jobs:shown', true); // as jobs-centre.js says once it shows
-    };
-    const close = () => {
-      asked.push(['close']);
-      KibotoEventBus.emit('jobs:shown', false);
-    };
+    const open = (d) => asked.push(d);
     KibotoEventBus.on('jobs:open', open);
-    KibotoEventBus.on('jobs:close', close);
     try {
-      btnTransfers.click();
-      expect(asked).toEqual([['open', { tab: 'now', scope: 'mine' }]]);
-      expect(btnTransfers.classList.contains('active')).toBe(true);
-      expect(document.getElementById('fm-transfers-cockpit')).toBeNull(); // no window of its own
-      btnTransfers.click();
-      expect(asked[1]).toEqual(['close']);
-      expect(btnTransfers.classList.contains('active')).toBe(false);
+      /** @type {HTMLElement} */ (tray.querySelector('.fm-tray-all')).click();
+      expect(asked).toEqual([{ tab: 'now', scope: 'mine' }]);
     } finally {
       KibotoEventBus.off('jobs:open', open);
-      KibotoEventBus.off('jobs:close', close);
+      transferCenter.tasks.clear();
+      transferCenter.render();
     }
+    expect(tray.children.length).toBe(0);
+    expect(win.querySelector('.fm-statusbar').classList.contains('has-tray')).toBe(false);
   });
 
   it('sorts files by mtime, name, and size when column headers are clicked', () => {

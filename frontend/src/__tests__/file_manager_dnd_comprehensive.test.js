@@ -105,10 +105,11 @@ describe('File Manager Drag and Drop Comprehensive Suite', () => {
 
     await inst.viewport.dispatchEvent(dropEvent);
 
+    // filesui-b: from one place to another a drag copies
     expect(api.post).toHaveBeenCalledWith('/api/fs/transfer/async', {
       sources: ['/mnt/user/homes/alice/Document.docx', '/mnt/user/homes/alice/photo.jpg'],
       destination_dir: '/mnt/remotes/onedrive-personal',
-      action: 'move',
+      action: 'copy',
       collision_policy: 'merge',
     });
   });
@@ -137,15 +138,19 @@ describe('File Manager Drag and Drop Comprehensive Suite', () => {
     inst.viewport.dispatchEvent(dragOverEvent);
 
     expect(folderRow.classList.contains('fm-drop-hover')).toBe(true);
+    expect(folderRow.dataset.drop).toBe('Copy here'); // another place: the drop says it copies
+    expect(dragOverEvent.dataTransfer.dropEffect).toBe('copy');
 
-    // Trigger drop
+    // Trigger drop, with Shift held: Shift moves whatever the places
     const dropEvent = new Event('drop', { bubbles: true, cancelable: true });
     Object.defineProperty(dropEvent, 'dataTransfer', {
       value: { getData: vi.fn(() => '') },
     });
     Object.defineProperty(dropEvent, 'target', { value: folderRow });
+    Object.defineProperty(dropEvent, 'shiftKey', { value: true });
 
     await inst.viewport.dispatchEvent(dropEvent);
+    expect(folderRow.dataset.drop).toBeUndefined();
 
     expect(api.post).toHaveBeenCalledWith('/api/fs/transfer/async', {
       sources: ['/mnt/user/homes/alice/Doc1.docx'],
@@ -191,7 +196,7 @@ describe('File Manager Drag and Drop Comprehensive Suite', () => {
       expect(api.post).toHaveBeenCalledWith('/api/fs/transfer/async', {
         sources: ['/mnt/remotes/onedrive-personal/Book.xlsx'],
         destination_dir: '/mnt/user',
-        action: 'move',
+        action: 'copy', // from a remote to the shares: copied
         collision_policy: 'merge',
       });
     });

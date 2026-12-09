@@ -439,17 +439,17 @@ def test_an_upload_onto_a_taken_name_asks(journey_folder, tmp_path):
         assert page.locator(".file-manager-window .fm-upload-btn").last.get_attribute("aria-label") == "Upload files"
 
         picker.set_input_files(str(local))
-        page.wait_for_selector(".fm-upload-taken", timeout=6000)
-        assert "restore-me.txt" in page.inner_text(".fm-upload-taken")
-        page.click(".fm-upload-taken [data-choice=keep_both]")
+        page.wait_for_selector("#modal-fm-collision [role=dialog]", timeout=6000)  # the one clash dialog
+        assert "restore-me.txt" in page.inner_text("#modal-fm-collision [role=dialog]")
+        page.click("#fm-collision-keep-both")
         wait_for(here("restore-me (2).txt"), "Keep both did not save the second file")
         with open(here("restore-me.txt")) as f:
             assert f.read() == "bring me back\n", "the file that was there was changed"
 
         picker.set_input_files(str(local))
-        page.wait_for_selector(".fm-upload-taken", timeout=6000)
-        page.click(".fm-upload-taken [data-choice=skip]")
-        page.wait_for_selector(".fm-upload-taken", state="detached", timeout=4000)
+        page.wait_for_selector("#modal-fm-collision [role=dialog]", timeout=6000)
+        page.click("#fm-collision-skip")
+        page.wait_for_selector("#modal-fm-collision [role=dialog]", state="detached", timeout=4000)
         page.wait_for_timeout(800)
         assert sorted(n for n in os.listdir(journey_folder) if n.startswith("restore-me")) == [
             "restore-me (2).txt",
@@ -457,8 +457,8 @@ def test_an_upload_onto_a_taken_name_asks(journey_folder, tmp_path):
         ]
 
         picker.set_input_files(str(local))
-        page.wait_for_selector(".fm-upload-taken", timeout=6000)
-        page.click(".fm-upload-taken [data-choice=replace]")
+        page.wait_for_selector("#modal-fm-collision [role=dialog]", timeout=6000)
+        page.click("#fm-collision-overwrite")
         deadline = time.time() + 8
         while time.time() < deadline:
             with open(here("restore-me.txt")) as f:

@@ -1,9 +1,9 @@
 /**
- * The question when pasted or dropped items have the same names as items already in the folder.
- * A real dialog: it has a name, keeps the keyboard inside, closes with Esc and gives the focus
- * back. "Apply to all" was never read; now, when it is unticked, each clash is asked about in
- * turn. "Keep both" is offered for folders too (the server names the copy "photos (1)"), and every
- * word is in the person's language (the word "Directory" was English everywhere).
+ * The one question when items have the same names as items already in the folder, for a copy, a
+ * move and an upload alike (filesui-b; uploads had a dialog of their own). One clash at a time:
+ * Existing and New side by side (size, date, and a picture when the browser has one already), then
+ * Skip, Replace or Keep both (Merge for two folders), and "Do the same for the other N". A real
+ * dialog: it has a name, keeps the keyboard inside, closes with Esc and gives the focus back.
  */
 import { t } from '../i18n.js';
 import { html } from '../html.js';
@@ -26,6 +26,18 @@ export function clashSide(c, side) {
   };
 }
 
+/**
+ * A picture of the item at `path` only when the page shows one already (its row's thumbnail, which
+ * the browser has): the dialog never asks the server for one, so no drive is woken for it.
+ * @param {string} path
+ */
+export function cachedThumb(path) {
+  if (!path) return '';
+  const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(path) : path.replace(/["\\]/g, '\\$&');
+  const img = /** @type {HTMLImageElement | null} */ (document.querySelector(`[data-path="${esc}"] img[src]`));
+  return img && img.complete !== false ? img.getAttribute('src') || '' : '';
+}
+
 /** Which side is newer and which is larger: 'here', 'incoming' or '' (the same, or not known). */
 export function compareSides(here, incoming) {
   const pick = (a, b) => (a > b ? 'here' : b > a ? 'incoming' : '');
@@ -36,13 +48,14 @@ export function compareSides(here, incoming) {
 }
 
 /** One column of a clash: its heading, its size, its date and whether it is the newer or larger. */
-function sideHtml(side, head, which, cmp) {
+function sideHtml(side, head, which, cmp, thumb = '') {
   const marks = [
     cmp.newer === which ? t('fmclash.newer', 'Newer') : '',
     cmp.larger === which ? t('fmclash.larger', 'Larger') : '',
   ].filter(Boolean);
   return html`<span class="fm-clash-side">
       <span class="fm-clash-side-head">${head}</span>
+      ${thumb ? html`<img class="fm-clash-thumb" src="${thumb}" alt="" />` : ''}
       <span>${side.isDir ? t('fm.kind_folder', 'Folder') : formatBytes(side.size)}</span>
       <span>${side.mtime ? formatDateTime(side.mtime, { dateStyle: 'medium', timeStyle: 'short' }) : '–'}</span>
       ${marks.length ? html`<span class="fm-clash-mark">${marks.join(' · ')}</span>` : ''}
@@ -68,47 +81,59 @@ export function replacedText(c) {
     : t('fmclash.replaced', 'Merge replaces: {names}', { names });
 }
 
-function row(c) {
+function row(c, destDir) {
   const here = clashSide(c, 'dest');
   const incoming = clashSide(c, 'source');
   const cmp = compareSides(here, incoming);
   const replaced = here.isDir && incoming.isDir ? replacedText(c) : '';
+  const herePath = destDir ? `${String(destDir).replace(/\/+$/, '')}/${c.name}` : '';
+  const newThumb = c.source_thumb || (typeof c.source === 'string' ? cachedThumb(c.source) : '');
   return html`<li class="fm-clash">
       <span class="fm-clash-icon" aria-hidden="true">${here.isDir ? '📁' : '📄'}</span>
       <span class="fm-clash-name">${c.name}</span>
       <span class="fm-clash-sides">
-        ${sideHtml(here, t('fmclash.here', 'Already here'), 'here', cmp)}
-        ${sideHtml(incoming, t('fmclash.incoming', 'Incoming'), 'incoming', cmp)}
+        ${sideHtml(here, t('fmclash.existing', 'Existing'), 'here', cmp, cachedThumb(herePath))}
+        ${sideHtml(incoming, t('fmclash.new', 'New'), 'incoming', cmp, newThumb)}
       </span>
       ${replaced ? html`<span class="fm-clash-replaced">${replaced}</span>` : ''}
     </li>`;
 }
 
-function dialogHtml(list, step, total, anyDir, action) {
-  const title =
-    action === 'move'
-      ? t('fmw.clash_title_move', 'Some items are already in that folder')
-      : t('fmw.clash_title_copy', 'Some names are already used there');
-  const stepText = total > 1 && step ? t('fmw.clash_step', 'Item {n} of {total}', { n: step, total }) : '';
+function titleOf(action) {
+  if (action === 'move') return t('fmw.clash_title_move', 'Some items are already in that folder');
+  if (action === 'upload') return t('fmclash.title_upload', 'This name is already used there');
+  return t('fmw.clash_title_copy', 'Some names are already used there');
+}
+
+/**
+ * @param {any} c the clash shown
+ * @param {{ step: number, total: number, others: number, action: string, destDir: string }} o
+ */
+function dialogHtml(c, o) {
+  const anyDir = clashSide(c, 'dest').isDir || clashSide(c, 'source').isDir;
+  const upload = o.action === 'upload';
+  const merge = anyDir && !upload; // an upload is one file; it merges nothing
+  const replace = !(upload && clashSide(c, 'dest').isDir); // a file never replaces a folder
+  const stepText = o.total > 1 ? t('fmw.clash_step', 'Item {n} of {total}', { n: o.step, total: o.total }) : '';
   return html`<div class="fm-collision-dialog glassmorphic-card" role="dialog" aria-modal="true" aria-labelledby="fm-collision-title" aria-describedby="fm-collision-desc">
       <div class="fm-clash-head">
-        <h3 id="fm-collision-title" class="fm-clash-title">${title}</h3>
+        <h3 id="fm-collision-title" class="fm-clash-title">${titleOf(o.action)}</h3>
         <button type="button" id="fm-collision-close" class="fm-clash-x" title="${t('common.close', 'Close')}" aria-label="${t('common.close', 'Close')}" data-i18n-title="common.close" data-i18n-aria-label="common.close">✕</button>
       </div>
       <p id="fm-collision-desc" class="fm-clash-desc">${stepText ? `${stepText}. ` : ''}${t('fmw.clash_desc', 'These names are already used in the folder:')}</p>
-      <ul class="fm-clash-list">${list.map(row)}</ul>
-      ${anyDir ? html`<p class="fm-clash-merge-note">${t('fmclash.merge_note', 'Merge puts the folders together. Files with the same name inside are replaced by the incoming ones.')}</p>` : ''}
+      <ul class="fm-clash-list">${row(c, o.destDir)}</ul>
+      ${merge ? html`<p class="fm-clash-merge-note">${t('fmclash.merge_note', 'Merge puts the folders together. Files with the same name inside are replaced by the incoming ones.')}</p>` : ''}
       ${
-        !step && total > 1
-          ? html`<label class="fm-clash-all"><input type="checkbox" id="fm-collision-apply-all" checked /> <span>${t('fm.apply_all', 'Apply to all conflicts')}</span></label>`
+        o.others > 0
+          ? html`<label class="fm-clash-all"><input type="checkbox" id="fm-collision-same" /> <span>${t('fmclash.same_rest', '{n, plural, one {Do the same for the other one} other {Do the same for the other #}}', { n: o.others })}</span></label>`
           : ''
       }
       <div class="fm-clash-actions">
         <button type="button" id="fm-collision-cancel" class="btn-pill-toggle">${t('fm.cancel', 'Cancel')}</button>
         <button type="button" id="fm-collision-skip" class="btn-pill-toggle" title="${t('fmw.clash_skip_hint', 'Leave what is there; do not bring these')}" data-i18n-title="fmw.clash_skip_hint">${t('fm.skip', 'Skip')}</button>
         <button type="button" id="fm-collision-keep-both" class="btn-pill-toggle" title="${t('fmw.clash_keep_hint', 'Bring them with a new name, like "photo (1).jpg"')}" data-i18n-title="fmw.clash_keep_hint">${t('fm.keep_both', 'Keep both')}</button>
-        <button type="button" id="fm-collision-overwrite" class="btn-pill-toggle is-danger" title="${t('fmw.clash_replace_hint', 'Replace what is there')}" data-i18n-title="fmw.clash_replace_hint">${t('fm.overwrite', 'Overwrite')}</button>
-        ${anyDir ? html`<button type="button" id="fm-collision-merge" class="btn-pill-toggle" title="${t('fmw.clash_merge_hint', 'Put the folders together; files with the same name inside are replaced')}" data-i18n-title="fmw.clash_merge_hint">${t('fm.merge', 'Merge')}</button>` : ''}
+        ${replace ? html`<button type="button" id="fm-collision-overwrite" class="btn-pill-toggle is-danger" title="${t('fmw.clash_replace_hint', 'Replace what is there')}" data-i18n-title="fmw.clash_replace_hint">${t('fm.upload_replace', 'Replace')}</button>` : ''}
+        ${merge ? html`<button type="button" id="fm-collision-merge" class="btn-pill-toggle" title="${t('fmw.clash_merge_hint', 'Put the folders together; files with the same name inside are replaced')}" data-i18n-title="fmw.clash_merge_hint">${t('fm.merge', 'Merge')}</button>` : ''}
       </div>
     </div>`;
 }
@@ -128,12 +153,14 @@ function trapTab(e, box) {
 }
 
 /**
- * Asks what to do with the clashes. Resolves { policy, policies } (`policies` by item name, when
- * each was answered on its own), or null when the person cancelled.
- * @param {{ conflicts: any[], action?: string }} opts
- * @returns {Promise<{ policy: string, policies: Record<string, string> } | null>}
+ * Asks what to do with the clashes, one at a time. Resolves { policy, policies, forRest }:
+ * `policies` by item name for those answered one by one, `policy` for the rest when "Do the same
+ * for the other N" was ticked (`forRest`); null when the person cancelled.
+ * @param {{ conflicts: any[], action?: string, destDir?: string, rest?: number }} opts `rest`: how many
+ *   more may clash after these (an upload finds its clashes one by one)
+ * @returns {Promise<{ policy: string, policies: Record<string, string>, forRest: boolean } | null>}
  */
-export function askConflicts({ conflicts, action = 'copy' }) {
+export function askConflicts({ conflicts, action = 'copy', destDir = '', rest = 0 }) {
   const list = Array.isArray(conflicts) ? conflicts : [];
   let modal = document.getElementById(ID);
   if (!modal) {
@@ -148,7 +175,7 @@ export function askConflicts({ conflicts, action = 'copy' }) {
   return new Promise((resolve) => {
     /** @type {Record<string, string>} */
     const policies = {};
-    let step = 0; // 0: all at once; 1..n: one at a time
+    let step = 1;
     const finish = (answer) => {
       host.style.display = 'none';
       host.classList.remove('open');
@@ -158,27 +185,18 @@ export function askConflicts({ conflicts, action = 'copy' }) {
       resolve(answer);
     };
     const choose = (policy) => {
-      if (step === 0) {
-        const all = /** @type {HTMLInputElement | null} */ (host.querySelector('#fm-collision-apply-all'));
-        if (all && !all.checked) {
-          step = 1; // asked one by one, starting now
-          draw();
-          return;
-        }
-        finish({ policy, policies });
-        return;
-      }
-      policies[list[step - 1].name] = policy;
-      if (step >= list.length) finish({ policy, policies });
+      const same = Boolean(/** @type {HTMLInputElement | null} */ (host.querySelector('#fm-collision-same'))?.checked);
+      if (list[step - 1]) policies[list[step - 1].name] = policy;
+      if (same || step >= list.length) finish({ policy, policies, forRest: same });
       else {
         step += 1;
         draw();
       }
     };
     const draw = () => {
-      const shown = step ? [list[step - 1]] : list;
-      const anyDir = shown.some((c) => clashSide(c, 'dest').isDir || clashSide(c, 'source').isDir);
-      host.innerHTML = dialogHtml(shown, step, list.length, anyDir, action);
+      const c = list[step - 1] || { name: '' };
+      const others = list.length - step + Math.max(0, Number(rest) || 0);
+      host.innerHTML = dialogHtml(c, { step, total: list.length, others, action, destDir });
       const box = /** @type {HTMLElement} */ (host.firstElementChild);
       const on = (sel, fn) => host.querySelector(sel)?.addEventListener('click', fn);
       on('#fm-collision-close', () => finish(null));

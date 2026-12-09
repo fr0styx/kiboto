@@ -8,7 +8,8 @@ import { t } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { executeTransferWithConflictCheck } from './file-manager.js';
-import { readDropPayload, setLiveDrag } from './fm-actions.js';
+import { liveDrag, readDropPayload, setLiveDrag } from './fm-actions.js';
+import { dropAction, markDrop } from './fm-drop.js';
 import { openFilePreview as openFilePreviewModal } from '../file-preview-loader.js';
 import { api } from '../api.js';
 import { canMakeLinks, currentUser } from './fm-view-prefs.js';
@@ -554,26 +555,29 @@ export class FmSidebarTree {
       item.addEventListener('dragover', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        e.dataTransfer.dropEffect = e.altKey ? 'copy' : 'move';
+        const to = item.dataset.path || '';
+        e.dataTransfer.dropEffect = to.includes('.RecycleBin') ? 'move' : markDrop(item, liveDrag(), to, e);
         item.classList.add('fm-tree-drop-hover');
       });
 
       item.addEventListener('dragleave', (e) => {
         e.preventDefault();
         item.classList.remove('fm-tree-drop-hover');
+        item.removeAttribute('data-drop');
       });
 
       item.addEventListener('drop', async (e) => {
         e.preventDefault();
         e.stopPropagation();
         item.classList.remove('fm-tree-drop-hover');
+        item.removeAttribute('data-drop');
         const targetPath = item.dataset.path;
         if (!targetPath) return;
 
         const payload = readDropPayload(e); // a File Explorer drag; never text, never an ended drag
         if (payload) {
           setLiveDrag(null);
-          const action = e.altKey ? 'copy' : payload.action || 'move';
+          const action = dropAction(payload.paths, targetPath, e, payload.action); // within one place it moves
           if (targetPath.includes('.RecycleBin')) {
             this.fm.askDelete?.(payload.paths); // one question and one request for them all
           } else {

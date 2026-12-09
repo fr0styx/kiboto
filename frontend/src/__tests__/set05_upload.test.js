@@ -56,8 +56,12 @@ describe('uploads into the File Explorer (SET-05)', () => {
   });
 
   it('asks the person each time a name is taken, and sends the answer', async () => {
+    const there = { size: 7, mtime: 1700000000, is_dir: false };
     postRaw
-      .mockResolvedValueOnce(refused(409, 'name_taken', 'A file named “a.txt” is already there.'))
+      .mockResolvedValueOnce({
+        ...refused(409, 'name_taken', 'taken'),
+        json: async () => ({ error: 'name_taken', detail: 'taken', existing: there }),
+      })
       .mockResolvedValueOnce(ok)
       .mockResolvedValueOnce(refused(409, 'name_taken', 'A file named “b.txt” is already there.'))
       .mockResolvedValueOnce(ok);
@@ -72,9 +76,10 @@ describe('uploads into the File Explorer (SET-05)', () => {
       ],
       { ask }
     );
-    expect(ask.mock.calls).toEqual([
-      ['a.txt', DIR],
-      ['b.txt', DIR],
+    // what the server said is there, the new file, and how many files are still to come
+    expect(ask.mock.calls.map(([name, dir, info]) => [name, dir, info.existing, info.file.name, info.rest])).toEqual([
+      ['a.txt', DIR, there, 'a.txt', 1],
+      ['b.txt', DIR, undefined, 'b.txt', 0],
     ]);
     expect(urls(postRaw)).toEqual([
       'a.txt&on_conflict=ask',
@@ -192,28 +197,44 @@ describe('uploads into the File Explorer (SET-05)', () => {
     expect(post).toHaveBeenLastCalledWith('/api/fs/upload/complete', { upload_id: 'u1' });
   });
 
-  it('the question has three answers and a tick; Escape skips that one file', async () => {
-    const asked = askNameTaken('a.txt', '/mnt/user/Docs/');
-    const dialog = document.querySelector('.fm-upload-taken');
-    expect(dialog.getAttribute('role')).toBe('dialog');
-    expect(dialog.textContent).toContain('“a.txt” is already there');
-    expect(dialog.textContent).toContain('already in “Docs”');
-    expect([...dialog.querySelectorAll('[data-choice]')].map((b) => b.textContent)).toEqual([
+  it('asks in the one clash dialog: Existing and New, three answers and a tick; Escape skips that one file', async () => {
+    const asked = askNameTaken('a.txt', '/mnt/user/Docs/', {
+      file: new File(['12345'], 'a.txt', { lastModified: 1800000000000 }),
+      existing: { size: 2048, mtime: 1700000000, is_dir: false },
+      rest: 3,
+    });
+    const dialog = document.querySelector('#modal-fm-collision [role="dialog"]');
+    expect(dialog.textContent).toContain('This name is already used there');
+    const sides = [...dialog.querySelectorAll('.fm-clash-side')].map((el) =>
+      el.textContent.replace(/\s+/g, ' ').trim()
+    );
+    expect(sides[0]).toMatch(/^Existing 2 KB .* Larger$/);
+    expect(sides[1]).toMatch(/^New 5 B .* Newer$/);
+    expect([...dialog.querySelectorAll('.fm-clash-actions button')].map((b) => b.textContent)).toEqual([
+      'Cancel',
       'Skip',
       'Keep both',
       'Replace',
     ]);
-    expect(document.activeElement.dataset.choice).toBe('keep_both');
-    dialog.querySelector('.fm-upload-for-rest').checked = true;
-    dialog.querySelector('[data-choice="replace"]').click();
+    expect(dialog.querySelector('#fm-collision-merge')).toBeNull(); // an upload merges nothing
+    expect(document.activeElement.id).toBe('fm-collision-keep-both');
+    expect(dialog.textContent).toContain('Do the same for the other 3');
+    /** @type {HTMLInputElement} */ (dialog.querySelector('#fm-collision-same')).checked = true;
+    /** @type {HTMLElement} */ (dialog.querySelector('#fm-collision-overwrite')).click();
     expect(await asked).toEqual({ choice: 'replace', forRest: true });
-    expect(document.querySelector('.fm-upload-taken')).toBeNull();
+    expect(document.querySelector('#modal-fm-collision [role="dialog"]')).toBeNull();
 
     const again = askNameTaken('b.txt', DIR);
     document
-      .querySelector('.fm-upload-taken')
+      .querySelector('#modal-fm-collision')
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(await again).toEqual({ choice: 'skip', forRest: false });
+
+    // a folder is there: a file never replaces it, so Replace is not offered
+    const folder = askNameTaken('Photos', DIR, { existing: { size: 0, mtime: 1, is_dir: true } });
+    expect(document.querySelector('#fm-collision-overwrite')).toBeNull();
+    /** @type {HTMLElement} */ (document.querySelector('#fm-collision-keep-both')).click();
+    expect(await folder).toEqual({ choice: 'keep_both', forRest: false });
   });
 
   it('a dropped folder: its folders first, parents before children, then the files', () => {

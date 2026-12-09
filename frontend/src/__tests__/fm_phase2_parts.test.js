@@ -474,10 +474,10 @@ describe('the clash dialog', () => {
     await flush();
     const sides = [...document.querySelectorAll('.fm-clash-sides .fm-clash-side')];
     expect(sides.length).toBe(2);
-    expect(sides[0].querySelector('.fm-clash-side-head').textContent).toBe('Already here');
+    expect(sides[0].querySelector('.fm-clash-side-head').textContent).toBe('Existing');
     expect(sides[0].textContent).toContain('2 KB');
     expect(sides[0].querySelector('.fm-clash-mark').textContent).toBe('Larger');
-    expect(sides[1].querySelector('.fm-clash-side-head').textContent).toBe('Incoming');
+    expect(sides[1].querySelector('.fm-clash-side-head').textContent).toBe('New');
     expect(sides[1].querySelector('.fm-clash-mark').textContent).toBe('Newer');
     document
       .querySelector('#modal-fm-collision')

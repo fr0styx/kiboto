@@ -38,7 +38,6 @@ export function menuItems(kind) {
     { sel: '.fm-new-tab-btn', role: 'menuitem', label: t('fmtab.new_tab', 'New tab (Ctrl+Alt+T)') },
     { sel: '.fm-new-win-btn', role: 'menuitem', label: t('fm.m_new_window', 'New window') },
     { sel: '.fm-organize-btn', role: 'menuitem', label: t('fm.m_organize', 'Tidy films and series') },
-    { sel: '.fm-btn-transfers-toggle', role: 'menuitem', label: t('fm.m_transfers', 'Transfers') },
     { sel: '.fm-ai-search-toggle', role: 'menuitemcheckbox', label: t('fm.m_ai', 'AI search') },
   ];
 }
@@ -113,10 +112,6 @@ export function openMenu(bar, btn, kind, hiddenCount = null) {
     item.className = 'fm-menu-item';
     item.setAttribute('role', it.role);
     let text = it.label;
-    if (it.sel === '.fm-btn-transfers-toggle') {
-      const n = /** @type {HTMLElement | null} */ (orig.querySelector('.fm-transfers-count-badge'));
-      if (n && n.style.display !== 'none' && n.textContent !== '0') text = `${it.label} (${n.textContent})`;
-    }
     if (it.sel === '.fm-btn-hidden' && typeof hiddenCount === 'function' && !isOn(orig)) {
       const n = Number(hiddenCount()) || 0;
       if (n) text = t('fmw.show_hidden_n', 'Show hidden items ({n})', { n });

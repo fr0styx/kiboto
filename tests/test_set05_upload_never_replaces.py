@@ -71,6 +71,9 @@ def test_ask_answers_before_anything_is_stored(client, auth_headers, folder, sen
     r = send(client, auth_headers, "report.txt", b"the second one", **key)
     assert r.status_code == 409 and r.json()["error"] == "name_taken"
     assert "report.txt" in r.json()["detail"]
+    # filesui-b: what is there, for the clash dialog's Existing side
+    st = os.stat(os.path.join(folder, "report.txt"))
+    assert r.json()["existing"] == {"size": len("the first one"), "mtime": st.st_mtime, "is_dir": False}
     assert os.listdir(folder) == ["report.txt"] and _read("report.txt") == "the first one"  # no staging left either
     # a name that is free goes through with "ask"
     r = send(client, auth_headers, "other.txt", b"new", **key)
@@ -97,6 +100,7 @@ def test_a_file_never_replaces_a_folder(client, auth_headers, folder):
     os.makedirs(os.path.join(folder, "Photos"))
     r = _upload(client, auth_headers, "Photos", b"x", on_conflict="replace")
     assert r.status_code == 409 and r.json()["error"] == "name_taken" and "folder" in r.json()["detail"]
+    assert r.json()["existing"]["is_dir"] is True
     assert os.path.isdir(os.path.join(folder, "Photos"))
     r = _upload(client, auth_headers, "Photos", b"x")
     assert r.status_code == 200 and r.json()["name"] == "Photos (2)"
@@ -110,3 +114,10 @@ def test_an_unknown_choice_is_refused(client, auth_headers, folder):
 
 def test_free_name():
     assert uploads._free_name(FOLDER + "-nothing-here", "a.tar.gz") == "a.tar.gz"
+
+
+def test_what_is_there_is_left_out_when_it_cannot_be_read(tmp_path):
+    from backend.api.files.uploads import _existing, _name_taken
+
+    assert _existing("") is None and _existing(str(tmp_path / "gone")) is None
+    assert not hasattr(_name_taken("x.txt", target=str(tmp_path / "gone")), "body_extra")

@@ -149,7 +149,7 @@ describe('UI-6: Merge says that it replaces same-named files, and names them', (
     expect(document.querySelector('.fm-clash-merge-note').textContent).toContain('replaced');
     expect(document.querySelector('.fm-clash-replaced').textContent).toBe('Merge replaces: IMG_1.jpg');
     merge.click();
-    expect(await asked).toEqual({ policy: 'merge', policies: {} });
+    expect(await asked).toEqual({ policy: 'merge', policies: { photos: 'merge' }, forRest: false });
   });
 });
 

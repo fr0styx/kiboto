@@ -99,3 +99,37 @@ body.mobile-mode .fm-details-pane, body.phone-shell .fm-details-pane { display: 
 .fm-perm-head { text-align: center; color: var(--muted); font-weight: 600; }
 .fm-perm-who { color: var(--kb-text-strong); }
 .fm-perm-guarded { margin: 0; color: var(--kb-text-warn); font-size: var(--kb-fs-xs); }
+
+/* a drag says what a drop does there: "Move here" or "Copy here" */
+.fm-list .fm-row[data-drop]::after, .fm-tree-item[data-drop]::after {
+  content: attr(data-drop); margin-left: auto; padding: 1px 8px; border-radius: 999px; flex-shrink: 0;
+  background: var(--card); color: var(--kb-text-strong); border: 1px solid var(--kb-text-accent); font-size: var(--kb-fs-xs); white-space: nowrap;
+}
+.fm-list .fm-grid-card[data-drop]::after {
+  content: attr(data-drop); position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%);
+  padding: 1px 8px; border-radius: 999px; background: var(--card); color: var(--kb-text-strong); border: 1px solid var(--kb-text-accent);
+  font-size: var(--kb-fs-xs); white-space: nowrap; pointer-events: none;
+}
+.fm-content .fm-viewport[data-drop]::after {
+  content: attr(data-drop); position: sticky; bottom: 10px; display: table; margin: 8px auto 0;
+  padding: 3px 12px; border-radius: 999px; background: var(--card); color: var(--kb-text-strong); border: 1px solid var(--kb-text-accent);
+  font-size: var(--kb-fs-xs); pointer-events: none;
+}
+
+/* the transfer tray at the right of the status bar */
+.fm-tray-row { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 340px; }
+.fm-tray-label { overflow: hidden; text-overflow: ellipsis; color: var(--kb-text-strong); }
+.fm-tray-bar { width: 72px; height: 6px; flex-shrink: 0; accent-color: var(--kb-text-accent); }
+.fm-tray-status { overflow: hidden; text-overflow: ellipsis; }
+.fm-tray-row.is-stopped .fm-tray-status { color: var(--kb-text-warn); }
+.fm-tray-btn {
+  flex-shrink: 0; padding: 1px 8px; border: 1px solid var(--kb-line-12); border-radius: 999px;
+  background: none; color: var(--kb-text-soft); font: inherit; cursor: pointer;
+}
+.fm-tray-btn:hover, .fm-tray-btn:focus-visible { background: var(--kb-glaze-8); color: var(--kb-text-strong); }
+.fm-tray-all { color: var(--kb-text-accent); }
+/* a phone: the status bar shows only while something is transferred, and then only the tray */
+body.mobile-mode .fm-statusbar.has-tray, body.phone-shell .fm-statusbar.has-tray { display: flex; }
+body.mobile-mode .fm-statusbar.has-tray :is(.fm-status-count, .fm-status-space),
+body.phone-shell .fm-statusbar.has-tray :is(.fm-status-count, .fm-status-space) { display: none; }
+body.mobile-mode .fm-tray-btn, body.phone-shell .fm-tray-btn { min-height: 44px; }

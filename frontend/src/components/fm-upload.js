@@ -9,11 +9,11 @@
  * ). The server answers 409 "name_taken" before it stores a byte.
  */
 import { api, ApiError } from '../api.js';
-import { escapeHtml } from '../utils.js';
 import { showToast } from '../toast.js';
 import { t } from '../i18n.js';
 import { isCompact } from '../device.js';
 import { transferCenter } from './transfer-center.js';
+import { askConflicts } from './fm-conflict-dialog.js';
 import {
   ScreenKeeper,
   fingerprint,
@@ -223,55 +223,33 @@ export async function sendOne(file, dir, onConflict, onProgress, isCancelled, op
 }
 
 /**
- * Asks what to do with a file whose name is taken. Closing the dialog skips that one file.
+ * Asks what to do with a file whose name is taken, in the one clash dialog copies and moves use
+ * (filesui-b): Existing and New side by side, Skip, Replace or Keep both, and "Do the same for the
+ * other N". Closing it skips that one file. "Replace" puts the file that is there in the Recycle Bin.
  * @param {string} name
  * @param {string} dir
+ * @param {{ file?: File | null, existing?: any, rest?: number }} [info] the new file, what the server
+ *   said is there, and how many files of the upload are still to come
  * @returns {Promise<Answer>}
  */
-export function askNameTaken(name, dir) {
-  return new Promise((resolve) => {
-    const folder = dir.replace(/\/+$/, '').split('/').pop() || dir;
-    const modal = document.createElement('div');
-    modal.className = 'smart-modal-backdrop open fm-upload-taken';
-    modal.setAttribute('role', 'dialog');
-    modal.setAttribute('aria-modal', 'true');
-    modal.setAttribute('aria-labelledby', 'fm-upload-taken-title');
-    modal.tabIndex = -1;
-    modal.innerHTML = `
-      <div class="fm-collision-dialog glassmorphic-card fmx-x-3">
-        <h3 class="fmx-row-fs16-bold-strong" id="fm-upload-taken-title">${escapeHtml(t('fm.upload_taken_title', '“{name}” is already there', { name }))}</h3>
-        <p class="fmx-xs-muted">${escapeHtml(t('fm.upload_taken_msg', 'A file with this name is already in “{folder}”. “Replace” puts the one that is there in the Recycle Bin. “Keep Both” saves the new one under a numbered name.', { folder }))}</p>
-        <label class="fmx-row-xs-muted"><input type="checkbox" class="fm-upload-for-rest" /> <span>${escapeHtml(t('fm.upload_for_rest', 'Do the same for the rest of this upload'))}</span></label>
-        <div class="fmx-row-9">
-          <button type="button" class="btn-pill-toggle fmx-box-2" data-choice="skip">${escapeHtml(t('fm.skip', 'Skip'))}</button>
-          <button type="button" class="btn-pill-toggle is-primary" data-choice="keep_both">${escapeHtml(t('fm.keep_both', 'Keep both'))}</button>
-          <button type="button" class="btn-pill-toggle is-danger" data-choice="replace">${escapeHtml(t('fm.upload_replace', 'Replace'))}</button>
-        </div>
-      </div>`;
-    const back = /** @type {HTMLElement | null} */ (document.activeElement);
-    /** @param {Answer['choice']} choice */
-    const done = (choice) => {
-      const forRest = Boolean(
-        /** @type {HTMLInputElement | null} */ (modal.querySelector('.fm-upload-for-rest'))?.checked
-      );
-      modal.remove();
-      back?.focus?.();
-      resolve({ choice, forRest: choice === 'skip' && !forRest ? false : forRest });
-    };
-    modal.addEventListener('click', (e) => {
-      const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-choice]'));
-      if (btn) done(/** @type {Answer['choice']} */ (btn.dataset.choice));
-    });
-    modal.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      modal.remove();
-      back?.focus?.();
-      resolve({ choice: 'skip', forRest: false }); // Escape skips this one file and decides nothing more
-    });
-    document.body.appendChild(modal);
-    /** @type {HTMLElement | null} */ (modal.querySelector('[data-choice="keep_both"]'))?.focus(); // the answer that loses nothing
-  });
+export async function askNameTaken(name, dir, info = {}) {
+  const file = info.file || null;
+  const picture = file && /^image\//.test(file.type || '') && typeof URL.createObjectURL === 'function';
+  const thumb = picture ? URL.createObjectURL(file) : ''; // the new file is here already: no server asked
+  const clash = {
+    name,
+    source_info: file ? { size: file.size, mtime: (file.lastModified || 0) / 1000, is_dir: false } : null,
+    dest_info: info.existing && typeof info.existing === 'object' ? info.existing : null,
+    source_thumb: thumb,
+  };
+  try {
+    const answer = await askConflicts({ conflicts: [clash], action: 'upload', destDir: dir, rest: info.rest || 0 });
+    if (!answer) return { choice: 'skip', forRest: false };
+    const choice = answer.policy === 'overwrite' ? 'replace' : answer.policy === 'keep_both' ? 'keep_both' : 'skip';
+    return { choice, forRest: Boolean(answer.forRest) };
+  } finally {
+    if (thumb) URL.revokeObjectURL(thumb);
+  }
 }
 
 /**
@@ -296,7 +274,7 @@ function watchPhone(job) {
 /**
  * Uploads every item, one after the other, and reports what happened.
  * @param {UploadItem[]} items
- * @param {{ ask?: (name: string, dir: string) => Promise<Answer>, label?: string, sortByDate?: boolean }} [options]
+ * @param {{ ask?: (name: string, dir: string, info?: any) => Promise<Answer>, label?: string, sortByDate?: boolean }} [options]
  * @returns {Promise<{ uploaded: number, skipped: number, failed: number, cancelled: boolean, already: number }>}
  */
 export async function uploadAll(items, { ask = askNameTaken, label = '', sortByDate = false } = {}) {
@@ -347,7 +325,9 @@ export async function uploadAll(items, { ask = askNameTaken, label = '', sortByD
         if (cancelled) break;
         if (isNameTaken(err) && policy === 'ask') {
           const answer =
-            forRest === 'skip' ? { choice: /** @type {const} */ ('skip'), forRest: true } : await ask(file.name, dir);
+            forRest === 'skip'
+              ? { choice: /** @type {const} */ ('skip'), forRest: true }
+              : await ask(file.name, dir, { file, existing: err?.body?.existing, rest: items.length - i - 1 });
           if (answer.forRest) forRest = answer.choice;
           if (answer.choice !== 'skip') {
             policy = answer.choice;

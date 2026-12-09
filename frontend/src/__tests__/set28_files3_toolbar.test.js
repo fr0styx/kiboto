@@ -7,8 +7,7 @@ function win() {
     <button class="fm-locations-btn"></button><button class="fm-new-folder-btn"></button>
     <button class="fm-ai-search-toggle"></button><button class="fm-new-win-btn"></button><button class="fm-organize-btn" style="display:none"></button>
     <div class="fm-view-mode-group"><button class="fm-btn-view-list active"></button><button class="fm-btn-view-compact"></button><button class="fm-btn-view-icon"></button>
-    <button class="fm-btn-hidden" aria-pressed="false"></button><button class="fm-details-btn" aria-pressed="true"></button></div>
-    <button class="fm-btn-transfers-toggle"><span class="fm-transfers-count-badge" style="display:inline">2</span></button></div></div>`;
+    <button class="fm-btn-hidden" aria-pressed="false"></button><button class="fm-details-btn" aria-pressed="true"></button></div></div></div>`;
   return /** @type {HTMLElement} */ (document.getElementById('w'));
 }
 
@@ -24,7 +23,7 @@ describe('Files 3 toolbar, design B', () => {
     expect(r?.view.getAttribute('aria-label')).toBe('View');
     expect(r?.more.getAttribute('aria-label')).toBe('More');
     expect(w.querySelector('.fm-new-folder-btn')?.nextElementSibling).toBe(r?.view);
-    expect(w.querySelectorAll('.fm-moved').length).toBe(11);
+    expect(w.querySelectorAll('.fm-moved').length).toBe(10); // Transfers left the toolbar for the status bar's tray
     expect(w.querySelector('.fm-view-mode-group')?.classList.contains('fm-moved')).toBe(true);
     // New folder lives in the New menu (FM phase 2), which comes just before it
     expect(w.querySelector('.fm-new-folder-btn')?.classList.contains('fm-moved')).toBe(true);
@@ -60,12 +59,12 @@ describe('Files 3 toolbar, design B', () => {
     expect(w.querySelector('.fm-menu')).toBeNull();
   });
 
-  it('More leaves out what is hidden, counts transfers, closes on Escape, outside click or a second press', () => {
+  it('More leaves out what is hidden, closes on Escape, outside click or a second press', () => {
     const w = win();
     const { more } = /** @type {any} */ (installToolbarMenus(w));
     more.click();
     const texts = [...w.querySelectorAll('.fm-menu-item')].map((i) => i.textContent);
-    expect(texts).toEqual(['New window', 'Transfers (2)', 'AI search']);
+    expect(texts).toEqual(['New window', 'AI search']);
     const menu = /** @type {HTMLElement} */ (w.querySelector('.fm-menu'));
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));

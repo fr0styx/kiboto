@@ -185,8 +185,10 @@ describe('the question about names already there', () => {
     expect(dlg.querySelector('#fm-collision-merge')).not.toBeNull();
     expect(dlg.textContent).not.toContain('Directory');
     expect(dlg.textContent).toContain('Folder');
+    expect(dlg.textContent).toContain('Do the same for the other one');
+    /** @type {HTMLInputElement} */ (document.getElementById('fm-collision-same')).checked = true;
     document.getElementById('fm-collision-keep-both').click();
-    expect(await answer).toEqual({ policy: 'keep_both', policies: {} });
+    expect(await answer).toEqual({ policy: 'keep_both', policies: { photos: 'keep_both' }, forRest: true });
     expect(clashSide(clashes[1], 'dest').size).toBe(20); // the older answer's fields still read
   });
 
@@ -203,15 +205,14 @@ describe('the question about names already there', () => {
     expect(clashSide({ dest_size: 4, is_dir: true }, 'dest')).toEqual({ size: 4, mtime: 0, isDir: true });
   });
 
-  it('reads "Apply to all": unticked, each clash is asked in turn and answered on its own', async () => {
+  it('asks one clash at a time, each answered on its own unless "Do the same" is ticked', async () => {
     const answer = askConflicts({ conflicts: clashes, action: 'move' });
-    document.getElementById('fm-collision-apply-all').checked = false;
-    document.getElementById('fm-collision-merge').click(); // starts asking one by one
     expect(document.getElementById('modal-fm-collision').textContent).toContain('Item 1 of 2');
     document.getElementById('fm-collision-merge').click(); // photos: merge
     expect(document.getElementById('modal-fm-collision').textContent).toContain('Item 2 of 2');
+    expect(document.getElementById('fm-collision-same')).toBeNull(); // the last one: nothing left to do the same for
     document.getElementById('fm-collision-skip').click(); // a.txt: skip
-    expect(await answer).toEqual({ policy: 'skip', policies: { photos: 'merge', 'a.txt': 'skip' } });
+    expect(await answer).toEqual({ policy: 'skip', policies: { photos: 'merge', 'a.txt': 'skip' }, forRest: false });
     const clashing = (s) => ['/s/photos', '/s/a.txt'].includes(s);
     expect(planTransfer(['/s/photos', '/s/a.txt', '/s/new'], await answer, clashing)).toEqual({
       sources: ['/s/photos', '/s/new'], // a.txt is skipped, so it is not sent at all
@@ -241,9 +242,7 @@ describe('the question about names already there', () => {
       )
     );
     const done = executeTransferWithConflictCheck(['/s/photos', '/s/a.txt', '/s/new'], '/d', 'copy');
-    await vi.waitFor(() => expect(document.getElementById('fm-collision-apply-all')).not.toBeNull());
-    document.getElementById('fm-collision-apply-all').checked = false;
-    document.getElementById('fm-collision-merge').click();
+    await vi.waitFor(() => expect(document.getElementById('fm-collision-merge')).not.toBeNull());
     document.getElementById('fm-collision-merge').click(); // photos: merge
     document.getElementById('fm-collision-overwrite').click(); // a.txt: replace
     expect((await done).started).toBe(true);
@@ -273,9 +272,7 @@ describe('the question about names already there', () => {
       )
     );
     const run = executeTransferWithConflictCheck(['/s/photos', '/s/a.txt'], '/d', 'copy');
-    await vi.waitFor(() => expect(document.getElementById('fm-collision-apply-all')).not.toBeNull());
-    document.getElementById('fm-collision-apply-all').checked = false;
-    document.getElementById('fm-collision-merge').click();
+    await vi.waitFor(() => expect(document.getElementById('fm-collision-merge')).not.toBeNull());
     document.getElementById('fm-collision-merge').click();
     document.getElementById('fm-collision-skip').click();
     await run;

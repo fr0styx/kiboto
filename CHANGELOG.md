@@ -1222,6 +1222,8 @@ Files: a click selects and a double click opens; while something is selected a s
 
 Files: one details panel took the place of the Inspector, the Preview pane and Properties: a preview, the facts, who can open it (Read & write, Read only or No access per person), its links and earlier versions; the Linux permissions are under "For experts" for administrators only.
 
+Files: the transfers running now are in the status bar with Pause and Cancel; a drag moves within one place and copies to another (Shift moves, Alt copies, the folder says which); copies, moves and uploads ask the same question when a name is taken, with Existing and New side by side and "Do the same for the other N".
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".

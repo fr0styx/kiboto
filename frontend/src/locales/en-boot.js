@@ -223,6 +223,7 @@ export default {
   "fm.upload_skipped": "{count, plural, one {# file was skipped: its name was taken} other {# files were skipped: their names were taken}}",
   "fm.upload_some_failed": "{count, plural, one {# file could not be uploaded: {first}} other {# files could not be uploaded. The first: {first}}}",
   "fm.uploading_toast": "Uploading {count, plural, one {# file} other {# files}}…",
+  "fmclash.same_rest": "{n, plural, one {Do the same for the other one} other {Do the same for the other #}}",
   "fmdet.mix": "{files, plural, one {# file} other {# files}} and {dirs, plural, one {# folder} other {# folders}}",
   "fmiso.more": "{count, plural, one {# more item is} other {# more items are}} not shown.",
   "fmph.resume": "{count, plural, one {# upload} other {# uploads}} stopped when the phone slept. Choose the same photos to continue.",
