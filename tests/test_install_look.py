@@ -5,12 +5,16 @@ import os
 import re
 import struct
 import subprocess
+import sys
 
 import pytest
 
 from backend.services import boot_look
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import grub_box  # noqa: E402
+
 BRAND = os.path.join(ROOT, "packaging", "brand")
 IMAGE = os.path.join(ROOT, "packaging", "image")
 
@@ -31,14 +35,86 @@ def test_every_picture_is_there_at_the_size_its_place_needs():
     assert _png_size(os.path.join(BRAND, "iso", "splash.png")) == (640, 480)  # BIOS menu and Debian's menus
     for name in ("logo_debian.png", "logo_debian_dark.png"):
         assert _png_size(os.path.join(BRAND, "installer", name)) == (800, 75)  # Debian's banner size
-    for folder, h in (("iso", 30), ("grub", 38)):
-        for piece in ("w", "c", "e"):
-            assert _png_size(os.path.join(BRAND, folder, f"kbhl_{piece}.png"))[1] == h
+    for folder, h in (("iso", 30), ("grub", 38)):  # the bar is the item height: boot_menu's item_height
+        size = {p: _png_size(os.path.join(BRAND, folder, f"kbhl_{p}.png")) for p in grub_box.PIECES}
+        for top, middle, bottom in (("nw", "w", "sw"), ("n", "c", "s"), ("ne", "e", "se")):
+            assert size[top][0] == size[middle][0] == size[bottom][0]  # one column, one width
+            assert size[top][1] + size[middle][1] + size[bottom][1] == h
+        assert size["nw"][1] == size["n"][1] == size["ne"][1] == 1  # GRUB's top and bottom rows: one pixel
+        assert size["sw"][1] == size["s"][1] == size["se"][1] == 1
     frames = sorted(f for f in os.listdir(os.path.join(BRAND, "plymouth", "kiboto")) if f.startswith("throbber-"))
     assert len(frames) == 150 and frames[0] == "throbber-0000.png"  # five seconds at 30 frames, one blink
     # without an animation- frame two-step uses the throbber frames as its end animation and shows no throbber
     for name in ("animation-0001.png", "watermark.png", "entry.png", "bullet.png", "lock.png", "kiboto.plymouth"):
         assert os.path.isfile(os.path.join(BRAND, "plymouth", "kiboto", name))
+
+
+THEMES = {  # theme file: (folder its pictures come from, where they go)
+    ("iso", "kiboto"): ("iso", "build-image.sh"),
+    ("iso", "kiboto-more"): ("iso", "build-image.sh"),
+    ("grub", "theme.txt"): ("grub", "apply.sh"),
+}
+
+
+@pytest.mark.parametrize("theme", list(THEMES), ids=lambda t: "/".join(t))
+def test_every_styled_box_has_all_nine_pieces_where_grub_reads_them(theme):
+    # GRUB loads nine pictures for a `*_pixmap_style = "name_*.png"` box and scales the sides and the centre;
+    # with some missing it stopped the install menu on "null src bitmap in grub_video_bitmap_create_scaled"
+    text = _read("packaging", "brand", *theme)
+    folder, step = THEMES[theme]
+    build = _read("packaging", "image", "build-image.sh")
+    copied = re.search(r"^for f in (.*?); do", _read("packaging", "brand", "apply.sh"), re.M | re.S).group(1).split()
+    styles = re.findall(r'_pixmap_style = "([^"*]+)\*([^"]+)"', text)
+    assert ("kbhl_", ".png") in styles
+    for prefix, suffix in styles:
+        for piece in grub_box.PIECES:
+            name = f"{prefix}{piece}{suffix}"
+            assert os.path.isfile(os.path.join(BRAND, folder, name)), name
+            if step == "build-image.sh":  # the install image: each picture beside the theme file
+                assert f'-map "$brand/{folder}/{name}" /boot/grub/theme/{name}' in build, name
+            else:  # the installed system: apply.sh copies each into /boot/grub/themes/kiboto
+                assert name in copied, name
+    assert '-map "$brand/grub" /kiboto/brand/grub' in build  # where apply.sh reads them on the new system
+
+
+def test_the_bar_is_cut_into_nine_pieces_that_put_together_give_the_same_bar(tmp_path):
+    from PIL import Image
+
+    west = Image.new("RGBA", (6, 5), (1, 2, 3, 0))
+    west.putpixel((0, 0), (9, 9, 9, 99))
+    west.putpixel((5, 4), (8, 8, 8, 255))
+    centre = Image.new("RGB", (2, 5), (51, 205, 184))
+    east = Image.new("RGBA", (3, 5), (4, 5, 6, 128))
+    east.putpixel((2, 2), (7, 7, 7, 7))
+    written = grub_box.split(str(tmp_path), "bar", west, centre, east)
+    assert sorted(os.path.basename(p) for p in written) == sorted(f"bar_{p}.png" for p in grub_box.PIECES)
+    whole = Image.new("RGBA", (11, 5))
+    y = 0
+    for row in (("nw", "n", "ne"), ("w", "c", "e"), ("sw", "s", "se")):
+        x = 0
+        for piece in row:
+            img = Image.open(tmp_path / f"bar_{piece}.png")
+            whole.paste(img, (x, y))
+            x += img.width
+        y += img.height
+    want = Image.new("RGBA", (11, 5))
+    for x, img in ((0, west), (6, centre), (8, east)):
+        want.paste(img.convert("RGBA"), (x, 0))
+    assert whole.tobytes() == want.tobytes()
+    with pytest.raises(ValueError):
+        grub_box.split(str(tmp_path), "bar", west, Image.new("RGB", (2, 4)), east)
+
+
+def test_the_install_menu_names_its_keys_and_every_line_fits():
+    for theme in (("iso", "kiboto"), ("iso", "kiboto-more")):
+        text = _read("packaging", "brand", *theme)
+        lines = re.findall(r"width = (\d+)\n  height = 20\n(?:  align = \S+\n)?  text = \"([^\"]*)\"", text)
+        assert len(lines) == len(re.findall(r"\+ label", text))
+        for width, line in lines:
+            assert len(line.replace("%d", "10")) * 8 <= int(width), line  # Unifont: 8 px a character
+    keys = re.findall(r'text = "([^"]*)"', _read("packaging", "brand", "iso", "kiboto"))
+    assert "Up/Down choose   Enter start   e edit" in keys
+    assert "k install   l encrypted   s speech   m more" in keys
 
 
 def test_the_fonts_come_with_their_licence_and_no_grub_font_file_is_used():

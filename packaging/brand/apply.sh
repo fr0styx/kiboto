@@ -14,7 +14,9 @@ put() {  # put <source> <destination> <mode>: true when the destination was writ
 }
 
 # The boot menu: theme, five seconds, splash and console colours on the kernel line
-for f in theme.txt kiboto-lockup.png kbhl_w.png kbhl_c.png kbhl_e.png; do
+# (the highlight bar is GRUB's nine-piece styled box: kbhl_nw.png ... kbhl_se.png, GRUB needs all nine)
+for f in theme.txt kiboto-lockup.png kbhl_nw.png kbhl_n.png kbhl_ne.png kbhl_w.png kbhl_c.png kbhl_e.png \
+  kbhl_sw.png kbhl_s.png kbhl_se.png; do
   put "$B/grub/$f" "/boot/grub/themes/kiboto/$f" 644 && grub=1
 done
 put "$B/grub/kiboto-look.cfg" /etc/default/grub.d/91-kiboto-look.cfg 644 && grub=1

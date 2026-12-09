@@ -120,9 +120,15 @@ xorriso -indev "$iso" -outdev "$out" $keys $offline \
   -map "$brand/iso/kiboto-more" /boot/grub/theme/kiboto-more \
   -map "$brand/iso/kiboto-head.png" /boot/grub/theme/kiboto-head.png \
   -map "$brand/grub/kiboto-lockup.png" /boot/grub/theme/kiboto-lockup.png \
+  -map "$brand/iso/kbhl_nw.png" /boot/grub/theme/kbhl_nw.png \
+  -map "$brand/iso/kbhl_n.png" /boot/grub/theme/kbhl_n.png \
+  -map "$brand/iso/kbhl_ne.png" /boot/grub/theme/kbhl_ne.png \
   -map "$brand/iso/kbhl_w.png" /boot/grub/theme/kbhl_w.png \
   -map "$brand/iso/kbhl_c.png" /boot/grub/theme/kbhl_c.png \
   -map "$brand/iso/kbhl_e.png" /boot/grub/theme/kbhl_e.png \
+  -map "$brand/iso/kbhl_sw.png" /boot/grub/theme/kbhl_sw.png \
+  -map "$brand/iso/kbhl_s.png" /boot/grub/theme/kbhl_s.png \
+  -map "$brand/iso/kbhl_se.png" /boot/grub/theme/kbhl_se.png \
   -map "$brand/iso/splash.png" /isolinux/splash.png \
   -map "$brand/iso/stdmenu.cfg" /isolinux/stdmenu.cfg \
   -map "$work/kiboto.cfg" /isolinux/kiboto.cfg \

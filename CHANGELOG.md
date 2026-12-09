@@ -990,6 +990,8 @@ An install's progress stays visible on its card and page after its window was cl
 
 Family members and auditors are no longer shown App Center buttons the server refuses; accounts that may only look at apps see no install or update buttons.
 
+Kiboto OS install image: starting an entry with its key no longer shows "null src bitmap" over the menu (the highlight bar now has every piece GRUB reads, on the install menu and on the installed machine's boot menu), and the menu's footer names the entries' keys.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -13,6 +13,8 @@ import os
 import shutil
 import sys
 
+from grub_box import split
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
 OUT = "packaging/brand"
@@ -125,7 +127,8 @@ def iso(page) -> None:
 
 
 def highlight(page, folder: str, h: int) -> None:
-    """The selected entry: a teal bar whose left end carries the amber light (GRUB's 9-slice pieces)."""
+    """The selected entry: a teal bar whose left end carries the amber light, drawn as its left end, middle
+    and right end and cut into GRUB's nine pieces (grub_box.split)."""
     r = 4
     shoot(
         page,
@@ -156,6 +159,9 @@ def highlight(page, folder: str, h: int) -> None:
         f"{folder}/kbhl_e.png",
         transparent=True,
     )
+    ends = [Image.open(f"{folder}/kbhl_{p}.png").copy() for p in ("w", "c", "e")]
+    for path in split(folder, "kbhl", *ends):
+        print(path)
 
 
 def installer(page) -> None:

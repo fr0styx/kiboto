@@ -1,5 +1,7 @@
 # Kiboto's install menu (UEFI). Text uses the font GRUB has built in: with Secure Boot on, GRUB loads no
 # other font file, so Kiboto's type is in the picture kiboto-head.png. Pictures are scripts/brand_images.py's.
+# The footer's second line names the entries' own keys (menuentry --hotkey in packaging/image/build-image.sh):
+# on one line they would run into the countdown on an 800 x 600 screen. Unifont is 8 px a character.
 desktop-color: "#0d2e2b"
 title-text: ""
 message-font: "Unifont Regular 16"
@@ -37,6 +39,16 @@ terminal-font: "Unifont Regular 16"
   width = 360
   height = 20
   text = "Up/Down choose   Enter start   e edit"
+  font = "Unifont Regular 16"
+  color = "#9fbdb8"
+}
+
++ label {
+  left = 56
+  top = 100%-30
+  width = 360
+  height = 20
+  text = "k install   l encrypted   s speech   m more"
   font = "Unifont Regular 16"
   color = "#9fbdb8"
 }
