@@ -41,8 +41,8 @@ let _listScroll = 0;
 /** @type {Array<{ tab: string, page: string }>} the steps a phone's Back takes back */
 let _trail = [];
 let _pageFromList = false; // the open page put itself on the history over the list: Back takes it off
-/** @type {{ apps: any[], containers: any[], updates: any, canManage: boolean }} */
-let _data = { apps: [], containers: [], updates: null, canManage: false };
+/** @type {{ apps: any[], containers: any[], updates: any, canManage: boolean, asks: any[] }} */
+let _data = { apps: [], containers: [], updates: null, canManage: false, asks: [] };
 /** @type {Record<string, (...args: any[]) => unknown>} */
 let _on = {};
 
@@ -338,7 +338,13 @@ export function refreshPage(win) {
         })
       : t('aps.back_discover', 'Back to Discover');
   wrap.innerHTML = String(
-    appPageHtml(app, { ...state, canManage: _data.canManage, installed: Boolean(state.box), backLabel: back })
+    appPageHtml(app, {
+      ...state,
+      canManage: _data.canManage,
+      installed: Boolean(state.box),
+      backLabel: back,
+      asks: (_data.asks || []).filter((r) => r.app_id === app.id),
+    })
   );
 }
 
@@ -450,6 +456,6 @@ export function _resetStoreForTesting() {
   _listScroll = 0;
   _trail = [];
   _pageFromList = false;
-  _data = { apps: [], containers: [], updates: null, canManage: false };
+  _data = { apps: [], containers: [], updates: null, canManage: false, asks: [] };
   _on = {};
 }

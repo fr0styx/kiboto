@@ -723,8 +723,11 @@ def _maybe_watch_door(now: float) -> None:
 
 def _maybe_check_app_updates(now: float) -> None:
     """Once a day, in a thread of its own (it asks each image's registry): new versions of the apps
-    are told about or installed, each app as chosen, and ways back past their days go (E2, E3)."""
-    if _APP_UPDATES["running"] or now - _APP_UPDATES["at"] < APP_UPDATES_EVERY_SECS:
+    are told about or installed, each app as chosen, and ways back past their days go (E2, E3).
+    The household may choose the hour (App Center → Settings); else every 24 hours from the start."""
+    from backend.services.app_center_settings import daily_look_due
+
+    if _APP_UPDATES["running"] or not daily_look_due(now, _APP_UPDATES["at"], APP_UPDATES_EVERY_SECS):
         return
     _APP_UPDATES["at"], _APP_UPDATES["running"] = now, True
 

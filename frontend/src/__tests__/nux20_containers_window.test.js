@@ -54,15 +54,12 @@ describe('Containers window (NUX-20)', () => {
   it('labels the toolbar, the bulk bar and the tabs; no placeholder categories before the catalog (appui-a)', () => {
     initContainersManager();
     const text = byId('containers-manager-window').textContent;
+    // the counts are said once, in the status line; stacks and Clean up are in Settings (appui-b)
+    for (const w of ['Total:', 'Running:', 'Stopped:', 'Updates:']) expect(text).not.toContain(w);
+    expect(byId('aps-installed').textContent).not.toContain('Clean up');
     for (const w of [
-      'Total:',
-      'Running:',
-      'Stopped:',
-      'Updates:',
       'Check for updates',
       'Update all',
-      'Compose stacks',
-      'Clean up',
       'selected',
       'Pause',
       'Resume',
@@ -115,7 +112,7 @@ describe('Containers window (NUX-20)', () => {
     const labels = sheet.items.map((i) => i.label);
     expect(labels).toEqual(
       expect.arrayContaining([
-        'Manage stack: site',
+        'Settings and details', // its stack's configuration is there, with "Edit configuration"
         'Update to the latest image',
         'Back up app data and settings',
         'Delete “web”',

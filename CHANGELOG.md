@@ -1074,6 +1074,12 @@ Videos: Films and TV shows have a toolbar with sort (including age rating), a Fi
 
 Every app in App Center's catalog has its own page: what it does, what it can reach on this machine in plain sentences, where it comes from, its version, and the Docker details folded under "For experts".
 
+Adults who may not install apps can ask for one in My apps, with a note. Administrators and app managers are told, see the requests at the top of App Center's Installed tab and on the app's page, and approve or decline; the person who asked is told either way. Kids and guests cannot ask.
+
+App Center has its own Settings page: your own choices (Docker details, list or cards, kept with your account) above the household's default for new versions, the time of the daily check, registry sign-ins, the 7-day way back, the apps' data folder and, for administrators, who can open each app.
+
+An app's name in App Center opens its own Settings: Update automatically, who can open it, Git, start order, pin, folder, notes and its configuration.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.
@@ -1219,6 +1225,10 @@ Settings backups no longer contain the machine's own logs, so a restore no longe
 Starting a second settings restore while one is under way or waiting for a restart is now refused with a message, instead of mixing the two.
 
 Settings backups no longer contain a set-aside search index or the marks a restore leaves for the next start, so restoring one on another machine no longer drops its search index.
+
+#### Changes
+
+App Center's Installed tab says how many apps run and stop in one line, has one main button (Check for updates, or Update all) and a ⋯ menu; Clean up and the Docker networks show only with the Docker details. Each app is one Tab stop, with the arrow keys inside.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

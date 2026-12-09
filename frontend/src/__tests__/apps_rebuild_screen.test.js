@@ -187,7 +187,7 @@ describe('the Apps window', () => {
     all.dispatchEvent(new Event('change'));
     expect(all.checked).toBe(true);
     expect(all.indeterminate).toBe(false);
-    expect(document.getElementById('cw-docker-bulk-count')?.textContent).toBe('2');
+    expect(document.getElementById('cw-docker-bulk-count')?.textContent).toBe('2 selected');
   });
 
   it('the sentence about stopped apps is a button to the "Needs a look" filter', async () => {
@@ -251,12 +251,10 @@ describe('the Apps window', () => {
     document.querySelector('#cw-docker-containers-tbody [data-action="more-sheet"]').click();
     const labels = showBottomSheet.mock.calls.at(-1)[0].items.map((i) => i.label);
     expect(labels).toEqual(
-      expect.arrayContaining([
-        'New versions: Install them by themselves',
-        'Dismiss: this stop is fine',
-        'Restore from a backup',
-      ])
+      expect.arrayContaining(['Dismiss: this stop is fine', 'Restore from a backup', 'Settings and details'])
     );
+    // the app's own update choice is on its Settings page (appui-b)
+    expect(labels.some((l) => l.startsWith('New versions'))).toBe(false);
     expect(labels).not.toContain('Who can open it'); // the access dialog is not on this page
     window.openAppAccess = vi.fn();
     /** @type {any} */ (globalThis).kibotoUser = { scopes: ['system:config'] };

@@ -14,6 +14,7 @@ vi.mock('../management-dom.js', () => ({ ensureManagementDom: ensureDom }));
 const { appsDockerNetsHtml, installAppsDockerNets } = await import('../components/apps-docker-nets.js');
 const html = fs.readFileSync(path.resolve(__dirname, '../windows/management-window.html'), 'utf8');
 const cm = fs.readFileSync(path.resolve(__dirname, '../components/containers-manager.js'), 'utf8');
+const aset = fs.readFileSync(path.resolve(__dirname, '../components/apps-settings.js'), 'utf8');
 
 describe('SET-24 k: Docker networks live in the Apps window, folded for experts', () => {
   beforeEach(() => {
@@ -27,13 +28,12 @@ describe('SET-24 k: Docker networks live in the Apps window, folded for experts'
     expect(html).not.toContain('id="network-docker-container"');
   });
 
-  it('the Apps window carries the group under its installed apps, on the Installed tab only (appui-a)', () => {
-    expect(cm).toContain('${appsDockerNetsHtml()}');
-    expect(cm).toContain('installAppsDockerNets(containersWindow)');
-    // inside the Installed tab's panel, so Discover and Settings never show it
-    const at = cm.indexOf('${appsDockerNetsHtml()}');
-    expect(cm.lastIndexOf('id="aps-installed"', at)).toBeGreaterThan(-1);
-    expect(cm.indexOf('id="aps-discover"')).toBeGreaterThan(at);
+  it("App Center's Settings carries the group, for experts only: one networking picture (appui-b)", () => {
+    // not under Installed's list any more, and no Network map button beside it
+    expect(cm).not.toContain('appsDockerNetsHtml');
+    expect(cm).not.toContain('openNetworkMap');
+    expect(aset).toContain('<div class="aps-set-experts">${appsDockerNetsHtml()}</div>');
+    expect(aset).toContain('installAppsDockerNets(panel)');
   });
 
   it('starts closed with the list and the create button inside', () => {

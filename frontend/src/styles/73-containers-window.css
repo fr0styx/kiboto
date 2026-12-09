@@ -6,7 +6,6 @@
 #containers-manager-window .cwm-row-2 { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 #containers-manager-window .cwm-x { opacity: 0.35; }
 #containers-manager-window .cwm-xs-soft { font-size: var(--kb-fs-xs); color: var(--kb-text-soft); font-weight: 500; }
-#containers-manager-window .cwm-row-xs-muted { display: inline-flex; align-items: center; gap: 6px; font-size: var(--kb-fs-xs); color: var(--muted); }
 #containers-manager-window .cwm-strong { color: var(--kb-text-strong); }
 #containers-manager-window .cwm-ok { color: var(--kb-text-ok); }
 #containers-manager-window .cwm-muted { color: var(--kb-text-muted); }

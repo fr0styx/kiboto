@@ -1313,6 +1313,8 @@ class MyPreferences(BaseModel):
     files_live: bool | None = None
     # the Apps window's "Show Docker details" (SET-25, Apps decision 1)
     apps_details: bool | None = None
+    # App Center's List or Cards, on every device the person signs in to (App Center → Settings)
+    apps_view: Literal["table", "cards"] | None = None
     # which readings Performance's Over time chart opens on: the person's last choice, on every device
     perf_group: Literal["system", "disks", "network", "fans"] | None = None
     look: LookPreference | None = None

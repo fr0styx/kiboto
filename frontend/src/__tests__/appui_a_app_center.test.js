@@ -482,13 +482,13 @@ describe('roles', () => {
     expect(css).toMatch(/:not\(\.aps-admin\) \.aps-set-admin/);
   });
 
-  it('the Settings tab holds the details switch, one choice with Installed’s', () => {
+  it('Settings holds the details switch, the only one (appui-b)', () => {
     cm.initContainersManager();
     cm.openContainersManager({ view: 'settings' });
     const box = /** @type {HTMLInputElement} */ ($('#aps-set-details'));
     box.checked = true;
     box.dispatchEvent(new Event('change'));
-    expect(/** @type {HTMLInputElement} */ ($('#cw-details-toggle')).checked).toBe(true);
+    expect($('#cw-details-toggle')).toBeNull();
     expect(win().classList.contains('cw-simple')).toBe(false);
     window.openManagementSection = vi.fn();
     $('[data-aps-goto="mgmt-pane-security"]').click();

@@ -6,16 +6,13 @@
 @import './73-containers-window.css';
 
 /* SET-25 Apps 3/4: the simple household view; "Show Docker details" brings back the rest */
-.cw-details-switch { display: inline-flex; align-items: center; gap: 6px; font-size: var(--kb-fs-xs); font-weight: 600; min-height: 32px; margin-left: auto; cursor: pointer; }
 .docker-open-cell { white-space: nowrap; }
 .cw-open-btn { text-decoration: none; }
 /* the count on the chosen filter: brand colour on the tinted button was 3.65:1 */
 .cw-filter-btn.active .docker-count-badge { color: var(--kb-text-strong); }
+/* the household view picks apps for the bulk bar too (appui-b): only the Docker columns go */
 .cw-simple .docker-telemetry-cell, .cw-simple .docker-ports-cell,
-.cw-simple th[data-sort-col="cpu"], .cw-simple th[data-sort-col="ports"],
-.cw-simple .docker-row-select, .cw-simple #cw-docker-select-all,
-.cw-simple .cwm-row-xs-muted, .cw-simple #btn-cw-stacks, .cw-simple #btn-cw-netmap,
-.cw-simple #cw-docker-bulk-bar { display: none !important; }
+.cw-simple th[data-sort-col="cpu"], .cw-simple th[data-sort-col="ports"] { display: none !important; }
 
 /* a stack's apps say which stack they belong to, in the simple view (SET-25) */
 .cw-stack-note { display: none; font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 2px; }
@@ -36,7 +33,6 @@
    or Resume) and the menu on the right; with the Docker details, one more line for the stack, the
    load and the ports. A card was 116 px in the simple view and about 370 px with the details, with a
    line under every cell, and its buttons ran off the right edge of the screen. */
-.cw-details-switch { margin-left: 0; white-space: nowrap; }
 #containers-manager-window .cwm-row > .cw-action-btns-wrap { margin-left: auto; }
 @media (max-width: 768px) {
   /* above the list, one flow of lines: what is true of the apps (with "Show them" on one line), the
@@ -46,13 +42,12 @@
      row of chrome. The rows' own boxes step aside (display: contents) so their items share lines. */
   #containers-manager-window .containers-telemetry-header { display: flex !important; flex-flow: row wrap; align-items: center; gap: 8px; }
   #containers-manager-window .containers-telemetry-header > :is(.cwm-row, .cwm-row-4) { display: contents !important; }
-  #containers-manager-window .containers-telemetry-header .cwm-row-2 { order: 1; flex: 1 0 100%; min-width: 0; justify-content: flex-start !important; }
-  #containers-manager-window .containers-telemetry-header .cw-action-btns-wrap { order: 2; flex: 1 0 100%; margin-left: 0; }
+  #containers-manager-window .containers-telemetry-header .cwm-row-2 { order: 1; flex: 1 1 0; min-width: 0; justify-content: flex-start !important; }
+  #containers-manager-window .containers-telemetry-header .cw-action-btns-wrap { order: 2; flex: 0 0 auto; margin-left: 0; }
   #containers-manager-window .containers-telemetry-header .cw-docker-filter-pills { order: 3; flex: 1 0 100%; }
   #containers-manager-window .containers-telemetry-header .cw-docker-search-wrap { order: 4; flex: 1 0 calc(100% - 150px); min-width: 0; }
-  #containers-manager-window .containers-telemetry-header .cw-view-toggle { order: 5; }
+  #containers-manager-window .containers-telemetry-header .cw-view-toggle { display: none; }
   #containers-manager-window .containers-telemetry-header .cw-folder-bar { order: 6; flex: 1 1 0; min-width: 40%; margin-top: 0; }
-  #containers-manager-window .containers-telemetry-header .cw-details-switch { order: 7; flex: 0 0 auto; min-height: 44px; }
   #containers-manager-window .cw-docker-status-chip { white-space: normal; min-width: 0; }
   #containers-manager-window .cwm-row-2:has(#cw-needs-look-btn:not([hidden])) > .cw-docker-status-chip { display: flex; flex: 1 1 auto; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px; }
   #containers-manager-window .cw-docker-status-chip > #cw-stat-daemon { flex: 1 1 auto; min-width: 0; }

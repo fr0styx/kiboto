@@ -40,7 +40,7 @@ describe('a stack header ticks every container of that stack (Apps, Docker detai
     ).toBe(true);
     expect(box(tbody.querySelector('.docker-row-select[data-id="r"]')).checked).toBe(false);
     expect(document.getElementById('cw-docker-bulk-bar')?.style.display).toBe('flex');
-    expect(document.getElementById('cw-docker-bulk-count')?.textContent).toBe('2');
+    expect(document.getElementById('cw-docker-bulk-count')?.textContent).toBe('2 selected');
 
     // one row cleared: the stack shows a dash
     tick(box(tbody.querySelector('.docker-row-select[data-id="w"]')), false);

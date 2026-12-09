@@ -9,6 +9,7 @@ import { escapeHtml } from '../utils.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
 import { serverSaid } from '../server-text.js';
+import { renderAskSection } from './my-apps-ask.js';
 import '../styles/my-apps-lazy.css';
 
 const WIN_ID = 'my-apps-window';
@@ -191,6 +192,7 @@ export async function refresh() {
     const res = await api.get('/api/apps/mine');
     const apps = res?.apps || [];
     body.innerHTML = listHtml(apps);
+    await renderAskSection(body); // adults who may not install ask for an app (appui-b)
     return apps;
   } catch (err) {
     body.innerHTML = html`<p class="ma-empty" role="alert">${failed(err)}</p>`;

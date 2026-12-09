@@ -226,6 +226,22 @@ const MESSAGES = {
   pool_in_use: () => t('err.pool_in_use', 'Programs still have files open on this pool.'),
   pool_mount_failed: () =>
     t('err.pool_mount_failed', 'The pool was found but could not be mounted, so nothing was taken in.'),
+  app_center_no_registry: () => t('err.app_no_registry', 'No sign-in is saved for that registry.'),
+  app_center_bad_registry: () =>
+    t(
+      'err.app_bad_registry',
+      "That sign-in can't be saved: check the registry address, the user name and the password."
+    ),
+  app_center_bad_setting: () => t('err.app_bad_setting', "That value can't be used for App Center."),
+  invalid_app_id: () => t('err.app_bad_id', 'That is not an app of the catalog.'),
+  invalid_request_id: () => t('err.app_bad_request_id', 'That request for an app was not found.'),
+  app_request_installs: () =>
+    t('err.app_request_installs', 'You can install apps yourself, so there is nothing to ask.'),
+  app_request_people_only: () => t('err.app_request_people_only', 'Only a person signed in can ask for an app.'),
+  app_request_open: () => t('aask.already', 'You asked for this app already.'),
+  app_request_no_app: () => t('err.app_bad_id', 'That is not an app of the catalog.'),
+  app_request_not_found: () => t('err.app_bad_request_id', 'That request for an app was not found.'),
+  app_request_decided: () => t('err.app_request_decided', 'Someone answered this request already.'),
 };
 
 // The server's own words for a message shown in another language, for the toast's "Details"

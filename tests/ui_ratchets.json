@@ -50,7 +50,7 @@
  "frontend/src/components/containers-manager.js": {
   "buttons": 0,
   "globals": 4,
-  "styles": 9,
+  "styles": 5,
   "templates": 4
  },
  "frontend/src/components/dashboard.js": {

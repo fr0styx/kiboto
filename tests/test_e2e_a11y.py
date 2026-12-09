@@ -221,10 +221,17 @@ def test_main_views_have_no_serious_accessibility_issues():
         page.keyboard.press("Escape")
         page.evaluate("() => document.getElementById('drawer-close-btn')?.click()")
         page.wait_for_timeout(400)
-        # App Center was closed before Videos was checked: open it again for its clean-up dialog
+        # App Center was closed before Videos was checked: open its Settings again for the clean-up
+        # dialog, which is under Upkeep with the Docker details on
         if not page.is_visible("#btn-cw-prune"):
-            page.evaluate("() => window.openContainersManager && window.openContainersManager()")
+            page.evaluate("() => window.openContainersManager && window.openContainersManager({ view: 'settings' })")
             page.wait_for_timeout(1200)
+        if not page.is_visible("#btn-cw-prune"):
+            page.evaluate(
+                "() => { const b = document.getElementById('aps-set-details');"
+                " if (b && !b.checked) { b.checked = true; b.dispatchEvent(new Event('change')); } }"
+            )
+            page.wait_for_timeout(400)
         if page.is_visible("#btn-cw-prune"):
             page.evaluate("() => document.getElementById('btn-cw-prune').click()")  # the setup wizard may cover it
             try:

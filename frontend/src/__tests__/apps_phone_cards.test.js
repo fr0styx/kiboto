@@ -110,19 +110,21 @@ describe('the Apps window, for a phone', () => {
       );
     more('c1').click();
     const running = showBottomSheet.mock.calls.at(-1)[0].items;
-    expect(labels(running).slice(0, 4)).toEqual(['Restart', 'Stop', 'Details', 'Show the log']);
+    expect(labels(running).slice(0, 4)).toEqual(['Restart', 'Stop', 'Show the log', 'Terminal']);
+    // its details are on its own Settings page, the same one its name opens (appui-b)
+    expect(labels(running)).toContain('Settings and details');
     running[1].onClick(); // the menu acts itself: the row has one button, not one per action
     expect(api.post).toHaveBeenCalledWith('/api/docker/containers/c1/action', { action: 'stop' });
     more('c2').click();
     expect(labels(showBottomSheet.mock.calls.at(-1)[0].items)[0]).toBe('Start');
   });
 
-  it('the details switch stands beside the buttons, not among them', () => {
+  it('one main action and "⋯" beside the status line; the details switch lives in Settings (appui-b)', () => {
     initContainersManager();
     const win = document.getElementById('containers-manager-window');
-    expect(win.querySelector('.cwm-row > .cw-details-switch #cw-details-toggle')).not.toBeNull();
-    expect(win.querySelector('.cw-action-btns-wrap .cw-details-switch')).toBeNull();
-    // a desktop keeps it at the right end of the buttons
+    expect(win.querySelector('#cw-details-toggle')).toBeNull();
+    expect(win.querySelector('.cw-action-btns-wrap #btn-cw-more')).not.toBeNull();
+    // a desktop keeps the buttons at the right end of the line
     expect(css).toContain('#containers-manager-window .cwm-row > .cw-action-btns-wrap { margin-left: auto; }');
   });
 
@@ -178,11 +180,11 @@ describe('the Apps window, for a phone', () => {
       'cw-action-btns-wrap',
       'cw-docker-filter-pills',
       'cw-docker-search-wrap',
-      'cw-view-toggle',
       'cw-folder-bar',
-      'cw-details-switch',
     ];
-    expect(lines.map(order)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(lines.map(order)).toEqual([1, 2, 3, 4, 6]);
+    // little before the first app: List/Cards is chosen in Settings, not above the list
+    expect(phone).toContain('.containers-telemetry-header .cw-view-toggle { display: none; }');
     expect(phone).toMatch(/\.cw-needs-look-btn \{[^}]*white-space: nowrap;/);
     // the window's title bar is gone on the phone's page (Back above, the Apps tab lit below)
     expect(declsFor(css, 'body.phone-shell #containers-manager-window > .os-window-header')).toContain(

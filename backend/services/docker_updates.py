@@ -45,10 +45,13 @@ def get_container_update_policy(name_or_id: str) -> str:
 
 
 def set_container_update_policy(name_or_id: str, policy: str) -> dict[str, str]:
-    """Sets the update policy for a container ('notify', 'auto', 'off')."""
+    """Sets the update policy for a container ('notify', 'auto', 'off'); 'follow' removes the app's
+    own choice, so it follows the household's default again (App Center → an app's Settings)."""
     clean_policy = (policy or "notify").lower().strip()
-    if clean_policy not in ("notify", "auto", "off"):
-        raise ValueError("Invalid update policy. Must be 'notify', 'auto', or 'off'.")
+    if clean_policy not in ("notify", "auto", "off", "follow") or (
+        clean_policy == "follow" and name_or_id == "default"
+    ):
+        raise ValueError("Invalid update policy. Must be 'notify', 'auto', 'off' or 'follow'.")
     with _policies_lock:
         policies = {}
         try:
@@ -57,7 +60,10 @@ def set_container_update_policy(name_or_id: str, policy: str) -> dict[str, str]:
                     policies = json.load(f)
         except Exception:
             policies = {}
-        policies[name_or_id] = clean_policy
+        if clean_policy == "follow":
+            policies.pop(name_or_id, None)
+        else:
+            policies[name_or_id] = clean_policy
         try:
             atomic_write_json(DOCKER_POLICIES_FILE, policies, indent=2)
         except Exception as e:
@@ -118,8 +124,16 @@ def load_docker_host_credentials() -> dict[str, Any]:
     3. /root/.docker/config.json
     4. /host/root/.docker/config.json
     5. DATA_DIR/docker_config.json
-    Returns the parsed 'auths' dictionary.
+    Returns the parsed 'auths' dictionary, with the sign-ins saved in App Center's settings
+    (app_registries) over it.
     """
+    from backend.services.app_registries import docker_auths
+
+    return {**_host_auths(), **docker_auths()}
+
+
+def _host_auths() -> dict[str, Any]:
+    """The first Docker config file on this host that has sign-ins in it."""
     candidates = [
         os.environ.get("DOCKER_CONFIG_JSON"),
         os.path.expanduser("~/.docker/config.json"),

@@ -235,7 +235,7 @@ describe('the Apps window', () => {
   it('says how the apps are, from what the server reports', async () => {
     answers([app('a'), PLEX], { available: true, answering: true });
     await loadContainersData();
-    expect(said().textContent.trim()).toBe('1 app needs a look.'); // "Docker Socket Active • Live Sync", whatever happened
+    expect(said().textContent.trim()).toBe('2 running · 0 stopped · 1 app needs a look.'); // "Docker Socket Active • Live Sync", whatever happened
     expect(document.getElementById('cw-needs-look-btn').hidden).toBe(false); // the sentence leads to those apps
     expect(chip().className).toContain('is-warn');
     expect(document.querySelectorAll('#cw-docker-containers-tbody .docker-condition')).toHaveLength(2);

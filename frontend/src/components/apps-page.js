@@ -8,6 +8,7 @@
 import { html } from '../html.js';
 import { t } from '../i18n.js';
 import { appLogoHtml, cardActionHtml, categoryLabel, categoryOf, isChecked } from './catalog-view.js';
+import { asksHtml } from './apps-requests.js';
 
 /** @typedef {{ text: string, tone: 'ok' | 'note' | 'care' }} ReachLine */
 
@@ -204,7 +205,7 @@ function metaText(app) {
 /**
  * The page of one app.
  * @param {any} app the catalog entry
- * @param {{ action?: string, openUrl?: string, pct?: number, canManage?: boolean, installed?: boolean, backLabel?: string }} state
+ * @param {{ action?: string, openUrl?: string, pct?: number, canManage?: boolean, installed?: boolean, backLabel?: string, asks?: Array<any> }} state
  */
 export function appPageHtml(app, state = {}) {
   const parts = Object.keys(app.stack_services || {});
@@ -232,6 +233,7 @@ export function appPageHtml(app, state = {}) {
         ? ''
         : html`<p class="aps-note">${t('aps.ask_admin', 'Only an administrator or an app manager can install apps.')}</p>`
     }
+    ${state.canManage && state.asks?.length ? html`<div class="aps-asks">${asksHtml(state.asks)}</div>` : ''}
     <div class="aps-page-cols">
       <section class="aps-sec" aria-labelledby="aps-about-h">
         <h3 id="aps-about-h">${t('aps.about', 'About')}</h3>

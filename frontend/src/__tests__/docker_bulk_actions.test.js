@@ -144,13 +144,13 @@ describe('Docker Multi-Select & Floating Bulk Action Subsystem', () => {
     toggleContainerSelected('c1', true);
     updateCwBulkBar();
     expect(bulkBar.style.display).toBe('flex');
-    expect(countEl.textContent).toBe('1');
+    expect(countEl.textContent).toBe('1 selected');
     expect(selectAll.indeterminate).toBe(true);
 
     selectAllContainers(['c1', 'c2', 'c3']);
     updateCwBulkBar();
     expect(bulkBar.style.display).toBe('flex');
-    expect(countEl.textContent).toBe('3');
+    expect(countEl.textContent).toBe('3 selected');
     expect(selectAll.checked).toBe(true);
     expect(selectAll.indeterminate).toBe(false);
 

@@ -193,47 +193,59 @@ export function partIds(rows) {
  * @param {(part: any) => unknown} openPart
  */
 export function appMenu(app, hasUpdate, run, openPart, extra = {}) {
+  /** @type {Array<Record<string, any>>} */
   const items = [];
+  const add = (group, item) => items.push({ ...item, group });
   if (app.condition === 'paused')
-    items.push({ icon: '▶', label: t('appmenu.resume', 'Resume'), onClick: () => run('unpause') });
+    add('run', { icon: '▶', label: t('appmenu.resume', 'Resume'), onClick: () => run('unpause') });
   else if (UP.includes(app.condition) || app.condition === 'restarting') {
-    items.push({ icon: '🔄', label: t('appmenu.restart', 'Restart'), onClick: () => run('restart') });
-    items.push({ icon: '⏹', label: t('appmenu.stop', 'Stop'), onClick: () => run('stop') });
-  } else items.push({ icon: '▶', label: t('appmenu.start', 'Start'), onClick: () => run('start') });
-  if (hasUpdate) items.push({ icon: '⬆️', label: t('appmenu.update', 'Update'), onClick: () => run('update') });
+    add('run', { icon: '🔄', label: t('appmenu.restart', 'Restart'), onClick: () => run('restart') });
+    add('run', { icon: '⏹', label: t('appmenu.stop', 'Stop'), onClick: () => run('stop') });
+  } else add('run', { icon: '▶', label: t('appmenu.start', 'Start'), onClick: () => run('start') });
+  if (hasUpdate) add('versions', { icon: '⬆️', label: t('appmenu.update', 'Update'), onClick: () => run('update') });
   if (extra.wayBack) {
-    items.push({
+    add('versions', {
       icon: '↩️',
       label: t('appmenu.go_back', 'Go back to the version before'),
       onClick: () => run('go-back'),
     });
-    items.push({
+    add('versions', {
       icon: '↩️',
       label: t('apv.go_back_data', 'Go back, with its folders as they were'),
       onClick: () => run('go-back-data'),
     });
   }
-  const choiceWord = updateChoiceWord(extra.choice || 'notify');
-  items.push({
-    icon: '🔔',
-    // Kiboto OS: an app with full control of the machine waits for an admin's password
-    label:
-      extra.needsPassword && extra.choice === 'auto'
-        ? t('appmenu.updates_password', 'New versions: {choice}, after your password', { choice: choiceWord })
-        : t('appmenu.updates', 'New versions: {choice}', { choice: choiceWord }),
-    onClick: () => run('updates'),
-  });
-  items.push({ icon: '💾', label: t('appmenu.backup', 'Back up now'), onClick: () => run('backup') });
-  // the rest every row offers: why it stopped, restore, access, pin, folder, notes
-  items.push(...(extra.tail || []));
-  for (const part of app.parts) {
-    items.push({
-      icon: '🔍',
-      label: t('approw.part', 'Part: {name}', { name: part.service || part.name }),
-      onClick: () => openPart(part),
+  if (!extra.settings) {
+    const choiceWord = updateChoiceWord(extra.choice || 'notify');
+    add('versions', {
+      icon: '🔔',
+      // Kiboto OS: an app with full control of the machine waits for an admin's password
+      label:
+        extra.needsPassword && extra.choice === 'auto'
+          ? t('appmenu.updates_password', 'New versions: {choice}, after your password', { choice: choiceWord })
+          : t('appmenu.updates', 'New versions: {choice}', { choice: choiceWord }),
+      onClick: () => run('updates'),
     });
   }
-  items.push({ icon: '🗑️', label: t('appmenu.remove', 'Remove'), destructive: true, onClick: () => run('remove') });
+  add('versions', { icon: '💾', label: t('appmenu.backup', 'Back up now'), onClick: () => run('backup') });
+  // the rest every row offers: why it stopped, restore; its own settings (access, Git, pin, folder,
+  // notes, its parts) are on its Settings page when there is one (appui-b)
+  for (const item of extra.tail || []) add('more', item);
+  if (extra.settings)
+    add('more', {
+      icon: '⚙',
+      label: t('aps.app_settings', 'Settings and details'),
+      key: 'settings',
+      onClick: extra.settings,
+    });
+  else
+    for (const part of app.parts)
+      add('more', {
+        icon: '🔍',
+        label: t('approw.part', 'Part: {name}', { name: part.service || part.name }),
+        onClick: () => openPart(part),
+      });
+  add('danger', { icon: '🗑️', label: t('appmenu.remove', 'Remove'), destructive: true, onClick: () => run('remove') });
   return items;
 }
 

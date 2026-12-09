@@ -62,6 +62,7 @@ OWN_OR_SIGN_IN = {
 # a read scope is enough: the request reads, or changes only the person's own things
 READ_LIKE = {
     "/api/v1/push/test": "a test message to their own devices",
+    "/api/v1/apps/requests": "an adult's own request for an app; installs nothing, kids, guests and tokens refused in the route",
     "/api/v1/docker/updates/check": "looks up newer images; changes nothing",
     "/api/v1/fs/checksum": "reads a file",
     "/api/v1/fs/duplicates/scan": "looks for identical files where they may read; keeps only their own result (D3)",

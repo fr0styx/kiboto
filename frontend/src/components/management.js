@@ -1300,8 +1300,8 @@ export function initManagement() {
     const home = (scrollTo || named)?.closest('.mgmt-detail-card');
     if (home && home.id !== targetId) targetId = home.id; // a pane that moved to its own page
     if (targetId === 'mgmt-sec-docker' && typeof window.openContainersManager === 'function') {
-      // Apps live in one place, the Apps window (UX-4)
-      window.openContainersManager({ view: desiredSubPane === 'mgmt-pane-docker-catalog' ? 'catalog' : 'installed' });
+      // Apps live in one place, App Center (UX-4): Settings' App Center routes open its own Settings
+      window.openContainersManager({ view: desiredSubPane === 'mgmt-pane-docker-catalog' ? 'catalog' : 'settings' });
       return false; // nothing changed here: the caller leaves Settings as it was
     }
     if (targetId === 'mgmt-sec-ai' && (KIB_WINDOW_PANES.has(desiredSubPane || '') || !mayManageKib())) {

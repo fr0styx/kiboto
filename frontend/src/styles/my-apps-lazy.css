@@ -14,3 +14,14 @@
 .ma-help, .ma-msg, .ma-empty { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.45; margin: 0; }
 .ma-msg:empty { display: none; }
 .ma-logs { margin: 0; max-height: 220px; overflow: auto; font-family: var(--font-mono, monospace); font-size: var(--kb-fs-xs); background: var(--kb-shade-25); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Ask to install (appui-b): an adult who may not install apps asks for one */
+.ma-ask { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--kb-line-10); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.ma-ask-h { margin: 0; font-size: var(--kb-fs-sm); font-weight: 700; }
+.ma-ask-mine { margin: 0; padding-left: 18px; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.ma-ask .btn-pill-toggle { min-height: 36px; }
+.ma-ask-pick { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.ma-ask-pick[hidden] { display: none; }
+.ma-ask-field { display: flex; flex-direction: column; gap: 4px; }
+.ma-ask-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ma-ask-app { display: flex; align-items: center; gap: 10px; }
+.ma-ask-words { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }

@@ -127,7 +127,7 @@ describe('the cards', () => {
     expect(cards).toHaveLength(2);
     expect(cards[1].dataset.dragKey).toBe('arr');
     expect(cards[0].draggable).toBe(true);
-    expect(cards[0].tabIndex).toBe(0);
+    expect(cards[0].tabIndex).toBe(-1); // its own controls are the Tab stop (appui-b)
     expect(cards[0].getAttribute('aria-label')).toBe('a');
     const name = cards[0].querySelector('.cw-card-name');
     recordLoad([box('a', 'running', { cpu_pct: 10 }), box('a-off', 'stopped_by_you'), null]);

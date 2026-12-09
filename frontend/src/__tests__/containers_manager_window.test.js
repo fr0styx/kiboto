@@ -153,12 +153,9 @@ describe('Dedicated Containers Window & Desktop Icon Suite', () => {
 
     renderContainersWindowTable(sampleContainers);
 
-    const countAll = document.getElementById('cw-count-all');
-    const countRunning = document.getElementById('cw-count-running');
-    const countStopped = document.getElementById('cw-count-stopped');
-    expect(countAll.textContent).toBe('2');
-    expect(countRunning.textContent).toBe('1');
-    expect(countStopped.textContent).toBe('1');
+    // the counts are said once, in the status line (appui-b)
+    expect(document.getElementById('cw-count-all')).toBeNull();
+    expect(document.getElementById('cw-stat-daemon').textContent).toContain('1 running · 1 stopped');
 
     const tbody = document.getElementById('cw-docker-containers-tbody');
     expect(tbody.querySelectorAll('tr:not(.cw-stack-head)').length).toBe(2);
@@ -338,10 +335,13 @@ describe('Dedicated Containers Window & Desktop Icon Suite', () => {
       return [];
     });
 
+    // Compose stacks live in App Center's Settings, under Upkeep (appui-b)
+    openContainersManager({ view: 'settings' });
     const btnStacks = document.getElementById('btn-cw-stacks');
     expect(btnStacks).not.toBeNull();
 
-    await btnStacks.onclick();
+    btnStacks.click();
+    await vi.waitFor(() => expect(document.getElementById('stack-picker-overlay')).not.toBeNull());
 
     const overlay = document.getElementById('stack-picker-overlay');
     expect(overlay).not.toBeNull();
@@ -437,8 +437,7 @@ describe('Dedicated Containers Window & Desktop Icon Suite', () => {
 describe('Apps window update badges', () => {
   it('drops an updated container from the Updates list at once', async () => {
     const mod = await import('../components/containers-manager.js');
-    document.body.innerHTML = `<span id="cw-count-updates-wrap"><span id="cw-count-updates">2</span></span>
-      <button id="btn-cw-filter-updates"><span id="cw-pill-updates">2</span></button>
+    document.body.innerHTML = `<button id="btn-cw-filter-updates"></button>
       <button id="btn-cw-update-all"><span id="cw-updates-count-badge">2</span></button>`;
     const dozzle = { name: 'dozzle', id: '8b7b', has_update: true };
     mod._setCwUpdatesCacheForTesting({
@@ -447,11 +446,11 @@ describe('Apps window update badges', () => {
     });
     mod.markCwContainerUpdated('dozzle', '8b7b');
     expect(dozzle.has_update).toBe(false);
-    expect(document.getElementById('cw-pill-updates').textContent).toBe('1');
+    expect(document.getElementById('cw-updates-count-badge').textContent).toBe('1');
     mod.markCwContainerUpdated('dozzle', '8b7b'); // already up to date: no change
-    expect(document.getElementById('cw-pill-updates').textContent).toBe('1');
+    expect(document.getElementById('cw-updates-count-badge').textContent).toBe('1');
     mod.markCwContainerUpdated('other');
-    expect(document.getElementById('btn-cw-filter-updates').style.display).toBe('none');
+    expect(document.getElementById('btn-cw-filter-updates').hidden).toBe(true);
     mod._setCwUpdatesCacheForTesting(null);
     expect(() => mod.markCwContainerUpdated('x')).not.toThrow();
   });

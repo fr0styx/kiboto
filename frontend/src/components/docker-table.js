@@ -211,7 +211,7 @@ export function buildContainerRowInner(c, currentHost, updateInfo = null) {
   const mainLabel = t(main.key, main.english);
   const mainBtn = `<button class="btn-container-act cw-main-act ${main.cls}" data-id="${id}" data-name="${name}" data-action="${main.act}" aria-label="${escapeHtml(`${mainLabel}: ${c.name}`)}" title="${escapeHtml(`${mainLabel}: ${c.name}`)}"><span aria-hidden="true">${main.icon}</span><span class="cw-main-label">${escapeHtml(mainLabel)}</span></button>`;
   const moreLabel = t('apv.more_named', 'More for {name}', { name: c.name });
-  const moreBtn = `<button class="btn-container-act cw-more-btn" data-id="${id}" data-name="${name}" data-image="${escapeHtml(c.image || '')}" data-action="more-sheet" aria-haspopup="dialog" aria-label="${escapeHtml(moreLabel)}" title="${escapeHtml(moreLabel)}">···</button>`;
+  const moreBtn = `<button class="btn-container-act cw-more-btn" data-id="${id}" data-name="${name}" data-image="${escapeHtml(c.image || '')}" data-action="more-sheet" aria-haspopup="menu" aria-label="${escapeHtml(moreLabel)}" title="${escapeHtml(moreLabel)}">···</button>`;
 
   const tooltip = idShort ? t('apv.name_title', '{name} · ID {id}', { name: c.name, id: idShort }) : c.name;
   const sub =

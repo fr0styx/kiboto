@@ -2,8 +2,10 @@
  * The "···" menu of an app: a bottom sheet on phones, tablets and touch screens, and a small menu
  * beside the button on a desktop (the sheet's styles load only on small and touch screens, so on a
  * desktop it was drawn as loose buttons along the bottom edge). Same items either way:
- * {title, subtitle, items: [{icon, label, onClick, destructive, keys, checked}], onCancel}: `keys` is the
- * item's shortcut (aria-keyshortcuts), `checked` makes it a checkbox item that is on or off.
+ * {title, subtitle, items: [{icon, label, onClick, destructive, keys, checked, group, key}], onCancel}: `keys`
+ * is the item's shortcut (aria-keyshortcuts), `checked` makes it a checkbox item that is on or off;
+ * items of another `group` than the one before start after a separator; `key` names the item
+ * (data-key) for tests and journeys.
  */
 import { showBottomSheet } from '../toast.js';
 // device.js's RESPONSIVE_QUERY, written here so this lazy module does not pull a first-load helper apart
@@ -72,13 +74,22 @@ export function openAppMenu(anchor, opts) {
     menu.append(head);
   }
   const buttons = [];
+  let group;
   for (const item of opts.items || []) {
+    if (buttons.length && item.group !== group) {
+      const sep = document.createElement('div');
+      sep.className = 'cw-menu-sep';
+      sep.setAttribute('role', 'separator');
+      menu.append(sep);
+    }
+    group = item.group;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `cw-menu-item${item.destructive ? ' is-danger' : ''}`;
     btn.setAttribute('role', typeof item.checked === 'boolean' ? 'menuitemcheckbox' : 'menuitem');
     if (typeof item.checked === 'boolean') btn.setAttribute('aria-checked', String(item.checked));
     if (item.keys) btn.setAttribute('aria-keyshortcuts', item.keys);
+    if (item.key) btn.dataset.key = item.key;
     if (item.icon) {
       const icon = document.createElement('span');
       icon.className = 'cw-menu-icon';

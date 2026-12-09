@@ -4,6 +4,7 @@
  * menu. The choice is remembered in this browser. The buttons carry the same data-action hooks as
  * the table's rows, so one click handler serves both.
  */
+import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { html, raw } from '../html.js';
 import { reconcileKeyedTable } from '../utils.js';
@@ -14,8 +15,17 @@ import { appKey } from './apps-layout.js';
 
 const VIEW_KEY = 'kiboto_apps_view';
 
-/** 'cards' or 'table' (the default), as chosen in this browser. */
+const prefsHolder = () => {
+  const u = /** @type {any} */ (globalThis).kibotoUser || null;
+  if (!u) return null;
+  return u.preferences ? u : u.user && u.user.preferences ? u.user : u;
+};
+
+/** 'cards' or 'table' (the default): the person's choice, kept with their account (appui-b); a
+ *  choice made in this browser before stands in until they choose again. */
 export function appsView() {
+  const saved = prefsHolder()?.preferences?.apps_view;
+  if (saved === 'cards' || saved === 'table') return saved;
   try {
     return localStorage.getItem(VIEW_KEY) === 'cards' ? 'cards' : 'table';
   } catch {
@@ -24,11 +34,17 @@ export function appsView() {
 }
 
 export function saveAppsView(view) {
+  const v = view === 'cards' ? 'cards' : 'table';
   try {
-    localStorage.setItem(VIEW_KEY, view === 'cards' ? 'cards' : 'table');
+    localStorage.setItem(VIEW_KEY, v);
   } catch {
-    // a private window keeps no choice; the table it is
+    // a private window keeps no choice here; the account still does
   }
+  const holder = prefsHolder();
+  if (!holder) return false;
+  holder.preferences = { ...(holder.preferences || {}), apps_view: v };
+  api.put('/api/auth/me/preferences', { apps_view: v }).catch(() => {});
+  return true;
 }
 
 function openUrlOf(c, host) {
@@ -77,7 +93,7 @@ export function cardInner(c, host, updateInfo) {
       ${url ? html`<a class="btn-pill-toggle cw-open-btn" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="${t('apps.open_name', 'Open {name}', { name: c.name })}">${t('apps.open', 'Open')}</a>` : ''}
       <button class="btn-container-act cw-main-act ${main.cls}" data-id="${c.id}" data-name="${c.name}" data-action="${main.act}" aria-label="${`${mainLabel}: ${c.name}`}"><span aria-hidden="true">${main.icon}</span><span class="cw-main-label">${mainLabel}</span></button>
       ${notesSupported() ? html`<button class="btn-container-act btn-docker-notes" data-id="${c.id}" data-name="${c.name}" data-action="notes" aria-label="${t('apv.notes_title', 'Notes for {name}', { name: c.name })}" title="${t('apv.notes_title', 'Notes for {name}', { name: c.name })}">📝</button>` : ''}
-      <button class="btn-container-act cw-more-btn" data-id="${c.id}" data-name="${c.name}" data-image="${c.image || ''}" data-action="more-sheet" aria-haspopup="dialog" aria-label="${t('apv.more_named', 'More for {name}', { name: c.name })}">···</button>
+      <button class="btn-container-act cw-more-btn" data-id="${c.id}" data-name="${c.name}" data-image="${c.image || ''}" data-action="more-sheet" aria-haspopup="menu" aria-label="${t('apv.more_named', 'More for {name}', { name: c.name })}">···</button>
     </div>`;
 }
 
@@ -105,7 +121,7 @@ function createCard(c, host, updateInfo, draggable) {
   el.className = 'cw-card';
   el.dataset.id = c.id || '';
   el.dataset.dragKey = appKey(c);
-  el.tabIndex = 0;
+  el.tabIndex = -1; // its own controls are the Tab stop (apps-roving.js)
   el.setAttribute('aria-label', c.name || '');
   el.draggable = draggable;
   el.dataset.sig = cardSig(c, updateInfo);

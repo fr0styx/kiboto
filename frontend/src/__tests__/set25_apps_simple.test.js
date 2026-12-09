@@ -31,13 +31,12 @@ describe('the Apps window: a simple view, and Docker details per person (SET-25 
   });
 
   it('the switch sets the simple view on the window', () => {
-    document.body.innerHTML =
-      '<div id="containers-manager-window"><input type="checkbox" id="cw-details-toggle"></div>';
+    document.body.innerHTML = '<div id="containers-manager-window"><input type="checkbox" id="aps-set-details"></div>';
     applyAppsDetails(false);
     expect(document.getElementById('containers-manager-window')?.classList.contains('cw-simple')).toBe(true);
     applyAppsDetails(true);
     expect(document.getElementById('containers-manager-window')?.classList.contains('cw-simple')).toBe(false);
-    expect(/** @type {HTMLInputElement} */ (document.getElementById('cw-details-toggle')).checked).toBe(true);
+    expect(/** @type {HTMLInputElement} */ (document.getElementById('aps-set-details')).checked).toBe(true);
   });
 
   it('the menu is the household one, in order, and presses the row action', () => {
@@ -45,15 +44,7 @@ describe('the Apps window: a simple view, and Docker details per person (SET-25 
       '<div><button data-action="restart" id="r"></button><button data-action="stop" id="s"></button><button data-action="start" id="g"></button><button id="more"></button></div>';
     const more = /** @type {HTMLElement} */ (document.getElementById('more'));
     const running = householdMenu({ id: 'x', name: 'jellyfin', state: 'running', status: 'Up 2 hours' }, more, true);
-    expect(running.map((i) => i.label)).toEqual([
-      'Restart',
-      'Stop',
-      'Update',
-      'Back up now',
-      'Show the log',
-      'Details',
-      'Remove',
-    ]);
+    expect(running.map((i) => i.label)).toEqual(['Restart', 'Stop', 'Update', 'Back up now', 'Show the log', 'Remove']); // its details: the app's name opens its Settings page (appui-b)
     expect(running.at(-1)?.destructive).toBe(true);
     const restart = vi.fn();
     document.getElementById('r')?.addEventListener('click', restart);
@@ -189,7 +180,9 @@ describe('the Apps window: a simple view, and Docker details per person (SET-25 
     expect(appRow.querySelector('.docker-status-text')?.textContent).toBe('2 parts');
     expect(appRow.querySelector('.cw-stack-note')).toBeNull();
     /** @type {HTMLElement} */ (appRow.querySelector('[data-action="more-sheet"]')).click();
-    expect(document.body.textContent).toContain('Part: db');
+    // its parts are on its own Settings page, which its name opens too (appui-b)
+    expect(document.body.textContent).toContain('Settings and details');
+    expect(document.body.textContent).not.toContain('Part: db');
     /** @type {HTMLElement} */ (appRow.querySelector('.btn-docker-name-link')).click();
     renderContainersWindowTable(list); // a redraw keeps one row per app
     expect(rows()).toEqual(['immich', 'jellyfin']);

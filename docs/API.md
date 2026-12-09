@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1262 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1273 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -290,11 +290,22 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/apps/mine` | signed in | The apps shared with the signed-in person (every app for an administrator): name, state, the address to open, their level ("open", "look_… |
+| `GET` | `/api/v1/apps/requests` | `containers:manage` | Requests for apps that wait for an answer, oldest first |
+| `POST` | `/api/v1/apps/requests` | `system:view` | Asks for an app: the household's App managers and administrators are told and approve or decline it |
+| `GET` | `/api/v1/apps/requests/catalog` | `system:view` | The catalog's apps to ask for: name, a line about each and its category |
+| `GET` | `/api/v1/apps/requests/mine` | `system:view` | The signed-in adult's own requests (open ones, and answered ones of the last days), and whether they ask at all (someone who installs app… |
+| `POST` | `/api/v1/apps/requests/{request_id}/approve` | `containers:manage` | Approves a request and tells the person who asked |
+| `POST` | `/api/v1/apps/requests/{request_id}/decline` | `containers:manage` | Declines a request and tells the person who asked |
 | `GET` | `/api/v1/apps/{name}/logo` | signed in | The logo of an app in the person's list (the "logo" address /apps/mine gives) |
 | `GET` | `/api/v1/apps/{name}/logs` | signed in | The last log lines of an app the person looks after |
 | `POST` | `/api/v1/apps/{name}/restart` | signed in | Restarts an app the person looks after (all its containers) |
 | `POST` | `/api/v1/apps/{name}/update` | signed in | Starts the safe update of an app the person looks after: {"status": "started" \| "up_to_date" \| "already_updating", "job_id"} |
 | `GET` | `/api/v1/apps/{name}/update/{job_id}` | signed in | How that update goes: the job's line for this app |
+| `GET` | `/api/v1/docker/app-center/access` | `system:config` | Every app's reach, who may open it and who looks after it, in one answer (read from what each app's own access setting saved); apps not l… |
+| `PUT` | `/api/v1/docker/app-center/registries` | `containers:manage` | Saves a sign-in to an image registry, used when Kiboto looks for and fetches new versions |
+| `DELETE` | `/api/v1/docker/app-center/registries/{registry}` | `containers:manage` | Forgets the sign-in to a registry |
+| `GET` | `/api/v1/docker/app-center/settings` | any of `containers:read`, `containers:manage` | The household's App Center settings: the default for new versions, the hour of the daily look, the days an update can be undone, where ap… |
+| `PUT` | `/api/v1/docker/app-center/settings` | `containers:manage` | Changes the fields sent; the others stay as they are |
 | `GET` | `/api/v1/docker/apps/layout` | any of `containers:read`, `containers:manage` | How this person arranges the Apps page: {folders: [{name, apps}], pinned, order} |
 | `PUT` | `/api/v1/docker/apps/layout` | any of `containers:read`, `containers:manage` | Put Apps Layout |
 | `GET` | `/api/v1/docker/apps/space` | any of `containers:read`, `containers:manage` | How much space each app uses: Docker's own numbers, and with `folders` the app's folders on the NAS, measured now (never on a sleeping dr… |

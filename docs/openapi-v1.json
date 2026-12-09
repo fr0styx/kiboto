@@ -109,6 +109,28 @@
     "title": "AcceptResponse",
     "type": "object"
    },
+   "AccessOverviewOut": {
+    "properties": {
+     "apps": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/AppAccessRowOut"
+      },
+      "description": "apps with a choice of their own, by name",
+      "title": "Apps",
+      "type": "object"
+     },
+     "default": {
+      "$ref": "#/components/schemas/AppAccessRowOut",
+      "description": "what every other app has"
+     }
+    },
+    "required": [
+     "apps",
+     "default"
+    ],
+    "title": "AccessOverviewOut",
+    "type": "object"
+   },
    "AccessSharedFileResponse": {
     "additionalProperties": true,
     "description": "GET /fs/shared/{token}",
@@ -805,6 +827,55 @@
     "title": "AppAccessIn",
     "type": "object"
    },
+   "AppAccessRowOut": {
+    "properties": {
+     "groups": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "look_after": {
+      "$ref": "#/components/schemas/TeamOut"
+     },
+     "mode": {
+      "enum": [
+       "home",
+       "private",
+       "public"
+      ],
+      "title": "Mode",
+      "type": "string"
+     },
+     "people": {
+      "description": "user names picked, for some",
+      "items": {
+       "type": "string"
+      },
+      "title": "People",
+      "type": "array"
+     },
+     "who": {
+      "enum": [
+       "admins",
+       "everyone",
+       "some"
+      ],
+      "title": "Who",
+      "type": "string"
+     }
+    },
+    "required": [
+     "mode",
+     "who",
+     "people",
+     "groups",
+     "look_after"
+    ],
+    "title": "AppAccessRowOut",
+    "type": "object"
+   },
    "AppBackupRequest": {
     "properties": {
      "custom_name": {
@@ -827,6 +898,105 @@
      }
     },
     "title": "AppBackupRequest",
+    "type": "object"
+   },
+   "AppCenterSettingsIn": {
+    "properties": {
+     "check_hour": {
+      "anyOf": [
+       {
+        "maximum": 23.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Check Hour"
+     },
+     "default_policy": {
+      "anyOf": [
+       {
+        "enum": [
+         "notify",
+         "auto",
+         "off"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Default Policy"
+     },
+     "every_day": {
+      "default": false,
+      "description": "true: no hour, every 24 hours from the start",
+      "title": "Every Day",
+      "type": "boolean"
+     }
+    },
+    "title": "AppCenterSettingsIn",
+    "type": "object"
+   },
+   "AppCenterSettingsOut": {
+    "properties": {
+     "check_hour": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "the hour of the daily look for new versions; null: every 24 h",
+      "title": "Check Hour"
+     },
+     "data_folder": {
+      "description": "where apps keep their data (chosen by Kiboto)",
+      "title": "Data Folder",
+      "type": "string"
+     },
+     "default_chosen": {
+      "description": "the household chose the default (else Kiboto's: notify)",
+      "title": "Default Chosen",
+      "type": "boolean"
+     },
+     "default_policy": {
+      "description": "what happens to a new version of an app with no choice of its own",
+      "enum": [
+       "notify",
+       "auto",
+       "off"
+      ],
+      "title": "Default Policy",
+      "type": "string"
+     },
+     "registries": {
+      "items": {
+       "$ref": "#/components/schemas/RegistryOut"
+      },
+      "title": "Registries",
+      "type": "array"
+     },
+     "way_back_days": {
+      "description": "days an update can be undone (fixed)",
+      "title": "Way Back Days",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "default_policy",
+     "default_chosen",
+     "check_hour",
+     "way_back_days",
+     "data_folder",
+     "registries"
+    ],
+    "title": "AppCenterSettingsOut",
     "type": "object"
    },
    "AppComposeRequest": {
@@ -1058,6 +1228,113 @@
      "app"
     ],
     "title": "AppKeyRequest",
+    "type": "object"
+   },
+   "AppRequestDecisionOut": {
+    "properties": {
+     "request": {
+      "$ref": "#/components/schemas/AppRequestOut"
+     }
+    },
+    "required": [
+     "request"
+    ],
+    "title": "AppRequestDecisionOut",
+    "type": "object"
+   },
+   "AppRequestIn": {
+    "properties": {
+     "app_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "App Id",
+      "type": "string"
+     },
+     "note": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Note",
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "title": "AppRequestIn",
+    "type": "object"
+   },
+   "AppRequestOut": {
+    "properties": {
+     "app_id": {
+      "title": "App Id",
+      "type": "string"
+     },
+     "app_name": {
+      "title": "App Name",
+      "type": "string"
+     },
+     "at": {
+      "title": "At",
+      "type": "integer"
+     },
+     "decided_at": {
+      "default": 0,
+      "title": "Decided At",
+      "type": "integer"
+     },
+     "decided_by": {
+      "default": "",
+      "title": "Decided By",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "note": {
+      "title": "Note",
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "open",
+       "approved",
+       "declined"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "who": {
+      "title": "Who",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "app_id",
+     "app_name",
+     "who",
+     "at",
+     "note",
+     "status"
+    ],
+    "title": "AppRequestOut",
+    "type": "object"
+   },
+   "AppRequestsOut": {
+    "properties": {
+     "requests": {
+      "items": {
+       "$ref": "#/components/schemas/AppRequestOut"
+      },
+      "title": "Requests",
+      "type": "array"
+     }
+    },
+    "required": [
+     "requests"
+    ],
+    "title": "AppRequestsOut",
     "type": "object"
    },
    "AppRestoreRequest": {
@@ -1689,6 +1966,50 @@
      "destination_dir"
     ],
     "title": "ArchiveExtractRequest",
+    "type": "object"
+   },
+   "AskableAppOut": {
+    "properties": {
+     "category": {
+      "title": "Category",
+      "type": "string"
+     },
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "description",
+     "category"
+    ],
+    "title": "AskableAppOut",
+    "type": "object"
+   },
+   "AskableOut": {
+    "properties": {
+     "apps": {
+      "items": {
+       "$ref": "#/components/schemas/AskableAppOut"
+      },
+      "title": "Apps",
+      "type": "array"
+     }
+    },
+    "required": [
+     "apps"
+    ],
+    "title": "AskableOut",
     "type": "object"
    },
    "BackupContainerAppResponse": {
@@ -45365,6 +45686,28 @@
     "title": "MyAlertsIn",
     "type": "object"
    },
+   "MyAppRequestsOut": {
+    "properties": {
+     "can_ask": {
+      "description": "false for someone who installs apps themself",
+      "title": "Can Ask",
+      "type": "boolean"
+     },
+     "requests": {
+      "items": {
+       "$ref": "#/components/schemas/AppRequestOut"
+      },
+      "title": "Requests",
+      "type": "array"
+     }
+    },
+    "required": [
+     "can_ask",
+     "requests"
+    ],
+    "title": "MyAppRequestsOut",
+    "type": "object"
+   },
    "MyPreferences": {
     "properties": {
      "advanced": {
@@ -45388,6 +45731,21 @@
        }
       ],
       "title": "Apps Details"
+     },
+     "apps_view": {
+      "anyOf": [
+       {
+        "enum": [
+         "table",
+         "cards"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Apps View"
      },
      "avatar_color": {
       "anyOf": [
@@ -61658,6 +62016,75 @@
     "title": "RegisterIn",
     "type": "object"
    },
+   "RegistriesOut": {
+    "properties": {
+     "registries": {
+      "items": {
+       "$ref": "#/components/schemas/RegistryOut"
+      },
+      "title": "Registries",
+      "type": "array"
+     }
+    },
+    "required": [
+     "registries"
+    ],
+    "title": "RegistriesOut",
+    "type": "object"
+   },
+   "RegistryIn": {
+    "properties": {
+     "password": {
+      "default": "",
+      "description": "empty keeps the one saved before",
+      "maxLength": 4096,
+      "title": "Password",
+      "type": "string"
+     },
+     "registry": {
+      "maxLength": 260,
+      "minLength": 1,
+      "title": "Registry",
+      "type": "string"
+     },
+     "username": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "registry",
+     "username"
+    ],
+    "title": "RegistryIn",
+    "type": "object"
+   },
+   "RegistryOut": {
+    "properties": {
+     "registry": {
+      "title": "Registry",
+      "type": "string"
+     },
+     "saved": {
+      "description": "a password or token is saved (it is never sent back)",
+      "title": "Saved",
+      "type": "boolean"
+     },
+     "username": {
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "registry",
+     "username",
+     "saved"
+    ],
+    "title": "RegistryOut",
+    "type": "object"
+   },
    "RemoteAccessConnectRequest": {
     "properties": {
      "auth_key": {
@@ -67747,6 +68174,30 @@
      }
     },
     "title": "TakeoverIn",
+    "type": "object"
+   },
+   "TeamOut": {
+    "properties": {
+     "groups": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "people": {
+      "items": {
+       "type": "string"
+      },
+      "title": "People",
+      "type": "array"
+     }
+    },
+    "required": [
+     "people",
+     "groups"
+    ],
+    "title": "TeamOut",
     "type": "object"
    },
    "TestBackupPlanResponse": {
@@ -78829,6 +79280,237 @@
     ]
    }
   },
+  "/api/v1/apps/requests": {
+   "get": {
+    "description": "Requests for apps that wait for an answer, oldest first.",
+    "operationId": "get_app_requests_api_v1_apps_requests_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppRequestsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get App Requests",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   },
+   "post": {
+    "description": "Asks for an app: the household's App managers and administrators are told and approve or\ndecline it. 409 when this person has asked for it already; someone who installs apps installs.",
+    "operationId": "post_app_request_api_v1_apps_requests_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppRequestIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppRequestDecisionOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post App Request",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/apps/requests/catalog": {
+   "get": {
+    "description": "The catalog's apps to ask for: name, a line about each and its category.",
+    "operationId": "get_askable_apps_api_v1_apps_requests_catalog_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AskableOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Askable Apps",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/apps/requests/mine": {
+   "get": {
+    "description": "The signed-in adult's own requests (open ones, and answered ones of the last days), and\nwhether they ask at all (someone who installs apps does not).",
+    "operationId": "get_my_app_requests_api_v1_apps_requests_mine_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MyAppRequestsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get My App Requests",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/apps/requests/{request_id}/approve": {
+   "post": {
+    "description": "Approves a request and tells the person who asked. The app is then installed by the\napprover, through the normal install and with the approver's rights.",
+    "operationId": "post_app_request_approve_api_v1_apps_requests__request_id__approve_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "title": "Request Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppRequestDecisionOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post App Request Approve",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/apps/requests/{request_id}/decline": {
+   "post": {
+    "description": "Declines a request and tells the person who asked.",
+    "operationId": "post_app_request_decline_api_v1_apps_requests__request_id__decline_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "title": "Request Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppRequestDecisionOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post App Request Decline",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
   "/api/v1/apps/{name}/logo": {
    "get": {
     "description": "The logo of an app in the person's list (the \"logo\" address /apps/mine gives). Only for an\napp that list holds; any other answers 404 like an app that is not there. Kiboto fetches the\nlogo once from the catalog's logo hosts and serves its copy.",
@@ -84396,6 +85078,203 @@
     ],
     "x-required-scopes": [
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/docker/app-center/access": {
+   "get": {
+    "description": "Every app's reach, who may open it and who looks after it, in one answer (read from what\neach app's own access setting saved); apps not listed have the default.",
+    "operationId": "get_app_center_access_api_v1_docker_app_center_access_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccessOverviewOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get App Center Access",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/docker/app-center/registries": {
+   "put": {
+    "description": "Saves a sign-in to an image registry, used when Kiboto looks for and fetches new versions.\nThe answer lists the registries signed in to, never a password.",
+    "operationId": "put_app_center_registry_api_v1_docker_app_center_registries_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RegistryIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RegistriesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put App Center Registry",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/app-center/registries/{registry}": {
+   "delete": {
+    "description": "Forgets the sign-in to a registry.",
+    "operationId": "delete_app_center_registry_api_v1_docker_app_center_registries__registry__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "registry",
+      "required": true,
+      "schema": {
+       "title": "Registry",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RegistriesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete App Center Registry",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/app-center/settings": {
+   "get": {
+    "description": "The household's App Center settings: the default for new versions, the hour of the daily\nlook, the days an update can be undone, where apps keep their data, and the registries signed\nin to (never their passwords).",
+    "operationId": "get_app_center_settings_api_v1_docker_app_center_settings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppCenterSettingsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get App Center Settings",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:read",
+     "containers:manage"
+    ]
+   },
+   "put": {
+    "description": "Changes the fields sent; the others stay as they are.",
+    "operationId": "put_app_center_settings_api_v1_docker_app_center_settings_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppCenterSettingsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppCenterSettingsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put App Center Settings",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
     ]
    }
   },

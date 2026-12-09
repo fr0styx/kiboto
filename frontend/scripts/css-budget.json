@@ -1,9 +1,9 @@
 {
   "important": 3325,
   "buttonClasses": 64,
-  "inlineStyles": 929,
+  "inlineStyles": 925,
   "emojiIcons": 2,
-  "colours": 2415,
+  "colours": 2411,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -62,7 +62,7 @@
     "frontend/src/components/chassis-visualizer.js": 98,
     "frontend/src/components/container-modal.js": 7,
     "frontend/src/components/container-network-map.js": 19,
-    "frontend/src/components/containers-manager.js": 5,
+    "frontend/src/components/containers-manager.js": 1,
     "frontend/src/components/dashboard.js": 26,
     "frontend/src/components/desktop-shortcuts.js": 32,
     "frontend/src/components/desktop-theme.js": 6,

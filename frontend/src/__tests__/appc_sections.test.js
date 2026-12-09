@@ -110,4 +110,16 @@ describe('Mission Control tab groups (APP-C)', () => {
     expect(openKib).toHaveBeenLastCalledWith('mgmt-pane-ai-chat');
     KibotoEventBus.emit('session:user', null);
   });
+
+  it("Settings' App Center routes open App Center's own Settings page; the catalog link the catalog (appui-b)", () => {
+    const open = vi.fn();
+    window.openContainersManager = open;
+    window.openManagementWindow('mgmt-sec-docker');
+    expect(open).toHaveBeenLastCalledWith({ view: 'settings' });
+    window.openManagementWindow('mgmt-sec-docker', 'mgmt-pane-docker');
+    expect(open).toHaveBeenLastCalledWith({ view: 'settings' });
+    window.openManagementWindow('mgmt-sec-docker', 'mgmt-pane-docker-catalog');
+    expect(open).toHaveBeenLastCalledWith({ view: 'catalog' });
+    delete window.openContainersManager;
+  });
 });
