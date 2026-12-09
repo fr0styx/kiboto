@@ -409,6 +409,20 @@ def discard_staged_restore(data_dir: str) -> bool:
     return not os.path.isdir(staged)
 
 
+def _restored_key_in_use(data_dir: str) -> None:
+    """The restored secret.key read in place of the one read at start (config.reload_secret_key), when
+    it went into this process's own data folder (not another install's, such as a takeover's copy)."""
+    from backend import config
+
+    if os.path.realpath(data_dir) != os.path.realpath(os.path.dirname(config.SECRET_KEY_FILE)):
+        return
+    try:
+        if config.reload_secret_key():
+            logger.warning("[BACKUP] The restored secret key is in use now; a sign-in halfway through starts again")
+    except RuntimeError as e:  # the next start says the same and stops: nothing is sealed with a key read wrong
+        logger.error("[BACKUP] The restored secret key could not be read: %s", e)
+
+
 def apply_staged_restore(data_dir: str) -> list[str]:
     """Moves a staged settings restore into place. Run at start, before any database is opened (REL-3)."""
     staged = os.path.join(data_dir, STAGED_RESTORE_DIR)
@@ -436,6 +450,8 @@ def apply_staged_restore(data_dir: str) -> list[str]:
         except Exception as e:
             logger.warning(f"[BACKUP] Could not reset sessions after restore: {e}")
     shutil.rmtree(staged, ignore_errors=True)
+    if "secret.key" in moved:
+        _restored_key_in_use(data_dir)
     _settle_rclone(moved, data_dir)
     logger.warning("[BACKUP] Applied a staged settings restore: %s file(s)", len(moved))
     if moved:

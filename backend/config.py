@@ -296,6 +296,22 @@ def _persist_key(key: str, replace: bool) -> None:
 
 SECRET_KEY = _get_or_create_secret_key()
 
+
+def reload_secret_key() -> bool:
+    """SECRET_KEY read again, as at import. A settings restore applied at start (and the host door,
+    told of it) put the restored install's secret.key in place after this module had read the one of
+    the install before: two-step secrets and passphrases sealed with the restored key could not be
+    read until another restart. Every reader takes config.SECRET_KEY when it needs it (secret_box,
+    the second-step and page tokens, portal cookies), so nothing else keeps the old key; what was
+    signed with it (a sign-in halfway through its second step) is no longer valid. True when the
+    key changed; RuntimeError (the old key kept) when the restored file cannot be read."""
+    global SECRET_KEY
+    key = _get_or_create_secret_key()
+    changed = key != SECRET_KEY
+    SECRET_KEY = key
+    return changed
+
+
 # Universal WebDAV & Remote Storage (Sprint 4)
 REMOTES_PATH = SETTINGS.remotes_path
 WEBDAV_PORT = SETTINGS.webdav_port

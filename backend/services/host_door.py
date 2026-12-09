@@ -885,14 +885,21 @@ def _places_at_start() -> None:
 
 
 def _restore_applied() -> dict[str, Any]:
-    """The web process applied a staged settings restore (a whole-box restore): the places the door's
-    record misses are taken from the restored files, as at a start (door_places.adopt_missing, with
-    the door's own checks: nothing the web process sends names a place). Only on the machine itself."""
-    from backend import door_places, runtime
+    """The web process applied a staged settings restore (a whole-box restore): the door reads the
+    restored secret key, as the web process did (the door opens backup passwords sealed with it), and
+    the places its record misses are taken from the restored files, as at a start
+    (door_places.adopt_missing, with the door's own checks: nothing the web process sends names a
+    place; only on the machine itself)."""
+    from backend import config, door_places, runtime
 
+    try:
+        key = config.reload_secret_key()
+    except RuntimeError as e:  # the door keeps the key it had
+        logger.warning("[Door] The restored secret key could not be read: %s", e)
+        key = False
     if not runtime.native():
-        return {"places": []}
-    return {"places": sorted(door_places.adopt_missing())}
+        return {"places": [], "key": key}
+    return {"places": sorted(door_places.adopt_missing()), "key": key}
 
 
 def _worm_at_start() -> None:

@@ -31,6 +31,7 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(host_door, "AUDIT", str(tmp_path / "door-audit.log"))
     monkeypatch.setattr(runtime, "managed_host", lambda: True)
     monkeypatch.setattr(runtime, "native", lambda: True)
+    monkeypatch.setattr(config, "reload_secret_key", lambda: False)  # test_restorefix_secret_key's
     pool = os.path.realpath(str(store / "tank"))
     info = tmp_path / "mountinfo"
     info.write_text(f"90 1 0:50 / {pool} rw,relatime shared:40 - zfs tank rw,xattr\n")
@@ -109,14 +110,14 @@ def test_the_web_process_tells_the_door_and_the_door_reads_the_files_itself(box)
     assert op.args == {}  # nothing the web process sends names a place
     want = _places(box)
     _restored(box, homes=want["homes"], vms=str(box.tmp / "elsewhere"))
-    assert op.run() == {"places": ["homes"]}
+    assert op.run()["places"] == ["homes"]
     assert door_places._load() == {"homes": want["homes"]}
 
 
 def test_never_in_a_container(box, monkeypatch):
     monkeypatch.setattr(runtime, "native", lambda: False)
     _restored(box, homes=_places(box)["homes"])
-    assert host_door.OPERATIONS["restore.applied"].run() == {"places": []}
+    assert host_door.OPERATIONS["restore.applied"].run()["places"] == []
     assert door_places._load() == {}
 
 
