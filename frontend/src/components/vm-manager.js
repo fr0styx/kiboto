@@ -351,7 +351,7 @@ function renderTelemetry(tel) {
   renderMemory(tel.memory_budget);
   renderCpu(tel.cpu_capacity);
   const room = document.getElementById('vm-room');
-  if (room) room.textContent = roomWords(tel.memory_budget);
+  if (room) room.textContent = mayManageVms() ? roomWords(tel.memory_budget) : ''; // room for a new machine: only for who may make one
 }
 
 /** "Memory available for VMs": free of the safe limit, what running machines hold, what the NAS keeps. */

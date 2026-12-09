@@ -152,9 +152,29 @@ def _format_loc(loc) -> str:
     return ".".join(parts) or "body"
 
 
+# The virtual machine pages show an error as one sentence (VM trial, 9 Dec): a copy named "Office PC 2"
+# was refused with pydantic's own words ("String should match pattern ..."). Their 422s say a rule in
+# words when the check has one (a ValueError such as vm_names.NameRefused), else which value it was.
+_PLAIN_PATHS = ("/api/vms",)
+
+
+def _plain_refusal(raw: dict[str, Any], field: str) -> tuple[str, dict[str, Any]]:
+    err = (raw.get("ctx") or {}).get("error")
+    if raw.get("type") == "value_error" and isinstance(err, ValueError) and str(err).strip():
+        key = str(getattr(err, "text_key", "") or "")
+        if key:
+            return str(err).strip(), {"msg_key": key if key.startswith("srv.") else f"srv.{key}", "params": {}}
+        return str(err).strip(), said("vm_bad_value", field=field)
+    return f"Kiboto can't use the value given for “{field}”.", said("vm_bad_value", field=field)
+
+
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
-    errors = [{"field": _format_loc(e.get("loc", ())), "message": e.get("msg", "Invalid value")} for e in exc.errors()]
+    raw_errors = list(exc.errors())
+    errors = [{"field": _format_loc(e.get("loc", ())), "message": e.get("msg", "Invalid value")} for e in raw_errors]
     first = errors[0] if errors else {"field": "body", "message": "Invalid request"}
+    if raw_errors and request.url.path.startswith(_PLAIN_PATHS):
+        detail, text = _plain_refusal(raw_errors[0], first["field"])
+        return error_response(422, detail, errors=errors, text=text)
     detail = f"Invalid {first['field']}: {first['message']}"
     return error_response(422, detail, errors=errors)
 

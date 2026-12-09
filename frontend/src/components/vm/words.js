@@ -54,8 +54,16 @@ export function stateBadge(vm) {
 /** "iso" or "disk": what the machine starts from. */
 export function bootFrom(vm) {
   const order = vm?.boot?.order || vm?.boot_order;
-  if (order === 'iso' || order === 'disk') return order;
+  // set to the installer with no disc in it, the machine starts from its disk (vm_qemu: -boot order=c)
+  if (order === 'iso') return hasDisc(vm) ? 'iso' : 'disk';
+  if (order === 'disk') return order;
   return vm?.iso_path ? 'iso' : 'disk';
+}
+
+/** Whether an installer disc is in the machine (the server's boot.iso_attached, else its iso_path). */
+function hasDisc(vm) {
+  if (vm?.boot && typeof vm.boot.iso_attached === 'boolean') return vm.boot.iso_attached;
+  return vm && 'iso_path' in vm ? !!vm.iso_path : true;
 }
 
 /** "Installer disc" or "Its disk". */

@@ -184,7 +184,20 @@ export async function showSection(section) {
   if (!root || !vm) return;
   pageState.section = SECTIONS.includes(section) ? section : 'overview';
   root.querySelector('.vmpg-tabs')?.replaceWith(htmlNode(tabsHtml(pageState.section)));
+  cueTabs(root);
   await drawSection(root, vm);
+}
+
+/** On a phone the tabs are a row that scrolls sideways: the arrow says where more are (side-scroll.js,
+ *  a chunk of its own), and the chosen tab is scrolled into view. */
+export function cueTabs(root) {
+  const row = /** @type {HTMLElement | null} */ (root.querySelector('.vmpg-tabs'));
+  if (!row) return Promise.resolve();
+  /** @type {HTMLElement | null} */ (row.querySelector('[aria-selected="true"]'))?.scrollIntoView?.({
+    block: 'nearest',
+    inline: 'nearest',
+  });
+  return import('../../side-scroll.js').then((m) => m.watchSideScroll(row)).catch(() => {});
 }
 
 function htmlNode(markup) {
@@ -226,6 +239,7 @@ export async function openMachinePage(vmId, section = 'overview') {
   root.hidden = false;
   setLibraryHidden(true);
   bindPage(root);
+  cueTabs(root);
   drawHead(root, vm);
   const drawn = drawSection(root, vm);
   const full = await api.get(`/api/vms/${encodeURIComponent(vmId)}`).catch(() => null);

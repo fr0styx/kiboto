@@ -40,14 +40,20 @@ describe('Advanced off: Start still points to the hidden places', () => {
     expect(advancedOffItems(APPS, ctx(KID, false)).map((i) => i.key)).not.toContain('adv-vm');
   });
 
-  it('opens Settings at the switch', () => {
-    document.body.innerHTML = '<div class="mgmt-advanced-row"><input type="checkbox" id="adv"></div>';
-    const open = vi.fn();
+  it('opens Settings at the switch, and the focus stays there after the window takes its own (VM trial)', async () => {
+    document.body.innerHTML =
+      '<div id="mgmt"><button id="min">_</button><div class="mgmt-advanced-row"><input type="checkbox" id="adv"></div></div>';
+    // the window loads first, then focuses its own first control in the next frame (window-focus.js)
+    const open = vi.fn(async () => {
+      await Promise.resolve();
+      requestAnimationFrame(() => document.getElementById('min')?.focus());
+    });
     /** @type {any} */ (window).openManagementWindow = open;
-    const text = pointToAdvancedSwitch();
+    const hit = await pointToAdvancedSwitch();
+    await new Promise((r) => setTimeout(r, 60)); // every frame the window asked for has run
     expect(open).toHaveBeenCalled();
     expect(document.activeElement?.id).toBe('adv');
-    expect(text).toContain('Show advanced tools');
+    expect(hit?.classList.contains('sset-hit')).toBe(true); // highlighted like Settings' own search does
   });
 });
 

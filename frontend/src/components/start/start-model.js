@@ -222,16 +222,10 @@ export function closedAliasItems(aliases, views, apps, openKeys, say) {
   });
 }
 
-/** Opens Settings at the "Show advanced tools" switch (the foot of its sidebar) and says so. */
-export function pointToAdvancedSwitch(doc = document) {
-  const w = /** @type {any} */ (window);
-  w.openManagementWindow?.();
-  const text = t('sset.adv_hint', 'Turn on “Show advanced tools” at the foot of the sidebar to see this.');
-  w.announceA11y?.(text);
-  const input = /** @type {HTMLElement | null} */ (doc.querySelector('.mgmt-advanced-row input'));
-  input?.focus();
-  return text;
-}
+/** Opens Settings at the "Show advanced tools" switch, highlighted and focused, and says so: the
+ *  same as Settings' own search does (settings-index.js, loaded when it is needed). */
+export const pointToAdvancedSwitch = () =>
+  import('../settings-search/settings-index.js').then((m) => m.pointToAdvanced());
 
 /**
  * The apps the person may open but has hidden by keeping Advanced off (Virtual machines, Network,

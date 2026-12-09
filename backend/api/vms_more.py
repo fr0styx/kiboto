@@ -10,7 +10,7 @@ import asyncio
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from backend.api.pool_first import no_move_under_way, pool_first
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
@@ -240,9 +240,21 @@ async def clipboard(vm_id: VmId, req: VmClipboardRequest):
 # ---- clone, export, import ----
 
 
+def _name_rule(value: str | None) -> str | None:
+    """A machine's name by vm_names' rule (spaces are fine), as a new machine's; a 422 otherwise."""
+    from backend.services import vm_names
+
+    return None if value is None else vm_names.checked(value)
+
+
 class VmCloneRequest(BaseModel):
-    name: str = Field(..., min_length=2, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
+    name: str = Field(..., min_length=2, max_length=64, description='Spaces are fine; not / \\ < > " or `.')
     linked: bool = False
+
+    @field_validator("name")
+    @classmethod
+    def _name_ok(cls, value: str) -> str:
+        return str(_name_rule(value))
 
 
 @router.post("/{vm_id}/clone", dependencies=[*MANAGE, Depends(pool_first), Depends(no_move_under_way)])
@@ -292,11 +304,16 @@ async def export_vm(
 
 class VmImportRequest(BaseModel):
     path: str = Field(..., min_length=2, max_length=4096)
-    name: str | None = Field(None, min_length=2, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
+    name: str | None = Field(None, min_length=2, max_length=64, description='Spaces are fine; not / \\ < > " or `.')
     vcpus: int | None = Field(None, ge=1, le=128)
     ram_gb: float | None = Field(None, ge=0.5, le=1024.0)
     bridge: str | None = Field(None, min_length=2, max_length=15, pattern=r"^[A-Za-z0-9_.-]{2,15}$")
     autostart: bool = False
+
+    @field_validator("name")
+    @classmethod
+    def _name_ok(cls, value: str | None) -> str | None:
+        return _name_rule(value)
 
 
 @router.post("/import", dependencies=[*MANAGE, Depends(pool_first), Depends(no_move_under_way)])

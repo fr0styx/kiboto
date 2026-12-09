@@ -19,3 +19,9 @@ export function mayOpenConsole(user = /** @type {any} */ (globalThis).kibotoUser
   if (!known(user)) return true;
   return mayManageVms(user) || userMay('vms:write', user);
 }
+
+/** Change the host itself for machines: the IOMMU switch and the PCI cards kept for them (system:config). */
+export function mayChangeHost(user = /** @type {any} */ (globalThis).kibotoUser) {
+  if (!known(user)) return true;
+  return userMay('system:config', user);
+}

@@ -175,7 +175,12 @@ describe('ISO library (NUX-20)', () => {
     // the library reads the installer folders when it opens (SET-14): the server answers with the same image
     vmState.telemetry = null;
     api.get.mockImplementation(async (url) =>
-      url === '/api/vms/isos' ? vmState.isos : url === '/api/vms/telemetry' ? { iso_dir: '/mnt/tank/vms/isos' } : []
+      // the library reads its own list (discs and disk images: ?with_disks=true)
+      url.startsWith('/api/vms/isos')
+        ? vmState.isos
+        : url === '/api/vms/telemetry'
+          ? { iso_dir: '/mnt/tank/vms/isos' }
+          : []
     );
     await openIsoManagerModal('local');
     await new Promise((r) => setTimeout(r, 0));

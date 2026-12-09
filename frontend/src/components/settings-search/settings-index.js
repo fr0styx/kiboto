@@ -224,10 +224,21 @@ export function highlight(el, ms = 2600) {
   return row;
 }
 
+/** Two frames: after a window that just opened has put the focus on its own first control
+ *  (window-focus.js focuses a restored window in the next frame). */
+const afterOpen = () =>
+  new Promise((done) => {
+    const frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
+    frame(() => frame(() => done(undefined)));
+  });
+
 /** An entry that shows only with Advanced: Settings opens at the switch, which is highlighted, and
- *  the person is told why (the switch is their own choice; a search does not overrule it). */
-export function pointToAdvanced(doc = document) {
-  /** @type {any} */ (window).openManagementWindow?.();
+ *  the person is told why (the switch is their own choice; a search does not overrule it). Start's
+ *  search uses it too (start-model.js). The focus moves once the window has opened, which may first
+ *  load it: before, the window's own focus came after and won (VM trial, 9 Dec). */
+export async function pointToAdvanced(doc = document) {
+  await /** @type {any} */ (window).openManagementWindow?.();
+  await afterOpen();
   const row = /** @type {HTMLElement | null} */ (doc.querySelector('.mgmt-advanced-row'));
   const msg = t('sset.adv_hint', 'Turn on “Show advanced tools” at the foot of the sidebar to see this.');
   announceA11y(msg);

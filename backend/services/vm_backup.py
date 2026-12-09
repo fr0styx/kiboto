@@ -525,8 +525,25 @@ def delete(backup_id: str) -> bool:
     if record.get("format") == "folder" and os.path.isdir(path):
         shutil.rmtree(path, ignore_errors=True)
         remove_app_backup_record(backup_id)
+        drop_empty_folder(path)
         return True
-    return delete_vm_backup(backup_id)
+    done = delete_vm_backup(backup_id)
+    drop_empty_folder(path)
+    return done
+
+
+BACKUP_ROOTS = (".backups", "vm_backups")  # app_backup._backup_base("vms", "vm_backups")
+
+
+def drop_empty_folder(path: str) -> None:
+    """The machine's folder in the backups' folder (.backups/<name>), once its last backup is gone:
+    it was left behind empty (VM trial, 9 Dec). Only a folder directly in a backups' folder, and only
+    when empty; anything else stays."""
+    parent = os.path.dirname(os.path.normpath(path)) if path else ""
+    if not parent or os.path.basename(os.path.dirname(parent)) not in BACKUP_ROOTS:
+        return
+    with contextlib.suppress(OSError):  # not empty, or already gone: it stays as it is
+        os.rmdir(parent)
 
 
 # ---- restoring ----

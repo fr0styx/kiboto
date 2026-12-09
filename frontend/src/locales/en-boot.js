@@ -919,6 +919,7 @@ export default {
   "srv.video_rating_limit": "This video is not allowed by your age limit.",
   "srv.video_rating_limit_move": "Your age limit doesn't allow copying, moving or renaming this video.",
   "srv.video_rating_packed": "Your age limit doesn't allow this file: its name is that of a film or show the limit hides.",
+  "srv.vm_bad_value": "Kiboto can't use the value given for “{field}”.",
   "srv.vm_pci_bad_slot": "{slot} is not a PCI address.",
   "srv.vm_pci_bridge": "{slot} is a bridge: everything behind it would go with it.",
   "srv.vm_pci_busy_disk": "{slot} is the controller of a drive the NAS is using (mounted, swap, or part of an array).",

@@ -192,6 +192,14 @@ export async function addUsbDevice(vm, item) {
   return status;
 }
 
+/** What a USB row's button did, in words. */
+export function usbDoneWords(act, device, name) {
+  if (act === 'detach') return t('vmpg.usb_detached', '{device} was detached from {name}.', { device, name });
+  if (act === 'rematch')
+    return t('vmpg.usb_rematched', '{name} now uses the {device} plugged in now.', { device, name });
+  return t('vmpg.usb_attached', '{device} is attached to {name}.', { device, name });
+}
+
 /**
  * The Devices section inside `root`.
  * @param {HTMLElement} root
@@ -222,8 +230,11 @@ export async function mountDevices(root, vm, manage) {
     const key = /** @type {HTMLElement | null} */ (btn?.closest('[data-usb-key]'))?.dataset.usbKey;
     if (!btn || !key) return;
     btn.disabled = true;
+    const act = btn.dataset.usbAct || '';
+    const device = btn.closest('[data-usb-key]')?.querySelector('strong')?.textContent?.trim() || key;
     try {
-      show(await api.post(`${base}/${btn.dataset.usbAct}`, { key }));
+      show(await api.post(`${base}/${act}`, { key }));
+      showToast(usbDoneWords(act, device, vm.name), 'success'); // said, like adding one (VM trial)
     } catch (err) {
       btn.disabled = false;
       showToast(t('vmusb.act_failed', 'Not done: {error}', { error: errText(err) }), 'error');

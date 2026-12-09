@@ -157,7 +157,8 @@ class VmCreateRequest(BaseModel):
     # SET-29 stage 4 (Windows 11): a second disc beside the installer, e.g. virtio-win, so Windows
     # Setup can see a virtio disk
     driver_iso_path: str | None = None
-    # a bridge's name, or "nat" for the private network; left out: the home bridge when there is one
+    # a bridge's name, or "nat" for the private network; left out: the private network, or the home
+    # bridge for a catalog entry that asks for it (vm_net.default_network: Home Assistant)
     bridge: str | None = Field(None, min_length=2, max_length=15, pattern=BRIDGE_PATTERN)
     autostart: bool = False
     autostart_order: int = Field(0, ge=0, le=999)
@@ -545,9 +546,15 @@ def list_vms(
 
 
 @router.get("/isos", dependencies=[Depends(require_scope("vms:read", "system:config"))])
-def get_discovered_isos():
-    """Lists available ISO and OS installation images."""
-    return vm_host.scan_isos()
+def get_discovered_isos(with_disks: bool = False):
+    """Lists available ISO and OS installation images. with_disks (the ISO library): also the disk
+    images in the same folders, marked disk_image: exports (exports/*.qcow2, *.ova), downloaded
+    cloud images and ready-made disks, so they can be seen and deleted there too."""
+    isos = vm_host.scan_isos()
+    if not with_disks:
+        return isos
+    disks = vm_host.scan_isos(exts=(*vm_host.DISK_IMAGE_EXTS, ".ova"))
+    return isos + [{**d, "disk_image": True} for d in disks]
 
 
 @router.get("/disk-images", dependencies=[Depends(require_scope("vms:read", "system:config"))])
@@ -590,7 +597,8 @@ async def upload_iso_file(
     filename: str | None = None,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
-    """Streams uploaded ISO file directly into NAS storage (/mnt/user/isos)."""
+    """Streams an uploaded ISO file into the installer folder (VM_ISO_DIR, or <pool>/vms/isos on a
+    managed host: telemetry's iso_dir)."""
     target_dir = vm_host._get_target_iso_dir()
     raw_name = filename or request.headers.get("x-filename") or f"uploaded-{uuid.uuid4().hex[:6]}.iso"
     clean_name = re.sub(r"[^A-Za-z0-9 ._()+-]", "_", os.path.basename(raw_name)).strip(" .") or "uploaded"

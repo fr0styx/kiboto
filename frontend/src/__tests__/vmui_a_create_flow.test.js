@@ -25,7 +25,7 @@ function serve() {
         memory_budget: { safe_slider_max_gb: 12, total_host_ram_gb: 32 },
         cpu_capacity: { host_threads: 8 },
       };
-    if (url === '/api/vms/isos') return ISOS;
+    if (url.startsWith('/api/vms/isos')) return ISOS; // the ISO library adds ?with_disks=true
     if (url === '/api/vms/networks')
       return [
         { id: 'nat', kind: 'nat' },

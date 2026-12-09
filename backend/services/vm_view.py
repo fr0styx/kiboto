@@ -101,8 +101,11 @@ def tpm_state(vm: dict[str, Any]) -> str:
 
 
 def boot_view(vm: dict[str, Any]) -> dict[str, Any]:
+    order = vm.get("boot_order") or ("iso" if vm.get("iso_path") else "disk")
+    if order == "iso" and not vm.get("iso_path"):
+        order = "disk"  # no disc in it: it starts from its disk (vm_qemu gives -boot order=c)
     return {
-        "order": vm.get("boot_order") or ("iso" if vm.get("iso_path") else "disk"),
+        "order": order,
         "firmware": vm.get("firmware") or "seabios",
         "secure_boot": secure_boot_on(vm),
         "tpm": tpm_state(vm),

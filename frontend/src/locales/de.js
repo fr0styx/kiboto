@@ -14966,4 +14966,9 @@ export default {
   "err.app_request_installs": "Sie können Apps selbst installieren, eine Anfrage ist nicht nötig.",
   "err.app_request_people_only": "Nur eine angemeldete Person kann eine App anfragen.",
   "err.app_request_decided": "Jemand hat diese Anfrage schon beantwortet.",
+  "vmpg.usb_attached": "{device} ist mit {name} verbunden.",
+  "vmpg.usb_detached": "{device} wurde von {name} getrennt.",
+  "vmpg.usb_rematched": "{name} verwendet jetzt das gerade eingesteckte Gerät {device}.",
+  "viso.disk_image": "Datenträgerabbild",
+  "srv.vm_bad_value": "Kiboto kann den Wert für „{field}“ nicht verwenden.",
 };

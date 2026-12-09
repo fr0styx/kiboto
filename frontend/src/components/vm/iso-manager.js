@@ -8,6 +8,7 @@ import { t } from '../../i18n.js';
 import { makeDraggable, bringToFront } from '../dock.js';
 import { vmState } from './state.js';
 import { isoDir } from './words.js';
+import { mayManageVms } from './rights.js';
 import { loadIsos } from './isos.js';
 import { openVmCreateWizard } from './create-wizard.js';
 import { loadVmDashboard } from '../vm-manager.js';
@@ -117,6 +118,26 @@ export const OFFICIAL_ISO_CATALOG = [
 
 let _isoPollTimers = {};
 
+/**
+ * The library's own list: the installer images and, marked disk_image, the disk images in the same
+ * folders (exports, downloaded cloud images, ready-made disks), so they can be deleted here too (VM
+ * trial). The installer lists elsewhere keep only the discs (vmState.isos).
+ */
+async function loadLibrary() {
+  const all = await api.get('/api/vms/isos?with_disks=true').catch(() => null);
+  if (!Array.isArray(all)) {
+    await loadIsos();
+    vmState.libraryImages = null;
+    return;
+  }
+  vmState.libraryImages = all;
+  vmState.isos = all.filter((i) => !i.disk_image);
+  vmState.diskImages = all.filter((i) => i.disk_image && !/\.ova$/i.test(String(i.name || '')));
+}
+
+/** What the library lists: its own list once read, else the discs. */
+const libraryList = () => (Array.isArray(vmState.libraryImages) ? vmState.libraryImages : vmState.isos || []);
+
 /** The NAS's real installer folder (from the server), or words for it (audit problem 6). */
 const dirOf = () => isoDir(vmState.telemetry);
 
@@ -179,7 +200,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
         <!-- Tab 2: Local Storage ISOs & Drag-and-Drop Upload -->
         <div id="tab-content-local" style="display: none;">
           <!-- Dropzone -->
-          <div id="iso-dropzone" class="iso-dropzone kb-box" style="padding: 24px; text-align: center; cursor: pointer; transition: 0.2s; transition-property: background-color, border-color, color, box-shadow, opacity, transform;">
+          <div id="iso-dropzone" class="iso-dropzone kb-box"${mayManageVms() ? '' : ' hidden'} style="padding: 24px; text-align: center; cursor: pointer; transition: 0.2s; transition-property: background-color, border-color, color, box-shadow, opacity, transform;">
             <div class="vmi-fs28">💿</div>
             <div class="vmi-fs13-bold-strong">${t('viso.drop', 'Drag ISO files here to upload them')}</div>
             <div class="vmi-xs-muted-2">${t('viso.dest', 'Saved to:')} <code class="vmi-accent" translate="no">${escapeHtml(dirOf())}</code> • ${t('viso.types', '.iso and .img files up to 50 GB')}</div>
@@ -321,7 +342,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
     }
 
     modal.querySelector('#btn-refresh-local-isos')?.addEventListener('click', async () => {
-      await Promise.all([loadVmDashboard(), loadIsos()]);
+      await Promise.all([loadVmDashboard(), loadLibrary()]);
       renderLocalIsoList();
       renderCatalogCards();
       showToast(t('toast.iso_list_refreshed', 'ISO list refreshed.'), 'info');
@@ -368,7 +389,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
           t('viso.up_named', "ISO '{name}' was uploaded to {path}", { name: file.name, path: dirOf() }),
           'success'
         );
-        await Promise.all([loadVmDashboard(), loadIsos()]);
+        await Promise.all([loadVmDashboard(), loadLibrary()]);
         renderLocalIsoList();
         renderCatalogCards();
         document.getElementById('fm-refresh-btn')?.click();
@@ -399,25 +420,27 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
   function renderLocalIsoList() {
     const localList = modal.querySelector('#local-iso-list');
     if (!localList) return;
+    const manage = mayManageVms(); // an account that may only look sees no Create, Delete or upload
 
-    if (!vmState.isos || vmState.isos.length === 0) {
+    const images = libraryList();
+    if (!images.length) {
       localList.innerHTML = `<div class="vmi-xs-muted-3">${escapeHtml(t('viso.none', 'No ISO images in {path} yet.', { path: dirOf() }))}</div>`;
     } else {
-      localList.innerHTML = vmState.isos
+      localList.innerHTML = images
         .map(
           (iso) => `
         <div class="vmi-row-box-2">
           <div class="vmi-row-3">
             <span class="vmi-fs18">💿</span>
             <div class="vmi-grow-3">
-              <div class="vmi-xs-bold-strong-2">${escapeHtml(iso.name)}</div>
+              <div class="vmi-xs-bold-strong-2">${escapeHtml(iso.name)}${iso.disk_image ? ` <span class="kb-tag kb-tag--plain">${escapeHtml(t('viso.disk_image', 'Disk image'))}</span>` : ''}</div>
               <div class="vmi-xs-muted-mono">${escapeHtml(iso.path)}</div>
             </div>
           </div>
           <div class="vmi-row-4">
             <span class="vmi-xs-semi-muted">${iso.size_formatted}</span>
-            <button class="btn-pill-toggle btn-boot-iso" data-path="${escapeHtml(iso.path)}" style="color: var(--kb-text-accent);">${ico('▶')} ${t('viso.boot', 'Create VM')}</button>
-            <button class="btn-pill-toggle btn-delete-iso is-danger" data-path="${escapeHtml(iso.path)}" data-name="${escapeHtml(iso.name)}" title="${t('ui.delete_iso_from_storage', 'Delete ISO from storage')}" data-i18n-title="ui.delete_iso_from_storage">🗑</button>
+            <button class="btn-pill-toggle btn-boot-iso" data-path="${escapeHtml(iso.path)}"${manage && !iso.disk_image ? '' : ' hidden'} style="color: var(--kb-text-accent);">${ico('▶')} ${t('viso.boot', 'Create VM')}</button>
+            <button class="btn-pill-toggle btn-delete-iso is-danger"${manage ? '' : ' hidden'} data-path="${escapeHtml(iso.path)}" data-name="${escapeHtml(iso.name)}" title="${t('ui.delete_iso_from_storage', 'Delete ISO from storage')}" data-i18n-title="ui.delete_iso_from_storage">🗑</button>
           </div>
         </div>
       `
@@ -447,7 +470,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
                   t('toast.iso_deleted_successfully', "ISO '{name}' deleted successfully.", { name: name }),
                   'info'
                 );
-                await Promise.all([loadVmDashboard(), loadIsos()]);
+                await Promise.all([loadVmDashboard(), loadLibrary()]);
                 renderLocalIsoList();
                 renderCatalogCards();
                 document.getElementById('fm-refresh-btn')?.click();
@@ -516,7 +539,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
             }),
             'success'
           );
-          await Promise.all([loadVmDashboard(), loadIsos()]);
+          await Promise.all([loadVmDashboard(), loadLibrary()]);
           renderCatalogCards();
           renderLocalIsoList();
           document.getElementById('fm-refresh-btn')?.click();
@@ -542,6 +565,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
 
   // Render Official Catalog Cards with Real Live In-Storage Detection
   function renderCatalogCards(catalogList) {
+    const manage = mayManageVms(); // no Download or Create for an account that may only look
     const container = modal.querySelector('#catalog-grid-container');
     if (!container) return;
 
@@ -583,7 +607,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
               ${
                 inStorage
                   ? `
-                <button class="btn-pill-toggle btn-boot-catalog-iso" data-filename="${escapeHtml(item.filename)}"${item.disk ? ' hidden' : ''} style="color: var(--kb-text-accent);">
+                <button class="btn-pill-toggle btn-boot-catalog-iso" data-filename="${escapeHtml(item.filename)}"${item.disk || !manage ? ' hidden' : ''} style="color: var(--kb-text-accent);">
                   ${ico('▶')} ${t('viso.boot', 'Create VM')}
                 </button>
                 <button class="btn-save-preset btn-dl-catalog" data-id="${item.id}" disabled style="padding: 5px 10px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-ok);">
@@ -591,7 +615,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
                 </button>
               `
                   : `
-                <button class="btn-save-preset btn-dl-catalog" data-id="${item.id}" style="padding: 5px 12px; font-size: var(--kb-fs-xs); font-weight: 700; background: var(--brand); color: var(--accent-contrast-fg);">
+                <button class="btn-save-preset btn-dl-catalog" data-id="${item.id}"${manage ? '' : ' hidden'} style="padding: 5px 12px; font-size: var(--kb-fs-xs); font-weight: 700; background: var(--brand); color: var(--accent-contrast-fg);">
                   <span>${ico('⬇')} ${t('viso.download', 'Download')}</span>
                 </button>
               `
@@ -622,7 +646,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
           const res = await api.post(`/api/vms/catalog/${id}/download`);
           if (res && res.status === 'already_present') {
             showToast(t('viso.exists_in', 'That ISO is already in {path}', { path: dirOf() }), 'info');
-            await Promise.all([loadVmDashboard(), loadIsos()]);
+            await Promise.all([loadVmDashboard(), loadLibrary()]);
             renderCatalogCards();
             renderLocalIsoList();
             return;
@@ -707,7 +731,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
   // Load and render both tabs: what is known now, then the installer folders read once
   renderLocalIsoList();
   renderCatalogCards();
-  loadIsos().then(() => {
+  loadLibrary().then(() => {
     renderLocalIsoList();
     renderCatalogCards();
   });

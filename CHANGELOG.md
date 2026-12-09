@@ -1180,6 +1180,8 @@ Drive health has its own Settings for the whole household: never waking a sleepi
 
 Settings › Notifications: drive alerts, the monthly drive report and the drive warning level moved to Drive health's Settings, with a button that opens them; a drive's page no longer repeats these household settings.
 
+Virtual machines: the ISO library also lists exports and other disk images so they can be deleted, and a machine without a disc says it starts from its disk.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".
@@ -1227,6 +1229,10 @@ Starting a second settings restore while one is under way or waiting for a resta
 Settings backups no longer contain a set-aside search index or the marks a restore leaves for the next start, so restoring one on another machine no longer drops its search index.
 
 Virtual machines: a machine with a SATA disk and a driver disc (Windows 11 setup) starts again.
+
+Virtual machines: copies and imports accept names with spaces, and a refused value is said in one plain sentence.
+
+Virtual machines: accounts that may only look no longer see Restore, Delete, Download or host buttons they would be refused.
 
 #### Changes
 

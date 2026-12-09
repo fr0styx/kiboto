@@ -72943,9 +72943,9 @@
       "type": "boolean"
      },
      "name": {
+      "description": "Spaces are fine; not / \\ < > \" or `.",
       "maxLength": 64,
       "minLength": 2,
-      "pattern": "^[a-zA-Z0-9_-]+$",
       "title": "Name",
       "type": "string"
      }
@@ -73581,13 +73581,13 @@
        {
         "maxLength": 64,
         "minLength": 2,
-        "pattern": "^[a-zA-Z0-9_-]+$",
         "type": "string"
        },
        {
         "type": "null"
        }
       ],
+      "description": "Spaces are fine; not / \\ < > \" or `.",
       "title": "Name"
      },
      "path": {
@@ -128321,8 +128321,20 @@
     ]
    },
    "get": {
-    "description": "Lists available ISO and OS installation images.",
+    "description": "Lists available ISO and OS installation images. with_disks (the ISO library): also the disk\nimages in the same folders, marked disk_image: exports (exports/*.qcow2, *.ova), downloaded\ncloud images and ready-made disks, so they can be seen and deleted there too.",
     "operationId": "get_discovered_isos_api_v1_vms_isos_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "with_disks",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "With Disks",
+       "type": "boolean"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "content": {
@@ -128337,6 +128349,9 @@
      },
      "403": {
       "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
      }
     },
     "summary": "Get Discovered Isos",
@@ -128351,7 +128366,7 @@
   },
   "/api/v1/vms/isos/upload": {
    "post": {
-    "description": "Streams uploaded ISO file directly into NAS storage (/mnt/user/isos).",
+    "description": "Streams an uploaded ISO file into the installer folder (VM_ISO_DIR, or <pool>/vms/isos on a\nmanaged host: telemetry's iso_dir).",
     "operationId": "upload_iso_file_api_v1_vms_isos_upload_post",
     "parameters": [
      {

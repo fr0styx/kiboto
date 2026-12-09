@@ -14,6 +14,7 @@ import { followVmJob, progressHtml, showProgress } from './jobs.js';
 import { nameOk } from './words.js';
 import { isOff } from './power.js';
 import { mountPlanCard } from './backup-plans.js';
+import { mayManageVms } from './rights.js';
 
 /** The backups list from either answer shape. */
 export const backupList = (data) => (Array.isArray(data) ? data : data?.backups || []);
@@ -37,7 +38,7 @@ export function restoredName(base, vms = vmState.list) {
   return name;
 }
 
-function rowHtml(b, showVm) {
+function rowHtml(b, showVm, manage = true) {
   const orphan = isOrphan(b);
   return html`<li class="vmx-bk" data-bk="${b.id}" data-vm="${b.vm_id || ''}">
     <div class="vmx-bk-main">
@@ -50,16 +51,21 @@ function rowHtml(b, showVm) {
       <span class="vmx-bk-when">${b.created_at_iso || b.created_at || '—'}</span>
       <span class="vmx-muted">${b.size_formatted || ''}</span>
     </div>
-    <div class="vmx-bk-acts">
-      <button type="button" class="btn-pill-toggle is-small" data-bk-act="new">${t('vmx.bk_as_new', 'Restore as a new machine')}</button>
-      ${orphan ? '' : html`<button type="button" class="btn-pill-toggle is-small" data-bk-act="replace">${t('vsn.restore', 'Restore')}</button>`}
-      <button type="button" class="btn-pill-toggle is-small is-danger" data-bk-act="delete">${t('vm.delete', 'Delete')}</button>
-    </div>
+    ${manage ? rowActs(orphan) : ''}
   </li>`;
 }
 
+/** A row's buttons: restore and delete (vms:manage, as the routes check). */
+function rowActs(orphan) {
+  return html`<div class="vmx-bk-acts">
+      <button type="button" class="btn-pill-toggle is-small" data-bk-act="new">${t('vmx.bk_as_new', 'Restore as a new machine')}</button>
+      ${orphan ? '' : html`<button type="button" class="btn-pill-toggle is-small" data-bk-act="replace">${t('vsn.restore', 'Restore')}</button>`}
+      <button type="button" class="btn-pill-toggle is-small is-danger" data-bk-act="delete">${t('vm.delete', 'Delete')}</button>
+    </div>`;
+}
+
 /** The list's markup. */
-export function backupsHtml(backups, showVm = false) {
+export function backupsHtml(backups, showVm = false, manage = true) {
   if (!backups.length) {
     return html`<p class="vmx-empty">${
       showVm
@@ -67,7 +73,7 @@ export function backupsHtml(backups, showVm = false) {
         : t('vsn.no_backups', 'No backups of this VM yet. “Back up now” saves its settings and disks in one archive.')
     }</p>`;
   }
-  return html`<ul class="vmx-bk-list">${backups.map((b) => rowHtml(b, showVm))}</ul>`;
+  return html`<ul class="vmx-bk-list">${backups.map((b) => rowHtml(b, showVm, manage))}</ul>`;
 }
 
 async function runMaybeJob(res, root, words) {
@@ -258,7 +264,7 @@ export async function openAllBackups() {
     try {
       const list = backupList(await api.get('/api/vms/backups'));
       body._backups = list;
-      body.innerHTML = String(backupsHtml(list, true));
+      body.innerHTML = String(backupsHtml(list, true, mayManageVms())); // an account that may only look reads the list
       bindRows(body, () => {
         reload();
         vmState.reload?.();

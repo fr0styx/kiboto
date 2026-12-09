@@ -14966,4 +14966,9 @@ export default {
   "err.app_request_installs": "你可以自己安装应用，无需申请。",
   "err.app_request_people_only": "只有已登录的人才能申请应用。",
   "err.app_request_decided": "已有人回复了这个申请。",
+  "vmpg.usb_attached": "{device} 已连接到 {name}。",
+  "vmpg.usb_detached": "{device} 已与 {name} 断开。",
+  "vmpg.usb_rematched": "{name} 现在使用当前插入的 {device}。",
+  "viso.disk_image": "磁盘映像",
+  "srv.vm_bad_value": "Kiboto 无法使用为“{field}”提供的值。",
 };

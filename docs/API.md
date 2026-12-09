@@ -1536,7 +1536,7 @@ request and response schemas.
 | `GET` | `/api/v1/vms/iommu-groups` | any of `vms:read`, `system:config` | Scans Linux host sysfs /sys/kernel/iommu_groups to report IOMMU isolation groups and PCI devices |
 | `DELETE` | `/api/v1/vms/isos` | any of `vms:manage`, `system:config` | Delete Iso Image |
 | `GET` | `/api/v1/vms/isos` | any of `vms:read`, `system:config` | Lists available ISO and OS installation images |
-| `POST` | `/api/v1/vms/isos/upload` | any of `vms:manage`, `system:config` | Streams uploaded ISO file directly into NAS storage (/mnt/user/isos) |
+| `POST` | `/api/v1/vms/isos/upload` | any of `vms:manage`, `system:config` | Streams an uploaded ISO file into the installer folder (VM_ISO_DIR, or <pool>/vms/isos on a managed host: telemetry's iso_dir) |
 | `GET` | `/api/v1/vms/jobs/{job_id}` | any of `vms:read`, `system:config` | A backup, clone, export or import job: status, percent, detail, error |
 | `GET` | `/api/v1/vms/kvm/diagnose` | any of `vms:read`, `system:config` | Returns detailed multi-tier KVM diagnostic report including host hardware and cgroup analysis |
 | `POST` | `/api/v1/vms/machines-folder/dataset` | any of `vms:manage`, `system:config` | On ZFS: the machines' folder, a plain folder, moved into a dataset of its own while every machine is off (a person's confirmed yes), as a… |

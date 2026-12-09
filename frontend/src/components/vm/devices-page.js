@@ -11,6 +11,7 @@ import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { askElevationPassword } from '../elevation-password.js';
 import { openVmDialog } from './dialog.js';
+import { mayChangeHost } from './rights.js';
 
 const PASSWORD_NEEDED = 'vmpci_password_needed'; // gitleaks:allow (an error code)
 
@@ -132,7 +133,8 @@ function checklistHtml(page) {
 
 function deviceHtml(dev, page) {
   const why = dev.why ? t(dev.why_key, dev.why, { slot: dev.slot }) : '';
-  const canKeep = page.managed && page.iommu && !dev.why && dev.kind !== 'bridge' && dev.kind !== 'graphics_audio';
+  const canKeep =
+    mayChangeHost() && page.managed && page.iommu && !dev.why && dev.kind !== 'bridge' && dev.kind !== 'graphics_audio';
   return html`<li class="vmd-dev${dev.why ? ' is-refused' : ''}" data-slot="${dev.slot}">
     <div class="vmd-dev-main">
       <strong>${dev.name || kindWords(dev.kind)}</strong>
@@ -201,7 +203,7 @@ export function pageHtml(page) {
     <h3 class="vmd-h">${t('vmpci.needs', 'What passthrough needs')}</h3>
     ${checklistHtml(page)}
     ${
-      page.managed && flags && flags.state === 'todo' && page.cpu
+      page.managed && flags && flags.state === 'todo' && page.cpu && mayChangeHost()
         ? html`<button type="button" class="btn-pill-toggle is-small is-primary" data-iommu="on">
               ${t('vmpci.iommu_on', 'Turn on the IOMMU')}
             </button>
