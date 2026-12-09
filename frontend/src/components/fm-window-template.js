@@ -174,7 +174,7 @@ export function fmWindowHtml({ id, prefix, viewMode = 'list', showHidden = false
       <div class="os-window-header">
         <div class="os-window-title">
           ${raw(SVG.folder)}
-          <span class="fm-title-main" data-i18n="fm.title">${t('fm.title', 'File Explorer')}</span>
+          <span class="fm-title-main" data-i18n="fm.title">${t('fm.title', 'Files')}</span>
           <span class="fm-title-folder fmx-xs"></span>
         </div>
         <div class="os-window-controls">

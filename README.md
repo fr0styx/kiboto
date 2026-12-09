@@ -11,7 +11,7 @@
     <img src="https://img.shields.io/badge/Status-Beta-f2a93b?style=flat-square" alt="Beta">
   </p>
   <p><a href="https://kiboto.net">kiboto.net</a> · <a href="docs/FEATURES.md">Features</a> · <a href="docs/INSTALLATION.md">Install</a> · <a href="CHANGELOG.md">What's new</a></p>
-  <img src="docs/img/ui-screenshot.png" width="90%" alt="The Kiboto web desktop with File Explorer open on a photo folder and the Start menu open">
+  <img src="docs/img/ui-screenshot.png" width="90%" alt="The Kiboto web desktop with Files open on a photo folder and the Start menu open">
 </div>
 
 Kiboto comes in two editions. **Kiboto Companion** is a container on the system you already have
@@ -32,7 +32,7 @@ written down and tested ([safe AI](docs/SAFE_AI.md)).
 
 - **Ask Kib**: questions over your own files in five languages, on the NAS's GPU or NPU, with the files it
   used; AI clients such as Claude and Cursor can use it over MCP.
-- **Files**: File Explorer windows with share links, "send me files" links and a Recycle Bin; a picture
+- **Files**: windows with share links, "send me files" links and a Recycle Bin; a picture
   viewer for HEIC and camera RAW with lossless turns and marks kept in XMP files; a video player with every
   sound track and subtitle, and "Continue watching".
 - **Apps**: 186 tested one-click apps, Docker Compose stacks, safe updates that go back on their own, and

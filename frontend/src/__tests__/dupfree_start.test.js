@@ -116,14 +116,14 @@ describe('Duplicate files in Start', () => {
     for (const pins of Object.values(model.DEFAULT_PINS)) expect(pins).not.toContain('duplicates');
   });
 
-  it('search finds it by its old names and opens File Explorer with Free up space', async () => {
+  it('search finds it by its old names and opens Files with Free up space', async () => {
     await openAs(ADULT);
     for (const words of ['duplicate files', 'duplicates', 'free up space']) {
       type(words);
       expect(names(), words).toContain('Free up space');
     }
     const row = $$('#kb-start-results [role="option"]')[0];
-    expect(row.textContent).toContain('Opens in File Explorer');
+    expect(row.textContent).toContain('Opens in Files');
     $('#kb-start-search').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(seen).toEqual([{ id: 'fm', view: 'free-space' }]);
     await freeSpaceOpen();
@@ -135,7 +135,7 @@ describe('Duplicate files in Start', () => {
     expect(names()).not.toContain('Free up space');
   });
 
-  it('an old pin still opens it, from File Explorer now, and the pin is never rewritten', async () => {
+  it('an old pin still opens it, from Files now, and the pin is never rewritten', async () => {
     localStorage.setItem(model.PINS_STORE, JSON.stringify(['fm', 'duplicates']));
     await openAs(ADULT);
     await vi.waitFor(() => expect($('#kb-start [data-key="duplicates"]')).not.toBeNull());
@@ -146,7 +146,7 @@ describe('Duplicate files in Start', () => {
 });
 
 describe('the other ways in', () => {
-  it('a desktop shortcut and #/duplicates open File Explorer with Free up space', async () => {
+  it('a desktop shortcut and #/duplicates open Files with Free up space', async () => {
     KibotoEventBus.emit('session:user', ADULT);
     launchShortcut({ id: 'start-duplicates-desktop-icon', app: 'duplicates' });
     await freeSpaceOpen();

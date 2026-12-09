@@ -510,7 +510,7 @@
  "ev.fm_zip_queued.title": "Files",
  "ev.git_stack_applied.msg": "{app}: commit {commit} of its repository is applied.",
  "ev.git_stack_applied.title": "App follows its repository",
- "ev.guard_frozen.msg": "Writes are frozen on the shares, the file manager and WebDAV. Check the computer it came from, then lift the freeze under Security.",
+ "ev.guard_frozen.msg": "Writes are frozen on the shares, in Files and over WebDAV. Check the computer it came from, then lift the freeze under Security.",
  "ev.guard_frozen.title": "Ransomware guard: {reason}",
  "ev.guard_lifted.msg": "Freeze lifted by {by}",
  "ev.guard_lifted.title": "Ransomware guard",

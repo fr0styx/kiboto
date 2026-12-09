@@ -19,7 +19,7 @@ Each person, or a whole group of people (made under People), gets one of three l
 
 Administrators always open every folder, and everyone always has their own folder. On a NAS
 where Kiboto runs the file sharing itself, this is **one list for Files and the network**:
-what you choose here is what someone gets in the File Explorer and from their computer.
+what you choose here is what someone gets in Files and from their computer.
 
 On Unraid or TrueNAS the host runs the network sharing. The page then says so: the list
 applies to Files, and over the network the host decides.
@@ -66,7 +66,7 @@ FileZilla, Cyberduck or a terminal), each with its own address and what it may o
 
 ## Who changed what
 
-Changes made in the File Explorer are always in the file activity log (Settings → Security).
+Changes made in Files are always in the file activity log (Settings → Security).
 Changes made over the network are recorded only for the folders you choose: **Activity** on a
 folder's card. With it on, new files, saves, renames, moves, deletes, new folders and permission
 changes made over SMB and WebDAV are recorded with the person, the address and the computer's

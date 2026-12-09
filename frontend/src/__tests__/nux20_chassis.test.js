@@ -145,7 +145,7 @@ describe('chassis and storage text in German (NUX-20)', () => {
     expect(tag.textContent).toBe('Cache: yes');
     expect(tag.getAttribute('title')).toBe('Cache-Stufe: yes');
     expect(c.querySelector('.share-free-text').textContent).toMatch(/^40 % belegt · .+ frei$/);
-    expect(c.querySelector('.btn-share-reveal').textContent).toContain('Im Datei-Explorer öffnen');
+    expect(c.querySelector('.btn-share-reveal').textContent).toContain('In Dateien öffnen');
     await fetchAndRenderNetworkShares(c); // the card is updated in place
     expect(c.querySelector('.share-free-text').textContent).toMatch(/^40 % belegt/);
 

@@ -510,7 +510,7 @@
  "ev.fm_zip_queued.title": "文件",
  "ev.git_stack_applied.msg": "{app}：其仓库的提交 {commit} 已应用。",
  "ev.git_stack_applied.title": "应用跟随其仓库",
- "ev.guard_frozen.msg": "共享文件夹、文件管理器和 WebDAV 已禁止写入。请检查来源电脑，然后在“安全”中解除冻结。",
+ "ev.guard_frozen.msg": "共享文件夹、“文件”和 WebDAV 已禁止写入。请检查来源电脑，然后在“安全”中解除冻结。",
  "ev.guard_frozen.title": "勒索软件防护：{reason}",
  "ev.guard_lifted.msg": "{by} 已解除冻结",
  "ev.guard_lifted.title": "勒索软件防护",

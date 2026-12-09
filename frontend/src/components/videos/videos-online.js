@@ -141,7 +141,7 @@ function personHtml(p, choices) {
 export function limitsHtml(r) {
   return html`<section class="vonl-card" aria-labelledby="vonl-limits">
     <h5 class="vapp-h" id="vonl-limits">${t('vonl.limits_title', 'Age limits')}</h5>
-    <p class="vapp-note is-top">${t('vonl.limits_desc', 'On top of folder permissions: a person with a limit sees and plays only films and shows rated up to it, in Videos and in File Explorer. Nobody has a limit until you set one. Home videos always show when their folder is marked as home videos (or is a camera folder such as DCIM); other videos without a known rating count as unrated.')}</p>
+    <p class="vapp-note is-top">${t('vonl.limits_desc', 'On top of folder permissions: a person with a limit sees and plays only films and shows rated up to it, in Videos and in Files. Nobody has a limit until you set one. Home videos always show when their folder is marked as home videos (or is a camera folder such as DCIM); other videos without a known rating count as unrated.')}</p>
     ${r.details_on ? '' : html`<p class="vonl-warn" data-vonl-nokey>${t('vonl.limits_nodetails', 'Without a TMDb key no video has a rating, so a person with a limit sees only what “Allow videos without a rating” lets through.')}</p>`}
     <ul class="vonl-people" role="list">${(r.people || []).map((p) => personHtml(p, r.choices || {}))}</ul>
   </section>`;

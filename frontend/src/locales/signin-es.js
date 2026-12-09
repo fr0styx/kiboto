@@ -86,7 +86,7 @@ export default {
   "err.next_over_quota": "Borra los archivos que ya no necesites o pide más espacio a un administrador.",
   "err.next_rate_limited": "Espera un minuto y vuelve a intentarlo.",
   "err.next_timeout": "Puede que el servidor esté ocupado. Inténtalo de nuevo; si sigue pasando, comprueba que está en marcha.",
-  "err.next_too_large": "Pruebe con un archivo más pequeño o súbalo desde el Explorador de archivos, que envía los archivos grandes por partes.",
+  "err.next_too_large": "Pruebe con un archivo más pequeño o súbalo desde Archivos, que envía los archivos grandes por partes.",
   "err.next_unavailable": "Esa parte del servidor se está iniciando o está detenida. Inténtalo de nuevo en un momento.",
   "err.no_access": "No puedes abrir esta foto.",
   "err.no_lock": "Solo se puede desbloquear el inicio de sesión propio de una persona.",

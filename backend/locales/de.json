@@ -510,7 +510,7 @@
  "ev.fm_zip_queued.title": "Dateien",
  "ev.git_stack_applied.msg": "{app}: Commit {commit} aus ihrem Repository ist angewendet.",
  "ev.git_stack_applied.title": "App folgt ihrem Repository",
- "ev.guard_frozen.msg": "Schreiben ist auf den Freigaben, im Dateimanager und über WebDAV gesperrt. Prüfen Sie den Computer, von dem es kam, und heben Sie die Sperre unter Sicherheit auf.",
+ "ev.guard_frozen.msg": "Schreiben ist auf den Freigaben, in Dateien und über WebDAV gesperrt. Prüfen Sie den Computer, von dem es kam, und heben Sie die Sperre unter Sicherheit auf.",
  "ev.guard_frozen.title": "Ransomware-Schutz: {reason}",
  "ev.guard_lifted.msg": "Sperre aufgehoben von {by}",
  "ev.guard_lifted.title": "Ransomware-Schutz",

@@ -86,7 +86,7 @@ export default {
   "err.next_over_quota": "Supprimez les fichiers dont vous n’avez plus besoin, ou demandez plus d’espace à un administrateur.",
   "err.next_rate_limited": "Patientez une minute, puis réessayez.",
   "err.next_timeout": "Le serveur est peut-être occupé. Réessayez ; si cela se reproduit, vérifiez qu'il fonctionne.",
-  "err.next_too_large": "Essayez un fichier plus petit, ou envoyez-le depuis l'Explorateur de fichiers, qui envoie les gros fichiers par morceaux.",
+  "err.next_too_large": "Essayez un fichier plus petit, ou envoyez-le depuis Fichiers, qui envoie les gros fichiers par morceaux.",
   "err.next_unavailable": "Cette partie du serveur démarre ou est arrêtée. Réessayez dans un instant.",
   "err.no_access": "Vous ne pouvez pas ouvrir cette photo.",
   "err.no_lock": "Seule la connexion propre d’une personne peut être déverrouillée.",

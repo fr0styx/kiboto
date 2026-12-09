@@ -36,7 +36,7 @@ const CLOSING = /\b(window-closing|closing|window-minimized|is-closing|minimized
 
 export const TILES = () => [
   // the apps by their one name (app-registry.js); the tab bar below uses File Explorer's short name
-  ['files', t('dock.file_manager', 'File Explorer'), '#i-storage', 'dock.file_manager'],
+  ['files', t('dock.file_manager', 'Files'), '#i-storage', 'dock.file_manager'],
   // the Photos and Videos apps, as their desktop icons (for the roles that may open them: route-access.js)
   ['photos', t('photos.title', 'Photos'), '#i-camera', 'photos.title'],
   ['videos', t('vapp.title', 'Videos'), '#i-video', 'vapp.title'],

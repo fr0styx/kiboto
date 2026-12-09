@@ -34,7 +34,7 @@ describe('a Files window on a server that is not Unraid', () => {
     initFileManager();
     const inst = /** @type {any} */ (getActiveFmInstance());
     expect(inst.currentPath).toBe('/srv/pool');
-    expect(inst.getTitle()).toBe('File Explorer');
+    expect(inst.getTitle()).toBe('Files');
     Object.defineProperty(window, 'innerWidth', { value: 400, configurable: true }); // the phone sheet
     inst.locationsBtn?.click();
     const menu = document.querySelector('.fm-locations-menu, .fm-dropdown');

@@ -135,7 +135,7 @@ export function renamePhoto(path) {
 export function movePhoto(path) {
   const w = /** @type {any} */ (window);
   if (typeof w.openFolderBrowser !== 'function') {
-    showToast(t('iv.move_unavailable', 'Open File Explorer to move this photo.'), 'info');
+    showToast(t('iv.move_unavailable', 'Open Files to move this photo.'), 'info');
     return Promise.resolve(false);
   }
   return new Promise((resolve) => {

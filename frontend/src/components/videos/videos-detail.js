@@ -112,7 +112,7 @@ export function detailEntries(d, lists) {
       ? { act: 'unwatched', label: t('vmark.unwatched', 'Mark as not watched') }
       : { act: 'watched', label: t('vmark.watched', 'Mark as watched') },
     family ? { act: 'family', label: t('vlist.family_menu', 'Family lists…') } : null,
-    { act: 'files', label: t('vapp.show_in_files', 'Show in File Explorer') },
+    { act: 'files', label: t('vapp.show_in_files', 'Show in Files') },
     { act: 'download', label: t('vdet.download', 'Download') },
     d.subtitles_online ? { act: 'subs', label: t('vmeta.find_subs', 'Find subtitles online…') } : null,
     ...offlineEntries(d.offline),

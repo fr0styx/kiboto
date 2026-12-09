@@ -1,6 +1,6 @@
 # Files
 
-The **File Explorer** (Files in the dock) opens the folders you may use: your own folder and
+**Files** opens the folders you may use: your own folder and
 the shared folders you have been given. Opening it doesn't wake sleeping drives.
 
 ## Seeing your files
@@ -58,7 +58,7 @@ the Recycle Bin and **Keep both** keeps both.
 
 Copies, moves, uploads and deletes show in **Jobs**, the ⇅ button in the top bar, with the
 other work running in the background: under **Now** while they run, with pause, resume and
-cancel, and under **Finished** after. File Explorer's **Transfers** button opens it on your own.
+cancel, and under **Finished** after. Files' **Transfers** button opens it on your own.
 A copy that takes more than a moment makes the ⇅ button pulse. **Transfers** was an entry in the
 Start menu; the Start menu's search still finds it by that name and opens Jobs.
 
@@ -74,7 +74,7 @@ folder comes back from **Backup → Get something back**. Your private folder ke
 yourself.
 
 **Earlier versions** was an entry of the Start menu; the Start menu's search still finds it by that
-name and opens File Explorer at your private folder with its earlier versions open.
+name and opens Files at your private folder with its earlier versions open.
 
 ## Links
 
@@ -83,16 +83,16 @@ name and opens File Explorer at your private folder with its earlier versions op
 - **Send me files**: a link others use to upload into one of your folders. The activity log
   notes each file that arrives.
 
-**Shared by me** in the File Explorer's side panel lists every link you made, with what it opens
+**Shared by me** in Files' side panel lists every link you made, with what it opens
 and how long it works, and stops one. It was **Links I shared** in the Start menu; the Start
 menu's search still finds it by that name and opens it here.
 
 ## Videos
 
-**Videos** (in the dock, and in the File Explorer's sidebar) shows Continue watching, Recently
+**Videos** (in the dock, and in Files' sidebar) shows Continue watching, Recently
 added and your folders with videos, and searches your videos by name. It reads Kib's file index
 and where you stopped, so opening it doesn't wake sleeping drives; Recently added stays empty
-until Kib has looked through your folders. A video you open, there or in the File Explorer,
+until Kib has looked through your folders. A video you open, there or in Files,
 plays in a window of its own, and several can be open at once. For a film without subtitles,
 **Make captions with Kib** in the subtitles menu has Kib write them from the film's speech (when
 the NAS has a speech model and you may use Kib). It runs in the background, shows in the Jobs

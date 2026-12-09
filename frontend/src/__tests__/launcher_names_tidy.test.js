@@ -1,6 +1,6 @@
 /**
  * The rest of one name per app (Start menu stage 1d): Kib's window and every launcher say "Kib"
- * ("Ask Kib" is the chat inside it), the phone's tab bar uses File Explorer's short name, desktop
+ * ("Ask Kib" is the chat inside it), the phone's tab bar uses the Files app's short name, desktop
  * icons' tooltips and the Settings shortcuts say the place's name, the front screen's window says
  * Front screen, and the never-loaded Personalization window is gone: its entries open Settings,
  * Appearance.
@@ -104,10 +104,10 @@ describe("the phone's tab bar", () => {
     }
   );
 
-  it('File Explorer is "Files" on its tab: "Datei-Explorer" does not fit a fifth of a 360 px phone', async () => {
+  it('Files is "Files" on its tab and everywhere else (it was File Explorer until the redesign)', async () => {
     expect(appById('fm')?.shortTitle?.()).toBe('Files');
     await setLanguage('de');
-    expect(appById('fm')?.title()).toBe('Datei-Explorer');
+    expect(appById('fm')?.title()).toBe('Dateien');
     expect(tabLabels().files).toBe('Dateien');
     await setLanguage('zh');
     expect(tabLabels().files).toBe('文件');

@@ -13,7 +13,7 @@ const NEXT_STEP = {
   conflict: () => t('err.next_conflict', 'Refresh to see the current state, then try again.'),
   user_exists: () => t('err.next_name', 'Choose another name.'),
   payload_too_large: () =>
-    t('err.next_too_large', 'Try a smaller file, or upload from File Explorer, which sends large files in parts.'),
+    t('err.next_too_large', 'Try a smaller file, or upload from Files, which sends large files in parts.'),
   rate_limited: () => t('err.next_rate_limited', 'Wait a minute, then try again.'),
   unavailable: () =>
     t('err.next_unavailable', 'That part of the server is starting or stopped. Try again in a moment.'),

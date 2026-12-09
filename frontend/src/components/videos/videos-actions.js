@@ -54,7 +54,7 @@ export function menuEntries(ctx) {
         : { act: 'list-add', arg: id, label: t('vlist.add_to', 'Add to {name}', { name }) }
     );
   }
-  out.push({ act: 'files', label: t('vapp.show_in_files', 'Show in File Explorer') });
+  out.push({ act: 'files', label: t('vapp.show_in_files', 'Show in Files') });
   return out;
 }
 

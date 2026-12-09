@@ -454,7 +454,7 @@ export class FileManagerWindow {
   }
 
   getTitle() {
-    const baseTitle = t('fm.title', 'File Explorer');
+    const baseTitle = t('fm.title', 'Files');
     const folderName = this.currentPath.split('/').filter(Boolean).pop();
     if (!folderName || this.currentPath === fmHome()) return baseTitle;
     return `${baseTitle} (${shownFolderName(folderName)})`;

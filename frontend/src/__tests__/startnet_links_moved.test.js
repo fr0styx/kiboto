@@ -108,13 +108,13 @@ describe('Links I shared in Start', () => {
     expect(model.visibleApps(APPS, ctx).map((a) => a.id)).not.toContain('links');
   });
 
-  it('search finds it by its old name and opens File Explorer on the links the person shared', async () => {
+  it('search finds it by its old name and opens Files on the links the person shared', async () => {
     await openAs(ADULT);
     expect($('#kb-start [data-key="links"]')).toBeNull(); // not listed
     type('Links I shared');
     const row = $$('#kb-start-results [role="option"]')[0];
     expect(row.querySelector('.kb-start-name')?.textContent).toBe('Links I shared');
-    expect(row.textContent).toContain('Opens in File Explorer');
+    expect(row.textContent).toContain('Opens in Files');
     type('shared by me');
     expect($$('#kb-start-results .kb-start-name').map((n) => n.textContent)).toContain('Links I shared');
     type('Links I shared');
@@ -130,7 +130,7 @@ describe('Links I shared in Start', () => {
     expect($$('#kb-start-results .kb-start-name').map((n) => n.textContent)).not.toContain('Links I shared');
   });
 
-  it("an adult's old pin still opens it, from File Explorer now", async () => {
+  it("an adult's old pin still opens it, from Files now", async () => {
     household.apps = [shared('films'), shared('music')]; // over twelve entries: Pinned shows
     localStorage.setItem(model.PINS_STORE, JSON.stringify(['fm', 'links', 'management']));
     await openAs(ADULT);
@@ -143,7 +143,7 @@ describe('Links I shared in Start', () => {
 });
 
 describe('old shortcuts and links', () => {
-  it('a desktop shortcut and #/links open File Explorer there for an adult', async () => {
+  it('a desktop shortcut and #/links open Files there for an adult', async () => {
     KibotoEventBus.emit('session:user', ADULT);
     launchShortcut({ id: 'start-links-desktop-icon', app: 'links' });
     await vi.waitFor(() => expect(openSharedLinks).toHaveBeenCalledTimes(1));
@@ -156,14 +156,14 @@ describe('old shortcuts and links', () => {
   it('a kid gets a short message instead, and nothing opens', async () => {
     KibotoEventBus.emit('session:user', KID);
     launchShortcut({ id: 'start-links-desktop-icon', app: 'links' });
-    const said = 'Links I shared is now in File Explorer. Your account cannot open it there.';
+    const said = 'Links I shared is now in Files. Your account cannot open it there.';
     await vi.waitFor(() => expect(toasts).toEqual([[said, 'info']]));
     expect(w.openFileManager).not.toHaveBeenCalled();
     expect(openSharedLinks).not.toHaveBeenCalled();
   });
 });
 
-describe("File Explorer's side panel", () => {
+describe("Files's side panel", () => {
   it('lists the links under "Shared by me" and opens them from there', async () => {
     w.kibotoUser = ADULT;
     document.body.innerHTML = '<div id="tree"><div class="fm-tree-scroll"></div></div>';
@@ -177,7 +177,7 @@ describe("File Explorer's side panel", () => {
 });
 
 describe("Photos' words", () => {
-  it('send the album link maker to File Explorer → Shared by me, in all five languages', async () => {
+  it('send the album link maker to Files → Shared by me, in all five languages', async () => {
     for (const lang of ['en', 'de', 'fr', 'es', 'zh']) {
       const { default: words } = await import(`../locales/${lang}.js`);
       const place = words['fm.shared_by_me'];

@@ -80,7 +80,7 @@ function coverageList(coverage) {
     list.appendChild(li);
   }
   const explorer = document.createElement('li');
-  explorer.textContent = t('sact.explorer', 'File Explorer and the file API: always recorded');
+  explorer.textContent = t('sact.explorer', 'Files and the file API: always recorded');
   list.appendChild(explorer);
   return list;
 }

@@ -2788,7 +2788,7 @@ export function renderAiPreviewInspector(item) {
       <button type="button" id="btn-ai-inspector-open" class="btn-pill-toggle" style="background: rgba(51,205,184,0.22); border: 1px solid rgba(51,205,184,0.5); color: var(--kb-text-strong);">
         👁️ ${t('aiq.open_file', 'Open file')}
       </button>
-      <button type="button" id="btn-ai-inspector-location" class="btn-pill-toggle" style="background: rgba(51,205,184,0.18); border: 1px solid rgba(51,205,184,0.45); color: var(--lt-t-6ee7b7ff, #6ee7b7);" title="${t('ui.open_parent_folder_in_file', 'Open parent folder in File Manager')}" data-i18n-title="ui.open_parent_folder_in_file">
+      <button type="button" id="btn-ai-inspector-location" class="btn-pill-toggle" style="background: rgba(51,205,184,0.18); border: 1px solid rgba(51,205,184,0.45); color: var(--lt-t-6ee7b7ff, #6ee7b7);" title="${t('ui.open_parent_folder_in_file', 'Open parent folder in Files')}" data-i18n-title="ui.open_parent_folder_in_file">
         📂 ${t('aiq.open_location', 'Open location')}
       </button>
       <button type="button" id="btn-ai-inspector-download" class="btn-pill-toggle">

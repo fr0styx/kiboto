@@ -380,7 +380,7 @@ export function toggleFmWindowSwitcher(anchorEl, fmWindows = []) {
   const header = document.createElement('div');
   header.className = 'dock-switcher-header';
   header.innerHTML = `
-    <span>${t('dock.switcher_title', 'File Explorer Windows')} (${fmWindows.length})</span>
+    <span>${t('dock.switcher_title', 'Files windows')} (${fmWindows.length})</span>
     <button class="win-btn close-btn" style="width:14px; height:14px;" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn"></button>
   `;
   header.querySelector('.close-btn').onclick = () => popover.remove();
@@ -390,7 +390,7 @@ export function toggleFmWindowSwitcher(anchorEl, fmWindows = []) {
     const item = document.createElement('div');
     const isActive = DockManager.activeId === w.id && !w.minimized;
     item.className = `dock-switcher-item ${isActive ? 'active' : ''}`;
-    const winTitle = w.title || t('dock.file_manager', 'File Explorer');
+    const winTitle = w.title || t('dock.file_manager', 'Files');
     const folderName = winTitle.includes('(') ? winTitle.split('(')[1].replace(')', '') : winTitle;
     let pathStr = '';
     if (w.el && typeof w.el.querySelector === 'function') {
@@ -491,7 +491,7 @@ export function showDockItemContextMenu(x, y, id, title, isPinned, isRunning, op
       html += `<div class="cxm-sep"></div>`;
       html += `<div class="cxm-head">${escapeHtml(t('dock.open_windows', 'Open Windows'))}</div>`;
       openWindowsList.forEach((w) => {
-        const wTitle = w.title || t('dock.file_manager', 'File Explorer');
+        const wTitle = w.title || t('dock.file_manager', 'Files');
         const isCurrentActive = DockManager.activeId === w.id;
         html += `
           <div class="ctx-item dock-ctx-fm-win cxm-row" data-win-id="${escapeHtml(w.id)}">

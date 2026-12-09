@@ -124,7 +124,7 @@ describe('Earlier versions in Start', () => {
     for (const pins of Object.values(model.DEFAULT_PINS)) expect(pins).not.toContain('versions');
   });
 
-  it('search finds it by its old name and other words, and opens File Explorer at the own folder', async () => {
+  it('search finds it by its old name and other words, and opens Files at the own folder', async () => {
     await openAs(ADULT);
     expect($('#kb-start [data-key="versions"]')).toBeNull(); // not listed
     for (const words of ['previous versions', 'snapshot']) {
@@ -134,14 +134,14 @@ describe('Earlier versions in Start', () => {
     type('Earlier versions');
     const row = $$('#kb-start-results [role="option"]')[0];
     expect(row.querySelector('.kb-start-name')?.textContent).toBe('Earlier versions');
-    expect(row.textContent).toContain('Opens in File Explorer');
+    expect(row.textContent).toContain('Opens in Files');
     $('#kb-start-search').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(seen).toEqual([{ id: 'fm', view: 'versions' }]);
     await openedAtOwnFolder();
-    expect($('#snapshot-browser').textContent).toContain('Right-click it in File Explorer');
+    expect($('#snapshot-browser').textContent).toContain('Right-click it in Files');
   });
 
-  it("an adult's old pin still opens it, from File Explorer now, and the pin is never rewritten", async () => {
+  it("an adult's old pin still opens it, from Files now, and the pin is never rewritten", async () => {
     localStorage.setItem(model.PINS_STORE, JSON.stringify(['fm', 'versions', 'management']));
     await openAs(ADULT);
     await vi.waitFor(() => expect($('#kb-start [data-key="versions"]')).not.toBeNull());
@@ -153,7 +153,7 @@ describe('Earlier versions in Start', () => {
 });
 
 describe('old shortcuts and links', () => {
-  it('a desktop shortcut and #/versions open File Explorer at the own folder', async () => {
+  it('a desktop shortcut and #/versions open Files at the own folder', async () => {
     KibotoEventBus.emit('session:user', ADULT);
     launchShortcut({ id: 'start-versions-desktop-icon', app: 'versions' });
     await openedAtOwnFolder();
@@ -164,7 +164,7 @@ describe('old shortcuts and links', () => {
     expect(toasts).toEqual([]);
   });
 
-  it('someone without a private folder gets File Explorer as it was, and a word on where versions are', async () => {
+  it('someone without a private folder gets Files as it was, and a word on where versions are', async () => {
     replies.mine = { folder: '', path: '', snapshots: [] };
     KibotoEventBus.emit('session:user', ADMIN);
     ROUTES.versions();
@@ -175,7 +175,7 @@ describe('old shortcuts and links', () => {
 });
 
 describe('the words', () => {
-  it('are in all five languages and name File Explorer and its menu entry', async () => {
+  it('are in all five languages and name Files and its menu entry', async () => {
     for (const lang of ['en', 'de', 'fr', 'es', 'zh']) {
       const { default: words } = await import(`../locales/${lang}.js`);
       for (const key of ['snap.own_no_folder', 'snap.own_elsewhere']) {

@@ -84,7 +84,7 @@ const MAY = ['superadmin', 'share_user']; // who may open the view (route-access
 // an old entry, now a view of File Explorer gated like its links place; its view carries the old id
 const OLD = 'zz-old';
 const VIEW = { id: OLD, app: 'fm', view: 'zz-quokka', route: 'links', title: () => 'Quokka links' };
-const CLOSED = 'Quokka links is now in File Explorer. Your account cannot open it there.';
+const CLOSED = 'Quokka links is now in Files. Your account cannot open it there.';
 
 const $ = (s) => /** @type {HTMLElement} */ (document.querySelector(s));
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -313,12 +313,12 @@ describe("Settings' default pins per role (start-defaults.js)", () => {
     });
     await settle();
     const names = (sel) => Array.from(document.querySelectorAll(sel), (n) => n.textContent);
-    expect(names('.stdef-row .stdef-name')).toEqual(['File Explorer', 'Quokka links']);
-    expect(names('.stdef-preview .stdef-name')).toEqual(['File Explorer', 'Quokka links']);
+    expect(names('.stdef-row .stdef-name')).toEqual(['Files', 'Quokka links']);
+    expect(names('.stdef-preview .stdef-name')).toEqual(['Files', 'Quokka links']);
     const sel = /** @type {HTMLSelectElement} */ ($('#stdef-role'));
     sel.value = 'kid';
     sel.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(names('.stdef-preview .stdef-name')).toEqual(['File Explorer']);
+    expect(names('.stdef-preview .stdef-name')).toEqual(['Files']);
     expect($('#stdef-card').textContent).toContain('Not shown, because this role cannot open them: Quokka links');
     editor.resetStartDefaultsForTests();
   });

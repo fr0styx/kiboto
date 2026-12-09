@@ -1284,7 +1284,7 @@ function renderMountsTab(details) {
                   '</span>'
                 : '';
               const btnHtml = isFmNavigable
-                ? `<button class="btn-pill-toggle btn-reveal-fm is-small" data-path="${escapeHtml(m.source)}">${ico('📁')} ${t('ui.open_in_file_explorer', 'Open in File Explorer')}</button>`
+                ? `<button class="btn-pill-toggle btn-reveal-fm is-small" data-path="${escapeHtml(m.source)}">${ico('📁')} ${t('ui.open_in_file_explorer', 'Open in Files')}</button>`
                 : '—';
 
               return `
@@ -1311,7 +1311,7 @@ function renderMountsTab(details) {
       const path = btn.dataset.path;
       if (!path) return;
       KibotoEventBus.emit('window:open', { id: 'file-manager-window', path: path });
-      showToast(t('toast.navigated_file_explorer_to', 'Navigated File Explorer to {path}', { path: path }), 'info');
+      showToast(t('toast.navigated_file_explorer_to', 'Opened {path} in Files', { path: path }), 'info');
     });
   });
 }

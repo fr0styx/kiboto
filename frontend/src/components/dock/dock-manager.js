@@ -473,7 +473,7 @@ export const DockManager = {
     }
 
     const APP_DESCRIPTIONS = {
-      fm: () => t('dock.desc_fm', 'File Explorer & Storage Shares'),
+      fm: () => t('dock.desc_fm', 'Your files and the shared folders'),
       containers: () => t('dock.desc_containers', 'Docker Containers & Compose Stacks'),
       vm: () => t('dock.desc_vm', 'KVM Virtual Machine Management'),
       management: () => t('dock.desc_mgmt', 'Settings for the whole server'),

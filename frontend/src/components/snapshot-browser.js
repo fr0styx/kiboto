@@ -255,8 +255,8 @@ function snapDialog() {
  *  false: the person has no private folder here. */
 export function ownDaysHtml(list, folder = true) {
   if (!folder)
-    return `<p class="snap-help">${escapeHtml(t('snap.own_no_folder', 'You have no private folder here. To get an earlier version of a file or folder back, right-click it in File Explorer and choose Earlier versions…'))}</p>`;
-  const elsewhere = `<p class="snap-help">${escapeHtml(t('snap.own_elsewhere', 'Something in a shared folder? Right-click it in File Explorer and choose Earlier versions…'))}</p>`;
+    return `<p class="snap-help">${escapeHtml(t('snap.own_no_folder', 'You have no private folder here. To get an earlier version of a file or folder back, right-click it in Files and choose Earlier versions…'))}</p>`;
+  const elsewhere = `<p class="snap-help">${escapeHtml(t('snap.own_elsewhere', 'Something in a shared folder? Right-click it in Files and choose Earlier versions…'))}</p>`;
   if (!list.length)
     return `<p class="snap-help">${escapeHtml(t('snap.own_none', 'No earlier versions of your folder are kept yet.'))}</p>${elsewhere}`;
   return `<ul class="snap-own-days">${list

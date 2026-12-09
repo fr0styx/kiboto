@@ -525,7 +525,7 @@ export function openReportDialog(host, ctx, preset = 'all') {
       );
       rememberDir(dir.value.trim());
       status.textContent = t('dh.rep_saved', 'Saved as {path}', { path });
-      const show = button(t('dh.rep_show', 'Show in File Explorer'), 'btn-pill-toggle is-primary');
+      const show = button(t('dh.rep_show', 'Show in Files'), 'btn-pill-toggle is-primary');
       show.addEventListener('click', () => {
         const fm = /** @type {any} */ (window).openFileManager;
         if (typeof fm === 'function') fm(path.slice(0, path.lastIndexOf('/')) || '/');

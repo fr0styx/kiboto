@@ -86,7 +86,7 @@ export default {
   "err.next_over_quota": "Löschen Sie Dateien, die Sie nicht mehr brauchen, oder bitten Sie eine Administratorin oder einen Administrator um mehr Platz.",
   "err.next_rate_limited": "Warten Sie eine Minute und versuchen Sie es dann erneut.",
   "err.next_timeout": "Der Server ist vielleicht ausgelastet. Versuchen Sie es erneut; wenn es wieder passiert, prüfen Sie, ob er läuft.",
-  "err.next_too_large": "Versuchen Sie eine kleinere Datei oder laden Sie im Datei-Explorer hoch, der große Dateien in Teilen sendet.",
+  "err.next_too_large": "Versuchen Sie eine kleinere Datei oder laden Sie in Dateien hoch; dort werden große Dateien in Teilen gesendet.",
   "err.next_unavailable": "Dieser Teil des Servers startet gerade oder ist gestoppt. Versuchen Sie es gleich noch einmal.",
   "err.no_access": "Sie können dieses Foto nicht öffnen.",
   "err.no_lock": "Nur die eigene Anmeldung einer Person kann entsperrt werden.",

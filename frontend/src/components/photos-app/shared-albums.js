@@ -196,12 +196,12 @@ async function sendLink(
     const made = days
       ? t(
           'phs.link_made_days',
-          'Anyone with this link sees the photos you added to this album. Days before it stops working: {n}. Stop it sooner in File Explorer under Shared by me.',
+          'Anyone with this link sees the photos you added to this album. Days before it stops working: {n}. Stop it sooner in Files under Shared by me.',
           { n: days }
         )
       : t(
           'phs.link_made_never',
-          'Anyone with this link and its password sees the photos you added to this album until you stop it in File Explorer under Shared by me.'
+          'Anyone with this link and its password sees the photos you added to this album until you stop it in Files under Shared by me.'
         );
     slot.innerHTML = html`<div class="pa-link" role="status">
       <p class="pa-note">${made}</p>

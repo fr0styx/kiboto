@@ -129,8 +129,8 @@ describe('the model: which views a person finds', () => {
     const open = vi.fn();
     const [item] = model.viewItems([VIEW], APPS, gate(OWNER), open);
     expect(item).toMatchObject({ key: 'zz-view', kind: 'view', name: 'Quokka corner', listed: false });
-    expect(item.sub).toBe('Opens in File Explorer');
-    expect(item.label()).toBe('Quokka corner, Opens in File Explorer');
+    expect(item.sub).toBe('Opens in Files');
+    expect(item.label()).toBe('Quokka corner, Opens in Files');
     expect(item.icon).toBe('#i-storage'); // the app's icon when the view has none
     item.open();
     expect(open).toHaveBeenCalledWith('fm', 'shared-links');
@@ -148,7 +148,7 @@ describe('desktop Start and Ctrl/Cmd+K', () => {
     await openAs(OWNER);
     typeIn('#kb-start-search', 'quokka');
     expect(optionNames()[0]).toBe('Quokka corner');
-    expect(options()[0].textContent).toContain('Opens in File Explorer');
+    expect(options()[0].textContent).toContain('Opens in Files');
     typeIn('#kb-start-search', 'marsupial');
     expect(optionNames()[0]).toBe('Quokka corner');
     $('#kb-start-search').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -228,7 +228,7 @@ describe("the phone's All apps", () => {
     typeIn('#phone-all-q', 'quokka');
     const row = $('.phone-all-results .phone-all-open[data-key="zz-view"]');
     expect(row).not.toBeNull();
-    expect(row.textContent).toContain('Opens in File Explorer');
+    expect(row.textContent).toContain('Opens in Files');
     row.click();
     expect(seen).toEqual([{ id: 'fm', view: 'shared-links' }]);
   });

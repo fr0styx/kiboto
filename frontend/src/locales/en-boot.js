@@ -311,7 +311,6 @@ export default {
   "mgmt.cat_people_access": "People & access",
   "mgmt.nav_label": "Settings sections",
   "mgmt.network_sec_title": "Network",
-  "mgmt.opened_share": "Opened share in File Explorer",
   "mgmt.sidebar_ups": "Power",
   "mgmt.system_title": "System",
   "mgmt.ups_btn_simulate": "Practice run",

@@ -46,12 +46,13 @@ export const APPS = [
   {
     id: 'fm',
     kind: 'app',
-    title: () => t('dock.file_manager', 'File Explorer'),
-    shortTitle: () => t('mgmt.sidebar_files', 'Files'), // "Datei-Explorer" does not fit a phone tab
+    title: () => t('dock.file_manager', 'Files'),
+    shortTitle: () => t('mgmt.sidebar_files', 'Files'),
     subtitle: () => t('sp.files_sub', 'Browse shares, pools and datasets'),
     icon: '#i-storage',
     group: 'files',
-    keywords: ['files', 'storage', 'browse', 'shares', 'disk'],
+    // it was called File Explorer until the redesign (9 Dec 2026): that name still finds it
+    keywords: ['files', 'file explorer', 'explorer', 'file manager', 'storage', 'browse', 'shares', 'disk'],
     route: 'files',
     windowId: 'fm',
     desktopIconId: 'fm-desktop-icon',

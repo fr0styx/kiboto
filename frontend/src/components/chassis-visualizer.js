@@ -1898,8 +1898,8 @@ function buildShareCardInner(s, canManageShares) {
     }
 
     <div class="share-card-actions cv-row-2">
-      <button class="btn-share-reveal" data-path="${escapeHtml(s.mountpoint || '')}" title="${t('ui.open_share_in_file_explorer', 'Open share in File Explorer')}" data-i18n-title="ui.open_share_in_file_explorer">
-        ${ico('📂')} ${t('ui.open_in_file_explorer', 'Open in File Explorer')}
+      <button class="btn-share-reveal" data-path="${escapeHtml(s.mountpoint || '')}" title="${t('ui.open_share_in_file_explorer', 'Open share in Files')}" data-i18n-title="ui.open_share_in_file_explorer">
+        ${ico('📂')} ${t('ui.open_in_file_explorer', 'Open in Files')}
       </button>
       <button class="btn-share-activity btn-pill-toggle is-small" data-share-name="${escapeHtml(s.name)}" title="${t('sact.button_title', 'Record changes made to this share over the network')}" data-i18n-title="sact.button_title">
         ${t('sact.button', 'Activity')}
@@ -1958,7 +1958,7 @@ function bindSharesGridEvents(grid, container) {
     if (revealBtn) {
       const path = revealBtn.dataset.path;
       KibotoEventBus.emit('window:open', { id: 'file-manager-window', path });
-      showToast(t('mgmt.opened_share', `Opened share in File Explorer: ${path}`), 'info');
+      showToast(t('toast.opened_in_file_explorer', 'Opened {path} in Files', { path }), 'info');
       return;
     }
 
@@ -2400,7 +2400,7 @@ export async function fetchAndRenderRemoteStorage(container) {
           <div class="cv-fs32">☁️</div>
           <div class="cv-fs14-bold-strong">${t('chassis.no_remotes', 'No cloud drives connected')}</div>
           <div class="cv-xs-muted-3">
-            ${t('chassis.no_remotes_desc', 'Connect your cloud storage (Amazon S3, Backblaze B2, Google Drive, OneDrive, SFTP) to open it in the File Explorer under /mnt/remotes.')}
+            ${t('chassis.no_remotes_desc', 'Connect your cloud storage (Amazon S3, Backblaze B2, Google Drive, OneDrive, SFTP) to open it in Files under /mnt/remotes.')}
           </div>
           <button class="btn-pill-toggle btn-trigger-new-remote is-primary">
             ${ico('☁️')} ${t('chassis.connect_first', 'Connect a cloud drive')}
@@ -2439,8 +2439,8 @@ export async function fetchAndRenderRemoteStorage(container) {
                 ${
                   isMounted
                     ? `
-                  <button class="btn-remote-reveal btn-pill-toggle" data-path="${escapeHtml(r.mount_path)}" title="${t('ui.open_in_file_explorer', 'Open in File Explorer')}" data-i18n-title="ui.open_in_file_explorer" style="background: rgba(51,205,184,0.15); color: var(--kb-text-accent); border-color: rgba(51,205,184,0.3);">
-                    ${ico('📂')} ${t('ui.open_in_file_explorer', 'Open in File Explorer')}
+                  <button class="btn-remote-reveal btn-pill-toggle" data-path="${escapeHtml(r.mount_path)}" title="${t('ui.open_in_file_explorer', 'Open in Files')}" data-i18n-title="ui.open_in_file_explorer" style="background: rgba(51,205,184,0.15); color: var(--kb-text-accent); border-color: rgba(51,205,184,0.3);">
+                    ${ico('📂')} ${t('ui.open_in_file_explorer', 'Open in Files')}
                   </button>
                 `
                     : `
@@ -2508,7 +2508,7 @@ export async function fetchAndRenderRemoteStorage(container) {
         const path = btn.dataset.path || `/mnt/remotes/${btn.dataset.name || ''}`;
         KibotoEventBus.emit('window:open', { id: 'file-manager-window', path });
         KibotoEventBus.emit('fm:refresh');
-        showToast(t('toast.opened_in_file_explorer', 'Opened {path} in File Explorer', { path: path }), 'info');
+        showToast(t('toast.opened_in_file_explorer', 'Opened {path} in Files', { path: path }), 'info');
       });
     });
 

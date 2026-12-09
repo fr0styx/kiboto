@@ -86,7 +86,7 @@ export default {
   "err.next_over_quota": "删除不再需要的文件，或请管理员给你更多空间。",
   "err.next_rate_limited": "请稍等一分钟后再试。",
   "err.next_timeout": "服务器可能正忙。请重试；如果持续出现，请检查服务器是否在运行。",
-  "err.next_too_large": "请尝试更小的文件，或在文件管理器中上传（大文件会分块发送）。",
+  "err.next_too_large": "请尝试更小的文件，或在“文件”中上传（大文件会分块发送）。",
   "err.next_unavailable": "服务器的这部分正在启动或已停止，请稍后再试。",
   "err.no_access": "你无法打开这张照片。",
   "err.no_lock": "只能解锁某人自己的登录。",

@@ -30,7 +30,7 @@ If something here is wrong, please open an issue.
 - Shared albums in Photos, kept on the NAS (`photo_albums.json`: the album's name, who is invited
   and which photos are in it). A link for outsiders shows screen-size copies of the album's photos
   that the link's maker may open, without the photos' details (camera, place); it expires and is
-  listed in the File Explorer under **Shared by me**.
+  listed in Files under **Shared by me**.
 - Hardware readings, logs and settings, and the file activity log (who changed which file,
   kept 90 days). Changes made over SMB and WebDAV are in it only for the shared folders an
   administrator turned that on for. What happens inside the private home folders is never in it.

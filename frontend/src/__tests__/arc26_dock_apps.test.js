@@ -62,7 +62,7 @@ afterEach(async () => {
 describe('known apps', () => {
   it("every app has a title in the reader's language", async () => {
     expect(Object.values(KNOWN_APPS).map((a) => a.getTitle())).toEqual([
-      'File Explorer',
+      'Files',
       'Settings',
       'Front screen',
       'Drive Health',
@@ -203,7 +203,7 @@ describe('known apps', () => {
   });
 });
 
-describe('File Explorer window switcher', () => {
+describe('Files window switcher', () => {
   const anchor = () => {
     const a = document.createElement('button');
     document.body.appendChild(a);
@@ -214,18 +214,14 @@ describe('File Explorer window switcher', () => {
     const a = anchor();
     toggleFmWindowSwitcher(a, []);
     expect($('dock-fm-switcher')).toBeNull();
-    const w1 = { id: 'fm', title: 'File Explorer (Photos)', el: fmWindow('fm', '/mnt/user/photos') };
+    const w1 = { id: 'fm', title: 'Files (Photos)', el: fmWindow('fm', '/mnt/user/photos') };
     const w2 = { id: 'fm-2', title: '', el: { querySelector: () => null } };
     const w3 = { id: 'fm-3', minimized: true, el: null };
     DockManager.activeId = 'fm';
     toggleFmWindowSwitcher(a, [w1, w2, w3]);
     const items = [...document.querySelectorAll('.dock-switcher-item')];
-    expect(document.querySelector('.dock-switcher-header').textContent).toContain('File Explorer Windows (3)');
-    expect(items.map((i) => i.querySelector('.dock-switcher-name').textContent)).toEqual([
-      'Photos',
-      'File Explorer',
-      'File Explorer',
-    ]);
+    expect(document.querySelector('.dock-switcher-header').textContent).toContain('Files windows (3)');
+    expect(items.map((i) => i.querySelector('.dock-switcher-name').textContent)).toEqual(['Photos', 'Files', 'Files']);
     expect(items[0].querySelector('.dock-switcher-path').textContent).toBe('/mnt/user/photos');
     expect(items[1].querySelector('.dock-switcher-path')).toBeNull();
     expect(items.map((i) => i.classList.contains('active'))).toEqual([true, false, false]);
@@ -315,14 +311,14 @@ describe('dock item menu', () => {
     expect(DockManager.togglePin).toHaveBeenCalledWith('stack-x');
   });
 
-  it('File Explorer lists its windows, opens a new one and closes them all', () => {
+  it('Files lists its windows, opens a new one and closes them all', () => {
     const w1 = { id: 'fm', title: 'Photos', el: fmWindow('fm', '/p') };
     DockManager.windows = { fm: w1 };
     DockManager.activeId = 'fm';
     showDockItemContextMenu(100, 500, 'fm', 'Files', true, true, [w1, { id: 'fm-2' }]);
     expect(items()).toEqual(['dock-ctx-pin', 'dock-ctx-new-window', 'fm', 'fm-2', 'dock-ctx-close-all']);
     expect($('dock-item-ctx-menu').textContent).toContain('✓');
-    expect(document.querySelector('[data-win-id="fm-2"]').textContent).toContain('File Explorer');
+    expect(document.querySelector('[data-win-id="fm-2"]').textContent).toContain('Files');
     window.openNewFileManagerWindow = vi.fn();
     $('dock-ctx-new-window').click();
     expect(window.openNewFileManagerWindow).toHaveBeenCalled();

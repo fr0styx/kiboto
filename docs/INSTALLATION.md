@@ -599,7 +599,7 @@ Kiboto accesses physical hardware through Linux device nodes and `cgroup` rules:
 **Kiboto is completely hardware- and OS-agnostic.**
 - If physical front-panel hardware (`/dev/fb0` or `/dev/ttyACM0`) is not present on your system, the toolkit automatically detects the absence during boot.
 - The LCD renderer cleanly enters standby without throwing errors or consuming CPU cycles.
-- The web desktop, apps, storage views and File Explorer work fully over plain HTTP.
+- The web desktop, apps, storage views and Files work fully over plain HTTP.
 
 ---
 

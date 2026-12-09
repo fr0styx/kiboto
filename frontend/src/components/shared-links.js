@@ -46,7 +46,7 @@ function rowHtml(link, me) {
       : t('links.opened', 'Downloads: {n}', { n: link.download_count || 0 }),
     makerLine(link, me),
     link.sealed
-      ? t('links.sealed', "In another person's private folder: open that folder in the File Explorer to copy the link")
+      ? t('links.sealed', "In another person's private folder: open that folder in Files to copy the link")
       : '',
   ].filter(Boolean);
   const name = link.label || link.filename || link.path;
@@ -85,7 +85,7 @@ export async function renderSharedLinks(mount, { me = '' } = {}) {
       /** @type {any} */ ({
         icon: '🔗',
         title: t('links.empty', 'No shared links.'),
-        body: t('links.empty_body', 'A file or folder you share from the File Explorer shows up here.'),
+        body: t('links.empty_body', 'A file or folder you share from Files shows up here.'),
         compact: true,
       })
     );

@@ -319,7 +319,7 @@ describe('the Docker app chip (APPBADGE-1)', () => {
     expect(chip(tile('vm:vm1'))).toBeNull();
   });
 
-  it('search results: the app’s option has it and is named with it, once; File Explorer’s has none', async () => {
+  it('search results: the app’s option has it and is named with it, once; Files’s has none', async () => {
     replies['/api/apps/mine'] = { apps: [app('jellyfin')] };
     await openStart();
     type('jelly');
@@ -327,7 +327,7 @@ describe('the Docker app chip (APPBADGE-1)', () => {
     expect(chip(opt).textContent).toBe('Docker app');
     expect(opt.getAttribute('aria-label')).toBe('jellyfin, Docker app, Running, opens in a new tab');
     type('file explorer');
-    const fm = $$('.kb-start-opt').find((o) => o.querySelector('.kb-start-name')?.textContent === 'File Explorer');
+    const fm = $$('.kb-start-opt').find((o) => o.querySelector('.kb-start-name')?.textContent === 'Files');
     expect(fm).toBeTruthy();
     expect(chip(fm)).toBeNull();
     expect(fm.hasAttribute('aria-label')).toBe(false); // named by its text, as before

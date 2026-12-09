@@ -32,7 +32,7 @@ server {
     ssl_certificate     /etc/letsencrypt/live/kiboto.yourdomain.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/kiboto.yourdomain.com/privkey.pem;
 
-    # Client body limit: Set to 0 (unlimited) or higher if using the File Explorer upload
+    # Client body limit: Set to 0 (unlimited) or higher if using the Files upload
     client_max_body_size 0;
 
     # Standard headers

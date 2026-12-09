@@ -169,7 +169,7 @@ describe('Drive Health reports', () => {
     expect(wrap.textContent).toContain('Saved as /mnt/user/r/drive-health-');
     const fm = vi.fn();
     window.openFileManager = fm;
-    [...wrap.querySelectorAll('button')].find((b) => b.textContent === 'Show in File Explorer').click();
+    [...wrap.querySelectorAll('button')].find((b) => b.textContent === 'Show in Files').click();
     expect(fm).toHaveBeenCalledWith('/mnt/user/r');
     expect(host.querySelector('.dh-dialog-wrap')).toBe(null);
     delete window.openFileManager;

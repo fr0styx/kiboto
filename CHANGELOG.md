@@ -1184,6 +1184,8 @@ Virtual machines: the ISO library also lists exports and other disk images so th
 
 Files: the window follows Appearance's see-through like every other window, and its folder icons, rename box and AI search button take the theme's colours in light themes too.
 
+File Explorer is now called Files everywhere it is shown, in all five languages; searching for "File Explorer" still finds it.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".

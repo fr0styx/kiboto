@@ -147,14 +147,14 @@ export function emptyHtml(d = /** @type {any} */ ({})) {
       ? t('vapp.none', 'No videos found in your folders yet.')
       : t(
           'vapp.none_unindexed',
-          'Your videos show here once Kib has looked through your folders. Until then, open a film in File Explorer.'
+          'Your videos show here once Kib has looked through your folders. Until then, open a film in Files.'
         ));
   return html`<div class="vapp-empty">
     <svg class="vapp-empty-ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-video"/></svg>
     <p>${why}</p>
     <div class="vapp-actions is-center">
       <button type="button" class="btn-pill-toggle${d.can_manage ? ' is-primary' : ''}" data-vapp-go="settings">${t('vset.title', 'Video settings')}</button>
-      <button type="button" class="btn-pill-toggle" data-vapp-files>${t('vapp.open_files', 'Open File Explorer')}</button>
+      <button type="button" class="btn-pill-toggle" data-vapp-files>${t('vapp.open_files', 'Open Files')}</button>
     </div>
   </div>`;
 }
@@ -200,9 +200,9 @@ function folderPageHtml(d) {
   const items = d.items || [];
   if (!d.path && !folders.length)
     return html`<p class="vapp-note">${t('vsec.no_folders', 'No folder holds videos you may open yet.')}</p>`;
-  return html`${d.path ? html`<div class="vapp-tools"><button type="button" class="btn-pill-toggle" data-vapp-files="${d.path}">${t('vapp.show_in_files', 'Show in File Explorer')}</button></div>` : ''}
+  return html`${d.path ? html`<div class="vapp-tools"><button type="button" class="btn-pill-toggle" data-vapp-files="${d.path}">${t('vapp.show_in_files', 'Show in Files')}</button></div>` : ''}
     ${folders.length ? html`<ul class="vapp-row is-grid is-folders" role="list">${folders}</ul>` : ''}
-    ${d.path && (items.length || !folders.length) ? listHtml(items, t('vapp.folder_empty', 'Kib knows no videos in this folder yet. Show it in File Explorer to see everything in it.')) : ''}`;
+    ${d.path && (items.length || !folders.length) ? listHtml(items, t('vapp.folder_empty', 'Kib knows no videos in this folder yet. Show it in Files to see everything in it.')) : ''}`;
 }
 
 function searchPageHtml(d) {
