@@ -291,7 +291,7 @@ def test_every_area_of_the_api_has_its_words_and_category():
     assert all(cat in change_labels.CATEGORIES for _w, cat in change_labels.AREAS.values())
     assert change_labels.describe("POST", "/api/v1/storage/pools") == ("pool_add", "storage", "storage")
     assert change_labels.describe("POST", "/api/nowhere/x") == ("", "other", "system")
-    assert change_labels.english("", "network") == "Changed network"
+    assert change_labels.english("", "network") == "Changed network settings"
     assert change_labels.describe("POST", "/redfish/v1/Systems/1/Actions") == ("", "hardware", "system")
 
 

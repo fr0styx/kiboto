@@ -65,7 +65,7 @@ def _state(name: str, path: str) -> dict[str, Any]:
         "ignore": saved["ignore"],
         "people": _people(),
         "coverage": share_activity_loop.coverage(),
-        "retention_days": file_activity.RETENTION_DAYS,
+        "retention_days": file_activity.keep_days(),
     }
 
 

@@ -65,6 +65,8 @@ class Filters:
     q: str = ""
     sources: tuple[str, ...] = SOURCES
     homes: str = ""
+    # a Storage admin (activity:files): file changes in shared folders only, never in a home folder
+    shared_only: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
 
     def wanted(self, source: str) -> bool:
@@ -73,6 +75,11 @@ class Filters:
         if source == "event" and (self.person or self.user_id or self.address):
             return False  # the event log names no one and no address
         return not (source == "file" and self.category and self.category != "files")
+
+    def events_any_category(self) -> bool:
+        """The System kind brings every system event (backups, updates, restarts), whatever place
+        the event log gives it."""
+        return self.category == "system"
 
 
 def _like(text: str, start_only: bool = False) -> str:
@@ -142,6 +149,19 @@ def _outside_homes(column: str, f: Filters) -> tuple[str, list[Any]]:
     roots = [root, *(folder.rstrip("/") for folder, _holds in other_homes(f.homes))]
     outside = " AND ".join(f"{column} NOT LIKE ? ESCAPE '\\'" for _ in roots)
     return f"({column} LIKE ? ESCAPE '\\' AND {outside})", [_like(f.q), *(_like(r + "/") for r in roots)]
+
+
+def _outside_every_home(column: str, f: Filters) -> tuple[str, list[Any]]:
+    """`column` is not inside any home folder (the homes root's or one kept elsewhere)."""
+    from backend.services.file_activity import other_homes
+
+    root = f.homes.rstrip("/") if f.homes else ""
+    if not root:
+        return "1", []
+    roots = [root, *(folder.rstrip("/") for folder, _holds in other_homes(f.homes))]
+    return " AND ".join(f"COALESCE({column}, '') NOT LIKE ? ESCAPE '\\'" for _ in roots), [
+        _like(r + "/") for r in roots
+    ]
 
 
 def _range(where: list[str], args: list[Any], f: Filters, ts: str) -> None:
@@ -237,6 +257,11 @@ def _change_where(f: Filters) -> tuple[list[str], list[Any]]:
         if areas:
             ors.append(f"(label = '' AND area IN ({','.join('?' * len(areas))}))")
             args += areas
+        starts = change_labels.matching_starts(q)  # a change without a label reads as its route start's
+        if starts:
+            likes = [_like(s, True) for s in starts] + [_like("/api/v1" + s[4:], True) for s in starts]
+            ors.append("(label = '' AND (" + " OR ".join("route LIKE ? ESCAPE '\\'" for _ in likes) + "))")
+            args += likes
         where.append("(" + " OR ".join(ors) + ")")
     return where, args
 
@@ -256,10 +281,10 @@ def _change_row(r: sqlite3.Row | tuple, homes: str) -> dict[str, Any]:
         "category": category,
         "trigger": origin,
         "via": via,
-        "kind": label,
+        "kind": label or change_labels.subject_of(route),  # older rows read the same way
         "area": area,
         "result": result,
-        "text": change_labels.english(label, area),
+        "text": change_labels.english(label or change_labels.subject_of(route), area),
         "fields": {
             "method": method,
             "route": route,
@@ -387,6 +412,11 @@ def _file_where(f: Filters, cols: set[str]) -> tuple[list[str], list[Any]]:
     where: list[str] = []
     args: list[Any] = []
     _range(where, args, f, "ts")
+    if f.shared_only:
+        for column in ("path", "target"):
+            sql, more = _outside_every_home(column, f)
+            where.append(sql)
+            args += more
     if f.user_id:
         where.append("username = ? COLLATE NOCASE")
         args.append(f.username or "\x00")  # an account without a name has no file entries
@@ -450,7 +480,7 @@ def _file_kept_since() -> float:
 
     from backend.services import file_activity
 
-    return time.time() - file_activity.RETENTION_DAYS * 86400
+    return time.time() - file_activity.keep_days() * 86400
 
 
 def _files(f: Filters, cursor: Any, limit: int) -> list[dict[str, Any]]:
@@ -483,7 +513,7 @@ def _event_where(f: Filters) -> tuple[list[str], list[Any]]:
     where: list[str] = []
     args: list[Any] = []
     _range(where, args, f, "last_ts")
-    if f.category:
+    if f.category and not f.events_any_category():
         cat, cat_args = _event_category_sql()
         where.append(f"{cat} = ?")
         args += [*cat_args, f.category]
@@ -658,6 +688,132 @@ def groups(f: Filters, by: str, limit: int = 50) -> list[dict[str, Any]]:
         except sqlite3.Error:
             logger.debug("[Activity] file activity could not be grouped", exc_info=True)
     return sorted(counts.values(), key=lambda g: (-g["count"], -g["last"]))[:limit]
+
+
+FAILED_SIGNINS = (
+    "auth.login.failure",
+    "auth.mfa.failure",
+    "auth.passkey.failure",
+    "smb.login.failure",
+)
+NEW_DEVICE = "auth.login.new_device"
+
+
+def summary(f: Filters) -> dict[str, int]:
+    """Counts for the "This week" card under the same filters: entries by category, plus failed
+    sign-ins and sign-ins from a new device. Counted in SQL, nothing listed."""
+    from backend.db import db_read_session
+    from backend.users_db import users_db_session
+
+    out = {c: 0 for c in change_labels.CATEGORIES}
+    out.update(failed_signins=0, new_devices=0)
+
+    def add(rows: list[tuple]) -> None:
+        for cat, n in rows:
+            if cat in out:
+                out[cat] += int(n)
+
+    try:
+        if f.wanted("change"):
+            where, args = _change_where(f)
+            with db_read_session() as conn:
+                add(
+                    conn.execute(
+                        f"SELECT category, COUNT(*) FROM change_record WHERE {' AND '.join(where)} GROUP BY 1", args
+                    ).fetchall()
+                )
+        if f.wanted("security"):
+            where, args = _security_where(f)
+            cat, cat_args = _security_category_sql()
+            marks = ",".join("?" * len(FAILED_SIGNINS))
+            cond = " WHERE " + " AND ".join(where) if where else ""
+            with users_db_session(readonly=True) as conn:
+                add(
+                    conn.execute(
+                        f"SELECT {cat}, COUNT(*) FROM security_audit_log{cond} GROUP BY 1", [*cat_args, *args]
+                    ).fetchall()
+                )
+                bad, new = conn.execute(
+                    f"SELECT SUM(event_type IN ({marks})), SUM(event_type = ?) FROM security_audit_log{cond}",
+                    [*FAILED_SIGNINS, NEW_DEVICE, *args],
+                ).fetchone()
+            out["failed_signins"], out["new_devices"] = int(bad or 0), int(new or 0)
+        if f.wanted("file"):
+            with db_read_session() as conn:
+                cols = _file_columns(conn)
+                if cols:
+                    where, args = _file_where(f, cols)
+                    where.append("ts >= ?")
+                    args.append(_file_kept_since())
+                    out["files"] += int(
+                        conn.execute(
+                            f"SELECT COUNT(*) FROM file_activity WHERE {' AND '.join(where)}", args
+                        ).fetchone()[0]
+                    )
+        if f.wanted("event"):
+            where, args = _event_where(f)
+            cond = " WHERE " + " AND ".join(where) if where else ""
+            with db_read_session() as conn:
+                out["system"] += int(conn.execute(f"SELECT COUNT(*) FROM events{cond}", args).fetchone()[0])
+    except sqlite3.Error:
+        ignored("backend.services.activity_timeline.summary")  # a store not made yet: what was counted stays
+    return out
+
+
+def attention(user_id: str, now: float, days: int = 14) -> dict[str, Any]:
+    """What in a person's own record needs a look: sign-ins from a device the account had not
+    used before (the last `days`), and three or more wrong passwords in the last 7 days. Each has
+    a key, so "This was me" can put it away for good."""
+    from backend.services.known_devices import describe, outside_home
+    from backend.users_db import users_db_session
+
+    out: dict[str, Any] = {"new_devices": [], "wrong_passwords": None}
+    if not user_id:
+        return out
+    marks = ",".join("?" * len(FAILED_SIGNINS))
+    cols = "id, timestamp, actor_ip, actor_user_agent"
+    try:
+        with users_db_session(readonly=True) as conn:
+            new = conn.execute(
+                f"SELECT {cols}, details_json FROM security_audit_log WHERE actor_id = ? AND event_type = ? "
+                "AND timestamp >= ? ORDER BY id DESC LIMIT 5",
+                (user_id, NEW_DEVICE, now - days * 86400),
+            ).fetchall()
+            bad = conn.execute(
+                f"SELECT {cols} FROM security_audit_log WHERE actor_id = ? AND event_type IN ({marks}) "
+                "AND timestamp >= ? ORDER BY id DESC LIMIT 200",
+                (user_id, *FAILED_SIGNINS, now - 7 * 86400),
+            ).fetchall()
+    except sqlite3.Error as e:  # the security log not made yet: nothing needs a look
+        logger.warning("[Activity] Needs a look could not read the security log: %s", e)
+        return out
+    for rid, ts, ip, ua, details in new:
+        try:
+            said = json.loads(details or "{}") or {}
+        except ValueError:
+            said = {}
+        ip = str(ip or "")
+        out["new_devices"].append(
+            {
+                "key": f"s:{rid}",
+                "ts": ts,
+                "device": str(said.get("device") or "") or describe(str(ua or "")),
+                "address": ip,
+                "outside": bool(said["outside"]) if "outside" in said else outside_home(ip),
+            }
+        )
+    if len(bad) >= 3:
+        rid, ts, ip, ua = bad[0]
+        ip = str(ip or "")
+        out["wrong_passwords"] = {
+            "key": f"w:{rid}",
+            "count": len(bad),
+            "ts": ts,
+            "device": describe(str(ua or "")),
+            "address": ip,
+            "outside": outside_home(ip),
+        }
+    return out
 
 
 # ---- what is new since the last look (syslog forwarding and alerts, backend/services/activity_watch.py)

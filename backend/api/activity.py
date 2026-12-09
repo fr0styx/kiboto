@@ -1,4 +1,5 @@
-"""The Activity screen (administrators and Auditors), My activity (everyone), syslog and alerts."""
+"""The Activity screen (administrators and Viewers; Storage admins read file changes in shared folders
+only), My activity (everyone), the household's Activity settings, syslog and alerts."""
 
 from __future__ import annotations
 
@@ -10,12 +11,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from backend import activity_options
 from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, refuse_unless_person, require_scope
 from backend.services import activity_timeline, activity_watch, audit_export, change_labels
 
 router = APIRouter(tags=["Activity"])
 
-AUDIT = Depends(require_scope("audit:read"))
+# audit:read reads the whole household's record; activity:files (Storage admins, 9 Dec answers) reads
+# file changes in shared folders only: no sign-ins, devices, addresses or settings changes
+FILES_ONLY = "activity:files"
+AUDIT = Depends(require_scope("audit:read", FILES_ONLY))
 ADMIN = Depends(require_scope("system:config"))
 
 
@@ -31,6 +36,41 @@ class SyslogIn(BaseModel):
 
 class AlertsIn(BaseModel):
     alerts: dict[str, bool] = Field(default_factory=dict)
+
+
+class OptionsIn(BaseModel):
+    signins: int | None = Field(
+        default=None, description="Days sign-ins and changes are kept: 90, 365, 730 or 0 (until deleted)."
+    )
+    files: int | None = Field(default=None, description="Days file changes and system events are kept: 30, 90 or 180.")
+    show_system: bool | None = Field(
+        default=None, description="Whether system events show in the household list under Everything."
+    )
+
+
+def files_only(principal: AuthenticatedPrincipal) -> bool:
+    """A reader with activity:files but not audit:read (a Storage admin)."""
+    return not principal.has_scope("audit:read")
+
+
+def _limit(f: activity_timeline.Filters, principal: AuthenticatedPrincipal) -> activity_timeline.Filters:
+    """What this reader may see of the filters asked: a Storage admin gets file changes in shared
+    folders only, and no address search; system events come with the System kind, or under every
+    kind when the household turned them on."""
+    if files_only(principal):
+        f.sources, f.shared_only, f.address = ("file",), True, ""
+    elif not (f.category == "system" or activity_options.show_system()):
+        f.sources = tuple(s for s in f.sources if s != "event")
+    return f
+
+
+def _no_place(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Entries without the address and the device (a Storage admin's view, a kid's own list)."""
+    for item in items:
+        if isinstance(item, dict):
+            item["address"], item["device"] = "", ""
+            item.pop("no_block", None)
+    return items
 
 
 def _check(category: str, trigger: str) -> None:
@@ -69,21 +109,16 @@ def _filters(
 
 
 def retention() -> dict[str, int]:
-    """How many days each kind of entry is kept, as the intro says it: sign-ins and changes follow
-    KIBOTO_AUDIT_RETENTION_DAYS (0 = until deleted); file activity and system events are fixed."""
-    from backend import event_store
-    from backend.services import change_record, file_activity
-
-    return {
-        "signins": change_record.retention_days(),
-        "files": file_activity.RETENTION_DAYS,
-        "events": event_store.RETENTION_DAYS,
-    }
+    """How many days each kind of entry is kept, as the page says it: the household's choice in
+    Activity's Settings, else KIBOTO_AUDIT_RETENTION_DAYS for sign-ins and changes (0 = until
+    deleted) and 90 days for file activity and system events."""
+    return dict(activity_options.state()["retention"])
 
 
-def readers() -> list[dict[str, str]]:
-    """Every role that may read the whole household's activity today (it holds audit:read, by name
-    or by a wildcard), Kiboto's own first, so My activity can say who else sees a person's entries."""
+def readers() -> list[dict[str, Any]]:
+    """Every role that may read the household's activity today, Kiboto's own first, so My activity
+    and Activity's Settings can say who else sees a person's entries: all of them (audit:read, by
+    name or by a wildcard), or `files_only` (activity:files: file changes in shared folders)."""
     from backend import users_db
     from backend.auth import has_scope
 
@@ -91,7 +126,13 @@ def readers() -> list[dict[str, str]]:
         roles = users_db.list_roles()
     except (sqlite3.Error, OSError):  # the list is words on a page; it must not stop the page
         return []
-    return [{"id": r["id"], "name": r["name"]} for r in roles if has_scope(r["scopes"], "audit:read")]
+    out: list[dict[str, Any]] = []
+    for r in roles:
+        if has_scope(r["scopes"], "audit:read"):
+            out.append({"id": r["id"], "name": r["name"], "files_only": False})
+        elif has_scope(r["scopes"], FILES_ONLY):
+            out.append({"id": r["id"], "name": r["name"], "files_only": True})
+    return out
 
 
 @router.get("/activity", dependencies=[AUDIT])
@@ -100,14 +141,23 @@ def activity(
     f: activity_timeline.Filters = Depends(_filters),
     cursor: str = Query("", max_length=80),
     limit: int = Query(100, ge=1, le=activity_timeline.MAX_LIMIT),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
     """Everything Kiboto recorded, newest first: changes, sign-ins and security events, file
     activity and the event log, filtered and paged on the server. An entry whose address is the
-    reader's own, the reverse proxy's or the NAS's says so in `no_block` (it can't be blocked)."""
+    reader's own, the reverse proxy's or the NAS's says so in `no_block` (it can't be blocked).
+    System events come with the System kind, or always when the household turned them on
+    (`show_system`); a Storage admin (`files_only`) reads file changes in shared folders only,
+    without addresses or devices."""
     from backend.api.security import own_address_judge
 
-    out = activity_timeline.page(f, limit=limit, cursor=cursor)
+    out = activity_timeline.page(_limit(f, principal), limit=limit, cursor=cursor)
     out["retention"] = retention()
+    out["show_system"] = activity_options.show_system()
+    out["files_only"] = files_only(principal)
+    if out["files_only"]:
+        _no_place(out.get("items") or [])
+        return out
     judge = own_address_judge(request)
     for item in out.get("items") or []:
         if isinstance(item, dict) and item.get("address"):
@@ -121,9 +171,25 @@ def activity(
 def activity_groups(
     by: Literal["person", "address"] = "person",
     f: activity_timeline.Filters = Depends(_filters),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
-    """How many entries each person or address has under the same filters."""
-    return {"by": by, "groups": activity_timeline.groups(f, by)}
+    """How many entries each person or address has under the same filters (by person only for a
+    Storage admin, who reads no addresses)."""
+    if by == "address" and files_only(principal):
+        raise HTTPException(status_code=403, detail="Storage admins see file changes, not addresses.")
+    return {"by": by, "groups": activity_timeline.groups(_limit(f, principal), by)}
+
+
+@router.get("/activity/summary", dependencies=[AUDIT])
+def activity_summary(
+    f: activity_timeline.Filters = Depends(_filters),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Counts for the household's "This week" card (the last 7 days unless `since` is given):
+    entries by kind, failed sign-ins and sign-ins from a new device."""
+    if f.since is None:
+        f.since = time.time() - 7 * 86400
+    return {"since": f.since, "counts": activity_timeline.summary(_limit(f, principal))}
 
 
 @router.get("/activity/export", dependencies=[AUDIT])
@@ -137,7 +203,9 @@ def activity_export(
     more match, the file and the X-Kiboto-Truncated header say so. The export itself is recorded."""
     from backend.users_db import log_security_event
 
-    rows = activity_timeline.everything(f, audit_export.MAX_ROWS + 1)
+    rows = activity_timeline.everything(_limit(f, principal), audit_export.MAX_ROWS + 1)
+    if files_only(principal):
+        _no_place(rows)
     stopped_at = audit_export.MAX_ROWS if len(rows) > audit_export.MAX_ROWS else 0
     rows = rows[: audit_export.MAX_ROWS]
     chosen = {
@@ -187,12 +255,24 @@ def my_activity(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
     """The signed-in person's own sign-ins, devices and changes; never anyone else's, whatever
-    is asked: the account comes from the session, not from a parameter."""
+    is asked: the account comes from the session, not from a parameter. A kid's list carries no
+    addresses or devices (9 Dec answers)."""
     refuse_unless_person(principal)
     _check(category, "")
     if not principal.user_id:
-        return {"items": [], "next": None, "readers": readers()}
-    f = activity_timeline.Filters(
+        return {"items": [], "next": None, "readers": readers(), "retention": retention()}
+    out = activity_timeline.page(_mine(principal, since, until, category, q), limit=limit, cursor=cursor)
+    if principal.role_id == "kid":
+        _no_place(out.get("items") or [])
+    out["readers"] = readers()
+    out["retention"] = retention()
+    return out
+
+
+def _mine(
+    principal: AuthenticatedPrincipal, since: float | None, until: float | None, category: str = "", q: str = ""
+) -> activity_timeline.Filters:
+    return activity_timeline.Filters(
         since=since,
         until=until,
         user_id=principal.user_id,
@@ -202,15 +282,52 @@ def my_activity(
         sources=("change", "security", "file"),
         homes=_homes(),
     )
-    out = activity_timeline.page(f, limit=limit, cursor=cursor)
-    out["readers"] = readers()
+
+
+@router.get("/activity/mine/summary")
+def my_activity_summary(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """The person's own "This week" counts (kids see these above their list)."""
+    refuse_unless_person(principal)
+    since = time.time() - 7 * 86400
+    if not principal.user_id:
+        return {"since": since, "counts": {}}
+    return {"since": since, "counts": activity_timeline.summary(_mine(principal, since, None))}
+
+
+@router.get("/activity/mine/attention")
+def my_activity_attention(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """What in the person's own record needs a look: sign-ins from a new device (14 days) and
+    repeated wrong passwords (7 days). The page leaves out what they marked "This was me"."""
+    refuse_unless_person(principal)
+    out = activity_timeline.attention(principal.user_id or "", time.time())
+    if principal.role_id == "kid":  # a kid's list names no address (9 Dec answers)
+        for item in [*out["new_devices"], *([out["wrong_passwords"]] if out["wrong_passwords"] else [])]:
+            item["address"] = ""
     return out
+
+
+@router.get("/activity/options", dependencies=[AUDIT])
+def activity_options_read() -> dict[str, Any]:
+    """The household's keep times and whether system events show under Everything, with the
+    roles that read the household's activity."""
+    return {**activity_options.state(), "readers": readers()}
+
+
+@router.put("/activity/options", dependencies=[ADMIN])
+def activity_options_save(req: OptionsIn) -> dict[str, Any]:
+    """Saves the keep times (chosen from the lists) and the System events switch."""
+    try:
+        state = activity_options.save(req.model_dump(exclude_none=True))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    return {**state, "readers": readers()}
 
 
 @router.get("/activity/settings", dependencies=[ADMIN])
 def activity_settings() -> dict[str, Any]:
-    """Syslog forwarding and activity alerts, with how sending is going."""
-    return activity_watch.public_state()
+    """Syslog forwarding and activity alerts, with how sending is going, and the household's
+    keep times."""
+    return {**activity_watch.public_state(), "options": activity_options.state()}
 
 
 @router.put("/activity/syslog", dependencies=[ADMIN])

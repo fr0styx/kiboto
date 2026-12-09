@@ -324,6 +324,8 @@ Turning on HTTPS at home says that it accepts the Let's Encrypt Subscriber Agree
 
 My activity no longer shows a row's stored fields (the request's route, method and internal ids) to people who are not administrators; administrators find them under Technical details.
 
+Activity: Storage admins now see only file changes in shared folders, not sign-ins, devices or addresses. An existing Storage admin role is changed once when Kiboto updates.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -1253,6 +1255,12 @@ Wake-on-LAN is set only on its card on the Network page; the port dialog shows i
 Tailscale's options (reach things at home, use your home internet) are in Away from home, under Tailscale's details.
 
 Household rules show the two-step rule and the Kib rules for kids with a button to where each is changed, instead of a second copy.
+
+Activity: how long sign-ins and changes are kept (90 days, 1 year, 2 years or until deleted) and how long file changes and system events are kept (30, 90 or 180 days) can now be chosen.
+
+Activity: changes that had no description of their own now read as a plain sentence instead of the part of Kiboto they touched.
+
+Activity: you can choose to get an e-mail too when your account signs in on a new device.
 
 #### Fixed
 

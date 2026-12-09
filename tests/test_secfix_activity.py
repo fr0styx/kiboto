@@ -40,7 +40,7 @@ def test_my_activity_names_every_role_that_reads_the_household(client):
         ids = [x["id"] for x in r.json()["readers"]]
         assert {"superadmin", "storage_admin", "auditor", "sf_watch"} <= set(ids)
         assert "sf_cook" not in ids and "share_user" not in ids and "kid" not in ids
-        assert {"id": "sf_watch", "name": "Night watch"} in r.json()["readers"]
+        assert {"id": "sf_watch", "name": "Night watch", "files_only": False} in r.json()["readers"]
     finally:
         with users_db_session() as conn:
             conn.execute("DELETE FROM roles WHERE id IN ('sf_watch', 'sf_cook')")

@@ -132,9 +132,35 @@ def previous_signin(user_id: str, db_path: str | None = None) -> dict[str, Any] 
     return {"at": float(row[0]), "ip": str(row[1] or ""), "user_agent": str(row[2] or "")}
 
 
+def wants_mail(username: str) -> bool:
+    """Whether the person asked for an e-mail too (Activity → Settings → For me)."""
+    from backend.users_db import get_user_by_username
+
+    prefs = (get_user_by_username(username) or {}).get("preferences") or {}
+    return bool(((prefs.get("activity") or {}) if isinstance(prefs, dict) else {}).get("mail_new_device"))
+
+
+def mail_person(username: str, params: dict[str, str]) -> bool:
+    """The same words by the person's own alert route or account e-mail (notify_person)."""
+    from backend.services.notifications import notify_person
+
+    return notify_person(
+        username,
+        "New sign-in to your account",
+        "{device}, from {ip}. If this wasn't you, change your password and sign out the other devices.".format(
+            **params
+        ),
+        text={
+            "title_key": "alert.new_device.title",  # gitleaks:allow (a text key)
+            "msg_key": "alert.new_device.msg",  # gitleaks:allow (a text key)
+            "params": params,
+        },
+    )
+
+
 def tell_person(username: str, device: str, ip: str) -> None:
-    """A push to the person's own devices, in their language, else the household's (OS10-UI-8); never
-    blocks the sign-in."""
+    """A push to the person's own devices, in their language, else the household's (OS10-UI-8), and an
+    e-mail when they asked for one; never blocks the sign-in."""
 
     def _send() -> None:
         try:
@@ -155,6 +181,8 @@ def tell_person(username: str, device: str, ip: str) -> None:
                 level="warning",
                 users=[username],
             )
+            if wants_mail(username):
+                mail_person(username, params)
         except (sqlite3.Error, OSError, RuntimeError, ValueError):
             ignored("backend.services.known_devices.tell_person")
 

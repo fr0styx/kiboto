@@ -111,6 +111,9 @@ export async function collectEnLate(rootDir = ROOT, boot = null) {
     if (k in inBoot || typeof en[k] !== 'string') continue;
     // a key written out in full is either in the boot file or carries its English beside it
     if (quoted.has(k)) continue;
+    // an Activity row's sentence (actlog.l.<key>): the row carries the server's same English as the
+    // fallback (activity-rows.js entrySentence; change_labels.py keeps both in step), so English needs no copy
+    if (k.startsWith('actlog.l.')) continue;
     late[k] = en[k];
   }
   return late;

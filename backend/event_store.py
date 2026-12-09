@@ -22,11 +22,18 @@ from typing import Any
 
 from backend.config import logger
 
-RETENTION_DAYS = 90
+RETENTION_DAYS = 90  # until the household chooses another in Activity's Settings (keep_days)
 MAX_LIMIT = 500
 _PRUNE_EVERY = 3600.0
 _state: dict[str, Any] = {"table_in": "", "pruned": 0.0, "said": 0.0}
 _SAY_EVERY = 3600.0
+
+
+def keep_days() -> int:
+    """Days an entry is kept: the household's choice in Activity's Settings, else RETENTION_DAYS."""
+    from backend import activity_options
+
+    return activity_options.files_days()
 
 
 def _failed(what: str) -> None:
@@ -182,7 +189,7 @@ def save(entries: list[dict[str, Any]]) -> bool:
             )
             if now - _state["pruned"] > _PRUNE_EVERY:
                 _state["pruned"] = now
-                conn.execute("DELETE FROM events WHERE last_ts < ?", (int(now - RETENTION_DAYS * 86400),))
+                conn.execute("DELETE FROM events WHERE last_ts < ?", (int(now - keep_days() * 86400),))
     except (sqlite3.Error, OSError):
         _failed("written")
         return False

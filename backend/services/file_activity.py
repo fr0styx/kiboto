@@ -26,7 +26,7 @@ from typing import Any
 from backend.config import logger
 from backend.ignored_errors import ignored
 
-RETENTION_DAYS = 90
+RETENTION_DAYS = 90  # until the household chooses another in Activity's Settings (keep_days)
 MAX_LIMIT = 500
 MAX_ROWS = 2_000_000  # about 600 MB of history.db at the most; an alert goes out first (table_cap)
 ACTIONS = (
@@ -259,10 +259,17 @@ def _prune(conn: Any, now: float) -> None:
     if now - _last_prune[0] <= _PRUNE_EVERY:
         return
     _last_prune[0] = now
-    conn.execute("DELETE FROM file_activity WHERE ts < ?", (now - RETENTION_DAYS * 86400,))
+    conn.execute("DELETE FROM file_activity WHERE ts < ?", (now - keep_days() * 86400,))
     from backend.services import table_cap
 
     table_cap.trim(conn, "file_activity", MAX_ROWS, _cap_state, now, _alert_nearly_full)
+
+
+def keep_days() -> int:
+    """Days an entry is kept: the household's choice in Activity's Settings, else RETENTION_DAYS."""
+    from backend import activity_options
+
+    return activity_options.files_days()
 
 
 def prune_if_due() -> None:
@@ -318,7 +325,7 @@ def search(
     from backend.db import db_read_session
 
     where: list[str] = ["ts >= ?"]
-    args: list[Any] = [time.time() - max(1, min(int(days), RETENTION_DAYS)) * 86400]
+    args: list[Any] = [time.time() - max(1, min(int(days), keep_days())) * 86400]
     if q.strip() and hide_under:
         inside = hide_under.rstrip("/") + "/%"
         where.append(

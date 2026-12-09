@@ -186,6 +186,133 @@ LABELS: dict[tuple[str, str], tuple[str, str]] = {
     ("POST", "/api/fs/upload/complete"): ("file_upload", "Uploaded a file"),
 }
 
+# A change without a label of its own says what it touched through the longest of these route starts
+# that fits (the first parts of the path, by area), else "Changed <area> settings". (route start) ->
+# (key, English); the interface translates the key as actlog.l.<key> like a label's.
+SUBJECTS: dict[str, tuple[str, str]] = {
+    "/api/auth/ldap": ("s_ldap", "Changed sign-in through a directory (LDAP)"),
+    "/api/auth/oidc": ("s_sso", "Changed single sign-on"),
+    "/api/auth/me": ("s_own_account", "Changed their own account"),
+    "/api/auth/private-folder-pass": ("s_private_pass", "Changed their private folder password"),
+    "/api/auth": ("s_signin", "Changed sign-in settings"),
+    "/api/family-signin": ("s_family_signin", "Changed family sign-in"),
+    "/api/users": ("s_person", "Changed a person's account"),
+    "/api/groups": ("s_group", "Changed a group"),
+    "/api/security/firewall": ("s_firewall", "Changed the firewall"),
+    "/api/security/malware-scan": ("s_malware", "Changed the malware scan"),
+    "/api/security": ("s_security", "Changed security settings"),
+    "/api/tokens": ("s_token", "Changed an API token"),
+    "/api/activity": ("s_activity", "Changed Activity settings"),
+    "/api/network/remote-access": ("s_remote", "Changed access from away from home"),
+    "/api/network/https": ("s_https", "Changed the HTTPS certificate"),
+    "/api/network/mesh-vpn": ("s_vpn", "Changed the private network (VPN)"),
+    "/api/network/family-access": ("s_family_outside", "Changed family access from outside"),
+    "/api/network/family-portal": ("s_family_outside", "Changed family access from outside"),
+    "/api/network/public-apps": ("s_public", "Changed what can be reached from outside"),
+    "/api/network/public-links": ("s_public", "Changed what can be reached from outside"),
+    "/api/network/ddns": ("s_ddns", "Changed the web address (DDNS)"),
+    "/api/network/nas-name": ("s_nas_name", "Changed the NAS's name on the network"),
+    "/api/network/snmp": ("s_snmp", "Changed SNMP monitoring"),
+    "/api/network/speedtest": ("s_speedtest", "Ran a speed test"),
+    "/api/network": ("s_network", "Changed the network connection"),
+    "/api/webdav": ("s_webdav", "Changed WebDAV"),
+    "/api/sftp": ("s_sftp", "Changed SFTP"),
+    "/api/notifications": ("s_notifications", "Changed notifications"),
+    "/api/push": ("s_push", "Changed phone notifications"),
+    "/api/integrations": ("s_integration", "Changed a connection to another service"),
+    "/api/immich": ("s_immich", "Changed the Immich connection"),
+    "/api/mcp": ("s_mcp", "Changed which apps may use Kib (MCP)"),
+    "/api/ha": ("s_standby", "Changed the standby NAS"),
+    "/api/fleet": ("s_fleet", "Changed the linked NAS devices"),
+    "/api/wallpapers": ("s_wallpaper", "Changed the wallpaper"),
+    "/api/start": ("s_start", "Changed the Start menu"),
+    "/api/screen": ("s_screen", "Changed the screen settings"),
+    "/api/ai/models": ("s_kib_models", "Changed Kib's models"),
+    "/api/ai/conversations": ("s_kib_chat", "Changed a chat with Kib"),
+    "/api/ai/index": ("s_kib_reads", "Changed what Kib can read"),
+    "/api/ai/reindex": ("s_kib_reads", "Changed what Kib can read"),
+    "/api/ai/folders": ("s_kib_reads", "Changed what Kib can read"),
+    "/api/ai/folder": ("s_kib_reads", "Changed what Kib can read"),
+    "/api/ai": ("s_kib", "Changed Kib settings"),
+    "/api/family-filter": ("s_web_filter", "Changed the kids' web filter"),
+    "/api/fs/trash": ("s_bin", "Changed the bin"),
+    "/api/fs/share-links": ("s_share_link", "Changed a share link"),
+    "/api/share-links": ("s_share_link", "Changed a share link"),
+    "/api/fs/permissions": ("s_folder_rights", "Changed who can open a folder"),
+    "/api/fs/transfers": ("s_copy_move", "Copied or moved files"),
+    "/api/fs/transfer": ("s_copy_move", "Copied or moved files"),
+    "/api/fs/archive": ("s_zip", "Made or opened a zip file"),
+    "/api/fs/versions": ("s_version", "Restored an earlier version of a file"),
+    "/api/fs": ("s_files", "Changed files"),
+    "/api/mkdir": ("s_folder_new", "Made a folder"),
+    "/api/copy": ("s_import", "Copied files from a drive or card"),
+    "/api/sync": ("s_sync", "Changed a folder sync"),
+    "/api/cloud": ("s_cloud", "Changed a cloud drive connection"),
+    "/api/calendar": ("s_calendar", "Changed a calendar"),
+    "/api/kept-copies": ("s_kept", "Changed kept copies"),
+    "/api/photos/shared-albums": ("s_album", "Changed a shared album"),
+    "/api/photos/faces": ("s_faces", "Changed people in Photos"),
+    "/api/photos/people": ("s_faces", "Changed people in Photos"),
+    "/api/photos": ("s_photos", "Changed Photos"),
+    "/api/videos": ("s_videos", "Changed Videos"),
+    "/api/media": ("s_media", "Changed photo and video settings"),
+    "/api/cast": ("s_cast", "Changed casting to a TV"),
+    "/api/watch": ("s_watch", "Changed a watch-together session"),
+    "/api/dlna": ("s_dlna", "Changed sharing with TVs (DLNA)"),
+    "/api/storage/shares": ("s_share", "Changed a shared folder"),
+    "/api/storage/share-access": ("s_share_rights", "Changed who can open shared folders"),
+    "/api/samba": ("s_smb", "Changed the network share (SMB)"),
+    "/api/docker/catalog": ("s_app_center", "Changed an app from the App Center"),
+    "/api/docker/stacks": ("s_stack", "Changed an app stack"),
+    "/api/docker/updates": ("s_app_updates", "Changed app updates"),
+    "/api/docker": ("s_app", "Changed an app"),
+    "/api/apps": ("s_app", "Changed an app"),
+    "/api/start-order": ("s_start_order", "Changed the order apps start in"),
+    "/api/vms/backup-plans": ("s_vm_backup", "Changed a virtual machine backup"),
+    "/api/vms/backups": ("s_vm_backup", "Changed a virtual machine backup"),
+    "/api/vms/isos": ("s_isos", "Changed the ISO library"),
+    "/api/vms": ("s_vm", "Changed a virtual machine"),
+    "/api/vm-desktop": ("s_remote_desktop", "Changed remote desktop sharing"),
+    "/api/console-share": ("s_remote_desktop", "Changed remote desktop sharing"),
+    "/api/storage/pools": ("s_pool", "Changed a storage pool"),
+    "/api/storage/replication": ("s_replica", "Changed a copy of folders to another NAS"),
+    "/api/storage/scrub": ("s_scrub", "Changed the storage check (scrub)"),
+    "/api/protection/scrub": ("s_scrub", "Changed the storage check (scrub)"),
+    "/api/storage/system-disk": ("s_system_disk", "Changed the system disk"),
+    "/api/snapshots": ("s_snapshots", "Changed snapshots"),
+    "/api/encrypted-folders": ("s_encrypted", "Changed an encrypted folder"),
+    "/api/tiering": ("s_tiering", "Changed fast and slow storage"),
+    "/api/iscsi": ("s_iscsi", "Changed iSCSI disks"),
+    "/api/drives/acks": ("s_drive_ack", "Marked a drive warning as known"),
+    "/api/drives/burn-in": ("s_burn_in", "Started a check of a new drive"),
+    "/api/drives/copy-to-spare": ("s_spare", "Changed copying to a spare drive"),
+    "/api/drives/spare-copy": ("s_spare", "Changed copying to a spare drive"),
+    "/api/drives": ("s_drive_health", "Changed drive health settings"),
+    "/api/disk/smart_test": ("s_drive_test", "Started a drive test"),
+    "/api/disk/locate": ("s_drive_light", "Lit up a drive bay"),
+    "/api/disk_wake": ("s_drive_wake", "Woke a sleeping drive"),
+    "/api/offsite": ("s_offsite", "Changed an off-site backup"),
+    "/api/remotes": ("s_remote_dest", "Changed a backup destination"),
+    "/api/backup": ("s_backup", "Changed backups"),
+    "/api/system/machine/boot-environments": ("s_boot_copies", "Changed the copies from before updates"),
+    "/api/system/machine": ("s_machine", "Changed the machine's system settings"),
+    "/api/system/host-set": ("s_os_updates", "Changed system updates"),
+    "/api/system/updates": ("s_updates", "Changed Kiboto updates"),
+    "/api/system/power-schedule": ("s_power", "Changed the power schedule"),
+    "/api/power": ("s_power", "Changed the power schedule"),
+    "/api/system/drive-sleep": ("s_drive_sleep", "Changed when drives sleep"),
+    "/api/system/identity": ("s_identity", "Changed the NAS's name, time or language"),
+    "/api/system/settings-copy": ("s_settings_copy", "Changed the settings copy"),
+    "/api/scripts": ("s_scripts", "Changed a script"),
+    "/api/events/clear": ("s_history_clear", "Cleared the history"),
+    "/api/ups": ("s_ups", "Changed the UPS"),
+    "/api/fans": ("s_fans", "Changed the fans"),
+    "/api/lcd": ("s_display", "Changed the front display"),
+    "/api/led": ("s_lights", "Changed the lights"),
+    "/api/usb": ("s_usb", "Changed a USB device"),
+    "/api/chassis": ("s_bays", "Changed the drive bay map"),
+}
+
 # Called without anyone changing anything: never recorded. (method, route) -> why.
 SKIP: dict[tuple[str, str], str] = {
     ("POST", "/api/auth/login"): "a sign-in: the security log has it",
@@ -258,6 +385,16 @@ def area_of(route: str) -> str:
     return SEGMENTS.get(seg, "other")
 
 
+def subject_of(route: str) -> str:
+    """The key of the longest SUBJECTS route start that fits the route; "" when none does."""
+    parts = route_key(route).split("/")
+    for n in range(len(parts), 2, -1):
+        hit = SUBJECTS.get("/".join(parts[:n]))
+        if hit:
+            return hit[0]
+    return ""
+
+
 def describe(method: str, route: str) -> tuple[str, str, str]:
     """(label key, area, category) of a change; the key is "" when the area's own words say it."""
     key = route_key(route)
@@ -267,12 +404,22 @@ def describe(method: str, route: str) -> tuple[str, str, str]:
     return (label[0] if label else ""), area, category
 
 
-_TEXT = {key: text for key, text in LABELS.values()}
+_TEXT = {key: text for key, text in LABELS.values()} | {key: text for key, text in SUBJECTS.values()}
 
 
 def english(label: str, area: str) -> str:
     """The plain words of a change, in English (exports and syslog)."""
-    return _TEXT.get(label) or f"Changed {AREAS.get(area, AREAS['other'])[0]}"
+    if label in _TEXT:
+        return _TEXT[label]
+    if area not in AREAS or area == "other":
+        return "Changed something"
+    return f"Changed {AREAS[area][0]} settings"
+
+
+def matching_starts(q: str) -> list[str]:
+    """The SUBJECTS route starts whose English holds the words searched for."""
+    q = q.lower()
+    return [start for start, (_key, text) in SUBJECTS.items() if q in text.lower()]
 
 
 def skipped(method: str, route: str) -> bool:

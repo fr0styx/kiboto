@@ -32,6 +32,6 @@ def fs_activity(
     return {
         "items": items,
         "actions": list(file_activity.ACTIONS),
-        "retention_days": file_activity.RETENTION_DAYS,
+        "retention_days": file_activity.keep_days(),
         "next_before": items[-1]["id"] if len(items) == limit else None,
     }

@@ -457,6 +457,47 @@
     "title": "ActivityExportResponseItemsItem",
     "type": "object"
    },
+   "ActivityPrefs": {
+    "description": "Activity's \"For me\" settings (Activity \u2192 Settings), on every device.",
+    "properties": {
+     "mail_new_device": {
+      "default": false,
+      "description": "Also e-mail when the account signs in on a new device.",
+      "title": "Mail New Device",
+      "type": "boolean"
+     },
+     "ok": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 40,
+      "title": "Ok",
+      "type": "array"
+     },
+     "open": {
+      "default": "mine",
+      "description": "The view Activity opens on.",
+      "enum": [
+       "mine",
+       "household"
+      ],
+      "title": "Open",
+      "type": "string"
+     },
+     "times": {
+      "default": "friendly",
+      "description": "Times as \"2 hours ago\" today, or exact.",
+      "enum": [
+       "friendly",
+       "exact"
+      ],
+      "title": "Times",
+      "type": "string"
+     }
+    },
+    "title": "ActivityPrefs",
+    "type": "object"
+   },
    "AddOrUpdateCalendarFeedResponse": {
     "additionalProperties": true,
     "description": "POST /calendar/feeds",
@@ -45727,6 +45768,16 @@
    },
    "MyPreferences": {
     "properties": {
+     "activity": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ActivityPrefs"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "advanced": {
       "anyOf": [
        {
@@ -47636,6 +47687,48 @@
      "path"
     ],
     "title": "OpenedRequest",
+    "type": "object"
+   },
+   "OptionsIn": {
+    "properties": {
+     "files": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Days file changes and system events are kept: 30, 90 or 180.",
+      "title": "Files"
+     },
+     "show_system": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Whether system events show in the household list under Everything.",
+      "title": "Show System"
+     },
+     "signins": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Days sign-ins and changes are kept: 90, 365, 730 or 0 (until deleted).",
+      "title": "Signins"
+     }
+    },
+    "title": "OptionsIn",
     "type": "object"
    },
    "OrderBody": {
@@ -75343,7 +75436,7 @@
   },
   "/api/v1/activity": {
    "get": {
-    "description": "Everything Kiboto recorded, newest first: changes, sign-ins and security events, file\nactivity and the event log, filtered and paged on the server. An entry whose address is the\nreader's own, the reverse proxy's or the NAS's says so in `no_block` (it can't be blocked).",
+    "description": "Everything Kiboto recorded, newest first: changes, sign-ins and security events, file\nactivity and the event log, filtered and paged on the server. An entry whose address is the\nreader's own, the reverse proxy's or the NAS's says so in `no_block` (it can't be blocked).\nSystem events come with the System kind, or always when the household turned them on\n(`show_system`); a Storage admin (`files_only`) reads file changes in shared folders only,\nwithout addresses or devices.",
     "operationId": "activity_api_v1_activity_get",
     "parameters": [
      {
@@ -75487,7 +75580,8 @@
      "Activity"
     ],
     "x-required-scopes": [
-     "audit:read"
+     "audit:read",
+     "activity:files"
     ]
    }
   },
@@ -75672,13 +75766,14 @@
      "Activity"
     ],
     "x-required-scopes": [
-     "audit:read"
+     "audit:read",
+     "activity:files"
     ]
    }
   },
   "/api/v1/activity/groups": {
    "get": {
-    "description": "How many entries each person or address has under the same filters.",
+    "description": "How many entries each person or address has under the same filters (by person only for a\nStorage admin, who reads no addresses).",
     "operationId": "activity_groups_api_v1_activity_groups_get",
     "parameters": [
      {
@@ -75813,13 +75908,14 @@
      "Activity"
     ],
     "x-required-scopes": [
-     "audit:read"
+     "audit:read",
+     "activity:files"
     ]
    }
   },
   "/api/v1/activity/mine": {
    "get": {
-    "description": "The signed-in person's own sign-ins, devices and changes; never anyone else's, whatever\nis asked: the account comes from the session, not from a parameter.",
+    "description": "The signed-in person's own sign-ins, devices and changes; never anyone else's, whatever\nis asked: the account comes from the session, not from a parameter. A kid's list carries no\naddresses or devices (9 Dec answers).",
     "operationId": "my_activity_api_v1_activity_mine_get",
     "parameters": [
      {
@@ -75931,9 +76027,147 @@
     ]
    }
   },
+  "/api/v1/activity/mine/attention": {
+   "get": {
+    "description": "What in the person's own record needs a look: sign-ins from a new device (14 days) and\nrepeated wrong passwords (7 days). The page leaves out what they marked \"This was me\".",
+    "operationId": "my_activity_attention_api_v1_activity_mine_attention_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Activity Attention Api V1 Activity Mine Attention Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "My Activity Attention",
+    "tags": [
+     "Activity"
+    ]
+   }
+  },
+  "/api/v1/activity/mine/summary": {
+   "get": {
+    "description": "The person's own \"This week\" counts (kids see these above their list).",
+    "operationId": "my_activity_summary_api_v1_activity_mine_summary_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Activity Summary Api V1 Activity Mine Summary Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "My Activity Summary",
+    "tags": [
+     "Activity"
+    ]
+   }
+  },
+  "/api/v1/activity/options": {
+   "get": {
+    "description": "The household's keep times and whether system events show under Everything, with the\nroles that read the household's activity.",
+    "operationId": "activity_options_read_api_v1_activity_options_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Activity Options Read Api V1 Activity Options Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Activity Options Read",
+    "tags": [
+     "Activity"
+    ],
+    "x-required-scopes": [
+     "audit:read",
+     "activity:files"
+    ]
+   },
+   "put": {
+    "description": "Saves the keep times (chosen from the lists) and the System events switch.",
+    "operationId": "activity_options_save_api_v1_activity_options_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OptionsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Activity Options Save Api V1 Activity Options Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Activity Options Save",
+    "tags": [
+     "Activity"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/activity/settings": {
    "get": {
-    "description": "Syslog forwarding and activity alerts, with how sending is going.",
+    "description": "Syslog forwarding and activity alerts, with how sending is going, and the household's\nkeep times.",
     "operationId": "activity_settings_api_v1_activity_settings_get",
     "responses": {
      "200": {
@@ -75961,6 +76195,134 @@
     ],
     "x-required-scopes": [
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/activity/summary": {
+   "get": {
+    "description": "Counts for the household's \"This week\" card (the last 7 days unless `since` is given):\nentries by kind, failed sign-ins and sign-ins from a new device.",
+    "operationId": "activity_summary_api_v1_activity_summary_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Since"
+      }
+     },
+     {
+      "in": "query",
+      "name": "until",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Until"
+      }
+     },
+     {
+      "in": "query",
+      "name": "person",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 64,
+       "title": "Person",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "address",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 80,
+       "title": "Address",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "category",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 16,
+       "title": "Category",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "trigger",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 16,
+       "title": "Trigger",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 200,
+       "title": "Q",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Activity Summary Api V1 Activity Summary Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Activity Summary",
+    "tags": [
+     "Activity"
+    ],
+    "x-required-scopes": [
+     "audit:read",
+     "activity:files"
     ]
    }
   },

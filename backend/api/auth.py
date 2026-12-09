@@ -1265,6 +1265,23 @@ class FilesView(BaseModel):
     icon_size: int = Field(default=110, ge=72, le=200)
 
 
+class ActivityPrefs(BaseModel):
+    """Activity's "For me" settings (Activity → Settings), on every device."""
+
+    open: Literal["mine", "household"] = Field(default="mine", description="The view Activity opens on.")
+    times: Literal["friendly", "exact"] = Field(
+        default="friendly", description='Times as "2 hours ago" today, or exact.'
+    )
+    mail_new_device: bool = Field(default=False, description="Also e-mail when the account signs in on a new device.")
+    # what the person marked "This was me" in Needs a look (keys from GET /api/activity/mine/attention)
+    ok: list[str] = Field(default_factory=list, max_length=40)
+
+    @field_validator("ok")
+    @classmethod
+    def _short_keys(cls, v: list[str]) -> list[str]:
+        return [str(k)[:40] for k in v]
+
+
 class UploadPrefs(BaseModel):
     """Uploads from the phone (ADR 0023): sort photos into year/month folders by the date taken."""
 
@@ -1323,6 +1340,7 @@ class MyPreferences(BaseModel):
     apps_view: Literal["table", "cards"] | None = None
     # which readings Performance's Over time chart opens on: the person's last choice, on every device
     perf_group: Literal["system", "disks", "network", "fans"] | None = None
+    activity: ActivityPrefs | None = None
     look: LookPreference | None = None
     # the person's own clock, on every device: "auto" (their browser's zone) or a zone name
     timezone: str | None = Field(default=None, max_length=64)

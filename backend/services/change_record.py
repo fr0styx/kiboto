@@ -27,7 +27,6 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from backend import config
 from backend.config import logger
 from backend.ignored_errors import ignored
 from backend.services import change_labels, table_cap
@@ -91,7 +90,10 @@ def unchanged() -> None:
 
 
 def retention_days() -> int:
-    return int(getattr(config, "AUDIT_RETENTION_DAYS", 365) or 0)
+    """The household's choice in Activity's Settings, else KIBOTO_AUDIT_RETENTION_DAYS; 0 = for ever."""
+    from backend import activity_options
+
+    return activity_options.signins_days()
 
 
 def _security_event_seen(event_type: str, status: str, *_args: Any, actor_id: str | None = None) -> None:

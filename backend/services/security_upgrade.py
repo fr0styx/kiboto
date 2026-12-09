@@ -149,7 +149,7 @@ def _grant_knowledge_scope() -> int:
 
 def _revoke_stale_wildcard_tokens() -> int:
     """'Everything' tokens whose owner is no longer a superadmin (they were never capped before)."""
-    from backend.users_db import _TOKEN_CACHE, _TOKEN_CACHE_LOCK, users_db_session
+    from backend.users_db import forget_cached_tokens, users_db_session
 
     revoked = 0
     with users_db_session(None) as conn:
@@ -164,8 +164,7 @@ def _revoke_stale_wildcard_tokens() -> int:
                 conn.execute("DELETE FROM api_tokens WHERE token_id = ?", (row["token_id"],))
                 revoked += 1
     if revoked:
-        with _TOKEN_CACHE_LOCK:
-            _TOKEN_CACHE.clear()
+        forget_cached_tokens()
     return revoked
 
 
@@ -306,6 +305,40 @@ def run_2_0_2_once() -> list[str]:
         return []
     atomic_write_json(marker, {"at": time.time(), "people": people})
     return people
+
+
+MARKER_ACTIVITY_FILES = ".security-upgrade-activity-files"
+
+
+def run_activity_files_once(db_path: str | None = None) -> bool:
+    """Storage admins read file changes in shared folders only (9 Dec answers): on an install from
+    before, Kiboto's own Storage admin role trades audit:read (everyone's sign-ins, devices and
+    addresses) for activity:files. Runs once, so a household that gives the role audit:read again
+    keeps that choice. True when the role was changed now."""
+    marker = os.path.join(config.DATA_DIR, MARKER_ACTIVITY_FILES)
+    if os.path.exists(marker):
+        return False
+    from backend.users_db import forget_cached_tokens, users_db_session
+
+    changed = False
+    try:
+        with users_db_session(db_path) as conn:
+            row = conn.execute("SELECT scopes_json FROM roles WHERE id = 'storage_admin' AND is_system = 1").fetchone()
+            scopes = json.loads(row["scopes_json"] or "[]") if row else []
+            if "audit:read" in scopes:
+                scopes = [s for s in scopes if s != "audit:read"]
+                if "activity:files" not in scopes:
+                    scopes.append("activity:files")
+                conn.execute("UPDATE roles SET scopes_json = ? WHERE id = 'storage_admin'", (json.dumps(scopes),))
+                changed = True
+    except (sqlite3.Error, ValueError, OSError):
+        logger.warning("[SecurityUpgrade] Storage admins' activity right not changed; trying at the next start")
+        return False
+    if changed:
+        forget_cached_tokens()  # cached tokens carry the role's old scopes
+        logger.info("[SecurityUpgrade] Storage admins now read file changes in shared folders only.")
+    atomic_write_json(marker, {"at": time.time(), "changed": changed})
+    return changed
 
 
 def end_forever_tokens_at_start() -> int:

@@ -275,6 +275,7 @@ def _startup_databases(_data_key_problem: Any) -> Any:
         security_upgrade.run_1_12_once()  # 1.12: two-factor accounts get their own SMB password
         security_upgrade.run_passkey_smb_once()  # passkey accounts too (OS10-SEC-5)
         security_upgrade.run_2_0_2_once()  # 2.0.2 (B2): kids and guests open only shared folders
+        security_upgrade.run_activity_files_once()  # storage admins: file changes in shared folders only
         security_upgrade.end_forever_tokens_at_start()  # every token ends, at most a year from now
     except Exception as e:
         logger.error(f"[Main] Security upgrade step failed: {e}")

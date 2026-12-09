@@ -87,7 +87,9 @@ DEFAULT_ROLES = [
             "system:view",
             "hardware:read",
             "logs:read",
-            "audit:read",
+            # file changes in shared folders only, not sign-ins, devices or addresses (9 Dec answers);
+            # an install from before gets the same through security_upgrade.run_activity_files_once
+            "activity:files",
             "ai:knowledge:read",
         ],
         "is_system": 1,
@@ -1410,6 +1412,12 @@ def _drop_if_ended_elsewhere() -> None:
     _ended_seen = stamp
 
 
+def forget_cached_tokens() -> None:
+    """Drops every cached API token, so the next request reads its role's scopes again."""
+    with _TOKEN_CACHE_LOCK:
+        _TOKEN_CACHE.clear()
+
+
 def forget_cached_sessions(user_id: str) -> None:
     """Drops a person's cached sessions, so the next request reads their account again."""
     with _SESSION_CACHE_LOCK:
@@ -1974,8 +1982,11 @@ _AUDIT_PRUNED = {"at": 0.0}
 
 
 def _prune_security_log(conn: sqlite3.Connection, now: float) -> None:
-    """Drops events older than AUDIT_RETENTION_DAYS, at most once an hour (SEC-32)."""
-    days = int(getattr(config, "AUDIT_RETENTION_DAYS", 365) or 0)
+    """Drops events older than the household's keep time (Activity's Settings, else
+    KIBOTO_AUDIT_RETENTION_DAYS), at most once an hour (SEC-32)."""
+    from backend import activity_options
+
+    days = activity_options.signins_days()
     if days <= 0 or now - _AUDIT_PRUNED["at"] < 3600:
         return
     conn.execute("DELETE FROM security_audit_log WHERE timestamp < ?", (now - days * 86400,))
