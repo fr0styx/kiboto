@@ -147,7 +147,7 @@ export function columns(notes, extra = {}) {
     {
       key: 'size',
       head: t('dh.c_size', 'Size'),
-      text: (d) => (d.capacity_bytes ? formatBytes(d.capacity_bytes) : '–'),
+      text: (d) => (d.capacity_bytes ? formatBytes(d.capacity_bytes, { si: true }) : '–'),
       value: (d) => -(Number(d.capacity_bytes) || 0),
     },
     {

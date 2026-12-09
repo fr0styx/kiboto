@@ -448,11 +448,10 @@ function renderList() {
   markNav();
 }
 
-/** "Checked 10 min ago" in the title bar (and above the list on a phone), and how many sleep. */
+/** "Checked 10 min ago" in the title bar (in the phone's bar under it), and how many sleep. */
 function renderFresh() {
   const words = checkedWords(_checked);
-  const head = _win?.querySelector('#dh-checked');
-  if (head) head.textContent = words;
+  _win?.querySelectorAll('#dh-checked, #dh-phone-checked').forEach((el) => (el.textContent = words));
   const fresh = _win?.querySelector('#dh-fresh');
   if (fresh)
     fresh.innerHTML = [
@@ -592,7 +591,7 @@ async function loadDetail(dev, wake = false) {
     const replace = needsReplacing(health);
     syncHooks(pane, { check: false, replace });
     import('./drive-check.js')
-      .then((m) => m.mountDriveCheck(pane.querySelector('#dh-newcheck'), dev))
+      .then((m) => m.mountDriveCheck(pane.querySelector('#dh-newcheck'), dev, { canRun: may(RIGHTS.test) }))
       .then((shown) => syncHooks(pane, { check: Boolean(shown), replace }))
       .catch(() => {});
     // "Copy to the spare now" for a failing drive with an empty one in the machine (ADR 0018)
@@ -679,12 +678,17 @@ function windowHtml() {
     <div class="os-window-header">
       <div class="os-window-title" id="drive-health-title">${label('dh.title', 'Drive Health')}</div>
       <span class="dh-checked" id="dh-checked" aria-live="off"></span>
-      <button type="button" class="dh-hbtn" id="drive-health-refresh" title="${label('dhh.refresh_hint', 'Reads the drives that are awake; a sleeping drive is left asleep')}" data-i18n-title="dhh.refresh_hint">${REFRESH_ICON}<span class="dh-hbtn-text" data-i18n="dhh.refresh">${label('dhh.refresh', 'Check awake drives')}</span></button>
+      <button type="button" class="dh-hbtn dh-refresh" id="drive-health-refresh" title="${label('dhh.refresh_hint', 'Reads the drives that are awake; a sleeping drive is left asleep')}" data-i18n-title="dhh.refresh_hint">${REFRESH_ICON}<span class="dh-hbtn-text" data-i18n="dhh.refresh">${label('dhh.refresh', 'Check awake drives')}</span></button>
       <button type="button" class="dh-hbtn" id="drive-health-export">${REPORT_ICON}<span class="dh-hbtn-text" data-i18n="dh.export">${label('dh.export', 'Save a report')}</span></button>
       <div class="os-window-controls">
         <button class="win-btn min-btn" id="drive-health-min" title="${label('window.minimize', 'Minimize')}" data-i18n-title="window.minimize" aria-label="${label('window.minimize', 'Minimize')}" data-i18n-aria-label="window.minimize"></button>
         <button class="win-btn close-btn" id="drive-health-close" title="${label('window.close', 'Close')}" data-i18n-title="window.close" aria-label="${label('window.close', 'Close')}" data-i18n-aria-label="window.close"></button>
       </div>
+    </div>
+    <div class="dh-phonebar">
+      <span class="dh-checked" id="dh-phone-checked" aria-live="off"></span>
+      <button type="button" class="dh-hbtn dh-refresh" data-dh-act="refresh" title="${label('dhh.refresh_hint', 'Reads the drives that are awake; a sleeping drive is left asleep')}" data-i18n-title="dhh.refresh_hint">${REFRESH_ICON}<span class="dh-hbtn-text" data-i18n="dhh.refresh">${label('dhh.refresh', 'Check awake drives')}</span></button>
+      <button type="button" class="dh-hbtn" data-dh-act="export">${REPORT_ICON}<span class="dh-hbtn-text" data-i18n="dh.export">${label('dh.export', 'Save a report')}</span></button>
     </div>
     <p id="dh-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
     <div class="dh-body">
@@ -720,6 +724,9 @@ function onWindowClick(e) {
   const hook = /** @type {HTMLElement | null} */ (target.closest('[data-dh-hook]'));
   if (hook) return void (hook.dataset.dhHook === 'check' ? win.openDriveCheck : win.openDriveReplace)?.(_selected);
   if (target.closest('[data-dh-back]')) return void showDetailView(false);
+  const act = /** @type {HTMLElement | null} */ (target.closest('[data-dh-act]'))?.dataset.dhAct;
+  if (act === 'refresh') return void checkAwake();
+  if (act === 'export') return void openReport('all');
   if (target.closest('[data-dh-nav="home"]')) return void showHome();
   if (target.closest('[data-dh-nav="settings"]')) return void showSettings();
   const retry = /** @type {HTMLElement | null} */ (target.closest('[data-dh-retry]'));
@@ -825,22 +832,22 @@ function hideWakeConfirm() {
 /** "Check awake drives": reads every awake drive again (refresh=1 probes first, never wakes one),
  *  says so on the button while it runs, then shows the new readings. */
 export async function checkAwake() {
-  const btn = /** @type {HTMLButtonElement | null} */ (_win?.querySelector('#drive-health-refresh'));
-  const text = btn?.querySelector('.dh-hbtn-text');
-  if (btn) {
-    btn.disabled = true;
-    btn.setAttribute('aria-busy', 'true');
-    if (text) text.textContent = t('dhh.checking', 'Checking…');
-  }
+  // the title bar's button, and the phone's in the bar under it
+  const btns = /** @type {HTMLButtonElement[]} */ (Array.from(_win?.querySelectorAll('.dh-refresh') || []));
+  const say = (busy) =>
+    btns.forEach((btn) => {
+      btn.disabled = busy;
+      if (busy) btn.setAttribute('aria-busy', 'true');
+      else btn.removeAttribute('aria-busy');
+      const text = btn.querySelector('.dh-hbtn-text');
+      if (text) text.textContent = busy ? t('dhh.checking', 'Checking…') : t('dhh.refresh', 'Check awake drives');
+    });
+  say(true);
   try {
     await loadDrives(true);
     if (_view === 'drive' && _selected) await loadDetail(_selected);
   } finally {
-    if (btn) {
-      btn.disabled = false;
-      btn.removeAttribute('aria-busy');
-      if (text) text.textContent = t('dhh.refresh', 'Check awake drives');
-    }
+    say(false);
   }
 }
 
@@ -887,12 +894,15 @@ export function kindText(id) {
 export function aboutHtml(id, life, notes = null) {
   const rows = [
     [t('dh.a_kind', 'Type'), kindText(id || {})],
-    [t('dh.a_size', 'Size'), id && id.capacity_bytes ? formatBytes(id.capacity_bytes) : ''],
+    [t('dh.a_size', 'Size'), id && id.capacity_bytes ? formatBytes(id.capacity_bytes, { si: true }) : ''],
     [t('dh.a_link', 'Connection'), id && id.link],
     [t('dh.a_form', 'Form factor'), id && id.form_factor],
     [t('dh.a_firmware', 'Firmware'), id && id.firmware],
     [t('dh.a_cycles', 'Times switched on'), id && id.power_cycles != null ? String(id.power_cycles) : ''],
-    [t('dh.a_written', 'Written over its life'), id && id.written_bytes ? formatBytes(id.written_bytes) : ''],
+    [
+      t('dh.a_written', 'Written over its life'),
+      id && id.written_bytes ? formatBytes(id.written_bytes, { si: true }) : '',
+    ],
     [
       t('dh.a_age', 'Powered on'),
       life && life.age_years != null

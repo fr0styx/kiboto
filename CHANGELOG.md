@@ -1234,6 +1234,12 @@ Virtual machines: copies and imports accept names with spaces, and a refused val
 
 Virtual machines: accounts that may only look no longer see Restore, Delete, Download or host buttons they would be refused.
 
+Drive health no longer offers the new-drive check to people who may only look; the check itself and its results stay visible to them.
+
+Drive health shows every size in decimal units, matching the drive's own capacity.
+
+Drive health on a phone: the refresh and report buttons sit in a bar under the title instead of overhanging it, and the window's tiny close button is gone (Back closes it).
+
 #### Changes
 
 App Center's Installed tab says how many apps run and stop in one line, has one main button (Check for updates, or Update all) and a ⋯ menu; Clean up and the Docker networks show only with the Docker details. Each app is one Tab stop, with the arrow keys inside.

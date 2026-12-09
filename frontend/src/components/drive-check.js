@@ -54,14 +54,14 @@ export function verdictSaid(run) {
 export function factsSaid(run) {
   const facts = [
     t('dc.f_read', 'Read {done} of {size}', {
-      done: formatBytes(run.read_bytes || 0),
-      size: formatBytes(run.size_bytes || 0),
+      done: formatBytes(run.read_bytes || 0, { si: true }),
+      size: formatBytes(run.size_bytes || 0, { si: true }),
     }),
   ];
   if (run.ended && run.started)
     facts.push(t('dc.f_took', 'took {time}', { time: formatUptime(Math.max(0, run.ended - run.started)) }));
   if (run.slowest_bps)
-    facts.push(t('dc.f_slowest', 'slowest stretch {speed}/s', { speed: formatBytes(run.slowest_bps) }));
+    facts.push(t('dc.f_slowest', 'slowest stretch {speed}/s', { speed: formatBytes(run.slowest_bps, { si: true }) }));
   facts.push(
     t(
       'dc.f_bad',
@@ -78,7 +78,7 @@ export function factsSaid(run) {
 export function progressSaid(run) {
   const pct = run.size_bytes ? Math.floor(((run.read_bytes || 0) * 100) / run.size_bytes) : 0;
   const parts = [t('dc.p_pct', '{value} % read', { value: pct })];
-  if (run.speed_bps) parts.push(`${formatBytes(run.speed_bps)}/s`);
+  if (run.speed_bps) parts.push(`${formatBytes(run.speed_bps, { si: true })}/s`);
   if (run.eta_secs) parts.push(t('dc.p_left', 'about {time} left', { time: formatUptime(run.eta_secs) }));
   return parts.join(' · ');
 }
@@ -133,7 +133,9 @@ export function fullCheckLines(drive) {
   return out;
 }
 
-function draw(box, drive) {
+/** `canRun`: whoever may start and stop a check (storage:admin, as the server asks); others see the
+ *  check going and the results, without buttons the server would refuse. */
+function draw(box, drive, canRun = true) {
   const kids = [
     el('h4', { textContent: t('dc.title', 'Check this new drive') }),
     el('p', {
@@ -158,9 +160,9 @@ function draw(box, drive) {
     kids.push(
       bar,
       el('p', { className: 'dh-hint', id: 'dc-progress', textContent: progressSaid(run) }),
-      el('div', { className: 'dh-test-buttons' }, stop)
+      ...(canRun ? [el('div', { className: 'dh-test-buttons' }, stop)] : [])
     );
-  } else if (drive.free && !drive.burn_in) {
+  } else if (canRun && drive.free && !drive.burn_in) {
     const start = el('button', {
       type: 'button',
       className: 'btn-pill-toggle is-primary',
@@ -188,10 +190,10 @@ function draw(box, drive) {
 }
 
 /**
- * Draws the section for this drive: shown when the drive may be checked, is being checked, or has
- * a result. Returns true when it is shown.
+ * Draws the section for this drive: shown when the drive may be checked (and `canRun`: the person
+ * may start a check, storage:admin), is being checked, or has a result. Returns true when it is shown.
  */
-export async function mountDriveCheck(box, dev) {
+export async function mountDriveCheck(box, dev, { canRun = true } = {}) {
   stopLooking();
   if (!box || !dev) return false;
   /** @type {any} */
@@ -207,14 +209,15 @@ export async function mountDriveCheck(box, dev) {
     box.hidden = true;
     return false;
   }
-  if (!drive || !(drive.free || drive.check || drive.last || drive.burn_in || (drive.certificates || []).length)) {
+  const offered = canRun && drive?.free; // a free drive only matters to whoever may check it
+  if (!drive || !(offered || drive.check || drive.last || drive.burn_in || (drive.certificates || []).length)) {
     box.hidden = true; // a drive in use, never checked: the section is not for it
     return false;
   }
   const again = async () => {
     if (!box.isConnected) return stopLooking();
     try {
-      if (await load()) draw(box, drive);
+      if (await load()) draw(box, drive, canRun);
     } catch {
       return; // the next look tries again
     }
@@ -225,7 +228,7 @@ export async function mountDriveCheck(box, dev) {
     stopLooking();
     if (going()) _timer = setInterval(again, POLL_MS);
   };
-  draw(box, drive);
+  draw(box, drive, canRun);
   watch();
   if (!box.dataset.bound) {
     box.dataset.bound = '1';

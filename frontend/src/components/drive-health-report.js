@@ -253,7 +253,7 @@ export function driveReportText({ drive, detail, tests, history, notes, now = ne
       line(t('dh.a_firmware', 'Firmware'), id.firmware),
       line(
         t('dh.a_size', 'Size'),
-        id.capacity_bytes || d.capacity_bytes ? formatBytes(id.capacity_bytes || d.capacity_bytes) : ''
+        id.capacity_bytes || d.capacity_bytes ? formatBytes(id.capacity_bytes || d.capacity_bytes, { si: true }) : ''
       ),
       line(t('dh.rep_device', 'Device'), [d.dev, d.role].filter(Boolean).join(', ')),
       line(t('dh.r_hours', 'Hours powered on'), detail?.power_on_hours ?? d.power_on_hours),

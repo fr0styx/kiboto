@@ -130,8 +130,8 @@ export function ioHtml(d) {
   return html`<p>${ioWords(d)}</p>
     <p class="dh-hint">
       ${t('dhh.io_total', 'Since the machine started: {read} read, {written} written.', {
-        read: formatBytes(d.total_read_bytes || 0),
-        written: formatBytes(d.total_write_bytes || 0),
+        read: formatBytes(d.total_read_bytes || 0, { si: true }),
+        written: formatBytes(d.total_write_bytes || 0, { si: true }),
       })}
     </p>`;
 }
@@ -183,7 +183,7 @@ export function wearHtml(e, c = null) {
     [
       t('dhh.w_written', 'Written over its life'),
       c && c.bytes_written != null
-        ? formatBytes(Number(c.bytes_written))
+        ? formatBytes(Number(c.bytes_written), { si: true })
         : e?.tbw_tb != null
           ? `${formatNumber(e.tbw_tb)} TB`
           : '',
@@ -191,7 +191,7 @@ export function wearHtml(e, c = null) {
     [
       t('dhh.w_read', 'Read over its life'),
       c && c.bytes_read != null
-        ? formatBytes(Number(c.bytes_read))
+        ? formatBytes(Number(c.bytes_read), { si: true })
         : e?.tbr_tb != null
           ? `${formatNumber(e.tbr_tb)} TB`
           : '',

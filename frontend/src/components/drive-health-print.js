@@ -43,7 +43,7 @@ function identitySection(d, detail, health, notes) {
     [t('dh.a_firmware', 'Firmware'), id.firmware],
     [
       t('dh.a_size', 'Size'),
-      id.capacity_bytes || d.capacity_bytes ? formatBytes(id.capacity_bytes || d.capacity_bytes) : '',
+      id.capacity_bytes || d.capacity_bytes ? formatBytes(id.capacity_bytes || d.capacity_bytes, { si: true }) : '',
     ],
     [t('dh.rep_device', 'Device'), [d.dev, d.role].filter(Boolean).join(', ')],
     [t('dh.r_hours', 'Hours powered on'), detail?.power_on_hours ?? d.power_on_hours],

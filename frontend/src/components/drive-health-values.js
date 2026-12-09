@@ -149,7 +149,7 @@ export function takenOutBox(drives, notes, onForget) {
     const n = (notes && notes[d.serial]) || {};
     const bits = [
       d.serial,
-      d.capacity_bytes ? formatBytes(d.capacity_bytes) : '',
+      d.capacity_bytes ? formatBytes(d.capacity_bytes, { si: true }) : '',
       d.label_key ? labelText(d) : '',
       t('dh.retired_seen', 'last seen {date}', { date: when(d.last_seen) }),
       n.warranty_until ? `${t('dh.n_warranty', 'Warranty')}: ${warrantyText(n.warranty_until)}` : '',
