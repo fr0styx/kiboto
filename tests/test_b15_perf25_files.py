@@ -76,6 +76,9 @@ def test_a_sleeping_disk_is_answered_from_the_index_without_touching_it(tree, tm
         _allow_all(),
         patch.object(search, "_asleep", lambda root: True),
         patch("backend.services.rag_engine._RAG_ENGINE", engine),
+        # os.scandir is patched process-wide, so the protected-folder list must not be discovered (by walking the
+        # real roots) inside this block; whether another test already cached it depends on test order.
+        patch("backend.fsutil._PROTECTED", []),
         patch.object(search.os, "scandir", no_disk),
     ):
         found, partial = search._search([str(tree)], "REPORT".lower(), True, None)
