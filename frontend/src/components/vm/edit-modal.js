@@ -288,7 +288,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
               <input type="checkbox" id="vm-edit-override-toggle" ${targetVm.override_active ? 'checked' : ''} />
               <span>${t('vmd.override', 'Advanced: ignore the NAS’s reserve')}</span>
             </label>
-            <span id="vm-edit-override-pill" style="display: ${targetVm.override_active ? 'inline-block' : 'none'}; font-size: var(--kb-fs-xs); padding: 2px 6px; border-radius: 4px; background: rgba(245,158,11,0.2); color: var(--kb-text-warn); border: 1px solid rgba(245,158,11,0.4);">
+            <span id="vm-edit-override-pill" style="display: ${targetVm.override_active ? 'inline-block' : 'none'}; font-size: var(--kb-fs-xs); padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--kb-text-warn) 20%, transparent); color: var(--kb-text-warn); border: 1px solid color-mix(in srgb, var(--kb-text-warn) 40%, transparent);">
               ${ico('⚡')} ${t('vmd.bypassed', 'NAS reserve ignored')}
             </span>
           </div>
@@ -305,7 +305,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
             <span>1 vCPU</span>
             <span>${t('vmd.thread_limit', 'Physical limit: {count, plural, one {# thread} other {# threads}}', { count: hostThreads })}</span>
           </div>
-          <div id="vm-edit-overcommit-warning" style="display: ${(targetVm.vcpus || 2) > hostThreads ? 'block' : 'none'}; margin-top: 8px; font-size: var(--kb-fs-xs); padding: 6px 10px; border-radius: 4px; background: rgba(245,158,11,0.15); color: var(--kb-text-warn); border: 1px solid rgba(245,158,11,0.3);">
+          <div id="vm-edit-overcommit-warning" style="display: ${(targetVm.vcpus || 2) > hostThreads ? 'block' : 'none'}; margin-top: 8px; font-size: var(--kb-fs-xs); padding: 6px 10px; border-radius: 4px; background: color-mix(in srgb, var(--kb-text-warn) 15%, transparent); color: var(--kb-text-warn); border: 1px solid color-mix(in srgb, var(--kb-text-warn) 30%, transparent);">
             ${ico('⚠️')} ${t('vmd.over_threads', 'More cores than the host has threads: busy moments may slow the VM down.')}
           </div>
         </div>
@@ -758,7 +758,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
     };
     const PCI_HIDDEN_CLASSES = new Set(['0600', '0601', '0604']); // host/ISA/PCI bridges
     const pciNote = (text, warn = false) =>
-      `<div class="vm-pci-note${warn ? ' warn' : ''}" style="font-size: var(--kb-fs-xs); padding: 6px 10px; border-radius: 4px; background: ${warn ? 'rgba(245,158,11,0.12)' : 'rgba(0,0,0,0.2)'}; color: ${warn ? '#fbbf24' : 'var(--muted)'};">${escapeHtml(text)}</div>`;
+      `<div class="vm-pci-note${warn ? ' warn' : ''}" style="font-size: var(--kb-fs-xs); padding: 6px 10px; border-radius: 4px; background: ${warn ? 'color-mix(in srgb, var(--kb-text-warn) 12%, transparent)' : 'var(--kb-shade-20)'}; color: ${warn ? 'var(--kb-text-warn)' : 'var(--muted)'};">${escapeHtml(text)}</div>`;
     const renderPciList = (data) => {
       if (!pciList) return;
       if (!data || !data.iommu_enabled) {
@@ -811,7 +811,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
             <span class="vme-bold-strong">${escapeHtml(kind)}</span>
             <span class="vme-accent-mono">${escapeHtml(slot)}</span>
             <span class="vme-muted-grow">${escapeHtml(dev.name || '')}</span>
-            <span class="vm-pci-driver" style="font-size: var(--kb-fs-xs); color: ${ready ? '#34d399' : '#fbbf24'}; white-space: nowrap;">${escapeHtml(driverText)}</span>
+            <span class="vm-pci-driver" style="font-size: var(--kb-fs-xs); color: ${ready ? 'var(--kb-text-ok)' : 'var(--kb-text-warn)'}; white-space: nowrap;">${escapeHtml(driverText)}</span>
           </label>
         `);
         }

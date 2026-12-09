@@ -439,6 +439,8 @@ function wireCard(card) {
 /** Draws the cards; a card is rebuilt only when its layout changes, else its numbers are patched.
  *  A card whose menu is open keeps its markup until the menu closes. */
 export function renderVmGrid(vms) {
+  // an open screen's Power menu follows the list (console-extras.js)
+  window.dispatchEvent(new CustomEvent('vm-list-updated'));
   const grid = document.getElementById('vm-grid');
   const emptyState = document.getElementById('vm-empty-state');
   const summary = document.getElementById('vm-summary');

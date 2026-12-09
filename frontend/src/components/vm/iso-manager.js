@@ -244,7 +244,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
               <span class="vmi-accent" id="upload-rate">0 MB/s</span>
             </div>
             <div class="vmi-box-2">
-              <div id="upload-progress-bar" style="width: 0%; height: 100%; background: #10b981; transition: width 0.15s;"></div>
+              <div id="upload-progress-bar" style="width: 0%; height: 100%; background: var(--kb-text-ok); transition: width 0.15s;"></div>
             </div>
           </div>
 
@@ -617,11 +617,11 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
           <!-- Download Progress Bar (Hidden by default or shown if in-flight) -->
           <div id="prog-wrap-${item.id}" style="${inStorage ? 'display: block;' : 'display: none;'} margin-bottom: 10px;">
             <div class="vmi-row-xs-2">
-              <span id="prog-stat-${item.id}" style="color: ${inStorage ? '#34d399' : '#4fd8c4'};">${inStorage ? escapeHtml(t('viso.dl_to', 'Downloaded to {path}', { path: dirOf() })) : t('viso.ready', 'Ready')}</span>
+              <span id="prog-stat-${item.id}" style="color: ${inStorage ? 'var(--kb-text-ok)' : 'var(--kb-text-accent)'};">${inStorage ? escapeHtml(t('viso.dl_to', 'Downloaded to {path}', { path: dirOf() })) : t('viso.ready', 'Ready')}</span>
               <span class="vmi-bold-strong" id="prog-pct-${item.id}">${inStorage ? '100%' : '0%'}</span>
             </div>
             <div class="vmi-box-3">
-              <div id="prog-bar-${item.id}" style="width: ${inStorage ? '100%' : '0%'}; height: 100%; background: ${inStorage ? '#10b981' : '#33cdb8'}; transition: width 0.2s;"></div>
+              <div id="prog-bar-${item.id}" style="width: ${inStorage ? '100%' : '0%'}; height: 100%; background: ${inStorage ? 'var(--kb-text-ok)' : 'var(--kb-text-accent)'}; transition: width 0.2s;"></div>
             </div>
           </div>
 

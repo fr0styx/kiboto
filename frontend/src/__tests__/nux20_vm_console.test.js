@@ -57,7 +57,7 @@ describe('console window (NUX-20)', () => {
     openVmConsole('vc1', 'files', 'gui');
     const win = document.getElementById('vm-console-window');
     expect(win.querySelector('#vm-console-title-text').textContent).toContain('VM Console: files');
-    expect(win.querySelector('#btn-vnc-keys').textContent.trim()).toBe('Send key ▾');
+    expect(win.querySelector('#btn-vnc-keys').textContent.trim()).toBe('Keyboard shortcuts ▾');
     expect(win.querySelector('[data-key="Super"]').textContent).toBe('Super / Windows key');
     expect(win.querySelector('[data-key="F12"]').textContent).toBe('F12 (boot menu)');
     expect(win.querySelector('#btn-vnc-clipboard').textContent.trim()).toBe('📋 Paste text');

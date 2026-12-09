@@ -17,7 +17,8 @@ COMPONENTS = os.path.join(ROOT, "frontend", "src", "components")
 # each lazy sheet, and the modules that load it (the first one to load brings it)
 LAZY = {
     "management-lazy.css": [os.path.join(COMPONENTS, "management.js")],
-    "vm-lazy.css": [os.path.join(COMPONENTS, "vm-manager.js")],
+    # the RDP window opens on its own after a reload (dock/apps.js), so it brings the sheet too
+    "vm-lazy.css": [os.path.join(COMPONENTS, "vm-manager.js"), os.path.join(COMPONENTS, "vm", "remote-desktop.js")],
     "files-lazy.css": [os.path.join(COMPONENTS, "file-manager.js"), os.path.join(COMPONENTS, "file-preview-modal.js")],
     "viewer-lazy.css": [os.path.join(COMPONENTS, "file-preview-modal.js")],
     "containers-lazy.css": [

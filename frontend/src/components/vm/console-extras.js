@@ -11,6 +11,7 @@ import { vmState } from './state.js';
 import { openVmDialog } from './dialog.js';
 import { clipboardOn, refusalText } from './words.js';
 import { bindMenu, menuHtml } from './menu.js';
+import { mayManageVms } from './rights.js';
 import * as con from './console.js';
 
 /** Keyboard layouts the server can type in (QEMU key maps). */
@@ -76,12 +77,51 @@ export function extraItems(clipboard, fit = true) {
   return items;
 }
 
+/** The extras as plain buttons in the toolbar's "⋯" panel (vmui-b: no menu inside a menu). */
 function extrasHtml(clipboard, fit) {
-  return html`<span class="vmx-con-extras">${menuHtml({
-    id: 'vmx-con-more',
-    label: t('vmx.more', 'More'),
-    items: extraItems(clipboard, fit),
-  })}</span>`;
+  return html`<div class="vmx-con-extras" role="group">
+    ${extraItems(clipboard, fit).map(
+      (it) => html`<button type="button" class="btn-console-act" data-cmd="${it.cmd}">${it.label}</button>`
+    )}
+  </div>`;
+}
+
+/** The power commands the console offers for a machine in this state (none without the right). */
+export function powerItems(vm, manage = mayManageVms()) {
+  if (!manage || !vm) return [];
+  const state = String(vm.state || 'stopped');
+  if (state === 'running')
+    return [
+      { cmd: 'stop', label: t('vmm.shutdown', 'Shut down') },
+      { cmd: 'restart', label: t('vmm.restart', 'Restart') },
+      { cmd: 'pause', label: t('vm.pause', 'Pause') },
+      { cmd: 'force_off', label: t('vmm.force_stop', 'Turn off now'), danger: true },
+    ];
+  if (state === 'paused')
+    return [
+      { cmd: 'resume', label: t('vm.resume', 'Resume') },
+      { cmd: 'force_off', label: t('vmm.force_stop', 'Turn off now'), danger: true },
+    ];
+  if (state === 'shutting_down')
+    return [{ cmd: 'force_off', label: t('vmm.force_stop', 'Turn off now'), danger: true }];
+  return [{ cmd: 'start', label: t('vm.start', 'Start') }];
+}
+
+/** The Power menu beside Full screen: shut down, restart, pause or turn off without leaving the screen. */
+export function mountPower(win, vmId) {
+  win.querySelector('.vmx-con-power')?.remove();
+  const items = powerItems(vmState.list.find((v) => v.id === vmId));
+  if (!items.length) return;
+  win
+    .querySelector('#btn-vnc-fullscreen')
+    ?.insertAdjacentHTML(
+      'beforebegin',
+      String(
+        html`<span class="vmx-con-power">${menuHtml({ id: 'vmx-con-power', label: t('vcon.power', 'Power'), items })}</span>`
+      )
+    );
+  const wrap = /** @type {HTMLElement | null} */ (win.querySelector('.vmx-con-power .vmx-menu-wrap'));
+  if (wrap) bindMenu(wrap, (cmd) => vmState.act?.(win._vmId || vmId, cmd));
 }
 
 function keybarHtml() {
@@ -204,19 +244,28 @@ export function mountConsoleExtras(win, vmId) {
   const clip = clipboardOn(vmState.list.find((v) => v.id === vmId));
   const fit = win.dataset.vmxFit !== '0';
   win.querySelector('.vmx-con-extras')?.remove();
-  win.querySelector('#btn-vnc-popout')?.insertAdjacentHTML('beforebegin', String(extrasHtml(clip, fit)));
-  const wrap = /** @type {HTMLElement | null} */ (win.querySelector('.vmx-con-extras .vmx-menu-wrap'));
-  if (wrap) {
-    bindMenu(wrap, (cmd) => {
-      const id = win._vmId || vmId;
-      if (cmd === 'type') openTypeDialog(id);
-      else if (cmd === 'clip-get') clipGet(id);
-      else if (cmd === 'clip-send') clipSend(id);
-      else if (cmd === 'scale-actual' || cmd === 'scale-fit') {
-        setScale(win, cmd === 'scale-fit');
-        mountConsoleExtras(win, id);
-      }
-    });
+  const panel = win.querySelector('#vmcon-more-panel');
+  if (panel) panel.insertAdjacentHTML('afterbegin', String(extrasHtml(clip, fit)));
+  else win.querySelector('#btn-vnc-popout')?.insertAdjacentHTML('beforebegin', String(extrasHtml(clip, fit)));
+  win.querySelector('.vmx-con-extras')?.addEventListener('click', (e) => {
+    const cmd = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-cmd]'))?.dataset
+      .cmd;
+    const id = win._vmId || vmId;
+    if (cmd === 'type') openTypeDialog(id);
+    else if (cmd === 'clip-get') clipGet(id);
+    else if (cmd === 'clip-send') clipSend(id);
+    else if (cmd === 'scale-actual' || cmd === 'scale-fit') {
+      setScale(win, cmd === 'scale-fit');
+      mountConsoleExtras(win, id);
+    }
+  });
+  mountPower(win, vmId);
+  if (!win.dataset.vmxPowerWatch) {
+    // the menu follows the machine's state while the screen is open
+    win.dataset.vmxPowerWatch = '1';
+    const follow = () => win.isConnected && mountPower(win, win._vmId || vmId);
+    window.addEventListener('vm-updated', follow);
+    window.addEventListener('vm-list-updated', follow);
   }
   if (!win.querySelector('.vmx-keybar')) {
     win.querySelector('.vm-console-toolbar')?.insertAdjacentHTML('afterend', String(keybarHtml()));

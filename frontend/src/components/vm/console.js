@@ -84,8 +84,7 @@ export function setConsoleFocus(focused) {
   if (pill) {
     if (focused) {
       setIconLabel(pill, '⌨️', t('ui.captured', 'Captured'));
-      pill.style.color = '#4fd8c4';
-      pill.style.borderColor = 'rgba(51, 205, 184, 0.4)';
+      pill.classList.add('is-captured'); // colours from the theme (vmui-b)
       pill.setAttribute(
         'title',
         t(
@@ -95,8 +94,7 @@ export function setConsoleFocus(focused) {
       );
     } else {
       setIconLabel(pill, '⌨️', t('ui.click_to_capture', 'Click to capture'));
-      pill.style.color = 'var(--muted)';
-      pill.style.borderColor = 'rgba(255, 255, 255, 0.1)';
+      pill.classList.remove('is-captured');
       pill.setAttribute(
         'title',
         t('vcon.kbd_released', 'Keyboard released to the desktop. Click the console to capture it.')
@@ -712,9 +710,11 @@ async function initRealVncClient(container, vmId, vmName) {
 
       rfb.addEventListener('connect', () => {
         setConsoleStatus(statusPill, 'live');
+        // the screen's real size, read from the machine: never a made-up figure (vmui-b)
         const resStat = document.getElementById('vm-console-resolution-stat');
         if (resStat && rfb._fbWidth) {
           resStat.textContent = `${rfb._fbWidth} × ${rfb._fbHeight}`;
+          resStat.hidden = false;
         }
         showToast(t('toast.connected_to_display', 'Connected to {vmName} display', { vmName: vmName }), 'success');
 
@@ -910,23 +910,16 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
                 <span>${t('vm.mode_tty', 'Serial TTY')}</span>
               </button>
             </div>
-            <span class="toolbar-stat"><span class="stat-dot-pulse"></span> 60 FPS</span>
-            <span class="toolbar-stat" id="vm-console-resolution-stat">${initialMode === 'cli' ? '80 × 25 TTY' : '1920 × 1080'}</span>
-            <span class="toolbar-stat" id="vm-console-adapter-stat" style="color: ${initialMode === 'cli' ? '#34d399' : '#4fd8c4'};">${initialMode === 'cli' ? 'Serial TTY' : 'VirtIO-GPU'}</span>
-            <span class="toolbar-stat" id="vm-console-kbd-pill" style="color: var(--kb-text-accent); font-weight: 500; cursor: pointer;" title="${t('ui.keyboard_captured_by_vm_console', 'Keyboard captured by VM console. Click outside or minimize to release.')}"><span aria-hidden="true">⌨️</span> ${t('ui.captured', 'Captured')}</span>
+            <span class="toolbar-stat" id="vm-console-resolution-stat" hidden></span>
+            <span class="toolbar-stat vmcon-kbd-pill" id="vm-console-kbd-pill" title="${t('ui.keyboard_captured_by_vm_console', 'Keyboard captured by VM console. Click outside or minimize to release.')}"><span aria-hidden="true">⌨️</span> ${t('ui.captured', 'Captured')}</span>
           </div>
           <div class="console-toolbar-right">
-            <button class="btn-console-act" id="btn-vnc-softkbd" title="${t('vm.soft_kbd', 'Keyboard')}" data-i18n-title="vm.soft_kbd">
-              <span>⌨️ ${t('vm.soft_kbd', 'Keyboard')}</span>
-            </button>
-            <button class="btn-console-act" id="btn-vnc-cad" title="${t('ui.send_ctrl_alt_del', 'Send ctrl+alt+del')}" data-i18n-title="ui.send_ctrl_alt_del">
-              <span translate="no">Ctrl+Alt+Del</span>
-            </button>
-            <div class="dropdown-sendkey-wrap" style="position: relative;">
-              <button class="btn-console-act" id="btn-vnc-keys" title="${t('ui.send_special_key', 'Send special key')}" data-i18n-title="ui.send_special_key">
-                <span>${t('vcon.send_key', 'Send key')} ${ico('▾')}</span>
+            <div class="dropdown-sendkey-wrap">
+              <button class="btn-console-act" id="btn-vnc-keys" aria-haspopup="true" aria-controls="menu-vnc-keys" title="${t('vcon.shortcuts_title', 'Send a key or shortcut to the machine')}" data-i18n-title="vcon.shortcuts_title">
+                <span>${t('vcon.shortcuts', 'Keyboard shortcuts')} ${ico('▾')}</span>
               </button>
               <div id="menu-vnc-keys" class="vnc-keys-menu" style="display: none;">
+                <button class="vnc-key-item" id="btn-vnc-cad" translate="no">Ctrl+Alt+Del</button>
                 <button class="vnc-key-item" data-key="Tab" translate="no">Tab</button>
                 <button class="vnc-key-item" data-key="Escape" translate="no">Escape</button>
                 <button class="vnc-key-item" data-key="Ctrl+C" translate="no">Ctrl + C</button>
@@ -937,24 +930,34 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
             <button class="btn-console-act" id="btn-vnc-clipboard" title="${t('ui.paste_text_to_guest', 'Paste text to guest')}" data-i18n-title="ui.paste_text_to_guest">
               <span>${ico('📋')} ${t('vcon.paste', 'Paste text')}</span>
             </button>
-            <button class="btn-console-act" id="btn-vnc-share" title="${t('vmshare.button', 'Share screen')}" data-i18n-title="vmshare.button">
-              <span>${t('vmshare.button', 'Share screen')}</span>
-            </button>
-            <button class="btn-console-act" id="btn-vnc-desktop-app" title="${t('vmdesk.button', 'Desktop app')}" data-i18n-title="vmdesk.button">
-              <span>${t('vmdesk.button', 'Desktop app')}</span>
-            </button>
-            <button class="btn-console-act" id="btn-vnc-rdp" hidden title="${t('vmrdp.button', 'Remote desktop (RDP)')}" data-i18n-title="vmrdp.button">
-              <span>${t('vmrdp.button', 'Remote desktop (RDP)')}</span>
-            </button>
-            <button class="btn-console-act" id="btn-vnc-popout" title="${t('vm.popout', 'Separate window')}" data-i18n-title="vm.popout">
-              <span>↗ ${t('vm.popout', 'Separate window')}</span>
-            </button>
-            <button class="btn-console-act" id="btn-vnc-reconnect" title="${t('ui.reconnect_stream', 'Reconnect stream')}" data-i18n-title="ui.reconnect_stream">
-              <span>${ico('↻')} ${t('vcon.reconnect', 'Reconnect')}</span>
-            </button>
             <button class="btn-console-act" id="btn-vnc-fullscreen" title="${t('ctx.fullscreen', 'Toggle fullscreen')}" data-i18n-title="ctx.fullscreen">
               <span>${ico('⛶')} ${t('vcon.fullscreen', 'Full screen')}</span>
             </button>
+            <div class="vmcon-more-wrap">
+              <button class="btn-console-act" id="btn-vnc-more" aria-haspopup="true" aria-expanded="false" aria-controls="vmcon-more-panel" title="${t('vcon.more', 'More')}" data-i18n-title="vcon.more" aria-label="${t('vcon.more', 'More')}" data-i18n-aria-label="vcon.more">
+                <span aria-hidden="true">⋯</span>
+              </button>
+              <div class="vmcon-more" id="vmcon-more-panel" role="group" aria-label="${t('vcon.more', 'More')}" data-i18n-aria-label="vcon.more" hidden>
+                <button class="btn-console-act" id="btn-vnc-softkbd" title="${t('vm.soft_kbd', 'Keyboard')}" data-i18n-title="vm.soft_kbd">
+                  <span>⌨️ ${t('vm.soft_kbd', 'Keyboard')}</span>
+                </button>
+                <button class="btn-console-act" id="btn-vnc-share" title="${t('vmshare.button', 'Share screen')}" data-i18n-title="vmshare.button">
+                  <span>${t('vmshare.button', 'Share screen')}</span>
+                </button>
+                <button class="btn-console-act" id="btn-vnc-desktop-app" title="${t('vmdesk.button', 'Desktop app')}" data-i18n-title="vmdesk.button">
+                  <span>${t('vmdesk.button', 'Desktop app')}</span>
+                </button>
+                <button class="btn-console-act" id="btn-vnc-rdp" hidden title="${t('vmrdp.button', 'Remote desktop (RDP)')}" data-i18n-title="vmrdp.button">
+                  <span>${t('vmrdp.button', 'Remote desktop (RDP)')}</span>
+                </button>
+                <button class="btn-console-act" id="btn-vnc-popout" title="${t('vm.popout', 'Separate window')}" data-i18n-title="vm.popout">
+                  <span>↗ ${t('vm.popout', 'Separate window')}</span>
+                </button>
+                <button class="btn-console-act" id="btn-vnc-reconnect" title="${t('ui.reconnect_stream', 'Reconnect stream')}" data-i18n-title="ui.reconnect_stream">
+                  <span>${ico('↻')} ${t('vcon.reconnect', 'Reconnect')}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1247,9 +1250,11 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
           });
           return;
         }
-        menuKeys.style.display = menuKeys.style.display === 'none' ? 'block' : 'none';
+        const opening = menuKeys.style.display === 'none';
+        menuKeys.style.display = opening ? 'block' : 'none';
+        btnKeys.setAttribute('aria-expanded', opening ? 'true' : 'false');
       };
-      consoleWin.querySelectorAll('.vnc-key-item').forEach((item) => {
+      consoleWin.querySelectorAll('.vnc-key-item[data-key]').forEach((item) => {
         item.onclick = (e) => {
           e.stopPropagation();
           const key = item.dataset.key;
@@ -1270,7 +1275,10 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
     // Ctrl+Alt+Del
     const btnCad = consoleWin.querySelector('#btn-vnc-cad');
     if (btnCad) {
-      btnCad.onclick = () => {
+      btnCad.onclick = (e) => {
+        e?.stopPropagation?.();
+        const keysMenu = /** @type {HTMLElement | null} */ (consoleWin.querySelector('#menu-vnc-keys'));
+        if (keysMenu) keysMenu.style.display = 'none';
         if (_activeRfb && typeof _activeRfb.sendCtrlAltDel === 'function') {
           _activeRfb.sendCtrlAltDel();
         }
@@ -1281,6 +1289,35 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
           'info'
         );
       };
+    }
+
+    // "⋯": the commands used less often, in a panel that closes after a choice, on Escape or a click
+    // elsewhere (vmui-b: the toolbar showed every command at once and overflowed on a phone)
+    const btnMore = /** @type {HTMLElement | null} */ (consoleWin.querySelector('#btn-vnc-more'));
+    const morePanel = /** @type {HTMLElement | null} */ (consoleWin.querySelector('#vmcon-more-panel'));
+    if (btnMore && morePanel) {
+      const showMore = (open, focusButton = false) => {
+        morePanel.hidden = !open;
+        btnMore.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) /** @type {HTMLElement | null} */ (morePanel.querySelector('button:not([hidden])'))?.focus();
+        else if (focusButton) btnMore.focus();
+      };
+      btnMore.onclick = (e) => {
+        e.stopPropagation();
+        showMore(morePanel.hidden);
+      };
+      morePanel.addEventListener('click', (e) => {
+        if (/** @type {HTMLElement} */ (e.target).closest('button')) showMore(false);
+      });
+      morePanel.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          showMore(false, true);
+        }
+      });
+      document.addEventListener('click', (e) => {
+        if (!morePanel.hidden && !morePanel.contains(/** @type {Node} */ (e.target))) showMore(false);
+      });
     }
 
     // Fullscreen
@@ -1413,8 +1450,7 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
     consoleWin._activeMode = mode;
     const btnGui = consoleWin.querySelector('#btn-console-mode-gui');
     const btnCli = consoleWin.querySelector('#btn-console-mode-cli');
-    const resStat = consoleWin.querySelector('#vm-console-resolution-stat');
-    const adpStat = consoleWin.querySelector('#vm-console-adapter-stat');
+    const resStat = /** @type {HTMLElement | null} */ (consoleWin.querySelector('#vm-console-resolution-stat'));
     const titleTxt = consoleWin.querySelector('#vm-console-title-text');
 
     const vncWrap = consoleWin.querySelector('#vm-vnc-container');
@@ -1425,11 +1461,7 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
     if (mode === 'gui') {
       if (btnGui) btnGui.classList.add('active');
       if (btnCli) btnCli.classList.remove('active');
-      if (resStat) resStat.textContent = '1920 × 1080';
-      if (adpStat) {
-        adpStat.textContent = t('vm.display_virtio_gpu', 'VirtIO-GPU');
-        adpStat.style.color = '#4fd8c4';
-      }
+      if (resStat) resStat.hidden = true; // until the screen says its size
       if (titleTxt)
         titleTxt.textContent = t('vcon.title_mode', 'VM Console: {name} ({mode})', {
           name: consoleWin._vmName || vmName,
@@ -1456,11 +1488,7 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
     } else {
       if (btnCli) btnCli.classList.add('active');
       if (btnGui) btnGui.classList.remove('active');
-      if (resStat) resStat.textContent = '80 × 25 TTY';
-      if (adpStat) {
-        adpStat.textContent = t('vm.mode_tty', 'Serial TTY');
-        adpStat.style.color = '#34d399';
-      }
+      if (resStat) resStat.hidden = true;
       if (titleTxt)
         titleTxt.textContent = t('vcon.title_mode', 'VM Console: {name} ({mode})', {
           name: consoleWin._vmName || vmName,
@@ -1566,6 +1594,10 @@ if (typeof window !== 'undefined' && !window._vmConsoleGlobalCaptureBound) {
       }
       const isFocused = cw.dataset.focused === 'true' || cw.contains(document.activeElement);
       if (!isFocused) return;
+      // keys pressed on the toolbar, its menus and the phone key row belong to them (Tab, the
+      // arrows, Escape), not to the machine (vmui-b)
+      const onBar = /** @type {HTMLElement | null} */ (e.target)?.closest?.('.vm-console-toolbar, .vmx-keybar');
+      if (onBar) return;
 
       const activeTag = document.activeElement?.tagName?.toLowerCase();
       if (

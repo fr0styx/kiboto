@@ -1711,6 +1711,7 @@ export default {
   "vmp.n_ha": "Home Assistant OS comes as a ready-made disk. If \"Ready-made disk\" shows none, download Home Assistant OS from the ISO catalog first.",
   "vmp.n_win11": "Windows 11 needs UEFI and a TPM: both are set. Choose the Windows installer as the boot ISO, and virtio-win (from the ISO catalog) as the driver disc, so Windows Setup can see its disk.",
   "vmx.m_details": "Details and live graphs",
+  "vmx.more": "More",
   "voff.cancel": "Cancel",
   "voff.save_hint": "Makes a smaller copy (720p) on the NAS that you can download to your phone.",
   "vsn.disk": "Disk only",

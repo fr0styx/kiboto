@@ -300,7 +300,8 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       expect(consoleWin.querySelector('#btn-console-mode-gui')).not.toBeNull();
       expect(consoleWin.querySelector('#btn-console-mode-cli')).not.toBeNull();
       expect(consoleWin.querySelector('#vm-console-resolution-stat')).not.toBeNull();
-      expect(consoleWin.querySelector('#vm-console-adapter-stat')).not.toBeNull();
+      // no made-up adapter figure (vmui-b)
+      expect(consoleWin.querySelector('#vm-console-adapter-stat')).toBeNull();
       expect(consoleWin.querySelector('#btn-vnc-cad')).not.toBeNull();
       expect(consoleWin.querySelector('#btn-vnc-keys')).not.toBeNull();
       expect(consoleWin.querySelector('#btn-vnc-fullscreen')).not.toBeNull();
@@ -361,29 +362,29 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       const btnGui = consoleWin.querySelector('#btn-console-mode-gui');
       const btnCli = consoleWin.querySelector('#btn-console-mode-cli');
       const resStat = consoleWin.querySelector('#vm-console-resolution-stat');
-      const adpStat = consoleWin.querySelector('#vm-console-adapter-stat');
       const titleTxt = consoleWin.querySelector('#vm-console-title-text');
 
       expect(btnGui.classList.contains('active')).toBe(true);
       expect(btnCli.classList.contains('active')).toBe(false);
-      expect(resStat.textContent).toBe('1920 × 1080');
-      expect(adpStat.textContent).toBe('VirtIO-GPU');
+      // the size shows only once the screen says it (vmui-b: it was always "1920 × 1080")
+      expect(resStat.hidden).toBe(true);
+      expect(resStat.textContent).toBe('');
       expect(titleTxt.textContent).toContain('KVM GUI');
 
       // Switch to Serial TTY
       btnCli.click();
       expect(btnCli.classList.contains('active')).toBe(true);
       expect(btnGui.classList.contains('active')).toBe(false);
-      expect(resStat.textContent).toBe('80 × 25 TTY');
-      expect(adpStat.textContent).toBe('Serial TTY');
+      expect(resStat.hidden).toBe(true);
       expect(titleTxt.textContent).toContain('Serial TTY');
 
       // Switch back to KVM GUI
       btnGui.click();
       expect(btnGui.classList.contains('active')).toBe(true);
       expect(btnCli.classList.contains('active')).toBe(false);
-      expect(resStat.textContent).toBe('1920 × 1080');
-      expect(adpStat.textContent).toBe('VirtIO-GPU');
+      // the size shows only once the screen says it (vmui-b: it was always "1920 × 1080")
+      expect(resStat.hidden).toBe(true);
+      expect(resStat.textContent).toBe('');
       expect(titleTxt.textContent).toContain('KVM GUI');
     });
 

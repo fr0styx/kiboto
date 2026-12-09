@@ -488,7 +488,7 @@
  "frontend/src/components/vm/console.js": {
   "buttons": 0,
   "globals": 2,
-  "styles": 14,
+  "styles": 11,
   "templates": 1
  },
  "frontend/src/components/vm/edit-modal.js": {

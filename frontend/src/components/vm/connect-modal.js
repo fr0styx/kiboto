@@ -115,7 +115,7 @@ export function openVmConnectModal(vmId, vmObj = null) {
             </span>
             <span class="vmk-xs-bold-strong">${escapeHtml(name)}</span>
           </div>
-          <span style="font-size: var(--kb-fs-xs); font-family: monospace; color: ${ip ? '#4fd8c4' : 'var(--muted)'};">
+          <span style="font-size: var(--kb-fs-xs); font-family: monospace; color: ${ip ? 'var(--kb-text-accent)' : 'var(--muted)'};">
             ${ip ? `IP: ${escapeHtml(ip)}` : t('vmc.no_ip', 'No network address yet (waiting for DHCP)')}
           </span>
         </div>
@@ -159,7 +159,7 @@ export function openVmConnectModal(vmId, vmObj = null) {
               ${ico('📋')} ${t('vm.copy_ssh', 'Copy SSH command')}
             </button>
           </div>
-          <div style="display: flex; align-items: center; justify-content: space-between; background: var(--kb-shade-35); padding: 6px 10px; border-radius: 4px; font-family: monospace; font-size: var(--kb-fs-xs); color: ${ip ? '#34d399' : 'var(--muted)'};">
+          <div style="display: flex; align-items: center; justify-content: space-between; background: var(--kb-shade-35); padding: 6px 10px; border-radius: 4px; font-family: monospace; font-size: var(--kb-fs-xs); color: ${ip ? 'var(--kb-text-ok)' : 'var(--muted)'};">
             <span>${ip ? escapeHtml(sshCmd) : t('vm.why_no_ip', 'Waiting for the VM to get a network address')}</span>
           </div>
         </div>
@@ -183,7 +183,7 @@ export function openVmConnectModal(vmId, vmObj = null) {
               </button>
             </div>
           </div>
-          <div style="display: flex; align-items: center; justify-content: space-between; background: var(--kb-shade-35); padding: 6px 10px; border-radius: 4px; font-family: monospace; font-size: var(--kb-fs-xs); color: ${ip ? '#eab308' : 'var(--muted)'};">
+          <div style="display: flex; align-items: center; justify-content: space-between; background: var(--kb-shade-35); padding: 6px 10px; border-radius: 4px; font-family: monospace; font-size: var(--kb-fs-xs); color: ${ip ? 'var(--kb-text-warn)' : 'var(--muted)'};">
             <span>${ip ? escapeHtml(rdpUri) : t('vm.why_no_ip', 'Waiting for the VM to get a network address')}</span>
             <span class="vmk-xs-muted-2">${t('vmm.port', 'Port {port}', { port: 3389 })}</span>
           </div>
@@ -346,8 +346,8 @@ export function openKvmDiagnosticsModal(kvm = null) {
 
       <div class="smart-modal-body vmk-col-5">
         <!-- Status Banner -->
-        <div style="padding: 12px 14px; border-radius: 8px; background: ${k.state === 'active' ? 'rgba(16,185,129,0.15)' : 'rgba(245,158,11,0.15)'}; border: 1px solid ${k.state === 'active' ? 'rgba(16,185,129,0.3)' : 'rgba(245,158,11,0.3)'};">
-          <div style="font-weight: 700; color: ${k.state === 'active' ? '#34d399' : '#fbbf24'}; font-size: 13px; display: flex; align-items: center; gap: 6px;">
+        <div style="padding: 12px 14px; border-radius: 8px; background: ${k.state === 'active' ? 'color-mix(in srgb, var(--kb-text-ok) 15%, transparent)' : 'color-mix(in srgb, var(--kb-text-warn) 15%, transparent)'}; border: 1px solid ${k.state === 'active' ? 'color-mix(in srgb, var(--kb-text-ok) 30%, transparent)' : 'color-mix(in srgb, var(--kb-text-warn) 30%, transparent)'};">
+          <div style="font-weight: 700; color: ${k.state === 'active' ? 'var(--kb-text-ok)' : 'var(--kb-text-warn)'}; font-size: 13px; display: flex; align-items: center; gap: 6px;">
             <span aria-hidden="true">${k.state === 'active' ? '✓' : '⚠️'}</span>
             <span>${escapeHtml(kvmWords(k))}</span>
           </div>

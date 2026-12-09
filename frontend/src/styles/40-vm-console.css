@@ -680,3 +680,18 @@
   cursor: pointer;
 }
 
+
+/* ---------- the toolbar (vmui-b): fewer commands in sight, the rest under "⋯" ---------- */
+.vmcon-kbd-pill { color: var(--kb-text-soft); font-weight: 500; cursor: pointer; }
+.vmcon-kbd-pill.is-captured { color: var(--kb-text-accent); }
+.dropdown-sendkey-wrap, .vmcon-more-wrap { position: relative; }
+.vmcon-more { position: absolute; top: 100%; right: 0; margin-top: 4px; z-index: 1010; display: flex; flex-direction: column; gap: 4px; min-width: 190px; padding: 6px; border: 1px solid var(--kb-line-14); border-radius: 8px; background: var(--c-raised); box-shadow: 0 10px 28px var(--kb-shade-40); max-width: min(320px, 86vw); }
+.vmcon-more[hidden] { display: none; }
+.vmcon-more .btn-console-act { text-align: left; min-height: 36px; }
+@media (max-width: 768px), (pointer: coarse) {
+  .vm-console-toolbar { flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
+  .console-toolbar-left, .console-toolbar-right { flex-wrap: wrap; gap: 6px; }
+  .vm-console-toolbar .btn-console-act, .vm-console-toolbar .btn-console-mode { min-height: 44px; min-width: 44px; }
+  .vm-console-toolbar .toolbar-stat:not(#vm-console-kbd-pill), #vmcon-more-panel #btn-vnc-popout { display: none; }
+  .vmcon-more .btn-console-act { min-height: 44px; }
+}

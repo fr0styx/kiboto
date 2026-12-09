@@ -1214,6 +1214,8 @@ Settings: Virtual machines now links to the app's own settings instead of repeat
 
 Virtual machines: a machine's settings are in sections with a side nav, Network near the top, and say it plainly first with the technical term second.
 
+Virtual machines: the screen's toolbar keeps Keyboard shortcuts, Paste text, Power and Full screen in sight and the rest under a More button; it wraps on phones.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".
@@ -1277,6 +1279,12 @@ Virtual machines: Force restart no longer starts a stopped machine past the memo
 Virtual machines: the copy and restore dialogs say the name rule in words, and the ISO library deletes exports and cloud images as disk images, with their empty exports folder.
 
 Virtual machines: opening the screen of a machine that had stopped no longer starts it past the memory check; Start does that.
+
+Virtual machines: the screen no longer shows a made-up resolution, display adapter and frame rate.
+
+Virtual machines: a Remote desktop window restored after a reload has its styles.
+
+Virtual machines: dialogs take their colours from the theme, so they read well in light themes.
 
 #### Changes
 
