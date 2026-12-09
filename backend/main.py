@@ -608,13 +608,7 @@ def startup_system():
     except Exception as e:
         logger.warning(f"[Main] Could not apply the saved time zone: {e}")
 
-    # A settings restore staged before the restart goes into place first (REL-3)
-    try:
-        from backend.services.backup_engine import apply_staged_restore
-
-        apply_staged_restore(DATA_DIR)
-    except Exception as e:
-        logger.error(f"[Main] Could not apply the staged settings restore: {e}")
+    restored = _apply_staged_restore()
     try:
         from backend.services.pool_copy import drop_index_after_restore
 
@@ -630,6 +624,8 @@ def startup_system():
     except (OSError, ValueError) as e:
         logger.warning("[Main] The machine's own settings could not be written down: %s", e)
     _bring_pools_back()
+    if restored:
+        _door_after_restore()
     from backend.services import moved_in, offsite_backup
 
     # settings from another install: shares and off-site backups pointed at this machine's pools
@@ -757,6 +753,35 @@ def _make_machine_key() -> None:
     from backend import machine_key
 
     machine_key.ensure()  # also what the settings copy on the pools is encrypted with
+
+
+def _apply_staged_restore() -> list[str]:
+    """A settings restore staged before the restart goes into place first (REL-3). The files it
+    moved ([] when there was none or it failed)."""
+    try:
+        from backend.services.backup_engine import apply_staged_restore
+
+        return apply_staged_restore(DATA_DIR)
+    except Exception as e:
+        logger.error(f"[Main] Could not apply the staged settings restore: {e}")
+        return []
+
+
+def _door_after_restore() -> None:
+    """The host door hears that a settings restore was applied, once the pools are back: it takes the
+    places its own record misses from the restored files, with its own checks (ADR 0006). A whole-box
+    restore on a fresh install brings them back after the door's first start had found none."""
+    from backend import door
+
+    if not door.available():
+        return
+    try:
+        done = door.call("restore.applied") or {}
+    except (OSError, door.DoorError) as e:  # a door of the version before: its next start takes them
+        logger.warning("[Main] The host door was not told about the restore: %s", e)
+        return
+    if done.get("places"):
+        logger.warning("[Main] The host door took the restored places: %s", ", ".join(done["places"]))
 
 
 def _bring_pools_back() -> None:

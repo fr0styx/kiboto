@@ -36,7 +36,9 @@ def test_a_machine_starts_in_its_own_unit_as_kibotos_user():
     assert cmd[cmd.index("--unit") + 1] == "kiboto-vm-vm1" and "--uid=kiboto" in cmd and "--gid=users" in cmd
     props = [cmd[i + 1] for i, a in enumerate(cmd) if a == "-p"]
     assert "KillMode=mixed" in props and "Environment=KB_LOG=/var/lib/kiboto/vms/vm1/qemu.log" in props
-    assert not any(p.startswith("StandardError=") for p in props)  # root never opens the log
+    # root never opens the log: the unit's errors go to the journal (only the shell's own word, LOG_SHELL)
+    assert not any(p.startswith(("StandardError=", "StandardOutput=")) and ":" in p for p in props)
+    assert "StandardError=journal" in props
     assert (
         "ExecStop=/opt/kiboto/current/venv/bin/python -I /opt/kiboto/current/backend/services/vm_unit.py stop vm1 $MAINPID"
         in props
@@ -44,7 +46,7 @@ def test_a_machine_starts_in_its_own_unit_as_kibotos_user():
     assert "NoNewPrivileges=yes" in props and "CapabilityBoundingSet=" in props and "RestrictSUIDSGID=yes" in props
     assert "SupplementaryGroups=kvm" in props
     tail = cmd[cmd.index("--") + 1 :]
-    assert tail[:4] == ["/bin/sh", "-c", 'exec "$@" 2>>"$KB_LOG"', "kiboto-vm"] and tail[4:] == QEMU
+    assert tail[:4] == ["/bin/sh", "-c", vm_unit.LOG_SHELL, "kiboto-vm"] and tail[4:] == QEMU
 
 
 def test_the_vtpm_gets_a_unit_of_its_own_without_the_power_button():
@@ -142,15 +144,16 @@ def test_the_door_chooses_the_log_itself(monkeypatch, tmp_path):
     from backend.services import host_door, vm_store
 
     got = {}
-    monkeypatch.setattr(vm_store, "vm_file", lambda vm_id, name: f"/vms/{vm_id}/{name}")
+    (tmp_path / "vms" / "vm1").mkdir(parents=True)
+    monkeypatch.setattr(vm_store, "vm_file", lambda vm_id, name: f"{tmp_path}/vms/{vm_id}/{name}")
     monkeypatch.setattr(
-        vm_unit, "start_here", lambda vm_id, argv, log, tpm=False, cpus="": got.update(log=log, tpm=tpm) or 9
+        vm_unit, "start_here", lambda vm_id, argv, log, tpm=False, cpus="", **_kw: got.update(log=log, tpm=tpm) or 9
     )
     op = host_door.OPERATIONS["vm.run_unit"]
     assert set(op.args) == {"vm_id", "argv", "tpm", "cpus"}  # no path from the web process
-    assert op.run("vm1", QEMU, False, "") == 9 and got == {"log": "/vms/vm1/qemu.log", "tpm": False}
+    assert op.run("vm1", QEMU, False, "") == 9 and got == {"log": f"{tmp_path}/vms/vm1/qemu.log", "tpm": False}
     op.run("vm1", ["/usr/bin/swtpm"], True, "")
-    assert got["log"] == "/vms/vm1/swtpm.log"
+    assert got["log"] == f"{tmp_path}/vms/vm1/swtpm.log"
 
 
 @pytest.mark.parametrize(

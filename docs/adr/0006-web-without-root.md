@@ -131,7 +131,12 @@ where root acts (December 2026):
   `storage/places.json`, `storage/apps_place.json` or an account's `home_directory`. A place is
   recorded only inside the storage folders: once from the web process's choices at the door's first
   start without a record, afterwards only by the door when a pool is made, imported or unlocked
-  through it. A person's home inside the door is the recorded homes folder plus the account name.
+  through it. A place still missing while pools are mounted is taken from the web process's files
+  again, at each door start and when the web process says a settings restore was applied
+  (`restore.applied`, no arguments): only when it passes the same check and lies in a pool the
+  kernel has mounted now. A whole-box restore on a fresh install brings those files back after the
+  door's first start found none (December 2026). A person's home inside the door is the recorded
+  homes folder plus the account name.
 - **Pools.** The folders the web user is let into are the pools the kernel has mounted inside the
   storage root, never the rows of `storage/pools.json`; after a pool operation, only the pool that
   operation mounted, and only when it went well.

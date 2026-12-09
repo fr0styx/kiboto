@@ -864,13 +864,16 @@ def _admin_verifiers_at_start() -> None:
 
 def _places_at_start() -> None:
     """The door's own record of the homes, apps and machines places, taken once from the web
-    process's choices on a machine from before it (door_places); a failure is tried at the next start."""
+    process's choices on a machine from before it (door_places), and the places it still misses
+    while pools are mounted taken again (a whole-box restore after the door's first start); a
+    failure is tried at the next start."""
     from backend import door_places, runtime
 
     if not runtime.native():  # the door runs on the machine itself, never in a container
         return
     try:
-        door_places.adopt_at_start()
+        if door_places.adopt_at_start() is None:
+            door_places.adopt_missing()
     except (OSError, ValueError) as e:
         logger.warning("[Door] The door's record of the homes, apps and machines places was not made: %s", e)
     from backend.services import places_gone
@@ -879,6 +882,17 @@ def _places_at_start() -> None:
         places_gone.repair()
     except (OSError, ValueError) as e:
         logger.warning("[Door] Places on a pool that is gone were not checked: %s", e)
+
+
+def _restore_applied() -> dict[str, Any]:
+    """The web process applied a staged settings restore (a whole-box restore): the places the door's
+    record misses are taken from the restored files, as at a start (door_places.adopt_missing, with
+    the door's own checks: nothing the web process sends names a place). Only on the machine itself."""
+    from backend import door_places, runtime
+
+    if not runtime.native():
+        return {"places": []}
+    return {"places": sorted(door_places.adopt_missing())}
 
 
 def _worm_at_start() -> None:
@@ -1335,9 +1349,17 @@ def _debian_updates() -> bool:
 
 
 def _vm_run_unit(vm_id: str, argv: list[Any], tpm: bool, cpus: str) -> int:
+    """The machine's log in its own folder at the door's machines place (door_places). A folder that
+    is not there (a record that names no place yet) gives a start error that says so: its unit's
+    shell could not open the log and ended at once."""
     from backend.services import vm_store, vm_unit
 
     log = vm_store.vm_file(vm_id, "swtpm.log" if tpm else "qemu.log")
+    if not os.path.isdir(os.path.dirname(log)):
+        raise ValueError(
+            f"The machine's folder {os.path.dirname(log)} is not there: the root service does not know "
+            "where the machines are kept. Restart the machine, or make or take in its pool again."
+        )
     return vm_unit.start_here(vm_id, [str(a) for a in argv], log, tpm=bool(tpm), cpus=str(cpus))
 
 
@@ -1853,6 +1875,7 @@ OPERATIONS: dict[str, Operation] = {
     "vm.tap_remove": Operation(_vm_tap_remove, {"name": TEXT}, max_len=32),
     # A15: a machine (or its vTPM) in a unit of its own, as Kiboto's user; the log path is the door's
     # (cpus: "0,1,...,127" for a machine kept to many cores; the id is checked against _ID there)
+    "restore.applied": Operation(_restore_applied, {}, max_len=64),
     "vm.run_unit": Operation(_vm_run_unit, {"vm_id": TEXT, "argv": LIST, "tpm": ON, "cpus": TEXT}, max_len=1024),
     "vm.tpm_share": Operation(_vm_tpm_share, {"vm_id": TEXT}, max_len=64),
     "vm.release_devices": Operation(_vm_release_devices, {"keep": LIST, "drop": LIST}, max_len=64),

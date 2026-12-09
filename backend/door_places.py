@@ -11,7 +11,12 @@ in a folder only root may open), and inside the door the places are read from it
 - it is written only by the door: once, at the door's first start with no record, from the places the
   web process had chosen until then (each only if it passes the check; what was refused is logged),
   and after a pool is made, taken in or unlocked through the door, for a place not recorded yet: that
-  pool's folder for it, as the web process chooses it on the first pool (pool_places, apps_place).
+  pool's folder for it, as the web process chooses it on the first pool (pool_places, apps_place);
+- a place still missing while pools are mounted is taken from the web process's files again (at each
+  door start, and when the web process says a settings restore was applied): a whole-box restore on
+  a fresh install brings those files back after the door's first start had found nothing, and no
+  machine could start. Only a place that passes the check and lies in a pool the kernel has mounted
+  now (adopt_missing).
 
 Outside the door (the web process, a host without the door, the tests) nothing here is read."""
 
@@ -141,6 +146,46 @@ def adopt_at_start() -> dict[str, str] | None:
                 logger.warning("[Door] Refused the %s place %r: it is not inside the storage folders", kind, value)
         _save(doc)
         return doc
+
+
+def _on_live_pool(kind: str, real: str, pools: list[str]) -> bool:
+    """A checked place inside one of the pools mounted now (the machines' default in the data folder
+    counts too: recording it changes nothing)."""
+    if kind == "vms" and real == os.path.join(config.DATA_DIR, "vms"):
+        return True
+    return any(real.startswith(top.rstrip("/") + "/") for top in pools)
+
+
+def adopt_missing(mountinfo: str = "/proc/self/mountinfo") -> dict[str, str]:
+    """Places the record misses while pools are mounted, taken from the web process's files again:
+    after a whole-box restore on a fresh install, the door's first start had found no places and
+    recorded none, and the restore brought them back only afterwards. Each one only when it passes
+    the check (as at the first start) and lies in a pool the kernel has mounted now; homes and
+    machines on Kiboto OS only, as fill_from_pool records them. Nothing while there is no record
+    (adopt_at_start makes it) or no pool. Returns what was added."""
+    pools = live_pools(mountinfo)
+    if not pools:
+        return {}
+    with _lock:
+        doc = _load()
+        if doc is None:
+            return {}
+        added: dict[str, str] = {}
+        for kind, (path, key) in _web_files().items():
+            if doc.get(kind) or (kind != "apps" and not runtime.managed_host()):
+                continue
+            value = (_read(path) or {}).get(key)
+            if not value:
+                continue
+            real = checked(kind, value)
+            if real and _on_live_pool(kind, real, pools):
+                added[kind] = real
+                logger.warning("[Door] Took the %s place %s into the door's own record again", kind, real)
+            else:
+                logger.warning("[Door] Refused the %s place %r: it is in no pool mounted now", kind, value)
+        if added:
+            _save({**doc, **added})
+        return added
 
 
 def set_place(kind: str, path: str) -> str:

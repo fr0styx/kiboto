@@ -314,6 +314,16 @@ def wait_unit_gone(
         pause(UNIT_GONE_POLL)
 
 
+# The unit's shell opens the log as Kiboto's user and runs the program with its errors in it. A log it
+# cannot open (a folder hidden from the unit, or not there) is said in the journal and the program
+# runs without it: before, the shell ended at once (exit 2) and every machine "exited immediately".
+# The try is in a subshell: a failed redirection of a special builtin ends a POSIX shell.
+LOG_SHELL = (
+    'if ( : >>"$KB_LOG" ) 2>/dev/null; then exec "$@" 2>>"$KB_LOG"; fi; '
+    'echo "kiboto-vm: the log $KB_LOG cannot be written; the machine runs without it" >&2; exec "$@"'
+)
+
+
 def start_here(
     vm_id: str,
     argv: list[str],
@@ -373,6 +383,8 @@ def start_here(
         f"TimeoutStopSec={STOP_WAIT_SECS + 20}",
         "-p",
         "StandardOutput=null",
+        "-p",
+        "StandardError=journal",  # only the shell's own word that the log could not be opened (LOG_SHELL)
         # the log is opened by the unit's own shell, as Kiboto's user, never by systemd as root: the
         # machine's folder is that user's, and a link left there must not lead root to any file
         "-p",
@@ -396,7 +408,7 @@ def start_here(
         if any(a.startswith("vfio-pci,") for a in argv):
             cmd += ["-p", "LimitMEMLOCK=infinity"]  # a PCI device pins all of the guest's memory
         cmd += [arg for prop in loopback_closed() for arg in ("-p", prop)]
-    done = run([*cmd, "--", "/bin/sh", "-c", 'exec "$@" 2>>"$KB_LOG"', "kiboto-vm", *argv], timeout=30)
+    done = run([*cmd, "--", "/bin/sh", "-c", LOG_SHELL, "kiboto-vm", *argv], timeout=30)
     if done.returncode != 0:
         raise ValueError(f"The machine could not be started: {(done.stderr or done.stdout or '').strip()[:300]}")
     return main_pid(vm_id, tpm, run)

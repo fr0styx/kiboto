@@ -91,14 +91,15 @@ def test_launch_turns_a_taskset_prefix_into_the_units_cores(tmp_path, monkeypatc
     assert vm_unit._files_in(str(tmp_path / "missing")) == []
 
 
-def test_the_door_takes_the_cores_and_shares_the_tpm_state_of_the_machines_own_folder(monkeypatch):
+def test_the_door_takes_the_cores_and_shares_the_tpm_state_of_the_machines_own_folder(monkeypatch, tmp_path):
     got = {}
-    monkeypatch.setattr(vm_store, "vm_file", lambda vm_id, name: f"/vms/{vm_id}/{name}")
+    (tmp_path / "vms" / "vm1").mkdir(parents=True)
+    monkeypatch.setattr(vm_store, "vm_file", lambda vm_id, name: f"{tmp_path}/vms/{vm_id}/{name}")
     monkeypatch.setattr(vm_unit, "start_here", lambda vm_id, argv, log, tpm=False, cpus="": got.update(cpus=cpus) or 5)
     monkeypatch.setattr(vm_unit, "share_tpm_state_here", lambda folder: got.update(folder=folder) or 2)
     assert host_door.OPERATIONS["vm.run_unit"].run("vm1", QEMU, False, "2") == 5 and got["cpus"] == "2"
     op = host_door.OPERATIONS["vm.tpm_share"]
-    assert set(op.args) == {"vm_id"} and op.run("vm1") == 2 and got["folder"] == "/vms/vm1/tpm"
+    assert set(op.args) == {"vm_id"} and op.run("vm1") == 2 and got["folder"] == f"{tmp_path}/vms/vm1/tpm"
 
 
 # ---- the vTPM's state ----
