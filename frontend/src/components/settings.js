@@ -4,6 +4,7 @@
  */
 import { OLD_BACKUP_MAGIC, OLD_SETTINGS_EXT, OLD_THEME_FORMAT, settingKey } from '../legacy-names.js';
 import { installAccountSecurity } from './account-security.js';
+import { withOwnPassword } from './admin-password.js';
 import { onManagementDom } from '../management-dom.js';
 import { api, auth, ApiError, apiFetch, pageHeaders } from '../api.js';
 import { state, ZOOM_PROFILES } from '../state.js';
@@ -1936,12 +1937,8 @@ export function initSystemTab() {
         ),
         async () => {
           try {
-            const res = await apiFetch('/api/system/restore', {
-              method: 'POST',
-              body: file,
-              confirmed: true,
-              headers: restorePassphrase ? { 'X-Backup-Passphrase': restorePassphrase } : {},
-            });
+            const res = await sendRestore(file, restorePassphrase);
+            if (!res) return; // the password was not typed: nothing was sent
             if (!res.ok) throw await ApiError.from(res);
             const data = await res.json();
 
@@ -1967,6 +1964,29 @@ export function initSystemTab() {
       );
     });
   }
+}
+
+/**
+ * Uploads a settings backup to be applied at the next start. On Kiboto OS the server first asks for
+ * your own password (409 admin_password_needed): the root service checks it and then takes the
+ * restored administrators. The last Response, or null when the password was not typed.
+ * @param {Blob} file
+ * @param {string} passphrase the encrypted backup's, or ''
+ * @param {typeof apiFetch} [send]
+ * @returns {Promise<Response | null>}
+ */
+export function sendRestore(file, passphrase, send = apiFetch) {
+  return withOwnPassword((extra) =>
+    send('/api/system/restore', {
+      method: 'POST',
+      body: file,
+      confirmed: true,
+      headers: {
+        ...(passphrase ? { 'X-Backup-Passphrase': passphrase } : {}),
+        ...(extra.current_password ? { 'X-Current-Password': extra.current_password } : {}), // gitleaks:allow (typed)
+      },
+    })
+  );
 }
 
 // This module loads after the first paint, often after DOMContentLoaded has fired: a listener

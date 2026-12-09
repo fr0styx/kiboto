@@ -312,6 +312,18 @@ def seed_once_here() -> bool:
         return _seed(_from_database())
 
 
+def from_database_here() -> dict[str, dict[str, Any]]:
+    """Root: the second steps in the accounts database, read and checked as at the first fill."""
+    return _from_database()
+
+
+def refill_here(people: dict[str, dict[str, Any]]) -> None:
+    """Root, after a settings restore an administrator allowed (restore_permit): the copy becomes
+    `people` (from_database_here), written as the first fill writes it."""
+    with _write:
+        _seed(people)
+
+
 def console_clear_here(user_id: str) -> bool:
     """Root, after `kiboto reset-admin --clear-2fa` at the console (admin_verifiers checked the account
     against the one-time password root made): that account has no second step in the copy."""

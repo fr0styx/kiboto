@@ -62,6 +62,47 @@ describe('restore a whole box from its recovery kit (RES-7)', () => {
     expect(dlg.textContent).toContain('Restart the Kiboto container');
   });
 
+  it('on Kiboto OS the settings come back only with your own password', async () => {
+    const dlg = await openRestoreBox(null);
+    /** @type {HTMLTextAreaElement} */ (dlg.querySelector('#restorebox-kit')).value = 'kit';
+    api.post.mockResolvedValueOnce({ repo: REPO, versions: VERSIONS, settings: COPIES });
+    click(dlg.querySelector('[data-rb="connect"]'));
+    await tick();
+    const asked = Object.assign(new Error('Type your own password'), {
+      status: 409,
+      error: 'admin_password_needed',
+      body: { error: 'admin_password_needed', detail: 'Type your own password' },
+    });
+    api.post.mockRejectedValueOnce(asked).mockResolvedValueOnce({ restarting: false });
+    click(dlg.querySelector('[data-rb="settings"]'));
+    await vi.waitFor(() => expect(document.getElementById('elevation-password')).toBeTruthy());
+    /** @type {HTMLInputElement} */ (document.getElementById('elevation-password')).value = 'Own-Pass-1';
+    /** @type {HTMLButtonElement} */ (document.getElementById('elevation-allow')).click();
+    await vi.waitFor(() => expect(dlg.textContent).toContain('Restart the Kiboto container'));
+    expect(api.post).toHaveBeenLastCalledWith('/api/offsite/repos/usb-disk/restore-settings', {
+      snapshot: 'latest',
+      current_password: 'Own-Pass-1',
+    });
+  });
+
+  it('nothing comes back when the password is not typed', async () => {
+    const dlg = await openRestoreBox(null);
+    /** @type {HTMLTextAreaElement} */ (dlg.querySelector('#restorebox-kit')).value = 'kit';
+    api.post.mockResolvedValueOnce({ repo: REPO, versions: VERSIONS, settings: COPIES });
+    click(dlg.querySelector('[data-rb="connect"]'));
+    await tick();
+    const asked = Object.assign(new Error('Type your own password'), { status: 409, error: 'admin_password_needed' });
+    api.post.mockRejectedValueOnce(asked);
+    click(dlg.querySelector('[data-rb="settings"]'));
+    await vi.waitFor(() => expect(document.getElementById('elevation-password')).toBeTruthy());
+    const cancel = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Cancel');
+    cancel?.click();
+    await vi.waitFor(() => expect(document.getElementById('elevation-password')).toBeNull());
+    await tick();
+    expect(api.post).toHaveBeenCalledTimes(2);
+    expect(dlg.textContent).not.toContain('The settings are back');
+  });
+
   it('says that Kiboto restarts by itself when Docker brings it back', async () => {
     vi.useFakeTimers();
     try {

@@ -36,6 +36,10 @@ class VersionIn(BaseModel):
     snapshot: str = Field(default="latest", min_length=1, max_length=64)
 
 
+class SettingsVersionIn(VersionIn):
+    current_password: str = Field(default="", max_length=256, description="Kiboto OS: your own password")
+
+
 class FilesIn(VersionIn):
     apps_overwrite: bool | None = Field(
         default=None, description="During a whole-box restore: whether the backed-up app folders replace older files"
@@ -214,10 +218,24 @@ def settings_copies(repo_id: str):
     "/offsite/repos/{repo_id}/restore-settings",
     dependencies=[ADMIN, Depends(require_confirmation("system.restore"))],
 )
-def restore_settings(repo_id: str, req: VersionIn):
+def restore_settings(
+    repo_id: str, req: SettingsVersionIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
     """Brings back a settings copy from this backup; Kiboto restarts to apply it when Docker
-    starts it again by itself (RES-7)."""
-    return _errors(box_restore.restore_settings, repo_id, req.snapshot)
+    starts it again by itself (RES-7). Kiboto OS: with your own password too (409
+    admin_password_needed until then): the root service then takes the restored administrators."""
+    from backend.services import restore_permit
+
+    if (refused := restore_permit.asked(principal.user_id or "", req.current_password)) is not None:
+        return refused
+    staged = False
+    try:
+        done = _errors(box_restore.restore_settings, repo_id, req.snapshot)
+        staged = True
+        return done
+    finally:
+        if not staged:  # nothing waits: the root service's permit goes too
+            restore_permit.drop()
 
 
 @router.post(

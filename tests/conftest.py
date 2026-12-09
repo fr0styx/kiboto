@@ -230,6 +230,19 @@ def _no_system_disk_lookup(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _restore_permit(monkeypatch):
+    """The root service's permit for a restore to replace its copies of the administrators
+    (restore_permit) is never the machine's /etc: each test starts with none."""
+    from backend.services import restore_permit
+
+    path = os.path.join(SANDBOX, f"restore-permit-{os.getpid()}-{time.monotonic_ns()}.json")
+    monkeypatch.setattr(restore_permit, "PATH", path)
+    yield
+    with contextlib.suppress(OSError):
+        posix.unlink(path)
+
+
+@pytest.fixture(autouse=True)
 def _second_steps_copy(monkeypatch):
     """The root service's copy of the second sign-in steps (admin_second_steps) is never the
     machine's /etc: each test starts with an empty one that was filled already (nobody has a step

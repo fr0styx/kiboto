@@ -64367,6 +64367,26 @@
     "title": "SettingsRestoreIn",
     "type": "object"
    },
+   "SettingsVersionIn": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "description": "Kiboto OS: your own password",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "snapshot": {
+      "default": "latest",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Snapshot",
+      "type": "string"
+     }
+    },
+    "title": "SettingsVersionIn",
+    "type": "object"
+   },
    "SetupMfaResponse": {
     "additionalProperties": true,
     "description": "POST /auth/mfa/setup",
@@ -72240,19 +72260,6 @@
      }
     },
     "title": "UserUpdateRequest",
-    "type": "object"
-   },
-   "VersionIn": {
-    "properties": {
-     "snapshot": {
-      "default": "latest",
-      "maxLength": 64,
-      "minLength": 1,
-      "title": "Snapshot",
-      "type": "string"
-     }
-    },
-    "title": "VersionIn",
     "type": "object"
    },
    "VersionsAvailableResponse": {
@@ -107582,7 +107589,7 @@
   },
   "/api/v1/offsite/repos/{repo_id}/restore-settings": {
    "post": {
-    "description": "Brings back a settings copy from this backup; Kiboto restarts to apply it when Docker\nstarts it again by itself (RES-7).",
+    "description": "Brings back a settings copy from this backup; Kiboto restarts to apply it when Docker\nstarts it again by itself (RES-7). Kiboto OS: with your own password too (409\nadmin_password_needed until then): the root service then takes the restored administrators.",
     "operationId": "restore_settings_api_v1_offsite_repos__repo_id__restore_settings_post",
     "parameters": [
      {
@@ -107599,7 +107606,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/VersionIn"
+        "$ref": "#/components/schemas/SettingsVersionIn"
        }
       }
      },
@@ -122043,7 +122050,7 @@
   },
   "/api/v1/system/restore": {
    "post": {
-    "description": "Restores configuration from a zip archive.",
+    "description": "Restores configuration from a zip archive. Kiboto OS: with your own password too, in the\nX-Current-Password header (409 admin_password_needed until then): the root service then takes\nthe restored administrators when the backup is applied (restore_permit).",
     "operationId": "restore_backup_api_v1_system_restore_post",
     "responses": {
      "200": {
@@ -122105,7 +122112,7 @@
   },
   "/api/v1/system/restore/staged": {
    "delete": {
-    "description": "Discards the waiting settings backup: the settings stay as they are.",
+    "description": "Discards the waiting settings backup: the settings stay as they are, and the root service\nforgets that an administrator allowed it to replace the administrators.",
     "operationId": "discard_staged_api_v1_system_restore_staged_delete",
     "responses": {
      "200": {

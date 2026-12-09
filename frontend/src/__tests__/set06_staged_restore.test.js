@@ -15,7 +15,7 @@ vi.mock('../components/restore-box.js', () => ({ waitForRestart: vi.fn() }));
 const { api } = await import('../api.js');
 const toast = await import('../toast.js');
 const { waitForRestart } = await import('../components/restore-box.js');
-const { renderStagedRestore } = await import('../components/settings.js');
+const { renderStagedRestore, sendRestore } = await import('../components/settings.js');
 const page = readFileSync(resolve(__dirname, '..', 'components/settings.js'), 'utf8');
 const html = readFileSync(resolve(__dirname, '..', 'windows/management-window.html'), 'utf8');
 const card = () => document.getElementById('restore-staged-card');
@@ -86,11 +86,41 @@ describe('a settings backup that waits (SET-06)', () => {
   it('an upload no longer says "Restore successful" and reloads', () => {
     expect(page).not.toContain('Restore successful! Reloading');
     const upload = page.slice(
-      page.indexOf("apiFetch('/api/system/restore'"),
+      page.indexOf('await sendRestore(file, restorePassphrase)'),
       page.indexOf("showToast(t('settings.restore_failed'")
     );
     expect(upload).not.toContain('window.location.reload()');
     expect(upload).toContain('renderStagedRestore();');
+  });
+
+  it('on Kiboto OS the upload asks for your own password and sends it again with it', async () => {
+    const asked = new Response(JSON.stringify({ error: 'admin_password_needed', detail: 'Type your own password' }), {
+      status: 409,
+    });
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce(asked)
+      .mockResolvedValueOnce(new Response('{}', { status: 200 }));
+    const file = new Blob(['zip']);
+    const done = sendRestore(file, 'pass-phrase', send);
+    await vi.waitFor(() => expect(document.getElementById('elevation-password')).toBeTruthy());
+    /** @type {HTMLInputElement} */ (document.getElementById('elevation-password')).value = 'Own-Pass-1';
+    /** @type {HTMLButtonElement} */ (document.getElementById('elevation-allow')).click();
+    expect((await done)?.status).toBe(200);
+    expect(send.mock.calls[0][1].headers).toEqual({ 'X-Backup-Passphrase': 'pass-phrase' });
+    expect(send.mock.calls[1][1]).toMatchObject({
+      method: 'POST',
+      body: file,
+      confirmed: true,
+      headers: { 'X-Backup-Passphrase': 'pass-phrase', 'X-Current-Password': 'Own-Pass-1' },
+    });
+  });
+
+  it('off Kiboto OS the upload goes once, without a password', async () => {
+    const send = vi.fn().mockResolvedValueOnce(new Response('{}', { status: 200 }));
+    expect((await sendRestore(new Blob(['zip']), '', send))?.status).toBe(200);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][1].headers).toEqual({});
   });
 
   it('the download always asks for a passphrase and always sends it', () => {

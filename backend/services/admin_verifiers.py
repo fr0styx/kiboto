@@ -221,6 +221,21 @@ def _seed(admins: dict[str, dict[str, str]]) -> bool:
     return True
 
 
+def from_database_here() -> dict[str, dict[str, str]]:
+    """Root: the administrators in the accounts database, read and checked as at the first fill."""
+    return _from_database()
+
+
+def refill_here(admins: dict[str, dict[str, str]]) -> None:
+    """Root, after a settings restore an administrator allowed (restore_permit): the copy becomes
+    `admins` (from_database_here), written as the first fill writes it. An administrator the
+    restore took away is gone from it; never emptied (the next one would be taken without a password)."""
+    if not admins:
+        raise ValueError("The accounts database names no administrator: the copy is kept.")
+    with _write:
+        _seed(admins)
+
+
 def console_sync_here(user_id: str, password: str) -> bool:
     """Root, after `kiboto reset-admin` at the console: the one administrator it reset gets the new
     one-time password in the copy (someone at the machine as root asked for it). Root made that

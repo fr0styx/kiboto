@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from backend.auth import require_scope
+from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import CLIENT_PREFS_FILE, DATA_DIR, logger
 from backend.confirmations import require_confirmation
 from backend.disposition import disposition
@@ -148,9 +148,17 @@ def _safe_restore_archive(path: str, passphrase: str = "") -> dict:
 @router.post(
     "/system/restore", dependencies=[Depends(require_scope("*")), Depends(require_confirmation("system.restore"))]
 )
-async def restore_backup(request: Request):
-    """Restores configuration from a zip archive."""
+async def restore_backup(request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Restores configuration from a zip archive. Kiboto OS: with your own password too, in the
+    X-Current-Password header (409 admin_password_needed until then): the root service then takes
+    the restored administrators when the backup is applied (restore_permit)."""
+    from backend.services import restore_permit
+
+    typed = request.headers.get("x-current-password", "")
+    if (refused := await asyncio.to_thread(restore_permit.asked, principal.user_id or "", typed)) is not None:
+        return refused
     tmp_path = None
+    staged = False
     try:
         with tempfile.NamedTemporaryFile(delete=False, suffix=".zip") as tmp:
             tmp_path = tmp.name
@@ -163,6 +171,7 @@ async def restore_backup(request: Request):
         result = await asyncio.to_thread(
             _safe_restore_archive, tmp_path, request.headers.get("x-backup-passphrase", "")
         )
+        staged = True
         staged_prefs = os.path.join(
             os.path.dirname(CLIENT_PREFS_FILE), ".restore-staged", os.path.basename(CLIENT_PREFS_FILE)
         )
@@ -185,6 +194,8 @@ async def restore_backup(request: Request):
         logger.error(f"[BACKUP] Restore failed: {e}")
         raise HTTPException(status_code=500, detail=str(e)) from e
     finally:
+        if not staged:  # nothing waits: the root service's permit goes too
+            await asyncio.to_thread(restore_permit.drop)
         if tmp_path:
             with contextlib.suppress(OSError):
                 os.remove(tmp_path)
@@ -325,10 +336,14 @@ def staged_restore():
 
 @router.delete("/system/restore/staged", dependencies=[Depends(require_scope("*"))])
 def discard_staged():
-    """Discards the waiting settings backup: the settings stay as they are."""
+    """Discards the waiting settings backup: the settings stay as they are, and the root service
+    forgets that an administrator allowed it to replace the administrators."""
+    from backend.services import restore_permit
     from backend.services.backup_engine import discard_staged_restore
 
-    return {"status": "ok", "discarded": discard_staged_restore(DATA_DIR)}
+    discarded = discard_staged_restore(DATA_DIR)
+    restore_permit.drop()
+    return {"status": "ok", "discarded": discarded}
 
 
 @router.post(

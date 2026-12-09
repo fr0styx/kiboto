@@ -195,6 +195,16 @@ where root acts (December 2026):
   the key of settings brought back are taken only with an administrator's password checked against
   that copy; the machine's screen then says the recovery key changed for two weeks, and the
   household gets a notification.
+- **Administrators after a restore.** Root's copies of the administrators' passwords and of the
+  second sign-in steps are filled again from a restored accounts database (read as at the first
+  fill: as its owner, active local administrators only, password hashes only; whoever the restore
+  took away is gone from them) only when an administrator in root's copy allowed that restore with
+  their own password, checked by the door (`restore.permit` before an uploaded backup or an
+  off-site settings copy is staged, or the key of a found settings copy, `keys.adopt`): a permit of
+  root's (`/etc/kiboto/restore-permit.json`, 0600, a week at most) that `restore.applied`, or the
+  door's next start after the restore was applied, uses up. The web process's word that a restore
+  was applied is never enough: a web process that had been taken over could otherwise write
+  administrators of its own (December 2026, `services/restore_permit.py`).
 
 ## Risks
 

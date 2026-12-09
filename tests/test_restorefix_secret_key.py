@@ -89,7 +89,7 @@ def test_the_door_reads_the_restored_key_when_kiboto_tells_it(data, monkeypatch)
 
     monkeypatch.setattr(runtime, "native", lambda: False)
     (data / "secret.key").write_text(NEW)
-    assert host_door.OPERATIONS["restore.applied"].run() == {"places": [], "key": True}
+    assert host_door.OPERATIONS["restore.applied"].run() == {"places": [], "key": True, "admins": 0}
     assert config.SECRET_KEY == NEW
     assert host_door.OPERATIONS["restore.applied"].run()["key"] is False  # read once, nothing changed
 

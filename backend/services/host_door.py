@@ -776,6 +776,10 @@ def _key_by_admin(name: str) -> Callable[..., Any]:
 
         admin_verifiers.check_admin_here(user_id, password)  # PermissionError: nothing changes
         done = _replace_key() if name == "replace" else _key(name)(**kw, user_id=user_id, password=password)
+        if name == "adopt":  # a found settings copy comes back: its administrators may replace root's copies
+            from backend.services import restore_permit
+
+            restore_permit.grant_here(user_id)
         machine_key.note_recovery_changed()
         try:
             console_screen.refresh_here()
@@ -846,8 +850,10 @@ def _second_step(**kw: Any) -> Any:
 
 
 def _admin_verifiers_at_start() -> None:
-    """A machine from before the copies: filled from the accounts database once (trust on first use)."""
-    from backend.services import admin_second_steps, admin_verifiers
+    """A machine from before the copies: filled from the accounts database once (trust on first use);
+    after a restore an administrator allowed, again from the restored one (restore_permit)."""
+    from backend import config
+    from backend.services import admin_second_steps, admin_verifiers, restore_permit
 
     if not admin_verifiers.applies():  # Kiboto OS only: elsewhere no root service keeps the copy
         return
@@ -856,6 +862,10 @@ def _admin_verifiers_at_start() -> None:
             copy.seed_once_here()
         except (OSError, ValueError, RuntimeError) as e:  # tried again at the next start
             logger.warning("[Door] The %s copy was not filled: %s", name, e)
+    try:  # a restore an administrator allowed, applied while the door was not running
+        restore_permit.at_start_here(config.DATA_DIR)
+    except (OSError, ValueError, RuntimeError) as e:  # tried again at the next start
+        logger.warning("[Door] The restored administrators were not checked: %s", e)
     try:  # deleted accounts' second steps, secrets and all, out of root's copy (a deletion missed)
         admin_second_steps.tidy_here()
     except (OSError, ValueError, RuntimeError) as e:  # tried again at the next start
@@ -886,20 +896,32 @@ def _places_at_start() -> None:
 
 def _restore_applied() -> dict[str, Any]:
     """The web process applied a staged settings restore (a whole-box restore): the door reads the
-    restored secret key, as the web process did (the door opens backup passwords sealed with it), and
-    the places its record misses are taken from the restored files, as at a start
-    (door_places.adopt_missing, with the door's own checks: nothing the web process sends names a
-    place; only on the machine itself)."""
+    restored secret key, as the web process did (the door opens backup passwords sealed with it),
+    fills its copies of the administrators from the restored accounts when an administrator it knows
+    allowed that restore (restore_permit: never on the web process's word alone), and the places its
+    record misses are taken from the restored files, as at a start (door_places.adopt_missing, with
+    the door's own checks: nothing the web process sends names a place; only on the machine itself)."""
     from backend import config, door_places, runtime
+    from backend.services import restore_permit
 
     try:
         key = config.reload_secret_key()
     except RuntimeError as e:  # the door keeps the key it had
         logger.warning("[Door] The restored secret key could not be read: %s", e)
         key = False
+    admins = restore_permit.use_here()["admins"]
     if not runtime.native():
-        return {"places": [], "key": key}
-    return {"places": sorted(door_places.adopt_missing()), "key": key}
+        return {"places": [], "key": key, "admins": admins}
+    return {"places": sorted(door_places.adopt_missing()), "key": key, "admins": admins}
+
+
+def _restore_permit(name: str) -> Callable[..., Any]:
+    def run(**kw: Any) -> Any:
+        from backend.services import restore_permit
+
+        return getattr(restore_permit, name)(**kw)
+
+    return run
 
 
 def _worm_at_start() -> None:
@@ -1883,6 +1905,9 @@ OPERATIONS: dict[str, Operation] = {
     # A15: a machine (or its vTPM) in a unit of its own, as Kiboto's user; the log path is the door's
     # (cpus: "0,1,...,127" for a machine kept to many cores; the id is checked against _ID there)
     "restore.applied": Operation(_restore_applied, {}, max_len=64),
+    # a settings restore an administrator allows with their own password (checked against root's copy)
+    "restore.permit": Operation(_restore_permit("allow_here"), {"user_id": TEXT, "password": TEXT}, max_len=256),
+    "restore.permit_drop": Operation(_restore_permit("drop_here"), {}, max_len=64),
     "vm.run_unit": Operation(_vm_run_unit, {"vm_id": TEXT, "argv": LIST, "tpm": ON, "cpus": TEXT}, max_len=1024),
     "vm.tpm_share": Operation(_vm_tpm_share, {"vm_id": TEXT}, max_len=64),
     "vm.release_devices": Operation(_vm_release_devices, {"keep": LIST, "drop": LIST}, max_len=64),

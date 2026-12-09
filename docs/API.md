@@ -189,7 +189,7 @@ request and response schemas.
 | `POST` | `/api/v1/system/client-preferences` | `system:config` | Persists client UI preferences into DATA_DIR so they are preserved in backups and cross-device sync |
 | `POST` | `/api/v1/system/restore` | `*` | Restores configuration from a zip archive |
 | `POST` | `/api/v1/system/restore/apply` | `*` | Restarts Kiboto so the waiting settings backup is applied, where Docker starts it again by itself; otherwise says that someone has to res… |
-| `DELETE` | `/api/v1/system/restore/staged` | `*` | Discards the waiting settings backup: the settings stay as they are |
+| `DELETE` | `/api/v1/system/restore/staged` | `*` | Discards the waiting settings backup: the settings stay as they are, and the root service forgets that an administrator allowed it to rep… |
 | `GET` | `/api/v1/system/restore/staged` | `*` | Whether an uploaded settings backup is waiting for the next restart |
 
 ### Calendar & Notes

@@ -9,6 +9,7 @@ import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { formatDateTime } from '../format.js';
+import { postWithOwnPassword } from './admin-password.js';
 import { appsStepHtml, loadApps, restoreFiles, startApps, summaryHtml, waitForApps } from './restore-box-apps.js';
 
 /** The kit step: paste it or pick the file. */
@@ -149,7 +150,9 @@ export async function openRestoreBox(repoId = null, onDone = null) {
       }
       const id = encodeURIComponent(state.repo.id);
       if (act === 'settings') {
-        const r = await api.post(`/api/offsite/repos/${id}/restore-settings`, { snapshot: 'latest' });
+        // Kiboto OS: your own password, so the root service takes the restored administrators
+        const r = await postWithOwnPassword(`/api/offsite/repos/${id}/restore-settings`, { snapshot: 'latest' });
+        if (!r) return;
         body().innerHTML = `<p>${escapeHtml(
           r.restarting
             ? t(
