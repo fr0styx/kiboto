@@ -59,7 +59,10 @@ def _for_principal(payload: dict, owner: str | None, principal: AuthenticatedPri
     return seen
 
 
-@router.get("/fs/transfers/stream")
+@router.get(
+    "/fs/transfers/stream",
+    dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))],
+)
 async def fs_transfers_stream(
     request: Request,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
@@ -205,5 +208,6 @@ def fs_cancel_transfer(task_id: str, principal: AuthenticatedPrincipal = Depends
 def fs_clear_completed_transfers(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     from backend.services.fs_transfer import transfer_manager
 
-    cleared = transfer_manager.clear_completed_tasks()
+    # A person clears only their own finished tasks; a files administrator, everyone's (SEC-11).
+    cleared = transfer_manager.clear_completed_tasks(owner=_task_owner_filter(principal))
     return {"status": "ok", "cleared_count": cleared}

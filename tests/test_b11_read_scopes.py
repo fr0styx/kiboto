@@ -42,9 +42,6 @@ ANY_SIGNED_IN = {
     "/api/v1/apps/{name}/logo": "the logo of an app in their own list, checked in the route",
     "/api/v1/apps/{name}/logs": "the logs of an app they look after, checked in the route",
     "/api/v1/apps/{name}/update/{job_id}": "the update of an app they look after, checked in the route",
-    # files: every path is checked against what they may open (share access)
-    "/api/v1/browse": "folders they may open",
-    "/api/v1/fs/transfers/stream": "their own transfers",
     # the desktop everyone sees
     "/api/v1/stats": "the desktop (kids and guests get a reduced view, SEC-33)",
     "/api/v1/stats/stream": "the desktop (kids and guests get a reduced view, SEC-33)",

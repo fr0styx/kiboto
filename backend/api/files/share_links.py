@@ -843,7 +843,8 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
 
     # a browser gets a page in the visitor's language instead of the API's JSON (OS9-UI-7)
     page = outside_page.wants_page(request.headers) and not info
-    wait = _rl_hit(f"share.access:{_get_client_ip(request)}", 120, 60)
+    asker = _get_client_ip(request)
+    wait = _rl_hit(f"share.access:{asker}", 120, 60)
     if wait:
         busy = HTTPException(
             status_code=429, detail=f"Too many requests. Try again in {wait}s.", headers={"Retry-After": str(wait)}
@@ -868,7 +869,8 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
             return _upload_info(token, item)
         return upload_links.page(token, item, outside_page.language(request.headers, maker))
 
-    if item.get("max_downloads") and item.get("download_count", 0) >= item["max_downloads"]:
+    going_on = not info and _download_going_on(token, asker, request, now)
+    if not going_on and item.get("max_downloads") and item.get("download_count", 0) >= item["max_downloads"]:
         return _closed(page, request, "used_up", 410, "Download limit reached for this share link", maker)
 
     client_ip = _get_client_ip(request)
@@ -944,20 +946,13 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
             )
             return _page_or_raise(page, request, "busy", busy, maker)
 
-    async with _SHARE_LOCK:
-        cur_links = _load_share_links()
-        if token in cur_links:
-            cur = cur_links[token]
-            # again here: downloads started side by side all passed the check at the top
-            if cur.get("max_downloads") and cur.get("download_count", 0) >= cur["max_downloads"]:
-                if is_dir:
-                    _release_share_zip_slot(slot)
-                return _closed(page, request, "used_up", 410, "Download limit reached for this share link", maker)
-            cur["download_count"] = cur.get("download_count", 0) + 1
-            try:
-                _save_share_links(cur_links)
-            except HTTPException:
-                logger.warning("[FS] Download count not saved; serving the download anyway")
+    if is_dir or not going_on:
+        if not await _count_download(token):
+            if is_dir:
+                _release_share_zip_slot(slot)
+            return _closed(page, request, "used_up", 410, "Download limit reached for this share link", maker)
+        if not is_dir:
+            _DOWNLOADS[(token, asker)] = now  # the player's next pieces of this file go on with it
 
     if is_dir:
         return StreamingResponse(
@@ -966,6 +961,44 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
             headers={"Content-Disposition": disposition(f"{base_name}.zip")},
         )
     return _one_file(real_target)
+
+
+# A shared file's download is counted once: a video player or a download manager asks for it in
+# many pieces (Range requests), and counting each one used up a link's download limit after one
+# play. The first request counts; a Range request from the same address within DOWNLOAD_IDLE_S of
+# the last piece goes on with that download. A request with no Range header is always a new one.
+DOWNLOAD_IDLE_S = 30 * 60
+_DOWNLOADS: dict[tuple[str, str], float] = {}  # (token, address) -> when its last piece was asked for
+
+
+def _download_going_on(token: str, client_ip: str, request: Request, now: float) -> bool:
+    """Whether this request is a further piece of a download already counted (and renews it)."""
+    if len(_DOWNLOADS) > 2000:
+        for key in [k for k, at in _DOWNLOADS.items() if now - at > DOWNLOAD_IDLE_S]:
+            _DOWNLOADS.pop(key, None)
+    last = _DOWNLOADS.get((token, client_ip))
+    if not request.headers.get("range") or last is None or now - last > DOWNLOAD_IDLE_S:
+        return False
+    _DOWNLOADS[(token, client_ip)] = now
+    return True
+
+
+async def _count_download(token: str) -> bool:
+    """One more download of the link; False when its limit is reached (checked again here:
+    downloads started side by side all passed the check at the top)."""
+    async with _SHARE_LOCK:
+        cur_links = _load_share_links()
+        cur = cur_links.get(token)
+        if cur is None:
+            return True
+        if cur.get("max_downloads") and cur.get("download_count", 0) >= cur["max_downloads"]:
+            return False
+        cur["download_count"] = cur.get("download_count", 0) + 1
+        try:
+            _save_share_links(cur_links)
+        except HTTPException:
+            logger.warning("[FS] Download count not saved; serving the download anyway")
+    return True
 
 
 def _one_file(real_target: str) -> "HeldFile":

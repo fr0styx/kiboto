@@ -14067,6 +14067,7 @@ export default {
   "err.unknown_preset": "No existe esa imagen prediseñada.",
   "err.too_many_uploads": "Tienes muchas subidas sin terminar. Deja que terminen o cancela algunas.",
   "err.too_much_staged": "Tus subidas sin terminar ya ocupan mucho espacio. Deja que terminen o cancela algunas.",
+  "err.bin_admin_only": "Solo un administrador puede eliminar para siempre elementos de la papelera de una carpeta compartida. Aún puedes restaurarlos.",
   "err.chunk_checksum": "Una parte de la subida llegó dañada. Envíala de nuevo.",
   "err.chunk_changed": "Una parte de esta subida cambió después de llegar. Envíala de nuevo.",
   "err.boot_bring_back": "No se pudieron recuperar las carpetas. Siguen en la copia.",

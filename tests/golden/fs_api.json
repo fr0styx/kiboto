@@ -1,7 +1,9 @@
 {
  "routes": [
   {
-   "deps": [],
+   "deps": [
+    "require_scope"
+   ],
    "endpoint": "browse",
    "methods": [
     "GET"
@@ -182,7 +184,9 @@
    "status": null
   },
   {
-   "deps": [],
+   "deps": [
+    "require_scope"
+   ],
    "endpoint": "fs_transfers_stream",
    "methods": [
     "GET"

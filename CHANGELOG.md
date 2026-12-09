@@ -312,6 +312,12 @@ Family calendar: phones are set up only with the office suite's encrypted addres
 
 The live system stats no longer list every app's name, picture and ports for people who may not see the apps (Family members, storage and backup Viewers); they keep the counts, as the app access rules say.
 
+Clearing finished transfers in File Explorer clears only your own; a family member could clear everyone's list.
+
+Deleting an item from a shared folder's Recycle Bin for good now needs an administrator, like emptying the bin; your own private folder's bin stays yours.
+
+Listing folders and following transfers now need a files permission, so an API token made for something else can no longer list folder names.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -1123,6 +1129,10 @@ Videos: a show's page has its backdrop behind the header and episode rows with e
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".
 
 After a whole-box restore, people with a second sign-in step can sign in at once: Kiboto and its root service now use the restored install's secret key right after the restore, not only after another restart. Backup passwords kept with the restored settings open again at the same time.
+
+A shared link with a download limit counts one download per visit, not one per piece a video player asks for, so playing a shared video no longer uses up the link.
+
+A single file over 20 GB can be uploaded in File Explorer; the 20 GB limit applies to unfinished uploads side by side.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

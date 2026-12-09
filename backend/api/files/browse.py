@@ -540,7 +540,7 @@ def cached_listing(path: str, dirs_only: bool, principal: AuthenticatedPrincipal
     return result
 
 
-@router.get("/browse")
+@router.get("/browse", dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))])
 async def browse(
     request: Request,
     path: str = "",

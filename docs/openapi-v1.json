@@ -81590,6 +81590,11 @@
     "summary": "Browse",
     "tags": [
      "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
     ]
    }
   },
@@ -96474,6 +96479,11 @@
     "summary": "Fs Transfers Stream",
     "tags": [
      "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
     ]
    }
   },

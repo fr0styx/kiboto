@@ -1388,12 +1388,15 @@ class TransferTaskManager:
             return True
         return False
 
-    def clear_completed_tasks(self) -> int:
+    def clear_completed_tasks(self, owner: str | None = None) -> int:
+        """Moves finished, failed and cancelled tasks to history: everyone's, or only those
+        started by `owner` when given (a person clears their own list, not the household's)."""
         with self._lock:
             to_remove = [
                 tid
                 for tid, t in self._tasks.items()
                 if t.status in (TransferTaskStatus.COMPLETED, TransferTaskStatus.FAILED, TransferTaskStatus.CANCELLED)
+                and (owner is None or t.owner == owner)
             ]
             for tid in to_remove:
                 t = self._tasks.pop(tid)

@@ -192,6 +192,11 @@ const MESSAGES = {
     t('err.too_many_uploads', "You have many uploads that haven't finished. Let them finish or cancel some."),
   too_much_staged: () =>
     t('err.too_much_staged', 'Your unfinished uploads already hold a lot of space. Let them finish or cancel some.'),
+  bin_admin_only: () =>
+    t(
+      'err.bin_admin_only',
+      "Only an administrator can delete items in a shared folder's Recycle Bin for good. You can still restore them."
+    ),
   chunk_checksum: () => t('err.chunk_checksum', 'A piece of the upload arrived damaged. Send it again.'),
   chunk_changed: () => t('err.chunk_changed', 'A piece of this upload changed after it arrived. Send it again.'),
   boot_bring_back: () => t('err.boot_bring_back', 'The folders could not be brought back. They are still in the copy.'),

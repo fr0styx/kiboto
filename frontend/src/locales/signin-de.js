@@ -23,6 +23,7 @@ export default {
   "err.bad_request": "Der Server konnte diese Anfrage nicht verarbeiten.",
   "err.bad_signin_hours": "Diese Anmeldezeiten können nicht verwendet werden.",
   "err.bad_timezone": "Kiboto kennt diese Zeitzone nicht.",
+  "err.bin_admin_only": "Nur ein Administrator kann Elemente im Papierkorb eines geteilten Ordners endgültig löschen. Sie können sie weiterhin wiederherstellen.",
   "err.boot_bring_back": "Die Ordner konnten nicht zurückgeholt werden. Sie sind noch in der Kopie.",
   "err.boot_promote": "Die Kopie konnte nicht zum Hauptsystem gemacht werden. Der nächste Start verwendet das aktuelle System.",
   "err.busy": "Das ist gerade beschäftigt. Versuchen Sie es erneut, wenn es fertig ist.",

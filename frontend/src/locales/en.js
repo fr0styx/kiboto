@@ -14067,6 +14067,7 @@ export default {
   "err.unknown_preset": "There is no such ready-made picture.",
   "err.too_many_uploads": "You have many uploads that haven't finished. Let them finish or cancel some.",
   "err.too_much_staged": "Your unfinished uploads already hold a lot of space. Let them finish or cancel some.",
+  "err.bin_admin_only": "Only an administrator can delete items in a shared folder's Recycle Bin for good. You can still restore them.",
   "err.chunk_checksum": "A piece of the upload arrived damaged. Send it again.",
   "err.chunk_changed": "A piece of this upload changed after it arrived. Send it again.",
   "err.boot_bring_back": "The folders could not be brought back. They are still in the copy.",

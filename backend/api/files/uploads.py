@@ -422,14 +422,20 @@ def _hidden_names(folder: str) -> bool:
 
 
 def _per_person_limits(owner: str, size: int) -> None:
+    """At most MAX_OPEN unfinished uploads per person, holding at most MAX_STAGED together. The
+    byte cap is on uploads side by side: a file larger than it alone, with none of the person's
+    others unfinished, is held only by the quota and the free-space rule (_hold_quota), as every
+    other write is; one file over 20 GB could otherwise never be uploaded."""
     n, staged = upload_sessions.open_for(owner)
     if n >= upload_sessions.MAX_OPEN:
         raise ApiError(
             429, "You have 20 uploads that haven't finished. Let them finish or cancel some.", error="too_many_uploads"
         )
-    if staged + size > upload_sessions.MAX_STAGED:
+    if n and staged + size > upload_sessions.MAX_STAGED:
         raise ApiError(
-            507, "Your unfinished uploads already hold 20 GB. Let them finish or cancel some.", error="too_much_staged"
+            507,
+            "Your unfinished uploads and this file come to more than 20 GB. Let them finish or cancel some.",
+            error="too_much_staged",
         )
 
 

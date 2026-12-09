@@ -25,6 +25,7 @@ from backend.services import photo_sidecars, recycle_bin, remote_guard
 from backend.services.path_access import (
     ALLOWED_BROWSE_ROOTS,
     check_user_path_access,
+    files_admin,
     refuse_encrypted_mount,
     refuse_private_inside,
     refuse_system_folder,
@@ -169,8 +170,11 @@ async def delete_item(req: DeleteRequest, principal: AuthenticatedPrincipal, lis
     if remote_guard.is_remote(target_unresolved):  # the provider's own bin, or for good (F14)
         return await _delete_in_remote(target_unresolved, principal)
 
+    in_bin = "/.RecycleBin/" in target_unresolved.replace("\\", "/") or target_unresolved.endswith(".RecycleBin")
+    if in_bin:
+        await asyncio.to_thread(_refuse_bin_delete, target_unresolved, principal)
     try:
-        if "/.RecycleBin/" in target_unresolved.replace("\\", "/") or target_unresolved.endswith(".RecycleBin"):
+        if in_bin:
             # Hard delete if already in recycle bin
             await asyncio.to_thread(
                 _observe, "delete", target_unresolved, principal
@@ -235,6 +239,23 @@ async def delete_item(req: DeleteRequest, principal: AuthenticatedPrincipal, lis
     except Exception as e:
         logger.error(f"[FS] Delete/Recycle failed: {e}")
         raise HTTPException(status_code=500, detail="Failed to process delete request") from e
+
+
+def _refuse_bin_delete(target: str, principal: AuthenticatedPrincipal) -> None:
+    """Deleting an item for good from a Recycle Bin takes the right that empties the bin: an
+    administrator's, or the bin's owner's for the one in their own private folder. A shared
+    folder's bin holds other people's deleted items, which only an administrator removes."""
+    if files_admin(principal):  # the scopes that may empty the bins (DELETE /fs/trash/empty)
+        return
+    from backend import places
+
+    owner = places.home_owner(os.path.realpath(target))
+    if not owner or owner != (principal.username or "").lower():
+        raise ApiError(
+            403,
+            "Only an administrator can delete items in a shared folder's Recycle Bin for good. You can still restore them.",
+            "bin_admin_only",
+        )
 
 
 def forget_in_index(paths: list[str]) -> None:

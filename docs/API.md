@@ -403,7 +403,7 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/browse` | signed in | A folder's entries |
+| `GET` | `/api/v1/browse` | any of `shares:read`, `storage:read`, `system:view` | A folder's entries |
 | `GET` | `/api/v1/fs/activity` | `audit:read` | Who deleted, moved, renamed, restored or uploaded what, newest first (90 days are kept) |
 | `POST` | `/api/v1/fs/archive/create` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Archive Create |
 | `POST` | `/api/v1/fs/archive/extract` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` ⏱ | Fs Archive Extract |
@@ -486,7 +486,7 @@ request and response schemas.
 | `POST` | `/api/v1/fs/transfer/async` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Transfer Async |
 | `GET` | `/api/v1/fs/transfers` | any of `shares:read`, `storage:read`, `system:view` | Fs List Transfers |
 | `DELETE` | `/api/v1/fs/transfers/completed` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Clear Completed Transfers |
-| `GET` | `/api/v1/fs/transfers/stream` | signed in | Fs Transfers Stream |
+| `GET` | `/api/v1/fs/transfers/stream` | any of `shares:read`, `storage:read`, `system:view` | Fs Transfers Stream |
 | `POST` | `/api/v1/fs/transfers/{task_id}/cancel` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Cancel Transfer |
 | `POST` | `/api/v1/fs/transfers/{task_id}/dismiss` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Forgets a transfer a restart interrupted, after clearing its unfinished files |
 | `POST` | `/api/v1/fs/transfers/{task_id}/pause` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Pause Transfer |

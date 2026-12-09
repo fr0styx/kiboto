@@ -14067,6 +14067,7 @@ export default {
   "err.unknown_preset": "Cette image prête à l’emploi n’existe pas.",
   "err.too_many_uploads": "Vous avez beaucoup d’envois non terminés. Laissez-les finir ou annulez-en.",
   "err.too_much_staged": "Vos envois non terminés occupent déjà beaucoup de place. Laissez-les finir ou annulez-en.",
+  "err.bin_admin_only": "Seul un administrateur peut supprimer définitivement des éléments de la corbeille d'un dossier partagé. Vous pouvez toujours les restaurer.",
   "err.chunk_checksum": "Une partie de l’envoi est arrivée endommagée. Renvoyez-la.",
   "err.chunk_changed": "Une partie de cet envoi a changé après son arrivée. Renvoyez-la.",
   "err.boot_bring_back": "Les dossiers n'ont pas pu être récupérés. Ils sont toujours dans la copie.",

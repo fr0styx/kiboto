@@ -14067,6 +14067,7 @@ export default {
   "err.unknown_preset": "Diese Vorlage gibt es nicht.",
   "err.too_many_uploads": "Sie haben viele unfertige Uploads. Lassen Sie sie fertig werden oder brechen Sie einige ab.",
   "err.too_much_staged": "Ihre unfertigen Uploads belegen schon viel Platz. Lassen Sie sie fertig werden oder brechen Sie einige ab.",
+  "err.bin_admin_only": "Nur ein Administrator kann Elemente im Papierkorb eines geteilten Ordners endgültig löschen. Sie können sie weiterhin wiederherstellen.",
   "err.chunk_checksum": "Ein Teil des Uploads kam beschädigt an. Senden Sie ihn erneut.",
   "err.chunk_changed": "Ein Teil dieses Uploads hat sich nach dem Eintreffen geändert. Senden Sie ihn erneut.",
   "err.boot_bring_back": "Die Ordner konnten nicht zurückgeholt werden. Sie sind noch in der Kopie.",

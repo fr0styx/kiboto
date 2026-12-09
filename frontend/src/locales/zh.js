@@ -14067,6 +14067,7 @@ export default {
   "err.unknown_preset": "没有这个现成头像。",
   "err.too_many_uploads": "你有很多未完成的上传。请等它们完成，或取消一些。",
   "err.too_much_staged": "你未完成的上传已经占用了很多空间。请等它们完成，或取消一些。",
+  "err.bin_admin_only": "只有管理员才能永久删除共享文件夹回收站中的项目。你仍然可以还原它们。",
   "err.chunk_checksum": "上传的一部分到达时已损坏。请重新发送。",
   "err.chunk_changed": "这次上传的一部分在到达后发生了变化。请重新发送。",
   "err.boot_bring_back": "无法取回这些文件夹。它们仍在副本中。",

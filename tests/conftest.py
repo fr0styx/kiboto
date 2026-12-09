@@ -369,10 +369,12 @@ def _fresh_sign_in_forgetting(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _fresh_share_link_tries(monkeypatch):
-    """No share link stays locked by the wrong passwords one test sent (share_links._LINK_PWD_TRIES)."""
+    """No share link stays locked by the wrong passwords one test sent (share_links._LINK_PWD_TRIES),
+    and no download one test started goes on in the next (share_links._DOWNLOADS)."""
     from backend.api.files import share_links
 
     monkeypatch.setattr(share_links, "_LINK_PWD_TRIES", {})
+    monkeypatch.setattr(share_links, "_DOWNLOADS", {})
 
 
 @pytest.fixture(autouse=True)
