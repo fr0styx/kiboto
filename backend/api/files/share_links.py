@@ -405,6 +405,7 @@ def list_share_links(
         res["is_active"] = not expired and not limit_reached and not maker_deleted and not maker_kid
         # Valid, Expired or Broken, for the links page (filesui-c)
         res["state"] = _link_state(item, bool(expired or limit_reached), maker_deleted or maker_kid)
+        res["target_gone"] = res["state"] == "broken" and not (maker_deleted or maker_kid)
         results.append(res)
 
     results.sort(key=lambda x: x.get("created_at", 0), reverse=True)

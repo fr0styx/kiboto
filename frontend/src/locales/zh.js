@@ -15320,4 +15320,10 @@ export default {
   "fmshare.ends_on": "{when} 失效",
   "fmshare.max_n": "下载次数上限：{n}",
   "fmshare.meta_upload": "别人可以往这里发送文件，但看不到里面的内容",
+  "fmlinks.valid": "有效",
+  "fmlinks.expired": "已过期",
+  "fmlinks.broken": "已失效",
+  "fmlinks.gone": "共享的内容已不存在",
+  "fmlinks.all": "全部",
+  "fmlinks.show": "显示",
 };

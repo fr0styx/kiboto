@@ -182,3 +182,15 @@ body.mobile-mode .fm-tray-btn, body.phone-shell .fm-tray-btn { min-height: 44px;
 body.mobile-mode .fm-share-row, body.phone-shell .fm-share-row,
 body.mobile-mode .fm-share-more-sum, body.phone-shell .fm-share-more-sum,
 body.mobile-mode .fm-share-actions .btn-pill-toggle, body.phone-shell .fm-share-actions .btn-pill-toggle { min-height: 44px; }
+
+/* filesui-c: the links page — Valid, Expired or Broken on each link, and a filter by them */
+.shared-links-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.shared-link-state {
+  margin-left: 6px; padding: 1px 8px; border: 1px solid currentColor; border-radius: 999px;
+  font-size: var(--kb-fs-xs); font-weight: 600;
+}
+.shared-link-state.is-valid { color: var(--kb-text-ok); }
+.shared-link-state.is-expired { color: var(--kb-text-soft); }
+.shared-link-state.is-broken { color: var(--kb-text-crit); }
+body.mobile-mode .shared-links-filter .btn-pill-toggle, body.phone-shell .shared-links-filter .btn-pill-toggle,
+body.mobile-mode .shared-link .btn-pill-toggle, body.phone-shell .shared-link .btn-pill-toggle { min-height: 44px; }

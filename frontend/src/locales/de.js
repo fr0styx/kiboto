@@ -15320,4 +15320,10 @@ export default {
   "fmshare.ends_on": "Endet am {when}",
   "fmshare.max_n": "Höchstens {n} Downloads",
   "fmshare.meta_upload": "Man kann Dateien hierher senden, aber den Inhalt nicht sehen",
+  "fmlinks.valid": "Gültig",
+  "fmlinks.expired": "Abgelaufen",
+  "fmlinks.broken": "Defekt",
+  "fmlinks.gone": "Was er teilt, ist nicht mehr da",
+  "fmlinks.all": "Alle",
+  "fmlinks.show": "Anzeigen",
 };

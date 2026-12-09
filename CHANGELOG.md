@@ -1276,6 +1276,8 @@ Activity now lives only in its own app: Settings → Security, My account and Hi
 
 Files: Share opens one sheet with the people at home who can open the item and a link for anyone else (who can use it, what they can do, when it stops, a password, more options folded); a new link stops after 7 days unless chosen otherwise, and administrators set the household's link rules and the one Recycle Bin rule (30 days, at most 10 % of a drive) for every drive.
 
+Files: the links page shows each link as Valid, Expired or Broken (and why it is broken), with a filter by them and Stop on every link; a link to a sleeping drive is not checked.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".

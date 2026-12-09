@@ -5,6 +5,7 @@
  */
 import { api } from '../api.js';
 import { escapeHtml, copyTextToClipboard } from '../utils.js';
+import { html } from '../html.js';
 import { showToast, showDangerConfirm } from '../toast.js';
 import { t } from '../i18n.js';
 import { formatDateTime } from '../format.js';
@@ -34,8 +35,22 @@ export function makerLine(link, me) {
   return link.created_by !== me ? t('links.by', 'Made by {who}', { who: link.created_by }) : '';
 }
 
+/** Valid, Expired or Broken (filesui-c): the server says; an older server's answer is read the same way. */
+export function linkKind(link) {
+  if (link.state) return link.state;
+  if (link.is_expired || link.limit_reached) return 'expired';
+  return link.is_active === false ? 'broken' : 'valid';
+}
+
+const KIND_WORDS = {
+  valid: () => t('fmlinks.valid', 'Valid'),
+  expired: () => t('fmlinks.expired', 'Expired'),
+  broken: () => t('fmlinks.broken', 'Broken'),
+};
+
 function rowHtml(link, me) {
   const upload = link.kind === 'upload';
+  const kind = linkKind(link);
   const meta = [
     upload ? t('links.kind_upload', 'Send me files') : '',
     link.kind === 'album' ? t('links.kind_album', 'Photo album') : '',
@@ -45,20 +60,36 @@ function rowHtml(link, me) {
       ? t('links.received', 'Files received: {n}', { n: link.received_count || 0 })
       : t('links.opened', 'Downloads: {n}', { n: link.download_count || 0 }),
     makerLine(link, me),
+    link.target_gone ? t('fmlinks.gone', 'What it shares is no longer there') : '',
     link.sealed
       ? t('links.sealed', "In another person's private folder: open that folder in Files to copy the link")
       : '',
   ].filter(Boolean);
   const name = link.label || link.filename || link.path;
-  return `
-    <div class="shared-link${link.is_active ? '' : ' is-ended'}" data-token="${escapeHtml(link.token)}">
+  return html`
+    <div class="shared-link${link.is_active ? '' : ' is-ended'}" data-token="${link.token}" data-kind="${kind}">
       <div class="shared-link-what">
-        <div class="shared-link-name">${escapeHtml(name)}</div>
-        <div class="shared-link-meta">${meta.map(escapeHtml).join(' · ')}</div>
+        <div class="shared-link-name">${name} <span class="shared-link-state is-${kind}">${KIND_WORDS[kind]?.() || kind}</span></div>
+        <div class="shared-link-meta">${meta.join(' · ')}</div>
       </div>
-      ${link.is_active && !link.sealed ? `<button type="button" class="btn-pill-toggle is-small" data-link-copy>${escapeHtml(t('links.copy', 'Copy link'))}</button>` : ''}
-      <button type="button" class="btn-pill-toggle is-small is-danger" data-link-stop>${escapeHtml(t('links.stop', 'Stop sharing'))}</button>
+      ${link.is_active && !link.sealed ? html`<button type="button" class="btn-pill-toggle is-small" data-link-copy>${t('links.copy', 'Copy link')}</button>` : ''}
+      <button type="button" class="btn-pill-toggle is-small is-danger" data-link-stop>${t('links.stop', 'Stop sharing')}</button>
     </div>`;
+}
+
+/** All, Valid, Expired and Broken with their counts; a choice shows only those links. */
+function filterHtml(list, chosen) {
+  const count = (k) => list.filter((l) => k === 'all' || linkKind(l) === k).length;
+  const words = { all: () => t('fmlinks.all', 'All'), ...KIND_WORDS };
+  return html`<div class="shared-links-filter" role="group" aria-label="${t('fmlinks.show', 'Show')}" data-i18n-aria-label="fmlinks.show">${[
+    'all',
+    'valid',
+    'expired',
+    'broken',
+  ].map(
+    (k) =>
+      html`<button type="button" class="btn-pill-toggle is-small${k === chosen ? ' active' : ''}" data-link-filter="${k}" aria-pressed="${k === chosen}">${words[k]()} ${count(k)}</button>`
+  )}</div>`;
 }
 
 /** Draws the list into `mount` and wires its buttons; draws itself again after a stop. */
@@ -91,7 +122,15 @@ export async function renderSharedLinks(mount, { me = '' } = {}) {
     );
     return;
   }
-  mount.innerHTML = list.map((link) => rowHtml(link, me)).join('');
+  const chosen = mount.dataset.filter || 'all';
+  const shown = list.filter((link) => chosen === 'all' || linkKind(link) === chosen);
+  mount.innerHTML = html`${filterHtml(list, chosen)}${shown.map((link) => rowHtml(link, me))}`;
+  mount.querySelectorAll('[data-link-filter]').forEach((b) =>
+    b.addEventListener('click', () => {
+      mount.dataset.filter = /** @type {HTMLElement} */ (b).dataset.linkFilter;
+      renderSharedLinks(mount, { me });
+    })
+  );
   const byToken = Object.fromEntries(list.map((link) => [link.token, link]));
   mount.querySelectorAll('.shared-link').forEach((row) => {
     const link = byToken[row.dataset.token];

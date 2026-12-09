@@ -115,3 +115,13 @@ def test_the_persons_files_settings():
         FilesView(thumbs="always")  # pictures never wake a drive
     with pytest.raises(ValueError):
         FilesView(conflict="replace")
+
+
+def test_the_links_page_says_why_a_link_is_broken(client, auth_headers, data, tmp_path, monkeypatch):
+    monkeypatch.setattr("backend.services.rag_standby.is_backing_disk_in_standby", lambda p, **_kw: False)
+    made = _link(client, auth_headers, tmp_path, monkeypatch).json()
+    listed = {x["token"]: x for x in client.get("/api/fs/share-links", headers=auth_headers).json()}
+    assert (listed[made["token"]]["state"], listed[made["token"]]["target_gone"]) == ("valid", False)
+    (tmp_path / "pool" / "Docs" / "a.txt").unlink()
+    listed = {x["token"]: x for x in client.get("/api/fs/share-links", headers=auth_headers).json()}
+    assert (listed[made["token"]]["state"], listed[made["token"]]["target_gone"]) == ("broken", True)
