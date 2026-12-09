@@ -206,8 +206,8 @@ export const APP_SETTINGS = [
     'Files: view, sort and hidden files',
     'dock.file_manager',
     'Files',
-    'file explorer, view, sort, hidden files, columns',
-    { app: 'fm' },
+    'file explorer, view, sort, hidden files, columns, recycle bin, links, thumbnails',
+    { app: 'fm', view: 'settings' },
   ],
   [
     'activity',

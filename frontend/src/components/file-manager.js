@@ -62,6 +62,7 @@ import { LIVE_MS, filtersOn, keepFound, narrowing, noFilters, searchUrl, showFil
 import { actionWord, loadRecent, placeNote } from './fm-recent.js';
 import { DetailsPanel, detailsWanted, detailsTarget, openDetailsDialog } from './fm-details.js';
 import { openShareLinkModal } from './fm-share-dialog.js';
+import { openFilesSettings } from './fm-settings.js';
 import { ExplorerPane, paneOf } from './fm-pane.js';
 import { RecentWindows, concerns, freeSlot, parentsOf, slotOf } from './fm-windows.js';
 import {
@@ -1348,6 +1349,8 @@ export class FileManagerWindow {
     const tool = (sel) => this.windowEl.querySelector(`:scope > .fm-toolbar ${sel}`);
     tool('.fm-new-file-btn')?.addEventListener('click', () => this.newTextFile(), life);
     tool('.fm-details-btn')?.addEventListener('click', () => (host || this).details?.toggle(), life);
+    // Files' own Settings (filesui-c), loaded when first opened
+    tool('.fm-settings-btn')?.addEventListener('click', () => openFilesSettings(host || this), life);
     tool('.fm-close-side-btn')?.addEventListener('click', () => toggleSplit(host || this), life);
     if (host) {
       tool('.fm-split-btn')?.addEventListener('click', () => toggleSplit(host), life);
@@ -2348,7 +2351,7 @@ export class FileManagerWindow {
       this.currentPath = res.current;
       labelsAfterListing(res);
       if (!res.disc_image) marksAfterListing(res); // how far the person got in this folder's videos
-      if (!res.disc_image) prefetchThumbs(res);
+      if (!res.disc_image && filesChoices().thumbs !== 'never') prefetchThumbs(res);
       rememberFolder(this.currentPath);
       if (this.windowEl) this.windowEl.dataset.fmPath = this.currentPath;
       if (!isNavigatingHistory) this.pane.visit(this.currentPath);
@@ -2709,7 +2712,7 @@ export class FileManagerWindow {
     let preview;
     if (up) preview = raw(ICONS.upBig);
     else if (file.is_dir) preview = raw(ICONS.folderBig);
-    else if (thumbKind(file.name) && !file.in_image) {
+    else if (thumbKind(file.name) && !file.in_image && filesChoices().thumbs !== 'never') {
       const big = kindIcon(kindOf(file), 40);
       const isVideo = thumbKind(file.name) === 'video';
       preview = html`<img src="${thumbUrl(file.path, file.mtime)}" class="fm-thumb-img" loading="lazy" decoding="async" alt="${file.name}" data-img-fallback="hide-show-next:flex" /><div class="fm-fallback-img-icon fm-start-hidden">${raw(big)}</div>${isVideo ? raw('<span class="fm-thumb-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>') : ''}${isVideo ? raw(watchMark(file.path)) : ''}`;
@@ -2892,7 +2895,11 @@ export class FileManagerWindow {
     const sized = file.size !== null && file.size !== undefined; // Recent says no size
     const sizeText = up ? '' : file.is_dir ? size?.text || '' : sized ? formatBytes(file.size) : '';
     const sub = up ? '' : [file._found ? kind : '', sizeText, mtimeStr].filter(Boolean).join(' · ');
-    const thumb = !file.is_dir && !file.in_image && ['image', 'video'].includes(thumbKind(file.name));
+    const thumb =
+      !file.is_dir &&
+      !file.in_image &&
+      ['image', 'video'].includes(thumbKind(file.name)) &&
+      filesChoices().thumbs !== 'never'; // the person's choice (Files' Settings, filesui-c)
     const leading = thumb
       ? html`<img class="fm-row-thumb" src="${thumbUrl(file.path, file.mtime)}" alt="" loading="lazy" decoding="async" data-img-fallback="hide-show-next:inline-flex" /><span class="fm-row-thumb-fallback fm-start-hidden">${raw(icon)}</span>`
       : raw(icon);
@@ -4508,7 +4515,8 @@ export function openNewFileManagerWindow(path = null, opts = {}) {
   const { inst, fresh } = windowFor(opts.dockId || null);
   if (!fresh && inst.isAlive() && opts.restoring) return inst; // already back
   let targetPath = path || (opts.restoring ? lastFolder() : from?.currentPath) || FM_HOME;
-  if (opts.restoring) targetPath = restoreTabs(inst) || targetPath; // its tabs and split, as they were
+  // its tabs and split, as they were, unless the person turned that off (Files' Settings, filesui-c)
+  if (opts.restoring && filesChoices().reopen_tabs) targetPath = restoreTabs(inst) || targetPath;
   inst.currentPath = targetPath;
   if (fresh && !inst.windowEl.style.left && !isCompact()) {
     // no place of its own yet: a little below and right of the others
@@ -4547,7 +4555,9 @@ export function openFileManager(path = null) {
   const open = [..._fmInstances.values()].filter((w) => w.isAlive() && window.DockManager?.windows?.[w.dockId]);
   const lastId = _recent.pick(open.map((w) => w.id));
   const target = (lastId && _fmInstances.get(lastId)) || windowFor(open.length ? null : 'fm').inst;
-  target.open(path || (target.isAlive() && open.includes(target) ? target.currentPath : FM_HOME)); // Home first
+  // Home first, or where the person left off when they chose that (Files' Settings, filesui-c)
+  const first = filesChoices().start === 'last' ? lastFolder() : FM_HOME;
+  target.open(path || (target.isAlive() && open.includes(target) ? target.currentPath : first));
   // others hear that it opened; it is not opened a second time (that read the folder and the roots twice: Files 5)
   KibotoEventBus.emit('window:open', { id: 'file-manager-window', path: path || undefined, opened: true });
   return target;
@@ -4959,8 +4969,8 @@ export function openMediaOrganizerModal(initialPath = '') {
   modal.classList.add('open');
 }
 
-// the share sheet lives in its own module (filesui-c); here for the callers and the old import path
-export { openShareLinkModal };
+// the share sheet and Files' Settings live in their own modules (filesui-c); here for the callers and the old import path
+export { openShareLinkModal, openFilesSettings };
 
 if (typeof window !== 'undefined') {
   window.openShareLinkModal = openShareLinkModal;

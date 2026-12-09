@@ -110,7 +110,7 @@ describe('the apps’ own settings', () => {
     expect(await idx.openSettingsResult(at('photos'))).toBeNull();
     expect(emit).toHaveBeenCalledWith('app:open', { id: 'photos', view: 'settings' });
     idx.openSettingsResult(at('fm'));
-    expect(emit).toHaveBeenCalledWith('app:open', { id: 'fm' });
+    expect(emit).toHaveBeenCalledWith('app:open', { id: 'fm', view: 'settings' }); // Files' own Settings (filesui-c)
     idx.openSettingsResult(at('kib'));
     expect(emit).toHaveBeenCalledWith('app:open', { id: 'kib', view: 'settings' });
     idx.openSettingsResult(at('vm'));

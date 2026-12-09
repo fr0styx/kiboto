@@ -234,6 +234,9 @@ async def fs_preview_image(
     await asyncio.to_thread(check_user_path_access, path, principal)
     await asyncio.to_thread(check_rating, path, principal)
     await asyncio.to_thread(remote_guard.require_reachable, path)
+    if thumb and await asyncio.to_thread(_drive_asleep, path):
+        # filesui-c: a picture of a file only from a drive that is awake; Files shows its icon until then
+        raise HTTPException(status_code=409, detail="The drive is asleep: no picture until it is awake")
     target = _contained(path, must_exist=True)
     if os.path.isdir(target):
         raise HTTPException(status_code=400, detail="Cannot preview a directory")
@@ -265,6 +268,18 @@ async def fs_preview_image(
         media_type="image/webp",
         headers={"Cache-Control": _cache_control(v), "ETag": etag},
     )
+
+
+def _drive_asleep(path: str) -> bool:
+    """Whether the drive under `path` sleeps, asked without waking it; a drive that can't be placed
+    counts as awake (a picture is then made as before)."""
+    from backend.hardware import power_state
+    from backend.services import rag_standby
+
+    try:
+        return rag_standby.is_backing_disk_in_standby(os.path.dirname(path), unknown=power_state.CHECK)
+    except (OSError, ValueError):
+        return False
 
 
 def _thumb(target: str, limit: int) -> bytes | None:

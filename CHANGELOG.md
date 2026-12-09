@@ -1278,6 +1278,8 @@ Files: Share opens one sheet with the people at home who can open the item and a
 
 Files: the links page shows each link as Valid, Expired or Broken (and why it is broken), with a filter by them and Stop on every link; a link to a sleeping drive is not checked.
 
+Files: a gear in the toolbar opens Files' own Settings: for me (start page, one or double click, reopen tabs, view, hidden files, pictures of files, ask before the bin, one answer for taken names) above the household's bin rule, link rules, text search and upload limits for administrators; pictures of files never wake a sleeping drive.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".

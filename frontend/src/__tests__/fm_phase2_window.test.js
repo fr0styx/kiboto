@@ -6,6 +6,7 @@ import {
   openNewFileManagerWindow,
   closeAllFileManagerWindows,
   openShareLinkModal,
+  openFileManager,
 } from '../components/file-manager.js';
 import { DockManager } from '../components/dock/dock-manager.js';
 import { FmContextMenu } from '../components/file-manager-helpers.js';
@@ -454,5 +455,32 @@ describe('the share sheet', () => {
     qr.click();
     await until(() => document.querySelector('#fm-share-qr svg'));
     expect(document.querySelector('#fm-share-qr').hidden).toBe(false);
+  });
+});
+
+describe("Files' Settings in the window (filesui-c)", () => {
+  it('the gear opens them, and pictures of files can be turned off', async () => {
+    globalThis.kibotoUser = { role_id: 'adult', preferences: {} };
+    const win = await open();
+    win.setViewMode('icon');
+    await until(() => win.list.querySelector('.fm-thumb-img'));
+    win.windowEl.querySelector(':scope > .fm-toolbar .fm-settings-btn').click();
+    await until(() => document.querySelector('#fm-settings-modal [data-cfg="thumbs"]'));
+    const thumbs = document.querySelector('#fm-settings-modal [data-cfg="thumbs"]');
+    thumbs.value = 'never';
+    thumbs.dispatchEvent(new Event('change', { bubbles: true }));
+    await until(() => win.fileList.length && !win.list.querySelector('.fm-thumb-img'));
+    expect(globalThis.kibotoUser.preferences.files.thumbs).toBe('never');
+    expect(vi.mocked(api.post).mock.calls.filter((c) => c[0] === '/api/fs/thumbs/prefetch')).toHaveLength(1); // not again
+    document.querySelector('#fm-cfg-close').click();
+    expect(document.querySelector('#fm-settings-modal')).toBeNull();
+  });
+
+  it('a new window starts where the person left off, when they chose that', async () => {
+    globalThis.kibotoUser = { role_id: 'adult', preferences: { files: { start: 'last' } } };
+    localStorage.setItem('kiboto_fm_last_path', '/mnt/user/b');
+    const win = openFileManager();
+    await until(() => win.fileList.length > 0);
+    expect(win.currentPath).toBe('/mnt/user/b');
   });
 });

@@ -194,3 +194,35 @@ body.mobile-mode .fm-share-actions .btn-pill-toggle, body.phone-shell .fm-share-
 .shared-link-state.is-broken { color: var(--kb-text-crit); }
 body.mobile-mode .shared-links-filter .btn-pill-toggle, body.phone-shell .shared-links-filter .btn-pill-toggle,
 body.mobile-mode .shared-link .btn-pill-toggle, body.phone-shell .shared-link .btn-pill-toggle { min-height: 44px; }
+
+/* filesui-c: Files' own Settings — For me above Household, a row per choice; the whole screen on a phone */
+.fm-cfg-window { width: min(620px, 94vw); height: auto; min-width: 0; min-height: 0; max-height: 86vh; }
+.fm-cfg-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 16px 0; }
+.fm-cfg-tabs .fm-cfg-note { margin-left: auto; }
+.fm-cfg-body { overflow-y: auto; padding: 8px 16px 16px; }
+.fm-cfg-group { margin: 10px 0 14px; }
+.fm-cfg-title { margin: 0 0 4px; color: var(--kb-text-strong); font-size: var(--kb-fs-xs); font-weight: 700; }
+.fm-cfg-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 40px; padding: 4px 0; border-bottom: 1px solid var(--kb-line-6);
+}
+.fm-cfg-what { display: flex; flex-direction: column; min-width: 0; }
+.fm-cfg-label { color: var(--kb-text-strong); font-size: var(--kb-fs-xs); }
+.fm-cfg-note { color: var(--muted); font-size: var(--kb-fs-xs); }
+.fm-cfg-group > .fm-cfg-note, #fm-cfg-household > .fm-cfg-note { margin: 6px 0; }
+.fm-cfg-val { color: var(--kb-text-soft); font-size: var(--kb-fs-xs); white-space: nowrap; }
+.fm-cfg-select {
+  flex-shrink: 0; max-width: 55%; padding: 4px 8px; border: 1px solid var(--kb-line-12); border-radius: 6px;
+  background: var(--kb-shade-25); color: var(--fg); font: inherit; font-size: var(--kb-fs-xs);
+}
+.fm-cfg-switch { flex-shrink: 0; width: 18px; height: 18px; accent-color: var(--kb-text-accent); }
+body.mobile-mode .fm-cfg-window, body.phone-shell .fm-cfg-window {
+  width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0;
+}
+body.mobile-mode .fm-cfg-row, body.phone-shell .fm-cfg-row,
+body.mobile-mode .fm-cfg-select, body.phone-shell .fm-cfg-select,
+body.mobile-mode .fm-cfg-tabs .btn-pill-toggle, body.phone-shell .fm-cfg-tabs .btn-pill-toggle,
+body.mobile-mode .fm-cfg-body > div > .btn-pill-toggle, body.phone-shell .fm-cfg-body > div > .btn-pill-toggle {
+  min-height: 44px;
+}
+body.mobile-mode .fm-cfg-switch, body.phone-shell .fm-cfg-switch { width: 24px; height: 24px; }

@@ -269,6 +269,13 @@ export const APP_VIEW_OPENERS = {
         .then((m) => m.openFreeSpace())
         .catch((err) => console.error('Could not open Free up space:', err));
     },
+    // Files' own Settings (filesui-c): Files, with its Settings over it, as the toolbar's gear opens them
+    settings: () => {
+      openFm();
+      return import('../file-manager.js')
+        .then((m) => m.openFilesSettings())
+        .catch((err) => console.error('Could not open Files settings:', err));
+    },
     // the Recycle Bin (filesui-b): Files at the bin, as its sidebar place opens it
     bin: () => /** @type {any} */ (window).openRecycleBin?.(),
     // Earlier versions (D4): File Explorer at the person's own folder, its earlier versions over it

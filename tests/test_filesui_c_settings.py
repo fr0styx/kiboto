@@ -125,3 +125,29 @@ def test_the_links_page_says_why_a_link_is_broken(client, auth_headers, data, tm
     (tmp_path / "pool" / "Docs" / "a.txt").unlink()
     listed = {x["token"]: x for x in client.get("/api/fs/share-links", headers=auth_headers).json()}
     assert (listed[made["token"]]["state"], listed[made["token"]]["target_gone"]) == ("broken", True)
+
+
+def test_a_picture_of_a_file_waits_for_its_drive_to_wake(client, auth_headers, tmp_path, monkeypatch):
+    from unittest.mock import patch
+
+    from PIL import Image
+
+    root = tmp_path / "user"
+    root.mkdir()
+    Image.new("RGB", (80, 60), (1, 2, 3)).save(root / "a.png")
+    asked = []
+
+    def asleep(path, **kw):
+        asked.append(kw.get("unknown"))
+        return True
+
+    monkeypatch.setattr("backend.services.rag_standby.is_backing_disk_in_standby", asleep)
+    with patch("backend.config.ALLOWED_BROWSE_ROOTS", [str(root)]):
+        q = {"path": str(root / "a.png")}
+        r = client.get("/api/fs/preview/image", params={**q, "thumb": 1}, headers=auth_headers)
+        assert r.status_code == 409  # the icon stands in; nothing is read from the drive
+        assert asked == ["check"]  # a drive that can't be placed counts as awake
+        assert client.get("/api/fs/preview/image", params=q, headers=auth_headers).status_code == 200  # opened: shown
+        monkeypatch.setattr("backend.services.rag_standby.is_backing_disk_in_standby", lambda p, **kw: False)
+        r = client.get("/api/fs/preview/image", params={**q, "thumb": 1}, headers=auth_headers)
+        assert r.status_code == 200

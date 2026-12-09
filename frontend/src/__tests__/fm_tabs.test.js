@@ -330,6 +330,16 @@ describe('tabs in a window', () => {
     back.destroy(); // …closed for good: it opens with one tab next time
     expect(loadTabs('fm-2')).toBeNull();
   });
+
+  it("stay away after a reload for whoever turned Reopen my tabs off (Files' Settings)", async () => {
+    globalThis.kibotoUser = { username: 'ann', role_id: 'adult', preferences: { files: { reopen_tabs: false } } };
+    const kept = { active: 1, tabs: [{ paths: ['/mnt/user/a'] }, { paths: ['/mnt/user/b'] }] };
+    localStorage.setItem('kiboto_fm_tabs', JSON.stringify({ user: 'ann', windows: { 'fm-2': kept } }));
+    const back = openNewFileManagerWindow(null, { dockId: 'fm-2', restoring: true });
+    await flush();
+    expect(tabsOf(back).tabs.length).toBe(1);
+    delete globalThis.kibotoUser;
+  });
 });
 
 describe('split view', () => {

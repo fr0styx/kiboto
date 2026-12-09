@@ -59,12 +59,27 @@ export function startingView(person = personFilesView(), local = readLocal()) {
 }
 
 /**
- * The person's own choices that are not part of a window's view (filesui-b; Files Settings sets
- * them): one click opens (a mouse; touch always opens on a tap) and asking before the bin.
+ * The person's own choices that are not part of a window's view (Files' Settings › For me): one
+ * click opens (a mouse; touch always opens on a tap), asking before the bin (filesui-b); where a new
+ * window starts, whether its tabs come back, pictures of files and the answer to a taken name
+ * (filesui-c). Each starts as the server's default until chosen.
  */
 export function filesChoices(person = personFilesView()) {
-  return { one_click: person?.one_click === true, ask_bin: person?.ask_bin === true };
+  return {
+    one_click: person?.one_click === true,
+    ask_bin: person?.ask_bin === true,
+    start: person?.start === 'last' ? 'last' : 'home',
+    reopen_tabs: person?.reopen_tabs !== false,
+    thumbs: person?.thumbs === 'never' ? 'never' : 'awake',
+    conflict: ['keep_both', 'skip'].includes(person?.conflict) ? person.conflict : 'ask',
+  };
 }
+
+const CHOICES = {
+  start: ['home', 'last'],
+  thumbs: ['awake', 'never'],
+  conflict: ['ask', 'keep_both', 'skip'],
+};
 
 let _timer = null;
 
@@ -73,6 +88,8 @@ function pickChoices(v) {
   const out = {};
   if (typeof v.one_click === 'boolean') out.one_click = v.one_click;
   if (typeof v.ask_bin === 'boolean') out.ask_bin = v.ask_bin;
+  if (typeof v.reopen_tabs === 'boolean') out.reopen_tabs = v.reopen_tabs;
+  for (const [key, allowed] of Object.entries(CHOICES)) if (allowed.includes(v[key])) out[key] = v[key];
   if (v.icon_size != null) out.icon_size = iconSize(v.icon_size);
   return out;
 }

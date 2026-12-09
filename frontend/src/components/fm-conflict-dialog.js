@@ -9,6 +9,7 @@ import { t } from '../i18n.js';
 import { html } from '../html.js';
 import { formatBytes } from './fm-helpers.js';
 import { formatDateTime } from '../format.js';
+import { filesChoices } from './fm-view-prefs.js';
 
 const ID = 'modal-fm-collision';
 
@@ -162,6 +163,9 @@ function trapTab(e, box) {
  */
 export function askConflicts({ conflicts, action = 'copy', destDir = '', rest = 0 }) {
   const list = Array.isArray(conflicts) ? conflicts : [];
+  // the person chose one answer for every taken name (Files' Settings › When a name is taken, filesui-c)
+  const always = filesChoices().conflict;
+  if (always !== 'ask') return Promise.resolve({ policy: always, policies: {}, forRest: true });
   let modal = document.getElementById(ID);
   if (!modal) {
     modal = document.createElement('div');

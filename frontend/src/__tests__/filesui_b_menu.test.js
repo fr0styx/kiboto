@@ -111,7 +111,9 @@ describe('the person’s Files choices', () => {
   });
 
   it('are off until chosen, and saving the view keeps them', () => {
-    expect(filesChoices(null)).toEqual({ one_click: false, ask_bin: false });
+    // filesui-c added the rest of Files' Settings › For me, each at the server's default
+    const rest = { start: 'home', reopen_tabs: true, thumbs: 'awake', conflict: 'ask' };
+    expect(filesChoices(null)).toEqual({ one_click: false, ask_bin: false, ...rest });
     vi.useFakeTimers();
     const user = { preferences: { files: { view: 'list', one_click: true, icon_size: 150 } } };
     /** @type {any} */ (globalThis).kibotoUser = user;
