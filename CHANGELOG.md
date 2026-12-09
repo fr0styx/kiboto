@@ -1212,6 +1212,8 @@ Settings has no Show advanced tools switch any more: every page, desktop icon, c
 
 Settings: Virtual machines now links to the app's own settings instead of repeating its list.
 
+Virtual machines: a machine's settings are in sections with a side nav, Network near the top, and say it plainly first with the technical term second.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".
@@ -1279,6 +1281,10 @@ Virtual machines: opening the screen of a machine that had stopped no longer sta
 #### Changes
 
 App Center's Installed tab says how many apps run and stop in one line, has one main button (Check for updates, or Update all) and a ⋯ menu; Clean up and the Docker networks show only with the Docker details. Each app is one Tab stop, with the arrow keys inside.
+
+#### Removed
+
+Virtual machines: the Manage snapshots button inside a machine's settings, which opened a second dialog; snapshots are on the machine's page.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

@@ -494,7 +494,7 @@
  "frontend/src/components/vm/edit-modal.js": {
   "buttons": 0,
   "globals": 0,
-  "styles": 24,
+  "styles": 23,
   "templates": 5
  },
  "frontend/src/components/vm/iso-manager.js": {

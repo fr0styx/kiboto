@@ -51,8 +51,8 @@ export function editExtraHtml(vm) {
     <div>
       <label class="vme-xs-bold-muted" for="vm-edit-disk-bus">${t('vmx.bus_label', 'How the system disk is connected')}</label>
       <select id="vm-edit-disk-bus" class="tz-select vmx-select">
-        <option value="virtio" ${bus === 'virtio' ? 'selected' : ''}>${t('vmx.bus_virtio', 'VirtIO: fastest, Windows needs the driver disc')}</option>
-        <option value="sata" ${bus === 'sata' ? 'selected' : ''}>${t('vmx.bus_sata', 'SATA: slower, works without drivers')}</option>
+        <option value="virtio" ${bus === 'virtio' ? 'selected' : ''}>${t('vmx.bus_virtio', 'Fastest (VirtIO): Windows needs the driver disc')}</option>
+        <option value="sata" ${bus === 'sata' ? 'selected' : ''}>${t('vmx.bus_sata', 'Works without drivers (SATA): slower')}</option>
       </select>
     </div>
     <label class="vmx-check">

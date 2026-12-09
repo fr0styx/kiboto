@@ -98,7 +98,7 @@ function stepWhat(s) {
 // ---------- step 2: details ----------
 
 function nameField(s) {
-  return html`<label class="vmx-label" for="vmx-wiz-name">${t('vmd.name_label', 'VM name *')}</label>
+  return html`<label class="vmx-label" for="vmx-wiz-name">${t('vmd.name_label', 'Machine name *')}</label>
     <input id="vmx-wiz-name" class="vmx-input" type="text" maxlength="64" value="${s.name}" aria-describedby="vmx-wiz-name-rule" />
     <p class="vmx-hint" id="vmx-wiz-name-rule">${t('vmd.name_rule', '2 to 64 characters. Spaces are fine; / \\ < > " and ` are not.')}</p>`;
 }

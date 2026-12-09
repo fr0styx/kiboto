@@ -159,7 +159,7 @@ describe('VM Snapshots & Hyper-Backup UI Modal', () => {
     expect(api.post).toHaveBeenCalledWith('/api/vms/vm-test-3/backup', { reason: 'on-demand' });
   });
 
-  it('opens snapshots modal from Edit VM modal and verifies open class, z-index and SVG icons', async () => {
+  it('the Edit dialog no longer opens the snapshots over itself (vmui-b: no stacked dialogs)', async () => {
     const { openVmEditModal } = await import('../components/vm-manager.js');
     api.get.mockImplementation((url) => {
       if (url.includes('/budget')) return Promise.resolve({ safe_slider_max_gb: 16 });
@@ -173,24 +173,9 @@ describe('VM Snapshots & Hyper-Backup UI Modal', () => {
     await openVmEditModal('vm-test-4', targetVm);
 
     const editModal = document.getElementById('modal-vm-edit');
-    expect(editModal).not.toBeNull();
     expect(editModal.classList.contains('open')).toBe(true);
-
-    const btnManage = editModal.querySelector('#vm-edit-open-snapshots');
-    expect(btnManage).not.toBeNull();
-    expect(btnManage.classList.contains('btn-vm-action')).toBe(true);
-    expect(btnManage.classList.contains('btn-vm-snapshots')).toBe(true);
-    expect(btnManage.querySelector('svg')).not.toBeNull();
-    expect(btnManage.textContent).toContain('Manage snapshots');
-
-    // Click Manage Snapshots
-    btnManage.click();
-
-    const snapModal = document.getElementById('modal-vm-snapshots');
-    expect(snapModal).not.toBeNull();
-    expect(snapModal.classList.contains('open')).toBe(true);
-    expect(snapModal.style.display).toBe('flex');
-    expect(snapModal.style.zIndex).toBe('9600');
-    expect(snapModal.querySelector('.smart-modal-title svg')).not.toBeNull();
+    expect(editModal.querySelector('#vm-edit-open-snapshots')).toBeNull();
+    expect(editModal.textContent).not.toContain('Manage snapshots');
+    expect(document.getElementById('modal-vm-snapshots')?.classList.contains('open') || false).toBe(false);
   });
 });

@@ -18,10 +18,10 @@ import { openVmDevicesPage } from './devices-page.js';
 import { loadIsos, fillIsoSelect } from './isos.js';
 import { openKvmDiagnosticsModal } from './connect-modal.js';
 import { vtpmBadgeHtml } from './shared.js';
-import { openVmSnapshotsModal } from './snapshots.js';
 import { loadVmDashboard } from '../vm-manager.js';
 import { formatFixed } from '../../format.js';
 import { editExtraHtml, bindEditExtra, editExtraPayload } from './edit-extra.js';
+import { sectionize } from './edit-sections.js';
 import { openWhyStopped } from './why-stopped.js';
 
 /**
@@ -240,7 +240,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
         <div class="smart-modal-header vme-row">
           <div class="smart-modal-title vme-row-2">
             <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-            <span>${escapeHtml(t('vmd.edit_title', 'Edit VM: {name}', { name: targetVm.name }))}</span>
+            <span>${escapeHtml(t('vmd.edit_title', 'Settings of {name}', { name: targetVm.name }))}</span>
           </div>
           <div class="os-window-controls vme-row-3">
             <button class="win-btn min-btn" id="vm-edit-modal-min" title="${t('window.minimize', 'Minimize')}" data-i18n-title="window.minimize" aria-label="${t('window.minimize', 'Minimize')}" data-i18n-aria-label="window.minimize"></button>
@@ -263,28 +263,13 @@ export async function openVmEditModal(vmId, vmObj = null) {
 
         <!-- General Info -->
         <div>
-          <label class="vme-xs-bold-muted" for="vm-edit-name">${t('vmd.name_label', 'VM name *')}</label>
+          <label class="vme-xs-bold-muted" for="vm-edit-name">${t('vmd.name_label', 'Machine name *')}</label>
           <input class="vme-xs-strong-box" type="text" id="vm-edit-name" value="${escapeHtml(targetVm.name || '')}" />
         </div>
 
         <div>
           <label class="vme-xs-bold-muted" for="vm-edit-desc">${t('vmd.desc_label', 'Description')}</label>
-          <input class="vme-xs-strong-box" type="text" id="vm-edit-desc" value="${escapeHtml(targetVm.description || '')}" placeholder="${t('ui.appliance_description', 'Appliance description')}" />
-        </div>
-
-        <!-- Snapshots Quick Launcher -->
-        <div class="vme-row-box-2">
-          <div>
-            <div class="vme-row-xs-bold-strong">
-              <svg class="vme-accent" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-              <span>${t('vmd.snaps_title', 'Snapshots')}</span>
-            </div>
-            <div class="vme-xs-muted-2">${t('vmd.snaps_desc', 'Save the VM’s state now, or go back to a saved one.')}</div>
-          </div>
-          <button type="button" id="vm-edit-open-snapshots" class="btn-vm-action btn-vm-snapshots vme-xs-bold" style="display: inline-flex;">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-            <span>${t('vm.manage_snapshots', 'Manage snapshots')}</span>
-          </button>
+          <input class="vme-xs-strong-box" type="text" id="vm-edit-desc" value="${escapeHtml(targetVm.description || '')}" placeholder="${t('ui.appliance_description', 'What it is for')}" />
         </div>
 
         <!-- RAM Allocation & Dynamic Headroom -->
@@ -312,7 +297,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
         <!-- vCPUs Slider -->
         <div class="vme-box">
           <div class="vme-row-4">
-            <span class="vme-xs-bold-strong">${t('vmd.vcpus', 'vCPU cores')}</span>
+            <span class="vme-xs-bold-strong">${t('vmd.vcpus', 'Processors (vCPUs)')}</span>
             <span class="vme-xs-bold-strong" id="vm-edit-vcpu-display">${targetVm.vcpus || 2} vCPUs</span>
           </div>
           <input type="range" id="vm-edit-vcpu-slider" ${isRunning ? 'disabled ' : ''}min="1" max="${Math.max(hostThreads, targetVm.vcpus || 2)}" step="1" value="${targetVm.vcpus || 2}"  style="width: 100%; cursor: pointer;"/>
@@ -329,7 +314,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
         <div class="vme-col-box">
           <div>
             <div class="vme-row-5">
-              <label class="vme-xs-bold-muted-2" for="vm-edit-iso">${t('vmd.iso_label', 'ISO image (CD-ROM)')}</label>
+              <label class="vme-xs-bold-muted-2" for="vm-edit-iso">${t('vmd.iso_label', 'Disc in the drive (ISO image)')}</label>
               ${targetVm.iso_path ? `<span class="vme-xs-warn">${ico('💿')} ${t('vmd.iso_attached', 'Attached')}</span>` : ''}
             </div>
             <select id="vm-edit-iso" class="tz-select" style="width: 100%; padding: 8px 10px; border-radius: 6px; background: var(--lt-b-1a2629ff, #1a2629); border: 1px solid var(--kb-line-12); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); box-sizing: border-box;">
@@ -339,7 +324,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
           </div>
 
           <div>
-            <label class="vme-xs-bold-muted">${t('vmd.boot_order', 'Boot order')}</label>
+            <label class="vme-xs-bold-muted">${t('vmd.boot_order', 'Starts from (boot order)')}</label>
             <div class="vm-boot-order-group">
               <label class="boot-order-label">
                 <input type="radio" name="vm-edit-boot-order" value="iso" ${currentBootOrder === 'iso' ? 'checked' : ''} />
@@ -356,21 +341,21 @@ export async function openVmEditModal(vmId, vmObj = null) {
         <!-- Firmware & Boot Architecture -->
         <div class="vme-box">
           <div class="vme-x-2">
-            <div class="vme-xs-bold-strong" data-i18n="vm.firmware_title">Firmware &amp; boot architecture</div>
-            <div class="vme-xs-muted-3" data-i18n="vm.firmware_desc">${t('vm.firmware_desc', 'Select hypervisor firmware initialization and virtual hardware security.')}</div>
+            <div class="vme-xs-bold-strong" data-i18n="vm.firmware_title">How it starts (firmware)</div>
+            <div class="vme-xs-muted-3" data-i18n="vm.firmware_desc">${t('vm.firmware_desc', 'Modern start-up suits Windows 11 and most new systems; classic suits older ones.')}</div>
           </div>
           <div class="vm-firmware-group">
             <label class="firmware-label">
               <div class="vme-row-bold">
                 <input type="radio" name="vm-edit-firmware" value="seabios" ${targetFirmware === 'seabios' ? 'checked' : ''} />
-                <span data-i18n="vm.firmware_seabios">SeaBIOS (legacy BIOS)</span>
+                <span data-i18n="vm.firmware_seabios">Classic start-up (BIOS): for older systems</span>
               </div>
               <div class="firmware-label-sub">${t('vmd.bios_sub', 'MBR partitions, older Linux and Windows 7/10')}</div>
             </label>
             <label class="firmware-label">
               <div class="vme-row-bold">
                 <input type="radio" name="vm-edit-firmware" value="uefi" ${targetFirmware === 'uefi' ? 'checked' : ''} />
-                <span data-i18n="vm.firmware_uefi">OVMF / UEFI (modern / win 11)</span>
+                <span data-i18n="vm.firmware_uefi">Modern start-up (UEFI): needed for Windows 11</span>
               </div>
               <div class="firmware-label-sub">${t('vmd.uefi_sub', '64-bit UEFI, saved settings, Secure Boot')}</div>
             </label>
@@ -380,7 +365,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
           <div class="vme-row-box-3">
             <label class="vme-row-xs-strong">
               <input type="checkbox" id="vm-edit-tpm" ${targetVm.tpm_enabled ? 'checked' : ''} />
-              <span data-i18n="vm.tpm_title">${t('vm.tpm_title', 'Enable Virtual TPM 2.0 (vTPM)')}</span>
+              <span data-i18n="vm.tpm_title">${t('vm.tpm_title', 'Security chip (TPM 2.0): needed for Windows 11')}</span>
             </label>
             ${vtpmBadgeHtml()}
           </div>
@@ -390,15 +375,15 @@ export async function openVmEditModal(vmId, vmObj = null) {
         <div class="vme-box">
           <div class="vme-row-4">
             <div>
-              <div class="vme-xs-bold-strong" data-i18n="vm.video_title">Display &amp; video adapter</div>
+              <div class="vme-xs-bold-strong" data-i18n="vm.video_title">Screen (video adapter)</div>
               <div class="vme-xs-muted-3">${t('vmd.video_desc', 'Choose the virtual graphics card, or a text console only')}</div>
             </div>
           </div>
           <select id="vm-edit-video-adapter" class="tz-select" style="width: 100%; padding: 8px 10px; border-radius: 6px; background: var(--lt-b-1a2629ff, #1a2629); border: 1px solid var(--kb-line-12); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); box-sizing: border-box;">
-            <option value="virtio-gpu" ${targetVideo === 'virtio-gpu' ? 'selected' : ''}>${t('vmd.v_virtio', 'VirtIO-GPU (recommended, 2D/3D acceleration on Linux)')}</option>
-            <option value="qxl" ${targetVideo === 'qxl' ? 'selected' : ''}>${t('vmx.v_qxl', 'QXL (for older Windows systems)')}</option>
-            <option value="vga" ${targetVideo === 'vga' ? 'selected' : ''}>${t('vmd.v_vga', 'Standard VGA (works everywhere)')}</option>
-            <option value="none" ${targetVideo === 'none' ? 'selected' : ''}>${t('vmd.v_none', 'Headless (serial console only, no video memory)')}</option>
+            <option value="virtio-gpu" ${targetVideo === 'virtio-gpu' ? 'selected' : ''}>${t('vmd.v_virtio', 'Recommended (VirtIO-GPU): fast on Linux')}</option>
+            <option value="qxl" ${targetVideo === 'qxl' ? 'selected' : ''}>${t('vmx.v_qxl', 'For older Windows (QXL)')}</option>
+            <option value="vga" ${targetVideo === 'vga' ? 'selected' : ''}>${t('vmd.v_vga', 'Works everywhere (standard VGA)')}</option>
+            <option value="none" ${targetVideo === 'none' ? 'selected' : ''}>${t('vmd.v_none', 'No screen (text console only)')}</option>
           </select>
         </div>
 
@@ -406,8 +391,8 @@ export async function openVmEditModal(vmId, vmObj = null) {
         <div class="vm-config-card vme-box-2">
           <div class="vme-row-6">
             <div>
-              <div class="vme-xs-bold-strong" data-i18n="vm.usb_title">Host USB device passthrough</div>
-              <div class="vme-xs-muted-3" data-i18n="vm.usb_desc">${t('vm.usb_desc', 'Attach physical host USB peripherals directly into the guest VM.')}</div>
+              <div class="vme-xs-bold-strong" data-i18n="vm.usb_title">USB devices of the NAS (passthrough)</div>
+              <div class="vme-xs-muted-3" data-i18n="vm.usb_desc">${t('vm.usb_desc', 'Give the machine a USB device plugged into the NAS.')}</div>
             </div>
             <button type="button" id="btn-edit-toggle-custom-usb" class="btn-pill-toggle vme-x-3" data-i18n="vm.usb_custom_btn">
               ${t('vm.usb_custom_btn', '+ Custom VID:PID')}
@@ -442,8 +427,8 @@ export async function openVmEditModal(vmId, vmObj = null) {
              ADR 0013) and for a machine that already has a device, so it can be removed -->
         <div class="vm-config-card vm-pci-card vme-box-2"${currentPciDevices.length ? '' : ' hidden'}>
           <div class="vme-x-2">
-            <div class="vme-xs-bold-strong" data-i18n="vm.pci_title">PCI / GPU passthrough (VFIO)</div>
-            <div class="vme-xs-muted-3" data-i18n="vm.pci_desc">${t('vm.pci_desc', 'Give the VM exclusive use of a host PCI device such as a GPU. The device must be bound to the vfio-pci driver on the host.')}</div>
+            <div class="vme-xs-bold-strong" data-i18n="vm.pci_title">Graphics and other cards (PCI passthrough)</div>
+            <div class="vme-xs-muted-3" data-i18n="vm.pci_desc">${t('vm.pci_desc', 'Give the machine a card of the NAS, such as a graphics card, for its own use.')}</div>
           </div>
           <div class="vme-x-5" id="vm-edit-pci-list" style="display: flex;"></div>
           <button type="button" class="btn-pill-toggle is-ghost is-small" id="btn-edit-pci-page">${t('vmpci.open', 'PCI and graphics cards…')}</button>
@@ -453,7 +438,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
         <div class="vme-box">
           <div class="vme-row-4">
             <div>
-              <span class="vme-xs-bold-strong">${t('vmd.folders_title', 'Host folders in the VM (virtio 9p)')}</span>
+              <span class="vme-xs-bold-strong">${t('vmd.folders_title', 'NAS folders in the machine (virtio 9p)')}</span>
               <div class="vme-xs-muted-3">${t('vmd.folders_desc', 'Show host folders (/mnt/user/appdata, /mnt/storage) inside the VM')}</div>
             </div>
             <button type="button" id="btn-edit-add-host-share" class="btn-pill-toggle is-small">
@@ -485,7 +470,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
           ${t('common.cancel', 'Cancel')}
         </button>
         <button id="vm-edit-submit" class="btn-console-act is-primary" style="padding: 6px 18px; font-weight: 700;">
-          ${t('ui.save_configuration', 'Save configuration')}
+          ${t('ui.save_configuration', 'Save settings')}
         </button>
       </div>
     </div>
@@ -496,6 +481,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
     modal.style.removeProperty('display');
     modal.style.display = 'flex';
     asDialog(modal, { modal: false, escape: false });
+    sectionize(modal); // sections with a side nav, Network near the top (audit problem 3)
 
     const modalWin = modal.querySelector('.smart-modal-window');
     const modalHdr = modal.querySelector('.smart-modal-header');
@@ -565,17 +551,6 @@ export async function openVmEditModal(vmId, vmObj = null) {
     if (cancelBtn) cancelBtn.onclick = close;
 
     bindEditExtra(modal);
-    const btnOpenSnaps = modal.querySelector('#vm-edit-open-snapshots');
-    if (btnOpenSnaps) {
-      btnOpenSnaps.onclick = () => {
-        // the snapshots are a section of the machine's page now: no dialog over this one (VM redesign)
-        if (vmState.openPage && document.getElementById('vm-page')) {
-          close();
-          vmState.openPage(vmId, 'snapshots');
-        } else openVmSnapshotsModal(vmId, targetVm);
-      };
-    }
-
     // Minimize handler
     if (minBtn) {
       minBtn.onclick = (e) => {
@@ -1102,7 +1077,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
         } finally {
           if (submitBtn) {
             submitBtn.disabled = false;
-            submitBtn.textContent = t('ui.save_configuration', 'Save configuration');
+            submitBtn.textContent = t('ui.save_configuration', 'Save settings');
           }
         }
       };
