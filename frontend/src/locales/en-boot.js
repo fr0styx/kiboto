@@ -1110,6 +1110,7 @@ export default {
   "vm.snap_name_rule_bad": "\"{name}\" can't be used. Use letters, numbers, - and _ only, up to 64 characters.",
   "vmd.name_rule": "2 to 64 characters. Spaces are fine; / \\ < > \" and ` are not.",
   "vmd.thread_limit": "Physical limit: {count, plural, one {# thread} other {# threads}}",
+  "vmd.vcpu_count": "{count, plural, one {# vCPU} other {# vCPUs}}",
   "vmh.fix_container": "The NAS supports it, but Kiboto's container may not open /dev/kvm. On Unraid, add “--device /dev/kvm” to Extra Parameters in Kiboto's container template; with Docker Compose, add devices: ['/dev/kvm:/dev/kvm'] and device_cgroup_rules: ['c 10:232 rwm'].",
   "vmh.fix_module": "Load the KVM module on the host: run “modprobe kvm_intel” (or “modprobe kvm_amd”).",
   "vmm.host_threads": "processor threads in the NAS",

@@ -479,6 +479,25 @@ export function cancelConsoleReconnect() {
 
 export const clearConsoleReconnectTimer = cancelConsoleReconnect;
 
+/** The server's close reason for a machine that is not on, or whose process is gone (vms.py
+ *  SCREEN_GONE): final, so the page says it and does not try five times more (vmfixh). */
+export const NOT_RUNNING_REASON = 'The machine is not running. Start it first.';
+
+/** Says the machine is not running, in the screen's place, and stops any reconnecting. */
+export function machineNotRunning(vmName, mode) {
+  cancelConsoleReconnect();
+  _consoleReconnectAttempts = 0;
+  const words = t('vcon.not_running', 'The machine is not running. Start it first.');
+  setConsoleStatus(document.getElementById('vm-console-status-pill'), mode === 'cli' ? 'tty_closed' : 'disconnected');
+  const canvas = /** @type {HTMLCanvasElement | null} */ (
+    document.querySelector('#vm-console-window #vm-console-canvas')
+  );
+  if (mode === 'gui' && canvas) {
+    canvas.style.display = 'block';
+    failedNote(canvas, vmName, 'gui', words);
+  } else showConsoleBanner('error', words);
+}
+
 export function _scheduleConsoleReconnect(container, vmId, vmName, mode) {
   cancelConsoleReconnect();
   const consoleWin = document.getElementById('vm-console-window');
@@ -699,9 +718,14 @@ async function initRealVncClient(container, vmId, vmName) {
       const canvas = container.querySelector('#vm-console-canvas');
       if (canvas) canvas.style.display = 'none';
 
-      const rfb = new RFB(vncScreen, wsUrl, {
+      // our own socket, so its close reason can be read: noVNC keeps it to itself
+      const sock = new WebSocket(wsUrl, ['binary']);
+      let closeReason = '';
+      sock.addEventListener('close', (e) => {
+        closeReason = /** @type {CloseEvent} */ (e)?.reason || '';
+      });
+      const rfb = new RFB(vncScreen, sock, {
         credentials: { password: '' },
-        wsProtocols: ['binary'],
       });
       rfb.scaleViewport = true;
       rfb.resizeSession = false;
@@ -748,6 +772,7 @@ async function initRealVncClient(container, vmId, vmName) {
       });
 
       rfb.addEventListener('disconnect', (e) => {
+        if (closeReason === NOT_RUNNING_REASON) return machineNotRunning(vmName, 'gui');
         setConsoleStatus(statusPill, 'disconnected');
         if (e && e.detail && !e.detail.clean) {
           showToast(
@@ -834,7 +859,13 @@ async function initRealSerialTerminal(container, vmId, vmName) {
       ws.onmessage = (e) => {
         if (e.data) appendOutput(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
       };
-      ws.onclose = () => {
+      ws.onclose = (e) => {
+        if (e?.reason === NOT_RUNNING_REASON) {
+          appendOutput(
+            `\r\n\x1b[31m[${t('vcon.not_running', 'The machine is not running. Start it first.')}]\x1b[0m\r\n`
+          );
+          return machineNotRunning(vmName, 'cli');
+        }
         setConsoleStatus(statusPill, 'tty_closed');
         appendOutput(`\r\n\x1b[31m[Serial connection closed]\x1b[0m\r\n`);
         const consoleWin = document.getElementById('vm-console-window');
@@ -915,7 +946,7 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
           </div>
           <div class="console-toolbar-right">
             <div class="dropdown-sendkey-wrap">
-              <button class="btn-console-act" id="btn-vnc-keys" aria-haspopup="true" aria-controls="menu-vnc-keys" title="${t('vcon.shortcuts_title', 'Send a key or shortcut to the machine')}" data-i18n-title="vcon.shortcuts_title">
+              <button class="btn-console-act" id="btn-vnc-keys" aria-haspopup="true" aria-expanded="false" aria-controls="menu-vnc-keys" title="${t('vcon.shortcuts_title', 'Send a key or shortcut to the machine')}" data-i18n-title="vcon.shortcuts_title">
                 <span>${t('vcon.shortcuts', 'Keyboard shortcuts')} ${ico('▾')}</span>
               </button>
               <div id="menu-vnc-keys" class="vnc-keys-menu" style="display: none;">
@@ -1253,6 +1284,7 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
         const opening = menuKeys.style.display === 'none';
         menuKeys.style.display = opening ? 'block' : 'none';
         btnKeys.setAttribute('aria-expanded', opening ? 'true' : 'false');
+        if (opening) /** @type {HTMLElement | null} */ (menuKeys.querySelector('button'))?.focus();
       };
       consoleWin.querySelectorAll('.vnc-key-item[data-key]').forEach((item) => {
         item.onclick = (e) => {
@@ -1269,7 +1301,20 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
       });
       document.addEventListener('click', () => {
         if (menuKeys) menuKeys.style.display = 'none';
+        btnKeys.setAttribute('aria-expanded', 'false');
       });
+      // Escape closes it and gives the focus back to its button; the key never reaches the machine
+      // (vmfixh: the menu stayed open and the focus fell to the page)
+      const keysMenuEscape = (e) => {
+        if (e.key !== 'Escape' || menuKeys.style.display === 'none') return;
+        e.preventDefault();
+        e.stopPropagation();
+        menuKeys.style.display = 'none';
+        btnKeys.setAttribute('aria-expanded', 'false');
+        /** @type {HTMLElement} */ (btnKeys).focus();
+      };
+      menuKeys.addEventListener('keydown', keysMenuEscape);
+      btnKeys.addEventListener('keydown', keysMenuEscape);
     }
 
     // Ctrl+Alt+Del
@@ -1674,3 +1719,6 @@ if (typeof window !== 'undefined' && !window._vmConsoleGlobalCaptureBound) {
     true
   );
 }
+
+/** For tests: the two connections, which the page opens only outside the test run. */
+export { initRealVncClient as _initRealVncClient, initRealSerialTerminal as _initRealSerialTerminal };

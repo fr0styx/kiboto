@@ -131,7 +131,7 @@ export function openVmConnectModal(vmId, vmObj = null) {
               </div>
             </div>
             <div class="vmk-row-4">
-              <button class="btn-console-act btn-connect-gui is-primary" style="padding: 4px 10px; font-size: var(--kb-fs-xs);">
+              <button class="btn-console-act btn-connect-gui vmcon-go" style="padding: 4px 10px; font-size: var(--kb-fs-xs);">
                 ${t('vmc.launch_gui', 'Open the desktop')}
               </button>
               ${

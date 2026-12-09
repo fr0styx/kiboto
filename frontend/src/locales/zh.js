@@ -15063,4 +15063,6 @@ export default {
   "fmdate.now": "刚刚",
   "fmdate.today": "今天 {time}",
   "fmdate.yesterday": "昨天 {time}",
+  "vmd.vcpu_count": "{count, plural, other {# 个 vCPU}}",
+  "vcon.not_running": "虚拟机没有在运行。请先启动它。",
 };

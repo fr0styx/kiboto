@@ -37,8 +37,8 @@
   justify-content: space-between;
   align-items: center;
   padding: 6px 12px;
-  background: #0d1420;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--c-raised);
+  border-bottom: 1px solid var(--kb-line-8);
 }
 
 .console-toolbar-left,
@@ -72,10 +72,12 @@
   100% { transform: scale(0.9); opacity: 0.7; }
 }
 
+/* colours from the theme (vmfixh): the dialogs that use these buttons follow light themes, where
+   the fixed light grey was 1.4:1 on white */
 .btn-console-act {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #cbd5e1;
+  background: var(--kb-glaze-5);
+  border: 1px solid var(--kb-line-14);
+  color: var(--kb-text-strong);
   font-size: var(--kb-fs-xs);
   font-weight: 600;
   padding: 3px 8px;
@@ -86,9 +88,20 @@
 }
 
 .btn-console-act:hover {
-  background: rgba(14, 165, 233, 0.2);
-  border-color: #38bdf8;
-  color: #fff;
+  background: var(--kb-glaze-10);
+  border-color: var(--kb-text-accent);
+  color: var(--kb-text-strong);
+}
+
+.btn-console-act.vmcon-go {
+  background: var(--kb-confirm-ok);
+  border-color: var(--kb-confirm-ok-line);
+  color: var(--kb-confirm-on);
+}
+
+.btn-console-act.vmcon-go:hover {
+  background: var(--kb-confirm-ok-line);
+  color: var(--kb-confirm-on);
 }
 
 .vnc-keys-menu {
@@ -96,10 +109,10 @@
   top: 100%;
   right: 0;
   margin-top: 4px;
-  background: #151f2e;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--c-raised);
+  border: 1px solid var(--kb-line-14);
   border-radius: 6px;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 10px 28px var(--kb-shade-40);
   padding: 4px;
   z-index: 1010;
   min-width: 140px;
@@ -111,16 +124,16 @@
   text-align: left;
   background: none;
   border: none;
-  color: #cbd5e1;
+  color: var(--kb-text-strong);
   font-size: var(--kb-fs-xs);
   padding: 6px 10px;
   border-radius: 4px;
   cursor: pointer;
 }
 
-.vnc-key-item:hover {
-  background: #0ea5e9;
-  color: #fff;
+.vnc-key-item:hover, .vnc-key-item:focus-visible {
+  background: var(--kb-glaze-10);
+  color: var(--kb-text-strong);
 }
 
 .vm-console-viewport {
@@ -303,25 +316,25 @@
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--kb-shade-20);
+  border: 1px solid var(--kb-line-10);
   border-radius: 6px;
   font-size: var(--kb-fs-xs);
-  color: #cbd5e1;
+  color: var(--kb-text-strong);
   cursor: pointer;
   transition: 0.15s ease;
   transition-property: background, border-color, color, box-shadow, opacity, transform;
 }
 
 .boot-order-label:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.2);
+  background: var(--kb-glaze-5);
+  border-color: var(--kb-line-20);
 }
 
 .boot-order-label:has(input:checked) {
-  background: rgba(14, 165, 233, 0.15);
-  border-color: #38bdf8;
-  color: #fff;
+  background: color-mix(in srgb, var(--kb-text-accent) 15%, transparent);
+  border-color: var(--kb-text-accent);
+  color: var(--kb-text-strong);
 }
 
 .boot-order-label input[type="radio"] {
@@ -342,21 +355,21 @@
 }
 
 .qemu-process-badge.active {
-  background: rgba(16, 185, 129, 0.15);
-  color: #34d399;
-  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: color-mix(in srgb, var(--kb-text-ok) 10%, transparent);
+  color: var(--kb-text-ok);
+  border: 1px solid color-mix(in srgb, var(--kb-text-ok) 35%, transparent);
 }
 
 .qemu-process-badge.paused {
-  background: rgba(245, 158, 11, 0.15);
-  color: #fbbf24;
-  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: color-mix(in srgb, var(--kb-text-warn) 10%, transparent);
+  color: var(--kb-text-warn);
+  border: 1px solid color-mix(in srgb, var(--kb-text-warn) 35%, transparent);
 }
 
 .qemu-process-badge.stopped {
-  background: rgba(255, 255, 255, 0.06);
-  color: #94a3b8;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--kb-glaze-6);
+  color: var(--kb-text-muted);
+  border: 1px solid var(--kb-line-12);
 }
 
 /* Real-Time VM Resource Telemetry Bars */
@@ -432,17 +445,17 @@
 .console-mode-switch {
   display: inline-flex;
   align-items: center;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--kb-shade-20);
   border-radius: 6px;
   padding: 2px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--kb-line-10);
   margin-right: 6px;
 }
 
 .btn-console-mode {
   background: none;
   border: none;
-  color: var(--muted);
+  color: var(--kb-text-muted);
   font-size: var(--kb-fs-xs);
   font-weight: 700;
   padding: 3px 8px;
@@ -456,13 +469,12 @@
 }
 
 .btn-console-mode:hover {
-  color: #fff;
+  color: var(--kb-text-strong);
 }
 
 .btn-console-mode.active {
-  background: var(--accent-cyan, #0ea5e9);
-  color: #fff;
-  box-shadow: 0 0 10px rgba(14, 165, 233, 0.4);
+  background: var(--kb-confirm-ok);
+  color: var(--kb-confirm-on);
 }
 
 .join-popover-item {
@@ -533,25 +545,25 @@
   flex-direction: column;
   gap: 3px;
   padding: 8px 12px;
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--kb-shade-20);
+  border: 1px solid var(--kb-line-10);
   border-radius: 6px;
   font-size: var(--kb-fs-xs);
-  color: #cbd5e1;
+  color: var(--kb-text-strong);
   cursor: pointer;
   transition: 0.15s ease;
   transition-property: background, border-color, color, box-shadow, opacity, transform;
 }
 
 .firmware-label:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.2);
+  background: var(--kb-glaze-5);
+  border-color: var(--kb-line-20);
 }
 
 .firmware-label:has(input:checked) {
-  background: rgba(14, 165, 233, 0.15);
-  border-color: #38bdf8;
-  color: #fff;
+  background: color-mix(in srgb, var(--kb-text-accent) 15%, transparent);
+  border-color: var(--kb-text-accent);
+  color: var(--kb-text-strong);
 }
 
 .firmware-label input[type="radio"] {
@@ -694,4 +706,9 @@
   .vm-console-toolbar .btn-console-act, .vm-console-toolbar .btn-console-mode { min-height: 44px; min-width: 44px; }
   .vm-console-toolbar .toolbar-stat:not(#vm-console-kbd-pill), #vmcon-more-panel #btn-vnc-popout { display: none; }
   .vmcon-more .btn-console-act { min-height: 44px; }
+  /* the panel hangs under the whole toolbar: after wrapping, "⋯" can sit at either edge, and a
+     panel held to its right edge ran off the left of the screen (vmfixh) */
+  .vm-console-toolbar { position: relative; }
+  .vmcon-more-wrap { position: static; }
+  .vmcon-more { left: 8px; right: 8px; min-width: 0; max-width: none; }
 }

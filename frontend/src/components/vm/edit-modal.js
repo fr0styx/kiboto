@@ -298,11 +298,11 @@ export async function openVmEditModal(vmId, vmObj = null) {
         <div class="vme-box">
           <div class="vme-row-4">
             <span class="vme-xs-bold-strong">${t('vmd.vcpus', 'Processors (vCPUs)')}</span>
-            <span class="vme-xs-bold-strong" id="vm-edit-vcpu-display">${targetVm.vcpus || 2} vCPUs</span>
+            <span class="vme-xs-bold-strong" id="vm-edit-vcpu-display">${t('vmd.vcpu_count', '{count, plural, one {# vCPU} other {# vCPUs}}', { count: targetVm.vcpus || 2 })}</span>
           </div>
           <input type="range" id="vm-edit-vcpu-slider" ${isRunning ? 'disabled ' : ''}min="1" max="${Math.max(hostThreads, targetVm.vcpus || 2)}" step="1" value="${targetVm.vcpus || 2}"  style="width: 100%; cursor: pointer;"/>
           <div class="vme-row-xs-muted">
-            <span>1 vCPU</span>
+            <span>${t('vmd.vcpu_count', '{count, plural, one {# vCPU} other {# vCPUs}}', { count: 1 })}</span>
             <span>${t('vmd.thread_limit', 'Physical limit: {count, plural, one {# thread} other {# threads}}', { count: hostThreads })}</span>
           </div>
           <div id="vm-edit-overcommit-warning" style="display: ${(targetVm.vcpus || 2) > hostThreads ? 'block' : 'none'}; margin-top: 8px; font-size: var(--kb-fs-xs); padding: 6px 10px; border-radius: 4px; background: color-mix(in srgb, var(--kb-text-warn) 15%, transparent); color: var(--kb-text-warn); border: 1px solid color-mix(in srgb, var(--kb-text-warn) 30%, transparent);">
@@ -469,7 +469,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
         <button id="vm-edit-cancel" class="btn-console-act vme-soft-box-2">
           ${t('common.cancel', 'Cancel')}
         </button>
-        <button id="vm-edit-submit" class="btn-console-act is-primary" style="padding: 6px 18px; font-weight: 700;">
+        <button id="vm-edit-submit" class="btn-console-act vmcon-go" style="padding: 6px 18px; font-weight: 700;">
           ${t('ui.save_configuration', 'Save settings')}
         </button>
       </div>
@@ -671,7 +671,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
     if (vcpuSlider && vcpuDisplay) {
       vcpuSlider.oninput = () => {
         const val = parseInt(vcpuSlider.value, 10);
-        vcpuDisplay.textContent = `${val} vCPUs`;
+        vcpuDisplay.textContent = t('vmd.vcpu_count', '{count, plural, one {# vCPU} other {# vCPUs}}', { count: val });
         if (overcommitWarning) {
           overcommitWarning.style.display = val > hostThreads ? 'block' : 'none';
         }

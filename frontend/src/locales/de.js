@@ -15063,4 +15063,6 @@ export default {
   "fmdate.now": "Gerade eben",
   "fmdate.today": "Heute, {time}",
   "fmdate.yesterday": "Gestern, {time}",
+  "vmd.vcpu_count": "{count, plural, one {# vCPU} other {# vCPUs}}",
+  "vcon.not_running": "Die Maschine läuft nicht. Starten Sie sie zuerst.",
 };

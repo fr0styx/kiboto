@@ -1300,6 +1300,12 @@ Virtual machines: opening the screen of a machine that is not running says so in
 
 Virtual machines: deleting a machine whose last run failed no longer leaves a failed system unit behind.
 
+Virtual machines: buttons and status badges in the machine dialogs read well in light themes.
+
+Virtual machines: on phones the screen's More panel no longer runs off the left edge.
+
+Virtual machines: the screen's Keyboard shortcuts menu closes on Escape.
+
 #### Changes
 
 App Center's Installed tab says how many apps run and stop in one line, has one main button (Check for updates, or Update all) and a ⋯ menu; Clean up and the Docker networks show only with the Docker details. Each app is one Tab stop, with the arrow keys inside.

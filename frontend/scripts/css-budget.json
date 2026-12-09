@@ -3,7 +3,7 @@
   "buttonClasses": 64,
   "inlineStyles": 904,
   "emojiIcons": 2,
-  "colours": 2313,
+  "colours": 2268,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -127,7 +127,7 @@
     "frontend/src/styles/37-screensaver.css": 12,
     "frontend/src/styles/38-ups.css": 18,
     "frontend/src/styles/39-workspaces.css": 8,
-    "frontend/src/styles/40-vm-console.css": 138,
+    "frontend/src/styles/40-vm-console.css": 93,
     "frontend/src/styles/41-vm-config.css": 17,
     "frontend/src/styles/42-ai-workspace.css": 1,
     "frontend/src/styles/43-security-advisor.css": 4,
