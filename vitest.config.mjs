@@ -8,6 +8,11 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     pool: 'vmThreads',
+    // A vmThreads worker is recycled once its memory passes this. Vitest's default is the machine's memory
+    // divided among the workers, and in a container Node sees the host's (58 GB on the NAS): the point lay
+    // far above the worker's 2.1 GB heap limit, so a worker died first ("Worker exited unexpectedly",
+    // no test failed) on a different file each time.
+    vmMemoryLimit: '1536MB',
     setupFiles: ['./frontend/src/__tests__/setup.js'],
     // A limit against hangs, not a speed check. Tests that parse the whole Settings markup or draw
     // the full time-zone list ran past vitest's 5 s default on a busy machine (gate beside other
