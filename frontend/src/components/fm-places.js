@@ -54,6 +54,16 @@ export function placesFrom(roots) {
   return out.sort((a, b) => b.path.length - a.path.length);
 }
 
+/**
+ * The folder that holds everyone's own folder ("/mnt/user/homes"), or '' when this server keeps
+ * them elsewhere. Files calls it "People's folders" rather than by its folder name.
+ */
+export function homesDir() {
+  const home = String(roots?.home?.path || '').replace(/\/+$/, '');
+  const dir = home.slice(0, home.lastIndexOf('/'));
+  return dir.endsWith('/homes') ? dir : '';
+}
+
 /** The named place `path` is in (itself or a folder inside it), or null. */
 export function placeOf(path) {
   const p = String(path || '');

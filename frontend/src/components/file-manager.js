@@ -13,7 +13,7 @@ import { escapeHtml } from '../utils.js';
 import { html, raw } from '../html.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { poolName } from './pool-names.js';
-import { fileKind, kindWord, shownFolderName } from './file-kind.js';
+import { fileKind, kindWord } from './file-kind.js';
 import {
   showToast,
   showConfirmToast,
@@ -83,7 +83,8 @@ import { dropAction, markDrop } from './fm-drop.js';
 import { actionList, flatList } from './fm-menu-list.js';
 import { folderSize, forgetFolderSizes, wantFolderSizes } from './fm-folder-sizes.js';
 import { cloudDeleteText } from './fm-cloud.js';
-import { closeCrumbMenu, renderCrumbs } from './fm-breadcrumbs.js';
+import { closeCrumbMenu, folderLabel, renderCrumbs, wherePath } from './fm-breadcrumbs.js';
+import { noMatchBox } from './fm-no-match.js';
 import { leaveHome, showHome } from './fm-home.js';
 import { emptyFolderBox, loadingSoon } from './fm-states.js';
 import { FM_HOME } from './fm-places.js';
@@ -469,7 +470,7 @@ export class FileManagerWindow {
     const baseTitle = t('fm.title', 'Files');
     const folderName = this.currentPath.split('/').filter(Boolean).pop();
     if (!folderName || this.atHome || this.currentPath === FM_HOME || this.currentPath === fmHome()) return baseTitle;
-    return `${baseTitle} (${shownFolderName(folderName)})`;
+    return `${baseTitle} (${folderLabel(this.currentPath)})`;
   }
 
   init() {
@@ -1836,6 +1837,7 @@ export class FileManagerWindow {
         contentBar(this, null);
         this.fileList = items;
         this.isSearching = true;
+        this.keepShownSelection();
         this.renderViewport(); // the list itself shows the results, or that nothing matched
         if (aiRes?.degraded) {
           showToast(
@@ -1857,6 +1859,7 @@ export class FileManagerWindow {
         this._serverSearch = { q, items, total: Number(res.total) || items.length, more: res.more, seen: found.length };
         this.fileList = items;
         this.isSearching = true;
+        this.keepShownSelection();
         this.renderViewport(); // the list itself shows the results, or that nothing matched
         contentBar(this, res); // ADR 0020: what text search covered
         // PERF-25: a sleeping disk is searched through the AI index only, and a huge walk stops early
@@ -2119,6 +2122,16 @@ export class FileManagerWindow {
     }
   }
 
+  /** A search's results took the list's place: what is selected stays only where it is shown, so
+   *  the bar and Delete never act on items out of sight. */
+  keepShownSelection() {
+    const shown = new Set(this.fileList.map((f) => f.path));
+    const gone = [...this.selectedPaths].filter((p) => !shown.has(p));
+    if (!gone.length) return;
+    for (const p of gone) this.selectedPaths.delete(p);
+    this.updateSelectionToolbar();
+  }
+
   updateRowSelectionUI() {
     if (!this.viewport) return;
     const items = this.viewport.querySelectorAll('.fm-row, .fm-grid-card');
@@ -2144,21 +2157,7 @@ export class FileManagerWindow {
       }
     });
 
-    if (this.selectAllCheckbox) {
-      const selectableFiles = this.fileList.filter((f) => f.name !== '..');
-      const totalSelectable = selectableFiles.length;
-      const count = this.selectedPaths.size;
-      if (totalSelectable > 0 && count === totalSelectable) {
-        this.selectAllCheckbox.checked = true;
-        this.selectAllCheckbox.indeterminate = false;
-      } else if (count > 0) {
-        this.selectAllCheckbox.checked = false;
-        this.selectAllCheckbox.indeterminate = true;
-      } else {
-        this.selectAllCheckbox.checked = false;
-        this.selectAllCheckbox.indeterminate = false;
-      }
-    }
+    syncSelectAll(this);
     if (this.viewMode === 'column') columnsSelectionChanged(this);
     (this.host || this).details?.show(this);
   }
@@ -2317,10 +2316,12 @@ export class FileManagerWindow {
     const background = Boolean(opts.background);
     const keepView = Boolean(opts.keepView);
     if (path === FM_HOME) {
+      this._stuck = null;
       await showHome(this, isNavigatingHistory); // Home: no folder is read (filesui-a)
       return;
     }
     if (this.atHome && (background || keepView)) return; // a refresh of the folder left behind stays out
+    if (this._stuck && background) return; // the folder that failed is on screen, not the one before
     leaveHome(this);
     const loaded = background || keepView ? () => {} : loadingSoon(this); // "Opening the folder…" if slow
     if (this.abortController) {
@@ -2349,6 +2350,7 @@ export class FileManagerWindow {
       loaded();
       const samePlace = res.current === this.currentPath;
       this.currentPath = res.current;
+      this._stuck = null; // a folder opened: no "couldn't be opened" stays drawn over it
       labelsAfterListing(res);
       if (!res.disc_image) marksAfterListing(res); // how far the person got in this folder's videos
       if (!res.disc_image && filesChoices().thumbs !== 'never') prefetchThumbs(res);
@@ -2397,7 +2399,7 @@ export class FileManagerWindow {
       // Update folder title in header
       if (this.titleFolderSpan) {
         const folderName = this.currentPath.split('/').filter(Boolean).pop();
-        this.titleFolderSpan.textContent = folderName ? `— ${shownFolderName(folderName)}` : '';
+        this.titleFolderSpan.textContent = folderName ? `— ${folderLabel(this.currentPath)}` : '';
       }
 
       // Update DockManager title
@@ -2551,48 +2553,49 @@ export class FileManagerWindow {
   /** The folder couldn't be opened: say why in the list, with Try again and Back (SET-28). The
    *  old folder stayed on screen under a pop-up, as if nothing had happened. */
   showLoadFailed(path, reason) {
-    const list = /** @type {HTMLElement | null} */ (this.list);
-    if (!list) return;
+    if (!this.list) return;
     const input = /** @type {HTMLInputElement | null} */ (this.pathInput);
     if (input) input.value = path;
     this.fileList = [];
     this.pane.resetSelection(); // nothing of the folder before stays selected, out of sight
     this.updateSelectionToolbar();
-    const spacer = /** @type {HTMLElement | null} */ (this.spacer);
-    if (spacer) spacer.style.height = '0px';
-    list.style.transform = 'none';
+    showStuckPlace(this, path);
     /** @type {Array<[string, () => void]>} */
     const buttons = [[t('fm.try_again', 'Try again'), () => this.loadPath(path)]];
     if (this.currentPath && this.currentPath !== path) {
-      const name = this.currentPath.split('/').filter(Boolean).pop() || '/';
-      buttons.push([t('fm.back_to', 'Back to {name}', { name }), () => this.loadPath(this.currentPath)]);
+      const name = folderLabel(this.currentPath); // "Home", "My files": never kiboto:home or a path
+      const back = this.currentPath;
+      buttons.push([t('fm.back_to', 'Back to {name}', { name }), () => this.loadPath(back)]);
     }
     const said = t('fm.cant_open', "This folder couldn't be opened: {reason}", { reason });
-    const box = warnBanner('fm-load-failed', said, buttons, 'alert');
-    list.setAttribute('role', 'grid');
-    list.replaceChildren(gridMessage(box, true)); // a grid holds rows, also for its alert (axe, CI 18 Nov)
+    // kept until a folder opens: a later draw of the list (a resize, the selection) showed
+    // "This folder is empty" with Upload and New folder in a folder the person may not open
+    this._stuck = () => drawStuck(this, warnBanner('fm-load-failed', said, buttons, 'alert'));
+    this._stuck();
   }
 
   /** The folder wasn't opened because its disk is asleep and the person said no to waking it. */
   showAsleep(path, isNavigatingHistory = false, keepSelection = false) {
     const input = /** @type {HTMLInputElement | null} */ (this.pathInput);
     if (input) input.value = path;
-    const list = /** @type {HTMLElement | null} */ (this.list);
-    if (!list) return;
+    if (!this.list) return;
     this.fileList = [];
-    const spacer = /** @type {HTMLElement | null} */ (this.spacer);
-    if (spacer) spacer.style.height = '0px';
-    list.style.transform = 'none';
-    const box = warnBanner('fm-asleep', t('fm.asleep', "This folder's disk is asleep, so it wasn't opened."), [
-      [t('fm.wake_open', 'Wake it and open'), () => this.loadPath(path, isNavigatingHistory, keepSelection)],
-    ]);
-    list.setAttribute('role', 'grid');
-    list.replaceChildren(gridMessage(box, true));
+    showStuckPlace(this, path);
+    const said = t('fm.asleep', "This folder's disk is asleep, so it wasn't opened.");
+    const wake = () => this.loadPath(path, isNavigatingHistory, keepSelection);
+    this._stuck = () => drawStuck(this, warnBanner('fm-asleep', said, [[t('fm.wake_open', 'Wake it and open'), wake]]));
+    this._stuck();
   }
 
   renderViewport() {
     if (!this.viewport || !this.list) return;
     this.windowEl?.classList.toggle('fm-cards', isPhoneCards(this.windowEl));
+    if (this._stuck) {
+      this.windowEl?.classList.remove('fm-mcols-on');
+      this._stuck(); // a folder that failed or sleeps keeps saying so
+      syncSelectAll(this);
+      return;
+    }
     // column view on a wide enough desktop window; a search shows its hits as a list (ADR 0022)
     const columns = this.viewMode === 'column' && !this.isSearching && columnsFit(this);
     this.windowEl?.classList.toggle('fm-mcols-on', columns);
@@ -2608,39 +2611,11 @@ export class FileManagerWindow {
       const list = /** @type {HTMLElement} */ (this.list);
       if (spacer) spacer.style.height = '0px';
       list.style.transform = 'none';
-      const box = document.createElement('div');
-      box.className = 'fmx-fs13-muted-center fm-no-match';
-      box.setAttribute('role', 'status');
-      const p = document.createElement('p');
-      const words = this.lastSearch || this.searchQuery || '';
-      const recent = Boolean(this._serverSearch?.recent);
-      if (recent) p.textContent = t('fmrec.empty', 'Nothing yet: files you open, upload or change show up here.');
-      else if (words) p.textContent = t('fm.no_match', 'Nothing here matches "{q}".', { q: words });
-      else p.textContent = t('fmsrch.no_match', 'Nothing matches these filters.');
-      const clear = document.createElement('button');
-      clear.type = 'button';
-      clear.className = 'btn-pill-toggle';
-      clear.textContent = recent
-        ? t('fm.back_to', 'Back to {name}', { name: this.currentPath.split('/').filter(Boolean).pop() || '/' })
-        : t('fm.clear_search', 'Clear the search');
-      clear.addEventListener('click', () => {
-        if (recent) {
-          this.endRecent();
-          return;
-        }
-        const input = /** @type {HTMLInputElement | null} */ (this.searchInput);
-        if (input) input.value = '';
-        if (this.pane && filtersOn(this.pane.filters)) {
-          this.pane.filters = noFilters(); // the filters go with the words
-          this.filterBar?.replaceChildren();
-        }
-        this.handleSearchInput('');
-        if (this.pane) showFilterBar(this);
-      });
-      box.append(p, clear);
+      const box = noMatchBox(this); // fm-no-match.js: Recent, this folder or everywhere (the index only)
       gridRole(list, 0);
       list.dataset.mode = 'message';
       list.replaceChildren(gridMessage(box));
+      syncSelectAll(this); // nothing listed: the heads' box is not ticked
       return;
     }
     if (this.fileList.length === 0) {
@@ -2651,6 +2626,7 @@ export class FileManagerWindow {
       this.list.dataset.mode = 'message';
       // where the person may add files: Upload, New folder and a drop hint (filesui-a)
       this.list.replaceChildren(gridMessage(emptyFolderBox(this), true));
+      syncSelectAll(this);
       return;
     }
 
@@ -2886,7 +2862,7 @@ export class FileManagerWindow {
         : kindWord(file);
     let kindTitle = '';
     if (this._inBin) {
-      kind = file.original_path ? file.original_path.replace(/\/[^/]*$/, '') || '/' : '–'; // where it was
+      kind = file.original_path ? wherePath(file.original_path.replace(/\/[^/]*$/, '') || '/') : '–'; // where it was
       kindTitle = file.original_path || '';
     } else if (file._found) {
       kind = this.foundIn(file); // a search result says where it is
@@ -4693,6 +4669,32 @@ export function initFileManager() {
  * - Per-item answers go in one transfer: the server takes a choice per item.
  * @returns {Promise<{ started: boolean, reason?: string }>} `started` is false when nothing was started (cancelled); `reason` says why when it is known
  */
+/** The crumbs and the title name the folder that could not be opened, not the one before it. */
+function showStuckPlace(fm, path) {
+  renderCrumbs(fm, path);
+  if (fm.titleFolderSpan) fm.titleFolderSpan.textContent = `— ${folderLabel(path)}`;
+}
+
+/** Draws a message in place of the rows: a folder that failed, or one on a sleeping disk. */
+function drawStuck(fm, box) {
+  const list = /** @type {HTMLElement} */ (fm.list);
+  const spacer = /** @type {HTMLElement | null} */ (fm.spacer);
+  if (spacer) spacer.style.height = '0px';
+  list.style.transform = 'none';
+  list.setAttribute('role', 'grid');
+  list.dataset.mode = 'message';
+  list.replaceChildren(gridMessage(box, true)); // a grid holds rows, also for its alert (axe, CI 18 Nov)
+}
+
+/** The column heads' box: ticked when every listed item is selected, never on an empty list. */
+function syncSelectAll(fm) {
+  const box = fm.selectAllCheckbox;
+  if (!box) return;
+  const listed = (fm.fileList || []).filter((f) => f.name !== '..');
+  box.checked = listed.length > 0 && listed.every((f) => fm.selectedPaths.has(f.path));
+  box.indeterminate = fm.selectedPaths.size > 0 && !box.checked;
+}
+
 export async function executeTransferWithConflictCheck(sources, destinationDir, action = 'copy') {
   if (!sources || sources.length === 0) return { started: false };
   // out of a disc image only copies, and into one nothing goes (ADR 0022)

@@ -204,7 +204,7 @@ export function renderFilterBar(win, onChange) {
   if (f.scope === 'everywhere') {
     const hint = document.createElement('span');
     hint.className = 'fm-chip-hint';
-    hint.textContent = t('fmsrch.everywhere_hint', 'Looks in the index only, so no drive wakes.');
+    hint.textContent = t('fmsrch.everywhere_hint', 'Only indexed files are searched, so no drive wakes.');
     scope.append(hint);
   }
   const labels = labelsInUse().map((l) => l.colour);

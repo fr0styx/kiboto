@@ -8,7 +8,7 @@ import { t } from '../i18n.js';
 import { shownFolderName } from './file-kind.js';
 import { fmHome, onMenuKeys } from './file-manager-helpers.js';
 import { crumbName, imageListing, isImagePath } from './fm-disc-image.js';
-import { placeOf } from './fm-places.js';
+import { FM_HOME, homesDir, placeOf } from './fm-places.js';
 
 const MENU_ID = 'fm-crumb-menu';
 const MAX_ITEMS = 300;
@@ -20,9 +20,11 @@ const MAX_ITEMS = 300;
  */
 export function crumbParts(path) {
   const at = placeOf(path);
+  /** @type {Array<{ name: string, path: string, place: boolean }>} */
+  let out;
   if (at) {
     const rest = String(path).slice(at.path.length).split('/').filter(Boolean);
-    return [
+    out = [
       { name: at.name, path: at.path, place: true },
       ...rest.map((name, i) => ({
         name: crumbName(name),
@@ -30,14 +32,34 @@ export function crumbParts(path) {
         place: false,
       })),
     ];
+  } else {
+    const parts = String(path || '')
+      .split('/')
+      .filter(Boolean);
+    out = [
+      { name: '/', path: '/', place: false },
+      ...parts.map((name, i) => ({ name: crumbName(name), path: `/${parts.slice(0, i + 1).join('/')}`, place: false })),
+    ];
   }
-  const parts = String(path || '')
-    .split('/')
-    .filter(Boolean);
-  return [
-    { name: '/', path: '/', place: false },
-    ...parts.map((name, i) => ({ name: crumbName(name), path: `/${parts.slice(0, i + 1).join('/')}`, place: false })),
-  ];
+  // the folder of everyone's own folders says what it is, not "homes"
+  const homes = homesDir();
+  for (const part of out) if (homes && part.path === homes) part.name = t('fm.place_people', 'People’s folders');
+  return out;
+}
+
+/** A folder's name as Files says it in a title or a button: the place's name, "Home", "Recycle Bin". */
+export function folderLabel(path) {
+  if (path === FM_HOME) return t('fmhome.home', 'Home');
+  const parts = crumbParts(path);
+  return shownFolderName(parts[parts.length - 1]?.name || '/');
+}
+
+/** Where a folder is, in place names: "Shared folders › Documents", not "/mnt/user/Documents"; a
+ *  folder in no named place keeps its path. */
+export function wherePath(dir) {
+  const parts = crumbParts(dir);
+  if (!parts[0]?.place) return String(dir || '/');
+  return parts.map((part) => shownFolderName(part.name)).join(' › ');
 }
 
 /** Where a click on "/" goes when the server does not show "/" itself. */
@@ -257,10 +279,10 @@ function foldButton(fm, hiddenParts) {
  * Draws the breadcrumbs of `fm.currentPath` into `fm.breadcrumbs`, folding middle folders into
  * "…" only while the whole path does not fit.
  */
-export function renderCrumbs(fm) {
+export function renderCrumbs(fm, path = fm.currentPath) {
   const box = /** @type {HTMLElement | null} */ (fm.breadcrumbs);
   if (!box) return;
-  if (fm.atHome) {
+  if (fm.atHome && path === fm.currentPath) {
     const here = document.createElement('span');
     here.className = 'fm-crumb fm-crumb-last';
     here.setAttribute('aria-current', 'location');
@@ -269,7 +291,7 @@ export function renderCrumbs(fm) {
     fm._fitBreadcrumbs = () => {};
     return;
   }
-  const parts = crumbParts(fm.currentPath);
+  const parts = crumbParts(path);
   // the place's name stays; under /mnt the second folder names the place (a pool, a disk): it stays
   const keep = parts[0]?.place ? 1 : parts[1]?.name === 'mnt' && parts.length > 3 ? 3 : 2;
   const draw = (hidden) => {

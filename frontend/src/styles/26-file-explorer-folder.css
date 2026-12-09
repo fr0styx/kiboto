@@ -261,3 +261,10 @@ body.phone-shell .fm-selection-bar > .fm-sel-btn:not(.fm-sel-clear):not(.fm-sel-
 body.mobile-mode .fm-selection-bar .fm-sel-label, body.phone-shell .fm-selection-bar .fm-sel-label {
   display: block; font-size: var(--kb-fs-xs); font-weight: 600; white-space: nowrap;
 }
+
+/* a search with no result (fm-no-match.js): why, then its buttons in one row */
+.fm-no-match-why { max-width: 520px; margin: 4px auto 10px; font-size: var(--kb-fs-xs); }
+.fm-no-match-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+/* the search chips are as wide as their choice, and "Clear filters" stays on one line */
+.fm-chip-select { field-sizing: content; }
+.fm-chip-clear { white-space: nowrap; }

@@ -1380,6 +1380,8 @@ Activity on phones: every choice and switch is easy to tap, one Back button, and
 
 Files: selecting an item no longer moves the rows down (the selection bar now lies over the toolbar), so a double-click opens the row under the pointer; the item count leaves out the ".." row, and sidebar views no longer say "Copy here" when nothing can be dropped there.
 
+Files: a folder that can't be opened keeps saying so (it could show "This folder is empty" with Upload), with its own name in the path and title; the Recycle Bin says where items were in place names, and a search of everywhere that finds nothing says only indexed files are searched, with Search this folder and a way to the index setting.
+
 #### Changes
 
 App Center's Installed tab says how many apps run and stop in one line, has one main button (Check for updates, or Update all) and a ⋯ menu; Clean up and the Docker networks show only with the Docker details. Each app is one Tab stop, with the arrow keys inside.

@@ -92,7 +92,7 @@ describe('one search', () => {
     expect(scope.querySelector('.fm-chip-lead')?.textContent).toBe('In:');
     expect(scope.textContent).not.toContain('index only');
     /** @type {HTMLElement} */ (bar.querySelector('[data-scope="everywhere"]')).click();
-    expect(win.filterBar.textContent).toContain('Looks in the index only, so no drive wakes.');
+    expect(win.filterBar.textContent).toContain('Only indexed files are searched, so no drive wakes.');
   });
 
   it('has Person and Label chips; Label only once a label is in use', async () => {
