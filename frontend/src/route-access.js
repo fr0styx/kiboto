@@ -40,6 +40,11 @@ export const ROUTE_SCOPES = {
   notifications: ['system:config'],
   security: ['system:config'],
   connections: ['system:config'],
+  // pages moved into their group (setui-b): Drive care for those who manage the storage; System's own
+  // pages (This machine's parts, your own scripts) for administrators; Restart for who may switch it off
+  'drive-care': ['storage:admin', 'system:config'],
+  machine: ['system:config'],
+  restart: ['system:power', 'system:config'],
   // the copies and uploads in the ⇅ panel: the server's rule for the transfers list (backend/api/files/tasks.py)
   transfers: ['shares:read', 'storage:read', 'system:view'],
   // the Recycle Bin (Files' place since filesui-b): the server's rule for the bin list (backend/api/files/trash.py)

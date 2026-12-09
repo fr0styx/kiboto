@@ -31,6 +31,7 @@ describe('SET-24 l: Network is one page, Away from home its own', () => {
       'net.ts_opts_title',
       'net.wiring_title',
       'net.answers_title',
+      'conn.monitoring', // Redfish and SNMP, from Connections (setui-b)
     ]);
     for (const s of sec.querySelectorAll('.net-page-section')) {
       expect(document.getElementById(/** @type {string} */ (s.getAttribute('aria-labelledby')))).not.toBeNull();

@@ -45,6 +45,7 @@ import '../styles/management-lazy.css';
 import '../styles/bundles-lazy.css'; // Mission Control's own sheet loads with this code (ARC-12)
 import { wireTablists, markCurrent } from './tab-a11y.js';
 import { highlightEntry, homeEntry, mayNotOpen } from './management/sidebar-current.js';
+import { loadMovedPage } from './management/moved-pages.js';
 import { clearAddress, settingsTarget, syncSettingsNav, wireSettingsNav } from './management/settings-nav.js';
 import { openFilePreviewModal } from './file-preview-modal.js';
 import {
@@ -61,7 +62,6 @@ import {
   initNetworkControls,
   loadNetworkPage,
 } from './management/network.js';
-import { fetchAndRenderDisksInventory } from './management/disks.js';
 import { closeHttpsGuideModal, handleSecurityAdvisorClick } from './management/security.js';
 import {
   applySystemUpdate,
@@ -109,7 +109,6 @@ const smoothScroll = () => (window.matchMedia?.('(prefers-reduced-motion: reduce
 export * from './management/docker.js';
 export * from './management/ups.js';
 export * from './management/network.js';
-export * from './management/disks.js';
 export * from './management/security.js';
 export * from './management/system.js';
 export * from './management/notifications.js';
@@ -183,7 +182,8 @@ export const SUBPANE_MAP = {
   'mgmt-pane-storage-shares': { section: 'mgmt-sec-shares', pane: 'mgmt-pane-storage-shares' },
   'mgmt-sec-shares': { section: 'mgmt-sec-shares', pane: 'mgmt-pane-storage-shares' }, // its own section (SET-22)
   'mgmt-pane-storage-remotes': { section: 'mgmt-sec-storage', pane: 'mgmt-pane-storage-remotes' },
-  'mgmt-pane-storage-disks': { section: 'mgmt-sec-storage', pane: 'mgmt-pane-storage-disks' },
+  'mgmt-pane-storage-disks': { section: 'mgmt-sec-storage', pane: 'mgmt-pane-chassis-twin' }, // the hidden inventory went (setui-b)
+  'mgmt-pane-storage-care': { section: 'mgmt-sec-storage', pane: 'mgmt-pane-storage-care' }, // Drive care (setui-b)
   'mgmt-sec-copy': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-copy' },
   'mgmt-pane-copy': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-copy' },
   'mgmt-pane-storage-ingest': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-copy' },
@@ -258,9 +258,15 @@ export const SUBPANE_MAP = {
   'mgmt-sec-events': { section: 'mgmt-sec-activity', pane: 'mgmt-pane-events' },
   'mgmt-pane-events': { section: 'mgmt-sec-activity', pane: 'mgmt-pane-events' },
   'mgmt-sec-about': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-about' },
-  'mgmt-pane-machine': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-machine' },
-  'machine': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-machine' },
-  'diagnostics': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-machine' },
+  // This machine's parts went to their pages (setui-b): the system disk is on About
+  'mgmt-pane-machine': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-about' },
+  'machine': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-about' },
+  'diagnostics': { section: 'mgmt-sec-system', pane: 'mgmt-pane-sys-diag' },
+  'mgmt-pane-sys-time': { section: 'mgmt-sec-system', pane: 'mgmt-pane-sys-time' },
+  'mgmt-pane-sys-boot': { section: 'mgmt-sec-system', pane: 'mgmt-pane-sys-boot' },
+  'mgmt-pane-sys-services': { section: 'mgmt-sec-system', pane: 'mgmt-pane-sys-services' },
+  'mgmt-pane-sys-diag': { section: 'mgmt-sec-system', pane: 'mgmt-pane-sys-diag' },
+  'mgmt-pane-sys-power': { section: 'mgmt-sec-system', pane: 'mgmt-pane-sys-power' },
   'mgmt-pane-about': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-about' },
   'mgmt-pane-connections': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-connections' }, // SET-23, decision 8
 
@@ -929,6 +935,7 @@ export function initManagement() {
   }
 
   function triggerSubTabLoad(paneId, subTabId = null) {
+    if (loadMovedPage(paneId)) return; // a page whose cards moved into its group (setui-b)
     if (paneId === 'mgmt-pane-widgets') {
       if (typeof syncWidgetSettingsUI === 'function') syncWidgetSettingsUI();
     } else if (paneId === 'mgmt-pane-dock') {
@@ -989,20 +996,19 @@ export function initManagement() {
       import('./storage-summary.js').then((m) => m.renderStorageSummary()).catch(() => {}); // SET-22 Storage 3
       const mount = document.getElementById('mgmt-chassis-twin-mount');
       if (mount) fetchAndRenderChassisTwin(mount);
+      triggerSubTabLoad('mgmt-pane-storage-topo'); // the pools are on the same page (setui-b)
     } else if (paneId === 'mgmt-pane-storage-topo') {
       const mount = document.getElementById('mgmt-storage-topo-mount');
       if (mount) fetchAndRenderStorageTopology(mount);
-      import('./kept-copies.js').then((m) => m.renderKeptCopies()).catch(() => {}); // storage re-audit ST-11
     } else if (paneId === 'mgmt-pane-storage-shares') {
       const mount = document.getElementById('mgmt-storage-shares-mount');
       if (mount) fetchAndRenderNetworkShares(mount);
       const ef = document.getElementById('encrypted-folders-mount');
       if (ef) import('./encrypted-folders.js').then((m) => m.renderEncryptedFolders(ef)); // FEAT-13
+      import('./management/iscsi-card.js').then((m) => m.renderIscsiCard()).catch(() => {}); // a way to connect (setui-b)
     } else if (paneId === 'mgmt-pane-storage-remotes') {
       const mount = document.getElementById('mgmt-storage-remotes-mount');
       if (mount) fetchAndRenderRemoteStorage(mount);
-    } else if (paneId === 'mgmt-pane-storage-disks') {
-      fetchAndRenderDisksInventory();
     } else if (paneId === 'mgmt-pane-backups') {
       // replication sits in Backup -> More where this NAS can replicate (SET-22 Storage 3)
       import('./management/network.js')
@@ -1017,6 +1023,7 @@ export function initManagement() {
         .catch(() => {});
       loadBackupExtras();
       loadBackupPane(); // what is folded loads when it is opened (SET-21, B13)
+      import('./kept-copies.js').then((m) => m.renderKeptCopies()).catch(() => {}); // earlier versions (setui-b)
     } else if (paneId === 'mgmt-pane-security') {
       loadSecurityPane(); // an administrator's set-up only for administrators (SET-03)
       import('./firewall-card.js').then((m) => m.renderFirewallCard()).catch(() => {}); // firewall (audit A13)
@@ -1092,9 +1099,9 @@ export function initManagement() {
         kvmBody.innerHTML = `
           <div class="mgx-col-box">
             <div class="mgx-row">
-              <div class="mgx-fs13-bold-strong-2">${t('mvm.virt_ext', 'Hardware virtualisation')}</div>
+              <div class="mgx-fs13-bold-strong-2">${t('mvm.virt_ext', 'Hardware virtualization')}</div>
               <span class="kb-tag ${tel.kvm.state === 'active' ? 'kb-tag--ok' : 'kb-tag--warn'}">
-                ${escapeHtml(tel.kvm.state === 'active' ? t('mvm.kvm_on', 'Hardware virtualisation is on') : t('mvm.slow_mode', 'Slow mode: no hardware virtualization'))}
+                ${escapeHtml(tel.kvm.state === 'active' ? t('mvm.kvm_on', 'Hardware virtualization is on') : t('mvm.slow_mode', 'Slow mode: no hardware virtualization'))}
               </span>
             </div>
             <div class="mgx-xs-muted-2">
@@ -1278,8 +1285,7 @@ export function initManagement() {
         fetchAndRenderUpsTelemetry();
         if (typeof loadUpsConfigToDrawer === 'function') loadUpsConfigToDrawer();
         import('./power-schedule-card.js').then((m) => m.renderPowerScheduleCard()).catch(() => {}); // audit A10
-        import('./drive-sleep-card.js').then((m) => m.renderDriveSleepCard()).catch(() => {});
-        import('./wake-on-lan-card.js').then((m) => m.renderWakeOnLanCard()).catch(() => {});
+        import('./management/machine-card.js').then((m) => m.renderMachineCard()).catch(() => {}); // CPU power mode
         import('./heat-shutdown-card.js').then((m) => m.renderHeatShutdownCard()).catch(() => {}); // hardware extra
       } else if (targetId === 'mgmt-sec-system-group') {
         sectionName = t('mgmt.system_title', 'System & Identity');
@@ -1753,15 +1759,7 @@ export function initManagement() {
     });
   }
 
-  // Disks inventory refresh button
-  const refreshDisksInvBtn = document.getElementById('btn-refresh-disks-inventory');
-
-  if (refreshDisksInvBtn) {
-    refreshDisksInvBtn.addEventListener('click', () => {
-      fetchAndRenderDisksInventory();
-      showToast(t('toast.disks_inventory_refreshed', 'Disks inventory refreshed.'), 'info');
-    });
-  }
+  // Storage › Drives and pools › For experts (setui-b: the hidden disks inventory held them)
   const blockTopoBtn = document.getElementById('btn-block-topology');
   if (blockTopoBtn) {
     blockTopoBtn.addEventListener('click', async () => {

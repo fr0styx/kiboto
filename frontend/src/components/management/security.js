@@ -373,9 +373,7 @@ export async function fetchAndRenderSecurityPosture() {
     .then(() => import('./outside-checks.js'))
     .then((m) => m.renderOutsideChecks())
     .then(() => import('./login-chooser.js')) // the people on the sign-in page, off by default (D10)
-    .then((m) => m.renderLoginChooser())
-    .then(() => import('./scripts-card.js')) // an administrator's own scripts, off by default
-    .then((m) => m.renderScriptsCard())
+    .then((m) => m.renderLoginChooser()) // your own scripts: System › Services (setui-b)
     .catch(() => {});
   import('./malware-scan.js')
     .then((m) => m.renderMalwareScan()) // NFEAT-11

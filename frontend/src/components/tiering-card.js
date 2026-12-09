@@ -381,12 +381,12 @@ async function onChange(e) {
   draw();
 }
 
-/** Draws the card on the Shared folders page; false when it is not shown. */
+/** Draws the card on Storage › Drive care (setui-b: it was on Shared folders); false when it is not shown. */
 export async function renderTieringCard() {
-  const before = document.getElementById('shares-advanced');
-  if (!before || !before.parentNode) return false;
   let card = document.getElementById('tiering-card');
-  if (!card) {
+  const before = document.getElementById('shares-advanced');
+  if (!card && !before?.parentNode) return false;
+  if (!card && before?.parentNode) {
     card = el('section', { id: 'tiering-card', className: 'invite-card' });
     card.setAttribute('aria-labelledby', 'tiering-title');
     before.parentNode.insertBefore(card, before);

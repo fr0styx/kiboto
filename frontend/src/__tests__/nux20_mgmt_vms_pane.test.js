@@ -40,7 +40,7 @@ describe('Settings → Virtual machines (NUX-20, vmui-b)', () => {
     expect(document.getElementById('mgmt-hub-vms-pill')?.textContent).toBe('1 Running');
     expect(document.getElementById('mgmt-sidebar-vms-badge')?.textContent).toBe('2 VMs');
     const text = document.body.textContent;
-    for (const w of ['Hardware virtualisation', '8 Threads', 'Faster networking (vhost-net)', 'Supported', 'br0'])
+    for (const w of ['Hardware virtualization', '8 Threads', 'Faster networking (vhost-net)', 'Supported', 'br0'])
       expect(text).toContain(w);
   });
 

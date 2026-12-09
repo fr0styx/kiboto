@@ -10,8 +10,12 @@ const ENTRIES = '.mgmt-sidebar-item';
 export function entryFor(sectionId, paneId, root = document) {
   const items = Array.from(root.querySelectorAll(ENTRIES));
   const el = /** @param {Element} b */ (b) => /** @type {HTMLElement} */ (b);
+  const ofPane = (id) => (id ? items.find((b) => el(b).dataset.mgmtPane === id) : undefined);
+  // a part of a page (the pools on Drives and pools, setui-b): the page of the pane that holds it
+  const holder = paneId && root.getElementById ? root.getElementById(paneId)?.closest('.mgmt-tab-pane')?.id : '';
   return (
-    (paneId && items.find((b) => el(b).dataset.mgmtPane === paneId)) ||
+    ofPane(paneId) ||
+    ofPane(holder) ||
     items.find((b) => el(b).dataset.mgmtTarget === sectionId && !el(b).dataset.mgmtPane) ||
     null
   );

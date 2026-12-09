@@ -13,7 +13,6 @@ import {
 } from '../components/chassis-visualizer.js';
 
 import { KibotoEventBus } from '../event-bus.js';
-import { fetchAndRenderDisksInventory } from '../components/management.js';
 import { api } from '../api.js';
 
 describe('Phase 2: Thermal Heatmap Level Calculations', () => {
@@ -188,61 +187,6 @@ describe('Phase 2: Parametric Chassis Twin & Locate Strobe', () => {
     );
 
     apiPostSpy.mockRestore();
-  });
-
-  it('fetchAndRenderDisksInventory populates HAL disks table', async () => {
-    const mockTbody = document.createElement('tbody');
-    mockTbody.id = 'mgmt-disks-inventory-tbody';
-    document.body.appendChild(mockTbody);
-
-    const apiSpy = vi.spyOn(api, 'request').mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        bays: [
-          {
-            slot_index: 1,
-            disk: {
-              dev: 'sda',
-              model: 'Seagate IronWolf 12TB',
-              serial: 'WXYZ9876',
-              transport: 'sata',
-              controller_driver: 'ahci',
-              size_formatted: '12.0 TB',
-              temp: 39,
-              health: 'ok',
-              standby: false,
-            },
-          },
-        ],
-        nvme_slots: [
-          {
-            slot_index: 1,
-            disk: {
-              dev: 'nvme0n1',
-              model: 'Samsung 990 PRO 2TB',
-              serial: 'S990PRO123',
-              transport: 'nvme',
-              controller_driver: 'nvme',
-              size_formatted: '1.8 TB',
-              temp: 45,
-              health: 'ok',
-              standby: false,
-            },
-          },
-        ],
-      }),
-    });
-
-    await fetchAndRenderDisksInventory();
-
-    expect(mockTbody.querySelectorAll('tr').length).toBe(2);
-    expect(mockTbody.textContent).toContain('/dev/sda');
-    expect(mockTbody.textContent).toContain('/dev/nvme0n1');
-    expect(mockTbody.textContent).toContain('Seagate IronWolf');
-    expect(mockTbody.textContent).toContain('Samsung 990 PRO');
-
-    apiSpy.mockRestore();
-    mockTbody.remove();
   });
 });
 

@@ -1,12 +1,15 @@
 /**
- * This machine: on a machine set up for Kiboto, what it is called, its time zone, whether its
- * clock is set from the internet, and the switch for signing in to its command line over the
- * network (SSH). Where Kiboto is a guest (Unraid, a Docker host) the card stays hidden: all of
- * that belongs to the host.
+ * This machine, on a machine set up for Kiboto: its parts are drawn where each belongs in Settings
+ * (setui-b): the system disk on System › About, its clock on System › Date and time, SSH on
+ * Security, virtual machines on the home network on Network, CPU power mode on Hardware & power ›
+ * Power, the services on System › Services, the inspectors on System › Diagnostics and the boot
+ * copies on System › Start from before an update. Where Kiboto is a guest (Unraid, a Docker host)
+ * every part stays hidden, with the System pages that only hold them: all of that belongs to the host.
  */
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import { escapeHtml, formatBytes } from '../../utils.js';
+import { NOT_HERE, mark } from '../../hide-marks.js';
 
 /** The line under "Set the clock from the internet". */
 export function clockStatus(clock) {
@@ -71,47 +74,38 @@ function row(id, icon, title, status, on, usable) {
     </div>`;
 }
 
-function html(st) {
-  const called = st.time_zone
-    ? t('machine.called', 'Called {name}. Time zone: {zone}.', { name: st.host_name, zone: st.time_zone })
-    : t('machine.called_only', 'Called {name}.', { name: st.host_name });
+const ERR = '<div class="ddns-error" data-machine-error role="alert" hidden></div>';
+
+/** The parts of This machine by the mount each is drawn into ("" for a part with nothing to say). */
+export function machineParts(st) {
   const clock = st.clock || {};
   const ssh = st.ssh || {};
   const disk = systemDiskStatus(st.system_disk);
-  return `
-    <div class="nsv-row-4">
-      <span class="nsv-fs18" aria-hidden="true">🖥️</span>
-      <div>
-        <div class="nsv-fs13-bold-strong" id="machine-title">${escapeHtml(t('machine.title', 'This machine'))}</div>
-        <div class="nsv-xs-muted" id="machine-called">${escapeHtml(called)}</div>
-      </div>
-    </div>
-    <div class="nsv-xs-muted-2">${escapeHtml(t('machine.help', 'The name is the one in the card above. The time zone is the one chosen for Kiboto.'))}</div>
-    ${
-      disk
-        ? `<div class="nsv-row-4">
+  const zone = st.time_zone ? t('machine.zone', 'Time zone: {zone}.', { zone: st.time_zone }) : '';
+  return {
+    'machine-card': disk
+      ? `<div class="nsv-row-4">
       <span class="nsv-fs18" aria-hidden="true">💽</span>
       <div>
         <div class="nsv-fs13-bold-strong">${escapeHtml(t('machine.system_disk', 'System disk'))}</div>
         <div class="nsv-xs-muted" id="machine-system-disk">${escapeHtml(disk)}</div>
       </div>
     </div>`
-        : ''
-    }
+      : '',
+    'machine-clock-mount': `${zone ? `<div class="nsv-xs-muted-2" id="machine-called">${escapeHtml(zone)}</div>` : ''}
     ${row('machine-clock', '🕒', t('machine.clock', 'Set the clock from the internet'), clockStatus(clock), Boolean(clock.automatic), Boolean(clock.can))}
     ${
       clock.can
         ? `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('ntp.card_hint', 'See live NTP offset or choose custom time servers.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-ntp-btn">${escapeHtml(t('ntp.btn_label', 'Time servers'))}</button></div>`
         : ''
-    }
-    ${row('machine-ssh', '⌨️', t('machine.ssh', 'Command line over the network (SSH)'), sshStatus(ssh), Boolean(ssh.on), Boolean(ssh.installed))}
+    }${ERR}`,
+    'machine-ssh-mount': `${row('machine-ssh', '⌨️', t('machine.ssh', 'Command line over the network (SSH)'), sshStatus(ssh), Boolean(ssh.on), Boolean(ssh.installed))}
     ${typeof st.ssh_passwords === 'boolean' ? row('machine-ssh-passwords', '🔑', t('machine.ssh_passwords', 'Sign in over SSH with a password'), sshPasswordsStatus(st.ssh_passwords), st.ssh_passwords, Boolean(ssh.installed)) : ''}
-    ${ssh.installed && typeof st.ssh_passwords === 'boolean' ? `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('ssha.card_hint', 'Sign in over SSH with a key, as an administrator account of its own (kibadmin), never as root.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-ssh-keys-btn">${escapeHtml(t('ssha.btn_label', 'SSH keys'))}</button></div>` : ''}
-    ${row('machine-bridge', '🖧', t('machine.bridge', 'Virtual machines on the home network'), bridgeStatus(st.bridge), Boolean(st.bridge?.on), Boolean(st.bridge?.can))}
-    <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hsvc.card_hint', 'Check background NAS services, view journal logs, or restart a service.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-services-btn">${escapeHtml(t('hsvc.btn_label', 'System services'))}</button></div>
-    <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('pp.card_hint', 'Tune CPU frequency scaling between quiet power saving and peak performance.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-power-btn">${escapeHtml(t('pp.btn_label', 'Power mode'))}</button></div>
-    <details class="cpool-box" id="machine-diag-details">
-      <summary class="nsv-fs13-bold-strong">${escapeHtml(t('machine.diag_group', 'System diagnostics & kernel inspectors'))}</summary>
+    ${ssh.installed && typeof st.ssh_passwords === 'boolean' ? `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('ssha.card_hint', 'Sign in over SSH with a key, as an administrator account of its own (kibadmin), never as root.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-ssh-keys-btn">${escapeHtml(t('ssha.btn_label', 'SSH keys'))}</button></div>` : ''}${ERR}`,
+    'machine-bridge-mount': `${row('machine-bridge', '🖧', t('machine.bridge', 'Virtual machines on the home network'), bridgeStatus(st.bridge), Boolean(st.bridge?.on), Boolean(st.bridge?.can))}${ERR}`,
+    'machine-services-mount': `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hsvc.card_hint', 'Check background NAS services, view journal logs, or restart a service.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-services-btn">${escapeHtml(t('hsvc.btn_label', 'System services'))}</button></div>`,
+    'machine-power-mount': `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('pp.card_hint', 'Tune CPU frequency scaling between quiet power saving and peak performance.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-power-btn">${escapeHtml(t('pp.btn_label', 'Power mode'))}</button></div>`,
+    'machine-diag-mount': `<div id="machine-diag-details">
       <div class="nsv-xs-muted-2">${escapeHtml(t('machine.diag_perf', 'Performance & memory'))}</div>
       <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hpr.card_hint', 'Inspect top processes by resident memory (RSS) or cumulative CPU time.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-processes-btn">${escapeHtml(t('hpr.btn_label', 'Processes'))}</button></div>
       <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('rp.card_hint', 'Inspect kernel RAM cache, swap/ZRAM, and CPU/memory/I/O stall pressure.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-pressure-btn">${escapeHtml(t('rp.btn_label', 'Memory & PSI'))}</button></div>
@@ -128,7 +122,6 @@ function html(st) {
       <div class="nsv-xs-muted-2">${escapeHtml(t('machine.diag_boot', 'Storage, boot & schedules'))}</div>
       <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hmnt.card_hint', 'Inspect local filesystem space, inode utilization, and read-only mounts.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-mounts-btn">${escapeHtml(t('hmnt.btn_label', 'Mounts & inodes'))}</button></div>
       <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hbt.card_hint', 'Inspect systemd boot stages and the slowest startup units.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-boot-btn">${escapeHtml(t('hbt.btn_label', 'Boot profile'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hbe.card_hint', 'Copies of the system kept before updates, to start from if one goes wrong.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-boot-envs-btn">${escapeHtml(t('hbe.btn_label', 'Boot environments'))}</button></div>
       <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hfu.card_hint', 'Check failed systemd units and error-level boot journal messages.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-failed-units-btn">${escapeHtml(t('hfu.btn_label', 'Failed units'))}</button></div>
       <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('htm.card_hint', 'Inspect scheduled systemd maintenance timers (scrubs, TRIM, updates).'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-timers-btn">${escapeHtml(t('htm.btn_label', 'Host timers'))}</button></div>
       <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hcr.card_hint', 'Audit scheduled tasks in /etc/crontab, /etc/cron.d, and periodic cron folders.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-cron-btn">${escapeHtml(t('hcr.btn_label', 'Cron jobs'))}</button></div>
@@ -140,36 +133,49 @@ function html(st) {
       <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hcm.card_hint', 'Audit CPU microcode revision, SMT state, and Spectre/Meltdown mitigations.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-cpu-mitigations-btn">${escapeHtml(t('hcm.btn_label', 'CPU mitigations'))}</button></div>
       <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hsec.card_hint', 'Verify TPM 2.0, EFI Secure Boot, CPU AES-NI crypto offload, and hardware RNG.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-hw-security-btn">${escapeHtml(t('hsec.btn_label', 'Hardware security'))}</button></div>
       <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hlg.card_hint', 'Monitor active terminal sessions and recent accepted or failed SSH logins.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-logins-btn">${escapeHtml(t('hlg.btn_label', 'SSH & logins'))}</button></div>
-    </details>
-    <div class="ddns-error" id="machine-error" role="alert" hidden></div>`;
+    </div>`,
+    'machine-boot-mount': `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hbe.card_hint', 'Copies of the system kept before updates, to start from if one goes wrong.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-boot-envs-btn">${escapeHtml(t('hbe.btn_label', 'Boot environments'))}</button></div>`,
+  };
 }
 
-/** Draws the card into mount and wires it; returns the state shown (null when it could not be read). */
+/** The elements the parts are drawn into: `mount` for the system disk, the rest by their ids. */
+function partMounts(mount) {
+  return Object.keys(machineParts({})).map((id) => [
+    id,
+    id === 'machine-card' ? mount : /** @type {HTMLElement | null} */ (document.getElementById(id)),
+  ]);
+}
+
+/** Draws each part into its mount and wires it; returns the state shown (null when it could not be read). */
 export async function renderMachineCard(mount = document.getElementById('machine-card')) {
-  if (!mount) return null;
   let st = null;
   try {
     st = await api.get('/api/system/machine');
   } catch {
     st = null; // an older server, or no right to see it: no card
   }
-  const machineTab = document.getElementById('mgmt-tab-machine');
-  if (!st || !st.managed) {
-    mount.hidden = true;
-    mount.innerHTML = '';
-    if (machineTab) machineTab.hidden = true;
-    return st;
+  const managed = Boolean(st && st.managed);
+  // the System pages that only hold This machine's parts show on a machine set up for Kiboto
+  document.querySelectorAll('[data-machine-only]').forEach((el) => mark(el, NOT_HERE, !managed));
+  const parts = managed ? machineParts(st) : {};
+  const shown = [];
+  for (const [id, el] of partMounts(mount)) {
+    if (!el) continue;
+    const markup = parts[id] || '';
+    el.hidden = !markup;
+    el.innerHTML = markup;
+    if (markup) shown.push(el);
   }
-  mount.hidden = false;
-  if (machineTab) machineTab.hidden = false;
-  mount.innerHTML = html(st);
-  const $ = (id) => /** @type {any} */ (mount.querySelector(`#${id}`));
-  const send = async (body) => {
+  if (!managed || !shown.length) return st;
+  const $ = (id) => /** @type {any} */ (shown.map((el) => el.querySelector(`#${id}`)).find(Boolean) || null);
+  const errorIn = (id) => $(id)?.closest('.nsv-col-box')?.querySelector('[data-machine-error]');
+  const send = async (body, from) => {
     try {
       await api.put('/api/system/machine', body);
     } catch (e) {
       if (/** @type {any} */ (e)?.error === 'cancelled') return;
-      const err = $('machine-error');
+      const err = errorIn(from);
+      if (!err) return;
       err.textContent =
         e instanceof Error && e.message ? e.message : t('machine.failed', 'The machine did not take the change.');
       err.hidden = false;
@@ -177,7 +183,9 @@ export async function renderMachineCard(mount = document.getElementById('machine
     }
     await renderMachineCard(mount);
   };
-  $('machine-clock-toggle').addEventListener('click', () => send({ clock_automatic: !st.clock.automatic }));
+  $('machine-clock-toggle')?.addEventListener('click', () =>
+    send({ clock_automatic: !st.clock.automatic }, 'machine-clock-toggle')
+  );
   $('machine-pressure-btn')?.addEventListener('click', async () => {
     const { openPressureDialog } = await import('./pressure-dialog.js');
     openPressureDialog();
@@ -290,16 +298,19 @@ export async function renderMachineCard(mount = document.getElementById('machine
     const { openSshKeysDialog } = await import('./ssh-admin-keys.js');
     openSshKeysDialog();
   });
-  $('machine-ssh-toggle').addEventListener('click', () => send({ ssh: !st.ssh.on }));
-  $('machine-ssh-passwords-toggle')?.addEventListener('click', () => send({ ssh_passwords: !st.ssh_passwords }));
+  $('machine-ssh-toggle')?.addEventListener('click', () => send({ ssh: !st.ssh.on }, 'machine-ssh-toggle'));
+  $('machine-ssh-passwords-toggle')?.addEventListener('click', () =>
+    send({ ssh_passwords: !st.ssh_passwords }, 'machine-ssh-passwords-toggle')
+  );
   // a bridge changes where the machine's address lives: a trial, kept or undone like an address change
-  $('machine-bridge-toggle').addEventListener('click', async () => {
+  $('machine-bridge-toggle')?.addEventListener('click', async () => {
     try {
       const trial = await api.post('/api/network/host/bridge', { on: !st.bridge?.on });
       const m = await import('./net-trial.js');
       m.showNetTrial(trial, () => renderMachineCard(mount));
     } catch (e) {
-      const err = $('machine-error');
+      const err = errorIn('machine-bridge-toggle');
+      if (!err) return;
       err.textContent =
         e instanceof Error && e.message ? e.message : t('machine.failed', 'The machine did not take the change.');
       err.hidden = false;

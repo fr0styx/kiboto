@@ -18,6 +18,7 @@ import { renderHome, renderPortRows, showTailscaleOptions } from './network-home
 // An icon next to translated words: screen readers skip it and the words stay plain (UX-35)
 const ico = (e) => `<span aria-hidden="true">${e}</span>`;
 import { formatBytes as formatSize, formatDateTime, formatFixed } from '../../format.js';
+import { hideAdminOnly } from '../../admin-only.js';
 import { setIconLabel } from '../../ui/primitives.js';
 
 export async function fetchAndRenderCopyHistory() {
@@ -1544,7 +1545,12 @@ export function loadNetworkPage() {
   import('./nas-name.js').then((m) => m.loadNasNameCard()).catch(() => {});
   import('./cast-card.js').then((m) => m.loadCastCard()).catch(() => {}); // casting to TVs, off by default
   import('./dlna-card.js').then((m) => m.loadDlnaCard()).catch(() => {}); // the media server for TVs, off by default
-  import('./iscsi-card.js').then((m) => m.renderIscsiCard()).catch(() => {}); // disks for other computers, off by default
+  import('../wake-on-lan-card.js').then((m) => m.renderWakeOnLanCard()).catch(() => {}); // by the ports (setui-b)
+  import('./machine-card.js').then((m) => m.renderMachineCard()).catch(() => {}); // VMs on the home network, Kiboto OS
+  if (!hideAdminOnly(document.getElementById('net-sec-watch'))) {
+    import('./connections.js').then((m) => m.renderRedfishCard()).catch(() => {}); // monitoring tools (setui-b)
+    import('./snmp-card.js').then((m) => m.renderSnmpCard()).catch(() => {}); // SNMP v3, off by default
+  }
   fetchListeningPorts();
   fetchAndRenderTailscaleDetails(); // its options are a section of this page (SET-24 n)
   import('./internet-speed.js').then((m) => m.showInternetSpeed()).catch(() => {});

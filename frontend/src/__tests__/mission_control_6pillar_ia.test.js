@@ -59,6 +59,7 @@ describe('Mission Control 6-Pillar Information Architecture & Hardware Agnostici
       'mgmt-sec-system-group',
       'mgmt-sec-wallpaper',
       'mgmt-sec-ai',
+      'mgmt-sec-system', // System's own pages (setui-b)
     ]);
 
     for (const id of ['mgmt-sec-calendar', 'mgmt-pane-calendar', 'calendar']) expect(SUBPANE_MAP[id]).toBeUndefined(); // an app since D2

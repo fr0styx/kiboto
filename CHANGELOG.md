@@ -1226,6 +1226,12 @@ Files: the transfers running now are in the status bar with Pause and Cancel; a 
 
 Files: Delete moves to the Recycle Bin at once with Undo; each item in the bin says how many days it has left; Empty all leaves bins on sleeping drives as they are and says so; the Recycle Bin opens in Files and is no longer an app of its own in Start; every kind of file has its own icon, dates read as Today or 3 Dec, the icon view has a size slider, and folders have no ".." row.
 
+Settings › Storage has three pages, Drives and pools, Drive care and Cloud drives. Drive care holds drive sleep, the monthly pool check, moving old files to slower drives and the recovery key.
+
+Settings › System has pages of its own on Kiboto OS: Date and time, Start from before an update, Services, Diagnostics, and Restart or shut down. SSH is on Security, Wake-on-LAN and the virtual machine bridge are on Network, and the system disk is on About.
+
+Redfish and SNMP are under Network › Monitoring tools; Security's Connections page is called Keys and company sign-in. Old links still open the right page.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".
@@ -1305,6 +1311,10 @@ Virtual machines: buttons and status badges in the machine dialogs read well in 
 Virtual machines: on phones the screen's More panel no longer runs off the left edge.
 
 Virtual machines: the screen's Keyboard shortcuts menu closes on Escape.
+
+The account card on Settings' Overview shows your picture, name and role with proper buttons, instead of an empty box with grey buttons.
+
+The virtual machine host page spells virtualization the US way and explains plainly what it shows.
 
 #### Changes
 

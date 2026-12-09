@@ -27,6 +27,8 @@ function realSidebar() {
   document.body.innerHTML = `<div id="management-window-header"><svg class="mgmt-title-ic"><use href="#i-management"></use></svg>
     <span id="management-header-title-text">Settings</span></div>`;
   document.body.append(/** @type {Element} */ (doc.querySelector('.mgmt-sidebar-nav')));
+  // Storage's pages: the pools are a part of Drives and pools (setui-b), found by the pane around them
+  document.body.append(/** @type {Element} */ (doc.getElementById('mgmt-sec-storage')));
 }
 
 // ids that leave Settings: App Center's own window, Kib's Ask and Search window, the Calendar app
@@ -88,19 +90,25 @@ describe('the page addresses', () => {
       'mgmt-pane-network-ports': 'network/network',
       'mgmt-pane-network-wireguard': 'away/away',
       'mgmt-sec-system-group': 'security/security',
-      'mgmt-pane-connections': 'security/connections',
+      'mgmt-pane-connections': 'security/keys',
       'mgmt-pane-notifications': 'notifications/notifications',
       'mgmt-pane-hardware-fans': 'hardware/hardware',
       ups: 'hardware/power',
       'mgmt-pane-about': 'system/about',
-      diagnostics: 'system/machine',
+      diagnostics: 'system/diagnostics',
+      'mgmt-pane-storage-care': 'storage/care',
     };
     for (const [id, page] of Object.entries(table))
       expect(landing(id)?.getAttribute('data-settings-page'), id).toBe(page);
   });
 
   it('an address names a page, a group (its first page this person may open) or the Overview', () => {
-    expect(settingsTarget('settings/storage/drives')).toEqual({ hub: false, section: 'mgmt-sec-storage', pane: null });
+    expect(settingsTarget('settings/storage/drives')).toEqual({
+      hub: false,
+      section: 'mgmt-sec-storage',
+      pane: 'mgmt-pane-chassis-twin',
+    });
+    // a renamed page's old address (setui-b): Connections is Keys and company sign-in
     expect(settingsTarget('settings/security/connections')).toEqual({
       hub: false,
       section: 'mgmt-sec-system-group',
@@ -113,6 +121,7 @@ describe('the page addresses', () => {
     expect(settingsTarget('settings/no-such')?.hub).toBe(true); // an unknown name: the Overview, not a blank page
     expect(settingsTarget('mgmt-pane-users')).toBeNull(); // an old id: showSection maps it itself
     expect(pageEntry('../x')).toBeNull();
+    expect(pageEntry('system/machine')?.getAttribute('data-settings-page')).toBe('system/about'); // split up (setui-b)
     const apps = /** @type {HTMLElement} */ (document.querySelector('[data-settings-group="apps"]'));
     /** @type {HTMLElement} */ (document.querySelector('[data-settings-page="apps/kib"]')).hidden = true;
     expect(firstPage(apps)?.getAttribute('data-settings-page')).toBe('apps/vms');
@@ -141,15 +150,15 @@ describe('the groups follow the open page and the person', () => {
   afterEach(() => history.replaceState(null, '', '/'));
 
   it('opens the group of the open page, names the window after the page and writes its address', () => {
-    const conn = /** @type {HTMLElement} */ (document.querySelector('[data-settings-page="security/connections"]'));
+    const conn = /** @type {HTMLElement} */ (document.querySelector('[data-settings-page="security/keys"]'));
     const group = syncSettingsNav(conn);
     expect(group?.getAttribute('data-settings-group')).toBe('security');
     expect(group?.getAttribute('aria-expanded')).toBe('true');
     expect(document.getElementById('mgmt-pages-security')?.hidden).toBe(false);
     expect(document.getElementById('mgmt-pages-you')?.hidden).toBe(true);
-    expect(document.getElementById('management-header-title-text')?.textContent).toBe('Connections');
+    expect(document.getElementById('management-header-title-text')?.textContent).toBe('Keys and company sign-in');
     expect(document.querySelector('.mgmt-title-ic use')?.getAttribute('href')).toBe('#i-shield');
-    expect(location.hash).toBe('#/settings/security/connections');
+    expect(location.hash).toBe('#/settings/security/keys');
     syncSettingsNav(document.querySelector('[data-mgmt-target="management-hub-view"]'));
     expect(document.getElementById('mgmt-pages-security')?.hidden).toBe(true);
     expect(document.getElementById('management-header-title-text')?.textContent).toBe('Settings');

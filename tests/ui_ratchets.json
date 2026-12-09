@@ -233,12 +233,6 @@
   "styles": 3,
   "templates": 11
  },
- "frontend/src/components/management/disks.js": {
-  "buttons": 0,
-  "globals": 0,
-  "styles": 11,
-  "templates": 2
- },
  "frontend/src/components/management/docker.js": {
   "buttons": 0,
   "globals": 0,

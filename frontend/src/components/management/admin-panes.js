@@ -15,7 +15,6 @@ export function loadSecurityPane() {
   if (adminToo) {
     import('../guard-panel.js').then((m) => m.renderGuardPanel()).catch(() => {});
     import('../activity-settings.js').then((m) => m.renderActivitySettings()).catch(() => {}); // syslog, alerts
-    import('../recovery-key-card.js').then((m) => m.renderRecoveryKeyCard()).catch(() => {}); // a machine of its own
     fetchAndRenderSecurityPosture();
   }
   // Activity: one timeline for administrators and Auditors (it replaced File activity, FEAT-12); it
@@ -42,8 +41,8 @@ export function loadAccountPane() {
   return adminToo;
 }
 
-/** Connections (SET-23, Settings decision 8): Home Assistant, API tokens, single sign-on and LDAP,
- *  Redfish. An Advanced page, for administrators.
+/** Security › Keys and company sign-in (SET-23; setui-b): Home Assistant, API tokens, single
+ *  sign-on and LDAP, for administrators.
  *  @returns {boolean} true when the administrator's part was loaded */
 export function loadConnectionsPane() {
   const pane = document.getElementById('mgmt-pane-connections');
@@ -59,9 +58,7 @@ export function loadConnectionsPane() {
       m.renderLdapPanel();
     })
     .catch(() => {});
-  import('./connections.js').then((m) => m.renderRedfishCard()).catch(() => {});
-  import('./snmp-card.js').then((m) => m.renderSnmpCard()).catch(() => {}); // SNMP v3, off by default
-  return true;
+  return true; // Redfish and SNMP: Network › Monitoring tools (setui-b)
 }
 
 /** @returns {boolean} true when the administrator's part was loaded too */

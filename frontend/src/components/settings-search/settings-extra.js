@@ -41,6 +41,15 @@ export const DRAWN = [
   ['power-schedule-card', 'ps.title', 'Switch off at night', '', ''],
   ['heat-shutdown-card', 'heat.title', 'Switch off when too hot', '', ''],
   ['drive-sleep-card', 'hdsleep.title', 'Let hard drives sleep', '', ''],
+  ['storage-scrub-card', 'setb.scrub_title', 'Monthly check for errors', '', ''],
+  ['tiering-card', 'tier.title', 'Old files move to the slower drives', '', ''],
+  ['iscsi-card', 'iscsi.title', 'Disks for other computers (iSCSI)', '', ''],
+  ['machine-clock-mount', 'machine.clock', 'Set the clock from the internet', '', ''],
+  ['machine-ssh-mount', 'machine.ssh', 'Command line over the network (SSH)', '', ''],
+  ['machine-bridge-mount', 'machine.bridge', 'Virtual machines on the home network', '', ''],
+  ['machine-power-mount', 'pp.btn_label', 'Power mode', '', ''],
+  ['machine-services-mount', 'hsvc.btn_label', 'System services', '', ''],
+  ['machine-boot-mount', 'hbe.btn_label', 'Copies before updates', '', ''],
   [
     'wake-on-lan-card',
     'wolc.title',
@@ -115,6 +124,7 @@ export const AROUND = [
   'ai-rag-answer-card',
   'ai-rag-structured-card',
   'kib-status-mount',
+  'machine-diag-mount', // read-only inspectors (System › Diagnostics)
 ];
 
 /**

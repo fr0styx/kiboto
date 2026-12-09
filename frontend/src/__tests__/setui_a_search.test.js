@@ -44,6 +44,7 @@ describe('what code draws is found, with the way to it', () => {
       'ai-rag-structured-card',
       'backup-verdict-mount',
       'kib-status-mount',
+      'machine-diag-mount', // read-only inspectors, System › Diagnostics (setui-b)
       'restore-staged-card',
     ]);
     const drawn = new Set(DRAWN.map((d) => d[0]));

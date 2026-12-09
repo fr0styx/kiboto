@@ -57,11 +57,22 @@
             <svg class="mgmt-sidebar-svg"><use href="#i-users"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_people">People</span>
           </button>
-          <button class="mgmt-sidebar-item" data-settings-group="storage" data-settings-page="storage/drives" data-mgmt-target="mgmt-sec-storage" data-route="storage" title="Storage" data-i18n-title="mgmt.sidebar_storage">
+          <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="storage" aria-expanded="false" aria-controls="mgmt-pages-storage" title="Storage" data-i18n-title="mgmt.sidebar_storage">
             <svg class="mgmt-sidebar-svg"><use href="#i-disk"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_storage">Storage</span>
             <span class="mgmt-sidebar-badge" id="mgmt-sidebar-storage-badge" data-sample style="display: none;">Drives</span>
           </button>
+          <div class="mgmt-sidebar-pages" id="mgmt-pages-storage" role="group" hidden>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="storage/drives" data-mgmt-target="mgmt-sec-storage" data-mgmt-pane="mgmt-pane-chassis-twin" data-route="storage">
+              <span class="mgmt-sidebar-text" data-i18n="setb.page_drives">Drives and pools</span>
+            </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="storage/care" data-mgmt-target="mgmt-sec-storage" data-mgmt-pane="mgmt-pane-storage-care" data-route="drive-care">
+              <span class="mgmt-sidebar-text" data-i18n="setb.page_care">Drive care</span>
+            </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="storage/cloud" data-mgmt-target="mgmt-sec-storage" data-mgmt-pane="mgmt-pane-storage-remotes" data-route="storage">
+              <span class="mgmt-sidebar-text" data-i18n="mgmt.subtab_remotes">Cloud drives</span>
+            </button>
+          </div>
           <button class="mgmt-sidebar-item" data-settings-group="folders" data-settings-page="folders/folders" data-mgmt-target="mgmt-sec-shares" data-mgmt-pane="mgmt-pane-storage-shares" data-route="shares" title="Shared folders" data-i18n-title="mgmt.sidebar_shared_folders">
             <svg class="mgmt-sidebar-svg"><use href="#i-storage"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_shared_folders">Shared folders</span>
@@ -106,8 +117,8 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/security" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-security" data-route="security">
               <span class="mgmt-sidebar-text" data-i18n="setx.security_check">Protection and sign-in</span>
             </button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/connections" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-connections" data-route="connections">
-              <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_connections">Connections</span>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/keys" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-connections" data-route="connections">
+              <span class="mgmt-sidebar-text" data-i18n="setb.page_keys">Keys and company sign-in</span>
             </button>
           </div>
           <button class="mgmt-sidebar-item" data-settings-group="notifications" data-settings-page="notifications/notifications" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-notifications" data-route="notifications" title="Notifications" data-i18n-title="mgmt.sidebar_notifications">
@@ -137,8 +148,20 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/about" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-about" data-route="general">
               <span class="mgmt-sidebar-text" data-i18n="mgmt.subtab_about">About &amp; updates</span>
             </button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" id="mgmt-tab-machine" data-settings-page="system/machine" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-machine" data-route="machine" data-admin-only hidden>
-              <span class="mgmt-sidebar-text" data-i18n="machine.title">This machine</span>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/time" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-time" data-route="machine" data-machine-only data-not-here hidden>
+              <span class="mgmt-sidebar-text" data-i18n="setb.page_time">Date and time</span>
+            </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/boot" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-boot" data-route="machine" data-machine-only data-not-here hidden>
+              <span class="mgmt-sidebar-text" data-i18n="setb.page_boot">Start from before an update</span>
+            </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/services" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-services" data-route="machine">
+              <span class="mgmt-sidebar-text" data-i18n="setb.page_services">Services and your own scripts</span>
+            </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/diagnostics" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-diag" data-route="machine" data-machine-only data-not-here hidden>
+              <span class="mgmt-sidebar-text" data-i18n="setb.page_diag">Diagnostics</span>
+            </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/restart" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-power" data-route="restart">
+              <span class="mgmt-sidebar-text" data-i18n="setb.page_restart">Restart or shut down</span>
             </button>
           </div>
         </nav>
@@ -153,8 +176,8 @@
             <span class="mgmt-home-avatar" id="mgmt-home-avatar" aria-hidden="true"></span>
             <span class="mgmt-home-who"><strong id="mgmt-home-name"></strong><span class="mgmt-home-note" id="mgmt-home-account-line"></span></span>
             <span class="mgmt-home-acts">
-              <button type="button" class="btn-secondary" data-settings-open="you/account" data-i18n="account.title">My account</button>
-              <button type="button" class="btn-secondary" data-settings-open="you/look" data-i18n="setx.look_desktop">Look and desktop</button>
+              <button type="button" class="btn-pill-toggle" data-settings-open="you/account" data-i18n="account.title">My account</button>
+              <button type="button" class="btn-pill-toggle" data-settings-open="you/look" data-i18n="setx.look_desktop">Look and desktop</button>
             </span>
           </section>
           <section class="mgmt-home-block" id="mgmt-home-look" aria-labelledby="mgmt-home-look-title" hidden>
@@ -1294,6 +1317,10 @@
                 <section id="net-sec-ports" class="net-page-section" aria-labelledby="net-ports-hw-title">
                   <h3 class="account-h" id="net-ports-hw-title" data-i18n="net.ports_hw_title">Network ports</h3>
                 <ul id="net-port-rows" class="net-port-rows" aria-labelledby="net-ports-hw-title"></ul>
+                <!-- Wake-on-LAN for each wired port (setui-b: from Power): drawn by wake-on-lan-card.js -->
+                <section id="wake-on-lan-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
+                <!-- Virtual machines on the home network, Kiboto OS (from This machine): drawn by management/machine-card.js -->
+                <div class="nsv-col-box" id="machine-bridge-mount" data-admin-only hidden></div>
                 </section>
 
                 <section id="net-sec-tailscale" class="net-page-section" aria-labelledby="net-ts-title">
@@ -1403,6 +1430,12 @@
                   </table>
                 </div>
               </div>
+            </section>
+            <section id="net-sec-watch" class="net-page-section" aria-labelledby="net-watch-title" data-admin-only>
+              <h3 class="account-h" id="net-watch-title" data-i18n="conn.monitoring">Monitoring tools</h3>
+              <div id="conn-redfish-card" class="kb-card kb-card--divided"></div>
+              <!-- SNMP v3, off by default (owner decision 16 Nov 2026): drawn by management/snmp-card.js -->
+              <div id="conn-snmp-card" class="kb-card kb-card--divided"></div>
             </section>
             </div>
           </div>
@@ -1547,7 +1580,7 @@
             <div id="mgmt-pane-vms-kvm" class="mgmt-tab-pane" style="display: none;">
               <div class="mgmt-card-intro">
                 <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-cpu"/></svg> <span data-i18n="mgmt.subtab_vms_kvm">Virtual machine host</span></div>
-                <div class="mgmt-card-intro-desc" data-i18n="mw.hardware_assisted_virtualization_status_vhost_ne">Hardware-assisted virtualization status, vhost-net acceleration, and host memory reservation safety.</div>
+                <div class="mgmt-card-intro-desc" data-i18n="mw.hardware_assisted_virtualization_status_vhost_ne">Whether this NAS can run virtual machines at full speed, and what it has to give them. In technical terms: hardware virtualization, faster networking (vhost-net) and memory kept back for the NAS.</div>
               </div>
               <div class="mgmt-detail-body" id="mgmt-vms-kvm-body">
               </div>
@@ -2061,12 +2094,8 @@
             <section id="heat-shutdown-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
               </div>
             </section>
-            <!-- Let hard drives sleep, off by default, managed host only: drawn by drive-sleep-card.js -->
-            <section id="drive-sleep-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
-            <!-- Wake-on-LAN for each wired port and the address a wake app needs: drawn by wake-on-lan-card.js -->
-            <section id="wake-on-lan-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
-            <!-- Restart or shut down (SET-31, Power stage 4): drawn by management/power-switch.js -->
-            <section id="power-switch" class="pwc" hidden></section>
+            <!-- CPU power mode, on Kiboto OS (setui-b: from This machine): drawn by management/machine-card.js -->
+            <div class="nsv-col-box" id="machine-power-mount" data-admin-only hidden></div>
 
 
 
@@ -2074,23 +2103,6 @@
 
 
           <div id="mgmt-sec-storage" class="mgmt-detail-card" style="display: none;">
-            <div class="mgmt-sticky-subnav">
-              <div class="mgmt-inner-tabs" role="tablist">
-                <!-- SET-22 Storage 3: the bays and the pools are one tab, Drives; a link to either opens it -->
-                <button class="mgmt-inner-tab active" role="tab" aria-selected="true" data-tab-target="mgmt-pane-chassis-twin" data-tab-panes="mgmt-pane-chassis-twin mgmt-pane-storage-topo">
-                  <svg class="ic ic-14"><use href="#i-disk"/></svg>
-                  <span data-i18n="mgmt.subtab_disks_chassis">Drives</span>
-                </button>
-                <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-storage-remotes">
-                  <svg class="ic ic-14"><use href="#i-globe"/></svg>
-                  <span data-i18n="mgmt.subtab_remotes">Cloud drives</span>
-                </button>
-                <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-storage-disks" style="display: none;">
-                  <span data-i18n="mgmt.subtab_disks">Physical disks inventory</span>
-                </button>
-              </div>
-            </div>
-
             <div id="mgmt-pane-chassis-twin" class="mgmt-tab-pane" style="display: block;">
               <section id="storage-summary" class="storage-summary" aria-live="polite" hidden></section>
               <div class="mgmt-card-intro kb-row mw-between">
@@ -2102,9 +2114,9 @@
               </div>
               <div class="mgmt-detail-body" id="mgmt-chassis-twin-mount">
               </div>
-            </div>
+            
 
-            <div id="mgmt-pane-storage-topo" class="mgmt-tab-pane" style="display: none;">
+            <div id="mgmt-pane-storage-topo" class="storage-pools-part">
               <div class="mgmt-card-intro kb-row mw-between">
                 <div>
                   <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-storage"/></svg> <span data-i18n="mgmt.topo_title">Pools</span></div>
@@ -2118,7 +2130,6 @@
               <div class="mgmt-detail-body" id="mgmt-storage-topo-mount">
               </div>
               <!-- what restores and rollbacks kept aside, with Delete (storage re-audit ST-11; kept-copies.js) -->
-              <section class="mgmt-detail-body" id="kept-copies-mount" aria-live="polite" hidden></section>
               <div class="mgmt-detail-body storage-facts" id="storage-facts">
                 <h4 class="storage-facts-h" data-i18n="hw.storage_facts">Storage details</h4>
                 <div class="unraid-details-grid" data-host="unraid">
@@ -2149,6 +2160,24 @@
             </div>
 
 
+            <details class="cpool-box" id="storage-experts"><summary data-i18n="setb.experts">For experts</summary>
+                <button type="button" class="btn-pill-toggle" id="btn-block-topology" data-i18n="btop.btn_label">Partitions</button>
+                <button type="button" class="btn-pill-toggle" id="btn-block-queues" data-i18n="bque.btn_label">I/O queues</button>
+                <button type="button" class="btn-pill-toggle" id="btn-block-raid-dm" data-i18n="brdm.btn_label">RAID &amp; LUKS</button>
+              </details>
+            </div>
+
+            <div id="mgmt-pane-storage-care" class="mgmt-tab-pane" style="display: none;">
+              <div class="mgmt-card-intro">
+                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-disk"/></svg> <span data-i18n="setb.page_care">Drive care</span></div>
+                <div class="mgmt-card-intro-desc" data-i18n="setb.care_desc">Let the drives sleep, check them for errors once a month, move old files to slower drives, and keep the key to an encrypted system disk.</div>
+              </div>
+              <section id="drive-sleep-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
+              <section id="storage-scrub-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
+              <section id="tiering-card" class="invite-card" aria-labelledby="tiering-title" hidden></section>
+              <section id="recovery-key-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
+            </div>
+
             <div id="mgmt-pane-storage-remotes" class="mgmt-tab-pane" style="display: none;">
               <div class="mgmt-card-intro kb-row mw-between">
                 <div>
@@ -2165,39 +2194,7 @@
             </div>
 
 
-            <div id="mgmt-pane-storage-disks" class="mgmt-tab-pane" style="display: none;">
-              <div class="mgmt-card-intro kb-row mw-between">
-                <div>
-                  <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-chip"/></svg> <span id="mgmt-disks-inventory-title" data-i18n="mgmt.disks_title">Hardware abstraction layer (HAL) disks inventory</span></div>
-                  <div class="mgmt-card-intro-desc" data-i18n="mgmt.disks_desc">Low-level controller driver discovery, S.M.A.R.T. health, temperatures, and zero-wake spindown status.</div>
-                </div>
-                <button type="button" class="btn-pill-toggle" id="btn-disks-drive-health" data-action="open-drive-health" data-i18n="dhh.disks_link" title="A drive's reading and writing now and an NVMe drive's wear are in Drive health, under a drive's Technical details" data-i18n-title="dhh.disks_link_hint">Activity and wear</button>
-                <button type="button" class="btn-pill-toggle" id="btn-block-topology" data-i18n="btop.btn_label">Partitions</button>
-                <button type="button" class="btn-pill-toggle" id="btn-block-queues" data-i18n="bque.btn_label">I/O queues</button>
-                <button type="button" class="btn-pill-toggle" id="btn-block-raid-dm" data-i18n="brdm.btn_label">RAID &amp; LUKS</button>
-                <button class="btn-pill-toggle" id="btn-refresh-disks-inventory" title="Refresh Disks Inventory" data-i18n-title="ui.refresh_disks_inventory"><span aria-hidden="true">🔄</span> <span data-i18n="mgmt.refresh">Refresh</span></button>
-              </div>
-              <div class="mgmt-detail-body">
-                <div class="kb-box" style="overflow-x: auto; max-height: 420px;" tabindex="0" role="region" aria-labelledby="mgmt-disks-inventory-title">
-                  <table class="copy-history-table responsive-cards">
-                    <thead>
-                      <tr>
-                        <th data-i18n="mw.device">Device</th>
-                        <th data-i18n="mw.model_and_serial">Model & serial</th>
-                        <th data-i18n="mw.transport_and_driver">Transport & driver</th>
-                        <th data-i18n="mw.capacity">Capacity</th>
-                        <th data-i18n="mw.status_standby">Status / standby</th>
-                        <th data-i18n="mw.temperature">Temperature</th>
-                        <th data-i18n="mw.actions" style="text-align: right;">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody id="mgmt-disks-inventory-tbody">
-                      <tr><td class="kb-muted" colspan="7" data-i18n="mw.scanning_hal_disk_devices" style="text-align: center; padding: 20px;">Scanning HAL disk devices...</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
+
 
 
           </div>
@@ -2255,6 +2252,7 @@
                 </div>
                 <div id="shares-sftp-mount"></div>
                 <div id="shares-webdav-mount"></div>
+                <div id="iscsi-card" class="nsv-col-box" hidden></div>
               </details>
             </div>
           </div>
@@ -2442,14 +2440,9 @@
           </div>
           <!-- Firewall, off by default (audit A13): drawn by firewall-card.js -->
           <section id="firewall-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
-          <!-- Recovery key of a machine set up for Kiboto: drawn by recovery-key-card.js -->
-          <section id="recovery-key-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
+          <div class="nsv-col-box" id="machine-ssh-mount" data-admin-only hidden></div>
           <div class="mgmt-detail-body">
             <div class="sec-col">
-
-              <div class="sec-box-3" data-admin-only>
-                <button type="button" id="btn-launch-setup-wizard" class="btn-pill-toggle"><span data-i18n="mgmt.sec_wizard">Run the first setup again</span></button>
-              </div>
 
               <!-- Ransomware guard and blocked addresses (M4, M5) -->
               <div id="sec-guard-card" class="kb-card kb-card--divided" aria-live="polite" data-admin-only></div>
@@ -2726,8 +2719,8 @@
             <!-- Connections (SET-23, Settings decision 8): what other software uses to reach Kiboto; an Advanced page -->
             <div id="mgmt-pane-connections" class="mgmt-tab-pane" style="display: none;">
               <div class="mgmt-card-intro">
-                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-key"/></svg> <span data-i18n="mgmt.sidebar_connections">Connections</span></div>
-                <div class="mgmt-card-intro-desc" data-i18n="conn.desc">How other software reaches Kiboto: your smart home, scripts and tools with an API token, and the sign-in your apps share.</div>
+                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-key"/></svg> <span data-i18n="setb.page_keys">Keys and company sign-in</span></div>
+                <div class="mgmt-card-intro-desc" data-i18n="setb.keys_desc">Tokens that let scripts and other apps use Kiboto, and the sign-in your apps can share.</div>
               </div>
               <div class="mgmt-detail-body conn-body">
                 <p class="kb-sub conn-admins" data-i18n="conn.admins_only">Only administrators set up connections.</p>
@@ -2779,10 +2772,6 @@
                 <h3 class="account-h" data-i18n="conn.signin" data-admin-only>Sign-in for your apps</h3>
                 <div id="sec-sso-card" class="kb-card kb-card--divided" data-admin-only></div>
                 <div id="sec-ldap-card" class="kb-card kb-card--divided" data-admin-only></div>
-                <h3 class="account-h" data-i18n="conn.monitoring" data-admin-only>Monitoring tools</h3>
-                <div id="conn-redfish-card" class="kb-card kb-card--divided" data-admin-only></div>
-                <!-- SNMP v3, off by default (owner decision 16 Nov 2026): drawn by management/snmp-card.js -->
-                <div id="conn-snmp-card" class="kb-card kb-card--divided" data-admin-only></div>
               </div>
             </div>
             <div id="mgmt-pane-backups" class="mgmt-tab-pane" style="display: none;">
@@ -2829,6 +2818,7 @@
               </div>
               <h4 class="snap-subhead" data-i18n="snap.schedules_title">Folders that keep earlier versions</h4>
               <div id="snapshot-schedules-mount"></div>
+              <section id="kept-copies-mount" aria-live="polite" hidden></section>
               <details class="bk-all-versions">
                 <summary data-i18n="bk.all_versions">All earlier versions</summary>
                 <h4 class="snap-subhead" data-i18n="snap.all_title">All snapshots</h4>
@@ -2982,12 +2972,6 @@
         </div>
 
         <!-- 5d. About & Updates Pane -->
-        <div id="mgmt-pane-machine" class="mgmt-tab-pane">
-              <div class="mgmt-detail-body">
-                <!-- This machine: host controls & diagnostics (visible on Kiboto OS) -->
-                <div class="nsv-col-box" id="machine-card" data-admin-only hidden></div>
-              </div>
-            </div>
         <div id="mgmt-pane-about" class="mgmt-tab-pane" style="display: none;">
           <div class="mgmt-card-intro">
             <div class="mgmt-card-intro-title">
@@ -3000,6 +2984,7 @@
           </div>
 
           <div class="mgmt-detail-body">
+            <div class="nsv-col-box" id="machine-card" data-admin-only hidden></div>
             <!-- This server first, its technical details open and foldable (owner, 30 Nov) -->
             <div class="drawer-card ab-box">
               <div class="ab-row">
@@ -3320,6 +3305,61 @@
           </div>
 
           <!-- 8. AI Knowledge & Visual Search Engine (mgmt-sec-ai) -->
+          <!-- System's own pages (setui-b): from This machine, Power and Security; loaded when one opens -->
+          <div id="mgmt-sec-system" class="mgmt-detail-card" style="display: none;">
+            <div id="mgmt-pane-sys-time" class="mgmt-tab-pane">
+              <div class="mgmt-card-intro">
+                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-clock"/></svg> <span data-i18n="setb.page_time">Date and time</span></div>
+                <div class="mgmt-card-intro-desc" data-i18n="setb.time_desc">The NAS’s own clock: setting it from the internet and the time servers it asks. Your own clock is under You.</div>
+              </div>
+              <div class="mgmt-detail-body">
+                <div class="nsv-col-box" id="machine-clock-mount" hidden></div>
+              </div>
+            </div>
+            <div id="mgmt-pane-sys-boot" class="mgmt-tab-pane" style="display: none;">
+              <div class="mgmt-card-intro">
+                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-refresh"/></svg> <span data-i18n="setb.page_boot">Start from before an update</span></div>
+                <div class="mgmt-card-intro-desc" data-i18n="setb.boot_desc">Kiboto OS keeps a copy of the system before each update. If an update goes wrong, start from the copy before it.</div>
+              </div>
+              <div class="mgmt-detail-body">
+                <div class="nsv-col-box" id="machine-boot-mount" hidden></div>
+              </div>
+            </div>
+            <div id="mgmt-pane-sys-services" class="mgmt-tab-pane" style="display: none;">
+              <div class="mgmt-card-intro">
+                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-server"/></svg> <span data-i18n="setb.page_services">Services and your own scripts</span></div>
+                <div class="mgmt-card-intro-desc" data-i18n="setb.services_desc">The services that run the NAS, and scripts an administrator runs on a schedule.</div>
+              </div>
+              <div class="mgmt-detail-body">
+                <div class="nsv-col-box" id="machine-services-mount" hidden></div>
+                <!-- Your own scripts (from Security): drawn by management/scripts-card.js -->
+                <div id="sec-scripts" class="sec-advisor-card" hidden></div>
+              </div>
+            </div>
+            <div id="mgmt-pane-sys-diag" class="mgmt-tab-pane" style="display: none;">
+              <div class="mgmt-card-intro">
+                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-cpu"/></svg> <span data-i18n="setb.page_diag">Diagnostics</span></div>
+                <div class="mgmt-card-intro-desc" data-i18n="setb.diag_desc">Read-only views of the machine for finding a problem: memory, hardware, start-up, the kernel.</div>
+              </div>
+              <div class="mgmt-detail-body">
+                <div class="nsv-col-box" id="machine-diag-mount" hidden></div>
+              </div>
+            </div>
+            <div id="mgmt-pane-sys-power" class="mgmt-tab-pane" style="display: none;">
+              <div class="mgmt-card-intro">
+                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-bolt"/></svg> <span data-i18n="setb.page_restart">Restart or shut down</span></div>
+                <div class="mgmt-card-intro-desc" data-i18n="setb.restart_desc">Restart or switch off the NAS, or go through the first setup again.</div>
+              </div>
+              <div class="mgmt-detail-body">
+                <!-- Restart or shut down (SET-31, Power stage 4): drawn by management/power-switch.js -->
+                <section id="power-switch" class="pwc" hidden></section>
+                <div class="sec-box-3" data-admin-only>
+                  <button type="button" id="btn-launch-setup-wizard" class="btn-pill-toggle"><span data-i18n="mgmt.sec_wizard">Run the first setup again</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div id="mgmt-sec-ai" class="mgmt-detail-card" style="display: none;">
             <!-- Sticky Sub-Navigation Bar: hidden, Ask and Search live in the Kib window and one tab is no bar (SET-26) -->
             <div class="mgmt-sticky-subnav" hidden>

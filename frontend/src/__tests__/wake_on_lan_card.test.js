@@ -76,10 +76,15 @@ describe('Wake-on-LAN card', () => {
     expect(mount.textContent).toMatch(/its own system decides/);
   });
 
-  it('is on the Power page and drawn when Power opens', () => {
+  it('is on the Network page by the ports (setui-b: it was on Power) and drawn when Network opens', () => {
     const html = readFileSync(resolve(__dirname, '..', 'windows/management-window.html'), 'utf8');
-    const mgmt = readFileSync(resolve(__dirname, '..', 'components/management.js'), 'utf8');
-    expect(html).toContain('<section id="wake-on-lan-card" class="sec-advisor-card fw-card" data-admin-only hidden>');
-    expect(mgmt).toContain("import('./wake-on-lan-card.js').then((m) => m.renderWakeOnLanCard())");
+    const net = readFileSync(resolve(__dirname, '..', 'components/management/network.js'), 'utf8');
+    const card = html.indexOf(
+      '<section id="wake-on-lan-card" class="sec-advisor-card fw-card" data-admin-only hidden>'
+    );
+    expect(card).toBeGreaterThan(html.indexOf('id="net-port-rows"'));
+    expect(card).toBeLessThan(html.indexOf('id="mgmt-sec-away"'));
+    expect(html.split('id="wake-on-lan-card"').length).toBe(2); // one place
+    expect(net).toContain("import('../wake-on-lan-card.js').then((m) => m.renderWakeOnLanCard())");
   });
 });

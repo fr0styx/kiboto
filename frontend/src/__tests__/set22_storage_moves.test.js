@@ -7,12 +7,15 @@ let parsed;
 const doc = () => (parsed ??= new DOMParser().parseFromString(markup, 'text/html'));
 
 describe('Storage keeps the drives; Shared folders and Card copies move (SET-22 Storage 2)', () => {
-  it('Storage has Drives and Cloud drives, no Shares or Card copies tab', () => {
-    const card = /** @type {HTMLElement} */ (doc().getElementById('mgmt-sec-storage'));
-    const tabs = [...card.querySelectorAll('.mgmt-inner-tab')]
-      .filter((t) => !(/** @type {HTMLElement} */ (t).style.display))
-      .map((t) => /** @type {HTMLElement} */ (t).dataset.tabTarget);
-    expect(tabs).toEqual(['mgmt-pane-chassis-twin', 'mgmt-pane-storage-remotes']);
+  it('Storage has Drives and pools, Drive care and Cloud drives as sidebar pages, no Shares or Card copies', () => {
+    const d = doc();
+    const card = /** @type {HTMLElement} */ (d.getElementById('mgmt-sec-storage'));
+    expect(card.querySelector('.mgmt-inner-tab')).toBeNull(); // its pages are in the sidebar (setui-b)
+    const pages = [...d.querySelectorAll('#mgmt-pages-storage [data-settings-page]')].map(
+      (p) => /** @type {HTMLElement} */ (p).dataset.mgmtPane
+    );
+    expect(pages).toEqual(['mgmt-pane-chassis-twin', 'mgmt-pane-storage-care', 'mgmt-pane-storage-remotes']);
+    for (const pane of pages) expect(card.querySelector(`#${pane}.mgmt-tab-pane`), pane).not.toBeNull();
     expect(card.querySelector('#mgmt-pane-storage-shares')).toBeNull();
     expect(card.querySelector('#mgmt-pane-copy')).toBeNull();
   });

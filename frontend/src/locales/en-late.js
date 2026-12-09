@@ -1289,6 +1289,7 @@ export default {
   "mgmt.docker_search_placeholder": "Search containers, images, ports…",
   "mgmt.hub_ai_title": "AI Knowledge & Visual Search",
   "mgmt.remotes_desc": "Embedded Universal WebDAV server, FUSE cloud bucket mounting (/mnt/remotes), and multi-cloud rclone sync.",
+  "mgmt.subtab_disks": "Physical disks inventory",
   "mgmt.subtab_dock": "Dock & desktop",
   "mgmt.subtab_glass": "Glass & effects",
   "mgmt.subtab_screensaver": "Screensaver",

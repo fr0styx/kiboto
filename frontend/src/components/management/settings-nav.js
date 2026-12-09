@@ -12,6 +12,8 @@ import { EMPTY_GROUP, mark, tidyHeadings } from '../../hide-marks.js';
 const ITEM = '.mgmt-sidebar-item';
 const PATH = /^[a-z]+(?:\/[a-z]+)?$/;
 const HUB = 'management-hub-view';
+// pages that were renamed or split (setui-b): an old address lands on the page that holds it now
+const RENAMED = { 'security/connections': 'security/keys', 'system/machine': 'system/about' };
 
 /** The group button that holds an entry: the entry itself for a group of one page. */
 export function groupOf(entry, root = document) {
@@ -45,6 +47,7 @@ export function pageEntry(path, root = document) {
       .replace(/^settings\/?/, '')
       .replace(/\/$/, '') || 'overview';
   if (!PATH.test(p)) return null;
+  if (RENAMED[p]) return pageEntry(RENAMED[p], root);
   const exact = root.querySelector(`${ITEM}[data-settings-page="${p}"]`);
   if (exact) return /** @type {HTMLElement} */ (exact);
   if (p.includes('/')) return pageEntry(p.split('/')[0], root); // a page that moved within its group

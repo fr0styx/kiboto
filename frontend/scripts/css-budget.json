@@ -1,9 +1,9 @@
 {
   "important": 3236,
   "buttonClasses": 64,
-  "inlineStyles": 904,
+  "inlineStyles": 893,
   "emojiIcons": 2,
-  "colours": 2268,
+  "colours": 2267,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -75,7 +75,6 @@
     "frontend/src/components/led-control.js": 10,
     "frontend/src/components/management.js": 4,
     "frontend/src/components/management/ai.js": 156,
-    "frontend/src/components/management/disks.js": 1,
     "frontend/src/components/management/docker.js": 3,
     "frontend/src/components/management/network.js": 12,
     "frontend/src/components/management/security.js": 6,

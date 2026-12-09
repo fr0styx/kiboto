@@ -117,7 +117,7 @@ describe('My account (SET-19, decision X4)', () => {
 describe('cards moved from Network (SET-24)', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('Home Assistant, API tokens, sign-in and Redfish load with Connections, for administrators only (SET-23)', async () => {
+  it('Home Assistant, API tokens and sign-in load with Keys and company sign-in, for administrators only (SET-23)', async () => {
     const { loadHomeAssistantCard } = await import('../components/management/home-assistant.js');
     const { renderRedfishCard } = await import('../components/management/connections.js');
     document.body.innerHTML =
@@ -131,8 +131,9 @@ describe('cards moved from Network (SET-24)', () => {
     KibotoEventBus.emit('session:user', { scopes: ['*'] });
     expect(loadConnectionsPane()).toBe(true);
     await flush();
-    for (const f of [loadHomeAssistantCard, renderApiTokens, renderSsoPanel, renderLdapPanel, renderRedfishCard])
+    for (const f of [loadHomeAssistantCard, renderApiTokens, renderSsoPanel, renderLdapPanel])
       expect(f).toHaveBeenCalledTimes(1);
+    expect(renderRedfishCard).not.toHaveBeenCalled(); // Network › Monitoring tools now (setui-b)
     expect(/** @type {HTMLElement} */ (document.querySelector('.conn-admins')).hidden).toBe(true);
     loadNotificationsPane();
     await flush();

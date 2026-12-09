@@ -46,7 +46,7 @@ describe('the index (built from the markup)', () => {
     const pageKeys = [...nav.matchAll(/class="mgmt-sidebar-text" data-i18n="([a-z_.]+)"/g)].map((m) => m[1]);
     const pages = entries.filter((e) => e[0] === 'p').map((e) => e[1]);
     expect(pages).toEqual(pageKeys.filter((k) => k !== 'mgmt.sidebar_overview' && k !== 'mgmt.sidebar_search'));
-    expect(entries.filter((e) => e[0] === 't').length).toBeGreaterThanOrEqual(15); // the System card's 9 tabs are sidebar pages now (setui-a)
+    expect(entries.filter((e) => e[0] === 't').length).toBeGreaterThanOrEqual(12); // the System card's 9 tabs (setui-a) and Storage's (setui-b) are sidebar pages now
     expect(entries.filter((e) => e[0] === 's').length).toBeGreaterThan(150);
   });
 
@@ -215,9 +215,9 @@ describe('opening a result in a lazy page', () => {
     vi.advanceTimersByTime(7000);
     expect(await pending).toBeNull();
     vi.useRealTimers();
-    const page = all.find((i) => i.kind === 'p' && i.name === 'Storage');
+    const page = all.find((i) => i.kind === 'p' && i.name === 'Drives and pools');
     expect(await openSettingsResult(page)).toBeNull();
-    expect(window.openManagementWindow).toHaveBeenLastCalledWith('mgmt-sec-storage', null);
+    expect(window.openManagementWindow).toHaveBeenLastCalledWith('mgmt-sec-storage', 'mgmt-pane-chassis-twin');
   });
 
   it('waits for a card code draws later (hidden and empty at first), then scrolls to it', async () => {

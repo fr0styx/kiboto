@@ -1,5 +1,5 @@
 // FE-04 + Batch 2.1b: Mission Control's shell loads on first open (~200 KiB instead of 403 KiB),
-// and seven large self-contained sections hydrate lazily on demand.
+// and eight large self-contained sections hydrate lazily on demand.
 import { applyTranslations } from './i18n.js';
 import { KibotoEventBus } from './event-bus.js';
 import { ensureDrawerDom } from './drawer-dom.js';
@@ -12,6 +12,7 @@ const SECTION_LOADERS = {
   'mgmt-sec-away': () => import('virtual:mgmt-section/mgmt-sec-away'),
   'mgmt-sec-activity': () => import('virtual:mgmt-section/mgmt-sec-activity'),
   'mgmt-sec-vms': () => import('virtual:mgmt-section/mgmt-sec-vms'),
+  'mgmt-sec-system': () => import('virtual:mgmt-section/mgmt-sec-system'),
 };
 
 const waiters = [];

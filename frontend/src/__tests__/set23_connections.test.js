@@ -9,26 +9,21 @@ afterEach(() => vi.restoreAllMocks());
 const doc = () => new DOMParser().parseFromString(markup, 'text/html');
 
 describe('Connections, an Advanced page (SET-23, Settings decision 8)', () => {
-  it('holds Home Assistant, API tokens, sign-in and Redfish; the old places do not', () => {
+  it('holds Home Assistant, API tokens and sign-in; Redfish is on Network; the old places do not', () => {
     const d = doc();
     const pane = /** @type {HTMLElement} */ (d.getElementById('mgmt-pane-connections'));
-    for (const id of [
-      'notif-ha-grid',
-      'api-tokens-list',
-      'new-token-name',
-      'sec-sso-card',
-      'sec-ldap-card',
-      'conn-redfish-card',
-    ]) {
+    for (const id of ['notif-ha-grid', 'api-tokens-list', 'new-token-name', 'sec-sso-card', 'sec-ldap-card']) {
       expect(pane.querySelector(`#${id}`), id).not.toBeNull();
     }
+    expect(d.getElementById('mgmt-sec-network')?.querySelector('#net-sec-watch #conn-redfish-card')).not.toBeNull();
+    expect(d.getElementById('mgmt-sec-network')?.querySelector('#net-sec-watch #conn-snmp-card')).not.toBeNull();
     expect(d.getElementById('mgmt-pane-security')?.querySelector('#sec-sso-card')).toBeNull();
     expect(d.getElementById('mgmt-pane-notifications')?.querySelector('#notif-ha-grid')).toBeNull();
     expect(d.getElementById('mgmt-pane-account')?.querySelector('#api-tokens-list')).toBeNull();
     expect(d.getElementById('mgmt-pane-account')?.querySelector('#acc-open-connections')).not.toBeNull();
     const item = /** @type {HTMLElement} */ (d.querySelector('.mgmt-sidebar-item[data-route="connections"]'));
     expect(item.dataset.mgmtPane).toBe('mgmt-pane-connections');
-    expect(item.dataset.settingsPage).toBe('security/connections'); // a page of Security until setui-b splits it
+    expect(item.dataset.settingsPage).toBe('security/keys'); // Keys and company sign-in (setui-b)
   });
 
   it('#/connections opens it', () => {

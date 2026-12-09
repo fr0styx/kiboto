@@ -30,7 +30,7 @@ export const AREA_PAGE = {
   vms: 'apps/vms',
   network: 'network',
   security: 'security/security',
-  connections: 'security/connections',
+  connections: 'security/keys',
   notifications: 'notifications',
   hardware: 'hardware',
   system: 'system',
@@ -100,7 +100,7 @@ export function drawTiles(root = document) {
     note.id = `mgmt-home-${id}-note`;
     const act = document.createElement('button');
     act.type = 'button';
-    act.className = 'btn-secondary mgmt-home-act';
+    act.className = 'btn-pill-toggle mgmt-home-act';
     act.id = `mgmt-home-${id}-act`;
     act.textContent = t(actKey, actEn);
     tile.append(kind, big, note, act);

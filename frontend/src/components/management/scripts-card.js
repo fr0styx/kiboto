@@ -481,15 +481,15 @@ async function onClick(e) {
   }
 }
 
-/** Draws the card under the security page's other administrator settings; false when it is not shown. */
+/** Draws the card on System › Services and your own scripts (setui-b: it was on Security); false when it is not shown. */
 export async function renderScriptsCard() {
   const anchor =
     document.getElementById('sec-outside-checks') ||
     document.getElementById('sec-mfa-policy') ||
     document.getElementById('sec-advisor-card');
-  if (!anchor) return false;
   let box = document.getElementById('sec-scripts');
-  if (!box) {
+  if (!box && !anchor) return false;
+  if (!box && anchor) {
     box = el('div', { id: 'sec-scripts', className: 'sec-advisor-card' });
     anchor.after(box);
   }

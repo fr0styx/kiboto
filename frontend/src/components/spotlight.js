@@ -161,9 +161,8 @@ function _buildDefaultSpotlightItems() {
       category: 'settings',
       keywords: ['machine', 'diagnostics', 'services', 'systemd', 'ntp', 'clock', 'kernel', 'sysctl', 'power', 'host'],
       run: () => {
-        if (typeof window.openManagementWindow === 'function') {
-          window.openManagementWindow('mgmt-sec-system-group', 'mgmt-pane-machine');
-        }
+        // This machine's parts are pages of System now (setui-b): its services first
+        /** @type {any} */ (window).openManagementSection?.('settings/system/services');
       },
     },
 

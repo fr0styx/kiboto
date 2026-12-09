@@ -1,10 +1,13 @@
-// Why something is hidden (SET-12): the person's rights, or a sidebar group with nothing left in it.
+// Why something is hidden (SET-12): the person's rights, a sidebar group with nothing left in it, or a
+// page of what this machine does not have.
 // Each reason is kept apart, so clearing one never shows what another hides; an element is hidden
 // while any reason says so. (The Advanced switch, a third reason, is gone: setui-a.)
 
 export const NO_ACCESS = 'data-no-access';
 export const EMPTY_GROUP = 'data-empty-group';
-const REASONS = [NO_ACCESS, EMPTY_GROUP];
+// a page that holds only what a machine set up for Kiboto has (System's Date and time, setui-b)
+export const NOT_HERE = 'data-not-here';
+const REASONS = [NO_ACCESS, EMPTY_GROUP, NOT_HERE];
 
 /**
  * Sets or clears one reason on an element and hides it while any reason is left. Something that

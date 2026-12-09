@@ -135,13 +135,14 @@ describe('technical details moved in from Storage > Disks', () => {
     expect(document.getElementById('w').textContent).toContain('7 %');
   });
 
-  it('the Disks page no longer has its own Live I/O and NVMe wear dialogs, and points to Drive health', async () => {
+  it('the Disks page no longer has its own Live I/O and NVMe wear dialogs; its expert tools are on Drives and pools', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const path = await import('node:path');
     const page = readFileSync(path.resolve(__dirname, '../windows/management-window.html'), 'utf8');
     expect(page).not.toContain('btn-disk-io-live');
     expect(page).not.toContain('btn-nvme-health');
-    expect(page).toContain('id="btn-disks-drive-health" data-action="open-drive-health"');
+    expect(page).not.toContain('id="mgmt-pane-storage-disks"'); // the hidden inventory went (setui-b)
+    expect(page.indexOf('id="btn-block-topology"')).toBeGreaterThan(page.indexOf('id="storage-experts"'));
     expect(page).toContain('id="btn-block-topology"'); // partitions, RAID and LUKS stay for experts
     expect(existsSync(path.resolve(__dirname, '../components/disk-io-dialog.js'))).toBe(false);
   });

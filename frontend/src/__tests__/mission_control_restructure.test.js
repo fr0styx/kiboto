@@ -273,7 +273,7 @@ describe('Mission Control Navigation Restructure & Hardware Agnosticism', () => 
     }); // its own section (SET-22)
     expect(SUBPANE_MAP['mgmt-pane-storage-disks']).toEqual({
       section: 'mgmt-sec-storage',
-      pane: 'mgmt-pane-storage-disks',
+      pane: 'mgmt-pane-chassis-twin', // the hidden disks inventory went (setui-b)
     });
 
     // Pillar 3: Containers & Apps

@@ -8,15 +8,16 @@ import { storageItems, storageSentence, renderStorageSummary, watchedDrives } fr
 afterEach(() => vi.restoreAllMocks());
 
 describe('Storage: one Drives tab with a summary, the bays and the pools (SET-22 Storage 3)', () => {
-  it('the bays and the pools are one tab; a link to the pools opens it', () => {
+  it('the bays and the pools are one page, Drives and pools; a link to the pools opens it there', () => {
     const doc = new DOMParser().parseFromString(markup, 'text/html');
     const card = /** @type {HTMLElement} */ (doc.getElementById('mgmt-sec-storage'));
-    const tab = tabForPane(card, 'mgmt-pane-storage-topo');
-    expect(tab?.dataset.tabTarget).toBe('mgmt-pane-chassis-twin');
-    expect(tab?.textContent).toContain('Drives');
-    expect(card.querySelector('[data-tab-target="mgmt-pane-storage-topo"]')).toBeNull();
+    expect(tabForPane(card, 'mgmt-pane-storage-topo')).toBeNull(); // no tab strip: sidebar pages (setui-b)
+    const pools = /** @type {HTMLElement} */ (card.querySelector('#mgmt-pane-storage-topo'));
+    expect(pools.classList.contains('mgmt-tab-pane')).toBe(false); // a part of the page, scrolled to
+    expect(pools.closest('.mgmt-tab-pane')?.id).toBe('mgmt-pane-chassis-twin');
     expect(card.querySelector('#mgmt-pane-chassis-twin #storage-summary')).not.toBeNull();
-    expect(card.querySelector('[data-tab-target="mgmt-pane-storage-remotes"]')?.textContent).toContain('Cloud drives');
+    const page = doc.querySelector('[data-settings-page="storage/drives"]');
+    expect(page?.textContent).toContain('Drives and pools');
   });
 
   it('picks the drive, pool and space findings and says it in one sentence', () => {

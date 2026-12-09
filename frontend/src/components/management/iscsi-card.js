@@ -232,7 +232,7 @@ function draw() {
       className: 'immich-note',
       textContent: t(
         'iscsi.intro',
-        "Lends another computer a disk over the network: it uses a file in one of your folders as if it were a drive of its own. For a virtualisation host, a PC's games library or a backup program that wants a disk. Off until you turn it on."
+        "Lends another computer a disk over the network: it uses a file in one of your folders as if it were a drive of its own. For a virtualization host, a PC's games library or a backup program that wants a disk. Off until you turn it on."
       ),
     }),
   ];
@@ -312,12 +312,12 @@ async function onClick(e) {
   }
 }
 
-/** Draws the card among the network services; false when it is not shown. */
+/** Draws the card among Shared folders' ways to connect (setui-b: it was on Network); false when it is not shown. */
 export async function renderIscsiCard() {
   const grid = document.getElementById('network-services-grid');
-  if (!grid) return false;
   let card = document.getElementById('iscsi-card');
-  if (!card) {
+  if (!card && !grid) return false;
+  if (!card && grid) {
     card = el('div', { id: 'iscsi-card', className: 'nsv-col-box' });
     grid.appendChild(card);
   }

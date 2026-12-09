@@ -64,7 +64,7 @@ VIEWS = [
 # Settings panes, opened one by one (UX-9)
 PANES = [
     "mgmt-pane-storage-shares",
-    "mgmt-pane-storage-disks",
+    "mgmt-pane-storage-care",  # Drive care (setui-b; the hidden disks inventory went)
     "mgmt-pane-storage-remotes",
     "mgmt-pane-network",
     "mgmt-pane-vms-list",
@@ -86,6 +86,8 @@ PANES = [
     "mgmt-sec-activity",
     "mgmt-sec-ai",
     "mgmt-pane-connections",
+    "mgmt-pane-sys-services",  # System's own pages (setui-b)
+    "mgmt-pane-sys-power",
     "mgmt-pane-theme",
     "mgmt-pane-glass",
     "mgmt-pane-widgets",

@@ -1,7 +1,7 @@
 """Disks for other computers over the network: iSCSI.
 
 A "disk" here is a file in one of the NAS's folders that another computer uses as if it were a
-drive of its own: a virtualisation host for its virtual machines, a PC for a games library, a
+drive of its own: a virtualization host for its virtual machines, a PC for a games library, a
 backup program that wants a disk. Off until an administrator turns it on.
 
 The service is tgtd, a small program that speaks iSCSI itself, in a container of its own beside
