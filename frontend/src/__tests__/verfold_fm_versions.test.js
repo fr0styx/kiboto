@@ -52,14 +52,11 @@ describe('the right-click menu', () => {
     return /** @type {HTMLElement} */ (document.getElementById('fm-context-menu'));
   };
 
-  it('offers Earlier versions on a folder the server says has some, and opens them', async () => {
-    api.get.mockImplementation(async (url) => ({ available: String(url).includes('trip'), count: 2, state: 'ok' }));
-    const plain = open({ name: 'empty', path: '/mnt/user/Family/empty', is_dir: true, mtime: 5 });
-    await flush();
-    expect(acts(plain)).not.toContain('versions');
+  it('offers Earlier versions on a folder (in More, from the start), and opens them', async () => {
     const el = open({ name: 'trip', path: TRIP, is_dir: true, mtime: 5 });
-    await vi.waitFor(() => expect(acts(el)).toContain('versions'));
-    expect(api.get).toHaveBeenCalledWith('/api/fs/versions/available?path=%2Fmnt%2Fuser%2FFamily%2Ftrip');
+    expect(acts(el)).toContain('versions'); // filesui-b: nothing joins the menu after it opens
+    await flush();
+    expect(api.get).not.toHaveBeenCalled();
     const row = /** @type {HTMLElement} */ (el.querySelector('[data-act="versions"]'));
     expect(row.textContent).toContain('Earlier versions…');
     api.get.mockResolvedValue({ folder: true, versions: V, can_copy: true, can_replace: false });

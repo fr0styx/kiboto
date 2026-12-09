@@ -13,12 +13,12 @@ import {
   isGuest,
   matchParam,
   mayManageIndex,
-  offerTextIndex,
   searchMatch,
   setIndexAllHomes,
   setSearchMatch,
   snippetCell,
   snippetHtml,
+  textIndexAction,
 } from '../components/fm-content-search.js';
 
 const get = /** @type {any} */ (api.get);
@@ -162,57 +162,34 @@ describe('text inside files', () => {
     expect(mayManageIndex(null)).toBe(false);
   });
 
-  describe('the right-click menu', () => {
-    function menu() {
-      const menuEl = document.createElement('div');
-      menuEl.style.display = 'block';
-      menuEl.innerHTML = '<div class="fm-ctx-item" data-act="ask-kib"></div>';
-      document.body.append(menuEl);
-      return { menuEl, hide: vi.fn() };
-    }
-
-    it('offers "Add to text search" on a folder outside the index', async () => {
-      const cm = menu();
+  describe('the menu entry "Text search for this folder…" (filesui-b: in the menu from the start)', () => {
+    it('adds a folder that is outside the index', async () => {
       get.mockResolvedValue({ can_add: true, covered: false, encrypted: false, homes: '/mnt/user/homes' });
       post.mockResolvedValue({ queued: false });
-      const row = /** @type {HTMLElement} */ (await offerTextIndex(cm, '/mnt/user/media', ADMIN));
-      expect(row.textContent).toContain('Add to text search');
-      expect(row.nextElementSibling?.getAttribute('data-act')).toBe('ask-kib');
-      expect(await offerTextIndex(cm, '/mnt/user/media', ADMIN)).toBeNull(); // once per menu
-      row.click();
-      expect(cm.hide).toHaveBeenCalled();
+      expect(await textIndexAction('/mnt/user/media', ADMIN)).toBe('added');
       expect(post).toHaveBeenCalledWith('/api/fs/content-index', { path: '/mnt/user/media' });
     });
 
     it('on the homes folder, turns indexing everyone’s home on or off', async () => {
-      const cm = menu();
       get.mockResolvedValue({ can_add: true, covered: true, homes: '/mnt/user/homes', index_all_homes: true });
       put.mockResolvedValue({});
-      const row = /** @type {HTMLElement} */ (await offerTextIndex(cm, '/mnt/user/homes/', ADMIN));
-      expect(row.textContent).toContain('Stop indexing');
-      row.click();
+      expect(await textIndexAction('/mnt/user/homes/', ADMIN)).toBe('homes');
       expect(put).toHaveBeenCalledWith('/api/fs/content-index/settings', { index_all_homes: false });
     });
 
-    it('offers nothing to others, for covered, encrypted or cloud folders, or when the menu closed', async () => {
-      expect(await offerTextIndex(menu(), '/mnt/user/media', PERSON)).toBeNull();
+    it('says why for covered, encrypted or cloud folders; does nothing for others or offline', async () => {
+      expect(await textIndexAction('/mnt/user/media', PERSON)).toBeNull();
       expect(get).not.toHaveBeenCalled();
       get.mockResolvedValue({ can_add: true, covered: true, homes: '/mnt/user/homes' });
-      expect(await offerTextIndex(menu(), '/mnt/user/media', ADMIN)).toBeNull();
+      expect(await textIndexAction('/mnt/user/media', ADMIN)).toBe('covered');
       get.mockResolvedValue({ can_add: true, covered: false, encrypted: true });
-      expect(await offerTextIndex(menu(), '/mnt/encrypted/vault', ADMIN)).toBeNull();
+      expect(await textIndexAction('/mnt/encrypted/vault', ADMIN)).toBe('refused');
       get.mockResolvedValue({ can_add: true, covered: false, encrypted: false, remote: true });
-      expect(await offerTextIndex(menu(), '/mnt/remotes/photos', ADMIN)).toBeNull();
-      const closed = menu();
-      closed.menuEl.style.display = 'none';
-      get.mockResolvedValue({ can_add: true, covered: false });
-      expect(await offerTextIndex(closed, '/mnt/user/media', ADMIN)).toBeNull();
+      expect(await textIndexAction('/mnt/remotes/photos', ADMIN)).toBe('refused');
+      expect(post).not.toHaveBeenCalled();
       get.mockRejectedValue(new Error('offline'));
-      expect(await offerTextIndex(menu(), '/mnt/user/media', ADMIN)).toBeNull();
-      const plain = menu();
-      plain.menuEl.innerHTML = '';
-      get.mockResolvedValue({ can_add: true, covered: false });
-      expect((await offerTextIndex(plain, '/mnt/user/media', ADMIN))?.parentElement).toBe(plain.menuEl);
+      expect(await textIndexAction('/mnt/user/media', ADMIN)).toBeNull();
+      expect(showToast).toHaveBeenCalled();
     });
   });
 });

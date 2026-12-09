@@ -72,8 +72,9 @@ describe('the Recycle Bin in the File Explorer (SET-05)', () => {
       trash_id: 't1',
     });
     const acts = [...document.querySelectorAll('#fm-context-menu [data-act]')].map((r) => r.dataset.act);
-    expect(acts).toEqual(['restore', 'info', 'trash']);
-    expect(document.getElementById('fm-context-menu').textContent).toContain('Delete for good');
+    expect(acts).toEqual(['restore', 'trash', 'info']); // the icon row, then Details
+    const del = document.querySelector('#fm-context-menu [data-act="trash"]');
+    expect(del.getAttribute('aria-label')).toBe('Delete for good');
   });
 
   it('a row in the bin has one labelled "···" (its menu: Restore, Get info, Delete for good) and says where it was', () => {
@@ -93,12 +94,14 @@ describe('the Recycle Bin in the File Explorer (SET-05)', () => {
 
   it('the row button and the phone’s "···" restore', async () => {
     const fm = Object.create(FileManagerWindow.prototype);
-    Object.assign(fm, { _inBin: true, fileList: [], restoreFromBin: vi.fn(), askDelete: vi.fn() });
+    const pane = { selectedPaths: new Set(), resetSelection: () => pane.selectedPaths.clear() };
+    Object.assign(fm, { pane, _inBin: true, fileList: [], restoreFromBin: vi.fn(), askDelete: vi.fn() });
     await fm.handleAction('restore', BIN, 'budget.csv');
     expect(fm.restoreFromBin).toHaveBeenCalledWith([BIN]);
     await fm.handleAction('more-sheet', BIN, 'budget.csv');
     const sheet = showBottomSheet.mock.calls[0][0];
-    expect(sheet.items.map((i) => i.label)).toEqual(['Restore', 'Delete for good']);
+    // the same list as the menu (filesui-b): Restore and Delete for good, then Details
+    expect(sheet.items.map((i) => i.label)).toEqual(['Restore', 'Delete for good', 'Details']);
     sheet.items[0].onClick();
     expect(fm.restoreFromBin).toHaveBeenCalledTimes(2);
     sheet.items[1].onClick();
@@ -143,7 +146,7 @@ describe('the Recycle Bin in the File Explorer (SET-05)', () => {
       false,
       false,
     ]);
-    expect(fm.bulkDeleteBtn.textContent).toBe('Delete');
+    expect(fm.bulkDeleteBtn.textContent).toBe('Move to bin');
   });
 
   it('a delete larger than the bin keeps asks first, and "no" leaves the folder where it is', async () => {

@@ -12438,9 +12438,26 @@
    "FilesView": {
     "description": "How the person sees the File Explorer (SET-28 Files 4): it follows them to every device.",
     "properties": {
+     "ask_bin": {
+      "default": false,
+      "title": "Ask Bin",
+      "type": "boolean"
+     },
      "hidden": {
       "default": false,
       "title": "Hidden",
+      "type": "boolean"
+     },
+     "icon_size": {
+      "default": 110,
+      "maximum": 200.0,
+      "minimum": 72.0,
+      "title": "Icon Size",
+      "type": "integer"
+     },
+     "one_click": {
+      "default": false,
+      "title": "One Click",
       "type": "boolean"
      },
      "sort": {

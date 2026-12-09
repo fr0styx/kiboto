@@ -1,0 +1,40 @@
+/* Files, a folder (filesui-b): the selection bar in the toolbar's place, the status bar, the one
+   action menu with its icon row and "More". Loaded with Files (files-lazy.css); tokens only. */
+
+/* While something is selected the toolbar keeps Back, Forward, Up and the path; its other buttons
+   make room for the selection bar under it */
+.fm-selecting > .fm-toolbar > :not(.fm-nav-btn-group):not(.fm-path-container) { display: none; }
+.fm-selection-bar {
+  position: static; left: auto; bottom: auto; transform: none;
+  max-width: none; margin: 6px 8px 2px; padding: 4px 6px;
+  border-radius: 10px; flex-wrap: wrap; animation: none;
+  background: var(--kb-glaze-6); border: 1px solid var(--kb-line-12); box-shadow: none;
+}
+.fm-sel-more { margin-left: 2px; }
+.fm-sel-all-btn { margin-left: auto; color: var(--kb-text-accent); }
+.fm-sel-all-btn[hidden] { display: none; }
+
+/* the status bar under the list */
+.fm-statusbar {
+  display: flex; align-items: center; gap: 14px; min-height: 28px; padding: 3px 12px;
+  border-top: 1px solid var(--kb-line-8); color: var(--muted); font-size: var(--kb-fs-xs);
+  font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden;
+}
+.fm-status-count, .fm-status-space { overflow: hidden; text-overflow: ellipsis; }
+.fm-status-tray { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fm-status-tray:empty { display: none; }
+
+/* the menu: a row of icons first, then the groups, then "More" */
+.fm-ctx-icons { display: flex; gap: 2px; padding: 2px 2px 4px; }
+.fm-ctx-item.fm-ctx-icon { justify-content: center; flex: 1 1 0; min-width: 36px; min-height: 32px; padding: 4px; gap: 0; }
+.fm-ctx-more[hidden] { display: none; }
+.fm-ctx-more { display: flex; flex-direction: column; padding-left: 10px; }
+
+/* a phone: the selection bar is a bar at the bottom of the screen, with 44 px buttons */
+body.mobile-mode .fm-selection-bar, body.phone-shell .fm-selection-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; margin: 0; z-index: 40; flex-wrap: nowrap;
+  overflow-x: auto; border-radius: 14px 14px 0 0; border-width: 1px 0 0; background: var(--card);
+  padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px));
+}
+body.mobile-mode .fm-sel-btn, body.phone-shell .fm-sel-btn { min-width: 44px; height: 44px; }
+body.mobile-mode .fm-statusbar, body.phone-shell .fm-statusbar { display: none; }

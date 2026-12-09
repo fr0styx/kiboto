@@ -171,7 +171,7 @@ class TestV13Features(unittest.TestCase):
         )
         for lang in ("en", "de", "zh", "fr", "es"):
             content = open(os.path.join(locales, f"{lang}.js"), encoding="utf-8").read()  # noqa: SIM115
-            for key in ("notif.title", "notif.filter_all", "notif.clear_all", "fm.bulk_delete", "fm.selected_count"):
+            for key in ("notif.title", "notif.filter_all", "notif.clear_all", "fm.selected_count"):
                 self.assertIn(f'"{key}":', content, f"{key} missing in {lang}")
 
     def test_batch4_features_and_telemetry(self):

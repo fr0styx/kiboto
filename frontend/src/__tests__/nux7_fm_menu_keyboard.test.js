@@ -38,13 +38,19 @@ describe('File Explorer menu by keyboard (NUX-7)', () => {
     const el = document.getElementById('fm-context-menu');
     expect(el.getAttribute('role')).toBe('menu');
     expect(document.activeElement.dataset.act).toBe('preview');
-    expect(el.textContent).toContain('Move to the Recycle Bin');
+    // filesui-b: the icon row first, each named for a screen reader
+    expect(el.querySelector('[data-act="trash"]').getAttribute('aria-label')).toBe('Move to bin');
     expect(el.textContent).not.toMatch(/Trash|QuickLook|Cmd\+/);
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-    expect(document.activeElement.dataset.act).toBe('new-window');
+    expect(document.activeElement.dataset.act).toBe('download');
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
-    expect(document.activeElement.dataset.act).toBe('trash'); // wraps round
+    expect(document.activeElement.dataset.act).toBe('more-toggle'); // wraps round; More's rows are out of sight
+    // Enter on More shows its rows, which were in the menu from the start, and the arrows reach them
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(el.querySelector('.fm-ctx-more').hidden).toBe(false);
+    expect(document.activeElement.dataset.act).toBe('versions');
+    expect(menu.handleAction).not.toHaveBeenCalled();
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     expect(menu.handleAction).toHaveBeenCalledWith('preview');

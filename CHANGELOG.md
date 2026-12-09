@@ -1218,6 +1218,8 @@ Virtual machines: a machine's settings are in sections with a side nav, Network 
 
 Virtual machines: the screen's toolbar keeps Keyboard shortcuts, Paste text, Power and Full screen in sight and the rest under a More button; it wraps on phones.
 
+Files: a click selects and a double click opens; while something is selected a selection bar with the main actions takes the toolbar's place, the right-click menu, the selection bar's ⋯ and the phone's sheet show the same short list with More for rare actions, and a status bar under the list counts the items and what is selected.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".

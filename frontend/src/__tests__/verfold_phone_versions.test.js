@@ -46,7 +46,8 @@ describe("the item's ··· sheet", () => {
 
   const sheetFor = (item, canWrite = true) => {
     const fm = Object.create(FileManagerWindow.prototype);
-    Object.assign(fm, { fileList: [item], currentPath: '/mnt/user/Family', canWrite, loadPath: vi.fn() });
+    const pane = { selectedPaths: new Set(), resetSelection: () => pane.selectedPaths.clear() };
+    Object.assign(fm, { pane, fileList: [item], currentPath: '/mnt/user/Family', canWrite, loadPath: vi.fn() });
     fm.handleAction('more-sheet', item.path, item.name);
     return { fm, items: sheets.at(-1).items };
   };

@@ -22,7 +22,7 @@ describe('Get info (folder size, files, folders)', () => {
     const fm = inspectorWith({ name: 'Photos', path: '/mnt/user/Photos', is_dir: true });
     const menu = new FmContextMenu(fm);
     menu.show(new MouseEvent('contextmenu', { clientX: 1, clientY: 1 }), fm.fileList[0]);
-    expect(document.querySelector('#fm-context-menu [data-act="info"]').textContent).toContain('Get info');
+    expect(document.querySelector('#fm-context-menu [data-act="info"]').textContent).toContain('Details');
     menu.hide();
   });
 

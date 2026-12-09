@@ -37,6 +37,14 @@ function readLocal() {
   }
 }
 
+export const ICON_SIZE = { min: 72, max: 200, start: 110 };
+
+/** An icon size the server keeps (72 to 200 pixels), or the starting one. */
+export function iconSize(v) {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= ICON_SIZE.min && n <= ICON_SIZE.max ? n : ICON_SIZE.start;
+}
+
 /** What a new window starts with; `seed` when the account has nothing yet (save the browser's once). */
 export function startingView(person = personFilesView(), local = readLocal()) {
   const src = person || local || {};
@@ -45,15 +53,34 @@ export function startingView(person = personFilesView(), local = readLocal()) {
     sort: SORTS.includes(src.sort) ? src.sort : 'name',
     sort_dir: src.sort_dir === 'desc' ? 'desc' : 'asc',
     hidden: Boolean(src.hidden),
+    icon_size: iconSize(src.icon_size),
     seed: !person,
   };
 }
 
+/**
+ * The person's own choices that are not part of a window's view (filesui-b; Files Settings sets
+ * them): one click opens (a mouse; touch always opens on a tap) and asking before the bin.
+ */
+export function filesChoices(person = personFilesView()) {
+  return { one_click: person?.one_click === true, ask_bin: person?.ask_bin === true };
+}
+
 let _timer = null;
+
+/** The choices `v` names, each as the server keeps it; the ones it leaves out stay as they are. */
+function pickChoices(v) {
+  const out = {};
+  if (typeof v.one_click === 'boolean') out.one_click = v.one_click;
+  if (typeof v.ask_bin === 'boolean') out.ask_bin = v.ask_bin;
+  if (v.icon_size != null) out.icon_size = iconSize(v.icon_size);
+  return out;
+}
 
 /** Saves the view in this browser at once and in the account a moment later. */
 export function saveFilesView(v, wait = 600) {
-  const files = { view: v.view, sort: v.sort, sort_dir: v.sort_dir, hidden: Boolean(v.hidden) };
+  const kept = { ...filesChoices(), icon_size: iconSize(personFilesView()?.icon_size), ...pickChoices(v) };
+  const files = { view: v.view, sort: v.sort, sort_dir: v.sort_dir, hidden: Boolean(v.hidden), ...kept };
   try {
     localStorage.setItem('kiboto_fm_view_mode', files.view);
     localStorage.setItem('kiboto_fm_sort', files.sort);

@@ -307,7 +307,7 @@ describe('the menus', () => {
     const menu = win.contextMenu;
     const acts = () => [...document.querySelectorAll('#fm-context-menu [data-act]')].map((el) => el.dataset.act);
     menu.show(new MouseEvent('contextmenu', { clientX: 1, clientY: 1 }), sub);
-    expect(document.querySelector('#fm-context-menu [data-act="info"]').textContent).toContain('Properties');
+    expect(document.querySelector('#fm-context-menu [data-act="info"]').textContent).toContain('Details');
     expect(acts()).toEqual(expect.arrayContaining(['new-tab', 'info', 'ask-files']));
     expect(acts()).not.toContain('show-in-folder');
     menu.handleAction('new-tab');
@@ -344,16 +344,16 @@ describe('the menus', () => {
     menu.hide();
   });
 
-  it('a phone’s ··· sheet offers Properties, Ask for files and a new tab', async () => {
+  it('a phone’s ··· sheet offers Details, Ask for files and a new tab', async () => {
     const win = await open();
     win.handleAction('more-sheet', '/mnt/user/a/sub', 'sub');
     const sheet = vi.mocked(showBottomSheet).mock.calls.at(-1)[0];
     const labels = sheet.items.map((i) => i.label);
-    expect(labels).toEqual(expect.arrayContaining(['Properties', 'Ask for files…', 'Open in a new tab']));
+    expect(labels).toEqual(expect.arrayContaining(['Details', 'Ask for files…', 'Open in a new tab']));
     sheet.items.find((i) => i.label === 'Open in a new tab').onClick();
     expect(win.tabSet.tabs.length).toBe(2);
     win.openProperties = vi.fn();
-    sheet.items.find((i) => i.label === 'Properties').onClick();
+    sheet.items.find((i) => i.label === 'Details').onClick();
     expect(win.openProperties).toHaveBeenCalledWith(expect.objectContaining({ path: '/mnt/user/a/sub' }));
   });
 
@@ -378,7 +378,7 @@ describe('the menus', () => {
         .items.map((i) => i.label);
       expect(labels).toContain('Open in a new tab');
       expect(labels).not.toContain('Ask for files…');
-      expect(labels).not.toContain('Make a share link');
+      expect(labels).not.toContain('Share…');
     } finally {
       g.kibotoUser = before;
     }
@@ -396,7 +396,7 @@ describe('the menus', () => {
     expect(win.openProperties).toHaveBeenCalledWith(expect.objectContaining({ path: '/mnt/user/a/a.txt' }));
   });
 
-  it('a menu without Properties keeps “Get info”', () => {
+  it('a menu on a window without tabs offers no new tab', () => {
     const fm = {
       selectedPaths: new Set(['/x']),
       fileList: [],
@@ -406,7 +406,7 @@ describe('the menus', () => {
     };
     const menu = new FmContextMenu(fm);
     menu.show(new MouseEvent('contextmenu', { clientX: 1, clientY: 1 }), { name: 'x', path: '/x' });
-    expect(document.querySelector('#fm-context-menu [data-act="info"]').textContent).toContain('Get info');
+    expect(document.querySelector('#fm-context-menu [data-act="info"]').textContent).toContain('Details');
     expect(document.querySelector('#fm-context-menu [data-act="new-tab"]')).toBeNull();
     menu.hide();
   });

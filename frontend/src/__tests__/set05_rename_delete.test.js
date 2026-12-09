@@ -118,34 +118,34 @@ describe('the right-click menu (SET-05)', () => {
     );
     expect(acts(el)).toContain('trash');
     expect(acts(el)).not.toContain('delete-perm');
-    expect(el.textContent).toContain('Move to the Recycle Bin');
+    expect(el.querySelector('[data-act="trash"]').getAttribute('aria-label')).toBe('Move to bin');
     expect(el.textContent).not.toMatch(/permanently|Shift\+Delete/);
   });
 
   it('opens on empty space while one item is selected', () => {
     const el = open({ selectedPaths: new Set(['/mnt/user/Docs/a.txt']) });
     expect(el.style.display).toBe('block');
-    expect(acts(el)).toEqual(expect.arrayContaining(['new-window', 'paste', 'fav-toggle-here', 'trash']));
-    // nothing about "the" item: none was clicked
-    for (const act of ['rename', 'info', 'share', 'checksum', 'versions', 'ask-kib'])
+    expect(acts(el)).toEqual(expect.arrayContaining(['new-window', 'paste', 'fav-toggle-here']));
+    // nothing about "the" item: none was clicked (the folder's menu, filesui-b: no delete of the selection)
+    for (const act of ['rename', 'info', 'share', 'checksum', 'versions', 'ask-kib', 'trash'])
       expect(acts(el)).not.toContain(act);
   });
 
-  it('offers "Previous versions" only for a file that has some', async () => {
-    const get = vi
-      .spyOn(api, 'get')
-      .mockImplementation((url) =>
-        Promise.resolve({ available: url.includes('kept.txt'), count: url.includes('kept.txt') ? 2 : 0, state: 'ok' })
-      );
-    const one = (name) =>
-      open({ selectedPaths: new Set([`/mnt/user/Docs/${name}`]) }, { name, path: `/mnt/user/Docs/${name}`, mtime: 7 });
-    let el = one('plain.txt');
+  it('has "Earlier versions…" in More from the start; nothing joins the menu after it opens', async () => {
+    const get = vi.spyOn(api, 'get');
+    const el = open(
+      { selectedPaths: new Set(['/mnt/user/Docs/kept.txt']) },
+      { name: 'kept.txt', path: '/mnt/user/Docs/kept.txt', mtime: 7 }
+    );
+    const before = acts(el);
+    expect(before).toContain('versions');
+    expect(el.querySelector('[data-act="versions"]').closest('.fm-ctx-more').hidden).toBe(true);
     await new Promise((r) => setTimeout(r, 0));
-    expect(acts(el)).not.toContain('versions');
-    el = one('kept.txt');
-    await vi.waitFor(() => expect(acts(el)).toContain('versions'));
-    expect(acts(el).indexOf('versions')).toBe(acts(el).indexOf('ask-kib') - 1);
-    expect(get).toHaveBeenCalledWith('/api/fs/versions/available?path=%2Fmnt%2Fuser%2FDocs%2Fkept.txt');
+    expect(acts(el)).toEqual(before);
+    expect(get).not.toHaveBeenCalled();
+    el.querySelector('[data-act="more-toggle"]').click(); // More opens in place; the menu stays
+    expect(el.style.display).toBe('block');
+    expect(el.querySelector('.fm-ctx-more').hidden).toBe(false);
     el.querySelector('[data-act="versions"]').click(); // opens the earlier versions of that file
     expect(el.style.display).toBe('none');
     const versions = await import('../components/file-versions.js');
@@ -179,7 +179,7 @@ describe('the right-click menu (SET-05)', () => {
       { selectedPaths: new Set([BIN]), _inBin: true },
       { name: '1794349636_budget.csv', path: BIN, is_dir: false, trash_id: 't1' }
     );
-    expect(el.textContent).toContain('Delete for good');
-    expect(el.textContent).not.toContain('Move to the Recycle Bin');
+    expect(el.querySelector('[data-act="trash"]').getAttribute('aria-label')).toBe('Delete for good');
+    expect(el.innerHTML).not.toContain('Move to bin');
   });
 });

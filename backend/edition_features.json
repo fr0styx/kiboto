@@ -136,6 +136,11 @@
    "linux": "no",
    "os": "yes"
   },
+  "files_folder": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "files_home": {
    "beside": "yes",
    "linux": "yes",

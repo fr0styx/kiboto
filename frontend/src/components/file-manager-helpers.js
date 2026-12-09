@@ -8,7 +8,7 @@ import { t } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { formatBytes, executeTransferWithConflictCheck } from './file-manager.js';
-import { hasVersions, readDropPayload, setLiveDrag } from './fm-actions.js';
+import { readDropPayload, setLiveDrag } from './fm-actions.js';
 import { openFilePreview as openFilePreviewModal } from '../file-preview-loader.js';
 import { auth, api, pageHeaders } from '../api.js';
 import { signedUrl, SHORT_URL_SECS } from '../signed-url.js';
@@ -25,7 +25,8 @@ import { imagePath, isImageName, isImagePath, openImageFile } from './fm-disc-im
 import { favorites, loadFavorites, removeFavorite, isFavorite, toggleFavorite } from './fm-favorites.js';
 import { loadLabels, labelsInUse, labelName, openLabelPicker, openLabelList } from './fm-labels.js';
 import { continueGroupHtml, loadContinue, openContinueItem } from './fm-continue.js';
-import { offerTextIndex } from './fm-content-search.js';
+import { mayManageIndex, textIndexAction } from './fm-content-search.js';
+import { actionList, menuHtml } from './fm-menu-list.js';
 import { cloudItemsHtml, isFilesAdmin, openCloudAccess, openCloudConnect, openCloudItem } from './fm-cloud.js';
 import { FM_HOME, asleepMark, placeMeta, setPlaces } from './fm-places.js';
 /** Where this server keeps its files: the main pool it reported (/api/fs/roots), else the first
@@ -104,7 +105,9 @@ export function ctxItem(act, icon, label, key = '', extraClass = '') {
 
 /** Arrow keys, Home, End, Enter and Space in a menu; Tab closes it (NUX-7). */
 export function onMenuKeys(menu, e, hide) {
-  const items = /** @type {HTMLElement[]} */ ([...menu.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')]);
+  const items = /** @type {HTMLElement[]} */ (
+    [...menu.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].filter((el) => !el.closest('[hidden]'))
+  );
   if (!items.length) return;
   const i = items.indexOf(/** @type {HTMLElement} */ (document.activeElement));
   let next;
@@ -1276,23 +1279,6 @@ export class FmTransfersCockpit {
 /**
  * 5. Glassmorphic Context Menu with Viewport Boundary Clamping
  */
-/**
- * The menu inside a disc image: open, download and copy out; nothing that changes it (ADR 0022).
- */
-function imageMenu(it, group, line, fileItem, hasSelection, mod) {
-  const isDir = Boolean(fileItem && fileItem.is_dir);
-  const real = fileItem && fileItem.name !== '..';
-  return [
-    group([
-      real && !isDir && it('preview', '👁️', t('fmiso.open_file', 'Open in a new tab'), t('fm.kbd_space', 'Space')),
-      fileItem && isDir && it('open', '📂', t('fm.ctx_open', 'Open'), t('fm.kbd_enter', 'Enter')),
-      real && !isDir && it('image-download', '⬇️', t('fmiso.download', 'Download')),
-    ]),
-    line,
-    group([hasSelection && it('copy', '📋', t('fmiso.copy', 'Copy (paste in a folder to copy out)'), `${mod}+C`)]),
-  ].join('');
-}
-
 export class FmContextMenu {
   /** @type {FmContextMenu | null} the window's menu that is open now */
   static current = null;
@@ -1344,6 +1330,27 @@ export class FmContextMenu {
     window.addEventListener('resize', hideOpen);
   }
 
+  /** What the menu is opened on, for the one list of actions (fm-menu-list.js). */
+  menuContext(fileItem) {
+    const fm = this.fm;
+    const one = fm.selectedPaths.size === 1 && Boolean(fileItem);
+    return {
+      item: fileItem,
+      count: fileItem ? fm.selectedPaths.size : 0,
+      mayWrite: fm.canWrite !== false, // where the person may only read: nothing that changes the folder
+      links: canMakeLinks(), // kids and guests make no links for outsiders
+      inBin: Boolean(fm._inBin),
+      inImage: isImagePath(fm.currentPath),
+      canTab: typeof fm.openInNewTab === 'function',
+      canMany: typeof fm.renameMany === 'function',
+      canIndex: mayManageIndex(currentUser()),
+      favorite: fileItem ? Boolean(fileItem.is_dir && isFavorite(fileItem.path)) : isFavorite(fm.currentPath),
+      compact: isCompact(),
+      disc: one && !fileItem.is_dir && isImageName(fileItem.name),
+      mod: modKey(),
+    };
+  }
+
   show(e, fileItem = null) {
     e.preventDefault();
     e.stopPropagation();
@@ -1351,113 +1358,11 @@ export class FmContextMenu {
     FmContextMenu.current = this; // this window owns the one menu now
     if (!this.menuEl || !this.menuEl.isConnected) this.init();
     this.targetItem = fileItem;
-    // where the person may only read, the menu offers nothing that changes the folder
-    const mayWrite = this.fm.canWrite !== false;
-    const links = canMakeLinks(); // kids and guests make no links for outsiders
-
-    const hasSelection = this.fm.selectedPaths.size > 0;
-    const isSingle = this.fm.selectedPaths.size === 1;
-    const isDir = fileItem && fileItem.is_dir;
-    const isZip = fileItem && fileItem.name && fileItem.name.match(/\.(zip|tar|tar\.gz|tgz)$/i);
-    // the rows about one item need the item that was clicked: a right-click on empty space with
-    // one item selected read its name from nothing, threw, and no menu opened
-    const one = isSingle && Boolean(fileItem);
-    const inBin = Boolean(this.fm._inBin);
-    // FM phase 2: Properties in place of "Get info", tabs, and renaming several at once
-    const canProps = typeof this.fm.openProperties === 'function';
-    const props = canProps ? t('fmprop.open', 'Properties') : t('fm.ctx_info', 'Get info');
-    const canTab = typeof this.fm.openInNewTab === 'function';
-    const canMany = typeof this.fm.renameMany === 'function';
-    const many = this.fm.selectedPaths.size > 1 && !inBin;
-
-    const mod = modKey();
-    const it = ctxItem;
-    const group = (rows) => `<div class="fm-ctx-group" role="group">${rows.filter(Boolean).join('')}</div>`;
-    const line = '<div class="fm-ctx-divider" role="separator"></div>';
-    const fav = (here) => {
-      const on = isFavorite(here ? this.fm.currentPath : fileItem.path);
-      const label = here
-        ? on
-          ? t('fm.fav_remove_here', 'Remove this folder from Favorites')
-          : t('fm.fav_add_here', 'Add this folder to Favorites')
-        : on
-          ? t('fm.fav_remove', 'Remove from favorites')
-          : t('fm.fav_add', 'Add to favorites');
-      return it(here ? 'fav-toggle-here' : 'fav-toggle', on ? '☆' : '⭐', label);
-    };
-    // every label in the person's language, keys as their keyboard has them (NUX-7)
-    let itemsHtml = [
-      group([
-        fileItem && !isDir && it('preview', '👁️', t('fm.ctx_preview', 'Quick look'), t('fm.kbd_space', 'Space')),
-        fileItem && isDir && it('open', '📂', t('fm.ctx_open', 'Open'), t('fm.kbd_enter', 'Enter')),
-        one &&
-          !isDir &&
-          !inBin &&
-          isImageName(fileItem.name) &&
-          it('open-image', '💿', t('fmiso.open_folder', 'Open as folder')),
-        fileItem && fileItem.trash_id && it('restore', '↩️', t('fm.restore', 'Restore')),
-        it('new-window', '🪟', t('fm.ctx_new_window', 'Open in a new window')),
-        canTab && (!fileItem || isDir) && it('new-tab', '🗂', t('fmtab.ctx_new_tab', 'Open in a new tab')),
-        fileItem?._found && it('show-in-folder', '📂', t('fmsrch.show_in_folder', 'Show in its folder')),
-        one && it('info', 'ℹ️', props, t('fmprop.kbd', 'Alt+Enter')),
-        !fileItem && canProps && it('info-here', 'ℹ️', t('fmprop.ctx_here', 'Properties of this folder')),
-      ]),
-      line,
-      group([
-        hasSelection && mayWrite && it('cut', '✂️', t('fm.ctx_cut', 'Cut'), `${mod}+X`),
-        hasSelection && it('copy', '📋', t('fm.ctx_copy', 'Copy'), `${mod}+C`),
-        mayWrite && it('paste', '📥', t('fm.ctx_paste', 'Paste'), `${mod}+V`),
-        hasSelection && mayWrite && it('duplicate', '📄', t('fm.ctx_duplicate', 'Duplicate'), `${mod}+D`),
-        one && mayWrite && it('rename', '✏️', t('fm.ctx_rename', 'Rename'), 'F2'),
-        many && mayWrite && canMany && it('rename-many', '✏️', t('fmren.ctx', 'Rename several…'), 'F2'),
-      ]),
-      line,
-      group([
-        hasSelection && mayWrite && it('archive-create', '🗜️', t('fm.ctx_zip', 'Compress to a .zip file')),
-        isZip && mayWrite && it('archive-extract', '📦', t('fm.ctx_unzip', 'Extract here')),
-        one &&
-          (isDir || /\.zip$/i.test(fileItem.name)) &&
-          it('photo-import', '🏠', t('fm.ctx_photo_import', 'Bring photos home…')),
-        one && isDir && it('icloud-photos', '☁️', t('fm.ctx_icloud_photos', 'Download from iCloud photos…')),
-        one && links && it('share', '🔗', t('fm.ctx_share', 'Share a link…')),
-        one && links && isDir && !inBin && mayWrite && it('ask-files', '📥', t('fmshr.ask_ctx', 'Ask for files…')),
-        one && !inBin && fileItem.name !== '..' && it('label', '🏷️', t('fm.ctx_label', 'Label…')),
-        one && !isDir && this.fm.inspector && it('checksum', '🛡️', t('fm.ctx_checksum', 'Show its SHA-256 checksum')),
-        one && it('ask-kib', '✨', t('fm.ask_kib', 'Ask Kib about this')),
-        one && isDir && fav(false),
-        !fileItem && fav(true),
-        !fileItem && mayWrite && !isCompact() && it('upload-folder', '📂', t('fmup.upload_folder', 'Upload a folder…')),
-      ]),
-      !fileItem ? `${line}${sortMenuHtml(this.fm.currentSortBy, this.fm.currentSortDir)}` : '',
-      line,
-      group([
-        // one delete: to the Recycle Bin, or, for what is already in it, for good (SET-05)
-        hasSelection &&
-          mayWrite &&
-          it(
-            'trash',
-            '🗑️',
-            inBin ? t('fm.delete_for_good', 'Delete for good') : t('fm.ctx_to_bin', 'Move to the Recycle Bin'),
-            t('fm.kbd_delete', 'Delete'),
-            'text-danger'
-          ),
-      ]),
-    ].join('');
-    if (isImagePath(this.fm.currentPath)) itemsHtml = imageMenu(it, group, line, fileItem, hasSelection, mod);
-    if (inBin && fileItem) {
-      // a deleted item: put it back, look at it, or delete it for good. The menu had 16 entries
-      // here, most of which do not apply to it, and its delete said "Move to the Recycle Bin".
-      itemsHtml = [
-        group([it('restore', '↩️', t('fm.restore', 'Restore')), one && it('info', 'ℹ️', props)]),
-        line,
-        group([
-          it('trash', '🗑️', t('fm.delete_for_good', 'Delete for good'), t('fm.kbd_delete', 'Delete'), 'text-danger'),
-        ]),
-      ].join('');
-    }
+    const ctx = this.menuContext(fileItem);
+    // empty space in a folder also sorts it
+    const sort = !fileItem && !ctx.inImage ? sortMenuHtml(this.fm.currentSortBy, this.fm.currentSortDir) : '';
     this._returnFocus = /** @type {HTMLElement | null} */ (document.activeElement);
-
-    this.menuEl.innerHTML = itemsHtml;
+    this.menuEl.innerHTML = menuHtml(actionList(ctx), sort);
     this.menuEl.style.display = 'block';
 
     // Viewport edge clamping
@@ -1484,32 +1389,28 @@ export class FmContextMenu {
     this.menuEl.querySelectorAll('.fm-ctx-item').forEach((item) => {
       item.addEventListener('click', (ev) => {
         ev.stopPropagation();
+        if (item.dataset.act === 'more-toggle') {
+          this.toggleMore(item);
+          return;
+        }
         this.hide();
         this.handleAction(item.dataset.act);
       });
     });
-    if (one && !inBin) this.offerVersions(fileItem); // a file's or a folder's (D6)
-    if (!inBin && (one ? isDir : !fileItem)) offerTextIndex(this, one ? fileItem.path : this.fm.currentPath); // ADR 0020
   }
 
-  /** "Earlier versions…" joins the open menu once the server says the file or folder has some
-   *  that this person may use (a folder's only where they may restore it). */
-  async offerVersions(item) {
-    if (!(await hasVersions(item.path, item.mtime))) return;
+  /** Opens or folds "More": its entries were in the menu from the start, out of sight. */
+  toggleMore(toggle) {
+    const box = /** @type {HTMLElement | null} */ (toggle.nextElementSibling);
+    if (!box) return;
+    box.hidden = !box.hidden;
+    toggle.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
+    if (!box.hidden) /** @type {HTMLElement | null} */ (box.querySelector('[role="menuitem"]'))?.focus();
+    // a menu near the bottom of the screen moves up to keep its new rows in sight
     const menu = this.menuEl;
-    if (FmContextMenu.current !== this || this.targetItem !== item || !menu || menu.style.display === 'none') return;
-    if (menu.querySelector('[data-act="versions"]')) return;
-    const box = document.createElement('div');
-    box.innerHTML = ctxItem('versions', '🕘', t('fm.versions_menu', 'Earlier versions…'));
-    const row = /** @type {HTMLElement} */ (box.firstElementChild);
-    const before = menu.querySelector('[data-act="ask-kib"]');
-    if (before) before.before(row);
-    else menu.append(row);
-    row.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      this.hide();
-      this.handleAction('versions');
-    });
+    const r = menu?.getBoundingClientRect();
+    if (menu && r && r.bottom > window.innerHeight - 10)
+      menu.style.top = `${Math.max(10, window.innerHeight - r.height - 10)}px`;
   }
 
   hide() {
@@ -1650,6 +1551,16 @@ export class FmContextMenu {
         break;
       case 'trash':
         this.fm.bulkDelete();
+        break;
+      case 'download':
+        this.fm.downloadSelected();
+        break;
+      case 'move-to':
+      case 'copy-to':
+        this.fm.sendSelectedTo(act === 'move-to' ? 'move' : 'copy');
+        break;
+      case 'text-index': // ADR 0020: asks the server about the folder, then does what fits
+        textIndexAction(item && item.is_dir ? item.path : this.fm.currentPath);
         break;
     }
   }

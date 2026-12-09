@@ -44,6 +44,10 @@ const SVG = {
     '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>',
   restore:
     '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>',
+  copy: '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>',
+  label:
+    '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"></path><circle cx="7" cy="7" r="1.5"></circle></svg>',
+  dots: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>',
   move: '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path><polyline points="12 11 15 14 12 17"></polyline><line x1="8" y1="14" x2="15" y2="14"></line></svg>',
   split:
     '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="12" y1="4" x2="12" y2="20"></line></svg>',
@@ -76,10 +80,24 @@ function selectionBar(p) {
       <span id="${p}selected-count" class="fm-selected-count" aria-live="polite"></span>
       <span class="fm-sel-divider" aria-hidden="true"></span>
       ${btn('bulk-restore-btn', 'fm-bulk-restore-btn', SVG.restore, 'fm.restore', 'Restore', true)}
-      ${btn('bulk-share-btn', 'fm-bulk-share-btn', SVG.share, 'fm.share_link', 'Share link')}
+      ${btn('bulk-share-btn', 'fm-bulk-share-btn', SVG.share, 'fmmenu.share', 'Share…')}
       ${btn('bulk-zip-btn', 'fm-bulk-zip-btn', SVG.download, 'fm.download', 'Download')}
       ${btn('bulk-move-btn', 'fm-bulk-move-btn', SVG.move, 'fm.move_to', 'Move to…')}
-      ${btn('bulk-delete-btn', 'fm-sel-danger fm-bulk-delete-btn', SVG.trash, 'fm.delete', 'Delete')}
+      ${btn('bulk-copy-btn', 'fm-bulk-copy-btn', SVG.copy, 'fmmenu.copy_to', 'Copy to…')}
+      ${btn('bulk-label-btn', 'fm-bulk-label-btn', SVG.label, 'fmsel.label', 'Label')}
+      ${btn('bulk-delete-btn', 'fm-sel-danger fm-bulk-delete-btn', SVG.trash, 'fmmenu.to_bin', 'Move to bin')}
+      ${btn('bulk-more-btn', 'fm-bulk-more-btn fm-sel-more', SVG.dots, 'fm.m_more', 'More')}
+      <button type="button" id="${p}sel-all-btn" class="fm-sel-btn fm-sel-all-btn"></button>
+    </div>`;
+}
+
+/** The bar under the list (filesui-b): how many items, what is selected and how big, the place's
+ *  free space, and the transfers running now (fm-statusbar.js fills it). */
+function statusBar(p) {
+  return html`<div id="${p}statusbar" class="fm-statusbar">
+      <span class="fm-status-count"></span>
+      <span class="fm-status-space"></span>
+      <span class="fm-status-tray"></span>
     </div>`;
 }
 
@@ -200,6 +218,7 @@ export function fmWindowHtml({ id, prefix, viewMode = 'list', showHidden = false
             <div class="fm-inspector-content fmx-grow"></div>
           </div>
         </div>
+        ${statusBar(p)}
         <input type="file" class="fm-file-upload-input" multiple hidden />
         <button type="button" class="fm-mobile-fab" title="${t('ui.quick_actions', 'Quick actions')}" data-i18n-title="ui.quick_actions" aria-label="${t('ui.quick_actions', 'Quick actions')}" data-i18n-aria-label="ui.quick_actions">+</button>
       </div>

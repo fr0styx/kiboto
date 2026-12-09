@@ -24,7 +24,14 @@ import {
   showActionToast,
 } from '../toast.js';
 import { t } from '../i18n.js';
-import { startingView, saveFilesView, visibleEntries, currentUser, canMakeLinks } from './fm-view-prefs.js';
+import {
+  startingView,
+  saveFilesView,
+  visibleEntries,
+  currentUser,
+  canMakeLinks,
+  filesChoices,
+} from './fm-view-prefs.js';
 import { setIconLabel } from '../ui/primitives.js';
 import { binColumns, binBar, goesSoon, goesLabel } from './fm-bin-view.js';
 import { partBar } from './fm-part-bar.js';
@@ -34,7 +41,7 @@ import { openFilePreview as openFilePreviewModal } from '../file-preview-loader.
 import { transferCenter, askLeavingEncryption } from './transfer-center.js';
 import { uploadAll, planDrop, pickFolder } from './fm-upload.js';
 import { favorites, isFavorite, toggleFavorite, closestPath } from './fm-favorites.js';
-import { markLabel, labelsMayHaveMoved, labelsAfterListing, loadLabels } from './fm-labels.js';
+import { markLabel, labelsMayHaveMoved, labelsAfterListing, loadLabels, openLabelPicker } from './fm-labels.js';
 import { thumbKind, thumbUrl } from './viewer-kit.js';
 import { marksAfterListing, watchMark } from './fm-continue.js';
 import { insertFmWindow, insertSplitSide, slotIds } from './fm-window-template.js';
@@ -69,6 +76,8 @@ import {
   zipUrl,
 } from './fm-actions.js';
 import { askConflicts } from './fm-conflict-dialog.js';
+import { renderStatus, selectedBytes } from './fm-statusbar.js';
+import { actionList, flatList } from './fm-menu-list.js';
 import { folderSize, forgetFolderSizes, wantFolderSizes } from './fm-folder-sizes.js';
 import { cloudDeleteText } from './fm-cloud.js';
 import { closeCrumbMenu, renderCrumbs } from './fm-breadcrumbs.js';
@@ -498,6 +507,11 @@ export class FileManagerWindow {
     this.bulkZipBtn = q('.fm-bulk-zip-btn');
     this.clearSelBtn = q('.fm-clear-sel-btn');
     this.bulkShareBtn = q('.fm-bulk-share-btn');
+    this.bulkCopyBtn = q('.fm-bulk-copy-btn');
+    this.bulkLabelBtn = q('.fm-bulk-label-btn');
+    this.bulkMoreBtn = q('.fm-bulk-more-btn');
+    this.selectAllBtn = q('.fm-sel-all-btn');
+    this.statusBar = q('.fm-statusbar');
     this.selectAllCheckbox = q('.fm-select-all-checkbox');
     this.titleFolderSpan = q('.fm-title-folder');
     this.backBtn = q('.fm-back-btn');
@@ -1128,6 +1142,11 @@ export class FileManagerWindow {
           return;
         }
 
+        // the person's choice (Files Settings): one click opens, as a tap does; Shift and Ctrl still select
+        if (filesChoices().one_click && !e.shiftKey && !e.ctrlKey && !e.metaKey && file.name !== '..') {
+          this.openListItem(file);
+          return;
+        }
         const idx = this.fileList.findIndex((f) => f.path === p);
         if (e.shiftKey) {
           if (this.selectionAnchorIndex === -1) {
@@ -1165,6 +1184,7 @@ export class FileManagerWindow {
 
       this.list.addEventListener('dblclick', (e) => {
         if (this._lastPointerType === 'touch') return; // the tap already opened it
+        if (filesChoices().one_click && !e.shiftKey && !e.ctrlKey && !e.metaKey) return; // the click did
         const item = /** @type {HTMLElement} */ (e.target).closest('.fm-row, .fm-grid-card');
         if (!item) return;
         const p = item.dataset.path;
@@ -1253,26 +1273,9 @@ export class FileManagerWindow {
     this.bulkDeleteBtn?.addEventListener('click', () => this.bulkDelete());
     this.bulkRestoreBtn?.addEventListener('click', () => this.restoreFromBin(Array.from(this.selectedPaths)));
 
-    // Move to…: pick a folder, then move in the background with progress
-    this.bulkMoveBtn?.addEventListener('click', () => {
-      const paths = Array.from(this.selectedPaths);
-      if (paths.length === 0 || !this.mayWrite()) return;
-      if (typeof window.openFolderBrowser !== 'function') {
-        _clipboard = { items: paths, action: 'move', sourceInstanceId: this.id };
-        showToast(
-          t(
-            'fm.cut_items_toast',
-            `Selected ${paths.length} item(s) to move. Navigate to destination folder and click Paste.`
-          ),
-          'info'
-        );
-        return;
-      }
-      window.openFolderBrowser(this.currentPath, (dest) => {
-        const target = String(dest || '').replace(/\/+$/, '') || '/';
-        executeTransferWithConflictCheck(paths, target, 'move');
-      });
-    });
+    // Move to… and Copy to…: pick a folder, then move or copy in the background with progress
+    this.bulkMoveBtn?.addEventListener('click', () => this.sendSelectedTo('move'));
+    this.bulkCopyBtn?.addEventListener('click', () => this.sendSelectedTo('copy'));
 
     // Share link (one item)
     this.bulkShareBtn?.addEventListener('click', () => {
@@ -1280,22 +1283,27 @@ export class FileManagerWindow {
       if (p) openShareLinkModal(p, p.split('/').pop(), this.bulkShareBtn);
     });
 
-    // Bulk Zip / Download
-    this.bulkZipBtn?.addEventListener('click', () => {
-      const paths = Array.from(this.selectedPaths);
-      if (paths.length === 0) return;
-      if (paths.length === 1) {
-        this.handleAction('download', paths[0], paths[0].split('/').pop());
+    // Download: one file as it is, anything else in one zip
+    this.bulkZipBtn?.addEventListener('click', () => this.downloadSelected());
+    this.bulkLabelBtn?.addEventListener('click', () => {
+      const [p] = Array.from(this.selectedPaths);
+      const file = this.fileList.find((f) => f.path === p);
+      if (file) openLabelPicker(file);
+    });
+    // ⋯: the same menu as a right-click on what is selected
+    this.bulkMoreBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const [p] = Array.from(this.selectedPaths);
+      const file = this.fileList.find((f) => f.path === p);
+      if (!file) return;
+      if (isCompact()) {
+        this.handleAction('more-sheet', file.path, file.name);
         return;
       }
-      showToast(
-        t('fm.downloading_items', 'Downloading {count, plural, one {# item} other {# items}}…', {
-          count: paths.length,
-        }),
-        'info'
-      );
-      window.open(signedUrl(zipUrl(paths), SHORT_URL_SECS), '_blank'); // every item in one zip, not only the last one
+      const r = /** @type {HTMLElement} */ (this.bulkMoreBtn).getBoundingClientRect();
+      this.contextMenu?.show({ clientX: r.left, clientY: r.bottom, preventDefault() {}, stopPropagation() {} }, file);
     });
+    this.selectAllBtn?.addEventListener('click', () => this.selectAll());
 
     // Clear Selection
     this.clearSelBtn?.addEventListener('click', () => {
@@ -1310,20 +1318,15 @@ export class FileManagerWindow {
     // Select All Checkbox
     this.selectAllCheckbox?.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (this.selectAllCheckbox.checked) {
-        this.fileList.forEach((f) => {
-          if (f.name !== '..') this.selectedPaths.add(f.path);
-        });
-        this.lastSelectedIndex = this.fileList.length - 1;
-        this.selectionAnchorIndex = this.fileList[0]?.name === '..' ? 1 : 0;
-      } else {
+      if (this.selectAllCheckbox.checked) this.selectAll();
+      else {
         this.selectedPaths.clear();
         this.lastSelectedIndex = -1;
         this.selectionAnchorIndex = -1;
+        this.updateRowSelectionUI();
+        this.updateSelectionToolbar();
+        this.ensureFocus();
       }
-      this.updateRowSelectionUI();
-      this.updateSelectionToolbar();
-      this.ensureFocus();
     });
 
     const headerCheckCol = this.windowEl.querySelector('.fm-header-row .fm-col-check');
@@ -2062,43 +2065,47 @@ export class FileManagerWindow {
     return 1;
   }
 
+  /**
+   * The selection bar takes the toolbar's place while something is selected (filesui-b): the count
+   * and size, the main actions for what is selected, ⋯ for the rest and "Select all". Only the
+   * actions the server allows here are shown.
+   */
   updateSelectionToolbar() {
+    renderStatus(this);
     if (!this.selectionBar || !this.selectedCount) return;
     const count = this.selectedPaths.size;
-    if (count > 0) {
-      this.selectionBar.style.display = 'flex';
-      let totalBytes = 0;
-      this.fileList.forEach((f) => {
-        if (this.selectedPaths.has(f.path) && !f.is_dir && typeof f.size === 'number') {
-          totalBytes += f.size;
-        }
-      });
-      const label = t('fm.selected_count', '{count} selected', { count: count });
-      this.selectedCount.innerHTML =
-        escapeHtml(label) +
-        (totalBytes > 0 ? `<span class="fm-sel-size"> · ${escapeHtml(formatBytes(totalBytes))}</span>` : '');
-      // in the Recycle Bin the bar offers Restore and "Delete for good", and nothing a deleted item can't do
-      const inBin = Boolean(this._inBin);
-      const readOnly = this.canWrite === false; // a share the person may only read: no Move or Delete
-      this.bulkRestoreBtn?.toggleAttribute('hidden', !inBin);
-      this.bulkZipBtn?.toggleAttribute('hidden', inBin);
-      this.bulkMoveBtn?.toggleAttribute('hidden', inBin || readOnly);
-      this.bulkDeleteBtn?.toggleAttribute('hidden', readOnly);
-      // a share link is for one item; kids and guests make none
-      if (this.bulkShareBtn) this.bulkShareBtn.hidden = inBin || count !== 1 || !canMakeLinks();
-      if (this.bulkDeleteBtn) {
-        const del = inBin
-          ? t('fm.delete_for_good', 'Delete for good')
-          : count > 1
-            ? t('fm.bulk_delete', 'Delete ({count})', { count: count })
-            : t('fm.delete', 'Delete');
-        const label = this.bulkDeleteBtn.querySelector('.fm-sel-label');
-        if (label) label.textContent = inBin ? del : t('fm.delete', 'Delete');
-        this.bulkDeleteBtn.title = del;
-        this.bulkDeleteBtn.setAttribute('aria-label', del);
-      }
-    } else {
+    this.frame()?.classList.toggle('fm-selecting', count > 0);
+    if (count === 0) {
       this.selectionBar.style.display = 'none';
+      return;
+    }
+    this.selectionBar.style.display = 'flex';
+    const totalBytes = selectedBytes(this);
+    const label = t('fm.selected_count', '{count} selected', { count: count });
+    this.selectedCount.innerHTML = html`${label}${totalBytes > 0 ? html`<span class="fm-sel-size"> · ${formatBytes(totalBytes)}</span>` : ''}`;
+    // in the Recycle Bin the bar offers Restore and "Delete for good", and nothing a deleted item can't do
+    const inBin = Boolean(this._inBin);
+    const readOnly = this.canWrite === false; // a share the person may only read: no Move or Delete
+    this.bulkRestoreBtn?.toggleAttribute('hidden', !inBin);
+    this.bulkZipBtn?.toggleAttribute('hidden', inBin);
+    this.bulkMoveBtn?.toggleAttribute('hidden', inBin || readOnly);
+    this.bulkCopyBtn?.toggleAttribute('hidden', inBin);
+    this.bulkLabelBtn?.toggleAttribute('hidden', inBin || count !== 1);
+    this.bulkDeleteBtn?.toggleAttribute('hidden', readOnly);
+    this.bulkMoreBtn?.toggleAttribute('hidden', inBin);
+    // a share link is for one item, where the person may write (the server asks for that); kids and guests make none
+    if (this.bulkShareBtn) this.bulkShareBtn.hidden = inBin || count !== 1 || readOnly || !canMakeLinks();
+    if (this.bulkDeleteBtn) {
+      const del = inBin ? t('fm.delete_for_good', 'Delete for good') : t('fmmenu.to_bin', 'Move to bin');
+      const word = this.bulkDeleteBtn.querySelector('.fm-sel-label');
+      if (word) word.textContent = del;
+      this.bulkDeleteBtn.title = del;
+      this.bulkDeleteBtn.setAttribute('aria-label', del);
+    }
+    const listed = this.fileList.filter((f) => f.name !== '..').length;
+    if (this.selectAllBtn) {
+      this.selectAllBtn.hidden = count >= listed;
+      this.selectAllBtn.textContent = t('fmsel.select_all', 'Select all {n}', { n: listed });
     }
   }
 
@@ -2923,6 +2930,39 @@ export class FileManagerWindow {
     this.contextMenu?.show({ clientX: r.left, clientY: r.bottom, preventDefault() {}, stopPropagation() {} }, file);
   }
 
+  /**
+   * The phone's sheet of actions for an item: the same list as the right-click menu (fm-menu-list.js),
+   * the icon row's entries first and More's last, so the two never differ.
+   */
+  openActionSheet(path, name) {
+    const file = this.fileList.find((f) => f.path === path) || { path, name, is_dir: false };
+    if (!this.selectedPaths.has(path)) {
+      this.pane.resetSelection();
+      this.selectedPaths.add(path);
+      this.updateRowSelectionUI();
+      this.updateSelectionToolbar();
+    }
+    const cm = this.contextMenu || (this.contextMenu = new FmContextMenu(this));
+    const entries = flatList(actionList(cm.menuContext(file)));
+    return showBottomSheet({
+      title: name || path.split('/').pop(),
+      subtitle: this._inBin
+        ? t('fm.bin_sheet_sub', 'In the Recycle Bin')
+        : file.is_dir
+          ? fileKind({ name: '', is_dir: true })
+          : formatBytes(file.size || 0),
+      items: entries.map((e) => ({
+        icon: e.icon,
+        label: e.label,
+        destructive: Boolean(e.danger),
+        onClick: () => {
+          cm.targetItem = file;
+          cm.handleAction(e.act);
+        },
+      })),
+    });
+  }
+
   /** Files from the Upload button, the phone's "+" or a drop: one path for all (fm-upload.js). */
   async uploadFiles(files, targetPath = null, opts = {}) {
     if (!files || files.length === 0) return;
@@ -2941,142 +2981,8 @@ export class FileManagerWindow {
       await this.restoreFromBin([path]);
       return;
     }
-    if (act === 'more-sheet' && this._inBin) {
-      // the phone's "···" in the bin: the two things a deleted item can do
-      showBottomSheet({
-        title: oldName || path.split('/').pop(),
-        subtitle: t('fm.bin_sheet_sub', 'In the Recycle Bin'),
-        items: [
-          { icon: '↩️', label: t('fm.restore', 'Restore'), onClick: () => this.restoreFromBin([path]) },
-          {
-            icon: '🗑️',
-            label: t('fm.delete_for_good', 'Delete for good'),
-            destructive: true,
-            onClick: () => this.askDelete([path]),
-          },
-        ],
-      });
-      return;
-    }
     if (act === 'more-sheet') {
-      const file = this.fileList.find((f) => f.path === path);
-      const isDir = Boolean(file?.is_dir);
-      const isImage = Boolean(oldName && oldName.match(/\.(jpeg|jpg|png|gif|webp|svg)$/i));
-      const sheetItems = [];
-      if (isDir) {
-        sheetItems.push({
-          icon: '📂',
-          label: t('fm.sheet_open', 'Open folder'),
-          onClick: () => this.loadPath(path),
-        });
-      } else {
-        if (isImage) {
-          sheetItems.push({
-            icon: '👁️',
-            label: t('fm.sheet_preview_image', 'Preview image'),
-            onClick: () => this.handleAction('preview', path, oldName),
-          });
-        } else {
-          sheetItems.push({
-            icon: '👁️',
-            label: t('fm.sheet_preview', 'Quick look'),
-            onClick: () => this.handleAction('preview', path, oldName),
-          });
-        }
-        sheetItems.push({
-          icon: '⬇️',
-          label: t('preview.download', 'Download'),
-          onClick: () => this.handleAction('download', path, oldName),
-        });
-      }
-      const links = canMakeLinks(); // kids and guests make no links for outsiders
-      sheetItems.push(
-        ...(links
-          ? [
-              {
-                icon: '🔗',
-                label: t('fm.sheet_share', 'Make a share link'),
-                onClick: () => this.handleAction('share', path, oldName),
-              },
-            ]
-          : []),
-        ...(isDir
-          ? [
-              ...(links
-                ? [
-                    {
-                      icon: '📥',
-                      label: t('fmshr.ask_ctx', 'Ask for files…'),
-                      writes: true,
-                      onClick: () => this.handleAction('ask-files', path, oldName),
-                    },
-                  ]
-                : []),
-              { icon: '🗂', label: t('fmtab.ctx_new_tab', 'Open in a new tab'), onClick: () => this.openInNewTab(path) },
-            ]
-          : []),
-        {
-          icon: 'ℹ️',
-          label: t('fmprop.open', 'Properties'),
-          onClick: () => this.openProperties(file || { path, name: oldName, is_dir: isDir }),
-        },
-        {
-          // a file's or folder's earlier versions (D6): the panel shows only what this person may do
-          icon: '🕘',
-          label: t('fm.versions_menu', 'Earlier versions…'),
-          onClick: () =>
-            import('./file-versions.js')
-              .then((m) =>
-                m.openPreviousVersions(path, oldName || path.split('/').pop(), () => this.loadPath(this.currentPath))
-              )
-              .catch((err) => console.error('Could not open the earlier versions:', err)),
-        },
-        {
-          icon: '✏️',
-          label: t('fm.rename_title', 'Rename item'),
-          writes: true,
-          onClick: () => this.handleAction('rename', path, oldName),
-        },
-        {
-          icon: '📋',
-          label: t('fm.ctx_copy', 'Copy'),
-          onClick: () => {
-            _clipboard = { items: [path], action: 'copy', sourceInstanceId: this.id };
-            showToast(
-              t('toast.copied_to_clipboard_2', "Copied '{oldName}' to clipboard", { oldName: oldName }),
-              'info'
-            );
-          },
-        },
-        {
-          icon: '✂️',
-          label: t('fm.sheet_move', 'Move'),
-          writes: true,
-          onClick: () => {
-            _clipboard = { items: [path], action: 'move', sourceInstanceId: this.id };
-            this.renderViewport();
-            showToast(
-              t('toast.cut_open_destination_and_tap_to', "Cut '{oldName}' — open destination and tap + to Paste", {
-                oldName: oldName,
-              }),
-              'info'
-            );
-          },
-        },
-        {
-          icon: '🗑️',
-          label: t('fm.kbd_delete', 'Delete'),
-          destructive: true,
-          writes: true,
-          onClick: () => this.handleAction('delete', path, oldName),
-        }
-      );
-      showBottomSheet({
-        title: oldName || path.split('/').pop(),
-        subtitle: isDir ? fileKind({ name: '', is_dir: true }) : file ? formatBytes(file.size) : path,
-        // where the person may only read, the sheet offers nothing that would fail
-        items: this.canWrite === false ? sheetItems.filter((it) => !it.writes) : sheetItems,
-      });
+      this.openActionSheet(path, oldName);
       return;
     } else if (act === 'preview' && isImagePath(path)) {
       openImageFile(this.fileList.find((f) => f.path === path) || { path });
@@ -4006,6 +3912,49 @@ export class FileManagerWindow {
         if (restored) loadLabels(true);
       }
     );
+  }
+
+  /** Selects every item listed (the selection bar's "Select all", the header's box). */
+  selectAll() {
+    this.fileList.forEach((f) => {
+      if (f.name !== '..') this.selectedPaths.add(f.path);
+    });
+    this.lastSelectedIndex = this.fileList.length - 1;
+    this.selectionAnchorIndex = this.fileList[0]?.name === '..' ? 1 : 0;
+    this.updateRowSelectionUI();
+    this.updateSelectionToolbar();
+    this.ensureFocus();
+  }
+
+  /** Download for what is selected: one file as it is, anything else (a folder, several) in one zip. */
+  downloadSelected() {
+    const paths = Array.from(this.selectedPaths);
+    if (paths.length === 0) return;
+    const one = paths.length === 1 ? this.fileList.find((f) => f.path === paths[0]) : null;
+    if (one && !one.is_dir) {
+      this.handleAction('download', paths[0], paths[0].split('/').pop());
+      return;
+    }
+    showToast(
+      t('fm.downloading_items', 'Downloading {count, plural, one {# item} other {# items}}…', { count: paths.length }),
+      'info'
+    );
+    window.open(signedUrl(zipUrl(paths), SHORT_URL_SECS), '_blank'); // every item in one zip, not only the last one
+  }
+
+  /** Move to… and Copy to…: the person picks a folder; the items go there in the background. */
+  sendSelectedTo(action = 'move') {
+    const paths = Array.from(this.selectedPaths);
+    if (paths.length === 0 || (action === 'move' && !this.mayWrite())) return;
+    if (typeof window.openFolderBrowser !== 'function') {
+      _clipboard = { items: paths, action, sourceInstanceId: this.id };
+      showToast(t('fmsel.pick_then_paste', 'Open the folder they go to, then choose Paste.'), 'info');
+      return;
+    }
+    window.openFolderBrowser(this.currentPath, (dest) => {
+      const target = String(dest || '').replace(/\/+$/, '') || '/';
+      executeTransferWithConflictCheck(paths, target, action);
+    });
   }
 
   /** Deletes what is selected: the row button, the bar, the Delete key and the menu all end here. */

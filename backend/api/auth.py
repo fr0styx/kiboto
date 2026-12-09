@@ -1257,6 +1257,12 @@ class FilesView(BaseModel):
     sort: Literal["name", "size", "type", "mtime"] = "name"
     sort_dir: Literal["asc", "desc"] = "asc"
     hidden: bool = False  # show hidden files (names starting with a dot)
+    # filesui-b: one click opens an item (a mouse; touch always opens on a tap); off = click selects
+    one_click: bool = False
+    # ask before an item goes to the bin; off = it goes at once, with Undo in the toast
+    ask_bin: bool = False
+    # the icon view's picture size in pixels (the View menu's slider)
+    icon_size: int = Field(default=110, ge=72, le=200)
 
 
 class UploadPrefs(BaseModel):

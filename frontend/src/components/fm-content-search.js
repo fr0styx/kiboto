@@ -10,7 +10,6 @@
  */
 import '../styles/fm-live-lazy.css';
 import { api } from '../api.js';
-import { html } from '../html.js';
 import { t } from '../i18n.js';
 import { hasScope } from '../route-access.js';
 import { showToast } from '../toast.js';
@@ -180,55 +179,30 @@ export async function setIndexAllHomes(on) {
   }
 }
 
-function menuRow(act, icon, label) {
-  const box = document.createElement('div');
-  box.innerHTML = html`<div class="fm-ctx-item" data-act="${act}" role="menuitem" tabindex="-1"><span aria-hidden="true">${icon}</span> ${label}</div>`;
-  return /** @type {HTMLElement} */ (box.firstElementChild);
-}
-
 /**
- * The right-click menu of a folder, for someone who manages Kib: "Add to text search" where the
- * folder is not in the index, and on the folder of everyone's homes the option to index them all.
- * `cm` is the open menu (FmContextMenu); the row joins it once the server answered.
+ * "Text search for this folder…" (ADR 0020), for someone who manages Kib: adds a folder that is not
+ * in the index, and on the folder of everyone's homes turns indexing them all on or off. The menu
+ * entry is there from the start; the server is asked when it is chosen. Returns what was done.
  */
-export async function offerTextIndex(cm, path, user = currentUser()) {
+export async function textIndexAction(path, user = currentUser()) {
   if (!path || !mayManageIndex(user)) return null;
   let state;
   try {
     state = await api.get(`/api/fs/content-index?path=${encodeURIComponent(path)}`);
-  } catch {
+  } catch (err) {
+    showToast(t('fmcs.add_failed', "Couldn't add the folder: {error}", { error: err?.message || '?' }), 'error');
     return null;
   }
-  const menu = cm?.menuEl;
-  if (!state || !state.can_add || state.encrypted || state.remote || !menu || menu.style.display === 'none')
-    return null;
-  if (menu.querySelector('[data-act^="text-index"]')) return null;
-  const isHomes = String(path).replace(/\/+$/, '') === String(state.homes || '').replace(/\/+$/, '');
-  let row;
-  if (isHomes) {
-    const on = Boolean(state.index_all_homes);
-    row = menuRow(
-      'text-index-homes',
-      '🔎',
-      on
-        ? t('fmcs.homes_off', "Stop indexing everyone's home folder")
-        : t('fmcs.homes_on', "Index everyone's home folder")
-    );
-    row.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      cm.hide();
-      setIndexAllHomes(!on);
-    });
-  } else if (!state.covered) {
-    row = menuRow('text-index-add', '🔎', t('fmcs.menu_add', 'Add to text search'));
-    row.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      cm.hide();
-      addToIndex(path);
-    });
-  } else return null;
-  const before = menu.querySelector('[data-act="ask-kib"]');
-  if (before) before.before(row);
-  else menu.append(row);
-  return row;
+  const isHomes = String(path).replace(/\/+$/, '') === String(state?.homes || '').replace(/\/+$/, '');
+  if (state && state.can_add && !state.encrypted && !state.remote) {
+    if (isHomes) return (await setIndexAllHomes(!state.index_all_homes)) ? 'homes' : null;
+    if (!state.covered) return (await addToIndex(path)) ? 'added' : null;
+    showToast(t('fmmenu.index_has', 'Text search already reads this folder.'), 'info');
+    return 'covered';
+  }
+  showToast(
+    t('fmmenu.index_cant', "Text search can't read this folder (encrypted, a cloud folder or not allowed)."),
+    'info'
+  );
+  return 'refused';
 }

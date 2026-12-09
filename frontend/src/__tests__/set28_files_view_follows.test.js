@@ -19,6 +19,7 @@ describe('the File Explorer view follows the person (SET-28 Files 4, Files decis
       sort: 'mtime',
       sort_dir: 'desc',
       hidden: true,
+      icon_size: 110,
       seed: false,
     });
     expect(startingView(null, { view: 'compact', sort: 'size', sort_dir: 'asc', hidden: false })).toEqual({
@@ -26,6 +27,7 @@ describe('the File Explorer view follows the person (SET-28 Files 4, Files decis
       sort: 'size',
       sort_dir: 'asc',
       hidden: false,
+      icon_size: 110,
       seed: true,
     });
     expect(startingView(null, { view: 'weird', sort: 'nope' })).toMatchObject({
@@ -47,12 +49,13 @@ describe('the File Explorer view follows the person (SET-28 Files 4, Files decis
     saveFilesView({ view: 'compact', sort: 'mtime', sort_dir: 'desc', hidden: true });
     expect(localStorage.getItem('kiboto_fm_view_mode')).toBe('compact');
     expect(localStorage.getItem('kiboto_fm_hidden')).toBe('1');
-    expect(user.preferences.files).toEqual({ view: 'compact', sort: 'mtime', sort_dir: 'desc', hidden: true });
+    // the person's other Files choices (filesui-b) go with it, as they were
+    const saved = { view: 'compact', sort: 'mtime', sort_dir: 'desc', hidden: true };
+    const kept = { one_click: false, ask_bin: false, icon_size: 110 };
+    expect(user.preferences.files).toEqual({ ...saved, ...kept });
     expect(put).not.toHaveBeenCalled();
     vi.advanceTimersByTime(700);
-    expect(put).toHaveBeenCalledWith('/api/auth/me/preferences', {
-      files: { view: 'compact', sort: 'mtime', sort_dir: 'desc', hidden: true },
-    });
+    expect(put).toHaveBeenCalledWith('/api/auth/me/preferences', { files: { ...saved, ...kept } });
     /** @type {any} */ (globalThis).kibotoUser = null;
     expect(saveFilesView({ view: 'list', sort: 'name', sort_dir: 'asc', hidden: false })).toBeNull();
   });

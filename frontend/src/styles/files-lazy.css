@@ -4,6 +4,7 @@
 @import './25-file-explorer-list.css';
 @import './49-file-explorer-layout.css';
 @import './71-file-explorer.css';
+@import './26-file-explorer-folder.css';
 /* Files 3, design B (owner's pick): the moved buttons stay in the page for their handlers, out of sight */
 .fm-toolbar { position: relative; }
 .fm-toolbar .fm-moved { display: none !important; }
