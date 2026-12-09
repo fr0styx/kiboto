@@ -55,6 +55,7 @@ def _summary(disk: dict[str, Any], detail: dict[str, Any]) -> dict[str, Any]:
         "temp": detail.get("temp"),
         "power_on_hours": detail.get("power_on_hours") if not detail.get("is_standby") else None,
         "capacity_bytes": (health.get("identity") or {}).get("capacity_bytes") or disk.get("size_bytes"),
+        "kind": _kind(dev, disk, health, bool(detail.get("is_standby"))),
         "verdict": health.get("verdict", "unknown"),
         "label": health.get("label", "Not read yet"),
         "label_key": health.get("label_key", "unknown"),
@@ -69,6 +70,18 @@ def _summary(disk: dict[str, Any], detail: dict[str, Any]) -> dict[str, Any]:
         **({"no_self_test": True} if health.get("no_self_test") else {}),  # a virtual machine's disk
         **_record(health, dev, serial or disk.get("serial") or ""),
     }
+
+
+def _kind(dev: Any, disk: dict[str, Any], health: dict[str, Any], asleep: bool) -> str:
+    """hdd, ssd or nvme for the page's words ("8 TB hard drive"), or "" when not known: NVMe by its
+    name or link, else the spin speed of its last awake reading; only a spinning drive sleeps."""
+    ident = health.get("identity") or {}
+    if str(dev or "").startswith("nvme") or "nvme" in (disk.get("transport"), ident.get("protocol")):
+        return "nvme"
+    rpm = ident.get("rotation_rpm")
+    if isinstance(rpm, int):
+        return "hdd" if rpm > 0 else "ssd"
+    return "hdd" if asleep else ""
 
 
 def _record(health: dict[str, Any], dev: Any, serial: str) -> dict[str, Any]:
@@ -98,7 +111,15 @@ def _page(disks: list[dict[str, Any]], details: Sequence[dict[str, Any] | None],
     counts: dict[str, int] = {}
     for r in out:
         counts[r["verdict"]] = counts.get(r["verdict"], 0) + 1
-    return {"drives": out, "counts": counts, "checked_at": time.time(), "stale": stale}
+    return {"drives": out, "counts": counts, "checked_at": time.time(), "stale": stale, "limits": _limits()}
+
+
+def _limits() -> dict[str, list[int]]:
+    """The usual (warning, too hot) levels per kind of drive, as the verdicts, alerts and fans use
+    them; a drive given its own limit on its page uses that instead."""
+    from backend.drive_health import usual_limits
+
+    return {"hdd": list(usual_limits(False)), "nvme": list(usual_limits(True))}
 
 
 def _disks() -> list[dict[str, Any]]:

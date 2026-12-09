@@ -1156,6 +1156,12 @@ Discover shows the search on top, the categories in a list at the side and a row
 
 Catalog cards carry no badges any more: one line says Kiboto checked its apps, and only community apps are marked "Not checked".
 
+Drive health opens on a home page: one sentence about every drive, the bays as they sit in the box with each drive's verdict word, the temperature now and what changed lately. Drives are named by their bay instead of sdb or nvme0n1.
+
+Drive health: "Replace soon" is a filled amber pill, "Keep an eye on it" an amber outline and red is kept for failing or too hot; a sleeping drive with a known problem keeps its problem, with a moon and the time of its last reading.
+
+Drive health: the title bar has labelled "Check awake drives" and "Save a report" buttons with the time of the last check, errors offer Try again, and the window follows the see-through chosen in Appearance.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".

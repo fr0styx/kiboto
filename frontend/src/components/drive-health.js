@@ -21,7 +21,6 @@ import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { formatBytes, formatDateTime } from '../format.js';
 import { t } from '../i18n.js';
-import { KibotoEventBus } from '../event-bus.js';
 
 const ROLES = {
   data: ['dh.role_data', 'data'],
@@ -40,11 +39,26 @@ export function roleWord(role) {
   return known ? t(known[0], known[1]) : role || '';
 }
 
-const NO_SERIAL = /^(unknown|n\/a\b)/i;
-/** A serial number, model or reading worth showing: the hardware layer writes "Unknown" (or
- * "Unknown (Standby)") when it could not read one, and "N/A" for a drive that has none (a virtio
- * disk, a USB stick). */
-export const shownSerial = (serial) => (serial && !NO_SERIAL.test(String(serial)) ? serial : '');
+import {
+  asleepWords,
+  bayIndex,
+  checkedWords,
+  driveName,
+  homeHtml,
+  householdClass,
+  householdSentence,
+  kindWord,
+  lastChecked,
+  pillHtml,
+  reasonWords,
+  setRoleText,
+  shownSerial,
+  tempHtml,
+} from './drive-health-home.js';
+import { readBays } from './drive-health-bays.js';
+import { reasonText } from './drive-health-summary.js';
+export { shownSerial };
+setRoleText(roleWord);
 import { bringToFront, makeDraggable } from './dock.js';
 import { showToast } from '../toast.js';
 import { announceChange } from '../a11y.js';
@@ -82,6 +96,12 @@ let _notes = {}; // serial -> {bought, warranty_until, note, temp_limit}
 let _retired = []; // drives seen before that aren't in the box now
 // the chosen drive as last read: {drive, detail, tests, history, identity, life, serial, attrs, timeline}
 let _current = null;
+let _view = 'home'; // what the right-hand pane shows: home, drive, compare (settings in its own module)
+let _bayConfig = null; // the bay map (/api/chassis/config), read once each time the window opens
+let _bays = new Map(); // dev -> {label}
+let _limits = null; // the usual warning and too-hot levels per kind, from the server
+let _checked = null; // when the drives were last read (unix seconds)
+let _loadFailed = false; // the last read of the list failed: the list says so, with Try again
 
 const VERDICT_CLASS = { ok: 'is-ok', watch: 'is-watch', soon: 'is-soon', now: 'is-now', unknown: 'is-unknown' };
 const verdictClass = (v) => VERDICT_CLASS[v] || 'is-unknown';
@@ -90,39 +110,24 @@ function when(ts) {
   return ts ? formatDateTime(ts * 1000, undefined, '') : '';
 }
 
-export function driveCardHtml(d, selected) {
-  const name = shownSerial(d.model) || d.dev; // a model the hardware could not read says "Unknown": show the device
-  const bits = [d.dev, roleWord(d.role), d.temp != null ? `${Math.round(d.temp)} °C` : ''].filter(Boolean).join(' · ');
-  const asleep = d.asleep ? `<span class="dh-asleep">${escapeHtml(t('dh.asleep', 'Asleep'))}</span>` : '';
+/** A drive in the list: its bay, its kind and role, the verdict word, the reason and the temperature. */
+export function driveCardHtml(d, selected, bays = _bays) {
+  const meta = [kindWord(d), roleWord(d.role)].filter(Boolean).join(' · ');
   const testing = d.active_test ? `<span class="dh-asleep">${escapeHtml(t('dh.testing', 'Testing'))}</span>` : '';
-  const score =
-    d.score != null
-      ? `<span class="dh-card-score" title="${escapeHtml(t('dhp.score_title', 'Health score out of 100'))}" data-i18n-title="dhp.score_title">${escapeHtml(String(Math.round(d.score)))}</span>`
-      : '';
-  return `<li><button type="button" class="dh-card ${verdictClass(d.verdict)}${selected ? ' is-selected' : ''}" data-dh-dev="${escapeHtml(d.dev)}"${selected ? ' aria-current="true"' : ''}>
-    <span class="dh-dot" aria-hidden="true"></span>
+  return `<li><button type="button" class="dh-card" data-dh-dev="${escapeHtml(d.dev)}"${selected ? ' aria-current="true"' : ''}>
     <span class="dh-card-main">
-      <span class="dh-card-name">${escapeHtml(name)}</span>
-      <span class="dh-card-meta">${escapeHtml(bits)}${asleep}${testing}</span>
-      <span class="dh-card-summary">${escapeHtml(summaryText(d))}</span>
+      <span class="dh-card-name">${escapeHtml(driveName(d, bays))}</span>
+      <span class="dh-card-meta">${escapeHtml(meta)}${testing}</span>
+      <span class="dh-card-summary">${escapeHtml(reasonWords(d))}</span>
     </span>
-    <span class="dh-card-side"><span class="dh-pill">${escapeHtml(labelText(d))}</span>${score}</span>
+    <span class="dh-card-side">${pillHtml(d)}${tempHtml(d)}</span>
   </button></li>`;
 }
 
-export function overallHtml(data) {
-  const c = (data && data.counts) || {};
-  const bad = (c.now || 0) + (c.soon || 0);
-  const watch = c.watch || 0;
-  const total = ((data && data.drives) || []).length;
-  if (!total) return `<p class="dh-overall">${escapeHtml(t('dh.no_drives', 'No drives found.'))}</p>`;
-  if (bad) {
-    return `<p class="dh-overall is-soon">${escapeHtml(t('dh.overall_bad', '{n, plural, one {# drive needs action} other {# drives need action}}', { n: bad }))}</p>`;
-  }
-  if (watch) {
-    return `<p class="dh-overall is-watch">${escapeHtml(t('dh.overall_watch', 'All drives work; {n, plural, one {# is worth watching} other {# are worth watching}}.', { n: watch }))}</p>`;
-  }
-  return `<p class="dh-overall is-ok">${escapeHtml(t('dh.overall_ok', 'All {n} drives are healthy.', { n: total }))}</p>`;
+/** The one sentence about every drive, its border the worst drive's verdict. */
+export function overallHtml(data, bays = _bays) {
+  const drives = (data && data.drives) || [];
+  return `<p class="dh-overall ${drives.length ? householdClass(drives) : ''}">${escapeHtml(householdSentence(drives, bays))}</p>`;
 }
 
 // What a finding's button does, by the kind of advice it gives
@@ -377,19 +382,43 @@ function renderList() {
   const list = _win.querySelector('#dh-list');
   const overall = _win.querySelector('#dh-overall');
   if (overall) {
-    overall.innerHTML = overallHtml({ drives: _drives, counts: _counts() });
+    overall.innerHTML = overallHtml({ drives: _drives });
     announceChange('drive-health', overall.textContent.trim()); // UX-28: only when it changes
   }
-  if (list) list.innerHTML = _drives.map((d) => driveCardHtml(d, d.dev === _selected)).join('');
-  const fleet = _win.querySelector('#dh-fleet');
-  if (fleet) fleet.innerHTML = fleetHtml(_drives);
+  if (list)
+    list.innerHTML = _loadFailed
+      ? failedHtml(t('dh.load_failed', 'Could not read the drives.'), 'list', 'li')
+      : _drives.map((d) => driveCardHtml(d, _view === 'drive' && d.dev === _selected)).join('');
+  renderFresh();
+  markNav();
 }
 
-function _counts() {
-  const c = {};
-  for (const d of _drives) c[d.verdict] = (c[d.verdict] || 0) + 1;
-  return c;
+/** "Checked 10 min ago" in the title bar (and above the list on a phone), and how many sleep. */
+function renderFresh() {
+  const words = checkedWords(_checked);
+  const head = _win?.querySelector('#dh-checked');
+  if (head) head.textContent = words;
+  const fresh = _win?.querySelector('#dh-fresh');
+  if (fresh)
+    fresh.innerHTML = [
+      words ? `<span class="dh-fresh-checked">${escapeHtml(words)}</span>` : '',
+      escapeHtml(asleepWords(_drives)),
+    ]
+      .filter(Boolean)
+      .join(' · ');
 }
+
+/** Marks the side's Overview, Compare and Settings buttons by the view shown. */
+function markNav() {
+  _win?.querySelectorAll('[data-dh-nav]').forEach((b) => {
+    if (/** @type {HTMLElement} */ (b).dataset.dhNav === _view) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+}
+
+/** The error in place of a list or a page, with Try again. */
+const failedHtml = (text, retry, tag = 'p') =>
+  `<${tag} class="dh-empty dh-failed">${escapeHtml(text)} <button type="button" class="btn-pill-toggle is-small" data-dh-retry="${retry}">${escapeHtml(t('dhh.retry', 'Try again'))}</button></${tag}>`;
 
 export async function loadDrives(refresh = false) {
   try {
@@ -401,17 +430,62 @@ export async function loadDrives(refresh = false) {
     if (notes && notes.notes) _notes = notes.notes;
     if (retired && retired.drives) _retired = retired.drives;
     renderRetired();
+    _loadFailed = false;
     _drives = (data && data.drives) || [];
-    if (!_selected || !_drives.some((d) => d.dev === _selected)) _selected = _drives[0]?.dev || null;
+    _limits = (data && data.limits) || _limits;
+    _checked = lastChecked(data, _drives);
+    if (_selected && !_drives.some((d) => d.dev === _selected)) _selected = null;
     renderList();
+    if (_view === 'home') renderHome();
     // Shown at once from the last readings; the fresh read already running updates the list.
     if (data && data.stale && !refresh) loadDrives(true);
     return data;
   } catch (e) {
-    const list = _win?.querySelector('#dh-list');
-    if (list) list.innerHTML = emptyHtml(t('dh.load_failed', 'Could not read the drives.'), 'li');
+    _loadFailed = true;
+    renderList();
     return null;
   }
+}
+
+let _events = null; // what changed lately across the drives (30 days), for the home page
+
+/** The home page in the right-hand pane: the bays, the temperatures, what changed, the checks. */
+function renderHome() {
+  const pane = _win?.querySelector('#dh-detail');
+  if (!pane || _view !== 'home') return;
+  const hadFocus = pane.contains(document.activeElement);
+  pane.dataset.view = 'home';
+  if (_loadFailed) return void (pane.innerHTML = failedHtml(t('dh.load_failed', 'Could not read the drives.'), 'list'));
+  pane.innerHTML = String(
+    homeHtml({
+      drives: _drives,
+      config: _bayConfig,
+      bays: _bays,
+      limits: _limits,
+      notes: _notes,
+      events: _events,
+      eventText: reasonText,
+      scheduleLine: _schedule ? scheduleText(_schedule) : '',
+    })
+  );
+  if (hadFocus) /** @type {HTMLElement | null} */ (pane.querySelector('#dh-detail-title'))?.focus();
+}
+
+/** Opens the home page: drawn at once from what is known, then with what changed and the schedule. */
+export async function showHome() {
+  _view = 'home';
+  clearInterval(_testTimer);
+  renderList();
+  renderHome();
+  showDetailView(true);
+  const drives = _drives;
+  const [timelines, schedule] = await Promise.all([
+    timelinesBySerial(drives),
+    _schedule ? _schedule : api.get('/api/storage/smart/schedule', { ttlMs: 15000 }).catch(() => null),
+  ]);
+  _schedule = schedule || _schedule;
+  _events = drives.flatMap((d) => (timelines[d.serial] || []).map((e) => ({ ...e, name: driveName(d, _bays) })));
+  renderHome();
 }
 
 const onPhone = () => typeof document !== 'undefined' && document.body.classList.contains('phone-shell');
@@ -430,15 +504,17 @@ export function showDetailView(on) {
 
 async function loadDetail(dev, wake = false) {
   const pane = _win?.querySelector('#dh-detail');
-  const drive = _drives.find((d) => d.dev === dev);
+  let drive = _drives.find((d) => d.dev === dev);
   if (!pane) return;
+  pane.dataset.view = 'drive';
   pane.innerHTML = detailHtml(drive, null, null);
   try {
     const [detail, tests] = await Promise.all([
       api.get(`/api/disk_detail?dev=${encodeURIComponent(dev)}${wake ? '&wake=true' : ''}`),
       api.get(`/api/disk/smart_tests?dev=${encodeURIComponent(dev)}&limit=50`).catch(() => null),
     ]);
-    if (_selected !== dev) return; // another drive was chosen meanwhile
+    if (_selected !== dev || _view !== 'drive') return; // another drive or view was chosen meanwhile
+    drive = _drives.find((d) => d.dev === dev) || drive;
     _current = {
       drive: drive || { dev },
       detail,
@@ -471,7 +547,9 @@ async function loadDetail(dev, wake = false) {
   } catch (e) {
     // Waking a sleeping drive is confirmed first; "Cancel" leaves it asleep and shows its last reading.
     if (wake && e?.error === 'cancelled') return loadDetail(dev);
-    pane.innerHTML = detailHtml(drive, null, null) + emptyHtml(t('dh.detail_failed', 'Could not read this drive.'));
+    if (_selected !== dev || _view !== 'drive') return;
+    pane.innerHTML =
+      detailHtml(drive, null, null) + failedHtml(t('dh.detail_failed', 'Could not read this drive.'), 'detail');
   }
 }
 
@@ -481,7 +559,7 @@ async function refreshTests(dev) {
     if (!tests || !tests.active_test) {
       clearInterval(_testTimer);
       await loadDrives(true);
-      if (_selected === dev) loadDetail(dev);
+      if (_selected === dev && _view === 'drive') loadDetail(dev);
     }
   } catch (e) {
     clearInterval(_testTimer);
@@ -490,6 +568,7 @@ async function refreshTests(dev) {
 
 export function selectDrive(dev) {
   _selected = dev;
+  _view = 'drive';
   renderList();
   const done = loadDetail(dev);
   showDetailView(true);
@@ -514,29 +593,39 @@ async function runTest(kind) {
   }
 }
 
-const emptyHtml = (text, tag = 'p') => `<${tag} class="dh-empty">${escapeHtml(text)}</${tag}>`;
+const REFRESH_ICON =
+  '<svg class="dh-hbtn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>';
+const REPORT_ICON =
+  '<svg class="dh-hbtn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>';
 
 function windowHtml() {
+  const label = (key, text) => escapeHtml(t(key, text));
   return `
     <div class="os-window-header">
-      <div class="os-window-title" id="drive-health-title">${escapeHtml(t('dh.title', 'Drive Health'))}</div>
+      <div class="os-window-title" id="drive-health-title">${label('dh.title', 'Drive Health')}</div>
+      <span class="dh-checked" id="dh-checked" aria-live="off"></span>
+      <button type="button" class="dh-hbtn" id="drive-health-refresh" title="${label('dhh.refresh_hint', 'Reads the drives that are awake; a sleeping drive is left asleep')}" data-i18n-title="dhh.refresh_hint">${REFRESH_ICON}<span class="dh-hbtn-text" data-i18n="dhh.refresh">${label('dhh.refresh', 'Check awake drives')}</span></button>
+      <button type="button" class="dh-hbtn" id="drive-health-export">${REPORT_ICON}<span class="dh-hbtn-text" data-i18n="dh.export">${label('dh.export', 'Save a report')}</span></button>
       <div class="os-window-controls">
-        <button class="win-btn refresh-btn" id="drive-health-export" title="${escapeHtml(t('dh.export', 'Save a report'))}" data-i18n-title="dh.export" aria-label="${escapeHtml(t('dh.export', 'Save a report'))}" data-i18n-aria-label="dh.export">⤓</button>
-        <button class="win-btn refresh-btn" id="drive-health-refresh" title="${escapeHtml(t('dh.refresh', 'Check again'))}" data-i18n-title="dh.refresh" aria-label="${escapeHtml(t('dh.refresh', 'Check again'))}" data-i18n-aria-label="dh.refresh">↻</button>
-        <button class="win-btn min-btn" id="drive-health-min" title="${escapeHtml(t('window.minimize', 'Minimize'))}" data-i18n-title="window.minimize" aria-label="${escapeHtml(t('window.minimize', 'Minimize'))}" data-i18n-aria-label="window.minimize"></button>
-        <button class="win-btn close-btn" id="drive-health-close" title="${escapeHtml(t('window.close', 'Close'))}" data-i18n-title="window.close" aria-label="${escapeHtml(t('window.close', 'Close'))}" data-i18n-aria-label="window.close"></button>
+        <button class="win-btn min-btn" id="drive-health-min" title="${label('window.minimize', 'Minimize')}" data-i18n-title="window.minimize" aria-label="${label('window.minimize', 'Minimize')}" data-i18n-aria-label="window.minimize"></button>
+        <button class="win-btn close-btn" id="drive-health-close" title="${label('window.close', 'Close')}" data-i18n-title="window.close" aria-label="${label('window.close', 'Close')}" data-i18n-aria-label="window.close"></button>
       </div>
     </div>
     <p id="dh-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
     <div class="dh-body">
       <aside class="dh-side">
         <div id="dh-overall"></div>
-        <div id="dh-fleet" class="dh-fleet"></div>
-        <button type="button" class="btn-pill-toggle is-small dh-compare-open" data-dh-compare>${escapeHtml(t('dh.compare_open', 'Compare all drives'))}</button>
-        <ul id="dh-list" class="dh-list" aria-label="${escapeHtml(t('dh.drives', 'Drives'))}" data-i18n-aria-label="dh.drives"></ul>
+        <p id="dh-fresh" class="dh-fresh"></p>
+        <nav class="dh-nav" aria-label="${label('dh.title', 'Drive Health')}">
+          <button type="button" class="dh-nav-btn" data-dh-nav="home">${label('dhh.overview', 'Overview')}</button>
+        </nav>
+        <ul id="dh-list" class="dh-list" aria-label="${label('dh.drives', 'Drives')}" data-i18n-aria-label="dh.drives"></ul>
+        <nav class="dh-nav" aria-label="${label('dhh.more', 'More')}">
+          <button type="button" class="dh-nav-btn" data-dh-nav="compare" data-dh-compare>${label('dh.compare_open', 'Compare all drives')}</button>
+        </nav>
         <div id="dh-retired"></div>
       </aside>
-      <section id="dh-detail" class="dh-detail" aria-labelledby="drive-health-title"></section>
+      <section id="dh-detail" class="dh-detail" aria-labelledby="dh-detail-title"></section>
     </div>`;
 }
 
@@ -551,6 +640,9 @@ function onWindowClick(e) {
   const hook = /** @type {HTMLElement | null} */ (target.closest('[data-dh-hook]'));
   if (hook) return void (hook.dataset.dhHook === 'check' ? win.openDriveCheck : win.openDriveReplace)?.(_selected);
   if (target.closest('[data-dh-back]')) return void showDetailView(false);
+  if (target.closest('[data-dh-nav="home"]')) return void showHome();
+  const retry = /** @type {HTMLElement | null} */ (target.closest('[data-dh-retry]'));
+  if (retry) return void (retry.dataset.dhRetry === 'detail' && _selected ? loadDetail(_selected) : loadDrives(true));
   if (target.closest('[data-dh-tests-all]')) return void showAllTests();
   if (target.closest('[data-dh-find]')) return void findDrive(_selected);
   if (target.closest('[data-dh-wake]')) return void loadDetail(_selected, true);
@@ -591,10 +683,7 @@ function ensureWindow() {
   on('#drive-health-close', closeDriveHealth);
   on('#drive-health-min', () => window.DockManager?.minimize?.(DOCK_ID));
   on('#drive-health-export', () => openReport('all'));
-  on('#drive-health-refresh', async () => {
-    await loadDrives(true);
-    if (_selected) loadDetail(_selected);
-  });
+  on('#drive-health-refresh', () => checkAwake());
   el.addEventListener('click', onWindowClick);
   try {
     makeDraggable(el, el.querySelector('.os-window-header'));
@@ -619,17 +708,48 @@ export async function openDriveHealth(dev = null) {
   }
   // a phone opens on the list, unless a drive was asked for (from the Storage page or a bay)
   win.classList.toggle('dh-show-detail', Boolean(dev));
+  const bays = readBays().then((config) => {
+    _bayConfig = config;
+    _bays = bayIndex(config);
+  });
   if (dev) {
     _selected = String(dev).replace(/^\/dev\//, '');
-    await Promise.all([loadDrives(), loadDetail(_selected)]);
+    _view = 'drive';
+    await Promise.all([bays, loadDrives()]); // the page's head names the drive by its bay
+    renderList();
+    await loadDetail(_selected);
   } else {
-    await loadDrives();
-    if (_selected) await loadDetail(_selected);
+    _view = 'home';
+    await Promise.all([bays, loadDrives()]);
+    await showHome();
+    win.classList.remove('dh-show-detail'); // a phone shows the list first
   }
   clearInterval(_listTimer);
   _listTimer = setInterval(() => {
     if (shouldPoll(_win, document)) loadDrives();
   }, LIST_POLL_MS);
+}
+
+/** "Check awake drives": reads every awake drive again (refresh=1 probes first, never wakes one),
+ *  says so on the button while it runs, then shows the new readings. */
+export async function checkAwake() {
+  const btn = /** @type {HTMLButtonElement | null} */ (_win?.querySelector('#drive-health-refresh'));
+  const text = btn?.querySelector('.dh-hbtn-text');
+  if (btn) {
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    if (text) text.textContent = t('dhh.checking', 'Checking…');
+  }
+  try {
+    await loadDrives(true);
+    if (_view === 'drive' && _selected) await loadDetail(_selected);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.removeAttribute('aria-busy');
+      if (text) text.textContent = t('dhh.refresh', 'Check awake drives');
+    }
+  }
 }
 
 /** "Find this drive" from Drive Health: the same light and the same words as on the Storage page. */
@@ -659,44 +779,7 @@ export function closeDriveHealth() {
   }
 }
 
-export function initDriveHealth() {
-  if (typeof window === 'undefined') return;
-  // everything that opened the old S.M.A.R.T. window (the event, with a drive or null) opens this
-  KibotoEventBus.addEventListener('modal:smart:open', (e) => {
-    const d = /** @type {CustomEvent} */ (e).detail;
-    openDriveHealth(d && typeof d === 'object' ? d.dev : d);
-  });
-}
-
-// --- the fleet, a drive's make-up and outlook, its history, the schedule, the report ---
-
-const years = (hours) => (hours ? Math.round((hours / 8766) * 10) / 10 : null);
-// hours on, when a number (a disk without SMART reads "N/A (Flash Media)"): 0 otherwise
-const hoursOn = (d) => (Number.isFinite(Number(d.power_on_hours)) ? Number(d.power_on_hours) : 0);
-
-/** One line about all drives: space, the hottest one now, the oldest one, how many sleep. */
-export function fleetHtml(drives) {
-  if (!drives || !drives.length) return '';
-  const bits = [];
-  const space = drives.reduce((a, d) => a + (Number(d.capacity_bytes) || 0), 0);
-  if (space) bits.push(t('dh.fleet_space', '{size} in all', { size: formatBytes(space) }));
-  const warm = drives.filter((d) => d.temp != null).sort((a, b) => b.temp - a.temp)[0];
-  if (warm)
-    bits.push(t('dh.fleet_hottest', 'warmest {name} at {temp} °C', { name: warm.dev, temp: Math.round(warm.temp) }));
-  // only with a number: "oldest vda, years on" was said of disks that report no hours
-  const old = drives.filter((d) => hoursOn(d) > 0).sort((a, b) => hoursOn(b) - hoursOn(a))[0];
-  const oldYears = old ? years(hoursOn(old)) : null;
-  if (old && oldYears)
-    bits.push(
-      t('dh.fleet_oldest', 'oldest {name}, {y, plural, one {# year} other {# years}} on', {
-        name: old.dev,
-        y: oldYears,
-      })
-    );
-  const asleep = drives.filter((d) => d.asleep).length;
-  if (asleep) bits.push(t('dh.fleet_asleep', '{n, plural, one {# asleep} other {# asleep}}', { n: asleep }));
-  return bits.length ? `<p class="dh-fleet-line">${escapeHtml(bits.join(' · '))}</p>` : '';
-}
+// --- a drive's make-up and outlook, its history, the schedule, the report ---
 
 /** What kind of drive it is, in words. */
 export function kindText(id) {
@@ -865,6 +948,10 @@ async function attrsBySerial(drives) {
 export async function showCompare() {
   const pane = _win?.querySelector('#dh-detail');
   if (!pane) return;
+  _view = 'compare';
+  pane.dataset.view = 'compare';
+  clearInterval(_testTimer);
+  renderList();
   const drives = _drives;
   const pick = (dev) => selectDrive(dev);
   pane.replaceChildren(compareTable(drives, _notes, pick));
@@ -879,7 +966,7 @@ export async function showCompare() {
     timelinesBySerial(drives),
     import('./drive-health-bays.js').then(async (m) => m.bayMap(await m.readBays(), drives, pick)),
   ]);
-  if (!pane.querySelector('.dh-compare')) return; // a drive was opened meanwhile
+  if (_view !== 'compare' || !pane.querySelector('.dh-compare')) return; // a drive was opened meanwhile
   pane.replaceChildren(back, compareTable(drives, _notes, pick, 'health', false, { attrs, timelines, bays }));
 }
 
@@ -1046,6 +1133,13 @@ export const _test = {
     _notes = {};
     _retired = [];
     _current = null;
+    _view = 'home';
+    _bayConfig = null;
+    _bays = new Map();
+    _limits = null;
+    _checked = null;
+    _loadFailed = false;
+    _events = null;
     _said = { dev: '', text: '' };
     clearInterval(_listTimer);
     clearInterval(_testTimer);

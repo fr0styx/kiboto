@@ -1,34 +1,36 @@
 /* Drive Health (components/drive-health.js): the drives on the left, the chosen one on the right. */
-.drive-health-window { width: min(980px, 94vw); height: min(680px, 86vh); flex-direction: column; }
-/* solid background: shared with the file manager (25-mobile-ergonomics.css) */
+.drive-health-window { width: min(980px, 94vw); height: min(680px, 86vh); display: flex; flex-direction: column; }
+/* the glass of every window (Appearance's see-through); the cards, tiles and pills on it are opaque */
+.drive-health-window > .os-window-header { background: transparent; border-bottom: 1px solid var(--kb-line-8); gap: var(--kb-space-2); }
 .dh-body { display: grid; grid-template-columns: minmax(240px, 320px) 1fr; flex: 1; min-height: 0; }
 .dh-side { border-right: 1px solid var(--track); padding: 12px; overflow-y: auto; }
 .dh-detail { padding: 16px 20px; overflow-y: auto; }
 .dh-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .dh-card {
-  width: 100%; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 10px; align-items: start; text-align: left;
+  width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: start; text-align: left;
   padding: 10px 12px; border-radius: 10px; border: 1px solid var(--track); background: var(--card); color: var(--kb-text); cursor: pointer;
 }
-.dh-card:hover, .dh-card.is-selected { border-color: var(--ok2); background: var(--card-hi); }
+.dh-card:hover, .dh-card[aria-current="true"] { border-color: var(--kb-text-accent); background: var(--card-hi); }
 .dh-card-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .dh-card-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dh-card-meta, .dh-sub, .dh-when, .dh-hint { color: var(--muted); font-size: var(--kb-fs-xs, 12px); }
 .dh-card-summary { font-size: 13px; }
 .dh-asleep { margin-left: 6px; padding: 0 6px; border-radius: 6px; background: var(--track); font-size: var(--kb-fs-xs); }
 .dh-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: var(--muted); }
-.dh-pill { padding: 2px 10px; border-radius: 999px; font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; background: var(--track); }
-.is-ok .dh-dot, .dh-pill.is-ok, .is-ok > .dh-pill, .is-ok > .dh-card-side > .dh-pill { background: var(--ok2, #10b981); }
-.is-watch .dh-dot, .dh-pill.is-watch, .is-watch > .dh-pill, .is-watch > .dh-card-side > .dh-pill { background: var(--warn); }
-/* three colours, with the word beside them: "replace soon" is amber like "watch" (SET-09) */
-.is-soon .dh-dot, .dh-pill.is-soon, .is-soon > .dh-pill, .is-soon > .dh-card-side > .dh-pill { background: var(--warn); }
-.is-now .dh-dot, .dh-pill.is-now, .is-now > .dh-pill, .is-now > .dh-card-side > .dh-pill { background: var(--crit); }
-.dh-pill.is-ok, .is-ok > .dh-pill, .dh-pill.is-watch, .is-watch > .dh-pill, .dh-pill.is-soon, .is-soon > .dh-pill,
-.is-ok > .dh-card-side > .dh-pill, .is-watch > .dh-card-side > .dh-pill, .is-soon > .dh-card-side > .dh-pill { color: #111; }
-.dh-pill.is-now, .is-now > .dh-pill, .is-now > .dh-card-side > .dh-pill { color: var(--kb-text-strong); }
+.dh-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; border: 1.5px solid transparent; font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; background: var(--track); color: var(--kb-text); }
+/* the word always beside the colour: Healthy green, Keep an eye on it an amber outline, Replace soon filled
+   amber (both amber on purpose, SET-09), red only for failing or too hot, Asleep grey, Can't read dashed */
+.dh-pill.is-ok { background: color-mix(in srgb, var(--ok2) 18%, var(--card)); color: var(--kb-text-ok, var(--ok2)); }
+.dh-pill.is-watch { background: var(--card); border-color: var(--warn); color: var(--kb-text-warn, var(--warn)); }
+.dh-pill.is-soon { background: var(--warn); color: #111; }
+.dh-pill.is-now { background: var(--crit); color: var(--kb-text-strong); }
+.dh-pill.is-asleep { background: var(--track); color: var(--kb-text-soft, var(--muted)); }
+.dh-pill.is-unknown { background: var(--card); border-color: var(--muted); border-style: dashed; color: var(--kb-text-soft, var(--muted)); }
+.dh-moon { width: 12px; height: 12px; flex: none; fill: currentColor; }
 .dh-overall { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--card); border-left: 4px solid var(--muted); font-weight: 700; }
-.dh-overall.is-ok { border-left-color: var(--ok2, #10b981); }
-.dh-overall.is-watch { border-left-color: var(--warn); }
-.dh-overall.is-soon { border-left-color: var(--crit); }
+.dh-overall.is-ok { border-left-color: var(--ok2); }
+.dh-overall.is-watch, .dh-overall.is-soon { border-left-color: var(--warn); }
+.dh-overall.is-now { border-left-color: var(--crit); }
 .dh-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .dh-title { margin: 0; font-size: 18px; }
 .dh-note { margin: 12px 0; padding: 10px 12px; border-radius: 10px; background: var(--card); border: 1px dashed var(--track); }
@@ -39,11 +41,11 @@
 .dh-finding.is-watch { border-left-color: var(--warn); }
 .dh-finding.is-soon { border-left-color: var(--warn); }
 .dh-finding.is-now { border-left-color: var(--crit); }
-.dh-findings.is-info .dh-finding { opacity: 0.8; }
+.dh-findings.is-info .dh-finding { color: var(--kb-text-soft, var(--muted)); }
 .dh-finding-title { font-weight: 700; }
 .dh-finding-detail { margin: 4px 0; color: var(--kb-text-soft, var(--muted)); }
 .dh-finding-action .btn-pill-toggle { margin-left: 8px; }
-.dh-allgood { margin: 0; color: var(--ok2, #10b981); font-weight: 700; }
+.dh-allgood { margin: 0; color: var(--kb-text-ok, var(--ok2)); font-weight: 700; }
 .dh-test-buttons { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
 .dh-test { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; padding: 6px 10px; border-radius: 8px; background: var(--card); }
 .dh-test.is-now { color: var(--crit); }
@@ -234,7 +236,7 @@ button.dh-bay:hover, button.dh-bay:focus-visible { background: var(--card-hi); }
 :root body.phone-shell .drive-health-window:not(.dh-show-detail) .dh-detail { display: none; }
 :root body.phone-shell .drive-health-window.dh-show-detail .dh-side { display: none; }
 :root body.phone-shell .drive-health-window .dh-detail { padding: 12px 16px; }
-:root body.phone-shell .drive-health-window .dh-back { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; margin-bottom: 8px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--kb-line-strong); background: var(--card); color: var(--kb-text); font: inherit; font-weight: 600; }
+:root body.phone-shell .drive-health-window .dh-back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-bottom: 8px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--kb-line-strong); background: var(--card); color: var(--kb-text); font: inherit; font-weight: 600; }
 :root body.phone-shell .drive-health-window .dh-back::before { content: "‹"; font-size: 20px; line-height: 1; }
 :root body.phone-shell .drive-health-window .dh-summary { grid-template-columns: minmax(0, 1fr); }
 :root body.phone-shell .drive-health-window .dh-score { display: flex; align-items: center; gap: 12px; text-align: left; }

@@ -89,7 +89,7 @@ describe('Drive Health window, rebuilt', () => {
     expect(pane.querySelector('.dh-score-value').textContent).toBe('41');
     expect(pane.querySelector('[data-dh-line="model"]').textContent).toContain('0.94%');
     expect(pane.querySelector('.dh-badge').textContent).toBe('Warranty ends in 12 days');
-    expect(document.querySelector('.dh-card .dh-card-score').textContent).toBe('41');
+    expect(document.querySelector('.dh-card .dh-pill').textContent).toBe('Replace soon'); // the word, no second score
     expect(api.get).toHaveBeenCalledWith('/api/disk/smart_tests?dev=sdb&limit=50');
   });
 

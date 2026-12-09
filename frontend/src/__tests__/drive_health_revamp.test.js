@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import {
-  fleetHtml,
   detailHtml,
   kindText,
   aboutHtml,
@@ -13,32 +12,6 @@ import {
 import { scale, lineChart } from '../components/drive-charts.js';
 
 describe('Drive Health revamp', () => {
-  it('sums up the fleet', () => {
-    const html = fleetHtml([
-      { dev: 'sda', capacity_bytes: 4e12, temp: 36, power_on_hours: 17532 },
-      { dev: 'sdb', capacity_bytes: 4e12, temp: 41, power_on_hours: 8766, asleep: true },
-    ]);
-    expect(html).toContain('warmest sdb at 41 °C');
-    expect(html).toContain('oldest sda, 2 years on');
-    expect(html).toContain('1 asleep');
-    expect(fleetHtml([])).toBe('');
-  });
-
-  it('names the oldest drive only with a number of years', () => {
-    // a disk without SMART reports no hours, only words: "oldest vda, years on" was said of it
-    const noHours = fleetHtml([
-      { dev: 'vda', capacity_bytes: 24e9, power_on_hours: 'N/A (Flash Media)' },
-      { dev: 'vdb', capacity_bytes: 2e9, power_on_hours: null },
-    ]);
-    expect(noHours).not.toContain('oldest');
-    expect(fleetHtml([{ dev: 'sda', power_on_hours: 3 }])).not.toContain('oldest'); // rounds to 0 years
-    const mixed = fleetHtml([
-      { dev: 'vda', power_on_hours: 'N/A' },
-      { dev: 'sda', power_on_hours: '17532' },
-    ]);
-    expect(mixed).toContain('oldest sda, 2 years on');
-  });
-
   it("offers no self-test on a virtual machine's disk", () => {
     const tests = { history: [], active_test: null };
     const real = detailHtml({ dev: 'sda', model: 'Example HDD' }, { drive_health: {} }, tests);

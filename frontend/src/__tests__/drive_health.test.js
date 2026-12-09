@@ -86,18 +86,26 @@ describe('Drive Health', () => {
   });
   afterEach(() => dh._test.reset());
 
-  it('sums up the drives, worst news first', () => {
-    expect(dh.overallHtml({ drives: [], counts: {} })).toContain('No drives found');
-    expect(dh.overallHtml(DRIVES)).toContain('1 drive needs action');
-    expect(dh.overallHtml({ drives: DRIVES.drives, counts: { watch: 2 } })).toContain('2 are worth watching');
-    expect(dh.overallHtml({ drives: DRIVES.drives, counts: { ok: 2 } })).toContain('All 2 drives are healthy');
+  it('sums up the drives in one sentence, worst news first, by name', () => {
+    expect(dh.overallHtml({ drives: [] })).toContain('No drives found');
+    const one = dh.overallHtml(DRIVES);
+    expect(one).toContain('Needs attention now: Old Disk.');
+    expect(one).toContain('The other drive shows no warning signs.');
+    expect(one).toContain('is-now');
+    const fine = DRIVES.drives.map((d) => ({ ...d, verdict: 'ok', findings: [] }));
+    expect(dh.overallHtml({ drives: fine })).toContain('No drive shows warning signs.');
+    const bays = new Map([['sdc', { label: 'Bay 3', dev: 'sdc' }]]);
+    expect(dh.overallHtml(DRIVES, bays)).toContain('Needs attention now: Bay 3.');
   });
 
-  it('shows each drive with its verdict and marks sleeping ones without waking them', () => {
+  it('shows each drive with its verdict word and marks sleeping ones without waking them', () => {
     const card = dh.driveCardHtml(DRIVES.drives[1], false);
-    expect(card).toContain('is-ok');
+    expect(card).toContain('is-asleep');
     expect(card).toContain('Asleep');
-    expect(card).toContain('Healthy');
+    expect(card).toContain('No warning signs when last checked.');
+    const shown = Object.assign(document.createElement('ul'), { innerHTML: card }).textContent;
+    expect(shown).not.toContain('sdb'); // a drive goes by its bay or model, not its device name
+    expect(shown).toContain('Sleepy Disk');
     expect(dh.driveCardHtml(DRIVES.drives[0], true)).toContain('aria-current="true"');
   });
 
@@ -115,13 +123,17 @@ describe('Drive Health', () => {
     expect(html).not.toContain('<img');
   });
 
-  it('opens on the worst drive, lists all of them and loads its details', async () => {
+  it('opens on the overview, lists all drives, and a drive opens with its details', async () => {
     routeGet();
     await dh.openDriveHealth();
     const win = document.getElementById('drive-health-window');
     expect(win.hidden).toBe(false);
-    expect(win.querySelectorAll('[data-dh-dev]').length).toBe(2);
-    expect(win.querySelector('#dh-overall').textContent).toContain('1 drive needs action');
+    expect(win.querySelectorAll('#dh-list [data-dh-dev]').length).toBe(2);
+    expect(win.querySelector('#dh-overall').textContent).toContain('Needs attention now: Old Disk.');
+    expect(win.querySelector('#dh-detail').dataset.view).toBe('home');
+    expect(win.querySelector('[data-dh-nav="home"]').getAttribute('aria-current')).toBe('page');
+    expect(api.get.mock.calls.some(([u]) => u.startsWith('/api/disk_detail'))).toBe(false);
+    await dh.selectDrive('sdc');
     const detail = win.querySelector('#dh-detail');
     expect(detail.textContent).toContain('8 sectors could not be read');
     expect(detail.textContent).toContain('smartctl output');
@@ -137,7 +149,7 @@ describe('Drive Health', () => {
       if (url.startsWith('/api/storage/smart/schedule')) return null;
       return plain(url, opts);
     });
-    await dh.openDriveHealth();
+    await dh.openDriveHealth('sdc');
     for (let i = 0; i < 5; i++) await flush();
     const win = document.getElementById('drive-health-window');
     expect(api.get).toHaveBeenCalledWith('/api/drives/history?dev=sdc&days=30');
@@ -183,7 +195,7 @@ describe('Drive Health', () => {
       if (url.startsWith('/api/disk_detail')) return { model: 'Old Disk', is_standby: false, metrics: {}, raw: '' };
       throw new Error(`unexpected ${url}`);
     });
-    await dh.openDriveHealth();
+    await dh.openDriveHealth('sdc');
     await new Promise((r) => setTimeout(r, 0));
     const urls = api.get.mock.calls.map(([u]) => u).filter((u) => u.startsWith('/api/drives/health'));
     expect(urls).toEqual(['/api/drives/health', '/api/drives/health?refresh=1']);
@@ -205,7 +217,7 @@ describe('Drive Health', () => {
   it('starts a long test from a finding and says it keeps running', async () => {
     routeGet();
     api.post.mockResolvedValue({ status: 'started' });
-    await dh.openDriveHealth();
+    await dh.openDriveHealth('sdc');
     document.querySelector('.dh-finding [data-dh-test="long"]').click();
     await flush();
     expect(api.post).toHaveBeenCalledWith('/api/disk/smart_test', { dev: 'sdc', test_type: 'long' });
@@ -222,7 +234,7 @@ describe('Drive Health', () => {
         ],
       },
     });
-    await dh.openDriveHealth();
+    await dh.openDriveHealth('sdc');
     const detail = document.getElementById('dh-detail');
     expect(detail.querySelector('.dh-progress').textContent).toContain('70% left');
     expect(detail.querySelector('.dh-test-buttons [data-dh-test="short"]').disabled).toBe(true);
@@ -233,15 +245,22 @@ describe('Drive Health', () => {
     expect(rows[1].textContent).toContain('read failure');
   });
 
-  it('says so when the drives cannot be read', async () => {
+  it('says so when the drives cannot be read, and Try again reads them again', async () => {
     api.get.mockRejectedValue(new Error('down'));
     await dh.openDriveHealth();
     expect(document.getElementById('dh-list').textContent).toContain('Could not read the drives');
+    expect(document.getElementById('dh-detail').textContent).toContain('Could not read the drives');
+    routeGet();
+    document.querySelector('#dh-list [data-dh-retry]').click();
+    for (let i = 0; i < 3; i++) await flush();
+    expect(api.get).toHaveBeenCalledWith('/api/drives/health?refresh=1');
+    expect(document.querySelectorAll('#dh-list [data-dh-dev]').length).toBe(2);
   });
 
   it('opens from everything that opened the old S.M.A.R.T. window', async () => {
     routeGet();
-    dh.initDriveHealth();
+    const { initDriveHealthLazy } = await import('../direct-loaders.js');
+    initDriveHealthLazy();
     KibotoEventBus.emit('modal:smart:open', { dev: '/dev/sdc', forceWake: true });
     await flush();
     await flush();
@@ -282,7 +301,8 @@ describe('Drive Health', () => {
     expect(page).toContain('<use href="#i-disk"/>');
     const { installDomActions } = await import('../dom-actions.js');
     routeGet();
-    dh.initDriveHealth();
+    const { initDriveHealthLazy } = await import('../direct-loaders.js');
+    initDriveHealthLazy();
     document.body.insertAdjacentHTML('beforeend', '<div id="dh-desktop-icon" data-action="open-drive-health"></div>');
     installDomActions();
     document.getElementById('dh-desktop-icon').click();
@@ -402,8 +422,8 @@ describe("Drive Health in the reader's language", () => {
     expect(dh.findingHtml({ code: 'brand_new', title: 'A new rule', detail: 'd', action: 'a' })).toContain(
       'A new rule'
     );
-    expect(dh.driveCardHtml({ dev: 'sdc', verdict: 'ok', label: 'Healthy', summary: 'Server words' }, false)).toContain(
-      'Server words'
-    );
+    expect(
+      dh.driveCardHtml({ dev: 'sdc', verdict: 'watch', label: 'Keep an eye on it', summary: 'Server words' }, false)
+    ).toContain('Server words');
   });
 });

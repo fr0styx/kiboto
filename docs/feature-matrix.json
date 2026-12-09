@@ -215,7 +215,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "One verdict and a 0-100 score per drive; how often drives with the same counters failed in Backblaze's fleet, and its model's published failure rate; read and write errors from the kernel log and the pools; when an SSD will be worn out; a reminder 30 days before a warranty ends; a 90-day timeline; and, if turned on, a monthly drive report. Never wakes a sleeping drive."
+          "note": "One verdict and a 0-100 score per drive; how often drives with the same counters failed in Backblaze's fleet, and its model's published failure rate; read and write errors from the kernel log and the pools; when an SSD will be worn out; a reminder 30 days before a warranty ends; a 90-day timeline; and, if turned on, a monthly drive report. The first page says every drive's state in one sentence and shows the bays as they sit in the box, each drive named by its bay with its verdict word (a sleeping drive with a known problem keeps it, with its last reading's time), the temperature now and what changed lately. Never wakes a sleeping drive."
         },
         {
           "id": "drive_burn_in",

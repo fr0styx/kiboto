@@ -16,3 +16,71 @@
 .dhe-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .dhe-entry.is-ok { color: var(--muted); }
 .dhe-count { font-variant-numeric: tabular-nums; color: var(--muted); }
+
+/* Drive Health redesign: the title bar's labelled buttons and last check, the side's sentence and
+   views, and the home page (bays with verdict words, temperature now, what changed) */
+.dh-checked { margin-left: auto; font-size: var(--kb-fs-xs); color: var(--muted); white-space: nowrap; }
+.dh-hbtn {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--kb-radius-sm);
+  border: 1px solid var(--kb-line-strong, var(--track)); background: var(--card); color: var(--kb-text); font: inherit;
+  font-size: var(--kb-fs-sm); font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.dh-hbtn:hover, .dh-hbtn:focus-visible { background: var(--card-hi); }
+.dh-hbtn[disabled] { cursor: progress; color: var(--muted); }
+.dh-hbtn-icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dh-fresh { margin: var(--kb-space-2) 0 0; font-size: var(--kb-fs-xs); color: var(--muted); }
+.dh-fresh:empty { display: none; }
+.dh-fresh-checked { display: none; }
+.dh-nav { display: flex; flex-direction: column; gap: 4px; margin-top: var(--kb-space-2); }
+.dh-nav-btn {
+  display: flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: var(--kb-radius-sm); border: 1px solid transparent;
+  background: transparent; color: var(--kb-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer;
+}
+.dh-nav-btn:hover, .dh-nav-btn:focus-visible { background: var(--card); }
+.dh-nav-btn[aria-current="page"] { background: var(--card-hi); border-color: var(--kb-text-accent); }
+.dh-card-side .dh-temp { font-size: var(--kb-fs-xs); color: var(--muted); }
+.dh-temp { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.dh-temp.is-asleep { color: var(--muted); }
+.dh-failed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-space-2); }
+.dh-link { padding: 0; border: 0; background: none; color: var(--kb-text-accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.dh-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--kb-space-2); }
+.dh-tile {
+  width: 100%; height: 100%; min-height: 112px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  padding: 10px 12px; border-radius: var(--kb-radius); border: 1px solid var(--track); background: var(--card);
+  color: var(--kb-text); font: inherit; text-align: left;
+}
+button.dh-tile { cursor: pointer; }
+button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi); }
+.dh-tile.is-watch { border-color: var(--warn); }
+.dh-tile.is-soon { border: 2px solid var(--warn); }
+.dh-tile.is-now { border: 2px solid var(--crit); }
+.dh-tile.is-unknown, .dh-tile.is-empty { border-style: dashed; }
+.dh-tile.is-empty { background: transparent; color: var(--muted); }
+.dh-tile-bay { font-weight: 700; }
+.dh-tile-kind, .dh-tile-reason { font-size: var(--kb-fs-xs); color: var(--kb-text-soft, var(--muted)); }
+.dh-tile .dh-temp { margin-top: auto; font-size: var(--kb-fs-sm); }
+.dh-temps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dh-temp-row { display: grid; grid-template-columns: minmax(80px, 9em) minmax(0, 1fr) auto; gap: var(--kb-space-2); align-items: center; font-size: var(--kb-fs-sm); }
+.dh-temp-bar { width: 100%; height: 10px; }
+.dh-temp-row.is-asleep .dh-temp-name, .dh-temp-row.is-asleep .dh-temp-bar { color: var(--muted); }
+.dh-temp-row.is-watch .dh-temp-val { color: var(--kb-text-warn, var(--warn)); }
+.dh-temp-row.is-now .dh-temp-val { color: var(--kb-text-crit, var(--crit)); font-weight: 700; }
+.dh-changes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dh-change { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--kb-space-2); padding: 6px 10px; border-radius: var(--kb-radius-sm); background: var(--card); border-left: 3px solid var(--track); font-size: var(--kb-fs-sm); }
+.dh-change.is-verdict, .dh-change.is-first_error, .dh-change.is-temperature { border-left-color: var(--warn); }
+.dh-change.is-test { border-left-color: var(--ok2); }
+.dh-change-who { font-weight: 700; }
+.dh-backups { margin-top: var(--kb-space-4); }
+
+/* Phone: the title bar's buttons keep only their icon (the words stay for screen readers), the
+   last check moves above the list, and every target is at least 44 px */
+:root body.phone-shell .drive-health-window .dh-checked { display: none; }
+:root body.phone-shell .drive-health-window .dh-fresh-checked { display: inline; }
+:root body.phone-shell .drive-health-window .dh-hbtn { width: 44px; height: 44px; padding: 0; justify-content: center; }
+:root body.phone-shell .drive-health-window .dh-hbtn-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:root body.phone-shell .drive-health-window .dh-nav-btn,
+:root body.phone-shell .drive-health-window .btn-pill-toggle,
+:root body.phone-shell .drive-health-window .dh-link { min-height: 44px; }
+:root body.phone-shell .drive-health-window .dh-tiles { grid-template-columns: minmax(0, 1fr); }
+:root body.phone-shell .drive-health-window .dh-tile { min-height: 0; }
+:root body.phone-shell .drive-health-window .dh-change { grid-template-columns: minmax(0, 1fr); }
