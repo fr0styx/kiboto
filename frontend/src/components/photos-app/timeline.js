@@ -611,12 +611,16 @@ export class Timeline {
       () => {
         this.render();
         this.pump();
-        this.ctx.bar.classList.add('is-scrolling');
+        // The month bar is looked up again on every read; keep the one this scroll marked, so a window
+        // closed within the pause has nothing left to look up.
+        const bar = this.ctx.bar;
+        bar?.classList.add('is-scrolling');
         clearTimeout(this.calm);
-        this.calm = setTimeout(() => this.ctx.bar.classList.remove('is-scrolling'), 1200);
+        this.calm = setTimeout(() => bar?.classList.remove('is-scrolling'), 1200);
       },
       opts
     );
+    opts.signal?.addEventListener('abort', () => clearTimeout(this.calm), { once: true });
     vt.addEventListener(
       'error',
       (e) => /** @type {Element} */ (e.target).closest?.('.pa-tile')?.classList.add('is-plain'),

@@ -344,6 +344,21 @@ describe('the Days grid', () => {
     expect(tl.dayShort('2024-03')).toBe(monthTitle('2024-03'));
   });
 
+  it('leaves nothing behind when the timeline closes right after a scroll', async () => {
+    library(['2024-03', '2024-01'], 6);
+    const t = await open();
+    await scroll(t.months[1].top + 200);
+    expect(document.querySelector('[data-pa-mbar]').classList.contains('is-scrolling')).toBe(true);
+    const errors = [];
+    const onError = (e) => errors.push(e);
+    window.addEventListener('error', onError);
+    tl.stopTimeline();
+    document.body.innerHTML = '';
+    await new Promise((r) => setTimeout(r, 1300));
+    window.removeEventListener('error', onError);
+    expect(errors).toEqual([]);
+  });
+
   it('draws thumbnails only from Kib’s index and leaves a photo without one a plain tile', async () => {
     library(['2024-03'], 6, { thumb: (o) => o !== 2 });
     await open();

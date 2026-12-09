@@ -1146,6 +1146,8 @@ Links to #/activity open the Activity app instead of Performance.
 
 Activity says how long entries are really kept, following the security log's retention setting, and My activity names every role that can read it, Storage admins included.
 
+Photos: closing the window right after scrolling the timeline no longer leaves an error behind.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 
