@@ -87,11 +87,23 @@ describe("a person's page (SET-19)", () => {
       storage_quota_bytes: 0,
       signin_hours: { days: [0], start: '07:00', end: '20:00' },
     });
+    // a new role is asked first, saying what it can do (Settings audit)
+    const yes = async () => {
+      await vi.waitFor(() => expect(showConfirmToast).toHaveBeenCalled());
+      const [title, msg, onYes, , opts] = showConfirmToast.mock.calls.at(-1);
+      expect(title).toBe('Change their role?');
+      expect(msg).toBe('Lea becomes: Family member.');
+      expect(opts).toMatchObject({ destructive: false });
+      showConfirmToast.mockClear();
+      onYes();
+    };
     apiFetch.mockResolvedValueOnce({ ok: true, json: async () => ({}) });
     form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await yes();
     await vi.waitFor(() => expect(d.reload).toHaveBeenCalled());
     apiFetch.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ detail: 'bad email' }) });
     form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await yes();
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Error: bad email', 'error'));
   });
 

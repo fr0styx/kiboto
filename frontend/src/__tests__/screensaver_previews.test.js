@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../management-dom.js', () => ({ onManagementDom: vi.fn() }));
-vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
+vi.mock('../toast.js', () => ({ showToast: vi.fn(), showDangerConfirm: vi.fn((_t, _m, yes) => yes()) }));
 const runArt = vi.fn(() => vi.fn());
 vi.mock('../components/screensaver-art.js', () => ({
   RENDERERS: { matrix_rain: 1, aurora: 1, blank: 1 },

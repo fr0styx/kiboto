@@ -11,6 +11,7 @@ vi.mock('../api.js', async (orig) => ({
 vi.mock('../toast.js', () => ({
   showToast: vi.fn(),
   showConfirmToast: vi.fn(),
+  showDangerConfirm: vi.fn(),
   showPromptToast: vi.fn(),
   showBottomSheet: vi.fn(),
 }));
@@ -31,7 +32,10 @@ vi.mock('../components/share-access.js', () => ({
       .map((s) => `<select data-add-user-share="${s.name}"><option value="read" selected>r</option></select>`)
       .join(''),
 }));
-vi.mock('../components/invites-admin.js', () => ({ renderInvites: vi.fn() }));
+vi.mock('../components/invites-admin.js', () => ({
+  renderInvites: vi.fn(),
+  askRevokeInvite: vi.fn((go) => go()), // asked in invites-admin.js (secfix_settings_confirms.test.js)
+}));
 vi.mock('../management-dom.js', () => ({ onManagementDom: (fn) => fn() }));
 vi.mock('../utils.js', async (orig) => ({ ...(await orig()), copyText: vi.fn() }));
 
@@ -128,6 +132,28 @@ describe('People pane (users.js)', () => {
     await vi.waitFor(() => expect(api.delete).toHaveBeenCalledWith('/api/invites/i9'));
     api.get.mockRejectedValueOnce(new Error('403'));
     expect(await users.waitingInvites()).toEqual([]);
+  });
+
+  it('turning an account off asks first; turning it on does not (Settings audit)', async () => {
+    const { showDangerConfirm } = await import('../toast.js');
+    apiFetch.mockResolvedValue(reply({ users: PEOPLE }));
+    await users.loadUsersList();
+    apiFetch.mockClear();
+    const asked = users.toggleUserStatus('u2', 'disabled');
+    const [title, msg, , onNo, opts] = showDangerConfirm.mock.calls.at(-1);
+    expect(title).toBe('Turn off this account?');
+    expect(msg).toContain('bob is signed out everywhere');
+    expect(opts).toMatchObject({ okText: 'Turn off the account' });
+    onNo();
+    expect(await asked).toBe(false);
+    expect(apiFetch).not.toHaveBeenCalled();
+    const again = users.toggleUserStatus('u2', 'disabled');
+    showDangerConfirm.mock.calls.at(-1)[2]();
+    await again;
+    expect(JSON.parse(apiFetch.mock.calls[0][1].body)).toEqual({ status: 'disabled' });
+    showDangerConfirm.mockClear();
+    await users.toggleUserStatus('u2', 'active');
+    expect(showDangerConfirm).not.toHaveBeenCalled();
   });
 
   it('shows the admin-only note, a failure and the empty state', async () => {

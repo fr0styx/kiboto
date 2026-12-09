@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../api.js', () => ({ api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() } }));
-vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
+vi.mock('../toast.js', () => ({ showToast: vi.fn(), showDangerConfirm: vi.fn((_t, _m, yes) => yes()) }));
 const { api } = await import('../api.js');
 const toast = await import('../toast.js');
 const { publicAppsHtml, loadPublicAppsCard } = await import('../components/management/public-apps.js');

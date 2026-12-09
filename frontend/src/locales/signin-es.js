@@ -125,6 +125,7 @@ export default {
   "err.start_pins_invalid": "Esas apps fijadas no se pueden guardar.",
   "err.start_role_invalid": "Eso no es un rol.",
   "err.start_role_not_found": "No hay ningún rol con ese nombre.",
+  "err.terms_not_accepted": "HTTPS en casa no se activó: primero hay que aceptar el Acuerdo de suscriptor de Let's Encrypt. Actívalo de nuevo y acepta.",
   "err.timeout": "El servidor no respondió a tiempo.",
   "err.too_large": "Esta imagen es demasiado grande (20 MB como máximo).",
   "err.too_many_pixels": "Esta imagen tiene demasiados píxeles.",

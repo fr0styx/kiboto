@@ -177,6 +177,7 @@ describe('Batch 3: Dock Magnification, Spatial Placement & Workspace Insets', ()
 
     // Click reset to defaults
     resetBtn.click();
+    document.getElementById('confirm-toast-ok').click(); // resets ask first (Settings audit)
     const current = getDockSettings();
     expect(current.position).toBe('bottom');
     expect(current.magnification).toBe(true);

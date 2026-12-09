@@ -14,7 +14,7 @@ import { fitMiniPreviewScale, syncMiniPreviewTelemetry } from './mini-preview.js
 import { t } from '../i18n.js';
 import { formatDateTime, formatFixed } from '../format.js';
 import { escapeHtml, copyTextToClipboard } from '../utils.js';
-import { showToast, showActionToast, showPromptToast, showConfirmToast } from '../toast.js';
+import { showToast, showActionToast, showPromptToast, showConfirmToast, showDangerConfirm } from '../toast.js';
 import { applyGlassSettings, applyWallpaperReadability } from './wallpapers.js';
 import { applyDockSettings } from './dock.js';
 import { initGlassTimePickers } from './time-picker.js';
@@ -1104,76 +1104,103 @@ export function exportThemeBundle() {
   showToast(t('settings.theme_exported', 'Theme exported successfully!'), 'success');
 }
 
+/** Appearance's resets change a person's look at once: each asks first, saying what goes back
+ *  (Settings audit). The red button says "Reset". */
+function askReset(title, msg, go) {
+  showDangerConfirm(title, msg, go, null, { okText: t('settings.reset_ok', 'Reset') });
+}
+
+/** A saved look replaces the person's own at once, with no Undo: asked first (Settings audit). */
 export function importThemeBundle(file) {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = (e) => {
+    let data;
     try {
-      const data = JSON.parse(String(e.target.result));
+      data = JSON.parse(String(e.target.result));
       if (!data || (!['kiboto-theme', OLD_THEME_FORMAT].includes(data.format) && !data.theme)) {
         throw new Error('Invalid theme file format. Expected a .kiboto-theme.json bundle.');
       }
-
-      // Snapshot current state for undo
-      takeAppearanceSnapshot();
-
-      // Apply theme
-      const targetTheme = data.look?.theme || data.theme || 'lagoon';
-      const targetAccent = data.custom_accent !== undefined ? data.custom_accent : '';
-      if (data.look) storeLook(normalizeLook(data.look));
-      applyDesktopTheme(targetTheme, targetAccent);
-      saveDesktopThemeToServer(targetTheme, targetAccent);
-
-      // Apply glass
-      if (data.glass) {
-        applyGlassSettings(
-          data.glass.blur ?? 24,
-          data.glass.opacity ?? 72,
-          data.glass.radius ?? '12px',
-          data.glass.glow ?? false,
-          true
-        );
-      }
-
-      // Apply wallpaper readability
-      if (data.wallpaper) {
-        applyWallpaperReadability(data.wallpaper.dim ?? 15, data.wallpaper.blur ?? 0, true);
-      }
-
-      // Apply dock settings
-      if (data.dock) {
-        applyDockSettings(
-          data.dock.position || 'bottom',
-          data.dock.magnification !== false && data.dock.magnification !== 'false',
-          typeof data.dock.scale === 'number' ? data.dock.scale : 1.45,
-          data.dock.size || 'medium',
-          data.dock.autohide === true,
-          true
-        );
-      }
-
-      // Apply eco mode
-      if (data.performance) {
-        const isEco = !!data.performance.eco_mode;
-        if (isEco) document.body.setAttribute('data-performance-mode', 'eco');
-        else document.body.removeAttribute('data-performance-mode');
-        try {
-          localStorage.setItem('kiboto_eco_mode', isEco ? 'true' : 'false');
-        } catch (err) {}
-        /** @type {any} */ (window).syncWindowStyleUI?.();
-      }
-
-      syncDesktopThemeUI();
-      if (typeof window.syncDesktopTwinPreview === 'function') {
-        window.syncDesktopTwinPreview({ theme: targetTheme, accent: targetAccent });
-      }
-
-      showToast(t('settings.theme_imported', 'Theme imported successfully!'), 'success');
     } catch (err) {
       showToast(t('settings.theme_import_failed', 'Failed to import theme: ') + err.message, 'error');
+      return;
     }
+    showDangerConfirm(
+      t('settings.theme_use_title', 'Use this saved look?'),
+      t(
+        'settings.theme_use_msg',
+        'The look in {file} replaces yours: theme and colour, effects, wallpaper dimming and the dock. Export yours first to keep it.',
+        { file: file.name || '' }
+      ),
+      () => applyThemeBundle(data),
+      null,
+      { okText: t('settings.theme_use_ok', 'Use this look') }
+    );
   };
   reader.readAsText(file);
+}
+
+/** Applies a checked theme file's look, glass, readability, dock and eco mode. */
+export function applyThemeBundle(data) {
+  try {
+    // Snapshot current state for undo
+    takeAppearanceSnapshot();
+
+    // Apply theme
+    const targetTheme = data.look?.theme || data.theme || 'lagoon';
+    const targetAccent = data.custom_accent !== undefined ? data.custom_accent : '';
+    if (data.look) storeLook(normalizeLook(data.look));
+    applyDesktopTheme(targetTheme, targetAccent);
+    saveDesktopThemeToServer(targetTheme, targetAccent);
+
+    // Apply glass
+    if (data.glass) {
+      applyGlassSettings(
+        data.glass.blur ?? 24,
+        data.glass.opacity ?? 72,
+        data.glass.radius ?? '12px',
+        data.glass.glow ?? false,
+        true
+      );
+    }
+
+    // Apply wallpaper readability
+    if (data.wallpaper) {
+      applyWallpaperReadability(data.wallpaper.dim ?? 15, data.wallpaper.blur ?? 0, true);
+    }
+
+    // Apply dock settings
+    if (data.dock) {
+      applyDockSettings(
+        data.dock.position || 'bottom',
+        data.dock.magnification !== false && data.dock.magnification !== 'false',
+        typeof data.dock.scale === 'number' ? data.dock.scale : 1.45,
+        data.dock.size || 'medium',
+        data.dock.autohide === true,
+        true
+      );
+    }
+
+    // Apply eco mode
+    if (data.performance) {
+      const isEco = !!data.performance.eco_mode;
+      if (isEco) document.body.setAttribute('data-performance-mode', 'eco');
+      else document.body.removeAttribute('data-performance-mode');
+      try {
+        localStorage.setItem('kiboto_eco_mode', isEco ? 'true' : 'false');
+      } catch (err) {}
+      /** @type {any} */ (window).syncWindowStyleUI?.();
+    }
+
+    syncDesktopThemeUI();
+    if (typeof window.syncDesktopTwinPreview === 'function') {
+      window.syncDesktopTwinPreview({ theme: targetTheme, accent: targetAccent });
+    }
+
+    showToast(t('settings.theme_imported', 'Theme imported successfully!'), 'success');
+  } catch (err) {
+    showToast(t('settings.theme_import_failed', 'Failed to import theme: ') + err.message, 'error');
+  }
 }
 
 function takeAppearanceSnapshot() {
@@ -1378,12 +1405,18 @@ export function initDesktopThemeControls() {
 
   const resetBtn = $('desktop-theme-reset-accent-btn');
   if (resetBtn) {
-    resetBtn.addEventListener('click', () => {
-      ownAccent();
-      applyDesktopTheme(state.desktopTheme, '');
-      saveDesktopThemeToServer(state.desktopTheme, '');
-      syncDesktopThemeUI();
-    });
+    resetBtn.addEventListener('click', () =>
+      askReset(
+        t('settings.reset_accent_title', 'Back to the theme colour?'),
+        t('settings.reset_accent_msg', 'The colour you chose goes, and the theme shows its own colour again.'),
+        () => {
+          ownAccent();
+          applyDesktopTheme(state.desktopTheme, '');
+          saveDesktopThemeToServer(state.desktopTheme, '');
+          syncDesktopThemeUI();
+        }
+      )
+    );
   }
 
   // "Match my wallpaper" (APP-D): on, the wallpaper's colour becomes the accent now and at each change
@@ -1430,11 +1463,27 @@ export function initDesktopThemeControls() {
   // Hook Restore Defaults with Undo
   const resetAllBtn = $('theme-reset-all-btn');
   if (resetAllBtn) {
-    resetAllBtn.addEventListener('click', () => {
-      restoreAppearanceDefaultsWithUndo();
-    });
+    resetAllBtn.addEventListener('click', () =>
+      askReset(
+        t('settings.reset_look_title', 'Reset the look?'),
+        t(
+          'settings.reset_look_msg',
+          "Theme, mode and colour, the effects, wallpaper dimming and the energy-saving window style go back to Kiboto's defaults. You can undo it for 10 seconds."
+        ),
+        restoreAppearanceDefaultsWithUndo
+      )
+    );
   }
-  $('desktop-reset-btn')?.addEventListener('click', () => restoreDesktopDefaultsWithUndo());
+  $('desktop-reset-btn')?.addEventListener('click', () =>
+    askReset(
+      t('settings.reset_desktop_title', 'Reset the desktop?'),
+      t(
+        'settings.reset_desktop_msg',
+        "The dock's place, size, magnifying and hiding go back to Kiboto's defaults. You can undo it for 10 seconds."
+      ),
+      restoreDesktopDefaultsWithUndo
+    )
+  );
 
   KibotoEventBus.on('desktop_theme:changed', () => {
     syncDesktopThemeUI();
@@ -2106,9 +2155,23 @@ whenDomReady(() =>
     const created = document.getElementById('api-token-created');
 
     if (btnGen && inputName) {
-      btnGen.addEventListener('click', async () => {
+      btnGen.addEventListener('click', () => {
         const name = inputName.value.trim();
         if (!name) return;
+        if (inputKind?.value !== 'full') return generate(name);
+        showDangerConfirm(
+          t('tokens.full_title', 'Make a token that can do everything?'),
+          t(
+            'tokens.full_msg',
+            'Whatever holds "{name}" can do everything you can: read and delete files, change settings and people, for as long as the token lasts. Give it only to a tool you trust completely.',
+            { name }
+          ),
+          () => generate(name),
+          null,
+          { okText: t('tokens.full_ok', 'Make the token') }
+        );
+      });
+      async function generate(name) {
         const folders = parseTokenFolders(inputFolders?.value);
 
         try {
@@ -2128,7 +2191,7 @@ whenDomReady(() =>
         } catch (err) {
           showToast(err.message, 'error');
         }
-      });
+      }
     }
   })
 );

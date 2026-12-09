@@ -223,7 +223,13 @@ def test_routes(client, auth_headers, monkeypatch):
     monkeypatch.setattr(tls_server, "stop", lambda wait=10.0: None)
     res = client.get("/api/network/https", headers=auth_headers).json()
     assert res["enabled"] is False and res["port"] == 8443 and res["serving"] is False
-    res = client.put("/api/network/https", headers=auth_headers, json={"enabled": True, "staging": True}).json()
+    # turning it on accepts the Let's Encrypt agreement: only when the request says so
+    refused = client.put("/api/network/https", headers=auth_headers, json={"enabled": True, "staging": True})
+    assert refused.status_code == 400 and refused.json()["error"] == "terms_not_accepted"
+    assert refused.json()["terms"] == acme_dns.TERMS
+    assert client.get("/api/network/https", headers=auth_headers).json()["enabled"] is False
+    on = {"enabled": True, "staging": True, "accept_terms": True}
+    res = client.put("/api/network/https", headers=auth_headers, json=on).json()
     assert res["enabled"] is True and res["staging"] is True
     monkeypatch.setattr(
         acme_dns, "issue", lambda: {**acme_dns.public_state(), "last_error": "Set up Dynamic DNS first."}

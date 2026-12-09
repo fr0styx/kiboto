@@ -5,6 +5,7 @@
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
+import { showConfirmToast } from '../toast.js';
 
 /** The status line. */
 export function httpsStatus(st) {
@@ -57,6 +58,27 @@ function html(st) {
     <div class="ddns-error" id="https-error" role="alert" hidden></div>`;
 }
 
+/** Turning it on accepts the Let's Encrypt Subscriber Agreement: said, with the agreement one
+ *  click away, and only a yes turns it on (the server refuses it without accept_terms). */
+export function askTerms(st, go) {
+  const link = `<a href="${escapeHtml(st.terms || 'https://letsencrypt.org/repository/')}">${escapeHtml(
+    t('https.terms_read', 'Read the Subscriber Agreement')
+  )}</a>`;
+  showConfirmToast(
+    t('https.ask_title', 'Turn on HTTPS at home?'),
+    `${escapeHtml(
+      t(
+        'https.ask_msg',
+        "Kiboto asks Let's Encrypt, a free certificate authority, for a certificate for {name}, and renews it by itself. Turning this on accepts the Let's Encrypt Subscriber Agreement for your household.",
+        { name: st.ddns_hostname || '' }
+      )
+    )} ${link}`,
+    go,
+    null,
+    { okText: t('https.ask_ok', 'Accept and turn on'), allowHtml: true, destructive: false }
+  );
+}
+
 export async function renderHttpsCard(mount = document.getElementById('https-card')) {
   if (!mount) return null;
   let st;
@@ -73,14 +95,21 @@ export async function renderHttpsCard(mount = document.getElementById('https-car
     err.textContent = e instanceof Error ? e.message : String(e);
     err.hidden = false;
   };
-  mount.querySelector('#https-toggle')?.addEventListener('click', async () => {
+  const turn = async (on) => {
     try {
-      await api.put('/api/network/https', { enabled: !st.enabled, staging: !!st.staging });
+      await api.put('/api/network/https', {
+        enabled: on,
+        staging: !!st.staging,
+        ...(on ? { accept_terms: true } : {}),
+      });
       await renderHttpsCard(mount);
     } catch (e) {
       fail(e);
     }
-  });
+  };
+  mount
+    .querySelector('#https-toggle')
+    ?.addEventListener('click', () => (st.enabled ? turn(false) : askTerms(st, () => turn(true))));
   mount.querySelector('#https-get')?.addEventListener('click', async (e) => {
     const btn = /** @type {HTMLButtonElement} */ (e.currentTarget);
     const label = btn.textContent;

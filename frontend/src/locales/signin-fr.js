@@ -125,6 +125,7 @@ export default {
   "err.start_pins_invalid": "Ces apps épinglées ne peuvent pas être enregistrées.",
   "err.start_role_invalid": "Ce n’est pas un rôle.",
   "err.start_role_not_found": "Il n’existe aucun rôle de ce nom.",
+  "err.terms_not_accepted": "Le HTTPS à la maison n'a pas été activé : il faut d'abord accepter le contrat d'abonné de Let's Encrypt. Activez-le à nouveau et acceptez.",
   "err.timeout": "Le serveur n'a pas répondu à temps.",
   "err.too_large": "Cette image est trop grande (20 Mo au plus).",
   "err.too_many_pixels": "Cette image a trop de pixels.",

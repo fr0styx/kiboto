@@ -318,6 +318,10 @@ Deleting an item from a shared folder's Recycle Bin for good now needs an admini
 
 Listing folders and following transfers now need a files permission, so an API token made for something else can no longer list folder names.
 
+Settings asks before changes that reach other people or the internet: a new role (saying what it can do, with a red button for administrator, storage admin and backup manager), turning an account off, revoking an invite, deleting from quarantine, turning on single sign-on or directory sign-in, a token that can do everything, taking an app off the internet and offering your home internet to your devices.
+
+Turning on HTTPS at home says that it accepts the Let's Encrypt Subscriber Agreement, with a link to it, and the server refuses to turn it on without that answer.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -1133,6 +1137,8 @@ After a whole-box restore, people with a second sign-in step can sign in at once
 A shared link with a download limit counts one download per visit, not one per piece a video player asks for, so playing a shared video no longer uses up the link.
 
 A single file over 20 GB can be uploaded in File Explorer; the 20 GB limit applies to unfinished uploads side by side.
+
+Using a saved theme file and the eight Appearance resets ask first and say what changes.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

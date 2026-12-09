@@ -65,7 +65,14 @@ describe('HTTPS at home (audit A9)', () => {
     expect(box.querySelector('#https-get')).toBeNull();
     /** @type {HTMLButtonElement} */ (box.querySelector('#https-toggle')).click();
     await flush();
-    expect(put).toHaveBeenLastCalledWith('/api/network/https', { enabled: true, staging: false });
+    expect(put).not.toHaveBeenCalled(); // asked first, with the agreement one click away
+    expect(document.getElementById('confirm-toast-msg')?.textContent).toContain('Subscriber Agreement');
+    expect(document.querySelector('#confirm-toast-msg a')?.getAttribute('href')).toBe(
+      'https://letsencrypt.org/repository/'
+    );
+    document.getElementById('confirm-toast-ok')?.click();
+    await flush();
+    expect(put).toHaveBeenLastCalledWith('/api/network/https', { enabled: true, staging: false, accept_terms: true });
     expect(box.querySelector('a')?.getAttribute('href')).toBe('https://letsencrypt.org/repository/');
     /** @type {HTMLButtonElement} */ (box.querySelector('#https-get')).click();
     await flush();

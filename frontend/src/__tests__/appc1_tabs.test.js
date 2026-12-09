@@ -6,10 +6,11 @@ vi.mock('../toast.js', () => ({
   showToast: vi.fn(),
   showActionToast: vi.fn(),
   showConfirmToast: vi.fn(),
+  showDangerConfirm: vi.fn((_title, _msg, yes) => yes()), // a theme file is used once asked
   showPromptToast: vi.fn(),
 }));
 vi.mock('../components/dock.js', () => ({ applyDockSettings: vi.fn() }));
-import { showActionToast } from '../toast.js';
+import { showActionToast, showDangerConfirm } from '../toast.js';
 import { applyDockSettings } from '../components/dock.js';
 import { showPanes, tabForPane, tabPanes } from '../components/management.js';
 import { exportThemeBundle, importThemeBundle, restoreDesktopDefaultsWithUndo } from '../components/settings.js';
@@ -85,6 +86,7 @@ describe('theme files keep the dock as the dock stores it', () => {
     );
     importThemeBundle(file);
     await vi.waitFor(() => expect(applyDockSettings).toHaveBeenCalledWith('left', false, 1.3, 'small', true, true));
+    expect(String(showDangerConfirm.mock.calls.at(-1)[1])).toContain('t.json'); // asked first, naming the file
     applyDockSettings.mockClear();
     importThemeBundle(new File([JSON.stringify({ format: 'kiboto-theme', theme: 'lagoon', dock: {} })], 'u.json'));
     await vi.waitFor(() => expect(applyDockSettings).toHaveBeenCalledWith('bottom', true, 1.45, 'medium', false, true));

@@ -125,6 +125,7 @@ export default {
   "err.start_pins_invalid": "Diese angehefteten Apps können nicht gespeichert werden.",
   "err.start_role_invalid": "Das ist keine Rolle.",
   "err.start_role_not_found": "Eine Rolle dieses Namens gibt es nicht.",
+  "err.terms_not_accepted": "HTTPS zu Hause wurde nicht eingeschaltet: Dafür müssen Sie zuerst dem Let's-Encrypt-Abonnentenvertrag zustimmen. Schalten Sie es erneut ein und stimmen Sie zu.",
   "err.timeout": "Der Server hat nicht rechtzeitig geantwortet.",
   "err.too_large": "Dieses Bild ist zu groß (höchstens 20 MB).",
   "err.too_many_pixels": "Dieses Bild hat zu viele Pixel.",

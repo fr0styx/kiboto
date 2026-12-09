@@ -11,7 +11,7 @@ import { api } from '../api.js';
 import { signedUrl } from '../signed-url.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { html, raw } from '../html.js';
-import { showToast, showPromptToast, showConfirmToast } from '../toast.js';
+import { showToast, showPromptToast, showConfirmToast, showDangerConfirm } from '../toast.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import {
@@ -597,10 +597,21 @@ export function initWallpaperReadabilityControls() {
   }
 
   if (resetBtn) {
-    resetBtn.addEventListener('click', () => {
-      applyWallpaperReadability(15, 0, true);
-      showToast(t('toast.wallpaper_readability_reset_to_defaults', 'Wallpaper readability reset to defaults'), 'info');
-    });
+    resetBtn.addEventListener('click', () =>
+      showDangerConfirm(
+        t('wpr.reset_title', 'Reset dimming and blur?'),
+        t('wpr.reset_msg', "The wallpaper's dimming and blur go back to Kiboto's defaults."),
+        () => {
+          applyWallpaperReadability(15, 0, true);
+          showToast(
+            t('toast.wallpaper_readability_reset_to_defaults', 'Wallpaper readability reset to defaults'),
+            'info'
+          );
+        },
+        null,
+        { okText: t('settings.reset_ok', 'Reset') }
+      )
+    );
   }
 }
 
@@ -785,14 +796,25 @@ export function initGlassControls() {
   syncWindowStyleUI();
 
   if (resetBtn) {
-    resetBtn.addEventListener('click', () => {
-      document.body.removeAttribute('data-performance-mode');
-      try {
-        localStorage.removeItem('kiboto_eco_mode');
-      } catch (e) {}
-      applyGlassSettings(24, 72, '12px', false, true);
-      syncWindowStyleUI();
-      showToast(t('toast.glass_and_visual_effects_reset_to', 'Glass and visual effects reset to defaults'), 'info');
-    });
+    resetBtn.addEventListener('click', () =>
+      showDangerConfirm(
+        t('effects.reset_title', 'Reset the effects?'),
+        t(
+          'effects.reset_msg',
+          "The window style, see-through, blur, corners and glow go back to Kiboto's defaults, and energy saving goes off."
+        ),
+        () => {
+          document.body.removeAttribute('data-performance-mode');
+          try {
+            localStorage.removeItem('kiboto_eco_mode');
+          } catch (e) {}
+          applyGlassSettings(24, 72, '12px', false, true);
+          syncWindowStyleUI();
+          showToast(t('toast.glass_and_visual_effects_reset_to', 'Glass and visual effects reset to defaults'), 'info');
+        },
+        null,
+        { okText: t('settings.reset_ok', 'Reset') }
+      )
+    );
   }
 }

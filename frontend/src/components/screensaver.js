@@ -4,7 +4,7 @@
  * idle inactivity timers, OLED burn-in drift protection, and wake-to-lock capabilities.
  */
 import { onManagementDom } from '../management-dom.js';
-import { showToast } from '../toast.js';
+import { showDangerConfirm, showToast } from '../toast.js';
 import { state } from '../state.js';
 import { KibotoEventBus } from '../event-bus.js';
 
@@ -356,27 +356,38 @@ export function initScreensaverSettingsControls() {
   }
 
   if (resetBtn) {
-    resetBtn.addEventListener('click', () => {
-      applyScreensaverSettings(true, 10, 'matrix_rain', false, true);
-      applyScreensaverMotion(SPEEDS.normal, AMOUNTS.normal);
-      for (const id of ['screensaver-speed', 'screensaver-amount']) {
-        const input = /** @type {HTMLInputElement | null} */ (document.getElementById(id));
-        if (input) input.value = '1';
-      }
-      _restartPreviews();
-      if (enableToggle) enableToggle.checked = true;
-      if (timeoutSelect) timeoutSelect.value = '10';
-      if (lockToggle) lockToggle.checked = false;
-      styleCards.forEach((c) => {
-        const isMatrix = c.getAttribute('data-mode') === 'matrix_rain';
-        c.classList.toggle('active', isMatrix);
-        c.setAttribute('aria-checked', isMatrix ? 'true' : 'false');
-      });
-      showToast(
-        t('toast.screensaver_settings_restored_to_defaults', 'Screensaver settings restored to defaults'),
-        'success'
-      );
-    });
+    resetBtn.addEventListener('click', () =>
+      showDangerConfirm(
+        t('mgmt.screensaver_reset_title', 'Reset the screen saver?'),
+        t(
+          'mgmt.screensaver_reset_msg',
+          "The screen saver goes back to Kiboto's defaults: on after 10 minutes, the falling letters, normal speed, and no sign-in when it ends."
+        ),
+        () => {
+          applyScreensaverSettings(true, 10, 'matrix_rain', false, true);
+          applyScreensaverMotion(SPEEDS.normal, AMOUNTS.normal);
+          for (const id of ['screensaver-speed', 'screensaver-amount']) {
+            const input = /** @type {HTMLInputElement | null} */ (document.getElementById(id));
+            if (input) input.value = '1';
+          }
+          _restartPreviews();
+          if (enableToggle) enableToggle.checked = true;
+          if (timeoutSelect) timeoutSelect.value = '10';
+          if (lockToggle) lockToggle.checked = false;
+          styleCards.forEach((c) => {
+            const isMatrix = c.getAttribute('data-mode') === 'matrix_rain';
+            c.classList.toggle('active', isMatrix);
+            c.setAttribute('aria-checked', isMatrix ? 'true' : 'false');
+          });
+          showToast(
+            t('toast.screensaver_settings_restored_to_defaults', 'Screensaver settings restored to defaults'),
+            'success'
+          );
+        },
+        null,
+        { okText: t('settings.reset_ok', 'Reset') }
+      )
+    );
   }
 }
 

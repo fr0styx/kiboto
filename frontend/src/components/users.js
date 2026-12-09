@@ -19,12 +19,12 @@ import { escapeHtml, trapFocus, copyText } from '../utils.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { t } from '../i18n.js';
 import '../styles/users-lazy.css'; // the people dialogs' own sheet loads with this code (NUX-15)
-import { showToast, showConfirmToast, showPromptToast } from '../toast.js';
+import { showToast, showConfirmToast, showDangerConfirm, showPromptToast } from '../toast.js';
 import { initTopbarUserPill } from './dock.js';
 import { openShareAccessModal } from './share-access.js';
 
 import { formatDateTime } from '../format.js';
-import { renderInvites } from './invites-admin.js';
+import { askRevokeInvite, renderInvites } from './invites-admin.js';
 import { emptyStateHtml } from './empty-state.js';
 import { peopleRowsHtml, peopleMessageHtml } from './people-rows.js';
 // The signed-in person's state lives in session.js (PERF-9); re-exported for older imports
@@ -264,10 +264,11 @@ export async function loadUsersList() {
     });
     container.querySelectorAll('[data-invite-cancel]').forEach((el) => {
       const btn = /** @type {HTMLElement} */ (el);
-      btn.onclick = async () => {
-        await api.delete(`/api/invites/${encodeURIComponent(btn.dataset.inviteCancel || '')}`);
-        loadUsersList();
-      };
+      btn.onclick = () =>
+        askRevokeInvite(async () => {
+          await api.delete(`/api/invites/${encodeURIComponent(btn.dataset.inviteCancel || '')}`);
+          loadUsersList();
+        });
     });
 
     // Attach row events
@@ -423,7 +424,27 @@ export function showResetPasswordModal(userId, username) {
   }
 }
 
-async function toggleUserStatus(userId, newStatus) {
+/** Turning an account off signs the person out everywhere and stops their sign-ins: asked first;
+ *  turning it on again is not (Settings audit). Resolves false when declined. */
+export function toggleUserStatus(userId, newStatus) {
+  if (newStatus === 'active') return setUserStatus(userId, newStatus);
+  const u = _usersCache[userId] || {};
+  return new Promise((resolve) =>
+    showDangerConfirm(
+      t('users.turn_off_title', 'Turn off this account?'),
+      t(
+        'users.turn_off_msg',
+        '{name} is signed out everywhere and cannot sign in until you turn the account on again. Their files, apps and settings stay as they are.',
+        { name: u.display_name || u.username || '' }
+      ),
+      () => setUserStatus(userId, newStatus).then(resolve),
+      () => resolve(false),
+      { okText: t('users.turn_off_ok', 'Turn off the account') }
+    )
+  );
+}
+
+async function setUserStatus(userId, newStatus) {
   try {
     const res = await apiFetch(`/api/users/${userId}`, {
       method: 'PUT',

@@ -311,6 +311,7 @@ describe('Batch 4: Desktop Context Menu, Drag & Drop Ingestion & Screensaver Eng
 
     // Click Reset Defaults button
     resetBtn.click();
+    document.getElementById('confirm-toast-ok').click(); // resets ask first (Settings audit)
     expect(getScreensaverSettings().enabled).toBe(true);
     expect(getScreensaverSettings().timeoutMinutes).toBe(10);
     expect(getScreensaverSettings().mode).toBe('matrix_rain');

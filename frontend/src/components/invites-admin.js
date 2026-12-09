@@ -6,7 +6,7 @@
 import { api } from '../api.js';
 import { escapeHtml, copyTextToClipboard } from '../utils.js';
 import { t } from '../i18n.js';
-import { showToast } from '../toast.js';
+import { showDangerConfirm, showToast } from '../toast.js';
 import { formatDateTime } from '../format.js';
 import { ROLES } from './invites.js';
 
@@ -49,6 +49,20 @@ export function readInviteShares(form) {
 /** The hours box as the server wants them: null when off. */
 export function hoursOrNull(hours) {
   return hours && Object.keys(hours).length ? hours : null;
+}
+
+/** Revoking an invite ends its link for everyone who has it: asked first (Settings audit). */
+export function askRevokeInvite(go) {
+  showDangerConfirm(
+    t('invite.revoke_title', 'Revoke this invite?'),
+    t(
+      'invite.revoke_msg',
+      'Its link stops working at once: nobody can join with it any more. People who already joined keep their accounts.'
+    ),
+    go,
+    null,
+    { okText: t('invite.revoke_ok', 'Revoke the invite') }
+  );
 }
 
 export function invitesHtml(invites, shares = []) {
@@ -123,9 +137,11 @@ export async function renderInvites(mount) {
     }
   });
   mount.querySelectorAll('[data-invite-revoke]').forEach((b) =>
-    b.addEventListener('click', async () => {
-      await api.delete(`/api/invites/${encodeURIComponent(b.dataset.inviteRevoke)}`);
-      renderInvites(mount);
-    })
+    b.addEventListener('click', () =>
+      askRevokeInvite(async () => {
+        await api.delete(`/api/invites/${encodeURIComponent(b.dataset.inviteRevoke)}`);
+        renderInvites(mount);
+      })
+    )
   );
 }

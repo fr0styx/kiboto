@@ -3,8 +3,14 @@
  */
 import { api } from '../api.js';
 import { t } from '../i18n.js';
-import { showToast } from '../toast.js';
+import { showDangerConfirm, showToast } from '../toast.js';
 import { setIconLabel } from '../ui/primitives.js';
+
+/** Turning on a company sign-in lets people from outside Kiboto in, some as administrators:
+ *  asked first, with the red button (Settings audit). */
+export function askSignInOn(title, msg, go) {
+  showDangerConfirm(title, msg, go, null, { okText: t('sso.ask_ok', 'Turn on') });
+}
 
 export async function initSsoLogin(win = window) {
   const btn = document.getElementById('login-sso-btn');
@@ -112,13 +118,24 @@ export async function renderSsoPanel() {
               .filter(Boolean)
           : v;
     }
-    try {
-      await api.put('/api/auth/oidc/settings', body);
-      showToast(t('sso.saved', 'Single sign-on settings saved'), 'success');
-      renderSsoPanel();
-    } catch (err) {
-      showToast(t('sso.save_failed', 'Could not save: {error}', { error: err.message }), 'error');
-    }
+    const go = async () => {
+      try {
+        await api.put('/api/auth/oidc/settings', body);
+        showToast(t('sso.saved', 'Single sign-on settings saved'), 'success');
+        renderSsoPanel();
+      } catch (err) {
+        showToast(t('sso.save_failed', 'Could not save: {error}', { error: err.message }), 'error');
+      }
+    };
+    if (!body.enabled || cfg.enabled) return go();
+    askSignInOn(
+      t('sso.ask_title', 'Turn on single sign-on?'),
+      t(
+        'sso.ask_msg',
+        'Anyone your sign-in provider lets in can then sign in to Kiboto, and people in its admin groups become administrators of this NAS.'
+      ),
+      go
+    );
   });
   host.append(title, desc, form);
   if (cfg.enabled) host.append(immichBlock());
@@ -246,12 +263,24 @@ export async function renderLdapPanel() {
               .filter(Boolean)
           : v;
     }
-    try {
-      await api.put('/api/auth/ldap/settings', body);
-      showToast(t('ldap.saved', 'Directory settings saved'), 'success');
-    } catch (err) {
-      showToast(t('sso.save_failed', 'Could not save: {error}', { error: err.message }), 'error');
-    }
+    const go = async () => {
+      try {
+        await api.put('/api/auth/ldap/settings', body);
+        cfg.enabled = body.enabled; // saved again, it is not "turning on" any more
+        showToast(t('ldap.saved', 'Directory settings saved'), 'success');
+      } catch (err) {
+        showToast(t('sso.save_failed', 'Could not save: {error}', { error: err.message }), 'error');
+      }
+    };
+    if (!body.enabled || cfg.enabled) return go();
+    askSignInOn(
+      t('ldap.ask_title', 'Turn on directory sign-in?'),
+      t(
+        'ldap.ask_msg',
+        'Anyone the directory accepts can then sign in to Kiboto with its password, and members of its admin groups become administrators of this NAS.'
+      ),
+      go
+    );
   });
   test.addEventListener('click', async () => {
     status.textContent = '…';

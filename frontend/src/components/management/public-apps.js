@@ -8,7 +8,7 @@ import { api } from '../../api.js';
 import { installNeedsTailscale, needsTailscaleHtml } from './needs-tailscale.js';
 import '../../styles/80-public-apps.css'; // loads with the card, not on every page
 import { t } from '../../i18n.js';
-import { showToast } from '../../toast.js';
+import { showDangerConfirm, showToast } from '../../toast.js';
 import { escapeHtml } from '../../utils.js';
 import { funnelStepsHtml, recheckWhileOpen } from './funnel-steps.js';
 
@@ -32,7 +32,7 @@ export function publishedHtml(p) {
       ? ` <span class="pa-warn">${escapeHtml(t('pa.controls_short', 'controls the server'))}</span>`
       : ''
   }</span>
-    ${who}<button type="button" class="btn-pill-toggle is-small is-danger" data-pa-stop="${escapeHtml(String(p.funnel_port))}">${escapeHtml(t('pa.stop', 'Take off the internet'))}</button></li>`;
+    ${who}<button type="button" class="btn-pill-toggle is-small is-danger" data-pa-stop="${escapeHtml(String(p.funnel_port))}" data-pa-name="${escapeHtml(p.name)}">${escapeHtml(t('pa.stop', 'Take off the internet'))}</button></li>`;
 }
 
 /** The card's body: what is published, and the form to publish another. */
@@ -130,8 +130,19 @@ export async function loadPublicAppsCard() {
         /** @type {any} */ (window).openAppAccess(who.getAttribute('data-pa-who') || '');
       const stop = /** @type {Element} */ (e.target).closest('[data-pa-stop]');
       if (stop)
-        act(() =>
-          api.delete(`/api/network/public-apps/${encodeURIComponent(stop.getAttribute('data-pa-stop') || '')}`)
+        showDangerConfirm(
+          t('pa.stop_title', 'Take this app off the internet?'),
+          t(
+            'pa.stop_msg',
+            '{app} can no longer be opened from outside your home through its internet address; anyone using it there loses it at once. At home it works as before.',
+            { app: stop.getAttribute('data-pa-name') || '' }
+          ),
+          () =>
+            act(() =>
+              api.delete(`/api/network/public-apps/${encodeURIComponent(stop.getAttribute('data-pa-stop') || '')}`)
+            ),
+          null,
+          { okText: t('pa.stop_ok', 'Take it off') }
         );
     });
   }

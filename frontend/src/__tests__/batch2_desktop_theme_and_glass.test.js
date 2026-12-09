@@ -97,6 +97,7 @@ describe('Batch 2: Glassmorphism, Wallpaper Readability, OLED Theme & Specular G
     // Trigger reset button
     const resetBtn = document.getElementById('wallpaper-readability-reset-btn');
     resetBtn.click();
+    document.getElementById('confirm-toast-ok').click(); // resets ask first (Settings audit)
 
     expect(document.documentElement.style.getPropertyValue('--wallpaper-dim')).toBe('0.15');
     expect(document.documentElement.style.getPropertyValue('--wallpaper-blur')).toBe('0px');
@@ -159,6 +160,7 @@ describe('Batch 2: Glassmorphism, Wallpaper Readability, OLED Theme & Specular G
     // Click reset defaults
     const resetBtn = document.getElementById('glass-reset-btn');
     resetBtn.click();
+    document.getElementById('confirm-toast-ok').click(); // resets ask first (Settings audit)
 
     expect(document.documentElement.style.getPropertyValue('--glass-blur')).toBe('24px');
     expect(document.documentElement.style.getPropertyValue('--glass-opacity')).toBe('0.72');

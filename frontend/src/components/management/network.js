@@ -7,7 +7,7 @@ import { fillHostExtras, hostExtras } from './net-extras.js';
 import { installNeedsTailscale } from './needs-tailscale.js';
 import { api } from '../../api.js';
 import { initNetworkPortsInspector, fetchListeningPorts } from '../network-manager.js';
-import { showToast, showConfirmToast } from '../../toast.js';
+import { showToast, showConfirmToast, showDangerConfirm } from '../../toast.js';
 import { escapeHtml, copyText } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { serverSaid } from '../../server-text.js';
@@ -509,8 +509,24 @@ function bindTailscaleDetails() {
   };
   once('btn-ts-save-routes', 'click', saveRoutes);
   once('ts-subnet-router-toggle', 'change', saveRoutes);
-  once('ts-exit-node-toggle', 'change', async (e) => {
-    const enabled = Boolean(/** @type {HTMLInputElement} */ (e.currentTarget).checked);
+  once('ts-exit-node-toggle', 'change', (e) => {
+    const box = /** @type {HTMLInputElement} */ (e.currentTarget);
+    if (!box.checked) return setExitNode(false);
+    // everything the devices do online then leaves through this home's connection: asked first
+    showDangerConfirm(
+      t('net.ts_home_internet_title', 'Offer your home internet to your devices?'),
+      t(
+        'net.ts_home_internet_ask',
+        "Devices on your Tailscale network can then send all their internet traffic through this NAS: what they do online comes from your home's internet address, and it uses your home connection."
+      ),
+      () => setExitNode(true),
+      () => {
+        box.checked = false;
+      },
+      { okText: t('net.ts_home_internet_ok', 'Offer it') }
+    );
+  });
+  async function setExitNode(enabled) {
     try {
       await api.post('/api/network/mesh-vpn/tailscale/set-exit-node', { enabled });
       showToast(
@@ -526,7 +542,7 @@ function bindTailscaleDetails() {
         'error'
       );
     }
-  });
+  }
   once('ts-peer-search', 'input', (e) =>
     renderTailscalePeersTable(_tsPeers, /** @type {HTMLInputElement} */ (e.currentTarget).value)
   );

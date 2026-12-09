@@ -87,6 +87,7 @@ describe('Tailscale details (SET-16)', () => {
     );
     byId('ts-exit-node-toggle').checked = true;
     byId('ts-exit-node-toggle').dispatchEvent(new Event('change'));
+    document.getElementById('confirm-toast-ok').click(); // offering the home internet asks first
     await vi.waitFor(() =>
       expect(post).toHaveBeenCalledWith('/api/network/mesh-vpn/tailscale/set-exit-node', { enabled: true })
     );

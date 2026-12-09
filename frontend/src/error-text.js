@@ -197,6 +197,11 @@ const MESSAGES = {
       'err.bin_admin_only',
       "Only an administrator can delete items in a shared folder's Recycle Bin for good. You can still restore them."
     ),
+  terms_not_accepted: () =>
+    t(
+      'err.terms_not_accepted',
+      "HTTPS at home was not turned on: it needs a yes to the Let's Encrypt Subscriber Agreement first. Turn it on again and accept."
+    ),
   chunk_checksum: () => t('err.chunk_checksum', 'A piece of the upload arrived damaged. Send it again.'),
   chunk_changed: () => t('err.chunk_changed', 'A piece of this upload changed after it arrived. Send it again.'),
   boot_bring_back: () => t('err.boot_bring_back', 'The folders could not be brought back. They are still in the copy.'),

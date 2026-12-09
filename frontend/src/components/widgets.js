@@ -1,7 +1,7 @@
 import { ensureManagementDom, onManagementDom } from '../management-dom.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { state } from '../state.js';
-import { showToast } from '../toast.js';
+import { showDangerConfirm, showToast } from '../toast.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 
@@ -2119,21 +2119,35 @@ export function setupWidgetSettingsEvents() {
   }
 
   if (resetBtn) {
-    resetBtn.addEventListener('click', () => {
-      _config = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
-      try {
-        localStorage.removeItem(STORAGE_KEY);
-        // Clear any weather cache
-        Object.keys(localStorage).forEach((k) => {
-          if (k.startsWith(WEATHER_CACHE_KEY)) localStorage.removeItem(k);
-        });
-      } catch (e) {}
-      applyWidgetConfig();
-      syncWidgetSettingsUI();
-      fetchWeather(true);
-      showToast(t('toast.widgets_reset_to_defaults', 'Widgets reset to defaults'), 'info');
-    });
+    resetBtn.addEventListener('click', () =>
+      showDangerConfirm(
+        t('mw.reset_widgets_title', 'Reset the widgets?'),
+        t(
+          'mw.reset_widgets_msg',
+          "Which widgets show, their order, places and settings, the weather place included, go back to Kiboto's defaults."
+        ),
+        resetWidgets,
+        null,
+        { okText: t('settings.reset_ok', 'Reset') }
+      )
+    );
   }
+}
+
+/** Every widget setting back to its default, the weather fetched again. */
+function resetWidgets() {
+  _config = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    // Clear any weather cache
+    Object.keys(localStorage).forEach((k) => {
+      if (k.startsWith(WEATHER_CACHE_KEY)) localStorage.removeItem(k);
+    });
+  } catch (e) {}
+  applyWidgetConfig();
+  syncWidgetSettingsUI();
+  fetchWeather(true);
+  showToast(t('toast.widgets_reset_to_defaults', 'Widgets reset to defaults'), 'info');
 }
 
 export function initWidgets() {

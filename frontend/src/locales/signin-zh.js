@@ -125,6 +125,7 @@ export default {
   "err.start_pins_invalid": "无法保存这些固定的应用。",
   "err.start_role_invalid": "这不是一个角色。",
   "err.start_role_not_found": "没有这个名称的角色。",
+  "err.terms_not_accepted": "家庭 HTTPS 没有开启：需要先同意 Let's Encrypt 订户协议。请重新开启并同意。",
   "err.timeout": "服务器未及时响应。",
   "err.too_large": "这张图片太大（最多 20 MB）。",
   "err.too_many_pixels": "这张图片的像素太多。",

@@ -719,7 +719,7 @@ request and response schemas.
 | `POST` | `/api/v1/network/host/keep` | public | Keeps a trial address from the machine's new address, where nobody is signed in yet: the trial's own key, which only the link shown to th… |
 | `POST` | `/api/v1/network/host/revert` | `system:config` | Go back from a trial address: only on a host Kiboto manages (409 not_on_this_host elsewhere) |
 | `GET` | `/api/v1/network/https` | `system:view` | Get Https |
-| `PUT` | `/api/v1/network/https` | `system:config` | Put Https |
+| `PUT` | `/api/v1/network/https` | `system:config` | On or off |
 | `PUT` | `/api/v1/network/https/builtin` | `system:config` | Whether plain requests from other machines are sent on to https:// (HTTPS itself stays on) |
 | `GET` | `/api/v1/network/https/ca` | signed in | This machine's certificate authority, to trust on a device ("Trust this NAS on your devices") |
 | `POST` | `/api/v1/network/https/certificate` | `system:config` | Asks Let's Encrypt now (about a minute: the DNS record needs time to spread) |

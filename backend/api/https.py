@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from backend import tls_server, web_front
 from backend.auth import get_current_principal, require_scope
 from backend.config import SETTINGS, logger
+from backend.errors import ApiError
 from backend.services import acme_dns, local_tls
 
 router = APIRouter(tags=["Network & Switching"])
@@ -23,6 +24,8 @@ router = APIRouter(tags=["Network & Switching"])
 class HttpsIn(BaseModel):
     enabled: bool = False
     staging: bool = False
+    # turning it on accepts the Let's Encrypt Subscriber Agreement: the person said so (Settings audit)
+    accept_terms: bool = False
 
 
 class BuiltinIn(BaseModel):
@@ -80,6 +83,15 @@ def get_https() -> dict[str, Any]:
 
 @router.put("/network/https", dependencies=[Depends(require_scope("system:config"))])
 def put_https(req: HttpsIn) -> dict[str, Any]:
+    """On or off. Turning it on needs `accept_terms`: Kiboto then asks Let's Encrypt for a
+    certificate, which accepts its Subscriber Agreement for the household; never silently."""
+    if req.enabled and not req.accept_terms:
+        raise ApiError(
+            400,
+            "Turning on HTTPS at home accepts the Let's Encrypt Subscriber Agreement: send accept_terms true.",
+            "terms_not_accepted",
+            extra={"terms": acme_dns.TERMS},
+        )
     st = acme_dns.save(req.enabled, req.staging)
     if req.enabled:
         start_tls()

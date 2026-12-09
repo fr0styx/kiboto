@@ -89,6 +89,9 @@ describe('Effects: window looks', () => {
     pane();
     expect(checked()).toEqual(['solid']);
     document.getElementById('glass-reset-btn').click();
+    expect(checked()).toEqual(['solid']); // asked first
+    expect(document.getElementById('confirm-toast-title').textContent).toContain('Reset the effects?');
+    document.getElementById('confirm-toast-ok').click();
     expect(checked()).toEqual(['glass']);
     expect(localStorage.getItem('kiboto_eco_mode')).toBe(null);
   });

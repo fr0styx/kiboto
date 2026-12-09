@@ -6,7 +6,7 @@ import { ApiError, api, apiFetch } from '../api.js';
 import { escapeHtml, copyText } from '../utils.js';
 import { t } from '../i18n.js';
 import { showConfirmToast, showToast } from '../toast.js';
-import { roleChange, showRole } from './role-change.js';
+import { askRoleChange, roleChange, showRole } from './role-change.js';
 import { withOwnPassword } from './admin-password.js';
 import { formatDateTime } from '../format.js';
 
@@ -192,7 +192,7 @@ export async function openPersonPage(user, deps, doc = document) {
   const status = /** @type {HTMLElement | null} */ (page.querySelector('[data-pp-status]'));
   if (status)
     status.onclick = async () => {
-      await deps.setStatus(user.id, status.dataset.ppStatus);
+      if ((await deps.setStatus(user.id, status.dataset.ppStatus)) === false) return; // they said no
       closePersonPage(doc);
     };
   const remove = /** @type {HTMLElement | null} */ (page.querySelector('[data-pp-remove]'));
@@ -207,6 +207,10 @@ export async function openPersonPage(user, deps, doc = document) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     const body = saveBody(form, user, hours && hoursChanged() ? hours.readHours(hoursBox) : null);
+    if (body.role_id) {
+      const text = select.selectedOptions[0]?.textContent || deps.roleName(body.role_id);
+      if (!(await askRoleChange(user.display_name || user.username, body.role_id, text))) return;
+    }
     try {
       // Kiboto OS: making someone an administrator is confirmed with your own password
       const res = await withOwnPassword((extra) =>

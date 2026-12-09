@@ -6,6 +6,7 @@ import { t } from '../../i18n.js';
 import { showDockToast } from './notifications.js';
 import { formatFixed } from '../../format.js';
 import { KibotoEventBus } from '../../event-bus.js';
+import { showDangerConfirm } from '../../toast.js';
 
 let _magnificationEnabled = true;
 let _magnificationScale = 1.45;
@@ -283,9 +284,17 @@ export function initDockSettingsControls() {
 
   const resetBtn = document.getElementById('dock-reset-btn');
   if (resetBtn) {
-    resetBtn.addEventListener('click', () => {
-      applyDockSettings('bottom', true, 1.45, 'medium', false, true);
-      showDockToast(t('mgmt.dock_reset_toast', 'Dock settings restored to defaults'));
-    });
+    resetBtn.addEventListener('click', () =>
+      showDangerConfirm(
+        t('mgmt.dock_reset_title', 'Reset the dock?'),
+        t('mgmt.dock_reset_msg', "The dock's place, size, magnifying and hiding go back to Kiboto's defaults."),
+        () => {
+          applyDockSettings('bottom', true, 1.45, 'medium', false, true);
+          showDockToast(t('mgmt.dock_reset_toast', 'Dock settings restored to defaults'));
+        },
+        null,
+        { okText: t('settings.reset_ok', 'Reset') }
+      )
+    );
   }
 }

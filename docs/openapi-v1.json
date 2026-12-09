@@ -37127,6 +37127,11 @@
    },
    "HttpsIn": {
     "properties": {
+     "accept_terms": {
+      "default": false,
+      "title": "Accept Terms",
+      "type": "boolean"
+     },
      "enabled": {
       "default": false,
       "title": "Enabled",
@@ -104904,6 +104909,7 @@
     ]
    },
    "put": {
+    "description": "On or off. Turning it on needs `accept_terms`: Kiboto then asks Let's Encrypt for a\ncertificate, which accepts its Subscriber Agreement for the household; never silently.",
     "operationId": "put_https_api_v1_network_https_put",
     "requestBody": {
      "content": {
