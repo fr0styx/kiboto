@@ -293,6 +293,37 @@ def test_files_by_keyboard(journey_folder):
         browser.close()
 
 
+@pytest.mark.parametrize("view", ["icon", "list"])
+def test_selecting_a_file_moves_nothing(journey_folder, view):
+    """The selection bar lies over the toolbar: selecting a file must not push the files down (owner, 9 Dec)."""
+    from playwright.sync_api import sync_playwright
+
+    item = ".file-manager-window .fm-grid-card[data-path$='/restore-me.txt'], .file-manager-window .fm-row[data-path$='/restore-me.txt']"
+    with sync_playwright() as p:
+        browser = _browser(p)
+        page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+        _sign_in_with_keyboard(page)
+        _close_wizard(page)
+        _open_files_at(page, journey_folder, "restore-me.txt")
+        page.evaluate(
+            f"() => [...document.querySelectorAll('.file-manager-window')].pop().querySelector('.fm-btn-view-{view}')?.click()"
+        )
+        page.wait_for_selector(item, timeout=6000)
+        page.wait_for_timeout(300)
+        before = page.locator(item).last.bounding_box()
+        page.locator(item).last.locator(".fm-card-checkbox, .fm-row-checkbox").first.check(force=True)
+        page.wait_for_selector(".file-manager-window .fm-selection-bar", state="visible", timeout=4000)
+        page.wait_for_timeout(300)
+        after = page.locator(item).last.bounding_box()
+        assert before and after
+        assert abs(after["y"] - before["y"]) <= 1, f"{view} view: the file moved from y={before['y']} to y={after['y']}"
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".file-manager-window .fm-selection-bar", state="hidden", timeout=4000)
+        again = page.locator(item).last.bounding_box()
+        assert again and abs(again["y"] - before["y"]) <= 1, f"{view} view: the file moved when the selection ended"
+        browser.close()
+
+
 def test_delete_and_restore_by_keyboard(journey_folder):
     from playwright.sync_api import sync_playwright
 
