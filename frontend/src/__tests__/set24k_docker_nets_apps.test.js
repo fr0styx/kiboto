@@ -27,10 +27,13 @@ describe('SET-24 k: Docker networks live in the Apps window, folded for experts'
     expect(html).not.toContain('id="network-docker-container"');
   });
 
-  it('the Apps window carries the group under its installed apps, hidden with the catalog', () => {
+  it('the Apps window carries the group under its installed apps, on the Installed tab only (appui-a)', () => {
     expect(cm).toContain('${appsDockerNetsHtml()}');
     expect(cm).toContain('installAppsDockerNets(containersWindow)');
-    expect(cm).toMatch(/apps-docker-nets'\)\?\.toggleAttribute\('hidden', _cwInCatalogView\)/);
+    // inside the Installed tab's panel, so Discover and Settings never show it
+    const at = cm.indexOf('${appsDockerNetsHtml()}');
+    expect(cm.lastIndexOf('id="aps-installed"', at)).toBeGreaterThan(-1);
+    expect(cm.indexOf('id="aps-discover"')).toBeGreaterThan(at);
   });
 
   it('starts closed with the list and the create button inside', () => {

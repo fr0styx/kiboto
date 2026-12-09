@@ -10,7 +10,6 @@ import {
   rememberCatalog,
   catalogApp,
   privilegeText,
-  trustBadgesHtml,
   trustPanelHtml,
   problemText,
   precheckHtml,
@@ -21,6 +20,7 @@ import {
   offerWiring,
   wireItems,
 } from '../components/catalog-trust.js';
+import { catalogCardHtml } from '../components/catalog-view.js';
 
 vi.mock('../toast.js', () => ({
   showToast: vi.fn(),
@@ -105,22 +105,20 @@ describe('trust in words', () => {
     expect(privilegeText({ key: 'ports', text_key: 'no.such.key' })).toBe('Opens ports on this machine');
   });
 
-  it('a card: community, signed, and how many rights it asks for', () => {
+  it('a card: no trust labels or rights count, only "Not checked" on a community app (appui-a)', () => {
     const div = document.createElement('div');
-    div.innerHTML = trustBadgesHtml({
+    const community = {
+      id: 'x',
+      name: 'X',
       trust: { source: 'Community', signed: true, privileges: [{ key: 'devices' }, { key: 'host_paths' }] },
-    });
-    expect([...div.querySelectorAll('.cat-badge')].map((b) => b.textContent)).toEqual([
-      'Community',
-      'Signed image',
-      'Asks for 2 rights',
-    ]);
-    expect(div.querySelector('.cat-badge-crit')?.getAttribute('title')).toBe(
-      'Uses devices of the machine (a graphics card, a USB stick); Reads or writes folders outside its own'
-    );
-    expect(trustBadgesHtml({ trust: 'yes' })).toBe('');
-    expect(trustBadgesHtml(null)).toBe('');
-    expect(trustBadgesHtml({ trust: { source: 'builtin' } })).toContain('Checked by Kiboto');
+    };
+    div.innerHTML = catalogCardHtml(community, { action: 'install' });
+    expect(div.querySelector('.aps-mark')?.textContent).toBe('Not checked');
+    expect(div.textContent).not.toContain('rights');
+    expect(div.textContent).not.toContain('Signed');
+    div.innerHTML = catalogCardHtml({ id: 'y', name: 'Y', trust: { source: 'builtin' } }, { action: 'install' });
+    expect(div.querySelector('.aps-mark')).toBeNull();
+    expect(div.textContent).not.toContain('Checked by Kiboto');
   });
 
   it('the install dialog: signed or not, the versions, and rights or none', () => {

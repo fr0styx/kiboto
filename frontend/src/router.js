@@ -1,5 +1,6 @@
 /**
- * Deep links (UX-4): #/apps, #/apps/catalog, #/files, #/photos, #/videos, #/storage, #/shares, #/backup,
+ * Deep links (UX-4): #/apps, #/apps/catalog (App Center's tabs: also #/apps/installed, #/apps/settings and an
+ * app's page #/apps/app/<id>), #/files, #/photos, #/videos, #/storage, #/shares, #/backup,
  * #/users, #/network, #/power, #/ai, #/vms, #/settings open the one place that does that job; the sidebar's
  * names since SET-18 too: #/people, #/folders, #/kib, #/away, #/notifications, #/security, #/general;
  * the tools that open from cold (app-registry.js): #/bin, #/apps/map, #/jobs;
@@ -12,6 +13,9 @@ import { KibotoEventBus } from './event-bus.js';
 export const ROUTES = {
   apps: () => window.openContainersManager?.(),
   'apps/catalog': () => window.openContainersManager?.({ view: 'catalog' }),
+  'apps/installed': () => window.openContainersManager?.({ view: 'installed' }),
+  'apps/settings': () => window.openContainersManager?.({ view: 'settings' }),
+  'apps/app': (id) => window.openContainersManager?.({ view: 'app', id }),
   files: () => window.openFileManager?.(),
   // the Photos and Videos apps (dock/apps.js), as their desktop icons open them
   photos: () => KibotoEventBus.emit('app:open', { id: 'photos' }),
@@ -93,25 +97,31 @@ function section(id) {
   return /** @type {any} */ (window).openManagementSection?.(id);
 }
 
-// a place, and for Calendar a day: #/calendar/2026-12-24 (where a reminder's notification leads)
-const ROUTE_RE = /^#\/([a-z]+(?:\/[a-z]+)?)(?:\/(\d{4}-\d{2}-\d{2}))?\/?$/;
-const DAY_ROUTES = new Set(['calendar']);
+// a place, and for Calendar a day: #/calendar/2026-12-24 (where a reminder's notification leads);
+// for an app's page in App Center the app: #/apps/app/jellyfin
+const ROUTE_RE = /^#\/([a-z]+(?:\/[a-z]+)?)(?:\/([\w.-]{1,128}))?\/?$/;
+const ARG_RE = { calendar: /^\d{4}-\d{2}-\d{2}$/, 'apps/app': /./ };
 
 export function routeFromHash(hash) {
   const m = ROUTE_RE.exec(hash || '');
-  return m && ROUTES[m[1]] && (!m[2] || DAY_ROUTES.has(m[1])) ? m[1] : null;
+  return m && ROUTES[m[1]] && (m[2] ? ARG_RE[m[1]]?.test(m[2]) : m[1] !== 'apps/app') ? m[1] : null;
+}
+
+/** What a link names after its place (#/calendar/2026-12-24: the day; #/apps/app/<id>: the app), or ''. */
+export function argFromHash(hash) {
+  return routeFromHash(hash) ? ROUTE_RE.exec(hash || '')?.[2] || '' : '';
 }
 
 /** The day a link names (#/calendar/2026-12-24), or ''. */
 export function dayFromHash(hash) {
-  return ROUTE_RE.exec(hash || '')?.[2] || '';
+  return routeFromHash(hash) === 'calendar' ? argFromHash(hash) : '';
 }
 
 export function openRoute(hash) {
   const route = routeFromHash(hash);
   if (!route) return false;
   try {
-    const day = dayFromHash(hash);
+    const day = argFromHash(hash);
     if (day) ROUTES[route](day);
     else ROUTES[route]();
   } catch (e) {

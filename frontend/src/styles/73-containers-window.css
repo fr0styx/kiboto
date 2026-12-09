@@ -20,10 +20,7 @@
 #containers-manager-window .cwm-box { overflow-x: auto; background: var(--kb-shade-25); border: 1px solid var(--kb-line-6); border-radius: 8px; }
 #containers-manager-window .cwm-x-3 { text-align: right; }
 #containers-manager-window .cwm-muted-center { text-align: center; color: var(--muted); padding: 24px; }
-#containers-manager-window .cwm-x-4 { flex-direction: column; gap: 14px; }
 #containers-manager-window .cwm-row-box { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: var(--kb-shade-25); border: 1px solid var(--kb-line-6); border-radius: 8px; padding: 10px 14px; }
-#containers-manager-window .cwm-x-5 { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-#containers-manager-window .cwm-muted-center-2 { text-align: center; color: var(--muted); padding: 24px; grid-column: 1 / -1; }
 #containers-manager-window .cwm-box-2 { padding: 0; border: 0; }
 
 /* For experts: Docker networks, folded under the installed apps (SET-24) */

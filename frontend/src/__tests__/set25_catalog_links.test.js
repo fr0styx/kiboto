@@ -49,7 +49,8 @@ describe('the catalog opens in the Apps window (SET-25, Apps finding 14)', () =>
     document.body.innerHTML = '';
     cm.initContainersManager();
     cm.openContainersManager({ view: 'catalog', search: 'plex' });
-    expect(/** @type {HTMLInputElement} */ (document.getElementById('cw-catalog-search-input')).value).toBe('plex');
+    expect(/** @type {HTMLInputElement} */ (document.getElementById('aps-search')).value).toBe('plex');
+    expect(document.getElementById('aps-tab-discover')?.getAttribute('aria-selected')).toBe('true');
     document.body.innerHTML = '';
     expect(cm.presetCwCatalogSearch('x')).toBe(false);
   });

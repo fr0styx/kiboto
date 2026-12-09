@@ -29,12 +29,6 @@
   "styles": 5,
   "templates": 0
  },
- "frontend/src/components/catalog-view.js": {
-  "buttons": 0,
-  "globals": 0,
-  "styles": 1,
-  "templates": 0
- },
  "frontend/src/components/chassis-visualizer.js": {
   "buttons": 0,
   "globals": 1,
@@ -56,8 +50,8 @@
  "frontend/src/components/containers-manager.js": {
   "buttons": 0,
   "globals": 4,
-  "styles": 12,
-  "templates": 7
+  "styles": 9,
+  "templates": 4
  },
  "frontend/src/components/dashboard.js": {
   "buttons": 0,

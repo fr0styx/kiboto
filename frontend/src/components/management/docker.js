@@ -19,6 +19,29 @@ const bold = (v) => `<strong>${escapeHtml(String(v))}</strong>`;
 import { renderShareFolders, shareFolderPicks } from '../share-folder-picker.js';
 import { setIconLabel } from '../../ui/primitives.js';
 import '../../styles/docker-lazy.css'; // its dialogs' own sheet loads with this code (NUX-15)
+import { catalogApp, knownCatalogApp } from '../catalog-trust.js';
+import { noteInstall } from '../app-installs.js';
+
+/** An app's name for people (the catalog's), never its id in capitals (appui-a): the one this page
+ *  knows at once, else its id until the catalog answers. */
+export function appNameOf(appId) {
+  const app = knownCatalogApp(appId);
+  return (app && app.name) || String(appId || '');
+}
+
+/** Brings the install dialog back on screen as it is (an install under way keeps its progress). */
+function showInstallDialog(modal) {
+  modal.classList.remove('window-minimized');
+  modal.classList.add('open');
+  modal.style.display = 'flex';
+  if (DockManager?.windows['app-deploy']) DockManager.restore('app-deploy');
+  const win = document.getElementById('app-deploy-modal-window');
+  if (win) {
+    win.classList.remove('window-minimized');
+    win.style.removeProperty('display');
+    bringToFront(win);
+  }
+}
 
 /** Inputs for the env names an app needs before it can start (a tunnel token): ask_env. */
 export function renderAskEnv(mount, names) {
@@ -312,7 +335,7 @@ export async function openAppDeployModal(appId, opts = null) {
           t(
             'toast.deploying_in_background_click_dock_icon',
             '{activeAppId} is still installing. Its window is in the dock.',
-            { activeAppId: modal._activeAppId || 'app' }
+            { activeAppId: modal._activeAppName || modal._activeAppId || t('apv.title', 'App Center') }
           ),
           'info'
         );
@@ -359,8 +382,24 @@ export async function openAppDeployModal(appId, opts = null) {
     if (fp) fp.style.display = 'none';
   };
 
+  // an install under way keeps its dialog: opening it again (from App Center, the dock or another
+  // card) shows that install's progress; another app waits until it is done (appui-a)
+  if (modal._isDeploying) {
+    if (modal._activeAppId !== appId)
+      showToast(
+        t('aps.one_at_a_time', '{name} is still installing. Install the next app when it is done.', {
+          name: modal._activeAppName || modal._activeAppId,
+        }),
+        'info'
+      );
+    showInstallDialog(modal);
+    return;
+  }
+  let appName = appNameOf(appId);
+
   // Ensure config view is visible by default and open modal
   modal._activeAppId = appId;
+  modal._activeAppName = appName;
   /** @type {any} */ (modal)._recommendedShare =
     opts && typeof opts === 'object' ? String(opts.recommendedShare || '') : '';
   modal._isDeploying = false;
@@ -382,11 +421,11 @@ export async function openAppDeployModal(appId, opts = null) {
         'app-deploy',
         modal,
         '#i-chip',
-        t('catalog.install_title', 'Install {name}', { name: appId }),
+        t('catalog.install_title', 'Install {name}', { name: appName }),
         false
       );
     } else {
-      DockManager.windows['app-deploy'].title = t('catalog.install_title', 'Install {name}', { name: appId });
+      DockManager.windows['app-deploy'].title = t('catalog.install_title', 'Install {name}', { name: appName });
       DockManager.restore('app-deploy');
     }
     DockManager.forgetOnReload?.('app-deploy'); // one install under way: not reopened after a reload
@@ -463,7 +502,16 @@ export async function openAppDeployModal(appId, opts = null) {
     setDeployButtonTone(deployConfirmBtn, 'brand');
   }
 
-  title.textContent = t('catalog.install_title', 'Install {name}', { name: appId });
+  title.textContent = t('catalog.install_title', 'Install {name}', { name: appName });
+  if (appName === appId)
+    // not in this page's catalog yet (opened from a bundle or a link): its name once the catalog answers
+    catalogApp(appId)
+      .then((app) => {
+        if (!app || !app.name || modal._activeAppId !== appId) return;
+        appName = modal._activeAppName = app.name;
+        title.textContent = t('catalog.install_title', 'Install {name}', { name: appName });
+      })
+      .catch(() => {});
   const advanced = document.getElementById('adm-advanced');
   if (advanced) advanced.open = false;
   banner.replaceChildren(
@@ -801,9 +849,10 @@ export async function openAppDeployModal(appId, opts = null) {
       if (progressFill) progressFill.style.width = `${data.percent}%`;
       if (progressPct) progressPct.textContent = `${data.percent}%`;
       if (DockManager && DockManager.windows['app-deploy']) {
-        DockManager.windows['app-deploy'].title = `${appId.toUpperCase()} (${data.percent}%)`;
+        DockManager.windows['app-deploy'].title = `${appName} (${data.percent}%)`;
         DockManager.render();
       }
+      noteInstall(appId, { percent: data.percent }); // App Center's card and page follow it
     }
     if (data.message) {
       const said = serverSaid(data, data.message); // the server says how it made the line (SET-14)
@@ -817,8 +866,7 @@ export async function openAppDeployModal(appId, opts = null) {
         progressPct.textContent = t('preview.actual_size', '100%');
         progressPct.dataset.tone = 'ok';
       }
-      if (progressTitle)
-        progressTitle.textContent = `✓ ${t('dk.installed', '{app} is installed', { app: appId.toUpperCase() })}`;
+      if (progressTitle) progressTitle.textContent = `✓ ${t('dk.installed', '{app} is installed', { app: appName })}`;
       if (progressSpinner) {
         progressSpinner.textContent = '✅';
         progressSpinner.style.animation = 'none';
@@ -830,9 +878,11 @@ export async function openAppDeployModal(appId, opts = null) {
         : `http://${window.location.hostname}:${data.port || suggestedPort}`;
       if (webuiBtn) {
         webuiBtn.href = webUrl;
-        webuiBtn.textContent = `🌐 ${t('dk.open_webui', 'Open the web page (:{port})', { port: data.port || suggestedPort })} ↗`;
+        webuiBtn.textContent = `${t('apps.open_name', 'Open {name}', { name: appName })} ↗`;
+        webuiBtn.title = t('dk.open_webui', 'Open the web page (:{port})', { port: data.port || suggestedPort });
         webuiBtn.style.display = data.has_webui === false ? 'none' : '';
       }
+      noteInstall(appId, { percent: 100, done: true, ok: true, url: data.has_webui === false ? '' : webUrl });
       showDeployCredentials(successBox, data, `${window.location.hostname}:${data.port || suggestedPort}`);
       // "Connect Radarr to Prowlarr?" for the apps it works with (catalog wires)
       import('../catalog-trust.js')
@@ -877,25 +927,25 @@ export async function openAppDeployModal(appId, opts = null) {
       modal._isDeploying = false;
 
       if (DockManager && DockManager.windows['app-deploy']) {
-        DockManager.windows['app-deploy'].title =
-          `✓ ${t('dk.installed', '{app} is installed', { app: appId.toUpperCase() })}`;
+        DockManager.windows['app-deploy'].title = `✓ ${t('dk.installed', '{app} is installed', { app: appName })}`;
         DockManager.render();
       }
       if (
         modal.classList.contains('window-minimized') ||
         (DockManager && DockManager.windows['app-deploy']?.minimized)
       ) {
-        showDockToast(`🚀 ${appId.toUpperCase()} stack deployed and running! Click to open.`, 'app-deploy');
+        showDockToast(
+          t('aps.dock_installed', '{name} is installed. Click to see it.', { name: appName }),
+          'app-deploy'
+        );
       }
 
       KibotoEventBus.emit('docker:containers:refresh'); // the Apps window reloads its list (SET-25)
 
-      showToast(
-        t('toast.stack_deployed_and_running', '{appId} stack deployed and running!', { appId: appId }),
-        'success'
-      );
+      showToast(t('dk.installed', '{app} is installed', { app: appName }), 'success');
     } else if (data.step === 'error') {
       modal._isDeploying = false;
+      noteInstall(appId, { done: true, ok: false });
       if (progressSpinner) {
         progressSpinner.textContent = '❌';
         progressSpinner.style.animation = 'none';
@@ -917,14 +967,17 @@ export async function openAppDeployModal(appId, opts = null) {
 
       if (DockManager && DockManager.windows['app-deploy']) {
         DockManager.windows['app-deploy'].title =
-          `❌ ${t('dk.install_failed', '{app} failed to install', { app: appId.toUpperCase() })}`;
+          `❌ ${t('dk.install_failed', '{app} failed to install', { app: appName })}`;
         DockManager.render();
       }
       if (
         modal.classList.contains('window-minimized') ||
         (DockManager && DockManager.windows['app-deploy']?.minimized)
       ) {
-        showDockToast(`❌ ${appId.toUpperCase()} deployment failed! Click to view logs.`, 'app-deploy');
+        showDockToast(
+          t('aps.dock_failed', '{name} did not install. Click to see why.', { name: appName }),
+          'app-deploy'
+        );
       }
 
       showToast(t('toast.deployment_failed', 'Deployment failed: {message}', { message: data.message }), 'error');
@@ -995,6 +1048,8 @@ export async function openAppDeployModal(appId, opts = null) {
 
     modal._isDeploying = true;
     modal._activeAppId = appId;
+    modal._activeAppName = appName;
+    noteInstall(appId, { name: appName, percent: 0, done: false, ok: false, url: '' });
 
     // Switch views
     viewConfig.style.display = 'none';

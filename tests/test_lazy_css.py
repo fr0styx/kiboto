@@ -24,6 +24,7 @@ LAZY = {
         os.path.join(COMPONENTS, "container-modal.js"),
         os.path.join(COMPONENTS, "containers-manager.js"),
     ],
+    "apps-store-lazy.css": [os.path.join(COMPONENTS, "apps-store.js")],
     "docker-lazy.css": [os.path.join(COMPONENTS, "management", "docker.js")],
     "stack-lazy.css": [os.path.join(COMPONENTS, "stack-modal.js")],
     "users-lazy.css": [os.path.join(COMPONENTS, "users.js")],

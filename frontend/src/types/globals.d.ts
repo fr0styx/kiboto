@@ -150,6 +150,7 @@ declare global {
   // State the frontend keeps on its own elements (an underscore marks each one as Kiboto's)
   interface HTMLElement {
     _activeAppId?: any;
+    _activeAppName?: string;
     _activeMode?: any;
     _anchor?: any;
     _clickDelegated?: any;

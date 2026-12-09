@@ -20,6 +20,11 @@ export function rememberCatalog(apps) {
   _catalog = Array.isArray(apps) ? apps : [];
 }
 
+/** The catalog entry already in this page, or null (no fetch). */
+export function knownCatalogApp(id) {
+  return _catalog.find((a) => a && a.id === id) || null;
+}
+
 export async function catalogApp(id) {
   let app = _catalog.find((a) => a && a.id === id);
   if (app) return app;
@@ -53,30 +58,6 @@ export function privilegeText(p) {
 
 const isCurated = (trust) =>
   ['curated', 'builtin', 'built-in', 'kiboto'].includes(String(trust?.source || '').toLowerCase());
-
-/** The small labels on a catalog card ('' without trust facts). */
-export function trustBadgesHtml(app) {
-  const trust = app && app.trust;
-  if (!trust || typeof trust !== 'object') return '';
-  const privs = Array.isArray(trust.privileges) ? trust.privileges : [];
-  const parts = [
-    isCurated(trust)
-      ? html`<span class="cat-badge cat-badge-ok" title="${t('apv.trust_curated_hint', 'Kiboto tested this template')}" data-i18n-title="apv.trust_curated_hint">${t('apv.trust_curated', 'Checked by Kiboto')}</span>`
-      : html`<span class="cat-badge cat-badge-warn" title="${t('apv.trust_community_hint', 'Made by other people; Kiboto did not review it')}" data-i18n-title="apv.trust_community_hint">${t('apv.trust_community', 'Community')}</span>`,
-  ];
-  // only a check of the exact digest it installs gives the badge (P2-4)
-  if (trust.signed === true)
-    parts.push(html`<span class="cat-badge cat-badge-source">${t('apv.trust_signed', 'Signed image')}</span>`);
-  else if (trust.signature === 'mismatch')
-    parts.push(
-      html`<span class="cat-badge cat-badge-crit">${t('apv.sig_mismatch_badge', 'Signature does not match')}</span>`
-    );
-  if (privs.length)
-    parts.push(
-      html`<span class="cat-badge cat-badge-crit" title="${privs.map(privilegeText).join('; ')}">${t('apv.trust_asks', '{count, plural, one {Asks for # right} other {Asks for # rights}}', { count: privs.length })}</span>`
-    );
-  return String(html`${parts}`);
-}
 
 // what a signature check found (P2-4): said, never guessed; null (not checked) says only that it can be
 const SIGNATURE = {

@@ -1,4 +1,4 @@
-// Get apps: the community catalog (C11/D5). About 800 apps other people keep, in Portainer's template
+// App Center's Settings tab: the community catalog (C11/D5). About 800 apps other people keep, in Portainer's template
 // format, not reviewed by Kiboto. Off by default; its switch was lost in a page rework, so it could
 // never be turned on. Each app still goes through the security check and the Docker proxy.
 import { api } from '../api.js';
@@ -13,14 +13,16 @@ const el = (tag, props = {}, ...kids) => {
   return node;
 };
 
-/** Draws the switch under the catalog's search row; onChanged() reloads the catalog. */
-export async function renderCommunitySwitch(onChanged = () => {}) {
-  const head = document.querySelector('#cw-docker-catalog-wrap .cw-catalog-head');
-  if (!head) return false;
+/** Draws the switch in `mount` (App Center's Settings tab, appui-a); onChanged() reloads the catalog. */
+export async function renderCommunitySwitch(
+  onChanged = () => {},
+  mount = document.getElementById('aps-community-mount')
+) {
+  if (!mount) return false;
   let row = document.getElementById('cw-community-switch');
   if (!row) {
     row = el('div', { id: 'cw-community-switch', className: 'cw-community-switch' });
-    head.after(row);
+    mount.append(row);
   }
   let src;
   try {

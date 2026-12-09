@@ -109,7 +109,7 @@ describe('the Apps window: a simple view, and Docker details per person (SET-25 
     expect(names().sort()).toEqual(['jellyfin', 'kiboto']);
   });
 
-  it('Get apps: an installed app with a page offers Open; search comes first', async () => {
+  it('Discover: an installed app with a page offers Open; search comes first', async () => {
     const { installedContainer, appPageUrl, catalogCardHtml } = await import('../components/catalog-view.js');
     const app = { id: 'jf', name: 'Jellyfin', image: 'jellyfin/jellyfin:latest', category: 'media' };
     const box = {
@@ -124,17 +124,19 @@ describe('the Apps window: a simple view, and Docker details per person (SET-25 
     expect(appPageUrl({ ...box, state: 'exited' }, 'nas.local')).toBe('');
     expect(appPageUrl({ ...box, webui_url: 'javascript:alert(1)' }, 'nas.local')).toBe('');
     const card = document.createElement('div');
-    card.innerHTML = catalogCardHtml(app, { installed: true, openUrl: 'http://nas.local:8096/' });
+    card.innerHTML = catalogCardHtml(app, { action: 'open', openUrl: 'http://nas.local:8096/' });
     expect(card.querySelector('a.catalog-open')?.getAttribute('href')).toBe('http://nas.local:8096/');
     expect(card.querySelector('.btn-deploy-app')).toBeNull();
-    card.innerHTML = catalogCardHtml(app, { installed: true });
-    expect(card.querySelector('.btn-deploy-app')?.textContent).toBe('Install again');
+    // an installed app's card never offers "Install again" as its button (appui-a): its page does
+    card.innerHTML = catalogCardHtml(app, { action: 'show' });
+    expect(card.querySelector('.btn-deploy-app')).toBeNull();
+    expect(card.querySelector('.aps-act-show')?.textContent).toBe('Open');
     const src = (await import('fs')).readFileSync(
-      (await import('path')).resolve(__dirname, '../components/containers-manager.js'),
+      (await import('path')).resolve(__dirname, '../components/apps-store.js'),
       'utf8'
     );
-    const head = src.slice(src.indexOf('<div class="cw-catalog-head">'));
-    expect(head.indexOf('cw-catalog-search-input')).toBeLessThan(head.indexOf('cw-catalog-filter-pills'));
+    const head = src.slice(src.indexOf('<div class="aps-head">'));
+    expect(head.indexOf('id="aps-search"')).toBeLessThan(head.indexOf('id="aps-cats"'));
   });
 
   it("a stack's apps sit together and say which stack they are in", async () => {

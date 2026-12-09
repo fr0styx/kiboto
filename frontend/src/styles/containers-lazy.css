@@ -17,13 +17,6 @@
 .cw-simple .cwm-row-xs-muted, .cw-simple #btn-cw-stacks, .cw-simple #btn-cw-netmap,
 .cw-simple #cw-docker-bulk-bar { display: none !important; }
 
-/* Get apps (SET-25): search first, the categories on one row, image and port with the Docker details */
-.cw-catalog-head { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
-.cw-catalog-search { width: 100%; box-sizing: border-box; min-height: 40px; font-size: var(--kb-fs-sm); }
-.cw-catalog-one-row { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
-.cw-catalog-one-row > * { flex: 0 0 auto; }
-.catalog-open { text-decoration: none; }
-.cw-simple .cat-card-image, .cw-simple .cat-card-port { display: none; }
 /* a stack's apps say which stack they belong to, in the simple view (SET-25) */
 .cw-stack-note { display: none; font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 2px; }
 .cw-simple .cw-stack-note { display: block; }
@@ -39,8 +32,6 @@
 .docker-table tbody tr.cw-stack-head th.cw-stack-head-cell { display: table-cell; justify-content: flex-start !important; text-align: left !important; width: auto; }
 /* the detail tabs wrap instead of running off the dialog (SET-25, Apps finding 24) */
 .ci-nav-tabs { flex-wrap: wrap; }
-/* the phone's action row starts with "Get apps": it was the last of seven, about 690 px in (SET-25, Apps finding 20) */
-@media (max-width: 768px) { .cw-action-btns-wrap > #btn-cw-catalog { order: -1; } }
 /* Apps on a phone: one short card for each app. Its name and its state on the left; Open (or Start,
    or Resume) and the menu on the right; with the Docker details, one more line for the stack, the
    load and the ports. A card was 116 px in the simple view and about 370 px with the details, with a
@@ -179,7 +170,6 @@
 }
 
 /* Add your own app (Apps decision 3) */
-.cw-own-app { align-self: flex-start; }
 .own-app-dialog { max-width: 640px; width: calc(100% - 32px); border: 1px solid var(--kb-line-10); border-radius: 12px; padding: 20px 22px; background: var(--card); color: var(--kb-text-strong); }
 .own-app-dialog::backdrop { background: var(--lt-b-0000008c, rgba(0, 0, 0, 0.55)); }
 .own-app-form { display: flex; flex-direction: column; gap: 10px; }
@@ -284,8 +274,6 @@
 #containers-manager-window.cw-simple .cw-filter-btn:not([data-filter="all"], [data-filter="look"]),
 #containers-manager-window .cw-filter-btn[hidden],
 body.phone-shell #containers-manager-window > .os-window-header { display: none !important; }
-/* the catalog has its own search; the list's view switch and folders are for installed apps */
-#containers-manager-window.cw-in-catalog :is(.cw-view-toggle, .cw-folder-bar, #cw-cards-grid) { display: none; }
 
 /* the cards view (remembered in this browser): state with reason, a live CPU line, Open, notes, menu */
 .cw-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }

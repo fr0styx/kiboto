@@ -40,8 +40,9 @@ import {
   inActiveFolder,
   PINNED,
 } from '../components/apps-layout.js';
-import { trustBadgesHtml, trustPanelHtml, precheckHtml, wiringHtml, connectApps } from '../components/catalog-trust.js';
-import { installedIndex } from '../components/catalog-view.js';
+import { trustPanelHtml, precheckHtml, wiringHtml, connectApps } from '../components/catalog-trust.js';
+import { installedIndex, isChecked } from '../components/catalog-view.js';
+import { signatureFact } from '../components/apps-page.js';
 import { convertRun, nameFromRun, runWarningText } from '../components/add-own-app.js';
 import { openAppMenu, closeAppMenu } from '../components/app-menu.js';
 import { networkMapListHtml, layoutNetworkMap } from '../components/container-network-map.js';
@@ -528,8 +529,8 @@ describe('the catalog: trust, checks, wiring', () => {
     const curated = {
       trust: { source: 'curated', signed: null, catalog_version: '1.0', upstream_version: '1.1', privileges: [] },
     };
-    expect(trustBadgesHtml(curated)).toContain('Checked by Kiboto');
-    expect(trustBadgesHtml(curated)).not.toContain('Signed');
+    expect(isChecked(curated)).toBe(true);
+    expect(signatureFact(curated)).toBe('');
     const div = document.createElement('div');
     div.innerHTML = trustPanelHtml({
       trust: {
@@ -541,7 +542,7 @@ describe('the catalog: trust, checks, wiring', () => {
     expect(div.textContent).toContain('Kiboto did not review it');
     expect(div.textContent).not.toContain('signed');
     expect(div.querySelectorAll('.adm-trust-rights li')).toHaveLength(1);
-    expect(trustBadgesHtml({})).toBe('');
+    expect(isChecked({})).toBeNull();
   });
 
   it('shows the checks before an install', () => {

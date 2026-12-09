@@ -8,7 +8,7 @@ describe('catalog logos (SEC-38)', () => {
     expect(logoSrc(url)).toBe(`/api/docker/catalog/logo?url=${encodeURIComponent(url)}`);
     expect(logoSrc('/static/img/x.png')).toBe('/static/img/x.png');
     expect(logoSrc('')).toBe('');
-    const html = catalogCardHtml({ id: 'a', name: 'A', category: 'media', logo: url });
+    const html = String(catalogCardHtml({ id: 'a', name: 'A', category: 'media', logo: url }));
     expect(html).not.toContain('src="https://');
     expect(html).toContain('/api/docker/catalog/logo?url=');
   });

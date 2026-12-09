@@ -9,6 +9,7 @@ vi.mock('../api.js', () => ({ api: { get: vi.fn(), post: vi.fn(), delete: vi.fn(
 const { api } = await import('../api.js');
 const { addFromLink, openAddOwnApp } = await import('../components/add-own-app.js');
 const { catalogCardHtml } = await import('../components/catalog-view.js');
+const { appPageHtml } = await import('../components/apps-page.js');
 
 describe('an app from a link (E7)', () => {
   beforeEach(() => {
@@ -55,12 +56,17 @@ describe('an app from a link (E7)', () => {
     expect(/** @type {HTMLButtonElement} */ (dlg.querySelector('#own-app-fetch')).disabled).toBe(false);
   });
 
-  it('only apps added from a link can be removed from the catalog', () => {
+  it('only apps added from a link can be removed from the catalog, from their page (appui-a)', () => {
     const box = document.createElement('div');
-    box.innerHTML = catalogCardHtml({ id: 'sideload_a', name: 'A', source_id: 'sideload', source_name: 'Sideloaded' });
-    expect(box.querySelector('.catalog-remove-link')?.getAttribute('aria-label')).toBe('Take A out of the catalog');
-    box.innerHTML = catalogCardHtml({ id: 'jellyfin', name: 'Jellyfin', source_id: 'builtin' });
+    const sideloaded = { id: 'sideload_a', name: 'A', source_id: 'sideload', source_name: 'Sideloaded' };
+    box.innerHTML = appPageHtml(sideloaded, { canManage: true });
+    expect(box.querySelector('.catalog-remove-link')?.textContent).toBe('Take it out of the catalog');
+    box.innerHTML = appPageHtml(sideloaded, { canManage: false }); // a read-only account: the server would refuse
     expect(box.querySelector('.catalog-remove-link')).toBeNull();
+    box.innerHTML = appPageHtml({ id: 'jellyfin', name: 'Jellyfin', source_id: 'builtin' }, { canManage: true });
+    expect(box.querySelector('.catalog-remove-link')).toBeNull();
+    box.innerHTML = catalogCardHtml(sideloaded, { action: 'install' });
+    expect(box.querySelector('.catalog-remove-link')).toBeNull(); // not on the card any more
   });
 
   it('the old Sideload dialog nobody could open is gone', () => {

@@ -5,12 +5,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { api } from '../api.js';
 import {
   rememberCatalog,
-  trustBadgesHtml,
   trustPanelHtml,
   signatureText,
   checkSignature,
   fillInstallExtras,
 } from '../components/catalog-trust.js';
+import { isChecked } from '../components/catalog-view.js';
+import { signatureFact } from '../components/apps-page.js';
 
 vi.mock('../toast.js', () => ({
   showToast: vi.fn(),
@@ -26,11 +27,8 @@ const app = (trust = {}) => ({
   name: 'Home Assistant',
   trust: { source: 'curated', signed: null, signature: null, signer: true, catalog_version: 'stable', ...trust },
 });
-const badges = (a) => {
-  const div = document.createElement('div');
-  div.innerHTML = trustBadgesHtml(a);
-  return [...div.querySelectorAll('.cat-badge')].map((b) => b.textContent);
-};
+// what the app's page says of its checks (appui-a: the cards carry no trust labels any more)
+const badges = (a) => [isChecked(a) ? 'Checked by Kiboto' : 'Not checked', signatureFact(a)].filter(Boolean);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -55,7 +53,7 @@ describe('the answer in words', () => {
     expect(signatureText(null)).toBe('');
   });
 
-  it('the badge only after a check passed; a mismatch is marked', () => {
+  it('the app page says signed only after a check passed; a mismatch is said', () => {
     expect(badges(app())).toEqual(['Checked by Kiboto']);
     expect(badges(app({ signed: true, signature: 'verified' }))).toEqual(['Checked by Kiboto', 'Signed image']);
     expect(badges(app({ signed: false, signature: 'mismatch' }))).toEqual([

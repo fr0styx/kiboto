@@ -282,21 +282,20 @@ describe('Dedicated Containers Window & Desktop Icon Suite', () => {
     expect(win.style.display).toBe('flex');
   });
 
-  it('app catalog button toggles between containers table and in-window app catalog', () => {
+  it('Discover, Installed and Settings are tabs: the catalog toggle is gone and the header is Installed’s (appui-a)', () => {
     initContainersManager();
-
-    const catalogBtn = document.getElementById('btn-cw-catalog');
-    const tableWrap = document.querySelector('.cw-docker-table-wrap');
-    const catalogWrap = document.getElementById('cw-docker-catalog-wrap');
-
-    expect(catalogWrap.style.display).toBe('none');
-    catalogBtn.click();
-    expect(tableWrap.style.display).toBe('none');
-    expect(catalogWrap.style.display).toBe('flex');
-
-    catalogBtn.click();
-    expect(tableWrap.style.display).toBe('block');
-    expect(catalogWrap.style.display).toBe('none');
+    expect(document.getElementById('btn-cw-catalog')).toBeNull();
+    expect(document.getElementById('cw-docker-catalog-wrap')).toBeNull();
+    const installed = document.getElementById('aps-installed');
+    expect(installed.querySelector('.containers-telemetry-header')).not.toBeNull();
+    expect(installed.querySelector('.cw-docker-table-wrap')).not.toBeNull();
+    document.getElementById('aps-tab-discover').click();
+    expect(installed.hidden).toBe(true);
+    expect(document.getElementById('aps-discover').hidden).toBe(false);
+    expect(document.getElementById('aps-tab-discover').getAttribute('aria-selected')).toBe('true');
+    document.getElementById('aps-tab-installed').click();
+    expect(installed.hidden).toBe(false);
+    expect(document.getElementById('aps-discover').hidden).toBe(true);
   });
 
   it('renders live sync status chip and has no manual refresh button in toolbar', () => {

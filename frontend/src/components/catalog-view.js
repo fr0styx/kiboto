@@ -1,10 +1,10 @@
 /**
- * App Catalog cards, category chips and filtering, shared by Mission Control's catalog and the
- * Containers window. The server sends the templates (backend/services/catalog_templates.py).
+ * App Center's catalog: categories, filtering, the installed match and the app card (appui-a: logo,
+ * name, one line and one button). The server sends the templates (backend/services/catalog_templates.py).
  */
 import { t } from '../i18n.js';
-import { escapeHtml } from '../utils.js';
 import { signedUrl } from '../signed-url.js';
+import { html } from '../html.js';
 
 /** Categories in display order: [id, translation key, English label, emoji] */
 export const CATALOG_CATEGORIES = [
@@ -24,12 +24,18 @@ export const CATALOG_CATEGORIES = [
 ];
 const BY_ID = Object.fromEntries(CATALOG_CATEGORIES.map((c) => [c[0], c]));
 
+/** The category an app is listed under: its own when Kiboto knows it, else Other. */
+export function categoryOf(app) {
+  const cat = app && app.category;
+  return cat && BY_ID[cat] ? cat : 'other';
+}
+
 export function categoryLabel(cat) {
   const c = BY_ID[cat] || BY_ID.other;
   return t(c[1], c[2]);
 }
 
-function categoryIcon(cat) {
+export function categoryIcon(cat) {
   return (BY_ID[cat] || BY_ID.other)[3];
 }
 
@@ -78,7 +84,7 @@ export function filterCatalog(apps, cat, query) {
     .trim()
     .toLowerCase();
   return (apps || []).filter((app) => {
-    if (cat && cat !== 'all' && (app.category || 'other') !== cat) return false;
+    if (cat && cat !== 'all' && categoryOf(app) !== cat) return false;
     if (!q) return true;
     const hay = [
       app.name,
@@ -95,21 +101,11 @@ export function filterCatalog(apps, cat, query) {
   });
 }
 
-/** Category chips with counts; only categories that have apps. */
-export function catalogChipsHtml(apps, activeCat, chipClass, allCountId = '') {
+/** How many apps each category has: { id: count }. */
+export function categoryCounts(apps) {
   const counts = {};
-  for (const app of apps || []) counts[app.category || 'other'] = (counts[app.category || 'other'] || 0) + 1;
-  const chip = (id, label, n) =>
-    `<button type="button" class="btn-pill-toggle ${chipClass} cat-chip${id === activeCat ? ' active' : ''}" data-cat="${id}" aria-pressed="${id === activeCat}">${escapeHtml(label)}<span class="cat-chip-count"${id === 'all' && allCountId ? ` id="${allCountId}"` : ''}>${n}</span></button>`;
-  const parts = [chip('all', t('catalog.cat_all', 'All apps'), (apps || []).length)];
-  for (const [id] of CATALOG_CATEGORIES) {
-    if (counts[id]) parts.push(chip(id, categoryLabel(id), counts[id]));
-  }
-  return parts.join('');
-}
-
-function badge(cls, text, title = '') {
-  return `<span class="cat-badge ${cls}"${title ? ` title="${escapeHtml(title)}"` : ''}>${escapeHtml(text)}</span>`;
+  for (const app of apps || []) counts[categoryOf(app)] = (counts[categoryOf(app)] || 0) + 1;
+  return counts;
 }
 
 /** A logo from the web goes through Kiboto, so the browser never asks a third party (SEC-38). */
@@ -117,89 +113,61 @@ export function logoSrc(url) {
   return /^https?:\/\//i.test(url || '') ? `/api/docker/catalog/logo?url=${encodeURIComponent(url)}` : url || '';
 }
 
-/** One app card. Keeps the .catalog-app-card / .btn-deploy-app hooks other code relies on. */
-export function catalogCardHtml(app, { installed = false, openUrl = '', trust = '' } = {}) {
-  const icon = categoryIcon(app.category);
-  const logo = app.logo
-    ? `<img src="${escapeHtml(signedUrl(logoSrc(app.logo)))}" alt="" loading="lazy" data-img-fallback="hide-show-next:inline" /><span class="cat-card-emoji" style="display:none;">${icon}</span>`
-    : `<span class="cat-card-emoji">${icon}</span>`;
-  const builtin = !app.source_name || app.source_name === 'Built-in';
-  const badges = [badge('cat-badge-category', categoryLabel(app.category))];
-  if (app.type === 'stack')
-    badges.push(
-      badge(
-        'cat-badge-stack',
-        t('catalog.stack', 'Stack'),
-        t('catalog.stack_hint', 'Installs several containers that work together')
-      )
-    );
-  if (builtin) {
-    badges.push(
-      badge('cat-badge-builtin', t('catalog.builtin', 'Built-in'), t('catalog.builtin_hint', 'Tested Kiboto template'))
-    );
-  } else {
-    badges.push(badge('cat-badge-source', app.source_name));
-    if (app.security_rating === 'verified')
-      badges.push(
-        badge(
-          'cat-badge-ok',
-          `🛡️ ${t('catalog.rate_safe', 'Safe')}`,
-          t('catalog.rate_safe_hint', 'Checked: it asks for nothing beyond its own folders')
-        )
-      );
-    else if (app.security_rating === 'review_required')
-      badges.push(
-        badge('cat-badge-warn', `⚠️ ${t('catalog.rate_review', 'Read first')}`, (app.security_flags || []).join('; '))
-      );
-    else if (app.security_rating === 'elevated')
-      badges.push(
-        badge(
-          'cat-badge-crit',
-          `🚨 ${t('catalog.rate_elevated', 'Wide access')}`,
-          (app.security_flags || []).join('; ')
-        )
-      );
-  }
-  if (installed) badges.push(badge('cat-badge-installed', `✓ ${t('catalog.installed', 'Installed')}`));
-  const image = app.image || (app.repository ? 'compose-stack' : 'container');
-  return `
-    <div class="catalog-app-card${installed ? ' is-installed' : ''}" data-app-id="${escapeHtml(app.id)}">
-      <div class="cat-card-head">
-        <div class="cat-card-logo" aria-hidden="true">${logo}</div>
-        <div class="cat-card-titles">
-          <div class="cat-card-name" title="${escapeHtml(app.name)}">${escapeHtml(app.name)}</div>
-          <code class="cat-card-image" title="${escapeHtml(image)}">${escapeHtml(image)}</code>
-        </div>
-      </div>
-      <div class="cat-card-badges">${badges.join('')}${trust}</div>
-      <p class="cat-card-desc">${escapeHtml(app.description || '')}</p>
-      <div class="cat-card-foot">
-        <span class="cat-card-port" title="${escapeHtml(t('catalog.port_hint', 'Suggested web UI port'))}" data-i18n-title="catalog.port_hint">:${escapeHtml(String(app.default_port || ''))}</span>
-        ${
-          installed && openUrl
-            ? `<a class="btn-pill-toggle catalog-open" href="${escapeHtml(openUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('apps.open', 'Open'))}</a>`
-            : `<button type="button" class="btn-pill-toggle btn-deploy-app catalog-deploy" data-appid="${escapeHtml(app.id)}">${escapeHtml(installed ? t('catalog.install_again', 'Install again') : t('catalog.install', 'Install'))}</button>`
-        }
-        ${
-          app.source_id === 'sideload' || app.source_id === 'community'
-            ? `<button type="button" class="btn-pill-toggle is-small catalog-remove-link" data-appid="${escapeHtml(app.id)}" aria-label="${escapeHtml(t('catalog.remove_link_named', 'Take {name} out of the catalog', { name: app.name }))}">${escapeHtml(t('catalog.remove_link', 'Remove'))}</button>`
-            : ''
-        }
-      </div>
-    </div>`;
+/** The app's logo, or its category's sign when it has none (or the logo does not load). */
+export function appLogoHtml(app) {
+  const icon = categoryIcon(app && app.category);
+  return app && app.logo
+    ? html`<img src="${signedUrl(logoSrc(app.logo))}" alt="" loading="lazy" data-img-fallback="hide-show-next:inline" /><span class="aps-logo-sign aps-logo-spare">${icon}</span>`
+    : html`<span class="aps-logo-sign">${icon}</span>`;
 }
 
-/** Wires chip clicks in a container; onPick(cat) re-renders. */
-export function bindCatalogChips(container, chipSelector, onPick) {
-  if (!container || container._catChipsBound) return;
-  container._catChipsBound = true;
-  container.addEventListener('click', (e) => {
-    const btn = e.target instanceof Element ? e.target.closest(chipSelector) : null;
-    if (!btn || !container.contains(btn)) return;
-    container.querySelectorAll(chipSelector).forEach((b) => {
-      b.classList.toggle('active', b === btn);
-      b.setAttribute('aria-pressed', String(b === btn));
-    });
-    onPick(btn.dataset.cat || 'all');
-  });
+const CURATED = ['curated', 'builtin', 'built-in', 'kiboto'];
+
+/** Whether Kiboto checked the app (its own catalog); false for community and added apps, null when
+ *  the server says nothing about it. */
+export function isChecked(app) {
+  const trust = app && app.trust;
+  if (!trust || typeof trust !== 'object') return null;
+  return CURATED.includes(String(trust.source || '').toLowerCase());
+}
+
+/** The one mark a card may carry (owner's answer, 8 Dec): "Not checked" on an app Kiboto did not
+ *  check. Those come only from a community source someone turned on, or from a file added here. */
+export function notCheckedHtml(app) {
+  return isChecked(app) === false
+    ? html`<span class="aps-mark" title="${t('aps.not_checked_hint', 'Made by other people; Kiboto did not review it')}" data-i18n-title="aps.not_checked_hint">${t('aps.not_checked', 'Not checked')}</span>`
+    : '';
+}
+
+/** The card's one button for what the app is to this machine: Install, Open, Update, or the install
+ *  under way; none for someone who can't install. */
+export function cardActionHtml(app, { action = 'install', openUrl = '', pct = 0 } = {}) {
+  const name = app.name || app.id;
+  if (action === 'open' && openUrl)
+    return html`<a class="btn-pill-toggle aps-act catalog-open" href="${openUrl}" target="_blank" rel="noopener noreferrer" aria-label="${t('apps.open_name', 'Open {name}', { name })}">${t('apps.open', 'Open')}</a>`;
+  if (action === 'open' || action === 'show')
+    return html`<button type="button" class="btn-pill-toggle aps-act aps-act-show" data-appid="${app.id}" aria-label="${t('aps.open_installed', 'Open {name} in Installed', { name })}" title="${t('aps.open_installed_hint', 'It is stopped or has no web page: see it in Installed')}" data-i18n-title="aps.open_installed_hint">${t('apps.open', 'Open')}</button>`;
+  if (action === 'update')
+    return html`<button type="button" class="btn-pill-toggle aps-act aps-act-update" data-appid="${app.id}" aria-label="${t('aps.update_named', 'Update {name}', { name })}">${t('dkt.update_badge', 'Update')}</button>`;
+  if (action === 'installing')
+    return html`<button type="button" class="btn-pill-toggle aps-act aps-act-installing" data-appid="${app.id}" aria-label="${t('aps.installing_named', 'Installing {name}: {pct}%. Show its progress', { name, pct })}">${t('aps.installing', 'Installing… {pct}%', { pct })}</button>`;
+  if (action === 'install')
+    return html`<button type="button" class="btn-pill-toggle is-primary aps-act btn-deploy-app" data-appid="${app.id}" aria-label="${t('aps.install_named', 'Install {name}', { name })}">${t('catalog.install', 'Install')}</button>`;
+  return '';
+}
+
+/** One app card: logo, name, one line about it, the "Not checked" mark where it applies and one
+ *  button. The name is the link to the app's page and its click area covers the whole card. Keeps
+ *  the .catalog-app-card / .btn-deploy-app hooks. */
+export function catalogCardHtml(app, opts = {}) {
+  return html`
+    <article class="catalog-app-card aps-card${opts.action === 'open' || opts.action === 'show' || opts.action === 'update' ? ' is-installed' : ''}" data-app-id="${app.id}">
+      <span class="aps-card-logo" aria-hidden="true">${appLogoHtml(app)}</span>
+      <div class="aps-card-text">
+        <a class="aps-card-link" href="#/apps/app/${encodeURIComponent(app.id || '')}" data-app-id="${app.id}">${app.name || app.id}</a>
+        <p class="aps-card-tag">${app.description || ''}</p>
+        ${notCheckedHtml(app)}
+      </div>
+      <div class="aps-card-act">${cardActionHtml(app, opts)}</div>
+    </article>`;
 }

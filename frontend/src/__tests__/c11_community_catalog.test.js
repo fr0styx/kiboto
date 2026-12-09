@@ -1,4 +1,4 @@
-// Get apps: the community catalog's switch (C11/D5): off by default, says the apps are not reviewed.
+// App Center's Settings tab: the community catalog's switch (C11/D5): off by default, says the apps are not reviewed.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api } from '../api.js';
 import { showToast } from '../toast.js';
@@ -9,7 +9,7 @@ vi.mock('../toast.js', async (orig) => ({ ...(await orig()), showToast: vi.fn() 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const page = () =>
   (document.body.innerHTML =
-    '<div id="cw-docker-catalog-wrap"><div class="cw-catalog-head"></div><div id="g"></div></div>');
+    '<section id="aps-settings"><h3 class="aps-set-title">Household</h3><div id="aps-community-mount"></div></section>');
 const SRC = { id: COMMUNITY_ID, enabled: false, status: 'not_synced', item_count: 0 };
 
 describe('community catalog switch', () => {
@@ -19,12 +19,12 @@ describe('community catalog switch', () => {
     document.body.innerHTML = '';
   });
 
-  it('sits under the search row, off, and says the apps are not reviewed', async () => {
+  it('sits on the Settings tab (appui-a), off, and says the apps are not reviewed', async () => {
     page();
     vi.spyOn(api, 'get').mockResolvedValue([{ id: 'builtin', enabled: true }, SRC]);
     expect(await renderCommunitySwitch()).toBe(true);
     const row = document.getElementById('cw-community-switch');
-    expect(row.previousElementSibling.className).toBe('cw-catalog-head');
+    expect(row.parentElement?.id).toBe('aps-community-mount');
     expect(row.querySelector('input[role="switch"]').checked).toBe(false);
     expect(row.textContent).toContain('Community apps');
     expect(row.textContent).toContain('not reviewed by Kiboto');
@@ -73,5 +73,7 @@ describe('community catalog switch', () => {
     vi.spyOn(api, 'get').mockRejectedValue(new Error('403'));
     expect(await renderCommunitySwitch()).toBe(false);
     expect(document.getElementById('cw-community-switch').hidden).toBe(true);
+    document.body.innerHTML = '';
+    expect(await renderCommunitySwitch()).toBe(false); // no Settings tab on the page: nothing to draw in
   });
 });

@@ -125,6 +125,6 @@ describe('install window checks (NUX-20)', () => {
     api.request.mockRejectedValue(new Error(''));
     await deploy.onclick();
     await wait(50);
-    expect(DockManager.windows['app-deploy'].title).toBe('❌ UPTIME-KUMA failed to install');
+    expect(DockManager.windows['app-deploy'].title).toBe('❌ Uptime Kuma failed to install'); // its name, never its id in capitals (appui-a);
   });
 });

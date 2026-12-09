@@ -986,6 +986,10 @@ Kiboto OS: after settings are restored from the copy on the pools, the restore, 
 
 The "Can't reach Kiboto" banner and the sign-in screen's single sign-on and passkey buttons are styled from the first page load, not only after App Center was opened.
 
+An install's progress stays visible on its card and page after its window was closed, and the install window shows the app's name instead of its id in capitals.
+
+Family members and auditors are no longer shown App Center buttons the server refuses; accounts that may only look at apps see no install or update buttons.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
@@ -1068,6 +1072,8 @@ Photos says what Kib is doing: how many files it has read so far, or how many fo
 
 Videos: Films and TV shows have a toolbar with sort (including age rating), a Filter menu for genres and decades, how many are shown and Compact tiles, kept for each person. Home videos come by month like photos, each called by the day it was taken.
 
+Every app in App Center's catalog has its own page: what it does, what it can reach on this machine in plain sentences, where it comes from, its version, and the Docker details folded under "For experts".
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.
@@ -1143,6 +1149,12 @@ Virtual machines: each machine has its own page (overview with live graphs, snap
 Virtual machines: one way to make a machine, also from the ISO library's Boot, with Small, Medium and Large sizes and More options for firmware, the security chip, screen, disk type, a driver disc and extra memory.
 
 Start: an app hidden because Show advanced tools is off (such as Virtual machines) is still found by search, which says how to turn it on.
+
+App Center has three tabs, Discover, Installed and Settings, each with its own address, so a link or the Back button lands on the right one.
+
+Discover shows the search on top, the categories in a list at the side and a row of apps per category; choosing a category or typing keeps your place, and each card has one button (Install, Open or Update).
+
+Catalog cards carry no badges any more: one line says Kiboto checked its apps, and only community apps are marked "Not checked".
 
 #### Fixed
 

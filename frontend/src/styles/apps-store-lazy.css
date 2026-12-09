@@ -1,0 +1,166 @@
+/* App Center's tabs, Discover and an app's page (apps-store.js, apps-page.js). Loads with that code.
+   Tokens only, nothing forced: every theme, light included, and the window glass come from them. */
+
+/* the tabs: Discover · Installed · Settings, under the title bar */
+.aps-tabs { display: flex; flex: 0 0 auto; gap: 4px; padding: 6px 12px 0; border-bottom: 1px solid var(--kb-line-8); }
+.aps-tab { position: relative; min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px 10px 0 0; background: none; color: var(--muted); font: inherit; font-size: var(--kb-fs-sm); font-weight: 600; cursor: pointer; }
+.aps-tab:hover { color: var(--kb-text-strong); background: var(--kb-glaze-5); }
+.aps-tab[aria-selected='true'] { color: var(--kb-text-strong); }
+.aps-tab[aria-selected='true']::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--brand); }
+.aps-tab:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: -2px; }
+
+/* each tab's panel fills the window under the tabs */
+.aps-panel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.aps-panel[hidden] { display: none; }
+
+/* Discover: the search and "Add your own app" on top, then the categories beside the apps */
+.aps-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; flex: 0 0 auto; padding: 12px 20px; }
+.aps-head[hidden] { display: none; }
+.aps-search-wrap { position: relative; display: flex; align-items: center; flex: 1 1 320px; max-width: 480px; }
+.aps-search-ic { position: absolute; left: 12px; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.aps-search { width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 12px 0 36px; border-radius: 10px; border: 1px solid var(--kb-line-12); background: var(--kb-shade-25); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); }
+.aps-search:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 1px; }
+.aps-own { display: flex; align-items: center; gap: 10px; min-width: 0; margin-left: auto; }
+.aps-own-btn { flex: none; min-height: 36px; }
+.aps-own-note { max-width: 300px; font-size: var(--kb-fs-xs); line-height: 1.35; color: var(--muted); }
+.aps-main { display: flex; flex: 1 1 auto; min-height: 0; }
+.aps-main[hidden] { display: none; }
+.aps-cats { display: flex; flex-direction: column; gap: 2px; flex: 0 0 210px; box-sizing: border-box; padding: 4px 10px 12px 12px; overflow-y: auto; border-right: 1px solid var(--kb-line-8); }
+.aps-cat { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); text-align: left; cursor: pointer; }
+.aps-cat:hover { background: var(--kb-glaze-5); }
+.aps-cat[aria-pressed='true'] { background: rgba(var(--accent-rgb), 0.14); color: var(--kb-text-accent); font-weight: 700; }
+.aps-cat:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: -2px; }
+.aps-cat-ic { flex: none; width: 18px; text-align: center; }
+.aps-cat-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aps-cat-count { flex: none; font-size: var(--kb-fs-xs); font-weight: 400; color: var(--muted); }
+.aps-body { flex: 1 1 auto; min-width: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 24px; }
+.aps-checked { display: flex; align-items: center; gap: 6px; margin: 0 0 14px; font-size: var(--kb-fs-xs); color: var(--muted); }
+.aps-checked::before { content: '✓'; color: var(--kb-text-ok); font-weight: 700; }
+.aps-body .kb-bundles-strip { margin-bottom: 18px; }
+.aps-loading, .aps-error { margin: 24px 0; font-size: var(--kb-fs-sm); color: var(--muted); }
+.aps-error { color: var(--kb-text-crit); }
+
+/* a row per category on Discover's first page; a grid for a category or a search */
+.aps-row + .aps-row { margin-top: 24px; }
+.aps-row-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+.aps-row-title, .aps-results-title { margin: 0; font-size: var(--kb-fs-title, 18px); font-weight: 700; color: var(--kb-text-strong); }
+.aps-results-title { margin-bottom: 12px; }
+.aps-results-count { margin-left: 6px; font-size: var(--kb-fs-xs); font-weight: 400; color: var(--muted); }
+.aps-see-all { margin-left: auto; min-height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--kb-text-accent); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
+.aps-see-all:hover { background: var(--kb-glaze-5); }
+.aps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+
+/* a card: logo, name (its link covers the whole card), one line, and one button */
+.aps-card { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 14px; border-radius: 14px; border: 1px solid var(--kb-line-8); background: var(--kb-glaze-5); }
+.aps-card:hover { border-color: rgba(var(--accent-rgb), 0.5); }
+.aps-card:focus-within { border-color: rgba(var(--accent-rgb), 0.7); }
+.aps-card-logo, .aps-hero-logo { display: flex; align-items: center; justify-content: center; flex: none; overflow: hidden; background: var(--kb-shade-25); }
+.aps-card-logo { width: 52px; height: 52px; margin-bottom: 4px; border-radius: 14px; font-size: 26px; }
+.aps-card-logo img, .aps-hero-logo img { width: 100%; height: 100%; object-fit: contain; }
+.aps-card-logo img + .aps-logo-spare, .aps-hero-logo img + .aps-logo-spare { display: none; }
+.aps-card-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 auto; }
+.aps-card-link { color: var(--kb-text-strong); font-size: var(--kb-fs-sm); font-weight: 700; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aps-card-link::after { content: ''; position: absolute; inset: 0; border-radius: 14px; }
+.aps-card-link:focus-visible { outline: none; }
+.aps-card-link:focus-visible::after { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
+.aps-card-tag { margin: 0; font-size: var(--kb-fs-xs); line-height: 1.4; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.aps-mark { align-self: flex-start; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--kb-line-12); font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.aps-card-act { position: relative; z-index: 1; margin-top: 6px; }
+.aps-act { min-height: 32px; }
+.aps-act-update { color: var(--kb-text-warn); }
+a.aps-act { display: inline-flex; align-items: center; text-decoration: none; }
+
+/* an app's page */
+.aps-page-wrap { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.aps-page-wrap[hidden] { display: none; }
+.aps-page { max-width: 920px; padding: 12px 24px 32px; }
+.aps-back { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; margin-left: -10px; border: 0; border-radius: 8px; background: none; color: var(--kb-text-accent); font: inherit; font-size: var(--kb-fs-sm); font-weight: 600; cursor: pointer; }
+.aps-back:hover { background: var(--kb-glaze-5); }
+.aps-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 20px; margin: 12px 0 20px; }
+.aps-hero-logo { width: 88px; height: 88px; border-radius: 22px; font-size: 44px; }
+.aps-hero-text { flex: 1 1 260px; min-width: 0; }
+.aps-hero-name { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 800; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.aps-hero-name:focus { outline: none; }
+.aps-hero-meta { margin: 6px 0 0; font-size: var(--kb-fs-sm); color: var(--muted); }
+.aps-hero-act { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.aps-hero-act .aps-act { min-height: 40px; padding: 0 22px; font-size: var(--kb-fs-sm); }
+.aps-link-btn { min-height: 36px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--kb-text-accent); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; }
+.aps-link-btn:hover { background: var(--kb-glaze-5); }
+.aps-note { margin: 0 0 16px; font-size: var(--kb-fs-xs); color: var(--muted); }
+.aps-page-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px 28px; }
+.aps-sec h3 { margin: 0 0 8px; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
+.aps-about { margin: 0 0 10px; font-size: var(--kb-fs-sm); line-height: 1.5; color: var(--kb-text-soft); }
+.aps-reach { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.aps-reach-line { position: relative; padding-left: 20px; font-size: var(--kb-fs-sm); line-height: 1.45; color: var(--kb-text-soft); }
+.aps-reach-line::before { content: '•'; position: absolute; left: 4px; color: var(--muted); }
+.aps-reach-line[data-tone='ok']::before { content: '✓'; left: 2px; color: var(--kb-text-ok); }
+.aps-reach-line[data-tone='care']::before { content: '!'; left: 6px; font-weight: 800; color: var(--kb-text-warn); }
+.aps-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0 0 10px; font-size: var(--kb-fs-sm); }
+.aps-facts dt { color: var(--muted); }
+.aps-facts dd { margin: 0; min-width: 0; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.aps-sig[data-sig-state='mismatch'] { color: var(--kb-text-crit); font-weight: 700; }
+.aps-links { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: var(--kb-fs-sm); }
+.aps-links a { color: var(--kb-text-accent); }
+.aps-experts { margin-top: 24px; border-top: 1px solid var(--kb-line-8); padding-top: 12px; }
+.aps-experts summary { display: flex; align-items: baseline; gap: 10px; min-height: 36px; align-items: center; cursor: pointer; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
+.aps-experts-hint { font-size: var(--kb-fs-xs); font-weight: 400; color: var(--muted); }
+.aps-experts .aps-facts { margin-top: 10px; }
+.aps-experts code { font-family: var(--font-mono); font-size: var(--kb-fs-xs); white-space: pre-wrap; }
+
+/* the Settings tab, until App Center's own settings come */
+.aps-settings-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px 24px 28px; max-width: 760px; }
+.aps-set-group + .aps-set-group { margin-top: 22px; }
+.aps-set-title { margin: 0 0 10px; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
+.aps-set-row { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; cursor: pointer; }
+.aps-set-row input { margin-top: 3px; }
+.aps-set-name { display: block; font-size: var(--kb-fs-sm); font-weight: 600; color: var(--kb-text-strong); }
+.aps-set-note { display: block; font-size: var(--kb-fs-xs); line-height: 1.4; color: var(--muted); }
+.aps-set-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.aps-set-link { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 44px; padding: 6px 10px; margin-left: -10px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.aps-set-link:hover { background: var(--kb-glaze-5); }
+.aps-set-link-title { font-size: var(--kb-fs-sm); font-weight: 600; color: var(--kb-text-accent); }
+
+/* who may do what: a read-only account sees no button the server would refuse; links into
+   Settings only for an administrator */
+#containers-manager-window:not(.aps-admin) .aps-set-admin,
+#containers-manager-window.cw-readonly [data-aps-manage],
+#containers-manager-window.cw-readonly :is(#btn-cw-check-updates, #btn-cw-update-all, #btn-cw-restore, #btn-cw-prune, #btn-cw-stacks, #cw-docker-bulk-bar, .cw-main-act, .btn-docker-update-badge, .docker-row-select, #cw-docker-select-all) { display: none; }
+
+/* a phone: the tabs fill the width as a segmented row; the categories become one row that scrolls
+   sideways (with the arrow, side-scroll.js); nothing else stands before the first app */
+@media (max-width: 600px) {
+  .aps-tabs { padding: 6px 10px; gap: 0; border-bottom: 0; }
+  .aps-tab { flex: 1 1 0; min-height: 44px; border-radius: 0; background: var(--kb-glaze-5); }
+  .aps-tab:first-child { border-radius: 12px 0 0 12px; }
+  .aps-tab:last-child { border-radius: 0 12px 12px 0; }
+  .aps-tab[aria-selected='true'] { background: rgba(var(--accent-rgb), 0.18); color: var(--kb-text-accent); }
+  .aps-tab[aria-selected='true']::after { display: none; }
+  .aps-head { padding: 4px 10px 6px; gap: 8px; flex-wrap: nowrap; }
+  .aps-search-wrap { flex: 1 1 auto; max-width: none; }
+  .aps-search { min-height: 44px; }
+  .aps-own { margin-left: 0; }
+  .aps-own-btn { min-width: 44px; min-height: 44px; justify-content: center; }
+  .aps-own-label, .aps-own-note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .aps-main { flex-direction: column; }
+  .aps-cats { flex: 0 0 auto; flex-direction: row; gap: 6px; padding: 2px 10px 8px; overflow-x: auto; overflow-y: hidden; border-right: 0; scrollbar-width: none; }
+  .aps-cats::-webkit-scrollbar { display: none; }
+  .aps-cat { flex: none; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--kb-line-10); white-space: nowrap; }
+  .aps-cat-label { overflow: visible; }
+  .aps-body { padding: 4px 10px calc(24px + env(safe-area-inset-bottom, 0px)); }
+  .aps-checked { margin-bottom: 10px; }
+  .aps-grid { grid-template-columns: 1fr; gap: 8px; }
+  .aps-card { flex-direction: row; align-items: center; gap: 12px; padding: 10px 12px; }
+  .aps-card-logo { width: 44px; height: 44px; margin: 0; border-radius: 12px; font-size: 22px; }
+  .aps-card-tag { -webkit-line-clamp: 1; }
+  .aps-card-act { margin: 0; }
+  .aps-act { min-height: 44px; }
+  .aps-see-all { min-height: 44px; }
+  .aps-page { padding: 4px 14px 28px; }
+  .aps-back { min-height: 44px; }
+  .aps-hero-logo { width: 72px; height: 72px; border-radius: 18px; font-size: 36px; }
+  .aps-hero-name { font-size: 24px; }
+  .aps-hero-act { width: 100%; }
+  .aps-hero-act .aps-act { flex: 1 1 auto; min-height: 44px; justify-content: center; }
+  .aps-link-btn { min-height: 44px; }
+  .aps-settings-body { padding: 10px 14px 24px; }
+}

@@ -7,17 +7,27 @@
 import { api } from '../api.js';
 import { html } from '../html.js';
 import { state } from '../state.js';
+import { imageRepo, logoSrc } from './catalog-view.js';
+import { rememberCatalog, wireItems } from './catalog-trust.js';
 import {
-  catalogCardHtml,
-  catalogChipsHtml,
-  filterCatalog,
-  installedIndex,
-  appPageUrl,
-  bindCatalogChips,
-  imageRepo,
-  logoSrc,
-} from './catalog-view.js';
-import { trustBadgesHtml, rememberCatalog, wireItems } from './catalog-trust.js';
+  bindDiscover,
+  bindTabs,
+  currentTab,
+  discoverHtml,
+  goTab,
+  openAppPage,
+  openPageId,
+  refreshPage,
+  renderCategories,
+  renderResults,
+  setSearch,
+  setStoreData,
+  setStoreHandlers,
+  showDiscover,
+  showTab,
+  stepBack,
+  tabsHtml,
+} from './apps-store.js';
 import { escapeHtml, reconcileKeyedTable } from '../utils.js';
 import { emptyStateHtml } from './empty-state.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -127,17 +137,28 @@ let _cwSortCol = null;
 let _cwSortDir = 'asc';
 let _cwIsMax = false;
 let _cwPreMaxBounds = null;
-let _cwInCatalogView = false;
 let _cwCatalogApps = [];
-let _cwCatalogCategory = 'all';
-let _cwCatalogSearch = '';
+let _cwCatalogLoading = null;
+let _cwPendingPage = ''; // an app's page asked for before the catalog was read
 
-/** Whether the account manages every app (the Apps window); true while the account isn't known. */
+/** Whether the account may see every app (the App Center window); true while the account isn't known.
+ *  Seeing the system (system:view, which a family member has) is not seeing the apps: the server
+ *  refuses /api/docker/* to them (ADR 0010), so they get My apps. */
 export function managesApps(user) {
   if (!user) return true;
-  return (user.scopes || []).some(
-    (s) => ['*', '*:read', 'system:view', 'system:config'].includes(s) || s.startsWith('containers:')
-  );
+  return (user.scopes || []).some((s) => s === '*' || s === '*:read' || s.startsWith('containers:'));
+}
+
+/** Whether the account may install, start, stop and change apps (containers:manage): a read-only
+ *  account sees no button the server would refuse. */
+export function canManageApps(user = /** @type {any} */ (globalThis).kibotoUser) {
+  if (!user) return true;
+  return (user.scopes || []).some((s) => ['*', 'containers:*', 'containers:manage', 'containers:admin'].includes(s));
+}
+
+/** Whether the account may change the household's settings (system:config): the links to them. */
+function isAdmin(user = /** @type {any} */ (globalThis).kibotoUser) {
+  return Boolean(user) && (user.scopes || []).some((s) => ['*', 'system:*', 'system:config'].includes(s));
 }
 
 export function initContainersManager() {
@@ -182,6 +203,8 @@ export function initContainersManager() {
           </div>
         </div>
 
+        ${tabsHtml()}
+        <div id="aps-installed" class="aps-panel aps-installed" role="tabpanel" aria-labelledby="aps-tab-installed">
         <!-- Telemetry & Action Strip Header -->
         <div class="containers-telemetry-header">
           <div class="cwm-row">
@@ -220,9 +243,6 @@ export function initContainersManager() {
               </button>
               <button id="btn-cw-prune" class="btn-pill-toggle" title="${t('ui.clean_up_unused_container_images', 'Clean up unused container images, stopped containers, and volumes')}" data-i18n-title="ui.clean_up_unused_container_images">
                 <span aria-hidden="true">🧹</span> <span>${t('cw.prune', 'Clean up')}</span>
-              </button>
-              <button id="btn-cw-catalog" class="btn-pill-toggle is-primary">
-                <span aria-hidden="true">📦</span> <span>${t('apps.get_apps', 'Get apps')}</span>
               </button>
             </div>
             <label class="cw-details-switch" for="cw-details-toggle"><input type="checkbox" id="cw-details-toggle"> <span>${t('apps.show_details', 'Show Docker details')}</span></label>
@@ -297,32 +317,15 @@ export function initContainersManager() {
           </div>
           ${appsFamilyHtml()}
           ${appsDockerNetsHtml()}
-          <div class="cwm-x-4" id="cw-docker-catalog-wrap" style="display: none;">
-            <!-- Get apps: search first and full width, the categories on one row (SET-25) -->
-            <div class="cw-catalog-head">
-              <input type="search" id="cw-catalog-search-input" placeholder="${t('apps.search', 'Search apps')}" aria-label="${t('apps.search', 'Search apps')}" data-i18n-aria-label="apps.search" class="tz-text-input cw-catalog-search">
-              <div class="cw-catalog-filter-pills cw-catalog-one-row">
-                <button class="btn-pill-toggle cw-cat-btn active" data-cat="all">${t('cw.cat_all', 'All')}</button>
-                <button class="btn-pill-toggle cw-cat-btn" data-cat="media">${t('cw.cat_media', 'Media')}</button>
-                <button class="btn-pill-toggle cw-cat-btn" data-cat="productivity">${t('cw.cat_productivity', 'Productivity')}</button>
-                <button class="btn-pill-toggle cw-cat-btn" data-cat="utilities">${t('cw.cat_utilities', 'Utilities')}</button>
-                <button class="btn-pill-toggle cw-cat-btn" data-cat="security">${t('cw.cat_security', 'Security')}</button>
-                <button class="btn-pill-toggle cw-cat-btn" data-cat="smart_home">${t('cw.cat_smart_home', 'Smart home')}</button>
-                <button class="btn-pill-toggle cw-cat-btn" data-cat="downloaders">${t('cw.cat_downloaders', 'Downloaders')}</button>
-              </div>
-              <button type="button" class="btn-pill-toggle cw-own-app" id="btn-cw-own-app">${t('own.title', 'Add your own app')}</button>
-            </div>
-            <div id="cw-catalog-bundles-strip" class="kb-bundles-strip" hidden></div>
-            <div class="cwm-x-5" id="cw-catalog-grid" style="display: grid;">
-              <div class="cwm-muted-center-2">${t('cw.loading_catalog', 'Loading the app catalog…')}</div>
-            </div>
-          </div>
         </div>
         <!-- The horizontal scrollbar sits on the window's bottom edge, outside the scrolling
              area, as the vertical one sits on its right edge -->
         <div class="docker-table-sticky-scroll cw-window-hscroll" id="cw-docker-table-sticky-scroll" style="display:none;" aria-label="${t('ui.horizontal_scrollbar_bottom', 'Horizontal scrollbar (bottom)')}" data-i18n-aria-label="ui.horizontal_scrollbar_bottom" title="${t('ui.scroll_table_horizontally', 'Scroll table horizontally')}" data-i18n-title="ui.scroll_table_horizontally">
           <div class="docker-table-sticky-scroll-inner" id="cw-docker-table-sticky-scroll-inner"></div>
         </div>
+        </div>
+        <div id="aps-discover" class="aps-panel aps-discover" role="tabpanel" aria-labelledby="aps-tab-discover" hidden>${discoverHtml()}</div>
+        <div id="aps-settings" class="aps-panel aps-settings" role="tabpanel" aria-labelledby="aps-tab-settings" hidden>${settingsHtml()}</div>
       </div>
     `;
     document.body.insertAdjacentHTML('beforeend', html);
@@ -456,17 +459,10 @@ export function initContainersManager() {
   applyAppsDetails(appsDetailsOn());
   // on a phone these rows scroll sideways: they say so at the edge where more is hidden
   for (const row of document.querySelectorAll(
-    '#containers-manager-window :is(.cw-action-btns-wrap, .cw-docker-filter-pills, .cw-catalog-one-row)'
+    '#containers-manager-window :is(.cw-action-btns-wrap, .cw-docker-filter-pills)'
   ))
     watchSideScroll(row);
-  document.getElementById('cw-details-toggle')?.addEventListener('change', (e) => {
-    const on = /** @type {HTMLInputElement} */ (e.target).checked;
-    saveAppsDetails(on);
-    applyAppsDetails(on);
-    clearSelectedContainers();
-    renderContainersWindowTable();
-    renderAppsSummary();
-  });
+  document.getElementById('cw-details-toggle')?.addEventListener('change', onDetailsSwitch);
 
   const btnStacks = document.getElementById('btn-cw-stacks');
   if (btnStacks) {
@@ -497,70 +493,13 @@ export function initContainersManager() {
     };
   }
 
-  const btnCatalog = document.getElementById('btn-cw-catalog');
-  if (btnCatalog) {
-    btnCatalog.onclick = () => {
-      const tableWrap = containersWindow ? containersWindow.querySelector('.cw-docker-table-wrap') : null;
-      const catalogWrap = document.getElementById('cw-docker-catalog-wrap');
-      const searchWrap = containersWindow ? containersWindow.querySelector('.cw-docker-search-wrap') : null;
-      const filterPills = containersWindow ? containersWindow.querySelector('.cw-docker-filter-pills') : null;
-
-      _cwInCatalogView = !_cwInCatalogView;
-      containersWindow?.classList.toggle('cw-in-catalog', _cwInCatalogView); // the view switch and folders are for installed apps
-      if (_cwInCatalogView) document.getElementById('cw-cards-grid')?.setAttribute('hidden', '');
-      document.getElementById('apps-docker-nets')?.toggleAttribute('hidden', _cwInCatalogView); // installed apps only
-      document.getElementById('apps-family')?.toggleAttribute('hidden', _cwInCatalogView);
-      const hBar = document.getElementById('cw-docker-table-sticky-scroll');
-      if (_cwInCatalogView) {
-        if (tableWrap) tableWrap.style.display = 'none';
-        if (hBar) hBar.style.display = 'none'; // the catalog doesn't scroll sideways
-        if (catalogWrap) catalogWrap.style.display = 'flex';
-        if (searchWrap) searchWrap.style.display = 'none';
-        if (filterPills) filterPills.style.display = 'none';
-        btnCatalog.innerHTML = `<span aria-hidden="true">🐳</span> <span>${t('apps.installed', 'Installed apps')}</span>`;
-        if (_cwCatalogApps.length === 0) {
-          loadCwCatalogData();
-        } else {
-          renderCwCatalogGrid();
-        }
-      } else {
-        if (tableWrap) tableWrap.style.display = 'block';
-        applyAppsView(); // the table or the cards, as chosen
-        tableWrap?._syncScrollbarsController?.update(); // the bottom bar back, if the table is wide
-        if (catalogWrap) catalogWrap.style.display = 'none';
-        if (searchWrap) searchWrap.style.display = 'block';
-        if (filterPills) filterPills.style.display = 'flex';
-        btnCatalog.innerHTML = `<span aria-hidden="true">📦</span> <span>${t('apps.get_apps', 'Get apps')}</span>`;
-      }
-    };
-  }
-
-  // Catalog Category Filter Buttons
-  const catBtns = containersWindow.querySelectorAll('.cw-cat-btn');
-  catBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      catBtns.forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      _cwCatalogCategory = btn.dataset.cat || 'all';
-      renderCwCatalogGrid();
-    });
-  });
-
-  // Catalog Search Input
-  // Add your own app from a Compose file (Apps decision 3, with the safe apply of 4b)
-  document.getElementById('btn-cw-own-app')?.addEventListener('click', () => {
-    import('./add-own-app.js').then((m) => m.openAddOwnApp({ done: () => loadContainersData() })).catch(() => {});
-  });
-  const catSearchInput = document.getElementById('cw-catalog-search-input');
-  if (catSearchInput) {
-    // typing redraws the grid once it pauses (150 ms), not on every key
-    let timer = null;
-    catSearchInput.addEventListener('input', (e) => {
-      _cwCatalogSearch = (/** @type {HTMLInputElement} */ (e.target).value || '').trim().toLowerCase();
-      clearTimeout(timer);
-      timer = setTimeout(renderCwCatalogGrid, CW_CATALOG_SEARCH_MS);
-    });
-  }
+  // the tabs, Discover and the app page (appui-a): what their buttons do here
+  bindTabs(containersWindow);
+  bindDiscover(containersWindow);
+  setStoreHandlers(STORE_HANDLERS);
+  bindAppsSettings(containersWindow);
+  /** @type {any} */ (containersWindow).pageBack = () => stepBack(containersWindow); // the phone's Back
+  KibotoEventBus.on('apps:install', onAppInstall);
 
   // Filter Buttons
   containersWindow.querySelectorAll('.cw-filter-btn').forEach((btn) => {
@@ -780,6 +719,41 @@ export function _resetCwAutoRefreshForTesting() {
   _cwLastSseAt = 0;
   _cwContainersList = [];
   _cwUpdatesCache = null;
+  _cwCatalogApps = [];
+  _cwPendingPage = '';
+}
+
+/** The tab an opening asks for (deep links, Settings' old routes): a view name or none. */
+const VIEW_TABS = {
+  catalog: 'discover',
+  installed: 'installed',
+  family: 'installed',
+  settings: 'settings',
+  app: 'discover',
+};
+
+/** Shows the tab or app page an opening asks for; with none, the tab shown last (Installed at first). */
+function showView(opts) {
+  const tab = VIEW_TABS[opts.view] || currentTab();
+  if (opts.view === 'app' && opts.id && openPageId() === opts.id) return; // the page itself set the address
+  if (opts.view === 'app' && opts.id) {
+    if (!openAppPage(containersWindow, opts.id, { push: false })) {
+      showDiscover(containersWindow); // the catalog is not here yet: its page opens once it is
+      _cwPendingPage = opts.id;
+    }
+  } else if (opts.view === 'catalog') showDiscover(containersWindow);
+  else showTab(containersWindow, tab);
+  onTabShown(currentTab());
+}
+
+/** Whether the window is open on screen now (not closed or in the dock). */
+function cwOnScreen() {
+  return Boolean(
+    containersWindow &&
+    containersWindow.style.display !== 'none' &&
+    !containersWindow.classList.contains('window-minimized') &&
+    !containersWindow.classList.contains('minimized')
+  );
 }
 
 export function openContainersManager(opts = {}) {
@@ -791,11 +765,12 @@ export function openContainersManager(opts = {}) {
     containersWindow = document.getElementById('containers-manager-window');
   }
   if (!containersWindow) return;
-  const wantCatalog = opts && opts.view === 'catalog';
-  const wantInstalled = opts && (opts.view === 'installed' || opts.view === 'family');
-  if ((wantCatalog && !_cwInCatalogView) || (wantInstalled && _cwInCatalogView)) {
-    document.getElementById('btn-cw-catalog')?.click();
-  }
+  opts = opts || {};
+  applyRoles();
+  // a step inside the open window (a tab, an app's page, Back): only that view changes
+  const light = cwOnScreen() && VIEW_TABS[opts.view] && opts.view !== 'family' && !opts.search;
+  showView(opts);
+  if (light) return;
 
   if (window.DockManager) {
     if (!window.DockManager.windows['containers']) {
@@ -826,8 +801,72 @@ export function openContainersManager(opts = {}) {
     setNotesSupported(ok);
     if (ok) renderContainersWindowTable();
   });
-  if (opts && opts.view === 'family') openFamily(containersWindow, opts.part); // from People's link rows (SET-19)
-  if (opts && opts.view === 'catalog' && opts.search) presetCwCatalogSearch(opts.search); // the HTTPS guide (SET-25)
+  if (opts.view === 'family') openFamily(containersWindow, opts.part); // from People's link rows (SET-19)
+  if (opts.view === 'catalog' && opts.search) presetCwCatalogSearch(opts.search); // the HTTPS guide (SET-25)
+}
+
+/** A tab came into view: Discover loads the catalog the first time, Settings reads its switches. */
+function onTabShown(tab) {
+  if (tab === 'discover') {
+    if (!_cwCatalogApps.length) loadCwCatalogData();
+    else storeSync();
+  }
+  if (tab === 'settings') renderAppsSettings();
+  if (tab !== 'installed')
+    document.getElementById('cw-docker-table-sticky-scroll')?.style.setProperty('display', 'none');
+  else containersWindow?.querySelector('.cw-docker-table-wrap')?._syncScrollbarsController?.update();
+}
+
+/** The person's role on the window: read-only accounts lose the buttons the server would refuse. */
+function applyRoles() {
+  const manage = canManageApps();
+  containersWindow?.classList.toggle('cw-readonly', !manage);
+  containersWindow?.classList.toggle('aps-admin', isAdmin());
+  setStoreData({ canManage: manage });
+}
+
+/** What Discover's and the app page's buttons do. */
+const STORE_HANDLERS = {
+  install: (id) =>
+    import('./management.js').then((m) => {
+      if (typeof m.openAppDeployModal === 'function') m.openAppDeployModal(id);
+    }),
+  update: (box, btn) => cwContainerAct('update-single', box.id, box.name, btn),
+  // an installed app that is stopped or has no web page: its row in Installed
+  showInstalled: (box) => {
+    goTab(containersWindow, 'installed');
+    onTabShown('installed');
+    const input = /** @type {HTMLInputElement | null} */ (document.getElementById('cw-docker-search-input'));
+    if (input) {
+      input.value = box.name || '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  },
+  remove: (id) => removeSideloaded(id),
+  ownApp: () =>
+    import('./add-own-app.js').then((m) => m.openAddOwnApp({ done: () => loadContainersData() })).catch(() => {}),
+  tab: (tab) => onTabShown(tab),
+};
+
+/** An install moved on (app-installs.js): the cards and the open page say so; a finished one
+ *  reloads the list, so its card says Open. */
+function onAppInstall(job) {
+  if (!containersWindow || !_cwCatalogApps.length) return;
+  storeSync();
+  if (job && job.done) loadContainersData(true);
+}
+
+/** E7: an app added from a link leaves the catalog again; an installed copy keeps running. */
+async function removeSideloaded(id) {
+  try {
+    await api.delete(`/api/docker/catalog/sideload/${encodeURIComponent(id)}`);
+    _cwCatalogApps = _cwCatalogApps.filter((a) => a.id !== id);
+    if (openPageId() === id) showDiscover(containersWindow);
+    renderCwCatalogGrid(true);
+    showToast(t('catalog.removed_link', 'Taken out of the catalog. An installed copy keeps running.'), 'success');
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : String(err), 'error');
+  }
 }
 
 /** The catalog in the background, once: the apps' logos in the list and the wiring questions. */
@@ -862,10 +901,9 @@ function withCatalogLogo(c) {
 
 /** Opens the catalog with this search typed in (the HTTPS guide asks for "reverse proxy"). */
 export function presetCwCatalogSearch(query) {
-  const input = /** @type {HTMLInputElement | null} */ (document.getElementById('cw-catalog-search-input'));
-  if (!input) return false;
-  input.value = String(query || '');
-  input.dispatchEvent(new Event('input', { bubbles: true }));
+  const win = document.getElementById('containers-manager-window');
+  if (!win || !document.getElementById('aps-search')) return false;
+  setSearch(win, query);
   return true;
 }
 
@@ -901,6 +939,7 @@ export async function loadContainersData(isBackground = false) {
     recordLoad(_cwContainersList);
     renderContainersWindowTable(_cwContainersList);
     renderAppsSummary();
+    if (currentTab() === 'discover' && _cwCatalogApps.length) storeSync(); // Install becomes Open
   } catch (err) {
     renderAppsSummary(err.message || String(err));
     if (!isBackground || _cwContainersList.length === 0) {
@@ -918,11 +957,17 @@ export async function loadContainersData(isBackground = false) {
   }
 }
 
-export async function loadCwCatalogData() {
-  const grid = document.getElementById('cw-catalog-grid');
-  if (!grid) return;
+/** Discover's catalog: loaded once (and again after the community switch or an app added). */
+export function loadCwCatalogData() {
+  if (!_cwCatalogLoading) _cwCatalogLoading = fetchCwCatalog().finally(() => (_cwCatalogLoading = null));
+  return _cwCatalogLoading;
+}
+
+async function fetchCwCatalog() {
+  const results = document.getElementById('aps-results');
+  if (!results) return;
   const bundlesEl = document.getElementById('cw-catalog-bundles-strip');
-  if (bundlesEl) {
+  if (bundlesEl && canManageApps()) {
     import('./catalog-bundles.js')
       .then((m) =>
         m.loadConsumerBundles(
@@ -943,86 +988,49 @@ export async function loadCwCatalogData() {
     const res = await api.get('/api/docker/catalog');
     _cwCatalogApps = res.templates || res.apps || (Array.isArray(res) ? res : []);
     rememberCatalog(_cwCatalogApps); // the install dialog's trust labels and wiring questions
-    renderCwCatalogGrid();
-    import('./catalog-community.js') // the community catalog's switch, off by default (C11)
-      .then((m) => m.renderCommunitySwitch(() => loadCwCatalogData()))
-      .catch(() => {});
+    _cwLogoByRepo = null;
+    renderCwCatalogGrid(true);
   } catch (err) {
-    if (grid) {
-      grid.innerHTML = `<div style="text-align: center; color: var(--err, var(--lt-t-ef4444ff, #ef4444)); padding: 24px; grid-column: 1 / -1;">${escapeHtml(t('toast.failed_to_load_catalog', 'Failed to load catalog: {error}', { error: err.message }))}</div>`;
-    }
+    results.replaceChildren(
+      Object.assign(document.createElement('p'), {
+        className: 'aps-error',
+        textContent: t('toast.failed_to_load_catalog', 'Failed to load catalog: {error}', { error: err.message }),
+      })
+    );
   }
 }
 
-export function renderCwCatalogGrid() {
-  const grid = document.getElementById('cw-catalog-grid');
-  if (!grid) return;
-  const bundlesEl = document.getElementById('cw-catalog-bundles-strip');
-  if (bundlesEl && bundlesEl.dataset.hasBundles === '1') {
-    bundlesEl.hidden = Boolean(_cwCatalogSearch.trim() || _cwCatalogCategory !== 'all');
-  }
-  const pills = document.querySelector('.cw-catalog-filter-pills');
-  if (pills) {
-    if (_cwCatalogCategory !== 'all' && !_cwCatalogApps.some((a) => (a.category || 'other') === _cwCatalogCategory))
-      _cwCatalogCategory = 'all';
-    pills.innerHTML = catalogChipsHtml(_cwCatalogApps, _cwCatalogCategory, 'cw-cat-btn');
-    bindCatalogChips(pills, '.cw-cat-btn', (cat) => {
-      _cwCatalogCategory = cat;
-      renderCwCatalogGrid();
-    });
-  }
-
-  const filtered = filterCatalog(_cwCatalogApps, _cwCatalogCategory, _cwCatalogSearch);
-  if (filtered.length === 0) {
-    grid.innerHTML = emptyStateHtml({
-      title: t('catalog.none_match', 'No apps match'),
-      body: t('catalog.none_match_desc', 'Try another word, or show every category.'),
-      action: { id: 'cw-catalog-clear-filters', label: t('catalog.show_all', 'Show all apps') },
-    });
-    grid.querySelector('#cw-catalog-clear-filters')?.addEventListener('click', () => {
-      _cwCatalogSearch = '';
-      _cwCatalogCategory = 'all';
-      const input = /** @type {HTMLInputElement} */ (document.getElementById('cw-catalog-search-input'));
-      if (input) input.value = '';
-      renderCwCatalogGrid();
-    });
-    return;
-  }
-  // one look-up table per list of containers, not a search of every container for every card
-  const installedOf = installedIndex(_cwContainersList);
-  grid.innerHTML = filtered
-    .map((app) => {
-      const box = installedOf(app);
-      return catalogCardHtml(app, { installed: Boolean(box), openUrl: appPageUrl(box), trust: trustBadgesHtml(app) });
-    })
-    .join('');
-
-  grid.querySelectorAll('.btn-deploy-app').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const m = await import('./management.js');
-      if (typeof m.openAppDeployModal === 'function') {
-        m.openAppDeployModal(btn.dataset.appid);
-      }
-    });
+/** Gives Discover what it draws from: the catalog, what is installed, the updates, the role. */
+function storeSync() {
+  setStoreData({
+    apps: _cwCatalogApps,
+    containers: _cwContainersList,
+    updates: _cwUpdatesCache,
+    canManage: canManageApps(),
   });
-  // E7: an app added from a link can leave the catalog again; an installed copy keeps running
-  grid.querySelectorAll('.catalog-remove-link').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const id = /** @type {HTMLElement} */ (btn).dataset.appid || '';
-      try {
-        await api.delete(`/api/docker/catalog/sideload/${encodeURIComponent(id)}`);
-        _cwCatalogApps = _cwCatalogApps.filter((a) => a.id !== id);
-        renderCwCatalogGrid();
-        showToast(t('catalog.removed_link', 'Taken out of the catalog. An installed copy keeps running.'), 'success');
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : String(err), 'error');
-      }
-    });
+  if (!containersWindow) return;
+  renderResults(containersWindow);
+  refreshPage(containersWindow);
+}
+
+/** Draws Discover again: the list of apps, and the categories too when the catalog changed. */
+export function renderCwCatalogGrid(catalogChanged = false) {
+  const win = document.getElementById('containers-manager-window');
+  if (!win) return;
+  containersWindow = win;
+  setStoreData({
+    apps: _cwCatalogApps,
+    containers: _cwContainersList,
+    updates: _cwUpdatesCache,
+    canManage: canManageApps(),
   });
+  if (catalogChanged || !win.querySelector('#aps-cats .aps-cat')) renderCategories(win);
+  renderResults(win);
+  if (_cwPendingPage) {
+    const id = _cwPendingPage;
+    _cwPendingPage = '';
+    openAppPage(win, id, { push: false });
+  } else refreshPage(win);
 }
 
 function updateCwUpdatesUI(count) {
@@ -1038,7 +1046,7 @@ function updateCwUpdatesUI(count) {
     if (countEl) countEl.textContent = count;
     if (pillBtn) pillBtn.style.display = appsDetailsOn() ? 'inline-flex' : 'none'; // a Docker word: details only
     if (pillCount) pillCount.textContent = count;
-    if (updateAllBtn) updateAllBtn.style.display = 'inline-flex';
+    if (updateAllBtn) updateAllBtn.style.display = canManageApps() ? 'inline-flex' : 'none'; // read-only: no 403
     if (updateAllBadge) updateAllBadge.textContent = count;
   } else {
     if (badgeWrap) badgeWrap.style.display = 'none';
@@ -1095,9 +1103,10 @@ export function renderContainersWindowTable(containersList = null) {
       return;
     }
     tbody.innerHTML = `<tr><td colspan="6">${emptyStateHtml(/** @type {any} */ ({ title: t('apps.empty_title', 'No apps yet.'), body: t('apps.empty_body', 'Choose one to install.'), action: { id: 'cw-empty-get-apps', label: t('apps.get_apps', 'Get apps') } }))}</td></tr>`;
-    tbody
-      .querySelector('#cw-empty-get-apps')
-      ?.addEventListener('click', () => document.getElementById('btn-cw-catalog')?.click());
+    tbody.querySelector('#cw-empty-get-apps')?.addEventListener('click', () => {
+      goTab(containersWindow, 'discover');
+      onTabShown('discover');
+    });
     return;
   }
 
@@ -1376,7 +1385,6 @@ export function applyAppsView() {
     b.setAttribute('aria-pressed', String(b.dataset.view === view));
     b.classList.toggle('active', b.dataset.view === view);
   }
-  if (_cwInCatalogView) return;
   const tableWrap = /** @type {HTMLElement | null} */ (win?.querySelector('.cw-docker-table-wrap'));
   const grid = document.getElementById('cw-cards-grid');
   if (tableWrap) tableWrap.style.display = view === 'cards' ? 'none' : 'block';
@@ -1426,7 +1434,6 @@ export const CW_VIRTUALIZE_MIN_ROWS = 60;
 const CW_VIRTUAL_OVERSCAN = 8;
 const CW_DEFAULT_ROW_PX = 52;
 const CW_DEFAULT_HEAD_PX = 34;
-export const CW_CATALOG_SEARCH_MS = 150;
 let _cwFilteredList = [];
 let _cwItems = [];
 let _cwRowHeight = 0;
@@ -1719,6 +1726,7 @@ function cwMenuSubtitle(c) {
 
 /** The menu and buttons of an app row act on the whole app (Apps decision 2). */
 function onAppRowAct(app, act, anchor = null) {
+  if (!canManageApps()) return act === 'more-sheet' ? openReadOnlyMenu(app, anchor) : undefined;
   const reload = reloadCw;
   const hasUpdate = Boolean(cwUpdateInfo(app)?.has_update);
   const update = () =>
@@ -1764,8 +1772,28 @@ function updateCwContainerRow(tr, c, currentHost) {
   return updateSharedContainerRow(tr, c, currentHost, cwUpdateInfo(c));
 }
 
+/** The menu for someone who may look at apps but not change them: what they can open. */
+function openReadOnlyMenu(c, anchor) {
+  const parts = isAppRow(c) ? c.parts || [] : [c];
+  const items = parts.flatMap((p) => [
+    {
+      icon: '🔍',
+      label: parts.length > 1 ? `${t('docker.inspect', 'Details')}: ${p.name}` : t('docker.inspect', 'Details'),
+      onClick: () => openContainerInspector(p.id, p.name, 'overview'),
+    },
+    {
+      icon: '📋',
+      label: parts.length > 1 ? `${t('docker.logs', 'Show the log')}: ${p.name}` : t('docker.logs', 'Show the log'),
+      onClick: () => openContainerInspector(p.id, p.name, 'logs'),
+    },
+  ]);
+  items.push(...accessItems(appKey(c))); // who can open it: a Settings right (system:config), not an app one
+  return openAppMenu(anchor, { title: c.name, subtitle: cwMenuSubtitle(c), items });
+}
+
 /** The "···" menu of one container: what the row's single button leaves out. */
 function openCwRowMenu(c, actBtn) {
+  if (!canManageApps()) return openReadOnlyMenu(c, actBtn);
   const updateInfo = cwUpdateInfo(c);
   const hasUpdate = Boolean(updateInfo?.has_update);
   const act = (action) => cwContainerAct(action, c.id, c.name, null);
@@ -2026,8 +2054,73 @@ export async function executeBulkContainerAction(action) {
 export function applyAppsDetails(on, root = document) {
   const win = root.getElementById('containers-manager-window');
   if (win) win.classList.toggle('cw-simple', !on);
-  const box = /** @type {HTMLInputElement | null} */ (root.getElementById('cw-details-toggle'));
-  if (box) box.checked = Boolean(on);
+  for (const id of ['cw-details-toggle', 'aps-set-details']) {
+    const box = /** @type {HTMLInputElement | null} */ (root.getElementById(id));
+    if (box) box.checked = Boolean(on);
+  }
+}
+
+/** "Show Docker details" switched, in Installed's header or on the Settings tab: one choice. */
+function onDetailsSwitch(e) {
+  const on = /** @type {HTMLInputElement} */ (e.target).checked;
+  saveAppsDetails(on);
+  applyAppsDetails(on);
+  clearSelectedContainers();
+  renderContainersWindowTable();
+  renderAppsSummary();
+}
+
+/** The Settings tab until App Center's own settings come (appui-b): the switches that were spread
+ *  over the window, and where the others are in Settings. */
+function settingsHtml() {
+  const goto = (pane, title, where) =>
+    html`<li><button type="button" class="aps-set-link" data-aps-goto="${pane}"><span class="aps-set-link-title">${title}</span><span class="aps-set-note">${where}</span></button></li>`;
+  return html`<div class="aps-settings-body" data-scrollable="true">
+    <section class="aps-set-group" aria-labelledby="aps-set-me">
+      <h3 class="aps-set-title" id="aps-set-me">${t('aps.set_me', 'For me')}</h3>
+      <label class="aps-set-row" for="aps-set-details"><input type="checkbox" id="aps-set-details">
+        <span><span class="aps-set-name">${t('apps.show_details', 'Show Docker details')}</span>
+        <span class="aps-set-note">${t('aps.set_details_note', 'Installed shows every container with its image and ports, and the tools for experts.')}</span></span></label>
+    </section>
+    <section class="aps-set-group" aria-labelledby="aps-set-home" data-aps-manage>
+      <h3 class="aps-set-title" id="aps-set-home">${t('aps.set_home', 'Household')}</h3>
+      <div id="aps-community-mount"></div>
+    </section>
+    <section class="aps-set-group aps-set-admin" aria-labelledby="aps-set-else">
+      <h3 class="aps-set-title" id="aps-set-else">${t('aps.set_elsewhere', 'Elsewhere in Settings')}</h3>
+      <ul class="aps-set-links">
+        ${goto('mgmt-pane-security', t('ascan.title', 'Known weaknesses in app images'), t('aps.set_in_security', 'Settings › Security'))}
+        ${goto('mgmt-pane-notifications', t('mw.notify_app_needs_look', 'An app crashes, keeps restarting or Docker stops answering'), t('aps.set_in_alerts', 'Settings › Notifications'))}
+        ${goto('mgmt-pane-network-wireguard', t('pa.title', 'Apps from anywhere'), t('aps.set_in_away', 'Settings › Away from home'))}
+      </ul>
+    </section>
+  </div>`;
+}
+
+/** Wires the Settings tab once. */
+function bindAppsSettings(win) {
+  const panel = win && win.querySelector('#aps-settings');
+  if (!panel) return;
+  panel.querySelector('#aps-set-details')?.addEventListener('change', onDetailsSwitch);
+  panel.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('[data-aps-goto]') : null;
+    if (btn) /** @type {any} */ (window).openManagementSection?.(/** @type {HTMLElement} */ (btn).dataset.apsGoto);
+  });
+}
+
+/** The Settings tab's switches as they are now (the community catalog is read from the server). */
+function renderAppsSettings() {
+  applyAppsDetails(appsDetailsOn());
+  const mount = document.getElementById('aps-community-mount');
+  if (!mount || !canManageApps()) return;
+  import('./catalog-community.js') // the community catalog's switch, off by default (C11)
+    .then((m) =>
+      m.renderCommunitySwitch(() => {
+        _cwCatalogApps = [];
+        return loadCwCatalogData();
+      }, mount)
+    )
+    .catch(() => {});
 }
 
 /** What starts and stops an app, as menu items. Given `act`, an item runs that action; else it

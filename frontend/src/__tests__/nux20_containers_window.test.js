@@ -51,7 +51,7 @@ describe('Containers window (NUX-20)', () => {
     vi.restoreAllMocks();
   });
 
-  it('labels the toolbar, the bulk bar and the catalog filters', () => {
+  it('labels the toolbar, the bulk bar and the tabs; no placeholder categories before the catalog (appui-a)', () => {
     initContainersManager();
     const text = byId('containers-manager-window').textContent;
     for (const w of [
@@ -66,12 +66,17 @@ describe('Containers window (NUX-20)', () => {
       'selected',
       'Pause',
       'Resume',
-      'Smart home',
-      'Downloaders',
+      'Discover',
+      'Installed',
+      'Settings',
       'Loading the app catalog…',
     ]) {
       expect(text).toContain(w);
     }
+    // the categories come from the catalog with their counts: none stand there before it is read
+    // (the fixed "Smart home" / "Downloaders" chips pointed at categories the catalog does not use)
+    expect(document.querySelectorAll('#aps-cats .aps-cat')).toHaveLength(0);
+    expect(text).not.toContain('Downloaders');
     expect(document.querySelector('[data-bulk="start"]').textContent).toBe('▶ Start');
   });
 

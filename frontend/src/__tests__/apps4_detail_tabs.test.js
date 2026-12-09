@@ -30,9 +30,11 @@ describe('detail tabs by Docker details (SET-25)', () => {
     expect(shown()).toEqual(['overview', 'mounts', 'logs', 'edit']);
   });
 
-  it('on a phone the action row starts with "Get apps", and the tab strip wraps on a desktop', () => {
+  it('on a phone Discover is a tab at the top, before any button row (appui-a), and the tab strip wraps on a desktop', () => {
     const css = fs.readFileSync(path.resolve(__dirname, '../styles/containers-lazy.css'), 'utf8');
-    expect(css).toMatch(/@media \(max-width: 768px\) \{ \.cw-action-btns-wrap > #btn-cw-catalog \{ order: -1; \} \}/);
+    expect(css).not.toContain('#btn-cw-catalog'); // the "Get apps" button is gone: Discover is a tab
+    const store = fs.readFileSync(path.resolve(__dirname, '../styles/apps-store-lazy.css'), 'utf8');
+    expect(store).toMatch(/@media \(max-width: 600px\) \{[^]*\.aps-tab \{ flex: 1 1 0; min-height: 44px;/);
     expect(css).toMatch(/\.ci-nav-tabs \{ flex-wrap: wrap; \}/);
   });
 

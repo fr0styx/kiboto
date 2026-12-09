@@ -128,6 +128,10 @@ NOT_CONTACTED = {
     "headscale.example.com",  # the placeholder of the Headscale address (COMP-01)
     "netbird.example.com",  # the placeholder of a self-hosted NetBird server (SET-16N)
     "rclone.org",
+    # App Center's app page links to where an app's image is published (appui-a); the browser opens them
+    "docs.linuxserver.io",
+    "quay.io",
+    "hub.docker.com",
     "restic.net",
     "caddyserver.com",
     "selfh.st",
