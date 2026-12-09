@@ -285,7 +285,7 @@ describe('Mission Control Navigation Restructure & Hardware Agnosticism', () => 
     expect(SUBPANE_MAP['vm-manager']).toEqual({ section: 'mgmt-sec-vms', pane: 'mgmt-pane-vms-list' });
     expect(SUBPANE_MAP['mgmt-sec-vms']).toEqual({ section: 'mgmt-sec-vms', pane: 'mgmt-pane-vms-list' });
     expect(SUBPANE_MAP['mgmt-pane-vms-list']).toEqual({ section: 'mgmt-sec-vms', pane: 'mgmt-pane-vms-list' });
-    expect(SUBPANE_MAP['mgmt-pane-vms-create']).toEqual({ section: 'mgmt-sec-vms', pane: 'mgmt-pane-vms-create' });
+    expect(SUBPANE_MAP['mgmt-pane-vms-create']).toBeUndefined(); // the hidden create tab is gone (vmui-b)
     expect(SUBPANE_MAP['mgmt-pane-vms-kvm']).toEqual({ section: 'mgmt-sec-vms', pane: 'mgmt-pane-vms-kvm' });
 
     // Pillar 5: Network & Sharing

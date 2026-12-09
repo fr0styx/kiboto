@@ -244,3 +244,18 @@
 .vmpg-snap-form, .vmpg-usb-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .vmpg-snap-form[hidden] { display: none; }
 .vmpg-snap-form input, .vmpg-usb-add select { flex: 1; min-width: 160px; min-height: 32px; }
+/* Virtual Machines settings (vmui-b): a full-width page with back, For me above Household */
+.vmset { display: flex; flex-direction: column; gap: 12px; }
+.vmset-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vmset-head h3 { margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
+.vmset-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--kb-line-10); }
+.vmset-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 260px; }
+.vmset-label { font-weight: 600; color: var(--kb-text-strong); }
+.vmset-path { overflow-wrap: anywhere; }
+.vmset-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.vmset-switch input { width: 20px; height: 20px; accent-color: var(--kb-text-accent); }
+.vmset-state { font-weight: 600; }
+.vmset-can { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+.vmset-sub { padding-left: 12px; border-left: 2px solid var(--kb-line-10); }
+.vmset-links h5 { margin: 6px 0 2px; font-size: var(--kb-fs-xs); }
+.vmset-gear { display: inline-flex; align-items: center; justify-content: center; }

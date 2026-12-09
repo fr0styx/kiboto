@@ -7,7 +7,6 @@ import {
 import { syncWidgetSettingsUI } from './widgets.js';
 import { isNvmeDrive } from './temp-rule.js';
 import { refreshAndSay } from './refresh-say.js';
-import { isShuttingDown } from './vm/power.js';
 import {
   loadAccountPane,
   loadBackupExtras,
@@ -100,9 +99,7 @@ import {
   runAiVisualSearch,
   setAiVisualFiltersDrawerOpen,
 } from './management/ai.js';
-import { formatFixed } from '../format.js';
 import { watchSideScrollIn, watchTableCardsIn } from '../side-scroll.js';
-import { slowNoteHtml } from './vm/slow-mode.js';
 import { FIXED_PCT, askFixedSpeed, modeName } from './fan-modes.js';
 import { renderCoolingStatus } from './hw-status.js';
 
@@ -211,7 +208,6 @@ export const SUBPANE_MAP = {
   'vm-manager': { section: 'mgmt-sec-vms', pane: 'mgmt-pane-vms-list' },
   'mgmt-sec-vms': { section: 'mgmt-sec-vms', pane: 'mgmt-pane-vms-list' },
   'mgmt-pane-vms-list': { section: 'mgmt-sec-vms', pane: 'mgmt-pane-vms-list' },
-  'mgmt-pane-vms-create': { section: 'mgmt-sec-vms', pane: 'mgmt-pane-vms-create' },
   'mgmt-pane-vms-kvm': { section: 'mgmt-sec-vms', pane: 'mgmt-pane-vms-kvm' },
 
   // --- Pillar 5: Network & Sharing ---
@@ -1037,7 +1033,7 @@ export function initManagement() {
     } else if (paneId === 'mgmt-pane-about') {
       fetchAndRenderSystemAbout();
       import('./update-mark.js').then((m) => m.refreshUpdateMark()).catch(() => {}); // the daily check's switch
-    } else if (paneId === 'mgmt-pane-vms-list' || paneId === 'mgmt-pane-vms-create' || paneId === 'mgmt-pane-vms-kvm') {
+    } else if (paneId === 'mgmt-pane-vms-list' || paneId === 'mgmt-pane-vms-kvm') {
       fetchAndRenderMgmtVms();
     } else if (paneId === 'mgmt-pane-hardware-ups') {
       if (typeof fetchAndRenderUpsTelemetry === 'function') fetchAndRenderUpsTelemetry();
@@ -1068,21 +1064,18 @@ export function initManagement() {
     }
   }
 
-  async function fetchAndRenderMgmtVms() {
-    const grid = document.getElementById('mgmt-vms-grid');
-    const empty = document.getElementById('mgmt-vms-empty');
-    const strip = document.getElementById('mgmt-vms-summary-strip');
-    const kvmBody = document.getElementById('mgmt-vms-kvm-body');
-    if (!grid && !strip) return;
+  function openVmSettingsPage() {
+    import('./vm-manager.js').then((m) => m.openVmManagerSettings());
+  }
 
+  async function fetchAndRenderMgmtVms() {
+    // the machines and their settings are in the Virtual Machines app (its gear); Settings keeps the
+    // counts, the host facts and a link there (vmui-b: the read-only copy of the list is gone)
+    const kvmBody = document.getElementById('mgmt-vms-kvm-body');
     try {
-      let listError = '';
       const [tel, list] = await Promise.all([
         api.get('/api/vms/telemetry').catch(() => null),
-        api.get('/api/vms').catch((e) => {
-          listError = (e && e.message) || 'error';
-          return [];
-        }),
+        api.get('/api/vms?light=1').catch(() => []),
       ]);
 
       const vmsList = Array.isArray(list) ? list : [];
@@ -1093,126 +1086,6 @@ export function initManagement() {
       if (sideBadge) {
         sideBadge.textContent = t('mgx.vms', '{count, plural, one {# VM} other {# VMs}}', { count: vmsList.length });
         sideBadge.style.display = vmsList.length > 0 ? 'inline-block' : 'none';
-      }
-
-      if (strip) {
-        const kvmActive = tel?.kvm?.state === 'active';
-        // no answer is not "Software Emulation" in red: it was not checked (VMs report 16)
-        const kvmColor = !tel?.kvm
-          ? 'var(--muted)'
-          : kvmActive
-            ? 'var(--ok2, #33cdb8)'
-            : tel.kvm.state === 'restricted'
-              ? 'var(--warn, #f5a623)'
-              : 'var(--danger, #ff6b6b)';
-        // without KVM machines run emulated: say "slow mode", not a technical badge (VMs decision 4 a)
-        const kvmBadge = !tel?.kvm
-          ? t('mvm.not_checked', 'Could not be checked')
-          : kvmActive
-            ? tel.kvm.badge || 'KVM Acceleration Active'
-            : t('mvm.slow_mode', 'Slow mode: no hardware virtualization');
-        const slowFix = tel?.kvm && !kvmActive && tel.kvm.remediation ? tel.kvm.remediation : '';
-        // the server sends memory_budget and cpu_capacity; the old keys never came, so these boxes said
-        // "Dynamic" and "Optimal" on every NAS (VMs report 15-16). Unknown values are left out.
-        const budget = tel?.memory_budget || {};
-        const cpuCap = tel?.cpu_capacity || {};
-        const headroom =
-          typeof budget.safe_headroom_gb === 'number'
-            ? t('mvm.mem_left', '{gb} GB', { gb: formatFixed(budget.safe_headroom_gb, 1) })
-            : '';
-        const threadsUsed = cpuCap.host_threads
-          ? t('mvm.threads_used', '{used} of {total}', {
-              used: cpuCap.allocated_vcpus || 0,
-              total: cpuCap.host_threads,
-            })
-          : '';
-
-        strip.innerHTML = `
-          <div class="mgx-box">
-            <div class="mgx-xs-bold-muted">${t('mvm.engine', 'Hypervisor')}</div>
-            <div style="font-size: 13px; font-weight: 700; color: ${kvmColor}; margin-top: 4px; display: flex; align-items: center; gap: 6px;">
-              <span aria-hidden="true">⚡</span> <span>${escapeHtml(kvmBadge)}</span>
-            </div>
-            ${slowFix ? `<div class="vm-slow-fix">${escapeHtml(t('mvm.slow_fix', 'Machines still start, slowly. To fix it: {fix}', { fix: slowFix }))}</div>` : ''}
-          </div>
-          ${
-            headroom
-              ? `<div class="mgx-box">
-            <div class="mgx-xs-bold-muted">${t('mvm.mem_left_label', 'Memory left for machines')}</div>
-            <div style="font-size: 13px; font-weight: 700; color: var(--lt-ink-brand, var(--accent-cyan, #33cdb8)); margin-top: 4px;">
-              ${escapeHtml(headroom)}
-            </div>
-          </div>`
-              : ''
-          }
-          ${
-            threadsUsed
-              ? `<div class="mgx-box">
-            <div class="mgx-xs-bold-muted">${t('mvm.threads_used_label', 'Processor threads in use')}</div>
-            <div class="mgx-fs13-bold-strong">
-              ${escapeHtml(threadsUsed)}
-            </div>
-          </div>`
-              : ''
-          }
-        `;
-      }
-
-      if (grid) {
-        if (listError) {
-          // a failed or refused list is not an empty one (VMs report 16)
-          if (empty) empty.style.display = 'none';
-          grid.innerHTML = `<div class="vml-muted-box mgmt-vms-failed" role="alert">
-            <div class="vml-semi-strong">${escapeHtml(t('mvm.load_failed', 'The virtual machines could not be loaded.'))}</div>
-            <div class="vml-xs">${escapeHtml(listError)}</div>
-            <button type="button" class="btn-pill-toggle" id="mgmt-vms-retry">${escapeHtml(t('mvm.try_again', 'Try again'))}</button>
-          </div>`;
-          grid
-            .querySelector('#mgmt-vms-retry')
-            ?.addEventListener('click', () => window.dispatchEvent(new Event('vm-updated')));
-        } else if (vmsList.length === 0) {
-          grid.innerHTML = '';
-          if (empty) empty.style.display = 'block';
-        } else {
-          if (empty) empty.style.display = 'none';
-          // Settings shows VM status one line per machine; starting, stopping
-          // and changing machines happen in the VM window only (two lists with different buttons and words)
-          const stateWord = (vm) =>
-            isShuttingDown(vm)
-              ? t('vmp.st_shutting', 'Shutting down')
-              : vm.state === 'running'
-                ? t('mvm.st_running', 'Running')
-                : vm.state === 'paused'
-                  ? t('mvm.st_paused', 'Paused')
-                  : t('mvm.st_stopped', 'Stopped');
-          grid.innerHTML = `<ul class="mgmt-vm-lines">${vmsList
-            .map((vm) => {
-              const ramGb = vm.ram_gb
-                ? `${vm.ram_gb} GB`
-                : vm.memory_mb
-                  ? vm.memory_mb >= 1024
-                    ? `${formatFixed(vm.memory_mb / 1024, 0)} GB`
-                    : `${vm.memory_mb} MB`
-                  : '1 GB';
-              const cores = vm.vcpus || vm.cores || 1;
-              const osType = vm.os_family
-                ? vm.os_family.charAt(0).toUpperCase() + vm.os_family.slice(1)
-                : vm.os_type || 'Linux';
-              return `<li class="mgmt-vm-card mgmt-vm-line is-${escapeHtml(vm.state || 'stopped')}" data-vm-id="${escapeHtml(vm.id)}">
-                <div class="mgmt-vm-line-text">
-                  <div class="mgx-fs13-bold-strong-2">${escapeHtml(vm.name || vm.id)}</div>
-                  <div class="mgx-xs-muted">${escapeHtml(osType)} • ${cores} vCPU • ${ramGb} RAM</div>
-                  ${slowNoteHtml(vm, tel?.kvm?.remediation || '')}
-                </div>
-                <span class="mgmt-vm-state">${escapeHtml(stateWord(vm))}</span>
-              </li>`;
-            })
-            .join('')}</ul>
-          <button type="button" class="btn-pill-toggle is-primary" id="mgmt-vms-open-window">${escapeHtml(t('mvm.open_window', 'Open the virtual machines window to start, stop or change them'))}</button>`;
-          grid.querySelector('#mgmt-vms-open-window')?.addEventListener('click', () => {
-            document.getElementById('btn-mgmt-vm-launch-window')?.click();
-          });
-        }
       }
 
       if (kvmBody && tel?.kvm) {
@@ -1749,44 +1622,11 @@ export function initManagement() {
 
   // Virtual Machines refresh, launch window & create wizard buttons: the section arrives on first open
   onManagementDom(() => {
-    const refreshVmBtn = document.getElementById('btn-mgmt-vm-refresh');
-    if (refreshVmBtn) {
-      refreshVmBtn.addEventListener('click', () => {
-        fetchAndRenderMgmtVms();
-        showToast(t('toast.vm_fleet_refreshed', 'VM fleet refreshed.'), 'info');
-      });
-    }
-
-    const launchVmWinBtn = document.getElementById('btn-mgmt-vm-launch-window');
-    if (launchVmWinBtn) {
-      launchVmWinBtn.addEventListener('click', () => {
-        if (typeof window.openVmManager === 'function') window.openVmManager();
-      });
-    }
-
-    const wireVmCreate = (btnId) => {
-      const btn = document.getElementById(btnId);
-      if (btn) {
-        btn.addEventListener('click', () => {
-          import('./vm-manager.js').then((m) => {
-            if (typeof m.openVmCreateWizard === 'function') m.openVmCreateWizard(); // what to run first (VM rebuild)
-          });
-        });
-      }
-    };
-    wireVmCreate('btn-mgmt-vm-create');
-    wireVmCreate('btn-mgmt-vm-create-empty');
-    wireVmCreate('btn-mgmt-vm-start-wizard');
-
-    const btnIsoLibrary = document.getElementById('btn-mgmt-vm-iso-library');
-    if (btnIsoLibrary && !btnIsoLibrary.dataset.bound) {
-      btnIsoLibrary.dataset.bound = '1';
-      btnIsoLibrary.addEventListener('click', async () => {
-        const { openIsoManagerModal } = await import('./vm-manager.js');
-        if (typeof openIsoManagerModal === 'function') {
-          openIsoManagerModal('catalog');
-        }
-      });
+    // Settings → Virtual machines opens the app's own settings page (vmui-b)
+    const settingsBtn = document.getElementById('btn-mgmt-vm-settings');
+    if (settingsBtn && !settingsBtn.dataset.bound) {
+      settingsBtn.dataset.bound = '1';
+      settingsBtn.addEventListener('click', () => openVmSettingsPage());
     }
   }, 'mgmt-sec-vms');
 

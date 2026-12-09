@@ -12,12 +12,14 @@ describe('Batch 2.1b (r574): Lazy-loaded Management section fragments', () => {
       expect(sections[id]).toContain(`id="${id}"`);
       expect(shellHtml).toContain(`data-lazy-section="${id}"`);
     }
-    const reduction = 1 - shellHtml.length / raw.length;
-    expect(reduction).toBeGreaterThanOrEqual(0.5);
+    // the shell's own weight, not a share of the whole file: a lazy section that shrinks (vmui-b: the
+    // VM section became a link) lowered the share while the shell stayed the same size. The cap is
+    // main's shell at de856e624 (after setui-a): it may shrink, never grow
+    expect(shellHtml.length).toBeLessThanOrEqual(191016);
     expect(sections['mgmt-sec-ai']).toContain('id="mgmt-pane-ai-chat"');
     expect(sections['mgmt-sec-wallpaper']).toContain('id="widget-reset-defaults-btn"');
     expect(sections['mgmt-sec-ups']).toContain('id="mgmt-sec-ups"');
-    expect(sections['mgmt-sec-vms']).toContain('id="btn-mgmt-vm-refresh"');
+    expect(sections['mgmt-sec-vms']).toContain('id="btn-mgmt-vm-settings"');
     expect(raw).not.toContain('id="mgmt-sec-calendar"'); // Calendar is an app of its own (D2)
   });
 

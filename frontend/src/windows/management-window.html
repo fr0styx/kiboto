@@ -1531,51 +1531,16 @@
                   <svg class="ic ic-14"><use href="#i-cpu"/></svg>
                   <span data-i18n="mgmt.subtab_vms_kvm">Virtual machine host</span>
                 </button>
-                <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-vms-create" style="display: none;">
-                  <svg class="ic ic-14"><use href="#i-plus"/></svg>
-                  <span data-i18n="mgmt.subtab_vms_create">New virtual machine</span>
-                </button>
               </div>
             </div>
 
             <div id="mgmt-pane-vms-list" class="mgmt-tab-pane" style="display: block;">
-              <div class="mgmt-card-intro vml-row">
-                <div>
-                  <div class="mgmt-card-intro-title">
-                    <svg class="ic"><use href="#i-vm"/></svg>
-                    <span data-i18n="mgmt.vms_title">Virtual machines</span>
-                  </div>
-                  <div class="mgmt-card-intro-desc" data-i18n="mgmt.vms_desc">Manage guest operating systems, web VNC/serial consoles, and hardware passthrough.</div>
-                </div>
-                <div class="vml-row-2">
-                  <button class="btn-pill-toggle" id="btn-mgmt-vm-refresh" title="Refresh VM Fleet" data-i18n-title="ui.refresh_vm_fleet">🔄 <span data-i18n="vm.refresh">Refresh</span></button>
-                  <button class="btn-pill-toggle" id="btn-mgmt-vm-launch-window" title="Open Dedicated Window" data-i18n-title="ui.open_dedicated_window">🪟 <span data-i18n="mgmt.open_dedicated_window">Open window</span></button>
-                  <button class="btn-pill-toggle" id="btn-mgmt-vm-iso-library" title="ISO Library & Official Catalog" data-i18n-title="ui.iso_library_official_catalog">💿 <span data-i18n="mw.iso_library">ISO library</span></button>
-                  <button class="btn-pill-toggle is-primary" id="btn-mgmt-vm-create">+ <span data-i18n="vm.create_btn">Create VM</span></button>
-                </div>
+              <div class="mgmt-card-intro">
+                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-vm"/></svg> <span data-i18n="mgmt.vms_title">Virtual machines</span></div>
+                <div class="mgmt-card-intro-desc" data-i18n="vmset.mgmt_desc">The settings for every machine, and each machine’s own, are in the Virtual Machines app.</div>
               </div>
               <div class="mgmt-detail-body">
-                <div class="vml-grid" id="mgmt-vms-summary-strip">
-                </div>
-                <div class="vml-grid-2" id="mgmt-vms-grid">
-                </div>
-                <div class="vml-muted-box" id="mgmt-vms-empty" style="display: none;">
-                  <div class="vml-fs32">🖥️</div>
-                  <div class="vml-semi-strong" data-i18n="vm.empty_title">No virtual machines yet</div>
-                  <div class="vml-xs" data-i18n="vm.empty_desc">Deploy Linux, Windows, or FreeBSD appliances with dedicated CPU cores and RAM.</div>
-                  <button class="btn-pill-toggle is-primary" id="btn-mgmt-vm-create-empty">+ <span data-i18n="vm.create_btn">Create a virtual machine</span></button>
-                </div>
-              </div>
-            </div>
-
-            <div id="mgmt-pane-vms-create" class="mgmt-tab-pane" style="display: none;">
-              <div class="mgmt-card-intro">
-                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-plus"/></svg> <span data-i18n="mgmt.subtab_vms_create">New virtual machine</span></div>
-                <div class="mgmt-card-intro-desc" data-i18n="vm.create_desc">Configure CPU cores, memory allocation, virtual disk storage, and boot media.</div>
-              </div>
-              <div class="mgmt-detail-body" style="padding: 20px; text-align: center;">
-                <p class="kb-muted" data-i18n="mw.launch_the_interactive_virtual_machine_creation" style="margin-bottom: 16px;">Launch the interactive Virtual Machine Creation Wizard to configure hardware allocation, memory budgeting, and OS installation.</p>
-                <button class="btn-save-preset" id="btn-mgmt-vm-start-wizard" style="background:var(--brand); color:var(--accent-contrast-fg); font-size:13px; padding:8px 18px; font-weight:700;">🚀 <span data-i18n="vm.create_btn">Launch Create VM Wizard</span></button>
+                <button type="button" class="btn-pill-toggle is-primary" id="btn-mgmt-vm-settings" data-i18n="vmset.mgmt_open">Open Virtual Machines settings</button>
               </div>
             </div>
 

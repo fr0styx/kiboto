@@ -1092,6 +1092,8 @@ Settings opens on an Overview with your account, four tiles of what needs a look
 
 Search in Settings and in the Start menu finds the cards drawn by code (pool scrub, the light bar, invitations, Kids' rules, Backup cards, Kib's folders), the settings of apps such as App Center, Photos, Videos and Drive Health (opened in the app) and the old names of pages, each with the way to it.
 
+Virtual machines: a settings page in the app (the gear) where an administrator turns Remote desktop and console share links on or off, stops live links and checks hardware virtualization again.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.
@@ -1207,6 +1209,8 @@ Files' search shows where it looks (this folder or everywhere); searching everyw
 Settings' sidebar is in twelve groups (You, People, Storage, Shared folders, Backup, Apps, Network, Away from home, Security, Notifications, Hardware & power, System); each page has its own address and Back returns to the page before.
 
 Settings has no Show advanced tools switch any more: every page, desktop icon, command and Start entry shows for whoever may open it, and only the person's rights decide.
+
+Settings: Virtual machines now links to the app's own settings instead of repeating its list.
 
 #### Fixed
 

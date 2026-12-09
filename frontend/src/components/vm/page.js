@@ -206,7 +206,8 @@ function htmlNode(markup) {
   return /** @type {HTMLElement} */ (tpl.content.firstElementChild);
 }
 
-function setLibraryHidden(hidden) {
+/** Hides the library (header, tiles, states) behind a page, or shows what a page hid. */
+export function setLibraryHidden(hidden) {
   for (const id of ['vm-telemetry-header', 'vm-grid', 'vm-empty-state', 'vm-load-state']) {
     const el = document.getElementById(id);
     if (!el) continue;
@@ -233,6 +234,11 @@ export async function openMachinePage(vmId, section = 'overview') {
   pageState.id = vmId;
   pageState.section = SECTIONS.includes(section) ? section : 'overview';
   pageState.key = shapeKey(vm);
+  const settings = document.getElementById('vm-settings'); // one page at a time
+  if (settings && !settings.hidden) {
+    settings.hidden = true;
+    settings.innerHTML = '';
+  }
   root.dataset.vmPage = vmId;
   root.innerHTML = html`<div data-page-head></div>${tabsHtml(pageState.section)}
     <div class="vmpg-body" id="vmpg-body" role="tabpanel"></div>`;

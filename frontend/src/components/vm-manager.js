@@ -32,6 +32,7 @@ import { recordHistory, refreshShots, startLive, stopLive, watchThumbs } from '.
 import { openWhyStopped } from './vm/why-stopped.js';
 import { openAllBackups } from './vm/backups.js';
 import { openVmDevicesPage } from './vm/devices-page.js';
+import { openVmSettings } from './vm/settings-page.js';
 import { openCloneDialog, openExportDialog } from './vm/clone-export.js';
 import { installConsoleExtras } from './vm/console-extras.js';
 import { refusalText, shownIp, summaryWords } from './vm/words.js';
@@ -158,6 +159,7 @@ export function initVmManager() {
   on('btn-vm-backups', () => openAllBackups());
   on('btn-vm-devices', () => openVmDevicesPage());
   on('btn-vm-refresh', () => loadVmDashboard());
+  on('btn-vm-settings', () => openVmSettings());
   bindLoadState(document.getElementById('vm-load-state'));
 
   if (vmState.window) {
@@ -165,6 +167,13 @@ export function initVmManager() {
     vmState.window.addEventListener('mousedown', () => bringToFront(vmState.window));
     bindGrid(document.getElementById('vm-grid'));
   }
+}
+
+/** Opens the window on its settings page (Settings → Virtual machines links here, vmui-b). */
+export async function openVmManagerSettings() {
+  if (!window._vmManagerInitialized) initVmManager();
+  window.openVmManager?.();
+  await openVmSettings();
 }
 
 function windowHtml() {
@@ -196,6 +205,7 @@ function windowHtml() {
                 <button id="btn-vm-backups" class="btn-pill-toggle is-small">${t('vmx.m_backups', 'Backups')}</button>
                 <button id="btn-vm-devices" class="btn-pill-toggle is-small">${t('vmpci.devices_btn', 'Devices')}</button>
                 <button id="btn-vm-create" class="btn-pill-toggle is-small is-primary" data-i18n="vm.create_btn">${create}</button>
+                <button id="btn-vm-settings" class="btn-pill-toggle is-small vmset-gear" title="${t('vmset.title', 'Virtual Machines settings')}" data-i18n-title="vmset.title" aria-label="${t('vmset.title', 'Virtual Machines settings')}" data-i18n-aria-label="vmset.title"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
               </div>
             </div>
 
@@ -242,6 +252,7 @@ function windowHtml() {
           </div>
           <div class="vmx-grid" id="vm-grid"></div>
           <div class="vmpg" id="vm-page" hidden></div>
+          <div class="vmset" id="vm-settings" role="region" aria-labelledby="vmset-title" hidden></div>
         </div>
       </div>
     `;
