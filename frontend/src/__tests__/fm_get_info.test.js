@@ -1,62 +1,55 @@
 import { describe, it, expect, vi } from 'vitest';
-import { FmContextMenu, FmInspector } from '../components/file-manager-helpers.js';
+import { FmContextMenu } from '../components/file-manager-helpers.js';
+import { fillDetails, detailsTarget } from '../components/fm-details.js';
 import { api } from '../api.js';
 
-function inspectorWith(item) {
-  const pane = document.createElement('div');
-  pane.innerHTML = '<div class="fm-inspector-content"></div>';
-  document.body.append(pane);
-  const fm = {
+function windowWith(item) {
+  return {
     selectedPaths: new Set([item.path]),
     fileList: [item],
     currentPath: '/mnt/user',
     currentSortBy: 'name',
     currentSortDir: 'asc',
+    openDetails: vi.fn(),
   };
-  fm.inspector = new FmInspector(fm, pane);
-  return fm;
 }
 
-describe('Get info (folder size, files, folders)', () => {
-  it('is in the menu for one item', () => {
-    const fm = inspectorWith({ name: 'Photos', path: '/mnt/user/Photos', is_dir: true });
+describe('Get info (folder size and how many items)', () => {
+  it('is in the menu for one item and opens the details', () => {
+    const fm = windowWith({ name: 'Photos', path: '/mnt/user/Photos', is_dir: true });
     const menu = new FmContextMenu(fm);
     menu.show(new MouseEvent('contextmenu', { clientX: 1, clientY: 1 }), fm.fileList[0]);
     expect(document.querySelector('#fm-context-menu [data-act="info"]').textContent).toContain('Details');
     menu.hide();
-  });
-
-  it('opens the panel and counts a folder at once', async () => {
-    const post = vi
-      .spyOn(api, 'post')
-      .mockResolvedValue({ size: 2048, files_count: 3, dirs_count: 1, is_standby: false });
-    vi.spyOn(api, 'get').mockResolvedValue({});
-    const fm = inspectorWith({ name: 'Photos', path: '/mnt/user/Photos', is_dir: true, mtime: 1 });
-    const menu = new FmContextMenu(fm);
     menu.targetItem = fm.fileList[0];
     menu.handleAction('info');
-    await vi.waitFor(() =>
-      expect(post).toHaveBeenCalledWith('/api/fs/folder-size', { path: '/mnt/user/Photos', force_wake: false })
-    );
-    const out = fm.inspector.container.querySelector('#fm-insp-folder-sz-res');
-    await vi.waitFor(() => expect(out.textContent).toMatch(/3 files · 1 folder/));
+    expect(fm.openDetails).toHaveBeenCalledWith(fm.fileList[0]);
+  });
+
+  it('counts a folder at once, on awake drives only', async () => {
+    const path = '/mnt/user/Photos';
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ sizes: { [path]: { state: 'ok', bytes: 2048, items: 4 } } });
+    vi.spyOn(api, 'get').mockResolvedValue({});
+    const fm = windowWith({ name: 'Photos', path, is_dir: true, mtime: 1 });
+    const box = document.createElement('div');
+    document.body.append(box);
+    fillDetails(box, fm, detailsTarget(fm));
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/api/fs/folder-sizes', { paths: [path] }));
+    await vi.waitFor(() => expect(box.textContent).toContain('2 KB · 4 items'));
+    expect(post).not.toHaveBeenCalledWith('/api/fs/folder-size', expect.anything()); // the old count could wake a drive
     post.mockRestore();
   });
 
-  it('a sleeping disk is counted only when asked, and says "at least" when cut short', async () => {
-    const fm = inspectorWith({ name: 'Old', path: '/mnt/user/Old', is_dir: true });
-    const content = fm.inspector.container.querySelector('.fm-inspector-content');
-    content.innerHTML = '<button id="fm-btn-calc-folder-sz"></button><div id="fm-insp-folder-sz-res"></div>';
-    const post = vi.spyOn(api, 'post').mockResolvedValueOnce({ is_standby: true });
-    await fm.inspector.countFolder(content, '/mnt/user/Old');
-    const out = content.querySelector('#fm-insp-folder-sz-res');
-    expect(out.textContent).toContain('asleep');
-    post.mockResolvedValueOnce({ size: 10, files_count: 1, dirs_count: 0, at_least: true });
-    out.querySelector('button').click();
-    await vi.waitFor(() =>
-      expect(post).toHaveBeenLastCalledWith('/api/fs/folder-size', { path: '/mnt/user/Old', force_wake: true })
-    );
-    await vi.waitFor(() => expect(out.textContent).toMatch(/^At least /));
+  it('a sleeping drive is never woken: it says so, with no button that would wake it', async () => {
+    const path = '/mnt/user/Old';
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ sizes: { [path]: { state: 'asleep' } } });
+    vi.spyOn(api, 'get').mockResolvedValue({});
+    const fm = windowWith({ name: 'Old', path, is_dir: true });
+    const box = document.createElement('div');
+    document.body.append(box);
+    fillDetails(box, fm, detailsTarget(fm));
+    await vi.waitFor(() => expect(box.textContent).toContain("Its disk is asleep, so it wasn't counted."));
+    expect([...box.querySelectorAll('button')].some((b) => /wake/i.test(b.textContent))).toBe(false);
     post.mockRestore();
   });
 });

@@ -31,7 +31,7 @@ export function menuItems(kind) {
       { sel: '.fm-btn-hidden', role: 'menuitemcheckbox', label: t('fm.show_hidden', 'Show hidden items') },
       { sel: '.fm-btn-live', role: 'menuitemcheckbox', label: t('fmlive.menu', 'Live folders') }, // ADR 0019
       { sel: '.fm-split-btn', role: 'menuitemcheckbox', label: t('fmtab.split', 'Split view (F3)') },
-      { sel: '.fm-preview-btn', role: 'menuitemcheckbox', label: t('fmtab.preview', 'Preview pane') },
+      { sel: '.fm-details-btn', role: 'menuitemcheckbox', label: t('fmdet.panel', 'Details panel') },
     ];
   }
   return [
@@ -39,7 +39,6 @@ export function menuItems(kind) {
     { sel: '.fm-new-win-btn', role: 'menuitem', label: t('fm.m_new_window', 'New window') },
     { sel: '.fm-organize-btn', role: 'menuitem', label: t('fm.m_organize', 'Tidy films and series') },
     { sel: '.fm-btn-transfers-toggle', role: 'menuitem', label: t('fm.m_transfers', 'Transfers') },
-    { sel: '.fm-btn-inspector-toggle', role: 'menuitem', label: t('fm.m_details', 'Details') },
     { sel: '.fm-ai-search-toggle', role: 'menuitemcheckbox', label: t('fm.m_ai', 'AI search') },
   ];
 }

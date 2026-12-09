@@ -167,11 +167,10 @@ function toolbar(p, viewMode, showHidden, side = false) {
         ${toolBtn(`fm-btn-view-column${on(viewMode === 'column')}`, `${p}btn-view-column`, 'fmcol.view', 'Column view', SVG.columns)}
         ${toolBtn(`fm-btn-hidden${on(showHidden)}`, `${p}btn-hidden`, 'fm.show_hidden', 'Show hidden items', SVG.eye, ` aria-pressed="${showHidden ? 'true' : 'false'}"`)}
         ${toolBtn('fm-split-btn', `${p}split-btn`, 'fmtab.split', 'Split view (F3)', SVG.split, ' aria-pressed="false"')}
-        ${toolBtn('fm-preview-btn', `${p}preview-btn`, 'fmtab.preview', 'Preview pane', SVG.eye, ' aria-pressed="false"')}
+        ${toolBtn('fm-details-btn', `${p}details-btn`, 'fmdet.panel', 'Details panel', SVG.info, ' aria-pressed="false"')}
       </div>
       <div class="fm-aux-tool-group fmx-row-4">
         <button type="button" id="${p}btn-transfers" class="fm-tool-btn fm-btn-transfers-toggle" title="${t('fm.transfers', 'Background transfers')}" data-i18n-title="fm.transfers" aria-label="${t('transfers.title', 'Transfers')}" data-i18n-aria-label="transfers.title">${raw(SVG.transfers)}<span class="fm-transfers-count-badge"></span></button>
-        ${toolBtn('fm-btn-inspector-toggle', `${p}btn-inspector`, 'fm.inspector_toggle', 'Toggle inspector', SVG.info)}
       </div>
       ${side ? toolBtn('fm-close-side-btn', `${p}close-side-btn`, 'fmtab.close_side', 'Close this pane (F3)', SVG.clear) : ''}
     </div>`;
@@ -187,7 +186,6 @@ export function fmWindowHtml({ id, prefix, viewMode = 'list', showHidden = false
     const label = t(key, fallback);
     return html`<button type="button" class="win-btn ${cls}" id="${p}${name}" title="${label}" data-i18n-title="${key}" aria-label="${label}" data-i18n-aria-label="${key}"></button>`;
   };
-  const inspector = t('fmx.close_inspector', 'Close the inspector');
   return html`<div id="${id}" class="os-window file-manager-window" tabindex="-1" data-start-hidden>
       <div class="os-window-header">
         <div class="os-window-title">
@@ -209,14 +207,7 @@ export function fmWindowHtml({ id, prefix, viewMode = 'list', showHidden = false
           <div class="fm-main-pane fmx-col-2">
             ${listPart(p)}
           </div>
-          <aside class="fm-preview-pane" aria-label="${t('fmtab.preview', 'Preview pane')}" data-i18n-aria-label="fmtab.preview" hidden></aside>
-          <div class="fm-inspector-pane" data-start-hidden>
-            <div class="fm-inspector-header fmx-row-box">
-              <span class="fmx-xs-bold">${t('fmx.inspector', 'Inspector')}</span>
-              <button type="button" class="fm-inspector-close-btn" aria-label="${inspector}" title="${inspector}" data-i18n-title="fmx.close_inspector" data-i18n-aria-label="fmx.close_inspector"><span aria-hidden="true">✕</span></button>
-            </div>
-            <div class="fm-inspector-content fmx-grow"></div>
-          </div>
+          <aside class="fm-details-pane" aria-label="${t('fmdet.panel', 'Details panel')}" data-i18n-aria-label="fmdet.panel" hidden></aside>
         </div>
         ${statusBar(p)}
         <input type="file" class="fm-file-upload-input" multiple hidden />

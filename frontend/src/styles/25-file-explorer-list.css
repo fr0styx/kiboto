@@ -572,41 +572,6 @@ body.mobile-mode .fm-versions-actions .btn-pill-toggle, body.phone-shell .fm-ver
   background: transparent; /* the window glass shows through */
 }
 
-.fm-inspector-pane {
-  width: 260px;
-  min-width: 220px;
-  max-width: 320px;
-  border-left: 1px solid var(--kb-line-8);
-  background: rgba(var(--win-side, 0, 0, 0), 0.22); /* a shade over the window glass */
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-  user-select: text;
-  box-sizing: border-box;
-  animation: fadeIn 0.15s ease-out;
-}
-
-.fm-inspector-section {
-  background: var(--kb-glaze-2);
-  border: 1px solid var(--kb-line-5);
-  border-radius: 6px;
-  padding: 8px 10px;
-  margin-bottom: 8px;
-}
-
-.fm-inspector-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: var(--kb-fs-xs);
-  padding: 3px 0;
-  color: var(--fg);
-}
-
-.fm-inspector-row span:first-child {
-  color: var(--muted);
-}
-
 /* Compact View Mode */
 .file-manager-window.fm-mode-compact .fm-list .fm-row {
   height: 28px;

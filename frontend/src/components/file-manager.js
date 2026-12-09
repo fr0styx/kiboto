@@ -2,7 +2,6 @@ import {
   fmHome,
   FmMarqueeController,
   FmSidebarTree,
-  FmInspector,
   FmTransfersCockpit,
   FmContextMenu,
   extractDataTransferEntries,
@@ -60,7 +59,7 @@ import {
 } from './fm-tabs.js';
 import { LIVE_MS, filtersOn, keepFound, narrowing, noFilters, searchUrl, showFilterBar } from './fm-search-panel.js';
 import { actionWord, loadRecent, placeNote } from './fm-recent.js';
-import { PreviewPane, previewWanted } from './fm-preview-pane.js';
+import { DetailsPanel, detailsWanted, detailsTarget, openDetailsDialog } from './fm-details.js';
 import { qrToggle, showLinkList } from './fm-share-sheet.js';
 import { ExplorerPane, paneOf } from './fm-pane.js';
 import { RecentWindows, concerns, freeSlot, parentsOf, slotOf } from './fm-windows.js';
@@ -257,10 +256,8 @@ export class FileManagerWindow {
     this.colType = null;
     this.colMtime = null;
     this.btnViewCompact = null;
-    this.btnInspectorToggle = null;
     this.btnTransfersToggle = null;
     this.sidebarTree = null;
-    this.inspector = null;
     this.marqueeController = null;
     this.contextMenu = null;
     this.transfersCockpit = null;
@@ -274,8 +271,8 @@ export class FileManagerWindow {
     this.splitSide = null;
     /** @type {any} */
     this.tabSet = null;
-    /** @type {PreviewPane | null} */
-    this.previewPane = null;
+    /** @type {DetailsPanel | null} the details beside the list (filesui-b), a window's only */
+    this.details = null;
     /** @type {HTMLElement | null} */
     this.filterBar = null;
     /** @type {(() => void) | null} */
@@ -548,14 +545,13 @@ export class FileManagerWindow {
     this.btnViewColumn = q('.fm-btn-view-column'); // column view: desktops only (ADR 0022)
     if (this.btnViewColumn && isCompact()) this.btnViewColumn.hidden = true;
     this.btnTransfersToggle = q('.fm-btn-transfers-toggle');
-    this.btnInspectorToggle = q('.fm-btn-inspector-toggle');
     this.marqueeBox = q('.fm-marquee-box');
     this.filterBar = q('.fm-search-filters');
     this._onFilters = () => this.liveSearch(0);
-    const previewEl = this.host ? null : q('.fm-3pane-layout > .fm-preview-pane');
-    if (previewEl) {
-      this.previewPane = new PreviewPane(this, previewEl); // FM phase 2: off until turned on in View
-      if (previewWanted() && !isCompact()) this.previewPane.toggle(true);
+    const detailsEl = this.host ? null : q('.fm-3pane-layout > .fm-details-pane');
+    if (detailsEl) {
+      this.details = new DetailsPanel(this, detailsEl); // off until turned on; this browser remembers
+      if (detailsWanted() && !isCompact()) this.details.toggle(true);
     }
     installToolbarMenus(this.windowEl, () => this.hiddenCount); // Files 3, design B: View and More menus
     installLiveToggle(this); // ADR 0019: "Live folders" in the View menu
@@ -566,8 +562,6 @@ export class FileManagerWindow {
       this.sidebarTree?.destroy();
       this.sidebarTree = new FmSidebarTree(this, treeContainer);
     }
-    const inspectorContainer = q('.fm-inspector-pane');
-    if (inspectorContainer) this.inspector = new FmInspector(this, inspectorContainer);
     if (this.viewport) this.marqueeController = new FmMarqueeController(this);
     if (!this.contextMenu) this.contextMenu = new FmContextMenu(this);
     if (this.transfersCockpit) this.transfersCockpit.createCockpitDOM();
@@ -910,12 +904,6 @@ export class FileManagerWindow {
       if (this.transfersCockpit) {
         this.transfersCockpit.toggle();
         this.btnTransfersToggle.classList.toggle('active', this.transfersCockpit.isOpen);
-      }
-    });
-    this.btnInspectorToggle?.addEventListener('click', () => {
-      if (this.inspector) {
-        this.inspector.toggle();
-        this.btnInspectorToggle.classList.toggle('active', this.inspector.isVisible);
       }
     });
 
@@ -1350,7 +1338,7 @@ export class FileManagerWindow {
     this.filterBar?.addEventListener('focusout', () => setTimeout(() => showFilterBar(this), 0), life);
     const tool = (sel) => this.windowEl.querySelector(`:scope > .fm-toolbar ${sel}`);
     tool('.fm-new-file-btn')?.addEventListener('click', () => this.newTextFile(), life);
-    tool('.fm-preview-btn')?.addEventListener('click', () => (host || this).previewPane?.toggle(), life);
+    tool('.fm-details-btn')?.addEventListener('click', () => (host || this).details?.toggle(), life);
     tool('.fm-close-side-btn')?.addEventListener('click', () => toggleSplit(host || this), life);
     if (host) {
       tool('.fm-split-btn')?.addEventListener('click', () => toggleSplit(host), life);
@@ -1673,39 +1661,43 @@ export class FileManagerWindow {
     this.updateSelectionToolbar();
   }
 
-  /** Properties of `item`, or of the folder in view when it is left out. */
-  async openProperties(item = null) {
-    const here = {
-      path: this.currentPath,
-      name: this.currentPath.split('/').filter(Boolean).pop() || '/',
-      is_dir: true,
-    };
-    const it = item && item.name !== '..' ? item : here;
-    const { openProperties } = await import('./fm-properties.js');
-    return openProperties(it, {
-      canWrite: this.canWrite,
-      onShowFolder: (dir, path) => this.showInFolder({ path }),
-      onEditPermissions: this.inspector ? () => this.editPermissions(it) : undefined,
-    });
-  }
-
-  /** The permissions editor of the details panel, on `item`. */
-  editPermissions(item) {
-    if (!this.inspector) return;
-    if (item.path === this.currentPath) {
-      // the folder in view: nothing in it stays selected, or the editor opened on that item
+  /**
+   * The details of `item`, or of the folder in view when it is left out (filesui-b): in the panel
+   * beside the list on a computer, which opens for it, or as a dialog on a phone. `opts.checksum`
+   * works the checksum out at once.
+   * @param {any} [item]
+   * @param {{ checksum?: boolean }} [opts]
+   */
+  openDetails(item = null, opts = {}) {
+    const here = !item || item.name === '..' || item.path === this.currentPath;
+    // the folder in view: nothing in it stays selected, so the details stay on the folder
+    if (here ? this.selectedPaths.size > 0 : !this.selectedPaths.has(item.path)) {
       this.pane.resetSelection();
+      if (!here) this.selectedPaths.add(item.path);
       this.updateRowSelectionUI();
       this.updateSelectionToolbar();
-      this.inspector.showFolder(item);
-    } else if (!this.selectedPaths.has(item.path)) {
-      this.pane.resetSelection();
-      this.selectedPaths.add(item.path);
-      this.updateRowSelectionUI();
     }
-    this.inspector.activeTab = 'permissions';
-    this.btnInspectorToggle?.classList.add('active');
-    this.inspector.toggle(true);
+    const panel = (this.host || this).details;
+    if (panel && !isCompact()) {
+      if (!panel.on) panel.toggle(true);
+      return panel.draw(this, { here, item: here ? null : item, ...opts });
+    }
+    const target = here ? detailsTarget(this, true) : { kind: 'one', item };
+    return openDetailsDialog(this, target, { ...this.detailsActions(this), ...opts });
+  }
+
+  /** What the details' buttons do for `side` (this window or its second pane). */
+  detailsActions(side = this) {
+    const run = (act, item) => {
+      const cm = side.contextMenu || (side.contextMenu = new FmContextMenu(side));
+      cm.targetItem = item;
+      cm.handleAction(act);
+    };
+    return {
+      onShowFolder: (item) => side.showInFolder({ path: item.path }),
+      onShare: side.mayWrite?.() === false ? undefined : (item) => run('share', item),
+      onVersions: (item) => run('versions', item),
+    };
   }
 
   /** "New text file" in the New menu: an empty file, named by the person, made here. */
@@ -2149,11 +2141,8 @@ export class FileManagerWindow {
         this.selectAllCheckbox.indeterminate = false;
       }
     }
-    if (this.inspector && this.inspector.isVisible) {
-      this.inspector.update();
-    }
     if (this.viewMode === 'column') columnsSelectionChanged(this);
-    (this.host || this).previewPane?.show(this);
+    (this.host || this).details?.show(this);
   }
 
   renderBreadcrumbs() {
@@ -2427,9 +2416,7 @@ export class FileManagerWindow {
       if (this.sidebarTree) {
         this.sidebarTree.updateActive(this.currentPath);
       }
-      if (this.inspector && this.inspector.isVisible) {
-        this.inspector.update();
-      }
+      (this.host || this).details?.show(this);
       this.renderViewport();
       followFolder(this); // ADR 0019: the window hears when this folder changes
       renderTabs(this); // the tab says the folder; kept for after a reload
@@ -3488,7 +3475,7 @@ export class FileManagerWindow {
       return true;
     }
     const [one] = this.selectedPaths.size === 1 ? [...this.selectedPaths] : [];
-    this.openProperties(one ? this.fileList.find((f) => f.path === one) || null : null);
+    this.openDetails(one ? this.fileList.find((f) => f.path === one) || null : null);
     return true;
   }
 
@@ -4185,7 +4172,7 @@ class SplitSide extends FileManagerWindow {
     // the window's own: its details panel, transfers, other windows, split view and the preview pane
     this.windowEl
       ?.querySelectorAll(
-        ':scope > .fm-toolbar :is(.fm-btn-inspector-toggle, .fm-btn-transfers-toggle, .fm-new-win-btn, .fm-organize-btn, .fm-split-btn, .fm-preview-btn)'
+        ':scope > .fm-toolbar :is(.fm-btn-transfers-toggle, .fm-new-win-btn, .fm-organize-btn, .fm-split-btn, .fm-details-btn)'
       )
       .forEach((el) => el.remove());
   }

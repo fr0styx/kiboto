@@ -1,9 +1,9 @@
 {
   "important": 3236,
   "buttonClasses": 64,
-  "inlineStyles": 912,
+  "inlineStyles": 904,
   "emojiIcons": 2,
-  "colours": 2323,
+  "colours": 2313,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -70,7 +70,6 @@
     "frontend/src/components/dock/notifications.js": 8,
     "frontend/src/components/dock/user-flyout.js": 1,
     "frontend/src/components/fan-control.js": 5,
-    "frontend/src/components/file-manager-helpers.js": 8,
     "frontend/src/components/file-manager.js": 9,
     "frontend/src/components/file-preview-modal.js": 6,
     "frontend/src/components/led-control.js": 10,
@@ -137,7 +136,7 @@
     "frontend/src/styles/46-time-picker.css": 7,
     "frontend/src/styles/47-containers-bulk.css": 10,
     "frontend/src/styles/48-viewer.css": 24,
-    "frontend/src/styles/49-file-explorer-layout.css": 16,
+    "frontend/src/styles/49-file-explorer-layout.css": 14,
     "frontend/src/styles/50-components.css": 78,
     "frontend/src/styles/52-jobs-centre.css": 3,
     "frontend/src/styles/53-getting-started.css": 2,

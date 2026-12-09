@@ -316,17 +316,20 @@ describe('the bookkeeping', () => {
     expect(concerns('/mnt/user/b', null)).toBe(true);
   });
 
-  it('two details panels never share an id, and each checksum button is its own', async () => {
+  it('two details panels never share an id, and each works out its own checksum', async () => {
+    vi.mocked(api.post).mockResolvedValue({ checksum: 'abc' });
     const one = openNewFileManagerWindow('/mnt/user/a');
     const two = openNewFileManagerWindow('/mnt/user/b');
     await flush();
     for (const w of [one, two]) {
       w.fileList = [{ name: 'a.txt', path: `${w.currentPath}/a.txt`, is_dir: false, size: 1, mtime: 1 }];
       w.selectedPaths = new Set([`${w.currentPath}/a.txt`]);
-      await w.inspector.toggle(true);
     }
-    expect(one.inspector.container.querySelector('[data-sid="fm-btn-calc-sha"]').id).toBe('fm-btn-calc-sha');
-    expect(two.inspector.container.querySelector('[data-sid="fm-btn-calc-sha"]').id).toBe('fm-2-btn-calc-sha');
+    one.openDetails(one.fileList[0], { checksum: true });
+    expect(api.post).toHaveBeenCalledWith('/api/fs/checksum', { path: '/mnt/user/a/a.txt', algorithm: 'sha256' });
+    expect(api.post).not.toHaveBeenCalledWith('/api/fs/checksum', { path: '/mnt/user/b/a.txt', algorithm: 'sha256' });
+    two.openDetails(two.fileList[0]);
+    expect(two.windowEl.querySelector('.fm-det-sha-btn')).not.toBeNull(); // waits until asked
     const ids = [...document.querySelectorAll('[id]')].map((el) => el.id);
     expect(ids.length).toBe(new Set(ids).size);
   });

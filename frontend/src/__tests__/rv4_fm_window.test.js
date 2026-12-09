@@ -2,7 +2,6 @@
 // (UI-3), Properties of this folder → Change permissions (UI-13), and Undo on an older delete toast (UI-24).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { initFileManager, openNewFileManagerWindow, closeAllFileManagerWindows } from '../components/file-manager.js';
-import { FmInspector } from '../components/file-manager-helpers.js';
 import { DockManager } from '../components/dock/dock-manager.js';
 import { lastUndo, forgetUndo } from '../components/fm-undo.js';
 import { api } from '../api.js';
@@ -166,44 +165,35 @@ describe('UI-3: a late answer never fills another folder’s list', () => {
   });
 });
 
-describe('UI-13: Properties of this folder → Change permissions edits that folder', () => {
-  it('the editor opens on the folder in view, not on the selected file', async () => {
-    const win = await open();
-    if (!win.inspector) {
-      // the window template always has the details panel; fail loudly if that changes
-      throw new Error('no details panel in the window');
-    }
-    win.selectedPaths.add('/mnt/user/a/a.txt');
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(
-        /** @type {any} */ ({ ok: true, json: async () => ({ mode_octal: '0775', owner: 'x', group: 'users' }) })
-      );
-    try {
-      win.editPermissions({ path: '/mnt/user/a', name: 'a', is_dir: true });
-      await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
-      expect(win.selectedPaths.size).toBe(0);
-      expect(String(fetchSpy.mock.calls.at(-1)[0])).toBe('/api/fs/permissions?path=%2Fmnt%2Fuser%2Fa');
-      expect(fetchSpy.mock.calls.at(-1)[1].headers['X-Kiboto-Page']).toBe('pk'); // reads send the page key too (ADR 0025)
-    } finally {
-      fetchSpy.mockRestore();
-    }
+describe('UI-13: the details of this folder → Change permissions edits that folder', () => {
+  afterEach(() => {
+    delete (/** @type {any} */ (globalThis).kibotoUser);
+    document.getElementById('fm-perm-editor')?.remove();
   });
 
-  it('the folder stays shown only while nothing is selected and the folder is the same', async () => {
-    const container = document.createElement('div');
-    container.innerHTML = '<div class="fm-inspector-content"></div>';
-    document.body.append(container);
-    const fm = { selectedPaths: new Set(), fileList: [], currentPath: '/mnt/user/a' };
-    const insp = new FmInspector(fm, container);
-    const folder = { path: '/mnt/user/a', name: 'a', is_dir: true };
-    insp.showFolder(folder);
-    expect(insp.folderTarget(0)).toBe(folder);
-    expect(insp.folderTarget(1)).toBeNull(); // something got selected: back to the selection
-    insp.showFolder(folder);
-    fm.currentPath = '/mnt/user/b';
-    expect(insp.folderTarget(0)).toBeNull();
-    expect(insp.target).toBeNull();
+  it('the editor opens on the folder in view, not on the selected file', async () => {
+    /** @type {any} */ (globalThis).kibotoUser = { username: 'sam', scopes: ['*'] };
+    const win = await open();
+    win.selectedPaths.add('/mnt/user/a/a.txt');
+    win.openDetails(null);
+    expect(win.selectedPaths.size).toBe(0); // nothing in it stays selected
+    const panel = win.windowEl.querySelector('.fm-details-pane');
+    expect(panel.querySelector('.fm-det-name').textContent).toBe('a');
+    [...panel.querySelectorAll('.fm-det-experts button')].find((b) => b.textContent === 'Change permissions').click();
+    await vi.waitFor(() =>
+      expect(vi.mocked(api.get).mock.calls.map(([u]) => u)).toContain('/api/fs/permissions?path=%2Fmnt%2Fuser%2Fa')
+    );
+    await vi.waitFor(() => expect(document.querySelector('#fm-perm-editor h3')?.textContent).toBe('Permissions of a'));
+  });
+
+  it('the details follow the selection again once something is chosen', async () => {
+    const win = await open();
+    win.openDetails(null);
+    const panel = win.windowEl.querySelector('.fm-details-pane');
+    expect(panel.querySelector('.fm-det-name').textContent).toBe('a');
+    win.selectedPaths.add('/mnt/user/a/a.txt');
+    win.updateRowSelectionUI();
+    await vi.waitFor(() => expect(panel.querySelector('.fm-det-name').textContent).toBe('a.txt'));
   });
 });
 

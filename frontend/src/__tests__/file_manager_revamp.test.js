@@ -80,7 +80,7 @@ describe('File Explorer Revamp - SOTA Architecture & Advanced Features', () => {
     document.body.innerHTML = '';
   });
 
-  it('renders the 3-pane flex layout with sidebar tree, main viewport, and inspector', () => {
+  it('renders the 3-pane flex layout with sidebar tree, main viewport, and details panel', () => {
     const inst = getActiveFmInstance();
     expect(inst).not.toBeNull();
     const win = inst.windowEl;
@@ -94,8 +94,8 @@ describe('File Explorer Revamp - SOTA Architecture & Advanced Features', () => {
     const mainPane = win.querySelector('.fm-main-pane');
     expect(mainPane).not.toBeNull();
 
-    const inspector = win.querySelector('.fm-inspector-pane');
-    expect(inspector).not.toBeNull();
+    const details = win.querySelector('.fm-details-pane');
+    expect(details).not.toBeNull();
 
     const viewport = win.querySelector('#fm-viewport');
     expect(viewport).not.toBeNull();
@@ -127,26 +127,23 @@ describe('File Explorer Revamp - SOTA Architecture & Advanced Features', () => {
     expect(mtimeCol.textContent).toContain('Modified');
   });
 
-  it('toggles inspector pane and displays metadata for selected file', () => {
+  it('toggles the details panel and shows the selected file', async () => {
     const inst = getActiveFmInstance();
     const win = inst.windowEl;
-    const btnInspector = win.querySelector('.fm-btn-inspector-toggle');
-    expect(btnInspector).not.toBeNull();
+    const btn = win.querySelector('.fm-details-btn');
+    expect(btn).not.toBeNull();
 
     // Select document.pdf
     inst.selectedPaths = new Set(['/mnt/user/document.pdf']);
-    btnInspector.click();
+    btn.click();
 
-    expect(inst.inspector).not.toBeNull();
-    expect(inst.inspector.isVisible).toBe(true);
-
-    const inspectorPane = win.querySelector('.fm-inspector-pane');
-    expect(inspectorPane.style.display).not.toBe('none');
-
-    // Inspector content shows document name and format
-    const content = inspectorPane.querySelector('.fm-inspector-content');
-    expect(content.textContent).toContain('document.pdf');
-    expect(content.textContent).toContain('1 MB');
+    expect(inst.details.on).toBe(true);
+    const pane = win.querySelector('.fm-details-pane');
+    expect(pane.hidden).toBe(false);
+    expect(pane.querySelector('.fm-det-name').textContent).toBe('document.pdf');
+    expect(pane.textContent).toContain('1 MB');
+    btn.click();
+    expect(pane.hidden).toBe(true);
   });
 
   it("the toolbar's Transfers button opens the top bar's ⇅ panel on the person's running work, and closes it", () => {

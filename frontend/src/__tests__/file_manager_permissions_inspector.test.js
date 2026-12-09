@@ -1,5 +1,10 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { FmInspector, isGuardedSystemDir } from '../components/file-manager-helpers.js';
+/**
+ * The Linux permissions editor (filesui-b: "For experts" in Files' details, administrators only):
+ * the mode as a number and as nine tick boxes kept in step, the owner and group, system folders
+ * left alone, and "Give to this folder's people".
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { openPermEditor, isGuardedSystemDir, octalOf, humanMode, parseMode } from '../components/fm-perm-editor.js';
 import { api } from '../api.js';
 
 vi.mock('../api.js', () => ({
@@ -8,50 +13,20 @@ vi.mock('../api.js', () => ({
     post: vi.fn(),
     put: vi.fn().mockResolvedValue({ status: 'ok', path: '/mnt/user/test.txt' }),
   },
-  auth: {
-    getToken: vi.fn().mockReturnValue('mock-token'),
-  },
 }));
 
 vi.mock('../toast.js', () => ({
   showToast: vi.fn(),
 }));
 
-describe('Item 3.4: File Explorer Share Links & POSIX Permissions Inspector', () => {
-  let containerEl;
-  let mockFm;
+const REPORT = { name: 'report.pdf', path: '/mnt/user/documents/report.pdf', is_dir: false };
+const q = (sel) => /** @type {any} */ (document.querySelector(`#fm-perm-editor ${sel}`));
 
+describe('the permissions editor', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    containerEl = document.createElement('div');
-    containerEl.className = 'fm-inspector-pane';
-    containerEl.innerHTML = `
-      <div class="fm-inspector-header">
-        <button class="fm-inspector-close-btn">✕</button>
-      </div>
-      <div class="fm-inspector-content"></div>
-    `;
-    document.body.appendChild(containerEl);
-
-    mockFm = {
-      selectedPaths: new Set(['/mnt/user/documents/report.pdf']),
-      fileList: [
-        {
-          name: 'report.pdf',
-          path: '/mnt/user/documents/report.pdf',
-          size: 2048,
-          is_dir: false,
-          mode: '0644',
-          mtime: 1700000000,
-        },
-      ],
-      currentPath: '/mnt/user/documents',
-    };
-  });
-
-  afterEach(() => {
-    containerEl.remove();
     document.body.innerHTML = '';
+    api.get.mockResolvedValue({ mode_octal: '0644', mode_human: '-rw-r--r--', owner: 'sam', group: 'users' });
   });
 
   it('isGuardedSystemDir correctly identifies system and appdata protected paths', () => {
@@ -64,110 +39,72 @@ describe('Item 3.4: File Explorer Share Links & POSIX Permissions Inspector', ()
     expect(isGuardedSystemDir('/mnt/user/media/movies')).toBe(false);
   });
 
-  it('renders Permissions tab in inspector and synchronizes octal with checkboxes', async () => {
-    const inspector = new FmInspector(mockFm, containerEl);
-    inspector.toggle(true);
+  it('reads modes both ways', () => {
+    expect(octalOf(0o755)).toBe('0755');
+    expect(humanMode(0o755, true)).toBe('drwxr-xr-x');
+    expect(humanMode(0o640)).toBe('-rw-r-----');
+    expect([parseMode('755'), parseMode('0644'), parseMode('999'), parseMode('')]).toEqual([0o755, 0o644, null, null]);
+  });
 
-    // Switch to permissions tab
-    inspector.activeTab = 'permissions';
-    await inspector.update();
-
-    const octInput = containerEl.querySelector('#fm-insp-octal-input');
-    expect(octInput).not.toBeNull();
-
-    const chkUR = containerEl.querySelector('#fm-perm-ur');
-    const chkUW = containerEl.querySelector('#fm-perm-uw');
-    const chkUX = containerEl.querySelector('#fm-perm-ux');
-    expect(chkUR).not.toBeNull();
-    expect(chkUW).not.toBeNull();
-    expect(chkUX).not.toBeNull();
-
-    // Mode 0755
-    octInput.value = '0755';
-    octInput.dispatchEvent(new Event('input'));
-
-    expect(chkUR.checked).toBe(true);
-    expect(chkUW.checked).toBe(true);
-    expect(chkUX.checked).toBe(true);
-
-    const humanMode = containerEl.querySelector('#fm-insp-human-mode');
-    expect(humanMode.textContent).toContain('rwxr-xr-x');
-
-    // Toggle off write permission
-    chkUW.checked = false;
-    chkUW.dispatchEvent(new Event('change'));
-
-    // Should become 0555
-    expect(octInput.value).toBe('0555');
+  it('shows what is set now and keeps the number and the tick boxes in step', async () => {
+    await openPermEditor(REPORT);
+    expect(api.get).toHaveBeenCalledWith('/api/fs/permissions?path=%2Fmnt%2Fuser%2Fdocuments%2Freport.pdf');
+    expect(q('.fm-perm-octal').value).toBe('0644');
+    expect(q('.fm-perm-owner').value).toBe('sam');
+    expect(q('.fm-perm-group').value).toBe('users');
+    const bits = [...document.querySelectorAll('#fm-perm-editor .fm-perm-bit')];
+    q('.fm-perm-octal').value = '0755';
+    q('.fm-perm-octal').dispatchEvent(new Event('input'));
+    expect(bits.slice(0, 3).map((b) => b.checked)).toEqual([true, true, true]);
+    expect(q('.fm-perm-human').textContent).toBe('-rwxr-xr-x');
+    bits[1].checked = false; // the owner may no longer change it
+    bits[1].dispatchEvent(new Event('change'));
+    expect(q('.fm-perm-octal').value).toBe('0555');
   });
 
   it('calls api.put to update POSIX permissions on user confirmation', async () => {
-    const inspector = new FmInspector(mockFm, containerEl);
-    inspector.toggle(true);
-    inspector.activeTab = 'permissions';
-    await inspector.update();
-
-    const octInput = containerEl.querySelector('#fm-insp-octal-input');
-    octInput.value = '0640';
-
-    const ownerInput = containerEl.querySelector('#fm-insp-owner-input');
-    ownerInput.value = 'appuser';
-
-    const applyBtn = containerEl.querySelector('#fm-insp-apply-perms-btn');
-    expect(applyBtn).not.toBeNull();
-    await applyBtn.click();
-
-    expect(api.put).toHaveBeenCalledWith(
-      '/api/fs/permissions',
-      expect.objectContaining({
-        path: '/mnt/user/documents/report.pdf',
-        mode_octal: '0640',
-        owner: 'appuser',
-      })
+    await openPermEditor(REPORT);
+    q('.fm-perm-octal').value = '0640';
+    q('.fm-perm-owner').value = 'appuser';
+    const apply = [...document.querySelectorAll('#fm-perm-editor .fm-clash-actions button')].find(
+      (b) => b.textContent === 'Apply permissions'
     );
+    apply.click();
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalled());
+    expect(api.put).toHaveBeenCalledWith('/api/fs/permissions', {
+      path: '/mnt/user/documents/report.pdf',
+      mode_octal: '0640',
+      owner: 'appuser',
+      group: 'users',
+      recursive: false,
+    });
+    await vi.waitFor(() => expect(document.getElementById('fm-perm-editor')).toBeNull());
   });
 
   it('disables permission modifications on guarded paths such as /appdata', async () => {
-    mockFm.selectedPaths = new Set(['/mnt/user/appdata/mysql/my.cnf']);
-    mockFm.fileList = [
-      {
-        name: 'my.cnf',
-        path: '/mnt/user/appdata/mysql/my.cnf',
-        size: 512,
-        is_dir: false,
-        mode: '0644',
-      },
-    ];
-
-    const inspector = new FmInspector(mockFm, containerEl);
-    inspector.toggle(true);
-    inspector.activeTab = 'permissions';
-    await inspector.update();
-
-    const banner = containerEl.querySelector('.fm-perm-guarded-banner');
-    expect(banner).not.toBeNull();
-    expect(banner.textContent).toContain('A system folder');
-
-    const applyBtn = containerEl.querySelector('#fm-insp-apply-perms-btn');
-    expect(applyBtn.disabled).toBe(true);
+    await openPermEditor({ name: 'my.cnf', path: '/mnt/user/appdata/mysql/my.cnf', is_dir: false });
+    expect(q('.fm-perm-guarded').textContent).toContain('A system folder');
+    expect(q('.fm-perm-octal').disabled).toBe(true);
+    const apply = [...document.querySelectorAll('#fm-perm-editor .fm-clash-actions button')].find(
+      (b) => b.textContent === 'Apply permissions'
+    );
+    expect(apply.disabled).toBe(true);
   });
+
   describe("a folder: what is still the system's goes to the folder's people", () => {
     async function open(path, isDir = true) {
-      mockFm.selectedPaths = new Set([path]);
-      mockFm.fileList = [{ name: path.split('/').pop(), path, size: 0, is_dir: isDir, mode: '0755' }];
-      const inspector = new FmInspector(mockFm, containerEl);
-      inspector.toggle(true);
-      inspector.activeTab = 'permissions';
-      await inspector.update();
-      return containerEl.querySelector('#fm-insp-give-btn');
+      document.body.innerHTML = '';
+      await openPermEditor({ name: path.split('/').pop(), path, is_dir: isDir });
+      return [...document.querySelectorAll('#fm-perm-editor .fm-clash-actions button')].find(
+        (b) => b.textContent === "Give to this folder's people"
+      );
     }
 
     it("hands what is still the system's to the folder's people and says how many", async () => {
       const { showToast } = await import('../toast.js');
       api.post.mockResolvedValueOnce({ status: 'ok', seen: 12, given: 3 });
       const btn = await open('/mnt/user/documents/Holiday');
-      expect(btn).not.toBeNull();
-      expect(containerEl.querySelector('#fm-insp-give-box').textContent).toContain('still belong to the system');
+      expect(btn.title).toContain('still belong to the system');
       btn.click();
       await vi.waitFor(() => expect(showToast).toHaveBeenCalled());
       expect(api.post).toHaveBeenCalledWith('/api/fs/permissions/like-folder', { path: '/mnt/user/documents/Holiday' });
@@ -191,16 +128,17 @@ describe('Item 3.4: File Explorer Share Links & POSIX Permissions Inspector', ()
     });
 
     it('is offered for a folder only, and not for a protected one', async () => {
-      expect(await open('/mnt/user/documents/report.pdf', false)).toBeNull();
-      expect(await open('/mnt/user/appdata/mysql')).toBeNull();
+      expect(await open('/mnt/user/documents/report.pdf', false)).toBeUndefined();
+      expect(await open('/mnt/user/appdata/mysql')).toBeUndefined();
+      expect(document.querySelector('#fm-perm-editor .fm-perm-recursive')).toBeNull();
+      expect(await open('/mnt/user/documents/Holiday')).toBeDefined();
+      expect(document.querySelector('#fm-perm-editor .fm-perm-recursive')).not.toBeNull();
     });
   });
+
   it('every tick box says who and what they may do', async () => {
-    const inspector = new FmInspector(mockFm, containerEl);
-    inspector.toggle(true);
-    inspector.activeTab = 'permissions';
-    await inspector.update();
-    const names = [...containerEl.querySelectorAll('.fm-perms-grid input[type="checkbox"]')].map((c) =>
+    await openPermEditor(REPORT);
+    const names = [...document.querySelectorAll('#fm-perm-editor .fm-perm-bit')].map((c) =>
       c.getAttribute('aria-label')
     );
     expect(names).toHaveLength(9);

@@ -1,5 +1,6 @@
-// File Explorer phase 2, its parts: search filters, Recent, Rename several, Properties, the
-// preview pane, the share sheet's links and QR code, and the clash dialog's two columns.
+// File Explorer phase 2, its parts: search filters, Recent, Rename several, the dialog frame, the
+// share sheet's links and QR code, and the clash dialog's two columns. (Properties and the preview
+// pane became the details panel: filesui_b_details.test.js.)
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { api } from '../api.js';
 import { showToast, showActionToast } from '../toast.js';
@@ -27,17 +28,7 @@ import {
   undoBatch,
 } from '../components/fm-batch-rename.js';
 import { lastUndo, rememberUndo, undoLast, forgetUndo } from '../components/fm-undo.js';
-import {
-  isAdmin,
-  parentOf,
-  sizeWords,
-  shareOf,
-  groupWords,
-  modeWords,
-  openProperties,
-} from '../components/fm-properties.js';
-import { openFmDialog, infoRow } from '../components/fm-dialog.js';
-import { previewWanted, previewKind, PreviewPane } from '../components/fm-preview-pane.js';
+import { openFmDialog } from '../components/fm-dialog.js';
 import { linkUrl, linkToken, linkWords, drawQr, qrToggle, showLinkList } from '../components/fm-share-sheet.js';
 import { askConflicts, compareSides } from '../components/fm-conflict-dialog.js';
 
@@ -370,115 +361,7 @@ describe('Rename several', () => {
   });
 });
 
-describe('Properties', () => {
-  it('says sizes, shares, groups and permissions in words', () => {
-    expect(isAdmin({ scopes: ['shares:manage'] })).toBe(true);
-    expect(isAdmin({ user: { scopes: ['*'] } })).toBe(true);
-    expect(isAdmin({ scopes: ['files:read'] })).toBe(false);
-    expect(isAdmin(null)).toBe(false);
-    expect(parentOf('/mnt/user/a/b.txt')).toBe('/mnt/user/a');
-    expect(parentOf('/top')).toBe('/');
-    expect(sizeWords(null)).toBe('Counting…');
-    expect(sizeWords({ state: 'ok', bytes: 2048, items: 3 })).toBe('2 KB · 3 items');
-    expect(sizeWords({ state: 'too_big', bytes: 1024, items: 1 })).toBe('At least 1 KB · 1 item');
-    expect(sizeWords({ state: 'asleep' })).toContain('asleep');
-    expect(sizeWords({ state: 'denied' })).toContain("can't see everything");
-    expect(sizeWords({ state: 'pending' })).toBe('Counting…');
-    const shares = [
-      { name: 'media', path: '/mnt/user/media' },
-      { name: 'films', path: '/mnt/user/media/films/' },
-    ];
-    expect(shareOf(shares, '/mnt/user/media/films/x.mkv').name).toBe('films');
-    expect(shareOf(shares, '/mnt/user/media').name).toBe('media');
-    expect(shareOf(shares, '/mnt/user/mediaX')).toBeNull();
-    expect(shareOf(null, '/x')).toBeNull();
-    expect(groupWords({ family: 'write', guests: 'read', none: 'none' })).toBe(
-      'Group family can change it. Group guests can view it.'
-    );
-    expect(modeWords('-rw-r-----', 'ann', 'users')).toBe(
-      'Owner ann: read + change · Group users: read · Everyone else: nothing'
-    );
-    expect(modeWords('short')).toBe('');
-  });
-
-  it('shows a file: its kind, size, date and place; the person sees their own access', async () => {
-    /** @type {any} */ (globalThis).kibotoUser = { username: 'bob', scopes: ['files:read'] };
-    const shown = vi.fn();
-    const dlg = openProperties(
-      { path: '/mnt/user/docs/report.pdf', name: 'report.pdf', is_dir: false, size: 123456, mtime: 1700000000 },
-      { canWrite: false, onShowFolder: shown }
-    );
-    const text = dlg.box.textContent;
-    expect(dlg.title.textContent).toBe('Properties of report.pdf');
-    expect(text).toContain('120.56 KB (123,456 bytes)');
-    expect(text).toContain('You can open and download it, but not change it.');
-    expect(text).not.toContain('Linux permissions');
-    expect(api.get).not.toHaveBeenCalled(); // nothing asked of the server for a person's own view
-    const folderBtn = [...dlg.box.querySelectorAll('button')].find((b) => b.textContent === '/mnt/user/docs');
-    folderBtn.click();
-    expect(shown).toHaveBeenCalledWith('/mnt/user/docs', '/mnt/user/docs/report.pdf');
-    expect(document.getElementById('fm-properties')).toBeNull();
-    expect(openProperties(null)).toBeNull();
-  });
-
-  it('for an administrator: a folder counted until done, who can open it, and the Linux permissions', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    /** @type {any} */ (globalThis).kibotoUser = { username: 'admin', scopes: ['*'] };
-    vi.mocked(api.post)
-      .mockResolvedValueOnce({ sizes: { '/mnt/user/media/films': { state: 'pending' } } })
-      .mockResolvedValueOnce({ sizes: { '/mnt/user/media/films': { state: 'ok', bytes: 1024, items: 2 } } });
-    vi.mocked(api.get).mockImplementation(async (url) => {
-      if (url === '/api/storage/share-access')
-        return { shares: [{ name: 'media', path: '/mnt/user/media', groups: { family: 'read' } }] };
-      if (url === '/api/storage/share-access/who')
-        return { host: '', shares: [{ name: 'media', people: [{ username: 'ann', name: 'Ann', level: 'write' }] }] };
-      return { mode_octal: '0755', mode_human: 'drwxr-xr-x', owner: 'nobody', group: 'users' };
-    });
-    const edit = vi.fn();
-    const dlg = openProperties(
-      { path: '/mnt/user/media/films', name: 'films', is_dir: true, mtime: 0 },
-      { onEditPermissions: edit }
-    );
-    await vi.advanceTimersByTimeAsync(0);
-    expect(dlg.box.textContent).toContain('Counting…');
-    await vi.advanceTimersByTimeAsync(2600);
-    vi.useRealTimers();
-    await until(
-      () =>
-        dlg.box.textContent.includes('Ann can change it.') &&
-        dlg.box.textContent.includes('In the shared folder media.') &&
-        dlg.box.textContent.includes('0755')
-    );
-    const text = dlg.box.textContent;
-    expect(text).toContain('1 KB · 2 items');
-    expect(text).toContain('In the shared folder media.');
-    expect(text).toContain('Group family can view it.');
-    expect(text).toContain('0755 (drwxr-xr-x)');
-    expect(text).toContain('Owner nobody: read + change');
-    [...dlg.box.querySelectorAll('button')].find((b) => b.textContent === 'Change permissions').click();
-    expect(edit).toHaveBeenCalled();
-  });
-
-  it('says when an item is in no shared folder, and when the server could not say', async () => {
-    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['shares:manage'] };
-    vi.mocked(api.get).mockImplementation(async (url) => {
-      if (url.startsWith('/api/storage/share-access')) return { shares: [] };
-      throw new Error('no perms');
-    });
-    const dlg = openProperties({ path: '/boot/x', name: 'x', is_dir: false, size: 10 });
-    await until(
-      () => dlg.box.textContent.includes('not in a shared folder') && dlg.box.textContent.includes('no perms')
-    );
-    dlg.close();
-    vi.mocked(api.get).mockRejectedValue(new Error('down'));
-    vi.mocked(api.post).mockRejectedValue(new Error('size failed'));
-    const two = openProperties({ path: '/mnt/user/a', name: 'a', is_dir: true });
-    await until(
-      () => two.box.textContent.includes("couldn't be read: down") && two.box.textContent.includes('size failed')
-    );
-    two.close();
-  });
-
+describe('the dialog frame', () => {
   it('its dialog keeps the keyboard inside, closes on Escape or outside, and gives the focus back', () => {
     const before = document.createElement('button');
     document.body.append(before);
@@ -502,84 +385,6 @@ describe('Properties', () => {
     two.host.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(two.isOpen()).toBe(false);
     two.close(); // twice is fine
-    expect(infoRow('k', null).textContent).toBe('k');
-  });
-});
-
-describe('the preview pane', () => {
-  it('knows what it can show', () => {
-    expect(previewKind({ name: 'a.JPG' })).toBe('picture');
-    expect(previewKind({ name: 'a.svg' })).toBe('picture');
-    expect(previewKind({ name: 'a.mkv' })).toBe('poster');
-    expect(previewKind({ name: 'a.pdf' })).toBe('pdf');
-    expect(previewKind({ name: 'notes.md', size: 10 })).toBe('text');
-    expect(previewKind({ name: 'big.log', size: 5 * 1024 * 1024 })).toBe('facts');
-    expect(previewKind({ name: 'a.bin' })).toBe('facts');
-    expect(previewKind({ name: 'dir', is_dir: true })).toBe('facts');
-    expect(previewKind(null)).toBe('facts');
-  });
-
-  it('is off until turned on, remembers it, and shows the selected item', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    document.body.innerHTML =
-      '<div id="w"><div class="fm-toolbar"><button class="fm-preview-btn"></button></div><aside hidden></aside></div>';
-    const files = [
-      { path: '/p/a.jpg', name: 'a.jpg', size: 2048, mtime: 1700000000 },
-      { path: '/p/b.txt', name: 'b.txt', size: 10, mtime: 1 },
-      { path: '/p/c.pdf', name: 'c.pdf', size: 10, mtime: 1 },
-      { path: '/p/d.mp4', name: 'd.mp4', size: 10, mtime: 1 },
-      { path: '/p/e.bin', name: 'e.bin', size: 10, mtime: 1 },
-      { path: '/p/sub', name: 'sub', is_dir: true, mtime: 1 },
-      { path: '/p/f.svg', name: 'f.svg', size: 10, mtime: 1 },
-    ];
-    const win = { windowEl: document.getElementById('w'), selectedPaths: new Set(), fileList: files };
-    const el = /** @type {HTMLElement} */ (document.querySelector('aside'));
-    const pane = new PreviewPane(win, el);
-    expect(previewWanted()).toBe(false);
-    pane.show(win); // off: nothing
-    expect(pane.toggle()).toBe(true);
-    expect(previewWanted()).toBe(true);
-    expect(el.hidden).toBe(false);
-    expect(document.querySelector('.fm-preview-btn').getAttribute('aria-pressed')).toBe('true');
-    await vi.advanceTimersByTimeAsync(150);
-    expect(el.textContent).toBe('Select a file to see it here.');
-    const pick = async (...paths) => {
-      win.selectedPaths = new Set(paths);
-      pane.show(win);
-      await vi.advanceTimersByTimeAsync(150);
-    };
-    await pick('/p/a.jpg', '/p/b.txt');
-    expect(el.textContent).toBe('2 items selected');
-    await pick('/p/a.jpg');
-    expect(el.querySelector('img').getAttribute('src')).toContain('a.jpg');
-    expect(el.textContent).toContain('2 KB');
-    el.querySelector('img').dispatchEvent(new Event('error'));
-    expect(el.querySelector('img')).toBeNull();
-    await pick('/p/a.jpg'); // the same item: not drawn again
-    vi.mocked(api.get).mockResolvedValueOnce({ type: 'text', content: 'hello <b>' });
-    await pick('/p/b.txt');
-    vi.useRealTimers();
-    await until(() => el.querySelector('pre')?.textContent === 'hello <b>');
-    expect(el.querySelector('pre b')).toBeNull(); // text, never markup
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    await pick('/p/c.pdf');
-    expect(el.querySelector('iframe').getAttribute('src')).toContain('#page=1');
-    await pick('/p/d.mp4');
-    expect(el.querySelector('.fm-prev-play')).toBeTruthy();
-    await pick('/p/e.bin');
-    expect(el.querySelector('.fm-prev-icon').textContent).toBe('📄');
-    await pick('/p/sub');
-    expect(el.textContent).toContain('Folder');
-    await pick('/p/f.svg');
-    expect(el.querySelector('img').getAttribute('src')).toContain('/api/fs/download?path=%2Fp%2Ff.svg');
-    vi.mocked(api.get).mockRejectedValueOnce(new Error('unreadable'));
-    win.fileList.push({ path: '/p/g.txt', name: 'g.txt', size: 1 });
-    await pick('/p/g.txt');
-    vi.useRealTimers();
-    await until(() => el.querySelector('pre')?.textContent === 'unreadable');
-    expect(pane.toggle()).toBe(false);
-    expect(el.hidden).toBe(true);
-    expect(previewWanted()).toBe(false);
   });
 });
 

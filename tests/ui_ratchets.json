@@ -155,12 +155,6 @@
   "styles": 2,
   "templates": 3
  },
- "frontend/src/components/file-manager-helpers.js": {
-  "buttons": 0,
-  "globals": 0,
-  "styles": 8,
-  "templates": 4
- },
  "frontend/src/components/file-manager.js": {
   "buttons": 0,
   "globals": 9,

@@ -86,18 +86,3 @@ export function dlgButton(label, cls = '') {
   b.textContent = label;
   return b;
 }
-
-/** One "name: value" row; `value` may be a node. */
-export function infoRow(label, value) {
-  const row = document.createElement('div');
-  row.className = 'fm-prop-row';
-  const k = document.createElement('span');
-  k.className = 'fm-prop-key';
-  k.textContent = label;
-  const v = document.createElement('span');
-  v.className = 'fm-prop-val';
-  if (value instanceof Node) v.append(value);
-  else v.textContent = String(value ?? '');
-  row.append(k, v);
-  return row;
-}

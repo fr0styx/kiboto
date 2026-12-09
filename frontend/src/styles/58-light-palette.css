@@ -51,7 +51,6 @@ body.theme-light:not(.lcd-direct) {
   --lt-b-0b1517ff: #f8fafa;
   --lt-b-0b1719d9: rgba(247, 250, 250, 0.96);
   --lt-b-0b1719f0: rgba(247, 250, 250, 0.96);
-  --lt-b-0b1719ff: #f7fafa;
   --lt-b-0c1517ff: #f8f9fa;
   --lt-b-0c1618ff: #f8f9fa;
   --lt-b-0c1a1dff: #f6f9f9;
@@ -308,7 +307,6 @@ body.theme-light:not(.lcd-direct) #mini-lcd-canvas {
   --lt-b-0b1517ff: initial;
   --lt-b-0b1719d9: initial;
   --lt-b-0b1719f0: initial;
-  --lt-b-0b1719ff: initial;
   --lt-b-0c1517ff: initial;
   --lt-b-0c1618ff: initial;
   --lt-b-0c1a1dff: initial;

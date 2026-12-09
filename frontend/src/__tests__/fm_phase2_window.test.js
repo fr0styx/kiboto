@@ -88,7 +88,9 @@ beforeEach(() => {
 
 afterEach(() => {
   closeAllFileManagerWindows();
-  document.querySelectorAll('#fm-properties, #fm-batch-rename, #modal-fm-share-link').forEach((el) => el.remove());
+  document
+    .querySelectorAll('#fm-details, #fm-perm-editor, #fm-batch-rename, #modal-fm-share-link')
+    .forEach((el) => el.remove());
   document.body.innerHTML = '';
   delete window.DockManager;
   delete (/** @type {any} */ (globalThis).kibotoUser);
@@ -230,7 +232,7 @@ describe('Recent', () => {
   });
 });
 
-describe('New text file, Properties, Rename several', () => {
+describe('New text file, Details, Rename several', () => {
   it('New holds New folder and New text file; the file is made where the person is', async () => {
     const win = await open();
     const newBtn = win.windowEl.querySelector(':scope > .fm-toolbar .fm-menu-btn');
@@ -259,32 +261,43 @@ describe('New text file, Properties, Rename several', () => {
     expect(sheet.items.map((i) => i.label)).toContain('New text file');
   });
 
-  it('Alt+Enter opens Properties of the selection, or of the folder', async () => {
-    /** @type {any} */ (globalThis).kibotoUser = { username: 'bob', scopes: [] };
+  it('Alt+Enter opens the details of the selection, or of the folder', async () => {
+    /** @type {any} */ (globalThis).kibotoUser = { username: 'jo', scopes: [] };
     const win = await open();
+    const panel = win.windowEl.querySelector('.fm-details-pane');
+    expect(panel.hidden).toBe(true);
     win.viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', altKey: true, bubbles: true }));
-    await until(() => document.getElementById('fm-properties'));
-    expect(document.querySelector('#fm-properties h3').textContent).toBe('Properties of a');
-    // keys reach the list only once the open window is closed
-    /** @type {HTMLElement} */ (document.querySelector('#fm-properties .fm-clash-x')).click();
-    await until(() => !document.getElementById('fm-properties'));
+    expect(panel.hidden).toBe(false);
+    expect(panel.querySelector('.fm-det-name').textContent).toBe('a');
     win.selectedPaths.add('/mnt/user/a/a.txt');
     win.viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', altKey: true, bubbles: true }));
-    await until(() => document.querySelector('#fm-properties h3')?.textContent === 'Properties of a.txt');
-    // "Open the folder it is in" from a search result's Properties
-    const dlg = await win.openProperties({ path: '/mnt/user/z/q.txt', name: 'q.txt', is_dir: false, size: 1 });
-    [...dlg.box.querySelectorAll('button')].find((b) => b.textContent === '/mnt/user/z').click();
+    expect(panel.querySelector('.fm-det-name').textContent).toBe('a.txt');
+    expect(panel.querySelector('.fm-det-experts')).toBeNull(); // not an administrator
+    // "Open the folder it is in" from a search result's details
+    win.openDetails({ path: '/mnt/user/z/q.txt', name: 'q.txt', is_dir: false, size: 1 });
+    expect(panel.querySelector('.fm-det-name').textContent).toBe('q.txt');
+    [...panel.querySelectorAll('button')].find((b) => b.textContent === 'Open the folder it is in').click();
     await until(() => win.currentPath === '/mnt/user/z');
   });
 
-  it('“Change permissions” in Properties opens the details panel’s editor', async () => {
-    /** @type {any} */ (globalThis).kibotoUser = { username: 'root', scopes: ['*'] };
+  it('an administrator changes permissions under For experts; on a phone the details are a dialog', async () => {
+    /** @type {any} */ (globalThis).kibotoUser = { username: 'sam', scopes: ['*'] };
     const win = await open();
-    win.inspector.toggle = vi.fn();
-    win.editPermissions({ path: '/mnt/user/a/a.txt', name: 'a.txt' });
+    win.openDetails({ path: '/mnt/user/a/a.txt', name: 'a.txt' });
     expect([...win.selectedPaths]).toEqual(['/mnt/user/a/a.txt']);
-    expect(win.inspector.activeTab).toBe('permissions');
-    expect(win.inspector.toggle).toHaveBeenCalledWith(true);
+    const experts = win.windowEl.querySelector('.fm-details-pane .fm-det-experts');
+    [...experts.querySelectorAll('button')].find((b) => b.textContent === 'Change permissions').click();
+    await until(() => document.getElementById('fm-perm-editor'));
+    expect(document.querySelector('#fm-perm-editor h3').textContent).toBe('Permissions of a.txt');
+    document.getElementById('fm-perm-editor').remove();
+    document.body.classList.add('mobile-mode');
+    try {
+      win.openDetails(null);
+      expect(document.querySelector('#fm-details h3').textContent).toBe('Details of a');
+    } finally {
+      document.body.classList.remove('mobile-mode');
+      document.getElementById('fm-details')?.remove();
+    }
   });
 
   it('F2 with several selected opens Rename several', async () => {
@@ -300,7 +313,7 @@ describe('New text file, Properties, Rename several', () => {
 });
 
 describe('the menus', () => {
-  it('right-click: Properties, a new tab, Show in its folder, Rename several and Ask for files', async () => {
+  it('right-click: Details, a new tab, Show in its folder, Rename several and Ask for files', async () => {
     const win = await open();
     const sub = win.fileList.find((f) => f.name === 'sub');
     win.selectedPaths.add(sub.path);
@@ -335,12 +348,14 @@ describe('the menus', () => {
     // empty space: Properties of this folder
     menu.show(new MouseEvent('contextmenu', { clientX: 1, clientY: 1 }), null);
     expect(acts()).toContain('info-here');
-    win.openProperties = vi.fn();
+    win.openDetails = vi.fn();
     menu.handleAction('info-here');
-    expect(win.openProperties).toHaveBeenCalledWith(null);
+    expect(win.openDetails).toHaveBeenCalledWith(null);
     menu.targetItem = sub;
     menu.handleAction('info');
-    expect(win.openProperties).toHaveBeenCalledWith(sub);
+    expect(win.openDetails).toHaveBeenCalledWith(sub);
+    menu.handleAction('checksum');
+    expect(win.openDetails).toHaveBeenCalledWith(sub, { checksum: true });
     menu.hide();
   });
 
@@ -352,9 +367,9 @@ describe('the menus', () => {
     expect(labels).toEqual(expect.arrayContaining(['Details', 'Ask for files…', 'Open in a new tab']));
     sheet.items.find((i) => i.label === 'Open in a new tab').onClick();
     expect(win.tabSet.tabs.length).toBe(2);
-    win.openProperties = vi.fn();
+    win.openDetails = vi.fn();
     sheet.items.find((i) => i.label === 'Details').onClick();
-    expect(win.openProperties).toHaveBeenCalledWith(expect.objectContaining({ path: '/mnt/user/a/sub' }));
+    expect(win.openDetails).toHaveBeenCalledWith(expect.objectContaining({ path: '/mnt/user/a/sub' }));
   });
 
   it('kids and guests are offered no link for outsiders', async () => {
@@ -384,18 +399,6 @@ describe('the menus', () => {
     }
   });
 
-  it('the details panel sends the person to Properties', async () => {
-    const win = await open();
-    win.openProperties = vi.fn();
-    win.selectedPaths.add('/mnt/user/a/a.txt');
-    await win.inspector.toggle(true);
-    const btn = win.inspector.container.querySelector('[data-sid="fm-insp-props-btn"]');
-    expect(btn.textContent).toBe('Properties');
-    expect(win.inspector.container.querySelector('[data-sid="fm-insp-mode"]')).toBeNull();
-    btn.click();
-    expect(win.openProperties).toHaveBeenCalledWith(expect.objectContaining({ path: '/mnt/user/a/a.txt' }));
-  });
-
   it('a menu on a window without tabs offers no new tab', () => {
     const fm = {
       selectedPaths: new Set(['/x']),
@@ -412,20 +415,22 @@ describe('the menus', () => {
   });
 });
 
-describe('the preview pane', () => {
-  it('is off by default, turns on in View, and follows the selection', async () => {
+describe('the details panel', () => {
+  it('is off by default, turns on in View, follows the selection, and is remembered', async () => {
     const win = await open();
-    const pane = win.windowEl.querySelector('.fm-preview-pane');
+    const pane = win.windowEl.querySelector('.fm-details-pane');
     expect(pane.hidden).toBe(true);
-    win.windowEl.querySelector(':scope > .fm-toolbar .fm-preview-btn').click();
+    expect(win.windowEl.querySelector('.fm-inspector-pane, .fm-preview-pane, .fm-btn-inspector-toggle')).toBeNull();
+    win.windowEl.querySelector(':scope > .fm-toolbar .fm-details-btn').click();
     expect(pane.hidden).toBe(false);
     expect(localStorage.getItem('kiboto_fm_preview')).toBe('1');
     win.selectedPaths.add('/mnt/user/a/a.txt');
     win.updateRowSelectionUI();
-    await until(() => pane.textContent.includes('a.txt'));
+    win.updateSelectionToolbar();
+    await until(() => pane.querySelector('.fm-det-name')?.textContent === 'a.txt');
     closeAllFileManagerWindows();
     const again = await open('/mnt/user/b');
-    expect(again.windowEl.querySelector('.fm-preview-pane').hidden).toBe(false); // remembered
+    expect(again.windowEl.querySelector('.fm-details-pane').hidden).toBe(false); // remembered
   });
 });
 

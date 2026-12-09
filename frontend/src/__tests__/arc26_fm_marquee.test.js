@@ -32,7 +32,6 @@ function setup(selected = []) {
     }),
     updateRowSelectionUI: vi.fn(),
     updateSelectionToolbar: vi.fn(),
-    inspector: { update: vi.fn() },
   };
   return { fm, ctl: new FmMarqueeController(fm), viewport };
 }
@@ -60,7 +59,7 @@ describe('rubber-band selection', () => {
     expect(fm._suppressNextViewportClick).toBe(false);
     window.dispatchEvent(pointer('pointermove', 10, 10)); // after release: ignored
     window.dispatchEvent(pointer('pointerup', 10, 10));
-    expect(fm.inspector.update).toHaveBeenCalled();
+    expect(fm.updateSelectionToolbar).toHaveBeenCalled(); // the details panel follows from there
   });
 
   it('Ctrl adds to the selection and toggles what was already chosen', () => {
@@ -90,10 +89,9 @@ describe('rubber-band selection', () => {
     expect(viewport.setPointerCapture).not.toHaveBeenCalled();
   });
 
-  it('works without a box element or an inspector, and without a viewport', () => {
+  it('works without a box element, and without a viewport', () => {
     const { fm, viewport } = setup();
     fm.marqueeBox = null;
-    fm.inspector = null;
     viewport.dispatchEvent(pointer('pointerdown', 0, 0));
     window.dispatchEvent(pointer('pointermove', 150, 80));
     window.dispatchEvent(pointer('pointerup', 150, 80));
