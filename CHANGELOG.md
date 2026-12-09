@@ -1088,6 +1088,8 @@ Files says when a folder is still opening, and an empty folder offers Upload and
 
 Settings › You holds your own things: My account, Appearance, Language and time, and My notifications. Children and guests see only You.
 
+Settings opens on an Overview with your account, four tiles of what needs a look (updates, drive health, last backup, alerts), every group with a line about it, and the settings people changed lately.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

@@ -231,7 +231,8 @@ export async function renderStatusSummary(root = document) {
     box.className = 'mgmt-status-summary';
     box.setAttribute('aria-label', t('overview.status_label', 'Status'));
     box.setAttribute('data-i18n-aria-label', 'overview.status_label');
-    const head = hub.querySelector('.mgmt-hub-heading'); // the page's heading stays first (Overview 5)
+    // the page's heading stays first (Overview 5), then the account card (setui-a)
+    const head = hub.querySelector('#mgmt-home-account') || hub.querySelector('.mgmt-hub-heading');
     hub.insertBefore(box, head ? head.nextSibling : hub.firstChild);
     hubTiles()
       .then((m) => m.installHubTiles(root))
@@ -272,15 +273,19 @@ export async function renderStatusSummary(root = document) {
     box.innerHTML = statusBoxHtml(state);
     delete box.dataset.read;
     announceChange('status-summary', statusSaid(state));
+    hubTiles()
+      .then((m) => m.renderHubExtras(root, null, null))
+      .catch(() => {});
     return null;
   }
   const summary = summaryRes.value;
-  import('../update-mark.js').then((m) => m.refreshUpdateMark(root)).catch(() => {}); // the mark on General (decision 5)
+  // the mark on System (decision 5); its answer is the Overview's Updates tile too
+  const watching = import('../update-mark.js').then((m) => m.refreshUpdateMark(root)).catch(() => null);
   const protection = protectionRes.status === 'fulfilled' ? protectionRes.value : null;
   box.dataset.read = '1';
   box.innerHTML = statusHtml(summary, protection) + protectionHtml(protection);
   hubTiles()
-    .then((m) => m.renderHubExtras(root, protection, summary))
+    .then((m) => m.renderHubExtras(root, protection, summary, watching))
     .catch(() => {});
   announceChange('status-summary', statusSentence(summary, protection)); // UX-28: only when it changes
   return summary;

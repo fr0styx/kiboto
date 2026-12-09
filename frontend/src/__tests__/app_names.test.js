@@ -54,7 +54,7 @@ describe('one name per app', () => {
     expect(appById('containers')?.title()).toBe('App Center');
     expect(appById('catalog')).toBeNull();
     expect(appById('containers')?.keywords).toEqual(expect.arrayContaining(['catalog', 'store', 'install']));
-    expect(SETTINGS).toContain('data-i18n="dock.containers">App Center<');
+    expect(SETTINGS).not.toMatch(/>App catalog</); // Settings' Overview no longer has an App Center tile (setui-a)
     expect(t('apv.title', 'App Center')).toBe('App Center');
     await setLanguage('de');
     expect(t('dock.containers', 'App Center')).toBe('App-Center');

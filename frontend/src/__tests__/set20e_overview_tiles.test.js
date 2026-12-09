@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
-vi.mock('../api.js', () => ({ api: { get: vi.fn() } }));
+vi.mock('../api.js', () => ({ api: { get: vi.fn() }, setSessionUserProvider: vi.fn() }));
 const { api } = await import('../api.js');
 const { KibotoEventBus } = await import('../event-bus.js');
 const { state } = await import('../state.js');
@@ -26,14 +26,11 @@ describe('the Overview (SET-20, Overview 5)', () => {
     document.body.innerHTML = '';
   });
 
-  it('has a heading, three tiles and no old cards', () => {
+  it('has a heading, the lines of the group list (setui-a) and no old cards', () => {
     const hub = html.slice(html.indexOf('id="management-hub-view"'), html.indexOf('id="management-detail-container"'));
     expect(hub).toContain('class="mgmt-hub-heading"');
-    expect((hub.match(/mgmt-hub-tile"/g) || []).length).toBe(4);
-    // the fourth, Cooling, shows only where Kiboto drives the fans (Hardware 2)
-    expect(hub).toMatch(/id="mgmt-hub-cooling-tile"[^>]* hidden>/);
-    for (const target of ['mgmt-sec-storage', 'mgmt-sec-docker', 'mgmt-pane-backups'])
-      expect(hub).toContain(`data-mgmt-target="${target}"`);
+    expect(hub).not.toContain('mgmt-hub-tile'); // the four tiles became rows of Everything
+    expect(hub).toContain('id="mgmt-home-rows"'); // the group list settings-home.js draws (setui-a)
     for (const gone of [
       'mgmt-sec-vms',
       'mgmt-sec-network',

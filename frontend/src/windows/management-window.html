@@ -146,31 +146,32 @@
 
       <section class="mgmt-content-pane" id="mgmt-content-pane">
         <div id="management-hub-view" class="management-hub-grid">
-          <!-- SET-20 (Overview 5): the status box (drawn by overview.js), three tiles, Getting started -->
+          <!-- setui-a: the Overview (settings-home.js): who is signed in, the status box, what needs a look,
+               every group with a line about it, what changed lately and Getting started -->
           <h2 class="mgmt-hub-heading" data-i18n="mgmt.sidebar_overview">Overview</h2>
-          <div class="mgmt-hub-tiles">
-            <div class="mgmt-app-card mgmt-hub-tile" data-mgmt-target="mgmt-sec-storage" data-route="storage" role="button" tabindex="0">
-              <svg class="mgmt-app-svg" aria-hidden="true"><use href="#i-disk"/></svg>
-              <span class="mgmt-hub-tile-title" data-i18n="mgmt.sidebar_storage">Storage</span>
-              <span class="mgmt-hub-tile-line" id="mgmt-hub-storage-line"></span>
+          <section id="mgmt-home-account" class="mgmt-home-account kb-card kb-card--boxed" aria-labelledby="mgmt-home-name" hidden>
+            <span class="mgmt-home-avatar" id="mgmt-home-avatar" aria-hidden="true"></span>
+            <span class="mgmt-home-who"><strong id="mgmt-home-name"></strong><span class="mgmt-home-note" id="mgmt-home-account-line"></span></span>
+            <span class="mgmt-home-acts">
+              <button type="button" class="btn-secondary" data-settings-open="you/account" data-i18n="account.title">My account</button>
+              <button type="button" class="btn-secondary" data-settings-open="you/look" data-i18n="setx.look_desktop">Look and desktop</button>
+            </span>
+          </section>
+          <section class="mgmt-home-block" id="mgmt-home-look" aria-labelledby="mgmt-home-look-title" hidden>
+            <h3 class="mgmt-home-title"><span id="mgmt-home-look-title" data-i18n="setx.needs_look">Needs a look</span> <span class="mgmt-home-count" id="mgmt-home-look-count"></span></h3>
+            <div class="mgmt-home-tiles" id="mgmt-home-tiles"><!-- updates, drive health, last backup, alerts: settings-home.js --></div>
+          </section>
+          <section class="mgmt-home-block" aria-labelledby="mgmt-home-all-title">
+            <h3 class="mgmt-home-title" id="mgmt-home-all-title" data-i18n="setx.everything">Everything</h3>
+            <p class="mgmt-home-note" data-i18n="setx.everything_desc">The same list as the sidebar, with how each part is doing.</p>
+            <div class="mgmt-home-rows" id="mgmt-home-rows"><!-- one row per sidebar group, drawn by settings-home.js -->
             </div>
-            <div class="mgmt-app-card mgmt-hub-tile" data-mgmt-target="mgmt-sec-docker" data-route="apps" role="button" tabindex="0">
-              <svg class="mgmt-app-svg" aria-hidden="true"><use href="#i-chip"/></svg>
-              <span class="mgmt-hub-tile-title" data-i18n="dock.containers">App Center</span>
-              <span class="mgmt-hub-tile-line" id="mgmt-hub-apps-line"></span>
-            </div>
-            <div class="mgmt-app-card mgmt-hub-tile" data-mgmt-target="mgmt-pane-backups" data-route="backup" role="button" tabindex="0">
-              <svg class="mgmt-app-svg" aria-hidden="true"><use href="#i-save"/></svg>
-              <span class="mgmt-hub-tile-title" data-i18n="mgmt.sidebar_backup">Backup</span>
-              <span class="mgmt-hub-tile-line" id="mgmt-hub-backup-line"></span>
-            </div>
-            <!-- only on a machine whose fans Kiboto drives (Hardware 2, the status sentence) -->
-            <div class="mgmt-app-card mgmt-hub-tile" id="mgmt-hub-cooling-tile" data-mgmt-target="mgmt-sec-hardware" data-route="hardware" role="button" tabindex="0" hidden>
-              <svg class="mgmt-app-svg" aria-hidden="true"><use href="#i-fan"/></svg>
-              <span class="mgmt-hub-tile-title" data-i18n="ov.tile_cooling">Cooling</span>
-              <span class="mgmt-hub-tile-line" id="mgmt-hub-cooling-line"></span>
-            </div>
-          </div>
+          </section>
+          <section class="mgmt-home-block" id="mgmt-home-changes" aria-labelledby="mgmt-home-changes-title" hidden>
+            <h3 class="mgmt-home-title" id="mgmt-home-changes-title" data-i18n="setx.changed_lately">Changed lately</h3>
+            <p class="mgmt-home-note" data-i18n="setx.changed_desc">By anyone at home. Each one opens its page.</p>
+            <ul class="mgmt-home-changes" id="mgmt-home-changes-list"></ul>
+          </section>
           <section id="mgmt-hub-getting-started" class="mgmt-hub-gs getting-started-card" aria-labelledby="gs-hub-heading" hidden></section>
         </div>
 

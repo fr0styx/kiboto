@@ -1435,6 +1435,7 @@ export default {
   "outside.send_to": "Send files to {folder}.",
   "outside.send_unwritable": "not sent: the folder doesn't take files right now. Tell the person who sent you the link.",
   "outside.send_wrong_pw": "not sent: the password is missing or wrong",
+  "ov.tile_cooling": "Cooling",
   "overview.timezone_unset": "The server's time zone isn't set, so nightly work (backups, checks, AI indexing) runs at night in UTC.",
   "photos.link_made": "Anyone with this link sees the photos you added to this album, for 7 days. Stop it under Links I shared.",
   "photos.nav_onthisday": "On this day",

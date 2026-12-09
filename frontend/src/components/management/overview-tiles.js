@@ -1,8 +1,8 @@
 /**
- * The Overview after its status box (SET-20, Overview 5): three tiles, Storage, Apps and Backup,
- * each with one line read from what the page already has (the live readings and the copies
- * answer, so no drive wakes), then Getting started for whoever sets the NAS up. The ten cards of
- * links it replaces were 1,329 px tall for one link each (overview report B4, B7, B8).
+ * The Overview after its status box (SET-20, Overview 5; setui-a): the lines of the Storage, Apps,
+ * Backup and Hardware & power rows of its group list, each read from what the page already has (the
+ * live readings and the copies answer, so no drive wakes), the rest of the page (settings-home.js),
+ * then Getting started for whoever sets the NAS up.
  */
 import { api } from '../../api.js';
 import { KibotoEventBus } from '../../event-bus.js';
@@ -10,6 +10,7 @@ import { formatDateTime } from '../../format.js';
 import { t } from '../../i18n.js';
 import { state } from '../../state.js';
 import { coolingLine } from '../hw-status.js';
+import { drawRows, renderHome } from './settings-home.js';
 
 const HEALTHY = new Set(['', 'ok', 'passed', 'healthy', 'good', 'standby']);
 const STOPPED = new Set(['exited', 'dead']);
@@ -74,15 +75,13 @@ export function updateHubTiles(stats, root = document) {
   if (!stats) return;
   setLine(root, 'mgmt-hub-storage-line', storageLine(stats));
   setLine(root, 'mgmt-hub-apps-line', appsLine(stats));
-  const cooling = coolingLine(stats);
-  const tile = root.getElementById('mgmt-hub-cooling-tile');
-  if (tile) tile.hidden = !cooling; // a machine whose fans Kiboto does not drive has no Cooling tile
-  setLine(root, 'mgmt-hub-cooling-line', cooling);
+  setLine(root, 'mgmt-hub-cooling-line', coolingLine(stats)); // Hardware & power's line, where Kiboto drives the fans
 }
 
 let _listening = false;
 /** Fills the Storage and Apps tiles now and with every live reading after. */
 export function installHubTiles(root = document) {
+  drawRows(root); // the rows whose lines these are (setui-a)
   updateHubTiles(state.lastStats, root);
   if (_listening) return;
   _listening = true;
@@ -95,11 +94,15 @@ export function setsUp(user = /** @type {any} */ (globalThis).kibotoUser) {
   return !user || ['*', 'system:*', 'system:config'].some((x) => scopes.includes(x));
 }
 
-/** The Backup tile's line and Getting started, after the status box has its answer. */
-export async function renderHubExtras(root, protection, summary = null) {
+/** The Backup row's line, the Overview's tiles and lists (setui-a) and Getting started, after the
+ *  status box has its answer. */
+export async function renderHubExtras(root, protection, summary = null, watching = null) {
   setLine(root, 'mgmt-hub-backup-line', backupLine(protection));
   _driveIssues = driveIssues(summary);
   updateHubTiles(state.lastStats, root);
+  Promise.resolve(watching)
+    .then((watch) => renderHome(root, { summary, protection, watch }))
+    .catch(() => {});
   const box = root.getElementById('mgmt-hub-getting-started');
   if (!box) return;
   let data = null;

@@ -502,6 +502,8 @@ export default {
   "setup.new_pwd_placeholder": "At least 8 characters…",
   "setup.ups_none": "No UPS detected. You can configure a NUT host later in Settings.",
   "setx.hardware": "Hardware & power",
+  "setx.people_count": "{count, plural, one {# person} other {# people}}",
+  "setx.t_alerts_new": "{count, plural, one {# alert this week} other {# alerts this week}}",
   "signin.smb_failed": "File sharing: {count, plural, one {# failed sign-in} other {# failed sign-ins}} as {user}",
   "smbs.summary_values": "{sessions, plural, one {# active session} other {# active sessions}} · {files, plural, one {# open file} other {# open files}}",
   "snap.browse_short": "Browse",
