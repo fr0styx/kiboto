@@ -10,7 +10,7 @@ import { showToast } from '../../toast.js';
 import { vmState } from './state.js';
 import { openVmDialog } from './dialog.js';
 import { followVmJob, progressHtml, showProgress } from './jobs.js';
-import { nameOk } from './words.js';
+import { nameFieldOk, nameRuleHtml } from './words.js';
 
 /** A free name for a copy: "name-copy", "name-copy-2", … */
 export function copyName(base, vms = vmState.list) {
@@ -33,7 +33,8 @@ export function openCloneDialog(vm) {
     id: 'modal-vm-clone',
     title: t('vmx.clone_title', 'Make a copy of {name}', { name: vm.name }),
     body: html`<label class="vmx-label" for="vmx-clone-name">${t('vmx.new_name', 'Name of the new machine')}</label>
-      <input id="vmx-clone-name" class="vmx-input" type="text" maxlength="64" value="${copyName(vm.name)}" />
+      <input id="vmx-clone-name" class="vmx-input" type="text" maxlength="64" value="${copyName(vm.name)}" aria-describedby="vmx-clone-name-rule" />
+      ${nameRuleHtml('vmx-clone-name-rule')}
       <fieldset class="vmx-choices">
         <legend>${t('vmx.clone_kind', 'What kind of copy')}</legend>
         <label class="vmx-radio"><input type="radio" name="vmx-clone-kind" value="full" checked />
@@ -52,11 +53,7 @@ export function openCloneDialog(vm) {
   go.addEventListener('click', async () => {
     const input = /** @type {HTMLInputElement} */ (modal.querySelector('#vmx-clone-name'));
     const name = input.value.trim();
-    if (!nameOk(name)) {
-      input.setAttribute('aria-invalid', 'true');
-      input.focus();
-      return;
-    }
+    if (!nameFieldOk(input, modal.querySelector('#vmx-clone-name-rule'))) return;
     const linked =
       /** @type {HTMLInputElement | null} */ (modal.querySelector('input[name="vmx-clone-kind"]:checked'))?.value ===
       'linked';

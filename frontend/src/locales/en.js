@@ -14997,4 +14997,8 @@ export default {
   "fmstate.new_folder": "New folder",
   "fmstate.drop_hint": "Or drop files here from your computer.",
   "err.vm_restart_failed": "The virtual machine didn't restart. Try again in a moment.",
+  "viso.del_disk_title": "Delete disk image",
+  "viso.del_disk_done": "Disk image “{name}” was deleted.",
+  "viso.del_disk_failed": "The disk image was not deleted: {error}",
+  "viso.del_disk_tip": "Delete the disk image from storage",
 };

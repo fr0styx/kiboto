@@ -138,6 +138,35 @@ async function loadLibrary() {
 /** What the library lists: its own list once read, else the discs. */
 const libraryList = () => (Array.isArray(vmState.libraryImages) ? vmState.libraryImages : vmState.isos || []);
 
+/**
+ * What the delete prompt and its toasts say: an export or a cloud image is a disk image, not an ISO
+ * (VM trial, 9 Dec).
+ * @param {string} name
+ * @param {boolean} disk
+ */
+export function deleteWords(name, disk) {
+  if (disk) {
+    return {
+      title: t('viso.del_disk_title', 'Delete disk image'),
+      done: t('viso.del_disk_done', 'Disk image “{name}” was deleted.', { name }),
+      failed: (error) => t('viso.del_disk_failed', 'The disk image was not deleted: {error}', { error }),
+    };
+  }
+  return {
+    title: t('vms.delete_iso_title', 'Delete ISO image'),
+    done: t('toast.iso_deleted_successfully', "ISO '{name}' deleted successfully.", { name }),
+    failed: (error) => t('toast.failed_to_delete_iso', 'Failed to delete ISO: {error}', { error }),
+  };
+}
+
+/** A row's delete button, named for what it deletes; hidden from an account that may only look. */
+function deleteButton(iso, manage) {
+  const tip = iso.disk_image
+    ? t('viso.del_disk_tip', 'Delete the disk image from storage')
+    : t('ui.delete_iso_from_storage', 'Delete ISO from storage');
+  return `<button class="btn-pill-toggle btn-delete-iso is-danger"${manage ? '' : ' hidden'} data-path="${escapeHtml(iso.path)}" data-name="${escapeHtml(iso.name)}"${iso.disk_image ? ' data-disk="1"' : ''} title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}">🗑</button>`;
+}
+
 /** The NAS's real installer folder (from the server), or words for it (audit problem 6). */
 const dirOf = () => isoDir(vmState.telemetry);
 
@@ -440,7 +469,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
           <div class="vmi-row-4">
             <span class="vmi-xs-semi-muted">${iso.size_formatted}</span>
             <button class="btn-pill-toggle btn-boot-iso" data-path="${escapeHtml(iso.path)}"${manage && !iso.disk_image ? '' : ' hidden'} style="color: var(--kb-text-accent);">${ico('▶')} ${t('viso.boot', 'Create VM')}</button>
-            <button class="btn-pill-toggle btn-delete-iso is-danger"${manage ? '' : ' hidden'} data-path="${escapeHtml(iso.path)}" data-name="${escapeHtml(iso.name)}" title="${t('ui.delete_iso_from_storage', 'Delete ISO from storage')}" data-i18n-title="ui.delete_iso_from_storage">🗑</button>
+            ${deleteButton(iso, manage)}
           </div>
         </div>
       `
@@ -460,25 +489,20 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
         btn.onclick = () => {
           const path = btn.dataset.path;
           const name = btn.dataset.name;
+          const said = deleteWords(name, btn.dataset.disk === '1');
           showConfirmToast(
-            t('vms.delete_iso_title', 'Delete ISO image'),
+            said.title,
             t('viso.delete_q', 'Delete “{name}” from storage? This can’t be undone.', { name }),
             async () => {
               try {
                 await api.delete(`/api/vms/isos?path=${encodeURIComponent(path)}`);
-                showToast(
-                  t('toast.iso_deleted_successfully', "ISO '{name}' deleted successfully.", { name: name }),
-                  'info'
-                );
+                showToast(said.done, 'info');
                 await Promise.all([loadVmDashboard(), loadLibrary()]);
                 renderLocalIsoList();
                 renderCatalogCards();
                 document.getElementById('fm-refresh-btn')?.click();
               } catch (err) {
-                showToast(
-                  t('toast.failed_to_delete_iso', 'Failed to delete ISO: {error}', { error: err.message }),
-                  'error'
-                );
+                showToast(said.failed(err.message), 'error');
               }
             }
           );

@@ -14997,4 +14997,8 @@ export default {
   "fmstate.new_folder": "新建文件夹",
   "fmstate.drop_hint": "或从电脑把文件拖到这里。",
   "err.vm_restart_failed": "虚拟机未能重启。请稍后再试。",
+  "viso.del_disk_title": "删除磁盘映像",
+  "viso.del_disk_done": "磁盘映像“{name}”已删除。",
+  "viso.del_disk_failed": "磁盘映像未删除：{error}",
+  "viso.del_disk_tip": "从存储中删除磁盘映像",
 };

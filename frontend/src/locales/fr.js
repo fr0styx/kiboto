@@ -14997,4 +14997,8 @@ export default {
   "fmstate.new_folder": "Nouveau dossier",
   "fmstate.drop_hint": "Ou déposez ici des fichiers de votre ordinateur.",
   "err.vm_restart_failed": "La machine virtuelle n’a pas redémarré. Réessayez dans un instant.",
+  "viso.del_disk_title": "Supprimer l’image disque",
+  "viso.del_disk_done": "L’image disque « {name} » a été supprimée.",
+  "viso.del_disk_failed": "L’image disque n’a pas été supprimée : {error}",
+  "viso.del_disk_tip": "Supprimer l’image disque du stockage",
 };

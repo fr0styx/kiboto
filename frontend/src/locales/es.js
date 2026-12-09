@@ -14997,4 +14997,8 @@ export default {
   "fmstate.new_folder": "Nueva carpeta",
   "fmstate.drop_hint": "O suelta aquí archivos de tu ordenador.",
   "err.vm_restart_failed": "La máquina virtual no se reinició. Vuelva a intentarlo en un momento.",
+  "viso.del_disk_title": "Eliminar imagen de disco",
+  "viso.del_disk_done": "Se eliminó la imagen de disco «{name}».",
+  "viso.del_disk_failed": "No se eliminó la imagen de disco: {error}",
+  "viso.del_disk_tip": "Eliminar la imagen de disco del almacenamiento",
 };

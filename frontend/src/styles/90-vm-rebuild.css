@@ -85,6 +85,7 @@
 .vmx-input, .vmx-select { width: 100%; box-sizing: border-box; min-height: 36px; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--kb-line-12); background: var(--kb-shade-25); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); }
 .vmx-input.is-num { width: 96px; }
 .vmx-input[aria-invalid="true"] { border-color: var(--kb-text-crit); }
+.vmx-hint.vmx-name-rule.is-bad { color: var(--kb-text-crit); }
 .vmx-textarea { min-height: 84px; resize: vertical; font-family: ui-monospace, monospace; }
 .vmx-check, .vmx-radio { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; color: var(--kb-text-strong); }
 .vmx-check input, .vmx-radio input { margin-top: 2px; flex-shrink: 0; }

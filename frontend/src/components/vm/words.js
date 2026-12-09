@@ -6,6 +6,7 @@
  * The record may come from an older server: every reader falls back to the older fields
  * (boot_order, network_mode, ip_address, cpu_usage_pct, autostart as a flag).
  */
+import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
 
 /** A message key in words, or `fallback` when this page does not know the key yet. */
@@ -270,4 +271,36 @@ export function isoDir(tel) {
 export function nameOk(name) {
   const n = String(name || '').trim();
   return n.length >= 2 && n.length <= 64 && !/[\x00-\x1f\x7f/\\<>"`]/.test(n);
+}
+
+/** The name rule under a name field (the field's aria-describedby points at it): hidden until a
+ *  name breaks it, unless `shown`. The server's own sentence (vm_names.RULE_KEY). */
+export function nameRuleHtml(id, shown = false) {
+  return html`<p class="vmx-hint vmx-name-rule" id="${id}"${shown ? '' : raw(' hidden')}>${t(
+    'srv.vmx_name_bad',
+    'A name has 2 to 64 characters. Spaces are fine; / \\ < > " and ` are not.'
+  )}</p>`;
+}
+
+function markName(input, rule, ok) {
+  if (ok) input.removeAttribute('aria-invalid');
+  else input.setAttribute('aria-invalid', 'true');
+  if (!rule) return;
+  if (!ok) rule.hidden = false;
+  rule.classList.toggle('is-bad', !ok);
+}
+
+/** True when the field's name keeps the rule. Else the field turns red, the rule under it is said
+ *  in words and the field gets the focus; the red goes as soon as the name is fixed. */
+export function nameFieldOk(input, rule) {
+  const ok = nameOk(input.value);
+  markName(input, rule, ok);
+  if (!ok) {
+    input.focus();
+    if (!input.dataset.nameWatch) {
+      input.dataset.nameWatch = '1';
+      input.addEventListener('input', () => markName(input, rule, nameOk(input.value)));
+    }
+  }
+  return ok;
 }

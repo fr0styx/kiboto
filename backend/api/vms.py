@@ -671,6 +671,19 @@ async def upload_iso_file(
     }
 
 
+def _drop_empty_exports(path: str, roots: list[str]) -> None:
+    """The exports folder of an installer folder (vm_clone.export_dir), once its last export is
+    deleted: it was left behind empty (VM trial, 9 Dec). Only that folder, directly in an installer
+    folder, and only when empty; the next export makes it again."""
+    folder = os.path.dirname(path)
+    if os.path.basename(folder) != "exports":
+        return
+    if os.path.realpath(os.path.dirname(folder)) not in {os.path.realpath(r) for r in roots}:
+        return
+    with contextlib.suppress(OSError):  # not empty, or already gone: it stays as it is
+        os.rmdir(folder)
+
+
 @router.delete("/isos", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
 def delete_iso_image(
     path: str,
@@ -689,6 +702,7 @@ def delete_iso_image(
         os.remove(real_path)
     except OSError as e:
         raise _vm_failure("The ISO image was not deleted", e) from e
+    _drop_empty_exports(real_path, iso_dirs())
 
     iso = os.path.basename(real_path)
     add_event("info", "ISO Removed", f"ISO '{iso}' was deleted from repository.", event_text("iso_removed", name=iso))

@@ -11,7 +11,7 @@ import { showToast, showConfirmToast, showDangerConfirm } from '../../toast.js';
 import { vmState } from './state.js';
 import { openVmDialog } from './dialog.js';
 import { followVmJob, progressHtml, showProgress } from './jobs.js';
-import { nameOk } from './words.js';
+import { nameFieldOk, nameRuleHtml } from './words.js';
 import { isOff } from './power.js';
 import { mountPlanCard } from './backup-plans.js';
 import { mayManageVms } from './rights.js';
@@ -89,8 +89,8 @@ export function restoreAsNew(b, after = () => {}) {
     id: 'modal-vm-restore-new',
     title: t('vmx.bk_as_new', 'Restore as a new machine'),
     body: html`<label class="vmx-label" for="vmx-restore-name">${t('vmx.new_name', 'Name of the new machine')}</label>
-      <input id="vmx-restore-name" class="vmx-input" type="text" maxlength="64" value="${suggested}" />
-      <p class="vmx-hint">${t('vmd.name_rule', '2 to 64 characters. Spaces are fine; / \\ < > " and ` are not.')}</p>
+      <input id="vmx-restore-name" class="vmx-input" type="text" maxlength="64" value="${suggested}" aria-describedby="vmx-restore-name-rule" />
+      ${nameRuleHtml('vmx-restore-name-rule', true)}
       <p class="vmx-hint">${t('vmx.bk_new_hint', 'The backup is copied into a new machine. The original machine, if it still exists, is not changed.')}</p>
       ${progressHtml()}`,
     footer: html`<button type="button" class="btn-pill-toggle is-small" data-x="cancel">${t('common.cancel', 'Cancel')}</button>
@@ -101,11 +101,7 @@ export function restoreAsNew(b, after = () => {}) {
   go?.addEventListener('click', async () => {
     const input = /** @type {HTMLInputElement} */ (modal.querySelector('#vmx-restore-name'));
     const name = input.value.trim();
-    if (!nameOk(name)) {
-      input.setAttribute('aria-invalid', 'true');
-      input.focus();
-      return;
-    }
+    if (!nameFieldOk(input, modal.querySelector('#vmx-restore-name-rule'))) return;
     go.disabled = true;
     try {
       const res = await api.post(
