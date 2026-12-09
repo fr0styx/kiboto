@@ -80,20 +80,26 @@ export function tileHtml(
       ? html`<span class="pa-tile-mark" aria-hidden="true"><svg class="zi"><use href="${MOON}" /></svg></span>`
       : '';
   return html`<button type="button" class="${cls}" data-i="${i}" aria-label="${label}" title="${p.name}"${pressed}>
-    ${picture}<svg class="zi pa-tile-ph" aria-hidden="true" focusable="false"><use href="${PICTURE}" /></svg>${moon}
+    ${picture}<svg class="zi pa-tile-ph" aria-hidden="true" focusable="false"><use href="${PICTURE}" /></svg>${moon}<span class="pa-tcheck" aria-hidden="true"></span>
   </button>`;
 }
 
-/** The days as headed groups of tiles; data-i counts through all of them from `start`. */
+/** The days as headed groups of tiles; data-i counts through all of them from `start`. Each day's
+ *  circle (data-dsel-range="first-last") selects the day. */
 export function daysHtml(/** @type {Day[]} */ days, start = 0, /** @type {Set<string>|null} */ chosen = null) {
   let i = start;
   const mark = asleepState(flatten(days)).state === 'some';
   return days.map((d) => {
     const count = d.count ?? d.items.length;
+    const first = i;
     const tiles = d.items.map((p) => tileHtml(p, i++, chosen, mark));
+    const title = dayTitle(d.date);
+    const on = Boolean(chosen && d.items.length && d.items.every((p) => chosen.has(p.path)));
+    const sel = t('phb.sel_day', 'Select {day}', { day: title });
     return html`<section class="pa-day">
       <h3 class="pa-day-title">
-        ${dayTitle(d.date)}
+        <button type="button" class="pa-dsel" data-dsel-range="${first}-${i - 1}" aria-pressed="${String(on)}" aria-label="${sel}" title="${sel}"></button>
+        ${title}
         <span class="pa-day-count">${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: count })}</span>
       </h3>
       <div class="pa-grid">${tiles}</div>

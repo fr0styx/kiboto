@@ -1,4 +1,4 @@
-// Photos' Folders view (beside Timeline, one switch): a tree of only the folders Photos reads, with
+// Photos' Folders collection: a tree of only the folders Photos reads, with
 // breadcrumbs. A folder shows the folders below it as cards and its own photos by day; tiles open,
 // or tick while photos are being chosen for an album, as on the timeline. Everything comes from
 // Kib's index, so no drive wakes: on a sleeping drive the small copies Kib keeps show (a plain tile
@@ -13,18 +13,8 @@ import { asleepNoteHtml, daysHtml, emptyHtml, flatten, mergeDays, paintTiles } f
 /**
  * @typedef {{main: HTMLElement, overview: any, turn: () => number, isCurrent: (n: number) => boolean,
  *   chosen: () => Set<string>|null, bindTiles: (box: HTMLElement, items: any[]) => void,
- *   switcher: (now: string) => any, bindSwitch: (box: HTMLElement) => void,
  *   remember: (path: string) => void, openSettings: (opts: any) => void}} FoldersCtx
  */
-
-/** The Timeline | Folders switch over both views; `now` is the one shown. */
-export function switchHtml(/** @type {string} */ now) {
-  const btn = (/** @type {string} */ id, /** @type {string} */ words) =>
-    html`<button type="button" class="btn-pill-toggle is-small${now === id ? ' active' : ''}" data-pa-mode="${id}" aria-pressed="${String(now === id)}">${words}</button>`;
-  return html`<div class="pa-switch-mode" role="group" data-i18n-aria-label="phs.mode" aria-label="${t('phs.mode', 'Show photos by')}">
-    ${btn('timeline', t('photos.nav_timeline', 'Timeline'))}${btn('folders', t('photos.nav_folders', 'Folders'))}
-  </div>`;
-}
 
 /** The way back up: All folders, then each folder down to the one shown (not a button). */
 export function crumbsHtml(/** @type {{name: string, path: string}[]} */ crumbs) {
@@ -112,8 +102,7 @@ export async function renderFolders(/** @type {FoldersCtx} */ ctx, path = '', { 
   const draw = () => {
     const items = flatten(days);
     const empty = !cards.length && !items.length;
-    box.innerHTML = html`${ctx.switcher('folders')}
-      ${res.path ? crumbsHtml(res.crumbs || []) : ''}
+    box.innerHTML = html`${res.path ? crumbsHtml(res.crumbs || []) : ''}
       <div class="pa-head"><h2 class="pa-title">${res.path ? (res.crumbs || []).at(-1)?.name || res.path : t('phs.all_folders', 'All folders')}</h2>
         ${res.path ? html`<span class="pa-count">${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: res.total || 0 })}</span>` : ''}</div>
       ${stateHtml(res)}
@@ -124,7 +113,6 @@ export async function renderFolders(/** @type {FoldersCtx} */ ctx, path = '', { 
       ${empty && res.path ? emptyHtml(res.state === 'scanning' ? t('phs.none_yet', 'No photos found here yet.') : t('photos.list_empty', 'No photos here.')) : ''}
       ${next !== null ? html`<button type="button" class="btn-pill-toggle pa-more" data-pa-more>${t('photos.more', 'Show more')}</button>` : ''}`;
     paintTiles(box, items);
-    ctx.bindSwitch(box);
     ctx.bindTiles(box, items);
     box
       .querySelectorAll('[data-crumb]')

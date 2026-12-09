@@ -419,6 +419,27 @@ def of_paths(principal: Any, paths: list[str]) -> dict[str, Light]:
     return out
 
 
+def _favourite_rows(principal: Any) -> list[Light]:
+    """The person's favourites (the viewer's star, kept in their own list of at most a few hundred
+    paths) that are photos in the index, in folders their library shows."""
+    from backend.services import kib_favorites
+
+    wanted = kib_favorites.load(principal)[: kib_favorites.MAX]
+    if not wanted:
+        return []
+    return _lights(mine(principal, "f.canonical_path IN (" + ",".join("?" for _ in wanted) + ")", wanted))
+
+
+def favourites(principal: Any, offset: int = 0, limit: int = 200) -> dict[str, Any]:
+    """A page of the person's favourite photos by day, from the index alone (no drive wakes)."""
+    return page(_favourite_rows(principal), principal, offset, limit)
+
+
+def favourite_count(principal: Any) -> int:
+    """How many favourite photos the person's library shows (the sidebar's count)."""
+    return len(_favourite_rows(principal))
+
+
 def overview(principal: Any) -> dict[str, Any]:
     """How many photos the person has in the index, and whether there is an index at all."""
     import os

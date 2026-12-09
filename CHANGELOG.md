@@ -1044,6 +1044,14 @@ Apps: deleting several apps at once can also delete their unnamed storage, with 
 
 Calendar reminders now really notify you: choose "Remind me" on a note, task or event and it reaches your phones and browsers (and your own alert e-mail or ntfy, if you set one), opening Calendar on that day. A reminder missed while Kiboto was off is sent late or shown as missed.
 
+Photos has a new sidebar: the Library (the timeline) on top and, under Collections, Memories, People, Places, Things, the Map, Albums, Shared albums, Look-alikes, Folders and Favourites, each with a count where Photos has one and shown only when you can use it. On a phone three tabs at the bottom take its place: Library, Collections and Search.
+
+A row of Memories over Photos' Library: On this day in earlier years and your recent trips, with covers from Kib's small copies so no drive wakes. Turn it off with Show Memories in the view options.
+
+Select photos in Photos (the Select button, a circle on a photo or a day, Shift for a range, a long press on a phone) to add them to a shared album, mark them as favourites, make a share link, download them or move them to the Recycle Bin.
+
+Photos says what Kib is doing: how many files it has read so far, or how many folders wait for their drive to wake. An empty library says who adds folders.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

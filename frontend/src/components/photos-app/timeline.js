@@ -18,6 +18,7 @@ export const DAY_H = 34; // a day's heading row
 const MONTH_GAP = 12;
 export const CHUNK = 300; // photos asked at a time within a month
 const MAX_LOADS = 3;
+export const LONG_PRESS = 500; // ms a finger rests on a photo to start choosing
 export const ZOOMS = /** @type {const} */ (['years', 'months', 'days']);
 
 /**
@@ -30,9 +31,10 @@ export const ZOOMS = /** @type {const} */ (['years', 'months', 'days']);
  *   top: number, height: number, solid: number, rows: Row[]}} Month
  * @typedef {{main: HTMLElement, win: HTMLElement|null, tools: HTMLElement, stage: HTMLElement,
  *   scrub: HTMLElement, bar: HTMLElement, prefs: () => any, turn: () => number,
- *   isCurrent: (n: number) => boolean, chosen: () => Set<string>|null, onChosen: () => void,
- *   switcher: (now: string) => any, bindSwitch: (box: HTMLElement) => void,
- *   savePrefs: (changes: any) => any}} TimelineCtx
+ *   isCurrent: (n: number) => boolean, chosen: () => Set<string>|null,
+ *   choose: (list: Photo[], i: number, e: {shiftKey?: boolean, ctrlKey?: boolean, metaKey?: boolean}, start?: boolean) => boolean,
+ *   chooseDay: (items: Photo[]) => void, head: () => any, bindHead: (box: HTMLElement, months: Month[]) => void,
+ *   onTools?: (tools: HTMLElement) => void, savePrefs: (changes: any) => any}} TimelineCtx
  */
 
 /** What stays while Photos is open: the zoom picked (the first time, from "Group photos by"). */
@@ -84,7 +86,7 @@ export function jtileHtml(
   const cls = `pa-tile pa-jtile${p.asleep ? ' is-asleep' : ''}${src ? '' : ' is-plain'}${on ? ' is-chosen' : ''}`;
   return html`<button type="button" class="${cls}" data-i="${o}" tabindex="-1" aria-label="${label}" title="${p.name}"${chosen ? html` aria-pressed="${String(Boolean(on))}"` : ''}>${
     src ? html`<img src="${src}" alt="" loading="lazy" decoding="async" />` : ''
-  }${mark && p.asleep ? html`<span class="pa-tile-mark" aria-hidden="true"><svg class="zi"><use href="/zi-sprite.svg#zi-moon" /></svg></span>` : ''}</button>`;
+  }${mark && p.asleep ? html`<span class="pa-tile-mark" aria-hidden="true"><svg class="zi"><use href="/zi-sprite.svg#zi-moon" /></svg></span>` : ''}<span class="pa-tcheck" aria-hidden="true"></span></button>`;
 }
 
 const toEl = (/** @type {any} */ markup) => {
@@ -138,6 +140,7 @@ export class Timeline {
     /** @type {ReturnType<typeof setTimeout>|undefined} */ this.calm = undefined;
     /** @type {ReturnType<typeof mountScrubber>|null} */ this.rail = null;
     this.asleep = 'none';
+    this.pressed = false; // a long press started choosing: its click is not an open
   }
 
   get dead() {
@@ -163,6 +166,7 @@ export class Timeline {
     const opts = { signal: this.ac.signal };
     tools.innerHTML = String(zoomToolsHtml(this.zoom, this.total, this.square));
     tools.hidden = false;
+    this.ctx.onTools?.(tools); // the window's own tools: Select, Show Memories
     tools
       .querySelectorAll('[data-zoom]')
       .forEach((b) =>
@@ -306,8 +310,8 @@ export class Timeline {
         : this.zoom === 'months'
           ? monthsHtml(this.months)
           : html`<div class="pa-vt${this.square ? ' is-square' : ''}" data-pa-vt role="group" data-i18n-aria-label="photos.title" aria-label="${t('photos.title', 'Photos')}"></div>`;
-    box.innerHTML = String(html`${this.ctx.switcher('timeline')}<div data-pa-asleep></div>${body}`);
-    this.ctx.bindSwitch(box);
+    box.innerHTML = String(html`${this.ctx.head()}<div data-pa-asleep></div>${body}`);
+    this.ctx.bindHead(box, this.months);
     this.asleepNote();
     this.drawn.abort();
     this.drawn = new AbortController();
@@ -519,10 +523,13 @@ export class Timeline {
     }
     if (r.kind === 'day' && r.day) {
       const place = placeOf(r.day.items);
+      const day = dayShort(r.day.date);
+      const on = Boolean(chosen && r.day.items.length && r.day.items.every((p) => chosen.has(p.path)));
       return toEl(
-        html`<h3 class="pa-vrow pa-dhead"><span class="pa-dhead-day">${dayShort(r.day.date)}</span>${
-          place ? html`<span class="pa-dhead-place">${place}</span>` : ''
-        }<span class="pa-dhead-count">${count(r.day.count)}</span></h3>`
+        html`<h3 class="pa-vrow pa-dhead"><button type="button" class="pa-dsel" data-dsel="${m.key}|${m.days.indexOf(r.day)}"
+          aria-pressed="${String(on)}" aria-label="${t('phb.sel_day', 'Select {day}', { day })}" title="${t('phb.sel_day', 'Select {day}', { day })}"></button><span class="pa-dhead-day">${day}</span>${
+            place ? html`<span class="pa-dhead-place">${place}</span>` : ''
+          }<span class="pa-dhead-count">${count(r.day.count)}</span></h3>`
       );
     }
     if (r.kind === 'error') return toEl(html`<p class="pa-vrow pa-note" role="alert">${m.error}</p>`);
@@ -619,6 +626,7 @@ export class Timeline {
       }
     );
     vt.addEventListener('click', (e) => this.clicked(e), opts);
+    this.longPress(vt, opts);
     vt.addEventListener(
       'focusin',
       (e) => {
@@ -643,23 +651,75 @@ export class Timeline {
   }
 
   clicked(/** @type {MouseEvent} */ e) {
-    const b = /** @type {HTMLElement|null} */ (/** @type {Element} */ (e.target).closest('.pa-tile[data-i]'));
+    const target = /** @type {Element} */ (e.target);
+    const dsel = /** @type {HTMLElement|null} */ (target.closest('[data-dsel]'));
+    if (dsel) {
+      const [key, i] = String(dsel.dataset.dsel).split('|');
+      const day = this.months.find((m) => m.key === key)?.days[Number(i)];
+      if (day) this.ctx.chooseDay(day.items);
+      return;
+    }
+    const b = /** @type {HTMLElement|null} */ (target.closest('.pa-tile[data-i]'));
     if (!b) return;
     const o = Number(b.dataset.i);
-    const p = this.photoAt(o);
-    if (!p) return;
+    if (!this.photoAt(o)) return;
     this.focus = o;
-    const chosen = this.ctx.chosen();
-    if (chosen) {
-      if (chosen.has(p.path)) chosen.delete(p.path);
-      else chosen.add(p.path);
-      b.classList.toggle('is-chosen', chosen.has(p.path));
-      b.setAttribute('aria-pressed', String(chosen.has(p.path)));
-      this.ctx.onChosen();
+    if (this.pressed) {
+      this.pressed = false; // the click that ends a long press: it started choosing already
       return;
     }
     const { list, pos } = this.loaded();
-    openPhoto(list, /** @type {number} */ (pos.get(o)));
+    const i = /** @type {number} */ (pos.get(o));
+    if (this.ctx.choose(list, i, e, Boolean(target.closest('.pa-tcheck')))) return;
+    openPhoto(list, i);
+  }
+
+  /** Ticks shown on the tiles and the days' circles follow what is chosen (no row is drawn again). */
+  paintChosen() {
+    if (!this.vt) return;
+    const chosen = this.ctx.chosen();
+    this.vt.querySelectorAll('.pa-tile[data-i]').forEach((b) => {
+      const p = this.photoAt(Number(/** @type {HTMLElement} */ (b).dataset.i));
+      const on = Boolean(chosen && p && chosen.has(p.path));
+      b.classList.toggle('is-chosen', on);
+      if (chosen) b.setAttribute('aria-pressed', String(on));
+      else b.removeAttribute('aria-pressed');
+    });
+    this.vt.querySelectorAll('[data-dsel]').forEach((el) => {
+      const [key, i] = String(/** @type {HTMLElement} */ (el).dataset.dsel).split('|');
+      const items = this.months.find((m) => m.key === key)?.days[Number(i)]?.items || [];
+      el.setAttribute(
+        'aria-pressed',
+        String(Boolean(chosen && items.length && items.every((p) => chosen.has(p.path))))
+      );
+    });
+  }
+
+  /** A long press on a photo (touch) starts choosing with it. */
+  longPress(/** @type {HTMLElement} */ vt, /** @type {AddEventListenerOptions} */ opts) {
+    /** @type {ReturnType<typeof setTimeout>|undefined} */ let timer;
+    let at = { x: 0, y: 0 };
+    const cancel = () => clearTimeout(timer);
+    vt.addEventListener(
+      'pointerdown',
+      (e) => {
+        const b = /** @type {HTMLElement|null} */ (/** @type {Element} */ (e.target).closest?.('.pa-tile[data-i]'));
+        if (!b || e.pointerType !== 'touch') return;
+        at = { x: e.clientX, y: e.clientY };
+        this.pressed = false;
+        cancel();
+        timer = setTimeout(() => {
+          const { list, pos } = this.loaded();
+          const i = pos.get(Number(b.dataset.i));
+          if (i === undefined || this.ctx.chosen()) return;
+          this.pressed = this.ctx.choose(list, i, {}, true);
+        }, LONG_PRESS);
+      },
+      opts
+    );
+    vt.addEventListener('pointermove', (e) => Math.hypot(e.clientX - at.x, e.clientY - at.y) > 10 && cancel(), opts);
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) vt.addEventListener(ev, cancel, opts);
+    vt.addEventListener('contextmenu', (e) => this.pressed && e.preventDefault(), opts);
   }
 
   /** The arrow keys, Page Up/Down, Home and End move the focus between photos. */
@@ -868,17 +928,13 @@ export async function renderTimeline(/** @type {TimelineCtx} */ ctx) {
   stopTimeline();
   const my = ctx.turn();
   const box = ctx.main;
-  box.innerHTML = String(
-    html`${ctx.switcher('timeline')}<p class="pa-note" role="status">${t('photos.loading', 'Reading…')}</p>`
-  );
-  ctx.bindSwitch(box);
+  box.innerHTML = String(html`${ctx.head()}<p class="pa-note" role="status">${t('photos.loading', 'Reading…')}</p>`);
   let res;
   try {
     res = await photosApi.months();
   } catch (err) {
     if (ctx.isCurrent(my)) {
-      box.innerHTML = String(html`${ctx.switcher('timeline')}<p class="pa-note" role="alert">${errorText(err)}</p>`);
-      ctx.bindSwitch(box);
+      box.innerHTML = String(html`${ctx.head()}<p class="pa-note" role="alert">${errorText(err)}</p>`);
     }
     return null;
   }

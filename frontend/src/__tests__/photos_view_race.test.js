@@ -81,7 +81,7 @@ describe('Photos views that answer late', () => {
   it('a late error of an older view is not shown over the new one', async () => {
     const slow = later();
     answers['/api/photos/on-this-day'] = () => slow.promise;
-    nav('onthisday');
+    nav('memories');
     nav('map');
     await flush();
     slow.open(Promise.reject(new Error('slow failure')));

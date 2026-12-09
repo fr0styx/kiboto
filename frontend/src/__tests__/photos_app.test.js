@@ -764,11 +764,11 @@ describe('the window', () => {
     await app.openPhotos({ view: 'map' });
     expect(view().textContent).toMatch(/hasn't read any photos/);
     expect(view().textContent).not.toMatch(/Pick a folder/);
-    expect(view().querySelector('[data-pa-mode]')).toBeNull(); // the switch is the timeline's
+    expect(view().querySelector('[data-pa-mode]')).toBeNull(); // no Timeline | Folders switch any more
     expect(app.emptyText({ index: true })).toMatch(/No photos you can open/);
     await nav('timeline');
-    view().querySelector('[data-pa-mode="folders"]').click();
-    await flush();
+    expect(view().querySelector('[data-pa-add-folders]')).not.toBeNull();
+    await nav('folders');
     expect(app.S.view).toBe('folders');
     expect(view().textContent).toMatch(/Photos has no folders to show yet/);
   });
@@ -827,19 +827,29 @@ describe('the window', () => {
     expect(view().textContent).toContain('map down');
   });
 
-  it('shows On this day by year', async () => {
+  it('shows On this day in Memories (an old "onthisday" link lands there), a card opening its photos', async () => {
     answers['/api/photos/on-this-day'] = {
+      date: '06-01',
       years: [{ year: 2020, years_ago: 4, count: 1, items: [photo(1)] }],
     };
     await app.openPhotos({ view: 'onthisday' });
+    expect(app.S.view).toBe('memories');
+    expect(document.querySelector('[data-view="memories"]').getAttribute('aria-current')).toBe('page');
     expect(view().textContent).toMatch(/4 years ago/);
+    expect(view().querySelector('.pa-mem').getAttribute('aria-label')).toBe('On this day · 2020, 4 years ago');
+    view().querySelector('[data-mem="0"]').click();
+    await flush();
+    expect(view().querySelector('.pa-title').textContent).toBe('On this day · 2020');
     view().querySelector('.pa-tile').click();
     await vi.waitFor(() => expect(viewer).toHaveBeenCalled()); // the picture viewer loads lazily
+    view().querySelector('[data-pa-back]').click();
+    await flush();
+    expect(app.S.view).toBe('memories');
     answers['/api/photos/on-this-day'] = { years: [] };
-    await nav('onthisday');
-    expect(view().textContent).toMatch(/No photos from this day/);
+    await nav('memories');
+    expect(view().textContent).toMatch(/No memories yet/);
     answers['/api/photos/on-this-day'] = new Error('otd down');
-    await nav('onthisday');
+    await nav('memories');
     expect(view().textContent).toContain('otd down');
   });
 

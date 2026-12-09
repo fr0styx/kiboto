@@ -49,7 +49,7 @@ export function mineHtml(/** @type {any} */ me, /** @type {any[]} */ people = []
         'start',
         t('phs.start', 'Photos opens on'),
         [
-          ['timeline', t('photos.nav_timeline', 'Timeline')],
+          ['timeline', t('phb.library', 'Library')],
           ['folders', t('phs.folders', 'Folders')],
         ],
         me.start

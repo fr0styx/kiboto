@@ -1,4 +1,4 @@
-/** Photos' Folders view: the Timeline | Folders switch, breadcrumbs, folder cards, scanning and sleeping drives. */
+/** Photos' Folders collection: in the sidebar, breadcrumbs, folder cards, scanning and sleeping drives. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 const calls = [];
 let answers = {};
@@ -105,15 +105,6 @@ beforeEach(() => {
 });
 
 describe('the parts', () => {
-  it('draws the switch with the shown view pressed', () => {
-    const box = document.createElement('div');
-    box.innerHTML = String(folders.switchHtml('folders'));
-    expect(box.querySelector('[data-pa-mode="folders"]').getAttribute('aria-pressed')).toBe('true');
-    expect(box.querySelector('[data-pa-mode="timeline"]').getAttribute('aria-pressed')).toBe('false');
-    expect(box.textContent).toMatch(/Timeline/);
-    expect(box.textContent).toMatch(/Folders/);
-  });
-
   it('draws breadcrumbs from All folders down, the last one not a button', () => {
     const box = document.createElement('div');
     box.innerHTML = String(folders.crumbsHtml(TRIPS().crumbs));
@@ -144,22 +135,22 @@ describe('the parts', () => {
 });
 
 describe('in the window', () => {
-  it('has no "Pick a folder" any more; the switch sits over the timeline', async () => {
+  it('has no "Pick a folder" any more and no Timeline | Folders switch: Folders is a collection', async () => {
     await app.openPhotos();
     expect(document.querySelector('[data-view="folder"]')).toBeNull();
     expect(document.body.textContent).not.toMatch(/Pick a folder/);
-    expect(view().querySelector('[data-pa-mode="timeline"]').getAttribute('aria-pressed')).toBe('true');
+    expect(view().querySelector('[data-pa-mode]')).toBeNull();
+    expect(document.querySelector('.pa-nav-coll [data-view="folders"]')).not.toBeNull();
   });
 
-  it('switches to Folders, walks down and back up by the breadcrumbs, and keeps the choice', async () => {
+  it('opens Folders from the sidebar, walks down and back up by the breadcrumbs', async () => {
     await app.openPhotos({ view: 'timeline' });
-    view().querySelector('[data-pa-mode="folders"]').click();
+    document.querySelector('[data-view="folders"]').click();
     await flush();
     expect(app.S.view).toBe('folders');
-    expect(calls).toContainEqual(['PUT', '/api/photos/settings/me', { start: 'folders' }]);
-    expect(app.S.prefs?.start ?? 'folders').toBe('folders');
-    // the Timeline item stays marked: Folders lives under it
-    expect(document.querySelector('[data-view="timeline"]').getAttribute('aria-current')).toBe('page');
+    expect(calls.some((c) => c[0] === 'PUT' && 'start' in (c[2] || {}))).toBe(false); // no switch saves "Start with"
+    expect(document.querySelector('[data-view="folders"]').getAttribute('aria-current')).toBe('page');
+    expect(document.querySelector('[data-view="timeline"]').getAttribute('aria-current')).toBeNull();
     expect(view().querySelector('.pa-title').textContent).toBe('All folders');
     expect(view().querySelector('.pa-crumbs')).toBeNull();
 
@@ -180,14 +171,12 @@ describe('in the window', () => {
     await flush();
     expect(app.S.folder).toBe('');
 
-    // back to the timeline; the same press again does nothing and saves nothing
-    view().querySelector('[data-pa-mode="timeline"]').click();
+    // back to the Library (an old "timeline" link lands there too)
+    document.querySelector('[data-view="timeline"]').click();
     await flush();
     expect(app.S.view).toBe('timeline');
-    const puts = calls.filter((c) => c[0] === 'PUT').length;
-    view().querySelector('[data-pa-mode="timeline"]').click();
-    await flush();
-    expect(calls.filter((c) => c[0] === 'PUT').length).toBe(puts);
+    await app.openPhotos({ view: 'library' });
+    expect(app.S.view).toBe('timeline');
   });
 
   it('the first open follows "Start with", and a folder asked for opens there', async () => {
@@ -328,9 +317,9 @@ describe('in the window', () => {
     const done = vi.fn();
     app.pick('Choose photos for Summer', done);
     await flush();
-    view().querySelector('[data-pa-mode="folders"]').click();
+    document.querySelector('[data-view="folders"]').click();
     await flush();
-    expect(app.S.pick).not.toBeNull(); // the choice survives the switch
+    expect(app.S.pick).not.toBeNull(); // the choice survives going to Folders
     app.S.folder = '/mnt/user/Photos/Trips';
     app.setView('folders');
     await flush();
@@ -343,11 +332,15 @@ describe('in the window', () => {
     expect(viewer).not.toHaveBeenCalledWith(photo(1).path, expect.anything(), null, expect.anything());
   });
 
-  it('the empty library keeps the switch on the timeline and offers settings to administrators', async () => {
+  it('the empty library points to Folders and offers settings to administrators, others whom to ask', async () => {
     answers['/api/photos/overview'] = { ...overview, index: true, photos: 0 };
     await app.openPhotos({ view: 'timeline' });
     expect(view().textContent).toMatch(/Folders shows what Kib is still reading/);
-    expect(view().querySelector('[data-pa-mode="folders"]')).not.toBeNull();
     expect(view().querySelector('[data-pa-add-folders]')).not.toBeNull();
+    expect(view().textContent).not.toMatch(/Ask an administrator/);
+    answers['/api/photos/overview'] = { ...overview, index: true, photos: 0, is_admin: false };
+    await app.openPhotos({ view: 'timeline' });
+    expect(view().querySelector('[data-pa-add-folders]')).toBeNull();
+    expect(view().textContent).toMatch(/Ask an administrator to add the folders/);
   });
 });

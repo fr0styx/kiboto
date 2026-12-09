@@ -52593,6 +52593,17 @@
       ],
       "title": "Map Detail"
      },
+     "memories": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Memories"
+     },
      "my_uploads": {
       "anyOf": [
        {
@@ -108241,6 +108252,62 @@
     ]
    }
   },
+  "/api/v1/photos/favourites": {
+   "get": {
+    "description": "The person's favourite photos (the viewer's star), by day, a page at a time: only photos in\nthe index that their library shows, so no drive wakes.",
+    "operationId": "photos_favourites_api_v1_photos_favourites_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Favourites",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/photos/folders": {
    "get": {
     "description": "The Folders view: the folders Photos reads (no path), or one of them with the folders below\nit and its own photos, from Kib's index alone (no drive wakes). 404 not_a_photo_folder for a\nfolder that isn't one Photos reads or that the person may not open.",
@@ -108452,7 +108519,7 @@
   },
   "/api/v1/photos/overview": {
    "get": {
-    "description": "What the app starts from: whether Kib's index is there and how many photos it holds for this\nperson, whether people grouping is on (and a face model is here), and what the person may do.",
+    "description": "What the app starts from: whether Kib's index is there and how many photos it holds for this\nperson, how many of them are their favourites, whether Kib reads now (the Library's status\nline), whether people grouping is on (and a face model is here), and what the person may do.",
     "operationId": "photos_overview_api_v1_photos_overview_get",
     "responses": {
      "200": {

@@ -4,8 +4,9 @@ For me: how Photos starts and sorts (Timeline or Folders, newest or oldest first
 year) and the folder Folders showed last, People (shown or not, people this person hides),
 Memories (On this day, year albums, dates to skip), the map (shown or not, how fine its squares are), whether the person's own phone uploads
 show, and the default end of a new album link (30 days unless they pick 7 days or never) and
-whether it asks for a password (no by default), and whether the timeline shows square tiles
-instead of each photo in its own shape (no by default).
+whether it asks for a password (no by default), whether the timeline shows square tiles
+instead of each photo in its own shape (no by default), and whether the Library opens with a row of
+Memories (yes by default: they come from the person's own photos in the index, nothing else).
 
 Household: which extra kinds of photo Kib reads (RAW beyond DNG and JPEG XL, both off; HEIF and
 AVIF are always read), whether Photos shows each person's Immich library (off), and whether the
@@ -32,7 +33,7 @@ CHOICES = {
     "group": ("day", "month", "year"),
     "map_detail": ("coarse", "normal", "fine"),
 }
-SWITCHES = ("people", "on_this_day", "year_albums", "map", "my_uploads", "link_password", "square")
+SWITCHES = ("people", "on_this_day", "year_albums", "map", "my_uploads", "link_password", "square", "memories")
 LINK_DAYS = (0, 7, 30)  # 0: the link never ends (it then needs a password, as before)
 CELLS = {"coarse": 5.0, "normal": 2.0, "fine": 0.5}
 MAX_HIDDEN = 500
@@ -53,6 +54,7 @@ DEFAULTS: dict[str, Any] = {
     "link_days": 30,
     "link_password": False,
     "square": False,  # the timeline's photos as square tiles instead of in their own shape
+    "memories": True,  # the row of Memories over the Library (On this day, trips): from the index alone
     "folder": "",  # the folder Folders showed last ("" for the top); Photos checks it again on open
 }
 HOUSE_SWITCHES = ("raw", "jxl", "immich", "auto_add")

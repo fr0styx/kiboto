@@ -6,15 +6,22 @@
 .pa-ic { width: 14px; height: 14px; }
 .pa-layout { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
 
-/* the views on the left, drawn like Settings' sidebar: icon and name, the one shown tinted with a bar */
-.pa-nav { flex: 0 0 200px; display: flex; flex-direction: column; gap: 3px; padding: 12px 10px; border-right: 1px solid var(--kb-line-8); background: var(--kb-shade-25); overflow-y: auto; }
-.pa-nav-item { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; text-align: left; border: 1px solid transparent; border-radius: var(--kb-radius-sm); padding: 8px 10px; min-height: 36px; background: transparent; color: var(--kb-text-muted); font-size: var(--kb-fs); font-weight: 600; cursor: pointer; }
+/* the sidebar (nav.js), drawn like Settings' sidebar: search, Library, then the Collections under their
+   heading, each an icon, a name that never wraps and a count; the one shown tinted with a bar */
+.pa-nav { flex: 0 0 216px; display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; border-right: 1px solid var(--kb-line-8); background: var(--kb-shade-25); overflow-y: auto; overscroll-behavior: contain; }
+.pa-nav-coll { display: flex; flex-direction: column; gap: 2px; }
+.pa-nav-h { margin: 14px 10px 4px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-muted); }
+.pa-nav-item { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; text-align: left; border: 1px solid transparent; border-radius: var(--kb-radius-sm); padding: 6px 10px; min-height: 36px; background: transparent; color: var(--kb-text-muted); font-size: var(--kb-fs); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.pa-nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pa-nav-count { margin-left: auto; padding-left: 6px; font-size: var(--kb-fs-xs); font-weight: 400; color: var(--kb-text-muted); }
+.pa-nav-item[hidden], .pa-search-btn { display: none; }
 .pa-nav-item:hover { background: var(--kb-glaze-5); color: var(--kb-text-strong); }
 .pa-nav-item.is-active { background: rgba(var(--c-primary-rgb), 0.14); border-color: rgba(var(--c-primary-rgb), 0.35); color: var(--kb-text-strong); }
 .pa-nav-item.is-active::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 0 3px 3px 0; background: var(--ok2); }
 .pa-nav-item:focus-visible, .pa-tile:focus-visible, .pa-card:focus-visible, .pa-person-open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .pa-nav-ic { width: 15px; height: 15px; flex: 0 0 auto; }
 .pa-search { margin: 0 0 8px; }
+.pa-search-full { margin: 0 0 12px; }
 .pa-input { width: 100%; box-sizing: border-box; min-height: 36px; padding: 6px 12px; border-radius: var(--kb-radius-sm); border: 1px solid var(--kb-line-14); background: var(--kb-shade-25); color: var(--kb-text-strong); font-size: var(--kb-fs); }
 .pa-input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 
@@ -47,8 +54,19 @@
 .pa-tile-ph { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; transform: translate(-50%, -50%); color: var(--kb-text-muted); opacity: 0.7; }
 .pa-tile-mark { position: absolute; left: 6px; top: 6px; z-index: 2; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--kb-shade-40); color: var(--kb-text-strong); }
 .pa-tile-mark .zi { width: 14px; height: 14px; }
-.pa-tile.is-chosen { outline: 3px solid var(--kb-text-accent); outline-offset: -3px; }
-.pa-tile.is-chosen::after { content: "✓"; position: absolute; top: 6px; right: 6px; z-index: 2; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--kb-text-accent); color: var(--kb-text-strong); font-weight: 700; font-size: var(--kb-fs-xs); }
+/* selecting (select.js): a round check at the top left of a photo on hover or focus, on every photo
+   while selecting, filled in the brand colour when ticked; the photo itself takes a brand outline */
+.pa-tile.is-chosen { outline: 3px solid var(--brand); outline-offset: -3px; }
+.pa-tcheck { position: absolute; left: 6px; top: 6px; z-index: 3; width: 22px; height: 22px; box-sizing: border-box; border: 2px solid var(--kb-confirm-on); border-radius: 50%; background: color-mix(in srgb, black 30%, transparent); opacity: 0; transition: opacity 0.12s ease; pointer-events: none; }
+.pa-tile:hover .pa-tcheck, .pa-tile:focus-visible .pa-tcheck, .pa-is-selecting .pa-tcheck, .pa-tile.is-chosen .pa-tcheck { opacity: 1; pointer-events: auto; }
+.pa-tile.is-chosen .pa-tcheck { border-color: var(--brand); background: var(--brand); }
+.pa-tile.is-chosen .pa-tcheck::after { content: ''; display: block; width: 5px; height: 10px; margin: 2px auto 0; border: solid var(--kb-confirm-on); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.pa-dsel { flex: 0 0 auto; width: 20px; height: 20px; padding: 0; box-sizing: border-box; border: 2px solid var(--kb-line-14); border-radius: 50%; background: transparent; cursor: pointer; opacity: 0; transition: opacity 0.12s ease; }
+.pa-dhead:hover .pa-dsel, .pa-day-title:hover .pa-dsel, .pa-dsel:focus-visible, .pa-is-selecting .pa-dsel, .pa-dsel[aria-pressed="true"] { opacity: 1; }
+.pa-dsel:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.pa-dsel[aria-pressed="true"] { border-color: var(--brand); background: var(--brand); }
+.pa-dsel[aria-pressed="true"]::after { content: ''; display: block; width: 4px; height: 8px; margin: 1px auto 0; border: solid var(--kb-confirm-on); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.pa-day-title { align-items: center; }
 .pa-more { margin: 6px auto 0; display: block; }
 .pa-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .pa-card { width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 0 0 8px; border: 1px solid var(--kb-line-8); border-radius: 10px; overflow: hidden; background: var(--kb-glaze-3); color: var(--kb-text); text-align: left; cursor: pointer; }
@@ -92,16 +110,37 @@
 
 @media (max-width: 768px) {
   .pa-window { width: 100vw; height: calc(100vh - 36px - var(--dock-height, 72px)); max-height: none; left: 0; top: 36px; resize: none; }
-  .pa-layout { flex-direction: column; }
-  /* a strip of the views that scrolls sideways; its height and its items' widths never change with the view shown */
-  .pa-nav { flex: 0 0 auto; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 4px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; border-right: 0; border-bottom: 1px solid var(--kb-line-8); padding: 8px; scroll-snap-type: x proximity; scrollbar-width: none; }
-  .pa-nav::-webkit-scrollbar { display: none; }
-  .pa-nav-item { flex: 0 0 auto; width: auto; white-space: nowrap; min-height: 44px; scroll-snap-align: start; }
-  .pa-nav-item.is-active::before { left: 10px; right: 10px; top: auto; bottom: 0; width: auto; height: 3px; border-radius: 3px 3px 0 0; }
-  .pa-search { flex: 0 0 160px; margin: 0 4px 0 0; }
   .pa-grid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 3px; }
   .pa-view { padding: 10px 10px 20px; }
+  .pa-nav-item, .pa-input, .pa-sel-act, .pa-sel-btn { min-height: 44px; }
+  .pa-dsel { width: 28px; height: 28px; }
 }
+
+/* a window under about 720 px keeps the sidebar's icons only (each still named for screen readers) */
+.pa-is-icons .pa-nav { flex-basis: 60px; padding: 12px 8px; }
+.pa-is-icons .pa-nav-item { justify-content: center; padding: 6px; }
+.pa-is-icons .pa-nav-label, .pa-is-icons .pa-nav-h { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pa-is-icons .pa-nav-count, .pa-is-icons .pa-search .pa-input { display: none; }
+.pa-is-icons .pa-search-btn { display: flex; }
+.pa-is-icons .pa-nav-item.is-active::before { top: 8px; bottom: 8px; }
+/* under 520 px, or in the phone shell: tabs at the bottom instead (Library · Collections · Search) */
+.pa-is-tabs .pa-nav { display: none; }
+.pa-tabs { flex: 0 0 auto; display: flex; justify-content: space-around; gap: 4px; padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--kb-line-8); background: var(--kb-shade-25); }
+.pa-tabs[hidden] { display: none; }
+.pa-tab { flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; border-radius: var(--kb-radius-sm); background: transparent; color: var(--kb-text-muted); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
+.pa-tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-tab.is-active { color: var(--kb-text-accent); }
+.pa-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.pa-tab-ic { width: 22px; height: 22px; }
+/* the Collections tab: a tile for each collection */
+.pa-tiles-h { margin: 0 0 10px; }
+.pa-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.pa-ctile { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; box-sizing: border-box; border: 1px solid var(--kb-line-8); border-radius: var(--kb-radius); background: var(--kb-glaze-3); color: var(--kb-text-strong); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.pa-ctile:hover { background: var(--kb-glaze-6); }
+.pa-ctile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.pa-ctile-ic { width: 20px; height: 20px; flex: 0 0 auto; color: var(--kb-text-accent); }
+.pa-ctile-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.pa-ctile-count { font-size: var(--kb-fs-xs); font-weight: 400; color: var(--kb-text-muted); }
 .pa-faces-admin summary { list-style: none; }
 .pa-faces-admin summary::-webkit-details-marker { display: none; }
 .pa-faces-admin summary::before { content: ''; flex: 0 0 auto; width: 7px; height: 7px; margin: 0 4px 0 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s ease; }
@@ -141,8 +180,7 @@
   .pa-set-tabs .btn-pill-toggle { min-height: 44px; }
 }
 
-/* Timeline | Folders: one switch over both views; the way back up a folder as breadcrumbs */
-.pa-switch-mode { display: inline-flex; gap: 4px; margin: 0 0 10px; }
+/* the way back up a folder as breadcrumbs */
 .pa-crumbs ol { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
 .pa-crumbs li { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .pa-crumbs li + li::before { content: '›'; color: var(--kb-text-muted); }
@@ -248,4 +286,51 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .pa-scrub, .pa-scrub-year, .pa-mbar { transition: none; }
+}
+
+/* the Library's head (photos-app.js): Kib's status line, and the row of Memories (memories.js) */
+.pa-lib-head { margin-right: 26px; }
+.pa-status { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); line-height: 1.45; }
+.pa-status-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+.pa-memories { margin: 0 0 6px; }
+.pa-mem-h { margin: 0 0 8px; font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); }
+.pa-mem-row { list-style: none; margin: 0 0 8px; padding: 0 0 4px; display: flex; gap: 12px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.pa-mem-row > li { flex: 0 0 auto; scroll-snap-align: start; }
+.pa-mem-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; }
+/* a card: its cover, the words on a dark scrim at the bottom (white on near-black in every theme) */
+.pa-mem { position: relative; display: block; width: 132px; height: 165px; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--kb-shade-25); cursor: pointer; text-align: left; }
+.pa-mem-grid .pa-mem { width: 100%; height: auto; aspect-ratio: 4 / 5; }
+.pa-mem-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.pa-mem-blank { box-shadow: inset 0 0 0 1px var(--kb-line-10); }
+.pa-mem::after { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(to top, color-mix(in srgb, black 82%, transparent) 0%, transparent 60%); }
+.pa-mem-text { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 2; display: flex; flex-direction: column; gap: 2px; color: var(--kb-confirm-on); }
+.pa-mem-t { font-size: var(--kb-fs); font-weight: 700; overflow-wrap: anywhere; }
+.pa-mem-s { font-size: var(--kb-fs-xs); }
+.pa-mem:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.pa-mem:hover .pa-mem-pic { filter: brightness(1.08); }
+
+/* Select in the Library's tools, and the bar at the bottom while selecting (select.js) */
+.pa-sel-btn { min-height: 32px; padding: 0 12px; border: 1px solid var(--kb-line-14); border-radius: var(--kb-radius-sm); background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
+.pa-sel-btn:hover { background: var(--kb-glaze-5); }
+.pa-sel-btn[aria-pressed="true"] { border-color: var(--brand); background: rgba(var(--c-primary-rgb), 0.14); }
+.pa-sel-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.pa-selbar { position: relative; flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; border-top: 1px solid var(--kb-line-10); background: var(--lt-b-132023e0, var(--kb-menu-surface)); }
+.pa-selbar[hidden] { display: none; }
+.pa-sel-count { font-weight: 700; color: var(--kb-text-strong); white-space: nowrap; }
+.pa-sel-acts { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: 4px; }
+.pa-sel-act { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--kb-radius-sm); background: transparent; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; }
+.pa-sel-act:hover:not(:disabled) { background: var(--kb-glaze-6); color: var(--kb-text-strong); }
+.pa-sel-act:disabled { color: var(--kb-text-muted); cursor: default; }
+.pa-sel-act:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.pa-sel-act .zi { width: 16px; height: 16px; }
+.pa-sel-menu { position: absolute; left: 12px; bottom: calc(100% + 4px); z-index: 25; min-width: 220px; max-height: 50vh; overflow-y: auto; padding: 6px; border: 1px solid var(--kb-line-14); border-radius: var(--kb-radius); background: var(--lt-b-132023e0, var(--kb-menu-surface)); box-shadow: 0 12px 36px var(--kb-shade-40); }
+.pa-sel-menu[hidden] { display: none; }
+.pa-sel-menu .pa-note { margin: 4px 6px 8px; }
+.pa-is-tabs .pa-sel-act span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pa-is-tabs .pa-sel-act { min-width: 44px; min-height: 44px; justify-content: center; }
+.pa-is-tabs .pa-sel-close { width: 44px; height: 44px; }
+.pa-is-tabs .pa-lib-head { margin-right: 0; }
+.pa-is-tabs .pa-mem { width: 112px; height: 140px; }
+@media (prefers-reduced-motion: reduce) {
+  .pa-tcheck, .pa-dsel { transition: none; }
 }

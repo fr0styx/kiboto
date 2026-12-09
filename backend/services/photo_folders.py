@@ -151,25 +151,44 @@ def _no_photos() -> dict[str, Any]:
     return {"total": 0, "offset": 0, "next_offset": None, "group": "day", "days": []}
 
 
-def indexing(principal: Any) -> dict[str, Any]:
-    """Household → Indexing: whether Kib reads now, how many files it read in this run, how many
-    folders wait for their drive to wake, and how many photos it knows (never starts Kib)."""
+def _progress() -> tuple[dict[str, Any], list[Any]]:
+    """Kib's reading state and the folders waiting for their drive, as Kib keeps them in memory."""
     from backend.services import rag_engine
 
     engine = rag_engine._RAG_ENGINE
-    progress: dict[str, Any] = {}
-    queue: list[Any] = []
-    if engine is not None:
-        try:
-            progress = dict(engine.get_sync_progress())
-            queue = list(engine.get_deferred_queue())
-        except (OSError, ValueError, RuntimeError, AttributeError):
-            logger.debug("[Photos] Kib's reading state could not be read", exc_info=True)
+    if engine is None:
+        return {}, []
+    try:
+        return dict(engine.get_sync_progress()), list(engine.get_deferred_queue())
+    except (OSError, ValueError, RuntimeError, AttributeError):
+        logger.debug("[Photos] Kib's reading state could not be read", exc_info=True)
+        return {}, []
+
+
+def reading(admin: bool, state: tuple[dict[str, Any], list[Any]] | None = None) -> dict[str, Any]:
+    """The Library's status line: whether Kib reads now, how many files it read in this run and how
+    many folders wait for their drive. The folder it reads is named to administrators only: a
+    folder's name can tell whose it is (never starts Kib, never reads a drive)."""
+    progress, queue = state or _progress()
     running = str(progress.get("state") or "").lower() == "running"
-    return {
+    out: dict[str, Any] = {
         "state": "reading" if running else "waiting" if queue else "idle",
         "files": int(progress.get("indexed_files") or 0),
         "waiting": len(queue),
+    }
+    where = str(progress.get("current_path") or "").rstrip("/")
+    if admin and running and where:
+        out["folder"] = os.path.basename(os.path.dirname(where) if os.path.splitext(where)[1] else where)
+    return out
+
+
+def indexing(principal: Any) -> dict[str, Any]:
+    """Household → Indexing: whether Kib reads now, how many files it read in this run, how many
+    folders wait for their drive to wake, and how many photos it knows (never starts Kib)."""
+    state = _progress()
+    progress = state[0]
+    return {
+        **reading(False, state),
         "photos": photo_library.overview(principal)["photos"],
         "finished_at": progress.get("finished_at") or progress.get("updated_at") or None,
     }

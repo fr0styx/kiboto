@@ -1,7 +1,7 @@
 // The Photos app's server calls (backend/api/photos_app.py) and the addresses of its pictures.
 // Thumbnails come from Kib's index (/api/media/thumbnail/<id>), so showing them wakes no drive.
 import { api } from '../../api.js';
-import { signedUrl } from '../../signed-url.js';
+import { signedUrl, SHORT_URL_SECS } from '../../signed-url.js';
 import { t } from '../../i18n.js';
 
 export const PAGE = 300;
@@ -28,6 +28,7 @@ export const photosApi = {
   album: (/** @type {string} */ kind, /** @type {string} */ key, offset = 0) =>
     api.get(`/api/photos/album?${query({ kind, key, offset, limit: PAGE })}`),
   map: () => api.get('/api/photos/map'),
+  favourites: (offset = 0) => api.get(`/api/photos/favourites?${query({ offset, limit: PAGE })}`),
   search: (/** @type {string} */ q, offset = 0) => api.get(`/api/photos/search?${query({ q, offset, limit: PAGE })}`),
   faces: () => api.get('/api/photos/faces'),
   setFaces: (/** @type {any} */ body) => api.put('/api/photos/faces', body),
@@ -58,7 +59,21 @@ export const photosApi = {
   // the one folder list Kib, Photos and Videos share; `apps` says which app shows a folder
   folderList: (/** @type {any} */ body) => api.post('/api/ai/folders', { target: 'watched', ...body }),
   folders: (path = '', offset = 0) => api.get(`/api/photos/folders?${query({ path, offset, limit: PAGE })}`),
+  // the viewer's star, kept in the photo's sidecar and the person's own list (File Explorer's route)
+  favourite: (/** @type {string} */ path, on = true) =>
+    api.put(`/api/fs/photo/meta?${query({ path })}`, { favourite: on }),
+  // to the Recycle Bin, as File Explorer deletes: each photo on its own, every refusal said
+  toBin: (/** @type {string[]} */ paths) => api.post('/api/fs/delete', { paths }),
 };
+
+/** The address that downloads these photos: the photo itself, or one zip of several (File Explorer's). */
+export function downloadUrl(/** @type {string[]} */ paths) {
+  const url =
+    paths.length === 1
+      ? `/api/fs/download?${query({ path: paths[0] })}`
+      : `/api/fs/download-zip?${paths.map((p) => `paths=${enc(p)}`).join('&')}`;
+  return signedUrl(url, SHORT_URL_SECS);
+}
 
 /**
  * The small picture of a photo: the one Kib's index keeps (no drive wakes), else File Explorer's

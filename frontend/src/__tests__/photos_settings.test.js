@@ -265,10 +265,10 @@ describe('For me', () => {
   });
 
   it('turns the views the person switched off out of the sidebar', async () => {
-    answers['/api/photos/overview'] = overview({ ...ME, people: false, on_this_day: false });
+    answers['/api/photos/overview'] = overview({ ...ME, people: false, on_this_day: false, memories: false });
     await app.openPhotos({ view: 'people' });
     expect(document.querySelector('.pa-nav [data-view="people"]').hidden).toBe(true);
-    expect(document.querySelector('.pa-nav [data-view="onthisday"]').hidden).toBe(true);
+    expect(document.querySelector('.pa-nav [data-view="memories"]').hidden).toBe(true); // nothing left in it
     expect(app.S.view).toBe('timeline'); // a view turned off is not opened
     expect(app.hiddenViews(null)).toEqual([]);
   });
@@ -362,12 +362,14 @@ describe('Household', () => {
 });
 
 describe('what the settings change', () => {
-  it('On this day says a skipped day, and shows year albums', async () => {
+  it('Memories says a skipped day, and Albums shows the year albums', async () => {
+    answers['/api/photos/overview'] = overview({ ...ME, year_albums: true });
     answers['/api/photos/on-this-day'] = { years: [], skipped: true, year_albums: [{ year: 2021, count: 2 }] };
     answers['/api/photos/album'] = { total: 0, next_offset: null, days: [] };
     await app.openPhotos({ view: 'onthisday' });
     const view = document.querySelector('[data-pa-view]');
     expect(view.textContent).toMatch(/skip this day/);
+    await app.openPhotos({ view: 'albums' });
     view.querySelector('[data-year="2021"]').click();
     await flush();
     expect(calls.at(-1)[1]).toContain('kind=year&key=2021');

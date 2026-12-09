@@ -1,0 +1,508 @@
+/** Photos' Library + Collections (phui-b): the sidebar by permission with counts and old links, its
+ *  icons-only width, the phone's tabs and Collections tiles, the Memories row (from index covers
+ *  only) and its switch, selection with its bar and actions, and the indexing and empty states. */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+const calls = [];
+let answers = {};
+const answer = async (method, url, body) => {
+  calls.push([method, url, body]);
+  const path = url.split('?')[0];
+  const found = answers[`${method} ${path}`] ?? answers[path];
+  if (found instanceof Error) throw found;
+  return typeof found === 'function' ? found(url, body) : found;
+};
+vi.mock('../api.js', () => ({
+  api: {
+    get: (url) => answer('GET', url),
+    put: (url, body) => answer('PUT', url, body),
+    post: (url, body) => answer('POST', url, body),
+    delete: (url) => answer('DELETE', url),
+  },
+}));
+const toasts = [];
+vi.mock('../toast.js', () => ({
+  showToast: (msg, type) => toasts.push([msg, type]),
+  showConfirmToast: vi.fn((title, msg, ok) => ok()),
+  showDangerConfirm: vi.fn((title, msg, ok) => ok()),
+}));
+vi.mock('../components/dock.js', () => ({
+  makeDraggable: vi.fn(),
+  bringToFront: vi.fn(),
+  applyWindowSnap: vi.fn(),
+  restoreWindowSnap: vi.fn(),
+}));
+const viewer = vi.fn();
+vi.mock('../components/file-preview-modal.js', () => ({ openFilePreviewModal: viewer }));
+const shareLink = vi.fn();
+vi.mock('../components/file-manager.js', () => ({ openShareLinkModal: shareLink }));
+
+const app = await import('../components/photos-app/photos-app.js');
+const nav = await import('../components/photos-app/nav.js');
+const mem = await import('../components/photos-app/memories.js');
+const sel = await import('../components/photos-app/select.js');
+const { statusHtml } = await import('../components/photos-app/collections.js');
+const tl = await import('../components/photos-app/timeline.js');
+const toast = await import('../toast.js');
+
+const flush = async () => {
+  for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0));
+};
+const view = () => /** @type {HTMLElement} */ (document.querySelector('[data-pa-view]'));
+const win = () => /** @type {HTMLElement} */ (document.getElementById('photos-window'));
+const item = (v) => /** @type {HTMLElement} */ (document.querySelector(`.pa-nav [data-view="${v}"]`));
+const photo = (n, extra = {}) => ({
+  path: `/mnt/user/Photos/p${n}.jpg`,
+  name: `p${n}.jpg`,
+  file_id: n,
+  thumb: true,
+  width: 400,
+  height: 300,
+  ...extra,
+});
+const OV = { index: true, photos: 4, is_admin: true, can_link: true, can_name: true, can_album: true, me: 'ann' };
+const PREFS = { start: 'timeline', group: 'day', people: true, map: true, on_this_day: true, memories: true };
+const click = (el, opts = {}) =>
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...opts }));
+
+/** A library of four photos over three days of one month; the next months only for Memories. */
+function library(months = [{ month: '2026-10', count: 4, places: ['Halifax'], covers: [1, 2] }]) {
+  answers['/api/photos/timeline/months'] = { total: 4, months };
+  answers['/api/photos/timeline'] = (url) => {
+    const q = new URLSearchParams(url.split('?')[1]);
+    const off = Number(q.get('offset'));
+    if (off >= 4) return { total: 5, next_offset: null, days: [{ date: '2026-07-04', count: 1, items: [photo(5)] }] };
+    return {
+      total: 4,
+      next_offset: null,
+      days: [
+        { date: '2026-10-08', count: 2, items: [photo(1), photo(2)] },
+        { date: '2026-10-07', count: 1, items: [photo(3, { asleep: true })] },
+        { date: '2026-10-01', count: 1, items: [photo(4)] },
+      ],
+    };
+  };
+}
+
+const open = async (ov = {}, prefs = {}, opts = {}) => {
+  answers['/api/photos/overview'] = { ...OV, prefs: { ...PREFS, ...prefs }, ...ov };
+  await app.openPhotos(opts);
+  await flush();
+};
+const tiles = () => /** @type {HTMLElement[]} */ ([...view().querySelectorAll('.pa-tile[data-i]')]);
+const tile = (n) => /** @type {HTMLElement} */ (view().querySelector(`.pa-tile[data-i="${n}"]`));
+const bar = () => /** @type {HTMLElement} */ (document.querySelector('[data-pa-selbar]'));
+
+beforeEach(() => {
+  calls.length = 0;
+  toasts.length = 0;
+  answers = { 'PUT /api/photos/settings/me': (_u, body) => ({ me: body }) };
+  document.body.innerHTML = '';
+  document.body.className = '';
+  viewer.mockClear();
+  shareLink.mockClear();
+  app.S.view = 'timeline';
+  app.S.pick = null;
+  app.S.started = true;
+  tl.Z.zoom = '';
+  sel.stopSelect();
+  library();
+});
+afterEach(() => {
+  tl.stopTimeline();
+  sel.stopSelect();
+  document.body.className = '';
+  vi.useRealTimers();
+});
+
+describe('the sidebar', () => {
+  it('keeps each collection only for those who can use it', () => {
+    expect(nav.hiddenViews(null)).toEqual([]);
+    expect(nav.hiddenViews(PREFS, { faces: { enabled: false }, is_admin: false })).toEqual(['people', 'albums']);
+    // an administrator keeps People: Photo settings turns it on from there
+    expect(nav.hiddenViews(PREFS, { faces: { enabled: false }, is_admin: true })).toEqual(['albums']);
+    expect(nav.hiddenViews({ ...PREFS, people: false, map: false, year_albums: true }, null)).toEqual([
+      'people',
+      'map',
+    ]);
+    expect(nav.hiddenViews({ ...PREFS, on_this_day: false }, null)).toEqual(['albums']); // the trips stay
+    expect(nav.hiddenViews({ ...PREFS, on_this_day: false, memories: false }, null)).toContain('memories');
+    expect(nav.hiddenViews(PREFS, null, { things: 0 })).toContain('things');
+    expect(nav.hiddenViews(PREFS, null, { things: 3 })).not.toContain('things');
+  });
+
+  it('marks the view shown, counts what the app has, and drops Things when Kib named nothing', async () => {
+    answers['/api/photos/albums'] = { places: [{ key: 'a' }, { key: 'b' }], things: [] };
+    answers['/api/photos/shared-albums'] = { albums: [{ id: 'a1', title: 'Summer' }] };
+    await open({ favourites: 3, faces: { enabled: false } }, {}, {});
+    expect(item('timeline').getAttribute('aria-current')).toBe('page');
+    expect(item('timeline').hasAttribute('data-focus-first')).toBe(true);
+    const count = (v) => item(v).querySelector('.pa-nav-count').textContent;
+    expect([count('places'), count('shared'), count('favourites'), count('people')]).toEqual(['2', '1', '3', '']);
+    expect(item('things').hidden).toBe(true);
+    expect(item('people').hidden).toBe(false); // an administrator
+    expect(calls.filter((c) => c[1] === '/api/photos/albums')).toHaveLength(1);
+    item('places').click();
+    await flush();
+    expect(item('places').getAttribute('aria-current')).toBe('page');
+    expect(item('timeline').getAttribute('aria-current')).toBeNull();
+    expect(calls.filter((c) => c[1] === '/api/photos/albums')).toHaveLength(1); // the counts' answer is reused
+    await open({ is_admin: false, faces: { enabled: false } });
+    expect(item('people').hidden).toBe(true);
+  });
+
+  it('lands old links on their new places: Timeline is the Library, On this day is in Memories', async () => {
+    answers['/api/photos/on-this-day'] = { years: [] };
+    await open({}, {}, { view: 'timeline' });
+    expect(app.S.view).toBe('timeline');
+    await open({}, {}, { view: 'onthisday' });
+    expect(app.S.view).toBe('memories');
+    expect(item('memories').getAttribute('aria-current')).toBe('page');
+    await open({}, {}, { view: 'library' });
+    expect(app.S.view).toBe('timeline');
+    await open({}, { year_albums: true }, { view: 'albums' });
+    expect(app.S.view).toBe('albums');
+    answers['/api/photos/favourites'] = { total: 0, next_offset: null, days: [] };
+    await open({}, {}, { view: 'favourites' });
+    expect(view().textContent).toMatch(/No favourites yet/);
+    expect(calls.some((c) => c[1] === '/api/photos/favourites?offset=0&limit=300')).toBe(true);
+  });
+
+  it('keeps only its icons in a narrow window, and gives way to tabs on a phone', async () => {
+    expect([nav.layoutFor(0), nav.layoutFor(1000), nav.layoutFor(700), nav.layoutFor(500)]).toEqual([
+      'full',
+      'full',
+      'icons',
+      'tabs',
+    ]);
+    expect(nav.layoutFor(1200, true)).toBe('tabs');
+    await open();
+    Object.defineProperty(win(), 'clientWidth', { value: 640, configurable: true });
+    expect(nav.fitLayout(win())).toBe('icons');
+    expect(win().classList.contains('pa-is-icons')).toBe(true);
+    expect(document.querySelector('[data-pa-tabs]').hidden).toBe(true);
+    // the search field leaves with the names: its button opens the search in the view
+    document.querySelector('[data-pa-search-open]').click();
+    await flush();
+    expect(app.S.view).toBe('search');
+    expect(view().querySelector('[data-pa-search-tab] input')).toBe(document.activeElement);
+    Object.defineProperty(win(), 'clientWidth', { value: 420, configurable: true });
+    expect(nav.fitLayout(win())).toBe('tabs');
+    expect(document.querySelector('[data-pa-tabs]').hidden).toBe(false);
+  });
+});
+
+describe('the phone tabs', () => {
+  it('Library · Collections · Search: tiles for the collections, search full screen', async () => {
+    document.body.classList.add('phone-shell');
+    answers['/api/photos/albums'] = { places: [{ key: 'a' }], things: [{ key: 't' }] };
+    answers['/api/photos/search'] = { total: 1, next_offset: null, days: [{ date: '2026-10-08', items: [photo(1)] }] };
+    await open({ faces: { enabled: false }, is_admin: false }, { map: false });
+    const tabs = [...document.querySelectorAll('[data-pa-tab]')];
+    expect(tabs.map((b) => b.textContent.trim())).toEqual(['Library', 'Collections', 'Search']);
+    expect(document.querySelector('[data-pa-tabs]').hidden).toBe(false);
+    expect(document.querySelector('[data-pa-tab="timeline"]').getAttribute('aria-current')).toBe('page');
+    expect(document.querySelectorAll('[data-focus-first]')).toHaveLength(1); // the tab, not the hidden sidebar
+    expect(document.querySelector('[data-focus-first]').dataset.paTab).toBe('timeline');
+    document.querySelector('[data-pa-tab="collections"]').click();
+    await flush();
+    const shown = [...view().querySelectorAll('[data-open]')].map((b) => b.dataset.open);
+    expect(shown).not.toContain('people'); // faces are off
+    expect(shown).not.toContain('map'); // turned off
+    expect(shown).not.toContain('timeline');
+    expect(shown).toContain('folders');
+    expect(view().querySelector('[data-open="places"] .pa-ctile-count').textContent).toBe('1');
+    view().querySelector('[data-open="places"]').click();
+    await flush();
+    expect(app.S.view).toBe('places');
+    expect(document.querySelector('[data-pa-tab="collections"]').getAttribute('aria-current')).toBe('page');
+    document.querySelector('[data-pa-tab="search"]').click();
+    await flush();
+    const form = view().querySelector('[data-pa-search-tab]');
+    form.querySelector('input').value = 'beach';
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(view().textContent).toMatch(/Photos with “beach”/);
+    expect(view().querySelector('[data-pa-search-tab] input').value).toBe('beach'); // the field stays over the results
+    expect(document.querySelector('[data-pa-tab="search"]').getAttribute('aria-current')).toBe('page');
+  });
+
+  it('their rules: 44 px or more, clear of the home bar, the same size whichever is shown', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const css = readFileSync(resolve(__dirname, '..', 'styles/photos-app-lazy.css'), 'utf8');
+    const rule = (sel) => css.match(new RegExp(`\\n${sel.replace(/[.[\]]/g, '\\$&')} \\{[^}]*\\}`))?.[0] || '';
+    expect(Number(rule('.pa-tab').match(/min-height: (\d+)px/)[1])).toBeGreaterThanOrEqual(44);
+    expect(rule('.pa-tabs')).toContain('env(safe-area-inset-bottom');
+    expect(rule('.pa-tab.is-active')).not.toMatch(/font-weight|padding|border|font-size|height/);
+    expect(css).toMatch(/\.pa-is-tabs \.pa-sel-act \{[^}]*min-height: 44px/);
+  });
+});
+
+describe('Memories', () => {
+  const TRIP = [
+    { month: '2026-10', count: 4, places: ['Halifax'], covers: [1, 2] },
+    { month: '2026-07', count: 1, places: ['Lunenburg'], covers: [5] },
+    { month: '2026-05', count: 0, places: ['Halifax'], covers: [] },
+  ];
+
+  it('finds trips away from home and On this day, with covers from the index alone', () => {
+    const months = mem.monthsOf({ months: TRIP });
+    expect(mem.homeOf(months)).toBe('Halifax');
+    expect(mem.tripsOf(months).map((x) => [x.m.key, x.at])).toEqual([['2026-07', 4]]);
+    const list = mem.memoriesFrom(
+      { date: '12-08', years: [{ year: 2019, years_ago: 7, count: 2, items: [photo(9, { thumb: false }), photo(8)] }] },
+      months
+    );
+    expect(list.map((m) => [m.title, m.sub, m.cover])).toEqual([
+      ['On this day · 2019', '7 years ago', 8],
+      ['Lunenburg', 'July 2026', 5],
+    ]);
+    expect(mem.memoriesFrom({ skipped: true, years: [{ year: 2019, items: [] }] }, [])).toEqual([]);
+    expect(String(mem.rowHtml([]))).toBe('');
+  });
+
+  it('shows a row over the Library that opens its photos, and never asks for an original', async () => {
+    library(TRIP);
+    answers['/api/photos/on-this-day'] = {
+      date: '12-08',
+      years: [{ year: 2019, years_ago: 7, count: 1, items: [photo(9)] }],
+    };
+    await open();
+    await vi.waitFor(() => expect(view().querySelectorAll('.pa-mem')).toHaveLength(2));
+    const srcs = [...view().querySelectorAll('.pa-memories img')].map((i) => i.getAttribute('src'));
+    expect(srcs).toEqual(['/api/media/thumbnail/9', '/api/media/thumbnail/5']);
+    expect(calls.some((c) => /\/api\/fs\/(preview|download)/.test(c[1]))).toBe(false);
+    view().querySelector('[data-mem="1"]').click();
+    await flush();
+    expect(calls.map((c) => c[1])).toContain('/api/photos/timeline?offset=4&limit=1&group=day');
+    expect(view().querySelector('.pa-title').textContent).toBe('Lunenburg');
+    expect(tiles()).toHaveLength(1);
+    view().querySelector('[data-pa-back]').click();
+    await flush();
+    expect(app.S.view).toBe('timeline');
+    // read once per opening: the Library drawn again uses them at once
+    expect(calls.filter((c) => c[1].startsWith('/api/photos/on-this-day'))).toHaveLength(1);
+    expect(view().querySelectorAll('.pa-mem')).toHaveLength(2);
+  });
+
+  it('is left out when there is none, and the switch in the view options keeps the choice', async () => {
+    answers['/api/photos/on-this-day'] = { years: [] };
+    await open();
+    expect(view().querySelector('.pa-memories')).toBeNull();
+    library(TRIP);
+    answers['/api/photos/on-this-day'] = { years: [] };
+    await open();
+    await vi.waitFor(() => expect(view().querySelector('.pa-memories')).not.toBeNull());
+    const memset = /** @type {HTMLElement} */ (document.querySelector('[data-pa-memset]'));
+    expect(memset.getAttribute('aria-checked')).toBe('true');
+    memset.click();
+    expect(calls.filter((c) => c[0] === 'PUT').at(-1)[2]).toEqual({ memories: false });
+    expect(memset.getAttribute('aria-checked')).toBe('false');
+    expect(view().querySelector('.pa-memories')).toBeNull();
+    memset.click();
+    expect(calls.filter((c) => c[0] === 'PUT').at(-1)[2]).toEqual({ memories: true });
+    expect(view().querySelector('.pa-memories')).not.toBeNull();
+    // turned off: not even asked for
+    calls.length = 0;
+    await open({}, { memories: false });
+    expect(calls.some((c) => c[1].startsWith('/api/photos/on-this-day'))).toBe(false);
+    expect(view().querySelector('.pa-memories')).toBeNull();
+  });
+});
+
+describe('selecting', () => {
+  const ready = async (ov = {}) => {
+    await open(ov);
+    await vi.waitFor(() => expect(tiles()).toHaveLength(4));
+  };
+
+  it('Select, a click, Shift for a range, a day’s circle and Escape', async () => {
+    await ready();
+    const btn = /** @type {HTMLElement} */ (document.querySelector('[data-pa-select]'));
+    expect(btn.textContent).toBe('Select');
+    btn.click();
+    expect(btn.getAttribute('aria-pressed')).toBe('true');
+    expect(win().classList.contains('pa-is-selecting')).toBe(true);
+    expect(bar().hidden).toBe(false);
+    expect(bar().querySelector('[role="status"]').textContent).toBe('0 selected');
+    expect(bar().querySelector('[data-sel-act="download"]').disabled).toBe(true);
+    expect(bar().querySelector('[data-sel-act="download"]').title).toMatch(/Select photos first/);
+    click(tile(0));
+    expect(tile(0).getAttribute('aria-pressed')).toBe('true');
+    expect(tile(1).getAttribute('aria-pressed')).toBe('false');
+    click(tile(3), { shiftKey: true });
+    expect(tiles().map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'true', 'true', 'true']);
+    const status = bar().querySelector('[role="status"]');
+    expect(status.textContent).toBe('4 selected');
+    expect(bar().querySelector('[role="status"]')).toBe(status); // one live region, kept
+    expect(viewer).not.toHaveBeenCalled();
+    const day = /** @type {HTMLElement} */ (view().querySelector('[data-dsel]'));
+    expect(day.getAttribute('aria-pressed')).toBe('true');
+    click(day); // all of the day were ticked: the circle unticks them
+    expect([tile(0), tile(1)].map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+    expect(day.getAttribute('aria-pressed')).toBe('false');
+    win().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(bar().hidden).toBe(true);
+    expect(tile(0).hasAttribute('aria-pressed')).toBe(false);
+    expect(btn.getAttribute('aria-pressed')).toBe('false');
+    click(tile(0));
+    await vi.waitFor(() => expect(viewer).toHaveBeenCalled()); // a click opens again
+  });
+
+  it('starts with Ctrl/⌘-click, a tile’s circle, a day’s circle or a long press', async () => {
+    await ready();
+    click(tile(1), { ctrlKey: true });
+    expect(sel.selecting()).toBe(true);
+    expect(tile(1).getAttribute('aria-pressed')).toBe('true');
+    click(tile(1), { metaKey: true });
+    expect(tile(1).getAttribute('aria-pressed')).toBe('false');
+    sel.stopSelect();
+    click(tile(2).querySelector('.pa-tcheck'));
+    expect(sel.SEL.chosen.has(photo(3).path)).toBe(true);
+    sel.stopSelect();
+    click(view().querySelectorAll('[data-dsel]')[0]);
+    expect([...sel.SEL.chosen]).toEqual([photo(1).path, photo(2).path]);
+    sel.stopSelect();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const down = new Event('pointerdown', { bubbles: true });
+    Object.assign(down, { pointerType: 'touch', clientX: 5, clientY: 5 });
+    tile(3).dispatchEvent(down);
+    vi.advanceTimersByTime(tl.LONG_PRESS + 10);
+    vi.useRealTimers();
+    expect(sel.SEL.chosen.has(photo(4).path)).toBe(true);
+    click(tile(3)); // the click that ends the press neither opens nor unticks
+    expect(sel.SEL.chosen.has(photo(4).path)).toBe(true);
+    expect(viewer).not.toHaveBeenCalled();
+  });
+
+  it('adds to an album, marks favourites, shares one photo, downloads and moves to the bin', async () => {
+    answers['/api/photos/shared-albums'] = { albums: [{ id: 'a1', title: 'Summer' }] };
+    answers['POST /api/photos/shared-albums/a1/photos'] = {
+      added: [photo(1).path],
+      skipped: [{ path: photo(2).path }],
+    };
+    answers['PUT /api/fs/photo/meta'] = (url) => {
+      if (url.includes('p2.jpg')) throw new Error('read only');
+      return {};
+    };
+    answers['POST /api/fs/delete'] = { results: [{ ok: true }, { ok: false, error: 'refused' }] };
+    const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
+    await ready();
+    sel.startSelect();
+    click(tile(0));
+    bar().querySelector('[data-sel-act="link"]').click();
+    await vi.waitFor(() => expect(shareLink).toHaveBeenCalledWith(photo(1).path, 'p1.jpg'));
+    bar().querySelector('[data-sel-act="download"]').click();
+    expect(opened.mock.calls.at(-1)[0]).toContain('/api/fs/download?path=%2Fmnt%2Fuser%2FPhotos%2Fp1.jpg');
+    click(tile(1));
+    expect(bar().querySelector('[data-sel-act="link"]').disabled).toBe(true); // one photo at a time
+    expect(bar().querySelector('[data-sel-act="link"]').title).toMatch(/one photo at a time/);
+    bar().querySelector('[data-sel-act="download"]').click();
+    expect(opened.mock.calls.at(-1)[0]).toContain('/api/fs/download-zip?paths=%2Fmnt%2Fuser%2FPhotos%2Fp1.jpg&paths=');
+    bar().querySelector('[data-sel-act="album"]').click();
+    await flush();
+    bar().querySelector('[data-album="a1"]').click();
+    await flush();
+    expect(calls.find((c) => c[1] === '/api/photos/shared-albums/a1/photos')[2]).toEqual({
+      paths: [photo(1).path, photo(2).path],
+    });
+    expect(toasts.map((x) => x[0])).toEqual(
+      expect.arrayContaining(['1 photo added', expect.stringMatching(/not added.*: 1$/)])
+    );
+    expect(sel.selecting()).toBe(false);
+
+    sel.startSelect();
+    click(tile(0));
+    click(tile(1));
+    bar().querySelector('[data-sel-act="fav"]').click();
+    await flush();
+    const puts = calls.filter((c) => c[0] === 'PUT' && c[1].startsWith('/api/fs/photo/meta'));
+    expect(puts.map((c) => [c[1], c[2]])).toEqual([
+      ['/api/fs/photo/meta?path=%2Fmnt%2Fuser%2FPhotos%2Fp1.jpg', { favourite: true }],
+      ['/api/fs/photo/meta?path=%2Fmnt%2Fuser%2FPhotos%2Fp2.jpg', { favourite: true }],
+    ]);
+    expect(toasts.slice(-2)).toEqual([
+      ['Marked as favourites: 1', 'success'],
+      ['Photos that could not be changed: 1', 'warn'],
+    ]);
+
+    sel.startSelect();
+    click(tile(0));
+    click(tile(3));
+    bar().querySelector('[data-sel-act="bin"]').click();
+    await flush();
+    expect(toast.showDangerConfirm.mock.calls.at(-1)[1]).toMatch(/Photos: 2\. They go to the Recycle Bin/);
+    expect(calls.find((c) => c[1] === '/api/fs/delete')[2]).toEqual({ paths: [photo(1).path, photo(4).path] });
+    expect(toasts.slice(-2)).toEqual([
+      ['Moved to the Recycle Bin: 1', 'success'],
+      ['Photos that could not be changed: 1', 'warn'],
+    ]);
+    opened.mockRestore();
+  });
+
+  it('asks first when a photo sleeps, and offers each person only what they may do', async () => {
+    const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
+    await ready();
+    sel.startSelect();
+    click(tile(2)); // on a sleeping drive
+    toast.showConfirmToast.mockClear();
+    bar().querySelector('[data-sel-act="download"]').click();
+    expect(toast.showConfirmToast.mock.calls[0][1]).toMatch(/Photos asleep: 1\. This wakes their drive/);
+    expect(opened).toHaveBeenCalledTimes(1);
+    sel.stopSelect();
+    const acts = () => [...bar().querySelectorAll('[data-sel-act]')].map((b) => b.dataset.selAct);
+    await ready({ can_album: false, can_link: false }); // a guest
+    sel.startSelect();
+    expect(acts()).toEqual(['download']);
+    sel.stopSelect();
+    await ready({ can_link: false }); // a kid
+    sel.startSelect();
+    expect(acts()).toEqual(['album', 'fav', 'download', 'bin']);
+    opened.mockRestore();
+  });
+
+  it('works in a list view too: Ctrl-click, Shift range and the day’s circle', async () => {
+    answers['/api/photos/favourites'] = {
+      total: 3,
+      next_offset: null,
+      days: [
+        { date: '2026-10-08', count: 2, items: [photo(1), photo(2)] },
+        { date: '2026-10-01', count: 1, items: [photo(4)] },
+      ],
+    };
+    await open({}, {}, { view: 'favourites' });
+    click(tile(0), { ctrlKey: true });
+    click(tile(2), { shiftKey: true });
+    expect(tiles().map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'true', 'true']);
+    const day = /** @type {HTMLElement} */ (view().querySelector('[data-dsel-range="2-2"]'));
+    expect(day.getAttribute('aria-pressed')).toBe('true');
+    click(day);
+    expect(tile(2).getAttribute('aria-pressed')).toBe('false');
+    item('places').click(); // another view: the selection ends
+    await flush();
+    expect(sel.selecting()).toBe(false);
+  });
+});
+
+describe('what is happening', () => {
+  it('says that Kib reads (the folder to administrators), or that folders wait for a drive', () => {
+    expect(String(statusHtml({ state: 'reading', files: 12, folder: 'Trips' }))).toMatch(
+      /Kib is reading photos in Trips\. Files read so far: 12\./
+    );
+    expect(String(statusHtml({ state: 'reading', files: 3 }))).toMatch(
+      /Kib is reading photos\. Files read so far: 3\./
+    );
+    expect(String(statusHtml({ state: 'waiting', waiting: 2 }))).toMatch(/waiting for their drive to wake: 2/);
+    expect(String(statusHtml({ state: 'idle' }))).toBe('');
+    expect(String(statusHtml(null))).toBe('');
+  });
+
+  it('puts the line over the Library and over an empty one', async () => {
+    await open({ reading: { state: 'reading', files: 7 } });
+    expect(view().querySelector('.pa-status').textContent).toMatch(/Files read so far: 7/);
+    await open({ photos: 0, reading: { state: 'waiting', waiting: 1 } });
+    expect(view().querySelector('.pa-status').textContent).toMatch(/waiting for their drive/);
+    expect(view().querySelector('[data-pa-add-folders]')).not.toBeNull();
+  });
+});

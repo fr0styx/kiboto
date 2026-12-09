@@ -104,14 +104,29 @@ describe('opening the window', () => {
     expect(win.querySelector('[data-focus-first]').dataset.view).toBe('people');
   });
 
-  it('has no folder item in the sidebar: Folders sits beside Timeline, behind one switch', () => {
+  it('lists the Library, then the Collections under their heading; each icon is named', () => {
     const box = document.createElement('div');
     box.innerHTML = app.windowHtml();
-    const words = [...box.querySelectorAll('.pa-nav-item')].map((b) => b.textContent.trim());
-    expect(words).toContain('Timeline');
-    expect(words).not.toContain('Pick a folder');
-    expect(words).not.toContain('Folders');
-    expect(box.querySelectorAll('.pa-nav-item svg.pa-nav-ic').length).toBe(app.VIEWS.length);
+    const items = [...box.querySelectorAll('.pa-nav-item[data-view]')];
+    expect(items.map((b) => b.dataset.view)).toEqual(app.VIEWS);
+    expect(items.map((b) => b.querySelector('.pa-nav-label').textContent)).toEqual([
+      'Library',
+      'Memories',
+      'People',
+      'Places',
+      'Things',
+      'Map',
+      'Albums',
+      'Shared albums',
+      'Look-alikes',
+      'Folders',
+      'Favourites',
+    ]);
+    expect(box.querySelector('.pa-nav-h').textContent).toBe('Collections');
+    expect(box.querySelector('.pa-nav-coll [data-view="timeline"]')).toBeNull(); // the Library is above them
+    expect(box.querySelectorAll('.pa-nav-item[data-view] svg.pa-nav-ic').length).toBe(app.VIEWS.length);
+    for (const b of items) expect(b.getAttribute('title')).toBe(b.querySelector('.pa-nav-label').textContent);
+    expect(box.textContent).not.toContain('Pick a folder');
   });
 });
 
@@ -291,11 +306,17 @@ describe('the Photos and Videos desktop icons', () => {
   });
 });
 
-describe('the phone strip', () => {
-  it('never changes its items’ size with the view shown, and the view scrolls by itself', () => {
+describe('the phone tabs', () => {
+  it('never change size with the view shown, are 44 px or taller, and the view scrolls by itself', () => {
     const css = src('styles/photos-app-lazy.css');
     const active = css.match(/\.pa-nav-item\.is-active \{[^}]*\}/)[0];
     expect(active).not.toMatch(/font-weight|padding|border-width|font-size/); // same width and height as the others
+    const tab = css.match(/\n\.pa-tab \{[^}]*\}/)[0];
+    expect(Number(tab.match(/min-height: (\d+)px/)[1])).toBeGreaterThanOrEqual(44);
+    expect(css.match(/\.pa-tab\.is-active \{[^}]*\}/)[0]).not.toMatch(/font-weight|padding|border|font-size|height/);
+    expect(css.match(/\n\.pa-tabs \{[^}]*\}/)[0]).toContain('env(safe-area-inset-bottom'); // clear of the home bar
+    const phone = css.slice(css.indexOf('@media (max-width: 768px)'));
+    expect(phone.match(/\.pa-nav-item, \.pa-input, \.pa-sel-act, \.pa-sel-btn \{ min-height: 44px; \}/)).not.toBeNull();
     expect(css.match(/\.pa-main \{[^}]*\}/)[0]).toContain('min-height: 0'); // the view scrolls, not the window
     expect(css.match(/\.pa-view \{[^}]*\}/)[0]).toMatch(/overflow-y: auto;.*overscroll-behavior: contain/);
   });

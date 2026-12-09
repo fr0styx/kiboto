@@ -66,12 +66,15 @@ def _can_link(principal: AuthenticatedPrincipal) -> bool:
 @router.get("/photos/overview", dependencies=[READ])
 async def photos_overview(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """What the app starts from: whether Kib's index is there and how many photos it holds for this
-    person, whether people grouping is on (and a face model is here), and what the person may do."""
+    person, how many of them are their favourites, whether Kib reads now (the Library's status
+    line), whether people grouping is on (and a face model is here), and what the person may do."""
     found = await asyncio.to_thread(photo_library.overview, principal)
     admin = photo_albums.is_admin(principal)
     faces = await asyncio.to_thread(photo_faces.status, False)
     return {
         **found,
+        "favourites": await asyncio.to_thread(photo_library.favourite_count, principal) if found["index"] else 0,
+        "reading": await asyncio.to_thread(photo_folders.reading, admin),
         "faces": faces,
         "is_admin": admin,
         "can_link": _can_link(principal),
@@ -168,6 +171,15 @@ async def photos_album(
         raise HTTPException(status_code=400, detail=str(e)) from None
 
 
+@router.get("/photos/favourites", dependencies=[READ])
+async def photos_favourites(
+    offset: int = 0, limit: int = 200, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """The person's favourite photos (the viewer's star), by day, a page at a time: only photos in
+    the index that their library shows, so no drive wakes."""
+    return await asyncio.to_thread(photo_library.favourites, principal, offset, limit)
+
+
 @router.get("/photos/map", dependencies=[READ])
 async def photos_map(cell: float | None = None, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Where the photos were taken, in squares of `cell` degrees (the person's level of detail
@@ -209,6 +221,7 @@ class PhotosPrefsIn(BaseModel):
     link_days: int | None = None
     link_password: bool | None = None
     square: bool | None = None
+    memories: bool | None = None
     folder: str | None = Field(default=None, max_length=photo_settings.MAX_FOLDER)
 
 

@@ -1,9 +1,11 @@
 // Photos: an app of its own (in the dock, and "Photos" in File Explorer's sidebar). It reads Kib's
-// photo index, never a drive: the timeline (justified rows, Years · Months · Days, a date scrubber:
-// timeline.js), On this day, places and things, a map, people
-// (off until an administrator turns it on), shared family albums and search. Timeline and Folders
-// share one switch: Folders walks the folders Photos reads (folders.js). A photo opens in the
-// picture viewer; one on a sleeping drive asks first.
+// photo index, never a drive. The sidebar (nav.js) has search, the Library (the timeline: justified
+// rows, Years · Months · Days, a date scrubber, a row of Memories on top: timeline.js, memories.js)
+// and the Collections: Memories, People (off until an administrator turns it on), Places, Things,
+// Map, Albums, Shared albums, Look-alikes, Folders (folders.js) and Favourites. On a phone they are
+// tabs at the bottom: Library · Collections · Search. Photos can be selected to add to an album,
+// mark, share, download or move to the bin (select.js). A photo opens in the picture viewer; one on
+// a sleeping drive asks first.
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
@@ -22,19 +24,37 @@ import {
   paintTiles,
   tileHtml,
 } from './grid.js';
-import { renderFolders, switchHtml } from './folders.js';
+import { renderFolders } from './folders.js';
 import { renderPeople } from './people.js';
 import { renderShared } from './shared-albums.js';
-import { renderTimeline, stopTimeline } from './timeline.js';
+import { current as currentTimeline, renderTimeline, stopTimeline } from './timeline.js';
+import { renderAlbums, renderFavourites, renderMemories, renderTiles, statusHtml } from './collections.js';
+import { bindCards, loadMemories, rowHtml } from './memories.js';
+import {
+  ALIASES,
+  COLLECTIONS,
+  LIBRARY,
+  PHONE_VIEWS,
+  fitLayout,
+  hiddenViews as hiddenFor,
+  label as navLabel,
+  navHtml,
+  paintCounts,
+  tabOf,
+  tabsHtml,
+} from './nav.js';
+import { SEL, chooseClick, chooseDay, drawBar, selecting, startSelect, stopSelect, useHooks } from './select.js';
 import '../../styles/photos-app-lazy.css';
 import { signedUrl } from '../../signed-url.js';
 
 const WIN_ID = 'photos-window';
 const DOCK_ID = 'photos';
-export const VIEWS = ['timeline', 'onthisday', 'places', 'things', 'map', 'same', 'people', 'shared'];
-/** Views with no sidebar item of their own: Folders sits under Timeline, behind the switch. */
-const SHOWN_UNDER = /** @type {Record<string, string>} */ ({ folders: 'timeline' });
-const known = (/** @type {string|undefined} */ v) => Boolean(v && (VIEWS.includes(v) || v in SHOWN_UNDER));
+/** The sidebar's views: the Library, then the Collections. */
+export const VIEWS = [LIBRARY, ...COLLECTIONS];
+const known = (/** @type {string|undefined} */ v) =>
+  Boolean(v && (VIEWS.includes(v) || v in ALIASES || PHONE_VIEWS.includes(v)));
+/** A view asked for by an older name (Timeline, On this day) is the one that took it in. */
+const resolve = (/** @type {string} */ v) => ALIASES[v] || v;
 
 /** The state of the open window. */
 export const S = {
@@ -49,6 +69,18 @@ export const S = {
   opens: 0, // openPhotos calls: a later one takes over from an earlier one still loading the overview
   /** @type {{view: string, then?: () => void, blind: boolean}|null} the view drawn last, and whether without the overview */
   drawn: null,
+  /** @type {Promise<any>|null} the places and things (one answer for their views and the counts) */
+  albumsP: null,
+  /** @type {Record<string, number|undefined>} the counts beside the collections */
+  counts: {},
+  /** @type {number|null} how many things Kib named (none: Things leaves the list) */
+  things: null,
+  /** @type {any[]|null} the memories over the Library (null: not read yet) */
+  memories: null,
+  /** @type {any[]|null} the timeline's months, as the Library read them */
+  months: null,
+  /** @type {any[]} the photos of the grid shown (not the timeline's), in their data-i order */
+  items: [],
 };
 
 /** A new view starts drawing: anything still loading for an older one is dropped when it answers. */
@@ -56,33 +88,7 @@ export const turn = () => ++S.seq;
 /** Whether the view that took turn `n` is still the one shown. */
 export const isCurrent = (/** @type {number} */ n) => n === S.seq;
 
-/** Each view's icon in the sidebar (from the shared icon sprite, as Settings' sidebar has them). */
-const NAV_ICONS = /** @type {Record<string, string>} */ ({
-  timeline: 'image',
-  onthisday: 'calendar',
-  places: 'map-pin',
-  things: 'tag',
-  map: 'map',
-  same: 'files', // Photos that look the same (D3)
-  people: 'users',
-  shared: 'folders',
-});
-
-function navLabel(/** @type {string} */ view) {
-  const words = {
-    timeline: () => t('photos.nav_timeline', 'Timeline'),
-    onthisday: () => t('photos.nav_onthisday', 'On this day'),
-    places: () => t('photos.nav_places', 'Places'),
-    things: () => t('photos.nav_things', 'Things'),
-    map: () => t('photos.nav_map', 'Map'),
-    same: () => t('fsp.look_alike', 'Photos that look the same'),
-    people: () => t('photos.nav_people', 'People'),
-    shared: () => t('photos.nav_shared', 'Shared albums'),
-  };
-  return /** @type {Record<string, () => string>} */ (words)[view]?.() || view;
-}
-
-/** The window's markup: the views on the left (a row of tabs on a phone), the view on the right. */
+/** The window's markup: the sidebar on the left (tabs at the bottom on a phone), the view on the right. */
 export function windowHtml() {
   const ctl = (
     /** @type {string} */ act,
@@ -109,16 +115,7 @@ export function windowHtml() {
       </div>
     </div>
     <div class="pa-layout">
-      <nav class="pa-nav" data-i18n-aria-label="photos.title" aria-label="${t('photos.title', 'Photos')}">
-        <form class="pa-search" role="search" data-pa-search>
-          <input type="search" class="pa-input" name="q" maxlength="200" placeholder="${t('photos.search', 'Search photos')}"
-            data-i18n-aria-label="photos.search" aria-label="${t('photos.search', 'Search photos')}" />
-        </form>
-        ${VIEWS.map(
-          (v) =>
-            html`<button type="button" class="pa-nav-item" data-view="${v}"><svg class="zi pa-nav-ic" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-${NAV_ICONS[v]}" /></svg><span>${navLabel(v)}</span></button>`
-        )}
-      </nav>
+      <nav class="pa-nav" data-i18n-aria-label="photos.title" aria-label="${t('photos.title', 'Photos')}">${navHtml()}</nav>
       <main class="pa-main" tabindex="-1">
         <div class="pa-pickbar" data-pa-pickbar hidden></div>
         <div class="pa-tools" data-pa-tools hidden></div>
@@ -127,8 +124,10 @@ export function windowHtml() {
           <div class="pa-mbar" data-pa-mbar aria-hidden="true" hidden></div>
           <div class="pa-scrub-host" data-pa-scrub hidden></div>
         </div>
+        <div class="pa-selbar" data-pa-selbar role="toolbar" data-i18n-aria-label="phb.sel_bar" aria-label="${t('phb.sel_bar', 'Selected photos')}" hidden></div>
       </main>
     </div>
+    ${tabsHtml()}
   </div>`;
 }
 
@@ -162,32 +161,64 @@ function ensureWindow() {
   w.querySelectorAll('[data-view]').forEach((b) =>
     b.addEventListener('click', () => setView(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.view)))
   );
+  w.querySelectorAll('[data-pa-tab]').forEach((b) =>
+    b.addEventListener('click', () => setView(/** @type {HTMLElement} */ (b).dataset.paTab || LIBRARY))
+  );
+  w.querySelector('[data-pa-search-open]')?.addEventListener('click', () => setView('search'));
   w.querySelector('[data-pa-search]')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const q = /** @type {HTMLInputElement} */ (w.querySelector('[data-pa-search] input')).value.trim();
     if (q) search(q);
+  });
+  w.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !selecting()) return;
+    e.stopPropagation(); // Escape leaves choosing, not the window
+    stopSelect();
+  });
+  // the sidebar keeps its icons only in a narrow window, and gives way to tabs on a phone
+  new ResizeObserver(() => {
+    const was = w.classList.contains('pa-is-tabs');
+    fitLayout(w);
+    if (was !== w.classList.contains('pa-is-tabs')) markNav(S.view);
+  }).observe(w);
+  fitLayout(w);
+  useHooks({
+    overview: () => S.overview,
+    changed: selectionChanged,
+    refresh: (why) => {
+      loadCounts(true);
+      if (why === 'bin' || S.view === 'favourites') setView(S.view); // the photos shown changed
+    },
+    openShared: () => setView('shared'),
   });
   makeDraggable(w, w.querySelector('.os-window-header'));
   w.addEventListener('mousedown', () => bringToFront(w));
   return w;
 }
 
+/** Marks the view shown in the sidebar and the tabs; the window's first focus goes to it. */
 function markNav(/** @type {string} */ shown) {
-  const view = SHOWN_UNDER[shown] || shown;
-  document.querySelectorAll(`#${WIN_ID} [data-view]`).forEach((b) => {
-    const on = /** @type {HTMLElement} */ (b).dataset.view === view;
+  const view = resolve(shown);
+  const win = document.getElementById(WIN_ID);
+  const tabs = Boolean(win?.classList.contains('pa-is-tabs'));
+  const mark = (/** @type {Element} */ b, /** @type {boolean} */ on, /** @type {boolean} */ first) => {
     b.classList.toggle('is-active', on);
     // opening or restoring the window puts focus here (window-focus.js), not in the search box
-    b.toggleAttribute('data-focus-first', on);
+    b.toggleAttribute('data-focus-first', on && first);
     if (on) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
-  });
+  };
+  document
+    .querySelectorAll(`#${WIN_ID} [data-view]`)
+    .forEach((b) => mark(b, /** @type {HTMLElement} */ (b).dataset.view === view, !tabs));
+  document
+    .querySelectorAll(`#${WIN_ID} [data-pa-tab]`)
+    .forEach((b) => mark(b, /** @type {HTMLElement} */ (b).dataset.paTab === tabOf(view), tabs));
 }
 
-/** Views the person turned off under For me leave the sidebar. */
+/** Views this person can't use now leave the sidebar (nav.js says which). */
 export function hiddenViews(/** @type {any} */ prefs) {
-  if (!prefs) return [];
-  return [!prefs.people && 'people', !prefs.map && 'map', !prefs.on_this_day && 'onthisday'].filter(Boolean);
+  return hiddenFor(prefs, S.overview, { things: S.things });
 }
 
 /** Puts the person's settings to work: the sidebar, and the view shown drawn again with them. */
@@ -199,7 +230,48 @@ export function applyPrefs(/** @type {any} */ prefs, redraw = true) {
     /** @type {HTMLElement} */ (b).hidden = gone.includes(/** @type {HTMLElement} */ (b).dataset.view || '');
   });
   if (!redraw) return null;
-  return setView(gone.includes(S.view) || !known(S.view) ? 'timeline' : S.view);
+  return setView(gone.includes(S.view) || !known(S.view) ? LIBRARY : S.view);
+}
+
+/** The places and things, read once per opening (their views and the counts share the answer). */
+function albumsOnce() {
+  if (!S.albumsP)
+    S.albumsP = photosApi.albums().then(
+      (res) => {
+        if (!res) S.albumsP = null;
+        return res;
+      },
+      (err) => {
+        S.albumsP = null;
+        throw err;
+      }
+    );
+  return S.albumsP;
+}
+
+/** The counts beside the collections, from answers the app already gets (places, things, shared
+ *  albums, favourites; People has none, a count would read the faces for it); Things leaves the
+ *  list when Kib named nothing. `again` reads the favourites again (after the selection changed them). */
+export async function loadCounts(again = false) {
+  const ov = S.overview;
+  if (!ov) return S.counts;
+  const [albums, shared, fresh] = await Promise.all([
+    albumsOnce().catch(() => null),
+    photosApi.shared().catch(() => null),
+    again ? photosApi.overview().catch(() => null) : null,
+  ]);
+  if (fresh) ov.favourites = fresh.favourites;
+  S.counts = {
+    places: albums?.places?.length,
+    things: albums?.things?.length,
+    shared: shared?.albums?.length,
+    favourites: typeof ov.favourites === 'number' ? ov.favourites : undefined,
+  };
+  S.things = Array.isArray(albums?.things) ? albums.things.length : null;
+  const win = document.getElementById(WIN_ID);
+  if (win) paintCounts(win, S.counts);
+  applyPrefs(S.prefs, false);
+  return S.counts;
 }
 
 /** Opens Photo settings over the app; `tab` "household" for administrators, `section` scrolls to one part. */
@@ -219,7 +291,8 @@ export async function showSettings(/** @type {{tab?: string, section?: string}} 
 const viewEl = () => /** @type {HTMLElement} */ ($('[data-pa-view]'));
 const note = (/** @type {string} */ text, role = 'status') => html`<p class="pa-note" role="${role}">${text}</p>`;
 
-/** The line for a library with no photos: Kib has read none of the person's photos yet. */
+/** The line for a library with no photos: Kib has read none of the person's photos yet (an
+ *  administrator then gets the button that adds folders; anyone else is told whom to ask). */
 export function emptyText(/** @type {any} */ ov) {
   if (ov && ov.index === false)
     return t(
@@ -229,24 +302,11 @@ export function emptyText(/** @type {any} */ ov) {
   return t('phs.empty', 'No photos you can open are in Photos yet. Folders shows what Kib is still reading.');
 }
 
-/** The Timeline | Folders switch: it changes the view and is kept as the person's "Start with". */
-function bindSwitch(/** @type {HTMLElement} */ box) {
-  box.querySelectorAll('[data-pa-mode]').forEach((el) =>
-    el.addEventListener('click', () => {
-      const mode = /** @type {HTMLElement} */ (el).dataset.paMode || 'timeline';
-      if (mode === S.view) return;
-      setView(mode);
-      if (S.prefs?.start === mode) return;
-      if (S.prefs) S.prefs = { ...S.prefs, start: mode };
-      photosApi.setMine({ start: mode }).catch(() => {}); // the view changed; only next time's start is lost
-    })
-  );
-}
-
 /**
  * Shows a list of photos by day, a page at a time ("Show more"), with a Back button when `back`
  * names the view to go back to. Tiles open the photo, or tick it while photos are being chosen.
- * @param {string} title @param {(offset: number) => Promise<any>} load @param {{back?: string, asleepAll?: boolean}} [opts]
+ * @param {string} title @param {(offset: number) => Promise<any>} load
+ * @param {{back?: string, asleepAll?: boolean, empty?: string}} [opts]
  */
 export async function showList(title, load, opts = {}) {
   const my = turn();
@@ -281,7 +341,7 @@ export async function showList(title, load, opts = {}) {
         <span class="pa-count">${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: total })}</span>
       </div>
       ${asleepNoteHtml(items)}
-      ${items.length ? daysHtml(days, 0, S.pick ? S.pick.chosen : null) : emptyHtml(t('photos.list_empty', 'No photos here.'))}
+      ${items.length ? daysHtml(days, 0, chosenSet()) : emptyHtml(opts.empty || t('photos.list_empty', 'No photos here.'))}
       ${next !== null ? html`<button type="button" class="btn-pill-toggle pa-more" data-pa-more>${t('photos.more', 'Show more')}</button>` : ''}`;
     paintTiles(box, items);
     box.querySelector('[data-pa-back]')?.addEventListener('click', () => setView(/** @type {string} */ (opts.back)));
@@ -302,24 +362,85 @@ export async function showList(title, load, opts = {}) {
   return { days, next, total };
 }
 
-/** A tile opens its photo, or (while choosing) ticks it. */
+/** The photos ticked now: those being chosen for an album, or the selection (null: neither). */
+const chosenSet = () => (S.pick ? S.pick.chosen : SEL.chosen);
+
+/**
+ * A click on photo i of `list` that chooses rather than opens: while choosing for an album it ticks
+ * that photo; otherwise the selection decides (select.js). Returns whether it chose.
+ * @param {any[]} list @param {number} i @param {{shiftKey?: boolean, ctrlKey?: boolean, metaKey?: boolean}} e
+ */
+function choose(list, i, e, start = false) {
+  if (!S.pick) return chooseClick(list, i, e, start);
+  const p = list[i];
+  if (!p) return true;
+  if (S.pick.chosen.has(p.path)) S.pick.chosen.delete(p.path);
+  else S.pick.chosen.add(p.path);
+  paintChosen();
+  drawPickBar();
+  return true;
+}
+
+/** The ticks on the tiles shown and the days' circles follow what is chosen. */
+function paintChosen() {
+  currentTimeline()?.paintChosen();
+  const box = $('[data-pa-view]');
+  if (!box) return;
+  const chosen = chosenSet();
+  box.querySelectorAll('.pa-tile[data-i]:not(.pa-jtile)').forEach((el) => {
+    const p = S.items[Number(/** @type {HTMLElement} */ (el).dataset.i)];
+    const on = Boolean(chosen && p && chosen.has(p.path));
+    el.classList.toggle('is-chosen', on);
+    if (chosen) el.setAttribute('aria-pressed', String(on));
+    else el.removeAttribute('aria-pressed');
+  });
+  box.querySelectorAll('[data-dsel-range]').forEach((el) => {
+    const [a, b] = String(/** @type {HTMLElement} */ (el).dataset.dselRange).split('-').map(Number);
+    const day = S.items.slice(a, b + 1);
+    el.setAttribute('aria-pressed', String(Boolean(chosen && day.length && day.every((p) => chosen.has(p.path)))));
+  });
+}
+
+/** The selection started, changed or ended: the window's look, the ticks, the bar and the Select button. */
+function selectionChanged() {
+  const win = document.getElementById(WIN_ID);
+  win?.classList.toggle('pa-is-selecting', selecting());
+  paintChosen();
+  drawBar($('[data-pa-selbar]'));
+  const btn = $('[data-pa-select]');
+  if (btn) btn.setAttribute('aria-pressed', String(selecting()));
+}
+
+/** A tile opens its photo, or chooses it (Ctrl/⌘, its circle, while choosing); a day's circle chooses the day. */
 function bindTiles(/** @type {HTMLElement} */ box, /** @type {any[]} */ items) {
+  S.items = items;
   box.querySelectorAll('.pa-tile[data-i]').forEach((el) =>
-    el.addEventListener('click', () => {
+    el.addEventListener('click', (e) => {
       const i = Number(/** @type {HTMLElement} */ (el).dataset.i);
-      if (!S.pick) {
-        openPhoto(items, i);
-        return;
-      }
-      const p = items[i];
-      if (!p) return;
-      if (S.pick.chosen.has(p.path)) S.pick.chosen.delete(p.path);
-      else S.pick.chosen.add(p.path);
-      el.classList.toggle('is-chosen', S.pick.chosen.has(p.path));
-      el.setAttribute('aria-pressed', String(S.pick.chosen.has(p.path)));
-      drawPickBar();
+      const circle = Boolean(/** @type {Element} */ (/** @type {MouseEvent} */ (e).target).closest?.('.pa-tcheck'));
+      if (choose(items, i, /** @type {MouseEvent} */ (e), circle)) return;
+      openPhoto(items, i);
     })
   );
+  box.querySelectorAll('[data-dsel-range]').forEach((el) =>
+    el.addEventListener('click', () => {
+      const [a, b] = String(/** @type {HTMLElement} */ (el).dataset.dselRange).split('-').map(Number);
+      pickDay(items.slice(a, b + 1));
+    })
+  );
+}
+
+/** A day's circle: the day's photos ticked (or unticked when all were), for an album or the selection. */
+function pickDay(/** @type {any[]} */ day) {
+  if (!S.pick) return chooseDay(day);
+  const all = day.every((p) => S.pick?.chosen.has(p.path));
+  for (const p of day) {
+    if (all) S.pick.chosen.delete(p.path);
+    else S.pick.chosen.add(p.path);
+  }
+  paintChosen();
+  drawPickBar();
+  return undefined;
 }
 
 /** The bar shown while photos are being chosen: how many, Done and Cancel. */
@@ -351,6 +472,7 @@ function drawPickBar() {
 
 /** Choose photos from the library (the timeline); `done` gets their paths. */
 export function pick(/** @type {string} */ title, /** @type {(paths: string[]) => void} */ done) {
+  stopSelect(); // one way of choosing at a time
   S.pick = { title, chosen: new Set(), done };
   drawPickBar();
   setView('timeline');
@@ -362,6 +484,7 @@ export function pickFrom(
   /** @type {string} */ title,
   /** @type {(paths: string[]) => void} */ done
 ) {
+  stopSelect();
   S.pick = { title, chosen: new Set(), done, items };
   drawPickBar();
   turn();
@@ -384,9 +507,41 @@ export function immichHtml(/** @type {any[]} */ items) {
     )}</div></section>`;
 }
 
+/** The search field of the Search tab (and of a narrow window, whose sidebar has only icons). */
+function searchFormHtml(q = '') {
+  return html`<form class="pa-search pa-search-full" role="search" data-pa-search-tab>
+    <input type="search" class="pa-input" name="q" maxlength="200" value="${q}" placeholder="${t('photos.search', 'Search photos')}"
+      data-i18n-aria-label="photos.search" aria-label="${t('photos.search', 'Search photos')}" />
+  </form>`;
+}
+
+/** Puts the search field at the top of the view (only where the sidebar's own field is not shown). */
+function searchField(q = '', focus = false) {
+  const win = document.getElementById(WIN_ID);
+  if (!win || !(win.classList.contains('pa-is-tabs') || win.classList.contains('pa-is-icons'))) return;
+  const box = viewEl();
+  box.insertAdjacentHTML('afterbegin', String(searchFormHtml(q)));
+  const form = /** @type {HTMLFormElement} */ (box.querySelector('[data-pa-search-tab]'));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const words = /** @type {HTMLInputElement} */ (form.elements.namedItem('q')).value.trim();
+    if (words) search(words);
+  });
+  if (focus) /** @type {HTMLInputElement} */ (form.elements.namedItem('q')).focus();
+}
+
+/** The Search tab before anything is asked: the field, and what it finds. */
+function showSearch() {
+  turn();
+  viewEl().innerHTML = String(
+    note(t('phb.search_hint', 'Search finds photos by what Kib read in them: places, things, text and file names.'))
+  );
+  searchField('', true);
+}
+
 async function search(/** @type {string} */ q) {
-  markNav('');
   S.view = 'search';
+  markNav('search');
   /** @type {any[]} */ let immich = [];
   const shown = await showList(t('photos.results', 'Photos with “{q}”', { q }), async (o) => {
     const res = await photosApi.search(q, o);
@@ -394,6 +549,7 @@ async function search(/** @type {string} */ q) {
     return res;
   });
   if (shown && immich.length) viewEl().insertAdjacentHTML('beforeend', String(immichHtml(immich)));
+  if (shown) searchField(q);
   return shown;
 }
 
@@ -420,14 +576,15 @@ async function showSmart(/** @type {'places'|'things'} */ which) {
   const my = turn();
   const box = viewEl();
   box.innerHTML = note(t('photos.loading', 'Reading…'));
+  let albums;
   try {
-    S.albums = S.albums || (await photosApi.albums());
+    albums = await albumsOnce();
   } catch (err) {
     if (isCurrent(my)) box.innerHTML = note(errorText(err), 'alert');
     return;
   }
   if (!isCurrent(my)) return;
-  const list = S.albums?.[which] || [];
+  const list = albums?.[which] || [];
   const kind = which === 'places' ? 'place' : 'thing';
   const empty =
     which === 'places'
@@ -490,62 +647,6 @@ async function showMap() {
     );
 }
 
-async function showOnThisDay() {
-  const my = turn();
-  const box = viewEl();
-  box.innerHTML = note(t('photos.loading', 'Reading…'));
-  let res;
-  try {
-    res = await photosApi.onThisDay();
-  } catch (err) {
-    if (isCurrent(my)) box.innerHTML = note(errorText(err), 'alert');
-    return;
-  }
-  if (!isCurrent(my)) return;
-  const years = res.years || [];
-  const yearAlbums = res.year_albums || [];
-  const days = years.map((/** @type {any} */ y) => ({ date: '', count: y.count, items: y.items, y }));
-  const items = flatten(days);
-  const mark = asleepState(items).state === 'some';
-  let i = 0;
-  box.innerHTML = html`<div class="pa-head"><h2 class="pa-title">${navLabel('onthisday')}</h2></div>
-    ${asleepNoteHtml(items)}
-    ${
-      years.length
-        ? years.map(
-            (/** @type {any} */ y) => html`<section class="pa-day">
-            <h3 class="pa-day-title">
-              ${t('photos.years_ago', '{n, plural, one {# year ago} other {# years ago}}', { n: y.years_ago })}
-              <span class="pa-day-count">${y.year} · ${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: y.count })}</span>
-            </h3>
-            <div class="pa-grid">${y.items.map((/** @type {any} */ p) => tileHtml(p, i++, null, mark))}</div>
-          </section>`
-          )
-        : emptyHtml(
-            res.skipped
-              ? t('phs.otd_skipped', 'You chose to skip this day. Change it in Photo settings.')
-              : t('photos.otd_none', 'No photos from this day in earlier years.')
-          )
-    }
-    ${
-      yearAlbums.length
-        ? html`<h3 class="pa-day-title">${t('phs.year_albums_h', 'Years')}</h3>
-          <div class="pa-places">${yearAlbums.map(
-            (/** @type {any} */ y) =>
-              html`<button type="button" class="btn-pill-toggle is-small" data-year="${y.year}">${y.year} · ${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: y.count })}</button>`
-          )}</div>`
-        : ''
-    }`;
-  paintTiles(box, items);
-  bindTiles(box, items);
-  box.querySelectorAll('[data-year]').forEach((el) =>
-    el.addEventListener('click', () => {
-      const y = /** @type {HTMLElement} */ (el).dataset.year || '';
-      showList(y, (o) => photosApi.album('year', y, o), { back: 'onthisday' });
-    })
-  );
-}
-
 const ctx = {
   get main() {
     return viewEl();
@@ -563,7 +664,78 @@ const ctx = {
   showHidden: false, // People shows the people this person hid too ("Show hidden people")
   /** the person's settings changed in a view (People's "Show again"): kept, the view redraws itself */
   applyPrefs: (/** @type {any} */ p) => applyPrefs(p, false),
+  prefs: () => S.prefs,
+  months: () => S.months,
 };
+
+/** Opens a memory: its photos in the grid, with Back to where it was opened. */
+function openMemory(/** @type {any} */ m) {
+  const back = S.view === 'memories' ? 'memories' : LIBRARY;
+  return showList(m.title, m.load, { back });
+}
+
+/** What the Library shows over its photos: the status line while Kib reads, and the Memories row. */
+function headHtml() {
+  const row = S.prefs?.memories === false || !S.memories ? '' : rowHtml(S.memories);
+  return html`<div class="pa-lib-head" data-pa-head>${statusHtml(S.overview?.reading)}<div data-pa-memories>${row}</div></div>`;
+}
+
+/** Fills the Memories row once they are read (from the months the Library has, and On this day). */
+function bindHead(/** @type {HTMLElement} */ box, /** @type {any[]} */ months) {
+  S.months = months;
+  const host = /** @type {HTMLElement|null} */ (box.querySelector('[data-pa-memories]'));
+  if (!host || S.prefs?.memories === false) return;
+  if (S.memories) {
+    if (!host.firstElementChild) host.innerHTML = String(rowHtml(S.memories)); // turned on again
+    bindCards(host, S.memories, openMemory);
+    return;
+  }
+  const my = S.seq;
+  loadMemories(S.prefs, months).then((list) => {
+    S.memories = list;
+    if (my !== S.seq || !host.isConnected || !list.length) return;
+    const view = viewEl();
+    const before = view.scrollTop;
+    const was = host.offsetHeight;
+    host.innerHTML = String(rowHtml(list));
+    bindCards(host, list, openMemory);
+    if (before > 0) view.scrollTop = before + host.offsetHeight - was; // what was shown stays where it was
+  });
+}
+
+/** The Library's own tools beside the zoom: Select, and Show Memories in the view options. */
+function libraryTools(/** @type {HTMLElement} */ tools) {
+  const words = t('phb.select', 'Select');
+  tools
+    .querySelector('.pa-vopts')
+    ?.insertAdjacentHTML(
+      'beforebegin',
+      String(
+        html`<button type="button" class="pa-sel-btn" data-pa-select aria-pressed="${String(selecting())}"${S.pick ? ' hidden' : ''}>${words}</button>`
+      )
+    );
+  tools
+    .querySelector('[data-pa-select]')
+    ?.addEventListener('click', () => (selecting() ? stopSelect() : startSelect()));
+  const on = S.prefs?.memories !== false;
+  tools
+    .querySelector('[data-pa-vmenu]')
+    ?.insertAdjacentHTML(
+      'beforeend',
+      String(
+        html`<button type="button" class="pa-vmenu-item" role="menuitemcheckbox" data-pa-memset aria-checked="${String(on)}"><span class="pa-vmenu-check" aria-hidden="true"></span><span>${t('phb.show_memories', 'Show Memories')}</span></button>`
+      )
+    );
+  tools.querySelector('[data-pa-memset]')?.addEventListener('click', (e) => {
+    const now = S.prefs?.memories === false;
+    /** @type {HTMLElement} */ (e.currentTarget).setAttribute('aria-checked', String(now));
+    timelineCtx.savePrefs({ memories: now })?.catch?.(() => {}); // only next time's choice is lost
+    const host = $('[data-pa-memories]');
+    if (!host) return;
+    host.innerHTML = '';
+    if (now) bindHead(viewEl(), S.months || []);
+  });
+}
 
 /** What the Folders view draws with (folders.js). */
 const foldersCtx = {
@@ -575,10 +747,8 @@ const foldersCtx = {
   },
   turn,
   isCurrent,
-  chosen: () => (S.pick ? S.pick.chosen : null),
+  chosen: chosenSet,
   bindTiles,
-  switcher: switchHtml,
-  bindSwitch,
   remember: (/** @type {string} */ path) => rememberFolder(path),
   openSettings: (/** @type {any} */ opts) => showSettings(opts),
 };
@@ -606,10 +776,12 @@ const timelineCtx = {
   prefs: () => S.prefs,
   turn,
   isCurrent,
-  chosen: () => (S.pick ? S.pick.chosen : null),
-  onChosen: () => drawPickBar(),
-  switcher: switchHtml,
-  bindSwitch,
+  chosen: chosenSet,
+  choose,
+  chooseDay: pickDay,
+  head: headHtml,
+  bindHead,
+  onTools: libraryTools,
   /** the person's own view choices (Square tiles): kept at once, saved for next time */
   savePrefs: (/** @type {any} */ changes) => {
     if (S.prefs) S.prefs = { ...S.prefs, ...changes };
@@ -629,7 +801,9 @@ export function rememberFolder(/** @type {string} */ path) {
 }
 
 /** Shows one of the views; `then` draws something else in it instead (e.g. an album). */
-export function setView(/** @type {string} */ view, /** @type {(() => void)|undefined} */ then = undefined) {
+export function setView(/** @type {string} */ asked, /** @type {(() => void)|undefined} */ then = undefined) {
+  const view = resolve(asked);
+  if (view !== S.view) stopSelect(); // a selection belongs to the view it was made in
   S.view = view;
   markNav(view);
   stopTimeline(); // its rail, month bar and tools belong to it alone
@@ -639,42 +813,51 @@ export function setView(/** @type {string} */ view, /** @type {(() => void)|unde
   if (box) box.scrollTop = 0; // a new view starts at its top: only the view scrolls, never the window or page
   // a choice ends with its view: any pick when another view is chosen, and always one made among
   // given photos (an album's, to take some out), whose tiles are not on any other view
-  if (S.pick && (!['timeline', 'folders'].includes(view) || S.pick.items)) {
+  if (S.pick && (![LIBRARY, 'folders'].includes(view) || S.pick.items)) {
     S.pick = null;
     drawPickBar();
   }
   if (then) return then();
   const ov = S.overview;
-  const libraryView = ['timeline', 'onthisday', 'places', 'things', 'map'].includes(view);
-  if (libraryView && ov && !ov.photos) {
-    // nothing read yet: the switch stays (Folders says what Kib is still reading), and an
-    // administrator is one step from choosing folders
-    const box = viewEl();
-    box.innerHTML = html`${view === 'timeline' ? switchHtml('timeline') : ''}${emptyHtml(
-      emptyText(ov),
-      ov.is_admin
-        ? html`<button type="button" class="btn-pill-toggle is-primary empty-state-action" data-pa-add-folders>${t('phs.folder_add', 'Add a folder…')}</button>`
-        : ''
-    )}`;
-    bindSwitch(box);
-    box
-      .querySelector('[data-pa-add-folders]')
-      ?.addEventListener('click', () => showSettings({ tab: 'household', section: 'folders' }));
-    return;
-  }
+  if ([LIBRARY, 'memories', 'places', 'things', 'map', 'albums'].includes(view) && ov && !ov.photos)
+    return drawEmptyLibrary(ov);
   const draw = {
     timeline: () => renderTimeline(timelineCtx),
-    onthisday: showOnThisDay,
+    memories: () => renderMemories(ctx, openMemory),
     places: () => showSmart('places'),
     things: () => showSmart('things'),
     map: showMap,
+    albums: () => renderAlbums(ctx),
     same: () => import('./look-alike.js').then((m) => m.renderLookAlike(ctx)),
     people: () => renderPeople(ctx),
     shared: () => renderShared(ctx),
+    favourites: () => renderFavourites(ctx),
     // the folder kept in the settings may be gone or no longer allowed: then the top, quietly
     folders: () => renderFolders(foldersCtx, S.folder, { quiet: Boolean(S.folder) && S.folder === S.prefs?.folder }),
+    collections: () =>
+      renderTiles(
+        ctx,
+        VIEWS.filter((v) => v !== LIBRARY && !hiddenViews(S.prefs).includes(v)),
+        S.counts
+      ),
+    search: showSearch,
   };
   return /** @type {Record<string, () => any>} */ (draw)[view]?.();
+}
+
+/** Nothing read yet: what Kib is doing, why it is empty, and the next step (administrators add
+ *  folders; anyone else is told to ask one). Folders, in the sidebar, says what Kib still reads. */
+function drawEmptyLibrary(/** @type {any} */ ov) {
+  const box = viewEl();
+  box.innerHTML = html`${statusHtml(ov.reading)}${emptyHtml(
+    emptyText(ov),
+    ov.is_admin
+      ? html`<button type="button" class="btn-pill-toggle is-primary empty-state-action" data-pa-add-folders>${t('phs.folder_add', 'Add a folder…')}</button>`
+      : html`<p class="pa-note">${t('phb.ask_admin', 'Ask an administrator to add the folders that hold your photos.')}</p>`
+  )}`;
+  box
+    .querySelector('[data-pa-add-folders]')
+    ?.addEventListener('click', () => showSettings({ tab: 'household', section: 'folders' }));
 }
 
 /** Opens Photos (from the dock, or File Explorer's sidebar). `view` picks the first view. */
@@ -682,9 +865,9 @@ export async function openPhotos(
   /** @type {{view?: string, folder?: string, settings?: string, section?: string}} */ opts = {}
 ) {
   const win = ensureWindow();
-  const asked = known(opts.view) ? /** @type {string} */ (opts.view) : opts.folder ? 'folders' : S.view;
+  const asked = known(opts.view) ? resolve(/** @type {string} */ (opts.view)) : opts.folder ? 'folders' : S.view;
   const fresh = !S.started && !opts.view && !opts.folder; // the first open goes by "Start with"
-  markNav(known(asked) ? asked : 'timeline'); // focus lands on it as the window opens
+  markNav(known(asked) ? asked : LIBRARY); // focus lands on it as the window opens
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
     if (!dm.windows?.[DOCK_ID]) dm.register(DOCK_ID, win, '#i-camera', t('photos.title', 'Photos'));
@@ -696,7 +879,9 @@ export async function openPhotos(
   win.style.display = 'flex';
   bringToFront(win);
   KibotoEventBus.emit('window:open', { id: WIN_ID });
-  S.albums = null;
+  S.albumsP = null;
+  S.memories = null; // read again: a new day, new photos
+  S.things = null;
   const my = turn();
   const open = ++S.opens;
   ctx.faces = null; // the overview read now is the newer word on face recognition
@@ -721,7 +906,8 @@ export async function openPhotos(
   S.started = true;
   const first = fresh && S.prefs?.start === 'folders' ? 'folders' : asked;
   const gone = hiddenViews(S.prefs);
-  await setView(known(first) && !gone.includes(first) ? first : 'timeline');
+  loadCounts(); // in the background: the sidebar's counts, and whether Things has any
+  await setView(known(first) && !gone.includes(first) ? first : LIBRARY);
   if (opts.settings) await showSettings({ tab: opts.settings, section: opts.section });
   return win;
 }

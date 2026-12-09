@@ -78,7 +78,8 @@ describe('Photos that look the same', () => {
   it('is a view of its own in the sidebar, read from the index (photos only)', async () => {
     expect(app.VIEWS).toContain('same');
     const win = await openSame();
-    expect(win.querySelector('[data-view="same"]').textContent).toContain('Photos that look the same');
+    expect(win.querySelector('[data-view="same"]').textContent).toContain('Look-alikes'); // short in the sidebar
+    expect(win.querySelector('.pa-title').textContent).toBe('Photos that look the same');
     expect(calls.some(([m, url]) => m === 'GET' && url === '/api/media/duplicates?kind=photo&limit=200')).toBe(true);
     const view = win.querySelector('.pa-same');
     expect(view.textContent).toContain('/mnt/user/backup');
