@@ -33,10 +33,10 @@ export const ROUTES = {
   alerts: () => window.openManagementSection?.('mgmt-pane-notifications'),
   // the copy button and the card slots: where an entry about a card copy leads (SET-13)
   cards: () => /** @type {any} */ (window).openDrawer?.('tab-buttons'),
-  // "activity" is the page of that name in the sidebar; the Event Log has its own word. A link
-  // called activity opened the Event Log, and Hardware, Appearance and Overview had no link (SET-12)
-  activity: () => section('mgmt-sec-activity'),
-  performance: () => section('mgmt-sec-activity'), // its name since the Activity app (stage 1d)
+  // #/activity is the Activity app, as its name says; it opened Performance, the sidebar page that
+  // carried the name before the app (Activity audit). Performance has its own word.
+  activity: () => KibotoEventBus.emit('app:open', { id: 'activity' }),
+  performance: () => section('mgmt-sec-activity'),
   events: () => section('mgmt-pane-events'),
   hardware: () => section('mgmt-sec-hardware'),
   appearance: () => section('mgmt-sec-wallpaper'),

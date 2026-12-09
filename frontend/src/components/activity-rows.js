@@ -139,7 +139,15 @@ export function whoLine(row, { mine = false } = {}) {
   return parts.filter(Boolean).join(' · ');
 }
 
-/** One row (an <li>): the line opens the details in place. */
+/** May this account block an address, change syslog and see an entry's stored fields (administrators)? */
+export function isAdmin(user = /** @type {any} */ (globalThis).kibotoUser) {
+  const scopes = (user && (user.scopes || user.user?.scopes)) || [];
+  return scopes.includes('*') || scopes.includes('system:config');
+}
+
+/** One row (an <li>): the line opens the details in place. Only an administrator gets the stored
+ *  fields (route, method, status, correlation id), folded under "Technical details": the facts above
+ *  them say the same in words, and a kid's My activity showed "route": "/api/…" (Activity audit). */
 export function entryRow(row, { mine = false, actions = true, admin = false } = {}) {
   const { text, more } = entrySentence(row);
   const li = document.createElement('li');
@@ -170,7 +178,14 @@ export function entryRow(row, { mine = false, actions = true, admin = false } = 
         <dt>${t('actlog.address', 'Address')}</dt><dd>${row.address || '—'}</dd>
         <dt>${t('actlog.result', 'Result')}</dt><dd>${resultLabel(row.result)}</dd>
       </dl>
-      <pre class="actlog-json" tabindex="0" data-i18n-aria-label="actlog.stored" aria-label="${t('actlog.stored', 'What is stored')}">${JSON.stringify(storedFields(row), null, 2)}</pre>
+      ${
+        admin
+          ? html`<details class="actlog-tech">
+              <summary>${t('actlog.tech', 'Technical details')}</summary>
+              <pre class="actlog-json" tabindex="0" data-i18n-aria-label="actlog.stored" aria-label="${t('actlog.stored', 'What is stored')}">${JSON.stringify(storedFields(row), null, 2)}</pre>
+            </details>`
+          : ''
+      }
       ${
         actions
           ? html`<div class="actlog-actions">

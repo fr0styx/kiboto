@@ -54,7 +54,7 @@ export const TILES = () => [
   ['network', t('mgmt.sidebar_network', 'Network'), '#i-net', 'mgmt.sidebar_network'],
   ['hardware', t('mgmt.sidebar_hardware', 'Hardware'), '#i-fan', 'mgmt.sidebar_hardware'],
   ['vms', t('dock.vm_manager', 'Virtual Machines'), '#i-vm', 'dock.vm_manager'], // the VM window
-  ['activity', t('mgmt.sidebar_activity', 'Performance'), '#i-cpu', 'mgmt.sidebar_activity'],
+  ['performance', t('mgmt.sidebar_activity', 'Performance'), '#i-cpu', 'mgmt.sidebar_activity'],
   // General opens General (it opened Security through #/settings)
   ['general', t('mgmt.sidebar_general', 'General'), '#i-sliders', 'mgmt.sidebar_general'],
 ];

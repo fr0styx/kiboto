@@ -22,7 +22,9 @@
 .actlog-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 8px; font-size: var(--kb-fs-sm); }
 .actlog-facts dt { color: var(--muted); }
 .actlog-facts dd { margin: 0; color: var(--kb-text-strong); overflow-wrap: anywhere; }
-.actlog-json { margin: 0 0 8px; padding: 8px 10px; max-height: 240px; overflow: auto; border-radius: 8px; border: 1px solid var(--kb-line-7); background: var(--kb-glaze-3); font-size: var(--kb-fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.actlog-tech { margin: 0 0 8px; }
+.actlog-tech > summary { cursor: pointer; font-size: var(--kb-fs-xs); color: var(--muted); margin-bottom: 6px; }
+.actlog-json { margin: 0; padding: 8px 10px; max-height: 240px; overflow: auto; border-radius: 8px; border: 1px solid var(--kb-line-7); background: var(--kb-glaze-3); font-size: var(--kb-fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
 .actlog-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .actlog-msg:empty { display: none; }
 .actlog-notme { margin-top: 12px; padding: 12px 14px; }

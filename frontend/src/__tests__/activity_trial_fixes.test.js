@@ -89,7 +89,7 @@ describe('a device in the reader’s language', () => {
       text: 'Changed system settings',
     };
     expect(whoLine(row)).toBe('alex · Firefox unter Windows · 192.0.2.4');
-    const li = entryRow(row, { actions: false });
+    const li = entryRow(row, { actions: false, admin: true });
     expect(li.querySelector('.actlog-facts').textContent).toContain('Firefox unter Windows');
     expect(li.querySelector('.actlog-json').textContent).toContain('"device": "Firefox on Windows"'); // as stored
     expect(whoLine({ ...row, device: '' })).toBe('alex · 192.0.2.4');
@@ -217,14 +217,10 @@ describe('the shortcuts each role is offered', () => {
 });
 
 describe('My activity', () => {
-  it('says Viewers see it too, in every language', () => {
-    expect(en['actlog.mine_intro']).toContain('Viewers');
-    expect(de['actlog.mine_intro']).toContain(de['role.auditor']);
-    expect(es['actlog.mine_intro'].toLowerCase()).toContain(es['role.auditor'].toLowerCase());
-    expect(fr['actlog.mine_intro'].toLowerCase()).toContain(fr['role.auditor'].toLowerCase());
-    expect(zh['actlog.mine_intro']).toContain(zh['role.auditor']);
+  it('says who else sees it from the roles the server lists, in every language', () => {
+    for (const d of [en, de, es, fr, zh]) expect(d['actlog.mine_who']).toContain('{roles}');
     const js = fs.readFileSync(path.resolve(SRC, 'components/my-activity.js'), 'utf8');
-    expect(js).toContain(en['actlog.mine_intro']); // the fallback is the English text
+    expect(js).toContain(en['actlog.mine_what']); // the fallback is the English text
   });
 
   it('its intro and the "This wasn’t me" text keep a space from what follows; tags keep their spelling', () => {

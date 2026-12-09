@@ -322,6 +322,8 @@ Settings asks before changes that reach other people or the internet: a new role
 
 Turning on HTTPS at home says that it accepts the Let's Encrypt Subscriber Agreement, with a link to it, and the server refuses to turn it on without that answer.
 
+My activity no longer shows a row's stored fields (the request's route, method and internal ids) to people who are not administrators; administrators find them under Technical details.
+
 #### Fixes
 
 Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
@@ -1139,6 +1141,10 @@ A shared link with a download limit counts one download per visit, not one per p
 A single file over 20 GB can be uploaded in File Explorer; the 20 GB limit applies to unfinished uploads side by side.
 
 Using a saved theme file and the eight Appearance resets ask first and say what changes.
+
+Links to #/activity open the Activity app instead of Performance.
+
+Activity says how long entries are really kept, following the security log's retention setting, and My activity names every role that can read it, Storage admins included.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 import time
 from typing import Any, Literal
 
@@ -67,6 +68,32 @@ def _filters(
     )
 
 
+def retention() -> dict[str, int]:
+    """How many days each kind of entry is kept, as the intro says it: sign-ins and changes follow
+    KIBOTO_AUDIT_RETENTION_DAYS (0 = until deleted); file activity and system events are fixed."""
+    from backend import event_store
+    from backend.services import change_record, file_activity
+
+    return {
+        "signins": change_record.retention_days(),
+        "files": file_activity.RETENTION_DAYS,
+        "events": event_store.RETENTION_DAYS,
+    }
+
+
+def readers() -> list[dict[str, str]]:
+    """Every role that may read the whole household's activity today (it holds audit:read, by name
+    or by a wildcard), Kiboto's own first, so My activity can say who else sees a person's entries."""
+    from backend import users_db
+    from backend.auth import has_scope
+
+    try:
+        roles = users_db.list_roles()
+    except (sqlite3.Error, OSError):  # the list is words on a page; it must not stop the page
+        return []
+    return [{"id": r["id"], "name": r["name"]} for r in roles if has_scope(r["scopes"], "audit:read")]
+
+
 @router.get("/activity", dependencies=[AUDIT])
 def activity(
     request: Request,
@@ -80,6 +107,7 @@ def activity(
     from backend.api.security import own_address_judge
 
     out = activity_timeline.page(f, limit=limit, cursor=cursor)
+    out["retention"] = retention()
     judge = own_address_judge(request)
     for item in out.get("items") or []:
         if isinstance(item, dict) and item.get("address"):
@@ -163,7 +191,7 @@ def my_activity(
     refuse_unless_person(principal)
     _check(category, "")
     if not principal.user_id:
-        return {"items": [], "next": None}
+        return {"items": [], "next": None, "readers": readers()}
     f = activity_timeline.Filters(
         since=since,
         until=until,
@@ -174,7 +202,9 @@ def my_activity(
         sources=("change", "security", "file"),
         homes=_homes(),
     )
-    return activity_timeline.page(f, limit=limit, cursor=cursor)
+    out = activity_timeline.page(f, limit=limit, cursor=cursor)
+    out["readers"] = readers()
+    return out
 
 
 @router.get("/activity/settings", dependencies=[ADMIN])

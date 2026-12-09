@@ -72,7 +72,7 @@ function ensureWindow() {
       </nav>
       <div class="actapp-body">
         <section class="actapp-view" id="actapp-pane-all" data-actapp-pane="all" role="tabpanel" hidden>
-          <p class="kb-sub">${t('actlog.intro', 'Everything Kiboto recorded: sign-ins, every change made through Kiboto, file activity and system events. Sign-ins and changes are kept for a year, files and events for 90 days.')}</p>
+          <p class="kb-sub">${t('actlog.what', 'Everything Kiboto recorded: sign-ins, every change made through Kiboto, file activity and system events.')} <span data-actlog-kept></span></p>
           <div class="actapp-mount" data-actapp-mount="all"></div>
         </section>
         <section class="actapp-view" id="actapp-pane-mine" data-actapp-pane="mine" role="tabpanel" hidden>

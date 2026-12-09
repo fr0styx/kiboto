@@ -76,8 +76,8 @@ describe('Performance (the old Activity page) and Activity (the app)', () => {
   it('Settings, the phone and Spotlight call the page Performance; the app stays Activity', async () => {
     expect(SETTINGS).toContain('data-i18n="mgmt.sidebar_activity">Performance<');
     expect(t('mgmt.activity_title', 'Performance')).toBe('Performance'); // the window's heading on that page
-    expect(TILES().find(([route]) => route === 'activity')?.[1]).toBe('Performance');
-    const page = PAGES.find(([route]) => route === 'activity');
+    expect(TILES().find(([route]) => route === 'performance')?.[1]).toBe('Performance');
+    const page = PAGES.find(([route]) => route === 'performance');
     expect(page?.[2]).toBe('Performance');
     expect(page?.[4]).toMatch(/\bactivity\b.*\bslow\b/); // the old name and the household's word still find it
     expect(appById('activity')?.title()).toBe('Activity');
@@ -86,13 +86,20 @@ describe('Performance (the old Activity page) and Activity (the app)', () => {
     expect(appById('activity')?.title()).toBe('Activité');
   });
 
-  it('#/activity keeps working and #/performance opens the same page for the same people', () => {
+  it('#/activity opens the Activity app, which every person may open; #/performance opens Performance', async () => {
+    const { KibotoEventBus } = await import('../event-bus.js');
+    const opened = vi.spyOn(KibotoEventBus, 'emit').mockImplementation(() => {});
     const w = /** @type {any} */ (window);
     w.openManagementSection = vi.fn();
     ROUTES.activity();
+    expect(opened).toHaveBeenCalledWith('app:open', { id: 'activity' });
+    expect(w.openManagementSection).not.toHaveBeenCalled();
     ROUTES.performance();
-    expect(w.openManagementSection.mock.calls).toEqual([['mgmt-sec-activity'], ['mgmt-sec-activity']]);
-    expect(ROUTE_SCOPES.performance).toEqual(ROUTE_SCOPES.activity);
+    expect(w.openManagementSection.mock.calls).toEqual([['mgmt-sec-activity']]);
+    expect(ROUTE_SCOPES.activity).toBeUndefined(); // My activity is everyone's
+    expect(ROUTE_SCOPES.performance).toEqual(['logs:read']);
+    expect(SETTINGS).toContain('data-mgmt-target="mgmt-sec-activity" data-route="performance"');
+    opened.mockRestore();
     delete w.openManagementSection;
   });
 

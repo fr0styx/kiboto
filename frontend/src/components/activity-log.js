@@ -11,7 +11,7 @@ import { formatDate, formatDateTime } from '../format.js';
 import { html } from '../html.js';
 import { showToast, showDangerConfirm } from '../toast.js';
 import { dayLabel } from './events.js';
-import { CATEGORIES, TRIGGERS, categoryLabel, triggerLabel, entryRow } from './activity-rows.js';
+import { CATEGORIES, TRIGGERS, categoryLabel, triggerLabel, entryRow, isAdmin } from './activity-rows.js';
 import { KibotoEventBus } from '../event-bus.js';
 
 const DAY = 86400;
@@ -23,10 +23,34 @@ export function maySeeActivity(user = /** @type {any} */ (globalThis).kibotoUser
   return scopes.includes('*') || scopes.includes('audit:read');
 }
 
-/** May this account block an address and change syslog (administrators)? */
-export function isAdmin(user = /** @type {any} */ (globalThis).kibotoUser) {
-  const scopes = (user && (user.scopes || user.user?.scopes)) || [];
-  return scopes.includes('*') || scopes.includes('system:config');
+export { isAdmin };
+
+/** How long one kind of entry is kept, in words: "90 days". */
+function daysText(n) {
+  return t('actlog.days', '{n, plural, one {# day} other {# days}}', { n });
+}
+
+/**
+ * The intro's second sentence, from what the server says (GET /api/activity `retention`): sign-ins
+ * and changes follow KIBOTO_AUDIT_RETENTION_DAYS, 0 = until deleted. It said "a year … 90 days"
+ * whatever the setting was (Activity audit).
+ * @param {{ signins?: number, files?: number, events?: number } | undefined} r
+ */
+export function keptText(r) {
+  if (!r) return '';
+  const files = daysText(r.files);
+  const events = daysText(r.events);
+  return r.signins
+    ? t(
+        'actlog.kept',
+        'Sign-ins and changes are kept for {signins}, file activity for {files} and system events for {events}.',
+        { signins: daysText(r.signins), files, events }
+      )
+    : t(
+        'actlog.kept_forever',
+        'Sign-ins and changes are kept until they are deleted, file activity for {files} and system events for {events}.',
+        { files, events }
+      );
 }
 
 /**
@@ -297,6 +321,11 @@ export async function renderActivityLog(host = document.getElementById('activity
       if (append && cursor) p.set('cursor', cursor);
       const res = await api.get(`/api/activity?${p}`);
       if (mine !== ticket) return;
+      const kept = keptText(res.retention);
+      if (kept)
+        (host.closest('.actapp-view') || host)
+          .querySelectorAll('[data-actlog-kept]')
+          .forEach((k) => (k.textContent = kept));
       drawRows(res.items || [], append);
       cursor = res.next || null;
       more.hidden = !cursor;
@@ -389,21 +418,23 @@ export async function renderActivityLog(host = document.getElementById('activity
   more.addEventListener('click', () => load(true));
   list.addEventListener('click', onAction);
 
+  /** The intro: what the timeline holds; how long it is kept follows once the server says. */
+  function intro() {
+    const p = el(
+      'div',
+      { class: 'kb-sub is-spaced' },
+      t(
+        'actlog.what',
+        'Everything Kiboto recorded: sign-ins, every change made through Kiboto, file activity and system events.'
+      ) + ' '
+    );
+    p.append(el('span', { 'data-actlog-kept': '' }));
+    return p;
+  }
+
   host.hidden = false;
   host.classList.add('actlog');
-  const head = opts.compact
-    ? []
-    : [
-        el('div', { class: 'kb-title' }, t('actlog.title', 'Activity')),
-        el(
-          'div',
-          { class: 'kb-sub is-spaced' },
-          t(
-            'actlog.intro',
-            'Everything Kiboto recorded: sign-ins, every change made through Kiboto, file activity and system events. Sign-ins and changes are kept for a year, files and events for 90 days.'
-          )
-        ),
-      ];
+  const head = opts.compact ? [] : [el('div', { class: 'kb-title' }, t('actlog.title', 'Activity')), intro()];
   const filters = el('div', { class: 'actlog-filters' });
   filters.append(bar.q, bar.person, bar.address, bar.category, bar.trigger);
   const when = el('div', { class: 'actlog-when' });

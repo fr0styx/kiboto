@@ -24,8 +24,8 @@ export const ROUTE_SCOPES = {
   power: ['hardware:read', 'system:power'],
   ai: ['ai:manage'],
   vms: ['vms:manage', 'vms:read'],
-  activity: ['logs:read'],
-  performance: ['logs:read'], // the same page, by its name since stage 1d (Activity is the app)
+  // #/activity is the Activity app: My activity is every person's, so it needs no scope
+  performance: ['logs:read'],
   hardware: ['hardware:read'],
   // the sidebar's new entries (X2): the household's set-up is for those who may change settings
   people: ['users:read'],
@@ -152,7 +152,7 @@ export const CARD_ROUTES = {
   'mgmt-sec-network': 'network',
   'mgmt-sec-ups': 'power',
   'mgmt-sec-hardware': 'hardware',
-  'mgmt-sec-activity': 'activity',
+  'mgmt-sec-activity': 'performance',
 };
 
 /** The place an element opens, or ''. */

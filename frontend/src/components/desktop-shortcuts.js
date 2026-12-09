@@ -98,7 +98,7 @@ export const SYSTEM_SHORTCUTS = [
       return t('actapp.title', 'Activity');
     },
     get desc() {
-      return t('actapp.sp_sub', 'Your sign-ins and changes; administrators and Viewers also see the whole household’s');
+      return t('actapp.sp_sub', 'Your sign-ins and changes; administrators, Storage admins and Viewers see everyone’s');
     },
     icon: '#i-activity',
     svg: true,

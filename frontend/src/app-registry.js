@@ -236,7 +236,7 @@ export const APPS = [
     kind: 'app',
     title: () => t('actapp.title', 'Activity'),
     subtitle: () =>
-      t('actapp.sp_sub', 'Your sign-ins and changes; administrators and Viewers also see the whole household’s'),
+      t('actapp.sp_sub', 'Your sign-ins and changes; administrators, Storage admins and Viewers see everyone’s'),
     icon: '#i-activity',
     group: 'system',
     keywords: ['activity', 'audit', 'log', 'sign-ins', 'signins', 'changes', 'who', 'history', 'security'],

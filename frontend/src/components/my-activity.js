@@ -11,7 +11,7 @@ import { t } from '../i18n.js';
 import { formatDateTime } from '../format.js';
 import { html } from '../html.js';
 import { dayLabel } from './events.js';
-import { entryRow } from './activity-rows.js';
+import { entryRow, isAdmin } from './activity-rows.js';
 
 export const CHIPS = [
   ['', 'actlog.cat.any', 'Everything'],
@@ -19,6 +19,30 @@ export const CHIPS = [
   ['settings', 'actlog.cat.settings', 'Settings'],
   ['files', 'actlog.cat.files', 'Files'],
 ];
+
+// Kiboto's own roles by their names in the role list; a household's own role keeps the name it was given
+const ROLE_NAMES = {
+  superadmin: ['role.superadmin', 'Administrator'],
+  storage_admin: ['role.storage_admin', 'Storage admin'],
+  auditor: ['role.auditor', 'Viewer'],
+  backup_operator: ['role.backup_operator', 'Backup manager'],
+  app_operator: ['role.app_operator', 'App manager'],
+  share_user: ['role.share_user', 'Family member'],
+  kid: ['role.kid', 'Kid'],
+  guest: ['role.guest', 'Guest'],
+};
+
+/**
+ * Who else sees a person's entries: every role that holds audit:read today, as the server lists
+ * them (GET /api/activity/mine `readers`). The words named administrators and Viewers only, and
+ * left out Storage admins and any role the household made (Activity audit).
+ * @param {{ id: string, name: string }[] | undefined} readers
+ */
+export function readersText(readers) {
+  if (!readers?.length) return '';
+  const names = readers.map((r) => (ROLE_NAMES[r.id] ? t(ROLE_NAMES[r.id][0], ROLE_NAMES[r.id][1]) : r.name));
+  return t('actlog.mine_who', 'Besides you, people with these roles see them: {roles}.', { roles: names.join(', ') });
+}
 
 /** Puts the password fields of My account in view and the cursor in the first one. */
 export function goToPassword(doc = document) {
@@ -140,7 +164,7 @@ export async function renderMyActivity(host = document.getElementById('my-activi
   let cursor = null;
   host.classList.add('actlog', 'actlog--mine');
   host.innerHTML = html`
-    <p class="kb-sub">${t('actlog.mine_intro', 'Your own sign-ins, with the device and the address, and the changes you made. Only you, the administrators and Viewers see this.')}</p>
+    <p class="kb-sub">${t('actlog.mine_what', 'Your own sign-ins, with the device and the address, and the changes you made.')} <span data-actlog-readers></span></p>
     <div class="actlog-chips" role="group" data-i18n-aria-label="actlog.category" aria-label="${t('actlog.category', 'Category')}">
       ${CHIPS.map(
         ([value, key, en]) =>
@@ -167,6 +191,7 @@ export async function renderMyActivity(host = document.getElementById('my-activi
   const list = /** @type {HTMLElement} */ (host.querySelector('.actlog-list'));
   const msg = /** @type {HTMLElement} */ (host.querySelector('.actlog-msg'));
   const older = /** @type {HTMLButtonElement} */ (host.querySelector('.actlog-older'));
+  const admin = isAdmin();
 
   async function load(append = false) {
     const p = new URLSearchParams({ limit: '50' });
@@ -180,6 +205,8 @@ export async function renderMyActivity(host = document.getElementById('my-activi
       msg.textContent = t('actlog.load_failed', "Couldn't load the activity: {error}", { error: err?.message || '' });
       return;
     }
+    const who = readersText(res.readers);
+    if (who) /** @type {HTMLElement} */ (host.querySelector('[data-actlog-readers]')).textContent = who;
     if (!append) {
       list.replaceChildren();
       list.dataset.day = '';
@@ -195,7 +222,7 @@ export async function renderMyActivity(host = document.getElementById('my-activi
         h.textContent = label;
         list.append(h);
       }
-      list.append(entryRow(row, { mine: true, actions: false }));
+      list.append(entryRow(row, { mine: true, actions: false, admin }));
     }
     list.dataset.day = day;
     cursor = res.next || null;
