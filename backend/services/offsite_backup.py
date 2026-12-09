@@ -1309,6 +1309,7 @@ def backup_settings(repo: dict[str, Any], at: float | None = None, apps: dict[st
             backup_apps.write_manifest(folder, apps)
         elif os.path.exists(listed):
             os.remove(listed)  # never the list of an earlier run
+        keep_data_key(folder)
         out = run_restic(
             repo,
             ["backup", "--json", "--host", host_id(), "--tag", SETTINGS_TAG, *_dated(at), folder],
@@ -1323,6 +1324,28 @@ def backup_settings(repo: dict[str, Any], at: float | None = None, apps: dict[st
     except (OSError, ValueError, RuntimeError, ResticError) as e:  # never fail the backup over its settings copy
         logger.warning("[Offsite] %s: the settings copy was not stored: %s", repo.get("name"), e)
         return None
+
+
+def keep_data_key(folder: str) -> bool:
+    """Kiboto OS: this machine's data key, wrapped under its recovery key as the settings copy on the
+    pools carries it (pool_copy.WRAPPED), beside the settings. Their AI databases are encrypted with
+    it, so on a new machine the settings could not be brought back without it; the recovery key opens
+    it there. Elsewhere, or when it can't be had, none (an earlier one is never left behind)."""
+    from backend import machine_key
+    from backend.services.pool_copy import WRAPPED
+
+    path = os.path.join(folder, WRAPPED)
+    try:
+        if machine_key.active():
+            wrapped = machine_key.wrapped_text()
+            machine_key.check_pair(machine_key.key_text(), wrapped)  # never a box the recovery key can't open
+            atomic_write_text(path, wrapped, mode=0o600)
+            return True
+    except (machine_key.MachineKeyError, OSError, RuntimeError, ValueError) as e:
+        logger.warning("[Offsite] The data key does not go with the settings copy: %s", e)
+    if os.path.exists(path):
+        os.remove(path)
+    return False
 
 
 def _dated(at: float | None) -> list[str]:

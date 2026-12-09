@@ -848,6 +848,8 @@ export default {
   "ev.apps_back_held.title": "Apps waiting for your OK",
   "ev.backup_second_nas_quiet.title": "The second NAS has not fetched",
   "ev.backup_second_nas_stale.title": "The second NAS's copy is old",
+  "ev.backup_settings_not_applied.msg": "The settings backup could not be applied: {why}. Nothing of it is in place; it is tried again at the next start.",
+  "ev.backup_settings_not_applied.title": "Settings restore not applied",
   "ev.backup_settings_restored.title": "Settings restored",
   "ev.bond_set.msg": "Bond {name} now joins {members}.",
   "ev.bond_set.title": "Network bond changed",

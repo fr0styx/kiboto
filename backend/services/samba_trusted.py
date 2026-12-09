@@ -15,6 +15,7 @@ import grp
 import os
 import pwd
 import re
+import threading
 from collections.abc import Callable
 
 from backend.config import logger
@@ -22,6 +23,7 @@ from backend.config import logger
 TRUSTED_CONF = "/etc/samba/kiboto.conf"
 MAX_BYTES = 4 * 1024 * 1024
 _SAID: set[str] = set()  # lines already logged as left out since the door started
+_WRITE = threading.Lock()  # two writers at the door's first start raced on the one .part file (EEXIST)
 
 # [global]: the keys of samba_engine._DEFAULT_GLOBAL_CONFIG, plus hosts deny. private dir, passdb
 # backend and log level come from the door itself (samba_host.global_lines), never from the file.
@@ -318,14 +320,15 @@ def write(src: str, dest: str = TRUSTED_CONF, global_lines: list[str] | None = N
     for line in [d for d in dropped if d not in _SAID][:20]:  # each line once a start, not at every write
         _SAID.add(line)
         logger.warning("[Samba] left out of the file server's settings: %s", line[:200])
-    if _current(dest) == text:
-        return False
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
-    part = f"{dest}.part"
-    if os.path.lexists(part):
-        os.unlink(part)  # a copy an earlier write left half done
-    fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(part, dest)
+    with _WRITE:
+        if _current(dest) == text:
+            return False
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        part = f"{dest}.part"
+        if os.path.lexists(part):
+            os.unlink(part)  # a copy an earlier write left half done
+        fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(part, dest)
     return True

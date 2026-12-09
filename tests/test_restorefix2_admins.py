@@ -233,7 +233,13 @@ def test_settings_from_an_off_site_backup_ask_for_your_own_password(web, monkeyp
     from backend.services import box_restore
 
     staged = []
-    monkeypatch.setattr(box_restore, "restore_settings", lambda repo, snap: staged.append(repo) or {"restored": 3})
+
+    def restore_settings(repo, snap, before_staging=None, **_kw):
+        before_staging()  # the copy is read; the password is checked before it is staged
+        staged.append(repo)
+        return {"restored": 3}
+
+    monkeypatch.setattr(box_restore, "restore_settings", restore_settings)
     _restored_as_fresh(monkeypatch)
     url = "/api/offsite/repos/r1/restore-settings"
     asked = client.post(url, json={"snapshot": "latest"}, headers=auth_headers)
@@ -248,7 +254,7 @@ def test_settings_from_an_off_site_backup_ask_for_your_own_password(web, monkeyp
 def test_a_restore_that_fails_takes_the_permit_away(web, monkeypatch, client, auth_headers):
     from backend.services import box_restore
 
-    def fails(repo, snap):
+    def fails(repo, snap, **_kw):
         raise ValueError("This backup holds no copy of the settings yet.")
 
     monkeypatch.setattr(box_restore, "restore_settings", fails)

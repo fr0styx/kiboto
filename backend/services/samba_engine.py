@@ -23,7 +23,7 @@ from backend import settings as _settings
 from backend.config import DATA_DIR, POOL_PATH, docker_sock, logger
 from backend.config import docker_sock as _docker_sock_path
 from backend.errors import SaidError
-from backend.fsutil import atomic_write_json, atomic_write_text, json_locked, read_json
+from backend.fsutil import atomic_write_json, atomic_write_text, json_locked, make_dirs, read_json
 from backend.ignored_errors import ignored
 from backend.services import samba_host, smb_after_move
 from backend.services.samba_trusted import RECYCLE_EXCLUDE, RECYCLE_EXCLUDE_DIR
@@ -538,7 +538,7 @@ class SambaEngine:
 """
 
     def __init__(self):
-        os.makedirs(SAMBA_DIR, exist_ok=True)
+        make_dirs(SAMBA_DIR)  # the web user's, also when the host door makes it (Samba's private folder stays root's)
         private_dir = os.path.join(SAMBA_DIR, "private")
         with contextlib.suppress(OSError):
             os.makedirs(private_dir, mode=0o700, exist_ok=True)
@@ -557,9 +557,8 @@ class SambaEngine:
         can_run, reason = self.can_run_sidecar()
         marker_file = os.path.join(SAMBA_DIR, "disable_sidecar")
         if not can_run:
-            try:
-                with open(marker_file, "w", encoding="utf-8") as f:
-                    f.write(f"disabled: {reason}\n")
+            try:  # the web user's, also when the host door writes it (fsutil.NEW_FILE_OWNER)
+                atomic_write_text(marker_file, f"disabled: {reason}\n")
             except Exception as e:
                 logger.debug(f"[SambaEngine] Could not write disable_sidecar marker: {e}")
         else:

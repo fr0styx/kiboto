@@ -52,6 +52,50 @@ export function planHtml(state) {
     </ol>${summaryHtml(flow)}`;
 }
 
+/**
+ * Posts "bring back the settings". Kiboto OS: your own password, so the root service takes the
+ * restored administrators; and when the copy holds its machine's data key, that machine's recovery
+ * key (a field appears for it the first time the server asks). null when nothing was sent through.
+ * @param {HTMLElement} dlg
+ * @param {string} id the backup's id, encoded for the URL
+ */
+export async function bringBackSettings(dlg, id) {
+  const field = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#restorebox-reckey'));
+  const key = field?.value.trim() || '';
+  try {
+    return await postWithOwnPassword(`/api/offsite/repos/${id}/restore-settings`, {
+      snapshot: 'latest',
+      ...(key ? { recovery_key: key } : {}),
+    });
+  } catch (err) {
+    if (/** @type {any} */ (err)?.error !== 'recovery_key_needed') throw err;
+    if (!field) {
+      const label = Object.assign(document.createElement('label'), {
+        className: 'setup-label',
+        htmlFor: 'restorebox-reckey',
+        textContent: t('restorebox.recovery_field', 'Recovery key of the machine these settings come from'),
+      });
+      const input = Object.assign(document.createElement('input'), {
+        type: 'text',
+        id: 'restorebox-reckey',
+        className: 'input-text',
+        autocomplete: 'off',
+        spellcheck: false,
+      });
+      dlg.querySelector('[data-rb="settings"]')?.before(label, input);
+    }
+    /** @type {HTMLInputElement | null} */ (dlg.querySelector('#restorebox-reckey'))?.focus();
+    showToast(
+      t(
+        'restorebox.recovery_asked',
+        "These settings hold the data key of the machine they come from. Type that machine's recovery key, from its recovery sheet, then bring back the settings again."
+      ),
+      'warn'
+    );
+    return null;
+  }
+}
+
 /** Waits for Kiboto to go down and come back after the restart, then reloads the page. */
 export async function waitForRestart({
   fetchImpl = fetch,
@@ -150,8 +194,7 @@ export async function openRestoreBox(repoId = null, onDone = null) {
       }
       const id = encodeURIComponent(state.repo.id);
       if (act === 'settings') {
-        // Kiboto OS: your own password, so the root service takes the restored administrators
-        const r = await postWithOwnPassword(`/api/offsite/repos/${id}/restore-settings`, { snapshot: 'latest' });
+        const r = await bringBackSettings(dlg, id);
         if (!r) return;
         body().innerHTML = `<p>${escapeHtml(
           r.restarting

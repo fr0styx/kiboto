@@ -915,6 +915,27 @@ def _restore_applied() -> dict[str, Any]:
     return {"places": sorted(door_places.adopt_missing()), "key": key, "admins": admins}
 
 
+def _restore_prepare() -> dict[str, Any]:
+    """Before the web process applies a staged settings restore: what root made in the data folder
+    that the restore writes into is given back to the web user (web_user.keep_roots_own, and the
+    folders on the way to each staged file, read here from the staged list: folders inside the data
+    folder only, never through a link)."""
+    from backend import config
+    from backend.fsutil import read_small_file
+    from backend.services import web_user
+    from backend.services.backup_engine import STAGED_MANIFEST, STAGED_RESTORE_DIR
+
+    given = web_user.keep_roots_own(config.DATA_DIR)
+    raw = read_small_file(os.path.join(config.DATA_DIR, STAGED_RESTORE_DIR, STAGED_MANIFEST), 4 << 20)
+    try:
+        rels = json.loads(raw) if raw else []
+    except ValueError:
+        rels = []
+    if isinstance(rels, list):
+        given += web_user.restore_folders_to_web(config.DATA_DIR, [r for r in rels if isinstance(r, str)])
+    return {"given": given}
+
+
 def _restore_permit(name: str) -> Callable[..., Any]:
     def run(**kw: Any) -> Any:
         from backend.services import restore_permit
@@ -1908,6 +1929,8 @@ OPERATIONS: dict[str, Operation] = {
     # a settings restore an administrator allows with their own password (checked against root's copy)
     "restore.permit": Operation(_restore_permit("allow_here"), {"user_id": TEXT, "password": TEXT}, max_len=256),
     "restore.permit_drop": Operation(_restore_permit("drop_here"), {}, max_len=64),
+    # before a staged restore is applied: root's folders in the data folder on its way go to the web user
+    "restore.prepare": Operation(_restore_prepare, {}, max_len=64),
     "vm.run_unit": Operation(_vm_run_unit, {"vm_id": TEXT, "argv": LIST, "tpm": ON, "cpus": TEXT}, max_len=1024),
     "vm.tpm_share": Operation(_vm_tpm_share, {"vm_id": TEXT}, max_len=64),
     "vm.release_devices": Operation(_vm_release_devices, {"keep": LIST, "drop": LIST}, max_len=64),

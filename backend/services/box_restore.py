@@ -12,6 +12,7 @@ settings copy (box_restore_apps.py, ADR 0008).
 from __future__ import annotations
 
 import configparser
+import contextlib
 import os
 import re
 import shutil
@@ -19,10 +20,11 @@ import signal
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from typing import Any
 
-from backend import legacy_names
-from backend.config import RCLONE_CONFIG_FILE, logger
+from backend import legacy_names, machine_key
+from backend.config import DATA_DIR, RCLONE_CONFIG_FILE, logger
 from backend.fsutil import atomic_write_text
 from backend.services import offsite_backup as ob
 
@@ -168,10 +170,33 @@ def connect(kit_text: str) -> dict[str, Any]:
     return {"repo": repo, "versions": versions, "settings": settings}
 
 
-def restore_settings(repo_id: str, snapshot_id: str = "latest") -> dict[str, Any]:
+class RecoveryKeyNeeded(ValueError):
+    """The settings copy holds the data key of the machine it comes from, wrapped under that machine's
+    recovery key: it is typed to bring them back (Kiboto OS)."""
+
+
+KEY_NEEDED = (
+    "These settings hold the data key of the machine they come from (its AI history is encrypted with "
+    "it). Type that machine's recovery key, from its recovery sheet, to bring them back."
+)
+
+
+def restore_settings(
+    repo_id: str,
+    snapshot_id: str = "latest",
+    recovery_key: str = "",
+    user_id: str = "",
+    password: str = "",
+    before_staging: Callable[[], object] | None = None,
+) -> dict[str, Any]:
     """Brings back the settings copy of a backup. Like an uploaded settings backup it is checked,
-    then staged and applied at the next start (backup_engine.restore_backup_archive)."""
-    from backend.services.backup_engine import restore_backup_archive
+    then staged and applied at the next start (backup_engine.restore_backup_archive). On Kiboto OS a
+    copy that carries its machine's data key (offsite_backup.keep_data_key) is opened with that
+    machine's recovery key (RecoveryKeyNeeded until it is typed), and the key becomes this machine's
+    through the host door with the administrator's password, as with a settings copy found on the
+    drives (pool_copy.restore). `before_staging` runs once the copy is read and before anything is
+    staged (the root service's password check)."""
+    from backend.services.backup_engine import discard_staged_restore
 
     repo = ob.get_repo(repo_id)
     if not re.fullmatch(r"[0-9a-f]{6,64}|latest", snapshot_id):
@@ -192,14 +217,50 @@ def restore_settings(repo_id: str, snapshot_id: str = "latest") -> dict[str, Any
         )
         if not os.path.isfile(found):
             raise ValueError("The settings copy could not be read from the backup.")
-        with open(found, "rb") as f:
-            result = restore_backup_archive(f, passphrase=ob.recovery_key(repo_id), staged=True)
+        box, data_key = _data_key(os.path.dirname(found), recovery_key)
+        if before_staging is not None:
+            before_staging()
+        result = _stage(found, ob.recovery_key(repo_id), data_key)
+        if data_key:
+            try:
+                machine_key.adopt(data_key, box, user_id=user_id, password=password)
+            except PermissionError:
+                discard_staged_restore(DATA_DIR)  # the root service refused the password: nothing comes back
+                raise
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     from backend.services import box_restore_apps
 
     box_restore_apps.begin(str(repo.get("location") or ""), chosen["id"])  # apps wait for their files (ADR 0008)
     return {"restored": (result or {}).get("restored"), "from": chosen["time"], **restart_to_apply()}
+
+
+def _data_key(folder: str, typed: str) -> tuple[dict[str, Any], str]:
+    """The wrapped data key beside the settings, and the data key opened with `typed` ('' when the
+    copy carries none, or off Kiboto OS)."""
+    from backend.fsutil import read_json
+    from backend.services.pool_copy import WRAPPED
+
+    box = read_json(os.path.join(folder, WRAPPED), None)
+    if not isinstance(box, dict) or not machine_key.active():
+        return {}, ""
+    recovery = machine_key.tidy(typed)
+    if not recovery:
+        raise RecoveryKeyNeeded(KEY_NEEDED)
+    try:
+        return box, machine_key.unwrap(box, recovery)
+    except machine_key.MachineKeyError:
+        raise ValueError("That is not the recovery key of the machine these settings come from.") from None
+
+
+def _stage(found: str, passphrase: str, data_key: str) -> dict[str, Any]:
+    from backend import db_crypto
+    from backend.services.backup_engine import restore_backup_archive
+
+    # the copy's AI databases are encrypted with its own data key, which becomes this machine's
+    keyed = db_crypto.key_for_this_thread(data_key) if data_key else contextlib.nullcontext()
+    with open(found, "rb") as f, keyed:
+        return restore_backup_archive(f, passphrase=passphrase, staged=True)
 
 
 def restart_to_apply(delay: float = 2.0) -> dict[str, Any]:

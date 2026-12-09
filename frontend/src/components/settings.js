@@ -1796,7 +1796,8 @@ export async function renderStagedRestore() {
   if (!info.staged) return info;
   card.innerHTML = `
     <div class="bk-staged-text"><strong>${escapeHtml(t('settings.staged_title', 'A settings backup is ready'))}</strong>
-      <span>${escapeHtml(t('settings.staged_msg', 'Uploaded {when}. It is applied when Kiboto restarts, and then replaces people, passwords, two-step sign-in, shares and cloud keys with the ones in it. What you change until then is lost.', { when: formatDateTime(info.at) }))}</span></div>
+      <span>${escapeHtml(t('settings.staged_msg', 'Uploaded {when}. It is applied when Kiboto restarts, and then replaces people, passwords, two-step sign-in, shares and cloud keys with the ones in it. What you change until then is lost.', { when: formatDateTime(info.at) }))}</span>
+      ${info.error ? `<span class="fw-error" role="alert">${escapeHtml(t('settings.staged_failed', 'It could not be applied at the last start, and nothing of it is in place: {why}', { why: info.error }))}</span>` : ''}</div>
     <button type="button" class="btn-pill-toggle is-danger is-small" data-staged="apply">${escapeHtml(t('settings.staged_apply', 'Restart now'))}</button>
     <button type="button" class="btn-pill-toggle is-small" data-staged="discard">${escapeHtml(t('settings.staged_discard', 'Discard'))}</button>`;
   card.querySelector('[data-staged="apply"]')?.addEventListener('click', async () => {

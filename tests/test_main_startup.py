@@ -92,7 +92,7 @@ class TestStartup:
         monkeypatch.setattr("backend.services.data_health.check_and_repair", boom)
         main.startup_system()
         text = caplog.text
-        assert "Could not apply the saved time zone" in text and "Could not apply the staged settings restore" in text
+        assert "Could not apply the saved time zone" in text and "The staged settings restore was NOT applied" in text
         assert "Could not check the data folder" in text
         assert "AI data locked" in quiet["events"]  # the chat history's key problem is shown, not fatal
         assert "StatsCollector" in quiet["supervised"]

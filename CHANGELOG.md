@@ -1184,6 +1184,14 @@ After a whole-box restore on Kiboto OS, the restored administrators can do root 
 
 On Kiboto OS, settings copies to the pools and off-site no longer fail for good on a fresh install with "Permission denied": the root service could leave the ransomware guard's settings file as its own, which Kiboto could not read. The file is given back at the next start, and a settings copy that cannot read a file now says which one.
 
+On Kiboto OS, a settings restore on a fresh install no longer stops half way at the next start with "Permission denied": it now goes in whole or not at all, and one that could not be applied says why on the Backup card and in the activity log, and is tried again at the next start.
+
+On Kiboto OS, adding SSH keys for the SSH admin account no longer fails with "is a person's" on a new machine.
+
+On Kiboto OS, settings from an off-site backup can be brought back on a new machine: they carry the data key of the machine they come from, and Kiboto asks for that machine's recovery key.
+
+Restoring settings found on the drives with a wrong password no longer leaves a copy of today's settings behind, and a second try at once no longer fails.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

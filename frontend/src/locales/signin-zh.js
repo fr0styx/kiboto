@@ -112,6 +112,7 @@ export default {
   "err.push_taken": "此浏览器已在接收另一个人的提醒。对方可以先在“我的账户”中为此设备关闭提醒。",
   "err.rate_limited": "尝试次数过多。",
   "err.recovery_key": "这不是恢复密钥。",
+  "err.recovery_key_needed": "请输入这些设置来源机器的恢复密钥。",
   "err.remote_not_confirmed": "无法确认另一台机器：它没有响应，或者它的身份（SSH 主机密钥）与预期不符。",
   "err.removed": "这已从 Kiboto 中移除。",
   "err.request_failed": "请求未能完成。",

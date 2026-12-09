@@ -64376,6 +64376,13 @@
       "title": "Current Password",
       "type": "string"
      },
+     "recovery_key": {
+      "default": "",
+      "description": "Kiboto OS: the recovery key of the machine the settings come from",
+      "maxLength": 64,
+      "title": "Recovery Key",
+      "type": "string"
+     },
      "snapshot": {
       "default": "latest",
       "maxLength": 64,

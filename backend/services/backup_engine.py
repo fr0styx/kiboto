@@ -407,7 +407,8 @@ def _clear_sessions_and_tokens(users_db: str) -> None:
 
 def staged_restore_info(data_dir: str) -> dict[str, Any]:
     """Whether a settings backup is checked and waiting for the next start, since when, and how
-    many files it replaces (SET-06). It waited with no sign of it, possibly for weeks."""
+    many files it replaces (SET-06). It waited with no sign of it, possibly for weeks. `error`: why
+    the last start could not apply it."""
     staged = os.path.join(data_dir, STAGED_RESTORE_DIR)
     manifest = os.path.join(staged, STAGED_MANIFEST)
     files = read_json(manifest, None)
@@ -417,7 +418,11 @@ def staged_restore_info(data_dir: str) -> dict[str, Any]:
         at = os.path.getmtime(manifest)
     except OSError:
         at = 0.0
-    return {"staged": True, "at": at, "files": len(files)}
+    failed = read_json(os.path.join(staged, STAGED_FAILED), None)
+    out = {"staged": True, "at": at, "files": len(files)}
+    if isinstance(failed, dict) and failed.get("error"):
+        out["error"] = str(failed["error"])
+    return out
 
 
 def discard_staged_restore(data_dir: str) -> bool:
@@ -444,8 +449,138 @@ def _restored_key_in_use(data_dir: str) -> None:
         logger.error("[BACKUP] The restored secret key could not be read: %s", e)
 
 
+STAGED_FAILED = ".kiboto-failed.json"  # in the staged folder: why the last start could not apply it
+_KEPT = ".kiboto-before"  # in the staged folder: the files a restore replaces, until it is all in place
+_ROOTS_OWN = (("samba", "private"),)  # Kiboto OS: Samba's private folder is root's (web_user.SAMBA_PRIVATE)
+
+
+class RestoreNotApplied(RuntimeError):
+    """A staged settings restore that was not applied: nothing of it is in place, it still waits, and
+    the next start tries again. The message names the file that stopped it."""
+
+
+def _restore_plan(staged: str, data_dir: str, files: list[Any]) -> tuple[list[tuple[str, str, str]], list[str]]:
+    """(rel, staged file, place) for each staged file, and what is left out: root's own folders on
+    Kiboto OS (Samba's accounts come back at each person's sign-in there), a name that leaves the
+    data folder or the staged folder's own bookkeeping."""
+    from backend import runtime
+
+    plan, left = [], []
+    for rel in files:
+        rel = str(rel)
+        parts = os.path.normpath(rel).split(os.sep)
+        src, dst = os.path.join(staged, rel), os.path.join(data_dir, rel)
+        if (
+            os.path.isabs(rel)
+            or ".." in parts
+            or parts[0] in (_KEPT, STAGED_FAILED, STAGED_MANIFEST)
+            or runtime.managed_host()
+            and any(tuple(parts[: len(r)]) == r for r in _ROOTS_OWN)
+        ):
+            left.append(rel)
+        elif os.path.isfile(src):
+            plan.append((rel, src, dst))
+    return plan, left
+
+
+def _blocked(dst: str) -> str:
+    """Why `dst` can't be put in place by this process ('' when it can): its folder (or the nearest
+    one that exists) must be writable, and a folder must not stand where the file goes."""
+    if os.path.isdir(dst) and not os.path.islink(dst):
+        return "a folder is in its place"
+    folder = os.path.dirname(dst)
+    while folder and not os.path.isdir(folder):
+        folder = os.path.dirname(folder)
+    if not os.access(folder or ".", os.W_OK | os.X_OK):
+        try:
+            owner = f" (it belongs to user {os.stat(folder).st_uid})"
+        except OSError:
+            owner = ""
+        return f"Kiboto may not write in {folder}{owner}"
+    return ""
+
+
+def _sides(path: str) -> list[str]:
+    return [path + suffix for suffix in ("-wal", "-shm") if path.endswith(".db") and os.path.lexists(path + suffix)]
+
+
+def _move_all(plan: list[tuple[str, str, str]], staged: str) -> list[str]:
+    """Each staged file into its place, what it replaces kept aside first (a database with its -wal
+    and -shm); on any failure every file goes back where it was, and RestoreNotApplied names it."""
+    from backend.fsutil import make_dirs
+
+    done: list[tuple[str, str, list[tuple[str, str]]]] = []  # (src, dst, [(kept, original)])
+    kept_root = os.path.join(staged, _KEPT)
+    for rel, src, dst in plan:
+        kept: list[tuple[str, str]] = []
+        try:
+            for original in ([dst] if os.path.lexists(dst) else []) + _sides(dst):
+                aside = os.path.join(kept_root, os.path.relpath(original, os.path.dirname(dst)) + "." + str(len(done)))
+                make_dirs(os.path.dirname(aside))
+                os.replace(original, aside)
+                kept.append((aside, original))
+            make_dirs(os.path.dirname(dst))
+            os.replace(src, dst)
+            done.append((src, dst, kept))
+        except OSError as e:
+            done.append(("", "", kept))  # what was set aside for this file goes back too
+            _put_back(done)
+            raise RestoreNotApplied(f"{rel} could not be put in place ({e.strerror or e})") from e
+    return [rel for rel, _src, _dst in plan]
+
+
+def _put_back(done: list[tuple[str, str, list[tuple[str, str]]]]) -> None:
+    for src, dst, kept in reversed(done):
+        try:
+            if src:
+                os.replace(dst, src)  # back into the staged folder: the next start tries again
+            for aside, original in kept:
+                os.replace(aside, original)
+        except OSError:
+            logger.error("[BACKUP] %r could not be put back after a failed restore", dst, exc_info=True)
+
+
+def _restore_failed(staged: str, why: str) -> None:
+    """Said everywhere: the journal, the event log, and the Backup card (staged_restore_info)."""
+    logger.error("[BACKUP] The staged settings restore was NOT applied: %s. It is tried again at the next start.", why)
+    try:
+        atomic_write_json(os.path.join(staged, STAGED_FAILED), {"at": time.time(), "error": why[:500]})
+    except OSError:
+        logger.debug("[BACKUP] the failure note was not written", exc_info=True)
+    try:
+        from backend.state import add_event, event_text
+
+        add_event(
+            "error",
+            "Settings restore not applied",
+            f"The settings backup could not be applied: {why}. Nothing of it is in place; it is tried again at the next start.",
+            event_text("backup_settings_not_applied", why=why[:300]),
+        )
+    except (ImportError, OSError, RuntimeError, ValueError):  # the journal line above still says it
+        logger.debug("[BACKUP] could not record the failed restore", exc_info=True)
+
+
+def _door_prepares(data_dir: str) -> None:
+    """Kiboto OS: the host door gives the web user back the folders of the data folder a restore
+    writes into that root made (Samba's folder at a fresh install's first start), before it is applied."""
+    from backend import config, door
+
+    if os.path.realpath(data_dir) != os.path.realpath(config.DATA_DIR) or not door.available():
+        return
+    try:
+        given = (door.call("restore.prepare") or {}).get("given") or []
+    except (OSError, door.DoorError) as e:  # a door of the version before: the checks below say what stops
+        logger.warning("[BACKUP] The host door did not prepare the data folder for the restore: %s", e)
+        return
+    if given:
+        logger.warning("[BACKUP] The host door gave back: %s", ", ".join(map(str, given[:10])))
+
+
 def apply_staged_restore(data_dir: str) -> list[str]:
-    """Moves a staged settings restore into place. Run at start, before any database is opened (REL-3)."""
+    """Moves a staged settings restore into place. Run at start, before any database is opened (REL-3).
+    All of it or nothing: every place is checked first, and a file that can't be moved puts back the
+    ones moved before it. A restore not applied raises RestoreNotApplied, said in the journal, the
+    event log and the Backup card, and waits for the next start."""
     staged = os.path.join(data_dir, STAGED_RESTORE_DIR)
     manifest = os.path.join(staged, STAGED_MANIFEST)
     files = read_json(manifest, None)
@@ -454,17 +589,19 @@ def apply_staged_restore(data_dir: str) -> list[str]:
     if not isinstance(files, list):
         shutil.rmtree(staged, ignore_errors=True)  # an interrupted staging: nothing to apply
         return []
-    moved = []
-    for rel in files:
-        src, dst = os.path.join(staged, rel), os.path.join(data_dir, rel)
-        if not os.path.isfile(src):
-            continue
-        for suffix in ("-wal", "-shm"):
-            if dst.endswith(".db") and os.path.exists(dst + suffix):
-                os.remove(dst + suffix)
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        os.replace(src, dst)
-        moved.append(rel)
+    _door_prepares(data_dir)
+    plan, left = _restore_plan(staged, data_dir, files)
+    if left:
+        logger.warning("[BACKUP] Left out of the restore (root's own or not Kiboto's): %s", ", ".join(left[:10]))
+    stops = [f"{rel}: {why}" for rel, _src, dst in plan if (why := _blocked(dst))]
+    if stops:
+        _restore_failed(staged, "; ".join(stops[:3]))
+        raise RestoreNotApplied(stops[0])
+    try:
+        moved = _move_all(plan, staged)
+    except RestoreNotApplied as e:
+        _restore_failed(staged, str(e))
+        raise
     if "users.db" in moved:
         try:
             _clear_sessions_and_tokens(os.path.join(data_dir, "users.db"))

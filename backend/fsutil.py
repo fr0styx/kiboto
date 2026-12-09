@@ -73,6 +73,22 @@ def _hand_over(tmp_path: str, path: str) -> None:
         logger.warning("fsutil: %r stays its writer's: %s", path, e)  # %r: no forged log lines
 
 
+def make_dirs(path: str, mode: int = 0o777) -> None:
+    """os.makedirs(path, exist_ok=True), each folder it made given to the owner NEW_FILE_OWNER names
+    (the host door: the web user's, in its data folder). Samba's folder made by the door at a fresh
+    install's first start was root's, and the restore applied at the next start could not write it."""
+    made, top = [], os.path.abspath(path)
+    while not os.path.isdir(top):
+        made.append(top)
+        parent = os.path.dirname(top)
+        if parent == top:
+            break
+        top = parent
+    os.makedirs(path, mode=mode, exist_ok=True)
+    for folder in reversed(made):
+        _hand_over(folder, folder)
+
+
 def atomic_write_json(path: str, data: Any, indent: int | None = None) -> None:
     """Write JSON to `path` atomically (temp file + fsync + os.replace).
 
@@ -89,7 +105,7 @@ def atomic_write_json(path: str, data: Any, indent: int | None = None) -> None:
             # its settings are still in there: never replace a file just because it couldn't be read
             raise OSError(f"{os.path.basename(path)} could not be read, so it was not overwritten: {e}") from e
     directory = os.path.dirname(os.path.abspath(path)) or "."
-    os.makedirs(directory, exist_ok=True)
+    make_dirs(directory)
     fd, tmp_path = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=directory)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -145,7 +161,7 @@ def atomic_write_text(path: str, text: str, mode: int = 0o644) -> None:
     """Write text to `path` atomically (temp file + fsync + os.replace): a crash mid-write leaves
     the old file or the new one, never half of it (REL-22)."""
     directory = os.path.dirname(os.path.abspath(path)) or "."
-    os.makedirs(directory, exist_ok=True)
+    make_dirs(directory)
     fd, tmp_path = tempfile.mkstemp(prefix=".tmp-", dir=directory)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:

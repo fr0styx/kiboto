@@ -767,12 +767,15 @@ def _make_machine_key() -> None:
 def _apply_staged_restore() -> list[str]:
     """A settings restore staged before the restart goes into place first (REL-3). The files it
     moved ([] when there was none or it failed)."""
-    try:
-        from backend.services.backup_engine import apply_staged_restore
+    from backend.services.backup_engine import RestoreNotApplied, apply_staged_restore
 
+    try:
         return apply_staged_restore(DATA_DIR)
-    except Exception as e:
-        logger.error(f"[Main] Could not apply the staged settings restore: {e}")
+    except RestoreNotApplied:
+        return []  # said in the journal, the event log and the Backup card; it waits for the next start
+    except Exception:
+        # never quiet: the journal gets the whole error, and the Backup card says the restore still waits
+        logger.exception("[Main] The staged settings restore was NOT applied")
         return []
 
 

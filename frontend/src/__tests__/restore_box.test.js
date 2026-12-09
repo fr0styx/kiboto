@@ -85,6 +85,31 @@ describe('restore a whole box from its recovery kit (RES-7)', () => {
     });
   });
 
+  it("settings that carry their machine's data key ask for its recovery key, then send it", async () => {
+    const dlg = await openRestoreBox(null);
+    /** @type {HTMLTextAreaElement} */ (dlg.querySelector('#restorebox-kit')).value = 'kit';
+    api.post.mockResolvedValueOnce({ repo: REPO, versions: VERSIONS, settings: COPIES });
+    click(dlg.querySelector('[data-rb="connect"]'));
+    await tick();
+    const needed = Object.assign(new Error("Type that machine's recovery key"), {
+      status: 409,
+      error: 'recovery_key_needed',
+    });
+    api.post.mockRejectedValueOnce(needed);
+    click(dlg.querySelector('[data-rb="settings"]'));
+    await vi.waitFor(() => expect(dlg.querySelector('#restorebox-reckey')).toBeTruthy());
+    expect(toast.showToast).toHaveBeenCalledWith(expect.stringContaining('recovery key'), 'warn');
+    expect(dlg.textContent).not.toContain('Restart the Kiboto container');
+    /** @type {HTMLInputElement} */ (dlg.querySelector('#restorebox-reckey')).value = ' abcd-efgh ';
+    api.post.mockResolvedValueOnce({ restarting: false });
+    click(dlg.querySelector('[data-rb="settings"]'));
+    await vi.waitFor(() => expect(dlg.textContent).toContain('Restart the Kiboto container'));
+    expect(api.post).toHaveBeenLastCalledWith('/api/offsite/repos/usb-disk/restore-settings', {
+      snapshot: 'latest',
+      recovery_key: 'abcd-efgh',
+    });
+  });
+
   it('nothing comes back when the password is not typed', async () => {
     const dlg = await openRestoreBox(null);
     /** @type {HTMLTextAreaElement} */ (dlg.querySelector('#restorebox-kit')).value = 'kit';

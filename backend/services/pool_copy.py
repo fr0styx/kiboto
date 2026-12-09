@@ -512,6 +512,21 @@ def restored_at_this_start() -> bool:
     return _restored_at_start[0]
 
 
+def _stage(folder: str, data_key: str) -> tuple[dict[str, Any], str]:
+    """Today's settings saved, then the copy staged under its own data key: (result, saved copy)."""
+    from backend import db_crypto
+    from backend.services.backup_engine import restore_backup_archive
+    from backend.services.data_snapshot import take_snapshot
+
+    try:  # today's settings first, under this machine's own key
+        saved = take_snapshot(DATA_DIR, label="pre-restore", extra={"kind": "restore"})
+    except (OSError, RuntimeError, ValueError) as e:
+        raise ValueError(f"Could not save the current data before restoring: {e}") from e
+    # the copy's AI databases are encrypted with its own data key, which becomes this machine's
+    with open(os.path.join(folder, ARCHIVE), "rb") as f, db_crypto.key_for_this_thread(data_key):
+        return restore_backup_archive(f, passphrase=passphrase(data_key), snapshot=False, staged=True), saved
+
+
 def restore(key: str, typed_recovery_key: str, user_id: str = "", password: str = "") -> dict[str, Any]:
     """Brings back the settings of a found copy: opened with the recovery key of the install that
     wrote it, staged, and applied at the next start. That install's data key and recovery key
@@ -519,7 +534,7 @@ def restore(key: str, typed_recovery_key: str, user_id: str = "", password: str 
     password, `user_id` and `password`; a wrong one is a PermissionError and nothing is staged).
     Raises ValueError with a sentence for the person."""
     from backend import config, first_run
-    from backend.services.backup_engine import discard_staged_restore, restore_backup_archive
+    from backend.services.backup_engine import discard_staged_restore
 
     folder = os.path.join(FOUND, key) if _KEY.match(key or "") else ""
     note = _about(folder) if folder else {}
@@ -533,22 +548,25 @@ def restore(key: str, typed_recovery_key: str, user_id: str = "", password: str 
         data_key = machine_key.unwrap(box, recovery)
     except machine_key.MachineKeyError as e:
         raise ValueError(str(e)) from None
-    from backend import db_crypto
-    from backend.services.data_snapshot import take_snapshot
+    from backend.services import restore_permit
 
-    try:  # today's settings first, under this machine's own key
-        saved = take_snapshot(DATA_DIR, label="pre-restore", extra={"kind": "restore"})
-    except (OSError, RuntimeError, ValueError) as e:
-        raise ValueError(f"Could not save the current data before restoring: {e}") from e
-    # the copy's AI databases are encrypted with its own data key, which becomes this machine's below
-    with open(os.path.join(folder, ARCHIVE), "rb") as f, db_crypto.key_for_this_thread(data_key):
-        result = restore_backup_archive(f, passphrase=passphrase(data_key), snapshot=False, staged=True)
-    result["snapshot"] = saved
+    try:  # the root service checks the password before anything is saved or staged
+        restore_permit.ask(user_id, password)
+    except RuntimeError as e:  # the root service is down
+        raise ValueError(str(e)) from None
+    staged = False
     try:
-        machine_key.adopt(data_key, box, user_id=user_id, password=password)
-    except PermissionError:
-        discard_staged_restore(DATA_DIR)  # the door refused the password: nothing comes back
-        raise
+        result, saved = _stage(folder, data_key)
+        try:
+            machine_key.adopt(data_key, box, user_id=user_id, password=password)
+        except PermissionError:
+            discard_staged_restore(DATA_DIR)  # the door refused the password: nothing comes back
+            raise
+        staged = True
+    finally:
+        if not staged:  # nothing waits: the root service's permit goes too
+            restore_permit.drop()
+    result["snapshot"] = saved
     first_run.clear()  # the settings coming back have their own people and passwords
     if os.path.exists(config.initial_password_file()):
         os.remove(config.initial_password_file())

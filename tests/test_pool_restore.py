@@ -144,6 +144,11 @@ def restorable(box, monkeypatch, tmp_path):
     data.mkdir()
     monkeypatch.setattr(pool_copy, "DATA_DIR", str(data))
     monkeypatch.setattr(config, "initial_password_file", lambda: str(data / "initial-admin-password"))
+    from backend.services import restore_permit
+
+    # the root service's password check (tests/test_restorefix2_followup.py checks it comes first)
+    monkeypatch.setattr(restore_permit, "ask", lambda user_id, password: calls.setdefault("asked", True))
+    monkeypatch.setattr(restore_permit, "drop", lambda: calls.setdefault("dropped", True))
     for name in ("initial-admin-password", "rag_index.db", "rag_index.db-wal", "users.db"):
         (data / name).write_text("x")
     return recovery, calls, data

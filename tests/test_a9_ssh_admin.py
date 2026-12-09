@@ -49,8 +49,9 @@ def test_the_account_is_made_once_with_no_password_and_exactly_these_keys(tmp_pa
 
     out = ssh_admin.set_keys_here([KEY, ""], do)
     assert (
-        calls[0][:2] == ["useradd", "--create-home"]
+        calls[0][:3] == ["useradd", "--system", "--create-home"]  # below the people's range
         and "sudo" in calls[0]
+        and calls[0][-3:] == ["--comment", ssh_admin.MARK, "kibadmin"]
         and ["passwd", "--lock", "kibadmin"] in calls
     )
     assert [k["comment"] for k in out["keys"]] == ["me@laptop"]

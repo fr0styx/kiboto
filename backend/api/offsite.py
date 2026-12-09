@@ -1,5 +1,7 @@
 """Offsite backup with restic: repositories, versions, browse, restore and checks (Batch 6)."""
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -38,6 +40,17 @@ class VersionIn(BaseModel):
 
 class SettingsVersionIn(VersionIn):
     current_password: str = Field(default="", max_length=256, description="Kiboto OS: your own password")
+    recovery_key: str = Field(
+        default="", max_length=64, description="Kiboto OS: the recovery key of the machine the settings come from"
+    )
+
+
+class _Answer(Exception):
+    """An answer to send instead (the root service's password check)."""
+
+    def __init__(self, response: Any):
+        super().__init__("answered")
+        self.response = response
 
 
 class FilesIn(VersionIn):
@@ -73,6 +86,8 @@ def _errors(fn, *args, **kwargs):
         return fn(*args, **kwargs)
     except KeyError as e:
         raise HTTPException(status_code=404, detail=str(e).strip("'")) from None
+    except box_restore.RecoveryKeyNeeded:
+        raise  # answered as 409 recovery_key_needed by its route
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
     except ob.ResticError as e:
@@ -226,13 +241,31 @@ def restore_settings(
     admin_password_needed until then): the root service then takes the restored administrators."""
     from backend.services import restore_permit
 
-    if (refused := restore_permit.asked(principal.user_id or "", req.current_password)) is not None:
-        return refused
+    def allowed() -> None:  # once the copy is read and its machine's recovery key typed
+        if (refused := restore_permit.asked(principal.user_id or "", req.current_password)) is not None:
+            raise _Answer(refused)
+
     staged = False
     try:
-        done = _errors(box_restore.restore_settings, repo_id, req.snapshot)
+        done = _errors(
+            box_restore.restore_settings,
+            repo_id,
+            req.snapshot,
+            recovery_key=req.recovery_key,
+            user_id=principal.user_id or "",
+            password=req.current_password,  # gitleaks:allow (the typed password field, not a secret)
+            before_staging=allowed,
+        )
         staged = True
         return done
+    except _Answer as a:
+        return a.response
+    except box_restore.RecoveryKeyNeeded as e:
+        return error_response(409, str(e), "recovery_key_needed")
+    except PermissionError as e:  # the root service refused the password when it took the data key
+        from backend.services import admin_copy
+
+        return admin_copy._refused(e)
     finally:
         if not staged:  # nothing waits: the root service's permit goes too
             restore_permit.drop()

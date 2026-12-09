@@ -10,6 +10,7 @@ Not included: the AI search index (rag_index.db, rebuildable and large),
 caches, and the backups folder itself.
 """
 
+import errno
 import json
 import logging
 import os
@@ -165,6 +166,20 @@ def _copytree_settled(src: str, dst: str) -> None:
         logger.info("[Snapshot] %s file(s) changed while being copied and were left out", len(e.args[0]))
 
 
+def _new_folder(root: str, name: str) -> str:
+    """A folder of its own for this snapshot: a second one within the same second (a restore tried
+    again at once) gets -2, -3, … instead of copying into the first one's files (EEXIST)."""
+    os.makedirs(root, mode=0o700, exist_ok=True)
+    for n in range(1, 1000):
+        dest = os.path.join(root, name if n == 1 else f"{name}-{n}")
+        try:
+            os.mkdir(dest, 0o700)
+            return dest
+        except FileExistsError:
+            continue
+    raise OSError(errno.EEXIST, f"No free name for the snapshot {name}")
+
+
 def take_snapshot(
     data_dir: str,
     label: str = "",
@@ -177,8 +192,7 @@ def take_snapshot(
     (pre-update snapshots by default) and keeps the newest `keep`."""
     root = root or snapshot_root(data_dir)
     safe_label = "".join(c if c.isalnum() or c in ".-_" else "_" for c in label)[:40]
-    dest = os.path.join(root, time.strftime("%Y%m%d-%H%M%S") + (f"-{safe_label}" if safe_label else ""))
-    os.makedirs(dest, mode=0o700, exist_ok=True)
+    dest = _new_folder(root, time.strftime("%Y%m%d-%H%M%S") + (f"-{safe_label}" if safe_label else ""))
     os.chmod(root, 0o700)
 
     files: list[str] = []

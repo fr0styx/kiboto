@@ -155,6 +155,8 @@ const MESSAGES = {
   invalid_app_name: () => t('err.invalid_app_name', "That isn't an app name Kiboto can use."),
   invalid_job_id: () => t('err.invalid_job_id', "That task isn't known."),
   recovery_key: () => t('err.recovery_key', 'That is not the recovery key.'),
+  recovery_key_needed: () =>
+    t('err.recovery_key_needed', 'Type the recovery key of the machine these settings come from.'),
   boot_promote: () =>
     t('err.boot_promote', "The copy couldn't be made the main system. The next start uses the current system."),
   ssh_admin: () => t('err.ssh_admin', "SSH sign-in for the administrator can't be changed like that."),

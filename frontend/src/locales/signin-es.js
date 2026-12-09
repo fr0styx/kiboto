@@ -112,6 +112,7 @@ export default {
   "err.push_taken": "Este navegador ya recibe los avisos de otra persona. Esa persona puede desactivarlos primero para este dispositivo en Mi cuenta.",
   "err.rate_limited": "Demasiados intentos.",
   "err.recovery_key": "Esa no es la clave de recuperación.",
+  "err.recovery_key_needed": "Escribe la clave de recuperación de la máquina de la que vienen estos ajustes.",
   "err.remote_not_confirmed": "No se pudo confirmar la otra máquina: no respondió, o su identidad (clave de host SSH) no es la esperada.",
   "err.removed": "Eso se quitó de Kiboto.",
   "err.request_failed": "No se pudo completar la solicitud.",

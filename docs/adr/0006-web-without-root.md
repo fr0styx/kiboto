@@ -211,6 +211,13 @@ where root acts (December 2026):
   folder goes back to the web user at the door's start (never through a link or a second name). A
   guard state the door saved at a fresh install's first start was root's, and every settings copy
   failed on it (December 2026).
+  The folders the door makes there are the web user's too (`fsutil.make_dirs`; Samba's private
+  folder stays root's, 0700, as smbd insists), and before a staged settings restore is applied the
+  door gives back what root made on its way (`restore.prepare`: folders inside the data folder only,
+  read from the staged list by the door itself, never through a link). The restore then goes in
+  whole or not at all, and one that could not be applied says so in the journal, the event log and
+  on the Backup card: Samba's folder, made by the door at a fresh install's first start, had
+  stopped one half way without a word (December 2026).
 
 ## Risks
 

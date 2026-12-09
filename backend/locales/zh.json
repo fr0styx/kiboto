@@ -402,6 +402,8 @@
  "ev.backup_second_nas_quiet.title": "第二台 NAS 没有获取内容",
  "ev.backup_second_nas_stale.msg": "这台 NAS 已有 {days, plural, other {# 天}}没有从 {name} 获取内容。此时接替，带来的用户和文件将是当时的状态。请检查两台设备是否都已开机并能互相连接。",
  "ev.backup_second_nas_stale.title": "第二台 NAS 的副本已过旧",
+ "ev.backup_settings_not_applied.msg": "无法应用设置备份：{why}。没有任何内容被应用；下次启动时会再次尝试。",
+ "ev.backup_settings_not_applied.title": "设置未恢复",
  "ev.backup_settings_restored.msg": "已恢复设置备份（{n} 个文件）。",
  "ev.backup_settings_restored.title": "设置已恢复",
  "ev.bond_set.msg": "绑定 {name} 现在包含 {members}。",

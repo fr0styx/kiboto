@@ -31,6 +31,7 @@ from backend import door, runtime
 from backend.config import logger
 
 USER = "kibadmin"
+MARK = "Kiboto SSH admin"  # the account's comment field (useradd -c): the account is Kiboto's
 SUDOERS = "/etc/sudoers.d/kiboto-admin"
 SUDO_LINE = f"{USER} ALL=(ALL) NOPASSWD:ALL\n"
 MAX_KEYS = 20
@@ -125,6 +126,39 @@ def _write_safely(path: str, text: str, mode: int, uid: int, gid: int) -> None:
             os.remove(tmp)
 
 
+def _ours(pw: Any, do: Run) -> bool:
+    """Whether the machine's kibadmin is Kiboto's SSH admin account, never a person's: marked (MARK),
+    or a system account below the people's range with a sign-in shell. An account an earlier Kiboto
+    made in the people's range (useradd without --system) is taken as ours and marked, only when it
+    looks exactly like that: a sign-in shell, its own group named kibadmin, in the sudo group, no
+    comment, and not in the record of the accounts Kiboto made for people (machine_accounts)."""
+    import grp
+
+    from backend.services import machine_accounts
+    from backend.services.smb_accounts import FIRST_UID
+
+    comment = str(getattr(pw, "pw_gecos", "") or "").split(",", 1)[0]
+    shell = str(getattr(pw, "pw_shell", "") or "")
+    if shell.endswith(("nologin", "false")) or comment == machine_accounts.MARK:
+        return False
+    if comment == MARK:
+        return True
+    if not FIRST_UID <= pw.pw_uid < 60000:
+        return True  # a system account, as Kiboto makes it
+    try:
+        own_group = grp.getgrgid(pw.pw_gid).gr_name == USER
+        in_sudo = USER in grp.getgrnam("sudo").gr_mem
+        recorded = USER in machine_accounts.listed()
+    except (KeyError, RuntimeError):
+        return False
+    if comment or not own_group or not in_sudo or recorded:
+        return False
+    if do(["usermod", "--comment", MARK, USER])[0] != 0:
+        return False
+    logger.warning("[Machine] The %s account an earlier Kiboto made in the people's range is marked as its own", USER)
+    return True
+
+
 def set_keys_here(lines: list[str], do: Run | None = None) -> dict[str, Any]:
     """Root: the account (made the first time, no password, sudo) and exactly these keys. No keys
     leaves the account without any: nobody signs in as it then."""
@@ -133,7 +167,10 @@ def set_keys_here(lines: list[str], do: Run | None = None) -> dict[str, Any]:
     if not runtime.managed_host():
         raise ValueError("SSH keys are set here only on Kiboto OS.")
     if keys and not _home():
-        code, said = do(["useradd", "--create-home", "--shell", "/bin/bash", "--groups", "sudo", USER])
+        # a system account: a number below the people's range (useradd took the next person's
+        # number before, and the check below then refused the account it had just made)
+        made = ["useradd", "--system", "--create-home", "--shell", "/bin/bash", "--groups", "sudo"]
+        code, said = do([*made, "--comment", MARK, USER])
         if code != 0:
             raise RuntimeError(f"The account could not be made: {said[:200]}")
         do(["passwd", "--lock", USER])  # a key signs in, never a password
@@ -141,9 +178,7 @@ def set_keys_here(lines: list[str], do: Run | None = None) -> dict[str, Any]:
     if not home:
         return status_here()
     pw = pwd.getpwnam(USER)
-    from backend.services.smb_accounts import FIRST_UID
-
-    if FIRST_UID <= pw.pw_uid < 60000 or str(getattr(pw, "pw_shell", "")).endswith("nologin"):
+    if not _ours(pw, do):
         # a person's account of that name (made before such names were refused): never given keys
         # and the sudo rule (A10)
         raise ValueError(f"The account {USER} on this machine is a person's, not the SSH admin account.")

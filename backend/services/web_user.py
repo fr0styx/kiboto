@@ -195,6 +195,46 @@ def _data_files_to_web(top: int) -> list[str]:
     return done
 
 
+def restore_folders_to_web(data_dir: str, rels: list[str]) -> list[str]:
+    """Root (door operation restore.prepare): the folders on the way to each file a staged settings
+    restore puts back that root made in the data folder (Samba's folder, made by the door at a fresh
+    install's first start) go to the web user, which applies the restore. Folders only, through open
+    folders and never a link; nothing outside the data folder, and Samba's private folder stays root's.
+    Only while the web process runs as its own user."""
+    uid = _web_uid()
+    if uid is None or not is_on():
+        return []
+    try:
+        top = os.open(data_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    except OSError:
+        return []
+    done: list[str] = []
+    try:
+        for rel in rels[:4096]:
+            parts = os.path.normpath(str(rel)).split(os.sep)[:-1]
+            if os.path.isabs(str(rel)) or ".." in parts or tuple(parts[:2]) == SAMBA_PRIVATE:
+                continue
+            for depth in range(1, len(parts) + 1):
+                name = "/".join(parts[:depth])
+                if name in done:
+                    continue
+                try:
+                    fd = _open_below(top, tuple(parts[:depth]))
+                except OSError:
+                    break  # not there yet (the web user makes it) or a link: nothing below is touched
+                try:
+                    if os.fstat(fd).st_uid == 0:
+                        os.fchown(fd, uid, _web_gid())
+                        done.append(name)
+                finally:
+                    os.close(fd)
+    finally:
+        os.close(top)
+    if done:
+        logger.warning("[WebUser] Folders given back for the restore: %s", ", ".join(done[:10]))
+    return done
+
+
 def _logs_to_root(top: int) -> list[str]:
     done = []
     gid = _web_gid()

@@ -46,6 +46,14 @@ describe('a settings backup that waits (SET-06)', () => {
     expect([...card().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Restart now', 'Discard']);
   });
 
+  it('a backup the last start could not apply says why, and that none of it is in place', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({ staged: true, at: 1794300000, files: 12, error: 'samba/x: <denied>' });
+    await renderStagedRestore();
+    const said = card().querySelector('[role="alert"]');
+    expect(said?.textContent).toContain('nothing of it is in place: samba/x: <denied>');
+    expect(said?.innerHTML).toContain('&lt;denied&gt;');
+  });
+
   it('"Discard" drops it and the card goes', async () => {
     const get = vi.spyOn(api, 'get').mockResolvedValueOnce({ staged: true, at: 1794300000, files: 12 });
     const del = vi.spyOn(api, 'delete').mockResolvedValue({ status: 'ok', discarded: true });
