@@ -1200,6 +1200,8 @@ Settings backups no longer contain the machine's own logs, so a restore no longe
 
 Starting a second settings restore while one is under way or waiting for a restart is now refused with a message, instead of mixing the two.
 
+Settings backups no longer contain a set-aside search index or the marks a restore leaves for the next start, so restoring one on another machine no longer drops its search index.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

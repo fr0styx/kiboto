@@ -281,3 +281,33 @@ def test_the_routes_answer_409_and_leave_the_first_restores_permit(data, monkeyp
     (data / backup_engine.STAGED_RESTORE_DIR).mkdir()  # one waits for the next start
     up = client.post("/api/system/restore", content=b"zip", headers=auth_headers)
     assert up.status_code == 409 and up.json()["error"] == "restore_busy" and dropped == []
+
+
+# --- this machine's marks and set-aside indexes stay out of backups and restores -----------------------
+SET_ASIDE = [
+    "rag_index.db.unreadable-1796000000",
+    "rag_index.db.unreadable-1796000000-wal",
+    "rag_index.db.unreadable-1796000000-shm",
+    "rag_index.db.newer-v9-1796000000",
+    pool_copy.ADOPT_FLAG,
+    pool_copy.ADOPT_FLAG + pool_copy.STARTED,
+]
+
+
+@pytest.mark.parametrize("name", SET_ASIDE)
+def test_restore_marks_and_set_aside_indexes_are_left_out_of_a_backup(name):
+    assert backup_engine._wanted(name, 100) is False
+    assert backup_engine._wanted("rag_settings.json", 100) is True  # what only looks alike stays in
+
+
+def test_a_backup_from_before_puts_no_mark_or_set_aside_index_back(data, monkeypatch):
+    from backend import state as st
+
+    monkeypatch.setattr(st, "add_event", lambda *a, **_kw: None)
+    staged = data / backup_engine.STAGED_RESTORE_DIR
+    staged.mkdir()
+    for name in [*SET_ASIDE, "identity.json"]:
+        (staged / name).write_text("theirs")
+    (staged / backup_engine.STAGED_MANIFEST).write_text(json.dumps([*SET_ASIDE, "identity.json"]))
+    assert backup_engine.apply_staged_restore(str(data)) == ["identity.json"]
+    assert sorted(os.listdir(data)) == ["identity.json"]

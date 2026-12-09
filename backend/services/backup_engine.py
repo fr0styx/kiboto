@@ -119,7 +119,7 @@ def _wanted(rel_path: str, size: int) -> bool:
         return False
     if len(parts) == 1 and name in BACKUP_EXCLUSIONS:
         return False
-    if _a_log(parts):
+    if _machine_only(parts):
         return False
     if rel_path.startswith(OWN_WALLPAPERS):  # wallpapers/.people/<account>/<picture> only
         return len(parts) == 4 and not name.startswith(".") and name.lower().endswith(OWN_WALLPAPER_SUFFIXES)
@@ -140,6 +140,19 @@ def _a_log(parts: list[str]) -> bool:
     from backend.services.web_user import is_roots_log
 
     return (parts[0] == LOGS_DIR and len(parts) > 1) or (len(parts) == 1 and is_roots_log(parts[0]))
+
+
+# this machine's own marks and leftovers, never in a backup and never put back: the marks a restore
+# leaves for the next start (pool_copy.ADOPT_FLAG and its .started) and search indexes moved aside
+# (db_schema: rag_index.db.unreadable-*, .newer-v*, with their -wal and -shm)
+MACHINE_MARKS = (".adopt-restored-pools", ".adopt-restored-pools.started")
+SET_ASIDE_PREFIX = "rag_index.db."
+
+
+def _machine_only(parts: list[str]) -> bool:
+    """A log (_a_log), a restore's mark or a search index moved aside: this machine's alone."""
+    name = parts[0]
+    return _a_log(parts) or (len(parts) == 1 and (name in MACHINE_MARKS or name.startswith(SET_ASIDE_PREFIX)))
 
 
 class _OwnWallpaperBudget:
@@ -521,7 +534,7 @@ def _restore_plan(staged: str, data_dir: str, files: list[Any]) -> tuple[list[tu
             os.path.isabs(rel)
             or ".." in parts
             or parts[0] in (_KEPT, STAGED_FAILED, STAGED_MANIFEST)
-            or _a_log(parts)
+            or _machine_only(parts)
             or runtime.managed_host()
             and any(tuple(parts[: len(r)]) == r for r in _ROOTS_OWN)
         ):
