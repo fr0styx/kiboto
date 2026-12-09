@@ -1098,6 +1098,10 @@ Virtual machines: a settings page in the app (the gear) where an administrator t
 
 Settings › Apps lists every app that has its own settings, with a short status and a button that opens them. Home Assistant is set up there too.
 
+Kib's settings › Household › More settings: where Kib runs, when it frees memory, the language of photo descriptions, the chat and search servers, and other settings that had no place on screen before.
+
+The UPS page shows the card for sharing the UPS with your other computers (NUT server), and Notifications has a switch for Unraid's own notifications on Unraid.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.
@@ -1243,6 +1247,12 @@ The NAS's time zone is set under Settings › System › Date and time. Changing
 The household wallpaper and the Start pins for each role are under Settings › People › Everyone's desktop, apart from your own look in Appearance.
 
 Your own TMDb and OpenSubtitles keys are in the Videos app's settings, under For you.
+
+Wake-on-LAN is set only on its card on the Network page; the port dialog shows its state and opens the card. Saving a port no longer turns Wake-on-LAN off.
+
+Tailscale's options (reach things at home, use your home internet) are in Away from home, under Tailscale's details.
+
+Household rules show the two-step rule and the Kib rules for kids with a button to where each is changed, instead of a second copy.
 
 #### Fixed
 

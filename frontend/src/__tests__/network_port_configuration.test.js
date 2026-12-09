@@ -34,7 +34,7 @@ describe('Network Port Configuration & Docker Network Fleet Management', () => {
         <button class="net-mtu-preset" data-mtu="1500" id="net-mtu-preset-1500"></button>
         <button class="net-mtu-preset" data-mtu="9000" id="net-mtu-preset-9000"></button>
         <input id="net-port-mtu-input" value="1500" />
-        <input type="checkbox" id="net-port-wol-toggle" />
+        <button id="net-port-wol-open"></button>
         <div id="net-port-wol-desc"></div>
         <select id="net-port-speed-select">
           <option value="auto">Auto</option>
@@ -163,8 +163,11 @@ describe('Network Port Configuration & Docker Network Fleet Management', () => {
     expect(document.getElementById('net-port-cfg-iface').textContent).toBe('ETH1');
     expect(document.getElementById('net-port-alias-input').value).toBe('Direct 10G to Workstation');
     expect(document.getElementById('net-port-mtu-input').value).toBe('1500');
-    expect(document.getElementById('net-port-wol-toggle').checked).toBe(true);
-    expect(document.getElementById('net-port-wol-toggle').disabled).toBe(false);
+    // Wake-on-LAN is said here and set on its own card (setui-b)
+    expect(document.getElementById('net-port-wol-desc').textContent).toBe(
+      'On for this port. It is changed on the Wake-on-LAN card.'
+    );
+    expect(document.getElementById('net-port-wol-open').hidden).toBe(false);
     expect(document.getElementById('net-port-speed-select').value).toBe('auto');
     expect(document.getElementById('net-port-ro-mac').textContent).toBe('04:a1:6f:d0:13:59');
     expect(document.getElementById('net-mtu-preset-1500').classList.contains('active')).toBe(true);
@@ -189,7 +192,6 @@ describe('Network Port Configuration & Docker Network Fleet Management', () => {
     // Make edits
     document.getElementById('net-port-alias-input').value = 'Workstation Direct 10G';
     document.getElementById('net-port-mtu-input').value = '9000';
-    document.getElementById('net-port-wol-toggle').checked = true;
     document.getElementById('net-port-speed-select').value = '10000';
 
     const postSpy = vi.spyOn(api, 'post').mockResolvedValueOnce({ status: 'ok' });
@@ -201,8 +203,7 @@ describe('Network Port Configuration & Docker Network Fleet Management', () => {
     expect(postSpy).toHaveBeenCalledWith('/api/network/port/eth1', {
       alias: 'Workstation Direct 10G',
       mtu: 9000,
-      wol_enabled: true,
-      autoneg: false,
+      autoneg: false, // no Wake-on-LAN: the dialog no longer sets it, so a save never turns it off
       speed: 10000,
       duplex: 'full',
     });

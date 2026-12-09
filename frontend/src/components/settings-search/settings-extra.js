@@ -226,7 +226,7 @@ export const APP_SETTINGS = [
     'Kib Settings',
     'mgmt.sidebar_kib',
     'Kib',
-    'ai, assistant, models, folders kib reads, who may use kib',
+    'ai, assistant, models, folders kib reads, who may use kib, chat server, llm, npu, gpu, free memory, photo descriptions, reranker',
     { app: 'kib', view: 'settings' }, // the gear in Kib's window (setui-b)
   ],
 ];

@@ -1,10 +1,9 @@
-// Household rules on People (SET-19 stage 4d, Users decision 9): "Adults must use two-step sign-in"
-// as one choice, and what kids and guests may do with Kib. The list per role stays under Security.
+// Household rules on People (SET-19 stage 4d): what the household's rules are and where each is set.
+// setui-b: each setting lives in one place, so the two-step rule is set in Security (Sign-in rules) and
+// what kids and guests may do with Kib in Kib's settings; this says the state with a button to each.
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
-import { showToast, showConfirmToast } from '../toast.js';
-import { aiSwitchesHtml } from './kids-rules.js';
 
 /** Everyone but kids and guests. */
 export const ADULT_ROLES = ['superadmin', 'storage_admin', 'app_operator', 'backup_operator', 'auditor', 'share_user'];
@@ -27,33 +26,39 @@ export function householdHtml(view, access) {
   const parts = [];
   if (view) {
     const mode = twoStepMode(view.required_roles);
+    const state =
+      mode === 'off'
+        ? t('hh.off', 'Off')
+        : mode === 'adults'
+          ? t('hh.adults', 'On, for everyone but kids and guests')
+          : t('setb.hh_some', 'On, for some roles');
     const n = adultsWithout(view);
-    parts.push(`<div class="hh-row"><label class="hh-label" for="hh-two-step">${escapeHtml(t('hh.two_step', 'Adults must use two-step sign-in'))}</label>
-      <select id="hh-two-step" class="tz-select-input" data-hh-two-step>
-        <option value="off"${mode === 'off' ? ' selected' : ''}>${escapeHtml(t('hh.off', 'Off'))}</option>
-        <option value="adults"${mode === 'adults' ? ' selected' : ''}>${escapeHtml(t('hh.adults', 'On, for everyone but kids and guests'))}</option>
-        ${mode === 'some' ? `<option value="some" selected>${escapeHtml(t('hh.some', 'Some roles (set under Security)'))}</option>` : ''}
-      </select></div>
-      ${n ? `<p class="hh-note">${escapeHtml(t('hh.without', '{n, plural, one {# adult has not set it up yet.} other {# adults have not set it up yet.}}', { n }))}</p>` : ''}
-      <p class="hh-note">${escapeHtml(t('hh.smb_note', 'People with two-step sign-in use a separate password for network folders, which they choose when they turn it on.'))}</p>`);
+    parts.push(`<div class="hh-row"><span class="hh-label">${escapeHtml(t('hh.two_step', 'Adults must use two-step sign-in'))}</span>
+      <strong data-hh-state>${escapeHtml(state)}</strong>
+      <button type="button" class="btn-pill-toggle is-small" data-hh-open="security">${escapeHtml(t('setb.hh_change_security', 'Change in Security'))}</button></div>
+      ${n && mode !== 'off' ? `<p class="hh-note">${escapeHtml(t('hh.without', '{n, plural, one {# adult has not set it up yet.} other {# adults have not set it up yet.}}', { n }))}</p>` : ''}`);
   }
-  const ai = aiSwitchesHtml(access);
-  if (ai) parts.push(`<h5 class="kids-sub">${escapeHtml(t('kids.ai', 'Kib, the AI helper'))}</h5>${ai}`);
+  if (access)
+    parts.push(`<div class="hh-row"><span class="hh-label">${escapeHtml(t('kids.ai', 'Kib, the AI helper'))}</span>
+      <span>${escapeHtml(t('setb.hh_kib', 'Whether kids and guests may ask Kib and use AI search is set in Kib’s settings.'))}</span>
+      <button type="button" class="btn-pill-toggle is-small" data-hh-open="kib">${escapeHtml(t('setb.kib_settings', 'Kib settings'))}</button></div>`);
   return parts.join('');
 }
 
-async function saveTwoStep(mount, select) {
-  const roles = select.value === 'adults' ? ADULT_ROLES : [];
-  try {
-    await api.put('/api/security/mfa-policy', { required_roles: roles });
-    showToast(t('hh.saved', 'Saved.'), 'success');
-  } catch (err) {
-    showToast(/** @type {Error} */ (err)?.message || t('hh.failed', "That didn't save."), 'error');
+/** Where each button leads. */
+export function openRulePlace(place, w = /** @type {any} */ (window)) {
+  if (place === 'security' && typeof w.openManagementSection === 'function') {
+    w.openManagementSection('mgmt-pane-security');
+    return true;
   }
-  await renderHousehold(mount); // shows what the server has now
+  if (place === 'kib' && typeof w.openKibWindow === 'function') {
+    w.openKibWindow('settings');
+    return true;
+  }
+  return false;
 }
 
-/** Fills the mount; hidden for someone who can change neither rule. */
+/** Fills the mount; hidden for someone who can see neither rule. */
 export async function renderHousehold(mount) {
   if (!mount) return;
   const [view, access] = await Promise.all([
@@ -68,35 +73,7 @@ export async function renderHousehold(mount) {
   const section = /** @type {HTMLElement | null} */ (mount.closest('section'));
   if (section) section.hidden = !html;
   mount.innerHTML = html;
-  const select = /** @type {HTMLSelectElement | null} */ (mount.querySelector('[data-hh-two-step]'));
-  if (select) {
-    select.onchange = () => {
-      if (select.value === 'some') return;
-      const n = adultsWithout(view);
-      if (select.value !== 'adults' || !n) return saveTwoStep(mount, select);
-      // until they set it up, they can sign in only to do that: say so first
-      showConfirmToast(
-        t('sec.mfa_policy_q_title', 'Require two-step sign-in?'),
-        t(
-          'hh.q',
-          '{n, plural, one {# adult has not set it up. Until they do, they can sign in only to set it up.} other {# adults have not set it up. Until they do, they can sign in only to set it up.}}',
-          { n }
-        ),
-        () => saveTwoStep(mount, select),
-        () => renderHousehold(mount)
-      );
-    };
-  }
-  mount.querySelectorAll('[data-kids-ai]').forEach((sw) => {
-    const box = /** @type {HTMLInputElement} */ (sw);
-    box.addEventListener('change', async () => {
-      box.disabled = true;
-      try {
-        await api.put('/api/ai/access', { [box.dataset.kidsAi || '']: { [box.dataset.role || '']: box.checked } });
-      } catch {
-        box.checked = !box.checked;
-      }
-      box.disabled = false;
-    });
+  mount.querySelectorAll('[data-hh-open]').forEach((b) => {
+    /** @type {HTMLElement} */ (b).onclick = () => openRulePlace(/** @type {HTMLElement} */ (b).dataset.hhOpen || '');
   });
 }

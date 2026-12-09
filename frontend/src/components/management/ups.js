@@ -669,6 +669,8 @@ export async function loadUpsConfigToDrawer() {
 
 export function initUpsDrawerControls() {
   const loadPromise = loadUpsConfigToDrawer();
+  const nut = document.getElementById('nut-server-mount'); // UPS for the other computers, in Advanced (setui-b)
+  if (nut) import('../nut-server.js').then((m) => m.renderNutServer(nut)).catch(() => {});
   const btnOpen = document.getElementById('btn-open-ups-config');
   btnOpen?.addEventListener('click', (e) => {
     e.preventDefault();

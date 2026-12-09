@@ -863,7 +863,7 @@ export async function openNetworkPortModal(ifaceName) {
   const dot = document.getElementById('net-port-cfg-dot');
   const aliasInput = /** @type {HTMLInputElement} */ (document.getElementById('net-port-alias-input'));
   const mtuInput = /** @type {HTMLInputElement} */ (document.getElementById('net-port-mtu-input'));
-  const wolToggle = /** @type {HTMLInputElement} */ (document.getElementById('net-port-wol-toggle'));
+  const wolOpen = /** @type {HTMLButtonElement | null} */ (document.getElementById('net-port-wol-open'));
   const wolDesc = document.getElementById('net-port-wol-desc');
   const speedSelect = /** @type {HTMLSelectElement} */ (document.getElementById('net-port-speed-select'));
   const roMac = document.getElementById('net-port-ro-mac');
@@ -891,13 +891,15 @@ export async function openNetworkPortModal(ifaceName) {
       btn.classList.toggle('active', Number(btn.dataset.mtu) === Number(mtuVal));
     });
 
-    if (wolToggle) {
-      wolToggle.checked = Boolean(data.wol_enabled);
-      wolToggle.disabled = !data.wol_supported;
+    if (wolOpen) {
+      wolOpen.hidden = !data.wol_supported;
+      wolOpen.onclick = openWakeOnLanCard;
     }
     if (wolDesc) {
       wolDesc.textContent = data.wol_supported
-        ? t('net.wol_hint', 'Permit network magic packet wakeups from sleep/standby.')
+        ? data.wol_enabled
+          ? t('setb.wol_on', 'On for this port. It is changed on the Wake-on-LAN card.')
+          : t('setb.wol_off', 'Off for this port. It is changed on the Wake-on-LAN card.')
         : t('net.no_wol', 'This network card can’t wake the NAS (no Wake-on-LAN).');
     }
 
@@ -944,9 +946,20 @@ export async function openNetworkPortModal(ifaceName) {
   }
   applyNetCaps(overlay);
   const save = document.getElementById('net-port-cfg-save-btn');
-  const wiring = canChange('mtu') || canChange('speed') || canChange('wake_on_lan');
+  const wiring = canChange('mtu') || canChange('speed');
   if (save)
     save.textContent = wiring ? t('net.save_port_cfg', 'Save & apply') : t('net.save_nickname', 'Save nickname');
+}
+
+/** The port dialog's Wake-on-LAN row: the one switch is on the card of this page (setui-b). */
+export function openWakeOnLanCard() {
+  closeNetworkPortModal();
+  const card = document.getElementById('wake-on-lan-card');
+  if (!card) return false;
+  card.scrollIntoView({ block: 'start' });
+  if (!card.hasAttribute('tabindex')) card.setAttribute('tabindex', '-1');
+  card.focus({ preventScroll: true });
+  return true;
 }
 
 export function closeNetworkPortModal() {
@@ -961,13 +974,11 @@ export async function saveNetworkPortConfig() {
   if (!_currentPortIface) return;
   const aliasInput = /** @type {HTMLInputElement} */ (document.getElementById('net-port-alias-input'));
   const mtuInput = /** @type {HTMLInputElement} */ (document.getElementById('net-port-mtu-input'));
-  const wolToggle = /** @type {HTMLInputElement} */ (document.getElementById('net-port-wol-toggle'));
   const speedSelect = /** @type {HTMLSelectElement} */ (document.getElementById('net-port-speed-select'));
   const saveBtn = /** @type {HTMLButtonElement} */ (document.getElementById('net-port-cfg-save-btn'));
 
   const alias = aliasInput ? aliasInput.value.trim() : '';
   const mtu = mtuInput ? parseInt(mtuInput.value, 10) : 1500;
-  const wol_enabled = wolToggle ? wolToggle.checked : false;
   const speedVal = speedSelect ? speedSelect.value : 'auto';
   const autoneg = speedVal === 'auto';
   const speed = autoneg ? null : parseInt(speedVal, 10);
@@ -983,10 +994,10 @@ export async function saveNetworkPortConfig() {
   }
 
   try {
-    // the nickname always; packet size, speed and Wake-on-LAN only where this host lets Kiboto change them
+    // the nickname always; packet size and speed only where this host lets Kiboto change them
     const res = await api.post(
       `/api/network/port/${encodeURIComponent(_currentPortIface)}`,
-      portPayload({ alias, mtu, wol_enabled, autoneg, speed })
+      portPayload({ alias, mtu, autoneg, speed })
     );
     closeNetworkPortModal();
     // a new packet size is a trial on a machine Kiboto runs: keep it or go back

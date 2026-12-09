@@ -139,10 +139,10 @@
               <span class="mgmt-sidebar-text" data-i18n="setb.page_time">Date and time</span>
             </button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/boot" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-boot" data-route="machine" data-machine-only data-not-here hidden>
-              <span class="mgmt-sidebar-text" data-i18n="setb.page_boot">Start from before an update</span>
+              <span class="mgmt-sidebar-text" data-i18n="setb.page_boot">Copies before updates</span>
             </button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/services" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-services" data-route="machine">
-              <span class="mgmt-sidebar-text" data-i18n="setb.page_services">Services and your own scripts</span>
+              <span class="mgmt-sidebar-text" data-i18n="setb.page_services">Services and scripts</span>
             </button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/diagnostics" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-diag" data-route="machine" data-machine-only data-not-here hidden>
               <span class="mgmt-sidebar-text" data-i18n="setb.page_diag">Diagnostics</span>
@@ -1310,44 +1310,7 @@
                 <div class="nsv-col-box" id="machine-bridge-mount" data-admin-only hidden></div>
                 </section>
 
-                <section id="net-sec-tailscale" class="net-page-section" aria-labelledby="net-ts-title">
-                  <h3 class="account-h" id="net-ts-title" data-i18n="net.ts_opts_title">Tailscale options</h3>
-                  <p class="mgmt-card-intro-desc" id="net-ts-off"><span data-i18n="net.ts_opts_off">Tailscale is not connected, so these options are not available.</span> <a class="net-link" href="#/away" data-i18n="net.ts_opts_connect">Connect in Away from home</a></p>
-                  <div id="net-ts-opts" hidden>
-                  <div class="network-card" id="tailscale-uses-card">
-                    <div class="wgd-x-2">
-                        <div class="wgd-col-box">
-                          <div class="wgd-row-5">
-                            <label class="wgd-row-xs-bold-strong">
-                              <input type="checkbox" id="ts-subnet-router-toggle" />
-                              <span data-i18n="net.ts_reach_home">Reach other things at home</span>
-                            </label>
-                            <button class="btn-pill-toggle is-small" id="btn-ts-save-routes" data-i18n="net.ts_save_networks">Save networks</button>
-                          </div>
-                          <div class="wgd-xs-4" data-i18n="net.ts_reach_home_desc">
-                            Away from home, your phone or laptop can open other devices on your home network (a printer, a camera) through this NAS.
-                          </div>
-                          <input type="text" id="ts-subnet-routes-input" class="tz-select-input wgd-xs-strong-box-3" placeholder="e.g. 192.168.1.0/24" aria-label="e.g. 192.168.1.0/24" />
-                        </div>
-                        <div class="wgd-col-box-2">
-                          <div class="wgd-row-5">
-                            <label class="wgd-row-xs-bold-strong">
-                              <input type="checkbox" id="ts-exit-node-toggle" />
-                              <span data-i18n="net.ts_home_internet">Use your home internet when away</span>
-                            </label>
-                            <span class="mgmt-app-pill wgd-xs-5" id="ts-exit-node-pill" data-sample>—</span>
-                          </div>
-                          <div class="wgd-xs-4" data-i18n="net.ts_home_internet_desc">
-                            Your phone or laptop can send its internet traffic through this NAS, for example on hotel Wi-Fi.
-                          </div>
-                          <div class="kb-note--warn kb-box" id="ts-exit-node-approval-hint" style="display: none; font-size: var(--kb-fs-xs); padding: 6px 10px; line-height: 1.4; margin-top: 4px; color: var(--kb-text-warn);">
-                            <span aria-hidden="true">⚠️</span> <span data-i18n="mw.exit_node_approve">Exit node is advertised. To allow other devices to route traffic through this NAS, approve it in your</span> <a class="wgd-bold-accent" href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener noreferrer"><span data-i18n="mw.tailscale_admin_console">Tailscale admin console</span> <span aria-hidden="true">↗</span></a> <span data-i18n="mw.exit_node_steps">(Machines → Edit route settings → Use as exit node).</span>
-                          </div>
-                        </div>
-                    </div>
-                  </div>
-                  </div>
-                </section>
+                <p class="mgmt-card-intro-desc" id="net-ts-moved"><span data-i18n="setb.ts_moved">Tailscale’s options (subnet router, exit node) are in Away from home.</span> <a class="net-link" href="#/away" data-i18n="setb.ts_open">Open Away from home</a></p>
 
                 <section id="net-sec-wiring" class="net-page-section" aria-labelledby="net-wiring-title">
                   <h3 class="account-h" id="net-wiring-title" data-i18n="net.wiring_title">Wiring</h3>
@@ -1465,7 +1428,7 @@
                       <svg class="ic"><use href="#i-shield"/></svg>
                       <span data-i18n="net.ts_details_title">Tailscale details</span>
                     </div>
-                    <div class="mgmt-card-intro-desc" data-i18n="net.ts_details_desc2">This NAS on Tailscale and the devices you can reach. Its Tailscale options are on the Network page.</div>
+                    <div class="mgmt-card-intro-desc" data-i18n="net.ts_details_desc2">This NAS on Tailscale and the devices you can reach, then its options.</div>
                   </div>
                   <div class="wgd-row-2">
                     <button class="btn-pill-toggle" id="btn-refresh-wireguard" title="Refresh" data-i18n-title="vm.refresh"><span aria-hidden="true">🔄</span> <span data-i18n="vm.refresh">Refresh</span></button>
@@ -1534,6 +1497,44 @@
                   </div>
                 </div>
                 </div>
+                <section id="net-sec-tailscale" class="net-page-section" aria-labelledby="net-ts-title">
+                  <h3 class="account-h" id="net-ts-title" data-i18n="net.ts_opts_title">Tailscale options</h3>
+                  <p class="mgmt-card-intro-desc" id="net-ts-off"><span data-i18n="net.ts_opts_off">Tailscale is not connected, so these options are not available.</span></p>
+                  <div id="net-ts-opts" hidden>
+                  <div class="network-card" id="tailscale-uses-card">
+                    <div class="wgd-x-2">
+                        <div class="wgd-col-box">
+                          <div class="wgd-row-5">
+                            <label class="wgd-row-xs-bold-strong">
+                              <input type="checkbox" id="ts-subnet-router-toggle" />
+                              <span data-i18n="net.ts_reach_home">Reach other things at home</span>
+                            </label>
+                            <button class="btn-pill-toggle is-small" id="btn-ts-save-routes" data-i18n="net.ts_save_networks">Save networks</button>
+                          </div>
+                          <div class="wgd-xs-4" data-i18n="net.ts_reach_home_desc">
+                            Away from home, your phone or laptop can open other devices on your home network (a printer, a camera) through this NAS.
+                          </div>
+                          <input type="text" id="ts-subnet-routes-input" class="tz-select-input wgd-xs-strong-box-3" placeholder="e.g. 192.168.1.0/24" aria-label="e.g. 192.168.1.0/24" />
+                        </div>
+                        <div class="wgd-col-box-2">
+                          <div class="wgd-row-5">
+                            <label class="wgd-row-xs-bold-strong">
+                              <input type="checkbox" id="ts-exit-node-toggle" />
+                              <span data-i18n="net.ts_home_internet">Use your home internet when away</span>
+                            </label>
+                            <span class="mgmt-app-pill wgd-xs-5" id="ts-exit-node-pill" data-sample>—</span>
+                          </div>
+                          <div class="wgd-xs-4" data-i18n="net.ts_home_internet_desc">
+                            Your phone or laptop can send its internet traffic through this NAS, for example on hotel Wi-Fi.
+                          </div>
+                          <div class="kb-note--warn kb-box" id="ts-exit-node-approval-hint" style="display: none; font-size: var(--kb-fs-xs); padding: 6px 10px; line-height: 1.4; margin-top: 4px; color: var(--kb-text-warn);">
+                            <span aria-hidden="true">⚠️</span> <span data-i18n="mw.exit_node_approve">Exit node is advertised. To allow other devices to route traffic through this NAS, approve it in your</span> <a class="wgd-bold-accent" href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener noreferrer"><span data-i18n="mw.tailscale_admin_console">Tailscale admin console</span> <span aria-hidden="true">↗</span></a> <span data-i18n="mw.exit_node_steps">(Machines → Edit route settings → Use as exit node).</span>
+                          </div>
+                        </div>
+                    </div>
+                  </div>
+                  </div>
+                </section>
               </div>
             </div>
           </div>
@@ -2624,6 +2625,7 @@
                     <input id="notif-digest-hour" type="number" min="0" max="23" value="8">
                   </div>
                   <label class="digest-row"><input type="checkbox" id="notif-weekly-report" checked> <span data-i18n="alerts.weekly_report">Send a weekly health report on Sunday mornings</span></label>
+                  <label class="digest-row" data-host="unraid"><input type="checkbox" id="notif-unraid-notify" checked> <span data-i18n="setb.unraid_notify">Also show alerts in Unraid’s own notifications</span></label>
                   <div class="digest-row">
                     <label for="notif-language" data-i18n="alerts.language">Write alerts in</label>
                     <select id="notif-language"></select>
@@ -3276,7 +3278,7 @@
             </div>
             <div id="mgmt-pane-sys-boot" class="mgmt-tab-pane" style="display: none;">
               <div class="mgmt-card-intro">
-                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-refresh"/></svg> <span data-i18n="setb.page_boot">Start from before an update</span></div>
+                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-refresh"/></svg> <span data-i18n="setb.page_boot">Copies before updates</span></div>
                 <div class="mgmt-card-intro-desc" data-i18n="setb.boot_desc">Kiboto OS keeps a copy of the system before each update. If an update goes wrong, start from the copy before it.</div>
               </div>
               <div class="mgmt-detail-body">
@@ -3285,7 +3287,7 @@
             </div>
             <div id="mgmt-pane-sys-services" class="mgmt-tab-pane" style="display: none;">
               <div class="mgmt-card-intro">
-                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-server"/></svg> <span data-i18n="setb.page_services">Services and your own scripts</span></div>
+                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-server"/></svg> <span data-i18n="setb.page_services">Services and scripts</span></div>
                 <div class="mgmt-card-intro-desc" data-i18n="setb.services_desc">The services that run the NAS, and scripts an administrator runs on a schedule.</div>
               </div>
               <div class="mgmt-detail-body">
@@ -4182,16 +4184,13 @@
         <div class="pcfg-xs-muted-2" data-i18n="net.mtu_hint">Use 9000 Jumbo Frames for high-throughput 10GbE point-to-point connections.</div>
       </div>
 
-      <!-- Wake-on-LAN -->
+      <!-- Wake-on-LAN: set once, on the Wake-on-LAN card of this page (setui-b) -->
       <div class="pcfg-row-box">
         <div>
           <div class="pcfg-xs-semi" data-i18n="net.wol_label">Wake-on-LAN (magic packet)</div>
-          <div class="pcfg-xs-muted-2" id="net-port-wol-desc" data-i18n="net.wol_hint">Permit network magic packet wakeups from sleep/standby.</div>
+          <div class="pcfg-xs-muted-2" id="net-port-wol-desc" data-i18n="setb.wol_where">Turned on and off on the Wake-on-LAN card of the Network page.</div>
         </div>
-        <label class="switch pcfg-x-2">
-          <input type="checkbox" data-net-setting="wake_on_lan" id="net-port-wol-toggle" />
-          <span class="slider round"></span>
-        </label>
+        <button type="button" class="btn-pill-toggle is-small" id="net-port-wol-open" data-i18n="setb.wol_open">Open the Wake-on-LAN card</button>
       </div>
 
       <!-- WoL UEFI/BIOS notice -->

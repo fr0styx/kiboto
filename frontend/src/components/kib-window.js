@@ -148,12 +148,17 @@ async function drawHousehold() {
   const pane = document.getElementById(HOUSE_PANE);
   document.getElementById('mgmt-tab-ai-index')?.setAttribute('hidden', '');
   if (!pane) return;
+  let more = document.getElementById('kib-more-mount'); // the settings Kib had only in its API (setui-b)
+  if (!more) more = Object.assign(document.createElement('div'), { id: 'kib-more-mount', hidden: true });
   if (!may) {
     pane.style.display = 'none';
+    more.hidden = true;
     return;
   }
   if (pane.parentElement !== box) box.appendChild(pane);
+  box.appendChild(more); // after the pane
   pane.style.display = 'block';
+  import('./kib-more.js').then((m) => m.renderKibMore(true)).catch(() => {});
   const ai = await import('./management/ai.js');
   if ('initAiKnowledgeEngine' in ai && typeof ai.initAiKnowledgeEngine === 'function') ai.initAiKnowledgeEngine();
   ai.fetchAndRenderAiStatus();

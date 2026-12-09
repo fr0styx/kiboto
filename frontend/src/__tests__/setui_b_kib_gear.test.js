@@ -72,6 +72,10 @@ describe('the gear in Kib’s window', () => {
     expect(ai.initAiKnowledgeEngine).toHaveBeenCalled();
     expect(ai.fetchAndRenderAiStatus).toHaveBeenCalled();
     expect(extras).toHaveBeenCalledWith('mgmt-pane-ai-index');
+    // Kib's settings that had only an API come after the pane (setui-b)
+    await vi.waitFor(() => expect($('#kib-more')).not.toBeNull());
+    expect($('#kib-more-mount').parentElement?.id).toBe('kib-set-house');
+    expect(pane.nextElementSibling?.id).toBe('kib-more-mount');
   });
 
   it('opens on For me for everyone else: Kib’s state and what they may do, no household settings', async () => {

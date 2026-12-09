@@ -92,9 +92,12 @@ export async function renderNutServer(mount) {
   try {
     info = await api.get('/api/ups/nut-server');
   } catch (err) {
-    mount.textContent = err.message || String(err);
+    // not for this person (the page shows to more than the administrators who set it): no card
+    if (err?.status === 401 || err?.status === 403) mount.hidden = true;
+    else mount.textContent = err.message || String(err);
     return;
   }
+  mount.hidden = false;
   mount.replaceChildren(nutServerBody(info));
   mount.onclick = async (e) => {
     const b = e.target.closest('[data-nut]');

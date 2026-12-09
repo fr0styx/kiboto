@@ -81,6 +81,8 @@ export function renderNotificationConfigUI() {
   const masterSwitch = /** @type {HTMLInputElement} */ (document.getElementById('notif-master-enabled'));
   const masterBadge = document.getElementById('notif-master-status-badge');
   if (masterSwitch) masterSwitch.checked = !!cfg.enabled;
+  const unraid = /** @type {HTMLInputElement | null} */ (document.getElementById('notif-unraid-notify'));
+  if (unraid) unraid.checked = cfg.unraid_notify !== false; // on Unraid, its own bell too (setui-b)
   const sentence = document.getElementById('notif-master-sentence');
   if (sentence) {
     const [text, warn] = alertSentence(cfg);
@@ -154,6 +156,7 @@ export const SAVED_AT_ONCE = [
   'notif-digest-mode',
   'notif-digest-hour',
   'notif-weekly-report',
+  'notif-unraid-notify',
   'notif-language',
 ];
 let _saveTimer = null;
@@ -202,6 +205,8 @@ export async function saveNotificationsConfig({ quiet = false, base = null } = {
   if (!isNaN(dh)) cfg.digest_hour = Math.max(0, Math.min(23, dh));
   const weekly = /** @type {HTMLInputElement} */ (document.getElementById('notif-weekly-report'));
   if (weekly) cfg.weekly_report = weekly.checked;
+  const unraid = /** @type {HTMLInputElement | null} */ (document.getElementById('notif-unraid-notify'));
+  if (unraid) cfg.unraid_notify = unraid.checked;
   const lang = /** @type {HTMLSelectElement | null} */ (document.getElementById('notif-language'));
   if (lang && lang.value) cfg.language = lang.value;
 

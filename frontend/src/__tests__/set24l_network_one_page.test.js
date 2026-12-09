@@ -28,7 +28,6 @@ describe('SET-24 l: Network is one page, Away from home its own', () => {
       'net.home_title',
       'net.speed_title', // re-audit R2: the speed to this device, right under the address
       'net.ports_hw_title',
-      'net.ts_opts_title',
       'net.wiring_title',
       'net.answers_title',
       'conn.monitoring', // Redfish and SNMP, from Connections (setui-b)
@@ -56,7 +55,7 @@ describe('SET-24 l: Network is one page, Away from home its own', () => {
     expect(html).not.toContain('mw.virtual_fleet');
   });
 
-  it('the Tailscale options are on Network now, not in Away from home (SET-24 n)', () => {
+  it('the Tailscale options are in Away from home under its details; Network links there (setui-b)', () => {
     for (const id of [
       'ts-subnet-router-toggle',
       'ts-exit-node-toggle',
@@ -64,9 +63,10 @@ describe('SET-24 l: Network is one page, Away from home its own', () => {
       'btn-ts-save-routes',
     ]) {
       expect(document.getElementById(id)?.closest('#net-sec-tailscale'), id).not.toBeNull();
+      expect(document.getElementById(id)?.closest('#mgmt-sec-away #ts-details'), id).not.toBeNull();
     }
-    expect(document.querySelector('#mgmt-sec-away #tailscale-uses-card')).toBeNull();
-    expect(document.querySelector('#net-ts-off a')?.getAttribute('href')).toBe('#/away');
+    expect(document.querySelector('#mgmt-sec-network #tailscale-uses-card')).toBeNull();
+    expect(document.querySelector('#mgmt-sec-network #net-ts-moved a')?.getAttribute('href')).toBe('#/away');
   });
 
   it('Away from home is its own page, opened from its sidebar entry', () => {

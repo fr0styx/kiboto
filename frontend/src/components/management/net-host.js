@@ -72,7 +72,8 @@ export function applyNetCaps(root = document, caps = _caps) {
 export function portPayload(values, caps = _caps) {
   const out = { alias: values.alias };
   if (canChange('mtu', caps)) out.mtu = values.mtu;
-  if (canChange('wake_on_lan', caps)) out.wol_enabled = values.wol_enabled;
+  // Wake-on-LAN is set on its own card (setui-b): the dialog sends it only when asked to
+  if (canChange('wake_on_lan', caps) && values.wol_enabled !== undefined) out.wol_enabled = values.wol_enabled;
   if (canChange('speed', caps)) {
     out.autoneg = values.autoneg;
     out.speed = values.speed;
