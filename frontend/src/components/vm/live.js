@@ -35,6 +35,18 @@ export function historyOf(id) {
   return history.get(id) || { cpu: [], ram: [] };
 }
 
+/** Lays the server's own last readings (GET /api/vms/{id}: stats_history, kept while no window was
+ *  open) under what this window measured, so a machine's page draws its graphs at once (VM redesign). */
+export function seedHistory(id, server) {
+  const cpu = Array.isArray(server?.cpu) ? server.cpu.filter((n) => typeof n === 'number') : [];
+  const ram = Array.isArray(server?.ram) ? server.ram.filter((n) => typeof n === 'number') : [];
+  const mine = historyOf(id);
+  if (cpu.length <= mine.cpu.length || cpu.length !== ram.length) return mine;
+  const h = { cpu: cpu.slice(-HISTORY_POINTS), ram: ram.slice(-HISTORY_POINTS) };
+  history.set(id, h);
+  return h;
+}
+
 export function clearHistoryForTesting() {
   history.clear();
 }

@@ -85,7 +85,9 @@ describe('the network in plain words (VM rebuild)', () => {
   });
 
   it('defaults a new machine to the home bridge when there is one', () => {
-    expect(defaultNetwork([{ id: 'nat' }, { id: 'br0', kind: 'home' }])).toBe('br0');
+    expect(defaultNetwork([{ id: 'nat' }, { id: 'br0', kind: 'home' }])).toBe('nat'); // private unless it needs home
+    expect(defaultNetwork([{ id: 'nat' }, { id: 'br0', kind: 'home' }], true)).toBe('br0');
+    expect(defaultNetwork([{ id: 'nat' }], true)).toBe('nat');
     expect(defaultNetwork([{ id: 'nat' }])).toBe('nat');
     expect(defaultNetwork([])).toBe('nat');
     expect(networkChoiceWords({ id: 'br0', kind: 'home' })).toBe('On your home network (br0)');
@@ -175,19 +177,18 @@ describe('the card and its menus (VM rebuild)', () => {
     expect(connectItems(running).find((i) => i.cmd === 'ssh').hint).toBe(sshCommand('10.0.0.5')); // shown = copied
   });
 
-  it('offers copy, export and delete only while it is off', () => {
-    const on = moreItems(running).map((i) => i.cmd);
-    expect(on).toEqual(
-      expect.arrayContaining(['pause', 'restart', 'force_off', 'details', 'edit', 'snapshots', 'backups'])
-    );
-    expect(on).not.toContain('delete');
-    const off = moreItems(CRASHED).map((i) => i.cmd);
-    expect(off).toEqual(expect.arrayContaining(['why', 'clone', 'export', 'delete']));
+  it('keeps "⋯" short: power, copies and Delete; the rest is on the machine page (VM redesign)', () => {
+    const on = moreItems(running, true).map((i) => i.cmd);
+    expect(on).toEqual(['all', 'restart', 'stop', 'pause', 'force_restart', 'force_off', 'delete-why']);
+    expect(moreItems(running, true).find((i) => i.cmd === 'delete-why')).toMatchObject({ disabled: true });
+    const off = moreItems(CRASHED, true).map((i) => i.cmd);
+    expect(off).toEqual(['clone', 'export', 'delete']);
   });
 
-  it('offers no delete while the machine is held (moved, restored, backed up or copied)', () => {
+  it('shows Delete held, with the reason, while the machine is moved, restored, backed up or copied (8)', () => {
     const held = { ...CRASHED, held: 'A backup of this machine is running; delete it when that is done.' };
-    expect(moreItems(held).map((i) => i.cmd)).not.toContain('delete');
+    const del = moreItems(held, true).find((i) => i.cmd === 'delete');
+    expect(del).toMatchObject({ disabled: true, hint: held.held });
     expect(cardStructKey(held, 0)).not.toEqual(cardStructKey(CRASHED, 0));
   });
 

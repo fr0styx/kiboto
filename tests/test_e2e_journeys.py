@@ -629,7 +629,8 @@ def test_shut_down_asks_and_the_card_follows_the_machine():
         _close_wizard(page)
         page.evaluate("() => window.openVmManager && window.openVmManager()")
         card = page.locator("[data-vm-id=vm-j1]")
-        card.locator(".vmx-act[data-act=stop]").click(timeout=15000)  # "Shut down" on the rebuilt card
+        card.locator("[aria-controls=vmx-more-vm-j1]").click(timeout=15000)  # "Shut down" is in the tile's "⋯"
+        card.locator("#vmx-more-vm-j1 [data-cmd=stop]").click()
         page.wait_for_selector("#confirm-toast-modal", state="visible", timeout=6000)
         assert "alpha" in page.inner_text("#confirm-toast-modal")
         assert sent == [], "nothing is sent before the answer"

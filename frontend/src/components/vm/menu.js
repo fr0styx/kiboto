@@ -7,7 +7,8 @@
 import { html } from '../../html.js';
 
 /**
- * @typedef {{ cmd: string, label: string, hint?: string, danger?: boolean }} MenuItem
+ * @typedef {{ cmd: string, label: string, hint?: string, danger?: boolean, disabled?: boolean }} MenuItem
+ * A disabled item stays in the list with its hint saying why (a held Delete, VM redesign).
  */
 
 /**
@@ -36,6 +37,7 @@ export function menuHtml(m) {
             tabindex="-1"
             class="vmx-menu-item${it.danger ? ' is-danger' : ''}"
             data-cmd="${it.cmd}"
+            ${it.disabled ? html`aria-disabled="true" title="${it.hint || ''}"` : ''}
           >
             <span class="vmx-menu-label">${it.label}</span>${
               it.hint ? html`<span class="vmx-menu-hint" translate="no">${it.hint}</span>` : ''
@@ -123,7 +125,7 @@ export function bindMenu(wrap, onPick) {
   menu.addEventListener('click', (e) => {
     e.stopPropagation();
     const item = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[role="menuitem"]'));
-    if (!item) return;
+    if (!item || item.getAttribute('aria-disabled') === 'true') return;
     closeMenu(wrap, true);
     onPick(item.dataset.cmd || '');
   });

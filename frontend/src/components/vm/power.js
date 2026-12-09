@@ -1,6 +1,7 @@
 // A virtual machine's power: the questions asked before an action, what a card shows while its
 // machine shuts down, and the small rules the forms share (SET-07).
-// "Shut down" asks the system inside and never ends it; only "Turn off now" does.
+// "Shut down" asks the system inside and never ends it; only "Turn off now" does. "Restart" is a clean
+// restart (the system inside restarts itself); "Force restart" is the reset button (VM redesign).
 
 import { escapeHtml } from '../../utils.js';
 import { showConfirmToast, showDangerConfirm } from '../../toast.js';
@@ -25,8 +26,11 @@ export function shareRecord(hostPath, mountTag, driver, readOnly) {
  *  always showed "No snapshots yet". */
 export const snapshotList = (data) => (Array.isArray(data) ? data : data?.snapshots || []);
 
-/** Whether the list should be read again by itself: while a machine shuts down. */
-export const needsWatching = (vms) => (vms || []).some(isShuttingDown);
+/** True while a clean restart is under way (the server waits up to two minutes for it). */
+export const isRestarting = (vm) => !!vm?.restarting;
+
+/** Whether the list should be read again by itself: while a machine shuts down or restarts. */
+export const needsWatching = (vms) => (vms || []).some((vm) => isShuttingDown(vm) || isRestarting(vm));
 
 /**
  * Asks before a power action and calls `run` on yes. Shut down, Turn off now and Restart are
@@ -62,16 +66,29 @@ export function askPower(action, name, run) {
     );
     return;
   }
-  if (action === 'restart' || action === 'reboot') {
-    showDangerConfirm(
+  if (action === 'restart') {
+    showConfirmToast(
       t('vmp.restart_title', 'Restart {name}?', { name }),
+      t(
+        'vmpg.restart_msg',
+        'The system inside is asked to restart, as if you chose Restart in it. If it has not come back after two minutes, Kiboto offers Force restart.'
+      ),
+      run,
+      null,
+      { okText: t('vmm.restart', 'Restart'), destructive: false }
+    );
+    return;
+  }
+  if (action === 'force_restart' || action === 'reboot') {
+    showDangerConfirm(
+      t('vmpg.force_restart_title', 'Force {name} to restart?', { name }),
       t(
         'vmp.restart_msg',
         'This presses its reset button. The system inside is not shut down first, so work that was not saved is lost.'
       ),
       run,
       null,
-      { okText: t('vmm.restart', 'Restart') }
+      { okText: t('vmpg.force_restart', 'Force restart') }
     );
     return;
   }
@@ -92,7 +109,8 @@ export function powerToast(action, state, name) {
     return { text: t('vmp.is_off', '{name} is off.', { name }), tone: 'success' };
   if (action === 'force_off') return { text: t('vmp.turned_off', '{name} was turned off.', { name }), tone: 'success' };
   if (action === 'start') return { text: t('vmp.started', '{name} started.', { name }), tone: 'success' };
-  if (action === 'restart' || action === 'reboot')
+  if (action === 'restart') return { text: t('vmpg.restarting', '{name} is restarting.', { name }), tone: 'info' };
+  if (action === 'force_restart' || action === 'reboot')
     return { text: t('vmp.restarted', '{name} was restarted.', { name }), tone: 'success' };
   if (action === 'pause') return { text: t('vmp.paused', '{name} is paused.', { name }), tone: 'success' };
   if (action === 'resume') return { text: t('vmp.resumed', '{name} runs again.', { name }), tone: 'success' };
@@ -108,8 +126,19 @@ export function shuttingDownActionsHtml(vm) {
   }
   return `
     <span class="vm-shutting-note is-late vmm-xs-muted" role="status">${escapeHtml(t('vmp.shutting_late', 'Has not shut down after two minutes.'))}</span>
-    <button class="btn-vm-action btn-vm-stop btn-vm-force-off vmm-grow-2" data-id="${id}" data-act="force_off">
+    <button class="btn-vm-action btn-vm-stop btn-vm-force-off vmx-act vmm-grow-2" data-id="${id}" data-act="force_off">
       <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
       <span>${escapeHtml(t('vmm.force_stop', 'Turn off now'))}</span>
     </button>`;
+}
+
+/** The buttons of a card or page while its machine restarts: a note at first, and "Force restart"
+ *  (the reset button) once the server has waited two minutes for it. */
+export function restartingActionsHtml(vm) {
+  if (!vm.restart_late) {
+    return `<span class="vm-shutting-note vmx-restart-note vmm-xs-muted" role="status">${escapeHtml(t('vmpg.restarting_note', 'Restarting. The system inside is starting again.'))}</span>`;
+  }
+  return `
+    <span class="vm-shutting-note vmx-restart-note is-late vmm-xs-muted" role="status">${escapeHtml(t('vmpg.restart_late', 'Has not come back after two minutes.'))}</span>
+    <button type="button" class="btn-pill-toggle is-small is-danger vmx-act" data-act="force_restart">${escapeHtml(t('vmpg.force_restart', 'Force restart'))}</button>`;
 }

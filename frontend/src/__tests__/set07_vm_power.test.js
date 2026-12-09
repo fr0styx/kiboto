@@ -42,13 +42,18 @@ describe('the questions before a power action', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
-  it('asks in red before Turn off now and before Restart', () => {
+  it('asks in red before Turn off now and Force restart; Restart is a clean restart, asked plainly (VM redesign)', () => {
     const run = vi.fn();
     askPower('force_off', 'alpha', run);
-    askPower('restart', 'alpha', run);
-    expect(red.map((q) => q.title)).toEqual(['Turn off alpha now?', 'Restart alpha?']);
+    askPower('force_restart', 'alpha', run);
+    expect(red.map((q) => q.title)).toEqual(['Turn off alpha now?', 'Force alpha to restart?']);
     expect(red[0].msg).toContain('pulling the plug');
-    expect(red[1].msg).toContain('reset button');
+    expect(red[1].msg).toContain('reset button'); // today's warning moved with the reset button
+    expect(red[1].options.okText).toBe('Force restart');
+    askPower('restart', 'alpha', run);
+    expect(plain.at(-1).title).toBe('Restart alpha?');
+    expect(plain.at(-1).msg).toContain('Force restart'); // what happens after two minutes
+    expect(plain.at(-1).options.destructive).toBe(false);
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -69,7 +74,8 @@ describe('what the page says and shows', () => {
     expect(powerToast('stop', 'stopped', 'alpha').text).toBe('alpha is off.');
     expect(powerToast('force_off', 'stopped', 'alpha').text).toBe('alpha was turned off.');
     expect(powerToast('start', 'running', 'alpha').text).toBe('alpha started.');
-    expect(powerToast('restart', 'running', 'alpha').text).toBe('alpha was restarted.');
+    expect(powerToast('restart', 'running', 'alpha').text).toBe('alpha is restarting.'); // the list follows it
+    expect(powerToast('force_restart', 'running', 'alpha').text).toBe('alpha was restarted.');
     expect(powerToast('pause', 'paused', 'alpha').text).toBe('alpha is paused.');
     expect(powerToast('resume', 'running', 'alpha').text).toBe('alpha runs again.');
     expect(powerToast('other', 'running', 'alpha').text).toContain('other');

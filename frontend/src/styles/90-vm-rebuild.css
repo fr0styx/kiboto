@@ -208,3 +208,38 @@
 @media (max-width: 600px) {
   .vmd-keep { max-width: none; }
 }
+
+/* ---------- VM redesign (9 Dec): the library's sentence, details for experts, load states, the machine's page ---------- */
+#vm-manager-window .vmm-grow > [hidden] { display: none; }
+#vm-manager-window .vmx-room { font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
+#vm-manager-window .vmx-head { flex-direction: column; gap: 8px; }
+.vmx-expert > summary { cursor: pointer; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.vmx-expert[open] > summary { margin-bottom: 8px; }
+.vmx-expert-row { display: flex; gap: 8px; margin-bottom: 8px; }
+.vmx-load-state:empty { display: none; }
+.vmx-skel { gap: 10px; min-height: 220px; }
+.vmx-skel-line { display: block; width: 60%; border-radius: 4px; }
+.vmx-skel-line.is-short { width: 35%; }
+.vmx-skel-shot { display: block; height: 130px; border-radius: 6px; }
+.vmx-load-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.vmx-load-error p { margin: 0; }
+.vmx-card { cursor: pointer; }
+.vmx-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.vmx-open:hover { text-decoration: underline; }
+.vmx-open:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+.vmx-menu-item[aria-disabled="true"] { color: var(--kb-text-muted); cursor: not-allowed; }
+.vmx-menu-item[aria-disabled="true"] .vmx-menu-hint { white-space: normal; }
+.vmpg { display: flex; flex-direction: column; gap: 12px; }
+.vmpg-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.vmpg-title { flex: 1; min-width: 160px; }
+.vmpg-name { margin: 0; font-size: var(--kb-fs-lg); color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.vmpg-acts { flex-basis: 100%; margin-top: 0; }
+.vmpg-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--kb-line-8); }
+.vmpg-tab { min-height: 40px; padding: 6px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--kb-text-soft); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.vmpg-tab[aria-selected="true"] { color: var(--kb-text-accent); border-bottom-color: var(--brand); }
+.vmpg-tab:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.vmpg-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.vmpg-ways { display: flex; flex-wrap: wrap; gap: 6px; }
+.vmpg-snap-form, .vmpg-usb-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.vmpg-snap-form[hidden] { display: none; }
+.vmpg-snap-form input, .vmpg-usb-add select { flex: 1; min-width: 160px; min-height: 32px; }

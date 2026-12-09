@@ -150,7 +150,7 @@ describe('the create wizard (VM rebuild)', () => {
     expect(nat.querySelector('.vmx-hint')).toBeNull();
   });
 
-  it('makes Windows 11 with UEFI, Secure Boot, TPM, the driver disc and the home network, then starts it', async () => {
+  it('makes Windows 11 with UEFI, Secure Boot, TPM, the driver disc and the private network, then starts it', async () => {
     openVmCreateWizard();
     await flush();
     click('[data-choice="windows"]');
@@ -159,7 +159,7 @@ describe('the create wizard (VM rebuild)', () => {
     wiz().querySelector('#vmx-wiz-sata').checked = true;
     click('[data-wiz="next"]');
     expect(wiz().dataset.step).toBe('3');
-    expect(wiz().querySelector('input[name="vmx-net"]:checked').value).toBe('br0');
+    expect(wiz().querySelector('input[name="vmx-net"]:checked').value).toBe('nat'); // private by default (owner, 8 Dec)
     expect(wiz().textContent).toContain('File Explorer'); // the SMB hint, not a virtiofs share
     expect(wiz().querySelector('#vmx-wiz-cpu').value).toBe('4'); // 4 cores, inside this NAS's 4 threads
     expect(wiz().querySelector('#vmx-wiz-ram').value).toBe('6'); // 8 GB wished, 6 GB is this NAS's safe limit
@@ -178,7 +178,7 @@ describe('the create wizard (VM rebuild)', () => {
       iso_path: '/isos/Win11_x64.iso',
       driver_iso_path: '/isos/virtio-win.iso',
       boot_order: 'iso',
-      bridge: 'br0',
+      bridge: 'nat',
       ram_gb: 6,
       vcpus: 4,
     });
@@ -202,6 +202,7 @@ describe('the create wizard (VM rebuild)', () => {
     await flush(10);
     const body = api.post.mock.calls.find((c) => c[0] === '/api/vms')[1];
     expect(body.disk_image_path).toBe('/isos/haos_ova-18.4.qcow2');
+    expect(body.bridge).toBe('br0'); // Home Assistant needs the home network: its devices must reach it
     expect(body.iso_path).toBeNull();
     expect(body.boot_order).toBe('disk');
     expect(body.usb_passthrough).toEqual([expect.objectContaining({ vendor_id: '10c4', product_id: 'ea60' })]);
@@ -248,7 +249,7 @@ describe('the create wizard (VM rebuild)', () => {
     await flush(10);
     expect(api.post).toHaveBeenCalledWith(
       '/api/vms/import',
-      expect.objectContaining({ path: '/isos/old.vmdk', name: 'import-a-vm', bridge: 'br0' })
+      expect.objectContaining({ path: '/isos/old.vmdk', name: 'import-a-vm', bridge: 'nat' })
     );
     expect(api.post.mock.calls.some((c) => c[0] === '/api/vms')).toBe(false);
   });

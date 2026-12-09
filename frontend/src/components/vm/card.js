@@ -1,14 +1,16 @@
 /**
- * One virtual machine's card (VM rebuild, 3 Dec): one state badge, where it starts from and which
- * network it is on in words, its address once and only while it runs, live load bars, a screen
- * picture, why it stopped, and three kinds of action: the main one, Connect and More. Both menus are
- * real menus (menu.js); Connect is left out when there is nothing to connect to.
+ * One virtual machine's tile in the library (VM rebuild, 3 Dec; VM redesign, 9 Dec): one state badge,
+ * where it starts from and which network it is on in words, its address once and only while it runs,
+ * live load bars, a screen picture, why it stopped, one main button (Start, Open console, Resume) and
+ * a short "⋯" menu (menu.js). Everything else is on the machine's own page, which opens when the
+ * tile is clicked. An account that may only look sees no button the server would refuse.
  */
 import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
 import { formatFixed } from '../../format.js';
 import { menuHtml } from './menu.js';
-import { shuttingDownActionsHtml, isShuttingDown, isOff } from './power.js';
+import { shuttingDownActionsHtml, isShuttingDown, isOff, isRestarting, restartingActionsHtml } from './power.js';
+import { mayManageVms, mayOpenConsole } from './rights.js';
 import { slowNoteHtml } from './slow-mode.js';
 import {
   agentOf,
@@ -74,30 +76,41 @@ export function connectItems(vm) {
 }
 
 /**
- * The More menu: everything that is not the main action, for the machine's state.
+ * The short "⋯" menu: the power actions that are not the main button, copies, and Delete. Snapshots,
+ * backups, devices, settings and the details are sections of the machine's page. An account that
+ * may only look gets the ways to connect and nothing it would be refused.
  * @returns {import('./menu.js').MenuItem[]}
  */
-export function moreItems(vm) {
-  const off = isOff(vm);
+export function moreItems(vm, manage = mayManageVms()) {
   const items = [];
-  if (isRunning(vm)) {
-    items.push({ cmd: 'pause', label: t('vm.pause', 'Pause') });
+  if (isRunning(vm)) items.push({ cmd: 'all', label: t('vmx.c_all', 'All ways to connect…') });
+  if (!manage) return items;
+  if (isRunning(vm) && !isRestarting(vm)) {
     items.push({ cmd: 'restart', label: t('vmm.restart', 'Restart') });
+    items.push({ cmd: 'stop', label: t('vmm.shutdown', 'Shut down') });
+    items.push({ cmd: 'pause', label: t('vm.pause', 'Pause') });
   }
   if (isPaused(vm)) items.push({ cmd: 'stop', label: t('vmm.shutdown', 'Shut down') });
+  if (isRunning(vm) || isRestarting(vm))
+    items.push({ cmd: 'force_restart', label: t('vmpg.force_restart', 'Force restart'), danger: true });
   if (isRunning(vm) || isPaused(vm))
     items.push({ cmd: 'force_off', label: t('vmm.force_stop', 'Turn off now'), danger: true });
-  items.push({ cmd: 'details', label: t('vmx.m_details', 'Details and live graphs') });
-  items.push({ cmd: 'edit', label: t('vmx.m_edit', 'Settings') });
-  if ((vm.usb_passthrough || []).length) items.push({ cmd: 'usb', label: t('vmusb.m_usb', 'USB devices') });
-  items.push({ cmd: 'snapshots', label: t('vm.snapshots', 'Snapshots') });
-  items.push({ cmd: 'backups', label: t('vmx.m_backups', 'Backups') });
-  if (lastError(vm)) items.push({ cmd: 'why', label: t('vmx.why', 'Why it stopped') });
-  if (off) {
+  if (isOff(vm)) {
     items.push({ cmd: 'clone', label: t('vmx.m_clone', 'Make a copy') });
     items.push({ cmd: 'export', label: t('vmx.m_export', 'Export') });
-    // not while it is moved, restored, backed up or copied (vm.held says why; the server refuses too)
-    if (!vm.held) items.push({ cmd: 'delete', label: t('vm.delete', 'Delete'), danger: true });
+    // not while it is moved, restored, backed up or copied: the item stays and says why (the server refuses too)
+    items.push(
+      vm.held
+        ? { cmd: 'delete', label: t('vm.delete', 'Delete'), hint: String(vm.held), danger: true, disabled: true }
+        : { cmd: 'delete', label: t('vm.delete', 'Delete'), danger: true }
+    );
+  } else {
+    items.push({
+      cmd: 'delete-why',
+      label: t('vm.delete', 'Delete'),
+      hint: t('vmpg.delete_off', 'Shut it down first.'),
+      disabled: true,
+    });
   }
   return items;
 }
@@ -126,7 +139,10 @@ export function cardStructKey(vm, index) {
     agent ? `${agent.connected}` : '',
     tpmWarning(vm),
     vm.turn_off_offered,
-    !!vm.held,
+    !!vm.restarting,
+    !!vm.restart_late,
+    vm.held || '',
+    mayManageVms(),
     vm.acceleration,
     !!liveStats(vm),
     hasScreen(vm),
@@ -150,9 +166,9 @@ function liveHtml(vm) {
       <span class="vmx-meter-val" data-live="cpu">${s.cpu}%</span>
     </div>
     <div class="vmx-meter">
-      <span class="vmx-meter-label">${t('vm.memory', 'Memory')}</span>
+      <span class="vmx-meter-label">${t('vmpg.ram_held', 'Memory in use')}</span>
       <span class="vmx-bar"><span class="vmx-bar-fill is-ram" data-live="ram-bar" data-pct="${s.ram}"></span></span>
-      <span class="vmx-meter-val" data-live="ram">${t('vmx.ram_of', '{used} of {total} GB', { used: ramGb, total: vm.ram_gb })}</span>
+      <span class="vmx-meter-val" data-live="ram" title="${t('vmpg.ram_held_hint', 'Memory the machine holds on the NAS, of what it was given')}" data-i18n-title="vmpg.ram_held_hint">${t('vmx.ram_of', '{used} of {total} GB', { used: ramGb, total: vm.ram_gb })}</span>
     </div>
     ${
       s.uptime != null
@@ -171,7 +187,7 @@ function notesHtml(vm, kvmFix) {
 }
 
 function discHtml(vm) {
-  if (!vm.iso_path) return '';
+  if (!vm.iso_path || !mayManageVms()) return '';
   const name = String(vm.iso_path).split('/').pop();
   return html`<div class="vmx-disc" role="note">
     <span>${t('vmx.disc_in', 'Installer disc in: {name}', { name })}</span>
@@ -191,15 +207,19 @@ function crashHtml(vm) {
   </div>`;
 }
 
-function mainActions(vm) {
-  if (isShuttingDown(vm)) return raw(shuttingDownActionsHtml(vm));
+/** The one main button for the machine's state (nothing an account may not do). */
+export function mainActions(vm, manage = mayManageVms(), console_ = mayOpenConsole()) {
+  if (isShuttingDown(vm)) return manage ? raw(shuttingDownActionsHtml(vm)) : '';
+  if (isRestarting(vm)) return manage || !vm.restart_late ? raw(restartingActionsHtml(vm)) : '';
   if (isRunning(vm)) {
-    return html`${
-      hasScreen(vm)
-        ? html`<button type="button" class="btn-pill-toggle is-small is-primary vmx-act" data-act="screen">${t('vmm.open_console', 'Open console')}</button>`
-        : ''
-    }<button type="button" class="btn-pill-toggle is-small vmx-act" data-act="stop">${t('vmm.shutdown', 'Shut down')}</button>`;
+    if (!console_) return '';
+    if (hasScreen(vm))
+      return html`<button type="button" class="btn-pill-toggle is-small is-primary vmx-act" data-act="screen">${t('vmm.open_console', 'Open console')}</button>`;
+    return isWindows(vm)
+      ? ''
+      : html`<button type="button" class="btn-pill-toggle is-small is-primary vmx-act" data-act="serial">${t('vmx.c_serial', 'Text console')}</button>`;
   }
+  if (!manage) return '';
   if (isPaused(vm)) {
     return html`<button type="button" class="btn-pill-toggle is-small is-primary vmx-act" data-act="resume">${t('vm.resume', 'Resume')}</button>`;
   }
@@ -216,7 +236,7 @@ export function cardHtml(vm, ctx = {}) {
   const ip = shownIp(vm);
   const net = networkWords(vm);
   const agent = agentOf(vm);
-  const conn = connectItems(vm);
+  const more = moreItems(vm);
   const id = String(vm.id);
   const kind = osKind(vm);
   const disk = vm.disk_size_gb != null ? t('vmx.disk_gb', '{gb} GB disk', { gb: vm.disk_size_gb }) : '';
@@ -231,7 +251,7 @@ export function cardHtml(vm, ctx = {}) {
     <header class="vmx-card-head">
       <span class="vmx-os" data-os="${kind}" aria-hidden="true">${ICON[kind]}</span>
       <div class="vmx-card-title">
-        <h3 class="vmx-name">${vm.name}</h3>
+        <h3 class="vmx-name"><button type="button" class="vmx-open vmx-act" data-act="page" aria-label="${t('vmpg.open_page', 'Open the page of {name}', { name: vm.name })}">${vm.name}</button></h3>
         <p class="vmx-desc">${vm.description || t('vmm.appliance', 'Virtual machine')}</p>
       </div>
       <span class="kb-tag kb-tag--${badge.tone} vmx-state">${badge.text}</span>
@@ -265,13 +285,16 @@ export function cardHtml(vm, ctx = {}) {
     ${discHtml(vm)} ${crashHtml(vm)}
     <div class="vmx-actions vm-card-actions">
       ${mainActions(vm)}
-      ${conn.length ? menuHtml({ id: `vmx-connect-${id}`, label: t('vmm.join', 'Connect'), items: conn }) : ''}
-      ${menuHtml({
-        id: `vmx-more-${id}`,
-        label: t('vmx.more', 'More'),
-        items: moreItems(vm),
-        aria: t('vmx.more_for', 'More for {name}', { name: vm.name }),
-      })}
+      ${
+        more.length
+          ? menuHtml({
+              id: `vmx-more-${id}`,
+              label: '⋯',
+              items: more,
+              aria: t('vmx.more_for', 'More for {name}', { name: vm.name }),
+            })
+          : ''
+      }
     </div>
   </article>`;
 }

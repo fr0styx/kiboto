@@ -568,7 +568,11 @@ export async function openVmEditModal(vmId, vmObj = null) {
     const btnOpenSnaps = modal.querySelector('#vm-edit-open-snapshots');
     if (btnOpenSnaps) {
       btnOpenSnaps.onclick = () => {
-        openVmSnapshotsModal(vmId, targetVm);
+        // the snapshots are a section of the machine's page now: no dialog over this one (VM redesign)
+        if (vmState.openPage && document.getElementById('vm-page')) {
+          close();
+          vmState.openPage(vmId, 'snapshots');
+        } else openVmSnapshotsModal(vmId, targetVm);
       };
     }
 

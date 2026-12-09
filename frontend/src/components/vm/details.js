@@ -38,7 +38,7 @@ export function sparkPoints(values, w = 120, h = 32) {
     .join(' ');
 }
 
-function graphHtml(label, values, cls) {
+export function graphHtml(label, values, cls) {
   const pts = sparkPoints(values);
   const now = values.length ? `${Math.round(values[values.length - 1])}%` : '—';
   return html`<figure class="vmx-graph ${cls}">
@@ -83,7 +83,7 @@ export function agentPanelHtml(vm) {
     <ul class="vmx-cmds">${agentInstallLines(vm).map((line) => html`<li><code translate="no">${line}</code></li>`)}</ul></section>`;
 }
 
-function factsHtml(vm) {
+export function factsHtml(vm) {
   const badge = stateBadge(vm);
   const net = networkWords(vm);
   const boot = bootOf(vm);

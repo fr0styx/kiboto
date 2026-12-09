@@ -9,6 +9,11 @@ export const vmState = {
   networks: [], // GET /api/vms/networks: [{id: 'nat'}, {id: 'br0', kind: 'home'}] (VM rebuild)
   /** @type {null | (() => Promise<unknown>)} reads the list again and redraws; set by the window */
   reload: null,
+  /** @type {null | ((vmId: string, act: string) => unknown)} runs a tile's or page's action; set by the window */
+  act: null,
+  /** @type {null | ((vmId: string, section?: string) => unknown)} opens a machine's page; set by the window */
+  openPage: null,
+  loaded: false, // the first read of the list has answered (the library shows tiles, not placeholders)
 };
 
 /** The fields the light list carries (backend/services/vm_view.py: _LIGHT_KEYS, then ip, network,
@@ -22,6 +27,9 @@ export const LIGHT_FIELDS = [
   'uptime_seconds',
   'shutdown_waited_seconds',
   'turn_off_offered',
+  'restarting',
+  'restart_how',
+  'restart_late',
   'ip',
   'ip_address',
   'network',

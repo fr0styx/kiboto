@@ -377,7 +377,7 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       expect(canvas).not.toBeNull();
     });
 
-    it('renders Join VM popover on VM cards with multi-protocol GUI & connection options', async () => {
+    it('opens a machine page from its tile, with every way in for a running machine (VM redesign)', async () => {
       api.get.mockImplementation((url) => {
         if (url === '/api/vms') {
           return Promise.resolve([
@@ -401,20 +401,19 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       initVmManager();
       await loadVmDashboard();
 
-      // The Connect menu: real buttons, every way to connect for a running machine (VM rebuild)
-      const joinToggle = document.querySelector('[aria-controls="vmx-connect-vm-online"]');
-      expect(joinToggle).not.toBeNull();
-      const menu = document.getElementById('vmx-connect-vm-online');
-      expect(menu.hidden).toBe(true);
-      joinToggle.click();
-      expect(menu.hidden).toBe(false);
-      expect(joinToggle.getAttribute('aria-expanded')).toBe('true');
+      // the tile has no Connect menu any more: its page lists the ways in (VM rebuild → redesign)
+      expect(document.querySelector('[aria-controls="vmx-connect-vm-online"]')).toBeNull();
+      document.querySelector('[data-vm-id="vm-online"] .vmx-open').click();
+      await vi.waitFor(() => expect(document.querySelector('#vm-page [data-act="serial"]')).not.toBeNull());
+      const page = document.getElementById('vm-page');
+      expect(page.hidden).toBe(false);
+      expect(document.getElementById('vm-grid').hidden).toBe(true);
       for (const cmd of ['screen', 'screen-window', 'serial', 'web', 'ssh', 'copy-ip', 'all'])
-        expect(menu.querySelector(`[data-cmd="${cmd}"]`)).not.toBeNull();
-      expect(menu.querySelector('[data-cmd="rdp"]')).toBeNull(); // a Linux machine: SSH, not remote desktop
+        expect(page.querySelector(`[data-act="${cmd}"]`)).not.toBeNull();
+      expect(page.querySelector('[data-act="rdp"]')).toBeNull(); // a Linux machine: SSH, not remote desktop
 
       // the text console opens from it
-      menu.querySelector('[data-cmd="serial"]').click();
+      page.querySelector('[data-act="serial"]').click();
       expect(document.getElementById('vm-console-window')).not.toBeNull();
     });
 

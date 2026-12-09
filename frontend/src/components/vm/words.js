@@ -42,6 +42,7 @@ export const stoppedByItself = (vm) =>
 /** The one state badge: words and a tone (ok, warn, crit or plain). No process numbers. */
 export function stateBadge(vm) {
   const s = String(vm?.state || 'stopped').toLowerCase();
+  if (vm?.restarting) return { text: t('vmpg.st_restarting', 'Restarting'), tone: 'warn' };
   if (s === 'running') return { text: t('vmm.st_running', 'Running'), tone: 'ok' };
   if (s === 'paused') return { text: t('vmm.st_paused', 'Paused'), tone: 'warn' };
   if (s === 'shutting_down') return { text: t('vmp.st_shutting', 'Shutting down'), tone: 'warn' };
@@ -136,12 +137,14 @@ export function networkUnusableWords(net) {
   );
 }
 
-/** The network a new machine gets by default: the home bridge when there is one, else private. */
-export function defaultNetwork(nets) {
+/** The network a new machine gets by default: the private network (owner's answer, 8 Dec); one that
+ *  needs the home network (a catalog entry saying so, Home Assistant OS) gets the home bridge when
+ *  there is one. */
+export function defaultNetwork(nets, wantsHome = false) {
   const list = Array.isArray(nets) ? nets.filter(Boolean) : [];
   const home = list.find((n) => n.kind === 'home');
-  if (home) return home.id;
-  return list.some((n) => n.id === 'nat') || !list.length ? 'nat' : list[0].id;
+  if (wantsHome && home) return home.id;
+  return 'nat';
 }
 
 /** The machine's address, only while it runs; "" otherwise (a stopped machine has none). */

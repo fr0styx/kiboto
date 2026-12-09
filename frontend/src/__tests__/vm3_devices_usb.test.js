@@ -298,8 +298,8 @@ describe('USB devices by a stable name (ADR 0014)', () => {
       state: 'running',
       usb_passthrough: [{ vendor_id: '10c4', product_id: 'ea60' }],
     };
-    expect(moreItems(vm).map((i) => i.cmd)).toContain('usb');
-    expect(moreItems({ ...vm, usb_passthrough: [] }).map((i) => i.cmd)).not.toContain('usb');
+    // the devices are a section of the machine's page now, not an item of the short "⋯" (VM redesign)
+    expect(moreItems(vm).map((i) => i.cmd)).not.toContain('usb');
     api.get.mockRejectedValueOnce(new Error('offline'));
     const again = await openVmUsbDialog({ id: 'vm-b', name: 'b' });
     expect(again.textContent).toContain('Could not look at the USB devices: offline');

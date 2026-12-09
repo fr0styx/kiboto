@@ -528,7 +528,11 @@ function chooseDefaults(s) {
   s.hw = fitToHost(defaultsFor(s.choice, s.entry), vmState.telemetry);
   if (os) s.hw.os_family = os;
   s.hwKey = key;
+  s.network = defaultNetwork(vmState.networks, wantsHome(s)); // private unless it needs the home network
 }
+
+/** A machine that needs the home network: its catalog entry says so, or it is Home Assistant OS. */
+export const wantsHome = (s) => s.choice === 'haos' || s.entry?.network === 'home';
 
 /** How Linux inside opens a shared folder: the server's own command, else the 9p one. */
 function shareHint(share) {
@@ -579,7 +583,7 @@ async function loadData(s) {
     shares,
     usb,
   };
-  if (!s.network || s.network === 'nat') s.network = defaultNetwork(vmState.networks);
+  if (!s.network || s.network === 'nat') s.network = defaultNetwork(vmState.networks, wantsHome(s));
 }
 
 /** Opens the wizard. */

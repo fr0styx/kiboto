@@ -108,12 +108,20 @@ describe('VM manager window (NUX-20)', () => {
     await openManager();
     expect(document.getElementById('vm-headroom-text').textContent).toBe('24.8 of 28.8 GB free · 4 GB in use');
     const win = document.getElementById('vm-manager-window').textContent;
-    expect(win).toContain('Memory available for VMs');
+    // one plain sentence up front; the numbers for experts below it (VM redesign, audit problem 10)
+    expect(document.getElementById('vm-room').textContent).toBe('24.8 GB of memory is free for machines.');
+    expect(document.getElementById('vm-expert').tagName).toBe('DETAILS');
+    expect(document.getElementById('vm-expert').contains(document.getElementById('vm-headroom-text'))).toBe(true);
+    expect(win).toContain('Memory for machines');
     expect(win).toContain('Total memory:');
     expect(win).toContain('Kept for the NAS:');
     expect(win).not.toContain('Host memory reserve');
-    expect(win).toContain('vCPU threads in use');
-    expect(win).toContain('host threads');
+    expect(win).toContain('Processors given to machines');
+    expect(win).toContain('processor threads in the NAS');
+    expect(win).not.toMatch(/vCPU|overcommit|appliance/i);
+    expect(document.getElementById('vm-cpu-note').textContent).toBe(
+      'Each processor given to a machine has a thread of the NAS to itself.'
+    );
     expect(win).toContain('ISO library');
     expect(document.getElementById('vm-summary').textContent).toBe('2 running · 1 stopped');
   });
@@ -131,32 +139,26 @@ describe('VM manager window (NUX-20)', () => {
     expect(web.querySelectorAll('button[data-act="copy-ip"]')).toHaveLength(1);
     expect(web.textContent).not.toContain('Memory'); // not measured by the server: no invented 0 % (SET-14)
     expect(web.textContent).not.toMatch(/VNC :\d|vnc:\/\//); // the screen listens on the NAS only (VMs report 20)
-    const connect = web.querySelector('[aria-controls="vmx-connect-v1"]');
-    expect(connect.getAttribute('aria-haspopup')).toBe('menu');
-    expect(connect.getAttribute('aria-expanded')).toBe('false');
-    const items = [...web.querySelectorAll('#vmx-connect-v1 [role="menuitem"]')];
+    // one main button and a short "⋯" (VM redesign): the ways in are on the machine's page
+    const more = web.querySelector('[aria-controls="vmx-more-v1"]');
+    expect(more.getAttribute('aria-haspopup')).toBe('menu');
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(web.querySelector('[aria-controls^="vmx-connect-"]')).toBeNull();
+    const items = [...web.querySelectorAll('#vmx-more-v1 [role="menuitem"]')];
     expect(items.every((b) => b.tagName === 'BUTTON')).toBe(true);
-    expect(items.map((b) => b.querySelector('.vmx-menu-label').textContent)).toEqual([
-      'Open the screen',
-      'Open the screen in its own window',
-      'Text console',
-      'Open its web page',
-      'Copy the SSH command',
-      'Copy the address',
-      'All ways to connect…',
-    ]);
-    expect(web.querySelector('[data-cmd="ssh"] .vmx-menu-hint').textContent).toBe('ssh 192.168.1.50');
+    expect(items[0].querySelector('.vmx-menu-label').textContent).toBe('All ways to connect…');
+    expect(web.querySelectorAll('.vmx-actions button.is-primary')).toHaveLength(1);
     expect(web.querySelector('button[data-act="screen"]').textContent).toContain('Open console');
-    expect(web.querySelector('button[data-act="stop"]').textContent).toContain('Shut down');
+    expect(web.querySelector('.vmx-actions button[data-act="stop"]')).toBeNull(); // Shut down is in "⋯"
+    expect(web.querySelector('#vmx-more-v1 [data-cmd="stop"]')).not.toBeNull();
 
     const desk = card(grid, 'desk');
     expect(desk.textContent).toContain('Virtual machine');
-    expect(desk.querySelector('[data-cmd="ssh"]')).toBeNull(); // no address: nothing to copy
-    expect(desk.querySelector('[data-cmd="screen"]')).not.toBeNull();
+    expect(desk.querySelector('button[data-act="screen"]')).not.toBeNull();
 
     const idle = card(grid, 'idle');
     expect(idle.querySelector('.vmx-state').textContent).toBe('Paused');
-    expect(idle.querySelector('[aria-controls^="vmx-connect-"]')).toBeNull(); // nothing to connect to
+    expect(idle.querySelector('[data-cmd="all"]')).toBeNull(); // nothing to connect to
     expect(idle.querySelector('button[data-act="resume"]')).not.toBeNull();
     expect(idle.querySelector('button[data-act="screen"]')).toBeNull();
 
@@ -165,7 +167,7 @@ describe('VM manager window (NUX-20)', () => {
     expect(setup.textContent).toContain('Boots from: Installer disc');
     expect(setup.textContent).toContain('Installer disc in: debian.iso');
     expect(setup.querySelector('button[data-act="eject"]').textContent).toContain('Eject the installer disc');
-    expect(setup.querySelector('[aria-controls^="vmx-connect-"]')).toBeNull();
+    expect(setup.querySelector('[data-cmd="all"]')).toBeNull();
     expect(setup.querySelector('button[data-act="screen"]')).toBeNull(); // no console on a stopped machine
   });
 
@@ -181,29 +183,37 @@ describe('VM manager window (NUX-20)', () => {
     const web = more('web1');
     expect(web.querySelector('[aria-controls="vmx-more-v1"]').getAttribute('aria-expanded')).toBe('true');
     expect(labels(web)).toEqual(
-      expect.arrayContaining(['Pause', 'Restart', 'Turn off now', 'Settings', 'Snapshots', 'Backups'])
+      expect.arrayContaining(['Restart', 'Shut down', 'Pause', 'Force restart', 'Turn off now', 'Delete'])
     );
-    expect(labels(web)).not.toContain('Delete'); // only when it is off
+    expect(labels(web)).not.toContain('Snapshots'); // sections of the machine's page now
+    expect(web.querySelector('#vmx-more-v1 [data-cmd="delete-why"]').getAttribute('aria-disabled')).toBe('true');
+    expect(web.querySelector('#vmx-more-v1 [data-cmd="delete-why"]').textContent).toContain('Shut it down first.');
 
     api.post.mockResolvedValue({});
     // Restart, Shut down and Turn off now are asked about before anything is sent (SET-07)
     web.querySelector('#vmx-more-v1 [data-cmd="restart"]').click();
     expect(web.querySelector('[aria-controls="vmx-more-v1"]').getAttribute('aria-expanded')).toBe('false');
     expect(api.post).not.toHaveBeenCalled();
-    expect(showDangerConfirm.mock.calls.at(-1)[0]).toBe('Restart web1?');
-    showDangerConfirm.mock.calls.at(-1)[2]();
-    expect(api.post).toHaveBeenCalledWith('/api/vms/v1/action', { action: 'restart' });
+    expect(showConfirmToast.mock.calls.at(-1)[0]).toBe('Restart web1?'); // a clean restart: asked plainly
+    showConfirmToast.mock.calls.at(-1)[2]();
+    expect(api.post).toHaveBeenCalledWith('/api/vms/v1/clean-restart', {});
     // the card's buttons wait while the restart is on its way (UI-18)
-    await vi.waitFor(() => expect(web.querySelector('button[data-act="stop"]').disabled).toBe(false));
-    web.querySelector('button[data-act="stop"]').click();
+    await vi.waitFor(() => expect(web.querySelector('button[data-act="screen"]').disabled).toBe(false));
+    more('web1').querySelector('#vmx-more-v1 [data-cmd="stop"]').click();
     expect(showConfirmToast.mock.calls.at(-1)[0]).toBe('Shut down web1?');
     expect(api.post).toHaveBeenCalledTimes(1);
+    more('web1').querySelector('#vmx-more-v1 [data-cmd="force_restart"]').click();
+    expect(showDangerConfirm.mock.calls.at(-1)[0]).toBe('Force web1 to restart?');
+    showDangerConfirm.mock.calls.at(-1)[2]();
+    expect(api.post).toHaveBeenLastCalledWith('/api/vms/v1/action', { action: 'force_restart' });
+    await vi.waitFor(() => expect(web.querySelector('button[data-act="screen"]').disabled).toBe(false));
+    api.post.mockClear();
     more('web1').querySelector('#vmx-more-v1 [data-cmd="force_off"]').click();
     expect(showDangerConfirm.mock.calls.at(-1)[0]).toBe('Turn off web1 now?');
-    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.post).not.toHaveBeenCalled(); // nothing before the answer
 
-    expect(labels(more('idle'))).toEqual(expect.arrayContaining(['Shut down', 'Turn off now', 'Settings']));
-    expect(labels(more('setup'))).toEqual(expect.arrayContaining(['Make a copy', 'Export', 'Delete', 'Settings']));
+    expect(labels(more('idle'))).toEqual(expect.arrayContaining(['Shut down', 'Turn off now']));
+    expect(labels(more('setup'))).toEqual(['Make a copy', 'Export', 'Delete']);
     expect(showBottomSheet).not.toHaveBeenCalled();
   });
 
@@ -229,16 +239,16 @@ describe('VM manager window (NUX-20)', () => {
   it('opens and closes a menu with the keyboard and gives the focus back', async () => {
     const grid = await openManager();
     document.getElementById('vm-manager-window').style.display = 'flex';
-    const btn = card(grid, 'web1').querySelector('[aria-controls="vmx-connect-v1"]');
+    const btn = card(grid, 'web1').querySelector('[aria-controls="vmx-more-v1"]');
     btn.focus();
     btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     expect(btn.getAttribute('aria-expanded')).toBe('true');
-    const menu = document.getElementById('vmx-connect-v1');
+    const menu = document.getElementById('vmx-more-v1');
     expect(document.activeElement).toBe(menu.querySelector('[role="menuitem"]'));
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-    expect(document.activeElement.dataset.cmd).toBe('all');
+    expect(document.activeElement.dataset.cmd).toBe('delete-why');
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-    expect(document.activeElement.dataset.cmd).toBe('screen'); // wraps round
+    expect(document.activeElement.dataset.cmd).toBe('all'); // wraps round
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(btn.getAttribute('aria-expanded')).toBe('false');
     expect(menu.hidden).toBe(true);

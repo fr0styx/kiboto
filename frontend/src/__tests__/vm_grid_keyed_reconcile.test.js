@@ -56,15 +56,15 @@ describe('VM grid keyed reconciliation (AGENTS.md §1.3)', () => {
     vmsResponse = [baseVm()];
     await loadVmDashboard();
     const before = card('vm-1');
-    before.querySelector('[aria-controls="vmx-connect-vm-1"]').click();
-    expect(document.getElementById('vmx-connect-vm-1').hidden).toBe(false);
+    before.querySelector('[aria-controls="vmx-more-vm-1"]').click();
+    expect(document.getElementById('vmx-more-vm-1').hidden).toBe(false);
 
     vmsResponse = [baseVm({ cpu_usage_pct: 20, ram_usage_pct: 50 })];
     await loadVmDashboard();
     const after = card('vm-1');
 
     expect(after).toBe(before);
-    expect(document.getElementById('vmx-connect-vm-1').hidden).toBe(false); // the menu stayed open
+    expect(document.getElementById('vmx-more-vm-1').hidden).toBe(false); // the menu stayed open
     expect(after.querySelector('[data-live="cpu"]').textContent).toBe('20%');
     expect(after.querySelector('[data-live="ram"]').textContent).toBe('4.0 of 8 GB');
     expect(after.querySelector('[data-live="cpu-bar"]').style.width).toBe('20%');

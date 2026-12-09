@@ -1136,6 +1136,8 @@ Virtual machines: Restart now restarts the system inside cleanly; Force restart 
 
 Virtual machines: names may contain spaces, and new machines use the private network unless they need the home network (Home Assistant OS).
 
+Virtual machines: each machine has its own page (overview with live graphs, snapshots, backups, devices and settings); the list shows one main button per machine and a short menu.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".
@@ -1153,6 +1155,8 @@ Links to #/activity open the Activity app instead of Performance.
 Activity says how long entries are really kept, following the security log's retention setting, and My activity names every role that can read it, Storage admins included.
 
 Photos: closing the window right after scrolling the timeline no longer leaves an error behind.
+
+Virtual machines: the list says when it cannot be read and offers Try again, and accounts that may only look no longer see buttons that are refused.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
