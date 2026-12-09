@@ -66,6 +66,8 @@ export default {
   "err.invalid_mfa_token": "Der Anmeldeschritt ist abgelaufen. Bitte neu beginnen.",
   "err.kid_email": "Die E-Mail-Adresse eines Kindes ändert ein Erwachsener.",
   "err.last_second_step": "Ihre Rolle verlangt die Anmeldung in zwei Schritten: Schalten Sie zuerst den Code ein oder fügen Sie einen weiteren Passkey hinzu.",
+  "err.link_no_end_off": "Links in Ihrem Haushalt enden immer. Wählen Sie, wann dieser endet.",
+  "err.link_password_needed": "In Ihrem Haushalt braucht jeder neue Link ein Passwort.",
   "err.list_bad_name": "Eine Liste braucht einen Namen, der nicht zu lang ist.",
   "err.list_full": "Diese Liste ist voll.",
   "err.list_no_list": "Diese Liste gibt es nicht mehr.",

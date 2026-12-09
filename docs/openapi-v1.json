@@ -2730,6 +2730,34 @@
     "title": "BinRequest",
     "type": "object"
    },
+   "BinRule": {
+    "properties": {
+     "keep_days": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Keep Days"
+     },
+     "max_percent": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Percent"
+     }
+    },
+    "title": "BinRule",
+    "type": "object"
+   },
    "BinSet": {
     "properties": {
      "keep": {
@@ -6861,7 +6889,7 @@
         "type": "null"
        }
       ],
-      "default": 24,
+      "default": -1,
       "title": "Expires Hours"
      },
      "kind": {
@@ -12476,6 +12504,32 @@
     "title": "FilesIn",
     "type": "object"
    },
+   "FilesSettingsChange": {
+    "properties": {
+     "bin": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BinRule"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "links": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LinkRules"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "title": "FilesSettingsChange",
+    "type": "object"
+   },
    "FilesView": {
     "description": "How the person sees the File Explorer (SET-28 Files 4): it follows them to every device.",
     "properties": {
@@ -12483,6 +12537,16 @@
       "default": false,
       "title": "Ask Bin",
       "type": "boolean"
+     },
+     "conflict": {
+      "default": "ask",
+      "enum": [
+       "ask",
+       "keep_both",
+       "skip"
+      ],
+      "title": "Conflict",
+      "type": "string"
      },
      "hidden": {
       "default": false,
@@ -12499,6 +12563,11 @@
      "one_click": {
       "default": false,
       "title": "One Click",
+      "type": "boolean"
+     },
+     "reopen_tabs": {
+      "default": true,
+      "title": "Reopen Tabs",
       "type": "boolean"
      },
      "sort": {
@@ -12519,6 +12588,24 @@
        "desc"
       ],
       "title": "Sort Dir",
+      "type": "string"
+     },
+     "start": {
+      "default": "home",
+      "enum": [
+       "home",
+       "last"
+      ],
+      "title": "Start",
+      "type": "string"
+     },
+     "thumbs": {
+      "default": "awake",
+      "enum": [
+       "awake",
+       "never"
+      ],
+      "title": "Thumbs",
       "type": "string"
      },
      "view": {
@@ -38832,6 +38919,56 @@
      }
     },
     "title": "LimitIn",
+    "type": "object"
+   },
+   "LinkRules": {
+    "properties": {
+     "allow_no_end": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Allow No End"
+     },
+     "always_password": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Always Password"
+     },
+     "default_days": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Default Days"
+     },
+     "upload_mb": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Upload Mb"
+     }
+    },
+    "title": "LinkRules",
     "type": "object"
    },
    "ListAllVirtualMachineBackupsResponse": {
@@ -96657,6 +96794,78 @@
      "shares:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/settings": {
+   "get": {
+    "description": "Files' household settings: the bin rule, new links' rules, the upload limits.",
+    "operationId": "fs_settings_api_v1_fs_settings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Fs Settings",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Changes the values named; the others stay. Only the values the page offers are taken.",
+    "operationId": "fs_settings_change_api_v1_fs_settings_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FilesSettingsChange"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Settings Change",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "storage:admin"
     ]
    }
   },

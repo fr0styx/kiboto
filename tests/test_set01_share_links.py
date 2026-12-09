@@ -72,8 +72,8 @@ def test_a_link_that_never_ends_needs_a_password(client, auth_headers, sandbox):
     ok = client.post("/api/fs/share-links", json={**body, "password": "Open-Sesame-1"}, headers=auth_headers)
     assert ok.status_code == 200 and ok.json()["has_password"] is True and ok.json()["expires_at"] is None
     day = client.post("/api/fs/share-links", json={"path": sandbox["file"]}, headers=auth_headers)
-    assert day.status_code == 200  # nothing said: one day
-    assert 86000 < day.json()["expires_at"] - time.time() <= 86400
+    assert day.status_code == 200  # nothing said: the household's default, 7 days (filesui-c)
+    assert 7 * 86400 - 400 < day.json()["expires_at"] - time.time() <= 7 * 86400
 
 
 def test_whoever_may_make_a_link_sees_and_stops_their_own(client, auth_headers, sandbox):

@@ -73,8 +73,9 @@ def _save_share_links(links: dict[str, Any]) -> None:
 
 class CreateShareLinkRequest(BaseModel):
     path: str
-    # a day when nothing is said; null or 0 asks for a link that never ends, which needs a password
-    expires_hours: int | None = 24
+    # -1 (nothing said): the household's default, 7 days unless Files' Settings says otherwise; null or 0
+    # asks for a link that never ends, which needs a password and the household's leave (filesui-c)
+    expires_hours: int | None = -1
     max_downloads: int | None = None
     password: str | None = None
     label: str | None = None
@@ -240,12 +241,9 @@ async def create_share_link(
         raise upload_links.unwritable()  # every file sent would fail (T20-3)
     token = secrets.token_urlsafe(24)
     now = time.time()
-    expires_at = (now + (req.expires_hours * 3600)) if req.expires_hours and req.expires_hours > 0 else None
-    if expires_at is None and not (req.password and req.password.strip()):
-        raise HTTPException(
-            status_code=400,
-            detail="A link that never ends needs a password. Choose when it ends, or set a password.",
-        )
+    expires_at, rules = _link_end(req, now)
+    if req.kind == "upload":
+        req.max_upload_mb = req.max_upload_mb or rules["upload_mb"]
 
     password_hash = None
     if req.password and req.password.strip():
@@ -271,7 +269,7 @@ async def create_share_link(
         link_data.update(
             kind="upload",
             max_downloads=None,
-            max_upload_mb=req.max_upload_mb or upload_links.DEFAULT_LIMIT_MB,
+            max_upload_mb=req.max_upload_mb or upload_links.DEFAULT_LIMIT_MB,  # the household's (_link_end)
             received_bytes=0,
             received_count=0,
         )
@@ -287,6 +285,30 @@ async def create_share_link(
     sanitized["url"] = f"/api/fs/shared/{token}"
     sanitized["public_url"] = public_links.public_url(token)  # from anywhere, when that is on (NFEAT-2)
     return sanitized
+
+
+def _link_end(req: CreateShareLinkRequest, now: float) -> tuple[float | None, dict[str, Any]]:
+    """When a new link stops, by the household's link rules (Files' Settings, filesui-c): its default
+    when none is chosen; "no end" only where the household allows it, and with a password; a password
+    always where the household asks for one."""
+    from backend.services import files_settings
+
+    rules = files_settings.load()["links"]
+    has_password = bool(req.password and req.password.strip())
+    hours = rules["default_days"] * 24 if req.expires_hours == -1 else req.expires_hours
+    if rules["always_password"] and not has_password:
+        slug = "link_password_needed"  # gitleaks:allow (an error slug, no secret)
+        raise ApiError(400, "Your household asks for a password on every link.", slug)
+    if hours and hours > 0:
+        return now + hours * 3600, rules
+    if not rules["allow_no_end"]:
+        raise ApiError(403, "Links in your household always end. Choose when this one stops.", "link_no_end_off")
+    if not has_password:
+        raise HTTPException(
+            status_code=400,
+            detail="A link that never ends needs a password. Choose when it ends, or set a password.",
+        )
+    return None, rules
 
 
 def _maker_account(item: dict[str, Any], users: dict[str, Any] | None = None) -> dict[str, Any] | None:
@@ -381,10 +403,38 @@ def list_share_links(
         res["maker_deleted"] = maker_deleted
         res["maker_may_not_share"] = maker_kid
         res["is_active"] = not expired and not limit_reached and not maker_deleted and not maker_kid
+        # Valid, Expired or Broken, for the links page (filesui-c)
+        res["state"] = _link_state(item, bool(expired or limit_reached), maker_deleted or maker_kid)
         results.append(res)
 
     results.sort(key=lambda x: x.get("created_at", 0), reverse=True)
     return results
+
+
+def _target_gone(item: dict[str, Any]) -> bool:
+    """True when what a link hands out is no longer there. Asked only of an awake drive: a sleeping
+    one is never woken to check, and its links count as there."""
+    from backend.services.rag_standby import is_backing_disk_in_standby
+
+    real = str(item.get("real") or item.get("path") or "")
+    if not real:
+        return False
+    try:
+        if is_backing_disk_in_standby(os.path.dirname(real)):
+            return False
+    except (OSError, ValueError):
+        return False
+    return not os.path.lexists(real)
+
+
+def _link_state(item: dict[str, Any], ended: bool, maker_gone: bool) -> str:
+    """'expired' once its time or downloads are used up; 'broken' when its maker can no longer
+    share it or what it hands out is gone; 'valid' otherwise."""
+    if ended:
+        return "expired"
+    if maker_gone or _target_gone(item):
+        return "broken"
+    return "valid"
 
 
 def sealed_id(token: str) -> str:

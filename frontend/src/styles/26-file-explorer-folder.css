@@ -148,3 +148,37 @@ body.mobile-mode .fm-tray-btn, body.phone-shell .fm-tray-btn { min-height: 44px;
 .fm-ico-code { stroke: var(--kb-text-crit); }
 .fm-ico-file { stroke: var(--kb-text-soft); }
 .fm-mode-icon .fm-card-preview > svg { width: 72%; height: 72%; }
+
+/* filesui-c: the share sheet — people at home, then the link with its rows */
+.fm-share-part { margin: 0 0 14px; }
+.fm-share-part .fm-det-title, .fm-share-part-title {
+  margin: 0 0 6px; color: var(--kb-text-strong); font-size: var(--kb-fs-xs); font-weight: 700;
+}
+.fm-share-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 36px; padding: 2px 0; border-bottom: 1px solid var(--kb-line-6); font-size: var(--kb-fs-xs);
+}
+.fm-share-key { color: var(--kb-text-soft); }
+.fm-share-val { color: var(--kb-text-strong); }
+.fm-share-select, .fm-share-input {
+  min-width: 0; max-width: 60%; padding: 4px 8px; border: 1px solid var(--kb-line-12); border-radius: 6px;
+  background: var(--kb-shade-25); color: var(--fg); font: inherit;
+}
+#fm-share-pw-row .fm-share-input, .fm-share-url { flex: 1; max-width: none; }
+.fm-share-url { font-family: var(--font-mono, monospace); }
+.fm-share-switch { width: 18px; height: 18px; accent-color: var(--kb-text-accent); }
+.fm-share-reach { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; }
+.fm-share-chip {
+  padding: 2px 10px; border: 1px solid var(--kb-line-12); border-radius: 999px;
+  color: var(--kb-text-soft); font-size: var(--kb-fs-xs);
+}
+.fm-share-chip.is-on { border-color: var(--kb-text-ok); color: var(--kb-text-ok); }
+.fm-share-more { margin: 6px 0; }
+.fm-share-more-sum { padding: 6px 0; color: var(--kb-text-accent); font-size: var(--kb-fs-xs); cursor: pointer; }
+.fm-share-note { margin: 8px 0; color: var(--muted); font-size: var(--kb-fs-xs); }
+.fm-share-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.fm-share-actions .is-ghost { margin-right: auto; }
+.fm-share-made .fm-share-row { border-bottom: 0; }
+body.mobile-mode .fm-share-row, body.phone-shell .fm-share-row,
+body.mobile-mode .fm-share-more-sum, body.phone-shell .fm-share-more-sum,
+body.mobile-mode .fm-share-actions .btn-pill-toggle, body.phone-shell .fm-share-actions .btn-pill-toggle { min-height: 44px; }

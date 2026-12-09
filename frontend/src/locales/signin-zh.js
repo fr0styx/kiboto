@@ -66,6 +66,8 @@ export default {
   "err.invalid_mfa_token": "登录步骤已过期，请重新开始。",
   "err.kid_email": "孩子的电子邮件地址由成人更改。",
   "err.last_second_step": "你的角色要求两步登录：请先开启验证码，或再添加一个通行密钥。",
+  "err.link_no_end_off": "你家庭里的链接总会失效。请选择这个链接何时失效。",
+  "err.link_password_needed": "你的家庭要求每个新链接都设置密码。",
   "err.list_bad_name": "列表需要一个不太长的名称。",
   "err.list_full": "该列表已满。",
   "err.list_no_list": "该列表已不存在。",

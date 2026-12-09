@@ -1266,6 +1266,13 @@ class FilesView(BaseModel):
     ask_bin: bool = False
     # the icon view's picture size in pixels (the View menu's slider)
     icon_size: int = Field(default=110, ge=72, le=200)
+    # filesui-c, Files' Settings › For me: where a new window starts, whether its tabs come back,
+    # pictures of files (only from awake drives, or none), and what a copy, move or upload does when
+    # a name is taken (ask, or the same answer each time)
+    start: Literal["home", "last"] = "home"
+    reopen_tabs: bool = True
+    thumbs: Literal["awake", "never"] = "awake"
+    conflict: Literal["ask", "keep_both", "skip"] = "ask"
 
 
 class ActivityPrefs(BaseModel):

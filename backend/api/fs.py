@@ -17,6 +17,7 @@ from backend.api.files import (
     details,
     disc_image,
     favorites,
+    household,
     labels,
     live,
     media_player,
@@ -188,6 +189,7 @@ for _area in (
     disc_image,  # ADR 0022: a disc image opened as a read-only folder
     live,  # ADR 0019: live folders
     content_index,  # ADR 0020: the folders text search covers
+    household,  # filesui-c: Files' own Settings, the household part
 ):
     router.include_router(_area.router)
 

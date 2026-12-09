@@ -66,6 +66,8 @@ export default {
   "err.invalid_mfa_token": "L'étape de connexion a expiré. Recommencez.",
   "err.kid_email": "L’adresse e-mail d’un enfant est modifiée par un adulte.",
   "err.last_second_step": "Votre rôle exige la connexion en deux étapes : activez d’abord le code ou ajoutez une autre clé d’accès.",
+  "err.link_no_end_off": "Les liens de votre foyer finissent toujours. Choisissez quand celui-ci s’arrête.",
+  "err.link_password_needed": "Dans votre foyer, chaque nouveau lien demande un mot de passe.",
   "err.list_bad_name": "Une liste a besoin d'un nom, pas trop long.",
   "err.list_full": "Cette liste est pleine.",
   "err.list_no_list": "Cette liste n'existe plus.",

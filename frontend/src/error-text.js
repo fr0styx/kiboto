@@ -58,6 +58,10 @@ const MESSAGES = {
   method_not_allowed: () => t('err.bad_request', "The server couldn't use that request."),
   conflict: () => t('err.conflict', "That can't be done right now."),
   payload_too_large: () => t('err.payload_too_large', 'That is too large to send.'),
+  // the household's link rules (Files' Settings, filesui-c)
+  link_password_needed: () =>
+    t('err.link_password_needed', 'Your household asks for a password on every link anyone makes.'),
+  link_no_end_off: () => t('err.link_no_end_off', 'Links in your household always end. Choose when this one stops.'),
   unsupported_media_type: () => t('err.unsupported', "The server can't use that kind of file."),
   validation_error: () => t('err.validation_error', "Some of the values aren't valid."),
   rate_limited: () => t('err.rate_limited', 'Too many attempts.'),

@@ -329,7 +329,7 @@ describe('the menus', () => {
     menu.targetItem = sub;
     menu.handleAction('ask-files');
     expect(document.querySelector('#fm-share-title').textContent).toContain('Ask for files');
-    expect(document.querySelector('#fm-share-upload').checked).toBe(true);
+    expect(document.querySelector('#fm-share-kind').value).toBe('upload');
     menu.hide();
     await flush();
     // a search result: Show in its folder; several selected: Rename several
@@ -440,10 +440,14 @@ describe('the share sheet', () => {
     openShareLinkModal('/mnt/user/a/sub', 'sub');
     await until(() => document.querySelector('#fm-share-links .fm-share-link'));
     expect(document.querySelector('#fm-share-links').textContent).toContain('Asks for files');
-    expect(document.querySelector('#fm-share-title').textContent).toContain('Share link');
+    expect(document.querySelector('#fm-share-title').textContent).toContain('Share “sub”');
+    document.querySelector('#fm-share-expires').value = '0';
+    const pw = document.querySelector('#fm-share-pw-on');
+    pw.checked = true;
+    pw.dispatchEvent(new Event('change'));
     document.querySelector('#fm-share-password').value = 'pw';
     document.querySelector('#fm-share-submit').click();
-    await until(() => document.querySelector('#fm-share-result-section').style.display === 'block');
+    await until(() => !document.querySelector('#fm-share-result-section').hidden);
     const qr = [...document.querySelectorAll('#fm-share-result-section button')].find(
       (b) => b.textContent === 'QR code'
     );

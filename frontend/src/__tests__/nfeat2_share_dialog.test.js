@@ -26,7 +26,9 @@ describe('share dialog (NFEAT-2)', () => {
     });
     openShareLinkModal('/mnt/user/Inbox', 'Inbox');
     expect(q('#fm-share-upload-row').hidden).toBe(false);
-    q('#fm-share-upload').checked = true;
+    q('#fm-share-kind').value = 'upload';
+    q('#fm-share-kind').dispatchEvent(new Event('change'));
+    expect(q('#fm-share-max-row').hidden).toBe(true); // a download limit means nothing for files sent in
     q('#fm-share-max-dl').value = '3';
     q('#fm-share-submit').click();
     await vi.waitFor(() =>
@@ -34,10 +36,10 @@ describe('share dialog (NFEAT-2)', () => {
     );
     expect(post).toHaveBeenCalledWith(
       '/api/fs/share-links',
-      expect.objectContaining({ kind: 'upload', max_downloads: null })
+      expect.objectContaining({ kind: 'upload', max_downloads: null, max_upload_mb: 5120 })
     );
     const meta = q('#fm-share-meta-info').textContent;
-    expect(meta).toContain('People can send files here but not see what is in the folder');
+    expect(meta).toContain('People can send files here but not see what is in it');
     expect(meta).toContain('Works from anywhere');
     expect(q('#fm-share-away').hidden).toBe(true);
   });
@@ -55,16 +57,22 @@ describe('share dialog (NFEAT-2)', () => {
     openShareLinkModal('/mnt/user/a.pdf', 'a.pdf');
     expect(q('#fm-share-upload-row').hidden).toBe(true);
     q('#fm-share-max-dl').value = '2';
+    q('#fm-share-expires').value = '0';
+    q('#fm-share-submit').click();
+    expect(post).not.toHaveBeenCalled(); // no end needs a password: the switch turns on, nothing is sent
+    expect(q('#fm-share-pw-on').checked).toBe(true);
+    expect(q('#fm-share-pw-row').hidden).toBe(false);
+    q('#fm-share-password').value = 'Open-Sesame-1';
     q('#fm-share-submit').click();
     await vi.waitFor(() => expect(q('#fm-share-url-output').value).toBe(`${window.location.origin}/api/fs/shared/t2`));
     expect(post).toHaveBeenCalledWith(
       '/api/fs/share-links',
-      expect.objectContaining({ kind: 'download', max_downloads: 2 })
+      expect.objectContaining({ kind: 'download', max_downloads: 2, expires_hours: null, password: 'Open-Sesame-1' })
     );
     const meta = q('#fm-share-meta-info').textContent;
-    expect(meta).toContain('Never expires');
+    expect(meta).toContain('Never ends');
     expect(meta).toContain('Password protected');
-    expect(meta).toContain('At most 2 downloads');
+    expect(meta).toContain('Download limit: 2');
     expect(meta).toContain('Works at home and on your tailnet');
     const away = q('#fm-share-away');
     expect(away.hidden).toBe(false);

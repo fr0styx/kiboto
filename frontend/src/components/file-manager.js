@@ -9,7 +9,7 @@ import {
 } from './file-manager-helpers.js';
 import { api } from '../api.js';
 import { signedUrl, SHORT_URL_SECS } from '../signed-url.js';
-import { escapeHtml, copyTextToClipboard } from '../utils.js';
+import { escapeHtml } from '../utils.js';
 import { html, raw } from '../html.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { poolName } from './pool-names.js';
@@ -61,7 +61,7 @@ import {
 import { LIVE_MS, filtersOn, keepFound, narrowing, noFilters, searchUrl, showFilterBar } from './fm-search-panel.js';
 import { actionWord, loadRecent, placeNote } from './fm-recent.js';
 import { DetailsPanel, detailsWanted, detailsTarget, openDetailsDialog } from './fm-details.js';
-import { qrToggle, showLinkList } from './fm-share-sheet.js';
+import { openShareLinkModal } from './fm-share-dialog.js';
 import { ExplorerPane, paneOf } from './fm-pane.js';
 import { RecentWindows, concerns, freeSlot, parentsOf, slotOf } from './fm-windows.js';
 import {
@@ -116,7 +116,6 @@ import {
   loadFailReason,
   firstOpenSize,
   placePopover,
-  shareAnchorRect,
   openShareLinksSettings,
   showAwayButton,
 } from './fm-helpers.js';
@@ -4960,236 +4959,8 @@ export function openMediaOrganizerModal(initialPath = '') {
   modal.classList.add('open');
 }
 
-/**
- * The share sheet of an item: a new link (to download it, or for a folder to ask for files), the
- * links already made for it, and a QR code of the new link.
- * @param {string} path
- * @param {string} fileName
- * @param {HTMLElement | null} [anchorEl]
- * @param {{ mode?: 'upload', isDir?: boolean }} [opts] `mode: 'upload'`: "Ask for files" chosen already
- */
-export function openShareLinkModal(path, fileName, anchorEl = null, opts = {}) {
-  const anchorRect = shareAnchorRect(anchorEl);
-  const asking = opts.mode === 'upload';
-  let modal = document.getElementById('modal-fm-share-link');
-  if (!modal) {
-    modal = document.createElement('div');
-    modal.id = 'modal-fm-share-link';
-    document.body.appendChild(modal);
-  }
-  // A pop-up window that does not block the rest: it stays open until closed, like other windows
-  modal.className = 'dlg-modeless fm-share-layer';
-
-  const safeName = escapeHtml(fileName || path.split('/').pop());
-
-  modal.innerHTML = `
-    <div class="smart-modal-window fm-share-popover" role="dialog" aria-labelledby="fm-share-title" data-dock-icon="#i-globe">
-      <div class="smart-modal-header">
-        <span class="smart-modal-title" id="fm-share-title"><span aria-hidden="true">${asking ? '📥' : '🔗'}</span> ${asking ? escapeHtml(t('fmshr.ask_title', 'Ask for files')) : t('fm.share_title', 'Share link')}</span>
-        <div class="os-window-controls">
-          <button type="button" id="fm-share-close" class="win-btn close-btn" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn"></button>
-        </div>
-      </div>
-      <div class="smart-modal-body fm-share-body">
-      <div class="fmx-xs-muted-3">
-        ${
-          asking
-            ? t('fmshr.ask_intro', "A link people use to send files into {name}. They don't see what is in it.", {
-                name: `<strong class="fmx-strong">${safeName}</strong>`,
-              })
-            : t('fm.share_intro', 'A download link for {name} that anyone who has it can use.', {
-                name: `<strong class="fmx-strong">${safeName}</strong>`,
-              })
-        }
-      </div>
-
-      <div id="fm-share-create-section">
-        <div class="form-group fmx-x-6">
-          <label class="fmx-xs-semi-muted" for="fm-share-expires">${t('fm.share_expires', 'The link works for')}</label>
-          <select class="fmx-xs-strong-box" id="fm-share-expires">
-            <option value="1">${t('fm.share_1h', '1 hour')}</option>
-            <option value="24" selected>${t('fm.share_1d', '1 day')}</option>
-            <option value="168">${t('fm.share_7d', '7 days')}</option>
-            <option value="720">${t('fm.share_30d', '30 days')}</option>
-            <option value="0">${t('fm.share_never', 'Always')}</option>
-          </select>
-        </div>
-
-        <div class="form-group fmx-x-6">
-          <label class="fmx-xs-semi-muted" for="fm-share-password">${t('fm.share_password', 'Password (optional)')}</label>
-          <input class="fmx-xs-strong-box" type="password" id="fm-share-password" placeholder="${t('ui.leave_empty_for_public_access', 'Leave empty for public access')}" />
-        </div>
-
-        <div class="form-group fmx-x-4" id="fm-share-upload-row" hidden>
-          <label class="fmx-xs-semi-muted"><input type="checkbox" id="fm-share-upload"${asking ? ' checked' : ''} /> ${escapeHtml(t('fm.share_upload', "Let people send files into this folder instead (they can't see what is in it)"))}</label>
-        </div>
-
-        <div class="form-group fmx-x-4">
-          <label class="fmx-xs-semi-muted" for="fm-share-max-dl">${t('fm.share_max', 'Most downloads (optional)')}</label>
-          <input class="fmx-xs-strong-box" type="number" id="fm-share-max-dl" min="1" placeholder="${t('ui.unlimited', 'Unlimited')}" />
-        </div>
-
-        <div id="fm-share-links" class="fm-share-links-box"></div>
-
-        <div class="fmx-row-12">
-          <button id="fm-share-mine" class="btn-pill-toggle is-ghost">${t('links.see_mine', 'See my links')}</button>
-          <button id="fm-share-cancel" class="btn-pill-toggle">${t('common.cancel', 'Cancel')}</button>
-          <button id="fm-share-submit" class="btn-pill-toggle active is-primary"><span aria-hidden="true">✨</span> ${escapeHtml(t('ui.generate_share_link', 'Generate share link'))}</button>
-        </div>
-      </div>
-
-      <div id="fm-share-result-section" style="display: none;">
-        <div style="padding: 12px; border-radius: 8px; background: rgba(51, 205, 184, 0.08); border: 1px solid rgba(51, 205, 184, 0.25); margin-bottom: 16px;">
-          <div class="fmx-xs-semi-accent">${t('fm.share_made', 'Here is the link:')}</div>
-          <div class="fmx-row-13">
-            <input class="fmx-xs-strong-mono-box-grow" type="text" id="fm-share-url-output" readonly />
-            <button id="fm-share-copy-btn" class="btn-pill-toggle active is-primary">📋 ${t('fm.ctx_copy', 'Copy')}</button>
-          </div>
-          <div id="fm-share-qr" class="fm-share-qr" hidden></div>
-        </div>
-        <div class="fmx-xs-muted-3" id="fm-share-meta-info"></div>
-        <div class="fmx-row-14">
-          <button id="fm-share-away" class="btn-pill-toggle" hidden>${t('fm.share_make_away', 'Make links work away from home')}</button>
-          <button id="fm-share-done" class="btn-pill-toggle">${t('btn.done', 'Done')}</button>
-        </div>
-      </div>
-      </div>
-    </div>
-  `;
-
-  const closeModal = () => {
-    modal.style.display = 'none';
-    modal.classList.remove('open');
-  };
-  // Esc closes it while it has focus
-  modal.querySelector('.fm-share-popover')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      e.stopPropagation();
-      closeModal();
-    }
-  });
-
-  const closeBtn = modal.querySelector('#fm-share-close');
-  if (closeBtn) closeBtn.onclick = closeModal;
-  const cancelBtn = modal.querySelector('#fm-share-cancel');
-  if (cancelBtn) cancelBtn.onclick = closeModal;
-
-  const mineBtn = /** @type {HTMLButtonElement | null} */ (modal.querySelector('#fm-share-mine'));
-  if (mineBtn) mineBtn.onclick = () => import('./shared-links.js').then((m) => m.openSharedLinks());
-
-  const submitBtn = /** @type {HTMLButtonElement} */ (modal.querySelector('#fm-share-submit'));
-  if (submitBtn) {
-    submitBtn.onclick = async () => {
-      const expSelect = /** @type {HTMLSelectElement} */ (modal.querySelector('#fm-share-expires'));
-      const expHours = expSelect ? parseInt(expSelect.value, 10) : 24;
-      const pwdInput = /** @type {HTMLInputElement} */ (modal.querySelector('#fm-share-password'));
-      const pwd = pwdInput ? pwdInput.value.trim() : '';
-      if (!(expHours > 0) && !pwd) {
-        // the server refuses it too (SET-01): say so here, where the password can be typed
-        showToast(t('links.always_needs_password', 'A link that never ends needs a password.'), 'error');
-        /** @type {HTMLElement | null} */ (pwdInput)?.focus();
-        return;
-      }
-      submitBtn.disabled = true;
-      submitBtn.textContent = t('ui.generating', 'Generating…');
-      const maxDlInput = /** @type {HTMLInputElement} */ (modal.querySelector('#fm-share-max-dl'));
-      const maxDl = maxDlInput ? parseInt(maxDlInput.value, 10) : 0;
-      const upload = Boolean(/** @type {HTMLInputElement | null} */ (modal.querySelector('#fm-share-upload'))?.checked);
-
-      try {
-        const res = await api.post('/api/fs/share-links', {
-          path,
-          expires_hours: expHours > 0 ? expHours : null,
-          password: pwd || null,
-          max_downloads: maxDl > 0 && !upload ? maxDl : null,
-          kind: upload ? 'upload' : 'download', // a send-me-files link (NFEAT-2)
-        });
-
-        // from anywhere when public links are on (NFEAT-2), else this NAS's own address
-        const fullUrl = res.public_url || `${window.location.origin}${res.url}`;
-        const createSec = modal.querySelector('#fm-share-create-section');
-        const resSec = modal.querySelector('#fm-share-result-section');
-        if (createSec) createSec.style.display = 'none';
-        if (resSec) resSec.style.display = 'block';
-        const popEl = modal.querySelector('.fm-share-popover');
-        if (popEl) placePopover(popEl, anchorRect); // taller now: keep it on screen
-
-        const urlInput = /** @type {HTMLInputElement} */ (modal.querySelector('#fm-share-url-output'));
-        if (urlInput) urlInput.value = fullUrl;
-
-        // Auto-copy
-        copyTextToClipboard(fullUrl);
-        showToast(
-          t('toast.share_link_generated_and_copied_to', 'Share link generated and copied to clipboard!'),
-          'success'
-        );
-
-        const copyBtn = modal.querySelector('#fm-share-copy-btn');
-        const qrBox = /** @type {HTMLElement | null} */ (modal.querySelector('#fm-share-qr'));
-        if (copyBtn && qrBox) {
-          qrBox.hidden = true;
-          qrBox.replaceChildren();
-          copyBtn.after(qrToggle(qrBox, fullUrl)); // a phone's camera reads the link (FM phase 2)
-        }
-        if (copyBtn) {
-          copyBtn.onclick = () => {
-            copyTextToClipboard(fullUrl);
-            showToast(t('toast.link_copied_to_clipboard', 'Link copied to clipboard!'), 'success');
-          };
-        }
-
-        const metaEl = modal.querySelector('#fm-share-meta-info');
-        if (metaEl) {
-          const parts = [
-            res.expires_at
-              ? t('fm.share_expires_in', 'Expires in {n, plural, one {# hour} other {# hours}}', { n: expHours })
-              : t('fm.share_never_expires', 'Never expires'),
-          ];
-          if (res.has_password) parts.push(t('fm.share_pw_protected', 'Password protected'));
-          if (res.max_downloads)
-            parts.push(
-              t('fm.share_max_dl', 'At most {n, plural, one {# download} other {# downloads}}', {
-                n: res.max_downloads,
-              })
-            );
-          if (res.kind === 'upload')
-            parts.push(t('fm.share_upload_meta', 'People can send files here but not see what is in the folder'));
-          parts.push(
-            res.public_url
-              ? t('fm.share_anywhere', 'Works from anywhere')
-              : t('fm.share_home_only', 'Works at home and on your tailnet')
-          );
-          metaEl.textContent = parts.join(' • ');
-        }
-
-        const doneBtn = modal.querySelector('#fm-share-done');
-        if (doneBtn) doneBtn.onclick = closeModal;
-        showAwayButton(modal, res, closeModal);
-      } catch (err) {
-        showToast(
-          t('toast.failed_to_create_share_link', 'Failed to create share link: {error}', { error: err.message }),
-          'error'
-        );
-        submitBtn.disabled = false;
-        setIconLabel(submitBtn, '✨', t('ui.generate_share_link', 'Generate share link'));
-      }
-    };
-  }
-
-  // a folder can also receive files (NFEAT-2)
-  const fmInst = /** @type {any} */ (window).getActiveFmInstance?.();
-  const isDir = opts.isDir ?? (asking || Boolean(fmInst?.fileList?.find((f) => f.path === path)?.is_dir));
-  const uploadRow = /** @type {HTMLElement | null} */ (modal.querySelector('#fm-share-upload-row'));
-  if (uploadRow) uploadRow.hidden = !isDir;
-  showLinkList(/** @type {HTMLElement | null} */ (modal.querySelector('#fm-share-links')), path).catch((err) =>
-    console.warn('Share links unavailable:', err)
-  );
-  modal.style.display = 'flex';
-  modal.classList.add('open');
-  const pop = modal.querySelector('.fm-share-popover');
-  if (pop) placePopover(pop, anchorRect);
-  modal.querySelector('#fm-share-expires')?.focus();
-}
+// the share sheet lives in its own module (filesui-c); here for the callers and the old import path
+export { openShareLinkModal };
 
 if (typeof window !== 'undefined') {
   window.openShareLinkModal = openShareLinkModal;

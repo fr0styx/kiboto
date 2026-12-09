@@ -218,8 +218,6 @@ export default {
   "fm.prompt_new_folder": "Enter folder name:",
   "fm.restored_count": "{count, plural, one {Restored # item} other {Restored # items}}",
   "fm.search_results": "Found {count, plural, one {# item} other {# items}}",
-  "fm.share_expires_in": "Expires in {n, plural, one {# hour} other {# hours}}",
-  "fm.share_max_dl": "At most {n, plural, one {# download} other {# downloads}}",
   "fm.sheet_paste": "Paste here ({n, plural, one {# item} other {# items}})",
   "fm.upload_skipped": "{count, plural, one {# file was skipped: its name was taken} other {# files were skipped: their names were taken}}",
   "fm.upload_some_failed": "{count, plural, one {# file could not be uploaded: {first}} other {# files could not be uploaded. The first: {first}}}",

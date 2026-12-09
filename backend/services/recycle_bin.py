@@ -29,7 +29,7 @@ from backend.config import logger
 from backend.fsutil import atomic_write_json, read_json, root_for
 
 BIN = ".RecycleBin"
-KEEP_DAYS = 30
+KEEP_DAYS = 30  # the household rule's defaults; Files' Settings may choose others (keep_secs, share_cap)
 MAX_SHARE_OF_DISK = 0.10
 MIN_KEEP_SECS = 86400  # the size rule never takes what was deleted within the last day (SET-05)
 SOON_DAYS = 7  # the bin says which items go within this many days
@@ -368,14 +368,35 @@ def clear_notes(recycle_dir: str) -> None:
         os.close(fd)
 
 
+def keep_secs() -> int:
+    """How long a bin keeps an item: the household rule in Files' Settings (filesui-c)."""
+    from backend.services import files_settings
+
+    try:
+        return files_settings.keep_days() * 86400
+    except (OSError, ValueError):
+        return KEEP_DAYS * 86400
+
+
+def share_cap(recycle_dir: str) -> int:
+    """How many bytes this bin may hold: the household rule's share of its drive."""
+    from backend.services import files_settings
+
+    try:
+        share = files_settings.max_share()
+    except (OSError, ValueError):
+        share = MAX_SHARE_OF_DISK
+    return int(_disk_bytes(recycle_dir) * share)
+
+
 def leaving(recycle_dir: str, held: list[dict[str, Any]], now: float | None = None) -> dict[str, float]:
-    """When each item of a bin goes for good, as far as it can be known now: 30 days after it was
-    deleted, or sooner where the bin is over its share of the disk (the oldest first, and never
+    """When each item of a bin goes for good, as far as it can be known now: the household rule's
+    days (30 unless Files' Settings says otherwise) after it was deleted, or sooner where the bin is over its share of the disk (the oldest first, and never
     before an item is a day old). The same two rules auto_empty() applies."""
     now = now or time.time()
-    start, keep = grace_start(now), KEEP_DAYS * 86400
+    start, keep = grace_start(now), keep_secs()
     out = {i["name"]: max(i["deleted_at"], start) + keep for i in held}
-    total, cap = sum(i["size"] for i in held), int(_disk_bytes(recycle_dir) * MAX_SHARE_OF_DISK)
+    total, cap = sum(i["size"] for i in held), share_cap(recycle_dir)
     in_grace = now - start <= keep
     for i in sorted(held, key=lambda x: x["deleted_at"]):
         if not cap or total <= cap:
@@ -391,7 +412,7 @@ def too_large_for_bin(path: str, recycle_dir: str, budget_secs: float = 3.0) -> 
     """True when `path` alone is more than the bin may hold: it would stay a day and then go at
     the next check. A folder is measured only as far as needed and for at most `budget_secs`;
     when that is not enough to know, the answer is no and the delete goes ahead as before."""
-    cap = int(_disk_bytes(recycle_dir) * MAX_SHARE_OF_DISK)
+    cap = share_cap(recycle_dir)
     if not cap:
         return False
     if not os.path.isdir(path) or os.path.islink(path):
@@ -434,7 +455,7 @@ def auto_empty(recycle_dir: str, now: float | None = None, force: bool = False) 
             return 0
     if not force and asleep(recycle_dir):
         return 0  # checked again next time it is used, once its disk is awake
-    keep = KEEP_DAYS * 86400
+    keep = keep_secs()
     held = items(recycle_dir)
     for i in held:
         i["counts_from"] = max(i["deleted_at"], start)
@@ -448,7 +469,7 @@ def auto_empty(recycle_dir: str, now: float | None = None, force: bool = False) 
             except OSError as err:
                 logger.warning(f"[Recycle Bin] Could not remove {i['path']}: {err}")
     left = [i for i in held if not i.get("gone")]
-    total, cap = sum(i["size"] for i in left), int(_disk_bytes(recycle_dir) * MAX_SHARE_OF_DISK)
+    total, cap = sum(i["size"] for i in left), share_cap(recycle_dir)
     in_grace = now - start <= keep
     for i in sorted(left, key=lambda x: x["deleted_at"]):
         if not cap or total <= cap:

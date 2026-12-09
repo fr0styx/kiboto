@@ -52,6 +52,8 @@ describe('the File Explorer view follows the person (SET-28 Files 4, Files decis
     // the person's other Files choices (filesui-b) go with it, as they were
     const saved = { view: 'compact', sort: 'mtime', sort_dir: 'desc', hidden: true };
     const kept = { one_click: false, ask_bin: false, icon_size: 110 };
+    // filesui-c: the rest of Files' Settings › For me, at the server's defaults
+    Object.assign(kept, { start: 'home', reopen_tabs: true, thumbs: 'awake', conflict: 'ask' });
     expect(user.preferences.files).toEqual({ ...saved, ...kept });
     expect(put).not.toHaveBeenCalled();
     vi.advanceTimersByTime(700);

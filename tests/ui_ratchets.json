@@ -158,8 +158,8 @@
  "frontend/src/components/file-manager.js": {
   "buttons": 0,
   "globals": 9,
-  "styles": 7,
-  "templates": 4
+  "styles": 5,
+  "templates": 3
  },
  "frontend/src/components/file-preview-modal.js": {
   "buttons": 0,

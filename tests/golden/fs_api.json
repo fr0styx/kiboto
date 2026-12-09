@@ -1573,6 +1573,37 @@
    "path": "/fs/content-index/settings",
    "response_model": null,
    "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_settings",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "principal"
+   ],
+   "path": "/fs/settings",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_settings_change",
+   "methods": [
+    "PUT"
+   ],
+   "params": [
+    "principal",
+    "req"
+   ],
+   "path": "/fs/settings",
+   "response_model": null,
+   "status": null
   }
  ],
  "session": [

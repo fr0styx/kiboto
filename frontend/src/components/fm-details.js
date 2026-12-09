@@ -341,7 +341,7 @@ function whoList(rows) {
 }
 
 /** Who can open it: everyone named for administrators, the person's own access for the rest. */
-async function whoPart(target, ctx) {
+export async function whoPart(target, ctx) {
   const box = section(
     target.kind === 'many' ? t('fmdet.who_these', 'Who can open these') : t('fmdet.who', 'Who can open this')
   );

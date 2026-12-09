@@ -198,6 +198,8 @@ def _waiting(entry: Any) -> bool:
 def _to_bin(path: str, kept_as: str, now: float) -> int:
     data = read_json(_file(), {})
     hits = dropped = 0
+    # the bin may keep longer than 30 days (Files' Settings): the labels wait as long, and two days more
+    keep = max(BINNED_KEEP_SECS, recycle_bin.keep_secs() + 2 * 86400)
     for mine in _people(data):
         items, binned = mine["items"], mine["binned"]
         for p in [p for p in items if p == path or p.startswith(path + "/")]:
@@ -206,7 +208,7 @@ def _to_bin(path: str, kept_as: str, now: float) -> int:
         for p in [p for p, v in binned.items() if not _waiting(v)]:
             del binned[p]
             dropped += 1
-        for p in [p for p, v in binned.items() if now - float(v[1]) >= BINNED_KEEP_SECS]:
+        for p in [p for p, v in binned.items() if now - float(v[1]) >= keep]:
             del binned[p]  # the bin emptied itself long ago
             dropped += 1
     if hits or dropped:

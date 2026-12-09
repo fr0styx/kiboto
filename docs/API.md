@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1278 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1280 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -485,6 +485,8 @@ request and response schemas.
 | `POST` | `/api/v1/fs/rename-batch/undo` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Gives a batch rename's items their names back, last first (FM-1) |
 | `GET` | `/api/v1/fs/roots` | any of `shares:read`, `storage:read`, `system:view` | The places Files lists: the main pool, other pools and disks, cloud folders, the person's own folder (`home`), the shared folders opened… |
 | `GET` | `/api/v1/fs/search` | any of `shares:read`, `storage:read`, `system:view` | Streaming bounded filesystem search using os.scandir with path containment |
+| `GET` | `/api/v1/fs/settings` | any of `shares:read`, `storage:read`, `system:view` | Files' household settings: the bin rule, new links' rules, the upload limits |
+| `PUT` | `/api/v1/fs/settings` | any of `shares:manage`, `storage:admin` | Changes the values named; the others stay |
 | `GET` | `/api/v1/fs/share-links` | any of `files:read`, `shares:user_write`, `storage:read`, `storage:admin` | Lists active public share links created by the current user or all if admin |
 | `POST` | `/api/v1/fs/share-links` | any of `files:write`, `shares:user_write`, `storage:admin` ⏱ | Generates a secure, temporary or password-protected public share link for a file or folder |
 | `DELETE` | `/api/v1/fs/share-links/{token}` | any of `files:write`, `shares:user_write`, `storage:admin` | Revokes and deletes an existing share link |

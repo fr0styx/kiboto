@@ -15,7 +15,7 @@ from backend.api.files.common import _contained, record_activity
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
 from backend.confirmations import require_confirmation
-from backend.services import photo_sidecars, recycle_bin
+from backend.services import files_settings, photo_sidecars, recycle_bin
 from backend.services.path_access import (
     _is_files_admin,
     check_user_path_access,
@@ -78,8 +78,8 @@ def _listing(principal: AuthenticatedPrincipal) -> dict:
         # the two rules, and how many items go within a week: "30 days" alone was too broad
         "leaving_soon": sum(1 for i in out if 0 < i["leaves_at"] <= soon),
         "rules": {
-            "keep_days": recycle_bin.KEEP_DAYS,
-            "max_percent_of_disk": int(recycle_bin.MAX_SHARE_OF_DISK * 100),
+            "keep_days": recycle_bin.keep_secs() // 86400,  # the household rule (Files' Settings)
+            "max_percent_of_disk": files_settings.load()["bin"]["max_percent"],
             "min_days": recycle_bin.MIN_KEEP_SECS // 86400,
             "soon_days": recycle_bin.SOON_DAYS,
         },
