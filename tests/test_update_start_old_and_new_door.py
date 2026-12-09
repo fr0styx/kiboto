@@ -65,3 +65,15 @@ def test_the_os_check_uses_the_hand_off_for_every_update():
     check = (ROOT / "scripts" / "os_install_check.sh").read_text()
     assert 'door.call("update.start"' not in check and 'door.call(\\"update.start\\"' not in check
     assert check.count("  update_start \\") == 2
+
+
+def test_the_os_check_reverts_with_the_fields_this_root_service_takes():
+    """Revert runs on this build, whose update.back also takes user_id and password (OS10-DOOR-7):
+    sent without them the root service refused and the tag's install check failed."""
+    from backend.services import host_door
+
+    check = (ROOT / "scripts" / "os_install_check.sh").read_text()
+    call = re.search(r'door\.call\("update\.back", ([^)]*)\)', check)
+    assert call, "the check no longer reverts through the root service"
+    sent = {a.split("=")[0].strip() for a in call.group(1).split(",")} - {"timeout"}
+    assert sent == set(host_door.OPERATIONS["update.back"].args)

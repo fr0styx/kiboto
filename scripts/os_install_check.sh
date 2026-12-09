@@ -440,7 +440,7 @@ if [ "${KB_OS_UPDATE:-0}" = 1 ]; then
   update_done || say "  the update was still running after 3 minutes"
   check "the update switched to a new release folder" "test \"\$(readlink /opt/kiboto/current)\" != '$before'"
   look
-  as_kiboto 'from backend import door; from backend.services import native_update as nu; v = nu.versions_to_go_back_to("/var/lib/kiboto"); door.call("update.back", snapshot_id=v[0]["id"], timeout=600)' \
+  as_kiboto 'from backend import door; from backend.services import native_update as nu; v = nu.versions_to_go_back_to("/var/lib/kiboto"); door.call("update.back", snapshot_id=v[0]["id"], user_id="", password="", timeout=600)' \
     || say "  the root service refused or failed Revert"
   sleep 10
   healthy || say "  Kiboto did not answer after Revert"
