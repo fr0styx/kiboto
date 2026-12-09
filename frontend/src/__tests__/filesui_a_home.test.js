@@ -182,6 +182,22 @@ describe('the sidebar', () => {
     expect(tree.querySelector('[data-path="/mnt/user/photos"]')?.textContent).toContain('Holiday photos');
   });
 
+  it('has no Continue watching group: that lives in Videos, and Files does not ask for it', async () => {
+    const base = vi.mocked(api.get).getMockImplementation();
+    vi.mocked(api.get).mockImplementation(async (url) =>
+      String(url).startsWith('/api/media/continue')
+        ? { items: [{ path: '/mnt/user/media/film.mkv', name: 'film.mkv', position: 600, duration: 3000 }] }
+        : base?.(url)
+    );
+    const win = await openHome();
+    const tree = /** @type {HTMLElement} */ (win.windowEl.querySelector('.fm-tree-scroll'));
+    await until(() => tree.querySelector('.fm-tree-storage'));
+    const titles = [...tree.querySelectorAll('.fm-tree-group-title')].map((h) => h.textContent);
+    expect(titles).not.toContain('Continue watching');
+    expect(tree.querySelector('.fm-tree-continue, .fm-cw-item')).toBeNull();
+    expect(calls('/api/media/continue')).toEqual([]);
+  });
+
   it('shows App data to a files administrator', async () => {
     signIn({ username: 'den', role_id: 'superadmin', scopes: ['shares:manage'] });
     const win = await openHome();

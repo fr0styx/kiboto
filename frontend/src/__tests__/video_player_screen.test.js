@@ -488,29 +488,20 @@ describe('video player: conversion paths and online subtitles', () => {
   });
 });
 
-describe('Continue watching in the File Explorer', () => {
+describe('watched marks on Files thumbnails', () => {
   beforeEach(() => fmContinue._test.reset());
   afterEach(() => vi.restoreAllMocks());
 
-  it('lists what is part-way, with time left, and marks thumbnails', async () => {
-    vi.spyOn(api, 'get').mockResolvedValue({
-      items: [
-        { path: '/v/a.mkv', name: 'a.mkv', position: 600, duration: 3000 },
-        { path: '/v/b.mkv', position: 10, duration: 100, finished: true },
-      ],
-    });
-    await fmContinue.loadContinue(true);
-    const box = document.createElement('div');
-    box.innerHTML = String(fmContinue.continueGroupHtml());
-    expect(box.querySelector('.fm-tree-group-title').textContent).toBe('Continue watching');
-    expect([...box.querySelectorAll('.fm-cw-item')].map((i) => i.dataset.mediaPath)).toEqual(['/v/a.mkv']);
-    expect(box.textContent).toContain('40 min left');
+  it('marks a video part-way or watched as the player saves, and redraws the thumbnails', () => {
+    const seen = vi.fn();
+    KibotoEventBus.on('media:continue', seen);
+    KibotoEventBus.emit('media:progress', { path: '/v/a.mkv', position: 600, duration: 3000 });
+    KibotoEventBus.emit('media:progress', { path: '/v/b.mkv', position: 95, duration: 100, finished: true });
+    KibotoEventBus.off('media:continue', seen);
+    expect(seen).toHaveBeenCalledTimes(2);
     expect(String(fmContinue.watchMark('/v/a.mkv'))).toContain('data-pct="20"');
     expect(String(fmContinue.watchMark('/v/b.mkv'))).toContain('fm-watch-done');
     expect(fmContinue.watchMark('/v/none.mkv')).toBe('');
-    const open = vi.fn();
-    expect(fmContinue.openContinueItem(box.querySelector('.fm-cw-item'), open)).toBe(true);
-    expect(open).toHaveBeenCalledWith('/v/a.mkv', 'a.mkv');
   });
 
   it('marks the videos of an opened folder from the NAS, only when the folder shows a video', async () => {
@@ -524,11 +515,12 @@ describe('Continue watching in the File Explorer', () => {
     expect(String(fmContinue.watchMark('/v/d.mkv'))).toContain('fm-watch-done');
   });
 
-  it('follows the player without asking the NAS again, and shows nothing without the route', async () => {
-    vi.spyOn(api, 'get').mockRejectedValue(Object.assign(new Error('x'), { status: 404 }));
-    await fmContinue.loadContinue(true);
-    expect(String(fmContinue.continueGroupHtml())).toBe('');
-    KibotoEventBus.emit('media:progress', { path: '/v/c.mkv', position: 120, duration: 1200, finished: false });
-    expect(String(fmContinue.continueGroupHtml())).toContain('/v/c.mkv');
+  it('asks a server without the folder progress route once, then never again', async () => {
+    const get = vi.spyOn(api, 'get').mockRejectedValue(Object.assign(new Error('x'), { status: 404 }));
+    const listing = { current: '/v', dirs: [{ name: 'c.mkv' }] };
+    expect(await fmContinue.marksAfterListing(listing)).toBe(false);
+    expect(await fmContinue.marksAfterListing(listing)).toBe(false);
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(fmContinue.watchMark('/v/c.mkv')).toBe('');
   });
 });

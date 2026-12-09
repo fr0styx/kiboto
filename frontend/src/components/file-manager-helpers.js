@@ -21,7 +21,6 @@ import { transferCenter } from './transfer-center.js';
 import { imagePath, isImageName, isImagePath, openImageFile } from './fm-disc-image.js';
 import { favorites, loadFavorites, removeFavorite, isFavorite, toggleFavorite } from './fm-favorites.js';
 import { loadLabels, labelsInUse, labelName, openLabelPicker, openLabelList } from './fm-labels.js';
-import { continueGroupHtml, loadContinue, openContinueItem } from './fm-continue.js';
 import { mayManageIndex, textIndexAction } from './fm-content-search.js';
 import { actionList, menuHtml } from './fm-menu-list.js';
 import { cloudItemsHtml, isFilesAdmin, openCloudAccess, openCloudConnect, openCloudItem } from './fm-cloud.js';
@@ -322,11 +321,9 @@ export class FmSidebarTree {
     };
     KibotoEventBus.on('fm:labels', this._onLabels);
     // Continue watching and the watched marks on video thumbnails follow the player
-    this._onContinue = () => {
-      this.render();
-      this.fm.renderViewport?.();
-    };
-    KibotoEventBus.on('media:continue', this._onContinue);
+    // a video's watched mark changed: only the thumbnails show it (Continue watching lives in Videos)
+    this._onMarks = () => this.fm.renderViewport?.();
+    KibotoEventBus.on('media:continue', this._onMarks);
     // only a mount that came or went changes the places; a copy or a rename does not (every
     // window, open or closed, read the roots again after each one)
     KibotoEventBus.on('storage:mount_changed', this._onMountChanged);
@@ -342,7 +339,7 @@ export class FmSidebarTree {
 
   /** Reads the roots (and the favourites, once) and draws; open() calls this. */
   async refresh() {
-    await Promise.all([this.loadRoots(), loadFavorites(), loadLabels(), loadContinue(true)]);
+    await Promise.all([this.loadRoots(), loadFavorites(), loadLabels()]);
     this.render();
     this.updateActive(this.fm.currentPath);
   }
@@ -356,9 +353,9 @@ export class FmSidebarTree {
       KibotoEventBus.off('fm:labels', this._onLabels);
       this._onLabels = null;
     }
-    if (this._onContinue) {
-      KibotoEventBus.off('media:continue', this._onContinue);
-      this._onContinue = null;
+    if (this._onMarks) {
+      KibotoEventBus.off('media:continue', this._onMarks);
+      this._onMarks = null;
     }
     if (this._onMountChanged) {
       KibotoEventBus.off('storage:mount_changed', this._onMountChanged);
@@ -483,7 +480,6 @@ export class FmSidebarTree {
         ].join('')
       )}
 
-      ${continueGroupHtml()}
 
       ${
         labelsInUse().length
@@ -560,7 +556,6 @@ export class FmSidebarTree {
         else if ('freeSpace' in item.dataset) import('./fm-free-space.js').then((m) => m.openFreeSpace());
         else if ('photosApp' in item.dataset) import('./photos-app/photos-app.js').then((m) => m.openPhotos());
         else if ('videosApp' in item.dataset) import('./videos/videos-app.js').then((m) => m.openVideosApp());
-        else if (item.dataset.mediaPath) openContinueItem(item, openFilePreviewModal);
         else if (item.dataset.labelColour) openLabelList(item.dataset.labelColour, this.fm);
       });
 

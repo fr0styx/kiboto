@@ -11472,8 +11472,6 @@ export default {
   "srv.media_online_kid": "Outside services are not available for this account.",
   "srv.media_online_wait": "OpenSubtitles asks to wait {seconds} seconds.",
   "srv.media_online_failed": "OpenSubtitles could not be reached or refused the request.",
-  "fm.continue": "Continue watching",
-  "fm.cw_left": "{n} min left",
   "fm.watched": "Watched",
   "player.audio": "Sound track",
   "player.audio_now": "Sound: {name}",

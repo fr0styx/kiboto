@@ -11472,8 +11472,6 @@ export default {
   "srv.media_online_kid": "这个账户不能使用外部服务。",
   "srv.media_online_wait": "OpenSubtitles 要求等待 {seconds} 秒。",
   "srv.media_online_failed": "无法连接 OpenSubtitles，或请求被拒绝。",
-  "fm.continue": "继续观看",
-  "fm.cw_left": "还剩 {n} 分钟",
   "fm.watched": "已看完",
   "player.audio": "音轨",
   "player.audio_now": "声音：{name}",

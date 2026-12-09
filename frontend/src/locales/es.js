@@ -11472,8 +11472,6 @@ export default {
   "srv.media_online_kid": "Los servicios de internet no están disponibles para esta cuenta.",
   "srv.media_online_wait": "OpenSubtitles pide esperar {seconds} segundos.",
   "srv.media_online_failed": "No se pudo contactar con OpenSubtitles o rechazó la solicitud.",
-  "fm.continue": "Seguir viendo",
-  "fm.cw_left": "quedan {n} min",
   "fm.watched": "Visto",
   "player.audio": "Pista de sonido",
   "player.audio_now": "Sonido: {name}",

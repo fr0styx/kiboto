@@ -1390,6 +1390,8 @@ Files: on a phone, rows and buttons are 44 px for a finger, the toolbar keeps on
 
 App Center's Installed tab says how many apps run and stop in one line, has one main button (Check for updates, or Update all) and a ⋯ menu; Clean up and the Docker networks show only with the Docker details. Each app is one Tab stop, with the arrow keys inside.
 
+Files: the sidebar no longer has a Continue watching group; it is in Videos. Thumbnails still show how far into a video you got.
+
 #### Removed
 
 Virtual machines: the Manage snapshots button inside a machine's settings, which opened a second dialog; snapshots are on the machine's page.
