@@ -267,7 +267,7 @@
   left: 0;
   right: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--fm-icon-size, 110px), 1fr));
   gap: 12px;
   padding: 12px;
   align-content: start;
@@ -315,8 +315,8 @@
   opacity: 1;
 }
 .fm-card-preview {
-  width: 58px;
-  height: 58px;
+  width: calc(var(--fm-icon-size, 110px) * 0.53);
+  height: calc(var(--fm-icon-size, 110px) * 0.53);
   display: flex;
   align-items: center;
   justify-content: center;

@@ -41,7 +41,7 @@ function ctx(over = {}) {
     open: (id) => opened.push(id),
     pinDock: vi.fn(),
     isDockPinned: () => false,
-    canPinDock: (id) => id !== 'recycle',
+    canPinDock: (id) => id !== 'netmap',
     addToDesktop: vi.fn(),
     ...over,
   };
@@ -460,9 +460,9 @@ describe('an app’s menu', () => {
     expect(c.pinDock).toHaveBeenCalledWith('calendar');
     menuFor('calendar')[3].click();
     expect(c.addToDesktop).toHaveBeenCalledWith(expect.objectContaining({ id: 'calendar' }));
-    expect(menuFor('recycle').map((b) => b.textContent)).not.toContain('Pin to Dock');
-    menuFor('recycle')[0].click();
-    expect(opened).toEqual(['recycle']);
+    expect(menuFor('netmap').map((b) => b.textContent)).not.toContain('Pin to Dock');
+    menuFor('netmap')[0].click();
+    expect(opened).toEqual(['netmap']);
   });
 
   it('a long press on a touch screen opens it, and the click that ends it opens nothing', async () => {

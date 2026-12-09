@@ -1224,6 +1224,8 @@ Files: one details panel took the place of the Inspector, the Preview pane and P
 
 Files: the transfers running now are in the status bar with Pause and Cancel; a drag moves within one place and copies to another (Shift moves, Alt copies, the folder says which); copies, moves and uploads ask the same question when a name is taken, with Existing and New side by side and "Do the same for the other N".
 
+Files: Delete moves to the Recycle Bin at once with Undo; each item in the bin says how many days it has left; Empty all leaves bins on sleeping drives as they are and says so; the Recycle Bin opens in Files and is no longer an app of its own in Start; every kind of file has its own icon, dates read as Today or 3 Dec, the icon view has a size slider, and folders have no ".." row.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".

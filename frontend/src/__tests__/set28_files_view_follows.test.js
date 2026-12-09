@@ -62,8 +62,12 @@ describe('the File Explorer view follows the person (SET-28 Files 4, Files decis
 
   it('hides names starting with a dot unless asked, and counts them', () => {
     const entries = [{ name: '..' }, { name: '.git' }, { name: 'a.txt' }, { name: '.DS_Store' }];
-    expect(visibleEntries(entries, false)).toEqual({ list: [{ name: '..' }, { name: 'a.txt' }], hidden: 2 });
-    expect(visibleEntries(entries, true).hidden).toBe(0);
+    // no ".." row in any folder (filesui-b): the breadcrumbs and Alt+Up go up
+    expect(visibleEntries(entries, false)).toEqual({ list: [{ name: 'a.txt' }], hidden: 2 });
+    expect(visibleEntries(entries, true)).toEqual({
+      list: [{ name: '.git' }, { name: 'a.txt' }, { name: '.DS_Store' }],
+      hidden: 0,
+    });
     expect(visibleEntries(null, false)).toEqual({ list: [], hidden: 0 });
   });
 

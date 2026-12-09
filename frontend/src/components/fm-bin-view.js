@@ -5,7 +5,6 @@ import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { showConfirmToast, showToast } from '../toast.js';
 import { hasScope } from '../route-access.js';
-import { formatDate } from '../format.js';
 import { newStrip, paneStrip } from './fm-strip.js';
 
 function setLabel(col, key, fallback) {
@@ -51,16 +50,6 @@ export function goesSoon(file, days = 7, now = Date.now() / 1000) {
 }
 
 /**
- * "Goes today" or "Goes 14 Nov": the tag on an item that leaves the bin within a week.
- * @param {{ leaves_at?: number }} file
- */
-export function goesLabel(file, now = Date.now() / 1000) {
-  const at = Number(file.leaves_at) || 0;
-  if (at - now < DAY) return t('fm.bin_goes_today', 'Goes within a day');
-  return t('fm.bin_goes', 'Goes {date}', { date: formatDate(at) });
-}
-
-/**
  * What the bar says: both rules, and how many items go in the next days.
  * @param {{ keep_days?: number, max_percent_of_disk?: number, soon_days?: number }} rules
  * @param {number} soon
@@ -88,10 +77,17 @@ export function emptyAll(onDone) {
     ),
     async () => {
       try {
-        await api.delete('/api/fs/trash/empty', { confirmed: true });
+        const res = await api.delete('/api/fs/trash/empty', { confirmed: true });
+        // a bin on a sleeping drive is never woken to be emptied (filesui-b): the person is told
         showToast(
-          t('toast.trash_emptied_storage_reclaimed', 'Recycle Bin emptied. The space is free again.'),
-          'success'
+          res?.skipped_asleep
+            ? t(
+                'fm.empty_skipped',
+                '{n, plural, one {Emptied. One bin is on a sleeping drive and was left as it is; it is emptied once the drive is up.} other {Emptied. # bins are on sleeping drives and were left as they are; they are emptied once the drives are up.}}',
+                { n: res.skipped_asleep }
+              )
+            : t('toast.trash_emptied_storage_reclaimed', 'Recycle Bin emptied. The space is free again.'),
+          res?.skipped_asleep ? 'info' : 'success'
         );
         onDone();
       } catch (err) {

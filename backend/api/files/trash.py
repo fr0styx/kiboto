@@ -172,8 +172,13 @@ async def fs_trash_restore(
 
 
 def _empty() -> dict:
-    purged = 0
+    """Empties every bin whose drive is awake. A sleeping drive's bin is left as it is and counted:
+    emptying never wakes a drive (filesui-b); it is emptied the next time, once the drive is up."""
+    purged, asleep = 0, []
     for b in recycle_bin.all_bins():
+        if recycle_bin.asleep(b):
+            asleep.append(os.path.dirname(b))
+            continue
         for item in recycle_bin.items(b):
             try:
                 recycle_bin._remove(b, item)
@@ -182,7 +187,7 @@ def _empty() -> dict:
                 logger.warning(f"[FS] Could not purge {item['path']}: {e}")
         recycle_bin.clear_notes(b)  # notes of items that were already gone
         recycle_bin.auto_empty(b, force=True)  # records the bin as empty
-    return {"status": "ok", "purged_count": purged}
+    return {"status": "ok", "purged_count": purged, "skipped_asleep": len(asleep)}
 
 
 @router.delete(

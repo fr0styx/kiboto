@@ -69,3 +69,40 @@ def test_bin_view_counts_them(monkeypatch):
 def test_known_items_reads_the_index(monkeypatch):
     monkeypatch.setattr(recycle_bin, "_index", lambda: {"bins": {"/b": {"items": 3}}})
     assert recycle_bin.known_items("/b") == 3 and recycle_bin.known_items("/c") == 0
+
+
+def test_empty_all_leaves_a_sleeping_bin_and_says_so(tmp_path, monkeypatch):
+    """filesui-b: "Empty all" never wakes a drive; the bin on it stays as it is and is counted."""
+    from backend.api.files import trash
+
+    awake, _a = _bin_with_old_item(tmp_path / "awake")
+    sleeping, name = _bin_with_old_item(tmp_path / "sleeping")
+    monkeypatch.setattr(recycle_bin, "all_bins", lambda: [awake, sleeping])
+    monkeypatch.setattr(recycle_bin, "asleep", lambda b: b == sleeping)
+    real_items = recycle_bin.items
+    monkeypatch.setattr(
+        recycle_bin,
+        "items",
+        lambda b: (_ for _ in ()).throw(AssertionError("read")) if b == sleeping else real_items(b),
+    )
+    out = trash._empty()
+    assert out == {"status": "ok", "purged_count": 1, "skipped_asleep": 1}
+    assert os.path.lexists(os.path.join(sleeping, "files", name))  # not touched
+
+
+def test_bin_view_says_when_each_item_was_deleted(monkeypatch):
+    from backend.api.files import browse, trash
+
+    item = {
+        "name": "a.txt",
+        "path": "/mnt/user/.RecycleBin/files/a.txt",
+        "is_dir": False,
+        "size": 3,
+        "deleted_at": 1700000000,
+        "id": "x",
+        "original_path": "/mnt/user/a.txt",
+        "leaves_at": 1702592000,
+    }
+    monkeypatch.setattr(trash, "bin_listing", lambda p: {"items": [item], "asleep": []})
+    row = browse._bin_view("/mnt/user/.RecycleBin", object())["dirs"][0]
+    assert row["deleted_at"] == 1700000000 and row["leaves_at"] == 1702592000

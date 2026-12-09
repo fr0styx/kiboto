@@ -187,7 +187,7 @@ describe('File Manager True Multi-Instance Advanced Suite', () => {
     const primary = getActiveFmInstance();
     await primary.loadPath('/mnt/user/downloads');
 
-    expect(primary.fileList.length).toBe(3); // .., archive.zip, iso-image.iso
+    expect(primary.fileList.length).toBe(2); // archive.zip, iso-image.iso: no ".." row (filesui-b)
 
     // Filter for archive
     primary.handleSearchInput('archive');
@@ -196,7 +196,7 @@ describe('File Manager True Multi-Instance Advanced Suite', () => {
 
     // Clear search
     primary.handleSearchInput('');
-    expect(primary.fileList.length).toBe(3);
+    expect(primary.fileList.length).toBe(2);
 
     // Recursive search
     const { showToast } = await import('../toast.js');

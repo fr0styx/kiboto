@@ -2764,6 +2764,7 @@
   {
    "body": {
     "purged_count": 2,
+    "skipped_asleep": 0,
     "status": "ok"
    },
    "label": "trash empty",

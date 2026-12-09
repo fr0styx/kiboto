@@ -47,9 +47,20 @@ describe('one delete, one question (SET-05)', () => {
     Object.assign(fm, { selectedPaths: new Set(), fileList: [], clearSelection: vi.fn(), deleteWithProgress: vi.fn() });
   });
 
-  it('outside the bin it asks to move to the Recycle Bin, by name', async () => {
+  it('outside the bin it moves to the Recycle Bin at once, with Undo (filesui-b)', async () => {
+    /** @type {any} */ (globalThis).kibotoUser = null; // no choice made: no question
     fm.selectedPaths = new Set(['/mnt/user/Docs/letter.txt']);
     fm.bulkDelete();
+    expect(showConfirmToast).not.toHaveBeenCalled();
+    expect(showDangerConfirm).not.toHaveBeenCalled();
+    expect(fm.deleteWithProgress).toHaveBeenCalledWith(['/mnt/user/Docs/letter.txt'], { permanent: false });
+  });
+
+  it('outside the bin it asks first, by name, when the person chose "Ask before moving to the bin"', async () => {
+    /** @type {any} */ (globalThis).kibotoUser = { preferences: { files: { ask_bin: true } } };
+    fm.selectedPaths = new Set(['/mnt/user/Docs/letter.txt']);
+    fm.bulkDelete();
+    /** @type {any} */ (globalThis).kibotoUser = null;
     expect(showDangerConfirm).not.toHaveBeenCalled();
     const [title, msg, run, , options] = showConfirmToast.mock.calls[0];
     expect(title).toBe('Delete 1 item?');

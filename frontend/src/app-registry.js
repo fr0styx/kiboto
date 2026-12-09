@@ -66,6 +66,9 @@ export const APPS = [
     keywords: ['trash', 'recycle', 'bin', 'restore', 'delete'],
     route: 'bin',
     desktopIconId: 'rb-desktop-icon',
+    // a place in Files now (filesui-b): kept for its desktop icon, links and pins, and found by
+    // search as Files' view (APP_VIEWS 'bin'), not listed in Start as an app of its own
+    listed: false,
   },
   {
     id: 'photos',
@@ -301,6 +304,16 @@ export const APP_VIEWS = [
     title: () => t('links.title', 'Links I shared'),
     icon: '#i-globe',
     keywords: ['share link', 'shared', 'shared by me', 'public link', 'send a file'],
+  },
+  // the Recycle Bin, once an entry of its own in Start: now a place in Files, which opens at it
+  {
+    id: 'bin',
+    app: 'fm',
+    view: 'bin',
+    route: 'bin',
+    title: () => t('dock.recycle_bin', 'Recycle Bin'),
+    icon: '#i-trash',
+    keywords: ['trash', 'recycle', 'bin', 'restore', 'deleted files', 'get a file back'],
   },
   // Transfers, once an entry of its own in Start: now the copies and uploads in the top bar's ⇅ panel (Jobs)
   {

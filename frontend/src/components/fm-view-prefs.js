@@ -98,10 +98,11 @@ export function saveFilesView(v, wait = 600) {
   return files;
 }
 
-/** The entries to list: hidden files (a name starting with a dot) only when asked for. */
+/** The entries to list: hidden files (a name starting with a dot) only when asked for, and never a
+ *  ".." row (filesui-b): the breadcrumbs, Back and Alt+Up go to the folder above. */
 export function visibleEntries(entries, showHidden) {
-  const all = entries || [];
+  const all = (entries || []).filter((f) => f.name !== '..');
   if (showHidden) return { list: all, hidden: 0 };
-  const list = all.filter((f) => f.name === '..' || !String(f.name || '').startsWith('.'));
+  const list = all.filter((f) => !String(f.name || '').startsWith('.'));
   return { list, hidden: all.length - list.length };
 }

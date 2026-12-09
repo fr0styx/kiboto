@@ -304,9 +304,7 @@ def test_delete_and_restore_by_keyboard(journey_folder):
         _open_files_at(page, journey_folder, "restore-me.txt")
         _focus_list(page)
         _select(page, "restore-me.txt")
-        page.keyboard.press("Delete")
-        page.wait_for_timeout(500)
-        page.keyboard.press("Enter")  # the confirm dialog's default button
+        page.keyboard.press("Delete")  # into the bin at once, with Undo on the message (filesui-b): no question
         deadline = time.time() + 8
         while os.path.exists(os.path.join(journey_folder, "restore-me.txt")) and time.time() < deadline:
             time.sleep(0.3)

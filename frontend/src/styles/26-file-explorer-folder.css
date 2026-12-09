@@ -133,3 +133,18 @@ body.mobile-mode .fm-statusbar.has-tray, body.phone-shell .fm-statusbar.has-tray
 body.mobile-mode .fm-statusbar.has-tray :is(.fm-status-count, .fm-status-space),
 body.phone-shell .fm-statusbar.has-tray :is(.fm-status-count, .fm-status-space) { display: none; }
 body.mobile-mode .fm-tray-btn, body.phone-shell .fm-tray-btn { min-height: 44px; }
+
+/* filesui-b: the icon view's size slider, at the status bar's end; only in the icon view */
+.fm-size-slider { display: none; width: 96px; margin-left: 8px; accent-color: var(--kb-text-accent); }
+.file-manager-window.fm-mode-icon .fm-size-slider { display: block; }
+.fm-status-tray:empty + .fm-size-slider { margin-left: auto; }
+/* an icon for each kind, coloured by the theme */
+.fm-ico-picture { stroke: var(--kb-text-ok); }
+.fm-ico-video { stroke: var(--kb-text-ai); }
+.fm-ico-audio { stroke: var(--kb-text-warn); }
+.fm-ico-document { stroke: var(--kb-text-accent); }
+.fm-ico-sheet { stroke: var(--kb-text-ok); }
+.fm-ico-archive { stroke: var(--kb-text-warn); }
+.fm-ico-code { stroke: var(--kb-text-crit); }
+.fm-ico-file { stroke: var(--kb-text-soft); }
+.fm-mode-icon .fm-card-preview > svg { width: 72%; height: 72%; }

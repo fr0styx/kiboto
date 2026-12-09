@@ -2,7 +2,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { mayEmpty, goesSoon, goesLabel, binNote } from '../components/fm-bin-view.js';
+import { mayEmpty, goesSoon, binNote } from '../components/fm-bin-view.js';
+import { daysLeft } from '../components/fm-kinds.js';
 import { FmContextMenu } from '../components/file-manager-helpers.js';
 import { FileManagerWindow } from '../components/file-manager.js';
 import { showDangerConfirm, showBottomSheet } from '../toast.js';
@@ -53,8 +54,10 @@ describe('the Recycle Bin in the File Explorer (SET-05)', () => {
     expect(goesSoon({ leaves_at: NOW + 8 * DAY }, 7, NOW)).toBe(false);
     expect(goesSoon({ leaves_at: 0 }, 7, NOW)).toBe(false);
     expect(goesSoon({}, 7, NOW)).toBe(false);
-    expect(goesLabel({ leaves_at: NOW + 3600 }, NOW)).toBe('Goes within a day');
-    expect(goesLabel({ leaves_at: NOW + 3 * DAY }, NOW)).toMatch(/^Goes .*\d/);
+    expect(daysLeft({ leaves_at: NOW + 3600 }, NOW)).toBe('Goes within a day');
+    expect(daysLeft({ leaves_at: NOW + 3 * DAY + 60 }, NOW)).toBe('3 days left');
+    expect(daysLeft({ leaves_at: NOW + DAY + 60 }, NOW)).toBe('1 day left');
+    expect(daysLeft({}, NOW)).toBe(''); // not known: nothing said
   });
 
   it('the menu on a deleted item is short: Restore, Get info, Delete for good', () => {

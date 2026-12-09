@@ -102,6 +102,7 @@ def _bin_view(real: str, principal: AuthenticatedPrincipal | None) -> dict[str, 
                 "is_dir": item["is_dir"],
                 "size": item["size"],
                 "mtime": float(item["deleted_at"]),
+                "deleted_at": int(item["deleted_at"]),  # the Deleted column sorts by it (filesui-b)
                 "mode": "0755" if item["is_dir"] else "0644",
                 "is_symlink": False,
                 "ext": "" if item["is_dir"] else os.path.splitext(item["name"])[1].lower(),

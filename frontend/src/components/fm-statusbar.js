@@ -6,6 +6,7 @@
 import { t } from '../i18n.js';
 import { formatBytes } from '../format.js';
 import { freeText, placeOf } from './fm-places.js';
+import { iconSize, saveFilesView } from './fm-view-prefs.js';
 
 /**
  * The counts in words: the items in the folder, then what is selected and its size.
@@ -32,6 +33,34 @@ export function selectedBytes(fm) {
     if (fm.selectedPaths.has(f.path) && !f.is_dir && typeof f.size === 'number') bytes += f.size;
   }
   return bytes;
+}
+
+/** Sets the icon view's tile size on the window (the list and compact views keep their rows). */
+export function applyIconSize(fm, size = fm.iconSize) {
+  fm.iconSize = iconSize(size);
+  fm.windowEl?.style.setProperty('--fm-icon-size', `${fm.iconSize}px`);
+  const slider = /** @type {HTMLInputElement | null} */ (fm.statusBar?.querySelector('.fm-size-slider'));
+  if (slider && Number(slider.value) !== fm.iconSize) slider.value = String(fm.iconSize);
+  return fm.iconSize;
+}
+
+/**
+ * The status bar's size slider (shown in the icon view): the tiles grow and shrink as it moves, and
+ * the size is kept with the person's view when it is let go.
+ * @param {any} fm
+ * @param {AbortSignal} [signal]
+ */
+export function installSizeSlider(fm, signal) {
+  const slider = /** @type {HTMLInputElement | null} */ (fm.statusBar?.querySelector('.fm-size-slider'));
+  applyIconSize(fm);
+  if (!slider) return;
+  const opts = signal ? { signal } : undefined;
+  slider.addEventListener('input', () => applyIconSize(fm, slider.value), opts);
+  slider.addEventListener(
+    'change',
+    () => saveFilesView({ ...fm.filesView(), icon_size: applyIconSize(fm, slider.value) }),
+    opts
+  );
 }
 
 /** Fills the window's status bar; hidden on Home, where there is no folder to count. */

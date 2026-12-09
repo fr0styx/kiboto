@@ -5,6 +5,7 @@
  */
 import { t } from '../i18n.js';
 import { html, raw } from '../html.js';
+import { ICON_SIZE } from './fm-view-prefs.js';
 
 const SVG = {
   folder:
@@ -96,6 +97,7 @@ function statusBar(p) {
       <span class="fm-status-count"></span>
       <span class="fm-status-space"></span>
       <span class="fm-status-tray"></span>
+      <input type="range" class="fm-size-slider" min="${ICON_SIZE.min}" max="${ICON_SIZE.max}" step="2" value="${ICON_SIZE.start}" aria-label="${t('fmstat.icon_size', 'Icon size')}" data-i18n-aria-label="fmstat.icon_size" title="${t('fmstat.icon_size', 'Icon size')}" data-i18n-title="fmstat.icon_size" />
     </div>`;
 }
 

@@ -42,6 +42,8 @@ export const ROUTE_SCOPES = {
   connections: ['system:config'],
   // the copies and uploads in the ⇅ panel: the server's rule for the transfers list (backend/api/files/tasks.py)
   transfers: ['shares:read', 'storage:read', 'system:view'],
+  // the Recycle Bin (Files' place since filesui-b): the server's rule for the bin list (backend/api/files/trash.py)
+  bin: ['shares:read', 'storage:read', 'system:view'],
   // Earlier versions (File Explorer's view since D4): File Explorer's own gate (backend/api/files/browse.py fs_roots)
   versions: ['shares:read', 'storage:read', 'system:view'],
   // the Photos and Videos apps (their desktop icons): the servers' READ (backend/api/photos_app.py, videos.py)

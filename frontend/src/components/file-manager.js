@@ -32,7 +32,8 @@ import {
   filesChoices,
 } from './fm-view-prefs.js';
 import { setIconLabel } from '../ui/primitives.js';
-import { binColumns, binBar, goesSoon, goesLabel } from './fm-bin-view.js';
+import { binColumns, binBar, goesSoon } from './fm-bin-view.js';
+import { kindOf, kindIcon, relativeDate, absoluteDate, daysLeft } from './fm-kinds.js';
 import { partBar } from './fm-part-bar.js';
 import { ownVersionsBar } from './fm-own-versions.js';
 import { makeDraggable, bringToFront, loadSavedWindowBounds } from './dock.js';
@@ -75,7 +76,7 @@ import {
   zipUrl,
 } from './fm-actions.js';
 import { askConflicts } from './fm-conflict-dialog.js';
-import { renderStatus, selectedBytes } from './fm-statusbar.js';
+import { renderStatus, selectedBytes, installSizeSlider } from './fm-statusbar.js';
 import { installTray } from './fm-transfer-tray.js';
 import { dropAction, markDrop } from './fm-drop.js';
 import { actionList, flatList } from './fm-menu-list.js';
@@ -87,7 +88,6 @@ import { emptyFolderBox, loadingSoon } from './fm-states.js';
 import { FM_HOME } from './fm-places.js';
 import { forgetUndo, lastUndo, rememberUndo, undoLast } from './fm-undo.js';
 
-import { formatDateTime } from '../format.js';
 import { isCompact } from '../device.js';
 import { installToolbarMenus } from './fm-toolbar-menus.js';
 import { columnKey, columnsFit, columnsSelectionChanged, renderColumns } from './fm-columns.js';
@@ -205,6 +205,7 @@ export class FileManagerWindow {
     this._serverHidden = 0; // hidden items the server left out of the listing
     this.currentSortBy = start.sort;
     this.currentSortDir = start.sort_dir;
+    this.iconSize = start.icon_size; // the icon view's tile size (the status bar's slider)
     if (start.seed && currentUser()) saveFilesView(start); // first sign-in: the browser's values, once
     this.isMaximized = false;
     this.preMaxBounds = null;
@@ -641,6 +642,7 @@ export class FileManagerWindow {
     const host = this.host;
     if (!host) makeDraggable(this.windowEl, this.windowEl.querySelector('.os-window-header'), this.dockId);
     if (!host) installTray(this, this._life.signal); // the transfers running now, in the status bar
+    if (!host) installSizeSlider(this, this._life.signal); // the icon view's size
 
     const activate = (e) => {
       // a press in the second pane of split view is that pane's (it marks itself)
@@ -1968,7 +1970,13 @@ export class FileManagerWindow {
 
   /** The view, sort and hidden-files switch as the person's preference (SET-28 Files 4). */
   filesView() {
-    return { view: this.viewMode, sort: this.currentSortBy, sort_dir: this.currentSortDir, hidden: this.showHidden };
+    return {
+      view: this.viewMode,
+      sort: this.currentSortBy,
+      sort_dir: this.currentSortDir,
+      hidden: this.showHidden,
+      icon_size: this.iconSize,
+    };
   }
 
   /** Lists the folder's entries again, with or without the hidden files. */
@@ -2703,9 +2711,10 @@ export class FileManagerWindow {
     if (up) preview = raw(ICONS.upBig);
     else if (file.is_dir) preview = raw(ICONS.folderBig);
     else if (thumbKind(file.name) && !file.in_image) {
+      const big = kindIcon(kindOf(file), 40);
       const isVideo = thumbKind(file.name) === 'video';
-      preview = html`<img src="${thumbUrl(file.path, file.mtime)}" class="fm-thumb-img" loading="lazy" decoding="async" alt="${file.name}" data-img-fallback="hide-show-next:flex" /><div class="fm-fallback-img-icon fm-start-hidden">${raw(ICONS.fileBig)}</div>${isVideo ? raw('<span class="fm-thumb-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>') : ''}${isVideo ? raw(watchMark(file.path)) : ''}`;
-    } else preview = raw(ICONS.fileBig);
+      preview = html`<img src="${thumbUrl(file.path, file.mtime)}" class="fm-thumb-img" loading="lazy" decoding="async" alt="${file.name}" data-img-fallback="hide-show-next:flex" /><div class="fm-fallback-img-icon fm-start-hidden">${raw(big)}</div>${isVideo ? raw('<span class="fm-thumb-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>') : ''}${isVideo ? raw(watchMark(file.path)) : ''}`;
+    } else preview = raw(kindIcon(kindOf(file), 40));
     const meta = up
       ? ''
       : file.is_dir
@@ -2860,17 +2869,11 @@ export class FileManagerWindow {
     const up = file.name === '..';
     const isRemoteDir = this.currentPath === '/mnt/remotes';
     const isDiskDir = this.currentPath === '/mnt/disks';
-    let icon = ICONS.file;
+    let icon = kindIcon(kindOf(file)); // an icon for each kind, coloured by the theme (filesui-b)
     if (file.is_dir) icon = isRemoteDir ? ICONS.cloud : isDiskDir ? ICONS.disk : ICONS.folder;
-    let mtimeStr = up
-      ? ''
-      : formatDateTime(file.mtime, {
-          year: 'numeric',
-          month: 'short',
-          day: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        });
+    const when = this._inBin ? file.deleted_at || file.mtime : file.mtime;
+    let mtimeStr = up ? '' : relativeDate(when); // "Yesterday, 14:02"; the full date on hover
+    const mtimeTitle = up ? '' : absoluteDate(when);
     if (file._recent && actionWord(file._recent)) mtimeStr = `${actionWord(file._recent)} · ${mtimeStr}`;
     let kind = up
       ? ''
@@ -2894,16 +2897,17 @@ export class FileManagerWindow {
     const leading = thumb
       ? html`<img class="fm-row-thumb" src="${thumbUrl(file.path, file.mtime)}" alt="" loading="lazy" decoding="async" data-img-fallback="hide-show-next:inline-flex" /><span class="fm-row-thumb-fallback fm-start-hidden">${raw(icon)}</span>`
       : raw(icon);
-    const goes =
-      this._inBin && goesSoon(file)
-        ? html`<span class="kb-tag kb-tag--warn fm-bin-goes">${goesLabel(file)}</span>`
-        : '';
+    // in the bin: how many days each item has left, marked when it goes within a week
+    const left = this._inBin ? daysLeft(file) : '';
+    const goes = left
+      ? html`<span class="kb-tag ${goesSoon(file) ? 'kb-tag--warn' : 'kb-tag--plain'} fm-bin-goes">${left}</span>`
+      : '';
     return html`
       <div class="fm-col fm-col-check">${up ? '' : html`<input type="checkbox" class="fm-checkbox fm-row-checkbox" data-path="${file.path}" aria-label="${t('fmw.select_named', 'Select {name}', { name: file.name })}" title="${t('ui.select_item', 'Select item')}" data-i18n-title="ui.select_item" />`}</div>
       <div class="fm-col fm-col-name">${leading} <span class="fm-name-stack"><span class="fm-name-text">${file.name}</span>${goes}${raw(snippetCell(file))}<span class="fm-row-sub">${sub}</span></span></div>
       <div class="fm-col fm-col-type" title="${kindTitle}">${kind}</div>
       <div class="fm-col fm-col-size"${raw(size?.title ? ` title="${escapeHtml(size.title)}"` : '')}>${sizeText}</div>
-      <div class="fm-col fm-col-mtime">${mtimeStr}</div>
+      <div class="fm-col fm-col-mtime" title="${mtimeTitle}">${mtimeStr}</div>
       <div class="fm-col fm-col-more">${up ? '' : this.moreButton(file)}</div>`;
   }
 
@@ -3996,6 +4000,8 @@ export class FileManagerWindow {
         null,
         { okText: t('fm.delete_for_good', 'Delete for good') }
       );
+    } else if (!filesChoices().ask_bin) {
+      run(); // into the bin at once, with Undo on the toast (filesui-b); "Ask before" is the person's choice
     } else {
       showConfirmToast(
         t('fm.delete_title', '{count, plural, one {Delete # item?} other {Delete # items?}}', { count }),
@@ -4051,6 +4057,9 @@ export class FileManagerWindow {
         const extA = (a.name.split('.').pop() || '').toLowerCase();
         const extB = (b.name.split('.').pop() || '').toLowerCase();
         res = extA.localeCompare(extB);
+      } else if (col === 'mtime' && this._inBin) {
+        // in the bin this column is "Deleted": sorted by when each item was deleted
+        res = (a.deleted_at || a.mtime || 0) - (b.deleted_at || b.mtime || 0);
       } else if (col === 'mtime') {
         res = (a.mtime || 0) - (b.mtime || 0);
       } else {
