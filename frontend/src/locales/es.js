@@ -15248,7 +15248,6 @@ export default {
   "setb.app_videos": "Carpetas de vídeo, subtítulos, datos e imágenes de internet, clasificación por edades",
   "setb.app_photos": "Carpetas de fotos, personas, recuerdos, subidas desde el móvil y enlaces de álbumes",
   "setb.app_vms": "Escritorio remoto, enlaces para compartir la consola, la revisión del hardware y las copias de todas las máquinas",
-  "setb.app_files": "Cómo se ven las carpetas, cómo se ordenan y los archivos ocultos: se ajusta en la ventana Archivos",
   "setb.app_activity": "Cuánto tiempo se guarda la actividad, una copia en un servidor syslog y los avisos",
   "setb.app_drives": "Lo estrictas que son las revisiones, las autopruebas y la copia a un disco de reserva",
   "setb.app_kib": "Qué lee Kib, quién puede usarlo y sus modelos: el engranaje de la ventana de Kib",
@@ -15408,4 +15407,5 @@ export default {
   "setc.ascan_off_q": "Las imágenes de apps ya no se revisan cada día en busca de fallos conocidos.",
   "setc.saves_now": "Los cambios se guardan al momento.",
   "setc.all_settings": "Todos los ajustes",
+  "setc.app_files": "Tu propia vista, la regla de la papelera, los enlaces nuevos, la búsqueda de texto y las subidas",
 };

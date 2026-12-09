@@ -15248,7 +15248,6 @@ export default {
   "setb.app_videos": "Dossiers vidéo, sous-titres, détails et images en ligne, classifications par âge",
   "setb.app_photos": "Dossiers photo, personnes, souvenirs, envois depuis le téléphone et liens d’albums",
   "setb.app_vms": "Bureau à distance, liens de partage de console, la vérification du matériel et les sauvegardes de toutes les machines",
-  "setb.app_files": "L’affichage des dossiers, leur tri et les fichiers cachés : à régler dans la fenêtre Fichiers",
   "setb.app_activity": "La durée de conservation de l’activité, une copie sur un serveur syslog et les alertes",
   "setb.app_drives": "La sévérité des vérifications, les auto-tests et la copie vers un disque de secours",
   "setb.app_kib": "Ce que Kib lit, qui peut l’utiliser et ses modèles : la roue dentée de la fenêtre de Kib",
@@ -15408,4 +15407,5 @@ export default {
   "setc.ascan_off_q": "Les images des apps ne sont plus vérifiées chaque jour contre les failles connues.",
   "setc.saves_now": "Les changements sont enregistrés aussitôt.",
   "setc.all_settings": "Tous les réglages",
+  "setc.app_files": "Votre propre affichage, la règle de la corbeille, les nouveaux liens, la recherche de texte et les envois",
 };

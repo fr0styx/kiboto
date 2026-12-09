@@ -76,10 +76,9 @@ export const APP_ROWS = [
   {
     id: 'fm',
     name: () => t('dock.file_manager', 'Files'),
-    what: () => t('setb.app_files', 'How folders show, how they sort, and hidden files: set in the Files window'),
+    what: () => t('setc.app_files', 'Your own view, the Recycle Bin rule, new links, text search and uploads'),
     route: 'files',
-    open: viewOf('fm'),
-    settings: false,
+    open: viewOf('fm', 'settings'), // Files' own Settings (filesui-c)
   },
   {
     id: 'activity',

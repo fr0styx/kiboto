@@ -15248,7 +15248,6 @@ export default {
   "setb.app_videos": "视频文件夹、字幕、在线资料和封面、年龄分级",
   "setb.app_photos": "照片文件夹、人物、回忆、手机上传和相册链接",
   "setb.app_vms": "远程桌面、控制台共享链接、硬件检查和所有虚拟机的备份",
-  "setb.app_files": "文件夹的显示方式、排序和隐藏文件：在“文件”窗口里设置",
   "setb.app_activity": "活动记录保留多久、在 syslog 服务器上的副本，以及提醒",
   "setb.app_drives": "检查的严格程度、自检，以及复制到备用硬盘",
   "setb.app_kib": "Kib 读取什么、谁可以使用它，以及它的模型：Kib 窗口里的齿轮",
@@ -15408,4 +15407,5 @@ export default {
   "setc.ascan_off_q": "不再每天检查应用镜像中的已知漏洞。",
   "setc.saves_now": "更改会立即保存。",
   "setc.all_settings": "所有设置",
+  "setc.app_files": "你自己的视图、回收站规则、新链接、文本搜索和上传",
 };

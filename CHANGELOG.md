@@ -1292,6 +1292,8 @@ Settings pages show a line under their name with how that part stands, and pages
 
 On a phone, Back from a Settings page opened from the list of all settings returns to the list. The Settings tab has an All settings tile.
 
+Settings › Apps › Files opens Files' own Settings.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".

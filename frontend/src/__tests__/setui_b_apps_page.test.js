@@ -107,7 +107,7 @@ describe('Settings › Apps', () => {
     click('drive-health');
     expect(emit).toHaveBeenCalledWith('app:open', { id: 'drive-health', view: 'settings' });
     click('fm');
-    expect(emit).toHaveBeenCalledWith('app:open', { id: 'fm' });
+    expect(emit).toHaveBeenCalledWith('app:open', { id: 'fm', view: 'settings' }); // Files' own Settings (setui-c)
     click('kib');
     expect(w.openKibWindow).toHaveBeenCalledWith('settings');
     click('activity');

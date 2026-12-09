@@ -15248,7 +15248,6 @@ export default {
   "setb.app_videos": "Videoordner, Untertitel, Online-Details und Bilder, Altersfreigaben",
   "setb.app_photos": "Fotoordner, Personen, Erinnerungen, Uploads vom Telefon und Album-Links",
   "setb.app_vms": "Remotedesktop, Konsolen-Freigabelinks, die Hardwareprüfung und Sicherungen aller Maschinen",
-  "setb.app_files": "Wie Ordner aussehen, wie sie sortiert sind und versteckte Dateien: im Dateien-Fenster einstellbar",
   "setb.app_activity": "Wie lange Aktivitäten aufbewahrt werden, eine Kopie auf einem Syslog-Server und Benachrichtigungen",
   "setb.app_drives": "Wie streng die Prüfungen sind, Selbsttests und das Kopieren auf ein Ersatzlaufwerk",
   "setb.app_kib": "Was Kib liest, wer Kib nutzen darf, und seine Modelle: das Zahnrad im Kib-Fenster",
@@ -15408,4 +15407,5 @@ export default {
   "setc.ascan_off_q": "App-Images werden nicht mehr täglich auf bekannte Schwachstellen geprüft.",
   "setc.saves_now": "Änderungen werden sofort gespeichert.",
   "setc.all_settings": "Alle Einstellungen",
+  "setc.app_files": "Ihre eigene Ansicht, die Papierkorb-Regel, neue Links, Textsuche und Uploads",
 };

@@ -15248,7 +15248,6 @@ export default {
   "setb.app_videos": "Video folders, subtitles, online details and artwork, age ratings",
   "setb.app_photos": "Photo folders, people, memories, phone uploads and album links",
   "setb.app_vms": "Remote desktop, console share links, the hardware check and backups of every machine",
-  "setb.app_files": "How folders show, how they sort, and hidden files: set in the Files window",
   "setb.app_activity": "How long activity is kept, a copy on a syslog server, and alerts",
   "setb.app_drives": "How strict the checks are, self-tests, and copying to a spare drive",
   "setb.app_kib": "What Kib reads, who may use it, and its models: the gear in Kib’s window",
@@ -15408,4 +15407,5 @@ export default {
   "setc.ascan_off_q": "App images are no longer checked for known weaknesses each day.",
   "setc.saves_now": "Changes save at once.",
   "setc.all_settings": "All settings",
+  "setc.app_files": "Your own view, the Recycle Bin rule, new links, text search and uploads",
 };
