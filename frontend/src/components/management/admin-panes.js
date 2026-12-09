@@ -4,6 +4,7 @@
  * what is theirs (their data, their devices) loads for everyone.
  */
 import { hideAdminOnly } from '../../admin-only.js';
+import { KibotoEventBus } from '../../event-bus.js';
 import { fetchAndRenderSecurityPosture } from './security.js';
 import { fetchAndRenderNotificationConfig } from './notifications.js';
 
@@ -34,7 +35,8 @@ export function loadAccountPane() {
   import('../account-security.js').then((m) => m.installAccountSecurity()).catch(() => {});
   import('./user-data.js').then((m) => m.installMyData()).catch(() => {}); // your data (B8)
   import('../my-activity.js').then((m) => m.renderMyActivity()).catch(() => {}); // their own sign-ins and changes
-  import('./media-online.js').then((m) => m.installMediaOnline()).catch(() => {}); // the player's TMDb and OpenSubtitles
+  const videos = document.getElementById('acc-open-video-settings'); // own TMDb/OpenSubtitles keys live there (setui-b)
+  if (videos) videos.onclick = () => KibotoEventBus.emit('app:open', { id: 'videos', view: 'settings' });
   import('./photo-settings-row.js').then((m) => m.installPhotoSettingsRow()).catch(() => {}); // a way to Photo settings
   const open = document.getElementById('acc-open-connections'); // API keys live on Connections (SET-23)
   if (open) open.onclick = () => /** @type {any} */ (window).openManagementSection?.('mgmt-pane-connections');

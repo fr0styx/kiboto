@@ -233,6 +233,9 @@ export async function loadUsersList() {
       .then((m) => m.renderHousehold(document.getElementById('household-mount')))
       .catch(() => {}); // SET-19
     import('./people-groups.js').then((m) => m.renderGroups(m.groupsMount())).catch(() => {}); // E6
+    import('./household-desktop.js') // the wallpaper and Start pins everyone starts with (setui-b)
+      .then((m) => m.renderHouseholdDesktop(getCurrentUser()))
+      .catch(() => {});
 
     renderInvites(document.getElementById('invites-mount'));
     const invites = await waitingInvites(); // invited people are rows too (SET-19)

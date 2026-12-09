@@ -249,8 +249,9 @@ KibotoEventBus.on?.('settings:start-defaults', (/** @type {HTMLElement | null} *
     .catch((err) => console.error('Could not show the Start layout switch:', err));
 });
 
-// Settings → Appearance → Desktop asks for the editor each time its Dock pane opens (management.js)
-KibotoEventBus.on?.('settings:start-defaults', (/** @type {HTMLElement | null} */ pane) => {
+// Settings → People → Everyone's desktop asks for the editor each time the page opens (household-desktop.js):
+// the pins are the household's, so they left Appearance, which holds each person's own look (setui-b)
+KibotoEventBus.on?.('settings:household-start', (/** @type {HTMLElement | null} */ pane) => {
   const user = currentUser();
   if (!pane || !user || !hasScope(user.scopes || [], 'system:config')) return;
   import('./start-defaults.js')

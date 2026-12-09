@@ -2554,31 +2554,13 @@ export function initWidgets() {
 export const TIMEZONES_CATALOG = zoneCatalog();
 
 /** The one time-zone control (UX-25): the person's own clock, kept on their account so every
- *  device shows it; for an administrator who leaves the box ticked, the server's zone and the
- *  front screen's clock too. A person's choice no longer moves the front screen for everyone. */
+ *  device shows it. The server's zone and the front screen's clock are the NAS's, set once under
+ *  System › Date and time (setui-b): an administrator's own clock no longer moves them. */
 export function applyClockEverywhere(tz, format) {
   const zone = resolveZone(tz);
   const fmt = format === '12' ? '12' : '24';
   const saved = savePersonZone(tz, fmt);
   KibotoEventBus.emit('clock:changed', { zone, format: fmt });
-  const row = document.getElementById('tz-server-row');
-  const box = document.getElementById('tz-apply-server');
-  if (row && !row.hidden && box?.checked) {
-    state.currentTimezone = zone;
-    state.clockFormat = fmt;
-    import('./mini-preview.js')
-      .then((m) => {
-        m.applyDashboardLayout();
-        return m.persistDashboardLayout();
-      })
-      .catch(() => {});
-    return api.put('/api/system/identity', { timezone: zone }).catch((err) => {
-      showToast(
-        t('tz.server_failed', "The server's time zone wasn't changed: {error}", { error: err.message }),
-        'error'
-      );
-    });
-  }
   return saved;
 }
 
@@ -2609,18 +2591,6 @@ import('./session.js') // signed in before this module loaded
   })
   .catch(() => {});
 
-async function showServerZoneChoice() {
-  const row = document.getElementById('tz-server-row');
-  if (!row) return;
-  try {
-    const { getCurrentUser } = await import('./session.js');
-    const scopes = (getCurrentUser() || {}).scopes || [];
-    row.hidden = !(scopes.includes('*') || scopes.includes('system:config'));
-  } catch {
-    row.hidden = true;
-  }
-}
-
 export async function openTimezoneModal() {
   if (typeof window.openManagementWindow === 'function') {
     window.openManagementWindow('mgmt-sec-system-group', 'mgmt-pane-language'); // Settings since APP-C
@@ -2634,7 +2604,6 @@ export async function openTimezoneModal() {
   if (!modal) return;
 
   setupTimezoneModalEvents();
-  showServerZoneChoice();
 
   const cfg = _config || loadWidgetConfig();
   _tempSelectedTz = cfg.clockTimezone || 'auto';

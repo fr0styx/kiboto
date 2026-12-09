@@ -147,22 +147,18 @@ describe('per-person wallpaper', () => {
     );
   });
 
-  it('an admin sees the household badge and makes another picture the household default', async () => {
+  it('an admin sees the household badge; the household default is chosen in People, not in the own gallery', () => {
     const admin = { ...VIEW, can_manage: true };
     vi.spyOn(api, 'get').mockResolvedValue(admin);
-    const post = vi.spyOn(api, 'post').mockResolvedValue({ success: true });
     P.showWallpaperList(admin.files, admin.active, admin.version, admin);
     expect(card('shared:home.png').querySelector('.wallpaper-card-household-badge').textContent).toBe(
       'Household default'
     );
-    expect(card('shared:home.png').querySelector('.household-btn')).toBeNull();
     expect(card('').getAttribute('title')).toContain('Everyone who has not picked');
     expect(document.getElementById('wallpaper-upload-shared-wrap').hidden).toBe(false);
-    card('shared:lake.png').querySelector('.household-btn').click();
-    await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/api/wallpapers/select', { filename: 'lake.png' }));
-    expect(localStorage.getItem(W.CHOICE_KEY)).toBeNull(); // the admin's own choice is not touched
-    card('none').querySelector('.household-btn').click();
-    await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/api/wallpapers/select', { filename: null }));
+    // setui-b: the household's choice left the person's own look
+    expect(document.querySelector('.household-btn')).toBeNull();
+    expect(card('shared:lake.png').querySelector('.rename-btn')).not.toBeNull();
     // with no household default, the theme gradient carries the badge
     P.showWallpaperList(admin.files, null, null, { ...admin, household: null, active: null });
     expect(card('none').querySelector('.wallpaper-card-household-badge')).not.toBeNull();

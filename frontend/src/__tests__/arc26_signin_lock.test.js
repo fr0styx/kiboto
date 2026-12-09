@@ -339,19 +339,21 @@ describe('sign-in and lock screen (auth.js)', () => {
     expect(A.isDesktopLocked()).toBe(false);
   });
 
-  it('the auto-lock time chosen on the lock screen is saved for other browsers once unlocked', async () => {
+  it('the auto-lock time chosen on the lock screen goes with the person’s own account once unlocked', async () => {
+    const changed = vi.fn();
+    KibotoEventBus.on('desktop-prefs:changed', changed);
     A.lockDesktop();
     const sel = byId('lock-timeout-select');
     sel.value = '0';
     sel.dispatchEvent(new Event('change'));
-    expect(fetchMock.mock.calls.some(([url]) => url === '/api/system/client-preferences')).toBe(false);
+    expect(changed).not.toHaveBeenCalled(); // a locked session reaches nothing on the server
     byId('lock-password').value = 'pw';
     fetchMock.mockResolvedValueOnce(res({ status: 'ok', locked: false }));
     await A.unlockDesktop();
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/system/client-preferences',
-      expect.objectContaining({ body: JSON.stringify({ auto_lock_timeout_ms: 0 }) })
-    );
+    expect(changed).toHaveBeenCalledTimes(1);
+    // never the household's file, which only administrators may write (setui-b)
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/system/client-preferences');
+    KibotoEventBus.off('desktop-prefs:changed', changed);
     localStorage.removeItem('kiboto_auto_lock_timeout_ms');
   });
 
@@ -394,17 +396,15 @@ describe('sign-in and lock screen (auth.js)', () => {
   });
 
   it('remembers the auto-lock time and locks after it', async () => {
-    localStorage.setItem('kiboto_page_key', 'pk1');
+    const changed = vi.fn();
+    KibotoEventBus.on('desktop-prefs:changed', changed);
     const sel = byId('lock-timeout-select');
     sel.value = '1000';
     sel.dispatchEvent(new Event('change'));
-    localStorage.removeItem('kiboto_page_key');
     expect(localStorage.getItem('kiboto_auto_lock_timeout_ms')).toBe('1000');
-    // with the page key: without it the server refuses the write (OS10-UI-12)
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/system/client-preferences',
-      expect.objectContaining({ method: 'POST', headers: expect.objectContaining({ 'X-Kiboto-Page': 'pk1' }) })
-    );
+    expect(changed).toHaveBeenCalled(); // kept with the account, for everyone (setui-b)
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/system/client-preferences');
+    KibotoEventBus.off('desktop-prefs:changed', changed);
 
     vi.useFakeTimers();
     document.documentElement.classList.remove('auth-required');

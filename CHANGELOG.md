@@ -1238,6 +1238,12 @@ Kib's settings are behind the gear in Kib's window: For me shows what you can do
 
 The virtual machine host details (processor threads, faster networking, network bridges) are in the Virtual Machines app's settings; Settings no longer has a page for them.
 
+The NAS's time zone is set under Settings › System › Date and time. Changing your own clock no longer changes the server's.
+
+The household wallpaper and the Start pins for each role are under Settings › People › Everyone's desktop, apart from your own look in Appearance.
+
+Your own TMDb and OpenSubtitles keys are in the Videos app's settings, under For you.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".
@@ -1321,6 +1327,8 @@ Virtual machines: the screen's Keyboard shortcuts menu closes on Escape.
 The account card on Settings' Overview shows your picture, name and role with proper buttons, instead of an empty box with grey buttons.
 
 The virtual machine host page spells virtualization the US way and explains plainly what it shows.
+
+The auto-lock time you choose on the lock screen is now saved for everyone, not only administrators, and follows you to your other browsers.
 
 #### Changes
 

@@ -79,7 +79,7 @@ describe('the page', () => {
         'btn-revoke-all-sessions',
       ],
       'acc-g-data': ['my-activity-mount', 'account-data-mount', 'account-photos-mount'],
-      'acc-g-services': ['account-media-mount', 'acc-open-connections'],
+      'acc-g-services': ['acc-open-video-settings', 'acc-open-connections'],
     };
     for (const [group, ids] of Object.entries(inGroup)) {
       for (const id of ids) expect($(id)?.closest(`#${group}`), id).not.toBeNull();

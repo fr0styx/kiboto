@@ -1,4 +1,4 @@
-// My account → Films and subtitles online: TMDb and OpenSubtitles each off until the person turns
+// Video settings → your own TMDb and OpenSubtitles accounts (My account until setui-b): TMDb and OpenSubtitles each off until the person turns
 // them on with their own key; a key is sent once and never shown again.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -15,7 +15,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe('Films and subtitles online card', () => {
   beforeEach(() => {
-    document.body.innerHTML = '<div id="account-media-mount"></div>';
+    document.body.innerHTML = '<div data-vset-own-online></div>'; // in Video settings since setui-b
   });
   afterEach(() => vi.restoreAllMocks());
 

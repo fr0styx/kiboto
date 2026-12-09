@@ -8,16 +8,10 @@ import { hideAdminOnly } from '../admin-only.js';
 describe('update controls are for administrators', () => {
   const page = readManagementHtml();
 
-  it('Search marks every update entry and the server zone box admin-only', () => {
+  it('Search marks every update entry admin-only', () => {
     const { entries } = extractSettingsIndex(page);
     const of = (key) => entries.filter((e) => e[1] === key);
-    for (const key of [
-      'updates.title',
-      'updates.daily',
-      'updates.check_btn',
-      'updates.btn_install_now',
-      'tz.apply_server',
-    ]) {
+    for (const key of ['updates.title', 'updates.daily', 'updates.check_btn', 'updates.btn_install_now']) {
       expect(of(key).length, key).toBeGreaterThan(0);
       for (const e of of(key)) expect(e[7] & 1, key).toBe(1);
     }
@@ -29,7 +23,6 @@ describe('update controls are for administrators', () => {
     expect(card.hidden).toBe(false);
     expect(hideAdminOnly(document, { username: 'sam', scopes: ['files:read'] })).toBe(true);
     expect(card.hidden).toBe(true);
-    expect(document.getElementById('tz-server-row').hidden).toBe(true);
     document.body.innerHTML = '';
   });
 });

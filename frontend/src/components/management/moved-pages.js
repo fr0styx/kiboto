@@ -1,7 +1,7 @@
 /**
  * Pages whose cards moved into their group (setui-b): Storage › Drive care (drive sleep from Power,
  * the monthly check from Backup, old files to slower drives from Shared folders, the recovery key
- * from Security) and System's own pages (Date and time, Start from before an update, Services and
+ * from Security) and System's own pages (Date and time with the NAS's time zone, Start from before an update, Services and
  * your own scripts, Diagnostics, Restart or shut down: This machine, Power and Security had them),
  * and Apps, the way into each app's own settings.
  * Each card keeps its own code; this says what to draw when a page opens.
@@ -17,7 +17,10 @@ export const PAGE_LOADERS = {
     import('../recovery-key-card.js').then((m) => m.renderRecoveryKeyCard()).catch(() => {});
   },
   'mgmt-pane-apps': () => import('./apps-page.js').then((m) => m.renderAppsPage()).catch(() => {}),
-  'mgmt-pane-sys-time': () => renderMachineCard(),
+  'mgmt-pane-sys-time': () => {
+    renderMachineCard();
+    import('./server-zone.js').then((m) => m.renderServerZone()).catch(() => {});
+  },
   'mgmt-pane-sys-boot': () => renderMachineCard(),
   'mgmt-pane-sys-diag': () => renderMachineCard(),
   'mgmt-pane-sys-services': () => {

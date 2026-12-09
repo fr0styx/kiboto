@@ -7,7 +7,8 @@
  *   administrators, videos-online.js), and Sharing at home (DLNA and casting live in Settings →
  *   Network; Watch together starts from the player).
  * - For you: Playback and subtitles (the player's own choices, kept with the account so they follow
- *   the person to every device: player/prefs.js), your own online accounts (My account), your age
+ *   the person to every device: player/prefs.js), your own TMDb and OpenSubtitles keys (drawn here by
+ *   management/media-online.js; they were in My account until setui-b), your age
  *   limit when an administrator set one, and Watch together.
  *
  * Then Privacy, in plain words, for everyone. A setting that lives in another app is a short row with
@@ -30,7 +31,6 @@ export const PLACES = /** @type {Record<string, [string, string]>} */ ({
   kib: ['mgmt-sec-ai', 'mgmt-pane-ai-index'],
   dlna: ['mgmt-sec-network', 'dlna-card'],
   cast: ['mgmt-sec-network', 'cast-card'],
-  account: ['mgmt-sec-system-group', 'account-media-mount'],
 });
 
 const COUNTRY = () => ({
@@ -158,15 +158,10 @@ function yourBody(lib) {
   const rows = [];
   if (lib.adult)
     rows.push(
-      rowHtml(
-        'accounts',
-        t('vset.own_accounts', 'Your own TMDb and OpenSubtitles accounts'),
-        t(
-          'vset.own_accounts_text',
-          'Use your own keys for posters and subtitles in the player, instead of or as well as the household’s. They are kept in My account.'
-        ),
-        placeButton('account', t('vset.open_account', 'Open My account'))
-      )
+      html`<li class="vset-row" data-vset-row="accounts"><div class="vset-row-text">
+        <h5 class="vapp-h">${t('vset.own_accounts', 'Your own TMDb and OpenSubtitles accounts')}</h5>
+        <p class="vapp-note is-top">${t('vset.own_accounts_here', 'Use your own keys for posters and subtitles in the player, instead of or as well as the household’s. Only you use them.')}</p>
+        <div data-vset-own-online></div></div></li>`
     );
   if (lib.my_limit)
     rows.push(
@@ -368,6 +363,11 @@ export function bindSettings(host) {
   lib.update(host.data && host.data.lib);
   const online = bindOnline({ body: host.body, reload: host.reload });
   const offline = bindOfflineSettings({ body: host.body, reload: host.reload, say: showToast });
+  const own = host.body.querySelector('[data-vset-own-online]'); // your own keys (setui-b: from My account)
+  if (own)
+    import('../management/media-online.js')
+      .then((m) => m.installMediaOnline(/** @type {HTMLElement} */ (own)))
+      .catch(() => {});
 
   function onClick(e) {
     const el = /** @type {HTMLElement} */ (e.target).closest?.('[data-vset-jump],[data-vset-place]');

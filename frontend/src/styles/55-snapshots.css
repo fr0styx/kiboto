@@ -24,7 +24,6 @@ body.mobile-mode .snap-entry, body.phone-shell .snap-entry { flex: 1 1 100%; min
 .backup-step { margin: var(--kb-space-2) 0 0; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
 .clock-one-place { display: flex; align-items: center; justify-content: space-between; gap: var(--kb-space-2); flex-wrap: wrap; }
 .clock-summary { font-family: var(--font-mono); font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
-.tz-server-row { display: flex; align-items: center; gap: var(--kb-space-2); margin: 0 0 var(--kb-space-3); font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
 .snap-subhead { margin: var(--kb-space-3) 0 var(--kb-space-2); font-size: var(--kb-fs-sm); color: var(--muted); }
 
 /* Offsite backup (Batch 6) */

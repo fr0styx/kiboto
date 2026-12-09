@@ -149,7 +149,6 @@ export async function deleteWallpaper(filename, own = false) {
 const ICON_CHECK = raw('<path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>');
 const ICON_RENAME = raw('<path d="M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>');
 const ICON_DELETE = raw('<path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>');
-const ICON_HOME = raw('<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>');
 
 function actionButton(cls, label, icon) {
   return html`<button type="button" class="wallpaper-action-btn ${cls}" title="${label}" aria-label="${label}">
@@ -172,15 +171,13 @@ function makeCard(c) {
   const labels = {
     'rename-btn': t('ui.rename_image', 'Rename image'),
     'delete-btn': t('ui.delete_image', 'Delete image'),
-    'household-btn': t('wpown.make_household', 'Make this the household default'),
   };
-  const icons = { 'rename-btn': ICON_RENAME, 'delete-btn': ICON_DELETE, 'household-btn': ICON_HOME };
+  const icons = { 'rename-btn': ICON_RENAME, 'delete-btn': ICON_DELETE };
   const actions = c.actions || [];
   const preview = c.thumb
     ? html`<img class="wallpaper-card-thumb" src="${signedUrl(c.thumb)}" alt="${c.label}" loading="lazy" data-img-fallback="${c.full || c.thumb}">`
     : html`<div class="wallpaper-gradient-preview"></div>`;
-  // the card's own button ("use this") lies over the card; Rename, Delete and Household sit beside
-  // it, not inside it
+  // the card's own button ("use this") lies over the card; Rename and Delete sit beside it, not inside it
   card.innerHTML = html`
     <button type="button" class="wallpaper-card-pick" aria-label="${c.label}" aria-pressed="${on ? 'true' : 'false'}"></button>
     <div class="wallpaper-card-thumb-wrap ${c.thumb ? '' : 'default-gradient-thumb'}">
@@ -240,14 +237,12 @@ function galleryCards(files, v, current) {
       title: t('wp.default_title', 'Use the theme gradient'),
       label: t('wp.theme_gradient', 'Theme gradient'),
       badge: manage && !household ? homeBadge : '',
-      actions: manage && household ? [['household-btn', () => setHouseholdDefault(null)]] : [],
       current,
     }),
   ];
   for (const f of files) {
     const actions = manage
       ? [
-          ...(f === household ? [] : [['household-btn', () => setHouseholdDefault(f)]]),
           ['rename-btn', () => renameWallpaper(f)],
           ['delete-btn', () => deleteWallpaper(f)],
         ]

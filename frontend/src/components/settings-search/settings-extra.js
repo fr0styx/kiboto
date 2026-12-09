@@ -44,6 +44,13 @@ export const DRAWN = [
   ['storage-scrub-card', 'setb.scrub_title', 'Monthly check for errors', '', ''],
   ['tiering-card', 'tier.title', 'Old files move to the slower drives', '', ''],
   ['iscsi-card', 'iscsi.title', 'Disks for other computers (iSCSI)', '', ''],
+  [
+    'server-zone-mount',
+    'setb.zone_title',
+    'Time zone of the NAS',
+    'setb.zone_desc',
+    'Schedules, logs, alerts and the front screen’s clock follow it. Your own clock is under You.',
+  ],
   ['machine-clock-mount', 'machine.clock', 'Set the clock from the internet', '', ''],
   ['machine-ssh-mount', 'machine.ssh', 'Command line over the network (SSH)', '', ''],
   ['machine-bridge-mount', 'machine.bridge', 'Virtual machines on the home network', '', ''],
@@ -80,7 +87,6 @@ export const DRAWN = [
   ['host-set-card', 'hset.title', 'Kernel, ZFS and Docker', '', ''],
   ['machine-card', 'machine.clock', 'Set the clock from the internet', '', ''],
   ['account-data-mount', 'udata.title', 'Your data', '', ''],
-  ['account-media-mount', 'mediaon.osub', 'Subtitles from OpenSubtitles', '', ''],
   [
     'immich-settings-mount',
     'immich.from',

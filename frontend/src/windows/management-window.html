@@ -135,7 +135,7 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/about" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-about" data-route="general">
               <span class="mgmt-sidebar-text" data-i18n="mgmt.subtab_about">About &amp; updates</span>
             </button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/time" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-time" data-route="machine" data-machine-only data-not-here hidden>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/time" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-time" data-route="machine">
               <span class="mgmt-sidebar-text" data-i18n="setb.page_time">Date and time</span>
             </button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/boot" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-boot" data-route="machine" data-machine-only data-not-here hidden>
@@ -2354,7 +2354,8 @@
                   <h3 id="acc-g-services-h" class="acc-group-h" tabindex="-1" data-i18n="myac.g_services">Connected services</h3>
                   <section class="account-section" aria-labelledby="acc-media-title">
                     <h4 id="acc-media-title" class="account-h" data-i18n="account.media_online">Films and subtitles online</h4>
-                    <div id="account-media-mount"></div>
+                    <p class="kb-sub" data-i18n="setb.media_moved">Your own TMDb and OpenSubtitles keys are kept in the Videos app’s settings.</p>
+                    <button type="button" class="btn-pill-toggle is-small" id="acc-open-video-settings" data-i18n="setb.open_video_settings">Open Video settings</button>
                   </section>
                   <section class="account-section" aria-labelledby="acc-api-title" data-admin-only>
                     <h4 id="acc-api-title" class="account-h" data-i18n="account.api_keys">API keys</h4>
@@ -3229,11 +3230,6 @@
                   <button type="button" id="btn-tz-apply-custom" class="btn-pill-toggle lng-x-2" data-i18n="tz.use_zone">Use it</button>
                 </div>
 
-                <label class="tz-server-row" id="tz-server-row" data-admin-only hidden>
-                  <input type="checkbox" id="tz-apply-server">
-                  <span data-i18n="tz.apply_server">Also the server and the front screen: schedules, logs and alerts follow it</span>
-                </label>
-
                 <!-- Save Actions -->
                 <div class="lng-row-box-3">
                   <button type="button" id="modal-clock-tz-cancel-btn" class="btn-pill-toggle is-small" data-i18n="tz.undo">Discard changes</button>
@@ -3271,9 +3267,10 @@
             <div id="mgmt-pane-sys-time" class="mgmt-tab-pane">
               <div class="mgmt-card-intro">
                 <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-clock"/></svg> <span data-i18n="setb.page_time">Date and time</span></div>
-                <div class="mgmt-card-intro-desc" data-i18n="setb.time_desc">The NAS’s own clock: setting it from the internet and the time servers it asks. Your own clock is under You.</div>
+                <div class="mgmt-card-intro-desc" data-i18n="setb.time_desc">The NAS’s own time zone and clock: setting it from the internet and the time servers it asks. Your own clock is under You.</div>
               </div>
               <div class="mgmt-detail-body">
+                <div class="nsv-col-box" id="server-zone-mount" hidden></div>
                 <div class="nsv-col-box" id="machine-clock-mount" hidden></div>
               </div>
             </div>

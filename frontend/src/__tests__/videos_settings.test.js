@@ -243,14 +243,13 @@ describe('rows that open other places', () => {
     const open = vi.fn();
     /** @type {any} */ (window).openManagementSection = open;
     const bound = set.bindSettings({ body, get: vi.fn(), data: ADMIN, reload: vi.fn() });
-    for (const name of ['kib', 'dlna', 'cast', 'account']) {
+    for (const name of ['kib', 'dlna', 'cast']) {
       /** @type {HTMLElement} */ (body.querySelector(`[data-vset-place="${name}"]`)).click();
     }
     expect(open.mock.calls).toEqual([
       ['mgmt-sec-ai', 'mgmt-pane-ai-index'],
       ['mgmt-sec-network', 'dlna-card'],
       ['mgmt-sec-network', 'cast-card'],
-      ['mgmt-sec-system-group', 'account-media-mount'],
     ]);
     delete (/** @type {any} */ (window).openManagementSection);
     expect(set.openPlace('dlna')).toBe(false);

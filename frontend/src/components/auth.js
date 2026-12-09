@@ -733,17 +733,14 @@ export function initLockOverlay() {
   });
 }
 
-/** The auto-lock time, for the other browsers too (the server's client preferences). */
-function saveLockTimeout(val) {
-  window
-    .fetch('/api/system/client-preferences', {
-      method: 'POST',
-      // with the page key, or the server refuses the write (ADR 0025) and the time never reaches it
-      headers: { 'Content-Type': 'application/json', ...pageHeaders() },
-      body: JSON.stringify({ auto_lock_timeout_ms: parseInt(val, 10) }),
-      credentials: 'include',
-    })
-    .catch(() => {});
+/**
+ * The auto-lock time, for the person's other browsers too: it is one of the desktop settings kept with
+ * their own account (account-desktop-prefs.js). It used to be written to the household's client
+ * preferences, which only administrators may write: everyone else got a silent refusal, and an
+ * administrator's own choice became the household's (setui-b).
+ */
+function saveLockTimeout(_val) {
+  KibotoEventBus.emit('desktop-prefs:changed');
 }
 
 const LOCK_INERT = 'data-lock-inert';

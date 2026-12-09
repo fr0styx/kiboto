@@ -353,9 +353,9 @@ describe('the editor', () => {
   });
 });
 
-describe('Settings asks for the editor', () => {
+describe('Settings › People asks for the editor (setui-b: no longer Appearance)', () => {
   const ask = async () => {
-    KibotoEventBus.emit('settings:start-defaults', pane());
+    KibotoEventBus.emit('settings:household-start', pane());
     await settle();
     await settle();
   };
@@ -372,6 +372,13 @@ describe('Settings asks for the editor', () => {
     await settle();
     expect($('#stdef-card')).toBeNull();
     expect(api.get).not.toHaveBeenCalledWith('/api/start/defaults');
+  });
+  it('Appearance’s Dock pane no longer draws it, even for an administrator', async () => {
+    setCurrentUser(OWNER);
+    KibotoEventBus.emit('settings:start-defaults', pane());
+    await settle();
+    await settle();
+    expect($('#stdef-card')).toBeNull();
   });
 });
 

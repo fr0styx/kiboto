@@ -1,5 +1,6 @@
 /**
- * My account → Films and subtitles online: each person's own switches for the video player's two
+ * Video settings → For you → your own TMDb and OpenSubtitles accounts (My account had them until
+ * setui-b; it now links here): each person's own switches for the video player's two
  * outside services (GET/PUT /api/media/online). TMDb adds posters and plots, OpenSubtitles finds
  * subtitles; both are off until the person turns them on with their own key. A key is sent once and
  * never comes back: the card only says one is set. Kids and guests see that it isn't for them.
@@ -103,10 +104,9 @@ function draw(card, st) {
   });
 }
 
-/** My account: draws the card into its place (once). */
-export async function installMediaOnline(root = document) {
-  const mount = root.getElementById('account-media-mount');
-  if (!mount || root.getElementById(CARD_ID)) return;
+/** Video settings: draws the card into its place (once). */
+export async function installMediaOnline(mount = document.querySelector('[data-vset-own-online]')) {
+  if (!mount || mount.querySelector(`#${CARD_ID}`)) return;
   let st;
   try {
     st = await api.get('/api/media/online');
