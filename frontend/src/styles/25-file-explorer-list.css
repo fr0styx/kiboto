@@ -801,3 +801,85 @@ body.mobile-mode .fm-versions-actions .btn-pill-toggle, body.phone-shell .fm-ver
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- filesui-a: one search ("In:", Inside files) ---- */
+.fm-chip-lead,
+.fm-chip-hint {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 4px 3px 10px;
+  font-size: var(--kb-fs-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.fm-chip-hint {
+  padding: 3px 10px 3px 4px;
+  font-style: italic;
+}
+
+/* ---- filesui-a: a folder being read, an empty folder ---- */
+.fm-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--kb-fs-sm);
+}
+
+.fm-state-loading {
+  flex-direction: row;
+}
+
+.fm-state-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--kb-line-12);
+  border-top-color: var(--kb-text-accent);
+  border-radius: 50%;
+  animation: fm-state-spin 0.8s linear infinite;
+}
+
+@keyframes fm-state-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fm-state-spinner {
+    animation: none;
+  }
+}
+
+.fm-state-text,
+.fm-state-hint {
+  margin: 0;
+}
+
+.fm-state-hint {
+  font-size: var(--kb-fs-xs);
+}
+
+.fm-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.fm-state .fm-state-actions .btn-pill-toggle {
+  min-height: 36px;
+}
+
+@media (pointer: coarse) {
+  .fm-state .fm-state-actions .btn-pill-toggle,
+  .fm-home-tile,
+  .fm-chip-inside-btn {
+    min-height: 44px;
+  }
+}

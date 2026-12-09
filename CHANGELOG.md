@@ -1082,6 +1082,10 @@ An app's name in App Center opens its own Settings: Update automatically, who ca
 
 Files opens at a Home page with pinned folders, recent files, folders shared with you and your storage places with their free space; it never wakes a sleeping drive.
 
+Files' search has Person and Label filters, and "Inside files" replaces the Names menu in the search box.
+
+Files says when a folder is still opening, and an empty folder offers Upload and New folder where you may add files.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.
@@ -1191,6 +1195,8 @@ File Explorer is now called Files everywhere it is shown, in all five languages;
 Files' side panel is grouped into Home, Pinned, Views and Storage, with the Recycle Bin last, and the path at the top names the place, such as "My files".
 
 The folder Files last showed and its open tabs now follow you to every browser you sign in to.
+
+Files' search shows where it looks (this folder or everywhere); searching everywhere uses the index only, so no drive wakes.
 
 #### Fixed
 

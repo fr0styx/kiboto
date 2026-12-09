@@ -51,7 +51,7 @@ import {
   tabsOf,
   toggleSplit,
 } from './fm-tabs.js';
-import { LIVE_MS, filtersOn, narrowing, noFilters, searchUrl, showFilterBar } from './fm-search-panel.js';
+import { LIVE_MS, filtersOn, keepFound, narrowing, noFilters, searchUrl, showFilterBar } from './fm-search-panel.js';
 import { actionWord, loadRecent, placeNote } from './fm-recent.js';
 import { PreviewPane, previewWanted } from './fm-preview-pane.js';
 import { qrToggle, showLinkList } from './fm-share-sheet.js';
@@ -73,6 +73,7 @@ import { folderSize, forgetFolderSizes, wantFolderSizes } from './fm-folder-size
 import { cloudDeleteText } from './fm-cloud.js';
 import { closeCrumbMenu, renderCrumbs } from './fm-breadcrumbs.js';
 import { leaveHome, showHome } from './fm-home.js';
+import { emptyFolderBox, loadingSoon } from './fm-states.js';
 import { FM_HOME } from './fm-places.js';
 import { forgetUndo, lastUndo, rememberUndo, undoLast } from './fm-undo.js';
 
@@ -90,7 +91,7 @@ import {
   openImageFile,
 } from './fm-disc-image.js';
 import { followFolder, installLiveToggle, trackWindow, untrackWindow } from './fm-live.js';
-import { contentBar, installMatchControl, isGuest, matchParam, snippetCell } from './fm-content-search.js';
+import { contentBar, isGuest, matchParam, snippetCell } from './fm-content-search.js';
 import {
   prefetchThumbs,
   formatBytes,
@@ -545,7 +546,6 @@ export class FileManagerWindow {
     installToolbarMenus(this.windowEl, () => this.hiddenCount); // Files 3, design B: View and More menus
     installLiveToggle(this); // ADR 0019: "Live folders" in the View menu
     trackWindow(this);
-    installMatchControl(this, () => this.searchAgain()); // ADR 0020: "Names / Names and text inside"
 
     const treeContainer = q('.fm-sidebar-tree');
     if (treeContainer) {
@@ -1843,9 +1843,11 @@ export class FileManagerWindow {
       }
       const res = await this.fetchSearch(q, 0);
       if (!still()) return;
-      const items = searchItems(res);
+      const found = searchItems(res);
+      const items = found && keepFound(found, this.pane.filters); // the person and label chips
       if (res && items) {
-        this._serverSearch = { q, items, total: Number(res.total) || items.length, more: res.more };
+        // seen: how many the server sent, the offset of "Show more" (the chips may keep fewer)
+        this._serverSearch = { q, items, total: Number(res.total) || items.length, more: res.more, seen: found.length };
         this.fileList = items;
         this.isSearching = true;
         this.renderViewport(); // the list itself shows the results, or that nothing matched
@@ -1874,12 +1876,6 @@ export class FileManagerWindow {
         showToast(t('toast.search_error', 'Search error: {error}', { error: err.message }), 'error');
       }
     }
-  }
-
-  /** The search in the box again, after its "Names / Names and text inside" choice changed. */
-  searchAgain() {
-    const q = /** @type {HTMLInputElement | null} */ (this.searchInput)?.value?.trim();
-    if (q) this.executeBackendSearch(q);
   }
 
   /** One page of a search of this folder and the folders inside it. */
@@ -1920,13 +1916,15 @@ export class FileManagerWindow {
     if (!found) return;
     const still = this.searchTicket();
     try {
-      const res = await this.fetchSearch(found.q, found.items.length);
+      const res = await this.fetchSearch(found.q, found.seen ?? found.items.length);
       if (!still() || this._serverSearch !== found) return;
-      const more = searchItems(res) || [];
+      const sent = searchItems(res) || [];
+      found.seen = (found.seen ?? found.items.length) + sent.length;
+      const more = keepFound(sent, this.pane.filters);
       found.items = found.items.concat(more);
       found.total = Number(res?.total) || found.total;
       found.more = res?.more;
-      if (!more.length) found.total = found.items.length;
+      if (!sent.length) found.total = found.items.length;
       this.fileList = found.items;
       this.renderViewport();
     } catch (err) {
@@ -2310,6 +2308,7 @@ export class FileManagerWindow {
     }
     if (this.atHome && (background || keepView)) return; // a refresh of the folder left behind stays out
     leaveHome(this);
+    const loaded = background || keepView ? () => {} : loadingSoon(this); // "Opening the folder…" if slow
     if (this.abortController) {
       try {
         this.abortController.abort();
@@ -2333,6 +2332,7 @@ export class FileManagerWindow {
             `/api/browse?path=${encodeURIComponent(path)}&dirs_only=0&limit=200&offset=0${order}`,
             background ? { signal: sig, _confirmRetry: true } : { signal: sig }
           );
+      loaded();
       const samePlace = res.current === this.currentPath;
       this.currentPath = res.current;
       labelsAfterListing(res);
@@ -2428,6 +2428,7 @@ export class FileManagerWindow {
       renderTabs(this); // the tab says the folder; kept for after a reload
       saveTabsSoon(this);
     } catch (err) {
+      loaded();
       if (err?.name === 'AbortError' || background) return; // a refresh in the background stays quiet
       if (err?.error === 'cancelled' && err?.status === 428) {
         this.showAsleep(path, isNavigatingHistory, keepSelection); // not woken: say so, offer to (folder.wake)
@@ -2636,10 +2637,8 @@ export class FileManagerWindow {
       // a grid also when it holds one sentence: the row needs its grid (axe, 18 Nov)
       gridRole(this.list, 0);
       this.list.dataset.mode = 'message';
-      const note = document.createElement('div');
-      note.className = 'fmx-fs13-muted-center';
-      note.textContent = t('fm.empty_folder', 'This folder is empty.');
-      this.list.replaceChildren(gridMessage(note));
+      // where the person may add files: Upload, New folder and a drop hint (filesui-a)
+      this.list.replaceChildren(gridMessage(emptyFolderBox(this), true));
       return;
     }
 
@@ -4615,10 +4614,7 @@ export async function searchFiles(words) {
   const fm = openFileManager(fmHome());
   if (!q || !fm) return;
   await fm._opening;
-  if (!isGuest()) {
-    fm._match = 'content';
-    if (fm.matchSelect) fm.matchSelect.value = 'content';
-  }
+  if (!isGuest()) fm._match = 'content'; // this window only; the person's own choice stays
   if (fm.searchInput) fm.searchInput.value = q;
   await fm.executeBackendSearch(q);
 }

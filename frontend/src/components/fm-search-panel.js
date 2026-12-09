@@ -1,10 +1,15 @@
 /**
- * The File Explorer's search (FM phase 2): results as you type, filter chips (a kind of file, when
- * it changed, its size, this folder or everywhere), where each result lives and "Show more". The
- * server does the looking (/api/fs/search, which never reads a sleeping disk); this module builds
- * its question and draws the chips. Kib's "find by meaning" stays the window's ✨ AI switch.
+ * Files' one search (FM phase 2, filesui-a): results as you type, filter chips (a kind of file, when
+ * it changed, its size, whose files, a label), where to look ("In: this folder / Everywhere", and
+ * Everywhere asks the index only, so no drive wakes), whether to look inside files, where each
+ * result lives and "Show more". The server does the looking (/api/fs/search, which never reads a
+ * sleeping disk); this module builds its question and draws the chips. Kib's "find by meaning"
+ * stays the ✨ AI switch in the search box.
  */
 import { t } from '../i18n.js';
+import { isGuest, searchMatch, setSearchMatch } from './fm-content-search.js';
+import { labelName, labelOf, labelsInUse } from './fm-labels.js';
+import { getPlaces } from './fm-places.js';
 
 export const TYPES = ['', 'photo', 'video', 'audio', 'document', 'archive', 'folder'];
 export const WHENS = ['', 'today', 'week', 'month', 'year'];
@@ -14,8 +19,10 @@ const DAY = 86400;
 /** Typed letters wait this long before the server is asked, so a word is asked once. */
 export const LIVE_MS = 350;
 
+export const PEOPLE = ['', 'mine', 'others'];
+
 export function noFilters() {
-  return { type: '', when: '', size: '', scope: 'here' };
+  return { type: '', when: '', size: '', person: '', label: '', scope: 'here' };
 }
 
 /** True when a filter narrows the search, so it may run without words. */
@@ -25,7 +32,26 @@ export function narrowing(f) {
 
 /** True when anything differs from a plain search of this folder. */
 export function filtersOn(f) {
-  return narrowing(f) || f?.scope === 'everywhere';
+  return narrowing(f) || Boolean(f?.person || f?.label) || f?.scope === 'everywhere';
+}
+
+/**
+ * The results the person and label chips keep, told from what the page already knows (the
+ * person's own folder, the labels it loaded): "mine" is what lies in My files.
+ * @param {any[]} items
+ * @param {any} f the filters
+ * @param {{ home?: string, label?: (path: string) => string | null | undefined }} [know]
+ */
+export function keepFound(items, f, know = {}) {
+  const home = String(know.home ?? getPlaces()?.home?.path ?? '').replace(/\/+$/, '');
+  const label = know.label || labelOf;
+  const mine = (/** @type {string} */ p) => Boolean(home) && (p === home || p.startsWith(`${home}/`));
+  return items.filter((it) => {
+    const path = String(it?.path || '');
+    if (f?.person === 'mine' && !mine(path)) return false;
+    if (f?.person === 'others' && mine(path)) return false;
+    return !f?.label || label(path) === f.label;
+  });
 }
 
 /** "Changed" as seconds since 1970: the start of today, 7 or 30 days ago, the start of the year. */
@@ -117,6 +143,32 @@ function chip(prefix, name, label, values, names, value) {
   return wrap;
 }
 
+/** "Inside files: Off · Turn on": the search looks at names, or at names and the text inside files
+ *  (from Kib's index); guests search names only and do not see it. */
+function insideRow(win, onChange) {
+  if (isGuest()) return null;
+  const on = searchMatch(win) === 'content';
+  const row = document.createElement('div');
+  row.className = 'fm-chip-group fm-chip-inside';
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', t('fmsrch.inside', 'Inside files'));
+  const said = document.createElement('span');
+  said.className = 'fm-chip-lead';
+  said.textContent = on ? t('fmsrch.inside_on', 'Inside files: on') : t('fmsrch.inside_off', 'Inside files: off');
+  const flip = document.createElement('button');
+  flip.type = 'button';
+  flip.className = 'fm-chip-scope fm-chip-inside-btn';
+  flip.dataset.inside = on ? 'off' : 'on';
+  flip.textContent = on ? t('fmsrch.turn_off', 'Turn off') : t('fmsrch.turn_on', 'Turn on');
+  flip.addEventListener('click', () => {
+    setSearchMatch(win, on ? 'names' : 'content');
+    renderFilterBar(win, onChange);
+    onChange?.(win.pane.filters);
+  });
+  row.append(said, flip);
+  return row;
+}
+
 function scopeButton(name, label, on) {
   const b = document.createElement('button');
   b.type = 'button';
@@ -141,22 +193,49 @@ export function renderFilterBar(win, onChange) {
   scope.className = 'fm-chip-group';
   scope.setAttribute('role', 'group');
   scope.setAttribute('aria-label', t('fmsrch.where', 'Where to look'));
+  const lead = document.createElement('span');
+  lead.className = 'fm-chip-lead';
+  lead.textContent = t('fmsrch.in', 'In:');
   scope.append(
+    lead,
     scopeButton('here', t('fmsrch.here', 'This folder'), f.scope !== 'everywhere'),
     scopeButton('everywhere', t('fmsrch.everywhere', 'Everywhere'), f.scope === 'everywhere')
   );
+  if (f.scope === 'everywhere') {
+    const hint = document.createElement('span');
+    hint.className = 'fm-chip-hint';
+    hint.textContent = t('fmsrch.everywhere_hint', 'Looks in the index only, so no drive wakes.');
+    scope.append(hint);
+  }
+  const labels = labelsInUse().map((l) => l.colour);
+  if (f.label && !labels.includes(f.label)) labels.push(f.label);
   const clear = document.createElement('button');
   clear.type = 'button';
   clear.className = 'fm-chip-clear';
   clear.textContent = t('fmsrch.clear', 'Clear filters');
   clear.hidden = !filtersOn(f);
   const had = focusedPart(bar);
+  const people = [t('fmsrch.anyone', 'Anyone'), t('fmsrch.mine', 'Mine'), t('fmsrch.others', 'Others’')];
   bar.replaceChildren(
-    scope,
-    chip(p, 'type', t('fmsrch.kind', 'Type'), TYPES, w.type, f.type),
-    chip(p, 'when', t('fmsrch.changed', 'Changed'), WHENS, w.when, f.when),
-    chip(p, 'size', t('fmsrch.size', 'Size'), SIZES, w.size, f.size),
-    clear
+    ...[
+      scope,
+      chip(p, 'type', t('fmsrch.kind', 'Type'), TYPES, w.type, f.type),
+      chip(p, 'when', t('fmsrch.changed', 'Changed'), WHENS, w.when, f.when),
+      chip(p, 'size', t('fmsrch.size', 'Size'), SIZES, w.size, f.size),
+      chip(p, 'person', t('fmsrch.person', 'Person'), PEOPLE, people, f.person),
+      labels.length
+        ? chip(
+            p,
+            'label',
+            t('fmsrch.label', 'Label'),
+            ['', ...labels],
+            [t('fmsrch.any_label', 'Any label'), ...labels.map(labelName)],
+            f.label
+          )
+        : null,
+      insideRow(win, onChange),
+      clear,
+    ].filter((el) => el !== null)
   );
   const changed = (next) => {
     win.pane.filters = next;
@@ -185,6 +264,7 @@ function focusedPart(bar) {
   if (!el || !bar.contains(el)) return '';
   if (el.dataset.filter) return `select[data-filter="${el.dataset.filter}"]`;
   if (el.dataset.scope) return `[data-scope="${el.dataset.scope}"]`;
+  if (el.dataset.inside) return '.fm-chip-inside-btn';
   return el.classList.contains('fm-chip-clear') ? '.fm-chip-clear' : '';
 }
 

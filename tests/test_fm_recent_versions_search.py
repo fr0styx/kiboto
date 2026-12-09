@@ -204,14 +204,40 @@ def test_a_filter_alone_finds_without_words(client, auth_headers, files):
 
 
 def test_search_scope_everywhere_ignores_the_folder(client, auth_headers, files):
+    asked = []
+
+    def index(root, query, recursive, principal):  # what the index knows: every folder, no disk read
+        asked.append(root)
+        return [{"name": "beach house", "path": str(files / "beach house"), "is_dir": True, "size": 0, "mtime": 0}]
+
     def names(scope):
         with (
             patch("backend.config.ALLOWED_BROWSE_ROOTS", [str(files)]),
             patch.object(search, "_asleep", lambda _r: False),
+            patch.object(search, "_index_hits", index),
         ):
             res = client.get(f"/api/fs/search?q=beach&scope={scope}&path={files / 'trip'}", headers=auth_headers)
         assert res.status_code == 200, res.text
-        return [r["name"] for r in res.json()["results"]]
+        return res.json()
 
-    assert "beach house" not in names("here")  # below the folder only
-    assert "beach house" in names("everywhere")
+    assert "beach house" not in [r["name"] for r in names("here")["results"]]  # below the folder only
+    assert asked == []  # an awake folder is read, not the index
+    found = names("everywhere")
+    assert "beach house" in [r["name"] for r in found["results"]]
+    assert found["partial"] == "index" and asked == [str(files)]
+
+
+def test_search_everywhere_reads_no_folder(client, auth_headers, files):
+    """Everywhere is answered by the index alone: no folder is listed, so no drive wakes (filesui-a)."""
+
+    def no_walk(*a, **k):
+        raise AssertionError("a folder was read for a search of everywhere")
+
+    with (
+        patch("backend.config.ALLOWED_BROWSE_ROOTS", [str(files)]),
+        patch.object(search, "_asleep", lambda _r: False),
+        patch.object(search, "_walk", no_walk),
+        patch.object(search, "_index_hits", lambda *a: []),
+    ):
+        res = client.get("/api/fs/search?q=beach&scope=everywhere", headers=auth_headers)
+    assert res.status_code == 200 and res.json()["results"] == [] and res.json()["partial"] == "index"

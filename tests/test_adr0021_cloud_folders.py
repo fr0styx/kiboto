@@ -240,11 +240,19 @@ def test_search_everywhere_leaves_remotes_out_and_says_so(place, monkeypatch, tm
     (place.remotes / "g" / "holiday2.jpg").write_text("x")
     monkeypatch.setattr(config, "ALLOWED_BROWSE_ROOTS", [str(local), place.root])
     monkeypatch.setattr(search, "_asleep", lambda root: False)
+    asked = []  # everywhere is answered by the index only (filesui-a); a cloud is never asked
+
+    def index(root, query, recursive, principal):
+        asked.append(root)
+        return [{"name": "holiday.jpg", "path": f"{root}/holiday.jpg", "is_dir": False}] if root == str(local) else []
+
+    monkeypatch.setattr(search, "_index_hits", index)
     search._SEARCH_CACHE.clear()
     got = asyncio.run(
         search.fs_search(size_min=None, size_max=None, q="holiday", scope="everywhere", principal=admin())
     )
     assert [r["name"] for r in got["results"]] == ["holiday.jpg"] and got["cloud_skipped"] is True
+    assert str(place.remotes / "g") not in asked
 
 
 def test_search_inside_a_remote_asks_rclone(place, monkeypatch):

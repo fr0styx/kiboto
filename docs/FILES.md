@@ -12,6 +12,14 @@ files** is your own folder. The side panel groups the places (Home, Pinned, View
 the Recycle Bin), and the path at the top says the place's name, such as "My files › Holidays".
 The folder you were in and your open tabs come back in any browser you sign in to.
 
+## Searching
+
+One search box looks in the folder you are in. Its chips narrow the results by kind, when a
+file changed, its size, whose files (yours in My files, or others') and a label. **In:** says where
+it looks: **This folder** or **Everywhere**; Everywhere asks only the index, so no drive wakes.
+**Inside files: off · Turn on** looks at the words inside files too. To ask Kib by meaning, use the
+✨ AI button in the search box.
+
 ## Seeing your files
 
 List, Icon or Compact view, and the sort order, are remembered for you. Hidden files are

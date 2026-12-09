@@ -1,4 +1,4 @@
-/** Text inside files (ADR 0020): the Names / Names and text inside choice, marked snippets, the bar and the admin's folders. */
+/** Text inside files (ADR 0020): the Inside files choice (filesui-a: in the search's bar), marked snippets, the bar and the admin's folders. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../api.js', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }));
@@ -10,13 +10,13 @@ import {
   addToIndex,
   barNotes,
   contentBar,
-  installMatchControl,
   isGuest,
   matchParam,
   mayManageIndex,
   offerTextIndex,
   searchMatch,
   setIndexAllHomes,
+  setSearchMatch,
   snippetCell,
   snippetHtml,
 } from '../components/fm-content-search.js';
@@ -53,26 +53,20 @@ describe('text inside files', () => {
     /** @type {any} */ (globalThis).kibotoUser = null;
   });
 
-  it('offers Names and Names and text inside at the end of the search box, remembered', () => {
+  it('keeps the window’s Inside files choice and remembers it in this browser', () => {
     const fm = explorer();
-    const again = vi.fn();
-    const sel = /** @type {HTMLSelectElement} */ (installMatchControl(fm, again));
-    expect(installMatchControl(fm, again)).toBeNull(); // once
-    expect([...sel.options].map((o) => o.textContent)).toEqual(['Names', 'Names and text inside']);
-    expect(sel.getAttribute('aria-label')).toBe('What to search');
-    expect(fm.windowEl.querySelector('.fm-search-wrap')?.lastElementChild).toBe(sel);
     expect(matchParam(fm)).toBe('');
-    sel.value = 'content';
-    sel.dispatchEvent(new Event('change'));
-    expect(again).toHaveBeenCalledWith('content');
+    expect(setSearchMatch(fm, 'content')).toBe('content');
     expect(matchParam(fm)).toBe('&match=content');
     expect(searchMatch({})).toBe('content'); // a new window starts with the browser's choice
+    expect(setSearchMatch(fm, 'anything else')).toBe('names');
+    expect(fm.windowEl.querySelector('.fm-search-wrap select')).toBeNull(); // no menu in the search box any more
   });
 
-  it('is not shown to guests, who search names only', () => {
+  it('gives guests names only, whatever is asked', () => {
     /** @type {any} */ (globalThis).kibotoUser = { username: 'gus', role: 'guest', scopes: [] };
     expect(isGuest()).toBe(true);
-    expect(installMatchControl(explorer())).toBeNull();
+    expect(setSearchMatch(explorer(), 'content')).toBe('names');
     expect(searchMatch({ _match: 'content' })).toBe('names');
     expect(isGuest(PERSON)).toBe(false);
   });

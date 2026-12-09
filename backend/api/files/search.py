@@ -145,13 +145,19 @@ def _walk(
     return matched
 
 
-def _search(roots: list[str], query: str, recursive: bool, principal) -> tuple[list[dict], str | None]:
+def _search(
+    roots: list[str], query: str, recursive: bool, principal, index_only: bool = False
+) -> tuple[list[dict], str | None]:
+    """Names below each root. index_only (a search of everywhere, filesui-a): only the index answers,
+    so no folder is read and no drive wakes; partial is then "index"."""
     matched: list[dict] = []
     seen: set[str] = set()
-    partial: str | None = None
+    partial: str | None = "index" if index_only else None
     budget = [MAX_SCANNED]
     for root in roots:
-        if is_remote(root):  # inside one cloud folder: rclone lists it, with a time limit
+        if index_only:
+            found = [] if is_remote(root) else _index_hits(root, query, recursive, principal)
+        elif is_remote(root):  # inside one cloud folder: rclone lists it, with a time limit
             found, part = remote_search.search(root, query, recursive)
             partial = partial or part
         elif _asleep(root):
@@ -249,8 +255,9 @@ async def fs_search(
 
     FM-1: pages with `offset` (`more` says whether there is another), each result with its folder
     (`dir`); filters `type`, `modified_after`, `size_min`/`size_max` (bytes, files only) and
-    `scope` (here: below `path`; everywhere: every storage folder). With a filter, `q` may be
-    empty. The results are under `results`, and under `items` as before.
+    `scope` (here: below `path`; everywhere: every storage folder, from the index only, so no
+    folder is read and no drive wakes: `partial` is "index"). With a filter, `q` may be empty. The
+    results are under `results`, and under `items` as before.
 
     ADR 0020: `match=content` ("Names and text inside") puts files whose text holds every word
     first, from Kib's index (no disk read), each with `snippet` and `snippet_parts` (the words
@@ -278,7 +285,7 @@ async def fs_search(
         if hit and time.monotonic() - hit[0] < SEARCH_CACHE_SECS:
             matched, partial, extra = hit[1], hit[2], hit[3]  # a later page of the same search: no new walk
         else:
-            matched, partial = _search(search_roots, query, recursive, principal)
+            matched, partial = _search(search_roots, query, recursive, principal, scope == "everywhere")
             extra = {}
             if match == "content":
                 matched, extra = _with_text(search_roots, query, matched, principal, path if scope == "here" else None)
@@ -295,7 +302,8 @@ async def fs_search(
             "limit": limit,
             "offset": offset,
             # "asleep": a folder's disk was in standby, so only what the index knows of it is
-            # here; "capped": the walk stopped at its entry limit (PERF-25)
+            # here; "capped": the walk stopped at its entry limit (PERF-25); "index": everywhere
+            # was searched in the index only (filesui-a)
             "partial": partial,
             "match": match,
             **extra,

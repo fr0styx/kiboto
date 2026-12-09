@@ -1,7 +1,7 @@
 /**
- * Text inside files in the File Explorer's search (ADR 0020). A small "Names / Names and text
- * inside" choice sits at the end of the search box, apart from the search filters. With "Names
- * and text inside" the server looks the words up in Kib's index too (no disk is read) and the
+ * Text inside files in Files' search (ADR 0020). The search's "Inside files: off · Turn on" row
+ * (fm-search-panel.js, filesui-a; it was a "Names / Names and text inside" menu in the search box)
+ * sets the choice. With text inside on, the server looks the words up in Kib's index too (no disk is read) and the
  * rows show where the words were found, marked. A bar above the results says when the folder
  * is not in the index, when Kib has read nothing yet, and when encrypted folders were left out;
  * an administrator who manages Kib adds the folder from there or from the right-click menu,
@@ -48,40 +48,19 @@ export function matchParam(fm) {
 }
 
 /**
- * The choice at the end of the window's search box; `onChange()` runs the search again.
+ * Sets the window's choice ("names" or "content") and remembers it in this browser; the search's
+ * "Inside files" row (fm-search-panel.js) calls it. It was a menu at the end of the search box.
  * @param {any} fm
- * @param {(match: string) => void} [onChange]
+ * @param {string} match
  */
-export function installMatchControl(fm, onChange = (_match) => {}) {
-  const wrap = fm.windowEl?.querySelector('.fm-search-wrap');
-  if (!wrap || wrap.querySelector('.fm-search-match') || isGuest()) return null;
-  const sel = document.createElement('select');
-  sel.className = 'fm-search-match';
-  const what = t('fmcs.what', 'What to search');
-  sel.setAttribute('aria-label', what);
-  sel.title = what;
-  for (const [value, label] of [
-    ['names', t('fmcs.names', 'Names')],
-    ['content', t('fmcs.content', 'Names and text inside')],
-  ]) {
-    const opt = document.createElement('option');
-    opt.value = value;
-    opt.textContent = label;
-    sel.append(opt);
+export function setSearchMatch(fm, match) {
+  fm._match = match === 'content' && !isGuest() ? 'content' : 'names';
+  try {
+    localStorage.setItem(KEY, fm._match);
+  } catch {
+    /* this window still keeps it */
   }
-  sel.value = searchMatch(fm);
-  sel.addEventListener('change', () => {
-    fm._match = sel.value === 'content' ? 'content' : 'names';
-    try {
-      localStorage.setItem(KEY, fm._match);
-    } catch {
-      /* this window still keeps it */
-    }
-    onChange(fm._match);
-  });
-  wrap.append(sel);
-  fm.matchSelect = sel;
-  return sel;
+  return fm._match;
 }
 
 /** A result's snippet as HTML: the text escaped, the words found marked. */
