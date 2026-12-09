@@ -11459,7 +11459,7 @@ export default {
   "srv.vmx_still_stopping": "La máquina aún se está deteniendo de su última ejecución. Iníciela de nuevo en unos segundos.",
   "srv.vmx_must_be_off": "Apaga primero la máquina: sus discos no deben cambiar mientras se copian.",
   "srv.vmx_tpm_unreadable": "No se pudo leer el estado TPM de la máquina, así que no se creó el clon. Inicia la máquina una vez y vuelve a intentarlo.",
-  "srv.vmx_name_bad": "Un nombre tiene de 2 a 64 letras, cifras, guiones o guiones bajos, sin espacios.",
+  "srv.vmx_name_bad": "Un nombre tiene de 2 a 64 caracteres. Los espacios valen; / \\ < > \" y ` no.",
   "srv.vmx_name_taken": "Ya hay una máquina llamada {name}.",
   "srv.vmx_no_disk": "Esta máquina aún no tiene disco. Iníciala una vez y luego apágala.",
   "srv.vmx_linked_format": "Un clon enlazado necesita un disco de sistema qcow2.",
@@ -14668,4 +14668,5 @@ export default {
   "calw.save": "Guardar cambios",
   "calw.saved": "Cambios guardados",
   "calw.sp_sub": "Tus notas, tareas y eventos, con recordatorios en tu teléfono",
+  "srv.vmx_restart_not_running": "{name} no está en marcha, así que no se puede reiniciar. Iníciela en su lugar.",
 };

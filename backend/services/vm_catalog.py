@@ -147,6 +147,8 @@ CATALOG: list[dict[str, Any]] = [
         "architecture": "x86_64",
         "kernel": "UEFI",
         "description": "Home Assistant's own system as a ready-made disk: no installer, it starts straight away.",
+        # it finds lights, speakers and sensors only on the home network: a new machine joins it
+        "network": "home",
         "download_url": "https://github.com/home-assistant/operating-system/releases/download/18.4/haos_ova-18.4.qcow2.xz",
         "mirror_urls": [],
         "filename": "haos_ova-18.4.qcow2.xz",

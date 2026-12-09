@@ -72378,7 +72378,7 @@
    "VmActionRequest": {
     "properties": {
      "action": {
-      "pattern": "^(start|stop|restart|reboot|pause|resume|force_off|acpi_shutdown)$",
+      "pattern": "^(start|stop|restart|reboot|force_restart|pause|resume|force_off|acpi_shutdown)$",
       "title": "Action",
       "type": "string"
      }
@@ -72411,6 +72411,43 @@
      }
     },
     "title": "VmBackupRequest",
+    "type": "object"
+   },
+   "VmCleanRestartReply": {
+    "description": "A clean restart on its way: the page shows \"Restarting\" and, after wait_seconds, offers\n\"Force restart\".",
+    "properties": {
+     "how": {
+      "description": "\"agent\" (the guest tools reboot it) or \"power_button\" (shut down, then start).",
+      "title": "How",
+      "type": "string"
+     },
+     "restarting": {
+      "default": true,
+      "title": "Restarting",
+      "type": "boolean"
+     },
+     "state": {
+      "description": "The machine's state now (it keeps running while it restarts).",
+      "title": "State",
+      "type": "string"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     },
+     "wait_seconds": {
+      "description": "How long Kiboto waits before it offers Force restart.",
+      "title": "Wait Seconds",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "state",
+     "how",
+     "wait_seconds"
+    ],
+    "title": "VmCleanRestartReply",
     "type": "object"
    },
    "VmClipboardRequest": {
@@ -72712,9 +72749,9 @@
       "title": "Iso Path"
      },
      "name": {
+      "description": "Spaces are fine; not / \\ < > \" or `.",
       "maxLength": 64,
       "minLength": 2,
-      "pattern": "^[a-zA-Z0-9_-]+$",
       "title": "Name",
       "type": "string"
      },
@@ -128258,6 +128295,56 @@
     ],
     "x-required-scopes": [
      "vms:read",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/clean-restart": {
+   "post": {
+    "description": "Restarts the machine cleanly, as a person restarts a computer: through the guest tools when\nthey run inside, else with its power button and a start once it is off (vm_restart). Answers at\nonce; the list says \"restarting\" and, after wait_seconds, offers Force restart (action\n\"force_restart\", the reset button). 409 when the machine is not running.",
+    "operationId": "clean_restart_vm_api_v1_vms__vm_id__clean_restart_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VmCleanRestartReply"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Clean Restart Vm",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
      "system:config"
     ]
    }

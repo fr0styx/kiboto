@@ -412,6 +412,14 @@ def _image_variant() -> str:
     return IMAGE_VARIANT
 
 
+def iso_folder() -> str:
+    """The installer folder as the pages name it: with the machines on a pool, else VM_ISO_DIR.
+    Nothing is made, listed or written (the telemetry that carries it is read every 30 s)."""
+    from backend.services import pool_places
+
+    return pool_places.iso_dir(DATA_DIR) or VM_ISO_DIR or os.path.join(DATA_DIR, "isos")
+
+
 def _get_target_iso_dir() -> str:
     """Returns the primary writable directory for storing ISO images."""
     from backend.services import pool_places

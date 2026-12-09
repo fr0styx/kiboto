@@ -13,7 +13,10 @@ describe('VM names and delete (VMs report 24-25)', () => {
     expect(create).toContain('id="vm-create-name-rule"');
     expect(create).toContain('/^[a-zA-Z0-9_-]{2,64}$/');
     const server = readFileSync(resolve(__dirname, '../../../backend/api/vms.py'), 'utf8');
-    expect(server).toContain('min_length=2, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$"');
+    expect(server).toContain('min_length=2, max_length=64'); // spaces are fine: the rule is vm_names.checked
+    expect(readFileSync(resolve(__dirname, '../../../backend/services/vm_names.py'), 'utf8')).toContain(
+      'NAME_MAX = 64'
+    );
     expect(server).toContain('SNAPSHOT_NAME_PATTERN = r"^[a-zA-Z0-9_-]{1,64}$"');
     expect(src('components/vm/snapshots.js')).toContain('/^[a-zA-Z0-9_-]{1,64}$/');
   });

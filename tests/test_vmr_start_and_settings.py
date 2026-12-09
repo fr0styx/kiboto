@@ -187,15 +187,24 @@ def test_secure_boot_needs_uefi_and_a_stopped_machine(client, auth_headers, monk
     assert client.patch("/api/vms/vm-sb", json={"secure_boot": True}, headers=auth_headers).status_code == 400
 
 
-def test_new_machines_join_the_home_bridge_or_the_private_network(client, auth_headers, monkeypatch):
+def test_new_machines_join_the_private_network_unless_their_catalog_entry_needs_home(client, auth_headers, monkeypatch):
+    """Owner's answer (8 Dec): a new machine is on the private network (it reaches the internet,
+    nothing at home reaches it); a catalog entry that needs the home network (Home Assistant OS)
+    joins the home bridge when there is one."""
     _roomy(monkeypatch)
     from backend.services import vm_net
 
     monkeypatch.setattr(vm_net, "networks", lambda: [{"id": "nat", "kind": "nat"}, {"id": "br1", "kind": "home"}])
-    made = client.post("/api/vms", json={"name": "homeone", "ram_gb": 1}, headers=auth_headers).json()
+    made = client.post("/api/vms", json={"name": "plain one", "ram_gb": 1}, headers=auth_headers).json()
+    assert made["bridge"] == "nat" and made["network"]["mode"] == "nat"
+    made = client.post("/api/vms", json={"name": "hub", "ram_gb": 1, "catalog_id": "haos"}, headers=auth_headers).json()
     assert made["bridge"] == "br1" and made["network"]["mode"] == "bridge"
+    chosen = client.post("/api/vms", json={"name": "asked", "ram_gb": 1, "bridge": "br1"}, headers=auth_headers).json()
+    assert chosen["bridge"] == "br1"  # a network the person chose is kept
     monkeypatch.setattr(vm_net, "networks", lambda: [{"id": "nat", "kind": "nat"}])
-    made = client.post("/api/vms", json={"name": "natone", "ram_gb": 1}, headers=auth_headers).json()
+    made = client.post(
+        "/api/vms", json={"name": "hub two", "ram_gb": 1, "catalog_id": "haos"}, headers=auth_headers
+    ).json()
     assert made["bridge"] == "nat" and made["network"]["note_key"] == "srv.vmx_net_private"
 
 

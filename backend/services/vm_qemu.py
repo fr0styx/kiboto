@@ -35,6 +35,7 @@ from backend.services import (
     pool_places,
     vm_guest,
     vm_host,
+    vm_names,
     vm_net,
     vm_passthrough,
     vm_spice,
@@ -825,7 +826,7 @@ def _build_qemu_cmd(
     else:
         smp_str = str(vcpus_val)
 
-    c = [qemu_bin, "-name", target_vm["name"], "-m", str(ram_mb), "-smp", smp_str]
+    c = [qemu_bin, "-name", vm_names.qemu_name(target_vm["name"]), "-m", str(ram_mb), "-smp", smp_str]
     c.extend(_machine_args(target_vm) + _driver_disc_args(vm_id, target_vm))
     c.extend(["-enable-kvm", "-cpu", "host"] if has_kvm else ["-accel", "tcg", "-cpu", "qemu64"])
     _append_qemu_uefi_and_boot_disks(c, vm_id, vm_dir, target_vm, disk_path)

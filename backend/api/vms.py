@@ -23,7 +23,7 @@ from typing import Annotated, Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from backend import legacy_names, page_key
 from backend.api.pool_first import no_move_under_way, pool_first
@@ -127,8 +127,22 @@ from backend.services.vm_store import (  # noqa: E402, F401
 BRIDGE_PATTERN = r"^[A-Za-z0-9_.-]{2,15}$"  # a Linux interface name, or "nat"
 
 
+def _name_rule(value: str) -> str:
+    """A machine's name by vm_names' rule (spaces are fine); ValueError (a 422) otherwise."""
+    from backend.services import vm_names
+
+    return vm_names.checked(value)
+
+
 class VmCreateRequest(BaseModel):
-    name: str = Field(..., min_length=2, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
+    # what people read; the machine's id (its folder, unit and sockets) is made apart from it
+    name: str = Field(..., min_length=2, max_length=64, description='Spaces are fine; not / \\ < > " or `.')
+
+    @field_validator("name")
+    @classmethod
+    def _name_ok(cls, value: str) -> str:
+        return _name_rule(value)
+
     description: str | None = ""
     os_family: str = Field("linux", pattern="^(linux|windows|bsd|other)$")
     vcpus: int = Field(2, ge=1, le=128)
@@ -238,7 +252,20 @@ class VmSnapshotScheduleRequest(BaseModel):
 
 
 class VmActionRequest(BaseModel):
-    action: str = Field(..., pattern="^(start|stop|restart|reboot|pause|resume|force_off|acpi_shutdown)$")
+    # "force_restart" (and the older "restart" / "reboot") press the reset button; a clean restart
+    # is POST /vms/{id}/clean-restart
+    action: str = Field(..., pattern="^(start|stop|restart|reboot|force_restart|pause|resume|force_off|acpi_shutdown)$")
+
+
+class VmCleanRestartReply(BaseModel):
+    """A clean restart on its way: the page shows "Restarting" and, after wait_seconds, offers
+    "Force restart"."""
+
+    status: str = "ok"
+    state: str = Field(..., description="The machine's state now (it keeps running while it restarts).")
+    restarting: bool = True
+    how: str = Field(..., description='"agent" (the guest tools reboot it) or "power_button" (shut down, then start).')
+    wait_seconds: int = Field(..., description="How long Kiboto waits before it offers Force restart.")
 
 
 def kept_disks(old: list[dict[str, Any]], new: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -453,6 +480,8 @@ def get_vms_telemetry():
         # what the host really has, for the summary in Settings (VMs report 15-17)
         "vhost_net": any(os.path.exists(p) for p in ("/dev/vhost-net", "/host/dev/vhost-net")),
         "bridges": vm_host.scan_bridges(fallback=False),
+        # the real installer folder, named in every ISO text (not an assumed /mnt/user/isos)
+        "iso_dir": vm_host.iso_folder(),
     }
 
 
@@ -756,6 +785,14 @@ def get_host_usb_devices():
     return vm_host.scan_host_usb_devices()
 
 
+def _wants_home(req: VmCreateRequest) -> bool:
+    """Whether a new machine's catalog entry or preset asks for the home network (vm_catalog)."""
+    from backend.services import vm_catalog
+
+    entry = vm_catalog.entry(req.catalog_id or "") or {}
+    return entry.get("network") == "home" or req.preset == "home_assistant"
+
+
 def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
     """A new machine's stored fields from the request, a preset's filled in (vm_presets)."""
     from backend.services import vm_net, vm_presets
@@ -777,9 +814,8 @@ def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
         "iso_path": req.iso_path,
         "driver_iso_path": req.driver_iso_path or None,
         "disk_image_path": req.disk_image_path or None,
-        # the home bridge when there is one, else the private network; "br0" was assumed, and a
-        # machine on a NAS without it fell back without a word
-        "bridge": req.bridge or vm_net.default_network(),
+        # the private network unless the catalog entry or preset asks for the home one (vm_net)
+        "bridge": req.bridge or vm_net.default_network(None, _wants_home(req)),
         "mac": mac,
         "autostart": req.autostart,
         "autostart_order": req.autostart_order,
@@ -1095,6 +1131,16 @@ def get_vm_detail(vm_id: VmId):
     return detail
 
 
+def _renamed(new_name: str) -> str:
+    """A new name by the rule of a first one, or a 400 that says the rule."""
+    from backend.services import vm_names, vm_view
+
+    try:
+        return vm_names.checked(new_name)
+    except vm_names.NameRefused as e:
+        raise vm_view.refusal(400, str(e), "vm_name_bad", e.text_key, {}) from e
+
+
 @router.put("/{vm_id}", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
 @router.patch("/{vm_id}", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
 @vm_qemu.locked
@@ -1125,12 +1171,9 @@ def update_vm(
 
     if req.name is not None and req.name.strip():
         new_name = req.name.strip()
-        # a new name follows the rule of a first one; it goes into the start command and into the
-        # names of backup folders, where a comma or a slash changed them
-        if new_name != target_vm.get("name") and not re.fullmatch(r"[a-zA-Z0-9_-]{2,64}", new_name):
-            raise HTTPException(
-                status_code=400, detail="A name has 2 to 64 letters, digits, hyphens or underscores, and no spaces."
-            )
+        # a new name follows the rule of a first one (vm_names); the id, not the name, names files
+        if new_name != target_vm.get("name"):
+            new_name = _renamed(new_name)
         if any(v["id"] != vm_id and v["name"].lower() == new_name.lower() for v in vms):
             raise HTTPException(status_code=400, detail=f"Virtual machine '{new_name}' already exists.")
         target_vm["name"] = new_name
@@ -1699,6 +1742,9 @@ async def execute_vm_action(
     action = req.action
     current_state = target_vm.get("state", "stopped")
     vnc_port = vm_qemu._get_qemu_vnc_port(vms, vm_id)
+    from backend.services import vm_restart
+
+    vm_restart.end(vm_id)  # any other power action ends a clean restart's wait (its task checks)
     fields: dict[str, Any] = {}
     if action == "start" and current_state == "paused":
         action = "resume"  # "Start" on a frozen machine marked it running while it stayed frozen
@@ -1709,7 +1755,7 @@ async def execute_vm_action(
     elif action in ("stop", "acpi_shutdown"):
         fields = await _shut_down(vm_id, target_vm)
 
-    elif action in ("restart", "reboot"):
+    elif action in ("restart", "reboot", "force_restart"):
         qmp_res = await asyncio.to_thread(vm_qemu._qmp_command, vm_id, "system_reset")
         if "return" not in qmp_res:
             await vm_qemu.async_stop_qemu(vm_id, force=False)
@@ -1787,6 +1833,50 @@ async def restart_vm(
 ):
     """Restarts the target virtual machine."""
     return await execute_vm_action(vm_id, VmActionRequest(action="restart"), principal)
+
+
+@router.post(
+    "/{vm_id}/clean-restart",
+    dependencies=[Depends(require_scope("vms:manage", "system:config"))],
+    response_model=VmCleanRestartReply,
+)
+async def clean_restart_vm(vm_id: VmId):
+    """Restarts the machine cleanly, as a person restarts a computer: through the guest tools when
+    they run inside, else with its power button and a start once it is off (vm_restart). Answers at
+    once; the list says "restarting" and, after wait_seconds, offers Force restart (action
+    "force_restart", the reset button). 409 when the machine is not running."""
+    from backend.services import vm_restart, vm_view
+
+    vms = vm_qemu._load_vms()
+    target_vm = next((v for v in vms if v["id"] == vm_id), None)
+    if not target_vm:
+        raise HTTPException(status_code=404, detail="Virtual machine not found.")
+    alive = await asyncio.to_thread(vm_qemu._is_qemu_process_alive, vm_id)
+    if target_vm.get("state") != "running" or not alive:
+        raise vm_view.refusal(
+            409, "Only a running machine can be restarted. Start it instead.", "vm_not_running",
+            "srv.vmx_restart_not_running", {"name": str(target_vm.get("name") or "")},
+        )  # fmt: skip
+    agent = await asyncio.to_thread(vm_restart.agent_answers, vm_id)
+
+    async def start_again() -> None:
+        fresh = vm_qemu._load_vms()
+        again = next((v for v in fresh if v["id"] == vm_id), None)
+        if again is None:
+            return
+        fields = await _start(vm_id, again, vm_qemu._get_qemu_vnc_port(fresh, vm_id))
+        await asyncio.to_thread(vm_qemu.save_fields, vm_id, fields, ("ssh_port", "shutdown_asked_at"))
+
+    wait = vm_restart.begin(vm_id, agent, start_again)
+    add_event(
+        "info",
+        "VM State Changed",
+        f"VM '{target_vm['name']}' action 'clean_restart' executed.",
+        event_text("vm_state", name=target_vm["name"], action="clean_restart"),
+    )
+    return VmCleanRestartReply(
+        state="running", how=str(wait.get("how") or "power_button"), wait_seconds=vm_store.RESTART_GRACE
+    )
 
 
 @router.get("/{vm_id}/error", dependencies=[Depends(require_scope("vms:read", "system:config"))])

@@ -11459,7 +11459,7 @@ export default {
   "srv.vmx_still_stopping": "Die Maschine fährt noch von ihrem letzten Lauf herunter. Starten Sie sie in ein paar Sekunden erneut.",
   "srv.vmx_must_be_off": "Fahren Sie die Maschine zuerst herunter: Ihre Festplatten dürfen sich beim Kopieren nicht ändern.",
   "srv.vmx_tpm_unreadable": "Der TPM-Zustand der Maschine konnte nicht gelesen werden, daher wurde der Klon nicht erstellt. Starten Sie die Maschine einmal und versuchen Sie es erneut.",
-  "srv.vmx_name_bad": "Ein Name hat 2 bis 64 Buchstaben, Ziffern, Bindestriche oder Unterstriche und keine Leerzeichen.",
+  "srv.vmx_name_bad": "Ein Name hat 2 bis 64 Zeichen. Leerzeichen sind erlaubt, / \\ < > \" und ` nicht.",
   "srv.vmx_name_taken": "Es gibt schon eine Maschine namens {name}.",
   "srv.vmx_no_disk": "Diese Maschine hat noch keine Festplatte. Starten Sie sie einmal und fahren Sie sie dann herunter.",
   "srv.vmx_linked_format": "Ein verknüpfter Klon braucht eine qcow2-Systemfestplatte.",
@@ -14668,4 +14668,5 @@ export default {
   "calw.save": "Änderungen speichern",
   "calw.saved": "Änderungen gespeichert",
   "calw.sp_sub": "Ihre Notizen, Aufgaben und Termine, mit Erinnerungen auf Ihrem Telefon",
+  "srv.vmx_restart_not_running": "{name} läuft nicht und kann daher nicht neu gestartet werden. Starten Sie die Maschine stattdessen.",
 };

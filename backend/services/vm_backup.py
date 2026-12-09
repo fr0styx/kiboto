@@ -48,7 +48,6 @@ from backend.services import pool_places, vm_places, vm_store, vm_tools
 
 _RUNNING: set[str] = set()
 _LOCK = threading.Lock()
-_NAME_OK = re.compile(r"[a-zA-Z0-9_-]{2,64}")
 _OUR_SNAPSHOT = re.compile(r"kb-backup-[0-9a-f]{8}")
 RESTORING_SAID = "The machine is being restored from a backup; start it when that is done."
 
@@ -692,9 +691,12 @@ def _write_all(record: dict[str, Any], vm_dir: str) -> None:
 
 
 def _new_identity(cfg: dict[str, Any], name: str | None, taken: set[str]) -> dict[str, Any]:
-    new_name = (name or f"{cfg.get('name') or 'vm'}-restored").strip()
-    if not _NAME_OK.fullmatch(new_name):
-        raise RestoreRefused("A name has 2 to 64 letters, digits, hyphens or underscores, and no spaces.")
+    from backend.services import vm_names
+
+    try:
+        new_name = vm_names.checked(name or f"{cfg.get('name') or 'vm'}-restored"[-64:])
+    except vm_names.NameRefused as e:
+        raise RestoreRefused(str(e)) from e
     if new_name.lower() in taken:
         raise RestoreRefused(f"Virtual machine '{new_name}' already exists.")
     out = dict(cfg)

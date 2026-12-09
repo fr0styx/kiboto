@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1261 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1262 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1543,6 +1543,7 @@ request and response schemas.
 | `POST` | `/api/v1/vms/{vm_id}/agent/clipboard` | any of `vms:write`, `vms:manage`, `system:config` | Puts text on the guest's clipboard through the machine's clipboard channel (spice-vdagent in the guest) |
 | `POST` | `/api/v1/vms/{vm_id}/backup` | any of `vms:manage`, `system:config` | Starts a backup of the machine as a job ({"job_id"}; progress in the Jobs centre and at /vms/jobs/{job_id}) |
 | `GET` | `/api/v1/vms/{vm_id}/backups` | any of `vms:read`, `system:config` | Lists saved backup archives for target VM |
+| `POST` | `/api/v1/vms/{vm_id}/clean-restart` | any of `vms:manage`, `system:config` | Restarts the machine cleanly, as a person restarts a computer: through the guest tools when they run inside, else with its power button a… |
 | `POST` | `/api/v1/vms/{vm_id}/clone` | any of `vms:manage`, `system:config` | A copy of the machine with its own name and network address ({"vm_id", "job_id"}) |
 | `GET` | `/api/v1/vms/{vm_id}/connection-info` | any of `vms:read`, `system:config` | Returns multi-protocol access credentials (SSH, VNC, Web Console) for a target VM |
 | `GET` | `/api/v1/vms/{vm_id}/console-shares` | any of `vms:manage`, `vms:console`, `system:config` | The machine's links still in force: who made them, until when, opened or not, from where |

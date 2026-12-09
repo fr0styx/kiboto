@@ -402,6 +402,17 @@ def _fresh_video_prepares(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_vm_restarts_and_graphs(monkeypatch):
+    """No clean restart one test began waits in the next (vm_store.RESTARTING, vm_restart._TASKS),
+    and no machine's kept readings (vm_stats._HISTORY) carry over."""
+    from backend.services import vm_restart, vm_stats, vm_store
+
+    monkeypatch.setattr(vm_store, "RESTARTING", {})
+    monkeypatch.setattr(vm_restart, "_TASKS", {})
+    monkeypatch.setattr(vm_stats, "_HISTORY", {})
+
+
+@pytest.fixture(autouse=True)
 def _fresh_offline_copies(monkeypatch):
     """No copy-to-watch-offline job of one test waits in the next (video_offline), nor in the Jobs
     centre, and no test starts its real worker: tests run the queue with run_next()."""

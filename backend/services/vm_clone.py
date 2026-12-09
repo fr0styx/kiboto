@@ -28,9 +28,8 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.config import DATA_DIR, logger
-from backend.services import pool_places, vm_places, vm_store, vm_tools
+from backend.services import pool_places, vm_names, vm_places, vm_store, vm_tools
 
-NAME_RE = re.compile(r"[a-zA-Z0-9_-]{2,64}")
 IMPORT_EXTS = (".ova", ".ovf", ".vmdk", ".vdi", ".vhdx", ".vhd", ".qcow2", ".img", ".raw")
 QEMU_FORMATS = vm_tools.QEMU_FORMATS
 BASES = "_bases"
@@ -123,11 +122,10 @@ def _converter(progress: Progress, cancelled: Callable[[], bool], steps: list[tu
 
 
 def _unique(name: str, vms: list[dict[str, Any]]) -> str:
-    name = name.strip()
-    if not NAME_RE.fullmatch(name):
-        raise CopyRefused(
-            "A name has 2 to 64 letters, digits, hyphens or underscores, and no spaces.", "srv.vmx_name_bad"
-        )
+    try:
+        name = vm_names.checked(name)
+    except vm_names.NameRefused as e:
+        raise CopyRefused(str(e), e.text_key) from e
     if any(str(v.get("name") or "").lower() == name.lower() for v in vms):
         raise CopyRefused(f"Virtual machine '{name}' already exists.", "srv.vmx_name_taken", name=name)
     return name
@@ -390,7 +388,7 @@ def export(vm: dict[str, Any], fmt: str, running: bool, owner: str | None) -> di
     disks = _disks(vm)
     if not disks:
         raise CopyRefused("This machine has no disk yet. Start it once, then shut it down.", "srv.vmx_no_disk")
-    stem = f"{vm.get('name')}-{time.strftime('%Y%m%d-%H%M%S')}"
+    stem = f"{vm_names.file_stem(vm.get('name'), str(vm.get('id') or 'machine'))}-{time.strftime('%Y%m%d-%H%M%S')}"
     out = os.path.join(export_dir(), f"{stem}.{fmt}")
 
     def work(progress: Progress, cancelled: Callable[[], bool]) -> None:
@@ -615,7 +613,7 @@ def import_vm(
     info, sources, unpack = plan_import(real)
     if not sources:
         raise CopyRefused("The machine description names no disk.", "srv.vmx_import_no_disk")
-    name = _unique(name or re.sub(r"[^A-Za-z0-9_-]", "-", str(info.get("name") or "imported"))[:60], vms)
+    name = _unique(name or str(info.get("name") or "imported").strip()[:60], vms)
     vm_id = f"vm-{uuid.uuid4().hex[:8]}"
     vm_dir = _vm_dir(vm_id)
     vm_places.make_own(vm_id)

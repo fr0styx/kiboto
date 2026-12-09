@@ -292,6 +292,10 @@ _RUNNING_QEMU_PROCS: dict[str, dict[str, Any]] = {}
 _LAST_QEMU_ERRORS: dict[str, str] = {}
 _LAST_EXIT_CODES: dict[str, int] = {}  # how each QEMU process ended (C3: one that died unasked is told)
 _STOP_ASKED: set[str] = set()  # machines Kiboto was asked to stop: their end is not "by itself"
+# clean restarts on their way (vm_restart): vm_id -> {"token", "how", "asked_at", "late"}; in memory
+# only, so a restart Kiboto itself no longer runs (it was restarted) is not shown as one
+RESTARTING: dict[str, dict[str, Any]] = {}
+RESTART_GRACE = 120  # seconds a clean restart may take before "Force restart" is offered
 # machines being moved into a dataset of their own (vm_places, ADR 0015): they don't start meanwhile
 MOVING: set[str] = set()
 MOVING_SAID = "The machine is being moved into its own dataset; start it when that is done."

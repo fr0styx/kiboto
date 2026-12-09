@@ -11459,7 +11459,7 @@ export default {
   "srv.vmx_still_stopping": "The machine is still stopping from its last run. Start it again in a few seconds.",
   "srv.vmx_must_be_off": "Shut the machine down first: its disks must hold still while they are copied.",
   "srv.vmx_tpm_unreadable": "The machine's TPM state could not be read, so the clone was not made. Start the machine once and try again.",
-  "srv.vmx_name_bad": "A name has 2 to 64 letters, digits, hyphens or underscores, and no spaces.",
+  "srv.vmx_name_bad": "A name has 2 to 64 characters. Spaces are fine; / \\ < > \" and ` are not.",
   "srv.vmx_name_taken": "There is already a machine called {name}.",
   "srv.vmx_no_disk": "This machine has no disk yet. Start it once, then shut it down.",
   "srv.vmx_linked_format": "A linked clone needs a qcow2 system disk.",
@@ -14668,4 +14668,5 @@ export default {
   "calw.save": "Save changes",
   "calw.saved": "Changes saved",
   "calw.sp_sub": "Your notes, tasks and events, with reminders on your phone",
+  "srv.vmx_restart_not_running": "{name} is not running, so it can't be restarted. Start it instead.",
 };

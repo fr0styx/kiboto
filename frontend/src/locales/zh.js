@@ -11459,7 +11459,7 @@ export default {
   "srv.vmx_still_stopping": "这台虚拟机仍在结束上一次运行。请过几秒钟再启动它。",
   "srv.vmx_must_be_off": "请先关闭虚拟机：复制期间磁盘不能变化。",
   "srv.vmx_tpm_unreadable": "无法读取虚拟机的 TPM 状态，因此未创建克隆。请先启动一次虚拟机，然后重试。",
-  "srv.vmx_name_bad": "名称由 2 到 64 个字母、数字、连字符或下划线组成，不含空格。",
+  "srv.vmx_name_bad": "名称为 2 到 64 个字符。可以有空格，但不能有 / \\ < > \" 和 `。",
   "srv.vmx_name_taken": "已有名为 {name} 的虚拟机。",
   "srv.vmx_no_disk": "这台虚拟机还没有磁盘。请先启动一次，再关闭。",
   "srv.vmx_linked_format": "链接克隆需要 qcow2 格式的系统盘。",
@@ -14668,4 +14668,5 @@ export default {
   "calw.save": "保存更改",
   "calw.saved": "更改已保存",
   "calw.sp_sub": "你的笔记、任务和活动，并在手机上提醒你",
+  "srv.vmx_restart_not_running": "{name} 没有在运行，所以无法重启。请直接启动它。",
 };

@@ -133,15 +133,18 @@ def test_an_extra_disk_never_gets_the_system_disks_file():
 def test_a_new_name_follows_the_rule_and_none_removes_the_installer_image(client, auth_headers, machines):
     machines["alive"].clear()
     machines["write"]({"id": "vm-a", "name": "alpha", "state": "stopped", "iso_path": "/mnt/user/isos/a.iso"})
-    from fastapi import HTTPException
+    from starlette.exceptions import HTTPException
 
     def update(**fields):  # the function itself: the route's answer wants a complete machine
         return vms_api.update_vm("vm-a", vms_api.VmUpdateRequest(**fields), principal=None)
 
-    for bad in ("my pc", "a,b", "a/b", "x"):
+    for bad in ("a/b", "x", "a\\b", 'say "hi"', "<b>", "a\tb"):
         with pytest.raises(HTTPException) as refused:
             update(name=bad)
         assert refused.value.status_code == 400, bad
+    update(name="  Mum's PC, upstairs  ")  # spaces and commas are fine now; the ends are trimmed
+    assert machines["read"]()["vm-a"]["name"] == "Mum's PC, upstairs"
+    assert machines["read"]()["vm-a"]["id"] == "vm-a"  # the id (its folder, unit, sockets) stays
     update(name="alpha-2")
     assert machines["read"]()["vm-a"]["name"] == "alpha-2"
     assert machines["read"]()["vm-a"]["iso_path"] == "/mnt/user/isos/a.iso"  # not sent: no change

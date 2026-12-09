@@ -139,6 +139,22 @@ def _ip(vm: dict[str, Any], running: bool) -> str | None:
     return vm_guest._cached_vm_ip(vm) or (vm_guest._resolve_vm_ip_by_mac(mac) if mac else None) or None
 
 
+def restart_view(vm_id: str, now: float | None = None) -> dict[str, Any]:
+    """While a clean restart runs (vm_restart): {"restarting", "restart_how", "restart_late"}; late
+    once it has waited RESTART_GRACE seconds, when the page offers "Force restart". {} otherwise."""
+    import time
+
+    wait = vm_store.RESTARTING.get(vm_id)
+    if not wait:
+        return {}
+    waited = (time.time() if now is None else now) - float(wait.get("asked_at") or 0)
+    return {
+        "restarting": True,
+        "restart_how": wait.get("how") or "power_button",
+        "restart_late": bool(wait.get("late")) or waited >= vm_store.RESTART_GRACE,
+    }
+
+
 def light(vm: dict[str, Any], running: bool) -> dict[str, Any]:
     """What a refresh of the list needs, cheaply."""
     ip = _ip(vm, running)
@@ -149,6 +165,7 @@ def light(vm: dict[str, Any], running: bool) -> dict[str, Any]:
         network=vm_net.view(vm, running),
         stats=vm_stats.stats(vm) if running else None,
     )
+    out.update(restart_view(str(vm.get("id") or "")))
     return out
 
 
@@ -177,6 +194,8 @@ def full(vm: dict[str, Any], running: bool) -> dict[str, Any]:
     out["ssh_command"] = ssh_command(vm, out["ip"])
     out["clipboard"] = {"channel": bool(vm.get("clipboard_channel"))}
     out["disk_bus"] = vm.get("disk_bus") or "virtio"
+    # the readings kept while Kiboto runs, so a machine's page draws its graphs at once
+    out["stats_history"] = vm_stats.history(str(vm.get("id") or "")) if running else None
     return out
 
 

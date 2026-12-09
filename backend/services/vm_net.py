@@ -111,10 +111,18 @@ def networks(
     return [{"id": NAT, "kind": "nat"}, *found]
 
 
-def default_network(nets: list[dict[str, Any]] | None = None) -> str:
-    """For a new machine: the home bridge when there is one, else the private network."""
+def home_network(nets: list[dict[str, Any]] | None = None) -> str:
+    """The home bridge when there is one, else the private network."""
     nets = networks() if nets is None else nets
     return next((n["id"] for n in nets if n.get("kind") == "home"), NAT)
+
+
+def default_network(nets: list[dict[str, Any]] | None = None, wants_home: bool = False) -> str:
+    """For a new machine: the private network (it reaches the internet, nothing at home reaches it).
+    A machine whose catalog entry or preset needs the home network (Home Assistant OS finds lights
+    and speakers only there) gets the home bridge when there is one. Machines made before keep the
+    network they have."""
+    return home_network(nets) if wants_home else NAT
 
 
 def valid_choice(choice: str, nets: list[dict[str, Any]] | None = None) -> bool:

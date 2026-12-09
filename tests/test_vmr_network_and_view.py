@@ -43,8 +43,10 @@ def test_networks_put_the_home_bridge_first_and_default_to_it(net):
     nets = vm_net.networks(str(net), route_iface="", own_dir=str(net), tun_ok=True)
     assert nets[0] == {"id": "nat", "kind": "nat"}
     assert nets[1] == {"id": "br0", "kind": "home"} and {"id": "virbr0", "kind": "other"} in nets
-    assert vm_net.default_network(nets) == "br0"
-    assert vm_net.default_network([{"id": "nat", "kind": "nat"}, {"id": "virbr0", "kind": "other"}]) == "nat"
+    assert vm_net.home_network(nets) == "br0"
+    assert vm_net.default_network(nets) == "nat"  # a new machine is private unless it needs home
+    assert vm_net.default_network(nets, wants_home=True) == "br0"
+    assert vm_net.home_network([{"id": "nat", "kind": "nat"}, {"id": "virbr0", "kind": "other"}]) == "nat"
 
 
 def test_a_bridge_kiboto_cannot_join_here_says_why(net, tmp_path, monkeypatch):
@@ -55,7 +57,7 @@ def test_a_bridge_kiboto_cannot_join_here_says_why(net, tmp_path, monkeypatch):
     assert {"id": "virbr0", "kind": "other"} in nets
     no_tun = vm_net.networks(str(net), route_iface="", own_dir=str(net), tun_ok=False)
     assert all(n.get("why") == "no_tun" for n in no_tun[1:]) and no_tun[0] == {"id": "nat", "kind": "nat"}
-    assert vm_net.default_network(nets) == "br0"  # still what a new machine is set to; the form says why
+    assert vm_net.default_network(nets, wants_home=True) == "br0"  # still what it is set to; the form says why
     tun = tmp_path / "tun"
     assert vm_net.tun_usable(str(tun)) is False
     tun.write_text("")
