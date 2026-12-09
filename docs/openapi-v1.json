@@ -107596,7 +107596,7 @@
   },
   "/api/v1/offsite/repos/{repo_id}/restore-settings": {
    "post": {
-    "description": "Brings back a settings copy from this backup; Kiboto restarts to apply it when Docker\nstarts it again by itself (RES-7). Kiboto OS: with your own password too (409\nadmin_password_needed until then): the root service then takes the restored administrators.",
+    "description": "Brings back a settings copy from this backup; Kiboto restarts to apply it when Docker\nstarts it again by itself (RES-7). Kiboto OS: with your own password too (409\nadmin_password_needed until then): the root service then takes the restored administrators.\nA second restore while one is checked or waits answers 409 restore_busy.",
     "operationId": "restore_settings_api_v1_offsite_repos__repo_id__restore_settings_post",
     "parameters": [
      {
@@ -122057,7 +122057,7 @@
   },
   "/api/v1/system/restore": {
    "post": {
-    "description": "Restores configuration from a zip archive. Kiboto OS: with your own password too, in the\nX-Current-Password header (409 admin_password_needed until then): the root service then takes\nthe restored administrators when the backup is applied (restore_permit).",
+    "description": "Restores configuration from a zip archive. Kiboto OS: with your own password too, in the\nX-Current-Password header (409 admin_password_needed until then): the root service then takes\nthe restored administrators when the backup is applied (restore_permit). A second restore\nwhile one is checked or waits answers 409 restore_busy.",
     "operationId": "restore_backup_api_v1_system_restore_post",
     "responses": {
      "200": {

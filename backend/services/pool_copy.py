@@ -482,6 +482,16 @@ def look_in_door(user: str, recovery_key: str = "") -> list[dict[str, Any]]:
 STARTED = ".started"  # beside the mark: the start that ran with it
 
 
+def mark_adopted(install: str = "") -> None:
+    """After settings that bring another install's data key were staged (a copy on the pools, an
+    off-site settings copy): the next start drops the search index encrypted with the key replaced,
+    builds it again, and takes the restored pools as its own (ADOPT_FLAG)."""
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(os.path.join(DATA_DIR, ADOPT_FLAG + STARTED))  # an earlier restore's: this one runs too
+    with open(os.path.join(DATA_DIR, ADOPT_FLAG), "w", encoding="utf-8") as f:
+        f.write(install)
+
+
 def drop_index_after_restore(data_dir: str = "") -> bool:
     """At the start after settings were brought back from a pool copy: the AI search index of the
     install they replaced is encrypted under a key this machine no longer has. It is dropped, and
@@ -570,10 +580,7 @@ def restore(key: str, typed_recovery_key: str, user_id: str = "", password: str 
     first_run.clear()  # the settings coming back have their own people and passwords
     if os.path.exists(config.initial_password_file()):
         os.remove(config.initial_password_file())
-    with contextlib.suppress(FileNotFoundError):
-        os.remove(os.path.join(DATA_DIR, ADOPT_FLAG + STARTED))  # an earlier restore's: this one runs too
-    with open(os.path.join(DATA_DIR, ADOPT_FLAG), "w", encoding="utf-8") as f:
-        f.write(note.get("install", ""))
+    mark_adopted(note.get("install", ""))
     logger.warning(
         "[PoolCopy] The settings of %s (from pool %s) are staged; they apply at the next start",
         note["name"],

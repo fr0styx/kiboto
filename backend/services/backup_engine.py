@@ -19,6 +19,7 @@ import threading
 import time
 import uuid
 import zipfile
+from collections.abc import Callable, Iterator
 from typing import Any, BinaryIO, Optional
 
 from backend import legacy_names
@@ -118,6 +119,8 @@ def _wanted(rel_path: str, size: int) -> bool:
         return False
     if len(parts) == 1 and name in BACKUP_EXCLUSIONS:
         return False
+    if _a_log(parts):
+        return False
     if rel_path.startswith(OWN_WALLPAPERS):  # wallpapers/.people/<account>/<picture> only
         return len(parts) == 4 and not name.startswith(".") and name.lower().endswith(OWN_WALLPAPER_SUFFIXES)
     if name.endswith(SKIP_SUFFIXES) or name.startswith((".tmp-", ".DS_Store")):
@@ -125,6 +128,18 @@ def _wanted(rel_path: str, size: int) -> bool:
     if parts[0] == VM_DIR:
         return name.endswith(VM_KEEP_SUFFIXES) and size <= VM_MAX_FILE_BYTES
     return True
+
+
+LOGS_DIR = "logs"  # Kiboto's own logs (logging_config): this machine's, never in a backup
+
+
+def _a_log(parts: list[str]) -> bool:
+    """A log of this machine's: Kiboto's logs folder, or root's logs in the data folder (the host
+    door's audit log and its rotated copies). Never in a backup, never put back by a restore: another
+    machine's copy replaced root's audit log, which the door then removed as not its own."""
+    from backend.services.web_user import is_roots_log
+
+    return (parts[0] == LOGS_DIR and len(parts) > 1) or (len(parts) == 1 and is_roots_log(parts[0]))
 
 
 class _OwnWallpaperBudget:
@@ -454,6 +469,37 @@ _KEPT = ".kiboto-before"  # in the staged folder: the files a restore replaces, 
 _ROOTS_OWN = (("samba", "private"),)  # Kiboto OS: Samba's private folder is root's (web_user.SAMBA_PRIVATE)
 
 
+class RestoreBusy(RuntimeError):
+    """Another settings restore is being checked, or one waits for the next start: two at once
+    wrote into the same staged folder. Answered 409 restore_busy."""
+
+
+BUSY = "Another settings restore is under way or waits for the next start. Apply or discard it first."
+_RESTORING = threading.Lock()  # one settings restore at a time in this process
+
+
+def claim_restore(data_dir: str = "") -> Callable[[], None]:
+    """Taken before a settings restore asks for anything (the root service's permit included) and
+    held while it is checked and staged; returns what gives it back. RestoreBusy when another one
+    is under way, or one already waits in the staged folder (Discard or Restart now first)."""
+    if not _RESTORING.acquire(blocking=False):
+        raise RestoreBusy(BUSY)
+    if os.path.isdir(os.path.join(data_dir or DATA_DIR, STAGED_RESTORE_DIR)):
+        _RESTORING.release()
+        raise RestoreBusy(BUSY)
+    return _RESTORING.release
+
+
+@contextlib.contextmanager
+def one_restore(data_dir: str = "") -> Iterator[None]:
+    """claim_restore for a with block."""
+    release = claim_restore(data_dir)
+    try:
+        yield
+    finally:
+        release()
+
+
 class RestoreNotApplied(RuntimeError):
     """A staged settings restore that was not applied: nothing of it is in place, it still waits, and
     the next start tries again. The message names the file that stopped it."""
@@ -461,8 +507,9 @@ class RestoreNotApplied(RuntimeError):
 
 def _restore_plan(staged: str, data_dir: str, files: list[Any]) -> tuple[list[tuple[str, str, str]], list[str]]:
     """(rel, staged file, place) for each staged file, and what is left out: root's own folders on
-    Kiboto OS (Samba's accounts come back at each person's sign-in there), a name that leaves the
-    data folder or the staged folder's own bookkeeping."""
+    Kiboto OS (Samba's accounts come back at each person's sign-in there), this machine's logs (a
+    backup made before they were left out holds them), a name that leaves the data folder or the
+    staged folder's own bookkeeping."""
     from backend import runtime
 
     plan, left = [], []
@@ -474,6 +521,7 @@ def _restore_plan(staged: str, data_dir: str, files: list[Any]) -> tuple[list[tu
             os.path.isabs(rel)
             or ".." in parts
             or parts[0] in (_KEPT, STAGED_FAILED, STAGED_MANIFEST)
+            or _a_log(parts)
             or runtime.managed_host()
             and any(tuple(parts[: len(r)]) == r for r in _ROOTS_OWN)
         ):
@@ -634,7 +682,7 @@ def apply_staged_restore(data_dir: str) -> list[str]:
 
 
 def restore_backup_archive(
-    archive_file: BinaryIO, passphrase: str = "", snapshot: bool = True, staged: bool = False
+    archive_file: BinaryIO, passphrase: str = "", snapshot: bool = True, staged: bool = False, replace: bool = False
 ) -> dict[str, Any]:
     """Validates and restores a configuration backup into DATA_DIR.
 
@@ -643,7 +691,8 @@ def restore_backup_archive(
     data to data/backups/pre-update/ first; and ends every session afterwards.
 
     `staged` extracts into data/.restore-staged; the next start swaps it in before any database
-    is opened, so a restore never writes over files the running app has open (REL-3).
+    is opened, so a restore never writes over files the running app has open (REL-3). The folder is
+    made anew: RestoreBusy when one is there already, unless `replace` (a takeover's own copy).
     """
     target_dir = os.path.abspath(DATA_DIR)
     os.makedirs(target_dir, exist_ok=True)
@@ -678,6 +727,8 @@ def restore_backup_archive(
 
         _check_archive_schema(z, {m.filename for m in selected})
 
+        if staged and not replace and os.path.isdir(os.path.join(target_dir, STAGED_RESTORE_DIR)):
+            raise RestoreBusy(BUSY)  # before the snapshot below
         snapshot_path = None
         if snapshot:
             try:
@@ -689,11 +740,21 @@ def restore_backup_archive(
 
         if staged:
             stage_dir = os.path.join(target_dir, STAGED_RESTORE_DIR)
-            shutil.rmtree(stage_dir, ignore_errors=True)
-            os.makedirs(stage_dir, mode=0o700)
-            for member in selected:
-                z.extract(member, stage_dir)
-            atomic_write_json(os.path.join(stage_dir, STAGED_MANIFEST), [m.filename for m in selected])
+            if replace:
+                shutil.rmtree(stage_dir, ignore_errors=True)
+            try:
+                os.mkdir(stage_dir, 0o700)  # one staging at a time, also between processes
+            except FileExistsError:
+                raise RestoreBusy(BUSY) from None
+            done = False
+            try:
+                for member in selected:
+                    z.extract(member, stage_dir)
+                atomic_write_json(os.path.join(stage_dir, STAGED_MANIFEST), [m.filename for m in selected])
+                done = True
+            finally:
+                if not done:
+                    shutil.rmtree(stage_dir, ignore_errors=True)  # nothing half staged is left to apply
             logger.info("[BACKUP] Staged %s file(s); they are applied at the next start.", len(selected))
             return {"restored": len(selected), "snapshot": snapshot_path, "staged": True}
 

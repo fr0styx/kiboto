@@ -309,10 +309,21 @@ def _load_events():
         entries = sorted(fresh + stored, key=lambda e: (e.get("last_ts") or e.get("ts") or 0, e["id"]), reverse=True)
         top += len(fresh)
     with Z_STATE.lock:
-        Z_STATE.event_log = entries[:EVENT_KEEP]
-        _event_next_id = max([top] + [int(e.get("id") or 0) for e in entries]) + 1
+        # entries made at this start before the list was read (a settings restore that could not be
+        # applied): kept, after the stored ones, under new numbers; the list read here replaced them
+        early = sorted(
+            (e for e in Z_STATE.event_log if e.get("id") in _event_unsaved),
+            key=lambda e: (e.get("ts") or 0, int(e.get("id") or 0)),
+        )
+        next_id = max([top] + [int(e.get("id") or 0) for e in entries]) + 1
+        carried = [{**e, "id": next_id + n} for n, e in enumerate(early)]
+        Z_STATE.event_log = (carried[::-1] + entries)[:EVENT_KEEP]
+        _event_next_id = next_id + len(carried)
         _event_unsaved.clear()
+        _event_unsaved.update({e["id"]: e for e in carried})
         _event_recent.clear()
+    if carried:
+        _persist_events_soon(EVENT_FLUSH_SECS)
 
 
 # The event file is written at most every few seconds, not on every event (PERF-27). An unchanged

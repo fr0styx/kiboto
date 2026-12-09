@@ -14069,6 +14069,7 @@ export default {
   "err.invalid_job_id": "That task isn't known.",
   "err.recovery_key": "That is not the recovery key.",
   "err.recovery_key_needed": "Type the recovery key of the machine these settings come from.",
+  "err.restore_busy": "Another settings restore is under way or waits for the next start. Apply or discard it first.",
   "err.boot_promote": "The copy couldn't be made the main system. The next start uses the current system.",
   "err.ssh_admin": "SSH sign-in for the administrator can't be changed like that.",
   "err.restored_settings": "The restored settings can't be used that way.",

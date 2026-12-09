@@ -18,7 +18,7 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, Field
 
-from backend import legacy_names, owned
+from backend import legacy_names, owned, runtime
 from backend import settings as _settings
 from backend.config import DATA_DIR, POOL_PATH, docker_sock, logger
 from backend.config import docker_sock as _docker_sock_path
@@ -539,10 +539,14 @@ class SambaEngine:
 
     def __init__(self):
         make_dirs(SAMBA_DIR)  # the web user's, also when the host door makes it (Samba's private folder stays root's)
-        private_dir = os.path.join(SAMBA_DIR, "private")
-        with contextlib.suppress(OSError):
-            os.makedirs(private_dir, mode=0o700, exist_ok=True)
-            os.chmod(private_dir, 0o700)
+        if not runtime.without_root():
+            # Samba's private folder is root's, 0700 (smbd insists). The web process without root never
+            # makes it: one it made at its first start was its own, and smbd refused it until the door's
+            # next start put it right. The door and smbd make it themselves (web_user.keep_roots_own).
+            private_dir = os.path.join(SAMBA_DIR, "private")
+            with contextlib.suppress(OSError):
+                os.makedirs(private_dir, mode=0o700, exist_ok=True)
+                os.chmod(private_dir, 0o700)
         self._shares: dict[str, SambaShareConfig] = {}
         self._load_shares()
         self.sync_sidecar_policy()

@@ -218,6 +218,12 @@ where root acts (December 2026):
   whole or not at all, and one that could not be applied says so in the journal, the event log and
   on the Backup card: Samba's folder, made by the door at a fresh install's first start, had
   stopped one half way without a word (December 2026).
+  The web process never makes Samba's private folder (the door and smbd do), and root's logs in
+  the data folder (the door's audit log, Kiboto's logs folder) are never in a settings backup and
+  never put back by a restore: another machine's copy had replaced root's audit log, which the door
+  then removed as not its own, with the lines of the restore itself. One settings restore at a
+  time: a second one while one is checked or waits for the next start is refused (409
+  restore_busy) before anything is asked, so it never takes the first one's permit away.
 
 ## Risks
 

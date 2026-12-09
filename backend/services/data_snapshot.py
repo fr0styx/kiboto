@@ -193,6 +193,18 @@ def take_snapshot(
     root = root or snapshot_root(data_dir)
     safe_label = "".join(c if c.isalnum() or c in ".-_" else "_" for c in label)[:40]
     dest = _new_folder(root, time.strftime("%Y%m%d-%H%M%S") + (f"-{safe_label}" if safe_label else ""))
+    copied = -1
+    try:
+        copied = _fill(dest, root, data_dir, label, extra)
+    finally:
+        if copied < 0:
+            shutil.rmtree(dest, ignore_errors=True)  # never a half-made copy that looks like a way back
+    _prune(root, protect, keep)
+    logger.info("[Snapshot] Saved %s item(s) to %s", copied, dest)
+    return dest
+
+
+def _fill(dest: str, root: str, data_dir: str, label: str, extra: dict[str, Any] | None) -> int:
     os.chmod(root, 0o700)
 
     files: list[str] = []
@@ -225,9 +237,7 @@ def take_snapshot(
         logger.info("[Snapshot] Left out %s file(s) that aren't Kiboto's: %s", len(left_out), ", ".join(left_out))
     manifest = {"created_at": time.time(), "label": label, "files": files, "left_out": left_out, **(extra or {})}
     atomic_write_json(os.path.join(dest, MANIFEST), manifest, indent=2)
-    _prune(root, protect, keep)
-    logger.info("[Snapshot] Saved %s item(s) to %s", len(files), dest)
-    return dest
+    return len(files)
 
 
 def _prune(root: str, protect: str | None = None, keep_count: int = KEEP) -> None:

@@ -155,6 +155,11 @@ const MESSAGES = {
   invalid_app_name: () => t('err.invalid_app_name', "That isn't an app name Kiboto can use."),
   invalid_job_id: () => t('err.invalid_job_id', "That task isn't known."),
   recovery_key: () => t('err.recovery_key', 'That is not the recovery key.'),
+  restore_busy: () =>
+    t(
+      'err.restore_busy',
+      'Another settings restore is under way or waits for the next start. Apply or discard it first.'
+    ),
   recovery_key_needed: () =>
     t('err.recovery_key_needed', 'Type the recovery key of the machine these settings come from.'),
   boot_promote: () =>

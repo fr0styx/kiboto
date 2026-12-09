@@ -116,6 +116,7 @@ export default {
   "err.remote_not_confirmed": "无法确认另一台机器：它没有响应，或者它的身份（SSH 主机密钥）与预期不符。",
   "err.removed": "这已从 Kiboto 中移除。",
   "err.request_failed": "请求未能完成。",
+  "err.restore_busy": "另一项设置恢复正在进行或正在等待下次启动。请先应用或放弃它。",
   "err.restored_settings": "恢复的设置不能这样使用。",
   "err.rights_not_changed": "部分项目的权限无法更改。",
   "err.role_too_high": "你不能授予他人超过自己的权限。",

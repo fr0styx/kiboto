@@ -151,6 +151,15 @@ def read_version(path: str) -> int:
         conn.close()
 
 
+def _set_aside(path: str, why: str) -> str:
+    """A rebuildable database moved aside with its -wal and -shm; the next open makes it anew."""
+    aside = f"{path}.{why}-{int(time.time())}"
+    for suffix in ("", "-wal", "-shm"):
+        if os.path.exists(path + suffix):
+            os.replace(path + suffix, aside + suffix)
+    return aside
+
+
 def check_versions(data_dir: str = "") -> list[str]:
     """Raises NewerDatabaseError for a newer non-rebuildable database. Returns moved-aside paths."""
     base = data_dir or config.DATA_DIR
@@ -167,10 +176,7 @@ def check_versions(data_dir: str = "") -> list[str]:
         if found <= known:
             continue
         if rebuildable:
-            aside = f"{path}.newer-v{found}-{int(time.time())}"
-            for suffix in ("", "-wal", "-shm"):
-                if os.path.exists(path + suffix):
-                    os.replace(path + suffix, aside + suffix)
+            aside = _set_aside(path, f"newer-v{found}")
             logger.warning(
                 "[DB Schema] %s is schema v%s (this version knows v%s); moved aside to rebuild", name, found, known
             )
@@ -224,6 +230,10 @@ def stamp_versions(data_dir: str = "") -> None:
             # an encrypted AI database without its key: the AI features wait for the key
             logger.warning("[DB Schema] Could not open %s to migrate it: %s", name, e)
         except sqlite3.Error as e:
+            if name in REBUILDABLE:  # the search index under a key replaced by a restore: built again
+                _set_aside(path, "unreadable")
+                logger.warning("[DB Schema] %s could not be opened (%s); moved aside to rebuild", name, e)
+                continue
             # ARC-30: never run on a half-migrated database; the migration rolled back, so
             # starting the previous version (or restoring the pre-update snapshot) is safe
             raise RuntimeError(

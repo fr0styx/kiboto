@@ -22,6 +22,7 @@ from backend.hardware.pal_storage import PlatformCapabilityError, get_storage_pl
 from backend.logging_config import in_this_request
 from backend.paging import PageParams
 from backend.services.backup_engine import (
+    RestoreBusy,
     delete_backup_job,
     execute_backup_job,
     generate_backup_zip_stream,
@@ -151,10 +152,23 @@ def _safe_restore_archive(path: str, passphrase: str = "") -> dict:
 async def restore_backup(request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Restores configuration from a zip archive. Kiboto OS: with your own password too, in the
     X-Current-Password header (409 admin_password_needed until then): the root service then takes
-    the restored administrators when the backup is applied (restore_permit)."""
+    the restored administrators when the backup is applied (restore_permit). A second restore
+    while one is checked or waits answers 409 restore_busy."""
+    from backend.services import backup_engine, restore_permit
+
+    try:  # before anything is asked: a second restore never takes the first one's permit away
+        release = backup_engine.claim_restore()
+    except backup_engine.RestoreBusy as e:
+        raise ApiError(409, str(e), "restore_busy") from None
+    try:
+        return await _restore_upload(request, principal, typed=request.headers.get("x-current-password", ""))
+    finally:
+        release()
+
+
+async def _restore_upload(request: Request, principal: AuthenticatedPrincipal, typed: str) -> Any:
     from backend.services import restore_permit
 
-    typed = request.headers.get("x-current-password", "")
     if (refused := await asyncio.to_thread(restore_permit.asked, principal.user_id or "", typed)) is not None:
         return refused
     tmp_path = None
@@ -188,6 +202,8 @@ async def restore_backup(request: Request, principal: AuthenticatedPrincipal = D
         }
     except zipfile.BadZipFile:
         raise HTTPException(status_code=400, detail="Invalid zip archive") from None
+    except RestoreBusy as e:  # staged by another process meanwhile
+        raise ApiError(409, str(e), "restore_busy") from None
     except ValueError as ve:
         raise ApiError(400, str(ve), "backup_refused", text=getattr(ve, "text", None)) from ve
     except Exception as e:

@@ -116,6 +116,7 @@ export default {
   "err.remote_not_confirmed": "Der andere Rechner konnte nicht bestätigt werden: Er hat nicht geantwortet, oder seine Identität (SSH-Hostschlüssel) ist nicht die erwartete.",
   "err.removed": "Das wurde aus Kiboto entfernt.",
   "err.request_failed": "Die Anfrage konnte nicht abgeschlossen werden.",
+  "err.restore_busy": "Eine andere Wiederherstellung der Einstellungen läuft gerade oder wartet auf den nächsten Start. Übernehmen oder verwerfen Sie diese zuerst.",
   "err.restored_settings": "Die wiederhergestellten Einstellungen können so nicht verwendet werden.",
   "err.rights_not_changed": "Die Rechte einiger Einträge konnten nicht geändert werden.",
   "err.role_too_high": "Sie können niemandem mehr Rechte geben, als Sie selbst haben.",

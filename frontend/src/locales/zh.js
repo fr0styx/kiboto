@@ -14069,6 +14069,7 @@ export default {
   "err.invalid_job_id": "找不到这个任务。",
   "err.recovery_key": "这不是恢复密钥。",
   "err.recovery_key_needed": "请输入这些设置来源机器的恢复密钥。",
+  "err.restore_busy": "另一项设置恢复正在进行或正在等待下次启动。请先应用或放弃它。",
   "err.boot_promote": "无法把这个副本设为主系统。下次启动将使用当前系统。",
   "err.ssh_admin": "不能这样更改管理员的 SSH 登录。",
   "err.restored_settings": "恢复的设置不能这样使用。",

@@ -135,7 +135,7 @@ def _stage(folders: list[str], bring: tuple[str, ...] = ()) -> dict[str, Any]:
     manifest = os.path.join(staged, be.STAGED_MANIFEST)
     try:
         with open(os.path.join(ha_state.DIR, ha_state.COPY), "rb") as f:
-            be.restore_backup_archive(f, passphrase=opens, snapshot=True, staged=True)
+            be.restore_backup_archive(f, passphrase=opens, snapshot=True, staged=True, replace=True)
         found = _read_staged(staged, manifest)
         if "users.db" not in found["keep"]:
             raise ValueError("it has no people in it")

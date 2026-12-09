@@ -14069,6 +14069,7 @@ export default {
   "err.invalid_job_id": "Esa tarea no se conoce.",
   "err.recovery_key": "Esa no es la clave de recuperación.",
   "err.recovery_key_needed": "Escribe la clave de recuperación de la máquina de la que vienen estos ajustes.",
+  "err.restore_busy": "Hay otra restauración de ajustes en curso o esperando al próximo arranque. Aplícala o descártala primero.",
   "err.boot_promote": "No se pudo convertir la copia en el sistema principal. El próximo arranque usará el sistema actual.",
   "err.ssh_admin": "El inicio de sesión SSH del administrador no se puede cambiar así.",
   "err.restored_settings": "Los ajustes restaurados no se pueden usar así.",

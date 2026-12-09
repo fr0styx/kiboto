@@ -1192,6 +1192,14 @@ On Kiboto OS, settings from an off-site backup can be brought back on a new mach
 
 Restoring settings found on the drives with a wrong password no longer leaves a copy of today's settings behind, and a second try at once no longer fails.
 
+On Kiboto OS, settings from an off-site backup now come back on a new machine: the restore no longer stops with "file is not a database", and Kiboto no longer fails to start afterwards because of the old search index, which is now built again.
+
+A settings restore that could not be applied is now shown in the activity log after the restart.
+
+Settings backups no longer contain the machine's own logs, so a restore no longer replaces the root service's audit log with another machine's.
+
+Starting a second settings restore while one is under way or waiting for a restart is now refused with a message, instead of mixing the two.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

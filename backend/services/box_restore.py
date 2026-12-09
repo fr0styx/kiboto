@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import signal
+import sqlite3
 import tempfile
 import threading
 import time
@@ -227,6 +228,11 @@ def restore_settings(
             except PermissionError:
                 discard_staged_restore(DATA_DIR)  # the root service refused the password: nothing comes back
                 raise
+            from backend.services import pool_copy
+
+            # the search index is encrypted with the key just replaced: the next start drops it and
+            # builds it again, and takes the restored pools as its own (as a settings copy on the pools)
+            pool_copy.mark_adopted()
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     from backend.services import box_restore_apps
@@ -254,13 +260,21 @@ def _data_key(folder: str, typed: str) -> tuple[dict[str, Any], str]:
 
 
 def _stage(found: str, passphrase: str, data_key: str) -> dict[str, Any]:
+    """Today's settings saved first, under this machine's own key, then the copy staged under its
+    own data key (as pool_copy._stage). The snapshot taken under the copy's key could not open this
+    machine's AI databases ("file is not a database")."""
     from backend import db_crypto
     from backend.services.backup_engine import restore_backup_archive
+    from backend.services.data_snapshot import take_snapshot
 
+    try:
+        saved = take_snapshot(DATA_DIR, label="pre-restore", extra={"kind": "restore"})
+    except (OSError, RuntimeError, ValueError, sqlite3.Error) as e:
+        raise ValueError(f"Could not save the current data before restoring: {e}") from e
     # the copy's AI databases are encrypted with its own data key, which becomes this machine's
     keyed = db_crypto.key_for_this_thread(data_key) if data_key else contextlib.nullcontext()
     with open(found, "rb") as f, keyed:
-        return restore_backup_archive(f, passphrase=passphrase, staged=True)
+        return {**restore_backup_archive(f, passphrase=passphrase, snapshot=False, staged=True), "snapshot": saved}
 
 
 def restart_to_apply(delay: float = 2.0) -> dict[str, Any]:

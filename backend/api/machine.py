@@ -276,6 +276,12 @@ async def restore_found_settings(
         raise HTTPException(status_code=404, detail="Not found")
     if (ask := _admin_password(req.current_password)) is not None:
         return ask
+    from backend.services import backup_engine
+
+    try:  # one restore at a time: a second one wrote into the same staged folder
+        release = backup_engine.claim_restore()
+    except backup_engine.RestoreBusy as e:
+        raise ApiError(409, str(e), "restore_busy") from None
     try:
         done = await asyncio.to_thread(
             pool_copy.restore,
@@ -288,6 +294,10 @@ async def restore_found_settings(
         raise HTTPException(status_code=400, detail=str(e)) from None
     except PermissionError as e:
         return _refused(e)
+    except backup_engine.RestoreBusy as e:  # staged by another process meanwhile
+        raise ApiError(409, str(e), "restore_busy") from None
+    finally:
+        release()
     _key_changed(principal)
     return {**done, "restarting": await asyncio.to_thread(host_basics.restart_kiboto)}
 

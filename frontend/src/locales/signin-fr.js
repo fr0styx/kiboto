@@ -116,6 +116,7 @@ export default {
   "err.remote_not_confirmed": "L'autre machine n'a pas pu être confirmée : elle n'a pas répondu, ou son identité (clé d'hôte SSH) n'est pas celle attendue.",
   "err.removed": "Cela a été retiré de Kiboto.",
   "err.request_failed": "La demande n'a pas pu aboutir.",
+  "err.restore_busy": "Une autre restauration des réglages est en cours ou attend le prochain démarrage. Appliquez-la ou abandonnez-la d'abord.",
   "err.restored_settings": "Les réglages restaurés ne peuvent pas être utilisés ainsi.",
   "err.rights_not_changed": "Les droits de certains éléments n’ont pas pu être modifiés.",
   "err.role_too_high": "Vous ne pouvez pas donner plus de droits que vous n'en avez.",

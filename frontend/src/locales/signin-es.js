@@ -116,6 +116,7 @@ export default {
   "err.remote_not_confirmed": "No se pudo confirmar la otra máquina: no respondió, o su identidad (clave de host SSH) no es la esperada.",
   "err.removed": "Eso se quitó de Kiboto.",
   "err.request_failed": "No se pudo completar la solicitud.",
+  "err.restore_busy": "Hay otra restauración de ajustes en curso o esperando al próximo arranque. Aplícala o descártala primero.",
   "err.restored_settings": "Los ajustes restaurados no se pueden usar así.",
   "err.rights_not_changed": "No se pudieron cambiar los permisos de algunos elementos.",
   "err.role_too_high": "No puedes dar a alguien más permisos de los que tienes.",

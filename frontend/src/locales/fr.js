@@ -14069,6 +14069,7 @@ export default {
   "err.invalid_job_id": "Cette tâche est inconnue.",
   "err.recovery_key": "Ce n’est pas la clé de récupération.",
   "err.recovery_key_needed": "Saisissez la clé de récupération de la machine d'où viennent ces réglages.",
+  "err.restore_busy": "Une autre restauration des réglages est en cours ou attend le prochain démarrage. Appliquez-la ou abandonnez-la d'abord.",
   "err.boot_promote": "La copie n’a pas pu devenir le système principal. Le prochain démarrage utilise le système actuel.",
   "err.ssh_admin": "La connexion SSH de l’administrateur ne peut pas être modifiée ainsi.",
   "err.restored_settings": "Les réglages restaurés ne peuvent pas être utilisés ainsi.",

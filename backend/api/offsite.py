@@ -238,7 +238,18 @@ def restore_settings(
 ):
     """Brings back a settings copy from this backup; Kiboto restarts to apply it when Docker
     starts it again by itself (RES-7). Kiboto OS: with your own password too (409
-    admin_password_needed until then): the root service then takes the restored administrators."""
+    admin_password_needed until then): the root service then takes the restored administrators.
+    A second restore while one is checked or waits answers 409 restore_busy."""
+    from backend.services import backup_engine
+
+    try:  # before anything is asked: a second restore never takes the first one's permit away
+        with backup_engine.one_restore():
+            return _restore_settings(repo_id, req, principal)
+    except backup_engine.RestoreBusy as e:
+        return error_response(409, str(e), "restore_busy")
+
+
+def _restore_settings(repo_id: str, req: SettingsVersionIn, principal: AuthenticatedPrincipal) -> Any:
     from backend.services import restore_permit
 
     def allowed() -> None:  # once the copy is read and its machine's recovery key typed

@@ -14069,6 +14069,7 @@ export default {
   "err.invalid_job_id": "Diese Aufgabe ist nicht bekannt.",
   "err.recovery_key": "Das ist nicht der Wiederherstellungsschlüssel.",
   "err.recovery_key_needed": "Geben Sie den Wiederherstellungsschlüssel des Geräts ein, von dem diese Einstellungen stammen.",
+  "err.restore_busy": "Eine andere Wiederherstellung der Einstellungen läuft gerade oder wartet auf den nächsten Start. Übernehmen oder verwerfen Sie diese zuerst.",
   "err.boot_promote": "Die Kopie konnte nicht zum Hauptsystem gemacht werden. Der nächste Start verwendet das aktuelle System.",
   "err.ssh_admin": "Die SSH-Anmeldung des Administrators kann so nicht geändert werden.",
   "err.restored_settings": "Die wiederhergestellten Einstellungen können so nicht verwendet werden.",
