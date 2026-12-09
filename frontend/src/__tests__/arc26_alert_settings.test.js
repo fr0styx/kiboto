@@ -18,8 +18,8 @@ const PANE = `
   <div id="my-alerts-mount"></div><div id="frigate-events-mount"></div>
   <input type="checkbox" id="notif-master-enabled"><span id="notif-master-status-badge"></span>
   ${['discord', 'telegram', 'email', 'ntfy', 'webhook', 'apprise'].map((c) => `<span id="notif-badge-${c}"></span>`).join('')}
-  ${['smart', 'ups', 'temp', 'fan', 'copy', 'container', 'backup'].map((c) => `<input type="checkbox" id="notif-toggle-${c}">`).join('')}
-  <input id="notif-input-hdd-temp"><input id="notif-input-cpu-temp"><input id="notif-input-cooldown">
+  ${['ups', 'temp', 'fan', 'copy', 'container', 'backup'].map((c) => `<input type="checkbox" id="notif-toggle-${c}">`).join('')}
+  <input id="notif-input-cpu-temp"><input id="notif-input-cooldown">
   <button id="btn-send-test-alert"></button><button class="notif-test-btn" data-channel="ntfy">Test</button>
   <div id="modal-notification-channel"><h3 id="notif-modal-title"></h3><div id="notif-modal-body"></div>
     <input type="checkbox" id="notif-modal-channel-enable"></div>`;
@@ -74,10 +74,8 @@ describe('alert settings pane', () => {
       expect($(`notif-badge-${c}`).textContent).toBe('Active');
     expect($('notif-badge-apprise').textContent).toBe('2 URLs');
     expect($('notif-toggle-fan').checked).toBe(false);
-    expect($('notif-toggle-smart').checked).toBe(true);
-    expect([$('notif-input-hdd-temp').value, $('notif-input-cpu-temp').value, $('notif-input-cooldown').value]).toEqual(
-      ['45', '90', '10']
-    );
+    expect($('notif-toggle-temp').checked).toBe(true);
+    expect([$('notif-input-cpu-temp').value, $('notif-input-cooldown').value]).toEqual(['90', '10']);
     await vi.waitFor(() => expect(renderFrigateEvents).toHaveBeenCalledWith($('frigate-events-mount')));
   });
 
@@ -90,9 +88,7 @@ describe('alert settings pane', () => {
     expect($('notif-language').value).toBe('en');
     expect($('notif-master-status-badge').textContent).not.toBe('Active');
     expect($('notif-badge-apprise').textContent).toBe($('notif-badge-discord').textContent);
-    expect([$('notif-input-hdd-temp').value, $('notif-input-cpu-temp').value, $('notif-input-cooldown').value]).toEqual(
-      ['50', '80', '30']
-    );
+    expect([$('notif-input-cpu-temp').value, $('notif-input-cooldown').value]).toEqual(['80', '30']);
   });
 
   it('says when the settings could not be read', async () => {
@@ -106,7 +102,6 @@ describe('alert settings pane', () => {
     await load({});
     $('notif-master-enabled').checked = true;
     $('notif-toggle-ups').checked = false;
-    $('notif-input-hdd-temp').value = '99';
     $('notif-input-cpu-temp').value = '10';
     $('notif-input-cooldown').value = '0';
     $('notif-digest-mode').value = 'daily';
@@ -119,8 +114,6 @@ describe('alert settings pane', () => {
     expect(sent).toMatchObject({
       enabled: true,
       notify_on_ups: false,
-      notify_on_smart: true,
-      hdd_temp_threshold: 80,
       cpu_temp_threshold: 40,
       cooldown_seconds: 60,
       digest_mode: 'daily',
@@ -132,26 +125,25 @@ describe('alert settings pane', () => {
     expect($('notif-master-status-badge').textContent).toBe('Active');
   });
 
-  it('keeps the monthly drive report off unless it is ticked, and saves the tick', async () => {
-    document
-      .getElementById('notif-weekly-report')
-      .insertAdjacentHTML('afterend', '<input type="checkbox" id="notif-drive-digest">');
-    await load({});
-    expect($('notif-drive-digest').checked).toBe(false);
-    await load({ drive_digest: true });
-    expect($('notif-drive-digest').checked).toBe(true);
-    $('notif-drive-digest').checked = false;
+  it('keeps the drive settings changed in Drive Health as they are saved', async () => {
+    await load({ notify_on_smart: true, drive_digest: true, hdd_temp_threshold: 44 });
+    $('notif-toggle-ups').checked = false;
     await n.saveNotificationsConfig();
-    expect(post.mock.calls[0][1].drive_digest).toBe(false);
+    expect(post.mock.calls[0][1]).toMatchObject({
+      notify_on_ups: false,
+      notify_on_smart: true,
+      drive_digest: true,
+      hdd_temp_threshold: 44,
+    });
   });
 
   it('leaves out numbers that are not numbers and says why a save failed', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    await load({ hdd_temp_threshold: 41 });
-    $('notif-input-hdd-temp').value = 'abc';
+    await load({ cpu_temp_threshold: 41 });
+    $('notif-input-cpu-temp').value = 'abc';
     post.mockRejectedValueOnce(new Error('Forbidden'));
     await n.saveNotificationsConfig();
-    expect(post.mock.calls[0][1].hdd_temp_threshold).toBe(41);
+    expect(post.mock.calls[0][1].cpu_temp_threshold).toBe(41);
     expect(showToast).toHaveBeenLastCalledWith('Forbidden', 'error');
     post.mockRejectedValueOnce(new Error(''));
     await n.saveNotificationsConfig();

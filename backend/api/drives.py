@@ -111,7 +111,14 @@ def _page(disks: list[dict[str, Any]], details: Sequence[dict[str, Any] | None],
     counts: dict[str, int] = {}
     for r in out:
         counts[r["verdict"]] = counts.get(r["verdict"], 0) + 1
-    return {"drives": out, "counts": counts, "checked_at": time.time(), "stale": stale, "limits": _limits()}
+    return {
+        "drives": out,
+        "counts": counts,
+        "checked_at": time.time(),
+        "stale": stale,
+        "limits": _limits(),
+        "intervals": _intervals(),
+    }
 
 
 def _limits() -> dict[str, list[int]]:
@@ -120,6 +127,18 @@ def _limits() -> dict[str, list[int]]:
     from backend.drive_health import usual_limits
 
     return {"hdd": list(usual_limits(False)), "nvme": list(usual_limits(True))}
+
+
+def _intervals() -> dict[str, float]:
+    """How often an awake drive is read (seconds), as Drive health's settings say it: not a choice
+    there, because the fans follow these readings; an idle hard drive is read less so it can sleep."""
+    from backend import config
+
+    return {
+        "hdd": float(config.SMART_POLL_INTERVAL_HDD),
+        "nvme": float(config.SMART_POLL_INTERVAL_NVME),
+        "idle": float(config.SMART_IDLE_POLL) if getattr(config, "SMART_IDLE_ADAPTIVE", True) else 0.0,
+    }
 
 
 def _disks() -> list[dict[str, Any]]:

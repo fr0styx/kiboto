@@ -1170,6 +1170,10 @@ Drive health: "Replace this drive" appears only for a drive that should be repla
 
 Drive health shows buttons only to people allowed to use them, and a drive's activity now and an NVMe drive's wear moved from Settings › Storage › Disks into its technical details.
 
+Drive health has its own Settings for the whole household: never waking a sleeping drive (always on), the automatic checks, Home or Careful, copying to a spare, drive alerts, the monthly report and the temperature limits per kind of drive.
+
+Settings › Notifications: drive alerts, the monthly drive report and the drive warning level moved to Drive health's Settings, with a button that opens them; a drive's page no longer repeats these household settings.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".

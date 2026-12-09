@@ -61,8 +61,6 @@ export function renderNotificationConfigUI() {
   if (digestHour) digestHour.value = String(cfg.digest_hour ?? 8);
   const weekly = /** @type {HTMLInputElement} */ (document.getElementById('notif-weekly-report'));
   if (weekly) weekly.checked = cfg.weekly_report !== false;
-  const driveDigest = /** @type {HTMLInputElement | null} */ (document.getElementById('notif-drive-digest'));
-  if (driveDigest) driveDigest.checked = cfg.drive_digest === true;
   const lang = /** @type {HTMLSelectElement | null} */ (document.getElementById('notif-language'));
   if (lang) {
     // the household's language for pushes and e-mails (NUX-3); each language under its own name
@@ -125,7 +123,6 @@ export function renderNotificationConfigUI() {
     const el = document.getElementById(id);
     if (el) el.checked = val !== false;
   };
-  setChk('notif-toggle-smart', cfg.notify_on_smart);
   setChk('notif-toggle-ups', cfg.notify_on_ups);
   setChk('notif-toggle-container', cfg.notify_on_container);
   setChk('notif-toggle-temp', cfg.notify_on_temp);
@@ -138,7 +135,6 @@ export function renderNotificationConfigUI() {
     const el = document.getElementById(id);
     if (el && val !== undefined) el.value = val;
   };
-  setVal('notif-input-hdd-temp', cfg.hdd_temp_threshold ?? 50);
   setVal('notif-input-cpu-temp', cfg.cpu_temp_threshold ?? 80);
   setVal('notif-input-cooldown', Math.round((cfg.cooldown_seconds ?? 1800) / 60));
 }
@@ -147,20 +143,17 @@ export function renderNotificationConfigUI() {
 // the top of the page, and leaving the page lost the change without a word
 export const SAVED_AT_ONCE = [
   'notif-master-enabled',
-  'notif-toggle-smart',
   'notif-toggle-ups',
   'notif-toggle-container',
   'notif-toggle-temp',
   'notif-toggle-fan',
   'notif-toggle-copy',
   'notif-toggle-backup',
-  'notif-input-hdd-temp',
   'notif-input-cpu-temp',
   'notif-input-cooldown',
   'notif-digest-mode',
   'notif-digest-hour',
   'notif-weekly-report',
-  'notif-drive-digest',
   'notif-language',
 ];
 let _saveTimer = null;
@@ -178,14 +171,14 @@ export function installSaveAtOnce(root = document, wait = 500) {
   }
 }
 
-/** Saves the form. It changes a copy: a refused save leaves the last saved settings as they were and shows
+/** Saves the form. Drive alerts, the monthly drive report and the hard drive warning level are
+ *  changed in Drive Health's own Settings and kept as saved. It changes a copy: a refused save leaves the last saved settings as they were and shows
  *  them again, so a switch never looks off while it is on, and the next save doesn't send it (OS10-UI-11).
  *  `base`: the settings to start from (a channel dialog's changes), else the last saved ones. */
 export async function saveNotificationsConfig({ quiet = false, base = null } = {}) {
   const cfg = { ...(base || _notificationConfig || {}) };
 
   cfg.enabled = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-master-enabled'))?.checked);
-  cfg.notify_on_smart = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-smart'))?.checked);
   cfg.notify_on_ups = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-ups'))?.checked);
   cfg.notify_on_container = !!(
     /** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-container'))?.checked
@@ -194,9 +187,6 @@ export async function saveNotificationsConfig({ quiet = false, base = null } = {
   cfg.notify_on_fan = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-fan'))?.checked);
   cfg.notify_on_copy = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-copy'))?.checked);
   cfg.notify_on_backup = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-backup'))?.checked);
-
-  const hdd = parseInt(/** @type {HTMLInputElement} */ (document.getElementById('notif-input-hdd-temp'))?.value, 10);
-  if (!isNaN(hdd)) cfg.hdd_temp_threshold = Math.max(30, Math.min(80, hdd));
 
   const cpu = parseInt(/** @type {HTMLInputElement} */ (document.getElementById('notif-input-cpu-temp'))?.value, 10);
   if (!isNaN(cpu)) cfg.cpu_temp_threshold = Math.max(40, Math.min(105, cpu));
@@ -212,8 +202,6 @@ export async function saveNotificationsConfig({ quiet = false, base = null } = {
   if (!isNaN(dh)) cfg.digest_hour = Math.max(0, Math.min(23, dh));
   const weekly = /** @type {HTMLInputElement} */ (document.getElementById('notif-weekly-report'));
   if (weekly) cfg.weekly_report = weekly.checked;
-  const driveDigest = /** @type {HTMLInputElement | null} */ (document.getElementById('notif-drive-digest'));
-  if (driveDigest) cfg.drive_digest = driveDigest.checked;
   const lang = /** @type {HTMLSelectElement | null} */ (document.getElementById('notif-language'));
   if (lang && lang.value) cfg.language = lang.value;
 

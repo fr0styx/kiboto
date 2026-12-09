@@ -44,14 +44,16 @@ describe('Notifications & Multi-Channel Alerting UI Integration', () => {
   });
 
   it('verifies all subsystem event triggers and threshold controls exist in index.html', () => {
-    expect(html).toContain('id="notif-toggle-smart"');
     expect(html).toContain('id="notif-toggle-temp"');
     expect(html).toContain('id="notif-toggle-ups"');
     expect(html).toContain('id="notif-toggle-fan"');
     expect(html).toContain('id="notif-toggle-copy"');
     expect(html).toContain('id="notif-toggle-backup"');
 
-    expect(html).toContain('id="notif-input-hdd-temp"');
+    // drive alerts and the drive warning level moved to Drive Health's own Settings
+    expect(html).not.toContain('id="notif-toggle-smart"');
+    expect(html).not.toContain('id="notif-input-hdd-temp"');
+    expect(html).toContain('data-action="open-drive-health-settings"');
     expect(html).toContain('id="notif-input-cpu-temp"');
     expect(html).toContain('id="notif-input-cooldown"');
   });

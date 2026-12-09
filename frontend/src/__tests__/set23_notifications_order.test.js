@@ -29,9 +29,10 @@ describe("Notifications in the report's order (SET-23, cards 2-6)", () => {
       'notif-badge-email',
       'notif-badge-ntfy',
       'notif-more-channels',
-      'notif-toggle-smart',
+      'notif-toggle-temp',
+      'notif-open-drive-settings', // the drive parts are in Drive Health's own Settings
       'digest-title',
-      'notif-input-hdd-temp',
+      'notif-input-cpu-temp',
       'frigate-events-mount',
     ]; // Home Assistant moved to Connections (SET-23)
     const pos = order.map(at);
@@ -48,7 +49,8 @@ describe("Notifications in the report's order (SET-23, cards 2-6)", () => {
     expect(more.querySelector('[data-channel="email"]')).toBeNull();
     const fine = /** @type {HTMLDetailsElement} */ (p.querySelector('details.nt-fine'));
     expect(fine.querySelector('#notif-input-cooldown')).not.toBeNull();
-    expect(p.querySelector('[data-i18n="mw.hdd_temp_threshold_c"]')?.textContent).toContain('SATA');
+    expect(fine.querySelector('#notif-input-cpu-temp')).not.toBeNull();
+    expect(p.querySelector('#notif-input-hdd-temp')).toBeNull(); // in Drive Health's Settings now
     expect(p.textContent).not.toContain('Alert Channels & Notification Routing');
   });
 

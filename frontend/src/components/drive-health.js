@@ -99,11 +99,12 @@ let _notes = {}; // serial -> {bought, warranty_until, note, temp_limit}
 let _retired = []; // drives seen before that aren't in the box now
 // the chosen drive as last read: {drive, detail, tests, history, identity, life, serial, attrs, timeline}
 let _current = null;
-let _view = 'home'; // what the right-hand pane shows: home, drive, compare (settings in its own module)
+let _view = 'home'; // what the right-hand pane shows: home, drive, compare, settings (its own module)
 let _bayConfig = null; // the bay map (/api/chassis/config), read once each time the window opens
 let _bays = new Map(); // dev -> {label}
 let _limits = null; // the usual warning and too-hot levels per kind, from the server
 let _checked = null; // when the drives were last read (unix seconds)
+let _intervals = null; // how often awake drives are read (seconds), for Settings
 let _loadFailed = false; // the last read of the list failed: the list says so, with Try again
 
 const VERDICT_CLASS = { ok: 'is-ok', watch: 'is-watch', soon: 'is-soon', now: 'is-now', unknown: 'is-unknown' };
@@ -392,10 +393,7 @@ export function detailHtml(drive, detail, tests) {
     </details>
     ${testsSectionHtml(tests, detail, active, noTests)}
     <section class="dh-section" id="dh-newcheck" hidden></section>
-    ${noTests ? '' : '<div class="dh-schedule" id="dh-schedule"></div>\n    <div id="dh-schedule-edit"></div>'}
-    <div id="dh-digest" hidden></div>
-    <div id="dh-strict" hidden></div>
-    <div id="dh-spare-auto" hidden></div>
+    ${noTests ? '' : `<p class="dh-schedule"><span id="dh-schedule"></span>${may(RIGHTS.admin) ? ` <button type="button" class="dh-link" data-dh-nav="settings">${escapeHtml(t('dhh.st_change', 'Change in Settings'))}</button>` : ''}</p>`}
     ${timelineSectionHtml()}
     ${technicalHtml(drive, detail, health)}
     <details class="dh-section dh-more" id="dh-about-fold">
@@ -490,6 +488,7 @@ export async function loadDrives(refresh = false) {
     _loadFailed = false;
     _drives = (data && data.drives) || [];
     _limits = (data && data.limits) || _limits;
+    _intervals = (data && data.intervals) || _intervals;
     _checked = lastChecked(data, _drives);
     if (_selected && !_drives.some((d) => d.dev === _selected)) _selected = null;
     renderList();
@@ -698,6 +697,7 @@ function windowHtml() {
         <ul id="dh-list" class="dh-list" aria-label="${label('dh.drives', 'Drives')}" data-i18n-aria-label="dh.drives"></ul>
         <nav class="dh-nav" aria-label="${label('dhh.more', 'More')}">
           <button type="button" class="dh-nav-btn" data-dh-nav="compare" data-dh-compare>${label('dh.compare_open', 'Compare all drives')}</button>
+          ${may(RIGHTS.admin) || may(RIGHTS.alerts) ? `<button type="button" class="dh-nav-btn" data-dh-nav="settings">${label('dhh.settings', 'Settings')}</button>` : ''}
         </nav>
         <div id="dh-retired"></div>
       </aside>
@@ -721,6 +721,7 @@ function onWindowClick(e) {
   if (hook) return void (hook.dataset.dhHook === 'check' ? win.openDriveCheck : win.openDriveReplace)?.(_selected);
   if (target.closest('[data-dh-back]')) return void showDetailView(false);
   if (target.closest('[data-dh-nav="home"]')) return void showHome();
+  if (target.closest('[data-dh-nav="settings"]')) return void showSettings();
   const retry = /** @type {HTMLElement | null} */ (target.closest('[data-dh-retry]'));
   if (retry) return void (retry.dataset.dhRetry === 'detail' && _selected ? loadDetail(_selected) : loadDrives(true));
   if (target.closest('[data-dh-tests-all]')) return void showAllTests();
@@ -774,7 +775,7 @@ function ensureWindow() {
 }
 
 /** Opens Drive Health, on `dev` when given (otherwise the drive that needs attention most). */
-export async function openDriveHealth(dev = null) {
+export async function openDriveHealth(dev = null, view = '') {
   const win = ensureWindow();
   win.hidden = false;
   win.classList.remove('window-minimized');
@@ -798,6 +799,10 @@ export async function openDriveHealth(dev = null) {
     await Promise.all([bays, loadDrives()]); // the page's head names the drive by its bay
     renderList();
     await loadDetail(_selected);
+  } else if (view === 'settings' && (may(RIGHTS.admin) || may(RIGHTS.alerts))) {
+    _view = 'settings'; // from Settings > Notifications: the drive settings that moved here
+    await Promise.all([bays, loadDrives()]);
+    await showSettings();
   } else {
     _view = 'home';
     await Promise.all([bays, loadDrives()]);
@@ -1090,30 +1095,42 @@ async function loadSchedule(pane) {
     sched.textContent = _schedule
       ? scheduleText(_schedule)
       : t('dh.sched_unknown', 'The schedule of the automatic tests could not be read.');
-  const editHost = pane.querySelector('#dh-schedule-edit'); // none on a disk without self-tests
-  if (_schedule && editHost) {
-    const { mountScheduleEditor } = await import('./drive-health-schedule.js');
-    mountScheduleEditor(editHost, _schedule, (saved) => {
-      _schedule = saved;
-      const line = pane.querySelector('#dh-schedule');
-      if (line) line.textContent = scheduleText(saved);
-    });
-  }
-  import('./drive-health-digest.js').then((m) => m.mountDigest(pane.querySelector('#dh-digest'))).catch(() => {});
-  // how strict the verdicts are: after a change every drive is judged again
-  import('./drive-health-strict.js')
-    .then((m) => m.mountStrictness(pane.querySelector('#dh-strict'), () => rejudge()))
-    .catch(() => {});
-  import('./drive-health-spare.js')
-    .then((m) => m.mountAutoSetting(pane.querySelector('#dh-spare-auto')))
-    .catch(() => {});
+}
+
+/** Drive Health's own Settings in the right-hand pane (drive-health-settings.js): for the household. */
+export async function showSettings() {
+  const pane = _win?.querySelector('#dh-detail');
+  if (!pane) return;
+  _view = 'settings';
+  pane.dataset.view = 'settings';
+  clearInterval(_testTimer);
+  renderList();
+  showDetailView(true);
+  const wait = document.createElement('p');
+  wait.className = 'dh-hint';
+  wait.textContent = t('dh.loading', 'Loading…');
+  pane.replaceChildren(wait);
+  if (!_schedule) _schedule = await api.get('/api/storage/smart/schedule', { ttlMs: 15000 }).catch(() => null);
+  const m = await import('./drive-health-settings.js');
+  if (_view !== 'settings') return; // another view was chosen meanwhile
+  await m.mountSettings(pane, {
+    intervals: _intervals,
+    limits: _limits,
+    schedule: _schedule,
+    canAdmin: may(RIGHTS.admin),
+    canConfig: may(RIGHTS.alerts),
+    rejudge,
+    onLimits: () => loadDrives(true),
+    onSchedule: (saved) => (_schedule = saved || _schedule),
+  });
+  /** @type {HTMLElement | null} */ (pane.querySelector('#dh-detail-title'))?.focus();
 }
 
 /** After the strictness changed: the list and the chosen drive's page with the new verdicts. */
 export async function rejudge() {
   const dev = _selected;
   await loadDrives(true);
-  if (dev && _selected === dev) loadDetail(dev);
+  if (dev && _selected === dev && _view === 'drive') loadDetail(dev);
 }
 
 /** Runs `fn` the first time the <details> `el` is opened (at once when it is open already). */
@@ -1256,6 +1273,7 @@ export const _test = {
     _bays = new Map();
     _limits = null;
     _checked = null;
+    _intervals = null;
     _loadFailed = false;
     _events = null;
     _said = { dev: '', text: '' };

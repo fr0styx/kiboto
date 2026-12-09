@@ -6,6 +6,7 @@
  *   data-action="hide-target"   data-target="id"   hide an element
  *   data-action="open-recycle-bin"
  *   data-action="open-drive-health"
+ *   data-action="open-drive-health-settings"  Drive health's own Settings
  *   data-action="open-app" data-app="photos"      open a dock app (dock/apps.js KNOWN_APPS)
  *   data-action="open-file-preview" data-path="…" data-name="…"
  *   data-action="deploy-compose-code" / "copy-code"  (inside .ai-chat-code-block)
@@ -24,6 +25,7 @@ const ACTIONS = {
   },
   'open-recycle-bin': () => window.openRecycleBin && window.openRecycleBin(),
   'open-drive-health': () => KibotoEventBus.emit('modal:smart:open', null),
+  'open-drive-health-settings': () => KibotoEventBus.emit('modal:smart:open', { view: 'settings' }),
   'open-app': (el) => KibotoEventBus.emit('app:open', { id: el.dataset.app || '' }),
   'open-file-preview': (el) =>
     window.openFilePreviewModal && window.openFilePreviewModal(el.dataset.path || '', el.dataset.name || ''),

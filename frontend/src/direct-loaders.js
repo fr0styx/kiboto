@@ -49,7 +49,8 @@ export function initDriveHealthLazy() {
   KibotoEventBus.addEventListener('modal:smart:open', (e) => {
     const d = /** @type {CustomEvent} */ (e).detail;
     const dev = d && typeof d === 'object' ? d.dev : d;
-    import('./components/drive-health.js').then((m) => m.openDriveHealth(dev)).catch(() => {});
+    const view = d && typeof d === 'object' ? d.view : '';
+    import('./components/drive-health.js').then((m) => m.openDriveHealth(dev, view)).catch(() => {});
   });
   // Drive Health's "Check this new drive" and "Replace this drive" buttons call these; the dialogs
   // load on the first press

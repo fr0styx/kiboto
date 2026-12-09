@@ -114,10 +114,10 @@ describe('Drive Health trends and error logs', () => {
     expect(entryKind({ media: false, harmless: false })).toBe('A command failed');
   });
 
-  it('puts the error log and the strictness place on the drive page', () => {
+  it('puts the error log on the drive page, the strictness in Drive Health’s Settings', () => {
     const html = detailHtml({ dev: 'nvme0n1', model: 'Example NVMe' }, { drive_health: { nvme_error_log: log } }, null);
     expect(html).toContain('id="dh-errlog"');
-    expect(html).toContain('id="dh-strict"');
+    expect(html).not.toContain('id="dh-strict"');
   });
 
   it('names the new history counters and SAS drives', () => {

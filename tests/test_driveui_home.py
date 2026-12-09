@@ -61,3 +61,17 @@ def test_kind_rules():
     assert drives._kind("sda", {}, {"identity": {"rotation_rpm": 0}}, False) == "ssd"
     assert drives._kind("sda", {}, {}, True) == "hdd"
     assert drives._kind("sda", {}, {}, False) == ""
+
+
+def test_the_settings_say_how_often_awake_drives_are_read(client, auth_headers, fake_drives, monkeypatch):
+    from backend import config
+
+    monkeypatch.setattr(config, "SMART_POLL_INTERVAL_HDD", 45)
+    monkeypatch.setattr(config, "SMART_POLL_INTERVAL_NVME", 60)
+    monkeypatch.setattr(config, "SMART_IDLE_POLL", 1800)
+    monkeypatch.setattr(config, "SMART_IDLE_ADAPTIVE", True)
+    data = client.get("/api/drives/health?refresh=1", headers=auth_headers).json()
+    assert data["intervals"] == {"hdd": 45.0, "nvme": 60.0, "idle": 1800.0}
+    monkeypatch.setattr(config, "SMART_IDLE_ADAPTIVE", False)
+    assert drives._intervals()["idle"] == 0.0
+    assert not any(fake_drives)

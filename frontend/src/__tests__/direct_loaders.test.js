@@ -55,7 +55,10 @@ describe('direct-loaders', () => {
     KibotoEventBus.emit('modal:smart:open', { dev: '/dev/sda' });
     KibotoEventBus.emit('modal:smart:open', '/dev/nvme0n1');
     await new Promise((r) => setTimeout(r, 0));
-    expect(rawDh).toHaveBeenCalledWith('/dev/sda');
-    expect(rawDh).toHaveBeenCalledWith('/dev/nvme0n1');
+    KibotoEventBus.emit('modal:smart:open', { view: 'settings' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(rawDh).toHaveBeenCalledWith('/dev/sda', undefined);
+    expect(rawDh).toHaveBeenCalledWith('/dev/nvme0n1', '');
+    expect(rawDh).toHaveBeenCalledWith(undefined, 'settings'); // Drive Health's own Settings
   });
 });

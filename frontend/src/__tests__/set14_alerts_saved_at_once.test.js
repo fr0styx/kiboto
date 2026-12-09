@@ -15,7 +15,7 @@ describe('alert settings are saved at once', () => {
     vi.clearAllMocks();
     document.body.innerHTML = `
       <input type="checkbox" id="notif-master-enabled">
-      <input type="checkbox" id="notif-toggle-smart" checked>
+      <input type="checkbox" id="notif-toggle-ups" checked>
       <input type="number" id="notif-input-cooldown" value="30">`;
     api.post.mockImplementation((_url, cfg) => Promise.resolve({ config: cfg }));
   });
@@ -34,7 +34,7 @@ describe('alert settings are saved at once', () => {
     await vi.advanceTimersByTimeAsync(350);
     expect(api.post).toHaveBeenCalledTimes(1);
     const [, cfg] = api.post.mock.calls[0];
-    expect(cfg).toMatchObject({ enabled: true, notify_on_smart: true, cooldown_seconds: 2700 });
+    expect(cfg).toMatchObject({ enabled: true, notify_on_ups: true, cooldown_seconds: 2700 });
     expect(typeof cfg.notify_on_container).toBe('boolean'); // the Apps switch, saved with the rest
     expect(showToast).toHaveBeenCalledWith('Saved.', 'success');
   });
@@ -47,17 +47,17 @@ describe('alert settings are saved at once', () => {
   });
 
   it('a refused save puts the switch back and the next save does not send it (OS10-UI-11)', async () => {
-    await n.saveNotificationsConfig({ quiet: true }); // saved: master off, SMART on
+    await n.saveNotificationsConfig({ quiet: true }); // saved: master off, UPS on
     const master = document.getElementById('notif-master-enabled');
     master.checked = true;
     api.post.mockRejectedValueOnce(new Error('webhook address refused'));
     await n.saveNotificationsConfig({ quiet: true });
     expect(showToast).toHaveBeenLastCalledWith('webhook address refused', 'error');
     expect(master.checked).toBe(false); // shows what is saved
-    const smart = document.getElementById('notif-toggle-smart');
-    smart.checked = false;
+    const ups = document.getElementById('notif-toggle-ups');
+    ups.checked = false;
     await n.saveNotificationsConfig({ quiet: true });
-    expect(api.post.mock.calls.at(-1)[1]).toMatchObject({ enabled: false, notify_on_smart: false });
+    expect(api.post.mock.calls.at(-1)[1]).toMatchObject({ enabled: false, notify_on_ups: false });
   });
 
   it('every field on the Notifications page saves itself (OS9-UI-3)', () => {
@@ -68,7 +68,10 @@ describe('alert settings are saved at once', () => {
     const pane = end > 0 ? rest.slice(0, end) : rest;
     const ids = [...pane.matchAll(/<(?:input|select|textarea)\b[^>]*\bid="([^"]+)"/g)].map((m) => m[1]);
     expect(ids).toContain('notif-toggle-container');
-    expect(ids).toContain('notif-drive-digest');
+    // the drive parts moved to Drive Health's own Settings; a button leads there
+    for (const gone of ['notif-toggle-smart', 'notif-drive-digest', 'notif-input-hdd-temp'])
+      expect(ids).not.toContain(gone);
+    expect(pane).toContain('data-action="open-drive-health-settings"');
     for (const id of ids) expect(n.SAVED_AT_ONCE, id).toContain(id);
   });
 });

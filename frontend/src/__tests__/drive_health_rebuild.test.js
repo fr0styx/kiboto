@@ -641,34 +641,12 @@ describe('the printable report', () => {
   });
 });
 
-describe('the monthly digest line', () => {
-  it('stays hidden on a server without the setting, or for someone who may not read it', async () => {
-    const host = document.createElement('div');
-    api.get.mockReset();
-    api.get.mockResolvedValueOnce({ weekly_report: true }); // no drive_digest: an older server
-    await D.mountDigest(host);
-    expect(host.hidden).toBe(true);
-    api.get.mockRejectedValueOnce(Object.assign(new Error('Forbidden'), { status: 403 }));
-    await D.mountDigest(host);
-    expect(host.hidden).toBe(true);
-    expect(host.innerHTML).toBe('');
-  });
-
-  it('says how it stands and links to Notifications, where the one switch is', async () => {
-    const host = document.createElement('div');
-    api.get.mockReset();
-    api.get.mockResolvedValueOnce({ drive_digest: true });
-    await D.mountDigest(host);
-    expect(api.get).toHaveBeenCalledWith('/api/notifications/config');
-    expect(host.hidden).toBe(false);
-    expect(host.textContent).toContain('A drive report is sent on the 1st of each month.');
-    expect(host.querySelector('input')).toBeNull(); // no second switch
+describe('the way to Notifications', () => {
+  it('opens Settings at Notifications, where the channels are', () => {
     window.openManagementSection = vi.fn();
-    host.querySelector('[data-dh-digest]').click();
+    D.openNotifications();
     expect(window.openManagementSection).toHaveBeenCalledWith('mgmt-sec-notifications', 'mgmt-pane-notifications');
     delete window.openManagementSection;
-    api.get.mockResolvedValueOnce({ drive_digest: false });
-    await D.mountDigest(host);
-    expect(host.textContent).toContain('No monthly drive report is sent.');
+    expect(D.DIGEST_URL).toBe('/api/notifications/config');
   });
 });

@@ -88,6 +88,14 @@ button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi);
 .dh-wear h5, .dh-io h5 { margin: var(--kb-space-3) 0 4px; font-size: var(--kb-fs-sm); }
 .dh-report-row { margin-top: var(--kb-space-3); }
 
+/* Drive Health's own Settings */
+.dh-set h4 { margin: 0 0 var(--kb-space-2); }
+.dh-set-lock, .dh-set-switch { display: flex; align-items: flex-start; gap: var(--kb-space-2); min-height: 32px; }
+.dh-set-lock input, .dh-set-switch input { margin-top: 3px; }
+.dh-set-locked { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--track); font-size: var(--kb-fs-xs); color: var(--muted); }
+.dh-set-limits input { width: 5em; }
+.dh-schedule .dh-link { margin-left: 4px; }
+
 /* Phone: the title bar's buttons keep only their icon (the words stay for screen readers), the
    last check moves above the list, and every target is at least 44 px */
 :root body.phone-shell .drive-health-window .dh-checked { display: none; }
@@ -102,3 +110,5 @@ button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi);
 :root body.phone-shell .drive-health-window .dh-change { grid-template-columns: minmax(0, 1fr); }
 :root body.phone-shell .drive-health-window .dh-sign { grid-template-columns: minmax(0, 1fr) auto; }
 :root body.phone-shell .drive-health-window .dh-sign-was { grid-column: 1 / -1; }
+:root body.phone-shell .drive-health-window .dh-set-lock,
+:root body.phone-shell .drive-health-window .dh-set-switch { min-height: 44px; }

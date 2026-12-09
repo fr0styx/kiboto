@@ -2678,11 +2678,6 @@
                 <div class="nt-box" data-admin-only>
                   <div class="nt-grid">
                     
-                    <label class="nt-check" for="notif-toggle-smart">
-                      <input type="checkbox" id="notif-toggle-smart" checked>
-                      <span data-i18n="mw.s_m_a_r_t_drive">A drive is failing or reports errors</span>
-                    </label>
-
                     <label class="nt-check" for="notif-toggle-temp">
                       <input type="checkbox" id="notif-toggle-temp" checked>
                       <span data-i18n="mw.thermal_overheat_warnings_cpu_hdd">Something runs too hot (drives, processor)</span>
@@ -2714,6 +2709,7 @@
                     </label>
 
                   </div>
+                  <p class="nt-hint nt-moved"><span data-i18n="dhh.notif_moved">Drive alerts, the monthly drive report and the drive temperature limits are in Drive health's own settings.</span> <button type="button" class="btn-pill-toggle is-small" id="notif-open-drive-settings" data-action="open-drive-health-settings" data-i18n="dhh.notif_open">Open Drive health settings</button></p>
                 </div>
                 <section class="my-alerts-card" aria-labelledby="my-alerts-title">
                   <h4 id="my-alerts-title" class="my-alerts-title" data-i18n="alerts.mine_title">My alerts</h4>
@@ -2732,7 +2728,6 @@
                     <input id="notif-digest-hour" type="number" min="0" max="23" value="8">
                   </div>
                   <label class="digest-row"><input type="checkbox" id="notif-weekly-report" checked> <span data-i18n="alerts.weekly_report">Send a weekly health report on Sunday mornings</span></label>
-                  <label class="digest-row"><input type="checkbox" id="notif-drive-digest"> <span data-i18n="alerts.drive_digest">Send a drive report on the 1st of each month</span></label>
                   <div class="digest-row">
                     <label for="notif-language" data-i18n="alerts.language">Write alerts in</label>
                     <select id="notif-language"></select>
@@ -2740,11 +2735,6 @@
                   <details class="nt-fine">
                     <summary data-i18n="ntf.fine_tune">Fine-tune</summary>
                     <div class="nt-fields">
-                      <div>
-                        <label class="nt-label" for="notif-input-hdd-temp" data-i18n="mw.hdd_temp_threshold_c">Hard drives and SATA SSDs: warn at (°C)</label>
-                        <input type="number" id="notif-input-hdd-temp" class="tz-select-input nt-input" min="30" max="80" value="50">
-                        <div class="nt-hint" data-i18n="ntf.hdd_hint">NVMe drives, and drives given their own limit in Drive Health, use their own.</div>
-                      </div>
                       <div>
                         <label class="nt-label" for="notif-input-cpu-temp" data-i18n="mw.cpu_temp_threshold_c">Processor: alert at (°C)</label>
                         <input type="number" id="notif-input-cpu-temp" class="tz-select-input nt-input" min="40" max="105" value="80">
