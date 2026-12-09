@@ -1294,10 +1294,13 @@ class PlayerPrefs(BaseModel):
 
 
 class VideosView(BaseModel):
-    """How the person sorts and filters the Videos sections (P1-4)."""
+    """How the person sorts and filters the Videos sections (P1-4), how big their tiles are, and
+    whether unwatched episodes hide their pictures and plots (Hide spoilers, off unless turned on)."""
 
-    sort: Literal["added", "name", "year", "watched"] = "added"
+    sort: Literal["added", "name", "year", "rating", "watched"] = "added"
     show: Literal["all", "unwatched", "started", "watched"] = "all"
+    density: Literal["comfortable", "compact"] = "comfortable"
+    spoilers: bool = False
 
 
 class MyPreferences(BaseModel):

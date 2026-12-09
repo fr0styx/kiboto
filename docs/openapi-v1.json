@@ -72280,8 +72280,17 @@
     "type": "object"
    },
    "VideosView": {
-    "description": "How the person sorts and filters the Videos sections (P1-4).",
+    "description": "How the person sorts and filters the Videos sections (P1-4), how big their tiles are, and\nwhether unwatched episodes hide their pictures and plots (Hide spoilers, off unless turned on).",
     "properties": {
+     "density": {
+      "default": "comfortable",
+      "enum": [
+       "comfortable",
+       "compact"
+      ],
+      "title": "Density",
+      "type": "string"
+     },
      "show": {
       "default": "all",
       "enum": [
@@ -72299,10 +72308,16 @@
        "added",
        "name",
        "year",
+       "rating",
        "watched"
       ],
       "title": "Sort",
       "type": "string"
+     },
+     "spoilers": {
+      "default": false,
+      "title": "Spoilers",
+      "type": "boolean"
      }
     },
     "title": "VideosView",

@@ -59,6 +59,23 @@ def _online(e: Entry) -> tuple[str | None, str | None, str | None]:
     return video_meta.art_url(hit, "poster"), rating, video_meta.art_url(hit, "backdrop")
 
 
+def _age(rating: str | None) -> int | None:
+    """The youngest age the rating a card shows suits (the browse grids sort by it), else None."""
+    if not rating:
+        return None
+    from backend.services import video_online, video_ratings
+
+    return video_ratings.age_of(rating, video_online.country())
+
+
+def _genres(e: Entry) -> list[str]:
+    """A film's or show's genres from the cached online details (the browse grids filter by them)."""
+    from backend.services import video_meta
+
+    hit = video_meta.for_entry(e)
+    return [str(g) for g in (hit.get("genres") or [])][:4] if hit else []
+
+
 def _progress(place: dict[str, Any] | None) -> dict[str, Any] | None:
     if not place:
         return None
@@ -87,14 +104,24 @@ def item(e: Entry, places: Places) -> dict[str, Any]:
     out["art"] = "poster" if real else "frame"
     if backdrop and e["kind"] != "home":
         out["backdrop_url"] = backdrop
-    if e["kind"] == "episode":
+    out["age"] = _age(out["rating"])
+    if e["kind"] == "film":
+        out["genres"] = _genres(e)
+    elif e["kind"] == "episode":
         out.update(show=e.get("show"), show_key=e.get("show_key"), season=e.get("season"), episode=e.get("episode"))
         if not e.get("title") or e.get("title") == e["name"]:
             from backend.services import video_meta
 
             out["title"] = video_meta.episode_name(e) or out["title"]
     elif e["kind"] == "home":
-        out.update(month=e.get("month") or "", home_by=e.get("home_by") or "guess")
+        from backend.services import video_names
+
+        out.update(
+            month=e.get("month") or "",
+            home_by=e.get("home_by") or "guess",
+            taken=video_names.home_taken(e["name"], e.get("mtime")),  # its tile is titled by this date
+            auto_name=video_names.machine_named(e["name"]),  # a camera's name, not a title
+        )
     progress = _progress(places.get(e["path"]))
     if progress:
         out["progress"] = progress
@@ -193,6 +220,8 @@ def shows(vis: list[Entry], places: Places) -> list[dict[str, Any]]:
                 "seen": max((e.get("seen") or 0) for e in eps),
                 "last_watched": last_watched or None,
                 "rating": rating,
+                "age": _age(rating),
+                "genres": _genres(first),
                 "art": "poster" if online_poster or first.get("poster_file") is True else "frame",
             }
         )
@@ -231,7 +260,11 @@ def show(key: str, vis: list[Entry], places: Places) -> dict[str, Any] | None:
     seasons: dict[int, list[dict[str, Any]]] = {}
     for e in eps:
         ep_title = e.get("title") or video_meta.episode_name(e) or ""
-        seasons.setdefault(e.get("season") or 0, []).append(item(e, places) | {"ep_title": ep_title})
+        # its own 16:9 picture (a cached frame, or one made while the drive is awake), not the show's poster
+        still = video_library.poster_url(e["path"], e.get("mtime_ns"))
+        seasons.setdefault(e.get("season") or 0, []).append(
+            item(e, places) | {"ep_title": ep_title, "still_url": still}
+        )
     nxt, how = _show_next(eps, places)
     first = eps[0]
     online_poster, rating, _backdrop = _online(first)

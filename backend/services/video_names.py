@@ -118,6 +118,35 @@ def home_date(name: str) -> tuple[int, int] | None:
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 
+_TIME_AFTER = re.compile(r"^[ _.T-]?([01]\d|2[0-3])[-_.]?([0-5]\d)(?:[-_.]?[0-5]\d)?(?!\d)")
+
+
+def home_taken(name: str, mtime: float | None = None) -> str:
+    """When a home video was taken, as an ISO day ("2024-05-12") or minute ("2024-05-12T10:15"):
+    the date and time in a phone or camera name, else the file's date (UTC); '' when neither."""
+    stem = os.path.splitext(name or "")[0]
+    m = _DATE_NAME.search(stem)
+    if m:
+        day = f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
+        at = _TIME_AFTER.match(stem[m.end() :])
+        return f"{day}T{at.group(1)}:{at.group(2)}" if at else day
+    if not mtime:
+        return ""
+    import time
+
+    return time.strftime("%Y-%m-%d", time.gmtime(mtime))
+
+
+def machine_named(name: str) -> bool:
+    """Whether a file name is one a phone or camera made up (VID_…, PXL_…, a bare date), not a
+    title a person gave: such a home video is called by its date instead."""
+    stem = os.path.splitext(name or "")[0]
+    if _CAMERA_NAME.match(stem):
+        return True
+    m = _DATE_NAME.search(stem)
+    return bool(m) and len(re.sub(r"[\W\d_]", "", stem.replace(m.group(0), ""))) <= 3
+
+
 def _override_for(parts: list[str], overrides: dict[str, str] | None) -> str | None:
     """The nearest folder override above the video (its own folder first)."""
     if not overrides:

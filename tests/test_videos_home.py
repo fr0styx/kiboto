@@ -766,3 +766,67 @@ def test_the_library_line_on_home(client, auth_headers, tree, tmp_path, monkeypa
     }
     assert other["status"]["folders"] == 2 and other["status"]["asleep"] == ["TV"] and "Private" not in str(other)
     assert idle["status"]["reading"] == {"active": False, "files": 0, "folder": ""}
+
+
+# --- detail and show pages, browse grids, home videos (vidui-b) --------------------------------------
+
+
+def test_a_home_video_is_called_by_when_it_was_taken():
+    assert video_names.home_taken("VID_20240512_101500.mp4") == "2024-05-12T10:15"
+    assert video_names.home_taken("PXL_20231224_1830.mp4") == "2023-12-24T18:30"
+    assert video_names.home_taken("2022-07-04 fireworks.mov") == "2022-07-04"
+    assert video_names.home_taken("party.mov", 1_717_000_000) == "2024-05-29"  # the file's date, in UTC
+    assert video_names.home_taken("party.mov") == ""
+    for name in ("VID_20240512_101500.mp4", "IMG_1234.MOV", "20240512_101500.mp4", "2024-05-12.mp4"):
+        assert video_names.machine_named(name), name
+    for name in ("party.mov", "Birthday 2024-05-12.mp4", "Grandma's garden.mp4"):
+        assert not video_names.machine_named(name), name
+
+
+def test_items_carry_what_the_new_pages_need(client, auth_headers, tree, tmp_path, monkeypatch):
+    """Home videos say when they were taken and whether their name is a camera's; an episode on its
+    show's page has its own picture (not the show's poster); films and shows carry their genres and
+    the age their rating suits, all from the index and the cache, with nothing listed or opened."""
+    from backend.services import video_meta, video_online
+
+    hit = {"found": True, "id": "t9", "genres": ["Drama", "Mystery", "Crime", "War", "History"], "certs": {}}
+    monkeypatch.setattr(video_meta, "for_entry", lambda e: hit if e.get("kind") in ("film", "episode") else None)
+    monkeypatch.setattr(video_online, "country", lambda: "US")
+    art = "/api/videos/art?id=t9&kind=poster&v=1"
+    monkeypatch.setattr(
+        video_sections,
+        "_online",
+        lambda e: (art, "PG-13", None) if e.get("kind") in ("film", "episode") else (None, None, None),
+    )
+    engine = _index(tmp_path, _library_tree(tree))
+    with patch("backend.services.rag_engine._RAG_ENGINE", engine), _no_disk(tree):
+        clips = client.get("/api/videos/section", params={"kind": "home"}, headers=auth_headers).json()["items"]
+        films = client.get("/api/videos/section", params={"kind": "films"}, headers=auth_headers).json()["items"]
+        shows = client.get("/api/videos/section", params={"kind": "shows"}, headers=auth_headers).json()["shows"]
+        show = client.get("/api/videos/show", params={"key": "theoffice"}, headers=auth_headers).json()
+    by_name = {c["name"]: c for c in clips}
+    assert by_name["VID_20240512_101500.mp4"]["taken"] == "2024-05-12T10:15"
+    assert by_name["VID_20240512_101500.mp4"]["auto_name"] is True
+    assert (by_name["party.mov"]["taken"], by_name["party.mov"]["auto_name"]) == ("2024-05-29", False)
+    assert films[0]["genres"] == ["Drama", "Mystery", "Crime", "War"] and films[0]["age"] == 13
+    assert shows[0]["genres"] == ["Drama", "Mystery", "Crime", "War"] and shows[0]["age"] == 13
+    first = show["seasons"][0]["episodes"][0]
+    assert first["poster_url"] == art  # the card keeps the show's poster
+    assert first["still_url"].startswith("/api/videos/poster?") and "S01E01" in first["still_url"]
+    assert "genres" not in first and first["age"] == 13
+
+
+def test_the_videos_view_keeps_density_and_hide_spoilers(client, auth_headers):
+    view = {"sort": "rating", "show": "all", "density": "compact", "spoilers": True}
+    r = client.put("/api/auth/me/preferences", json={"videos": view}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["preferences"]["videos"] == view
+    r = client.put("/api/auth/me/preferences", json={"videos": {"sort": "name"}}, headers=auth_headers)
+    assert r.json()["preferences"]["videos"] == {
+        "sort": "name",
+        "show": "all",
+        "density": "comfortable",
+        "spoilers": False,
+    }
+    for bad in ({"density": "huge"}, {"sort": "loudness"}):
+        assert client.put("/api/auth/me/preferences", json={"videos": bad}, headers=auth_headers).status_code == 422
