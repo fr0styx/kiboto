@@ -38,10 +38,13 @@ def test_one_shot_is_not_restarted():
 
 
 def test_console_websocket_starts_qemu_in_a_thread():
+    """The screens never start a machine themselves (vmui-b: a machine saved as running whose process
+    is gone is refused with the not-running answer); the process check runs in a thread."""
     import inspect
 
     from backend.api import vms
 
     for fn in (vms.websocket_vm_console, vms.websocket_vm_serial):
         src = inspect.getsource(fn)
-        assert "await asyncio.to_thread(vm_qemu._start_qemu" in src and "= vm_qemu._start_qemu(" not in src
+        assert "_start_qemu" not in src and "await _screen_gone(" in src
+    assert "await asyncio.to_thread(vm_qemu._is_qemu_process_alive" in inspect.getsource(vms._screen_gone)

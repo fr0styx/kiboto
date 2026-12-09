@@ -131,7 +131,6 @@ def test_the_console_route_uses_the_socket_and_falls_back_for_a_machine_started_
     connect()  # running since before the update: no socket, its screen is still on TCP
     sock.write_text("")
     connect()  # started since: its socket
-    sock.unlink()
     alive["v"] = False
-    connect()  # started just now by the route: its socket, waited for
-    assert seen == [None, str(sock), str(sock)]
+    connect()  # saved as running, its process gone: closed with the not-running answer (vmfixf)
+    assert seen == [None, str(sock)]

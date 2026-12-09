@@ -272,14 +272,20 @@ def test_a_link_never_opens_the_serial_console_and_its_screen_is_filtered(client
         await ws.close()
 
     started = []
+    alive = {"v": True}
     monkeypatch.setattr(console_proxy, "stream_socket_to_websocket", proxy)
-    monkeypatch.setattr(vm_qemu, "_is_qemu_process_alive", lambda vm_id: False)
-    monkeypatch.setattr(vm_qemu, "_start_qemu", lambda *a: started.append(a) or (True, ""))
+    monkeypatch.setattr(vm_qemu, "_is_qemu_process_alive", lambda vm_id, **_kw: alive["v"])
+    monkeypatch.setattr(vm_qemu, "_start_qemu", lambda *a, **_kw: started.append(a) or (True, ""))
     ticket = cs.issue_ticket(share)
     with client.websocket_connect(f"/api/vms/vm1/console/ws?ticket={ticket}") as ws:
         with pytest.raises(Exception):  # noqa: B017
             ws.receive_bytes()
     assert callable(seen["client_filter"]) and callable(seen["watch"])
+    alive["v"] = False  # saved as running, its process gone: closed, never started
+    ticket = cs.issue_ticket(share)
+    with client.websocket_connect(f"/api/vms/vm1/console/ws?ticket={ticket}") as ws:
+        with pytest.raises(Exception):  # noqa: B017
+            ws.receive_bytes()
     assert started == []  # a link's viewer never starts the machine
 
 

@@ -1270,6 +1270,8 @@ Virtual machines: Force restart no longer starts a stopped machine past the memo
 
 Virtual machines: the copy and restore dialogs say the name rule in words, and the ISO library deletes exports and cloud images as disk images, with their empty exports folder.
 
+Virtual machines: opening the screen of a machine that had stopped no longer starts it past the memory check; Start does that.
+
 #### Changes
 
 App Center's Installed tab says how many apps run and stop in one line, has one main button (Check for updates, or Update all) and a ⋯ menu; Clean up and the Docker networks show only with the Docker details. Each app is one Tab stop, with the arrow keys inside.

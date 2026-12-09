@@ -1561,6 +1561,21 @@ def _ws_credential(websocket: WebSocket) -> tuple[str | None, bool]:
     return cookie, bool(cookie)
 
 
+SCREEN_GONE = "The machine is not running. Start it first."  # close reason: ASCII, under 123 bytes
+
+
+async def _screen_gone(websocket: WebSocket, target: dict[str, Any] | None, vm_id: str) -> bool:
+    """A machine saved as running whose process is gone: the console closes with the not-running
+    answer. Opening its screen or text console started it straight away, past the memory and device
+    checks a start makes, and for anyone who may only open screens (vmfixf, 9 Dec)."""
+    if not target or target.get("state") != "running":
+        return False
+    if await asyncio.to_thread(vm_qemu._is_qemu_process_alive, vm_id):
+        return False
+    await websocket.close(code=1011, reason=SCREEN_GONE)
+    return True
+
+
 @router.websocket("/{vm_id}/console/ws")
 async def websocket_vm_console(websocket: WebSocket, vm_id: VmId):
     """WebSocket proxy bridging browser to QEMU RFB VNC display socket."""
@@ -1588,20 +1603,14 @@ async def websocket_vm_console(websocket: WebSocket, vm_id: VmId):
     vms = vm_qemu._load_vms()
     target = next((v for v in vms if v["id"] == vm_id), None)
     vnc_port = vm_qemu._get_qemu_vnc_port(vms, vm_id)
-    started_now = False
-    # a link's viewer never starts the machine
-    if share is None and target and target.get("state") == "running" and not vm_qemu._is_qemu_process_alive(vm_id):
-        ok, err = await asyncio.to_thread(vm_qemu._start_qemu, target, vnc_port)
-        if not ok:
-            await websocket.close(code=1011, reason=f"VM startup failed: {err}")
-            return
-        started_now = True
+    if await _screen_gone(websocket, target, vm_id):
+        return
 
     vnc_host = "127.0.0.1"
     # its own socket (waited for when the machine was started just now); a machine started before
     # C3-1 still has its screen on loopback until it restarts
     sock = vm_qemu.vnc_socket(vm_id)
-    use_sock = started_now or await asyncio.to_thread(os.path.exists, sock)
+    use_sock = await asyncio.to_thread(os.path.exists, sock)
 
     from backend.services.console_proxy import stream_socket_to_websocket
 
@@ -1634,12 +1643,8 @@ async def websocket_vm_serial(websocket: WebSocket, vm_id: VmId):
 
     vms = vm_qemu._load_vms()
     target = next((v for v in vms if v["id"] == vm_id), None)
-    if target and target.get("state") == "running" and not vm_qemu._is_qemu_process_alive(vm_id):
-        vnc_port = vm_qemu._get_qemu_vnc_port(vms, vm_id)
-        ok, err = await asyncio.to_thread(vm_qemu._start_qemu, target, vnc_port)
-        if not ok:
-            await websocket.close(code=1011, reason=f"VM startup failed: {err}")
-            return
+    if await _screen_gone(websocket, target, vm_id):
+        return
 
     from backend.services import vm_unit
 
