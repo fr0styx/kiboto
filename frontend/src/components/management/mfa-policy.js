@@ -7,6 +7,7 @@ import { showToast, showConfirmToast } from '../../toast.js';
 import { escapeHtml } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { formatRole } from '../role-names.js';
+import { cardTrouble } from './card-state.js';
 
 export const POLICY_ROLES = [
   'superadmin',
@@ -53,8 +54,8 @@ export async function renderMfaPolicy() {
   let view;
   try {
     view = await api.get('/api/security/mfa-policy');
-  } catch {
-    box.hidden = true; // not an administrator, or an older server
+  } catch (err) {
+    cardTrouble(box, err, renderMfaPolicy, t('sec.mfa_policy_title', 'Require two-step sign-in'));
     return;
   }
   box.hidden = false;

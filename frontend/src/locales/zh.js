@@ -15402,4 +15402,9 @@ export default {
   "fmcfg.shares_go": "谁能打开每个共享文件夹：设置 › 共享文件夹 ›",
   "fmphone.from_memory": "来自缓存 · 不唤醒硬盘",
   "setc.no_screen": "这台机器没有前面板屏幕。",
+  "setc.not_allowed": "只有管理员可以查看和更改此项。",
+  "setc.load_failed": "无法读取：{reason}",
+  "setc.no_answer": "没有回应",
+  "setc.ascan_off_title": "关闭应用检查？",
+  "setc.ascan_off_q": "不再每天检查应用镜像中的已知漏洞。",
 };

@@ -69,11 +69,13 @@ describe('checks that use the internet', () => {
     expect(input.checked).toBe(false);
   });
 
-  it('hides for someone who may not see it, and needs the Security page', async () => {
+  it('says calmly that someone may not see it (setui-c), and needs the Security page', async () => {
     expect(await renderOutsideChecks()).toBe(false);
     document.body.innerHTML = '<div id="sec-advisor-card"></div>';
-    vi.spyOn(api, 'get').mockRejectedValue(new Error('403'));
+    vi.spyOn(api, 'get').mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }));
     expect(await renderOutsideChecks()).toBe(false);
-    expect(document.getElementById('sec-outside-checks').hidden).toBe(true);
+    const box = document.getElementById('sec-outside-checks');
+    expect(box.hidden).toBe(false);
+    expect(box.textContent).toContain('Only an administrator can see and change this.');
   });
 });

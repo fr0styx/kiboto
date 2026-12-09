@@ -5,6 +5,7 @@
 import { api } from '../../api.js';
 import { showToast } from '../../toast.js';
 import { t } from '../../i18n.js';
+import { cardTrouble } from './card-state.js';
 
 /** What each check is called and what it sends; a check this page doesn't know is not shown. */
 export const WORDS = {
@@ -64,8 +65,8 @@ export async function renderOutsideChecks() {
   let view;
   try {
     view = await api.get('/api/security/outside-checks');
-  } catch {
-    box.hidden = true; // not an administrator, or an older server
+  } catch (err) {
+    cardTrouble(box, err, renderOutsideChecks, t('sec.oc_title', 'Checks that use the internet'));
     return false;
   }
   box.hidden = false;

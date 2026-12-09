@@ -15402,4 +15402,9 @@ export default {
   "fmcfg.shares_go": "Who can open each shared folder: Settings › Shared folders ›",
   "fmphone.from_memory": "From memory · wakes no drive",
   "setc.no_screen": "This machine has no front display.",
+  "setc.not_allowed": "Only an administrator can see and change this.",
+  "setc.load_failed": "This could not be read: {reason}",
+  "setc.no_answer": "no answer",
+  "setc.ascan_off_title": "Turn off the app check?",
+  "setc.ascan_off_q": "App images are no longer checked for known weaknesses each day.",
 };

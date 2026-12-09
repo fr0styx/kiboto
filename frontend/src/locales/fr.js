@@ -15402,4 +15402,9 @@ export default {
   "fmcfg.shares_go": "Qui peut ouvrir chaque dossier partagé : Réglages › Dossiers partagés ›",
   "fmphone.from_memory": "De mémoire · ne réveille aucun disque",
   "setc.no_screen": "Cette machine n’a pas d’écran en façade.",
+  "setc.not_allowed": "Seul un administrateur peut voir et modifier ceci.",
+  "setc.load_failed": "Impossible de lire ceci : {reason}",
+  "setc.no_answer": "pas de réponse",
+  "setc.ascan_off_title": "Désactiver la vérification des apps ?",
+  "setc.ascan_off_q": "Les images des apps ne sont plus vérifiées chaque jour contre les failles connues.",
 };

@@ -1284,6 +1284,10 @@ Files on a phone: Home's Pinned folders scroll sideways in one row with an arrow
 
 The Front screen app is in Start only on machines with a front display Kiboto can drive. Elsewhere search still finds it and says there is none.
 
+Settings cards that could not load stay on the page and offer Try again; a card your account may not use says so calmly instead of disappearing.
+
+Turning off the check for known weaknesses in app images asks first.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".
@@ -1387,6 +1391,10 @@ Files: a folder that can't be opened keeps saying so (it could show "This folder
 Files: a copy or move that finished with failed items stays in the tray as "Finished: N items failed" with Details and Hide, each reason in plain words without system paths, and a cancelled copy says how many files were already copied and where.
 
 Files: on a phone, rows and buttons are 44 px for a finger, the toolbar keeps one row (More offers Forward, Refresh and Files settings), View has its own icon, the + button hides while selecting, and Details fits between the top bar and the tabs.
+
+Viewers and storage admins no longer get switches they cannot use on Power and Drive care: the night and heat switch-off and drive sleep are shown switched off.
+
+Diagnostics for support in System › About is shown to administrators only, who are the only ones it works for.
 
 #### Changes
 

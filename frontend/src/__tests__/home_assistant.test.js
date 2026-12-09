@@ -39,7 +39,7 @@ describe('Home Assistant card (RES-5)', () => {
     expect(haFormValues(form).password).toBe('new');
   });
 
-  it('turns on, saves, sends a test, and hides itself for others', async () => {
+  it('turns on, saves, sends a test, and tells others calmly they may not', async () => {
     api.get.mockResolvedValue({ ...CFG, enabled: false });
     await loadHomeAssistantCard();
     const card = document.getElementById('ha-card');
@@ -66,9 +66,11 @@ describe('Home Assistant card (RES-5)', () => {
     await tick();
     await tick();
     expect(toast.showToast).toHaveBeenCalledWith('The broker did not take it', 'error');
-    api.get.mockRejectedValue(new Error('forbidden'));
+    api.get.mockRejectedValue(Object.assign(new Error('forbidden'), { status: 403 }));
     await loadHomeAssistantCard();
-    expect(document.getElementById('ha-card').hidden).toBe(true);
+    // a calm sentence instead of hiding (setui-c)
+    expect(document.getElementById('ha-card').hidden).toBe(false);
+    expect(document.getElementById('ha-card').textContent).toContain('Only an administrator can see and change this.');
   });
 
   it('builds into its new place when that is there (SET-24)', async () => {

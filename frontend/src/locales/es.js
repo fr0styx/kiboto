@@ -15402,4 +15402,9 @@ export default {
   "fmcfg.shares_go": "Quién puede abrir cada carpeta compartida: Ajustes › Carpetas compartidas ›",
   "fmphone.from_memory": "De memoria · no despierta ningún disco",
   "setc.no_screen": "Este equipo no tiene pantalla frontal.",
+  "setc.not_allowed": "Solo un administrador puede ver y cambiar esto.",
+  "setc.load_failed": "No se pudo leer: {reason}",
+  "setc.no_answer": "sin respuesta",
+  "setc.ascan_off_title": "¿Apagar la revisión de apps?",
+  "setc.ascan_off_q": "Las imágenes de apps ya no se revisan cada día en busca de fallos conocidos.",
 };

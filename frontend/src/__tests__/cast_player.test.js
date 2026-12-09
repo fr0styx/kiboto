@@ -306,11 +306,13 @@ describe('the Network card for casting', () => {
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Forbidden', 'error'));
   });
 
-  it('stays hidden for people who may not see it, and words', async () => {
+  it('tells people calmly they may not see it (setui-c), and words', async () => {
     document.body.innerHTML = '<div id="cast-card" hidden></div>';
     vi.spyOn(api, 'get').mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }));
     await loadCastCard();
-    expect(document.getElementById('cast-card').hidden).toBe(true);
+    const card = /** @type {HTMLElement} */ (document.getElementById('cast-card'));
+    expect(card.hidden).toBe(false);
+    expect(card.textContent).toContain('Only an administrator can see and change this.');
     expect(castStatus({ enabled: true, how: 'self' })).toContain('Kiboto looks on the home network');
     expect(String(foundHtml([]))).toContain('No TVs or speakers found');
     const asked = confirmTextFor({ action: 'network.cast', target: '' });

@@ -17,7 +17,8 @@ const toasts = [];
 vi.mock('../toast.js', () => ({
   showToast: (msg, kind) => toasts.push([msg, kind]),
   showConfirmToast: () => {},
-  showDangerConfirm: () => {},
+  // turning the check off asks first (setui-c): the test says yes
+  showDangerConfirm: (_title, _msg, yes) => yes(),
   showBottomSheet: () => {},
 }));
 

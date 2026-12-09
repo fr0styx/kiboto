@@ -5,6 +5,7 @@
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
+import { cardTrouble, lookOnly } from './management/card-state.js';
 
 /** "20 minutes", "1 hour", "2 hours". */
 export function duration(minutes) {
@@ -62,8 +63,8 @@ export async function renderDriveSleepCard(mount = document.getElementById('driv
   let st;
   try {
     st = await api.get('/api/system/drive-sleep');
-  } catch {
-    mount.hidden = true;
+  } catch (err) {
+    cardTrouble(mount, err, () => renderDriveSleepCard(mount));
     return null;
   }
   if (!st.applies) {
@@ -72,6 +73,7 @@ export async function renderDriveSleepCard(mount = document.getElementById('driv
   }
   mount.innerHTML = html(st);
   mount.hidden = false;
+  if (lookOnly(mount, 'system:power')) return st; // a storage admin opens Drive care, the save needs system:power
   const err = /** @type {HTMLElement} */ (mount.querySelector('#ds-error'));
   const pick = /** @type {HTMLSelectElement} */ (mount.querySelector('#ds-minutes'));
   pick.addEventListener('change', async () => {

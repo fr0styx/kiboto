@@ -15402,4 +15402,9 @@ export default {
   "fmcfg.shares_go": "Wer welchen freigegebenen Ordner öffnen kann: Einstellungen › Freigegebene Ordner ›",
   "fmphone.from_memory": "Aus dem Speicher · weckt kein Laufwerk",
   "setc.no_screen": "Dieses Gerät hat kein Frontdisplay.",
+  "setc.not_allowed": "Nur ein Administrator kann dies sehen und ändern.",
+  "setc.load_failed": "Das konnte nicht gelesen werden: {reason}",
+  "setc.no_answer": "keine Antwort",
+  "setc.ascan_off_title": "App-Prüfung ausschalten?",
+  "setc.ascan_off_q": "App-Images werden nicht mehr täglich auf bekannte Schwachstellen geprüft.",
 };

@@ -51,10 +51,12 @@ describe('Two-step sign-in required by role', () => {
     expect(toast.showToast).toHaveBeenLastCalledWith('Turn on two-step sign-in for yourself first', 'error');
   });
 
-  it('hides itself for someone who may not read the policy', async () => {
-    api.get.mockRejectedValue(new Error('forbidden'));
+  it('says calmly that someone may not read the policy, instead of hiding (setui-c)', async () => {
+    api.get.mockRejectedValue(Object.assign(new Error('forbidden'), { status: 403 }));
     await renderMfaPolicy();
-    expect(document.getElementById('sec-mfa-policy').hidden).toBe(true);
+    const box = document.getElementById('sec-mfa-policy');
+    expect(box.hidden).toBe(false);
+    expect(box.textContent).toContain('Only an administrator can see and change this.');
   });
 
   it('opens the setup once when the role requires it', async () => {

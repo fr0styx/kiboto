@@ -150,11 +150,13 @@ describe('firewall card (audit A13)', () => {
     expect(document.activeElement?.id).toBe('fw-toggle');
   });
 
-  it('stays hidden for someone who may not see it', async () => {
+  it('a failed read stays on the page with Try again, instead of hiding (setui-c)', async () => {
     document.body.innerHTML = '<section id="firewall-card"></section>';
-    vi.spyOn(api, 'get').mockRejectedValue(new Error('403'));
+    vi.spyOn(api, 'get').mockRejectedValue(new Error('no answer'));
     expect(await renderFirewallCard()).toBeNull();
-    expect(/** @type {HTMLElement} */ (document.getElementById('firewall-card')).hidden).toBe(true);
+    const card = /** @type {HTMLElement} */ (document.getElementById('firewall-card'));
+    expect(card.hidden).toBe(false);
+    expect(card.querySelector('[data-try-again]')).toBeTruthy();
     expect(await renderFirewallCard(null)).toBeNull();
   });
 });

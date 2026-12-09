@@ -8,6 +8,7 @@ import { syncWidgetSettingsUI } from './widgets.js';
 import { isNvmeDrive } from './temp-rule.js';
 import { refreshAndSay } from './refresh-say.js';
 import {
+  loadAboutPane,
   loadAccountPane,
   loadBackupExtras,
   loadSecurityPane,
@@ -1039,6 +1040,7 @@ export function initManagement() {
     } else if (paneId === 'mgmt-pane-users') {
       import('./users.js').then((m) => m.loadUsersPane(subTabId || 'users-pane-list'));
     } else if (paneId === 'mgmt-pane-about') {
+      loadAboutPane();
       fetchAndRenderSystemAbout();
       import('./update-mark.js').then((m) => m.refreshUpdateMark()).catch(() => {}); // the daily check's switch
     } else if (paneId === 'mgmt-pane-hardware-ups') {

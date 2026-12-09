@@ -5,6 +5,7 @@
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
+import { cardTrouble, lookOnly } from './management/card-state.js';
 
 const DAY_KEYS = [
   ['ps.d_mon', 'Mon'],
@@ -63,12 +64,13 @@ export async function renderPowerScheduleCard(mount = document.getElementById('p
   let st;
   try {
     st = await api.get('/api/system/power-schedule');
-  } catch {
-    mount.hidden = true;
+  } catch (err) {
+    cardTrouble(mount, err, () => renderPowerScheduleCard(mount));
     return null;
   }
   mount.innerHTML = html(st);
   mount.hidden = false;
+  if (lookOnly(mount, 'system:power')) return st; // its read is system:view, its save system:power
   const err = /** @type {HTMLElement} */ (mount.querySelector('#ps-error'));
   const send = async (enabled) => {
     err.hidden = true;

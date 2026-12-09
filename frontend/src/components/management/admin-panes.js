@@ -61,6 +61,12 @@ export function loadConnectionsPane() {
   return true; // Redfish and SNMP: Network › Monitoring tools; Home Assistant: Apps (setui-b)
 }
 
+/** System › About: "Diagnostics for support" reads what only administrators may read (setui-c), so
+ *  it is not drawn for anyone else. @returns {boolean} true when the administrator's part shows */
+export function loadAboutPane() {
+  return !hideAdminOnly(document.getElementById('mgmt-pane-about'));
+}
+
 /** @returns {boolean} true when the administrator's part was loaded too */
 export function loadNotificationsPane() {
   const adminToo = !hideAdminOnly(document.getElementById('mgmt-pane-notifications'));

@@ -47,10 +47,12 @@ describe('people on the sign-in page', () => {
     expect(vi.mocked(showToast).mock.calls.at(-1)[1]).toBe('error');
   });
 
-  it('stays hidden for someone who may not see it', async () => {
+  it('says calmly that someone may not see it, instead of hiding (setui-c)', async () => {
     document.body.innerHTML = '<div id="sec-advisor-card"></div>';
-    vi.spyOn(api, 'get').mockRejectedValue(new Error('403'));
+    vi.spyOn(api, 'get').mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }));
     expect(await renderLoginChooser()).toBe(false);
-    expect(document.getElementById('sec-login-chooser').hidden).toBe(true);
+    const box = document.getElementById('sec-login-chooser');
+    expect(box.hidden).toBe(false);
+    expect(box.textContent).toContain('Only an administrator can see and change this.');
   });
 });

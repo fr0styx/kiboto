@@ -5,6 +5,7 @@
 import { api } from '../../api.js';
 import { showToast } from '../../toast.js';
 import { t } from '../../i18n.js';
+import { cardTrouble } from './card-state.js';
 
 export async function renderLoginChooser() {
   const anchor = document.getElementById('sec-outside-checks') || document.getElementById('sec-advisor-card');
@@ -19,8 +20,8 @@ export async function renderLoginChooser() {
   let view;
   try {
     view = await api.get('/api/security/login-chooser');
-  } catch {
-    box.hidden = true; // not an administrator, or an older server
+  } catch (err) {
+    cardTrouble(box, err, renderLoginChooser, t('lgc.label', 'Show the people on the sign-in page'));
     return false;
   }
   box.hidden = false;

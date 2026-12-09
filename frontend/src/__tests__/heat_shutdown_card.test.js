@@ -47,7 +47,7 @@ describe('switch off when too hot', () => {
     expect(put).toHaveBeenCalledWith('/api/system/heat-shutdown', { enabled: true });
   });
 
-  it('says why when saving fails, and hides when it cannot load', async () => {
+  it('says why when saving fails, and says so with Try again when it cannot load', async () => {
     document.body.innerHTML = '<section id="heat-shutdown-card"></section>';
     vi.spyOn(api, 'get').mockResolvedValue({ ...ST, can_power_off: false });
     vi.spyOn(api, 'put').mockRejectedValue(new Error('No right'));
@@ -58,7 +58,9 @@ describe('switch off when too hot', () => {
     expect(document.getElementById('heat-error').textContent).toBe('No right');
     vi.spyOn(api, 'get').mockRejectedValue(new Error('x'));
     expect(await renderHeatShutdownCard()).toBeNull();
-    expect(document.getElementById('heat-shutdown-card').hidden).toBe(true);
+    // a failed read stays on the page with Try again (setui-c)
+    expect(document.getElementById('heat-shutdown-card').hidden).toBe(false);
+    expect(document.querySelector('#heat-shutdown-card [data-try-again]')).toBeTruthy();
     expect(await renderHeatShutdownCard(null)).toBeNull();
   });
 

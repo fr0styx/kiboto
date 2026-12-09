@@ -57,16 +57,17 @@ describe('switch off at night (audit A10)', () => {
     expect(box.querySelector('#ps-error')?.textContent).toBe('Choose at least one night.');
   });
 
-  it('without a settable wake-up clock the switch is locked and it says why; hidden when not allowed', async () => {
+  it('without a settable wake-up clock the switch is locked and it says why; a refusal is said calmly', async () => {
     document.body.innerHTML = '<section id="power-schedule-card" hidden></section>';
     vi.spyOn(api, 'get').mockResolvedValueOnce({ ...OFF, wake_possible: false });
     await renderPowerScheduleCard();
     const box = /** @type {HTMLElement} */ (document.getElementById('power-schedule-card'));
     expect(/** @type {HTMLButtonElement} */ (box.querySelector('#ps-toggle')).disabled).toBe(true);
     expect(box.textContent).toContain("wake-up clock can't be set");
-    vi.mocked(api.get).mockRejectedValueOnce(new Error('403'));
+    vi.mocked(api.get).mockRejectedValueOnce(Object.assign(new Error('Forbidden'), { status: 403 }));
     expect(await renderPowerScheduleCard(box)).toBeNull();
-    expect(box.hidden).toBe(true);
+    expect(box.hidden).toBe(false); // a calm sentence instead of hiding (setui-c)
+    expect(box.textContent).toContain('Only an administrator can see and change this.');
     expect(await renderPowerScheduleCard(null)).toBeNull();
   });
 });

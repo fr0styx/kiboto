@@ -6,6 +6,7 @@ import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
 import { formatDateTime } from '../format.js';
+import { cardTrouble, lookOnly } from './management/card-state.js';
 
 /** The status line under the title. */
 export function heatStatus(st) {
@@ -57,12 +58,13 @@ export async function renderHeatShutdownCard(mount = document.getElementById('he
   let st;
   try {
     st = await api.get('/api/system/heat-shutdown');
-  } catch {
-    mount.hidden = true;
+  } catch (err) {
+    cardTrouble(mount, err, () => renderHeatShutdownCard(mount));
     return null;
   }
   mount.innerHTML = html(st);
   mount.hidden = false;
+  if (lookOnly(mount, 'system:power')) return st;
   const err = /** @type {HTMLElement} */ (mount.querySelector('#heat-error'));
   mount.querySelector('#heat-toggle')?.addEventListener('click', async () => {
     err.hidden = true;

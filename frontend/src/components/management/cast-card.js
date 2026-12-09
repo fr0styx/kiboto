@@ -12,6 +12,7 @@ import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
+import { cardTrouble } from './card-state.js';
 
 const MOUNT = 'cast-card';
 const KINDS = { chromecast: 'Chromecast', dlna: 'DLNA', airplay: 'AirPlay' };
@@ -209,7 +210,7 @@ export async function loadCastCard(doc = document) {
       });
     }
     draw(card, st);
-  } catch {
-    card.hidden = true; // not an administrator, or an older server
+  } catch (err) {
+    cardTrouble(card, err, () => loadCastCard(doc), t('cast.set_title', 'Find TVs and speakers on the home network'));
   }
 }

@@ -8,6 +8,7 @@ import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
+import { cardTrouble } from './card-state.js';
 
 const MOUNT = 'dlna-card';
 
@@ -152,7 +153,7 @@ export async function loadDlnaCard(doc = document) {
       card.addEventListener('change', (e) => onChange(card, e));
     }
     draw(card, st);
-  } catch {
-    card.hidden = true; // not an administrator, or an older server
+  } catch (err) {
+    cardTrouble(card, err, () => loadDlnaCard(doc), t('dlna.title', 'TVs and consoles at home (DLNA)'));
   }
 }

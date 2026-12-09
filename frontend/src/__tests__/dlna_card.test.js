@@ -104,11 +104,12 @@ describe('the DLNA card', () => {
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('That folder can’t be shared.', 'error'));
   });
 
-  it('stays hidden for someone who may not see it', async () => {
+  it('says calmly that someone may not see it, instead of hiding (setui-c)', async () => {
     vi.spyOn(api, 'get').mockRejectedValue(Object.assign(new Error('no'), { status: 403 }));
     const card = mount();
     await loadDlnaCard();
-    expect(card.hidden).toBe(true);
+    expect(card.hidden).toBe(false);
+    expect(card.textContent).toContain('Only an administrator can see and change this.');
     document.body.innerHTML = '';
     await loadDlnaCard(); // no mount: nothing happens
   });

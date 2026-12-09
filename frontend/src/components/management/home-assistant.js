@@ -7,6 +7,7 @@ import { t } from '../../i18n.js';
 import { escapeHtml } from '../../utils.js';
 import { formatDateTime } from '../../format.js';
 import { showToast } from '../../toast.js';
+import { cardTrouble } from './card-state.js';
 
 export function haStatus(cfg) {
   const st = cfg?.status || {};
@@ -66,8 +67,8 @@ export async function loadHomeAssistantCard() {
   let cfg;
   try {
     cfg = await api.get('/api/integrations/home-assistant');
-  } catch {
-    card.hidden = true; // not an administrator
+  } catch (err) {
+    cardTrouble(card, err, loadHomeAssistantCard, t('ha.title', 'Home Assistant'));
     return;
   }
   const render = (next) => {

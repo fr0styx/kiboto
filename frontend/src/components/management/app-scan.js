@@ -7,7 +7,8 @@ import { api } from '../../api.js';
 import { formatDateTime } from '../../format.js';
 import { t } from '../../i18n.js';
 import { html } from '../../html.js';
-import { showToast } from '../../toast.js';
+import { showDangerConfirm, showToast } from '../../toast.js';
+import { cardTrouble } from './card-state.js';
 
 const hourWord = (h) => `${String(h).padStart(2, '0')}:00`;
 const when = (ts) => (ts ? formatDateTime(ts * 1000) : '');
@@ -85,7 +86,12 @@ function wire(box) {
   box.addEventListener('click', (e) => {
     const action = /** @type {Element} */ (e.target).closest('[data-ascan]')?.getAttribute('data-ascan');
     if (action === 'on') act(box, () => settings({ on: true }));
-    if (action === 'off') act(box, () => settings({ on: false }));
+    if (action === 'off')
+      showDangerConfirm(
+        t('setc.ascan_off_title', 'Turn off the app check?'),
+        t('setc.ascan_off_q', 'App images are no longer checked for known weaknesses each day.'),
+        () => act(box, () => settings({ on: false }))
+      );
     if (action === 'now')
       act(box, async () => {
         await api.post('/api/docker/scan/now', {});
@@ -119,6 +125,6 @@ export async function renderAppScan() {
   try {
     await load(box);
   } catch (err) {
-    box.textContent = /** @type {Error} */ (err).message || '';
+    cardTrouble(box, err, renderAppScan);
   }
 }

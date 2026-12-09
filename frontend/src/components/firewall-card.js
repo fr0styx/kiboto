@@ -9,6 +9,7 @@ import { t } from '../i18n.js';
 import { serverSaid } from '../server-text.js';
 import { escapeHtml } from '../utils.js';
 import { homeWarningHtml, openHomeNetworkDialog } from './home-network.js';
+import { cardTrouble } from './management/card-state.js';
 
 const NAMES = () => ({
   web: t('fw.s_web', 'Kiboto (this page)'),
@@ -151,8 +152,8 @@ export async function renderFirewallCard(mount = document.getElementById('firewa
   let st;
   try {
     st = await api.get('/api/security/firewall');
-  } catch {
-    mount.hidden = true; // not an administrator, or the server is older
+  } catch (err) {
+    cardTrouble(mount, err, () => renderFirewallCard(mount), t('fw.title', 'Firewall'));
     return null;
   }
   mount.innerHTML = html(st);
