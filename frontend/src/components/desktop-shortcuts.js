@@ -14,6 +14,9 @@ import { canOpen, currentUser } from '../route-access.js';
 import { NO_ACCESS, mark } from '../hide-marks.js';
 import { PITCH_X, PITCH_Y, ORIGIN_X, ORIGIN_Y, GRID_MARK, stampGrid } from './dock/icon-grid.js';
 export const SHORTCUTS_STORAGE_KEY = 'kiboto_custom_desktop_shortcuts_v1'; // gitleaks:allow (a storage key name)
+/** Desktop icons that are no more (setui-c: the Front screen app is in Start and search only): a saved
+ *  layout or shortcut list that still names one drops it once. */
+export const GONE_ICONS = ['chassis-desktop-icon', 'start-console-desktop-icon'];
 export const POSITIONS_STORAGE_KEY = 'kiboto_desktop_icon_positions_v3'; // gitleaks:allow (a storage key name)
 
 export const SYSTEM_SHORTCUTS = [
@@ -255,7 +258,6 @@ export function calculateNextAvailablePosition() {
     { id: 'fm-desktop-icon', col: 0, row: 3 },
     { id: 'rb-desktop-icon', col: 0, row: 4 },
     { id: 'dh-desktop-icon', col: 0, row: 5 },
-    { id: 'chassis-desktop-icon', col: 0, row: 6 },
   ];
   if (typeof document !== 'undefined') {
     defaultConfigs.forEach(({ id, col, row }) => {
@@ -498,6 +500,11 @@ export function initDesktopShortcuts() {
       shortcuts = shortcuts.filter((s) => s.id !== 'containers-desktop-icon');
       saveCustomShortcuts(shortcuts);
     }
+  }
+
+  if (shortcuts.some((s) => GONE_ICONS.includes(s.id) || s.app === 'console')) {
+    shortcuts = shortcuts.filter((s) => !GONE_ICONS.includes(s.id) && s.app !== 'console');
+    saveCustomShortcuts(shortcuts);
   }
 
   shortcuts.forEach((sc) => {

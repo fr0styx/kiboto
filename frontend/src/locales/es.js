@@ -15401,4 +15401,5 @@ export default {
   "fmcfg.unfinished": "Conservar subidas sin terminar",
   "fmcfg.shares_go": "Quién puede abrir cada carpeta compartida: Ajustes › Carpetas compartidas ›",
   "fmphone.from_memory": "De memoria · no despierta ningún disco",
+  "setc.no_screen": "Este equipo no tiene pantalla frontal.",
 };

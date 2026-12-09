@@ -32,9 +32,10 @@ export const APP_GROUPS = ['files', 'installed', 'vms', 'tools', 'storage', 'sys
  * @property {string[]} [keywords] more words that find it (English; translated words live with the pages)
  * @property {string} [route] router.js ROUTES key: how a tool or place opens, and route-access.js's gate
  * @property {string[]} [scopes] any of these opens it, for an entry without a route
- * @property {'lcd'|'hardware'} [needs] hidden without that hardware
+ * @property {'lcd'|'hardware'} [needs] not listed without that hardware; search finds it and says so (start-model.js absentItems)
  * @property {string} [windowId] the dock id of its window, for running marks
  * @property {string[]} [childWindows] dock ids of other windows that belong to it (not apps of their own)
+ * @property {false} [desktop] never on the desktop: no icon, and Start does not offer to add one
  * @property {string} [desktopIconId] its static desktop icon (frontend/index.html), never renamed
  * @property {boolean} [listed] false: kept for the dock and restore, not listed in Start or search
  */
@@ -266,7 +267,7 @@ export const APPS = [
     keywords: ['lcd', 'display', 'screen', 'twin', 'front'],
     needs: 'lcd',
     windowId: 'console',
-    desktopIconId: 'chassis-desktop-icon',
+    desktop: false, // no desktop icon (setui-c): Start, where a front display can be driven, and search
   },
   {
     id: 'notif',

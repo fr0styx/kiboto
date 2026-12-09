@@ -119,7 +119,7 @@ describe("the phone's tab bar", () => {
 describe('desktop icons and shortcuts say the name', () => {
   it("every static desktop icon's tooltip is its label", () => {
     const icons = [...INDEX.matchAll(/<div class="chassis-hero-box[^"]*"[^>]*id="([a-z-]+-desktop-icon)"[^>]*>/g)];
-    expect(icons.length).toBeGreaterThanOrEqual(9);
+    expect(icons.length).toBeGreaterThanOrEqual(8); // the Front screen app has none (setui-c)
     for (const [tag, id] of icons) {
       const titleKey = /data-i18n-title="([a-z_.]+)"/.exec(tag)?.[1];
       const at = INDEX.indexOf(tag);

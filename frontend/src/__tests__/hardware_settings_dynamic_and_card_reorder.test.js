@@ -143,7 +143,6 @@ describe('Card Reordering and Dynamic Hardware Settings Suite', () => {
         <div id="mcu-status-pill" class="suite-pill hidden"><span class="pulse-dot"></span> MCU: <strong id="mcu-status-text">/dev/ttyACM0</strong></div>
         <div id="fb-status-pill" class="suite-pill hidden"><span class="pulse-dot"></span> FB: <strong id="fb-status-text">/dev/fb0 (640x172)</strong></div>
         <button id="drawer-toggle-btn" class="suite-toolkit-btn hidden">⚙ HARDWARE SETTINGS</button>
-        <div id="chassis-desktop-icon" class="chassis-hero-box chassis-desktop-icon" title="Kiboto"></div>
         <div class="chassis-front-panel" id="console-window">
           <span class="chassis-screen-spec">640 × 172 IPS</span>
           <div id="screen" class="hardware-screen-canvas" style="width: 640px; height: 172px;"></div>
@@ -151,7 +150,7 @@ describe('Card Reordering and Dynamic Hardware Settings Suite', () => {
       `;
     });
 
-    it('shows MCU pill, FB pill, Hardware Settings button, and Kiboto desktop icon on ZETTLABS D6U / custom hardware equipment', () => {
+    it('shows MCU pill, FB pill and Hardware Settings button (no Front screen desktop icon: setui-c) on ZETTLABS D6U / custom hardware equipment', () => {
       const stats = {
         hardware: {
           sys_vendor: 'Zettlab',
@@ -184,7 +183,6 @@ describe('Card Reordering and Dynamic Hardware Settings Suite', () => {
       const fbPill = document.getElementById('fb-status-pill');
       const drawerBtn = document.getElementById('drawer-toggle-btn');
       const mcuText = document.getElementById('mcu-status-text');
-      const chassisIcon = document.getElementById('chassis-desktop-icon');
       const fbText = document.getElementById('fb-status-text');
 
       expect(mcuPill.classList.contains('hidden')).toBe(false);
@@ -193,14 +191,9 @@ describe('Card Reordering and Dynamic Hardware Settings Suite', () => {
       expect(fbText.textContent).toBe('/dev/fb0 (640x172)');
       expect(drawerBtn.classList.contains('hidden')).toBe(false);
       expect(drawerBtn.style.display).not.toBe('none');
-
-      // Kiboto icon visible on Zettlabs D6U
-      expect(chassisIcon.style.display).not.toBe('none');
-      expect(chassisIcon.classList.contains('hidden')).toBe(false);
-      expect(chassisIcon.getAttribute('title')).toContain('640 × 172 IPS');
     });
 
-    it('hides MCU pill, FB pill, Hardware Settings button, and Kiboto desktop icon on generic PC, Dell/HP servers, or VMs', () => {
+    it('hides MCU pill, FB pill and Hardware Settings button on generic PC, Dell/HP servers, or VMs', () => {
       const stats = {
         hardware: {
           sys_vendor: 'Dell Inc.',
@@ -229,19 +222,14 @@ describe('Card Reordering and Dynamic Hardware Settings Suite', () => {
       const mcuPill = document.getElementById('mcu-status-pill');
       const fbPill = document.getElementById('fb-status-pill');
       const drawerBtn = document.getElementById('drawer-toggle-btn');
-      const chassisIcon = document.getElementById('chassis-desktop-icon');
 
       expect(mcuPill.classList.contains('hidden')).toBe(true);
       expect(fbPill.classList.contains('hidden')).toBe(true);
       expect(drawerBtn.classList.contains('hidden')).toBe(true);
       expect(drawerBtn.style.display).toBe('none');
-
-      // Kiboto icon hidden on generic hardware without physical LCD
-      expect(chassisIcon.style.display).toBe('none');
-      expect(chassisIcon.classList.contains('hidden')).toBe(true);
     });
 
-    it('shows Kiboto desktop icon and adapts display resolution when non-Zettlabs hardware has a physical LCD', () => {
+    it('adapts display resolution when non-Zettlabs hardware has a physical LCD', () => {
       const stats = {
         hardware: {
           sys_vendor: 'Supermicro',
@@ -265,14 +253,9 @@ describe('Card Reordering and Dynamic Hardware Settings Suite', () => {
 
       updateHardwareTelemetry(stats);
 
-      const chassisIcon = document.getElementById('chassis-desktop-icon');
       const fbText = document.getElementById('fb-status-text');
       const specEl = document.querySelector('.chassis-screen-spec');
       const screenEl = document.getElementById('screen');
-
-      // Visible because physical LCD is present
-      expect(chassisIcon.style.display).not.toBe('none');
-      expect(chassisIcon.getAttribute('title')).toContain('480 × 320 IPS');
 
       // Adaptive display resolution for perfect display of data
       expect(fbText.textContent).toBe('/dev/fb0 (480x320)');

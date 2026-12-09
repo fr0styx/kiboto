@@ -5,6 +5,7 @@ import { escapeHtml } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { openSpotlight, initSpotlight } from '../spotlight.js';
 import {
+  GONE_ICONS,
   SHORTCUTS_STORAGE_KEY,
   getCustomShortcuts,
   initDesktopShortcuts,
@@ -40,7 +41,9 @@ export function initDraggableDesktopIcons() {
       const parsed = raw ? JSON.parse(raw) : null;
       const saved = parsed && typeof parsed === 'object' ? parsed : {};
       // spots saved on the older, narrower grid move onto this one once (the account keeps them so)
-      if (migrateSaved(saved)) localStorage.setItem(storageKey, JSON.stringify(saved));
+      const gone = GONE_ICONS.filter((id) => id in saved);
+      gone.forEach((id) => delete saved[id]);
+      if (migrateSaved(saved) || gone.length) localStorage.setItem(storageKey, JSON.stringify(saved));
       return saved;
     } catch (e) {
       return {};
@@ -61,7 +64,6 @@ export function initDraggableDesktopIcons() {
     { id: 'fm-desktop-icon', ...slot(0, 3) },
     { id: 'rb-desktop-icon', ...slot(0, 4) },
     { id: 'dh-desktop-icon', ...slot(0, 5) },
-    { id: 'chassis-desktop-icon', ...slot(0, 6) },
     // the apps' icons start a second column; a desktop already arranged gets them in a free spot
     // (refreshIconPositions: icons someone placed keep theirs), its other icons stay where they are
     { id: 'photos-desktop-icon', ...slot(1, 0) },
@@ -80,7 +82,6 @@ export function initDraggableDesktopIcons() {
       'fm-desktop-icon',
       'rb-desktop-icon',
       'dh-desktop-icon',
-      'chassis-desktop-icon',
       'photos-desktop-icon',
       'videos-desktop-icon',
     ];
@@ -307,7 +308,6 @@ export function initDraggableDesktopIcons() {
       if (iconEl.id === 'management-desktop-icon') iconAppId = 'management';
       else if (iconEl.id === 'containers-desktop-icon') iconAppId = 'containers';
       else if (iconEl.id === 'vm-desktop-icon') iconAppId = 'vm';
-      else if (iconEl.id === 'chassis-desktop-icon') iconAppId = 'console';
       else if (iconEl.id === 'fm-desktop-icon' || iconEl.id === 'rb-desktop-icon') iconAppId = 'fm';
       else if (iconEl.id === 'dh-desktop-icon') iconAppId = 'drive-health';
       else if (iconEl.dataset.app) iconAppId = iconEl.dataset.app; // Photos, Videos

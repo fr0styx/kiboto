@@ -47,6 +47,7 @@ import {
   visibleApps,
   writeView,
   englishName,
+  absentItems,
 } from './start-model.js';
 import { householdSource, nameHtml, resetSources, vmSource } from './start-sources.js';
 import { cancelDrag, wireReorder } from './start-reorder.js';
@@ -150,7 +151,9 @@ function collect(user) {
     open: () => _ctx.open(e.id),
   }));
   const views = viewItems(_ctx.views, _ctx.apps, gateCtx(user), _ctx.open); // found by search only
-  return own.concat(views, ..._sources.map((src) => src.items({ user, ctx: _ctx }) || []));
+  // the Front screen app on a machine with no front display: search says so (setui-c)
+  const absent = absentItems(_ctx.apps, gateCtx(user), (text) => _ctx.toast?.(text, 'info'));
+  return own.concat(views, absent, ..._sources.map((src) => src.items({ user, ctx: _ctx }) || []));
 }
 
 const itemByKey = (key) => _items.find((i) => i.key === key) || _closed.find((i) => i.key === key) || null;
@@ -293,7 +296,7 @@ function allSection(items) {
 
 /** How many apps are not listed, and that search still finds them (a view inside an app is no app). */
 function hiddenNote() {
-  const count = _items.filter((i) => i.listed === false && i.kind !== 'view').length;
+  const count = _items.filter((i) => i.listed === false && i.kind !== 'view' && !i.absent).length;
   if (!count) return '';
   return html`<p class="kb-start-hint">
     ${t('stm.hid_note', '{count, plural, one {# app is hidden from Start. Search finds it.} other {# apps are hidden from Start. Search finds them.}}', { count })}

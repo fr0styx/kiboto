@@ -31,8 +31,6 @@ export function openConsoleWindow() {
     if (window.updateLcdPages && state.latestStats) {
       window.updateLcdPages(state.latestStats);
     }
-  } else {
-    document.getElementById('chassis-desktop-icon')?.click();
   }
 }
 window.openConsoleWindow = openConsoleWindow;

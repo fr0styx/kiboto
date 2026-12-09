@@ -180,6 +180,39 @@ export function viewItems(views, apps, ctx, open) {
   });
 }
 
+/** What search says of the Front screen app on a machine with no front display Kiboto can drive. */
+export const noScreenText = () => t('setc.no_screen', 'This machine has no front display.');
+
+/**
+ * Apps this person may use that need a part the machine does not have (the Front screen app without
+ * a front display, app-registry.js needs: 'lcd'): Start and the phone's tiles do not list them, but
+ * search still finds them and says the machine has none. Choosing one says it again.
+ * @param {any[]} apps
+ * @param {any} ctx as mayList's
+ * @param {(text: string) => any} say
+ */
+export function absentItems(apps, ctx, say) {
+  if (ctx.hasLcd()) return [];
+  const present = { ...ctx, hasLcd: () => true };
+  return apps
+    .filter((/** @type {any} */ a) => a.needs === 'lcd' && mayList(a, present))
+    .map((/** @type {any} */ e) => ({
+      key: e.id,
+      kind: 'app',
+      absent: true,
+      name: e.title(),
+      keys: e.keywords || [],
+      alt: englishName(e),
+      sub: noScreenText(),
+      icon: e.icon,
+      group: e.group,
+      entry: e,
+      listed: false, // not in Start, Pinned or the phone's tiles: search only
+      label: () => `${e.title()}, ${noScreenText()}`,
+      open: () => say(noScreenText()),
+    }));
+}
+
 /** What a person reads who chose an old entry whose new home is closed to them. */
 export function movedClosedText(name, app) {
   return t('stm.moved_closed', '{name} is now in {app}. Your account cannot open it there.', { name, app });

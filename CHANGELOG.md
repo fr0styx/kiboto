@@ -1282,6 +1282,8 @@ Files: a gear in the toolbar opens Files' own Settings: for me (start page, one 
 
 Files on a phone: Home's Pinned folders scroll sideways in one row with an arrow at the edge, Recent says what was done with each file and when, and selecting shows a two-line bar at the bottom with 44 px buttons labelled under their icons.
 
+The Front screen app is in Start only on machines with a front display Kiboto can drive. Elsewhere search still finds it and says there is none.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".
@@ -1395,6 +1397,8 @@ Files: the sidebar no longer has a Continue watching group; it is in Videos. Thu
 #### Removed
 
 Virtual machines: the Manage snapshots button inside a machine's settings, which opened a second dialog; snapshots are on the machine's page.
+
+The Front screen icon on the desktop. The app opens from Start or search; a desktop layout that had the icon drops it.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what

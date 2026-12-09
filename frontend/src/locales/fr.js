@@ -15401,4 +15401,5 @@ export default {
   "fmcfg.unfinished": "Garder les envois inachevés",
   "fmcfg.shares_go": "Qui peut ouvrir chaque dossier partagé : Réglages › Dossiers partagés ›",
   "fmphone.from_memory": "De mémoire · ne réveille aucun disque",
+  "setc.no_screen": "Cette machine n’a pas d’écran en façade.",
 };

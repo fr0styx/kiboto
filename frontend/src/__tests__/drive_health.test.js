@@ -335,7 +335,7 @@ describe('Drive Health', () => {
       'fm-desktop-icon',
       'rb-desktop-icon',
       'dh-desktop-icon',
-      'chassis-desktop-icon',
+      'photos-desktop-icon',
     ];
     document.body.innerHTML = `<div id="desktop-icons-container">${ids.map((id) => `<div class="chassis-hero-box" id="${id}"><span class="icon-text">${id}</span></div>`).join('')}</div>`;
     const saved = {
@@ -344,14 +344,14 @@ describe('Drive Health', () => {
       'vm-desktop-icon': { left: 24, top: 301 },
       'fm-desktop-icon': { left: 24, top: 413 },
       'rb-desktop-icon': { left: 24, top: 525 },
-      'chassis-desktop-icon': { left: 24, top: 637 },
+      'photos-desktop-icon': { left: 24, top: 637 },
     };
     localStorage.setItem('kiboto_desktop_icon_positions_v3', JSON.stringify(saved));
     Object.defineProperty(window, 'innerHeight', { value: 1200, configurable: true });
     Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true });
     initDraggableDesktopIcons();
     const pos = (id) => [document.getElementById(id).style.left, document.getElementById(id).style.top].join(',');
-    expect(pos('chassis-desktop-icon')).toBe('24px,637px');
+    expect(pos('photos-desktop-icon')).toBe('24px,637px');
     expect(pos('dh-desktop-icon')).not.toBe('24px,637px');
     expect(new Set(ids.map(pos)).size).toBe(ids.length);
   });
@@ -366,7 +366,7 @@ describe('desktop icons on a low window', () => {
       'fm-desktop-icon',
       'rb-desktop-icon',
       'dh-desktop-icon',
-      'chassis-desktop-icon',
+      'videos-desktop-icon',
     ];
     document.body.innerHTML = `<div id="desktop-icons-container">${ids.map((id) => `<div class="chassis-hero-box" id="${id}"><span class="icon-text">${id}</span></div>`).join('')}</div>`;
     localStorage.removeItem('kiboto_desktop_icon_positions_v3');
@@ -377,7 +377,7 @@ describe('desktop icons on a low window', () => {
     const pos = (id) => [document.getElementById(id).style.left, document.getElementById(id).style.top].join(',');
     expect(pos('rb-desktop-icon')).toBe('24px,525px');
     expect(pos('dh-desktop-icon')).toBe('180px,77px');
-    expect(pos('chassis-desktop-icon')).toBe('180px,189px');
+    expect(pos('videos-desktop-icon')).toBe('180px,189px');
   });
 });
 

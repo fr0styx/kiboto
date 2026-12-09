@@ -999,7 +999,6 @@ export function updateHardwareTelemetry(s) {
   const fbPill = $('fb-status-pill');
   const fbText = $('fb-status-text');
   const drawerBtn = $('drawer-toggle-btn');
-  const chassisDesktopIcon = $('chassis-desktop-icon') || document.getElementById('chassis-desktop-icon');
 
   const peripherals = s?.peripherals || {};
   const hardware = s?.hardware || {};
@@ -1081,9 +1080,8 @@ export function updateHardwareTelemetry(s) {
     }
   }
 
-  // Kiboto Desktop Icon & Hardware LCD Invariant:
-  // The Kiboto desktop icon should ONLY be visible if the hardware is a Zettlabs D4/D6/D6U/D8U NAS appliance
-  // OR another system with a similar physical LCD, taking display resolution into account for perfect data display.
+  // The Front screen app has no desktop icon (setui-c: Start and search only, and only listed where a
+  // front display can be driven); a machine with neither a front display nor a known chassis closes it.
   const vendor = String(hardware.sys_vendor || s?.motherboard?.vendor || '').toLowerCase();
   const product = String(hardware.product_name || s?.motherboard?.product || s?.motherboard?.board || '').toLowerCase();
 
@@ -1094,25 +1092,7 @@ export function updateHardwareTelemetry(s) {
     (hardware.is_custom_appliance && !vendor.includes('aoostar'))
   );
 
-  const showKibotoIcon = isZettlabs || hasFb;
-
-  if (chassisDesktopIcon) {
-    if (showKibotoIcon) {
-      chassisDesktopIcon.style.removeProperty('display');
-      chassisDesktopIcon.classList.remove('hidden');
-
-      const res = hardware.lcd_resolution || { width: 640, height: 172, spec: '640 × 172 IPS' };
-      const specText = res.spec || `${res.width} × ${res.height} IPS`;
-      chassisDesktopIcon.setAttribute('title', `${t('dock.kiboto', 'Front screen')} (${specText})`);
-    } else {
-      chassisDesktopIcon.style.display = 'none';
-      chassisDesktopIcon.classList.add('hidden');
-
-      if (window.DockManager && window.DockManager.windows && window.DockManager.windows['console']) {
-        window.DockManager.closeWindow('console');
-      }
-    }
-  }
+  if (!isZettlabs && !hasFb && window.DockManager?.windows?.['console']) window.DockManager.closeWindow('console');
 
   // Adaptive display resolution for perfect data rendering
   if (hasFb && hardware.lcd_resolution) {

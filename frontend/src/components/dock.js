@@ -10,7 +10,7 @@ import { onManagementDom } from '../management-dom.js';
 import { state } from '../state.js';
 import { t } from '../i18n.js';
 import { KibotoEventBus } from '../event-bus.js';
-import { _isConsoleMaximized, openConsoleWindow, toggleConsoleMaximize } from './dock/console-window.js';
+import { _isConsoleMaximized, toggleConsoleMaximize } from './dock/console-window.js';
 import { initDraggableDesktopIcons } from './dock/desktop-icons.js';
 import { DockManager } from './dock/dock-manager.js';
 import {
@@ -191,24 +191,6 @@ export function initDockSystem() {
     };
     consoleClose.addEventListener('click', handleClose);
     consoleClose.addEventListener('touchend', handleClose);
-  }
-
-  const chassisDesktopIcon = document.getElementById('chassis-desktop-icon');
-  if (chassisDesktopIcon) {
-    const handleOpen = (e) => {
-      if (e && e.type === 'touchend') {
-        e.preventDefault();
-      }
-      openConsoleWindow();
-    };
-    chassisDesktopIcon.addEventListener('click', handleOpen);
-    chassisDesktopIcon.addEventListener('touchend', handleOpen);
-    chassisDesktopIcon.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        openConsoleWindow();
-      }
-    });
   }
 
   initDraggableDesktopIcons();

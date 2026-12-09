@@ -49,7 +49,7 @@ function iconShown(id) {
 /** Whether the app is on the desktop already: its own icon, a shortcut to it, or the Settings
  *  shortcut of the same place (desktop-shortcuts.js). */
 function onDesktop(entry) {
-  if (!entry) return true;
+  if (!entry || entry.desktop === false) return true; // an app with no desktop icon (Front screen) is not offered
   const own = `start-${entry.id}-desktop-icon`;
   if (iconShown(entry.desktopIconId)) return true;
   const places = new Set(SYSTEM_SHORTCUTS.filter((s) => entry.route && s.route === entry.route).map((s) => s.id));

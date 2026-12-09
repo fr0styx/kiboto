@@ -178,7 +178,7 @@ describe('every launcher maps to one registry entry', () => {
   });
 
   it('the desktop icons: each static icon is one entry, with the same route (no Advanced gate: setui-a)', () => {
-    expect(DESKTOP_ICONS.length).toBeGreaterThanOrEqual(9);
+    expect(DESKTOP_ICONS.length).toBeGreaterThanOrEqual(8); // the Front screen app has none (setui-c)
     for (const { id, attrs } of DESKTOP_ICONS) {
       const owners = APPS.filter((a) => a.desktopIconId === id);
       expect(owners.length, id).toBe(1);

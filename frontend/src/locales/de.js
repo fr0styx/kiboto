@@ -15401,4 +15401,5 @@ export default {
   "fmcfg.unfinished": "Unfertige Uploads aufbewahren",
   "fmcfg.shares_go": "Wer welchen freigegebenen Ordner öffnen kann: Einstellungen › Freigegebene Ordner ›",
   "fmphone.from_memory": "Aus dem Speicher · weckt kein Laufwerk",
+  "setc.no_screen": "Dieses Gerät hat kein Frontdisplay.",
 };

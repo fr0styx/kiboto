@@ -1308,7 +1308,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Each drive on the screen shows the words and score Drive Health gives it (Healthy, Keep an eye on it, Replace soon, Replace now), or Asleep. Kiboto OS has no browser, so Kiboto draws the screen itself: the same pages, the theme and accent colour, the cards you chose in the order you chose, and the start-up and shutdown animation."
+          "note": "Each drive on the screen shows the words and score Drive Health gives it (Healthy, Keep an eye on it, Replace soon, Replace now), or Asleep. Kiboto OS has no browser, so Kiboto draws the screen itself: the same pages, the theme and accent colour, the cards you chose in the order you chose, and the start-up and shutdown animation. Its preview app, Front screen, is in Start only on a machine with a front screen Kiboto can drive; elsewhere search still finds it and says the machine has none. It has no desktop icon."
         },
         {
           "id": "lcd_splash",

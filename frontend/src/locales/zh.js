@@ -15401,4 +15401,5 @@ export default {
   "fmcfg.unfinished": "未完成的上传保留",
   "fmcfg.shares_go": "谁能打开每个共享文件夹：设置 › 共享文件夹 ›",
   "fmphone.from_memory": "来自缓存 · 不唤醒硬盘",
+  "setc.no_screen": "这台机器没有前面板屏幕。",
 };
