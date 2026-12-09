@@ -184,6 +184,8 @@ class RagConfigUpdateRequest(BaseModel):
     transcribe_max_minutes: int | None = Field(default=None, ge=1, le=600)
     photo_vector_host: str | None = Field(default=None, max_length=512)  # B14: photo search by meaning
     photo_vector_model: str | None = Field(default=None, max_length=128)
+    # older index pictures made again upright at 512 px in the background (photo_thumb_redo)
+    photo_thumb_redo: str | None = Field(default=None, pattern="^(on|off)$")
 
 
 def _only_folders_kib_reads(paths: list[str], principal: Any, cfg: dict[str, Any]) -> None:

@@ -1130,6 +1130,8 @@ Videos: a film's or episode's page shows its backdrop behind the title, one line
 
 Videos: a show's page has its backdrop behind the header and episode rows with each episode's own picture, length, progress and a watched tick. Turn on Hide spoilers (in Video settings or above the episodes) to blur the pictures and hide the plots of episodes you have not watched yet.
 
+Photos' small pictures in Kib's index are now 512 px and upright, so the Timeline's rows are sharp and reach their full height; portraits taken with the phone turned no longer lie on their side or show the wrong shape. Photos read before this get theirs made again in the background, a few at a time while the NAS is idle and only from drives that are already awake; Photo settings shows how many are left.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".

@@ -57,7 +57,7 @@ def _query(sql: str, params: list[Any], principal: Any) -> list[sqlite3.Row]:
 
 
 def thumb_of(path: str) -> bytes | None:
-    """The small picture (at most 224 px, WebP, no metadata) the index keeps of the photo at
+    """The small picture (at most 512 px, WebP, no metadata) the index keeps of the photo at
     `path`, or None; read from the index alone, so no drive wakes. The caller checks access."""
     conn = _conn(_engine())
     if conn is None:
@@ -74,6 +74,27 @@ def thumb_of(path: str) -> bytes | None:
     finally:
         conn.close()
     return bytes(row["thumb_webp"]) if row is not None and row["thumb_webp"] else None
+
+
+def edges(ids: list[int]) -> dict[int, int]:
+    """The long side of the small picture of each of these photos (0: an older one, see
+    photo_thumb): a cover's address carries it, so a browser drops the older picture it cached.
+    Only the covers are asked, by their ids; the caller already checked access."""
+    wanted = sorted({int(i) for i in ids})
+    conn = _conn(_engine()) if wanted else None
+    if conn is None:
+        return {}
+    out: dict[int, int] = {}
+    try:
+        for start in range(0, len(wanted), 500):
+            part = wanted[start : start + 500]
+            sql = f"SELECT file_id, thumb_edge FROM photo_assets WHERE file_id IN ({','.join('?' for _ in part)})"
+            out.update({int(r[0]): int(r[1] or 0) for r in conn.execute(sql, part)})
+    except (sqlite3.Error, ValueError):
+        logger.debug("[Photos] picture edges could not be read", exc_info=True)
+    finally:
+        conn.close()
+    return out
 
 
 def readable(principal: Any) -> Callable[[str], bool]:

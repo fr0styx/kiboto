@@ -162,6 +162,16 @@ def _thumb_backfill_daemon() -> None:
     thumb_prefetch.Backfill(get_rag_engine(), system_idle).run_forever()
 
 
+def _supervise_photo_passes(supervise) -> None:
+    """The idle-only photo passes: vectors for search by meaning (B14), thumbnails ready ahead of
+    time (NPERF-8), and the index's older 224 px pictures made again upright at 512 px."""
+    from backend.services import photo_thumb_redo
+
+    supervise("PhotoVectors", _photo_vector_daemon)
+    supervise("ThumbBackfill", _thumb_backfill_daemon)
+    supervise("PhotoThumbRedo", photo_thumb_redo.daemon)
+
+
 def _video_details_daemon() -> None:
     """Films' and shows' details from TMDb, from the index's names only; nothing runs until an
     administrator sets the household's key (Videos P2)."""
@@ -694,8 +704,7 @@ def startup_system():
         from backend.services.vision_queue import vision_daemon
 
         supervise("VisionCaptioner", vision_daemon)  # AI-14, idle-only
-        supervise("PhotoVectors", _photo_vector_daemon)  # B14: photo search by meaning, idle-only
-        supervise("ThumbBackfill", _thumb_backfill_daemon)  # NPERF-8: thumbnails ready ahead of time
+        _supervise_photo_passes(supervise)  # photo vectors, thumbnails ahead of time, older index pictures
         supervise("VideoDetails", _video_details_daemon)  # Videos P2: idle until an admin sets a TMDb key
         from backend.services.ransomware_guard import guard_daemon
 

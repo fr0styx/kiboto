@@ -9,7 +9,7 @@ tested against this interface.
 
 What a model must do, all on the NAS (no picture ever leaves it):
 - `faces(image)`: find the faces in one small picture (the index's stored thumbnail, WebP or JPEG
-  bytes, at most 224 pixels on the long side, so no drive is woken) and give each a box (left,
+  bytes, at most 512 pixels on the long side, so no drive is woken) and give each a box (left,
   top, width, height as fractions of the picture), a confidence 0..1 and a vector that is close
   for the same person and far for different people;
 - `threshold`: the cosine similarity from which two vectors count as the same person;

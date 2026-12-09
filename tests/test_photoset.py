@@ -327,6 +327,7 @@ def test_a_folder_on_a_sleeping_drive_or_still_being_read(watched, monkeypatch):
         "waiting": 1,
         "photos": 5,
         "finished_at": None,
+        "sharper": 0,  # this stand-in Kib has no index to count in
     }
     monkeypatch.setattr(rag_engine, "_RAG_ENGINE", None)
     assert photo_folders.folder(SYSTEM, str(root))["state"] == "ready"

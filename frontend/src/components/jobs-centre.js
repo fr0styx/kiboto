@@ -48,6 +48,7 @@ const KIND = {
   replication: ['jobs.kind_replication', 'Replication'],
   photo_captions: ['jobs.kind_photo_captions', 'Photo captions'],
   photo_vectors: ['jobs.kind_photo_vectors', 'Photo search'],
+  photo_thumbs: ['jobs.kind_photo_thumbs', 'Photo thumbnails'],
   restore: ['jobs.kind_restore', 'Restore'],
   rollback: ['jobs.kind_rollback', 'Snapshot'],
   convert: ['jobs.kind_convert', 'Snapshot'],

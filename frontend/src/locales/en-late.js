@@ -1207,6 +1207,7 @@ export default {
   "jobs.t.offsite": "Offsite backup: {name}",
   "jobs.t.parity": "Parity check",
   "jobs.t.photo_import": "Bringing photos home from {source}",
+  "jobs.t.photo_thumbs": "Making the small pictures of photos sharper",
   "jobs.t.photo_vectors": "Preparing photos for search by meaning",
   "jobs.t.reindex": "Re-embedding the AI index",
   "jobs.t.repl_back": "Bringing back {name}",

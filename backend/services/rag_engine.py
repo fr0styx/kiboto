@@ -202,7 +202,8 @@ def set_embed_text_version(conn: Any, version: int) -> None:
 def analyze_photo_asset(file_path: str | bytes, file_name: str) -> dict[str, Any]:
     """
     Single-pass Pillow + EXIF visual analyzer:
-      1. Decodes image safely and generates a 224px max-edge WebP micro-thumbnail (thumb_webp BLOB)
+      1. Decodes image safely, turns it upright (EXIF orientation) and generates a 512px max-edge
+         WebP thumbnail (thumb_webp BLOB, its long side in thumb_edge; see photo_thumb)
       2. Computes 64-bit perceptual hash (phash_hex)
       3. Extracts Dual-Zone 12-Color Perceptual Breakdown:
          - Center Subject ROI (50% x 50% focal box) -> object_colors
@@ -212,37 +213,24 @@ def analyze_photo_asset(file_path: str | bytes, file_name: str) -> dict[str, Any
          using both spatial pixel layout AND path/EXIF context
       6. Runs two-stage fast OCR / embedded text extraction for text-bearing photos
     """
-    from backend.services import photo_place
+    from backend.services import photo_place, photo_thumb
 
     photo_place.ensure_heif()  # iPhone photos (AI-24)
     img_target = io.BytesIO(file_path) if isinstance(file_path, bytes) else file_path
     with Image.open(img_target) as img:
-        orig_w, orig_h = img.size
         img_format = str(img.format or "JPEG").upper()
         info_dict = dict(img.info or {})
 
-        # Convert to RGB once
-        rgb_img = img.convert("RGB")
+        # Turned upright first: its size, thumbnail and colours are the photo as it is seen
+        seen, _turn = photo_thumb.upright(img)
+        orig_w, orig_h = seen.size
+        rgb_img = seen.convert("RGB")
 
-        # 1. Generate 224px WebP thumbnail for zero-disk-touch UI grids
-        thumb_img = rgb_img.copy()
-        thumb_img.thumbnail((224, 224), Image.Resampling.BILINEAR)
-        thumb_buf = io.BytesIO()
-        try:
-            thumb_img.save(thumb_buf, format="WEBP", quality=70, method=0)
-            thumb_webp = thumb_buf.getvalue()
-        except Exception:
-            thumb_img.save(thumb_buf, format="JPEG", quality=72)
-            thumb_webp = thumb_buf.getvalue()
+        # 1. The index's small picture for zero-disk-touch UI grids
+        thumb_webp, thumb_edge = photo_thumb.encode(rgb_img)
 
         # 2. Compute 8x8 luminance perceptual hash (64-bit hex)
-        small_gray = rgb_img.resize((8, 8), Image.Resampling.BILINEAR).convert("L")
-        gray_pixels = list(getattr(small_gray, "get_flattened_data", small_gray.getdata)())  # pyright: ignore[reportArgumentType]
-        avg_lum = sum(gray_pixels) / 64.0
-        bits = 0
-        for px in gray_pixels:
-            bits = (bits << 1) | (1 if px >= avg_lum else 0)
-        phash_hex = f"{bits:016x}"
+        phash_hex = photo_thumb.phash(rgb_img)
 
         # 3. Resize to 64x64 working grid for fast spatial color & scene analysis
         grid_size = 64
@@ -562,6 +550,7 @@ def analyze_photo_asset(file_path: str | bytes, file_name: str) -> dict[str, Any
         "ocr_text": ocr_text,
         "vision_embedding_f32": emb_blob,
         "thumb_webp": thumb_webp,
+        "thumb_edge": thumb_edge,
     }
 
 
@@ -1136,6 +1125,7 @@ class RagSearchEngine(RagSearchMixin, RagManifestMixin, RagLearningMixin, RagInd
             "transcribe_max_minutes",
             "photo_vector_host",
             "photo_vector_model",
+            "photo_thumb_redo",
         ):
             if k in updates and updates[k] is not None:
                 cfg[k] = updates[k]
@@ -1146,6 +1136,8 @@ class RagSearchEngine(RagSearchMixin, RagManifestMixin, RagLearningMixin, RagInd
                 cfg[key] = {**(cfg.get(key) or {}), **switches}
         if str(cfg.get("vision_captions", "auto")).lower() not in ("auto", "off"):
             cfg["vision_captions"] = "auto"
+        if str(cfg.get("photo_thumb_redo", "on")).lower() not in ("on", "off"):
+            cfg["photo_thumb_redo"] = "on"
         if str(cfg.get("caption_language", "auto")).lower() not in ("auto", "en", "de", "fr", "es", "zh"):
             cfg["caption_language"] = "auto"
         if "conversation_retention_days" in cfg:

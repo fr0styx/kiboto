@@ -145,7 +145,7 @@ export function indexingText(/** @type {any} */ ix) {
     idle: () => t('phs.ix_idle', 'Kib is not reading right now.'),
   };
   const head = (/** @type {Record<string, () => string>} */ (state)[ix.state] || state.idle)();
-  return `${head} ${t(
+  const counts = t(
     'phs.ix_counts',
     'Photos known: {photos}. Files read in the last run: {files}. Folders waiting: {waiting}.',
     {
@@ -153,7 +153,12 @@ export function indexingText(/** @type {any} */ ix) {
       files: ix.files || 0,
       waiting: ix.waiting || 0,
     }
-  )}`;
+  );
+  // photos indexed before the sharper, upright small pictures: made again in the background
+  const sharper = ix.sharper
+    ? ` ${t('phs.ix_sharper', 'Photos waiting for a sharper, upright small picture: {n}. Each one is made while its drive is awake.', { n: ix.sharper })}`
+    : '';
+  return `${head} ${counts}${sharper}`;
 }
 
 /** "Household": the administrators' settings. */

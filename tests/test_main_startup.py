@@ -100,7 +100,9 @@ class TestStartup:
     def test_outside_tests_the_idle_daemons_start_too(self, quiet, monkeypatch):
         monkeypatch.setattr(main, "test_mode", lambda: False)
         main.startup_system()
-        assert {"VisionCaptioner", "PhotoVectors", "RansomwareGuard", "DataGuard"} <= set(quiet["supervised"])
+        assert {"VisionCaptioner", "PhotoVectors", "PhotoThumbRedo", "RansomwareGuard", "DataGuard"} <= set(
+            quiet["supervised"]
+        )
 
     def test_no_button_listener_on_other_hardware(self, quiet, monkeypatch):
         monkeypatch.setattr("backend.hardware.fans.is_zettlab_appliance", lambda: False)

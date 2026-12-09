@@ -101,6 +101,9 @@ COLUMN_UPGRADES: dict[str, list[tuple[str, str, str]]] = {
         ("indexed_files", "embedding_model", "TEXT NOT NULL DEFAULT 'kiboto_lexical_384d'"),
         # 1 once the photo's EXIF date and position were read (AI-24); older photos get 0
         ("photo_assets", "when_where_done", "INTEGER NOT NULL DEFAULT 0"),
+        # the long side of the photo's small picture once made upright at 512 px (photo_thumb);
+        # NULL: an older 224 px one, made again in the background while its drive is awake
+        ("photo_assets", "thumb_edge", "INTEGER DEFAULT NULL"),
         # the PDF page a passage starts on, for its citation (AI-21); 0 = not a PDF or indexed before
         ("document_chunks", "page", "INTEGER NOT NULL DEFAULT 0"),
     ],

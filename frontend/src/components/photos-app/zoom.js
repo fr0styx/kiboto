@@ -7,7 +7,7 @@ import { t } from '../../i18n.js';
 import { formatDate } from '../../format.js';
 import { coverUrl } from './api.js';
 
-/** @typedef {{key: string, count: number, places: string[], covers: number[]}} MonthInfo */
+/** @typedef {{key: string, count: number, places: string[], covers: number[], edges?: number[]}} MonthInfo  edges: each cover's picture edge */
 
 /** "October 2026" (or the year alone, or "No date"), in the reader's language. */
 export function monthTitle(/** @type {string} */ key) {
@@ -24,16 +24,19 @@ const count = (/** @type {number} */ n) => t('photos.count', '{n, plural, one {#
 
 /** The years of these months, in their order: how many photos, the first cover, the months' places. */
 export function yearsOf(/** @type {MonthInfo[]} */ months) {
-  /** @type {{year: string, count: number, cover: number|null, places: string[]}[]} */ const out = [];
+  /** @type {{year: string, count: number, cover: number|null, edge: number, places: string[]}[]} */ const out = [];
   for (const m of months) {
     const year = m.key.slice(0, 4);
     let y = out[out.length - 1];
     if (!y || y.year !== year) {
-      y = { year, count: 0, cover: null, places: [] };
+      y = { year, count: 0, cover: null, edge: 0, places: [] };
       out.push(y);
     }
     y.count += m.count;
-    if (y.cover === null && m.covers.length) y.cover = m.covers[0];
+    if (y.cover === null && m.covers.length) {
+      y.cover = m.covers[0];
+      y.edge = m.edges?.[0] || 0;
+    }
     for (const p of m.places) if (!y.places.includes(p)) y.places.push(p);
   }
   return out;
@@ -45,7 +48,7 @@ const blank = html`<span class="pa-zpic pa-zblank" aria-hidden="true"></span>`;
 export function yearsHtml(/** @type {MonthInfo[]} */ months) {
   return html`<ul class="pa-years" role="list">${yearsOf(months).map(
     (y) => html`<li><button type="button" class="pa-year" data-year="${y.year}">
-      ${y.cover !== null ? html`<img class="pa-zpic" src="${coverUrl(y.cover)}" alt="" loading="lazy" decoding="async" />` : blank}
+      ${y.cover !== null ? html`<img class="pa-zpic" src="${coverUrl(y.cover, y.edge)}" alt="" loading="lazy" decoding="async" />` : blank}
       <span class="pa-year-n">${y.year || t('photos.no_date', 'No date')}</span>
       <span class="pa-year-count">${count(y.count)}</span>
     </button></li>`
@@ -67,7 +70,10 @@ export function monthsHtml(/** @type {MonthInfo[]} */ months) {
               m.covers.length
                 ? m.covers
                     .slice(0, 5)
-                    .map((id) => html`<img src="${coverUrl(id)}" alt="" loading="lazy" decoding="async" />`)
+                    .map(
+                      (id, k) =>
+                        html`<img src="${coverUrl(id, m.edges?.[k])}" alt="" loading="lazy" decoding="async" />`
+                    )
                 : blank
             }</span>
             <span class="pa-month-name">${monthName(m.key)}</span>

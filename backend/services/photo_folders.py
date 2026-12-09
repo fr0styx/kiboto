@@ -11,6 +11,7 @@ folder the answer says so, with how many photos it found so far. Read-only: noth
 from __future__ import annotations
 
 import os
+import sqlite3
 from typing import Any
 
 from backend.config import logger
@@ -110,6 +111,7 @@ def folder(
         for top in tops:
             members = [r for r in rows if _inside(r["canonical_path"], top)]
             cards.append(_card(top, members) if members else _empty_card(top))
+        cards = photo_library.with_edges(cards)
         return {"path": "", "crumbs": [], "folders": cards, "state": "ready", "found": 0, **_no_photos()}
     norm = os.path.normpath(path)
     top = next((t for t in tops if _inside(norm, t)), "")
@@ -125,7 +127,7 @@ def folder(
             continue
         first = parent[len(norm) :].strip("/").split("/", 1)[0]
         children.setdefault(f"{norm.rstrip('/')}/{first}", []).append(r)
-    cards = [_card(p, m) for p, m in sorted(children.items(), key=lambda kv: kv[0].lower())]
+    cards = photo_library.with_edges([_card(p, m) for p, m in sorted(children.items(), key=lambda kv: kv[0].lower())])
     seen = _reading(norm)
     state = "asleep" if _asleep(norm) else "scanning" if seen["reading"] else "waiting" if seen["waiting"] else "ready"
     shown = photo_library.page(photo_library._lights(here), principal, offset, limit, group, oldest)
@@ -185,13 +187,33 @@ def reading(admin: bool, state: tuple[dict[str, Any], list[Any]] | None = None) 
 def indexing(principal: Any) -> dict[str, Any]:
     """Household → Indexing: whether Kib reads now, how many files it read in this run, how many
     folders wait for their drive to wake, and how many photos it knows (never starts Kib)."""
+    from backend.services import rag_engine
+
     state = _progress()
     progress = state[0]
     return {
         **reading(False, state),
         "photos": photo_library.overview(principal)["photos"],
         "finished_at": progress.get("finished_at") or progress.get("updated_at") or None,
+        "sharper": _sharper_left(rag_engine._RAG_ENGINE),
     }
+
+
+def _sharper_left(engine: Any) -> int:
+    """How many photos still have an older small picture to be made again (photo_thumb_redo)."""
+    from backend.services import photo_thumb_redo
+
+    if engine is None:
+        return 0
+    try:
+        conn = engine._get_conn(readonly=True)
+    except (OSError, ValueError, RuntimeError, AttributeError, sqlite3.Error):
+        logger.debug("[Photos] the index could not be opened for the picture count", exc_info=True)
+        return 0
+    try:
+        return photo_thumb_redo.pending(conn)
+    finally:
+        conn.close()
 
 
 def scan_now(principal: Any) -> dict[str, Any]:

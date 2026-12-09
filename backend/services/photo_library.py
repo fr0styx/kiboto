@@ -37,7 +37,8 @@ WHERE f.parse_status = 'ok' AND ({where}) AND {{rbac}}
 
 _DETAIL_SQL = """
 SELECT f.file_id, f.canonical_path, f.file_name, f.parent_dir, f.backing_dev, f.mtime_ns, f.size_bytes,
-       p.width, p.height, p.taken_at, p.location_label, p.dominant_hex, (p.thumb_webp IS NOT NULL) AS has_thumb
+       p.width, p.height, p.taken_at, p.location_label, p.dominant_hex, (p.thumb_webp IS NOT NULL) AS has_thumb,
+       p.thumb_edge
 FROM indexed_files f JOIN photo_assets p ON p.file_id = f.file_id
 WHERE f.parse_status = 'ok' AND f.file_id IN ({marks}) AND {{rbac}}
 """
@@ -156,6 +157,8 @@ def item(row: Any, asleep: bool) -> dict[str, Any]:
         "height": int(row["height"] or 0),
         "dominant": row["dominant_hex"] or "",
         "thumb": bool(row["has_thumb"]),
+        # the small picture's long side once made upright at 512 px; 0: an older one (224 px)
+        "thumb_edge": int(row["thumb_edge"] or 0) if row["has_thumb"] else 0,
         "place": name,
         "asleep": bool(asleep),
     }
@@ -260,7 +263,20 @@ def months(principal: Any, oldest: bool = False) -> dict[str, Any]:
                 "covers": _spread(covers, MAX_COVERS),
             }
         )
+    edges = photo_index.edges([i for m in out for i in m["covers"]])
+    for m in out:
+        m["edges"] = [edges.get(i, 0) for i in m["covers"]]  # each cover's picture edge (its address)
     return {"total": len(rows), "order": "oldest" if oldest else "newest", "months": out}
+
+
+def with_edges(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Cards whose "cover" ({"file_id": ...}) gets the edge of its picture, so its address changes
+    when the index makes the picture again."""
+    edges = photo_index.edges([int(c["cover"]["file_id"]) for c in cards if c.get("cover")])
+    for c in cards:
+        if c.get("cover"):
+            c["cover"]["edge"] = edges.get(int(c["cover"]["file_id"]), 0)
+    return cards
 
 
 def years(principal: Any) -> list[dict[str, Any]]:
@@ -329,7 +345,7 @@ def smart_albums(principal: Any) -> dict[str, Any]:
         {"key": tag, "name": tag, "count": len(members), "cover": _cover(members[0])}
         for tag, members in _ranked(things, MAX_THINGS, MIN_THING)
     ]
-    return {"total": len(rows), "places": out_places, "things": out_things}
+    return {"total": len(rows), "places": with_edges(out_places), "things": with_edges(out_things)}
 
 
 def _cell_of(lat: float, lon: float, cell: float) -> str:
@@ -382,7 +398,7 @@ def map_points(principal: Any, cell: float = 2.0) -> dict[str, Any]:
                 "cover": _cover(members[0]),
             }
         )
-    return {"cell": cell, "total": len(rows), "points": points}
+    return {"cell": cell, "total": len(rows), "points": with_edges(points)}
 
 
 _SEARCHED = ("p.caption_text", "p.auto_tags_text", "p.location_label", "f.file_name", "p.ocr_text", "p.scene_tags_json")

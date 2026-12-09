@@ -117,6 +117,17 @@ def photo_source(path: str) -> str | bytes:
     return found[0]
 
 
+def kept_picture(photo_data: dict[str, Any], row: Any) -> dict[str, Any]:
+    """A photo read again from the index's own small picture (its drive asleep): the picture, its
+    edge and the photo's size stay as they were, not the small picture's size."""
+    photo_data["thumb_webp"] = bytes(row["thumb_webp"])
+    photo_data["thumb_edge"] = row["thumb_edge"]
+    if int(row["width"] or 0) > 0 and int(row["height"] or 0) > 0:
+        photo_data["width"], photo_data["height"] = int(row["width"]), int(row["height"])
+        photo_data["aspect_ratio"] = float(row["aspect_ratio"] or round(row["width"] / row["height"], 3))
+    return photo_data
+
+
 def folder_inside(path: str, folders: list[str]) -> str:
     """The folder of `folders` that `path` is, or lies in; "" when there is none."""
     norm = os.path.normpath(str(path or ""))
@@ -1244,6 +1255,20 @@ class RagIndexingMixin:
         except sqlite3.Error:
             return ""  # no OCR table yet
 
+    def _kept_picture_row(self, canonical_path: str) -> Any:
+        """The index's small picture of a photo, with its edge and the photo's size, for reading it
+        again while its drive sleeps (None when the index has none)."""
+        with self._write_lock:
+            conn = self._get_conn(readonly=True)
+            try:
+                return conn.execute(
+                    "SELECT p.thumb_webp, p.thumb_edge, p.width, p.height, p.aspect_ratio FROM photo_assets p "
+                    "JOIN indexed_files f ON f.file_id = p.file_id WHERE f.canonical_path = ?",
+                    (canonical_path,),
+                ).fetchone()
+            finally:
+                conn.close()
+
     def _index_single_file(
         self,
         canonical_path: str,
@@ -1365,21 +1390,11 @@ class RagIndexingMixin:
             photo_data = None
             # Check backing disk standby status (AGENTS.md §1.2 Spindown Invariant)
             if rag_standby.is_backing_disk_in_standby(backing_dev):
-                cached_thumb = None
-                with self._write_lock:
-                    conn = self._get_conn(readonly=True)
-                    try:
-                        t_row = conn.execute(
-                            "SELECT p.thumb_webp FROM photo_assets p JOIN indexed_files f ON f.file_id = p.file_id WHERE f.canonical_path = ?",
-                            (canonical_path,),
-                        ).fetchone()
-                        if t_row and t_row["thumb_webp"]:
-                            cached_thumb = t_row["thumb_webp"]
-                    finally:
-                        conn.close()
+                t_row = self._kept_picture_row(canonical_path)
+                cached_thumb = t_row["thumb_webp"] if t_row and t_row["thumb_webp"] else None
                 if cached_thumb:
                     try:
-                        photo_data = _core().analyze_photo_asset(cached_thumb, file_name)
+                        photo_data = kept_picture(_core().analyze_photo_asset(cached_thumb, file_name), t_row)
                     except Exception as e:
                         logger.debug(f"[RAG] Failed thumbnail analysis {sanitize_string(canonical_path)}: {e}")
                 else:
@@ -1518,8 +1533,8 @@ class RagIndexingMixin:
                             center_color_hist_f32, scene_tags_json, auto_tags_text,
                             caption_text, ocr_text, vision_embedding_f32, thumb_webp,
                             visibility_tier, owner_username, share_name, allowed_users_csv,
-                            location_label, when_where_done
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                            location_label, thumb_edge, when_where_done
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
                         """,
                         (
                             file_id,
@@ -1552,6 +1567,7 @@ class RagIndexingMixin:
                             share_name,
                             allowed_csv,
                             photo_data.get("location_label", ""),
+                            photo_data.get("thumb_edge"),
                         ),
                     )
 

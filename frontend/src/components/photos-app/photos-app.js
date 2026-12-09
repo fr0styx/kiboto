@@ -561,7 +561,7 @@ export function albumCardsHtml(/** @type {any[]} */ list) {
         <button type="button" class="pa-card" data-key="${a.key}" data-name="${a.name}">
           ${
             a.cover?.thumb
-              ? html`<img class="pa-card-pic" src="${coverUrl(a.cover.file_id)}" alt="" loading="lazy" />`
+              ? html`<img class="pa-card-pic" src="${coverUrl(a.cover.file_id, a.cover.edge)}" alt="" loading="lazy" />`
               : html`<span class="pa-card-pic pa-card-blank" aria-hidden="true"></span>`
           }
           <span class="pa-card-name">${a.name}${a.country ? html`<small> · ${a.country}</small>` : ''}</span>

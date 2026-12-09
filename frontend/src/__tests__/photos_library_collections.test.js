@@ -242,7 +242,7 @@ describe('the phone tabs', () => {
 describe('Memories', () => {
   const TRIP = [
     { month: '2026-10', count: 4, places: ['Halifax'], covers: [1, 2] },
-    { month: '2026-07', count: 1, places: ['Lunenburg'], covers: [5] },
+    { month: '2026-07', count: 1, places: ['Lunenburg'], covers: [5], edges: [512] },
     { month: '2026-05', count: 0, places: ['Halifax'], covers: [] },
   ];
 
@@ -266,12 +266,13 @@ describe('Memories', () => {
     library(TRIP);
     answers['/api/photos/on-this-day'] = {
       date: '12-08',
-      years: [{ year: 2019, years_ago: 7, count: 1, items: [photo(9)] }],
+      years: [{ year: 2019, years_ago: 7, count: 1, items: [photo(9, { thumb_edge: 512 })] }],
     };
     await open();
     await vi.waitFor(() => expect(view().querySelectorAll('.pa-mem')).toHaveLength(2));
     const srcs = [...view().querySelectorAll('.pa-memories img')].map((i) => i.getAttribute('src'));
-    expect(srcs).toEqual(['/api/media/thumbnail/9', '/api/media/thumbnail/5']);
+    // each asked by its picture's edge, so a sharper remade one is not served from the cache
+    expect(srcs).toEqual(['/api/media/thumbnail/9?v=512', '/api/media/thumbnail/5?v=512']);
     expect(calls.some((c) => /\/api\/fs\/(preview|download)/.test(c[1]))).toBe(false);
     view().querySelector('[data-mem="1"]').click();
     await flush();

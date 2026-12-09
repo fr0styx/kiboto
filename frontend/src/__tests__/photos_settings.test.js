@@ -359,6 +359,14 @@ describe('Household', () => {
     expect(settings.indexingText({ state: 'idle' })).toMatch(/not reading/);
     expect(settings.indexingText({ state: 'other' })).toMatch(/not reading/);
   });
+
+  it('counts the photos still waiting for a sharper, upright small picture, and says nothing at none', () => {
+    const ix = { state: 'idle', photos: 9, files: 0, waiting: 0 };
+    expect(settings.indexingText({ ...ix, sharper: 120 })).toMatch(
+      /Photos known: 9\..*Photos waiting for a sharper, upright small picture: 120\. Each one is made while its drive is awake\.$/
+    );
+    expect(settings.indexingText({ ...ix, sharper: 0 })).not.toMatch(/sharper/);
+  });
 });
 
 describe('what the settings change', () => {

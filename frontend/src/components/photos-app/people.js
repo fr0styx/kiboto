@@ -94,7 +94,8 @@ export function paintFaces(/** @type {HTMLElement} */ root, /** @type {any[]} */
     if (!id || !p) return;
     const fit = faceFit(p.cover?.box);
     const s = /** @type {HTMLElement} */ (el).style;
-    s.setProperty('background-image', `url("${coverUrl(id)}")`);
+    // the box in the address: a face box turned with its photo brings the upright picture, not a cached one
+    s.setProperty('background-image', `url("${coverUrl(id, (p.cover?.box || []).join(','))}")`);
     s.setProperty('background-size', fit.size);
     s.setProperty('background-position', fit.pos);
   });

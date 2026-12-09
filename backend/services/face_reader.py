@@ -14,7 +14,7 @@ OpenCV, NumPy or another native library prints never lands among them (answer_ch
   {"error": "value" | "runtime", "detail": ...};
 - it ends when its input ends.
 
-- YuNet finds the faces in the index's small picture (at most 224 pixels on the long side) and
+- YuNet finds the faces in the index's small picture (at most 512 pixels on the long side) and
   gives each a box, five landmarks and a score;
 - SFace aligns each face by its landmarks and gives a 128-number vector; two faces are the same
   person from a cosine similarity of about 0.363 (OpenCV's documented threshold for SFace).

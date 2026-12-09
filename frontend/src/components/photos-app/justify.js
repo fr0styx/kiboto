@@ -4,7 +4,8 @@
 // row of a day keeps the target height instead of being stretched across the width.
 
 export const GAP = 4;
-/** The long edge of the thumbnails Kib's index keeps today: a row is never much taller than this allows. */
+/** The long edge of an older thumbnail in Kib's index (and of one whose edge is not known). Newer ones
+ * are 512 px and say so (`thumb_edge`): a row is never much taller than its photos' thumbnails allow. */
 export const THUMB_EDGE = 224;
 export const MAX_SCALE = 1.3;
 const SHAPE = 4 / 3; // a photo whose size the index does not know
@@ -14,6 +15,12 @@ export function targetHeight(/** @type {number} */ windowWidth) {
   if (windowWidth > 960) return 200;
   if (windowWidth >= 520) return 150;
   return 110;
+}
+
+/** The long edge of a photo's thumbnail: the one the index recorded, else THUMB_EDGE. */
+export function edgeOf(/** @type {{thumb_edge?: number}|null|undefined} */ p) {
+  const e = Number(p?.thumb_edge) || 0;
+  return e > 0 ? e : THUMB_EDGE;
 }
 
 /** A photo's width / height from the index; 4:3 when either is missing or 0. Extremes are held in. */
@@ -56,13 +63,15 @@ function row(
  * The rows for photos of these shapes in a box `width` wide, aiming at `target` px tall. A row closes
  * when one more photo would make it shorter than the target, or without that photo when that is
  * nearer the target or when that photo's thumbnail would be drawn past MAX_SCALE its size.
+ * `opts.edges` gives each photo's thumbnail edge (edgeOf); `opts.edge` one for all (THUMB_EDGE).
  * @param {number[]} ratios @param {number} width @param {number} target
- * @param {{gap?: number, edge?: number}} [opts]
+ * @param {{gap?: number, edge?: number, edges?: number[]}} [opts]
  * @returns {Row[]}
  */
 export function justify(ratios, width, target, opts = {}) {
   const gap = opts.gap ?? GAP;
-  const edge = opts.edge ?? THUMB_EDGE;
+  const one = opts.edge ?? THUMB_EDGE;
+  const edgeAt = (/** @type {number} */ i) => opts.edges?.[i] || one;
   const w = Math.max(1, width);
   const o = { width: w, gap, last: false };
   /** @type {Row[]} */ const rows = [];
@@ -73,10 +82,11 @@ export function justify(ratios, width, target, opts = {}) {
   for (let i = 0; i < ratios.length; i++) {
     const before = { cap, h: i > start ? fill(sum, i - start) : Infinity };
     sum += ratios[i];
-    cap = Math.min(cap, tallest(ratios[i], edge));
+    cap = Math.min(cap, tallest(ratios[i], edgeAt(i)));
     const h = fill(sum, i - start + 1);
     if (h > target) continue;
-    const fits = before.h <= before.cap; // the row without this photo needs no photo drawn past its size
+    // the row without this photo (never an empty one) needs no photo drawn past its size
+    const fits = i > start && before.h <= before.cap;
     const nearer = before.h - Math.min(target, before.cap) < Math.min(target, cap) - h;
     if (h > cap && !fits) continue; // this photo cannot be drawn so tall: more photos make the row lower
     if (fits && (h > cap || nearer)) {
@@ -84,7 +94,7 @@ export function justify(ratios, width, target, opts = {}) {
       rows.push(row(ratios, start, i, before.h, o));
       start = i;
       sum = ratios[i];
-      cap = tallest(ratios[i], edge);
+      cap = tallest(ratios[i], edgeAt(i));
       if (fill(sum, 1) > Math.min(target, cap)) continue;
     }
     rows.push(row(ratios, start, i + 1, fill(sum, i - start + 1), o));

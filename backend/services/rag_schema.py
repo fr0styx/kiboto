@@ -194,6 +194,7 @@ CREATE TABLE IF NOT EXISTS photo_assets (
     caption_text TEXT NOT NULL DEFAULT '',
     ocr_text TEXT NOT NULL DEFAULT '',
     vision_embedding_f32 BLOB NOT NULL,
+    thumb_edge INTEGER,
     thumb_webp BLOB,
     visibility_tier TEXT NOT NULL DEFAULT 'public_share',
     owner_username TEXT NOT NULL DEFAULT '',
@@ -204,6 +205,9 @@ CREATE TABLE IF NOT EXISTS photo_assets (
 CREATE INDEX IF NOT EXISTS idx_photos_taken_at ON photo_assets(taken_at DESC);
 CREATE INDEX IF NOT EXISTS idx_photos_rbac ON photo_assets(visibility_tier, owner_username, share_name);
 CREATE INDEX IF NOT EXISTS idx_photos_phash ON photo_assets(phash_hex);
+-- photos whose small picture is still an older one (224 px, maybe sideways): photo_thumb_redo's
+-- work list, found without reading every photo's picture
+CREATE INDEX IF NOT EXISTS idx_photos_thumb_redo ON photo_assets(file_id) WHERE thumb_edge IS NULL;
 
 CREATE VIRTUAL TABLE IF NOT EXISTS rag_photos_fts USING fts5(
     file_name,

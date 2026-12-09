@@ -11,7 +11,8 @@ import { thumbUrl } from './api.js';
 
 /**
  * @typedef {{path: string, name: string, file_id?: number|null, thumb?: boolean, asleep?: boolean,
- *   mtime?: number, size?: number, dominant?: string, taken_at?: string|null, place?: string}} Photo
+ *   mtime?: number, size?: number, dominant?: string, taken_at?: string|null, place?: string,
+ *   thumb_edge?: number}} Photo
  * @typedef {{date: string, count?: number, items: Photo[]}} Day
  */
 

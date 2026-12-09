@@ -49,7 +49,7 @@ const TOP = {
   path: '',
   crumbs: [],
   folders: [
-    { path: '/mnt/user/Photos', name: 'Photos', count: 3, cover: { file_id: 9, thumb: true } },
+    { path: '/mnt/user/Photos', name: 'Photos', count: 3, cover: { file_id: 9, thumb: true, edge: 512 } },
     { path: '/mnt/user/Phone uploads', name: 'Phone uploads', count: 0, cover: null },
   ],
   state: 'ready',
@@ -117,7 +117,7 @@ describe('the parts', () => {
   it('draws folder cards with the cover from the index, or a plain card', () => {
     const box = document.createElement('div');
     box.innerHTML = String(folders.folderCardsHtml(TOP.folders));
-    expect(box.querySelector('img').getAttribute('src')).toBe('/api/media/thumbnail/9');
+    expect(box.querySelector('img').getAttribute('src')).toBe('/api/media/thumbnail/9?v=512');
     expect(box.querySelectorAll('.pa-card-blank')).toHaveLength(1);
     expect(box.textContent).toMatch(/3 photos/);
     expect(box.textContent).toMatch(/0 photos/);

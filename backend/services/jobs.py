@@ -415,6 +415,8 @@ PAUSED_WHY = {
     "outside-schedule": "Waiting for the AI learning hours",
     "error": "The last try failed; trying again shortly",
 }
+# a pass that was turned off ends its row as stopped, not done (its work is not finished)
+STOPPED_WHY = {"disabled": "Turned off"}
 PROGRESS_EVERY_S = 60.0
 
 
@@ -431,8 +433,9 @@ class PassReport:
     def note(
         self, state: str, progress: Callable[[], tuple[str, float | None]], worked: tuple[str, ...] = ("done",)
     ) -> None:
-        """One step's outcome: work done (`worked`), a wait (PAUSED_WHY) or nothing left to do.
-        `progress` (detail, percent) is asked at most once a minute."""
+        """One step's outcome: work done (`worked`), a wait (PAUSED_WHY), turned off (STOPPED_WHY)
+        or nothing left to do. `progress` (detail, percent) is asked at most once a minute while
+        the pass works, and once more when its row ends, so the row keeps the final count."""
         if state in worked:
             if self.job_id is None:
                 self.job_id = job_manager.register(self.kind, self.title, title_id=self.title_id).id
@@ -446,8 +449,11 @@ class PassReport:
             if self.job_id is not None:
                 job_manager.update(self.job_id, status="paused", detail=PAUSED_WHY[state])
         elif self.job_id is not None:
-            job_manager.update(self.job_id, detail=self._progress[0])
-            job_manager.finish(self.job_id)
+            detail = progress()[0]
+            if state in STOPPED_WHY:
+                detail = f"{STOPPED_WHY[state]}: {detail}" if detail else STOPPED_WHY[state]
+            job_manager.update(self.job_id, detail=detail)
+            job_manager.finish(self.job_id, status="cancelled" if state in STOPPED_WHY else "done")
             self.job_id = None
 
 

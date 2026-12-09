@@ -150,6 +150,7 @@ const SERVICES = {
   DockerProxy: () => t('overview.svc_docker_proxy', 'app connection'),
   FanWatchdog: () => t('overview.svc_fans', 'fan control'),
   LcdRenderer: () => t('overview.svc_lcd', 'front display'),
+  PhotoThumbRedo: () => t('overview.svc_photo_thumbs', 'photo thumbnails'),
   PhotoVectors: () => t('overview.svc_photo_vectors', 'photo search'),
   RansomwareGuard: () => t('overview.svc_ransomware', 'ransomware guard'),
   SmartPoller: () => t('overview.svc_smart', 'drive health check'),

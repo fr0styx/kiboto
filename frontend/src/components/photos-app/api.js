@@ -78,16 +78,21 @@ export function downloadUrl(/** @type {string[]} */ paths) {
 /**
  * The small picture of a photo: the one Kib's index keeps (no drive wakes), else File Explorer's
  * thumbnail while the drive is awake, else none (a sleeping drive shows a placeholder).
- * @param {{path: string, file_id?: number|null, thumb?: boolean, asleep?: boolean, mtime?: number}} p
+ * @param {{path: string, file_id?: number|null, thumb?: boolean, asleep?: boolean, mtime?: number, thumb_edge?: number}} p
  */
 export function thumbUrl(p) {
-  if (p.file_id && p.thumb) return coverUrl(p.file_id);
+  if (p.file_id && p.thumb) return coverUrl(p.file_id, p.thumb_edge);
   if (p.asleep) return '';
   return signedUrl(`/api/fs/preview/image?path=${enc(p.path)}&thumb=1${p.mtime ? `&v=${enc(String(p.mtime))}` : ''}`);
 }
 
-/** The picture Kib's index keeps of a photo (a card's cover, a face), signed for the browser (ADR 0025). */
-export const coverUrl = (/** @type {string|number} */ id) => signedUrl(`/api/media/thumbnail/${enc(String(id))}`);
+/**
+ * The picture Kib's index keeps of a photo (a card's cover, a face), signed for the browser (ADR 0025).
+ * `v` changes when the index makes the picture again (its new edge), so the browser does not keep
+ * showing the older one it cached.
+ */
+export const coverUrl = (/** @type {string|number} */ id, /** @type {string|number|undefined} */ v = '') =>
+  signedUrl(`/api/media/thumbnail/${enc(String(id))}${v ? `?v=${enc(String(v))}` : ''}`);
 
 /** What went wrong, in the reader's language when the server named the reason. */
 export function errorText(/** @type {any} */ err) {

@@ -12,9 +12,9 @@ import { monthTitle } from './zoom.js';
 export const MAX_TRIPS = 3;
 
 /**
- * @typedef {{key: string, count: number, places: string[], covers: number[]}} MonthInfo
+ * @typedef {{key: string, count: number, places: string[], covers: number[], edges: number[]}} MonthInfo
  * @typedef {{kind: 'day'|'trip', key: string, title: string, sub: string, cover: number|null,
- *   count: number, load: (offset: number) => Promise<any>}} Memory
+ *   edge: number, count: number, load: (offset: number) => Promise<any>}} Memory
  */
 
 /** The months as the months' answer gives them (month → key). */
@@ -25,6 +25,7 @@ export const monthsOf = (/** @type {any} */ res) =>
       count: Math.max(0, Number(m.count) || 0),
       places: m.places || [],
       covers: m.covers || [],
+      edges: m.edges || [],
     }))
   );
 
@@ -79,6 +80,7 @@ export function memoriesFrom(/** @type {any} */ otd, /** @type {MonthInfo[]} */ 
       title: t('phb.mem_otd', 'On this day · {year}', { year: y.year }),
       sub: t('photos.years_ago', '{n, plural, one {# year ago} other {# years ago}}', { n: y.years_ago }),
       cover: cover ? cover.file_id : null,
+      edge: cover ? Number(cover.thumb_edge) || 0 : 0,
       count: Number(y.count) || items.length,
       load: async () => ({ total: Number(y.count) || items.length, next_offset: null, days: [{ date, items }] }),
     });
@@ -90,6 +92,7 @@ export function memoriesFrom(/** @type {any} */ otd, /** @type {MonthInfo[]} */ 
       title: m.places[0],
       sub: monthTitle(m.key),
       cover: m.covers[0],
+      edge: m.edges[0] || 0,
       count: m.count,
       load: monthLoader(m, at),
     });
@@ -115,7 +118,7 @@ export async function loadMemories(/** @type {any} */ prefs, /** @type {MonthInf
 export function cardHtml(/** @type {Memory} */ m, /** @type {number} */ i) {
   const pic =
     m.cover !== null
-      ? html`<img class="pa-mem-pic" src="${coverUrl(m.cover)}" alt="" loading="lazy" decoding="async" />`
+      ? html`<img class="pa-mem-pic" src="${coverUrl(m.cover, m.edge)}" alt="" loading="lazy" decoding="async" />`
       : html`<span class="pa-mem-pic pa-mem-blank" aria-hidden="true"></span>`;
   return html`<li><button type="button" class="pa-mem" data-mem="${i}" aria-label="${`${m.title}, ${m.sub}`}">
     ${pic}<span class="pa-mem-text" aria-hidden="true"><span class="pa-mem-t">${m.title}</span><span class="pa-mem-s">${m.sub}</span></span>

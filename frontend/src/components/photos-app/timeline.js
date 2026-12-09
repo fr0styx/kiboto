@@ -9,7 +9,7 @@ import { t } from '../../i18n.js';
 import { formatDate } from '../../format.js';
 import { coverUrl, errorText, photosApi } from './api.js';
 import { asleepNoteHtml, asleepState, emptyHtml, openPhoto } from './grid.js';
-import { GAP, estimate, justify, ratioOf, targetHeight } from './justify.js';
+import { GAP, edgeOf, estimate, justify, ratioOf, targetHeight } from './justify.js';
 import { mountScrubber } from './scrubber.js';
 import { monthsHtml, monthTitle, yearsHtml, zoomToolsHtml } from './zoom.js';
 
@@ -26,7 +26,7 @@ export const ZOOMS = /** @type {const} */ (['years', 'months', 'days']);
  * @typedef {{date: string, count: number, items: Photo[], offsets: number[]}} Day
  * @typedef {{kind: 'month'|'day'|'photos'|'rest'|'error', y: number, h: number, day?: Day,
  *   cells?: {o: number, w: number}[]}} Row
- * @typedef {{key: string, count: number, places: string[], covers: number[], offset: number,
+ * @typedef {{key: string, count: number, places: string[], covers: number[], edges: number[], offset: number,
  *   items: Photo[], days: Day[], next: number, done: boolean, loading: boolean, error: string,
  *   top: number, height: number, solid: number, rows: Row[]}} Month
  * @typedef {{main: HTMLElement, win: HTMLElement|null, tools: HTMLElement, stage: HTMLElement,
@@ -80,7 +80,7 @@ export function jtileHtml(
   /** @type {Set<string>|null} */ chosen,
   mark = false
 ) {
-  const src = p.file_id && p.thumb ? coverUrl(p.file_id) : '';
+  const src = p.file_id && p.thumb ? coverUrl(p.file_id, p.thumb_edge) : '';
   const label = p.asleep ? t('photos.tile_asleep', '{name}, on a drive that is asleep', { name: p.name }) : p.name;
   const on = chosen?.has(p.path);
   const cls = `pa-tile pa-jtile${p.asleep ? ' is-asleep' : ''}${src ? '' : ' is-plain'}${on ? ' is-chosen' : ''}`;
@@ -110,6 +110,7 @@ export class Timeline {
         count: Math.max(0, Number(m.count) || 0),
         places: m.places || [],
         covers: m.covers || [],
+        edges: m.edges || [],
         offset,
         items: [],
         days: [],
@@ -383,7 +384,8 @@ export class Timeline {
       rows.push({ kind: 'day', y, h: DAY_H, day });
       y += DAY_H;
       const ratios = day.items.map((p) => (this.square ? 1 : ratioOf(p)));
-      for (const r of justify(ratios, this.width, this.target)) {
+      const edges = day.items.map(edgeOf); // rows grow to the target once photos have 512 px pictures
+      for (const r of justify(ratios, this.width, this.target, { edges })) {
         rows.push({
           kind: 'photos',
           y,

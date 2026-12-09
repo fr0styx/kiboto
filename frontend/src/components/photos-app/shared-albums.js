@@ -19,7 +19,7 @@ export function albumsHtml(/** @type {any[]} */ albums) {
         <button type="button" class="pa-card" data-album="${a.id}">
           ${
             a.cover_id
-              ? html`<img class="pa-card-pic" src="${coverUrl(a.cover_id)}" alt="" loading="lazy" />`
+              ? html`<img class="pa-card-pic" src="${coverUrl(a.cover_id, a.cover_edge)}" alt="" loading="lazy" />`
               : html`<span class="pa-card-pic pa-card-blank" aria-hidden="true"></span>`
           }
           <span class="pa-card-name">${a.title}</span>

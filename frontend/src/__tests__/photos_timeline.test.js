@@ -36,7 +36,8 @@ vi.mock('../components/file-preview-modal.js', () => ({ openFilePreviewModal: vi
 
 const app = await import('../components/photos-app/photos-app.js');
 const tl = await import('../components/photos-app/timeline.js');
-const { justify, ratioOf, targetHeight, estimate, tallest, GAP } = await import('../components/photos-app/justify.js');
+const { justify, ratioOf, targetHeight, estimate, tallest, edgeOf, GAP } =
+  await import('../components/photos-app/justify.js');
 const { yearMarks, scrubKey } = await import('../components/photos-app/scrubber.js');
 const { yearsOf, monthTitle } = await import('../components/photos-app/zoom.js');
 
@@ -50,7 +51,11 @@ const now = () => tl.current();
  * A library: each month (newest first) holds `per` photos over three days; a photo's offset in the
  * timeline is its number. `shape(o)` gives a photo's size.
  */
-function library(keys, per, { shape = () => [4000, 3000], thumb = () => true, asleep = () => false } = {}) {
+function library(
+  keys,
+  per,
+  { shape = () => [4000, 3000], thumb = () => true, asleep = () => false, edge = () => undefined } = {}
+) {
   answers['/api/photos/timeline/months'] = {
     total: keys.length * per,
     months: keys.map((k, i) => ({ month: k, count: per, places: ['Lisbon'], covers: [i * per + 1, i * per + 2] })),
@@ -74,6 +79,7 @@ function library(keys, per, { shape = () => [4000, 3000], thumb = () => true, as
         height,
         place: 'Lisbon',
         asleep: asleep(o),
+        thumb_edge: edge(o),
       };
       if (days.at(-1)?.date === date) days.at(-1).items.push(p);
       else days.push({ date, count: third, items: [p] });
@@ -163,6 +169,22 @@ describe('justified rows', () => {
     expect(pano.height).toBeLessThanOrEqual(Math.ceil(tallest(4)));
     expect(tallest(4)).toBeCloseTo((1.3 * 224) / 4);
     expect(tallest(0.75)).toBeCloseTo(1.3 * 224);
+  });
+
+  it('let each photo’s own thumbnail edge set how tall its row may be', () => {
+    expect([edgeOf({ thumb_edge: 512 }), edgeOf({ thumb_edge: 0 }), edgeOf({}), edgeOf(null)]).toEqual([
+      512, 224, 224, 224,
+    ]);
+    // a panorama alone: 1.3 x its thumbnail allows ~73 px at 224 px, ~166 px at 512 px
+    expect(justify([4], 2000, 200)[0].height).toBe(73);
+    expect(justify([4], 2000, 200, { edges: [512] })[0].height).toBe(166);
+    expect(justify([4], 2000, 200, { edge: 512 })[0].height).toBe(166);
+    // one older picture in a row holds the row to what it allows
+    expect(justify([4, 4], 4000, 200, { edges: [512, 224] }).map((r) => r.height)).toEqual([73]);
+    expect(justify([4, 4], 4000, 200, { edges: [512, 512] }).map((r) => r.height)).toEqual([166]);
+    // a photo that cannot fill the width at the target never leaves an empty row before it
+    expect(justify([4], 800, 200)).toEqual([{ start: 0, end: 1, height: 73, widths: [291], last: true }]);
+    expect(justify([1.5, 4], 800, 200, { edges: [512, 224] }).every((r) => r.end > r.start)).toBe(true);
   });
 
   it('aim at ~200 px in a wide window, ~150 px from 520 px, ~110 px below, and estimate from counts', () => {
@@ -389,6 +411,18 @@ describe('the Days grid', () => {
     expect(view().querySelector('.pa-jrow').style.height).toBe('200px'); // a day's one short row: the target
   });
 
+  it('lets a row grow to the target once its photos have 512 px pictures, and asks for those', async () => {
+    library(['2024-03'], 3, {
+      shape: (o) => (o === 0 ? [8000, 2000] : [4000, 3000]),
+      edge: (o) => (o === 0 ? 512 : 0),
+    });
+    await open();
+    const row = (i) => view().querySelector(`.pa-tile[data-i="${i}"]`).closest('.pa-jrow');
+    expect(row(0).style.height).toBe('166px'); // a panorama: 1.3 x 512 / 4, not 73 px
+    expect(view().querySelector('.pa-tile[data-i="0"] img').getAttribute('src')).toBe('/api/media/thumbnail/1?v=512');
+    expect(view().querySelector('.pa-tile[data-i="1"] img').getAttribute('src')).toBe('/api/media/thumbnail/2');
+  });
+
   it('says when a month cannot be read', async () => {
     library(['2024-03'], 3);
     answers['/api/photos/timeline'] = new Error('index locked');
@@ -545,14 +579,27 @@ describe('the months’ years', () => {
   it('add up counts, take the first cover and gather places', () => {
     const y = yearsOf([
       { key: '2024-03', count: 2, places: ['A'], covers: [] },
-      { key: '2024-01', count: 3, places: ['B', 'A'], covers: [7] },
+      { key: '2024-01', count: 3, places: ['B', 'A'], covers: [7], edges: [512] },
       { key: '', count: 1, places: [], covers: [] },
     ]);
     expect(y).toEqual([
-      { year: '2024', count: 5, cover: 7, places: ['A', 'B'] },
-      { year: '', count: 1, cover: null, places: [] },
+      { year: '2024', count: 5, cover: 7, edge: 512, places: ['A', 'B'] },
+      { year: '', count: 1, cover: null, edge: 0, places: [] },
     ]);
     expect(monthTitle('')).toBe('No date');
     expect(monthTitle('2024')).toBe('2024');
+  });
+
+  it('ask each cover by its picture edge, so a sharper one is not served from the cache', async () => {
+    const { yearsHtml, monthsHtml } = await import('../components/photos-app/zoom.js');
+    const months = [{ key: '2024-01', count: 3, places: [], covers: [7, 8], edges: [512, 0] }];
+    const box = document.createElement('div');
+    box.innerHTML = String(yearsHtml(months));
+    expect(box.querySelector('img').getAttribute('src')).toBe('/api/media/thumbnail/7?v=512');
+    box.innerHTML = String(monthsHtml(months));
+    expect([...box.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual([
+      '/api/media/thumbnail/7?v=512',
+      '/api/media/thumbnail/8',
+    ]);
   });
 });

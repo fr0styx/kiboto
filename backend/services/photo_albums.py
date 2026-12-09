@@ -145,6 +145,7 @@ def mine(principal: Any) -> list[dict[str, Any]]:
     for a in found:
         it = shown.get(covers[a["cover"]][0]) if a["cover"] in covers else None
         a["cover_id"] = it["file_id"] if it and it["thumb"] else None  # the index's picture: no drive wakes
+        a["cover_edge"] = int(it.get("thumb_edge") or 0) if it and a["cover_id"] else 0  # in its address
     return found
 
 

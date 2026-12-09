@@ -61205,6 +61205,18 @@
       ],
       "title": "Llm Model"
      },
+     "photo_thumb_redo": {
+      "anyOf": [
+       {
+        "pattern": "^(on|off)$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Photo Thumb Redo"
+     },
      "photo_vector_host": {
       "anyOf": [
        {

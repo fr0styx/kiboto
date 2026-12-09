@@ -88,6 +88,11 @@ describe('server calls', () => {
     expect(thumbUrl({ path: '/a.jpg' })).toBe('/api/fs/preview/image?path=%2Fa.jpg&thumb=1');
   });
 
+  it('asks for a picture the index made again by its new edge, so an older cached one is not shown', () => {
+    expect(thumbUrl({ path: '/x.jpg', file_id: 7, thumb: true, thumb_edge: 512 })).toBe('/api/media/thumbnail/7?v=512');
+    expect(thumbUrl({ path: '/x.jpg', file_id: 7, thumb: true, thumb_edge: 0 })).toBe('/api/media/thumbnail/7');
+  });
+
   it('names the known reasons and falls back to the detail', () => {
     expect(errorText({ body: { error: 'faces_off' } })).toMatch(/off/);
     expect(errorText({ error: 'album_guest' })).toMatch(/Guests/);
@@ -361,7 +366,13 @@ describe('people', () => {
     const ctx = ctxOf(main);
     await people.renderPeople(ctx);
     const face = main.querySelector('.pa-face[data-face="11"]');
-    expect(face.style.getPropertyValue('background-image')).toContain('/api/media/thumbnail/11');
+    expect(face.style.getPropertyValue('background-image')).toContain(
+      '/api/media/thumbnail/11?v=0.1%2C0.1%2C0.2%2C0.2'
+    );
+    // a face without a box: the plain address
+    expect(main.querySelector('.pa-face[data-face="12"]').style.getPropertyValue('background-image')).toContain(
+      '/api/media/thumbnail/12")'
+    );
     expect(face.style.getPropertyValue('background-size')).toMatch(/^31[23]%$/);
 
     main.querySelector('[data-pid="4"]').click();
@@ -479,11 +490,11 @@ describe('shared albums', () => {
     expect(String(shared.albumsHtml([]))).toMatch(/No shared albums yet/);
     const cards = String(
       shared.albumsHtml([
-        { id: 'a1', title: 'Summer', count: 2, cover_id: 7 },
+        { id: 'a1', title: 'Summer', count: 2, cover_id: 7, cover_edge: 512 },
         { id: 'a2', title: 'Empty', count: 0 },
       ])
     );
-    expect(cards).toContain('/api/media/thumbnail/7');
+    expect(cards).toContain('/api/media/thumbnail/7?v=512');
     expect(cards).toContain('pa-card-blank');
     expect(shared.membersText(album, 'ann')).toBe('Made by you · with ben, family');
     expect(shared.membersText({ owner: 'ben' }, 'ann')).toBe('Made by ben');
@@ -782,12 +793,15 @@ describe('the window', () => {
 
   it('shows places and things as cards that open their photos', async () => {
     answers['/api/photos/albums'] = {
-      places: [{ key: 'it|rome', name: 'Rome', country: 'Italy', count: 2, cover: { file_id: 1, thumb: true } }],
+      places: [
+        { key: 'it|rome', name: 'Rome', country: 'Italy', count: 2, cover: { file_id: 1, thumb: true, edge: 512 } },
+      ],
       things: [],
     };
     answers['/api/photos/album'] = { total: 1, next_offset: null, days: days(['2024-01-01', [photo(1)]]) };
     await app.openPhotos({ view: 'places' });
     expect(view().textContent).toContain('Italy');
+    expect(view().querySelector('.pa-card-pic').getAttribute('src')).toBe('/api/media/thumbnail/1?v=512');
     view().querySelector('[data-key="it|rome"]').click();
     await flush();
     expect(calls.at(-1)[1]).toContain('kind=place&key=it%7Crome');

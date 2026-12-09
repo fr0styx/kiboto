@@ -14,6 +14,7 @@ const KINDS = [
   'replication',
   'photo_captions',
   'photo_vectors',
+  'photo_thumbs',
   'restore',
   'rollback',
   'convert',
@@ -30,6 +31,7 @@ const TITLES = [
   'replication',
   'captions',
   'photo_vectors',
+  'photo_thumbs',
 ];
 
 describe('more background work in the Jobs centre (NJOB-2)', () => {
