@@ -113,12 +113,14 @@ def argv_for(cfg: dict[str, Any], old_dir: str, folder: str, scratch: str, test_
     c = [qemu, "-name", test_id, "-m", str(ram), "-smp", str(int(cfg.get("vcpus", 2) or 2))]
     c += vm_qemu._machine_args(cfg)
     c += ["-enable-kvm", "-cpu", "host"] if kvm else ["-accel", "tcg", "-cpu", "qemu64"]
+    slots = iter(range(vm_qemu.ide_slots(cfg)))  # each SATA disk in its own IDE/AHCI place (vm_qemu.ide_bus)
     for d in disks_in_copy(cfg, old_dir, folder):
         overlay = os.path.join(scratch, f"{d['id']}.qcow2")
         vm_tools.run(
             [vm_tools.qemu_img(), "create", "-f", "qcow2", "-F", d["fmt"], "-b", d["src"], overlay], timeout=60
         )
-        c += vm_qemu.drive_args(overlay, d["bus"], "qcow2", d["id"])
+        where = vm_qemu.ide_bus(cfg, next(slots, 0)) if d["bus"] == "sata" else ""
+        c += vm_qemu.drive_args(overlay, d["bus"], "qcow2", d["id"], where)
     c += _firmware(cfg, folder, scratch)
     vga = {"none": "none", "qxl": "qxl", "vga": "std"}.get(str(cfg.get("video_adapter") or ""), "virtio")
     c += ["-boot", "order=c", "-vga", vga, "-vnc", f"unix:{vm_qemu.vnc_socket(test_id)}", "-display", "none"]

@@ -25,7 +25,7 @@ def test_q35_and_the_driver_disc_reach_qemu(host, monkeypatch):  # noqa: F811
     line = args(host["started"][0])
     assert "-machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on" in line
     assert f"-cdrom {win}" in line
-    assert f"file={drivers},media=cdrom,readonly=on,if=none,id=drivercd -device ide-cd,drive=drivercd" in line
+    assert f"file={drivers},media=cdrom,readonly=on,if=none,id=drivercd -device ide-cd,drive=drivercd,bus=ide.1" in line
 
 
 def test_older_machines_keep_their_chipset_and_a_missing_disc_is_left_out(host):  # noqa: F811

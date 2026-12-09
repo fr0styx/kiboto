@@ -1226,6 +1226,8 @@ Starting a second settings restore while one is under way or waiting for a resta
 
 Settings backups no longer contain a set-aside search index or the marks a restore leaves for the next start, so restoring one on another machine no longer drops its search index.
 
+Virtual machines: a machine with a SATA disk and a driver disc (Windows 11 setup) starts again.
+
 #### Changes
 
 App Center's Installed tab says how many apps run and stop in one line, has one main button (Check for updates, or Update all) and a ⋯ menu; Clean up and the Docker networks show only with the Docker details. Each app is one Tab stop, with the arrow keys inside.

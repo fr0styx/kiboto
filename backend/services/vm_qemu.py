@@ -527,7 +527,32 @@ def _driver_disc_args(vm_id: str, target_vm: dict[str, Any]) -> list[str]:
     if not path or not os.path.exists(path):
         logger.warning("[VM-%s] The driver disc is missing or outside the ISO folders; not attaching it.", vm_id)
         return []
-    return ["-drive", f"file={path},media=cdrom,readonly=on,if=none,id=drivercd", "-device", "ide-cd,drive=drivercd"]
+    return [
+        "-drive",
+        f"file={path},media=cdrom,readonly=on,if=none,id=drivercd",
+        "-device",
+        f"ide-cd,drive=drivercd{ide_bus(target_vm, DRIVER_SLOT)}",
+    ]
+
+
+# The IDE/AHCI places a machine's discs and SATA disks take. Each device names its own: left to QEMU,
+# a SATA disk beside the driver disc landed on a port already in use on q35, whose AHCI ports hold one
+# device each ("Can't create IDE unit 1, bus supports only 1 units"), and Windows Setup did not start.
+# The installer stays -cdrom, which QEMU puts at index 2 (q35: port ide.2; i440fx: ide.1 unit 0), so
+# -boot order=d still finds it.
+DISK_SLOT, DRIVER_SLOT, INSTALLER_SLOT = 0, 1, 2
+
+
+def ide_slots(target_vm: dict[str, Any]) -> int:
+    """How many IDE/AHCI places the machine has: six AHCI ports on q35, two buses of two on i440fx."""
+    return 6 if target_vm.get("machine") == "q35" else 4
+
+
+def ide_bus(target_vm: dict[str, Any], slot: int) -> str:
+    """The device options that put an IDE/AHCI device in this place, numbered like QEMU's if=ide index."""
+    if target_vm.get("machine") == "q35":
+        return f",bus=ide.{slot}"
+    return f",bus=ide.{slot // 2},unit={slot % 2}"
 
 
 def _prepare_vtpm(vm_id: str, vm_dir: str, wait_secs: float = 3.0) -> list[str]:
@@ -632,12 +657,18 @@ def extra_disk_path(vm_dir: str, sdisk: dict[str, Any], idx: int) -> str:
     return os.path.join(vm_dir, f"{name}.qcow2")
 
 
-def drive_args(path: str, bus: str, fmt: str, drive_id: str) -> list[str]:
+def drive_args(path: str, bus: str, fmt: str, drive_id: str, where: str = "") -> list[str]:
     """A disk on its bus. QEMU's -drive if= knows virtio, ide and scsi but not sata or nvme: a machine
     set to SATA (what Windows Setup sees without drivers) or NVMe did not start. Those are a drive
-    without a bus plus the device: an AHCI/IDE disk (ide-hd), or an NVMe controller."""
+    without a bus plus the device: an AHCI/IDE disk (ide-hd) in the place `where` names (ide_bus),
+    or an NVMe controller."""
     if bus == "sata":
-        return ["-drive", f"file={path},if=none,format={fmt},id={drive_id}", "-device", f"ide-hd,drive={drive_id}"]
+        return [
+            "-drive",
+            f"file={path},if=none,format={fmt},id={drive_id}",
+            "-device",
+            f"ide-hd,drive={drive_id}{where}",
+        ]
     if bus == "nvme":
         serial = "kb" + hashlib.sha256(f"{path}{drive_id}".encode()).hexdigest()[:12]
         return [
@@ -713,7 +744,7 @@ def _append_qemu_uefi_and_boot_disks(
             # a linked clone's shared base, named so the machine's own unit can reach it (A15); only
             # when the disk itself names it, so a restored disk never reads an old base (AV-2)
             disk_fmt = f"qcow2,backing.driver=qcow2,backing.file.filename={base}"
-        c.extend(drive_args(disk_path, str(disk_bus), disk_fmt, "drive0"))
+        c.extend(drive_args(disk_path, str(disk_bus), disk_fmt, "drive0", ide_bus(target_vm, DISK_SLOT)))
     c.extend(fw)
 
     iso_path = (
@@ -757,6 +788,12 @@ def _append_qemu_shares_disks_and_passthrough(c: list[str], vm_id: str, vm_dir: 
     if target_vm.get("tpm_enabled"):
         c.extend(_prepare_vtpm(vm_id, vm_dir))
 
+    # the IDE/AHCI places already taken: the system disk, the driver disc and the installer (-cdrom)
+    used = {DISK_SLOT} if any(a.startswith("ide-hd,drive=drive0") for a in c) else set()
+    if any(a.startswith("ide-cd,drive=drivercd") for a in c):
+        used.add(DRIVER_SLOT)
+    if "-cdrom" in c:
+        used.add(INSTALLER_SLOT)
     for idx_d, sdisk in enumerate(target_vm.get("secondary_disks", [])):
         sd_path = sdisk.get("path")
         if not sd_path:
@@ -782,7 +819,15 @@ def _append_qemu_shares_disks_and_passthrough(c: list[str], vm_id: str, vm_dir: 
             logger.warning("[VM-%s] Secondary disk %s reads a backing file; not attaching it.", vm_id, idx_d + 1)
             continue
         if os.path.exists(safe_sd):
-            c.extend(drive_args(safe_sd, sbus, sfmt, f"sdisk{idx_d}"))
+            where = ""
+            if sbus == "sata":
+                free = next((n for n in range(ide_slots(target_vm)) if n not in used), None)
+                if free is None:
+                    logger.warning("[VM-%s] No SATA place left for extra disk %s; not attaching it.", vm_id, idx_d + 1)
+                    continue
+                used.add(free)
+                where = ide_bus(target_vm, free)
+            c.extend(drive_args(safe_sd, sbus, sfmt, f"sdisk{idx_d}", where))
 
     if target_vm.get("usb_passthrough") and not os.path.exists("/dev/bus/usb") and os.path.exists("/host/dev/bus/usb"):
         with contextlib.suppress(OSError):
