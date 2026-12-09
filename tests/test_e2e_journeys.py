@@ -321,6 +321,15 @@ def test_selecting_a_file_moves_nothing(journey_folder, view):
         page.wait_for_selector(".file-manager-window .fm-selection-bar", state="hidden", timeout=4000)
         again = page.locator(item).last.bounding_box()
         assert again and abs(again["y"] - before["y"]) <= 1, f"{view} view: the file moved when the selection ended"
+        if view != "list":
+            # the view follows the person and is saved 600 ms later: put the list back and wait for that save,
+            # or the tests after this one open Files in icon view and find no rows
+            with page.expect_response(
+                lambda r: r.url.endswith("/api/auth/me/preferences") and r.request.method == "PUT", timeout=6000
+            ):
+                page.evaluate(
+                    "() => [...document.querySelectorAll('.file-manager-window')].pop().querySelector('.fm-btn-view-list')?.click()"
+                )
         browser.close()
 
 
