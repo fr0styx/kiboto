@@ -15381,4 +15381,5 @@ export default {
   "fmcfg.largest": "Largest single file",
   "fmcfg.unfinished": "Keep unfinished uploads",
   "fmcfg.shares_go": "Who can open each shared folder: Settings › Shared folders ›",
+  "fmphone.from_memory": "From memory · wakes no drive",
 };

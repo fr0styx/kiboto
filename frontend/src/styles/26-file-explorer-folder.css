@@ -226,3 +226,34 @@ body.mobile-mode .fm-cfg-body > div > .btn-pill-toggle, body.phone-shell .fm-cfg
   min-height: 44px;
 }
 body.mobile-mode .fm-cfg-switch, body.phone-shell .fm-cfg-switch { width: 24px; height: 24px; }
+
+/* filesui-c: Home's tiles keep the section's grid; on a phone Pinned is one row that scrolls sideways
+   (side-scroll.js puts the arrow at its edge) and Recent is a list of rows with what was done and when */
+.fm-home-row { display: contents; }
+.fm-home-title-note { grid-column: 1 / -1; margin: -4px 0 0; color: var(--muted); font-size: var(--kb-fs-xs); }
+body.mobile-mode .fm-home-pinned .fm-home-row, body.phone-shell .fm-home-pinned .fm-home-row {
+  grid-column: 1 / -1; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+}
+body.mobile-mode .fm-home-pinned .fm-home-tile, body.phone-shell .fm-home-pinned .fm-home-tile {
+  flex: 0 0 auto; width: 150px; min-height: 56px;
+}
+body.mobile-mode .fm-home-recent .fm-home-tile, body.phone-shell .fm-home-recent .fm-home-tile {
+  min-height: 56px; border-width: 0 0 1px; border-radius: 0;
+}
+body.mobile-mode .fm-home-tile, body.phone-shell .fm-home-tile { min-height: 44px; }
+
+/* a phone selecting: the bar at the bottom holds two lines, Stop selecting, the count and Select all
+   over the actions, each a 44 px target with its word under its icon */
+body.mobile-mode .fm-selection-bar, body.phone-shell .fm-selection-bar { flex-wrap: wrap; row-gap: 4px; }
+body.mobile-mode .fm-sel-clear, body.phone-shell .fm-sel-clear { order: 0; width: 44px; }
+body.mobile-mode .fm-selected-count, body.phone-shell .fm-selected-count { order: 1; flex: 1 1 auto; min-width: 0; }
+body.mobile-mode .fm-sel-all-btn, body.phone-shell .fm-sel-all-btn { order: 2; margin-left: 0; }
+body.mobile-mode .fm-sel-divider, body.phone-shell .fm-sel-divider { order: 3; flex-basis: 100%; width: auto; height: 0; margin: 0; }
+body.mobile-mode .fm-selection-bar > .fm-sel-btn:not(.fm-sel-clear):not(.fm-sel-all-btn),
+body.phone-shell .fm-selection-bar > .fm-sel-btn:not(.fm-sel-clear):not(.fm-sel-all-btn) {
+  order: 4; flex: 1 1 0; flex-direction: column; gap: 2px; height: auto; min-height: 52px; padding: 4px 2px;
+  border-radius: 10px;
+}
+body.mobile-mode .fm-selection-bar .fm-sel-label, body.phone-shell .fm-selection-bar .fm-sel-label {
+  display: block; font-size: var(--kb-fs-xs); font-weight: 600; white-space: nowrap;
+}

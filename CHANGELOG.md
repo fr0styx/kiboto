@@ -1280,6 +1280,8 @@ Files: the links page shows each link as Valid, Expired or Broken (and why it is
 
 Files: a gear in the toolbar opens Files' own Settings: for me (start page, one or double click, reopen tabs, view, hidden files, pictures of files, ask before the bin, one answer for taken names) above the household's bin rule, link rules, text search and upload limits for administrators; pictures of files never wake a sleeping drive.
 
+Files on a phone: Home's Pinned folders scroll sideways in one row with an arrow at the edge, Recent says what was done with each file and when, and selecting shows a two-line bar at the bottom with 44 px buttons labelled under their icons.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".

@@ -8,8 +8,10 @@ import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
 import { favorites, loadFavorites } from './fm-favorites.js';
-import { loadRecent, placeNote } from './fm-recent.js';
+import { actionWord, loadRecent, placeNote } from './fm-recent.js';
 import { FM_HOME, asleepMark, freeText, getPlaces, setPlaces } from './fm-places.js';
+import { relativeDate } from './fm-kinds.js';
+import { watchSideScroll } from '../side-scroll.js';
 
 const RECENT_SHOWN = 8;
 
@@ -26,11 +28,17 @@ function tile(icon, name, sub, path, extra = '') {
     </button>`;
 }
 
-function section(cls, title, body, empty) {
+function section(cls, title, body, empty, note = '') {
+  // the tiles sit in a row of their own: on a phone, Pinned scrolls sideways with an arrow (filesui-c)
   return `<section class="fm-home-section ${cls}" aria-label="${escapeHtml(title)}">
-      <h3 class="fm-home-title">${escapeHtml(title)}</h3>
-      ${body || `<p class="fm-home-empty">${escapeHtml(empty)}</p>`}
+      <h3 class="fm-home-title">${escapeHtml(title)}</h3>${note ? `<p class="fm-home-title-note">${escapeHtml(note)}</p>` : ''}
+      ${body ? `<div class="fm-home-row">${body}</div>` : `<p class="fm-home-empty">${escapeHtml(empty)}</p>`}
     </section>`;
+}
+
+/** What was done with a recent file and when: "Opened · Today, 14:02". */
+function recentSub(r) {
+  return escapeHtml([actionWord(r._recent), relativeDate(r.mtime)].filter(Boolean).join(' · '));
 }
 
 /** Free space and a sleep mark for a place's tile. */
@@ -52,7 +60,7 @@ export function homeHtml({ places, pinned, recent }) {
       ? `<p class="fm-home-empty" role="status">${escapeHtml(t('fmhome.loading', 'Loading…'))}</p>`
       : recent
           .slice(0, RECENT_SHOWN)
-          .map((r) => tile(r.is_dir ? '📁' : '📄', r.name, '', r.path, ' data-home-recent'))
+          .map((r) => tile(r.is_dir ? '📁' : '📄', r.name, recentSub(r), r.path, ' data-home-recent'))
           .join('');
   const shared = (places?.shared || []).map((s) => tile('👥', s.name, '', s.path)).join('');
   const storage = [
@@ -65,7 +73,7 @@ export function homeHtml({ places, pinned, recent }) {
       <p class="fm-home-note">${escapeHtml(t('fmhome.no_wake', 'Nothing on this page wakes a drive.'))}</p>
     </div>
     ${section('fm-home-pinned', t('fmside.pinned', 'Pinned'), pins, t('fmhome.no_pins', 'Pin a folder from its right-click menu to find it here.'))}
-    ${section('fm-home-recent', t('fmrec.recent', 'Recent'), recents, t('fmrec.empty', 'Nothing yet: files you open, upload or change show up here.'))}
+    ${section('fm-home-recent', t('fmrec.recent', 'Recent'), recents, t('fmrec.empty', 'Nothing yet: files you open, upload or change show up here.'), t('fmphone.from_memory', 'From memory · wakes no drive'))}
     ${shared ? section('fm-home-shared', t('fmhome.shared_with_me', 'Shared with me'), shared, '') : ''}
     ${section('fm-home-storage', t('fmside.storage', 'Storage'), storage, t('fmhome.no_places', 'No storage places yet.'))}`;
 }
@@ -91,6 +99,7 @@ function draw(fm, data) {
     main.append(box);
   }
   box.innerHTML = homeHtml(data);
+  watchSideScroll(/** @type {HTMLElement | null} */ (box.querySelector('.fm-home-pinned > .fm-home-row')));
   return box;
 }
 

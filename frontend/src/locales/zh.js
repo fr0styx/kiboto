@@ -15381,4 +15381,5 @@ export default {
   "fmcfg.largest": "单个文件上限",
   "fmcfg.unfinished": "未完成的上传保留",
   "fmcfg.shares_go": "谁能打开每个共享文件夹：设置 › 共享文件夹 ›",
+  "fmphone.from_memory": "来自缓存 · 不唤醒硬盘",
 };

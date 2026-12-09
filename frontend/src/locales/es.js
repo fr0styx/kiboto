@@ -15381,4 +15381,5 @@ export default {
   "fmcfg.largest": "Archivo individual más grande",
   "fmcfg.unfinished": "Conservar subidas sin terminar",
   "fmcfg.shares_go": "Quién puede abrir cada carpeta compartida: Ajustes › Carpetas compartidas ›",
+  "fmphone.from_memory": "De memoria · no despierta ningún disco",
 };
