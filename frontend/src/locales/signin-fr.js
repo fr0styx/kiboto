@@ -155,6 +155,7 @@ export default {
   "err.vm_disk_format": "Le disque de la machine virtuelle n’est pas au format indiqué dans ses réglages, elle n’a donc pas été démarrée.",
   "err.vm_failed": "La machine virtuelle n’a pas pu le faire.",
   "err.vm_force_off_failed": "La machine virtuelle tourne encore. Réessayez dans un instant.",
+  "err.vm_restart_failed": "La machine virtuelle n’a pas redémarré. Réessayez dans un instant.",
   "err.vm_settings_changed": "Les périphériques, partages ou disques de cette machine ont changé depuis l’ouverture de ses réglages.",
   "err.vm_start_failed": "La machine virtuelle n'a pas démarré.",
   "err.vm_start_refused": "La machine virtuelle ne peut pas encore démarrer.",

@@ -155,6 +155,7 @@ export default {
   "err.vm_disk_format": "虚拟机磁盘的格式与其设置不符，因此没有启动。",
   "err.vm_failed": "虚拟机无法完成这个操作。",
   "err.vm_force_off_failed": "虚拟机仍在运行。请稍后再试。",
+  "err.vm_restart_failed": "虚拟机未能重启。请稍后再试。",
   "err.vm_settings_changed": "自从打开这台机器的设置以来，它的设备、共享或磁盘已更改。",
   "err.vm_start_failed": "虚拟机未能启动。",
   "err.vm_start_refused": "虚拟机暂时无法启动。",

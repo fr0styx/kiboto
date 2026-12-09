@@ -143,6 +143,7 @@ const MESSAGES = {
     t('err.vm_settings_changed', "This machine's devices, shares or disks changed since its settings were opened."),
   vm_force_off_failed: () =>
     t('err.vm_force_off_failed', 'The virtual machine is still running. Try again in a moment.'),
+  vm_restart_failed: () => t('err.vm_restart_failed', "The virtual machine didn't restart. Try again in a moment."),
   vm_disk_format: () =>
     t('err.vm_disk_format', "The virtual machine's disk isn't in the format its settings say, so it wasn't started."),
   faces_off: () => t('err.faces_off', 'People in photos is off on this NAS.'),

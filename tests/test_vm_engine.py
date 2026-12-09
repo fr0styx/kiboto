@@ -206,3 +206,15 @@ def test_close_releases_the_monitor_for_others(env):
     s.connect(qemu.path)
     assert b"QMP" in s.recv(4096)
     s.close()
+
+
+def test_the_reset_button_answers_through_the_one_connection(env):
+    """Force restart presses system_reset over the engine's connection: it answers, so the machine
+    is reset in its own process and never turned off and started again (vmfixf)."""
+    engine, start, events = env
+    qemu = start()
+    assert engine.execute("vm1", "query-status")["return"]["running"] is True
+    assert "return" in engine.execute("vm1", "system_reset")
+    qemu.emit("RESET", {"guest": False, "reason": "host-qmp-system-reset"})
+    assert _wait(lambda: any(e == "RESET" for _, e, _ in events))
+    assert qemu.connections == 1 and [c for c, _ in qemu.commands][-1] == "system_reset"

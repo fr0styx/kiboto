@@ -14996,4 +14996,5 @@ export default {
   "fmstate.upload": "Subir",
   "fmstate.new_folder": "Nueva carpeta",
   "fmstate.drop_hint": "O suelta aquí archivos de tu ordenador.",
+  "err.vm_restart_failed": "La máquina virtual no se reinició. Vuelva a intentarlo en un momento.",
 };

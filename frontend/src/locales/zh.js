@@ -14996,4 +14996,5 @@ export default {
   "fmstate.upload": "上传",
   "fmstate.new_folder": "新建文件夹",
   "fmstate.drop_hint": "或从电脑把文件拖到这里。",
+  "err.vm_restart_failed": "虚拟机未能重启。请稍后再试。",
 };

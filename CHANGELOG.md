@@ -1256,6 +1256,8 @@ Drive health shows every size in decimal units, matching the drive's own capacit
 
 Drive health on a phone: the refresh and report buttons sit in a bar under the title instead of overhanging it, and the window's tiny close button is gone (Back closes it).
 
+Virtual machines: Force restart no longer starts a stopped machine past the memory check; it is offered and accepted only for a running machine.
+
 #### Changes
 
 App Center's Installed tab says how many apps run and stop in one line, has one main button (Check for updates, or Update all) and a ⋯ menu; Clean up and the Docker networks show only with the Docker details. Each app is one Tab stop, with the arrow keys inside.

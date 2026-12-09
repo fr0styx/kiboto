@@ -14996,4 +14996,5 @@ export default {
   "fmstate.upload": "Upload",
   "fmstate.new_folder": "New folder",
   "fmstate.drop_hint": "Or drop files here from your computer.",
+  "err.vm_restart_failed": "The virtual machine didn't restart. Try again in a moment.",
 };

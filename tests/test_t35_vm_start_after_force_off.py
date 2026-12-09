@@ -113,6 +113,9 @@ def test_a_restart_that_falls_back_to_stop_and_start_says_it_too(client, auth_he
     machine = {"id": "vm-ko", "name": "den", "state": "running", "ram_gb": 1}
     monkeypatch.setattr(vm_qemu, "_load_vms", lambda: [machine])
     monkeypatch.setattr(vm_qemu, "_qmp_command", lambda *_a, **_kw: {"error": "no monitor"})
+    # a running machine (only one may be restarted, vmfixf) whose reset button did not answer
+    monkeypatch.setattr(vm_qemu, "_is_qemu_process_alive", lambda *_a, **_kw: True)
+    monkeypatch.setattr(vms_api, "_start_checks", lambda *_a, **_kw: None)
 
     async def stopped(*_a, **_kw):
         return True

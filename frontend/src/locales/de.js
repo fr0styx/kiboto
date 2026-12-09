@@ -14996,4 +14996,5 @@ export default {
   "fmstate.upload": "Hochladen",
   "fmstate.new_folder": "Neuer Ordner",
   "fmstate.drop_hint": "Oder ziehen Sie Dateien von Ihrem Computer hierher.",
+  "err.vm_restart_failed": "Die virtuelle Maschine wurde nicht neu gestartet. Versuchen Sie es gleich noch einmal.",
 };

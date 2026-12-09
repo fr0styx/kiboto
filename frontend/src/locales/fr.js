@@ -14996,4 +14996,5 @@ export default {
   "fmstate.upload": "Envoyer",
   "fmstate.new_folder": "Nouveau dossier",
   "fmstate.drop_hint": "Ou déposez ici des fichiers de votre ordinateur.",
+  "err.vm_restart_failed": "La machine virtuelle n’a pas redémarré. Réessayez dans un instant.",
 };

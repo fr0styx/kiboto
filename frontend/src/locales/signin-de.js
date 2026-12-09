@@ -155,6 +155,7 @@ export default {
   "err.vm_disk_format": "Die Festplatte der virtuellen Maschine hat nicht das Format, das in ihren Einstellungen steht. Sie wurde daher nicht gestartet.",
   "err.vm_failed": "Die virtuelle Maschine konnte das nicht ausführen.",
   "err.vm_force_off_failed": "Die virtuelle Maschine läuft noch. Versuchen Sie es gleich noch einmal.",
+  "err.vm_restart_failed": "Die virtuelle Maschine wurde nicht neu gestartet. Versuchen Sie es gleich noch einmal.",
   "err.vm_settings_changed": "Die Geräte, Freigaben oder Datenträger dieser Maschine haben sich geändert, seit ihre Einstellungen geöffnet wurden.",
   "err.vm_start_failed": "Die virtuelle Maschine ist nicht gestartet.",
   "err.vm_start_refused": "Die virtuelle Maschine kann noch nicht starten.",

@@ -24,6 +24,7 @@ from typing import Annotated, Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend import legacy_names, page_key
 from backend.api.pool_first import no_move_under_way, pool_first
@@ -1732,6 +1733,43 @@ async def _start(vm_id: str, target_vm: dict[str, Any], vnc_port: int) -> dict[s
     return fields
 
 
+async def _reset(vm_id: str, target_vm: dict[str, Any], vnc_port: int, current_state: str) -> dict[str, Any]:
+    """Force restart, the reset button: only a machine that runs (or is paused) has one. A stopped
+    machine was started by it, past the memory and device checks a start makes. When the button
+    does not answer, a running machine is turned off and started again through the usual start."""
+    from backend.services import vm_view
+
+    alive = await asyncio.to_thread(vm_qemu._is_qemu_process_alive, vm_id)
+    if current_state not in ("running", "paused") or not alive:
+        raise vm_view.refusal(
+            409, "Only a running machine can be restarted. Start it instead.", "vm_not_running",
+            "srv.vmx_restart_not_running", {"name": str(target_vm.get("name") or "")},
+        )  # fmt: skip
+    qmp_res = await asyncio.to_thread(vm_qemu._qmp_command, vm_id, "system_reset")
+    if "return" in qmp_res:
+        if current_state == "paused":
+            await asyncio.to_thread(vm_qemu._qmp_command, vm_id, "cont")  # reset, it stayed frozen
+        return {"state": "running", "uptime_seconds": 1}
+    logger.warning("[VM-%s] The reset button did not answer: %s", vm_id, qmp_res.get("error"))
+    if current_state != "running":
+        raise ShownServerError(
+            f"{target_vm['name']} could not be restarted: it did not answer. Try again in a moment.",
+            error="vm_restart_failed",
+        )
+    if await vm_qemu.async_stop_qemu(vm_id, force=False) is False:
+        raise ShownServerError(
+            f"{target_vm['name']} could not be restarted: it is still running. Try again in a moment.",
+            error="vm_restart_failed",
+        )
+    await asyncio.sleep(0.5)
+    try:
+        return await _start(vm_id, target_vm, vnc_port)
+    except StarletteHTTPException:
+        # off now: the list must not keep saying "running" after a start that was refused
+        await asyncio.to_thread(vm_qemu.save_fields, vm_id, {"state": "stopped", "uptime_seconds": 0})
+        raise
+
+
 @router.post("/{vm_id}/action", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
 async def execute_vm_action(
     vm_id: VmId,
@@ -1741,7 +1779,8 @@ async def execute_vm_action(
     """Executes lifecycle action on target VM: start, stop, restart, reboot, acpi_shutdown, pause, resume, force_off.
 
     "stop" and "acpi_shutdown" press the power button and never end the machine: the answer is
-    "stopped" or "shutting_down". Only "force_off" ends it."""
+    "stopped" or "shutting_down". Only "force_off" ends it. "restart", "reboot" and "force_restart"
+    press the reset button of a running or paused machine; 409 for any other."""
     vms = vm_qemu._load_vms()
     target_vm = next((v for v in vms if v["id"] == vm_id), None)
     if not target_vm:
@@ -1764,19 +1803,7 @@ async def execute_vm_action(
         fields = await _shut_down(vm_id, target_vm)
 
     elif action in ("restart", "reboot", "force_restart"):
-        qmp_res = await asyncio.to_thread(vm_qemu._qmp_command, vm_id, "system_reset")
-        if "return" not in qmp_res:
-            await vm_qemu.async_stop_qemu(vm_id, force=False)
-            await asyncio.sleep(0.5)
-            ok, err_msg = await asyncio.to_thread(vm_qemu._start_qemu, target_vm, vnc_port)
-            if not ok:
-                _refuse_if_still_stopping(err_msg)
-                await asyncio.to_thread(vm_qemu.save_fields, vm_id, {"state": "stopped", "last_error": err_msg})
-                # the cause is shown: every 500 was replaced by one generic sentence (SET-14)
-                raise ShownServerError(
-                    f"{target_vm['name']} could not be restarted: {err_msg}", error="vm_start_failed"
-                )
-        fields = {"state": "running", "uptime_seconds": 1}
+        fields = await _reset(vm_id, target_vm, vnc_port, current_state)
 
     elif action == "pause":
         if current_state == "running":
