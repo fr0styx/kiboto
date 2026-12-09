@@ -31,10 +31,23 @@ router = APIRouter(prefix="/samba", tags=["Samba File Sharing"])
     response_model=SambaStatus,
     dependencies=[Depends(require_scope("shares:manage", "storage:read", "system:view"))],
 )
-def get_samba_status() -> SambaStatus:
-    """Returns current runtime status of Samba service and sidecar."""
+def get_samba_status(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> SambaStatus:
+    """Returns current runtime status of Samba service and sidecar; after settings came back on
+    Kiboto OS, who can't use the shares from other computers yet (names for those who manage people)."""
     engine = get_samba_engine()
-    return engine.get_status()
+    status = engine.get_status()
+    from backend.services import smb_after_move
+
+    waiting = smb_after_move.waiting()
+    if waiting:
+        if principal.has_scope("users:read"):
+            status.after_restore_waiting = waiting
+        if principal.username in waiting:
+            from backend.users_db import get_user_by_username
+
+            user = get_user_by_username(principal.username) or {"username": principal.username}
+            status.after_restore_me = smb_after_move.note_for(user)
+    return status
 
 
 @router.get(

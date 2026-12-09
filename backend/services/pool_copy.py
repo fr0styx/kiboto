@@ -561,4 +561,9 @@ def restore(key: str, typed_recovery_key: str, user_id: str = "", password: str 
         note["name"],
         note["pool"],
     )
-    return {"restored": result.get("restored"), "name": note["name"], "pool": note["pool"]}
+    out = {"restored": result.get("restored"), "name": note["name"], "pool": note["pool"]}
+    if runtime.managed_host():  # Samba's accounts are root's, outside the copy (services/smb_after_move)
+        from backend.services.smb_after_move import SIGN_IN_SAID
+
+        out["shares_note"] = SIGN_IN_SAID
+    return out

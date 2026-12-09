@@ -63740,6 +63740,18 @@
    },
    "SambaStatus": {
     "properties": {
+     "after_restore_me": {
+      "default": "",
+      "title": "After Restore Me",
+      "type": "string"
+     },
+     "after_restore_waiting": {
+      "items": {
+       "type": "string"
+      },
+      "title": "After Restore Waiting",
+      "type": "array"
+     },
      "config_path": {
       "title": "Config Path",
       "type": "string"
@@ -110913,7 +110925,7 @@
   },
   "/api/v1/samba/status": {
    "get": {
-    "description": "Returns current runtime status of Samba service and sidecar.",
+    "description": "Returns current runtime status of Samba service and sidecar; after settings came back on\nKiboto OS, who can't use the shares from other computers yet (names for those who manage people).",
     "operationId": "get_samba_status_api_v1_samba_status_get",
     "responses": {
      "200": {

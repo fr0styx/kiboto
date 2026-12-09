@@ -169,7 +169,7 @@ describe('Settings from an earlier Kiboto', () => {
     await flush();
     expect(el('pcopy-error').textContent).toBe("That is not this machine's recovery key.");
     expect(el('pcopy-restore-go').disabled).toBe(false);
-    answers.restore = { restored: 38, name: 'attic', pool: 'tank', restarting: true };
+    answers.restore = { restored: 38, name: 'attic', pool: 'tank', restarting: true, shares_note: 'x' };
     el('pcopy-restore').dispatchEvent(new Event('submit', { cancelable: true }));
     await flush();
     expect(posts.at(-1)).toEqual([
@@ -180,6 +180,8 @@ describe('Settings from an earlier Kiboto', () => {
     expect(el('pcopy-restore').hidden).toBe(true);
     expect(el('pcopy-restore-done').textContent).toContain('The settings of attic are coming back');
     expect(el('pcopy-restore-done').hidden).toBe(false);
+    // Kiboto OS: Samba's accounts are not in the copy; each person's come back at their first sign-in
+    expect(el('pcopy-restore-done').textContent).toContain('Sign in on the web once to use shared folders');
   });
 
   it('Kiboto OS: bringing settings back takes your own password too, and cancelling leaves it as it is', async () => {
@@ -229,6 +231,7 @@ describe('Settings from an earlier Kiboto', () => {
     el('pcopy-restore').dispatchEvent(new Event('submit', { cancelable: true }));
     await flush();
     expect(el('pcopy-restore-done').textContent).toContain('The settings of attic are coming back');
+    expect(el('pcopy-restore-done').textContent).not.toContain('shared folders');
     answers.restore = 'a plain value, not an error object';
   });
 });

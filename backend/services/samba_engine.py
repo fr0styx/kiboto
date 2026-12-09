@@ -25,7 +25,7 @@ from backend.config import docker_sock as _docker_sock_path
 from backend.errors import SaidError
 from backend.fsutil import atomic_write_json, atomic_write_text, json_locked, read_json
 from backend.ignored_errors import ignored
-from backend.services import samba_host
+from backend.services import samba_host, smb_after_move
 from backend.services.samba_trusted import RECYCLE_EXCLUDE, RECYCLE_EXCLUDE_DIR
 from backend.settings import test_mode
 
@@ -214,6 +214,10 @@ class SambaStatus(BaseModel):
     sidecar_status: str = "not_found"
     config_path: str = Field(default_factory=lambda: SAMBA_CONF_FILE)  # not in the API schema: it depends on the host
     native_samba_active: bool = False
+    # after settings came back on Kiboto OS: who can't use the shares from other computers yet (for
+    # those who manage people), and what the reader must do ("sign_in", "own_password" or "")
+    after_restore_waiting: list[str] = Field(default_factory=list)
+    after_restore_me: str = ""
 
 
 # Run inside the file server's container when its settings changed. Restarting the container
@@ -955,6 +959,8 @@ class SambaEngine:
         ok = self._sync_samba_user(username, password=password, delete=delete)
         if delete or password:
             note_password_handed(username, ok or delete)
+        if ok and password and not delete:  # their shares open again after settings came back
+            smb_after_move.note_done(username)
         if delete:
             _HANDED_THIS_RUN.discard(username.lower())
         elif ok and password:

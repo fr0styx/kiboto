@@ -482,10 +482,12 @@ def _build_session_response(
     refused = _outside_signin_hours(user)
     if refused is not None:
         return refused
-    if typed:  # moved from another install: the password just typed opens this person's shares again, once
-        from backend.services import moved_in
+    from backend.services import moved_in, smb_after_move
 
-        moved_in.smb_at_sign_in(user["username"], typed)
+    # moved from another install or restored: the password just typed opens this person's shares again,
+    # once; the page says so, or that one with a second step makes a new shared folders password
+    back = bool(typed) and moved_in.smb_at_sign_in(user["username"], typed)
+    shares_note = "back" if back else smb_after_move.note_for(user)
     ip = _client_ip(request)
     ua = request.headers.get("user-agent", "")
     from backend.services import known_devices
@@ -536,6 +538,7 @@ def _build_session_response(
         "mfa_setup_required": mfa_policy.account_needs_setup(user),
         # when and from what the account was last signed in: the page says it (someone else's sign-in shows)
         "previous_signin": previous,
+        "shares_note": shares_note,
     }
     response = JSONResponse(content=response_data)
 

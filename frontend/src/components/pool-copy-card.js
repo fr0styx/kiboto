@@ -222,11 +222,19 @@ export async function renderPoolCopyCard(
         return;
       }
       $('pcopy-restore').hidden = true;
-      $('pcopy-restore-done').textContent = t(
-        'pcopy.restore_done',
-        'The settings of {name} are coming back. Kiboto is starting again; sign in with a password you used there.',
-        { name: back.name || chosen.name }
-      );
+      $('pcopy-restore-done').textContent = [
+        t(
+          'pcopy.restore_done',
+          'The settings of {name} are coming back. Kiboto is starting again; sign in with a password you used there.',
+          { name: back.name || chosen.name }
+        ),
+        // Kiboto OS: Samba's accounts are not in the copy; each person's come back at their first sign-in
+        back.shares_note
+          ? t('pcopy.restore_shares', 'Sign in on the web once to use shared folders from other computers again.')
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
       $('pcopy-restore-done').hidden = false;
     } catch (err) {
       fail(err);

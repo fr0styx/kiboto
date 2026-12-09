@@ -8,6 +8,7 @@ import pytest
 from backend import config, machine_key, runtime
 from backend.hardware.pal import pool_probe, pool_registry
 from backend.services import backup_engine, host_basics, pool_copy
+from backend.services.smb_after_move import SIGN_IN_SAID as SHARES  # Kiboto OS: Samba's accounts are root's
 
 OLD_KEY = "o" * 64
 THEIRS = "feedfacefeedface"
@@ -152,7 +153,7 @@ def test_the_recovery_key_of_the_install_that_wrote_it_brings_the_settings_back(
     recovery, calls, data = restorable
     (data / (pool_copy.ADOPT_FLAG + pool_copy.STARTED)).write_text("an earlier restore's")
     done = pool_copy.restore(f"{THEIRS}-media", recovery.lower().replace("-", " "))
-    assert done == {"restored": 38, "name": "attic", "pool": "media"}
+    assert done == {"restored": 38, "name": "attic", "pool": "media", "shares_note": SHARES}
     blob, passphrase, snapshot, staged = calls["archive"]
     assert blob == b"ZETTBAK2 the archive of attic" and passphrase == pool_copy.passphrase(OLD_KEY)
     assert snapshot is False and staged is True  # nothing open is written over
@@ -297,7 +298,7 @@ def test_look_then_restore_through_the_page(restorable, client, auth_headers, mo
         headers=auth_headers,
         json={"key": found[0]["key"], "recovery_key": recovery, "current_password": "mine"},
     )
-    assert ok.status_code == 200 and ok.json() == {"restored": 38, "name": "attic", "pool": "media", "restarting": True}
+    assert ok.json() == {"restored": 38, "name": "attic", "pool": "media", "shares_note": SHARES, "restarting": True}
     assert restarts == [1] and calls["adopt"][3] == "mine" and calls["adopt"][2]  # checked by the door
     client.cookies.clear()
     assert client.post("/api/system/settings-copy/look").status_code == 401
@@ -318,3 +319,9 @@ def test_the_copys_ai_databases_are_checked_with_its_own_key(restorable, monkeyp
     pool_copy.restore(f"{THEIRS}-media", recovery)
     assert seen == [(OLD_KEY, True)]  # opens_with_the_copys_own_key
     assert getattr(db_crypto._override, "text", "") == ""  # and only for that moment
+
+
+def test_off_kiboto_os_samba_s_accounts_come_back_with_the_settings(restorable, monkeypatch):
+    recovery, _calls, _data = restorable
+    monkeypatch.setattr(pool_copy.runtime, "managed_host", lambda: False)  # the accounts are in the data folder
+    assert "shares_note" not in pool_copy.restore(f"{THEIRS}-media", recovery)

@@ -545,6 +545,9 @@ export function finishSignIn(data) {
   if (data.user) setCurrentUser(data.user);
   if (data.previous_signin)
     import('./last-signin.js').then((m) => m.sayLastSignIn(data.previous_signin)).catch(() => {});
+  if (data.shares_note)
+    // settings came back: the shared folders from other computers (Kiboto OS)
+    import('./shares-after-restore.js').then((m) => m.sayAtSignIn(data.shares_note)).catch(() => {});
   document.documentElement.classList.remove('auth-required');
   document.documentElement.classList.add('has-auth-session');
   if (dock) dock.style.display = '';

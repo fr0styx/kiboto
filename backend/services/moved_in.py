@@ -23,9 +23,9 @@ from backend import runtime
 from backend.config import DATA_DIR, POOL_PATH, logger
 from backend.errors import SaidError
 from backend.fsutil import atomic_write_json, locked_json, read_json
+from backend.services.smb_after_move import RECORD as SMB_AT_SIGN_IN  # who has had their share password set since
 
 FLAG = ".fit-shares-after-restore"
-SMB_AT_SIGN_IN = ".smb-at-sign-in.json"  # who has had their share password set since the move
 _restored_at_start = [False]  # settings from a backup were put in place at this start
 
 

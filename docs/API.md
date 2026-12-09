@@ -934,7 +934,7 @@ request and response schemas.
 | `GET` | `/api/v1/samba/shares` | any of `shares:manage`, `storage:read` | Returns all configured Samba shares |
 | `POST` | `/api/v1/samba/shares` | `shares:manage` | Creates or updates a Samba share |
 | `DELETE` | `/api/v1/samba/shares/{name}` | `shares:manage` | Deletes a configured Samba share |
-| `GET` | `/api/v1/samba/status` | any of `shares:manage`, `storage:read`, `system:view` | Returns current runtime status of Samba service and sidecar |
+| `GET` | `/api/v1/samba/status` | any of `shares:manage`, `storage:read`, `system:view` | Returns current runtime status of Samba service and sidecar; after settings came back on Kiboto OS, who can't use the shares from other c… |
 
 ### Scripts
 

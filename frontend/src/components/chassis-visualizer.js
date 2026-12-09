@@ -1621,6 +1621,11 @@ export async function fetchAndRenderNetworkShares(container) {
       nfs: typeof nfsServed === 'boolean' ? { running: nfsServed } : null, // null: the host serves NFS, or unknown
     };
     renderProtocolPills({ smb: sambaStatus, sftp: sftpStatus, webdav: webdavStatus });
+    if (sambaStatus?.after_restore_waiting?.length || sambaStatus?.after_restore_me) {
+      import('./shares-after-restore.js').then((m) => m.showOnPage(container, sambaStatus)).catch(() => {});
+    } else {
+      document.getElementById('shares-after-restore')?.remove();
+    }
 
     const shares = sharesData.shares || [];
     const isObserver = sharesData.is_observer_mode ?? true;

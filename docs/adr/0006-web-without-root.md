@@ -175,7 +175,10 @@ where root acts (December 2026):
   nobody), and those accounts are listed as invalid users in [global]. A share is written with the
   path the door checked, by its real path. smbd's accounts and secrets live in root's own folder
   (`/var/lib/kiboto-samba/private`), moved there once from the data folder at the door's start;
-  the copy left in the data folder is root's and is not read again.
+  the copy left in the data folder is root's and is not read again. They are not in the settings
+  copy either (they open the shares like the passwords): after settings come back, each person's
+  account is made again from the password they next sign in with, and the restore, that sign-in and
+  the Shared folders page say so (`services/smb_after_move.py`).
 - **Reads and long calls.** Files of the data folder that root reads (settings, notes, markers) are
   read without following a link, never from a pipe and only up to a size limit; anything else reads
   as missing. An operation that can wait long (going back, a merge, moving files between pools,
