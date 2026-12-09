@@ -279,6 +279,21 @@ export const APP_VIEW_OPENERS = {
     // the copies, moves and uploads: the ⇅ panel on the person's own running work, as File Explorer's button opens it
     transfers: () => /** @type {any} */ (window).openJobsCentre?.({ tab: 'now', scope: 'mine' }),
   },
+  // the apps' own Settings, from Settings' search and Start's (settings-extra.js APP_SETTINGS)
+  containers: { settings: () => /** @type {any} */ (window).openContainersManager?.({ view: 'settings' }) },
+  photos: {
+    settings: () =>
+      import('../photos-app/photos-app.js')
+        .then((m) => m.openPhotos({ settings: 'me' }))
+        .catch((err) => console.error('Could not open Photo settings:', err)),
+  },
+  videos: {
+    settings: () =>
+      import('../videos/videos-app.js')
+        .then((m) => m.openVideosApp({ settings: true }))
+        .catch((err) => console.error('Could not open Video settings:', err)),
+  },
+  'drive-health': { settings: () => KibotoEventBus.emit('modal:smart:open', { view: 'settings' }) },
 };
 
 // A desktop icon (data-action="open-app", dom-actions.js), Spotlight and later Start open an app as

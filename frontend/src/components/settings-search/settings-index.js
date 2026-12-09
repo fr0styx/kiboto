@@ -1,7 +1,8 @@
 /**
- * "Search settings": the index read from the window's markup at build time (settings-index-build.mjs)
- * and the cards code draws (settings-extra.js), as entries in the person's language; which of them
- * this person may find; the search; and opening a result where it lives, highlighted.
+ * "Search settings": the index read from the window's markup at build time (settings-index-build.mjs),
+ * the cards code draws and the apps' own settings (settings-extra.js), as entries in the person's
+ * language; which of them this person may find; the search; opening a result where it lives,
+ * highlighted; and the same entries for Start's search.
  */
 import { places, entries, mounts } from 'virtual:settings-index';
 import { getLanguage, t } from '../../i18n.js';
@@ -9,16 +10,17 @@ import { canOpen, currentUser } from '../../route-access.js';
 import { isAdministrator } from '../../admin-only.js';
 import { fold, tier } from '../search-match.js';
 import { PAGES, TABS, words } from '../spotlight-pages.js';
-import { DRAWN, SYNONYMS } from './settings-extra.js';
+import { KibotoEventBus } from '../../event-bus.js';
+import { APP_SETTINGS, DRAWN, SYNONYMS } from './settings-extra.js';
 
 const ADMIN = 1;
 const HIDDEN_TAB = 4; // a tab shown only where the machine has the part (fans, a light bar, a front screen)
-const RANK = { p: 0, t: 1, g: 2, s: 3 };
+const RANK = { p: 0, a: 0, t: 1, g: 2, s: 3 };
 
 /**
  * @typedef {object} SettingsEntry
  * @property {string} id
- * @property {'p'|'t'|'g'|'s'} kind a page, a tab, a heading, a setting
+ * @property {'p'|'t'|'g'|'s'|'a'} kind a page, a tab, a heading, a setting, an app's own settings
  * @property {string} key its name's i18n key
  * @property {string} name in the person's language
  * @property {string} [alt] the English name, so English words find it in another language too
@@ -30,6 +32,7 @@ const RANK = { p: 0, t: 1, g: 2, s: 3 };
  * @property {string} anchor where it is in the pane ('' for a page or tab)
  * @property {string} route the place whose rights it needs
  * @property {number} flags
+ * @property {{app?: string, view?: string, page?: string}} [open] how an app's settings open (kind 'a')
  */
 
 const sameName = (a, b) => Boolean(b) && fold(a).trim() === fold(b).trim();
@@ -89,7 +92,40 @@ export function settingsEntries() {
       flags: Number(flags) | Number(tabFlags),
     });
   }
-  return out;
+  return [...out, ...appEntries(english)];
+}
+
+/** The apps' own settings (settings-extra.js APP_SETTINGS): found by the app's name too, with the
+ *  way there under them ("Photos › Settings", or the Settings page that holds them). */
+function appEntries(english) {
+  const settings = t('mgmt.title', 'Settings');
+  return APP_SETTINGS.map(([id, route, key, en, appKey, appEn, more, how]) => {
+    const app = t(appKey, appEn);
+    const name = t(key, en, { app });
+    const place = how.mount && mounts[how.mount] ? places[mounts[how.mount][0]] : null;
+    const page = place || (how.section && places.find((p) => p[0] === how.section));
+    const path = page
+      ? [page[9] && t(String(page[8]), String(page[9])), t(String(page[2]), String(page[3]))]
+          .filter((w, i, all) => w && !(i && sameName(w, all[0])))
+          .join(' › ')
+      : `${app} › ${settings}`;
+    return {
+      id: `app|${id}`,
+      kind: /** @type {'a'} */ ('a'),
+      key,
+      name,
+      alt: english ? undefined : en.replace('{app}', appEn),
+      keys: [...localWords(appKey, appEn), ...words(more)],
+      sub: how.view ? t('setx.from_app', 'Opens in {app}', { app }) : '',
+      path,
+      section: place ? String(place[0]) : '',
+      pane: place ? String(place[1]) : '',
+      anchor: place ? `#${how.mount}` : '',
+      route,
+      flags: place ? Number(mounts[String(how.mount)][1]) : 0,
+      open: place ? undefined : how,
+    };
+  });
 }
 
 /** The tab that shows a pane, in the window as it is now (null before Settings has loaded). */
@@ -172,7 +208,7 @@ export function isDrawn(el) {
  *  when it never appears; an element that is there but never drawn within `ms` is given as it is. */
 export function waitForAnchor(item, doc = document, ms = 6000) {
   const now = anchorOf(item, doc);
-  if (isDrawn(now) || (item.kind !== 's' && item.kind !== 'g')) return Promise.resolve(now);
+  if (isDrawn(now) || (item.kind !== 's' && item.kind !== 'g' && !item.anchor)) return Promise.resolve(now);
   return new Promise((resolve) => {
     const obs = new MutationObserver(() => {
       const el = anchorOf(item, doc);
@@ -227,7 +263,36 @@ export function highlight(el, ms = 2600) {
  */
 export async function openSettingsResult(item, doc = document) {
   const w = /** @type {any} */ (window);
+  if (item.open) return openAppSettings(item.open);
   w.openManagementWindow?.(item.section, item.pane === item.section ? null : item.pane);
   const el = await waitForAnchor(item, doc);
   return el ? highlight(el) : null;
+}
+
+/** Opens an app's own settings: the app at its Settings view (dock/apps.js APP_VIEW_OPENERS), the app
+ *  itself, or the page of Settings that holds them. Nothing to highlight here: the app shows its own. */
+export function openAppSettings(/** @type {{app?: string, view?: string, page?: string}} */ how) {
+  if (how.page) /** @type {any} */ (window).openManagementSection?.(`settings/${how.page}`);
+  else if (how.app) KibotoEventBus.emit('app:open', how.view ? { id: how.app, view: how.view } : { id: how.app });
+  return null;
+}
+
+/**
+ * The settings, headings and apps' settings as entries of Start's search (spotlight.js): pages and tabs
+ * are there already (spotlight-pages.js). Each says its way under it and opens like a result here.
+ * @param {SettingsEntry[]} [items]
+ */
+export function startItems(items = settingsEntries()) {
+  return items
+    .filter((i) => i.kind === 's' || i.kind === 'g' || i.kind === 'a')
+    .map((i) => ({
+      id: `set:${i.id}`,
+      title: i.name,
+      subtitle: i.path,
+      icon: '',
+      category: 'setting',
+      keywords: [...i.keys, ...(i.alt ? words(i.alt) : [])],
+      may: () => mayFind(i),
+      run: () => openSettingsResult(i),
+    }));
 }

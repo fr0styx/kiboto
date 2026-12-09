@@ -155,11 +155,13 @@ function openInFiles(path) {
   else document.getElementById('fm-desktop-icon')?.click();
 }
 
-/** Opens the Videos home (or brings it forward) and reads what is new. */
-export function openVideosApp() {
+/** Opens the Videos home (or brings it forward) and reads what is new; `settings`: at its Settings
+ *  (from Settings' search and Start's). */
+export function openVideosApp(/** @type {{settings?: boolean}} */ opts = {}) {
   const win = ensureHome();
   show(win, DOCK_ID, t('vapp.title', 'Videos'), closeHome);
-  _home?.home();
+  if (opts.settings) _home?.settings();
+  else _home?.home();
   return win;
 }
 

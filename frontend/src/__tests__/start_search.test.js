@@ -128,9 +128,10 @@ describe('one search, in groups', () => {
 
   it('what other code adds to Spotlight (a folder) comes last, under its own heading', async () => {
     const run = vi.fn();
-    spotlight.registerSpotlightItem({ id: 'folder-holiday', title: 'Holiday pictures', category: 'folder', run });
+    // a word no setting has: Start finds single settings too since setui-a ("holidays" is the calendar widget's)
+    spotlight.registerSpotlightItem({ id: 'folder-quokka', title: 'Quokka pictures', category: 'folder', run });
     await openAs(OWNER);
-    type('holiday');
+    type('quokka');
     expect(heads()).toEqual(['Files', 'Folders and more']);
     $$('#kb-start-results [role="option"]').at(-1).click();
     expect(run).toHaveBeenCalled();

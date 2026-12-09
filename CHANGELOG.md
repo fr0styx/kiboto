@@ -1090,6 +1090,8 @@ Settings › You holds your own things: My account, Appearance, Language and tim
 
 Settings opens on an Overview with your account, four tiles of what needs a look (updates, drive health, last backup, alerts), every group with a line about it, and the settings people changed lately.
 
+Search in Settings and in the Start menu finds the cards drawn by code (pool scrub, the light bar, invitations, Kids' rules, Backup cards, Kib's folders), the settings of apps such as App Center, Photos, Videos and Drive Health (opened in the app) and the old names of pages, each with the way to it.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.

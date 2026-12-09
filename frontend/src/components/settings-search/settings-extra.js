@@ -1,7 +1,8 @@
 /**
  * What "Search settings" cannot read from the window's markup (settings-index-build.mjs): the cards
- * that code draws into an empty mount, and the words people type for a setting whose name says it
- * another way. Every empty mount of the markup is named here, under DRAWN or AROUND, or a test fails.
+ * that code draws into an empty mount, the settings of apps that have Settings of their own, and the
+ * words people type for a setting whose name says it another way (old names of pages too). Every
+ * empty mount of the markup is named here, under DRAWN or AROUND, or a test fails.
  */
 
 // a card code draws into a mount: [mount id, name key, English name, description key, English description]
@@ -71,47 +72,140 @@ export const DRAWN = [
     'immich.desc',
     'When Immich runs next to Kiboto, photo searches also show your Immich photos. Each person connects their own Immich account.',
   ],
+  // what code draws into the mounts that once were skipped (setui-a): each found by what it holds
+  ['remote-access-mount', 'remote.title', 'Use from anywhere', '', ''],
+  ['account-photos-mount', 'phs.title', 'Photo settings', '', ''],
+  ['mgmt-pane-hardware-fans-slot', 'settings.fan_curve_title', 'Dynamic fan curve • thermal map', '', ''],
+  ['mgmt-pane-hardware-fans-slot', 'settings.zero_rpm_title', 'Fans stop while the drives sleep', '', ''],
+  ['mgmt-pane-hardware-led-slot', 'setx.m_led', 'Light bar colour and effect', '', ''],
+  ['mgmt-pane-hardware-lcd-slot', 'setx.m_lcd', 'What the front screen shows', '', ''],
+  ['mgmt-pane-hardware-copy-slot', 'mgmt.copy_sec_title', 'SD card copies', '', ''],
+  ['mgmt-chassis-twin-mount', 'setx.m_locate', 'Find a drive in its bay', '', ''],
+  ['mgmt-storage-topo-mount', 'setx.m_scrub', 'Check a pool for damage (scrub)', '', ''],
+  ['kept-copies-mount', 'kept.title', 'Kept copies', '', ''],
+  ['mgmt-storage-remotes-mount', 'setx.m_cloud', 'Add a cloud drive', '', ''],
+  ['mgmt-storage-shares-mount', 'setx.m_share_add', 'Add a shared folder', '', ''],
+  ['encrypted-folders-mount', 'ef.title', 'Encrypted folders', '', ''],
+  ['shares-sftp-mount', 'sftp.title', 'SFTP file access', '', ''],
+  ['shares-webdav-mount', 'chassis.webdav_title', 'WebDAV file server', '', ''],
+  ['my-activity-mount', 'setx.m_my_activity', 'My activity', '', ''],
+  ['activity-log-mount', 'setx.m_activity_record', 'The activity record', '', ''],
+  ['household-mount', 'hh.title', 'Household rules', '', ''],
+  ['kids-rules-mount', 'kids.title', "Kids' rules", '', ''],
+  ['invites-mount', 'invite.title', 'Invite someone', '', ''],
+  ['my-alerts-mount', 'setx.m_my_alerts', 'Alerts just for me', '', ''],
+  ['frigate-events-mount', 'frigate.title', 'Camera alerts (Frigate)', '', ''],
+  ['backup-restore-mount', 'setx.m_restore', 'Get files back from a backup', '', ''],
+  ['offsite-backup-mount', 'offsite.title', 'Copies outside this Kiboto', '', ''],
+  ['snapshot-schedules-mount', 'snap.schedules_title', 'Folders that keep earlier versions', '', ''],
+  ['phone-backup-mount', 'phone.title', 'Back up my phone', '', ''],
+  ['two-way-sync-mount', 'sync2.title', 'Two-way sync with the cloud', '', ''],
+  ['protection-jobs-mount', 'prot.title', 'What protects your data', '', ''],
+  ['kib-folders-mount', 'ai.index_folder_title', 'Kib can read these folders', '', ''],
+  ['kib-who-mount', 'ai.access_title', 'Who can use Kib', '', ''],
+  ['ai-model-bench-card', 'bench.title', 'Benchmark installed models', '', ''],
+  ['ai-pack-mount', 'aipack.title', 'Private AI pack', '', ''],
+  ['ai-apps-mount', 'setx.m_kib_apps', 'Apps that use Kib', '', ''],
 ];
 
-// mounts found by the heading beside them, or that hold no setting (a list, a report, an answer)
+// mounts that hold no setting: a report, a notice, an answer, a status line
 export const AROUND = [
-  'remote-access-mount',
-  'account-photos-mount',
-  'mgmt-pane-hardware-fans-slot',
-  'mgmt-pane-hardware-led-slot',
-  'mgmt-pane-hardware-lcd-slot',
-  'mgmt-pane-hardware-copy-slot',
-  'mgmt-chassis-twin-mount',
-  'mgmt-storage-topo-mount',
-  'kept-copies-mount',
-  'mgmt-storage-remotes-mount',
-  'mgmt-storage-shares-mount',
-  'encrypted-folders-mount',
-  'shares-sftp-mount',
-  'shares-webdav-mount',
-  'my-activity-mount',
-  'activity-log-mount',
-  'household-mount',
-  'kids-rules-mount',
-  'invites-mount',
-  'my-alerts-mount',
-  'frigate-events-mount',
   'backup-verdict-mount',
-  'backup-restore-mount',
-  'offsite-backup-mount',
-  'snapshot-schedules-mount',
-  'phone-backup-mount',
   'restore-staged-card',
-  'two-way-sync-mount',
-  'protection-jobs-mount',
   'ai-rag-answer-card',
   'ai-rag-structured-card',
   'kib-status-mount',
-  'kib-folders-mount',
-  'kib-who-mount',
-  'ai-model-bench-card',
-  'ai-pack-mount',
-  'ai-apps-mount',
+];
+
+/**
+ * Apps whose settings are their own (in the app's window) or live in a page of Settings: search finds
+ * them under the app's name and opens them there.
+ * [id, the place whose rights it needs, name key, English name ({app}: the app's name), app name key,
+ *  English app name, words, how it opens: {app, view} the app at its Settings, {page, section} a page of Settings,
+ *  {mount} the card of a Settings page that holds them, {app} the app itself]
+ * @type {[string, string, string, string, string, string, string, {app?: string, view?: string, page?: string, section?: string, mount?: string}][]}
+ */
+export const APP_SETTINGS = [
+  [
+    'containers',
+    'apps',
+    'setx.app_settings',
+    '{app} settings',
+    'dock.containers',
+    'App Center',
+    'app updates, automatic updates, catalog, docker, registry',
+    { app: 'containers', view: 'settings' },
+  ],
+  [
+    'photos',
+    'photos',
+    'phs.title',
+    'Photo settings',
+    'photos.title',
+    'Photos',
+    'photo folders, faces, people, memories, phone uploads, heif, immich',
+    { app: 'photos', view: 'settings' },
+  ],
+  [
+    'videos',
+    'videos',
+    'setx.app_settings',
+    '{app} settings',
+    'vapp.title',
+    'Videos',
+    'video folders, subtitles, tmdb, opensubtitles, home videos, age ratings',
+    { app: 'videos', view: 'settings' },
+  ],
+  [
+    'drive-health',
+    'drives',
+    'setx.app_settings',
+    '{app} settings',
+    'dh.title',
+    'Drive Health',
+    'smart, self-test, drive alerts, temperature limit, monthly check',
+    { app: 'drive-health', view: 'settings' },
+  ],
+  [
+    'vm',
+    'vms',
+    'setx.app_settings',
+    '{app} settings',
+    'mgmt.sidebar_vms',
+    'Virtual machines',
+    'vm, kvm, iso, passthrough, slow mode',
+    { page: 'apps/vms', section: 'mgmt-sec-vms' },
+  ],
+  [
+    'fm',
+    'files',
+    'setx.as_files',
+    'Files: view, sort and hidden files',
+    'dock.file_manager',
+    'Files',
+    'file explorer, view, sort, hidden files, columns',
+    { app: 'fm' },
+  ],
+  [
+    'activity',
+    'security',
+    'setx.app_settings',
+    '{app} settings',
+    'actapp.title',
+    'Activity',
+    'activity record, how long, syslog, audit, sign-ins',
+    { mount: 'activity-settings-mount' },
+  ],
+  [
+    'kib',
+    'kib',
+    'phone.kib_settings',
+    'Kib Settings',
+    'mgmt.sidebar_kib',
+    'Kib',
+    'ai, assistant, models, folders kib reads, who may use kib',
+    { page: 'apps/kib', section: 'mgmt-sec-ai' },
+  ],
 ];
 
 // more words that find an entry, by its name key: technical names and the words people type
@@ -152,4 +246,19 @@ export const SYNONYMS = {
   'dlna.title': 'dlna, upnp, media server, tv',
   'cast.set_title': 'cast, airplay, chromecast, tv',
   'rkey.title': 'luks, encryption, tpm',
+  // the names pages had before Settings was regrouped (setui-a): an old name still finds its page
+  'setx.you': 'me, my settings, profile, personal',
+  'setx.system': 'general, system settings, about, update, version',
+  'mgmt.sidebar_people': 'users, user accounts, family, members',
+  'mgmt.sidebar_away': 'remote access, use from anywhere, remote, outside',
+  'setx.hardware': 'ups, fans, front screen, power',
+  'mgmt.sidebar_kib': 'ai, kib settings, assistant, models',
+  'mgmt.sidebar_activity': 'event log, events, history, activity, monitor',
+  'setx.apps': 'app center, containers, docker, apps and ai',
+  'setx.security_check': 'security check, security and access, sign-in',
+  'mgmt.sidebar_vms': 'vm, kvm, virtual machine, qemu',
+  'setx.my_alerts': 'my alerts, push, this device',
+  'mgmt.sidebar_appearance': 'look, theme, wallpaper',
+  'setx.m_scrub': 'scrub, pool check, data errors, bit rot',
+  'setx.m_locate': 'locate, blink, which drive, bay light',
 };

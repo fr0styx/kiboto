@@ -86,15 +86,22 @@ export function relabelSpotlight() {
     if (!own.has(i.id)) _spotlightItems.push(i);
   });
   if (_pages) [..._pages.pageItems(), ..._pages.tabItems(), ..._pages.taskItems()].forEach(registerSpotlightItem); // the page names in the new language
+  if (_settings) registerSpotlightItems(_settings.startItems());
 }
 
 let _pages = null;
-/** The Settings pages as entries (SET-20) and the shared matcher, loaded the first time Spotlight
- *  (or Start's search) opens. */
+/** @type {typeof import('./settings-search/settings-index.js') | null} */
+let _settings = null;
+/** The Settings pages as entries (SET-20), every single setting and the apps' own settings with the
+ *  way to them (setui-a), and the shared matcher, loaded the first time Spotlight (or Start's search) opens. */
 export async function loadSpotlightPages() {
   await loadMatcher();
   if (!_pages) _pages = await import('./spotlight-pages.js');
   [..._pages.pageItems(), ..._pages.tabItems(), ..._pages.taskItems()].forEach(registerSpotlightItem);
+  if (!_settings) {
+    _settings = await import('./settings-search/settings-index.js').catch(() => null);
+    if (_settings) registerSpotlightItems(_settings.startItems());
+  }
 }
 
 /** @type {typeof import('./search-match.js') | null} */
@@ -325,6 +332,7 @@ export function openSpotlight(initialQuery = '') {
 
 /** Whether this person may see an entry (UX-23, NUX-5): the command's rights and the page's. */
 function allowed(item) {
+  if (item.may && !item.may()) return false; // a setting: the checks of Settings' own search
   if (!canRun(item.id, currentUser())) return false;
   return !item.route || canOpen(item.route, currentUser());
 }
@@ -333,6 +341,7 @@ function allowed(item) {
 const TYPED_AS = { 'dyn-snap': 'act-snap-pool', 'dyn-locate': 'act-locate-drive', 'dyn-trash': 'dyn-trash-empty' };
 const ASK = /^(\?|ask:|photo:|img:|doc:)/i;
 const PREFIX = { '>': 'action', '@': 'container', ':': 'setting' };
+const SETTINGS_SHOWN = 6; // single settings among Start's results, after the pages
 
 /** Whether the words are a typed command (">", "@", ":", "?", "ask:", "photo:" …), not a name. */
 export function isCommand(query) {
@@ -413,6 +422,10 @@ export function spotlightMatches(query, { skipApps = false, match = _match } = {
     const inKind = pool.filter((i) => i.category === kind);
     matched = !sub ? inKind : match ? match.search(sub, inKind, getLanguage(), VIEW) : [];
   } else if (!ASK.test(q) && match) matched = match.search(q, pool, getLanguage(), VIEW);
+  // single settings (settings-index.js startItems): the best few, or more after ":"; none for no words
+  const most = !q ? 0 : kind === 'setting' ? 40 : SETTINGS_SHOWN;
+  const single = (/** @type {any} */ i) => String(i.id).startsWith('set:');
+  matched = [...matched.filter((i) => !single(i)), ...matched.filter(single).slice(0, most)];
   const dyn = commandItem(q);
   return dyn ? [dyn, ...matched.filter((i) => i.id !== dyn.id)] : matched;
 }
@@ -430,4 +443,10 @@ export function registerSpotlightItem(item) {
     _spotlightItems = _spotlightItems.filter((i) => i.id !== item.id);
     _spotlightItems.push(item);
   }
+}
+
+/** Many entries at once (every setting): one pass, each replacing the entry of its id. */
+function registerSpotlightItems(items) {
+  const ids = new Set(items.map((i) => i.id));
+  _spotlightItems = [..._spotlightItems.filter((i) => !ids.has(i.id)), ...items];
 }
