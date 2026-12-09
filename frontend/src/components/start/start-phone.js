@@ -37,6 +37,7 @@ import {
   setRecentOn,
   viewItems,
   visibleApps,
+  advancedOffItems,
   writeView,
   englishName,
 } from './start-model.js';
@@ -216,7 +217,8 @@ function collect(user) {
     open: () => _ctx.open(e.id),
   }));
   const views = viewItems(_ctx.views, _ctx.apps, gate, _ctx.open); // found by search only
-  return own.concat(views, ...SOURCES.map((src) => src.items({ user, ctx: _ctx }) || []));
+  const off = advancedOffItems(_ctx.apps, gate); // hidden by Advanced: search says how to turn it on
+  return own.concat(views, off, ...SOURCES.map((src) => src.items({ user, ctx: _ctx }) || []));
 }
 
 /* ---------- drawing ---------- */

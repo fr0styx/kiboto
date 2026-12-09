@@ -14694,4 +14694,5 @@ export default {
   "viso.dl_named": "„{name}“ nach {path} heruntergeladen",
   "viso.exists_in": "Diese ISO liegt schon in {path}",
   "viso.the_folder": "dem Installationsordner",
+  "stm.adv_off": "Schalten Sie in den Einstellungen „Erweiterte Werkzeuge“ ein, um es zu verwenden",
 };

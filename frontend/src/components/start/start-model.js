@@ -6,6 +6,7 @@
  */
 import { KibotoEventBus } from '../../event-bus.js';
 import { english, getLanguage, t } from '../../i18n.js';
+import { html } from '../../html.js';
 
 export const PINS_STORE = 'kiboto_start_pinned_v1'; // gitleaks:allow (a storage key name)
 export const VIEW_STORE = 'kiboto_start_view_v1'; // gitleaks:allow (a storage key name)
@@ -219,6 +220,48 @@ export function closedAliasItems(aliases, views, apps, openKeys, say) {
       },
     ];
   });
+}
+
+/** Opens Settings at the "Show advanced tools" switch (the foot of its sidebar) and says so. */
+export function pointToAdvancedSwitch(doc = document) {
+  const w = /** @type {any} */ (window);
+  w.openManagementWindow?.();
+  const text = t('sset.adv_hint', 'Turn on “Show advanced tools” at the foot of the sidebar to see this.');
+  w.announceA11y?.(text);
+  const input = /** @type {HTMLElement | null} */ (doc.querySelector('.mgmt-advanced-row input'));
+  input?.focus();
+  return text;
+}
+
+/**
+ * The apps the person may open but has hidden by keeping Advanced off (Virtual machines, Network,
+ * Hardware: off for new accounts, so an owner on a fresh install found no Virtual machines). Search
+ * still finds them, says how to turn Advanced on and opens that switch; nothing here changes who
+ * has Advanced or what it hides (VM redesign, audit problem 18).
+ * @param {any[]} apps
+ * @param {any} ctx as mayList's
+ * @param {() => any} [point]
+ */
+export function advancedOffItems(apps, ctx, point = pointToAdvancedSwitch) {
+  if (ctx.advancedOn()) return [];
+  const all = { ...ctx, advancedOn: () => true };
+  const text = t('stm.adv_off', 'Turn on “Show advanced tools” in Settings to use it');
+  return (apps || [])
+    .filter((/** @type {any} */ a) => a.advanced && mayList(a, all))
+    .map((/** @type {any} */ e) => ({
+      key: `adv-${e.id}`,
+      kind: 'advanced',
+      name: e.title(),
+      keys: e.keywords || [],
+      alt: englishName(e),
+      icon: e.icon,
+      group: e.group,
+      listed: false, // found by search only, never pinned
+      extraHtml: () => html`<span class="kb-start-line">${text}</span>`,
+      label: () => `${e.title()}, ${text}`,
+      open: () => point(),
+      menu: (/** @type {any} */ ui) => [{ label: t('dock.open_app', 'Open'), onClick: ui.activate }], // no pin: nothing to pin yet
+    }));
 }
 
 /* ---------- the person's pins and view (kept with their account: account-desktop-prefs.js) ---------- */

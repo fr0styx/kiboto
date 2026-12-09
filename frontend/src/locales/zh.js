@@ -14694,4 +14694,5 @@ export default {
   "viso.dl_named": "已将“{name}”下载到 {path}",
   "viso.exists_in": "该 ISO 已在 {path} 中",
   "viso.the_folder": "安装文件夹",
+  "stm.adv_off": "在设置中打开“显示高级工具”，你就能使用它",
 };
