@@ -315,6 +315,11 @@ stage "The installed machine"
 look
 $SSH "readlink /opt/kiboto/current; /opt/kiboto/current/venv/bin/python --version; df -h / | tail -1" | sed 's/^/  /'
 
+# hands the update to the root service of the installed version, old or new (scripts/update_start.py)
+update_start() {
+  $SSH "printf %s '$(base64 < "$(dirname "$0")/update_start.py" | tr -d '\n')' | base64 -d > /tmp/kb-update-start.py && chmod 644 /tmp/kb-update-start.py && cd /opt/kiboto/current && sudo -u kiboto env DATA_DIR=/var/lib/kiboto PYTHONPATH=/opt/kiboto/current ./venv/bin/python /tmp/kb-update-start.py '$IMAGE' \"\$(sudo -u kiboto ./venv/bin/python -c 'from backend import __version__; print(__version__)')\""
+}
+
 if [ -n "${KB_OS_FROM:-}" ]; then
   stage "A pool, a shared folder and a file on the earlier release"
   $SSH "cat > /root/os_upgrade_data.py" < "$HERE/scripts/os_upgrade_data.py"
@@ -333,7 +338,7 @@ if [ -n "${KB_OS_FROM:-}" ]; then
   done
   before=$($SSH "readlink /opt/kiboto/current")
   $SSH "docker pull -q '$IMAGE' >/dev/null" || say "  the build could not be downloaded"
-  $SSH "cd /opt/kiboto/current && sudo -u kiboto env DATA_DIR=/var/lib/kiboto ./venv/bin/python -c 'import sys; from backend import door, __version__; door.call(\"update.start\", image=sys.argv[1], version=__version__, timeout=900)' '$IMAGE'" \
+  update_start \
     || say "  the root service refused or failed the update"
   sleep 10
   i=0
@@ -428,7 +433,7 @@ if [ "${KB_OS_UPDATE:-0}" = 1 ]; then
   healthy || say "  Kiboto did not answer after its settings changed"
   before=$($SSH "readlink /opt/kiboto/current")
   $SSH "docker pull -q '$IMAGE' >/dev/null" || say "  the build could not be downloaded again"
-  as_kiboto 'import sys; from backend import door, __version__; door.call("update.start", image=sys.argv[1], version=__version__, timeout=900)' "'$IMAGE'" \
+  update_start \
     || say "  the root service refused or failed the update"
   sleep 10
   healthy || say "  Kiboto did not answer after the update"

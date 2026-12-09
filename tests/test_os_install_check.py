@@ -165,8 +165,8 @@ def test_a_tag_also_tries_an_update_and_revert_through_the_root_service():
     with open(SCRIPT, encoding="utf-8") as f:
         sh = f.read()
     step = sh[sh.index('if [ "${KB_OS_UPDATE:-0}" = 1 ]; then') : sh.index('stage "Result"')]
-    assert 'door.call("update.start"' in step and 'door.call("update.back"' in step
-    assert step.index("update.start") < step.index("update.back")
+    assert "  update_start \\" in step and 'door.call("update.back"' in step
+    assert step.index("update_start") < step.index("update.back")
     assert step.count("look") == 2  # the whole check after each switch
     assert "KIBOTO_ACCEPT_MAIN_BUILDS=1" in step and "UPDATE_SIGNATURES=off" in step  # a test machine only
     with open(WORKFLOW, encoding="utf-8") as f:
@@ -181,7 +181,7 @@ def test_revert_waits_until_the_update_helper_has_let_go():
     step = sh[sh.index('if [ "${KB_OS_UPDATE:-0}" = 1 ]; then') : sh.index('stage "Result"')]
     waits = [m.start() for m in re.finditer(r"update_done \|\|", step)]
     assert len(waits) == 2
-    assert step.index("update.start") < waits[0] < step.index("update.back") < waits[1]
+    assert step.index("update_start") < waits[0] < step.index("update.back") < waits[1]
     body = sh[sh.index("update_done() {") : sh.index("as_kiboto() {")]
     assert "flock -n /opt/kiboto/update.lock" in body and "switching.json" in body
     assert re.search(r'\[ "\$i" -gt \d+ \] && return 1', body)  # bounded
@@ -203,12 +203,8 @@ def test_an_update_from_the_last_release_keeps_a_pool_a_shared_folder_and_a_file
     ]
     assert "os_upgrade_data.py make /dev/disk/by-id/virtio-KBUPGRADE1 /dev/disk/by-id/virtio-KBUPGRADE2" in step
     # this run's build is waited for only after the earlier release was installed and filled
-    assert (
-        step.index("os_upgrade_data.py make")
-        < step.index("wait_for_build")
-        < step.index('door.call(\\"update.start\\"')
-    )
-    assert step.index('door.call(\\"update.start\\"') < step.index("os_upgrade_data.py look")
+    assert step.index("os_upgrade_data.py make") < step.index("wait_for_build") < step.index("  update_start \\")
+    assert step.index("  update_start \\") < step.index("os_upgrade_data.py look")
     assert sh.count("os_upgrade_data.py look") == 2  # after the update, and again after a restart
     # this build then makes a new pool with a shared folder at once, on a drive of its own
     assert step.index("os_upgrade_data.py look") < step.index(

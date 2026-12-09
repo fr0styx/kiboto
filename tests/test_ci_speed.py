@@ -84,7 +84,7 @@ def test_the_fast_path_is_asked_for_and_off_unless_asked():
 def test_a_prepared_disk_belongs_to_one_installer_one_check_and_one_debian():
     steps = {s.get("name"): s for s in _wf("os-install.yml")["jobs"]["install"]["steps"]}
     key = steps["Which prepared disk fits"]["run"]
-    assert "cat packaging/install.sh scripts/os_install_check.sh | sha256sum" in key
+    assert "cat packaging/install.sh scripts/os_install_check.sh scripts/update_start.py | sha256sum" in key
     assert "SHA512SUMS" in key and "debian-13-generic-amd64.qcow2" in key
     check = steps["Install Kiboto OS in a fresh Debian 13 and check it"]
     assert "cache-hit == 'true'" in check["env"]["KB_OS_PREPARED"]
