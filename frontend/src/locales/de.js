@@ -1,6 +1,5 @@
 // de UI strings. Keys must match en.js (checked by the translation lint).
 export default {
-  "fm.places": "Orte",
   "fm.view_compact": "Kompaktansicht",
   "fm.inspector": "Inspektor",
   "fm.transfers": "Hintergrundübertragungen",
@@ -4135,7 +4134,6 @@ export default {
   "fm.place_system": "Systemdateien",
   "fm.place_boot": "Startlaufwerk",
   "fm.shared_by_me": "Von mir geteilt",
-  "fm.storage_remotes": "Speicher und entfernte Ziele",
   "fm.cloud_mounts": "Cloud-Ordner",
   "setup.step_of": "Schritt {n} von {total}",
   "err.bad_request": "Der Server konnte diese Anfrage nicht verarbeiten.",
@@ -14970,4 +14968,18 @@ export default {
   "vmpg.usb_rematched": "{name} verwendet jetzt das gerade eingesteckte Gerät {device}.",
   "viso.disk_image": "Datenträgerabbild",
   "srv.vm_bad_value": "Kiboto kann den Wert für „{field}“ nicht verwenden.",
+  "fmhome.home": "Start",
+  "fmhome.my_files": "Meine Dateien",
+  "fmhome.free": "{size} frei",
+  "fmhome.asleep": "Schläft",
+  "fmhome.asleep_hint": "Das Laufwerk schläft: Beim Öffnen wird es geweckt",
+  "fmhome.loading": "Wird geladen…",
+  "fmhome.no_wake": "Nichts auf dieser Seite weckt ein Laufwerk.",
+  "fmhome.no_pins": "Heften Sie einen Ordner über sein Rechtsklickmenü an, um ihn hier zu finden.",
+  "fmhome.shared_with_me": "Mit mir geteilt",
+  "fmhome.no_places": "Noch keine Speicherorte.",
+  "fmhome.pick_folder": "Öffnen Sie einen Ordner, um dort Dateien hinzuzufügen",
+  "fmside.pinned": "Angeheftet",
+  "fmside.views": "Ansichten",
+  "fmside.storage": "Speicher",
 };

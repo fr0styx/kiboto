@@ -21,7 +21,7 @@ def test_on_kiboto_os_the_pools_are_kibotos_own(client, auth_headers, monkeypatc
         ],
     )
     pools = client.get("/api/fs/roots", headers=auth_headers).json()["pools"]
-    own = [p for p in pools if not p["path"].startswith("/mnt/disks")]
+    own = [{k: p[k] for k in ("name", "path", "available")} for p in pools if not p["path"].startswith("/mnt/disks")]
     assert own == [
         {"name": "tank", "path": str(tank), "available": True},
         {"name": "away", "path": str(tmp_path / "away"), "available": True},  # by the record: no folder is looked at

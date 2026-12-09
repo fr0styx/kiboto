@@ -636,3 +636,168 @@ body.mobile-mode .fm-versions-actions .btn-pill-toggle, body.phone-shell .fm-ver
   border-radius: 3px;
   box-shadow: 0 0 10px rgba(var(--c-primary-text-rgb), 0.25);
 }
+
+/* ---- filesui-a: the sidebar's named groups, free space and sleep marks ---- */
+.fm-tree-group.fm-tree-bin {
+  padding-top: 6px; /* the Recycle Bin comes last, under a line */
+  border-top: 1px solid var(--kb-line-8);
+}
+
+.fm-place-meta {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-size: var(--kb-fs-xs);
+  font-weight: 400;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-place-asleep {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border: 1px solid var(--kb-line-12);
+  border-radius: 999px;
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.fm-tree-item .fm-place-asleep {
+  margin-left: auto;
+}
+
+.fm-place-meta .fm-place-asleep {
+  margin-left: 0;
+}
+
+/* ---- filesui-a: the Home page ---- */
+.fm-main-pane.fm-at-home > :not(.fm-home) {
+  display: none;
+}
+
+.fm-home {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 18px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.fm-home:focus {
+  outline: none;
+}
+
+.fm-home-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.fm-home-heading {
+  margin: 0;
+  font-size: var(--kb-fs-lg);
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.fm-home-note,
+.fm-home-empty {
+  margin: 0;
+  font-size: var(--kb-fs-xs);
+  color: var(--muted);
+}
+
+.fm-home-section {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+}
+
+.fm-home-title {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.fm-home-section .fm-home-empty {
+  grid-column: 1 / -1;
+}
+
+.fm-home-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px solid var(--kb-line-8);
+  border-radius: 10px;
+  background: var(--kb-glaze-4);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.fm-home-tile:hover {
+  background: var(--kb-glaze-8);
+}
+
+.fm-home-tile:focus-visible {
+  outline: 2px solid var(--kb-text-accent);
+  outline-offset: 2px;
+}
+
+.fm-home-tile:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.fm-home-icon {
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+.fm-home-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fm-home-name {
+  font-size: var(--kb-fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fm-home-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--kb-fs-xs);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 600px) {
+  .fm-home {
+    padding: 12px;
+  }
+
+  .fm-home-section {
+    grid-template-columns: 1fr;
+  }
+}

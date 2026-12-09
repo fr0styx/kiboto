@@ -1146,6 +1146,7 @@ export default {
   "fm.collision_title": "File & directory conflict",
   "fm.confirm_delete": "Are you sure you want to delete {name}?",
   "fm.duplicate": "Duplicate",
+  "fm.favorites": "Favorites",
   "fm.i_mode": "Mode:",
   "fm.i_owner_c": "Owner:",
   "fm.inspector": "Inspector",

@@ -1,6 +1,5 @@
 // es UI strings. Keys must match en.js (checked by the translation lint).
 export default {
-  "fm.places": "Lugares",
   "fm.view_compact": "Vista compacta",
   "fm.inspector": "Inspector",
   "fm.transfers": "Transferencias en segundo plano",
@@ -4135,7 +4134,6 @@ export default {
   "fm.place_system": "Archivos del sistema",
   "fm.place_boot": "Unidad de arranque",
   "fm.shared_by_me": "Compartido por mí",
-  "fm.storage_remotes": "Almacenamiento y remotos",
   "fm.cloud_mounts": "Carpetas en la nube",
   "setup.step_of": "Paso {n} de {total}",
   "err.bad_request": "El servidor no pudo usar esa solicitud.",
@@ -14970,4 +14968,18 @@ export default {
   "vmpg.usb_rematched": "{name} usa ahora el {device} conectado en este momento.",
   "viso.disk_image": "Imagen de disco",
   "srv.vm_bad_value": "Kiboto no puede usar el valor indicado para «{field}».",
+  "fmhome.home": "Inicio",
+  "fmhome.my_files": "Mis archivos",
+  "fmhome.free": "{size} libres",
+  "fmhome.asleep": "En reposo",
+  "fmhome.asleep_hint": "Su disco está en reposo: abrirlo lo despierta",
+  "fmhome.loading": "Cargando…",
+  "fmhome.no_wake": "Nada en esta página despierta un disco.",
+  "fmhome.no_pins": "Fija una carpeta desde su menú contextual para encontrarla aquí.",
+  "fmhome.shared_with_me": "Compartido conmigo",
+  "fmhome.no_places": "Aún no hay lugares de almacenamiento.",
+  "fmhome.pick_folder": "Abre una carpeta para añadir archivos en ella",
+  "fmside.pinned": "Fijados",
+  "fmside.views": "Vistas",
+  "fmside.storage": "Almacenamiento",
 };

@@ -8,18 +8,35 @@ import { t } from '../i18n.js';
 import { shownFolderName } from './file-kind.js';
 import { fmHome, onMenuKeys } from './file-manager-helpers.js';
 import { crumbName, imageListing, isImagePath } from './fm-disc-image.js';
+import { placeOf } from './fm-places.js';
 
 const MENU_ID = 'fm-crumb-menu';
 const MAX_ITEMS = 300;
 
-/** The crumbs of a path: [{ name, path }], the top ("/") first. */
+/**
+ * The crumbs of a path: [{ name, path }]. Inside a named place (My files, a shared folder, a pool)
+ * the place's name comes first and the folders above it are left out ("My files › Holidays", never
+ * "/mnt/user/homes/sam"); elsewhere the top ("/") comes first.
+ */
 export function crumbParts(path) {
+  const at = placeOf(path);
+  if (at) {
+    const rest = String(path).slice(at.path.length).split('/').filter(Boolean);
+    return [
+      { name: at.name, path: at.path, place: true },
+      ...rest.map((name, i) => ({
+        name: crumbName(name),
+        path: `${at.path}/${rest.slice(0, i + 1).join('/')}`,
+        place: false,
+      })),
+    ];
+  }
   const parts = String(path || '')
     .split('/')
     .filter(Boolean);
   return [
-    { name: '/', path: '/' },
-    ...parts.map((name, i) => ({ name: crumbName(name), path: `/${parts.slice(0, i + 1).join('/')}` })),
+    { name: '/', path: '/', place: false },
+    ...parts.map((name, i) => ({ name: crumbName(name), path: `/${parts.slice(0, i + 1).join('/')}`, place: false })),
   ];
 }
 
@@ -159,9 +176,9 @@ function crumbButton(fm, part, isLast) {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = `fm-crumb${isLast ? ' fm-crumb-last' : ''}`;
-  b.textContent = part.name === '/' ? '/' : shownFolderName(part.name);
+  b.textContent = part.name === '/' || part.place ? part.name : shownFolderName(part.name);
   b.dataset.path = part.path;
-  b.title = part.path;
+  b.title = part.place ? part.name : part.path;
   if (isLast) b.setAttribute('aria-current', 'location');
   b.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -209,7 +226,7 @@ function separator(fm, part) {
   s.textContent = '›';
   s.setAttribute('aria-haspopup', 'menu');
   s.setAttribute('aria-expanded', 'false');
-  const name = part.name === '/' ? '/' : shownFolderName(part.name);
+  const name = part.name === '/' || part.place ? part.name : shownFolderName(part.name);
   s.setAttribute('aria-label', t('fmw.crumb_menu', 'Folders in {name}', { name }));
   s.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -243,9 +260,18 @@ function foldButton(fm, hiddenParts) {
 export function renderCrumbs(fm) {
   const box = /** @type {HTMLElement | null} */ (fm.breadcrumbs);
   if (!box) return;
+  if (fm.atHome) {
+    const here = document.createElement('span');
+    here.className = 'fm-crumb fm-crumb-last';
+    here.setAttribute('aria-current', 'location');
+    here.textContent = t('fmhome.home', 'Home');
+    box.replaceChildren(here);
+    fm._fitBreadcrumbs = () => {};
+    return;
+  }
   const parts = crumbParts(fm.currentPath);
-  // under /mnt the second folder names the place (a pool, a disk, the shared folders): it stays
-  const keep = parts[1]?.name === 'mnt' && parts.length > 3 ? 3 : 2;
+  // the place's name stays; under /mnt the second folder names the place (a pool, a disk): it stays
+  const keep = parts[0]?.place ? 1 : parts[1]?.name === 'mnt' && parts.length > 3 ? 3 : 2;
   const draw = (hidden) => {
     box.replaceChildren();
     parts.forEach((part, i) => {

@@ -1,4 +1,5 @@
-// Files finding 28: a Files window starts where this server keeps its files.
+// Files finding 28: a Files window's places come from where this server keeps its files. Since the
+// Files redesign (filesui-a) a new window starts at Home, not in a folder.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
 vi.mock('../api.js', () => ({
@@ -26,14 +27,15 @@ afterEach(() => {
 });
 
 describe('a Files window on a server that is not Unraid', () => {
-  it('opens at the server pool, lists its places and opens a new window there', async () => {
+  it('opens at Home, lists the server pool’s places and opens a new window', async () => {
     localStorage.clear();
     /** @type {any} */ (window)._fmHome = '/srv/pool';
     document.body.innerHTML = '<div id="desktop"></div>';
     /** @type {any} */ (window)._fmInitialized = false;
     initFileManager();
     const inst = /** @type {any} */ (getActiveFmInstance());
-    expect(inst.currentPath).toBe('/srv/pool');
+    expect(inst.currentPath).toBe('kiboto:home'); // built hidden, at Home
+
     expect(inst.getTitle()).toBe('Files');
     Object.defineProperty(window, 'innerWidth', { value: 400, configurable: true }); // the phone sheet
     inst.locationsBtn?.click();

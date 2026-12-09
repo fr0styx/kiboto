@@ -604,11 +604,60 @@ def _own_pools() -> list[dict] | None:
     ]
 
 
+def _home_place(principal: AuthenticatedPrincipal | None) -> dict[str, Any] | None:
+    """The person's own folder ("My files"), told from their account and the homes folder's words: the
+    path is not resolved (that reads every folder on the way). None outside the browsable folders."""
+    if not principal or not principal.username:
+        return None
+    from backend.users_db import get_user_by_username
+
+    try:
+        rec = get_user_by_username(principal.username) or {}
+    except OSError as e:  # the account store could not be read: the default place in the homes folder
+        logger.warning("[FS_ROOTS] the account of %r could not be read: %s", principal.username, e)
+        rec = {}
+    home = os.path.normpath(str(rec.get("home_directory") or os.path.join(places.homes_root(), principal.username)))
+    if not any(home.startswith(os.path.normpath(str(r)).rstrip("/") + "/") for r in ALLOWED_BROWSE_ROOTS):
+        return None
+    return {"name": os.path.basename(home), "path": home}
+
+
+def _with_space(place: dict[str, Any]) -> dict[str, Any]:
+    """A place with `asleep` (its drive reports standby; nothing is woken to tell) and `space`, its free
+    and total bytes from now or from the last reading while it was awake (None: never read)."""
+    from backend.services import place_space
+
+    asleep = asleep_by_words(place["path"])
+    return {**place, "asleep": asleep, "space": place_space.reading(place["path"], asleep)}
+
+
+def for_person(res: dict[str, Any], principal: AuthenticatedPrincipal | None) -> dict[str, Any]:
+    """The roots as this person's Files shows them (filesui-a): their own folder, the shared folders
+    opened to them by name, free space and sleep marks on every local place, and no place their role
+    may not open (App data and the boot drive are for files administrators)."""
+    admin = _is_files_admin(principal)
+    home = _home_place(principal)
+    res["home"] = _with_space(home) if home else None
+    res["array"] = _with_space(res["array"]) if res.get("array") else None
+    res["pools"] = [_with_space(p) for p in res.get("pools") or []]
+    res["special"] = [s for s in res.get("special") or [] if admin or s.get("icon") != "box"]
+    res["system"] = [s for s in res.get("system") or [] if s.get("accessible")]
+    if not admin:
+        res["roots"] = [r for r in res.get("roots") or [] if os.path.normpath(str(r)) != "/boot"]
+    res["shared"] = []
+    if principal and principal.username and not admin:
+        from backend.services import share_access
+
+        res["shared"] = share_access.shared_with(principal.username)
+    return res
+
+
 @router.get("/fs/roots", dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))])
 async def fs_roots(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """Authoritative platform-aware storage hierarchy for File Explorer.
-    Dynamically reports User Array, pools, cloud remotes, special folders, and boot partition.
-    Strict Spindown Safety: reads only filesystem mounts and directories; never invokes smartctl.
+    """The places Files lists: the main pool, other pools and disks, cloud folders, the person's own
+    folder (`home`), the shared folders opened to them by name (`shared`), and on each local place its
+    free space from the last reading and whether its drive sleeps (never woken to tell). A place the
+    person's role may not open is left out. Reads only mounts and folder names; never smartctl.
     """
 
     def _gather_roots():
@@ -745,7 +794,7 @@ async def fs_roots(principal: AuthenticatedPrincipal = Depends(get_current_princ
 
         return res
 
-    return await asyncio.to_thread(_gather_roots)
+    return await asyncio.to_thread(lambda: for_person(_gather_roots(), principal))
 
 
 def _remote_listing(real: str, out: list[dict[str, Any]]) -> dict[str, Any]:

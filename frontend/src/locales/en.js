@@ -1,6 +1,5 @@
 // en UI strings. Keys must match en.js (checked by the translation lint).
 export default {
-  "fm.places": "Places",
   "fm.view_compact": "Compact view",
   "fm.inspector": "Inspector",
   "fm.transfers": "Background transfers",
@@ -4135,7 +4134,6 @@ export default {
   "fm.place_system": "System files",
   "fm.place_boot": "Boot drive",
   "fm.shared_by_me": "Shared by me",
-  "fm.storage_remotes": "Storage and remotes",
   "fm.cloud_mounts": "Cloud folders",
   "setup.step_of": "Step {n} of {total}",
   "err.bad_request": "The server couldn't use that request.",
@@ -14970,4 +14968,18 @@ export default {
   "vmpg.usb_rematched": "{name} now uses the {device} plugged in now.",
   "viso.disk_image": "Disk image",
   "srv.vm_bad_value": "Kiboto can't use the value given for “{field}”.",
+  "fmhome.home": "Home",
+  "fmhome.my_files": "My files",
+  "fmhome.free": "{size} free",
+  "fmhome.asleep": "Asleep",
+  "fmhome.asleep_hint": "Its drive is asleep: opening it wakes the drive",
+  "fmhome.loading": "Loading…",
+  "fmhome.no_wake": "Nothing on this page wakes a drive.",
+  "fmhome.no_pins": "Pin a folder from its right-click menu to find it here.",
+  "fmhome.shared_with_me": "Shared with me",
+  "fmhome.no_places": "No storage places yet.",
+  "fmhome.pick_folder": "Open a folder to add files there",
+  "fmside.pinned": "Pinned",
+  "fmside.views": "Views",
+  "fmside.storage": "Storage",
 };

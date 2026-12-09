@@ -241,6 +241,33 @@ def who_can_open(users: list[dict[str, Any]], platform: str = "") -> dict[str, A
     }
 
 
+def shared_with(username: str) -> list[dict[str, Any]]:
+    """The shared folders opened to this person by name or through one of their groups, in Kiboto's
+    settings or in the share's own Samba lists (not by a share's or a role's default, which everyone
+    gets): Files' "Shared with me". [{name, path, level}] with level "read" or "write". Reads the
+    settings and the known shares only, never a disk."""
+    name = (username or "").lower()
+    if not name:
+        return []
+    cfg = load_config()
+    from backend.services.people_groups import list_groups
+
+    groups = list_groups()
+    out = []
+    for share in known_shares():
+        entry = cfg["shares"].get(share["name"], {})
+        samba = share.get("samba") or {}
+        named = any(name in (samba.get(k) or ()) for k in ("valid", "read", "write"))
+        level = (
+            (entry.get("users") or {}).get(name)
+            or group_level(entry, name, groups)
+            or (_samba_level(share.get("samba"), name) if named else None)
+        )
+        if level in ("read", "write"):
+            out.append({"name": share["name"], "path": share["path"], "level": level})
+    return sorted(out, key=lambda s: s["name"].lower())
+
+
 def invalidate() -> None:
     with _lock:
         _cache["ts"] = 0.0

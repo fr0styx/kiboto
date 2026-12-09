@@ -96054,7 +96054,7 @@
   },
   "/api/v1/fs/roots": {
    "get": {
-    "description": "Authoritative platform-aware storage hierarchy for File Explorer.\nDynamically reports User Array, pools, cloud remotes, special folders, and boot partition.\nStrict Spindown Safety: reads only filesystem mounts and directories; never invokes smartctl.",
+    "description": "The places Files lists: the main pool, other pools and disks, cloud folders, the person's own\nfolder (`home`), the shared folders opened to them by name (`shared`), and on each local place its\nfree space from the last reading and whether its drive sleeps (never woken to tell). A place the\nperson's role may not open is left out. Reads only mounts and folder names; never smartctl.",
     "operationId": "fs_roots_api_v1_fs_roots_get",
     "responses": {
      "200": {

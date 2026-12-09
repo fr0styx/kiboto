@@ -72,6 +72,8 @@ import { askConflicts } from './fm-conflict-dialog.js';
 import { folderSize, forgetFolderSizes, wantFolderSizes } from './fm-folder-sizes.js';
 import { cloudDeleteText } from './fm-cloud.js';
 import { closeCrumbMenu, renderCrumbs } from './fm-breadcrumbs.js';
+import { leaveHome, showHome } from './fm-home.js';
+import { FM_HOME } from './fm-places.js';
 import { forgetUndo, lastUndo, rememberUndo, undoLast } from './fm-undo.js';
 
 import { formatDateTime } from '../format.js';
@@ -182,7 +184,8 @@ export class FileManagerWindow {
     const slot = slotOf(dockId);
     // ids inside the window carry its own prefix ("fm-", "fm-2-"): two windows never share one
     this.prefix = slot ? slotIds(slot).prefix : `${id}-`;
-    this.pane = new ExplorerPane(initialPath || lastFolder());
+    this.pane = new ExplorerPane(initialPath || FM_HOME); // a new window starts at Home (filesui-a)
+    this.atHome = false; // true while the pane shows Home (fm-home.js)
     // view, sort and hidden files follow the person (SET-28 Files 4)
     const start = startingView();
     this.viewMode = start.view;
@@ -456,7 +459,7 @@ export class FileManagerWindow {
   getTitle() {
     const baseTitle = t('fm.title', 'Files');
     const folderName = this.currentPath.split('/').filter(Boolean).pop();
-    if (!folderName || this.currentPath === fmHome()) return baseTitle;
+    if (!folderName || this.atHome || this.currentPath === FM_HOME || this.currentPath === fmHome()) return baseTitle;
     return `${baseTitle} (${shownFolderName(folderName)})`;
   }
 
@@ -2301,6 +2304,12 @@ export class FileManagerWindow {
   async loadPath(path, isNavigatingHistory = false, keepSelection = false, opts = {}) {
     const background = Boolean(opts.background);
     const keepView = Boolean(opts.keepView);
+    if (path === FM_HOME) {
+      await showHome(this, isNavigatingHistory); // Home: no folder is read (filesui-a)
+      return;
+    }
+    if (this.atHome && (background || keepView)) return; // a refresh of the folder left behind stays out
+    leaveHome(this);
     if (this.abortController) {
       try {
         this.abortController.abort();
@@ -4316,7 +4325,8 @@ function searchItems(res) {
   return list ? list.map((it) => ({ ...it, _found: true })) : null;
 }
 
-/** The folder File Explorer last showed in this browser: a new window starts there. */
+/** The folder Files last showed this person (kept with their account, not per browser): the windows
+ *  that were open before a reload come back there. A new window starts at Home. */
 function lastFolder() {
   try {
     return localStorage.getItem('kiboto_fm_last_path') || fmHome();
@@ -4548,7 +4558,7 @@ export function openNewFileManagerWindow(path = null, opts = {}) {
   const from = getActiveFmInstance();
   const { inst, fresh } = windowFor(opts.dockId || null);
   if (!fresh && inst.isAlive() && opts.restoring) return inst; // already back
-  let targetPath = path || (opts.restoring ? lastFolder() : from?.currentPath) || lastFolder();
+  let targetPath = path || (opts.restoring ? lastFolder() : from?.currentPath) || FM_HOME;
   if (opts.restoring) targetPath = restoreTabs(inst) || targetPath; // its tabs and split, as they were
   inst.currentPath = targetPath;
   if (fresh && !inst.windowEl.style.left && !isCompact()) {
@@ -4588,7 +4598,7 @@ export function openFileManager(path = null) {
   const open = [..._fmInstances.values()].filter((w) => w.isAlive() && window.DockManager?.windows?.[w.dockId]);
   const lastId = _recent.pick(open.map((w) => w.id));
   const target = (lastId && _fmInstances.get(lastId)) || windowFor(open.length ? null : 'fm').inst;
-  target.open(path || (target.isAlive() && open.includes(target) ? target.currentPath : lastFolder()));
+  target.open(path || (target.isAlive() && open.includes(target) ? target.currentPath : FM_HOME)); // Home first
   // others hear that it opened; it is not opened a second time (that read the folder and the roots twice: Files 5)
   KibotoEventBus.emit('window:open', { id: 'file-manager-window', path: path || undefined, opened: true });
   return target;

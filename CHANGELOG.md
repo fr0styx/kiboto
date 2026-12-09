@@ -1080,6 +1080,8 @@ App Center has its own Settings page: your own choices (Docker details, list or 
 
 An app's name in App Center opens its own Settings: Update automatically, who can open it, Git, start order, pin, folder, notes and its configuration.
 
+Files opens at a Home page with pinned folders, recent files, folders shared with you and your storage places with their free space; it never wakes a sleeping drive.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.
@@ -1185,6 +1187,10 @@ Virtual machines: the ISO library also lists exports and other disk images so th
 Files: the window follows Appearance's see-through like every other window, and its folder icons, rename box and AI search button take the theme's colours in light themes too.
 
 File Explorer is now called Files everywhere it is shown, in all five languages; searching for "File Explorer" still finds it.
+
+Files' side panel is grouped into Home, Pinned, Views and Storage, with the Recycle Bin last, and the path at the top names the place, such as "My files".
+
+The folder Files last showed and its open tabs now follow you to every browser you sign in to.
 
 #### Fixed
 

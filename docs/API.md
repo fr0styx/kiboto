@@ -478,7 +478,7 @@ request and response schemas.
 | `POST` | `/api/v1/fs/rename` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Rename |
 | `POST` | `/api/v1/fs/rename-batch` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Renames up to 1,000 items at once, all or none (FM-1) |
 | `POST` | `/api/v1/fs/rename-batch/undo` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Gives a batch rename's items their names back, last first (FM-1) |
-| `GET` | `/api/v1/fs/roots` | any of `shares:read`, `storage:read`, `system:view` | Authoritative platform-aware storage hierarchy for File Explorer |
+| `GET` | `/api/v1/fs/roots` | any of `shares:read`, `storage:read`, `system:view` | The places Files lists: the main pool, other pools and disks, cloud folders, the person's own folder (`home`), the shared folders opened… |
 | `GET` | `/api/v1/fs/search` | any of `shares:read`, `storage:read`, `system:view` | Streaming bounded filesystem search using os.scandir with path containment |
 | `GET` | `/api/v1/fs/share-links` | any of `files:read`, `shares:user_write`, `storage:read`, `storage:admin` | Lists active public share links created by the current user or all if admin |
 | `POST` | `/api/v1/fs/share-links` | any of `files:write`, `shares:user_write`, `storage:admin` ⏱ | Generates a secure, temporary or password-protected public share link for a file or folder |

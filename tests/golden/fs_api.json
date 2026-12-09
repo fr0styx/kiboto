@@ -1579,9 +1579,22 @@
   {
    "body": {
     "array": {
+     "asleep": false,
      "available": true,
      "name": "Main Pool",
-     "path": "<pool>"
+     "path": "<pool>",
+     "space": {
+      "asleep": false,
+      "at": "<ts>",
+      "free": "<int>",
+      "total": "<int>"
+     }
+    },
+    "home": {
+     "asleep": false,
+     "name": "admin",
+     "path": "<pool>/homes/admin",
+     "space": null
     },
     "pools": [],
     "remotes": [],
@@ -1590,6 +1603,7 @@
      "/mnt",
      "/boot"
     ],
+    "shared": [],
     "special": [
      {
       "available": true,

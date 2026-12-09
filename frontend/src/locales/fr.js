@@ -1,6 +1,5 @@
 // fr UI strings. Keys must match en.js (checked by the translation lint).
 export default {
-  "fm.places": "Emplacements",
   "fm.view_compact": "Vue compacte",
   "fm.inspector": "Inspecteur",
   "fm.transfers": "Transferts en arrière-plan",
@@ -4135,7 +4134,6 @@ export default {
   "fm.place_system": "Fichiers système",
   "fm.place_boot": "Disque de démarrage",
   "fm.shared_by_me": "Partagé par moi",
-  "fm.storage_remotes": "Stockage et distants",
   "fm.cloud_mounts": "Dossiers cloud",
   "setup.step_of": "Étape {n} sur {total}",
   "err.bad_request": "Le serveur n'a pas pu traiter cette demande.",
@@ -14970,4 +14968,18 @@ export default {
   "vmpg.usb_rematched": "{name} utilise maintenant le {device} branché à l’instant.",
   "viso.disk_image": "Image disque",
   "srv.vm_bad_value": "Kiboto ne peut pas utiliser la valeur donnée pour « {field} ».",
+  "fmhome.home": "Accueil",
+  "fmhome.my_files": "Mes fichiers",
+  "fmhome.free": "{size} libres",
+  "fmhome.asleep": "En veille",
+  "fmhome.asleep_hint": "Son disque est en veille : l’ouvrir le réveille",
+  "fmhome.loading": "Chargement…",
+  "fmhome.no_wake": "Rien sur cette page ne réveille un disque.",
+  "fmhome.no_pins": "Épinglez un dossier depuis son menu contextuel pour le retrouver ici.",
+  "fmhome.shared_with_me": "Partagé avec moi",
+  "fmhome.no_places": "Aucun emplacement de stockage pour l’instant.",
+  "fmhome.pick_folder": "Ouvrez un dossier pour y ajouter des fichiers",
+  "fmside.pinned": "Épinglés",
+  "fmside.views": "Vues",
+  "fmside.storage": "Stockage",
 };

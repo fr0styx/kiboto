@@ -27,6 +27,7 @@ import { loadLabels, labelsInUse, labelName, openLabelPicker, openLabelList } fr
 import { continueGroupHtml, loadContinue, openContinueItem } from './fm-continue.js';
 import { offerTextIndex } from './fm-content-search.js';
 import { cloudItemsHtml, isFilesAdmin, openCloudAccess, openCloudConnect, openCloudItem } from './fm-cloud.js';
+import { FM_HOME, asleepMark, placeMeta, setPlaces } from './fm-places.js';
 /** Where this server keeps its files: the main pool it reported (/api/fs/roots), else the first
  *  folder Files may show, else Unraid's /mnt/user. Files used /mnt/user everywhere, which does not
  *  exist on Kiboto's own OS images (Files finding 28). */
@@ -386,6 +387,9 @@ export class FmSidebarTree {
         this.remotes = data.remotes || [];
         this.pools = data.pools || [];
         this.special = data.special || [];
+        this.home = data.home || null;
+        this.shared = data.shared || [];
+        setPlaces(data);
         fillPathLists(this);
       }
     } catch (_) {
@@ -397,9 +401,9 @@ export class FmSidebarTree {
 
     if (!this.roots.length) {
       this.roots = [
-        { name: 'Array Shares', path: fmHome(), icon: '📁', is_dir: true },
-        { name: 'Recycle Bin', path: `${fmHome()}/.RecycleBin`, icon: '🗑️', is_dir: true },
-        { name: 'Cloud Remotes', path: '/mnt/remotes', icon: '☁️', is_dir: true },
+        { name: t('fm.place_shares', 'Shared folders'), path: fmHome(), icon: '📁', is_dir: true },
+        { name: t('dock.recycle_bin', 'Recycle Bin'), path: `${fmHome()}/.RecycleBin`, icon: '🗑️', is_dir: true },
+        { name: t('fm.cloud_mounts', 'Cloud folders'), path: '/mnt/remotes', icon: '☁️', is_dir: true },
       ];
     }
   }
@@ -413,71 +417,81 @@ export class FmSidebarTree {
     const isCloudActive = here === '/mnt/remotes';
 
     // UX-29: places are buttons with names in the person's language, built from where this
-    // server keeps its files (Unraid's /mnt/user, or /mnt/storage, or the first browse root)
+    // server keeps its files (Unraid's /mnt/user, or /mnt/storage, or the first browse root).
+    // filesui-a: named groups (Home, Pinned, Views, Storage) and the Recycle Bin at the bottom; each
+    // local place says its free space and whether its drive sleeps (told without waking it)
     const base = (this.array && this.array.path) || fmHome();
     const onUnraid = base === '/mnt/user';
+    const admin = isFilesAdmin(); // App data and System files are for the people who may open them
     const hasRoot = (p) => (this.roots || []).some((r) => (typeof r === 'string' ? r : r && r.path) === p);
-    const place = (path, icon, label, active, cls = '', extra = '') => `
-        <div class="fm-tree-item ${cls} ${active ? 'active' : ''}" data-path="${escapeHtml(path)}" role="button" tabindex="0"${active ? ' aria-current="true"' : ''} title="${escapeHtml(path)}"${extra}>
+    const atHome = Boolean(this.fm.atHome);
+    const place = (path, icon, label, active, meta = '') => `
+        <div class="fm-tree-item ${active ? 'active' : ''}" data-path="${escapeHtml(path)}" role="button" tabindex="0"${active ? ' aria-current="true"' : ''} title="${escapeHtml(label)}">
+          <span class="fm-tree-icon" aria-hidden="true">${icon}</span>
+          <span class="fm-tree-label">${escapeHtml(label)}</span>${meta}
+        </div>`;
+    const at = (p) => !atHome && here === p;
+    const inside = (p) => !atHome && (here === p || here.startsWith(`${p}/`));
+    const view = (attr, icon, label, active = false, hint = '') => `
+        <div class="fm-tree-item${active ? ' active' : ''}" ${attr} role="button" tabindex="0"${hint}>
           <span class="fm-tree-icon" aria-hidden="true">${icon}</span>
           <span class="fm-tree-label">${escapeHtml(label)}</span>
         </div>`;
-    const at = (p) => here === p;
+    const group = (cls, title, body) =>
+      body.trim()
+        ? `<div class="fm-tree-group ${cls}"><div class="fm-tree-group-title">${escapeHtml(title)}</div>${body}</div>`
+        : '';
+    const home = this.home;
     let html = `
-      <div class="fm-tree-group">
-        <div class="fm-tree-group-title">${t('fm.places', 'Places')}</div>
-        ${place(base, '📁', t('fm.place_shares', 'Shared folders'), at(base))}
-        ${onUnraid ? place('/mnt/user/appdata', '⚡', t('fm.place_appdata', 'App data'), at('/mnt/user/appdata')) : ''}
-        ${onUnraid ? place('/mnt/user/system', '⚙️', t('fm.place_system', 'System files'), at('/mnt/user/system')) : ''}
-        ${place(`${base}/.RecycleBin`, '🗑️', t('dock.recycle_bin', 'Recycle Bin'), here.includes('.RecycleBin'))}
-        <div class="fm-tree-item${this.fm._serverSearch?.recent ? ' active' : ''}" data-recent role="button" tabindex="0" data-i18n-title="fmrec.hint" title="${escapeHtml(t('fmrec.hint', 'Files you opened, uploaded or changed lately'))}">
-          <span class="fm-tree-icon" aria-hidden="true">🕘</span>
-          <span class="fm-tree-label">${escapeHtml(t('fmrec.recent', 'Recent'))}</span>
+      <div class="fm-tree-group fm-tree-home">
+        <div class="fm-tree-item${atHome ? ' active' : ''}" data-fm-home role="button" tabindex="0"${atHome ? ' aria-current="true"' : ''}>
+          <span class="fm-tree-icon" aria-hidden="true">🏠</span>
+          <span class="fm-tree-label">${escapeHtml(t('fmhome.home', 'Home'))}</span>
         </div>
-        ${
-          canOpen('links', currentUser()) // Start's rule: only for people who can make and list links
-            ? `<div class="fm-tree-item" data-shared-links role="button" tabindex="0">
-          <span class="fm-tree-icon" aria-hidden="true">🔗</span>
-          <span class="fm-tree-label">${escapeHtml(t('fm.shared_by_me', 'Shared by me'))}</span>
-        </div>`
-            : ''
-        }
-        ${
-          canOpen('duplicates', currentUser()) // its one action moves copies to the Recycle Bin: not for guests
-            ? `<div class="fm-tree-item" data-free-space role="button" tabindex="0" data-i18n-title="fsp.hint" title="${escapeHtml(t('fsp.hint', 'Files kept more than once, of every kind'))}">
-          <span class="fm-tree-icon" aria-hidden="true">🧹</span>
-          <span class="fm-tree-label">${escapeHtml(t('fsp.title', 'Free up space'))}</span>
-        </div>`
-            : ''
-        }
-        <div class="fm-tree-item" data-photos-app role="button" tabindex="0">
-          <span class="fm-tree-icon" aria-hidden="true">📷</span>
-          <span class="fm-tree-label">${escapeHtml(t('photos.title', 'Photos'))}</span>
-        </div>
-        <div class="fm-tree-item" data-videos-app role="button" tabindex="0">
-          <span class="fm-tree-icon" aria-hidden="true">🎬</span>
-          <span class="fm-tree-label">${escapeHtml(t('vapp.title', 'Videos'))}</span>
-        </div>
+        ${home?.path ? place(home.path, '👤', t('fmhome.my_files', 'My files'), inside(home.path), placeMeta(home)) : ''}
       </div>
 
-      ${
-        favorites().length
-          ? `
-      <div class="fm-tree-group fm-tree-favorites fmh-x">
-        <div class="fm-tree-group-title">${t('fm.favorites', 'Favorites')}</div>
-        ${favorites()
+      ${group(
+        'fm-tree-favorites fmh-x',
+        t('fmside.pinned', 'Pinned'),
+        favorites()
           .map(
             (f) => `
-          <div class="fm-tree-item fm-fav-item ${here === f.path ? 'active' : ''}${f.available === false ? ' is-missing' : ''}" data-path="${escapeHtml(f.path)}" title="${escapeHtml(f.available === false ? t('fm.fav_missing', 'This folder is no longer available') : f.path)}">
-            <span class="fm-tree-icon" aria-hidden="true">⭐</span>
-            <span class="fm-tree-label" role="button" tabindex="0"${here === f.path ? ' aria-current="true"' : ''}>${escapeHtml(f.name)}</span>
+          <div class="fm-tree-item fm-fav-item ${at(f.path) ? 'active' : ''}${f.available === false ? ' is-missing' : ''}" data-path="${escapeHtml(f.path)}" title="${escapeHtml(f.available === false ? t('fm.fav_missing', 'This folder is no longer available') : f.name)}">
+            <span class="fm-tree-icon" aria-hidden="true">📌</span>
+            <span class="fm-tree-label" role="button" tabindex="0"${at(f.path) ? ' aria-current="true"' : ''}>${escapeHtml(f.name)}</span>${asleepMark(f)}
             <button type="button" class="fm-fav-remove" data-fav-remove="${escapeHtml(f.path)}" title="${escapeHtml(t('fm.fav_remove', 'Remove from favorites'))}" data-i18n-title="fm.fav_remove" aria-label="${escapeHtml(t('fm.fav_remove', 'Remove from favorites'))}: ${escapeHtml(f.name)}">✕</button>
           </div>`
           )
-          .join('')}
-      </div>`
-          : ''
-      }
+          .join('')
+      )}
+
+      ${group(
+        'fm-tree-views',
+        t('fmside.views', 'Views'),
+        [
+          view(
+            'data-recent',
+            '🕘',
+            t('fmrec.recent', 'Recent'),
+            Boolean(this.fm._serverSearch?.recent),
+            ` data-i18n-title="fmrec.hint" title="${escapeHtml(t('fmrec.hint', 'Files you opened, uploaded or changed lately'))}"`
+          ),
+          canOpen('links', currentUser()) ? view('data-shared-links', '🔗', t('fm.shared_by_me', 'Shared by me')) : '', // Start's rule: only for people who can make and list links
+          // its one action moves copies to the Recycle Bin: not for guests
+          canOpen('duplicates', currentUser())
+            ? view(
+                'data-free-space',
+                '🧹',
+                t('fsp.title', 'Free up space'),
+                false,
+                ` data-i18n-title="fsp.hint" title="${escapeHtml(t('fsp.hint', 'Files kept more than once, of every kind'))}"`
+              )
+            : '',
+          view('data-photos-app', '📷', t('photos.title', 'Photos')),
+          view('data-videos-app', '🎬', t('vapp.title', 'Videos')),
+        ].join('')
+      )}
 
       ${continueGroupHtml()}
 
@@ -500,23 +514,29 @@ export class FmSidebarTree {
           : ''
       }
 
-      <div class="fm-tree-group fmh-x">
-        <div class="fm-tree-group-title">${t('fm.storage_remotes', 'Storage and remotes')}</div>
-        ${place('/mnt/remotes', '☁️', t('fm.cloud_mounts', 'Cloud folders'), isCloudActive)}
-        ${cloudItemsHtml(this.remotes, here, isFilesAdmin())}
-        ${(this.pools || [])
-          .map((p) => {
-            const isPoolActive = here === p.path || here.startsWith(p.path + '/');
-            const icon = p.type === 'disk' ? '💽' : '⚡';
-            return `
-            <div class="fm-tree-item ${isPoolActive ? 'active' : ''}" data-path="${escapeHtml(p.path)}" role="button" tabindex="0"${isPoolActive ? ' aria-current="true"' : ''} title="${escapeHtml(p.path)}">
-              <span class="fm-tree-icon" aria-hidden="true">${icon}</span>
-              <span class="fm-tree-label">${escapeHtml(p.name)}</span>
-            </div>
-          `;
-          })
-          .join('')}
-        ${hasRoot('/boot') ? place('/boot', '💾', t('fm.place_boot', 'Boot drive'), at('/boot')) : ''}
+      ${group(
+        'fm-tree-storage fmh-x',
+        t('fmside.storage', 'Storage'),
+        [
+          place(base, '📁', t('fm.place_shares', 'Shared folders'), at(base), placeMeta(this.array)),
+          ...(this.shared || []).map((s) => place(s.path, '👥', s.name, inside(s.path))),
+          onUnraid && admin
+            ? place('/mnt/user/appdata', '⚡', t('fm.place_appdata', 'App data'), at('/mnt/user/appdata'))
+            : '',
+          onUnraid && admin
+            ? place('/mnt/user/system', '⚙️', t('fm.place_system', 'System files'), at('/mnt/user/system'))
+            : '',
+          ...(this.pools || []).map((p) =>
+            place(p.path, p.type === 'disk' ? '💽' : '⚡', p.name, inside(p.path), placeMeta(p))
+          ),
+          place('/mnt/remotes', '☁️', t('fm.cloud_mounts', 'Cloud folders'), !atHome && isCloudActive),
+          cloudItemsHtml(this.remotes, here, admin),
+          hasRoot('/boot') ? place('/boot', '💾', t('fm.place_boot', 'Boot drive'), at('/boot')) : '',
+        ].join('')
+      )}
+
+      <div class="fm-tree-group fm-tree-bin">
+        ${place(`${base}/.RecycleBin`, '🗑️', t('dock.recycle_bin', 'Recycle Bin'), !atHome && here.includes('.RecycleBin'))}
       </div>
     `;
 
@@ -544,6 +564,7 @@ export class FmSidebarTree {
         if (item.dataset.cloudName) openCloudItem(this.fm, item); // ADR 0021: connected first if needed
         else if ('cloudConnect' in item.dataset) openCloudConnect();
         else if (p) this.fm.loadPath(p);
+        else if ('fmHome' in item.dataset) this.fm.loadPath(FM_HOME);
         else if ('recent' in item.dataset) this.fm.showRecent?.();
         else if ('sharedLinks' in item.dataset) import('./shared-links.js').then((m) => m.openSharedLinks());
         else if ('freeSpace' in item.dataset) import('./fm-free-space.js').then((m) => m.openFreeSpace());
@@ -596,9 +617,15 @@ export class FmSidebarTree {
 
   updateActive(currentPath) {
     if (!this.container) return;
+    const atHome = Boolean(this.fm?.atHome);
     this.container.querySelectorAll('.fm-tree-item').forEach((item) => {
       const p = item.dataset.path;
-      if (item.classList.contains('fm-tree-sub-item')) {
+      if (atHome || 'fmHome' in item.dataset) {
+        const on = atHome && 'fmHome' in item.dataset;
+        item.classList.toggle('active', on);
+        if (on) item.setAttribute('aria-current', 'true');
+        else item.removeAttribute('aria-current');
+      } else if (item.classList.contains('fm-tree-sub-item')) {
         if (p && (currentPath === p || currentPath.startsWith(p + '/'))) {
           item.classList.add('active');
         } else {

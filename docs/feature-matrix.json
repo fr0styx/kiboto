@@ -331,6 +331,14 @@
           "os": "yes"
         },
         {
+          "id": "files_home",
+          "name": "Files: a Home page, named places and the last folder per person",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "A new Files window opens at Home: pinned folders, recent files, the shared folders opened to the person by name or group, and the storage places with their free space. Home is drawn from what the server keeps in memory and never wakes a drive; a place on a sleeping drive is marked Asleep before it is clicked, with its free space from the last reading. Each person has My files, their own folder, administrators too. The sidebar is in groups (Home, Pinned, Views, Storage, then the Recycle Bin) and leaves out places a person's role cannot open. The path at the top names the place (My files, a shared folder's name) instead of showing system folders. The last folder and the open tabs follow the person to every browser. Tried in tests, not yet on a virtual machine."
+        },
+        {
           "id": "fm_big_folders",
           "name": "Files: big folders, a choice per clash, and batch rename and recent files on the server",
           "beside": "yes",

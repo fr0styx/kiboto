@@ -63,6 +63,9 @@ DESKTOP_KEYS = frozenset(
         "kiboto_remote_apps_open",
         "kiboto_sec_passed_open",
         "kiboto_getting_started_hidden",
+        # Files: the last folder and the open tabs, per person rather than per browser (filesui-a)
+        "kiboto_fm_last_path",
+        "kiboto_fm_tabs",
         "lcd_dash_card_order",
         "lcd_dash_cards_locked",
         "lcd_led_card_order",

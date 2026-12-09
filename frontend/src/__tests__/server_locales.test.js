@@ -12,7 +12,7 @@ describe("the server's copy of its strings (NUX-3)", () => {
   );
 
   it('copies only what the server sends', () => {
-    expect(serverStrings({ 'alert.x.title': 'a', 'dh.label.ok': 'b', 'fm.places': 'c' })).toEqual({
+    expect(serverStrings({ 'alert.x.title': 'a', 'dh.label.ok': 'b', 'fm.place_shares': 'c' })).toEqual({
       'alert.x.title': 'a',
       'dh.label.ok': 'b',
     });

@@ -3,6 +3,15 @@
 **Files** opens the folders you may use: your own folder and
 the shared folders you have been given. Opening it doesn't wake sleeping drives.
 
+## Home
+
+A new Files window opens at **Home**: the folders you pinned, the files you opened lately, the
+folders shared with you, and the storage places with their free space. Nothing on Home wakes a
+drive: a place on a sleeping drive is marked **Asleep**, and opening it wakes the drive. **My
+files** is your own folder. The side panel groups the places (Home, Pinned, Views, Storage, then
+the Recycle Bin), and the path at the top says the place's name, such as "My files › Holidays".
+The folder you were in and your open tabs come back in any browser you sign in to.
+
 ## Seeing your files
 
 List, Icon or Compact view, and the sort order, are remembered for you. Hidden files are

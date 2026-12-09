@@ -1,6 +1,5 @@
 // zh UI strings. Keys must match en.js (checked by the translation lint).
 export default {
-  "fm.places": "位置",
   "fm.view_compact": "紧凑视图",
   "fm.inspector": "检查器",
   "fm.transfers": "后台传输",
@@ -4135,7 +4134,6 @@ export default {
   "fm.place_system": "系统文件",
   "fm.place_boot": "启动盘",
   "fm.shared_by_me": "我分享的",
-  "fm.storage_remotes": "存储与远程",
   "fm.cloud_mounts": "云端文件夹",
   "setup.step_of": "第 {n} 步，共 {total} 步",
   "err.bad_request": "服务器无法处理该请求。",
@@ -14970,4 +14968,18 @@ export default {
   "vmpg.usb_rematched": "{name} 现在使用当前插入的 {device}。",
   "viso.disk_image": "磁盘映像",
   "srv.vm_bad_value": "Kiboto 无法使用为“{field}”提供的值。",
+  "fmhome.home": "主页",
+  "fmhome.my_files": "我的文件",
+  "fmhome.free": "可用 {size}",
+  "fmhome.asleep": "休眠中",
+  "fmhome.asleep_hint": "所在硬盘正在休眠：打开会唤醒硬盘",
+  "fmhome.loading": "正在加载…",
+  "fmhome.no_wake": "此页面不会唤醒任何硬盘。",
+  "fmhome.no_pins": "在文件夹的右键菜单中固定它，即可在这里找到。",
+  "fmhome.shared_with_me": "与我共享",
+  "fmhome.no_places": "还没有存储位置。",
+  "fmhome.pick_folder": "打开一个文件夹即可在其中添加文件",
+  "fmside.pinned": "已固定",
+  "fmside.views": "视图",
+  "fmside.storage": "存储",
 };
