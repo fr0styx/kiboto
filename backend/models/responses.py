@@ -2100,6 +2100,7 @@ class FsStreamCompatStartResponse(_Doc):
 
 class FsListTransfersResponseTasksItemResult(_Doc):
     errors: list[Any] | None = None
+    failed: float | None = None
     merged_dirs: float | None = None
     skipped: float | None = None
     transferred: float | None = None
@@ -6778,6 +6779,7 @@ class FsTransferResponse(_Doc):
 
 class FsTransferAsyncResponseTaskResult(_Doc):
     errors: list[Any] | None = None
+    failed: float | None = None
     merged_dirs: float | None = None
     skipped: float | None = None
     transferred: float | None = None

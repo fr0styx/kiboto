@@ -1382,6 +1382,8 @@ Files: selecting an item no longer moves the rows down (the selection bar now li
 
 Files: a folder that can't be opened keeps saying so (it could show "This folder is empty" with Upload), with its own name in the path and title; the Recycle Bin says where items were in place names, and a search of everywhere that finds nothing says only indexed files are searched, with Search this folder and a way to the index setting.
 
+Files: a copy or move that finished with failed items stays in the tray as "Finished: N items failed" with Details and Hide, each reason in plain words without system paths, and a cancelled copy says how many files were already copied and where.
+
 #### Changes
 
 App Center's Installed tab says how many apps run and stop in one line, has one main button (Check for updates, or Update all) and a ⋯ menu; Clean up and the Docker networks show only with the Docker details. Each app is one Tab stop, with the arrow keys inside.

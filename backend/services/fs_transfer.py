@@ -850,6 +850,37 @@ def _file_with_sidecars(
     return result
 
 
+# What went wrong with one item, in words without system paths: the page shows them as they are
+# (the log keeps the paths and the system's own message). "[Errno 20] Not a directory: '/mnt/...'"
+# reached the person.
+_PLAIN = {
+    errno.EACCES: ("no_permission", "Kiboto may not write there"),
+    errno.EPERM: ("no_permission", "Kiboto may not write there"),
+    errno.ENOSPC: ("full", "The drive is full"),
+    getattr(errno, "EDQUOT", errno.ENOSPC): ("full", "The drive is full"),
+    errno.EROFS: ("read_only", "The drive is read-only"),
+    errno.ENOENT: ("gone", "It, or the folder it was going to, is not there any more"),
+    errno.ENOTDIR: ("gone", "It, or the folder it was going to, is not there any more"),
+    errno.ENAMETOOLONG: ("name_too_long", "The name is too long for that drive"),
+    errno.EIO: ("drive_error", "The drive could not read or write it"),
+}
+
+
+def plain_error(err: BaseException) -> dict[str, str]:
+    """{code, error} for an item that failed: a short code the page words in its language, and
+    English words without any path."""
+    if isinstance(err, OSError) and err.errno in _PLAIN:
+        code, words = _PLAIN[err.errno]
+    else:
+        code, words = "other", "It could not be copied or moved"
+    return {"code": code, "error": words}
+
+
+def said_error(err: BaseException) -> str:
+    """A task's error as the page shows it: plain words for a file system error, else its message."""
+    return plain_error(err)["error"] if isinstance(err, OSError) else str(err)
+
+
 def execute_transfer(
     sources: list[str],
     destination_dir: str,
@@ -893,14 +924,14 @@ def execute_transfer(
 
     for i, src in enumerate(sources):
         if not os.path.lexists(src):
-            summary["errors"].append({"path": src, "error": "Item not found"})
+            summary["errors"].append({"path": src, "code": "gone", "error": "It is not there any more"})
             continue
 
         item_name = (target_names[i] if target_names else "") or os.path.basename(src.rstrip("/\\"))
         dst_target = os.path.join(destination_dir, item_name)
 
         if os.path.isdir(src) and not os.path.islink(src) and _same_or_inside(destination_dir, src):
-            summary["errors"].append({"path": src, "error": "Cannot copy or move a folder into itself"})
+            summary["errors"].append({"path": src, "code": "into_itself", "error": "A folder cannot go into itself"})
             continue
         if os.path.realpath(dst_target) == os.path.realpath(src):
             if action == "move":
@@ -932,7 +963,7 @@ def execute_transfer(
             raise
         except Exception as err:
             logger.error("[FS Transfer] Failed to transfer %s -> %s: %s", src, dst_target, err)
-            summary["errors"].append({"path": src, "error": str(err)})
+            summary["errors"].append({"path": src, **plain_error(err)})
         else:
             if fresh and carried is not None and not os.path.lexists(src) and os.path.lexists(dst_target):
                 carried.append((src, dst_target))
@@ -1536,7 +1567,7 @@ class TransferTaskManager:
             task.status = TransferTaskStatus.CANCELLED
         except (OSError, ValueError, RuntimeError) as e:
             logger.error("[TransferManager] %s failed: %s", task.action, e)
-            task.status, task.error = TransferTaskStatus.FAILED, str(e)
+            task.status, task.error = TransferTaskStatus.FAILED, said_error(e)
         finally:
             task.completed_at = time.time()
             self._notify_update(task)
@@ -1583,6 +1614,7 @@ class TransferTaskManager:
             task.result = {k: res.get(k) for k in ("transferred", "skipped", "merged_dirs")}
             errors = res.get("errors") or []
             task.result["errors"] = errors[:20]
+            task.result["failed"] = len(errors)
             task.processed_files = task.total_files
             task.processed_bytes = task.total_bytes
             task.percent = 100.0
@@ -1598,7 +1630,7 @@ class TransferTaskManager:
         except Exception as e:
             logger.error(f"[TransferManager] Worker error for task {task.id}: {e}")
             task.status = TransferTaskStatus.FAILED
-            task.error = str(e)
+            task.error = said_error(e)
         finally:
             task.speed_bps = 0.0
             task.eta_seconds = 0.0 if task.status == TransferTaskStatus.COMPLETED else None
@@ -1664,7 +1696,7 @@ class TransferTaskManager:
         except Exception as e:
             logger.error(f"[TransferManager] Archive create error: {e}")
             task.status = TransferTaskStatus.FAILED
-            task.error = str(e)
+            task.error = said_error(e)
             if os.path.exists(out_path):
                 with contextlib.suppress(OSError):
                     os.unlink(out_path)
@@ -1796,7 +1828,7 @@ class TransferTaskManager:
         except Exception as e:
             logger.error("[TransferManager] Archive extract error: %s", e)
             task.status = TransferTaskStatus.FAILED
-            task.error = str(e)
+            task.error = said_error(e)
         finally:
             task.completed_at = time.time()
             self._notify_update(task)

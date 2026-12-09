@@ -121,8 +121,8 @@ body.mobile-mode .fm-details-pane, body.phone-shell .fm-details-pane { display: 
 }
 
 /* the transfer tray at the right of the status bar */
-.fm-tray-row { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 340px; }
-.fm-tray-label { overflow: hidden; text-overflow: ellipsis; color: var(--kb-text-strong); }
+.fm-tray-row { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: min(760px, 70vw); }
+.fm-tray-label { flex: 0 1 auto; min-width: 6em; overflow: hidden; text-overflow: ellipsis; color: var(--kb-text-strong); }
 .fm-tray-bar { width: 72px; height: 6px; flex-shrink: 0; accent-color: var(--kb-text-accent); }
 .fm-tray-status { overflow: hidden; text-overflow: ellipsis; }
 .fm-tray-row.is-stopped .fm-tray-status { color: var(--kb-text-warn); }
@@ -268,3 +268,9 @@ body.mobile-mode .fm-selection-bar .fm-sel-label, body.phone-shell .fm-selection
 /* the search chips are as wide as their choice, and "Clear filters" stays on one line */
 .fm-chip-select { field-sizing: content; }
 .fm-chip-clear { white-space: nowrap; }
+
+/* a transfer's failed items (the tray's Details): name, where it is, why */
+.fm-tray-errors { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; max-height: 50vh; overflow-y: auto; }
+.fm-tray-errors li { display: flex; flex-direction: column; gap: 2px; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.fm-tray-errors strong { color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.fm-tray-err-where { color: var(--muted); }

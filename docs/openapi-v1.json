@@ -16054,6 +16054,17 @@
       ],
       "title": "Errors"
      },
+     "failed": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Failed"
+     },
      "merged_dirs": {
       "anyOf": [
        {
@@ -20214,6 +20225,17 @@
        }
       ],
       "title": "Errors"
+     },
+     "failed": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Failed"
      },
      "merged_dirs": {
       "anyOf": [

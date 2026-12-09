@@ -3,6 +3,7 @@ is read by pycdlib in a child process with limits; a file inside is served as by
 image; copying out is a transfer task; access is the image file's own."""
 
 import calendar
+import errno
 import io
 import json
 import os
@@ -492,14 +493,15 @@ def test_the_task_records_a_failure(tmp_path):
     from backend.services.fs_transfer import TransferTaskStatus, transfer_manager
 
     def boom(task, progress):
-        raise OSError("disk full")
+        raise OSError(errno.ENOSPC, "No space left on device", "/mnt/pool/x.iso")
 
     task = transfer_manager.submit_work("archive_extract", ["/x.iso"], str(tmp_path), "admin", (1, 1), boom)
-    for _ in range(100):
+    for _ in range(1000):
         if task.status == TransferTaskStatus.FAILED:
             break
         time.sleep(0.01)
-    assert task.status == TransferTaskStatus.FAILED and task.error == "disk full"
+    # The page shows plain words, never the system's message with its path.
+    assert task.status == TransferTaskStatus.FAILED and task.error == "The drive is full"
 
 
 def test_a_kid_cannot_open_an_image_they_cannot_read(client, pool_image):

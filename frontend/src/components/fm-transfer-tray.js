@@ -8,10 +8,20 @@
 import { html } from '../html.js';
 import { t } from '../i18n.js';
 import { KibotoEventBus } from '../event-bus.js';
-import { transferCenter, taskLabel, taskStatus } from './transfer-center.js';
+import { transferCenter, taskLabel, taskStatus, failedCount, errorWords } from './transfer-center.js';
+import { openFmDialog } from './fm-dialog.js';
+import { wherePath } from './fm-breadcrumbs.js';
 
 const ACTIVE = new Set(['pending', 'running', 'paused']);
 const SHOWN = 2;
+
+/** A transfer that ended in a way the person should see until they hide it: it failed, a restart
+ *  stopped it, it finished with items that failed, or a cancel left files already copied. */
+function stays(tk) {
+  if (tk.status === 'failed' || tk.status === 'interrupted') return true;
+  if (tk.status === 'completed') return failedCount(tk) > 0;
+  return tk.status === 'cancelled' && Number(tk.processed_files) > 0;
+}
 
 /**
  * What the tray shows: running transfers first, then failed or stopped ones not hidden yet.
@@ -21,7 +31,7 @@ const SHOWN = 2;
 export function trayTasks(center, hidden = new Set()) {
   const all = [...center.tasks.values()].filter((tk) => !hidden.has(String(tk.id)));
   const running = all.filter((tk) => ACTIVE.has(tk.status));
-  const stopped = all.filter((tk) => tk.status === 'failed' || tk.status === 'interrupted');
+  const stopped = all.filter(stays);
   return [...running, ...stopped];
 }
 
@@ -39,15 +49,53 @@ function rowHtml(task, center) {
       ([act, name]) =>
         html`<button type="button" class="fm-tray-btn" data-act="${act}" data-id="${task.id}">${name}</button>`
     );
-  const hide =
-    task.status === 'failed'
-      ? html`<button type="button" class="fm-tray-btn" data-act="hide" data-id="${task.id}">${t('fmtray.hide', 'Hide')}</button>`
+  const ended = stopped && task.status !== 'interrupted'; // a restart's stop has Resume and Dismiss
+  const details =
+    ended && (task.result?.errors || []).length
+      ? html`<button type="button" class="fm-tray-btn" data-act="details" data-id="${task.id}">${t('fmtray.details', 'Details')}</button>`
       : '';
+  const hide = ended
+    ? html`<button type="button" class="fm-tray-btn" data-act="hide" data-id="${task.id}">${t('fmtray.hide', 'Hide')}</button>`
+    : '';
   return html`<div class="fm-tray-row${stopped ? ' is-stopped' : ''}" data-id="${task.id}">
     <span class="fm-tray-label" title="${label}">${label}</span>
     ${stopped ? '' : bar}
-    <span class="fm-tray-status">${taskStatus(task)}</span>${acts}${hide}
+    <span class="fm-tray-status" title="${taskStatus(task)}">${taskStatus(task)}</span>${acts}${details}${hide}
   </div>`;
+}
+
+/**
+ * The items of a transfer that failed, each with where it is (in place names) and why, in words.
+ * @param {any} task
+ */
+export function openFailedDetails(task) {
+  const dlg = openFmDialog({ id: 'fm-tray-details', title: taskLabel(task) });
+  const list = document.createElement('ul');
+  list.className = 'fm-tray-errors';
+  for (const e of task.result?.errors || []) {
+    const path = String(e.path || '').replace(/\/+$/, '');
+    const li = document.createElement('li');
+    const name = document.createElement('strong');
+    name.textContent = path.split('/').pop() || path;
+    const where = document.createElement('span');
+    where.className = 'fm-tray-err-where';
+    where.textContent = wherePath(path.slice(0, path.lastIndexOf('/')) || '/');
+    const why = document.createElement('span');
+    why.textContent = errorWords(e.code, e.error);
+    li.append(name, where, why);
+    list.append(li);
+  }
+  const more = failedCount(task) - list.children.length;
+  const lead = document.createElement('p');
+  lead.textContent = taskStatus(task);
+  dlg.body.append(lead, list);
+  /** @type {HTMLElement | null} */ (dlg.box.querySelector('.fm-clash-x'))?.focus();
+  if (more > 0) {
+    const rest = document.createElement('p');
+    rest.textContent = t('fmtray.more_failed', 'And {n, plural, one {# more item} other {# more items}}.', { n: more });
+    dlg.body.append(rest);
+  }
+  return dlg;
 }
 
 /**
@@ -94,6 +142,9 @@ export function installTray(fm, signal) {
       else if (btn.dataset.act === 'hide') {
         hidden.add(String(btn.dataset.id));
         draw();
+      } else if (btn.dataset.act === 'details') {
+        const task = transferCenter.tasks.get(btn.dataset.id) || transferCenter.tasks.get(Number(btn.dataset.id));
+        if (task) openFailedDetails(task);
       } else transferCenter.onAction(e);
     },
     signal ? { signal } : undefined

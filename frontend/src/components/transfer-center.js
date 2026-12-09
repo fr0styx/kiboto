@@ -76,18 +76,65 @@ export function taskLabel(task) {
   }
 }
 
+/** How many items of a finished transfer failed (an older server says so only in its error). */
+export function failedCount(task) {
+  const told = Number(task?.result?.failed) || (task?.result?.errors || []).length;
+  return told || Number(/^(\d+) item/.exec(String(task?.error || ''))?.[1] || 0);
+}
+
+/** One failed item's reason in the person's language, from the server's code; never a path. */
+export function errorWords(code, fallback = '') {
+  switch (code) {
+    case 'no_permission':
+      return t('transfers.err_permission', 'Kiboto may not write there');
+    case 'full':
+      return t('transfers.err_full', 'The drive is full');
+    case 'read_only':
+      return t('transfers.err_read_only', 'The drive is read-only');
+    case 'gone':
+      return t('transfers.err_gone', 'It, or the folder it was going to, is not there any more');
+    case 'name_too_long':
+      return t('transfers.err_name', 'The name is too long for that drive');
+    case 'drive_error':
+      return t('transfers.err_drive', 'The drive could not read or write it');
+    case 'into_itself':
+      return t('transfers.err_into_itself', 'A folder cannot go into itself');
+    default:
+      return plainText(fallback) || t('transfers.err_other', 'It could not be copied or moved');
+  }
+}
+
+/** A message from an older server without its system details: "[Errno 20] Not a directory:
+ *  '/mnt/…'" becomes "Not a directory". */
+function plainText(said) {
+  return String(said || '')
+    .replace(/\[Errno \d+\]\s*/g, '')
+    .replace(/:?\s*'[^']*'(\s*->\s*'[^']*')?/g, '')
+    .replace(/\s*\/\S+/g, '')
+    .trim();
+}
+
+/** Why a transfer failed, in words: its first item's reason. */
+function whyFailed(task) {
+  const first = (task.result?.errors || [])[0];
+  return first ? errorWords(first.code, first.error) : errorWords('', task.error);
+}
+
 /** The status line under the title. */
 export function taskStatus(task) {
   const s = task.status;
   if (s === 'completed') {
+    const failed = failedCount(task);
+    if (failed)
+      return t('transfers.done_failed', 'Finished: {n, plural, one {# item} other {# items}} failed', { n: failed });
     const skipped = task.result?.skipped || 0;
     const base = skipped
       ? t('transfers.done_skipped', 'Done, {count} skipped', { count: skipped })
       : t('transfers.done', 'Done');
-    return task.error ? `${base}. ${task.error}` : base;
+    return task.error ? `${base}. ${plainText(task.error)}` : base;
   }
-  if (s === 'failed') return t('transfers.failed', 'Failed: {error}', { error: task.error || '?' });
-  if (s === 'cancelled') return t('transfers.cancelled', 'Cancelled');
+  if (s === 'failed') return t('transfers.failed', 'Failed: {error}', { error: whyFailed(task) });
+  if (s === 'cancelled') return cancelledText(task);
   if (s === 'interrupted') return t('transfers.interrupted', 'Stopped by a restart');
   const parts = [];
   if (s === 'paused') parts.push(t('transfers.paused', 'Paused'));
@@ -112,6 +159,24 @@ export function taskStatus(task) {
   if (s === 'running' && task.eta_seconds > 0)
     parts.push(t('transfers.time_left', '{time} left', { time: formatDuration(task.eta_seconds) }));
   return parts.join(' · ');
+}
+
+/** "Cancelled. 2,694 files were already copied to Films.": what a cancel left behind, and where. */
+function cancelledText(task) {
+  const n = Number(task.processed_files) || 0;
+  if (!n) return t('transfers.cancelled', 'Cancelled');
+  const dest = baseName(task.destination);
+  return (task.kind || task.action) === 'move'
+    ? t(
+        'transfers.cancelled_moved',
+        'Cancelled. {n, plural, one {# file was} other {# files were}} already moved to {dest}.',
+        { n, dest }
+      )
+    : t(
+        'transfers.cancelled_copied',
+        'Cancelled. {n, plural, one {# file was} other {# files were}} already copied to {dest}.',
+        { n, dest }
+      );
 }
 
 /** The folders a server task touched: where it went and where its items came from. A task that
@@ -427,12 +492,19 @@ class TransferCenter {
     if (task.status === 'completed' && !task.error) {
       showToast(t('transfers.toast_done', '{label}: done', { label }), 'success');
     } else if (task.status === 'completed') {
+      // the row stays in Files' tray with Details and Hide; no system path in the message
       showToast(
-        t('transfers.toast_partial', '{label}: finished with problems. {error}', { label, error: task.error }),
+        t(
+          'transfers.toast_some_failed',
+          '{label}: finished, but {n, plural, one {# item} other {# items}} failed. Details are in the transfer list.',
+          { label, n: failedCount(task) || 1 }
+        ),
         'warning'
       );
     } else if (task.status === 'failed') {
-      showToast(t('transfers.toast_failed', '{label} failed: {error}', { label, error: task.error || '?' }), 'error');
+      showToast(t('transfers.toast_failed', '{label} failed: {error}', { label, error: whyFailed(task) }), 'error');
+    } else if (task.status === 'cancelled' && Number(task.processed_files) > 0) {
+      showToast(t('transfers.toast_cancel_said', '{label}: {said}', { label, said: cancelledText(task) }), 'info');
     }
     // the windows showing the folders it touched reload; a browser-side job (an upload, a delete)
     // is announced by the window that ran it, once

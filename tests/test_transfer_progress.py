@@ -199,7 +199,7 @@ def test_duplicate_uses_the_new_name_next_to_the_original(tmp_path):
 def test_task_fails_only_when_nothing_was_done(tmp_path):
     task = ft.transfer_manager.submit_transfer([str(tmp_path / "missing")], str(tmp_path / "dst"))
     info = wait(task.id)
-    assert info["status"] == "failed" and "not found" in info["error"]
+    assert info["status"] == "failed" and "not there" in info["error"]
 
     make_tree(tmp_path / "src", {"ok.txt": b"1"})
     task = ft.transfer_manager.submit_transfer(
