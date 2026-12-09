@@ -828,8 +828,7 @@ export class FileManagerWindow {
       this.aiSearchToggle.addEventListener('click', () => {
         this.aiSearchMode = !this.aiSearchMode;
         this.aiSearchToggle.classList.toggle('active', this.aiSearchMode);
-        this.aiSearchToggle.style.color = this.aiSearchMode ? '#3bf58b' : '';
-        this.aiSearchToggle.style.borderColor = this.aiSearchMode ? 'rgba(59,245,139,0.4)' : '';
+        this.aiSearchToggle.setAttribute('aria-pressed', String(this.aiSearchMode));
         if (this.searchInput) {
           this.searchInput.placeholder = this.aiSearchMode
             ? t('ai.fm_placeholder', 'Ask AI (recipe, red car…)')
@@ -3759,8 +3758,6 @@ export class FileManagerWindow {
     input.type = 'text';
     input.className = 'fm-inline-rename-input';
     input.value = oldName;
-    input.style.cssText =
-      'width: 100%; padding: 2px 4px; font-size: inherit; background: rgba(0,0,0,0.6); border: 1px solid var(--accent, #33cdb8); border-radius: 4px; color: #fff; outline: none; z-index: 10;';
 
     nameEl.style.display = 'none';
     nameEl.parentNode.insertBefore(input, nameEl);
@@ -4185,13 +4182,13 @@ export const ExplorerWindow = FileManagerWindow;
 
 const ICONS = {
   folder:
-    '<svg viewBox="0 0 24 24" width="18" stroke="currentColor" fill="#eab308" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>',
+    '<svg class="fm-ico fm-ico-folder" viewBox="0 0 24 24" width="18" stroke="currentColor" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>',
   file: '<svg viewBox="0 0 24 24" width="18" stroke="currentColor" fill="none" aria-hidden="true"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>',
   cloud:
-    '<svg viewBox="0 0 24 24" width="18" height="18" stroke="#4fd8c4" fill="rgba(79,216,196,0.2)" stroke-width="2" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>',
-  disk: '<svg viewBox="0 0 24 24" width="18" height="18" stroke="#a855f7" fill="rgba(168,85,247,0.2)" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"></rect><circle cx="12" cy="12" r="4"></circle><circle cx="12" cy="12" r="1"></circle></svg>',
+    '<svg class="fm-ico fm-ico-cloud" viewBox="0 0 24 24" width="18" height="18" stroke-width="2" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>',
+  disk: '<svg class="fm-ico fm-ico-disk" viewBox="0 0 24 24" width="18" height="18" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"></rect><circle cx="12" cy="12" r="4"></circle><circle cx="12" cy="12" r="1"></circle></svg>',
   folderBig:
-    '<svg viewBox="0 0 24 24" width="44" height="44" stroke="currentColor" stroke-width="1.5" fill="#eab308" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>',
+    '<svg class="fm-ico fm-ico-folder" viewBox="0 0 24 24" width="44" height="44" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>',
   fileBig:
     '<svg viewBox="0 0 24 24" width="40" height="40" stroke="currentColor" stroke-width="1.5" fill="none" aria-hidden="true"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>',
   upBig:

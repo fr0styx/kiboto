@@ -73,7 +73,12 @@ describe("the item's ··· sheet", () => {
 });
 
 describe('the sheets', () => {
-  const PHONE = css('styles/56-phone.css');
+  // the versions dialog's rules load with Files (filesui-a), not on first paint
+  const PHONE = css('styles/25-file-explorer-list.css');
+
+  it('the versions rules are no longer in the first-load phone sheet', () => {
+    expect(css('styles/56-phone.css')).not.toMatch(/fm-versions/);
+  });
   const SNAPS = css('styles/55-snapshots.css');
 
   it('the versions panel sits at the bottom, as tall as its list up to the top bar', () => {

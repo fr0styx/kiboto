@@ -81,16 +81,15 @@ describe('Storage Routing, File Manager Solid Styling, and Stack Inspector Eleva
     });
   });
 
-  describe('Issue 2: File Explorer Window Solid Background', () => {
-    it('verifies style.css applies solid opaque background to file manager window and viewport', () => {
+  describe('Issue 2: the Files window follows Appearance glass (filesui-a)', () => {
+    it('no solid background with an id and an important flag on the window, its list or viewport', () => {
       const cssContent = readStyleCss();
 
-      expect(cssContent).toContain('#file-manager-window.file-manager-window');
-      expect(cssContent).toMatch(/rgba\(14, 28, 30, 0\.98\)\)? !important/); // may carry its light-theme var() (UX-7)
-      expect(cssContent).toContain('.fm-content');
-      expect(cssContent).toContain('.fm-viewport');
-      expect(cssContent).toContain('.fm-list');
-      expect(cssContent).toMatch(/background: (?:var\(--lt-b-0c1719ff, )?#0c1719/);
+      // the solid surface (rgba(14, 28, 30, 0.98) !important, #0c1719 under the list) is gone:
+      // the window is the shared .os-window glass, as every other window (window-glass rule, 1 Dec)
+      expect(cssContent).not.toContain('#file-manager-window.file-manager-window');
+      expect(cssContent).not.toMatch(/rgba\(14, 28, 30, 0\.98\)\)? !important/);
+      expect(cssContent).not.toMatch(/background: (?:var\(--lt-b-0c1719ff, )?#0c1719/);
     });
   });
 

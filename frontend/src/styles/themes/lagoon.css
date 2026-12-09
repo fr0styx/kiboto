@@ -54,8 +54,6 @@
     --lt-b-0b1719ff: oklch(0.1943 calc(0.0176 * var(--kb-tint, 1)) 209.1);
     --lt-b-0c1517ff: oklch(0.1878 calc(0.0139 * var(--kb-tint, 1)) 213.0);
     --lt-b-0c1618ff: oklch(0.1914 calc(0.0152 * var(--kb-tint, 1)) 211.4);
-    --lt-b-0c1719e6: oklch(0.1951 calc(0.0164 * var(--kb-tint, 1)) 210.1 / 0.902);
-    --lt-b-0c1719ff: oklch(0.1951 calc(0.0164 * var(--kb-tint, 1)) 210.1);
     --lt-b-0c1a1dff: oklch(0.2065 calc(0.0203 * var(--kb-tint, 1)) 212.8);
     --lt-b-0c1c1fff: oklch(0.2138 calc(0.0224 * var(--kb-tint, 1)) 210.9);
     --lt-b-0d141eff: oklch(0.1894 calc(0.0231 * var(--kb-tint, 1)) 257.3);
@@ -105,7 +103,6 @@
     --lt-b-132023e0: oklch(0.2329 calc(0.0190 * var(--kb-tint, 1)) 213.7 / 0.878);
     --lt-b-132023eb: oklch(0.2329 calc(0.0190 * var(--kb-tint, 1)) 213.7 / 0.922);
     --lt-b-132023f0: oklch(0.2329 calc(0.0190 * var(--kb-tint, 1)) 213.7 / 0.941);
-    --lt-b-132225fa: oklch(0.2399 calc(0.0212 * var(--kb-tint, 1)) 211.5 / 0.98);
     --lt-b-132326b2: oklch(0.2433 calc(0.0223 * var(--kb-tint, 1)) 210.7 / 0.698);
     --lt-b-141e2eff: oklch(0.2338 calc(0.0343 * var(--kb-tint, 1)) 259.5);
     --lt-b-142326ff: oklch(0.2440 calc(0.0212 * var(--kb-tint, 1)) 211.5);
@@ -120,7 +117,6 @@
     --lt-b-162325ff: oklch(0.2451 calc(0.0184 * var(--kb-tint, 1)) 207.9);
     --lt-b-16272aff: oklch(0.2592 calc(0.0233 * var(--kb-tint, 1)) 209.8);
     --lt-b-17282bff: oklch(0.2633 calc(0.0233 * var(--kb-tint, 1)) 209.8);
-    --lt-b-17292dfa: oklch(0.2671 calc(0.0248 * var(--kb-tint, 1)) 213.3 / 0.98);
     --lt-b-172c31ff: oklch(0.2778 calc(0.0284 * var(--kb-tint, 1)) 214.6);
     --lt-b-182d31d9: oklch(0.2813 calc(0.0279 * var(--kb-tint, 1)) 211.0 / 0.851);
     --lt-b-192d31ff: oklch(0.2820 calc(0.0268 * var(--kb-tint, 1)) 211.7);
@@ -144,7 +140,6 @@
     --lt-b-4e6064ff: oklch(0.4755 calc(0.0229 * var(--kb-tint, 1)) 212.7);
     --lt-b-6c8084ff: oklch(0.5852 calc(0.0241 * var(--kb-tint, 1)) 211.1);
     --lt-b-7b898c2e: oklch(0.6197 calc(0.0170 * var(--kb-tint, 1)) 212.0 / 0.18);
-    --lt-r-0c1719ff: oklch(0.1951 calc(0.0164 * var(--kb-tint, 1)) 210.1);
     --lt-r-0d1617ff: oklch(0.1918 calc(0.0135 * var(--kb-tint, 1)) 204.7);
     --lt-r-0e1b1dff: oklch(0.2110 calc(0.0186 * var(--kb-tint, 1)) 208.1);
     --lt-r-0f1c1ef0: oklch(0.2154 calc(0.0186 * var(--kb-tint, 1)) 208.0 / 0.941);
@@ -232,7 +227,6 @@
     --lt-b-ffffff47: oklch(0.2146 calc(0.0198 * var(--kb-tint, 1)) 207.2 / 0.06);
     --lt-r-000000ff: oklch(0.2146 calc(0.0198 * var(--kb-tint, 1)) 207.2 / 0.16);
     --lt-r-00f0ff33: oklch(0.2146 calc(0.0198 * var(--kb-tint, 1)) 207.2 / 0.28);
-    --lt-r-0c1719ff: oklch(0.2146 calc(0.0198 * var(--kb-tint, 1)) 207.2 / 0.16);
     --lt-r-0d1617ff: oklch(0.2146 calc(0.0198 * var(--kb-tint, 1)) 207.2 / 0.16);
     --lt-r-0e1b1dff: oklch(0.2146 calc(0.0198 * var(--kb-tint, 1)) 207.2 / 0.16);
     --lt-r-0f1c1ef0: oklch(0.2146 calc(0.0198 * var(--kb-tint, 1)) 207.2 / 0.16);
@@ -262,7 +256,6 @@
     --lt-t-ffffff33: oklch(0.2146 calc(0.0198 * var(--kb-tint, 1)) 207.2);
     --lt-t-ffffff40: oklch(0.2146 calc(0.0198 * var(--kb-tint, 1)) 207.2);
     --lt-t-ffffff4c: oklch(0.2146 calc(0.0198 * var(--kb-tint, 1)) 207.2);
-    --lt-t-ffffffd9: oklch(0.2146 calc(0.0198 * var(--kb-tint, 1)) 207.2);
     --muted: oklch(0.4612 calc(0.0230 * var(--kb-tint, 1)) 212.7);
     --track: oklch(0.8971 calc(0.0098 * var(--kb-tint, 1)) 204.9);
   }

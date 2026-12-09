@@ -1182,6 +1182,8 @@ Settings › Notifications: drive alerts, the monthly drive report and the drive
 
 Virtual machines: the ISO library also lists exports and other disk images so they can be deleted, and a machine without a disc says it starts from its disk.
 
+Files: the window follows Appearance's see-through like every other window, and its folder icons, rename box and AI search button take the theme's colours in light themes too.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".
