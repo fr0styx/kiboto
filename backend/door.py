@@ -35,6 +35,7 @@ LONG = {  # seconds an operation may take, where the default is too short
     "replication.bring_back": 2 * 86400,  # a whole copy back from the replica
     "vm.place_convert": 6 * 3600,  # a machine's disks copied into a dataset of their own
     "vm.place_drop": 900,
+    "vm.place_top": 12 * 3600,  # every machine's disks copied into the machines' new dataset
     "sysmove.copy": 12 * 3600,  # what stayed on the system disk copied to a pool and compared
     "sysmove.drop": 3600,
     "sysmove.halt": 900,

@@ -968,6 +968,8 @@ Calendar: events from a subscribed calendar in another time zone now show at the
 
 Calendar: the exported .ics file keeps titles and notes with commas, semicolons or line breaks intact, and carries the time zone, so other calendar apps import it correctly.
 
+Virtual machines: on ZFS, a machines' folder that already existed as a plain folder no longer keeps machines from datasets of their own and from scheduled backups: an empty one becomes a dataset by itself, and one with machines in it is moved into a dataset on a confirmed press in a machine's Backups tab, its old folder kept.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -201,6 +201,16 @@ def vm_place(vm_id: VmId):
     return {**vm_places.state(vm), "problems": plans.machine_problems(vm)}
 
 
+@router.post("/machines-folder/dataset", dependencies=[*MANAGE, Depends(require_confirmation("vm.place_top"))])
+def move_machines_folder(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """On ZFS: the machines' folder, a plain folder, moved into a dataset of its own while every
+    machine is off (a person's confirmed yes), as a job; its old folder is kept, listed in Kept copies."""
+    try:
+        return vm_places.move_top(owner=principal.username)
+    except vm_places.PlaceRefused as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+
+
 @router.post("/{vm_id}/place/move", dependencies=MANAGE)
 def move_vm_place(vm_id: VmId, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Moves a machine that is off into a dataset or subvolume of its own (a person's yes), as a job."""

@@ -7,8 +7,15 @@ which it is when Kiboto makes it. An existing machine is moved into one only on 
 while it is off (the share conversion, generic_linux.convert_to_subvolume): its old folder is
 kept beside it until the machine's first good scheduled backup, then removed.
 
-Root work goes through the host door (vm.place_make, vm.place_convert, vm.place_drop, vm.place_link);
-each looks names up under the machines' folder itself and takes only a machine id or a copy brought back.
+Root work goes through the host door (vm.place_make, vm.place_convert, vm.place_drop, vm.place_link,
+vm.place_top); each looks names up under the machines' folder itself and takes only a machine id or a
+copy brought back.
+
+On ZFS a machines' folder that is a plain folder (made by hand, or by a version before ADR 0015) can't
+hold a dataset per machine. When it holds nothing but empty folders, making a machine's own dataset
+makes it a dataset first. When it holds files, the machine's Backups tab names what is in it and offers
+the move as a confirmed action (vm.place_top), while every machine is off: a dataset beside it gets a
+copy and takes its name (the share conversion), and the old folder is kept, listed in Kept copies.
 
 A linked copy of a machine in a dataset or subvolume of its own is made by the storage itself
 (vm.place_link): on ZFS a snapshot of the machine's dataset (<dataset>@kiboto-linked-<copy's id>)
@@ -41,6 +48,9 @@ LINK_TAG = "kiboto-linked-"
 # what a machine's run leaves in its folder, never carried into a linked copy (nor sockets)
 _RUN_FILES = frozenset({"qemu.pid", "qemu.log", "swtpm.log", "qemu_last_error.log", "kiboto-machine.json"})
 _LOCK = threading.Lock()
+TOP_SAID = "The machines' folder is being moved into a dataset of its own; start the machine when that is done."
+_TOP_MOVING = threading.Event()  # set while the machines' folder is moved (no machine is made meanwhile)
+_LISTED = 50  # names of what is in the machines' folder, at most
 
 
 class PlaceRefused(ValueError):
@@ -155,6 +165,10 @@ def make_own(vm_id: str) -> str:
     """A new machine's folder, a dataset or subvolume of its own where Kiboto runs the pools; a
     plain folder elsewhere or when that fails (never fails the machine's creation). Its kind."""
     path = path_of(vm_id)
+    if _TOP_MOVING.is_set():
+        raise PlaceRefused(
+            "The machines' folder is being moved into a dataset of its own; try again when that is done."
+        )
     if not os.path.exists(path) and managed():
         try:
             _via("vm.place_make", make_here, vm_id=vm_id)
@@ -181,6 +195,8 @@ def make_here(vm_id: str) -> str:
         raise PlaceRefused("The machine's folder is a link, not a folder.")
     if os.path.exists(path):
         return kind(path)
+    if os.path.exists(top) and _top_needs_dataset(top):
+        _empty_top_to_dataset(top)
     make = getattr(_pal(), "_make_share_dir", None)
     if make is None:
         return "missing"
@@ -222,12 +238,16 @@ def state(vm: dict[str, Any]) -> dict[str, Any]:
         "why_not": why,
         "kept": str(vm.get("place_kept") or ""),
         "moving": busy(str(vm["id"])),
+        "top": top_state() if now == "folder" else {},
     }
 
 
 def _why_not(path: str) -> str:
     if not managed():
         return "Only Kiboto OS keeps each machine in a dataset of its own."
+    top = os.path.dirname(path.rstrip("/"))
+    if _top_needs_dataset(top):
+        return f"The machines' folder {top} is a plain folder; on ZFS it must be a dataset itself first."
     pal = _pal()
     if not (hasattr(pal, "can_convert") and pal.can_convert(path)):
         return (
@@ -316,6 +336,181 @@ def forget_kept(vm: dict[str, Any]) -> bool:
         shutil.rmtree(real, ignore_errors=True)
     vm_qemu.save_fields(str(vm["id"]), {}, drop=("place_kept",))
     return True
+
+
+# ---- the machines' folder itself, a plain folder on ZFS ----
+
+
+def _top_needs_dataset(top: str) -> bool:
+    """A machines' folder on ZFS that is a plain folder: it can't hold a dataset per machine."""
+    from backend.hardware.pal.generic_linux import fs_of, zfs_dataset_at
+
+    return os.path.isdir(top) and not os.path.islink(top) and fs_of(top) == "zfs" and not zfs_dataset_at(top)
+
+
+def _only_empty_folders(path: str, most: int = 1000) -> bool:
+    """`path` holds nothing but folders that hold nothing but folders (a link or a file is something)."""
+    left, seen = [path], 0
+    while left:
+        try:
+            with os.scandir(left.pop()) as entries:
+                for ent in entries:
+                    seen += 1
+                    if seen > most or not ent.is_dir(follow_symlinks=False):
+                        return False
+                    left.append(ent.path)
+        except OSError:
+            return False
+    return True
+
+
+def _remove_empty_tree(path: str) -> bool:
+    """`path` and its empty folders removed deepest first, by rmdir alone: a file that turned up meanwhile
+    keeps its folder and the ones above it. True when it is gone."""
+    for here, _dirs, _files in os.walk(path, topdown=False):
+        with contextlib.suppress(OSError):
+            os.rmdir(here)
+    return not os.path.lexists(path)
+
+
+def _convert_top(top: str) -> str:
+    """The machines' folder made a dataset with the same name and files (the share conversion: a copy in a
+    dataset beside it takes its name). Returns the old folder, kept; "" when it held only empty folders
+    and is removed."""
+    kept = str(_pal().convert_to_subvolume(top))
+    _give_to_web_user(top)
+    if _only_empty_folders(kept) and _remove_empty_tree(kept):
+        return ""
+    return kept
+
+
+def _empty_top_to_dataset(top: str) -> None:
+    """Before a machine's own dataset is made: a plain machines' folder that holds nothing but empty
+    folders becomes a dataset. One that holds files stays as it is (the machine gets a plain folder, and
+    its Backups tab offers the move)."""
+    pal = _pal()
+    if not _only_empty_folders(top) or not (hasattr(pal, "can_convert") and pal.can_convert(top)):
+        return
+    try:
+        _convert_top(top)
+        logger.info("[VMs] the empty machines' folder %s is a dataset now", top)
+    except (OSError, RuntimeError) as e:
+        logger.warning("[VMs] the machines' folder %s stays a plain folder: %s", top, e)
+
+
+def _running_in(top: str, held_too: bool = True) -> list[str]:
+    """The machines that run now, or are held (moved, restored) when `held_too`, recorded or with a
+    folder in `top`. The move itself holds every machine, so the door asks only which run."""
+    from backend.services import vm_qemu
+
+    names = {str(v.get("id")): str(v.get("name") or v.get("id")) for v in vm_qemu.load_vms()}
+    try:
+        here = {n for n in os.listdir(top) if _is_vm_id(n)}
+    except OSError:
+        here = set()
+    ids = sorted(set(names) | here)
+    return [names.get(i, i) for i in ids if (held_too and busy(i)) or vm_qemu.is_machine_running(i)]
+
+
+def top_state() -> dict[str, Any]:
+    """The machines' folder when it keeps machines from a dataset of their own (a plain folder on ZFS):
+    its path, the machines and other things in it, and whether it can be moved into a dataset now (and
+    why not). {} when it is not in the way."""
+    from backend.services import vm_qemu
+
+    if not managed():
+        return {}
+    top = root()
+    if not _top_needs_dataset(top):
+        return {}
+    names = {str(v.get("id")): str(v.get("name") or v.get("id")) for v in vm_qemu.load_vms()}
+    try:
+        entries = sorted(os.listdir(top))
+    except OSError:
+        entries = []
+    machines = [names[n] for n in entries if n in names]
+    others = [n for n in entries if n not in names]
+    pal = _pal()
+    why = ""
+    if not (hasattr(pal, "can_convert") and pal.can_convert(top)):
+        why = f"{top} can't be made a dataset here: the folder above it is not a ZFS dataset."
+    elif running := _running_in(top):
+        why = "Shut these machines down first: " + ", ".join(running[:_LISTED]) + "."
+    elif _TOP_MOVING.is_set():
+        why = "The machines' folder is being moved already."
+    return {
+        "path": top,
+        "empty": _only_empty_folders(top),
+        "machines": machines[:_LISTED],
+        "others": others[:_LISTED],
+        "count": len(entries),
+        "can_move": not why,
+        "why_not": why,
+    }
+
+
+def move_top(owner: str | None = None) -> dict[str, Any]:
+    """Moves the machines' folder into a dataset of its own, as a job, while every machine is off and
+    held (none starts, moves or is restored meanwhile). {"job_id"}."""
+    from backend.services import vm_qemu
+    from backend.services.jobs import job_manager
+
+    now = top_state()
+    if not now:
+        raise PlaceRefused("The machines' folder is a dataset already, or not on a ZFS pool.")
+    if not now["can_move"]:
+        raise PlaceRefused(str(now["why_not"]))
+    ids = sorted({str(v.get("id")) for v in vm_qemu.load_vms()})
+    held = [i for i in ids if hold(i, TOP_SAID)]
+    if len(held) != len(ids):
+        for i in held:
+            release(i)
+        raise PlaceRefused("A machine is being moved or restored; try again when that is done.")
+    _TOP_MOVING.set()
+    job = job_manager.register(
+        "vm_place", "Move the machines' folder into a dataset", owner=owner, title_id="jobs.t.vm_place_top"
+    )
+    threading.Thread(target=_top_job, args=(job.id, held), daemon=True, name="vm-place-top").start()
+    return {"job_id": job.id}
+
+
+def _top_job(job_id: str, held: list[str]) -> None:
+    from backend.services import kept_copies
+    from backend.services.jobs import job_manager
+
+    try:
+        res = _via("vm.place_top", top_here)
+        kept = str(res.get("kept") or "")
+        if kept:
+            kept_copies.note(kept, "subvolume", "Virtual machines")
+        job_manager.finish(job_id)
+    except (OSError, RuntimeError, ValueError) as e:  # a DoorError is a RuntimeError
+        logger.warning("[VMs] the machines' folder was not moved into a dataset: %s", e)
+        job_manager.finish(job_id, "error", str(e))
+    finally:
+        _TOP_MOVING.clear()
+        for i in held:
+            release(i)
+
+
+def top_here() -> dict[str, Any]:
+    """The host door's operation: the machines' folder, a plain folder on ZFS, made a dataset with the
+    same name and files while no machine runs (checked again here). The old folder is kept, unless it
+    held only empty folders. {"kept", "kind"}."""
+    if not managed():
+        raise PlaceRefused("The machines' folder is not on a pool here.")
+    top = root()
+    if not _top_needs_dataset(top):
+        raise PlaceRefused("The machines' folder is a dataset already, or not on a ZFS pool.")
+    pal = _pal()
+    if not (hasattr(pal, "convert_to_subvolume") and pal.can_convert(top)):
+        raise PlaceRefused("The machines' folder can't be made a dataset here.")
+    running = _running_in(top, held_too=False)
+    if running:
+        raise PlaceRefused("Shut these machines down first: " + ", ".join(running[:_LISTED]) + ".")
+    kept = _convert_top(top)
+    logger.warning("[VMs] the machines' folder %s is a dataset now; its old folder is kept as %s", top, kept or "-")
+    return {"kept": kept, "kind": kind(top)}
 
 
 # ---- a linked copy, made by the storage ----

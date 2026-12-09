@@ -94,6 +94,11 @@ const ACTIONS = {
     'Restore the backup {target}? The machine’s disks and settings are replaced by the backup’s.',
     true,
   ],
+  'vm.place_top': [
+    "Move the machines' folder",
+    "Move the machines' folder into a dataset of its own? Every machine must stay off while their disks are copied, and the pool needs room for a second copy. The old folder is kept until you delete it under Kept copies.",
+    false,
+  ],
   'vm.plan_restore': [
     'Restore the copy',
     'Restore a machine from a copy of the backup plan {target}? Restored over a machine, its disks and settings are replaced; its old disks are kept until its next good backup.',

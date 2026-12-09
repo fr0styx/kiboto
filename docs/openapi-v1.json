@@ -127431,6 +127431,36 @@
     ]
    }
   },
+  "/api/v1/vms/machines-folder/dataset": {
+   "post": {
+    "description": "On ZFS: the machines' folder, a plain folder, moved into a dataset of its own while every\nmachine is off (a person's confirmed yes), as a job; its old folder is kept, listed in Kept copies.",
+    "operationId": "move_machines_folder_api_v1_vms_machines_folder_dataset_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Move Machines Folder",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/vms/networks": {
    "get": {
     "description": "The networks a machine can join: \"nat\" (private, reaches out only) and each real bridge, the\nhome bridge first (kind \"home\"). Docker's own bridges are not offered.",

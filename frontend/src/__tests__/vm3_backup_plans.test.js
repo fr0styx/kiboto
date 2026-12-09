@@ -16,6 +16,7 @@ import {
   howWords,
   planHtml,
   placeHtml,
+  topHtml,
 } from '../components/vm/backup-plans.js';
 
 vi.mock('../api.js', () => ({
@@ -426,5 +427,58 @@ describe('scheduled machine backups: the other paths (ADR 0015)', () => {
     document.querySelector('#modal-vm-plan-copies [data-copy-act="new"]').click();
     await flush();
     expect(toasts()).toContain('error: Restore failed: bad copy');
+  });
+
+  it("names what is in a plain machines' folder on ZFS and moves it on the server's confirmed yes", async () => {
+    const top = {
+      path: '/mnt/tank/vms',
+      machines: ['web'],
+      others: ['isos'],
+      count: 4,
+      can_move: true,
+      why_not: '',
+    };
+    expect(topHtml(null)).toBe('');
+    const words = String(placeHtml({ kind: 'folder', can_move: false, why_not: 'x', top }, vmState.list[0]));
+    expect(words).toContain('folder /mnt/tank/vms is a plain folder, so on ZFS');
+    expect(words).toContain('It holds: web, isos and 2 more.');
+    expect(words).toContain('data-place-top-move');
+    expect(words).not.toContain('data-place-move>');
+    const stuck = String(topHtml({ ...top, can_move: false, why_not: 'Shut these machines down first: db.' }));
+    expect(stuck).toContain('Shut these machines down first: db.');
+    expect(stuck).not.toContain('data-place-top-move');
+
+    api.get.mockImplementation((url) =>
+      url.endsWith('/place') ? Promise.resolve({ own: false, kind: 'folder', can_move: false, top }) : answer(url)
+    );
+    const r = root();
+    await mountPlanCard(r, vmState.list[0]);
+    r.querySelector('[data-place-top-move]').click();
+    await vi.waitFor(() =>
+      expect(toasts()).toContain(
+        "success: The machines' folder is a dataset now. Next, move each machine into its own dataset; the old folder is listed in Storage › Pools under Kept copies."
+      )
+    );
+    expect(api.post).toHaveBeenCalledWith('/api/vms/machines-folder/dataset', {}); // the server asks to confirm
+
+    await vi.waitFor(() => expect(r.querySelector('[data-place-top-move]')).not.toBeNull());
+    api.post.mockRejectedValueOnce(Object.assign(new Error('Cancelled'), { error: 'cancelled' }));
+    const places = () => api.get.mock.calls.filter((c) => String(c[0]).endsWith('/place')).length;
+    const before = places();
+    r.querySelector('[data-place-top-move]').click();
+    await vi.waitFor(() => expect(places()).toBe(before + 1)); // reloaded after the cancel
+    expect(api.post).toHaveBeenCalledTimes(2);
+    expect(toasts()).not.toContain('error:');
+
+    await vi.waitFor(() => expect(r.querySelector('[data-place-top-move]')).not.toBeNull());
+    api.get.mockImplementation((url) =>
+      url === '/api/jobs'
+        ? Promise.resolve({ active: [], history: [{ id: 'j1', status: 'error', error: 'not enough free space' }] })
+        : url.endsWith('/place')
+          ? Promise.resolve({ own: false, kind: 'folder', can_move: false, top })
+          : answer(url)
+    );
+    r.querySelector('[data-place-top-move]').click();
+    await vi.waitFor(() => expect(toasts()).toContain('error: It did not work: not enough free space'));
   });
 });

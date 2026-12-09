@@ -1870,6 +1870,8 @@ OPERATIONS: dict[str, Operation] = {
     "vm.place_make": Operation(_vm_place("make_here"), {"vm_id": TEXT}, max_len=64),
     "vm.place_convert": Operation(_vm_place("convert_here"), {"vm_id": TEXT}, max_len=64),
     "vm.place_drop": Operation(_vm_place("drop_here"), {"name": TEXT}, max_len=128),
+    # the machines' folder, a plain folder on ZFS, made a dataset while every machine is off
+    "vm.place_top": Operation(_vm_place("top_here"), {}, at_once=1),
     # a linked copy made by the storage: a ZFS snapshot and clone, or a btrfs snapshot (ADR 0015)
     "vm.place_link": Operation(_vm_place("link_here"), {"vm_id": TEXT, "new_id": TEXT}, max_len=64),
     "sysmove.copy": Operation(

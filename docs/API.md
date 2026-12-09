@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1259 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1260 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1527,6 +1527,7 @@ request and response schemas.
 | `POST` | `/api/v1/vms/isos/upload` | any of `vms:manage`, `system:config` | Streams uploaded ISO file directly into NAS storage (/mnt/user/isos) |
 | `GET` | `/api/v1/vms/jobs/{job_id}` | any of `vms:read`, `system:config` | A backup, clone, export or import job: status, percent, detail, error |
 | `GET` | `/api/v1/vms/kvm/diagnose` | any of `vms:read`, `system:config` | Returns detailed multi-tier KVM diagnostic report including host hardware and cgroup analysis |
+| `POST` | `/api/v1/vms/machines-folder/dataset` | any of `vms:manage`, `system:config` | On ZFS: the machines' folder, a plain folder, moved into a dataset of its own while every machine is off (a person's confirmed yes), as a… |
 | `GET` | `/api/v1/vms/networks` | any of `vms:read`, `system:config` | The networks a machine can join: "nat" (private, reaches out only) and each real bridge, the home bridge first (kind "home") |
 | `GET` | `/api/v1/vms/share-folders` | any of `vms:read`, `system:config` | The NAS's shared folders a machine can be given (virtio 9p) |
 | `GET` | `/api/v1/vms/telemetry` | any of `vms:read`, `system:config` | Returns KVM hypervisor acceleration state, dynamic memory headroom budget, and CPU capacity |

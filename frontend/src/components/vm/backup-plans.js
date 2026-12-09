@@ -109,6 +109,18 @@ export function planHtml(plan) {
   </li>`;
 }
 
+/** On ZFS, the machines' folder when it is a plain folder: what is in it, and the move into a dataset. */
+export function topHtml(top) {
+  if (!top || !top.path) return '';
+  const names = [...(top.machines || []), ...(top.others || [])];
+  const more = Math.max(0, (top.count || 0) - names.length);
+  const list = names.join(', ') + (more ? ` ${t('vbp.top_more', 'and {n} more', { n: more })}` : '');
+  return html`<p class="vmx-hint" data-place-top>${t('vbp.top_plain', "The machines' folder {path} is a plain folder, so on ZFS no machine here can have a dataset of its own.", { path: top.path })}
+    ${list ? html`<br /><span class="vmx-muted">${t('vbp.top_holds', 'It holds: {list}.', { list })}</span>` : ''}
+    ${top.why_not ? html`<br /><span class="vmx-muted">${top.why_not}</span>` : ''}</p>
+    ${top.can_move ? html`<button type="button" class="btn-pill-toggle is-small" data-place-top-move>${t('vbp.top_move', "Move the machines' folder into a dataset")}</button>` : ''}`;
+}
+
 /** Where the machine's files are, and the move into a dataset of its own. */
 export function placeHtml(place, vm) {
   if (!place) return '';
@@ -117,6 +129,7 @@ export function placeHtml(place, vm) {
       ${place.kept ? t('vbp.place_kept', 'Its old folder is kept until its first good scheduled backup.') : ''}</p>`;
   }
   if (place.moving) return html`<p class="vmx-hint">${t('vbp.place_moving', 'Moving into its own dataset…')}</p>`;
+  if (place.top?.path) return topHtml(place.top);
   return html`<p class="vmx-hint">${t('vbp.place_folder', 'Its files are in a plain folder. Scheduled backups need a dataset of its own.')}
     ${place.why_not ? html`<br /><span class="vmx-muted">${place.why_not}</span>` : ''}</p>
     ${place.can_move ? html`<button type="button" class="btn-pill-toggle is-small" data-place-move>${t('vbp.place_move', 'Move into its own dataset')}</button>` : ''}
@@ -154,7 +167,35 @@ function moveIntoOwn(vm, reload) {
   );
 }
 
+async function moveTop(root, reload) {
+  // the server's confirmation dialog asks first (every machine off, room for a second copy)
+  try {
+    const end = await startJob(
+      '/api/vms/machines-folder/dataset',
+      {},
+      root,
+      t('vbp.top_move', "Move the machines' folder into a dataset")
+    );
+    if (end.status === 'error') throw new Error(end.error || t('vmx.err_generic', 'It stopped with an error.'));
+    if (end.status !== 'cancelled') {
+      showToast(
+        t(
+          'vbp.top_moved',
+          "The machines' folder is a dataset now. Next, move each machine into its own dataset; the old folder is listed in Storage › Pools under Kept copies."
+        ),
+        'success'
+      );
+    }
+  } catch (err) {
+    if (err?.error !== 'cancelled') {
+      showToast(t('vbp.failed', 'It did not work: {error}', { error: err.message || err.detail }), 'error');
+    }
+  }
+  reload();
+}
+
 function bindPlans(root, vm, data, reload) {
+  root.querySelector('[data-place-top-move]')?.addEventListener('click', () => moveTop(root, reload));
   root.querySelector('[data-place-move]')?.addEventListener('click', () => {
     if (!isOff(vm)) {
       showToast(t('vbp.place_off_first', 'Shut {name} down first.', { name: vm.name }), 'warning');

@@ -142,7 +142,11 @@ while it is off). Runs are jobs, and the plans appear in the protection list
   `convert_to_subvolume`); it can't start meanwhile (`vm_store.MOVING`), and its old folder is
   removed after its first good scheduled backup. A deleted machine's emptied dataset goes too
   (`vm.place_drop`, only when empty, or a copy brought back). On ZFS a plain `vms` folder made
-  before this can't hold datasets: the tab says so. A linked copy of a machine in its own dataset
+  before this (or by hand) can't hold datasets: when it holds only empty folders, making a
+  machine's dataset makes it a dataset first; otherwise the tab names what is in it and offers the
+  move as a confirmed action while every machine is off and held (`vm.place_top`, the same share
+  conversion: a copy in a dataset beside it takes its name); the old folder is kept, listed in Kept
+  copies. A linked copy of a machine in its own dataset
   or subvolume is made by the storage (`vm.place_link`): a ZFS snapshot `<dataset>@kiboto-linked-<copy>`
   and a clone of it as the copy's dataset, or a writable btrfs snapshot. While a ZFS copy is there,
   the original and its snapshot are not deleted (the card and the pool's snapshot list say which
