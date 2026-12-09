@@ -41,6 +41,8 @@ export const TILES = () => [
   ['videos', t('vapp.title', 'Videos'), '#i-video', 'vapp.title'],
   ['apps', t('dock.containers', 'App Center'), '#i-chip', 'dock.containers'],
   ['ask', t('kibw.title', 'Kib'), '#i-kib', 'kibw.title'], // the Kib window, for every role that may use Kib (AI 5)
+  // every group of Settings as a list with its status line, a page and Back to the list (setui-c)
+  ['overview', t('setc.all_settings', 'All settings'), '#i-grid', 'setc.all_settings'],
   ['storage', t('mgmt.sidebar_storage', 'Storage'), '#i-disk', 'mgmt.sidebar_storage'],
   ['shares', t('mgmt.sidebar_shared_folders', 'Shared folders'), '#i-net', 'mgmt.sidebar_shared_folders'],
   ['backup', t('mgmt.sidebar_backup', 'Backup'), '#i-save', 'mgmt.sidebar_backup'],

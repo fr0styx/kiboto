@@ -217,7 +217,6 @@ export default {
   "notif.badge.disabled": "Deaktiviert",
   "notif.saved_ok": "Benachrichtigungseinstellungen erfolgreich gespeichert!",
   "notif.saved_short": "Gespeichert.",
-  "notif.saved_at_once": "Änderungen hier werden sofort gespeichert.",
   "time.just_now": "Gerade eben",
   "dock.recycle_bin": "Papierkorb",
   "modal.smart_abort_test": "Test abbrechen",
@@ -15407,4 +15406,6 @@ export default {
   "setc.no_answer": "keine Antwort",
   "setc.ascan_off_title": "App-Prüfung ausschalten?",
   "setc.ascan_off_q": "App-Images werden nicht mehr täglich auf bekannte Schwachstellen geprüft.",
+  "setc.saves_now": "Änderungen werden sofort gespeichert.",
+  "setc.all_settings": "Alle Einstellungen",
 };

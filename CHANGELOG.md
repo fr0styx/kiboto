@@ -1288,6 +1288,10 @@ Settings cards that could not load stay on the page and offer Try again; a card 
 
 Turning off the check for known weaknesses in app images asks first.
 
+Settings pages show a line under their name with how that part stands, and pages whose switches save at once say so.
+
+On a phone, Back from a Settings page opened from the list of all settings returns to the list. The Settings tab has an All settings tile.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".
@@ -1395,6 +1399,8 @@ Files: on a phone, rows and buttons are 44 px for a finger, the toolbar keeps on
 Viewers and storage admins no longer get switches they cannot use on Power and Drive care: the night and heat switch-off and drive sleep are shown switched off.
 
 Diagnostics for support in System › About is shown to administrators only, who are the only ones it works for.
+
+In a narrow window, the strip of Settings page names shows an arrow when more names are hidden to the side.
 
 #### Changes
 

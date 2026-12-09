@@ -217,7 +217,6 @@ export default {
   "notif.badge.disabled": "已禁用",
   "notif.saved_ok": "通知设置已成功保存！",
   "notif.saved_short": "已保存。",
-  "notif.saved_at_once": "此处的更改会立即保存。",
   "time.just_now": "刚刚",
   "dock.recycle_bin": "回收站",
   "modal.smart_abort_test": "中止测试",
@@ -15407,4 +15406,6 @@ export default {
   "setc.no_answer": "没有回应",
   "setc.ascan_off_title": "关闭应用检查？",
   "setc.ascan_off_q": "不再每天检查应用镜像中的已知漏洞。",
+  "setc.saves_now": "更改会立即保存。",
+  "setc.all_settings": "所有设置",
 };

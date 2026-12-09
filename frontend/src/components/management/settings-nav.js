@@ -22,6 +22,10 @@ const LEFT = {
   'apps/performance': ['mgmt-sec-activity', 'mgmt-pane-metrics'],
 };
 
+// a page reached from the Overview's list: on a phone, Back returns to the list (setui-c)
+let fromHome = false;
+let lastWasHub = false;
+
 /** The group button that holds an entry: the entry itself for a group of one page. */
 export function groupOf(entry, root = document) {
   if (!entry) return null;
@@ -94,9 +98,61 @@ export function writeAddress(page, win = window) {
 
 /** Settings closed: its address leaves the address bar, so a reload does not open it again. */
 export function clearAddress(win = window) {
+  fromHome = false; // the next opening starts afresh: Back closes until the Overview was shown
+  lastWasHub = false;
   const loc = win.location;
   if (!loc?.hash.startsWith('#/settings')) return false;
   win.history.replaceState(win.history.state, '', loc.pathname + loc.search);
+  return true;
+}
+
+/**
+ * The line under a page's name (setui-c, SettingsPage): how its group stands, as the Overview's row
+ * says it, and "Changes save at once" on a page where every switch saves as it is changed (marked
+ * data-saves-now in the sidebar). One head, moved to the top of the open page; none on the Overview.
+ * @param {Element} entry the open page's sidebar entry
+ * @param {Element | null} group its group
+ * @param {boolean} hub the Overview is open
+ */
+export function syncPageHead(entry, group, hub, root = document) {
+  const content = root.getElementById ? root.getElementById('mgmt-content-pane') : null;
+  if (!content) return null;
+  let head = /** @type {HTMLElement | null} */ (root.getElementById('mgmt-page-head'));
+  if (!head) {
+    head = document.createElement('div');
+    head.id = 'mgmt-page-head';
+    head.className = 'mgmt-page-head';
+    const line = document.createElement('p');
+    line.className = 'mgmt-page-line';
+    const saves = document.createElement('p');
+    saves.className = 'mgmt-page-saves';
+    saves.setAttribute('data-i18n', 'setc.saves_now');
+    head.append(line, saves);
+    content.prepend(head);
+  }
+  head.hidden = hub;
+  if (hub) return head;
+  const name = /** @type {HTMLElement | null} */ (group)?.dataset.settingsGroup || '';
+  const row = name ? root.querySelector(`.mgmt-home-row[data-home-group="${name}"] .mgmt-home-row-line`) : null;
+  const line = /** @type {HTMLElement} */ (head.querySelector('.mgmt-page-line'));
+  line.textContent = row?.textContent?.trim() || '';
+  line.hidden = !line.textContent;
+  const saves = /** @type {HTMLElement} */ (head.querySelector('.mgmt-page-saves'));
+  saves.textContent = t('setc.saves_now', 'Changes save at once.');
+  saves.hidden = !entry.hasAttribute('data-saves-now');
+  return head;
+}
+
+/**
+ * Back on a phone (phone-shell.js calls the window's pageBack): a page opened from the Overview's
+ * list goes back to the list; anything else lets the phone close Settings.
+ * @returns {boolean} true when Back was handled here
+ */
+export function settingsBack(root = document) {
+  if (!fromHome || lastWasHub) return false;
+  const home = /** @type {HTMLElement | null} */ (root.querySelector(`${ITEM}[data-mgmt-target="${HUB}"]`));
+  if (!home || home.hidden) return false;
+  home.click();
   return true;
 }
 
@@ -125,6 +181,9 @@ export function syncSettingsNav(entry, root = document, win = window) {
   const icon = root.querySelector('#management-window-header .mgmt-title-ic use');
   const own = hub ? '' : group?.querySelector('.mgmt-sidebar-svg use')?.getAttribute('href');
   if (icon) icon.setAttribute('href', own || '#i-management');
+  fromHome = !hub && (lastWasHub || fromHome);
+  lastWasHub = hub;
+  syncPageHead(entry, group, hub, root);
   const page = entry.getAttribute('data-settings-page');
   if (page) writeAddress(page, win);
   return group;

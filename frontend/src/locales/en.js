@@ -208,7 +208,6 @@ export default {
   "notif.badge.disabled": "Disabled",
   "notif.saved_ok": "Notification settings saved successfully!",
   "notif.saved_short": "Saved.",
-  "notif.saved_at_once": "Changes here are saved as you make them.",
   "time.just_now": "Just now",
   "dock.recycle_bin": "Recycle Bin",
   "modal.smart_abort_test": "Abort test",
@@ -15407,4 +15406,6 @@ export default {
   "setc.no_answer": "no answer",
   "setc.ascan_off_title": "Turn off the app check?",
   "setc.ascan_off_q": "App images are no longer checked for known weaknesses each day.",
+  "setc.saves_now": "Changes save at once.",
+  "setc.all_settings": "All settings",
 };

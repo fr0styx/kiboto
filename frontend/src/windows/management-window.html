@@ -19,7 +19,7 @@
 
     <div class="smart-modal-body management-window-body">
       <aside class="mgmt-sidebar" id="mgmt-sidebar" aria-label="Management Navigation" data-i18n-aria-label="ui.management_navigation">
-        <nav class="mgmt-sidebar-nav" aria-label="Management Navigation" data-i18n-aria-label="mgmt.nav_label">
+        <nav class="mgmt-sidebar-nav" aria-label="Management Navigation" data-i18n-aria-label="mgmt.nav_label" data-side-scroll>
           <!-- Settings redesign (setui-a): Overview, then twelve groups in four clusters; a group of several pages opens
                its pages under it. Each page has its own address, #/settings/<group>/<page> (settings-nav.js) -->
           <!-- SET-20: every page, tab and setting by name (settings-search/), Ctrl/Cmd+F from anywhere in the window -->
@@ -42,7 +42,7 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="you/account" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-account" data-route="account">
               <span class="mgmt-sidebar-text" data-i18n="account.title">My account</span>
             </button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="you/look" data-mgmt-target="mgmt-sec-wallpaper" data-route="appearance">
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="you/look" data-saves-now data-mgmt-target="mgmt-sec-wallpaper" data-route="appearance">
               <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_appearance">Appearance</span>
             </button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="you/language" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-language">
@@ -66,7 +66,7 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="storage/drives" data-mgmt-target="mgmt-sec-storage" data-mgmt-pane="mgmt-pane-chassis-twin" data-route="storage">
               <span class="mgmt-sidebar-text" data-i18n="setb.page_drives">Drives and pools</span>
             </button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="storage/care" data-mgmt-target="mgmt-sec-storage" data-mgmt-pane="mgmt-pane-storage-care" data-route="drive-care">
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="storage/care" data-saves-now data-mgmt-target="mgmt-sec-storage" data-mgmt-pane="mgmt-pane-storage-care" data-route="drive-care">
               <span class="mgmt-sidebar-text" data-i18n="setb.page_care">Drive care</span>
             </button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="storage/cloud" data-mgmt-target="mgmt-sec-storage" data-mgmt-pane="mgmt-pane-storage-remotes" data-route="storage">
@@ -108,7 +108,7 @@
               <span class="mgmt-sidebar-text" data-i18n="setb.page_keys">Keys and company sign-in</span>
             </button>
           </div>
-          <button class="mgmt-sidebar-item" data-settings-group="notifications" data-settings-page="notifications/notifications" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-notifications" data-route="notifications" title="Notifications" data-i18n-title="mgmt.sidebar_notifications">
+          <button class="mgmt-sidebar-item" data-settings-group="notifications" data-settings-page="notifications/notifications" data-saves-now data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-notifications" data-route="notifications" title="Notifications" data-i18n-title="mgmt.sidebar_notifications">
             <svg class="mgmt-sidebar-svg"><use href="#i-bell"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_notifications">Notifications</span>
           </button>
@@ -542,7 +542,7 @@
                           <label class="gls-xs-bold-muted" for="window-glow-toggle" data-i18n="mgmt.window_glow_label">Window edge glow</label>
                           <label class="switch-toggle gls-size-2">
                             <input class="gls-size-3" type="checkbox" id="window-glow-toggle" aria-label="Toggle Specular Border Highlight" data-i18n-aria-label="ui.toggle_specular_border_highlight">
-                            <span class="slider-round" style="position:absolute; inset:0; background:var(--kb-glaze-15); border-radius:20px; transition:0.3s;"></span>
+                            <span class="slider-round"></span>
                           </label>
                         </div>
                         <div class="gls-xs-muted-2" data-i18n="effects.glow_desc">A thin line in your accent colour around the window in front.</div>
@@ -624,7 +624,7 @@
                     </div>
                     <label class="switch-toggle dck-size">
                       <input class="dck-size-2" type="checkbox" id="dock-magnification-toggle" checked aria-label="Toggle Dock Magnification" data-i18n-aria-label="ui.toggle_dock_magnification">
-                      <span class="slider-round" style="position:absolute; inset:0; background:var(--kb-glaze-15); border-radius:20px; transition:0.3s;"></span>
+                      <span class="slider-round"></span>
                     </label>
                   </div>
 
@@ -663,7 +663,7 @@
                     </div>
                     <label class="switch-toggle dck-size">
                       <input class="dck-size-2" type="checkbox" id="dock-autohide-toggle" aria-label="Toggle Dock Auto-Hide" data-i18n-aria-label="ui.toggle_dock_auto_hide">
-                      <span class="slider-round" style="position:absolute; inset:0; background:var(--kb-glaze-15); border-radius:20px; transition:0.3s;"></span>
+                      <span class="slider-round"></span>
                     </label>
                   </div>
                 </div>
@@ -694,7 +694,7 @@
                     </div>
                     <label class="switch-toggle scr-size">
                       <input class="scr-size-2" type="checkbox" id="screensaver-enable-toggle" checked aria-label="Toggle Screensaver Active State" data-i18n-aria-label="ui.toggle_screensaver_active_state">
-                      <span class="slider-round" style="position:absolute; inset:0; background:var(--kb-glaze-15); border-radius:20px; transition:0.3s;"></span>
+                      <span class="slider-round"></span>
                     </label>
                   </div>
 
@@ -790,7 +790,7 @@
                     </div>
                     <label class="switch-toggle scr-size">
                       <input class="scr-size-2" type="checkbox" id="screensaver-lock-toggle" aria-label="Toggle Require Password on Wake" data-i18n-aria-label="ui.toggle_require_password_on_wake">
-                      <span class="slider-round" style="position:absolute; inset:0; background:var(--kb-glaze-15); border-radius:20px; transition:0.3s;"></span>
+                      <span class="slider-round"></span>
                     </label>
                   </div>
                 </div>
@@ -2481,7 +2481,6 @@
                   <div>
                     <div class="nt-card-title" data-i18n="mgmt.notif_master_label">Send alerts</div>
                     <p class="nt-sub" id="notif-master-sentence" aria-live="polite"></p>
-                    <span class="nt-saved-note" data-i18n="notif.saved_at_once">Changes here are saved as you make them.</span>
                   </div>
                   <div class="nt-inline nt-inline--wide">
                     <button id="btn-send-test-alert" class="btn-pill-toggle" data-i18n="mgmt.notif_btn_test_all">Send a test</button>
@@ -3094,7 +3093,7 @@
                     <div class="ab-xs-bold-strong-2" id="update-progress-title" data-i18n="updates.installing">Downloading & applying update…</div>
                     <div class="ab-xs-muted-2" id="update-progress-desc" data-sample>Downloading the new version and restarting Kiboto.</div>
                     <div class="ab-box-5">
-                      <div id="update-progress-bar" style="width:60%; height:100%; background:linear-gradient(90deg, #33cdb8, #33cdb8); animation:pulse 1.2s infinite ease-in-out;"></div>
+                      <div id="update-progress-bar" style="width:60%; height:100%; background:var(--brand); animation:pulse 1.2s infinite ease-in-out;"></div>
                     </div>
                   </div>
 
@@ -3343,7 +3342,7 @@
             <div class="kb-box" id="ai-reindex-universal-strip" style="display: none; margin: 0 0 12px 0; padding: 10px 14px; box-sizing: border-box; width: 100%; z-index: 10;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: var(--kb-fs-xs); flex-wrap: wrap; gap: 8px;">
                 <div style="display: flex; align-items: center; gap: 8px;">
-                  <span class="pulsing-dot" style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#33cdb8;"></span>
+                  <span class="pulsing-dot" style="display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--brand);"></span>
                   <strong data-i18n="ai.reindex_in_progress" style="color: var(--kb-text-strong);">Reading everything again…</strong>
                   <span class="kb-muted" id="ai-reindex-univ-chunks" style="font-size: var(--kb-fs-xs);">0 / 0 chunks</span>
                   </div>
@@ -3354,7 +3353,7 @@
                 </div>
               </div>
               <div style="height: 5px; overflow: hidden;">
-                <div id="ai-reindex-univ-bar" style="height:100%; width:0%; background:linear-gradient(90deg, #33cdb8, #33cdb8); transition:width 0.3s ease;"></div>
+                <div id="ai-reindex-univ-bar" style="height:100%; width:0%; background:var(--brand); transition:width 0.3s ease;"></div>
               </div>
             </div>
             <div id="mgmt-pane-ai-chat" class="mgmt-tab-pane" style="display: none; flex-direction: column; flex: 1; min-height: 0; height: 100%; box-sizing: border-box;">

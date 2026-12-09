@@ -222,7 +222,6 @@ export default {
   "notif.badge.disabled": "Désactivé",
   "notif.saved_ok": "Paramètres de notification enregistrés avec succès !",
   "notif.saved_short": "Enregistré.",
-  "notif.saved_at_once": "Les modifications ici sont enregistrées au fur et à mesure.",
   "time.just_now": "À l'instant",
   "dock.recycle_bin": "Corbeille",
   "modal.smart_abort_test": "Interrompre le test",
@@ -15407,4 +15406,6 @@ export default {
   "setc.no_answer": "pas de réponse",
   "setc.ascan_off_title": "Désactiver la vérification des apps ?",
   "setc.ascan_off_q": "Les images des apps ne sont plus vérifiées chaque jour contre les failles connues.",
+  "setc.saves_now": "Les changements sont enregistrés aussitôt.",
+  "setc.all_settings": "Tous les réglages",
 };

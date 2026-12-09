@@ -601,7 +601,8 @@
   color: var(--kb-text-soft);
 }
 
-/* Toggle Switch Component */
+/* Toggle Switch Component: the track (setui-c: it was the same inline style on each switch in Settings) */
+.switch-toggle .slider-round { position: absolute; inset: 0; background: var(--kb-glaze-15); border-radius: 20px; transition: 0.3s; }
 .switch-toggle input:checked + .slider-round {
   background: var(--ok2) !important;
 }

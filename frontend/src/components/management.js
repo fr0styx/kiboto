@@ -47,7 +47,13 @@ import '../styles/bundles-lazy.css'; // Mission Control's own sheet loads with t
 import { wireTablists, markCurrent } from './tab-a11y.js';
 import { highlightEntry, homeEntry, mayNotOpen } from './management/sidebar-current.js';
 import { loadMovedPage } from './management/moved-pages.js';
-import { clearAddress, settingsTarget, syncSettingsNav, wireSettingsNav } from './management/settings-nav.js';
+import {
+  clearAddress,
+  settingsBack,
+  settingsTarget,
+  syncSettingsNav,
+  wireSettingsNav,
+} from './management/settings-nav.js';
 import { openFilePreviewModal } from './file-preview-modal.js';
 import {
   fetchAndRenderUpsTelemetry,
@@ -761,6 +767,8 @@ export function initManagement() {
   // on a phone the tab strip and a few wide tables scroll sideways: they say so at the edge
   watchSideScrollIn(win);
   watchTableCardsIn(win); // and on a phone the wide tables are cards (U7)
+  // on a phone, Back from a page opened from the Overview's list goes back to the list (setui-c)
+  if (win) /** @type {any} */ (win).pageBack = () => settingsBack();
   const hubView = document.getElementById('management-hub-view');
   const detailContainer = document.getElementById('management-detail-container');
   const backBtn = document.getElementById('management-back-btn');

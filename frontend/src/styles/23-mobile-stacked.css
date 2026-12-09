@@ -1089,18 +1089,17 @@
     border-right: none !important;
     border-bottom: 1px solid var(--kb-line-8) !important;
     padding: 6px 8px !important;
-    overflow-x: auto !important;
-    overflow-y: hidden !important;
-    -webkit-overflow-scrolling: touch !important;
-    scrollbar-width: none !important;
+    overflow: hidden !important; /* the strip of names scrolls, not the box: it says so (setui-c) */
   }
-  #management-modal-overlay .mgmt-sidebar::-webkit-scrollbar {
+  #management-modal-overlay .mgmt-sidebar-nav::-webkit-scrollbar {
     display: none;
   }
 
   #management-modal-overlay .mgmt-sidebar-nav {
     display: flex !important;
     flex-direction: row !important;
+    overflow-x: auto !important; /* the strip scrolls sideways, with the arrow where more is (data-side-scroll) */
+    scrollbar-width: none !important;
     gap: 5px !important;
     white-space: nowrap !important;
   }

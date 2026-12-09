@@ -217,7 +217,6 @@ export default {
   "notif.badge.disabled": "Deshabilitado",
   "notif.saved_ok": "¡Configuración de notificaciones guardada con éxito!",
   "notif.saved_short": "Guardado.",
-  "notif.saved_at_once": "Los cambios aquí se guardan al momento.",
   "time.just_now": "Hace un momento",
   "dock.recycle_bin": "Papelera de reciclaje",
   "modal.smart_abort_test": "Cancelar prueba",
@@ -15407,4 +15406,6 @@ export default {
   "setc.no_answer": "sin respuesta",
   "setc.ascan_off_title": "¿Apagar la revisión de apps?",
   "setc.ascan_off_q": "Las imágenes de apps ya no se revisan cada día en busca de fallos conocidos.",
+  "setc.saves_now": "Los cambios se guardan al momento.",
+  "setc.all_settings": "Todos los ajustes",
 };

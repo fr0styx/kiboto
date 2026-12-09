@@ -299,3 +299,9 @@
   #management-modal-overlay .mgmt-sidebar-pages { display: contents; }
   #management-modal-overlay .mgmt-sidebar-cluster { display: none; }
 }
+/* the line under a page's name (setui-c, settings-nav.js syncPageHead): how its group stands, as the
+   Overview's row says it, and "Changes save at once" where every switch saves as it changes */
+.mgmt-page-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin: 0 0 12px; }
+.mgmt-page-head[hidden], .mgmt-page-head > [hidden] { display: none; }
+.mgmt-page-line { margin: 0; flex: 1 1 16em; color: var(--kb-text-muted); font-size: var(--kb-fs-sm, 13px); overflow-wrap: anywhere; }
+.mgmt-page-saves { margin: 0 0 0 auto; color: var(--kb-text-muted); font-size: var(--kb-fs-xs); }
