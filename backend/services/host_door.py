@@ -1433,6 +1433,13 @@ def _vm_end_unit(vm_id: str, force: bool) -> bool:
     return vm_unit.end_here(vm_id, bool(force))
 
 
+def _vm_forget_unit(vm_id: str) -> bool:
+    """A deleted machine's failed units cleared (vmfixh); unit_of refuses anything but a machine id."""
+    from backend.services import vm_unit
+
+    return vm_unit.forget_here(vm_id)
+
+
 def _vm_grant_devices(usb: list[Any], pci: list[Any]) -> dict[str, list[str]]:
     """A machine's USB and PCI devices for Kiboto's user, before it starts (A6)."""
     from backend.services import vm_passthrough
@@ -1935,6 +1942,7 @@ OPERATIONS: dict[str, Operation] = {
     "vm.tpm_share": Operation(_vm_tpm_share, {"vm_id": TEXT}, max_len=64),
     "vm.release_devices": Operation(_vm_release_devices, {"keep": LIST, "drop": LIST}, max_len=64),
     "vm.end_unit": Operation(_vm_end_unit, {"vm_id": TEXT, "force": ON}, max_len=64),
+    "vm.forget_unit": Operation(_vm_forget_unit, {"vm_id": TEXT}, max_len=64),
     "vm.grant_devices": Operation(_vm_grant_devices, {"usb": LIST, "pci": LIST}, max_len=64),
     # the IOMMU flags and cards kept from the start (ADR 0013): fixed files, the admin's password
     "vm.iommu_flags": Operation(

@@ -499,6 +499,31 @@ def end(vm_id: str, force: bool) -> None:
     door.call("vm.end_unit", vm_id=vm_id, force=bool(force))
 
 
+def forget_here(vm_id: str, run: Run | None = None) -> bool:
+    """Root: a deleted machine's units leave the system's list of failed units. A machine whose
+    process failed (or that was killed) keeps a "failed" unit until its next start, and a deleted
+    machine never starts again, so kiboto-vm-<id> stayed failed for good (vmfixh). Its vTPM unit too.
+    A unit the system no longer knows answers non-zero: nothing to clear then. Never stops a unit."""
+    run = run or _run
+    for tpm in (False, True):
+        run(["systemctl", "reset-failed", f"{unit_of(vm_id, tpm)}.service"], timeout=15)
+    return True
+
+
+def forget(vm_id: str) -> None:
+    """The web process's side of forget_here, through the root service (only where machines get
+    units of their own; elsewhere there is nothing to clear). A refusal is logged, never raised:
+    the machine is deleted either way."""
+    if not in_units():
+        return
+    from backend import door
+
+    try:
+        door.call("vm.forget_unit", vm_id=vm_id)
+    except (OSError, ValueError, RuntimeError) as e:  # door.DoorError is a RuntimeError
+        logger.warning("[VM-%s] its failed unit could not be cleared: %s", vm_id, e)
+
+
 def main_pid(vm_id: str, tpm: bool = False, run: Run | None = None) -> int:
     done = (run or _run)(["systemctl", "show", "-p", "MainPID", "--value", unit_of(vm_id, tpm)], timeout=15)
     try:

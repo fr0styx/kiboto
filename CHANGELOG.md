@@ -1296,6 +1296,10 @@ Virtual machines: a Remote desktop window restored after a reload has its styles
 
 Virtual machines: dialogs take their colours from the theme, so they read well in light themes.
 
+Virtual machines: opening the screen of a machine that is not running says so instead of retrying a broken connection.
+
+Virtual machines: deleting a machine whose last run failed no longer leaves a failed system unit behind.
+
 #### Changes
 
 App Center's Installed tab says how many apps run and stop in one line, has one main button (Check for updates, or Update all) and a ⋯ menu; Clean up and the Docker networks show only with the Docker details. Each app is one Tab stop, with the arrow keys inside.

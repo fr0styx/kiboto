@@ -1565,12 +1565,16 @@ SCREEN_GONE = "The machine is not running. Start it first."  # close reason: ASC
 
 
 async def _screen_gone(websocket: WebSocket, target: dict[str, Any] | None, vm_id: str) -> bool:
-    """A machine saved as running whose process is gone: the console closes with the not-running
-    answer. Opening its screen or text console started it straight away, past the memory and device
-    checks a start makes, and for anyone who may only open screens (vmfixf, 9 Dec)."""
-    if not target or target.get("state") != "running":
-        return False
-    if await asyncio.to_thread(vm_qemu._is_qemu_process_alive, vm_id):
+    """The screen and text console open only for a machine that is on and whose process lives;
+    anything else (stopped, missing, or saved as running with its process gone, which reading the
+    list has just turned into "stopped") closes with the not-running answer, which the page shows
+    and does not retry. Opening a screen never starts a machine: that skipped the memory and device
+    checks a start makes, for anyone who may only open screens (vmfixf, vmfixh)."""
+    if (
+        target
+        and target.get("state") in vm_qemu.ALIVE_STATES
+        and await asyncio.to_thread(vm_qemu._is_qemu_process_alive, vm_id)
+    ):
         return False
     await websocket.close(code=1011, reason=SCREEN_GONE)
     return True
@@ -2187,6 +2191,7 @@ def delete_vm(
     # Sync endpoint (runs in FastAPI's threadpool); a forced stop needs no ACPI wait.
     vm_qemu._sync_cleanup_qemu_process(vm_id, force=True)
     vm_unit.drop_socket_dir(vm_id)  # its emptied socket folder in /run/kiboto-vms
+    vm_unit.forget(vm_id)  # a failed unit of a machine that will never start again stayed failed
     vms = [v for v in vms if v["id"] != vm_id]
     vm_qemu._save_vms(vms)
     from backend.services import vm_snapshots
