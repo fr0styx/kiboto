@@ -136,3 +136,22 @@ body.theme-light { --kb-toast-err: #b91c1c; --kb-toast-warn: #b45309; --kb-toast
 #confirm-toast-modal .pmt-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; border-bottom: 1px solid var(--kb-line-8); background: var(--lt-b-33cdb814, rgba(51, 205, 184, 0.08)); }
 #confirm-toast-modal .pmt-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--lt-ink-brand, var(--brand)); }
 #confirm-toast-modal .pmt-msg { font-size: var(--kb-fs-xs); color: var(--kb-text-soft); margin-bottom: 12px; line-height: 1.5; }
+
+/* "Can't reach Kiboto" banner (FE-16, connection.js): global, it can show before any window opened */
+.kb-offline-banner {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483000;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--kb-confirm-danger);
+  color: var(--kb-confirm-on);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 6px 20px var(--kb-shade-35);
+}
+.kb-offline-banner[hidden] {
+  display: none;
+}

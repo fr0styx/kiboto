@@ -984,6 +984,8 @@ Virtual machines: on ZFS, a machines' folder that already existed as a plain fol
 
 Kiboto OS: after settings are restored from the copy on the pools, the restore, each person's next sign-in and the Shared folders page say that shared folders from other computers work again once that person signs in on the web (or, with two-step sign-in, makes a new shared folders password).
 
+The "Can't reach Kiboto" banner and the sign-in screen's single sign-on and passkey buttons are styled from the first page load, not only after App Center was opened.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

@@ -264,3 +264,7 @@
 }
 #topbar-user-avatar-initial.has-picture { position: absolute; inset: 0; border-radius: 50%; }
 .kb-avatar-img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+
+/* Single sign-on and passkey buttons and the error lines on the sign-in screen (M6, sso.js) */
+.login-sso-btn { width: 100%; padding: 11px; font-size: 13px; font-weight: 700; margin-top: 10px; background: rgba(var(--c-primary-text-rgb), 0.12); }
+.login-sso-error { margin: 10px 0 0; font-size: var(--kb-fs-xs); color: var(--kb-confirm-danger-title); }

@@ -137,3 +137,15 @@ def test_the_collision_check_catches_a_real_one(tmp_path, monkeypatch):
     (tmp_path / "30-c.css").write_text(".net-btn.active { color: red; }")
     (tmp_path / "40-d.css").write_text(".wall-pill.active { color: red; }")
     assert collisions("30-c.css", "40-d.css") == []  # only the state class in common
+
+
+def test_rules_for_the_whole_page_load_with_the_page():
+    """The offline banner (connection.js) and the sign-in screen's SSO button and error lines
+    (index.html, sso.js) show before any window opened: their rules live in a global sheet, not in
+    a window's lazy sheet (they were in App Center's until 8 Dec, unstyled until it opened)."""
+    global_sheets = imports(GLOBAL)
+    lazy_sheets = set(LAZY) | {s for lazy in LAZY for s in imports(os.path.join(STYLES, lazy))}
+    for cls in ("kb-offline-banner", "login-sso-btn", "login-sso-error"):
+        homes = [n for n in os.listdir(STYLES) if n.endswith(".css") and any(cls in s for s, _ in rules(n))]
+        assert any(h in global_sheets for h in homes), f".{cls} is in no global sheet ({homes})"
+        assert not [h for h in homes if h in lazy_sheets], f".{cls} is still in a lazy sheet"
