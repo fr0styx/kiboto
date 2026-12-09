@@ -174,8 +174,9 @@ export function tabForPage(page) {
   if (page.matches('.file-manager-window')) return 'files';
   if (page.id === 'containers-manager-window') return 'all';
   if (page.id === 'notif-center-panel' || page.id === 'phone-alerts-page') return 'alerts';
-  if (page.id === 'management-window') return ['settings', 'alerts', 'all'].includes(openedFrom) ? openedFrom : 'home';
-  return openedFrom === 'all' ? 'all' : 'home'; // an app opened from All apps
+  // Settings, an app (Activity from its Settings tile) or a page an alert opened: the tab it came
+  // from; Home lit up while Activity, opened from Settings, was open
+  return ['settings', 'alerts', 'all'].includes(openedFrom) ? openedFrom : 'home';
 }
 
 function closeAllPages() {

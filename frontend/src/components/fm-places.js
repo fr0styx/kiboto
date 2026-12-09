@@ -30,7 +30,16 @@ export function getPlaces() {
  * @returns {Array<{ path: string, name: string, kind: string, place: any }>}
  */
 export function namedPlaces() {
-  if (!roots) return [];
+  return placesFrom(roots);
+}
+
+/**
+ * The named places of one /fs/roots answer (Activity names where a file is with them, as Files does).
+ * @param {any} roots
+ * @returns {Array<{ path: string, name: string, kind: string, place: any }>}
+ */
+export function placesFrom(roots) {
+  if (!roots || typeof roots !== 'object') return [];
   /** @type {Array<{ path: string, name: string, kind: string, place: any }>} */
   const out = [];
   const add = (place, name, kind) => {

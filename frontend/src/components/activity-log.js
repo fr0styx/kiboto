@@ -11,7 +11,17 @@ import { t } from '../i18n.js';
 import { formatDate } from '../format.js';
 import { html } from '../html.js';
 import { showToast, showDangerConfirm } from '../toast.js';
-import { CATEGORIES, WHEN, chipRow, drawDays, isAdmin, pressChip, stateHtml } from './activity-rows.js';
+import {
+  CATEGORIES,
+  WHEN,
+  chipRow,
+  drawDays,
+  isAdmin,
+  keptText,
+  loadPlaces,
+  pressChip,
+  stateHtml,
+} from './activity-rows.js';
 import { KibotoEventBus } from '../event-bus.js';
 
 const DAY = 86400;
@@ -36,33 +46,7 @@ export function maySeeActivity(user = /** @type {any} */ (globalThis).kibotoUser
 
 export { isAdmin };
 
-/** How long one kind of entry is kept, in words: "90 days". */
-function daysText(n) {
-  return t('actlog.days', '{n, plural, one {# day} other {# days}}', { n });
-}
-
-/**
- * The intro's second sentence, from what the server says (GET /api/activity `retention`): sign-ins
- * and changes follow KIBOTO_AUDIT_RETENTION_DAYS, 0 = until deleted. It said "a year … 90 days"
- * whatever the setting was (Activity audit).
- * @param {{ signins?: number, files?: number, events?: number } | undefined} r
- */
-export function keptText(r) {
-  if (!r) return '';
-  const files = daysText(r.files);
-  const events = daysText(r.events);
-  return r.signins
-    ? t(
-        'actlog.kept',
-        'Sign-ins and changes are kept for {signins}, file activity for {files} and system events for {events}.',
-        { signins: daysText(r.signins), files, events }
-      )
-    : t(
-        'actlog.kept_forever',
-        'Sign-ins and changes are kept until they are deleted, file activity for {files} and system events for {events}.',
-        { files, events }
-      );
-}
+export { keptText }; // the keep line lives with the rows: My activity says it in the same words
 
 /**
  * Settings → Security → Activity: the timeline opens in the Activity app, a window of its own (as
@@ -124,8 +108,10 @@ export function seenByText(readers, names) {
 }
 
 /** The "This week" card's figures, in words (GET /api/activity/summary `counts`). */
-export function weekFigures(c) {
+export function weekFigures(c, filesOnly = false) {
   if (!c) return [];
+  // a Storage admin reads file changes only: no sign-in figures, not even "0 sign-ins"
+  if (filesOnly) return [[c.files, t('actv.wk_files', 'files changed')]];
   return [
     [c.signins, t('actv.wk_signins', 'sign-ins')],
     [c.new_devices, t('actv.wk_devices', 'new devices'), c.new_devices ? 'warn' : ''],
@@ -136,8 +122,8 @@ export function weekFigures(c) {
   ];
 }
 
-export function weekCardHtml(counts, title = t('actv.this_week', 'This week')) {
-  const figures = weekFigures(counts).filter(([n], i) => i < 3 || n);
+export function weekCardHtml(counts, title = t('actv.this_week', 'This week'), filesOnly = false) {
+  const figures = weekFigures(counts, filesOnly).filter(([n], i) => i < 3 || n);
   if (!figures.length) return '';
   return html`<section class="actlog-week" aria-label="${title}"><h3 class="actlog-h">${title}</h3><ul>${figures.map(
     ([n, word, look]) => html`<li class="${look ? `is-${look}` : ''}"><b>${n || 0}</b> <span>${word}</span></li>`
@@ -280,7 +266,7 @@ export async function renderActivityLog(host = document.getElementById('activity
   async function loadWeek() {
     try {
       const res = await api.get('/api/activity/summary');
-      $('.actlog-week-mount').innerHTML = weekCardHtml(res.counts);
+      $('.actlog-week-mount').innerHTML = weekCardHtml(res.counts, undefined, Boolean(res.files_only));
     } catch {
       $('.actlog-week-mount').innerHTML = '';
     }
@@ -298,7 +284,7 @@ export async function renderActivityLog(host = document.getElementById('activity
       state.innerHTML = list.children.length ? '' : stateHtml('loading', t('actv.loading', 'Loading the activity…'));
     }
     try {
-      const res = await api.get(`/api/activity?${p}`);
+      const [res] = await Promise.all([api.get(`/api/activity?${p}`), loadPlaces()]); // places: Files' names
       if (mine !== ticket) return;
       if (res.files_only)
         $('[data-actlog-seen]').textContent = t(

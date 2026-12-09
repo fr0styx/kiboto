@@ -47,6 +47,7 @@ const WORDS = {
   'auth.proxy_sso_local_account': ['seclog.proxy_signin', '{user} signed in through the sign-in proxy'],
   'auth.session.locked': ['seclog.locked', '{user} locked the desktop'],
   'auth.session.unlocked': ['seclog.unlocked', '{user} unlocked the desktop'],
+  'auth.session.revoked': ['seclog.signed_out_one', '{user} signed out {device}'],
   'auth.smb_password': ['seclog.smb_password', '{user} set a file-sharing password'],
   'admin.account.disabled': ['seclog.admin_off', 'The built-in admin account was turned off'],
   'api_token.created': ['seclog.token_made', '{user} made an access token'],

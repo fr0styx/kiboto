@@ -14,6 +14,8 @@ import {
   mergeRepeats,
   subLine,
   folderOf,
+  keptText,
+  setActivityPlaces,
   nameOf,
   dayHeading,
   drawDays,
@@ -41,7 +43,7 @@ import {
   readersText,
   renderMyActivity,
   renderMyActivityLink,
-  signOutDevice,
+  signOutSession,
 } from '../components/my-activity.js';
 import {
   mayManageShares,
@@ -185,6 +187,23 @@ describe('Household: who reads it, the week, the kinds', () => {
     expect(box.textContent).toContain('wrong passwords');
     expect(box.querySelector('li.is-warn')).not.toBeNull();
     expect(weekCardHtml(null)).toBe('');
+    // a Storage admin reads file changes only: no "0 sign-ins / new devices / wrong passwords"
+    box.innerHTML = weekCardHtml({ files: 5 }, 'This week', true);
+    expect([...box.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['5 files changed']);
+  });
+
+  it('names where a file is as Files does: the place first, from /fs/roots', () => {
+    setActivityPlaces({
+      array: { name: 'User Array', path: '/mnt/user' },
+      shared: [{ name: 'School', path: '/mnt/user/School' }],
+      pools: [{ name: 'fast', path: '/mnt/fast' }],
+    });
+    expect(folderOf('/mnt/user/Documents/Taxes/a.pdf')).toBe('Shared folders › Documents › Taxes');
+    expect(folderOf('/mnt/user/School/Year 5/b.pdf')).toBe('School › Year 5');
+    expect(folderOf('/mnt/fast/c.txt')).toBe('fast');
+    expect(folderOf('/elsewhere/d/e.txt')).toBe('elsewhere › d');
+    setActivityPlaces(null); // a role that may not read the places: the folders under the pool
+    expect(folderOf('/mnt/user/Documents/a.pdf')).toBe('Documents');
   });
 
   it('System is a kind of its own; wider looks further back', () => {
@@ -229,10 +248,15 @@ describe('My activity', () => {
 
   it('says how long things are kept in words, from the real numbers', () => {
     expect(mineKeptText({ signins: 365, files: 90 })).toBe(
-      'Sign-ins and settings are kept for a year, file changes for 90 days. Your home folder is never recorded.'
+      'Sign-ins and changes are kept for a year, file changes for 90 days. Your home folder is never recorded.'
     );
-    expect(mineKeptText({ signins: 0, files: 30 })).toContain('until deleted');
+    expect(mineKeptText({ signins: 0, files: 30 })).toContain('kept until they are deleted, file changes for 30 days');
     expect(mineKeptText({ signins: 730, files: 180 })).toContain('two years');
+    // the household's line: the same words for the same keep times (it said "730 days")
+    expect(keptText({ signins: 730, files: 90, events: 90 })).toBe(
+      'Sign-ins and changes are kept for two years, file changes for 90 days and system events for 90 days.'
+    );
+    expect(keptText({ signins: 0, files: 30, events: 30 })).toContain('until they are deleted');
   });
 
   it('who else sees it says Storage admins see file changes only', () => {
@@ -241,7 +265,9 @@ describe('My activity', () => {
       { id: 'storage_admin', name: 'StorageAdmin', files_only: true },
     ]);
     expect(text).toContain('Administrator');
-    expect(text).toContain('Storage admin see only your file changes in shared folders.');
+    expect(text).toContain('Storage admins see only your file changes in shared folders.');
+    const custom = readersText([{ id: 'r_archive', name: 'Archivist', files_only: true }]);
+    expect(custom).toContain('People with the role Archivist see only your file changes in shared folders.');
   });
 
   it('a person’s own settings come with defaults and are saved with their account', async () => {
@@ -301,24 +327,42 @@ describe('My activity', () => {
     expect(asks).not.toHaveBeenCalled();
   });
 
-  it('"Sign out that device" asks, then signs out every session of that device', async () => {
+  it('"Sign out that device" ends the one session that sign-in made, never others of the same kind', async () => {
+    /** @type {any} */ (globalThis).kibotoUser = { ...VIEWER, preferences: {} };
     const asks = silence();
     const del = vi.spyOn(api, 'delete').mockResolvedValue({});
-    vi.spyOn(api, 'get').mockResolvedValue({
-      sessions: [
-        { session_id_hash: 'a', user_agent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1' },
-        { session_id_hash: 'b', user_agent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1' },
-        { session_id_hash: 'c', is_current: true, user_agent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1' },
-      ],
+    const phone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1';
+    const sessions = [
+      { session_id_hash: 'aaaa1111aaaa1111', user_agent: phone },
+      { session_id_hash: 'bbbb2222bbbb2222', user_agent: phone }, // another phone of the same make
+      { session_id_hash: 'cccc3333cccc3333', is_current: true, user_agent: phone },
+    ];
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      const u = String(url);
+      if (u === '/api/activity/mine/attention')
+        return {
+          new_devices: [
+            { key: 's:7', ts: NOW, device: 'Safari on iPhone', session: 'bbbb2222bbbb2222' },
+            { key: 's:8', ts: NOW, device: 'Safari on iPhone', session: '' }, // signed out already
+          ],
+        };
+      if (u === '/api/auth/sessions') return { sessions };
+      return { items: [], next: null, readers: [], retention: { signins: 365, files: 90 } };
     });
-    const { deviceName } = await import('../device-name.js');
-    const name = deviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1');
-    const after = vi.fn();
-    expect(await signOutDevice(name, after)).toBe(2);
+    const host = document.createElement('div');
+    document.body.append(host);
+    await renderMyActivity(host);
+    await vi.waitFor(() => expect(host.querySelectorAll('.actlog-look-item')).toHaveLength(2));
+    const buttons = host.querySelectorAll('[data-signout-session]');
+    expect(buttons).toHaveLength(1); // the one already signed out offers a new password instead
+    /** @type {HTMLElement} */ (buttons[0]).click();
+    await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1));
+    expect(del).toHaveBeenCalledWith('/api/auth/sessions/bbbb2222bbbb2222');
     expect(asks).toHaveBeenCalledTimes(1);
-    expect(del.mock.calls.map(([u]) => u)).toEqual(['/api/auth/sessions/a', '/api/auth/sessions/b']);
-    expect(after).toHaveBeenCalled();
-    expect(await signOutDevice('A toaster')).toBe(0); // gone already: told, nothing asked
+    await vi.waitFor(() => expect(host.querySelector('[data-look="s:7"]')).toBeNull());
+    expect(await signOutSession('aaaa1111aaaa1111', 'Safari on iPhone')).toBe(true);
+    expect(del).toHaveBeenLastCalledWith('/api/auth/sessions/aaaa1111aaaa1111');
+    host.remove();
   });
 
   it('a kid gets a plain list: a week on top, no devices, places or "This wasn’t me"', async () => {
@@ -342,7 +386,7 @@ describe('My activity', () => {
     expect(host.querySelector('.actlog-notme')).toBeNull();
     expect(get.mock.calls.some(([u]) => String(u) === '/api/auth/sessions')).toBe(false);
     await vi.waitFor(() => expect(host.querySelector('.actlog-look-item')).not.toBeNull());
-    expect(host.querySelector('[data-signout-device]')).toBeNull();
+    expect(host.querySelector('[data-signout-session]')).toBeNull();
     expect(host.querySelector('.actlog-look')?.textContent).not.toContain('outside');
     expect(kidWeekHtml(null)).toBe('');
   });

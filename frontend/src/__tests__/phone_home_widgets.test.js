@@ -55,5 +55,9 @@ describe('phone Home is a home screen with widgets; Settings has the tiles', () 
     const mw = document.createElement('div');
     mw.id = 'management-window';
     expect(tabForPage(mw)).toBe('settings');
+    // an app a Settings tile opens (Activity) stays under Settings, not Home
+    const app = document.createElement('div');
+    app.id = 'activity-window';
+    expect(tabForPage(app)).toBe('settings');
   });
 });

@@ -3,6 +3,7 @@
  * the reader's language, who, from which device and address, what set it off, and the stored
  * fields when it is opened (backend/services/activity_timeline.py gives the entries).
  */
+import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { formatDate, formatDateTime, formatTime } from '../format.js';
 import { html } from '../html.js';
@@ -11,6 +12,7 @@ import { deviceLabel } from '../device-name.js';
 import { actionLabel } from './file-activity.js';
 import { eventView } from '../event-view.js';
 import { dayLabel } from './events.js';
+import { placesFrom } from './fm-places.js';
 import '../styles/activity-lazy.css'; // the timeline's own sheet loads with the first activity screen
 
 export const CATEGORIES = ['signins', 'settings', 'files', 'apps', 'storage', 'system'];
@@ -76,10 +78,83 @@ export function areaWord(area) {
   return t(`actlog.area.${area}`, AREAS[area] || area || AREAS.other);
 }
 
-/** Where a file is, in the reader's words: "Shared › School" for /mnt/user/Shared/School/a.pdf
- *  (the pool and share roots and the file itself left out). */
+/** How long entries are kept, in words: "a year", "two years", "90 days". */
+export function keepWords(days) {
+  if (days === 365) return t('actv.a_year', 'a year');
+  if (days === 730) return t('actv.two_years', 'two years');
+  return t('actlog.days', '{n, plural, one {# day} other {# days}}', { n: days });
+}
+
+/**
+ * The keep line, the same words in My activity and the household's (GET /api/activity and
+ * /mine `retention`; signins 0 = until deleted). They had said "kept for 730 days" in one and "two
+ * years" in the other, and "settings" for what the other called "changes".
+ * @param {{ signins?: number, files?: number, events?: number } | undefined} r
+ * @param {boolean} [mine] My activity: no system events, and the home folder is never recorded
+ */
+export function keptText(r, mine = false) {
+  if (!r) return '';
+  const files = keepWords(r.files || 90);
+  const events = keepWords(r.events || r.files || 90);
+  const signins = r.signins ? keepWords(r.signins) : '';
+  if (mine)
+    return signins
+      ? t(
+          'actv.mine_kept',
+          'Sign-ins and changes are kept for {signins}, file changes for {files}. Your home folder is never recorded.',
+          { signins, files }
+        )
+      : t(
+          'actv.mine_kept_forever',
+          'Sign-ins and changes are kept until they are deleted, file changes for {files}. Your home folder is never recorded.',
+          { files }
+        );
+  return signins
+    ? t(
+        'actlog.kept',
+        'Sign-ins and changes are kept for {signins}, file changes for {files} and system events for {events}.',
+        { signins, files, events }
+      )
+    : t(
+        'actlog.kept_forever',
+        'Sign-ins and changes are kept until they are deleted, file changes for {files} and system events for {events}.',
+        { files, events }
+      );
+}
+
+/** @type {Array<{ path: string, name: string }>} Files' named places, from /fs/roots */
+let places = [];
+/** @type {Promise<void> | null} */
+let placesAsked = null;
+
+/** Files' places by name, asked once per page: a role that may not read them gets the plain
+ *  folder names instead. Resolves when the rows can be drawn. */
+export function loadPlaces() {
+  placesAsked ||= api
+    .get('/api/fs/roots')
+    .then((roots) => setActivityPlaces(roots))
+    .catch(() => {});
+  return placesAsked;
+}
+
+/** Keeps the places of one /fs/roots answer (tests hand them in). */
+export function setActivityPlaces(roots) {
+  places = placesFrom(roots);
+  placesAsked = Promise.resolve();
+}
+
+/** Where a file is, in the reader's words, as Files names it: "Shared folders › Documents" for
+ *  /mnt/user/Documents/a.pdf, "School › Year 5" inside a shared folder School (the file itself left
+ *  out); without Files' places, the folders under the pool ("Documents"). */
 export function folderOf(path) {
-  const parts = String(path || '')
+  const p = String(path || '');
+  const at = places.find((n) => p.startsWith(`${n.path}/`));
+  if (at) {
+    const rest = p.slice(at.path.length).split('/').filter(Boolean);
+    rest.pop();
+    return [at.name, ...rest].join(' › ');
+  }
+  const parts = p
     .replace(/^\/mnt\/(user|[^/]+)\//, '')
     .split('/')
     .filter(Boolean);

@@ -13,7 +13,18 @@ import { formatDateTime } from '../format.js';
 import { html } from '../html.js';
 import { showToast, showDangerConfirm } from '../toast.js';
 import { deviceName } from '../device-name.js';
-import { WHEN, chipRow, drawDays, isAdmin, placeWord, pressChip, stateHtml, timeText } from './activity-rows.js';
+import {
+  WHEN,
+  chipRow,
+  drawDays,
+  isAdmin,
+  keptText,
+  loadPlaces,
+  placeWord,
+  pressChip,
+  stateHtml,
+  timeText,
+} from './activity-rows.js';
 
 export const CHIPS = [
   ['', 'actlog.cat.any', 'Everything'],
@@ -42,6 +53,15 @@ export function roleName(r) {
   return ROLE_NAMES[r.id] ? t(ROLE_NAMES[r.id][0], ROLE_NAMES[r.id][1]) : r.name;
 }
 
+/** The people of a role as the subject of a sentence: "Storage admins" (a role's name is one
+ *  person's title: "Storage admin see …" read wrong), "people with the role Archivist" for others. */
+export function peopleOf(r) {
+  if (r.id === 'storage_admin') return t('actv.people_storage_admin', 'Storage admins');
+  return t('actv.people_role', 'people with the role {role}', { role: roleName(r) });
+}
+
+const capitalized = (s) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
+
 /**
  * Who else sees a person's entries, as the server lists the roles (GET /api/activity/mine
  * `readers`): all of them (audit:read), or only file changes in shared folders (`files_only`,
@@ -51,7 +71,7 @@ export function roleName(r) {
 export function readersText(readers) {
   if (!readers?.length) return '';
   const all = readers.filter((r) => !r.files_only).map(roleName);
-  const files = readers.filter((r) => r.files_only).map(roleName);
+  const files = readers.filter((r) => r.files_only).map(peopleOf);
   const out = [];
   if (all.length)
     out.push(
@@ -59,7 +79,9 @@ export function readersText(readers) {
     );
   if (files.length)
     out.push(
-      t('actv.mine_files', '{roles} see only your file changes in shared folders.', { roles: files.join(', ') })
+      t('actv.mine_files', '{roles} see only your file changes in shared folders.', {
+        roles: capitalized(files.join(', ')),
+      })
     );
   out.push(t('actv.mine_nobody', 'Nobody can change or delete it, you included.'));
   return out.join(' ');
@@ -210,6 +232,8 @@ export function attentionItems(att, ok = [], { plain = false } = {}) {
         key: d.key,
         kind: 'device',
         device: plain ? '' : d.device,
+        // the session that sign-in made, while it is signed in ('' once it is not)
+        session: plain ? '' : String(d.session || ''),
         title: t('actv.look_device', "You signed in on a device this NAS hadn't seen before"),
         sub: [plain ? '' : d.device, timeText(d.ts), place(d)].filter(Boolean).join(' · '),
       });
@@ -234,8 +258,8 @@ function lookHtml(items) {
         <div class="actlog-actions">
           <button type="button" class="btn-pill-toggle" data-ok="${i.key}">${t('actv.was_me', 'This was me')}</button>
           ${
-            i.kind === 'device' && i.device
-              ? html`<button type="button" class="btn-pill-toggle is-danger" data-signout-device="${i.device}">${t('actv.sign_out_device', 'Sign out that device')}</button>`
+            i.kind === 'device' && i.session
+              ? html`<button type="button" class="btn-pill-toggle is-danger" data-signout-session="${i.session}" data-device="${i.device}">${t('actv.sign_out_device', 'Sign out that device')}</button>`
               : html`<button type="button" class="btn-pill-toggle" data-go="password">${t('actv.change_pw', 'Change password')}</button>`
           }
         </div>
@@ -267,21 +291,7 @@ export function devicesHtml(sessions) {
 }
 
 /** The words under the list: how long entries are kept, and that the home folder never is. */
-export function mineKeptText(r) {
-  const years = (d) =>
-    d === 365
-      ? t('actv.a_year', 'a year')
-      : d === 730
-        ? t('actv.two_years', 'two years')
-        : t('actlog.days', '{n, plural, one {# day} other {# days}}', { n: d });
-  const signins = r?.signins ? years(r.signins) : t('actv.until_deleted', 'until deleted');
-  const files = years(r?.files || 90);
-  return t(
-    'actv.mine_kept',
-    'Sign-ins and settings are kept for {signins}, file changes for {files}. Your home folder is never recorded.',
-    { signins, files }
-  );
-}
+export const mineKeptText = (r) => keptText(r || {}, true);
 
 /**
  * @param {HTMLElement | null} host
@@ -342,7 +352,7 @@ export async function renderMyActivity(host = document.getElementById('my-activi
     }
     let res;
     try {
-      res = await api.get(`/api/activity/mine?${p}`);
+      [res] = await Promise.all([api.get(`/api/activity/mine?${p}`), loadPlaces()]); // places: Files' names
     } catch (err) {
       if (mine !== ticket) return;
       list.removeAttribute('aria-busy');
@@ -438,24 +448,25 @@ function notMeHtml() {
     </div>`;
 }
 
-/** Signs out every session of this account on a device of that kind, after asking. */
-export async function signOutDevice(device, after = () => {}) {
-  const { sessions } = await api.get('/api/auth/sessions');
-  const hits = (sessions || []).filter((s) => !s.is_current && deviceName(s.user_agent) === device);
-  if (!hits.length) {
-    showToast(t('actv.device_gone', 'That device is not signed in any more.'), 'info');
-    return 0;
-  }
-  return new Promise((resolve) =>
+/** Signs out the one session a sign-in made, after asking: never another session of the same kind
+ *  of device (two phones of the same make are two devices). Resolves whether it was signed out. */
+export function signOutSession(session, device, after = () => {}) {
+  return new Promise((resolve, reject) =>
     showDangerConfirm(
       t('actv.sign_out_device', 'Sign out that device'),
       t('actv.sign_out_device_q', '{device} will have to sign in again. Sign it out?', { device }),
       async () => {
-        for (const s of hits) await api.delete(`/api/auth/sessions/${encodeURIComponent(s.session_id_hash)}`);
+        try {
+          await api.delete(`/api/auth/sessions/${encodeURIComponent(session)}`);
+        } catch (err) {
+          reject(err);
+          return;
+        }
         showToast(t('actv.signed_out', '{device} is signed out', { device }), 'success');
         after();
-        resolve(hits.length);
-      }
+        resolve(true);
+      },
+      () => resolve(false)
     )
   );
 }
@@ -500,10 +511,16 @@ async function onMineClick(el, { f, load, loadSide, state, before }) {
     el.closest('.actlog-look-item')?.remove();
     return saveMyPrefs({ ok: keep }).catch(() => {});
   }
-  const device = /** @type {HTMLElement | null} */ (el.closest('[data-signout-device]'))?.dataset.signoutDevice;
   const failed = () =>
     showToast(t('users.sign_out_failed', 'That device could not be signed out. Try again.'), 'error');
-  if (device) return signOutDevice(device, loadSide).catch(failed);
+  const that = /** @type {HTMLElement | null} */ (el.closest('[data-signout-session]'));
+  if (that) {
+    const done = () => {
+      that.closest('.actlog-look-item')?.remove();
+      loadSide();
+    };
+    return signOutSession(that.dataset.signoutSession || '', that.dataset.device || '', done).catch(failed);
+  }
   const one = /** @type {HTMLElement | null} */ (el.closest('[data-signout]'))?.dataset.signout;
   if (one) {
     await api.delete(`/api/auth/sessions/${encodeURIComponent(one)}`).catch(failed);

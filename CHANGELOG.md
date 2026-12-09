@@ -1360,6 +1360,16 @@ The virtual machine host page spells virtualization the US way and explains plai
 
 The auto-lock time you choose on the lock screen is now saved for everyone, not only administrators, and follows you to your other browsers.
 
+My activity: "Sign out that device" signs out only the sign-in it is about, not every other device of the same kind.
+
+Activity names the device that was signed out ("Sam signed out Safari on iPhone").
+
+Activity for Storage admins: the week shows only files changed, the who-sees line reads correctly, and a file's place is named as Files names it.
+
+Activity says how long entries are kept in the same words in My activity and Household.
+
+Activity on phones: every choice and switch is easy to tap, one Back button, and the tab bar no longer lights Home while Activity is open.
+
 #### Changes
 
 App Center's Installed tab says how many apps run and stop in one line, has one main button (Check for updates, or Update all) and a ⋯ menu; Clean up and the Docker networks show only with the Docker details. Each app is one Tab stop, with the arrow keys inside.

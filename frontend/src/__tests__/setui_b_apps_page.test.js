@@ -111,7 +111,7 @@ describe('Settings › Apps', () => {
     click('kib');
     expect(w.openKibWindow).toHaveBeenCalledWith('settings');
     click('activity');
-    expect(w.openManagementWindow).toHaveBeenCalledWith('mgmt-sec-system-group', 'activity-settings-mount');
+    expect(emit).toHaveBeenCalledWith('app:open', { id: 'activity', view: 'settings' });
     click('performance');
     expect(w.openManagementSection).toHaveBeenCalledWith('performance');
     click('vm');

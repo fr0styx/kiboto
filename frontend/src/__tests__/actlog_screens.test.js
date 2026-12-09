@@ -211,7 +211,7 @@ describe('Activity screen', () => {
     await vi.waitFor(() =>
       expect(host.querySelector('[data-actlog-seen]')?.textContent).toContain('file changes only')
     );
-    expect(host.querySelector('[data-actlog-kept]')?.textContent).toContain('365 days');
+    expect(host.querySelector('[data-actlog-kept]')?.textContent).toContain('a year'); // 365 days, in the words My activity uses too
     // older page
     const older = /** @type {HTMLButtonElement} */ (host.querySelector('.actlog-older'));
     expect(older.hidden).toBe(false);

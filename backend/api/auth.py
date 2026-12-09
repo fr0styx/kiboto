@@ -4,6 +4,7 @@ import hmac
 import ipaddress
 import json
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -492,9 +493,11 @@ def _build_session_response(
     ua = request.headers.get("user-agent", "")
     from backend.services import known_devices
 
-    known_devices.signed_in(user, ip, ua, method)  # before the session exists: it is not yet "known"
     previous = known_devices.previous_signin(user["id"])  # before this one is logged
     token = create_session(user["username"], is_remembered=remember_me, ip=ip, user_agent=ua)
+    # after the session exists, so the record names it: "Sign out this device" ends that one session,
+    # never every session of the same kind of device (a first run counts this device as known itself)
+    known_devices.signed_in(user, ip, ua, method, session=hashlib.sha256(token.encode("utf-8")).hexdigest())
     record_successful_login(user["id"], ip)
 
     log_security_event(
@@ -2421,6 +2424,9 @@ def get_my_active_sessions(request: Request):
     return {"sessions": sessions}
 
 
+SESSION_ID = re.compile(r"[0-9a-f]{12,64}")
+
+
 @router.delete("/auth/sessions/{session_id_hash}")
 def revoke_specific_session(session_id_hash: str, request: Request):
     user = _get_authenticated_user(request)
@@ -2428,9 +2434,25 @@ def revoke_specific_session(session_id_hash: str, request: Request):
         return error_response(401, "Not authenticated.")
     refuse_unless_person(user)
 
-    from backend.users_db import revoke_session_by_hash
+    # one session by its id: at least 12 hex characters, so a short or wildcard id can never match
+    # several sessions (the store matches the start of the id)
+    if not SESSION_ID.fullmatch(session_id_hash):
+        return error_response(400, "That is not a session id.")
+    from backend.services.known_devices import describe
+    from backend.users_db import list_user_sessions, revoke_session_by_hash
 
-    revoke_session_by_hash(session_id_hash, user["id"])
+    target = next((s for s in list_user_sessions(user["id"]) if s["session_id_hash"].startswith(session_id_hash)), None)
+    if revoke_session_by_hash(session_id_hash, user["id"]) and target is not None:
+        # the record names the device that was signed out, not the one that did it
+        log_security_event(
+            "auth.session.revoked",
+            "success",
+            actor_id=user["id"],
+            actor_username=user["username"],
+            actor_ip=_client_ip(request),
+            actor_user_agent=request.headers.get("user-agent", ""),
+            details={"device": describe(str(target.get("user_agent") or ""))},
+        )
     return {"status": "ok"}
 
 

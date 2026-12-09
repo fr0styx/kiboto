@@ -269,6 +269,58 @@ def test_needs_a_look_finds_new_devices_and_repeated_wrong_passwords(client):
     assert wrong["count"] == 3 and wrong["address"] == "192.0.2.40" and wrong["outside"] is False
 
 
+PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Safari/604.1"
+
+
+def _sessions_of(uid):
+    from backend.users_db import list_user_sessions
+
+    return sorted(s["session_id_hash"] for s in list_user_sessions(uid))
+
+
+def test_sign_out_that_device_ends_the_one_session_that_sign_in_made(client, monkeypatch):
+    import hashlib
+
+    from backend.services import known_devices
+
+    monkeypatch.setattr(known_devices, "tell_person", lambda *a, **k: None)
+    headers, user = _signed_in("ax_den")
+    uid = user["id"]
+    known_devices.note_signin(uid, "192.0.2.30", "Mozilla/5.0 Firefox/133.0")  # Firefox is known
+    phones = [create_user_session(uid, "ax_den", ip="192.0.2.31", user_agent=PHONE) for _ in range(2)]
+    ids = [hashlib.sha256(t.encode("utf-8")).hexdigest() for t in phones]
+    # the second phone (the same make as the first) is the sign-in the record is about
+    assert known_devices.signed_in(user, "192.0.2.31", PHONE, "password", session=ids[1]) is True
+    with users_db_session() as conn:
+        said = json.loads(
+            conn.execute(
+                "SELECT details_json FROM security_audit_log WHERE event_type = 'auth.login.new_device'"
+            ).fetchone()[0]
+        )
+    assert said["session"] == ids[1][: known_devices.SESSION_PART]
+    look = client.get("/api/activity/mine/attention", headers=headers).json()["new_devices"]
+    assert [d["session"] for d in look] == [ids[1]]
+
+    assert client.delete(f"/api/auth/sessions/{ids[1]}", headers=headers).status_code == 200
+    left = _sessions_of(uid)
+    assert ids[1] not in left and ids[0] in left and len(left) == 2  # the other phone and this browser stay
+    with users_db_session() as conn:
+        row = conn.execute(
+            "SELECT details_json FROM security_audit_log WHERE event_type = 'auth.session.revoked'"
+        ).fetchone()
+    assert json.loads(row[0])["device"] == known_devices.describe(PHONE)  # the device signed out, by name
+    assert client.get("/api/activity/mine/attention", headers=headers).json()["new_devices"][0]["session"] == ""
+
+
+def test_a_short_or_wildcard_session_id_signs_out_nothing(client):
+    headers, user = _signed_in("ax_jo2")
+    create_user_session(user["id"], "ax_jo2", ip="192.0.2.32", user_agent=PHONE)
+    before = _sessions_of(user["id"])
+    for bad in ("a", "%25", "abc", "zzzzzzzzzzzzzzzz"):
+        assert client.delete(f"/api/auth/sessions/{bad}", headers=headers).status_code == 400, bad
+    assert _sessions_of(user["id"]) == before
+
+
 def test_two_wrong_passwords_are_not_a_problem_and_others_see_nothing_of_mine(client):
     headers, user = _signed_in("ax_alex")
     for n in range(2):

@@ -139,3 +139,14 @@
   .actlog-tags { flex-direction: column; align-items: flex-end; }
   .actapp-body { padding: 10px 12px 16px; }
 }
+
+/* a finger on any screen size: every choice, switch and fold is a 44 px target (radios and checkboxes
+   were 22 px, their labels 32 px) */
+@media (pointer: coarse) {
+  .actset-row, .actset-choice, .actset-line .kb-toggle, .actlog-checks label, label.actlog-checks { min-height: 44px; }
+  .kb-toggle.actset-row, .actlog-checks label, label.actlog-checks { display: flex; align-items: center; }
+  .actlog-ways-box > summary, .actlog-tech > summary, .actlog-dl > summary { min-height: 44px; box-sizing: border-box; padding-block: 12px; }
+}
+
+/* the phone's page bar has its own ‹ Back (it leaves Settings first, win.pageBack): one Back, not two */
+body.phone-shell .actapp-back { display: none; }

@@ -86,7 +86,7 @@ export const APP_ROWS = [
     name: () => t('actapp.title', 'Activity'),
     what: () => t('setb.app_activity', 'How long activity is kept, a copy on a syslog server, and alerts'),
     route: 'security',
-    open: () => w().openManagementWindow?.('mgmt-sec-system-group', 'activity-settings-mount'), // Security, scrolled to it
+    open: viewOf('activity', 'settings'), // the gear in the Activity window
   },
   {
     id: 'drive-health',

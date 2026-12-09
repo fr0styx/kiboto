@@ -189,7 +189,10 @@ def activity_summary(
     entries by kind, failed sign-ins and sign-ins from a new device."""
     if f.since is None:
         f.since = time.time() - 7 * 86400
-    return {"since": f.since, "counts": activity_timeline.summary(_limit(f, principal))}
+    counts = activity_timeline.summary(_limit(f, principal))
+    if files_only(principal):  # a Storage admin: file changes only, no sign-in figures (not even 0)
+        return {"since": f.since, "counts": {"files": counts.get("files", 0)}, "files_only": True}
+    return {"since": f.since, "counts": counts}
 
 
 @router.get("/activity/export", dependencies=[AUDIT])

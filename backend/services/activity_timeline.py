@@ -784,6 +784,12 @@ def attention(user_id: str, now: float, days: int = 14) -> dict[str, Any]:
                 "AND timestamp >= ? ORDER BY id DESC LIMIT 200",
                 (user_id, *FAILED_SIGNINS, now - 7 * 86400),
             ).fetchall()
+            live = [
+                str(r[0])
+                for r in conn.execute(
+                    "SELECT session_id_hash FROM sessions WHERE user_id = ? AND expires_at > ?", (user_id, now)
+                )
+            ]
     except sqlite3.Error as e:  # the security log not made yet: nothing needs a look
         logger.warning("[Activity] Needs a look could not read the security log: %s", e)
         return out
@@ -793,6 +799,10 @@ def attention(user_id: str, now: float, days: int = 14) -> dict[str, Any]:
         except ValueError:
             said = {}
         ip = str(ip or "")
+        # the session that sign-in made, while it is still signed in: "Sign out this device" ends
+        # that one session and no other ('' for an older record or one already signed out)
+        part = str(said.get("session") or "")
+        session = next((h for h in live if part and h.startswith(part)), "")
         out["new_devices"].append(
             {
                 "key": f"s:{rid}",
@@ -800,6 +810,7 @@ def attention(user_id: str, now: float, days: int = 14) -> dict[str, Any]:
                 "device": str(said.get("device") or "") or describe(str(ua or "")),
                 "address": ip,
                 "outside": bool(said["outside"]) if "outside" in said else outside_home(ip),
+                "session": session,
             }
         )
     if len(bad) >= 3:

@@ -189,8 +189,13 @@ def tell_person(username: str, device: str, ip: str) -> None:
     threading.Thread(target=_send, name="new-device-push", daemon=True).start()
 
 
-def signed_in(user: dict[str, Any], ip: str, user_agent: str, method: str) -> bool:
-    """Called for every successful sign-in. True when it came from a new kind of device."""
+# how much of a session id the record keeps: enough to find that one session, never the whole id
+SESSION_PART = 16
+
+
+def signed_in(user: dict[str, Any], ip: str, user_agent: str, method: str, session: str = "") -> bool:
+    """Called for every successful sign-in. True when it came from a new kind of device. `session` is
+    the new session's id: the record keeps its start, so My activity can sign out that one session."""
     try:
         new = note_signin(str(user["id"]), ip, user_agent)
     except (sqlite3.Error, OSError):  # a locked or unreadable database must not stop a sign-in
@@ -207,7 +212,12 @@ def signed_in(user: dict[str, Any], ip: str, user_agent: str, method: str) -> bo
         actor_username=user["username"],
         actor_ip=ip,
         actor_user_agent=user_agent,
-        details={"device": new["device"], "outside": new["outside"], "method": method},
+        details={
+            "device": new["device"],
+            "outside": new["outside"],
+            "method": method,
+            **({"session": session[:SESSION_PART]} if session else {}),
+        },
     )
     tell_person(str(user["username"]), new["device"], ip)
     return True

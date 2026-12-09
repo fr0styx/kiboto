@@ -78,10 +78,10 @@ describe('a row’s stored fields', () => {
 describe('how long entries are kept', () => {
   it('follows the server’s numbers', () => {
     expect(keptText({ signins: 30, files: 90, events: 90 })).toBe(
-      'Sign-ins and changes are kept for 30 days, file activity for 90 days and system events for 90 days.'
+      'Sign-ins and changes are kept for 30 days, file changes for 90 days and system events for 90 days.'
     );
     expect(keptText({ signins: 0, files: 90, events: 1 })).toBe(
-      'Sign-ins and changes are kept until they are deleted, file activity for 90 days and system events for 1 day.'
+      'Sign-ins and changes are kept until they are deleted, file changes for 90 days and system events for 1 day.'
     );
     expect(keptText(undefined)).toBe('');
   });
