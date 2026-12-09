@@ -1086,6 +1086,8 @@ Files' search has Person and Label filters, and "Inside files" replaces the Name
 
 Files says when a folder is still opening, and an empty folder offers Upload and New folder where you may add files.
 
+Settings › You holds your own things: My account, Appearance, Language and time, and My notifications. Children and guests see only You.
+
 #### Changed
 
 Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.
@@ -1197,6 +1199,8 @@ Files' side panel is grouped into Home, Pinned, Views and Storage, with the Recy
 The folder Files last showed and its open tabs now follow you to every browser you sign in to.
 
 Files' search shows where it looks (this folder or everywhere); searching everywhere uses the index only, so no drive wakes.
+
+Settings' sidebar is in twelve groups (You, People, Storage, Shared folders, Backup, Apps, Network, Away from home, Security, Notifications, Hardware & power, System); each page has its own address and Back returns to the page before.
 
 #### Fixed
 

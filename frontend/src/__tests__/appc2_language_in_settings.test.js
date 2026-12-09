@@ -4,6 +4,7 @@ import path from 'node:path';
 import { CALENDAR_IDS, SUBPANE_MAP } from '../components/management.js';
 
 const html = fs.readFileSync(path.resolve(__dirname, '../windows/management-window.html'), 'utf8');
+const nav = () => html.slice(html.indexOf('<nav class="mgmt-sidebar-nav"'), html.indexOf('</nav>'));
 
 /** The markup of one element, its <div> tags balanced. */
 function element(id) {
@@ -20,7 +21,8 @@ describe('Time, Language & Region lives in Settings (APP-C)', () => {
   it('its tab and pane are in Settings, not in Appearance', () => {
     const settings = element('mgmt-sec-system-group');
     const appearance = element('mgmt-sec-wallpaper');
-    expect(settings).toContain('data-tab-target="mgmt-pane-language"');
+    // its page in the sidebar, You › Language and time (setui-a): the card's tab strip is gone
+    expect(nav()).toContain('data-mgmt-pane="mgmt-pane-language"');
     expect(settings).toContain('id="mgmt-pane-language"');
     expect(appearance).not.toContain('mgmt-pane-language');
     expect(element('mgmt-pane-security')).not.toContain('mgmt-pane-language');

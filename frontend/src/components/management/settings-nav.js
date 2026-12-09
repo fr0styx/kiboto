@@ -1,0 +1,147 @@
+/**
+ * The Settings sidebar as groups (setui-a): Overview, then twelve groups; a group of several pages opens
+ * its pages under it. Every page has its own address, #/settings/<group>/<page> (the Overview:
+ * #/settings/overview), written to the address bar as the person moves (Back comes back), and every
+ * older name of a page (a route, a section or pane id, a notification's link) lands on the page that
+ * holds it now, because the sidebar's markup names the section and pane of each page
+ * (management-window.html, data-settings-page).
+ */
+import { t } from '../../i18n.js';
+import { EMPTY_GROUP, mark, tidyHeadings } from '../../hide-marks.js';
+
+const ITEM = '.mgmt-sidebar-item';
+const PATH = /^[a-z]+(?:\/[a-z]+)?$/;
+const HUB = 'management-hub-view';
+
+/** The group button that holds an entry: the entry itself for a group of one page. */
+export function groupOf(entry, root = document) {
+  if (!entry) return null;
+  if (entry.hasAttribute('data-settings-group')) return entry;
+  const pages = entry.closest('.mgmt-sidebar-pages');
+  return pages ? root.querySelector(`${ITEM}[aria-controls="${pages.id}"]`) : null;
+}
+
+/** The pages of a group, in order; a group of one page is its own page. */
+export function pagesOf(group, root = document) {
+  if (!group) return [];
+  if (group.hasAttribute('data-settings-page')) return [group];
+  const box = root.getElementById ? root.getElementById(group.getAttribute('aria-controls') || '') : null;
+  return box ? /** @type {HTMLElement[]} */ (Array.from(box.querySelectorAll(`${ITEM}[data-settings-page]`))) : [];
+}
+
+/** The first page of a group this person may open (a page their rights or the machine hide is passed). */
+export function firstPage(group, root = document) {
+  const pages = pagesOf(group, root);
+  return pages.find((p) => !p.hidden) || null;
+}
+
+/**
+ * The sidebar entry for an address: 'storage/drives', a group alone ('storage', its first page), or
+ * 'overview'. Null for a name the sidebar does not have.
+ */
+export function pageEntry(path, root = document) {
+  const p =
+    String(path || '')
+      .replace(/^settings\/?/, '')
+      .replace(/\/$/, '') || 'overview';
+  if (!PATH.test(p)) return null;
+  const exact = root.querySelector(`${ITEM}[data-settings-page="${p}"]`);
+  if (exact) return /** @type {HTMLElement} */ (exact);
+  if (p.includes('/')) return pageEntry(p.split('/')[0], root); // a page that moved within its group
+  return firstPage(root.querySelector(`${ITEM}[data-settings-group="${p}"]`), root);
+}
+
+/**
+ * What a Settings address opens: { hub } for the Overview, else the section and pane of its page.
+ * Null when `id` is not an address (an old section or pane id: showSection maps those itself).
+ * @returns {{hub: boolean, section: string, pane: string | null} | null}
+ */
+export function settingsTarget(id, root = document) {
+  const s = String(id || '');
+  if (s !== HUB && !s.startsWith('settings/')) return null;
+  const entry = s === HUB ? null : pageEntry(s, root);
+  const section = entry?.dataset.mgmtTarget || HUB;
+  return { hub: section === HUB, section, pane: entry?.dataset.mgmtPane || null };
+}
+
+/** The address of a page as the address bar shows it. */
+export const addressOf = (page) => `#/settings/${page || 'overview'}`;
+
+/** Writes the open page's address. Moving between Settings pages goes on the history, so Back comes
+ *  back; the first page after opening replaces the address that opened it (an older link such as
+ *  #/storage). On a phone the phone's own Back handles the steps (phone-shell.js), so it is replaced. */
+export function writeAddress(page, win = window) {
+  const hash = addressOf(page);
+  const loc = win.location;
+  if (!loc || loc.hash === hash) return false;
+  const phone = win.document?.body?.classList.contains('phone-shell');
+  if (!phone && loc.hash.startsWith('#/settings')) win.history.pushState(null, '', hash);
+  else win.history.replaceState(win.history.state, '', hash);
+  return true;
+}
+
+/** Settings closed: its address leaves the address bar, so a reload does not open it again. */
+export function clearAddress(win = window) {
+  const loc = win.location;
+  if (!loc?.hash.startsWith('#/settings')) return false;
+  win.history.replaceState(win.history.state, '', loc.pathname + loc.search);
+  return true;
+}
+
+/**
+ * The open page's group stands out and shows its pages; the others fold. The window's title is the
+ * page's name as the sidebar says it ("Connections"; Settings on the Overview), and its icon the
+ * group's. The address bar follows. A page with no entry of its own changes nothing here.
+ * @param {Element | null} entry the open page's sidebar entry (the Overview's for the Overview)
+ */
+export function syncSettingsNav(entry, root = document, win = window) {
+  if (!entry) return null;
+  const group = groupOf(entry, root);
+  root.querySelectorAll(`${ITEM}[data-settings-group]`).forEach((g) => {
+    const open = g === group;
+    g.classList.toggle('is-open', open);
+    const box = g.getAttribute('aria-controls');
+    if (!box) return;
+    g.setAttribute('aria-expanded', String(open));
+    const pages = root.getElementById ? root.getElementById(box) : null;
+    if (pages) pages.hidden = !open;
+  });
+  const hub = entry.getAttribute('data-mgmt-target') === HUB;
+  const title = root.getElementById ? root.getElementById('management-header-title-text') : null;
+  const name = hub ? t('mgmt.title', 'Settings') : entry.querySelector('.mgmt-sidebar-text')?.textContent?.trim();
+  if (title && name) title.textContent = name;
+  const icon = root.querySelector('#management-window-header .mgmt-title-ic use');
+  const own = hub ? '' : group?.querySelector('.mgmt-sidebar-svg use')?.getAttribute('href');
+  if (icon) icon.setAttribute('href', own || '#i-management');
+  const page = entry.getAttribute('data-settings-page');
+  if (page) writeAddress(page, win);
+  return group;
+}
+
+/** A group whose pages are all hidden (rights, a part the machine lacks) is hidden too, and a cluster
+ *  line with nothing under it goes. */
+export function syncGroups(root = document) {
+  root.querySelectorAll(`${ITEM}[data-settings-group][aria-controls]`).forEach((g) => {
+    const empty = !pagesOf(g, root).some((p) => !p.hidden);
+    if (g.hasAttribute(EMPTY_GROUP) !== empty) mark(g, EMPTY_GROUP, empty);
+  });
+  tidyHeadings(root);
+}
+
+/** A click on a group of several pages opens its first page; the groups follow the pages' rights. */
+export function wireSettingsNav(root = document) {
+  const nav = root.querySelector('.mgmt-sidebar-nav');
+  if (!nav || nav.hasAttribute('data-groups-wired')) return false;
+  nav.setAttribute('data-groups-wired', '');
+  nav.querySelectorAll(`${ITEM}[data-settings-group][aria-controls]`).forEach((g) => {
+    g.addEventListener('click', () => firstPage(g, root)?.click());
+  });
+  syncGroups(root);
+  if (typeof MutationObserver === 'function') {
+    // a page shown or hidden later (the session's rights, This machine on Kiboto OS) shows or hides its group
+    new MutationObserver((records) => {
+      if (records.some((r) => /** @type {Element} */ (r.target).matches?.('[data-settings-page]'))) syncGroups(root);
+    }).observe(nav, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  }
+  return true;
+}

@@ -190,7 +190,14 @@ export function extractSettingsIndex(html) {
       pane: attr(el, 'data-mgmt-pane') || '',
       route: attr(el, 'data-route') || '',
       words: words(el),
+      group: words(groupOf(el) || el), // the sidebar's group (setui-a): "Security" for its page "Connections"
+      el,
     }));
+  // the group button of a page under it (aria-controls names the pages' box), or the page itself
+  function groupOf(el) {
+    const box = up(el, (p) => hasClass(p, 'mgmt-sidebar-pages'));
+    return box ? inWin.find((b) => attr(b, 'aria-controls') === attr(box, 'id')) : null;
+  }
   const tabs = inWin
     .filter((el) => hasClass(el, 'mgmt-inner-tab'))
     .map((el) => ({
@@ -224,6 +231,8 @@ export function extractSettingsIndex(html) {
       tw[1],
       tab?.route || page.route,
       tab?.flags || 0,
+      page.group[0] === page.words[0] ? '' : page.group[0],
+      page.group[0] === page.words[0] ? '' : page.group[1],
     ]);
     placeIdx.set(id, out.places.length - 1);
     return out.places.length - 1;
@@ -251,7 +260,14 @@ export function extractSettingsIndex(html) {
     out.entries.push([kind, w[0], w[1], d?.[0] || '', d?.[1] || '', at, anchor, flags]);
   };
 
-  for (const page of pages) add('p', page.words, place(page.target, page.pane || page.target), null, null);
+  // the sidebar's entries in order: each page, and each group of several pages, found as its first page
+  for (const el of inWin.filter((x) => hasClass(x, 'mgmt-sidebar-item'))) {
+    const page = pages.find((p) => p.el === el);
+    if (page) add('p', page.words, place(page.target, page.pane || page.target), null, null);
+    const box = attr(el, 'aria-controls') && byId.get(attr(el, 'aria-controls'));
+    const first = box && pages.find((p) => up(p.el, (x) => x === box));
+    if (first) add('p', words(el), place(first.target, first.pane || first.target), null, null);
+  }
   for (const tab of tabs) {
     const first = byId.get(tab.panes[0]);
     if (tab.words && first) add('t', tab.words, where(kids(first).find(isEl) || first), null, null);

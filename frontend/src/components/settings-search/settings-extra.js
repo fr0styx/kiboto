@@ -141,7 +141,7 @@ export const SYNONYMS = {
   'snmp.title': 'snmp, librenms, zabbix, prtg',
   'guard.title': 'ransomware, canary, blocked addresses',
   'actlog.syslog_title': 'syslog, log server, audit',
-  'mgmt.subtab_language': 'time zone, timezone, ntp, clock, locale, language',
+  'setx.language': 'time zone, timezone, ntp, clock, locale, language, region',
   'machine.clock': 'ntp, time server, clock',
   'mgmt.screensaver_sec_title': 'screensaver, idle, lock',
   'look.mode': 'dark mode, light mode, night',

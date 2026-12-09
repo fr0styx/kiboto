@@ -14,6 +14,7 @@ import {
   loadSecurityPane,
   loadNotificationsPane,
   loadConnectionsPane,
+  loadMyAlertsPane,
 } from './management/admin-panes.js';
 import { kibPaneFor, loadKibExtras, mayManageKib } from './management/kib-access.js';
 
@@ -45,6 +46,7 @@ import '../styles/management-lazy.css';
 import '../styles/bundles-lazy.css'; // Mission Control's own sheet loads with this code (ARC-12)
 import { wireTablists, markCurrent } from './tab-a11y.js';
 import { highlightEntry, homeEntry, mayNotOpen } from './management/sidebar-current.js';
+import { clearAddress, settingsTarget, syncSettingsNav, wireSettingsNav } from './management/settings-nav.js';
 import { openFilePreviewModal } from './file-preview-modal.js';
 import {
   fetchAndRenderUpsTelemetry,
@@ -887,6 +889,7 @@ export function initManagement() {
         _unbindMgmtTrap = null;
       }
       DockManager.unregister('management');
+      clearAddress(); // a reload does not open Settings again (setui-a)
     };
     closeBtn.addEventListener('click', handleClose);
     closeBtn.addEventListener('touchend', handleClose);
@@ -915,6 +918,8 @@ export function initManagement() {
       b.classList.toggle('active', b.dataset.mgmtTarget === 'management-hub-view');
     });
     markCurrent(document.querySelectorAll('.mgmt-sidebar-item'), (b) => b.dataset.mgmtTarget === 'management-hub-view');
+    // the window's title, the groups folded and #/settings/overview in the address bar (setui-a)
+    syncSettingsNav(document.querySelector('.mgmt-sidebar-item[data-mgmt-target="management-hub-view"]'));
     document.querySelectorAll('.mgmt-detail-card').forEach((c) => (c.style.display = 'none'));
     if (detailContainer) {
       detailContainer.classList.remove('ai-active');
@@ -1021,6 +1026,8 @@ export function initManagement() {
       import('./firewall-card.js').then((m) => m.renderFirewallCard()).catch(() => {}); // firewall (audit A13)
     } else if (paneId === 'mgmt-pane-notifications') {
       loadNotificationsPane();
+    } else if (paneId === 'mgmt-pane-my-alerts') {
+      loadMyAlertsPane(); // You › My notifications (setui-a)
     } else if (paneId === 'mgmt-pane-connections') {
       loadConnectionsPane();
     } else if (paneId === 'mgmt-pane-account') {
@@ -1265,6 +1272,12 @@ export function initManagement() {
       KibotoEventBus.emit('app:open', { id: 'calendar' });
       return false;
     }
+    const asked = settingsTarget(targetId); // an address, #/settings/<group>/<page>, or the Overview (setui-a)
+    if (asked?.hub) {
+      showHub();
+      return true;
+    }
+    if (asked) [targetId, specificPane] = [asked.section, asked.pane];
     KibotoEventBus.emit('mgmt:page-shown');
     const earlyStyle = document.getElementById('kiboto-mgmt-early-style');
     if (earlyStyle) earlyStyle.remove();
@@ -1406,6 +1419,7 @@ export function initManagement() {
 
     if (titleText) titleText.textContent = sectionName;
     titleIconOf(targetId);
+    syncSettingsNav(currentEntry); // the group's name and icon, its pages open, the page's address
 
     const parentCard = document.getElementById(targetId);
     if (parentCard) {
@@ -1530,6 +1544,7 @@ export function initManagement() {
     });
   });
 
+  wireSettingsNav(); // the groups of several pages open their first; a group with no page left hides
   wireSettingsSearch(win); // "Search settings" (SET-20): its code loads when the field is first used
   installAdvancedSwitch(); // "Show advanced tools": expert details and tools; it hides no page (X1)
   installSidebarGroups();

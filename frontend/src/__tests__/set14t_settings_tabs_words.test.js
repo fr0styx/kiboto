@@ -11,7 +11,8 @@ const html = readFileSync('frontend/src/windows/management-window.html', 'utf8')
 
 describe('the four Settings tabs carry no fixed English (SET-14)', () => {
   it('the 2FA button and the uptime heading are translated', () => {
-    expect(html).toMatch(/id="mgmt-tab-account"[\s\S]*?data-i18n="account.title"/); // the 2FA shortcut became My account (SET-19)
+    // the 2FA shortcut became My account (SET-19), a page of You (setui-a)
+    expect(html).toMatch(/data-settings-page="you\/account"[\s\S]*?data-i18n="account.title"/);
     expect(html).toContain('data-i18n="mw.uptime_caps"');
     expect(html).not.toContain('>Configure 2FA');
   });

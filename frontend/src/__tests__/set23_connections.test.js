@@ -28,7 +28,7 @@ describe('Connections, an Advanced page (SET-23, Settings decision 8)', () => {
     expect(d.getElementById('mgmt-pane-account')?.querySelector('#acc-open-connections')).not.toBeNull();
     const item = /** @type {HTMLElement} */ (d.querySelector('.mgmt-sidebar-item[data-route="connections"]'));
     expect(item.dataset.mgmtPane).toBe('mgmt-pane-connections');
-    expect(item.dataset.group).toBe('advanced');
+    expect(item.dataset.settingsPage).toBe('security/connections'); // a page of Security until setui-b splits it
   });
 
   it('#/connections opens it', () => {

@@ -71,7 +71,7 @@ describe('Unified Configuration Backup & Restore System', () => {
     expect(html).not.toContain('data-layout-card-id="sec-language"');
 
     // Appearance tab must contain Language sub-tab button and pane
-    expect(html).toContain('data-tab-target="mgmt-pane-language"');
+    expect(html).toContain('data-mgmt-pane="mgmt-pane-language"'); // You › Language and time (setui-a)
     expect(html).toContain('id="mgmt-pane-language"');
     expect(html).toContain('id="mgmt-lang-select"');
   });

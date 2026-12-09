@@ -1,5 +1,5 @@
 <!-- Mission Control: inserted into the page when first needed (FE-04, frontend/src/management-dom.js) -->
-<div id="management-modal-overlay" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="management-header-title-text" style="display: none;">
+<div id="management-modal-overlay" class="smart-modal-backdrop" role="region" aria-labelledby="management-header-title-text" style="display: none;">
   <div class="smart-modal-window management-window" id="management-window">
 
     <div class="smart-modal-header management-window-header" id="management-window-header">
@@ -20,7 +20,8 @@
     <div class="smart-modal-body management-window-body">
       <aside class="mgmt-sidebar" id="mgmt-sidebar" aria-label="Management Navigation" data-i18n-aria-label="ui.management_navigation">
         <nav class="mgmt-sidebar-nav" aria-label="Management Navigation" data-i18n-aria-label="mgmt.nav_label">
-          <!-- SET-17/18 (X1, X2): the sidebar as approved; Files, Apps and Kib's chat open as windows of their own -->
+          <!-- Settings redesign (setui-a): Overview, then twelve groups in four clusters; a group of several pages opens
+               its pages under it. Each page has its own address, #/settings/<group>/<page> (settings-nav.js) -->
           <!-- SET-20: every page, tab and setting by name (settings-search/), Ctrl/Cmd+F from anywhere in the window -->
           <div class="mgmt-sidebar-search" role="search">
             <label class="mgmt-search-label" for="mgmt-search-input" title="Search settings" data-i18n-title="mgmt.sidebar_search">
@@ -29,88 +30,117 @@
             </label>
             <input type="search" id="mgmt-search-input" class="mgmt-search-input" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-keyshortcuts="Control+F Meta+F" autocomplete="off" spellcheck="false" placeholder="Search settings" data-i18n-placeholder="mgmt.sidebar_search">
           </div>
-          <button class="mgmt-sidebar-item active" aria-current="page" data-mgmt-target="management-hub-view" title="Overview" data-i18n-title="mgmt.sidebar_overview">
+          <button class="mgmt-sidebar-item active" aria-current="page" data-mgmt-target="management-hub-view" data-settings-page="overview" title="Overview" data-i18n-title="mgmt.sidebar_overview">
             <svg class="mgmt-sidebar-svg"><use href="#i-grid"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_overview">Overview</span>
           </button>
-          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-activity" data-route="performance" title="Performance" data-i18n-title="mgmt.sidebar_activity">
-            <svg class="mgmt-sidebar-svg"><use href="#i-cpu"/></svg>
-            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_activity">Performance</span>
+          <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="you" aria-expanded="false" aria-controls="mgmt-pages-you" title="You" data-i18n-title="setx.you">
+            <svg class="mgmt-sidebar-svg"><use href="#i-sliders"/></svg>
+            <span class="mgmt-sidebar-text" data-i18n="setx.you">You</span>
           </button>
-          <div class="mgmt-sidebar-category" data-i18n="mgmt.cat_files_backups">Files &amp; backups</div>
-          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-storage" data-route="storage" title="Storage" data-i18n-title="mgmt.sidebar_storage">
+          <div class="mgmt-sidebar-pages" id="mgmt-pages-you" role="group" hidden>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="you/account" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-account" data-route="account">
+              <span class="mgmt-sidebar-text" data-i18n="account.title">My account</span>
+            </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="you/look" data-mgmt-target="mgmt-sec-wallpaper" data-route="appearance">
+              <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_appearance">Appearance</span>
+            </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="you/language" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-language">
+              <span class="mgmt-sidebar-text" data-i18n="setx.language">Language and time</span>
+            </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="you/alerts" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-my-alerts">
+              <span class="mgmt-sidebar-text" data-i18n="setx.my_alerts">My notifications</span>
+            </button>
+          </div>
+          <div class="mgmt-sidebar-category mgmt-sidebar-cluster" role="separator"></div>
+          <button class="mgmt-sidebar-item" data-settings-group="people" data-settings-page="people/people" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-users" data-route="people" title="People" data-i18n-title="mgmt.sidebar_people">
+            <svg class="mgmt-sidebar-svg"><use href="#i-users"/></svg>
+            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_people">People</span>
+          </button>
+          <button class="mgmt-sidebar-item" data-settings-group="storage" data-settings-page="storage/drives" data-mgmt-target="mgmt-sec-storage" data-route="storage" title="Storage" data-i18n-title="mgmt.sidebar_storage">
             <svg class="mgmt-sidebar-svg"><use href="#i-disk"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_storage">Storage</span>
             <span class="mgmt-sidebar-badge" id="mgmt-sidebar-storage-badge" data-sample style="display: none;">Drives</span>
           </button>
-          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-shares" data-mgmt-pane="mgmt-pane-storage-shares" data-route="shares" title="Shared folders" data-i18n-title="mgmt.sidebar_shared_folders">
-            <svg class="mgmt-sidebar-svg"><use href="#i-net"/></svg>
+          <button class="mgmt-sidebar-item" data-settings-group="folders" data-settings-page="folders/folders" data-mgmt-target="mgmt-sec-shares" data-mgmt-pane="mgmt-pane-storage-shares" data-route="shares" title="Shared folders" data-i18n-title="mgmt.sidebar_shared_folders">
+            <svg class="mgmt-sidebar-svg"><use href="#i-storage"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_shared_folders">Shared folders</span>
           </button>
-          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-backups" data-route="backup" title="Backup" data-i18n-title="mgmt.sidebar_backup">
+          <button class="mgmt-sidebar-item" data-settings-group="backup" data-settings-page="backup/backup" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-backups" data-route="backup" title="Backup" data-i18n-title="mgmt.sidebar_backup">
             <svg class="mgmt-sidebar-svg"><use href="#i-save"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_backup">Backup</span>
           </button>
-          <div class="mgmt-sidebar-category" data-i18n="mgmt.cat_people_access">People &amp; access</div>
-          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-users" data-route="users" title="People" data-i18n-title="mgmt.sidebar_people">
-            <svg class="mgmt-sidebar-svg"><use href="#i-users"/></svg>
-            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_people">People</span>
+          <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="apps" aria-expanded="false" aria-controls="mgmt-pages-apps" title="Apps" data-i18n-title="setx.apps">
+            <svg class="mgmt-sidebar-svg"><use href="#i-chip"/></svg>
+            <span class="mgmt-sidebar-text" data-i18n="setx.apps">Apps</span>
           </button>
-          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-away" data-mgmt-pane="mgmt-pane-network-wireguard" data-route="away" title="Away from home" data-i18n-title="mgmt.sidebar_away">
-            <svg class="mgmt-sidebar-svg"><use href="#i-globe"/></svg>
-            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_away">Away from home</span>
-          </button>
-          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-notifications" data-route="notifications" title="Notifications" data-i18n-title="mgmt.sidebar_notifications">
-            <svg class="mgmt-sidebar-svg"><use href="#i-bell"/></svg>
-            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_notifications">Notifications</span>
-          </button>
-          <div class="mgmt-sidebar-category" data-i18n="mgmt.cat_this_nas">This NAS</div>
-          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-ai" data-route="ai" title="Kib" data-i18n-title="mgmt.sidebar_kib">
-            <svg class="mgmt-sidebar-svg"><use href="#i-kib"/></svg>
-            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_kib">Kib</span>
-            <span class="mgmt-sidebar-badge" id="mgmt-sidebar-ai-badge" translate="no">NPU/GPU</span>
-          </button>
-          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-wallpaper" data-route="appearance" title="Appearance" data-i18n-title="mgmt.sidebar_appearance">
-            <svg class="mgmt-sidebar-svg"><use href="#i-screen"/></svg>
-            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_appearance">Appearance</span>
-          </button>
-          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-ups" data-route="power" title="Power" data-i18n-title="mgmt.sidebar_ups">
-            <svg class="mgmt-sidebar-svg"><use href="#i-bolt"/></svg>
-            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_ups">Power</span>
-            <span class="mgmt-sidebar-badge" id="mgmt-sidebar-ups-badge" data-sample style="display: none;">Power</span>
-          </button>
-          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-security" data-route="security" title="Security" data-i18n-title="mgmt.sidebar_security">
-            <svg class="mgmt-sidebar-svg"><use href="#i-shield"/></svg>
-            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_security">Security</span>
-            <span class="mgmt-sidebar-badge alert-badge" id="mgmt-sidebar-sec-badge" style="display: none;">!</span>
-          </button>
-          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-about" data-route="general" title="General" data-i18n-title="mgmt.sidebar_general">
-            <svg class="mgmt-sidebar-svg"><use href="#i-management"/></svg>
-            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_general">General</span>
-            <span class="mgmt-sidebar-badge" id="mgmt-sidebar-update-badge" hidden data-i18n="updates.mark">Update</span>
-          </button>
-          <button type="button" class="mgmt-sidebar-category mgmt-sidebar-group-toggle" id="mgmt-advanced-group" aria-expanded="true" data-group-toggle="advanced">
-            <span data-i18n="mgmt.cat_advanced">Advanced</span>
-            <svg class="mgmt-group-chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
-          </button>
-          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-network" data-route="network" data-group="advanced" title="Network" data-i18n-title="mgmt.sidebar_network">
+          <div class="mgmt-sidebar-pages" id="mgmt-pages-apps" role="group" hidden>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="apps/kib" data-mgmt-target="mgmt-sec-ai" data-route="ai">
+              <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_kib">Kib</span>
+              <span class="mgmt-sidebar-badge" id="mgmt-sidebar-ai-badge" translate="no">NPU/GPU</span>
+            </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="apps/vms" data-mgmt-target="mgmt-sec-vms" data-route="vms">
+              <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_vms">Virtual machines</span>
+              <span class="mgmt-sidebar-badge" id="mgmt-sidebar-vms-badge" style="display: none;">0 VMs</span>
+            </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="apps/performance" data-mgmt-target="mgmt-sec-activity" data-route="performance">
+              <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_activity">Performance</span>
+            </button>
+          </div>
+          <div class="mgmt-sidebar-category mgmt-sidebar-cluster" role="separator"></div>
+          <button class="mgmt-sidebar-item" data-settings-group="network" data-settings-page="network/network" data-mgmt-target="mgmt-sec-network" data-route="network" title="Network" data-i18n-title="mgmt.sidebar_network">
             <svg class="mgmt-sidebar-svg"><use href="#i-net"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_network">Network</span>
             <span class="mgmt-sidebar-badge" id="mgmt-sidebar-net-badge" data-sample style="display: none;">—</span>
           </button>
-          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-hardware" data-route="hardware" data-group="advanced" title="Hardware" data-i18n-title="mgmt.sidebar_hardware">
-            <svg class="mgmt-sidebar-svg"><use href="#i-sliders"/></svg>
-            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_hardware">Hardware</span>
+          <button class="mgmt-sidebar-item" data-settings-group="away" data-settings-page="away/away" data-mgmt-target="mgmt-sec-away" data-mgmt-pane="mgmt-pane-network-wireguard" data-route="away" title="Away from home" data-i18n-title="mgmt.sidebar_away">
+            <svg class="mgmt-sidebar-svg"><use href="#i-globe"/></svg>
+            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_away">Away from home</span>
           </button>
-          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-vms" data-route="vms" data-group="advanced" title="Virtual machines" data-i18n-title="mgmt.sidebar_vms">
-            <svg class="mgmt-sidebar-svg"><use href="#i-vm"/></svg>
-            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_vms">Virtual machines</span>
-            <span class="mgmt-sidebar-badge" id="mgmt-sidebar-vms-badge" style="display: none;">0 VMs</span>
+          <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="security" aria-expanded="false" aria-controls="mgmt-pages-security" title="Security" data-i18n-title="mgmt.sidebar_security">
+            <svg class="mgmt-sidebar-svg"><use href="#i-shield"/></svg>
+            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_security">Security</span>
+            <span class="mgmt-sidebar-badge alert-badge" id="mgmt-sidebar-sec-badge" style="display: none;">!</span>
           </button>
-          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-connections" data-route="connections" data-group="advanced" title="Connections" data-i18n-title="mgmt.sidebar_connections">
-            <svg class="mgmt-sidebar-svg"><use href="#i-key"/></svg>
-            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_connections">Connections</span>
+          <div class="mgmt-sidebar-pages" id="mgmt-pages-security" role="group" hidden>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/security" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-security" data-route="security">
+              <span class="mgmt-sidebar-text" data-i18n="setx.security_check">Protection and sign-in</span>
+            </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/connections" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-connections" data-route="connections">
+              <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_connections">Connections</span>
+            </button>
+          </div>
+          <button class="mgmt-sidebar-item" data-settings-group="notifications" data-settings-page="notifications/notifications" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-notifications" data-route="notifications" title="Notifications" data-i18n-title="mgmt.sidebar_notifications">
+            <svg class="mgmt-sidebar-svg"><use href="#i-bell"/></svg>
+            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_notifications">Notifications</span>
           </button>
+          <div class="mgmt-sidebar-category mgmt-sidebar-cluster" role="separator"></div>
+          <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="hardware" aria-expanded="false" aria-controls="mgmt-pages-hardware" title="Hardware &amp; power" data-i18n-title="setx.hardware">
+            <svg class="mgmt-sidebar-svg"><use href="#i-bolt"/></svg>
+            <span class="mgmt-sidebar-text" data-i18n="setx.hardware">Hardware &amp; power</span>
+          </button>
+          <div class="mgmt-sidebar-pages" id="mgmt-pages-hardware" role="group" hidden>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/hardware" data-mgmt-target="mgmt-sec-hardware" data-route="hardware">
+              <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_hardware">Hardware</span>
+            </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/power" data-mgmt-target="mgmt-sec-ups" data-route="power">
+              <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_ups">Power</span>
+              <span class="mgmt-sidebar-badge" id="mgmt-sidebar-ups-badge" data-sample style="display: none;">Power</span>
+            </button>
+          </div>
+          <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="system" aria-expanded="false" aria-controls="mgmt-pages-system" title="System" data-i18n-title="setx.system">
+            <svg class="mgmt-sidebar-svg"><use href="#i-management"/></svg>
+            <span class="mgmt-sidebar-text" data-i18n="setx.system">System</span>
+            <span class="mgmt-sidebar-badge" id="mgmt-sidebar-update-badge" hidden data-i18n="updates.mark">Update</span>
+          </button>
+          <div class="mgmt-sidebar-pages" id="mgmt-pages-system" role="group" hidden>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/about" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-about" data-route="general">
+              <span class="mgmt-sidebar-text" data-i18n="mgmt.subtab_about">About &amp; updates</span>
+            </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" id="mgmt-tab-machine" data-settings-page="system/machine" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-machine" data-route="machine" data-admin-only hidden>
+              <span class="mgmt-sidebar-text" data-i18n="machine.title">This machine</span>
+            </button>
+          </div>
         </nav>
       </aside>
 
@@ -2264,46 +2294,7 @@
           </div>
 
           <div id="mgmt-sec-system-group" class="mgmt-detail-card" style="display: none;">
-            <div class="mgmt-sticky-subnav">
-              <div class="mgmt-inner-tabs" role="tablist">
-                <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-account" id="mgmt-tab-account" data-route="account">
-                  <svg class="ic ic-14"><use href="#i-users"/></svg>
-                  <span data-i18n="account.title">My account</span>
-                </button>
-                <button class="mgmt-inner-tab active" role="tab" aria-selected="true" data-tab-target="mgmt-pane-security" id="mgmt-tab-security">
-                  <svg class="ic ic-14"><use href="#i-chip"/></svg>
-                  <span data-i18n="mgmt.subtab_security">Security</span>
-                </button>
-                <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-users" id="mgmt-tab-users">
-                  <svg class="ic ic-14"><use href="#i-users"/></svg>
-                  <span data-i18n="mgmt.subtab_users">Users & roles</span>
-                </button>
-                <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-backups" id="mgmt-tab-backups" data-route="backup">
-                  <svg class="ic ic-14"><use href="#i-storage"/></svg>
-                  <span data-i18n="mgmt.subtab_backups">Backups & recovery</span>
-                </button>
-                <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-notifications" id="mgmt-tab-notifications">
-                  <svg class="ic ic-14"><use href="#i-bell"/></svg>
-                  <span data-i18n="mgmt.subtab_notifications">Notifications & alerts</span>
-                </button>
-                <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-language" id="mgmt-tab-language">
-                <svg class="ic ic-14"><use href="#i-globe"/></svg>
-                <span data-i18n="mgmt.subtab_language">Time, language and region</span>
-              </button>
-                <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-connections" id="mgmt-tab-connections" data-route="connections">
-                  <svg class="ic ic-14"><use href="#i-key"/></svg>
-                  <span data-i18n="mgmt.sidebar_connections">Connections</span>
-                </button>
-                <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-machine" id="mgmt-tab-machine" data-route="machine" data-admin-only hidden>
-                  <svg class="ic"><use href="#i-chip"/></svg>
-                  <span data-i18n="machine.title">This machine</span>
-                </button>
-                <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-about" id="mgmt-tab-about">
-                  <svg class="ic ic-14"><use href="#i-globe"/></svg>
-                  <span data-i18n="mgmt.subtab_about">About & updates</span>
-                </button>
-              </div>
-            </div>
+            <!-- its panes are pages of their own in the sidebar (setui-a): You, People, Backup, Security, Notifications, System -->
             <!-- My account (SET-19 stage 3, decision X4): a person's own sign-in things, for every role -->
             <div id="mgmt-pane-account" class="mgmt-tab-pane" style="display: none;">
               <div class="mgmt-card-intro">
@@ -2591,8 +2582,6 @@
                   </div>
                 </section>
 
-                <div id="push-device-card" class="kb-card kb-card--boxed"></div>
-
                 <div class="nt-section-head nt-section-head--tight" data-i18n="mgmt.notif_channels_title" data-admin-only>Where alerts go</div>
                 <div class="nt-rows" data-admin-only>
                   <div class="notif-channel-card nt-card nt-row">
@@ -2711,11 +2700,6 @@
                   </div>
                   <p class="nt-hint nt-moved"><span data-i18n="dhh.notif_moved">Drive alerts, the monthly drive report and the drive temperature limits are in Drive health's own settings.</span> <button type="button" class="btn-pill-toggle is-small" id="notif-open-drive-settings" data-action="open-drive-health-settings" data-i18n="dhh.notif_open">Open Drive health settings</button></p>
                 </div>
-                <section class="my-alerts-card" aria-labelledby="my-alerts-title">
-                  <h4 id="my-alerts-title" class="my-alerts-title" data-i18n="alerts.mine_title">My alerts</h4>
-                  <p class="my-alerts-note" data-i18n="alerts.mine_desc">Alerts just for you, on your own phone or e-mail, about the things you care about.</p>
-                  <div id="my-alerts-mount"></div>
-                </section>
 
                 <!-- 5. How often, the limits folded under Fine-tune -->
                 <section class="digest-card" aria-labelledby="digest-title" data-admin-only>
@@ -2756,6 +2740,21 @@
                   <div id="frigate-events-mount"></div>
                 </section>
 
+              </div>
+            </div>
+            <!-- My notifications (setui-a): what reaches this person, under You; the household's alerts stay on Notifications -->
+            <div id="mgmt-pane-my-alerts" class="mgmt-tab-pane">
+              <div class="mgmt-card-intro">
+                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-bell"/></svg> <span data-i18n="setx.my_alerts">My notifications</span></div>
+                <div class="mgmt-card-intro-desc" data-i18n="setx.my_alerts_desc">Notifications on this device and the alerts that come just to you.</div>
+              </div>
+              <div class="mgmt-detail-body">
+                <div id="push-device-card" class="kb-card kb-card--boxed"></div>
+                <section class="my-alerts-card" aria-labelledby="my-alerts-title">
+                  <h4 id="my-alerts-title" class="my-alerts-title" data-i18n="alerts.mine_title">My alerts</h4>
+                  <p class="my-alerts-note" data-i18n="alerts.mine_desc">Alerts just for you, on your own phone or e-mail, about the things you care about.</p>
+                  <div id="my-alerts-mount"></div>
+                </section>
               </div>
             </div>
             <!-- Connections (SET-23, Settings decision 8): what other software uses to reach Kiboto; an Advanced page -->

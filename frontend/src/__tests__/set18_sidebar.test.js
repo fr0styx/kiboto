@@ -9,40 +9,32 @@ import { canOpen } from '../route-access.js';
 const html = readFileSync(resolve(__dirname, '../windows/management-window.html'), 'utf8');
 const nav = () => html.slice(html.indexOf('<nav class="mgmt-sidebar-nav"'), html.indexOf('</nav>'));
 
-describe('the sidebar (SET-18)', () => {
-  it('has the approved entries in order, Files, Apps and Calendar gone (Calendar is its own app)', () => {
+describe('the sidebar (SET-18; regrouped by setui-a)', () => {
+  it('has Overview and the twelve groups in order, in four clusters; Files, Apps and Calendar are apps of their own', () => {
     const keys = [...nav().matchAll(/class="mgmt-sidebar-text" data-i18n="([a-z_.]+)"/g)].map((m) => m[1]);
     // the first row is the search field (SET-20), not an entry
     expect(nav().indexOf('id="mgmt-search-input"')).toBeLessThan(nav().indexOf('mgmt-sidebar-item'));
-    expect(keys).toEqual([
-      'mgmt.sidebar_overview',
-      'mgmt.sidebar_activity',
-      'mgmt.sidebar_storage',
-      'mgmt.sidebar_shared_folders',
-      'mgmt.sidebar_backup',
-      'mgmt.sidebar_people',
-      'mgmt.sidebar_away',
-      'mgmt.sidebar_notifications',
-      'mgmt.sidebar_kib',
-      'mgmt.sidebar_appearance',
-      'mgmt.sidebar_ups', // Power is for every admin, outside Advanced
-      'mgmt.sidebar_security',
-      'mgmt.sidebar_general',
-      'mgmt.sidebar_network',
-      'mgmt.sidebar_hardware',
-      'mgmt.sidebar_vms',
-      'mgmt.sidebar_connections',
+    const groups = [...nav().matchAll(/data-settings-group="([a-z]+)"/g)].map((m) => m[1]);
+    expect(groups).toEqual([
+      'you',
+      'people',
+      'storage',
+      'folders',
+      'backup',
+      'apps',
+      'network',
+      'away',
+      'security',
+      'notifications',
+      'hardware',
+      'system',
     ]);
-    const heads = [...nav().matchAll(/data-i18n="(mgmt\.cat_[a-z_]+)"/g)].map((m) => m[1]);
-    expect(heads).toEqual([
-      'mgmt.cat_files_backups',
-      'mgmt.cat_people_access',
-      'mgmt.cat_this_nas',
-      'mgmt.cat_advanced',
-    ]);
-    expect((nav().match(/data-group="advanced"/g) || []).length).toBe(4); // Power left the group
+    expect(keys[0]).toBe('mgmt.sidebar_overview');
+    expect(keys).toContain('mgmt.sidebar_ups'); // Power, a page of Hardware & power
+    expect((nav().match(/mgmt-sidebar-cluster/g) || []).length).toBe(3); // lines between the four clusters
+    expect(nav()).not.toContain('mgmt.cat_'); // no headings and no Advanced group any more
+    expect(nav()).not.toContain('data-group="advanced"');
   });
-
   describe('the Advanced group', () => {
     beforeEach(() => {
       localStorage.clear();
@@ -94,11 +86,13 @@ describe('the sidebar (SET-18)', () => {
     for (const old of ['users', 'shares', 'ai', 'network', 'backup']) expect(routeFromHash(`#/${old}`)).toBe(old);
   });
 
-  it('a family member sees no household set-up entries', () => {
+  it('a family member sees no household set-up entries; kids and guests not even About', () => {
     const family = { scopes: ['storage:read', 'shares:read'] };
     for (const r of ['away', 'notifications', 'security', 'connections', 'people', 'kib'])
       expect(canOpen(r, family)).toBe(false);
     for (const r of ['appearance', 'general', 'calendar']) expect(canOpen(r, family)).toBe(true);
+    for (const role_id of ['kid', 'guest'])
+      expect(canOpen('general', { role_id, scopes: ['shares:read'] })).toBe(false);
   });
 });
 

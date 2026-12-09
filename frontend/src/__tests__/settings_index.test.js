@@ -49,7 +49,7 @@ describe('the index (built from the markup)', () => {
     const pageKeys = [...nav.matchAll(/class="mgmt-sidebar-text" data-i18n="([a-z_.]+)"/g)].map((m) => m[1]);
     const pages = entries.filter((e) => e[0] === 'p').map((e) => e[1]);
     expect(pages).toEqual(pageKeys.filter((k) => k !== 'mgmt.sidebar_overview' && k !== 'mgmt.sidebar_search'));
-    expect(entries.filter((e) => e[0] === 't').length).toBeGreaterThanOrEqual(25);
+    expect(entries.filter((e) => e[0] === 't').length).toBeGreaterThanOrEqual(15); // the System card's 9 tabs are sidebar pages now (setui-a)
     expect(entries.filter((e) => e[0] === 's').length).toBeGreaterThan(150);
   });
 
@@ -92,7 +92,7 @@ describe('the index (built from the markup)', () => {
     const autohide = all.find((i) => i.anchor === '#dock-autohide-toggle');
     expect(autohide).toMatchObject({
       name: 'Hide the dock',
-      path: 'Appearance › Desktop',
+      path: 'You › Appearance › Desktop', // the way from the sidebar's group (setui-a)
       section: 'mgmt-sec-wallpaper',
     });
     expect(autohide.sub).toMatch(/slides away/);
@@ -103,7 +103,7 @@ describe('the index (built from the markup)', () => {
       name: 'Firewall',
       pane: 'mgmt-pane-security',
     });
-    expect(all.find((i) => i.anchor === '#sec-new-pwd').path).toBe('General › My account');
+    expect(all.find((i) => i.anchor === '#sec-new-pwd').path).toBe('You › My account');
   });
 });
 
@@ -112,7 +112,7 @@ describe('matching', () => {
     expect(names('2fa').slice(0, 3)).toEqual(expect.arrayContaining(['Two-step sign-in and passkeys']));
     expect(names('smb')[0]).toBe('Shared folders');
     expect(names('fan')).toContain('Cooling');
-    expect(find('update').map((i) => `${i.name} ${i.path}`)).toContain('Updates General › About & updates');
+    expect(find('update').map((i) => `${i.name} ${i.path}`)).toContain('Updates System › About & updates');
     for (const q of ['ip', 'dhcp']) expect(names(q)[0]).toBe('Network');
   });
 

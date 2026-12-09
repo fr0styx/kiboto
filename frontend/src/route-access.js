@@ -60,6 +60,7 @@ export const ROUTE_ALSO = {
 // their list could only stay empty
 export const ROUTE_ROLES_OUT = {
   links: ['kid', 'guest'],
+  general: ['kid', 'guest'], // Settings shows kids and guests only You (setui-a); About is the household's
 };
 
 /** The server's rule (backend/auth.py has_scope): "*", "*:read" for reads, "area:*", exact. */

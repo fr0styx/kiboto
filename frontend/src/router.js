@@ -31,6 +31,8 @@ export const ROUTES = {
   ask: () => /** @type {any} */ (window).openKibWindow?.('mgmt-pane-ai-chat'), // Kib's own window (AI decision 1)
   // the virtual machines window: the one place the desktop icon, the dock and the phone tile open
   vms: () => KibotoEventBus.emit('app:open', { id: 'vm' }),
+  // Security, where older alerts about sign-ins, tokens and the guard lead; a page of Settings has its own
+  // address, #/settings/<group>/<page> (settings-nav.js), and the Overview is #/settings/overview
   settings: () => window.openManagementSection?.('mgmt-sec-system-group'),
   machine: () => window.openManagementSection?.('mgmt-pane-machine'),
   time: () => import('./components/widgets.js').then((m) => m.openTimezoneModal()),
@@ -102,7 +104,11 @@ function section(id) {
 const ROUTE_RE = /^#\/([a-z]+(?:\/[a-z]+)?)(?:\/([\w.-]{1,128}))?\/?$/;
 const ARG_RE = { calendar: /^\d{4}-\d{2}-\d{2}$/, 'apps/app': /./ };
 
+// a page of Settings (setui-a): #/settings/storage/drives, or a group alone, #/settings/storage
+const SETTINGS_RE = /^#\/settings\/([a-z]+(?:\/[a-z]+)?)\/?$/;
+
 export function routeFromHash(hash) {
+  if (SETTINGS_RE.test(hash || '')) return 'settings';
   const m = ROUTE_RE.exec(hash || '');
   return m && ROUTES[m[1]] && (m[2] ? ARG_RE[m[1]]?.test(m[2]) : m[1] !== 'apps/app') ? m[1] : null;
 }
@@ -121,8 +127,10 @@ export function openRoute(hash) {
   const route = routeFromHash(hash);
   if (!route) return false;
   try {
+    const page = SETTINGS_RE.exec(hash)?.[1];
     const day = argFromHash(hash);
-    if (day) ROUTES[route](day);
+    if (page) section(`settings/${page}`);
+    else if (day) ROUTES[route](day);
     else ROUTES[route]();
   } catch (e) {
     console.warn('[Kiboto] could not open', route, e);

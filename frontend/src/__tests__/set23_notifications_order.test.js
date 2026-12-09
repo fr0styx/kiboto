@@ -24,8 +24,7 @@ describe("Notifications in the report's order (SET-23, cards 2-6)", () => {
       return ids.indexOf(id);
     };
     const order = [
-      'notif-master-enabled',
-      'push-device-card',
+      'notif-master-enabled', // this device's notifications are under You now (setui-a)
       'notif-badge-email',
       'notif-badge-ntfy',
       'notif-more-channels',

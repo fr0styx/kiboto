@@ -59,11 +59,14 @@ export function settingsEntries() {
   for (const [kind, key, en, descKey, descEn, at, anchor, flags] of [...entries, ...drawn]) {
     const place = places[/** @type {number} */ (at)];
     if (!place) continue;
-    const [section, pane, pageKey, pageEn, tabKey, tabEn, route, tabFlags] = place;
+    const [section, pane, pageKey, pageEn, tabKey, tabEn, route, tabFlags, groupKey, groupEn] = place;
     const name = t(String(key), String(en)).trim();
     const page = t(String(pageKey), String(pageEn));
     const tab = tabKey ? t(String(tabKey), String(tabEn)) : '';
-    const path = kind === 'p' ? '' : kind === 't' || !tab || tab === page ? page : `${page} › ${tab}`;
+    // the way there, from the sidebar's group: "Security › Connections › Single sign-on" (setui-a)
+    const group = groupKey ? t(String(groupKey), String(groupEn)) : '';
+    const inPage = kind === 't' || !tab || tab === page ? page : `${page} › ${tab}`;
+    const path = kind === 'p' ? (sameName(name, group) ? '' : group) : [group, inPage].filter(Boolean).join(' › ');
     const id = `${pane}|${key}|${anchor}`;
     if (!name || seen.has(`${name}|${path}`)) continue;
     seen.add(`${name}|${path}`);

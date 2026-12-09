@@ -7,6 +7,7 @@ import path from 'path';
 import { api, ApiError } from '../api.js';
 import { HARDWARE_READ, STATUS_READ, hideUnusable, mayUse, whenAllowed } from '../route-access.js';
 import { homeEntry } from '../components/management/sidebar-current.js';
+import { syncGroups } from '../components/management/settings-nav.js';
 import { statusBoxHtml, statusSaid, statusState } from '../components/management/status-box.js';
 import { initManagement } from '../components/management.js';
 import { initLedControl } from '../components/led-control.js';
@@ -14,7 +15,7 @@ import { initFanControl, initAcousticCalibration } from '../components/fan-contr
 import { initSettings } from '../components/settings.js';
 import { signIn, OWNER } from './helpers/signed-in.js';
 
-const KID = { username: 'den', role: 'kid', scopes: ['shares:read', 'shares:user_write'] };
+const KID = { username: 'den', role: 'kid', role_id: 'kid', scopes: ['shares:read', 'shares:user_write'] };
 const SHARE = { username: 'robin', role: 'share_user', scopes: ['shares:read', 'shares:user_write', 'system:view'] };
 const AUDITOR = { username: 'ash', role: 'auditor', scopes: ['hardware:read'] };
 const MW = fs.readFileSync(path.resolve(__dirname, '../windows/management-window.html'), 'utf8');
@@ -74,13 +75,18 @@ describe('the rights helpers', () => {
 });
 
 describe("Settings' Overview for someone without system:view", () => {
-  it('the real sidebar has no Overview for a kid, who starts on their first entry', () => {
+  it('the real sidebar has no Overview for a kid, who starts on their first entry: You, My account', () => {
     realSidebar();
     hideUnusable(document, KID);
+    syncGroups();
     expect(overviewEntry().hidden).toBe(true);
     const home = homeEntry();
-    expect(home?.dataset.mgmtTarget).toBe('mgmt-sec-wallpaper'); // Calendar, once first, is an app of its own (D2)
+    expect(home?.dataset.settingsPage).toBe('you/account'); // You is the only group kids see (setui-a)
     expect(home?.hidden).toBe(false);
+    const groups = [...document.querySelectorAll('.mgmt-sidebar-item[data-settings-group]')];
+    expect(
+      groups.filter((g) => !(/** @type {HTMLElement} */ (g).hidden)).map((g) => g.getAttribute('data-settings-group'))
+    ).toEqual(['you']);
   });
 
   it('an owner and a household member with system:view keep the Overview as home', () => {
@@ -146,7 +152,7 @@ describe('Settings opens on the first entry for a kid, on the Overview for the o
     signIn(KID);
     window.openManagementWindow();
     expect(shown('management-hub-view')).toBe('none');
-    expect(shown('mgmt-sec-system-group')).toBe('block');
+    expect(shown('mgmt-sec-wallpaper')).toBe('block'); // General is the household's, not a kid's (setui-a)
     expect(overviewEntry().classList.contains('active')).toBe(false);
     expect(statusAsked()).toBe(false);
   });
@@ -166,7 +172,7 @@ describe('Settings opens on the first entry for a kid, on the Overview for the o
     expect(shown('management-hub-view')).toBe('grid');
     signIn(KID);
     expect(shown('management-hub-view')).toBe('none');
-    expect(shown('mgmt-sec-system-group')).toBe('block');
+    expect(shown('mgmt-sec-wallpaper')).toBe('block'); // General is the household's, not a kid's (setui-a)
   });
 });
 

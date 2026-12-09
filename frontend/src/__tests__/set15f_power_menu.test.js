@@ -21,9 +21,10 @@ describe('Power is for every admin, Advanced or not', () => {
     expect(document.getElementById('v').hidden).toBe(true);
   });
 
-  it("Power's sidebar entry is outside the folded Advanced group", () => {
-    const btn = html.match(/<button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-ups"[^>]*>/)[0];
-    expect(btn).not.toContain('data-group="advanced"');
-    expect(html.indexOf('data-mgmt-target="mgmt-sec-ups"')).toBeLessThan(html.indexOf('id="mgmt-advanced-group"'));
+  it('Power is a page of Hardware & power, and no sidebar group folds behind Advanced (setui-a)', () => {
+    const btn = html.match(/<button [^>]*data-mgmt-target="mgmt-sec-ups"[^>]*>/)[0];
+    expect(btn).toContain('data-settings-page="hardware/power"');
+    expect(html).not.toContain('id="mgmt-advanced-group"');
+    expect(html).not.toContain('data-group="advanced"');
   });
 });

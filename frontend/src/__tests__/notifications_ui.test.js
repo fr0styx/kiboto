@@ -12,10 +12,10 @@ describe('Notifications & Multi-Channel Alerting UI Integration', () => {
     html = readIndexHtml();
   });
 
-  it('verifies Notifications & Alerts inner tab exists in System section of index.html', () => {
-    expect(html).toContain('id="mgmt-tab-notifications"');
-    expect(html).toContain('data-tab-target="mgmt-pane-notifications"');
-    expect(html).toContain('data-i18n="mgmt.subtab_notifications"');
+  it('Notifications is a page of its own in the sidebar (setui-a: the System card lost its tab strip)', () => {
+    expect(html).toContain('data-settings-page="notifications/notifications"');
+    expect(html).toContain('data-mgmt-pane="mgmt-pane-notifications"');
+    expect(html).not.toContain('id="mgmt-tab-notifications"');
   });
 
   it('verifies mgmt-pane-notifications contains all 6 channel cards and master toggle', () => {
