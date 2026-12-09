@@ -15194,6 +15194,7 @@ export default {
   "fmstat.icon_size": "Taille des icônes",
   "fmdrop.copy": "Copier ici",
   "fmdrop.move": "Déplacer ici",
+  "fmdrop.already_there": "Ils sont déjà dans ce dossier.",
   "fmtray.all": "Tous les transferts",
   "fmtray.all_n": "Tous les transferts ({n})",
   "fmtray.hide": "Masquer",

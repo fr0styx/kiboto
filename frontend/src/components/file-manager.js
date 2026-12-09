@@ -4691,7 +4691,7 @@ export function initFileManager() {
  * - A copy into the same folder makes a second copy beside the first ("Keep both"): each item
  *   clashed with itself and the paste failed.
  * - Per-item answers go in one transfer: the server takes a choice per item.
- * @returns {Promise<{ started: boolean }>} `started` is false when nothing was started (cancelled)
+ * @returns {Promise<{ started: boolean, reason?: string }>} `started` is false when nothing was started (cancelled); `reason` says why when it is known
  */
 export async function executeTransferWithConflictCheck(sources, destinationDir, action = 'copy') {
   if (!sources || sources.length === 0) return { started: false };
@@ -4709,7 +4709,7 @@ export async function executeTransferWithConflictCheck(sources, destinationDir, 
   }
 
   const { same, other } = splitSameFolder(validSources, normDst);
-  if (action === 'move' && !other.length) return { started: false }; // already there
+  if (action === 'move' && !other.length) return { started: false, reason: 'already_there' };
   let started = false;
   try {
     if (action === 'copy' && same.length) {

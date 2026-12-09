@@ -7,6 +7,7 @@
 import { t } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
 import { KibotoEventBus } from '../event-bus.js';
+import { showToast } from '../toast.js';
 import { executeTransferWithConflictCheck } from './file-manager.js';
 import { liveDrag, readDropPayload, setLiveDrag } from './fm-actions.js';
 import { dropAction, markDrop } from './fm-drop.js';
@@ -288,6 +289,17 @@ export class FmMarqueeController {
  * 2. Left Tree Navigation Sidebar
  * Expandable storage places, NVMe pools, array shares, remotes, and favorites.
  */
+/**
+ * Whether a sidebar place takes a drop: a folder (a place, a pinned folder, a cloud folder, the
+ * Recycle Bin), never a view (Recent, Photos), "Add a cloud account" or the list of cloud folders,
+ * where the badge said "Copy here" and the drop did nothing.
+ * @param {HTMLElement} item
+ */
+export function takesDrop(item) {
+  const to = item?.dataset?.path || '';
+  return Boolean(to) && to !== '/mnt/remotes' && !('cloudConnect' in item.dataset);
+}
+
 export class FmSidebarTree {
   constructor(fmWindow, containerEl) {
     this.fm = fmWindow;
@@ -553,6 +565,8 @@ export class FmSidebarTree {
       });
 
       item.addEventListener('dragover', (e) => {
+        // a view, a cloud account or "Add a cloud account" holds no files: no drop and no badge there
+        if (!takesDrop(item)) return;
         e.preventDefault();
         e.stopPropagation();
         const to = item.dataset.path || '';
@@ -572,7 +586,7 @@ export class FmSidebarTree {
         item.classList.remove('fm-tree-drop-hover');
         item.removeAttribute('data-drop');
         const targetPath = item.dataset.path;
-        if (!targetPath) return;
+        if (!targetPath || !takesDrop(item)) return;
 
         const payload = readDropPayload(e); // a File Explorer drag; never text, never an ended drag
         if (payload) {
@@ -580,9 +594,12 @@ export class FmSidebarTree {
           const action = dropAction(payload.paths, targetPath, e, payload.action); // within one place it moves
           if (targetPath.includes('.RecycleBin')) {
             this.fm.askDelete?.(payload.paths); // one question and one request for them all
-          } else {
-            await executeTransferWithConflictCheck(payload.paths, targetPath, action);
+            return;
           }
+          const done = await executeTransferWithConflictCheck(payload.paths, targetPath, action);
+          // a move onto the folder the items are in does nothing: say so rather than nothing at all
+          if (!done?.started && done?.reason === 'already_there')
+            showToast(t('fmdrop.already_there', 'They are already in that folder.'), 'info');
           return;
         }
 

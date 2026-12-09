@@ -6,10 +6,11 @@
  * dialog: it has a name, keeps the keyboard inside, closes with Esc and gives the focus back.
  */
 import { t } from '../i18n.js';
-import { html } from '../html.js';
+import { html, raw } from '../html.js';
 import { formatBytes } from './fm-helpers.js';
 import { formatDateTime } from '../format.js';
 import { filesChoices } from './fm-view-prefs.js';
+import { kindIcon, kindOf } from './fm-kinds.js';
 
 const ID = 'modal-fm-collision';
 
@@ -90,7 +91,7 @@ function row(c, destDir) {
   const herePath = destDir ? `${String(destDir).replace(/\/+$/, '')}/${c.name}` : '';
   const newThumb = c.source_thumb || (typeof c.source === 'string' ? cachedThumb(c.source) : '');
   return html`<li class="fm-clash">
-      <span class="fm-clash-icon" aria-hidden="true">${here.isDir ? '📁' : '📄'}</span>
+      <span class="fm-clash-icon" aria-hidden="true">${raw(kindIcon(here.isDir ? 'folder' : kindOf({ name: c.name }), 20))}</span>
       <span class="fm-clash-name">${c.name}</span>
       <span class="fm-clash-sides">
         ${sideHtml(here, t('fmclash.existing', 'Existing'), 'here', cmp, cachedThumb(herePath))}

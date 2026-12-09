@@ -15194,6 +15194,7 @@ export default {
   "fmstat.icon_size": "Symbolgröße",
   "fmdrop.copy": "Hierher kopieren",
   "fmdrop.move": "Hierher verschieben",
+  "fmdrop.already_there": "Die Elemente sind bereits in diesem Ordner.",
   "fmtray.all": "Alle Übertragungen",
   "fmtray.all_n": "Alle Übertragungen ({n})",
   "fmtray.hide": "Ausblenden",

@@ -15194,6 +15194,7 @@ export default {
   "fmstat.icon_size": "图标大小",
   "fmdrop.copy": "复制到这里",
   "fmdrop.move": "移动到这里",
+  "fmdrop.already_there": "它们已经在那个文件夹里了。",
   "fmtray.all": "全部传输",
   "fmtray.all_n": "全部传输（{n}）",
   "fmtray.hide": "隐藏",

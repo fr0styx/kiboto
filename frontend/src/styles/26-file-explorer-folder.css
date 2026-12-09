@@ -2,14 +2,18 @@
    action menu with its icon row and "More", and the one details panel. Loaded with Files
    (files-lazy.css); tokens only. */
 
-/* While something is selected the toolbar keeps Back, Forward, Up and the path; its other buttons
-   make room for the selection bar under it */
-.fm-selecting > .fm-toolbar > :not(.fm-nav-btn-group):not(.fm-path-container) { display: none; }
+/* While something is selected the selection bar lies over the toolbar, at the toolbar's own
+   height: nothing under the pointer moves. Above the column heads it pushed the rows down as it
+   appeared, and a double-click opened the row that slid under the pointer. */
 .fm-selection-bar {
-  position: static; left: auto; bottom: auto; transform: none;
-  max-width: none; margin: 6px 8px 2px; padding: 4px 6px;
-  border-radius: 10px; flex-wrap: wrap; animation: none;
-  background: var(--kb-glaze-6); border: 1px solid var(--kb-line-12); box-shadow: none;
+  position: absolute; inset: 0; z-index: 2; transform: none;
+  max-width: none; margin: 0; padding: 0 8px;
+  border-radius: 0; flex-wrap: nowrap; overflow: hidden; animation: none;
+  background: transparent; border: 0; box-shadow: none;
+}
+body:not(.mobile-mode):not(.phone-shell) .fm-selecting > .fm-toolbar > :not(.fm-selection-bar) { visibility: hidden; }
+@container fmwin (max-width: 1000px) {
+  .fm-toolbar > .fm-selection-bar .fm-sel-label { display: none; }
 }
 .fm-sel-more { margin-left: 2px; }
 .fm-sel-all-btn { margin-left: auto; color: var(--kb-text-accent); }
@@ -33,8 +37,8 @@
 
 /* a phone: the selection bar is a bar at the bottom of the screen, with 44 px buttons */
 body.mobile-mode .fm-selection-bar, body.phone-shell .fm-selection-bar {
-  position: fixed; left: 0; right: 0; bottom: 0; margin: 0; z-index: 40; flex-wrap: nowrap;
-  justify-content: space-between; border-radius: 14px 14px 0 0; border-width: 1px 0 0; background: var(--card);
+  position: fixed; top: auto; left: 0; right: 0; bottom: 0; margin: 0; z-index: 40; flex-wrap: nowrap; overflow: visible;
+  justify-content: space-between; border-radius: 14px 14px 0 0; border: 0 solid var(--kb-line-12); border-top-width: 1px; background: var(--card);
   padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px));
 }
 body.mobile-mode .fm-sel-btn, body.phone-shell .fm-sel-btn { min-width: 44px; height: 44px; }

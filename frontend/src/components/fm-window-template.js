@@ -107,10 +107,10 @@ function filterBar(p) {
   return html`<div id="${p}search-filters" class="fm-search-filters" role="group" aria-label="${t('fmsrch.filters', 'Search filters')}" data-i18n-aria-label="fmsrch.filters" hidden></div>`;
 }
 
-/** The list part of a pane: the filters, the selection bar, the column heads and the rows. */
+/** The list part of a pane: the filters, the column heads and the rows. The selection bar is in
+ *  the toolbar (it lies over it): above the column heads it pushed the rows down as it appeared. */
 function listPart(p) {
   return html`${filterBar(p)}
-            ${selectionBar(p)}
             ${headerRow(p)}
             <div id="${p}viewport" class="fm-viewport" data-scrollable="true" tabindex="0">
               <div id="${p}spacer" class="fm-spacer"></div>
@@ -171,6 +171,7 @@ function toolbar(p, viewMode, showHidden, side = false) {
         ${toolBtn('fm-details-btn', `${p}details-btn`, 'fmdet.panel', 'Details panel', SVG.info, ' aria-pressed="false"')}
       </div>
       ${side ? toolBtn('fm-close-side-btn', `${p}close-side-btn`, 'fmtab.close_side', 'Close this pane (F3)', SVG.clear) : toolBtn('fm-settings-btn', `${p}settings-btn`, 'fmcfg.title', 'Files settings', SVG.gear)}
+      ${selectionBar(p)}
     </div>`;
 }
 

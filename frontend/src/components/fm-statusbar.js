@@ -70,7 +70,9 @@ export function renderStatus(fm) {
   const count = bar.querySelector('.fm-status-count');
   const space = bar.querySelector('.fm-status-space');
   const listed = (fm.fileList || []).filter((f) => f.name !== '..').length;
-  const total = fm.isSearching ? listed : Math.max(listed, Number(fm.total) || 0);
+  // the server's total counts the ".." row it lists first; the status bar counts items only
+  const up = (fm.allEntries || []).some((/** @type {any} */ f) => f?.name === '..') ? 1 : 0;
+  const total = fm.isSearching ? listed : Math.max(listed, (Number(fm.total) || 0) - up);
   if (count)
     count.textContent = fm.atHome
       ? ''
