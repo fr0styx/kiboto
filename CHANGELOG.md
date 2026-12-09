@@ -2,1423 +2,726 @@
 
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
-## Unreleased
+## v2.1.4 (2026-12-09)
+### Files, Settings, Photos and Videos rebuilt, and private folders that stay private
+
+Kiboto 2.1.4 rebuilds the apps a household uses most. Files opens on a Home page, shows who can open
+each item in one details panel and shares through one sheet. Settings is sorted into twelve groups
+with an Overview and a search that finds any single setting, and the Show advanced tools switch is
+gone: a person's rights decide what shows. Photos gets a Library with Collections, Memories and a
+timeline that keeps each photo's shape; Videos gets film and show pages, Video settings, night mode
+and copies to watch offline. App Center, Virtual machines, Drive health and Activity are rebuilt
+too, Calendar becomes an app whose reminders reach your phone, every person can have a picture, and
+one Jobs panel shows copies, uploads and every other background job. On the security side, an
+administrator gives their own password to open someone else's private folder and links never reach
+into one, Kiboto's sign-in cookie alone no longer does anything, the Companion keeps the Docker
+socket in a small container of its own, shared folders, WebDAV and SFTP share one lockout, and on
+Kiboto OS the root service acts only on pools and folders it checked itself.
+
+#### Before you upgrade
+
+- Kiboto OS: the lowest version an update installs is now 2.1.4. Installing an older version than
+  the one running, going back to a kept release older than 2.1.4, or starting or making permanent a
+  copy of the system from before it asks for an administrator's password.
+- Administrators no longer see other people's private folders by default: Files asks for your own
+  password, which opens that folder for 15 minutes in that browser and is recorded. Over SFTP,
+  WebDAV and through a sign-in proxy they stay shut.
+- Share, send-me-files and album links into a person's private folder stop working, also an
+  administrator's own; copy those files to a shared folder and share them from there.
+- Links that kids and guests made for outsiders stop working and stay listed for administrators. A
+  guest's own private folder becomes read-only, and guests can no longer write to shared folders
+  over SMB.
+- If you sign in with a passkey, your account password no longer opens shared folders, WebDAV or
+  SFTP. Kiboto makes a shared folders password once at start and tells you; enter it on mapped
+  drives, or make a new one under Security. Turning on two-step sign-in ends open network drive
+  connections.
+- Shared folders (SMB) now follow sign-in hours and "must change password": a person's mapped drives
+  stop outside their hours and until they choose their own password.
+- SFTP accounts can no longer use people's private folders, and an SFTP account no longer opens the
+  private folder of a person with its name: such an account lands in a folder of its own, and its
+  files are not moved. A new SFTP account and a new person can't share a name.
+- In shared folders, Replace current in earlier versions and deleting from the Recycle Bin for good
+  now need an administrator; everyone who may write can still restore a copy. An existing Storage
+  admin role is changed once to see only file changes in shared folders in Activity.
+- A terminal into an app with host powers asks for an administrator's password, and app managers who
+  are not administrators need one to give an app a private folder, the virtual machines' disks or a
+  whole pool. API tokens can no longer open another person's private folder or manage alert devices,
+  and listing folders needs a files permission.
+- Every storage pool is now mounted without set-user-ID files or device nodes. An app that relied
+  on either from a pool stops working that way; give it its own folder on the system or a volume.
+- Everyone signs in to the WebDAV page once more after the update, and that sign-in now works only
+  from the browser and address it was made on.
+- Kiboto OS: bringing back settings from an uploaded or off-site backup asks for an administrator's
+  own password, and settings from another machine's off-site backup ask for that machine's recovery
+  key.
+- Kiboto OS no longer treats a public network as home for the firewall. An administrator is asked
+  which network is home, and a machine that recorded one before shows a warning on the Security page
+  until you choose.
+- On a PC that isn't a Zettlab board, Kiboto only reads the fans after the update. Turn fan control
+  on in the fan window and choose which fans cool the drives.
+- Companion: new installs give the Docker socket to a small kiboto-docker container instead of
+  Kiboto's own. Installs made before keep working until they are moved; the installation guide shows
+  how.
+- Things moved: File Explorer is now Files, Calendar is an app instead of a Settings page, and
+  Activity lives only in its own app. Transfers, Earlier versions, Links I shared, Duplicate files
+  and the Recycle Bin left the Start list (search still finds them), and Show advanced tools is
+  gone, so pages show by a person's rights alone. Drive alerts and the monthly drive report are in
+  Drive health's Settings, the virtual machine host details are in the Virtual machines app, and
+  Security's Connections page is called Keys and company sign-in.
+- The NAS's time zone is set under Settings, System, Date and time; changing your own clock no
+  longer changes the server's.
+- Two-way sync names the two copies of a file changed on both sides name.path1 and name.path2
+  instead of name..path1 and name..path2.
 
 #### Security
 
-Kiboto OS and the Companion: the Docker proxy now reads app settings the way Docker does, whatever their letter case, refuses a request that names a setting twice, and checks folder-binding volumes before they are made; a container whose real settings were never allowed is not started.
-
-A locked desktop no longer opens files through the WebDAV page, which now also waits for a required password change or two-step sign-in set-up.
-
-The container terminal and VM consoles now wait for a required password change or two-step sign-in set-up, as the rest of Kiboto does.
-
-A one-time ticket made from an API token is still treated as an API token, so what only a signed-in person may do stays refused to it.
-
-A container terminal, VM console or remote desktop that is open when the desktop locks or signs out is now closed instead of staying usable.
-
-API tokens can no longer add, list, remove or test the phones and browsers that get a person's alerts.
-
-Apps from Git: a commit that gives an app devices, ports, extra rights, another user, other networks or a new container name now waits for you even with "Apply by itself" on, and the notice says what it changes.
-
-Kiboto OS: a container whose name looks like a real host name (with a dot, or the machine's own name) is no longer written into the system's hosts file, so an app can't take over names such as the time or update servers.
-
-Virtual machines: a USB device given to a machine is no longer left open to virtual machines after that machine stops or the device is taken from it.
-
-Machine key: replacing the machine's data key or making a new recovery key now changes all of its files together, so a power cut or a full system disk can no longer leave a recovery key that opens nothing; a mismatch is shown and no settings copy is made from it.
-
-Pool encryption: unlocking a pool tied to Secure Boot (PCR 7) with "Remember" now keeps that lock and no longer lets the machine's recovery key open the pool.
-
-Kiboto OS: an update or going back no longer gives Samba's password databases or root's older audit logs to Kiboto's own user, and the root service gives them back at its start, so the file server starts again after an update.
-
-Kiboto OS install image: until setup has finished, root's install password signs in over SSH only from the home network; a key or the machine's own screen works from anywhere.
-
-Activity no longer shows the new name of a file moved into someone's home folder; the older security log routes mask home folders too.
-
-A sign-in name that has no account is no longer written to the security log, and syslog lines can't be split by a value.
-
-The old API tokens list is shown only to the built-in administrator.
-
-Files: Create archive no longer reads files through links; a link is now stored as a link, and extracting a tar refuses a link that points out of its own folder.
-
-Recycle Bin: emptying a bin no longer follows a folder that was replaced by a link while it was being emptied.
-
-Files: only the real homes folder now counts as homes; a folder called "homes" anywhere else no longer gives anyone a private folder in it.
-
-Share links and the family portal now keep age limits: a video above the limit of the person who shared it is refused, and a shared folder's zip leaves it out.
-
-Network shares: sign-in hours and "must change password" now apply to SMB; the person's network account is off outside their hours and until they choose their own password.
-
-Network shares: SMB now follows what a person's role may do; a guest can no longer write to shared folders over SMB.
-
-Recycle Bin: a sleeping bin is no longer named to people who can't open its folder.
-
-Photos: a new kid account given the name of an allowed kid is no longer allowed in People; faces read from an account that became a kid are forgotten.
-
-Kib: search and chat no longer show videos above a person's age limit, transcripts included.
-
-Files: making or unpacking an archive from an encrypted folder into a cloud folder that doesn't encrypt now asks first, as copying does.
-
-DLNA: the media server no longer answers app containers, virtual machines or the machine itself.
-
-Subtitles: a kid's or guest's download is no longer added to the household's list.
-
-Files: resuming or undoing a transfer stopped by a restart is refused when the person lost access in the meantime.
-
-Trusted reverse proxies are now checked against the address that really connected: Remote access devices count as home for console share links again, and proxy single sign-on works behind a proxy that adds X-Forwarded-For.
-
-A container bridge address, which every visitor behind a tunnel app shares, is no longer blocked or locked out; the Cloudflare Tunnel app's visitors are counted one by one.
-
-Share-link and album-link passwords: wrong tries now count IPv6 addresses per /64, and 50 wrong passwords within an hour lock that link for 15 minutes and tell the person who made it.
-
-The directory sign-in password, the single sign-on client secret and the alert channels' passwords, tokens and webhook addresses are now stored encrypted with the install's key; settings saved before are encrypted at the next start.
-
-A sign-in name that has no account is no longer stored in the lockout records or named in the security log.
-
-Kiboto OS: the root service keeps its own record of where homes, app data and virtual machines live, takes only folders inside the storage folders, and no longer trusts the web process's files or the accounts database for them.
-
-Kiboto OS: the root service refuses to hand folders or files to system accounts, and the file server's remove, turn-off and password operations now refuse system accounts and the admin sign-in account.
-
-Kiboto OS: the root service now refuses file paths with ".." when it hands files back to their owners, acts only on the path it checked, and changes a file only if it is still the one Kiboto made.
-
-Kiboto OS: Kiboto's own user is let into a pool's top folder only for pools actually mounted in the storage folders, and only after the pool was made, imported or unlocked successfully.
-
-Pool operations in the root service (eject, disconnect, delete and erase, lock, rename, grow, balance) now act only on a pool the system has mounted inside the storage folder and that matches the pool by its id; a pool record that points elsewhere, names the system disk or carries a subvolume option is refused, and new or imported pools are mounted only on a folder the root service makes in the storage folder.
-
-The root service now serves iSCSI disks, reads settings copies, moves tiered files and restores or rolls back snapshots only through files and folders it opened itself on pools that are mounted now, never through a path that could be swapped for a link after it was checked.
-
-Root service: merged folders, going back to an earlier version and NFS exports now act only on folders it checked itself, never through a link, and only on pools that are mounted.
-
-Root service: compliance and governance snapshot locks are kept in a record only root can change, so a locked snapshot can no longer be deleted by removing its lock file.
-
-Root service: the file server can no longer be set to act as root, the administrator's sign-in account or any system account, and its accounts and secrets now live in a folder only root can open.
-
-A new recovery key, a replaced data key and settings brought back from a pool now need your own password, checked by the root service; the machine's screen and a notification say when the recovery key changed.
-
-Root service: files it reads from the data folder are never read through a link or from a pipe, and long operations can no longer take all of its capacity. Deleting an administrator now asks for your own password.
-
-Root service: SSH keys, an app's full control and the machine cards and IOMMU settings now check your two-step code against the root service's own copy, which changes only with your password and a current code; a deleted person's entry is removed from it.
-
-Root service: apps' names in the system's hosts file are plain names with real addresses only; cards, USB disks and drives of a mounted pool are never opened or offered for erasing; ejecting unmounts only what Kiboto opened.
-
-Root service: kept copies, shared folders and their size limits are handled through the folders that were checked, never through a link put in their place; pool names reach the machine's screen without control characters.
-
-Wrong passwords tried through WebDAV or SFTP now count against the same account lockout as the web sign-in, and every way in waits while it holds, so an account's password can't be guessed with a fresh allowance at each way in.
-
-Kiboto OS no longer takes a public network as home for the firewall by itself: an administrator is asked at sign-in which network is home, and a machine that recorded one before shows a warning on the Security page until the owner chooses.
-
-A terminal or a command into an app with host powers (Docker socket, privileged, host processes) now asks for an administrator's password first.
-
-App operators who are not administrators give an app another person's private folder, the virtual machines' disks or a whole pool only with an administrator's password.
-
-Kids and guests can no longer make download or "send me files" links for outsiders; links they made before stop working and stay listed for administrators.
-
-Guests only read their own private folder, over SMB, in Files and through restoring an earlier version too.
-
-Blocking an address by hand is refused for your own address, the reverse proxy's and the NAS's own, and Activity shows no block button on them.
-
-Lost phone or tablet also removes the person's passkeys (ticked by default) and stops their alerts on every device.
-
-Kiboto OS: before setup is done, the install's root password over SSH is also accepted from the machine's own global IPv6 network; other global addresses are still refused.
-
-Administrators give their own password to open another person's private folder; it stays open to them for 15 minutes in that browser, and each opening is recorded (who, whose folder, when).
-
-API tokens no longer open another person's private folder.
-
-A network share or NFS export can no longer be made over the homes folder or inside a person's private folder, which went around the private-folder password. Shares made before keep working and show a warning with a fix on the Shares page.
-
-Photos, People, Kib's search and photo thumbnails no longer show administrators other people's private photos until that person's folder is opened with the administrator's password; TVs over DLNA never get private folders.
-
-A removed person's private-folder snapshots are deleted with their files, or renamed with the folder when it is kept, so a new person with the same name never sees them.
-
-Removing a person forgets their Immich key and iCloud session; Immich keys are stored sealed and iCloud sessions stay out of settings backups.
-
-Cloud drive sign-ins (rclone) get a sealed copy, and settings backups carry that copy instead of the plain file.
-
-A removed person's cloud sign-ins, home-folder limit record, file-server account number and Kib folder entries are all removed, and a restart brings none of them back.
-
-People with an age limit can't copy, move, rename or zip a video their limit refuses.
-
-Videos in private folders are never looked up on TMDb, and a year alone in a name no longer makes a clip a film.
-
-The DLNA media server never shows or plays anything in a person's private folder, whatever folder is picked.
-
-Every storage pool is now mounted without set-user-ID files or device nodes (ZFS pools by their setuid and devices properties), so a file on a share or written by an app can't be used to gain root or reach the drives.
-
-SFTP: every wrong password now reaches the sign-in lockout, also right after a good sign-in. Kiboto ships its own rclone, one pinned version checked against its makers' signed checksums, and no longer uses Debian's older one.
-
-Companion: the install files and Unraid templates no longer give Kiboto's own container the Docker socket. A second small container, kiboto-docker, holds it and lets Kiboto make only the Docker calls it needs, keeping its own log of containers made with host access. Kiboto's own update takes kiboto-docker to the same version, and Kiboto says at start when the two differ. Installs made before keep working until they are moved (see the installation guide).
-
-Kiboto's sign-in cookie alone no longer changes anything: every change, and every terminal or console connection, also needs a page key that only Kiboto's own page holds. An app at another port of the same address that receives the cookie can't act as the person. Pages signed in before the update keep working until their session ends; reading and downloads follow in a later step.
-
-Making an older copy of the system the main one keeps today's keys and today's changed passwords, signs everyone out, and the confirmation lists which accounts go back to that day; the previous system is kept until the owner deletes it.
-
-SFTP and WebDAV now refuse an account at once when it is locked after wrong passwords, turned off or given another role, instead of a few minutes later. Open SFTP and WebDAV connections end for a moment and clients sign in again.
-
-Snapshots: deleting a snapshot no longer reads its lock file through a link placed beside the snapshots.
-
-A cloud drive's settings can no longer change the kind of drive it is, and a person's own drive is mounted only if it is a kind Kiboto offers.
-
-Moving apps to a pool: rewriting an app's Compose file during the move no longer writes through a link found in the app's folder.
-
-Moving to a pool: the move now refuses when a folder on the pool on the way to the new place is a link, and the machines' disk renaming no longer follows links in the copy.
-
-Sign-in: an app at another port of the NAS's address can no longer read through Kiboto with the sign-in cookie it receives: reads, downloads, pictures, films and live streams now need the page's own key too, which pictures, films and download links carry as a signature in their address (ADR 0025 step 2).
-
-WebDAV: the WebDAV portal's web pages no longer open with Kiboto's sign-in cookie alone; they ask for the portal's own sign-in.
-
-Single sign-on (OIDC and LDAP) settings can now be saved only by an administrator, and they can no longer give a role that can do more than the person saving them.
-
-The list of share links no longer shows an administrator the address of a link into another person's private folder until they open that folder with their own password; they can still stop the link.
-
-A share link to a single file now stops working when its file is replaced by a link to another file, instead of serving that other file.
-
-A console share link stops working when the person who made it is deleted, turned off or may no longer share a screen, and a Watch together session ends when its host becomes a kid or a guest.
-
-Files sent through a send-me-files link into a person's own folder now count against that person's quota, and their names no longer appear in the household's event log; only the person who asked is told.
-
-Files: zipping, copying, moving or archiving the homes folder or the pool above it now asks for each other person's private folder first; share links on them are refused, and the homes folder can't be renamed or deleted in Files.
-
-Files and search: another person's private folder opened through its snapshot folders (btrfs `@snapshots`, ZFS .zfs/snapshot) now asks for the administrator's own password, like the folder itself.
-
-SMB: a failed sign-in with a name that has no account no longer keeps, shows or forwards that name; it is recorded as "(no such account)", as on the web.
-
-Previous versions: a link kept inside a snapshot is no longer followed, so it can't serve another shared folder's file as a version.
-
-Files: an administrator's transfer list, Recycle Bin restores and the list of casts no longer show or move another person's private files until that folder is opened with the administrator's password.
-
-Push alerts: a browser that already receives another person's alerts can no longer be moved to a different account.
-
-Apps: someone who manages apps but is not an administrator now needs an administrator's password to give an app another person's private folder, the virtual machines' disks or a whole pool, even when they may write to a shared folder that holds them.
-
-Apps: a Compose file can no longer set the labels Compose and Kiboto keep for themselves; one could point "remove without a copy" at another app's folder.
-
-Apps: an app's "Web UI" and "Open the web page" links now lead only to a web page on this NAS; an app's label could point them at another site.
-
-SFTP: when wrong SFTP passwords lock a name, SFTP now forgets that name's sign-in within a few seconds, so the right password no longer keeps working from SFTP's own memory while the name is locked.
-
-Sign-in: a lock with under a second left now still refuses the name at WebDAV and SFTP, instead of ending a second early.
-
-Lock screen: screen readers and the Tab key can no longer reach widgets and buttons behind the lock screen.
-
-Kiboto OS: "Make permanent" and "Bring these private folders back" on the Boot copies page are now confirmed by the server and recorded in the security log, and an API token can no longer use them.
-
-Switch account now signs the current person out; before, a reload showed their lock screen or desktop again.
-
-Pictures, files and streams opened by a signed address are no longer kept in the browser's cache longer than the address stays valid (thumbnails were kept for a year).
-
-Updated cryptography to 51.0.1, uvicorn to 0.55.0 and fastapi to 0.165.2.
-
-Virtual machines: an extra disk, disc image or shared folder attached to a machine now needs the person's own access to it, as in File Explorer; the right to manage machines no longer reaches other folders.
-
-A snapshot under a compliance lock can no longer be deleted after it was renamed or its pool was renamed, and lock files on a pool that was still locked at start are now taken into the system's own record when the pool appears.
-
-Taking in a btrfs, ext4 or XFS pool by its name now refuses a filesystem of the system disk itself, such as a boot partition that happens to carry that name.
-
-Compliance locks of a renamed pool keep the pool's own folder even when the pool comes back locked, a lock file is no longer written for a snapshot that failed, the main storage folder is never taken in as a pool's locks, and ZFS locks taken in from lock files are now tied to their snapshot's identity.
-
-Kiboto OS: making, keeping, giving or deleting a person's private folder refuses a link put in place of the homes folder or of the person's folder, and the root service no longer takes the web process's pool list for where the pools are.
-
-Kiboto OS: Make permanent refuses a copy whose accounts database has a link or anything but a plain file in its place, and no longer writes the copy's database through files the web process could have left there.
-
-Kiboto OS: the off-site restore's root service makes only the chosen folder writable, whatever its name holds.
-
-Kiboto OS: making or removing a virtual machine's own folder refuses a machines' folder that is not on a mounted pool or has a link in its place.
-
-Kiboto OS: off-site backups and restores run with the machine's keys, password files and service secrets out of their sight.
-
-Replication: a copy brought back from the replica no longer takes the mount point, sharing or set-user-ID rights its stream carries, and one that would open outside its pool is refused.
-
-Kiboto OS: off-site backups and restores write their progress only into plain files of Kiboto's own, refuse a link or anything else in their place, and see no devices.
-
-Replication: a btrfs job's own snapshots are kept in a folder only the root service can change, and a link in place of a snapshot is refused instead of deleted through.
-
-Storage: converting a folder to a subvolume or dataset copies only into the new subvolume held open, and a link put in its place is refused instead of copied into.
-
-Move from the system disk: the source is deleted only after its copy on the pool is marked finished and compared with it file by file; a copy made by hand or reached through a link is refused.
-
-Cloud drives: the root service makes a drive's cache folders only through real folders in the data folder, and a link put in place of one is refused instead of followed.
-
-Settings: the secret key is read only from a small plain file, so a link, FIFO or endless file in its place no longer hangs the root service or apt; apt's hook gives up after two minutes.
-
-Console reset: the root service keeps its own hash of the one-time password it made, and no longer copies a password hash or second step from the accounts database.
-
-Make permanent: a passkey removed or an API token revoked since the copy was made stays removed, and each account keeps today's second sign-in step.
-
-Make permanent: the root service's administrator password checks, second sign-in steps and the file shares' passwords follow today's accounts, so a password changed since the copy was made is refused.
-
-Catalog: "Check the signature" verifies an app image's Sigstore signature for the exact digest against the maker the catalog names (Home Assistant, Seerr); the "Signed image" badge shows only after it passed.
-
-Share, send-me-files and album links never reach another person's private folder, not even an administrator's; links made before stop working. To share such files, copy them to a shared folder first.
-
-Administrators signed in through a sign-in proxy (Authelia, Authentik) no longer open other people's private folders; there is no password step for them, so these folders stay shut.
-
-For people with an age limit, an archive or disc image named like a film or show their limit hides is refused like the video itself: it can't be opened, extracted, downloaded, copied or renamed, and the refusal says why.
-
-Kiboto OS: the lowest version an update installs is now 2.1.4. Installing an older version, going back to a kept release older than that, or starting or making permanent a copy of the system from before it asks for an administrator's password, checked by the root service.
-
-Kiboto OS: a copy is brought back from another machine only once an administrator has confirmed that machine with their password; Kiboto then remembers its identity (SSH host key) and brings copies back only from it.
-
-Kiboto OS: Kiboto's web service now sees the system read-only except its own folders, has a temporary folder of its own and uses only the network kinds it needs; the root service refuses gaining rights and a few system calls nothing uses.
-
-A ZFS pool taken in from another system mounts inside its own folder under the storage folder, never over the system's own folders; before allowing changes, Kiboto lists any of its folders that would mount elsewhere and moves them only after you agree.
-
-A pool can't be erased while any snapshot on it holds a compliance lock; the refusal names each snapshot and its date. Snapshots under a governance lock are named in the erase dialog.
-
-SFTP accounts can no longer be given people's private folders, an SFTP account no longer opens the private folder of a person with its name, and SFTP accounts and people can no longer share a name.
-
-Signing a person out everywhere, the lost phone or tablet action, a new password or removing their passkeys now also signs them out of the family portal, and the portal keeps to their sign-in hours.
-
-When a person is turned off or their sign-in hours end, their open network-share (SMB) connections are closed and their SFTP and WebDAV sign-in ends at once, instead of staying open.
-
-WebDAV sign-ins are now accepted only through Kiboto's own WebDAV front, which counts every wrong password; tries sent to the internal WebDAV port directly are refused.
-
-Administrators who sign in over SFTP, WebDAV or the WebDAV page no longer see other people's private folders; Files still opens them after the administrator's password
-
-With a passkey as the second step, the WebDAV page, WebDAV and SFTP no longer accept the account password alone
-
-Adding your first passkey gives the shared folders (SMB) a password of their own, shown once; mapped drives ask for it, and Security makes a new one
-
-The WebDAV page's sign-in no longer reaches programs on other ports and works only from the browser and address it was made on; everyone signs in to the page once more
-
-Wrong passwords coming only from outside your home network no longer lock you out at home; each address keeps its own limit
-
-Wrong passwords on shared-folder (SMB) drives now count toward the same account limit as the other ways in, without switching your drives off
-
-On Kiboto OS an SFTP account with no folders gets its own folder on the pool that holds people's private folders, not on the system disk; before the first pool it is refused with why, and the log says so once.
-
-An SFTP account's folder "homes" means the real homes folder, which SFTP refuses as private folders; on Kiboto OS a folder on the system disk can't be an SFTP folder.
-
-Shared-folder (SMB) drives follow a person's sign-in hours again: outside them the network account is turned off and open drives are closed.
-
-The WebDAV page and the family portal say when it is the sign-in hours that keep someone out, and the right passkey at the wrong hour no longer counts as a failed try.
-
-Lost phone counts the family portal sessions it ended.
-
-A private-folders folder left on Kiboto OS's system disk by an earlier install is no longer shown over SFTP, WebDAV or the WebDAV page.
-
-Adding a first passkey stops the account password working over SFTP and WebDAV at once, not a few minutes later.
-
-Turning on two-step sign-in ends the person's open network drive connections, so a drive mapped with the account password has to use the shared folders' own password.
-
-Replace current in an item's earlier versions is now refused on the server for people who are not administrators in a shared folder (it stays theirs in their own private folder); everyone who may write in a folder restores a copy instead, which never overwrites anything, and the list of versions no longer shows them the snapshots' names.
-
-The setting that keeps automatic self-tests from waking sleeping drives can no longer be turned off through the API.
-
-Pictures are decoded safely (pixel limit, metadata removed), a photo is read only where the person may open it and never from another person's private folder, and the sign-in page shows no pictures.
-
-The people route no longer lets a person change their own name or e-mail address without these checks.
-
-Family calendar: phones are set up only with the office suite's encrypted address in your private network (Tailscale). Before, the iPhone profile and the Android code sent the Kiboto name and password unencrypted over the home network; without an encrypted address the card now explains how to get one instead.
-
-The live system stats no longer list every app's name, picture and ports for people who may not see the apps (Family members, storage and backup Viewers); they keep the counts, as the app access rules say.
-
-Clearing finished transfers in File Explorer clears only your own; a family member could clear everyone's list.
-
-Deleting an item from a shared folder's Recycle Bin for good now needs an administrator, like emptying the bin; your own private folder's bin stays yours.
-
-Listing folders and following transfers now need a files permission, so an API token made for something else can no longer list folder names.
-
-Settings asks before changes that reach other people or the internet: a new role (saying what it can do, with a red button for administrator, storage admin and backup manager), turning an account off, revoking an invite, deleting from quarantine, turning on single sign-on or directory sign-in, a token that can do everything, taking an app off the internet and offering your home internet to your devices.
-
-Turning on HTTPS at home says that it accepts the Let's Encrypt Subscriber Agreement, with a link to it, and the server refuses to turn it on without that answer.
-
-My activity no longer shows a row's stored fields (the request's route, method and internal ids) to people who are not administrators; administrators find them under Technical details.
-
-Activity: Storage admins now see only file changes in shared folders, not sign-ins, devices or addresses. An existing Storage admin role is changed once when Kiboto updates.
-
-#### Fixes
-
-Virtual machines: a machine's TPM state is now part of its backups and comes back with a restore, so Windows no longer asks for its BitLocker recovery key after one.
-
-Virtual machines: on Kiboto OS, cloning a machine with a TPM (Windows 11), the backup plan's test start and a restore from a plan copy no longer fail with a permission error.
-
-Virtual machines: on Kiboto OS, files a machine writes into a shared folder can now be changed and deleted by the household over the network.
-
-Virtual machines: processor cores chosen for a machine are now kept and used, also on Kiboto OS, where such a machine could not start before.
-
-Storage: a dead drive of an encrypted mirror is no longer replaced while a new recovery key waits to be confirmed, and a key change waits while a drive is rebuilt; a mirror with one drive that refuses the key now opens without it instead of staying locked.
-
-Pool encryption: a pool's copy of the machine's recovery key is renewed after a key change, written to every drive before the old one goes, and the page now says when it could not be kept.
-
-Storage: creating an encrypted pool no longer ends in an error page that hides its recovery key when the first shared folder can't be made.
-
-Drives: a drive under the new-drive check can no longer be made a pool, added to one or rebuilt onto while the check writes to it.
-
-Storage: the pools step at start no longer reports success when automatic unlock of an encrypted pool failed, and it waits for the security chip.
-
-Storage: a dead drive of an encrypted mirror can now be replaced with the machine's recovery key as well as the pool's own.
-
-Storage: the delete-and-erase dialog no longer lists the shared folders of another pool whose name begins the same way.
-
-Data tiering on Kiboto OS now moves files when thousands are due in one night; before, a long list was refused and nothing moved.
-
-A tiering run that is stopped or loses power no longer leaves a visible half copy that blocks that file on later nights.
-
-Tiering no longer removes a file that was changed or opened while its copy was being checked.
-
-One file too big for the slower drives no longer stops the whole tiering run; it is skipped and the rest still move.
-
-Nightly tiering and the off-site check and restore drill wait while the drives they read are asleep.
-
-"Snapshot now" on the private folders keeps their saved daily snapshots instead of deleting about three weeks of them.
-
-A full pool frees space by pruning old snapshots before it tries a new one, and lowering how many snapshots to keep prunes at once.
-
-On Kiboto OS app backups no longer fail on a file only the app can read, and restores keep each file's owner and permissions.
-
-An off-site restore is refused when its folder is on the system disk, on a pool that is not connected, or does not exist.
-
-Previous versions on btrfs find a file's snapshots on any pool, and open much faster.
-
-A restore can no longer run while a scheduled off-site backup is still pruning the same repository.
-
-The Linux install file now includes the fan watchdog.
-
-Kiboto OS: a Kiboto update waits for Debian's package work to finish (and the other way round), so the copy of the system kept before it never holds half-installed packages.
-
-Kiboto OS: an update is refused in plain words when the system disk is almost full, and a copy of the system can be deleted from the copies list to free its space.
-
-Kiboto OS: going back to the version before an update, also with `kiboto revert` at the console, runs that version's own code, so a broken new version can still be reverted.
-
-Kiboto OS install image: a disk that still carries parts of a RAID array or volume group (old NAS drives) is no longer taken apart without asking, and the encrypted install asks before it writes to the disk.
-
-Installing on a Debian set up with Debian's own installer no longer stops at ZFS for a missing contrib source, and a restart during the first start's package step no longer leaves setup stuck.
-
-Uninstalling Kiboto now restores Debian's own boot menu entry and removes Kiboto's boot theme, console banner and firewall rules.
-
-Kiboto OS install image: an offline folder without Debian's packages no longer skips waiting for the network, and the offline cache is removed after a good install.
-
-Notifications: the app-crash alert switch and the monthly drive report now save when changed.
-
-Live folders, transfer progress and container logs recover after the screen locks, without a reload.
-
-A password set in the first-run wizard, for an SFTP user or for WebDAV keeps a space at its end, so signing in with it works.
-
-The sign-in screen says what to do about a forgotten password.
-
-Sharing files from a phone into a locked Kiboto asks to unlock and share again instead of losing them.
-
-Ctrl+K inside Remote desktop goes to the remote machine instead of opening Start.
-
-Light themes: Kib chat messages and unread alerts are readable.
-
-An upload to a full disk or past your space says which it is and what to do.
-
-Sign-in, passkey, people, invite and password errors show the reason in your language.
-
-Expired, used-up or stopped share links and a wrong link password show a page in the visitor's language instead of raw data.
-
-Pinning an app to Start before the pins loaded no longer removes the default pins.
-
-German texts all use Sie, and counts read right in German, French and Spanish.
-
-The offline cache stays small and refreshes pictures in the background.
-
-Renewing the UPS server password asks first and shows what to change on the PCs.
-
-Kids and guests can download the certificate to trust the NAS on their own devices.
-
-Windows left past the browser's edge come back within reach; Enter confirms the admin password dialog.
-
-Photos: Takeout and iCloud imports on Kiboto OS no longer count every photo as failed; photos keep the date they were taken, and iCloud no longer downloads the whole library again on each run.
-
-Photos: turning a photo whose date is in the future no longer fails on Kiboto OS.
-
-Videos: closing the player while a film is being converted no longer keeps a conversion slot busy until Kiboto restarts.
-
-Merged (tiered) folders and open encrypted folders no longer wake sleeping disks for thumbnails, Kib's index or Photos.
-
-Files: searching everywhere and opening the Recycle Bin no longer wake a sleeping disk.
-
-Photos: people whose photos are gone no longer fill the People limit.
-
-Files: a private folder made on first opening is now made with its own owner, quota and snapshots, not as a plain folder.
-
-Photos: a sidecar copied with its photo now gets the new folder's owner.
-
-The send-files page, family invite page, WebDAV portal and the phone page for connecting a cloud folder now show in the visitor's browser language instead of English only.
-
-A WebDAV or SFTP sign-in whose home folder is missing is refused with a reason in the log, instead of making a plain folder that missed the person's storage limit and snapshots.
-
-Activity describes every kind of security entry in words, and the syslog card says in words why sending failed.
-
-Every error the server can send now reads in the person's language instead of a general message picked by its status.
-
-The file label picker keeps keyboard focus inside and returns it when it closes; scrolls follow the reduced-motion setting.
-
-Batch rename shows why a name check failed (for example, no connection) instead of hiding the message.
-
-The real-disk test job sets the storage folder its pools are made in, so the pool checks accept them.
-
-Kiboto OS: browsing, restoring from and rolling back to a snapshot work again, also for folders on a second pool.
-
-Snapshots of a folder shared with neither SMB nor NFS are taken on the pool the folder is on.
-
-Deleting a shared folder also removes its snapshot schedule; schedules of folders deleted earlier are removed at start.
-
-Restoring an app backup that was given its own name brings the app back under the app's own name.
-
-Kiboto OS: Windows Previous Versions finds the snapshots of shared and private folders again.
-
-Adding a person with a role that does not exist is refused instead of quietly making them a family member.
-
-A change to the file server's settings now takes effect at once on Kiboto OS instead of waiting for the next restart.
-
-Opening WebDAV in the browser with no home folder yet makes it the way every home is made (with its size limit and snapshots) instead of a plain folder.
-
-Kiboto OS: deleting a person while Kiboto's root service is not answering is refused before anything changes, instead of leaving their machine account and file server sign-in behind; a deletion that still could not finish says so, and the root service removes a left-over account at its next start when it is one Kiboto made itself (never an account made by hand).
-
-Snapshot schedules for a folder made as a ZFS dataset without a shared folder now take the snapshot on its ZFS pool instead of failing, and Run now stores its result, so an old error no longer stays on the schedule after a good snapshot.
-
-Apps: an update of one app in a Compose project of several unrelated apps copies only that app (and its database or anything tied to it) first, not every app in the project, so it finishes much sooner.
-
-Apps: the copy kept before an update, and an app backup, are written about twice as fast (the app is paused for less time); older backups restore as before.
-
-Apps: an update shows how far its copy is ("1.2 of 6.5 GB") and a bar that only moves forward, and says when a parity check or drive rebuild makes it slower.
-
-Apps: cleaning up unused Docker images removes four at a time, so a cleanup of hundreds of old images finishes much sooner.
-
-The stacked-view button no longer shows on a wide screen with a mouse, where pressing it left the screen blank; on tablets and touch screens it loads the stacked layout before switching, and its icon stays visible while it is on.
-
-Several buttons, borders and window shadows that used a colour that was never defined now draw with the theme's colours.
-
-Borders, focus outlines, tints, warning colours and shadows that drew a fixed colour in every theme now follow the chosen theme.
-
-Settings: "Search settings" now works. It is a search field at the top of the sidebar (and above the page list on a phone; Ctrl+F or Cmd+F inside Settings) that finds any page, tab or single setting by name as you type, also by words such as 2FA, SMB, fan or DHCP. Choosing a result opens it where it lives and highlights it. Settings that show only with "Show advanced tools" are listed and marked; choosing one points to that switch.
-
-Desktop icons side by side are now as far apart as icons above and below each other; icons placed before move onto the wider grid once, without overlapping.
-
-A desktop icon you placed where another icon normally sits no longer gets pushed to a different spot the next time the desktop is drawn.
-
-Videos: the Library button is now Settings, with the gear, and opens one Video settings page: folders, online details and artwork, age limits and family lists, sharing at home (DLNA and casting open in Settings → Network) and privacy, with the household's settings apart from each person's own (their online accounts, their age limit). The section tabs step aside while it shows.
-
-Photos no longer asks you to type a folder path ("Pick a folder"); an empty library points to Folders, and administrators to Photo settings.
-
-Share-link, send-files, invite, phone sign-in and WebDAV portal pages use the language the link's maker chose when the visitor's browser asks for none of Kiboto's languages.
-
-A long upload pauses while the desktop is locked and carries on by itself after unlocking, instead of failing.
-
-Apps: containers and networks Kiboto installs now carry only Kiboto's own label names; an app installed before gets them the next time it is updated or changed.
-
-Kiboto OS: changes to shared folders are saved again when the file server's settings folder had been made by the system; it is given back to Kiboto at start.
-
-Kiboto OS: no more warning at start that the service files were not checked, and no half-written service file left behind after a power cut.
-
-Snapshots: taking a snapshot of a pool's folder, "Snapshot now" and the override delete of a locked snapshot now answer with an error and its reason when nothing was made or deleted, instead of a success.
-
-The features page no longer says private folders are shut to everyone else without mentioning administrators.
-
-Removing an app without keeping a copy now removes its own folder in the apps' folder too.
-
-A refused terminal into an app with host powers now says why it closed.
-
-The Activity rows for an administrator's password given for an app change now show the address it came from.
-
-On a PC that isn't a Zettlab board, Kiboto now only reads the fans until you turn fan control on in the fan window and choose which fans cool the drives; the others are never written, and each fan gets the board's own settings back when Kiboto stops driving it.
-
-On Kiboto OS, virtual machines, installer images and apps now wait for a storage pool ("Make a storage pool first") instead of filling the system disk.
-
-Deleting a storage pool is refused while apps or programs still use it, instead of leaving it unmounted but not deleted; an erase that stops before any drive is erased mounts the pool again.
-
-Kiboto OS: the drive keys sealed to the machine are now in one place that every copy of the system mounts, so starting a copy from before an update after a key was rotated, renewed or replaced still opens the pools with today's key. They move once at a start, and only after each key has opened its pool from the new place; the old copy is removed at the following start.
-
-Storage: deleting a pool is refused again while a program has files open on it; the check no longer needs a tool that Kiboto OS does not include.
-
-Storage: moving what stayed on the system disk to a pool now lists the virtual machines even before the Virtual machines page has been opened.
-
-Snapshots: "Snapshot now" on Private folders no longer says a snapshot was taken when none could be; it says why.
-
-Snapshots: a snapshot of a plain folder on a Btrfs pool now says in plain words that the folder must be made snapshot-ready first.
-
-Snapshots: a ZFS snapshot can be deleted by the name ZFS shows for it, and a name that matches no snapshot is said plainly.
-
-Activity: a terminal opened into an app with full control of the machine now reads as a sentence and shows the address it came from.
-
-Activity: a wrong administrator's password typed for an app change is now recorded under the person who typed it, not under the administrator.
-
-Picking a folder in a dialog no longer changes the card copy destination or shows "Button configuration saved".
-
-Shares: only people who manage shares are told which shares open people's private folders.
-
-Kiboto OS: no private folder is made on the system disk. A person added before the first storage pool gets their folder when that pool is made, and People says so until then; a folder made there earlier stays, with a warning.
-
-Kiboto OS: making a copy of the system the main system now moves people's private folders into it; a copy that still holds one is never deleted, and says whose folder it holds.
-
-Kiboto OS: after making a copy the main system, the boot menu lists every copy the page lists.
-
-Kiboto OS: a power cut during the start that makes a copy the main system no longer leaves it half done; the next start finishes it.
-
-Kiboto OS: a copy of the system whose description could not be read is listed as of a kind not known, not as a copy before package updates.
-
-Kiboto OS: erasing a pool no longer leaves people's private folders, the apps' data or the virtual machines recorded on it; people's folders are made on the next pool.
-
-Kiboto OS: after the file server's accounts moved to a new folder, network sign-ins no longer fail as an unknown user until a restart.
-
-Kiboto OS: a copy of the system that still holds private folders says Delete is refused until they are brought back, before you try.
-
-Kiboto OS: making a copy the main system names each person once in its confirmation, and says which copy their private folder is in.
-
-Storage: ejecting a pool on Kiboto OS now checks first for programs that still have files open on it and names them, as it does elsewhere, instead of failing later with a plain busy error.
-
-Snapshots: "Snapshot now" on Private folders now says how many snapshots were taken, instead of a message with a blank where a name should be.
-
-Two-way sync's preview lists the files it would copy again with rclone 1.76, which colours its log.
-
-Boot copies: a copy whose record is damaged is no longer the first one removed; it is kept until you delete it and shows "date not known".
-
-Boot copies: why Delete is unavailable is now shown under the button, also on touch screens.
-
-Boot copies: Make permanent's confirmation uses the normal (not red) button.
-
-After the only pool is erased and a new one made, people's private folders are made on the new pool and their accounts name it again.
-
-In a virtual machine, opening a folder no longer asks to wake a disk that cannot sleep.
-
-Storage no longer calls an ordinary system disk "System Boot Flash (eMMC)" when there is no pool; it shows the disk's model.
-
-Videos: reading a very long video name (from a lookup or a play request) no longer keeps the server busy for seconds; a lookup's path is now limited to 4096 characters.
-
-Sign-in lockout: a name typed at a WebDAV or SFTP sign-in can no longer start a line of its own in the log.
-
-Tapping a video on a phone to show its controls no longer flashes a blue box over the whole player.
-
-GET /api/roles lists Kiboto's own roles and any custom ones; it was missing, so a client saw an empty list.
-
-Boot copies: "Start from this copy once" and "Bring these private folders back" ask with the usual go-ahead button in their own words; red stays for Delete.
-
-A role change that only gives someone more access reloads the file server's settings instead of restarting it, so nobody's network share connection drops; a change that takes access away still restarts it.
-
-After a pool is erased or exported, the network shares on it are left out of Samba's settings until the pool is back, instead of pointing at folders that are gone.
-
-Share links, app backup downloads and data exports of files or folders named in Chinese, Polish or with emoji now download instead of failing.
-
-Photos: the upgrade no longer turns on adding phone and import folders by themselves for installs set up after October; only installs set up from this version on start with it on.
-
-Videos: clips a kid sends with the phone uploader now count as home videos from their camera folder, so their age limit no longer hides them.
-
-Uploads: a large upload is refused up front when the pool lacks room for it twice (its pieces and the joined file) plus 1 GB, instead of filling the pool and failing at the end.
-
-Files: the Permissions dialog no longer says the change worked when the system refused it; it names the item that kept its rights.
-
-Videos: a folder set to "Photos only" no longer shows its clips in Videos.
-
-Casting and Watch together: stopping a cast, turning casting off, removing a guest or ending a session now stops its live conversion, so a TV that ignores Stop no longer keeps the NAS busy.
-
-Videos: choosing Automatic quality now follows you to your other devices, like the other player settings.
-
-Videos: converted copies kept in the background are limited to one per person and four at once, so one reader can no longer keep the NAS busy for days.
-
-Age limits: a film's subtitles and details files are now held back with the film in Kib and Files, and Ask Kib no longer reads out a film the limit hides.
-
-Remote desktop: keys typed into the machine no longer reach Kiboto, so Ctrl+Alt+L no longer locks Kiboto and typing "t" or "d" no longer opens Settings over the machine.
-
-Auto-lock: a changed lock time is saved on the server again and follows the person to their other browsers; it no longer logs a false security warning.
-
-Error messages: a refusal because something is busy or not set up is no longer described as a name clash that asks you to choose another name.
-
-Photo settings: with a keyboard or a screen reader the focus now stays on the switch you changed, Tab stays inside the sheet, Escape closes it and the focus returns to the gear.
-
-Storage: the Create pool button now shows on a machine with no pool, also when another Settings page was opened first.
-
-Notifications: when a change can't be saved, the switches go back to what is saved, and a later save no longer sends the refused change.
-
-Settings: opening a page from the sidebar while a search is typed now clears the search, and clearing the field no longer shows a different page than the one marked.
-
-About: the update controls are shown to administrators only, and Search no longer lists them for family members, guests and share users.
-
-Desktop: icons can be moved by touch (hold, then drag) and with the keyboard ("Move" in the icon's menu, then the arrow keys and Enter); the icon menu works with the keyboard.
-
-Videos: refusals about My list and family lists are now explained in every language.
-
-Snapshot now, the folder picker, front-screen animation and drive report uploads, the file preview and AI re-indexing now explain failures in the reader's language.
-
-Activity: the Everyone / My activity tabs work with the arrow keys; the stacked-view button tells screen readers whether it is on.
-
-Apps: a terminal that closed while Kiboto was locked opens again after unlocking.
-
-Share links: people outside the household now get a page in their language, not raw data, when a link is locked after wrong passwords, gets too many requests, points to a moved file, is above an age limit or is a folder too large to download.
-
-Kiboto OS: "Install the tested versions" is no longer offered or run while the machine is started from a copy of the system, where the install would be lost at the next start.
-
-Apps: kiboto-docker and kiboto-fan-watchdog are part of Kiboto. They can no longer be stopped, paused, removed, edited or updated from the list of apps, and "Update all" leaves them out; stopping kiboto-docker used to cut Kiboto off from Docker.
-
-VMs: a disk can now be made bigger while its machine runs; it always failed with a locked-file error before.
-
-VMs: on Kiboto OS a linked clone of a machine in its own dataset or subvolume is now refused at once with a plain reason (make a full clone), and no longer leaves an empty dataset behind each time.
-
-Apps: the copy made before an update now also keeps a database the app reaches by its name only (such as DB_HOST=db), so "Go back with data" puts the database back too.
-
-VMs: a machine can no longer be deleted while it is being moved into its own dataset, restored, backed up or copied; deleting one then left half its files or an orphan dataset behind.
-
-SFTP and WebDAV: many account changes in a row (several people turned off or locked one after another) now start the servers again once, instead of once a second, so people signed in over SFTP or WebDAV are not signed out several times.
-
-Storage: when a pool can't be ejected because programs still have files open on it, the message now names those programs, for example "sleep (14428)", not only their process numbers.
-
-Watch together and console share links: the guest pages show their words in the browser's language again instead of English.
-
-Sign-in: a kid's sign-in hours and the reasons a new password can't be used are shown in the reader's language again, not in English.
-
-First run: the setup wizard, the own-password dialog and two-step setup no longer show English buttons in another language on a slow connection; the offline banner on the sign-in screen is translated too.
-
-Kiboto OS: on a network with public addresses, "Which network is home?" is now asked at the end of setup and when an administrator comes back to a kept session, instead of only at a later sign-in, so shares are not left blocked for days; setup also keeps "Keep me signed in".
-
-The Jobs centre names app updates, virtual machine work, system disk moves and other jobs instead of showing an internal word such as app_update.
-
-Photo settings no longer lets the Photos sidebar and buttons show through its text.
-
-Settings search scrolls to and highlights cards that appear a moment after their page opens, such as Firewall and the syslog copy, and lists Network, Shared folders and Virtual machines once each.
-
-The calendar shows next January's events in December, and December's in January.
-
-A desktop icon dropped under the Getting started panel moves to the next free spot instead of hiding where it cannot be picked up.
-
-Error messages are no longer hidden behind an open dialog's blurred backdrop.
-
-The default-password warning no longer appears in English during first-run setup or stays after it; it shows once, in your language, only if setup was put off.
-
-The console share page names its screen in your language for screen readers.
-
-"Ask me later" on the home-network question at the end of setup now holds when the page is reloaded.
-
-On a phone, Sign out and the password form in Settings > My account did nothing; they work now.
-
-A password that is too short at an invite, at first sign-in or for a new person now says so in your language instead of "Some details are not valid".
-
-The default-password warning now goes away in every language once the password is replaced.
-
-Sign-in: after Switch account or Sign out, the sign-in form no longer shows the name of the person who left.
-
-WebDAV: clients that don't ask for compressed answers no longer get gzipped ones.
-
-App Center: logos that went missing at random (PhotoPrism and others) now show, and MiniDLNA, the AI pack and LanguageTool have logos again.
-
-Files: download managers and players that check a file with a HEAD request first now get its size and type instead of "not found".
-
-Fans: Kiboto no longer announces "disk fans at full speed" for a drive without a temperature reading when it can only read the fans (a container without access to the fan controls).
-
-People: the sign-up form an invite link opens is styled again; before, it showed as plain unstyled text over the sign-in screen.
-
-People: an invite link that is no longer valid now says so first, instead of asking for a better password.
-
-Settings no longer opens on a status box that says only "Permission denied" for kids and guests: they start on their first page, and the desktop stops asking for fan, light and screen settings their account cannot read.
-
-Sign-in: a person asked to choose their own password gets the dialog again after reloading the page. Before, it opened only right after signing in, and a reload left them on a desktop where everything was refused.
-
-Files: the "/" and › buttons in the path bar are at least 24 px wide, so they are easier to tap on a phone.
-
-Snapshots: deleting a snapshot checks its lock file by the same normalised path it then reads, so the check and the read can never disagree.
-
-Desktop: the Start button on the dock, and Ctrl/Cmd+K, open Start while the Settings window is open; before, they did nothing until Settings was closed.
-
-Start menu: a right-click on an item opens only that item's menu; before, the desktop menu opened beside it.
-
-Desktop: a dock button chosen with the keyboard keeps focus when the dock redraws, so Enter opens it; before, a window opening or closing could drop focus to the page.
-
-Kiboto OS install: Debian's daily security-fix job no longer fails while Kiboto installs (it could start in the middle of the install and find apt busy), so a new machine no longer shows a failed service or a "security fixes did not install" warning; the job runs again on its own schedule afterwards.
-
-Pressing T or D no longer opens the Hardware page, so typing in a Remote desktop session, on a photo or on the desktop stays where it is.
-
-A phone turned sideways keeps the phone layout with its tabs, and turning it back shows the same page; tablets and touch laptops keep the desktop.
-
-Messages to one person (a locked share link, a download of their data, a changed sign-in, files received, a new sign-in, a full space) are written in their own language, else the household's; test alerts and the test push are translated; setup sets the household's alert language from the administrator's.
-
-Virtual machines: the USB network adapter this NAS's own connection runs through can no longer be given to a machine (the NAS would drop off the network); the device picker marks it and the start refuses it.
-
-VMs and apps: on Kiboto OS, VM backups and app archives now go to a storage pool, never the system disk, and a backup that does not fit says how many GB are missing before it starts. Backups written on the system disk before are moved to the pool once.
-
-Apps: Docker cleanup no longer removes the old versions kept for "Go back" or the images Settings -> Updates goes back to; "Go back" for an app whose old version is gone now keeps the app running instead of leaving it with no container.
-
-VMs: a clone or a backup restored as a new machine no longer takes over the original's notes: its first backup can no longer remove the original's kept folder, it starts even when the original's restore was cut off, and a full copy of a linked clone is backed up like any machine.
-
-Storage: when the shared place that holds the drive keys does not mount at start (for example after a broken line in the system's mount table), Kiboto now leaves the keys stored there as they are and says the place is missing. Before, it could copy the system's own empty or older keys folder over it and delete the stored keys.
-
-Video player: subtitles show one line at a time again; after a change of subtitles or a restart of a converted stream, earlier lines could stay on screen and stack up.
-
-Video player: a film the NAS converts while it plays no longer stops and jumps back; after a hiccup or a seek it goes on from the frame you were at.
-
-A ZFS pool taken in (as every pool is after a move from the Companion) now has its empty folder locked while it is locked or away at start, so apps no longer start fresh on the system disk under it.
-
-When the system disk's place for stored drive keys does not mount at start, the start-up step now fails visibly, one notification is sent, the Storage page says why encrypted pools stayed locked, and no key is stored until a restart brings the place back.
-
-A snapshot asked of one pool is no longer taken of another pool's folder with the same name, and a pool that is not mounted is refused instead of the main storage folder being snapshotted in its place.
-
-A snapshot asked of a locked or unmounted pool is refused instead of being taken of another pool's folder with the same name, and a pool whose top ZFS dataset does not mount no longer gets a folder of snapshots or lock files on the system disk.
-
-Taking in a ZFS pool by a name that no attached drive carries now says so in words instead of failing with a server error.
-
-Locking an encrypted ZFS pool now makes its empty folder unwritable at once, not only at the next start, so apps can no longer write onto the system disk in its place.
-
-Desktop: virtual machine consoles, remote desktops and windows still loading stay open after the page is refreshed, and minimised windows come back minimised.
-
-Transfers: opened from Start or the top bar, the panel now shows your copies and moves right away, without opening File Explorer first, and pressing the Start entry again closes it.
-
-Links I shared: no longer listed in Start or File Explorer for guests, kids and others who cannot make share links, where it only showed an error or an empty list.
-
-Duplicate files: no longer listed in Start for guests and other read-only people, who could see the list but not move any copy to the Recycle Bin.
-
-Start: storage administrators and backup operators no longer get Earlier versions pinned by default, as it only shows their own private folder. It stays in All apps, and pins you already changed are kept.
-
-Previous versions: when a file has none, people who cannot open Backup are now told to ask an administrator, instead of being sent to a Backup page they cannot open.
-
-Kiboto OS: restoring an off-site backup into a folder whose name has a space works; it failed before.
-
-Replication to a btrfs pool deletes its old snapshots again, as many as the job keeps; before, none were deleted and they piled up.
-
-Making a share snapshot-ready works again: on btrfs it always stopped saying the read-only hold could not be lifted, and on ZFS that the folder above the share was not a dataset.
-
-Moving an app or the installer images off the system disk finishes again; it stopped saying the copy was not marked finished.
-
-kiboto reset-admin at the console now really signs the administrator out everywhere; a session from before the reset kept working until Kiboto restarted.
-
-When the homes folder has been replaced by a link, deleting a person or changing their storage limit is refused before anything changes, and says which link; before, the account could be deleted with its folder left behind.
-
-A virtual machine whose folder can't be made is no longer left in the list without one; a link in place of the machines' folder is refused before anything is created.
-
-The message shown when a home folder is a link, not a folder, now appears in the person's language on the sign-in and invite screens.
-
-A linked VM copy on ZFS that fails half-way no longer leaves a stray dataset and snapshot behind.
-
-Virtual machines: saving Settings a few seconds after the page opened no longer removes the machine's USB and PCI devices, shared folders and extra disks, and the cards keep their description and size.
-
-Virtual machines: "Why it stopped" shows the last lines of the machine's log one per line instead of run together with commas.
-
-Virtual machines: starting with the NAS no longer starts a machine whose USB or PCI device another running machine uses, or one that needs more memory than is really free; the activity log says why, and the other machines still start.
-
-Drive Health: an NVMe self-test that was stopped before it finished (by a restart or a reset) no longer raises a hardware failure alert or marks a healthy drive "Replace now"; the test list shows it as stopped.
-
-Virtual machines: a machine made with a raw disk gets a raw disk instead of one its system saw as a few hundred KiB, and a machine whose disk file is in another format than it is set to is not started; it says why.
-
-Kiboto OS: adding a person while the private folders' place is a link is refused with the link named, instead of making an account with no private folder.
-
-Kiboto OS: an off-site backup whose result file can't be written is stopped before it reads anything, and its settings file is not left behind.
-
-A cloud drive that could not be mounted no longer leaves an empty folder under the cloud folders.
-
-VMs: saving a machine's settings no longer changes its place in the start order; the order now goes from 0 to 999, like the server's.
-
-VMs: shared folders no longer offer a VirtIO-FS choice that did nothing; they show 9p, the way the NAS really shares them.
-
-VMs: when a machine fails to start, its card and "Why it stopped" now show the reason instead of the error log's date line.
-
-VMs: a machine whose disk file is in another format than its settings say is now refused with a clear message in your language, not as a server error.
-
-Drive Health: on Kiboto OS in a virtual machine, its virtio disks now open their details and self-test history instead of an "Invalid device" error.
-
-Storage: a move from the system disk where nothing could be copied (a folder on the pool was a link) now rolls back cleanly, and the next move can start without the error "a move cut off before could not be finished".
-
-Storage: a move from the system disk no longer deletes the old machines folder when a machine was made or changed there after it was copied; the old folder stays and the move says which file changed.
-
-Virtual machines: while a move from the system disk runs, making, cloning, importing or restoring a machine, growing a disk, and taking, reverting or deleting a snapshot are refused with a message saying why, and scheduled snapshots wait until the move is done.
-
-Storage: an installer image uploaded while a move from the system disk was running no longer leaves the move unfinished for good; it is copied to the pool too before the old folder is deleted, and uploads and catalog downloads wait until the move is done.
-
-Files: a shared folder's Recycle Bin opened before its first delete, and folders a restore makes again, now belong to the folder's people, so deletes and writes over SMB keep working there.
-
-Activity: file changes are no longer kept or shown past 90 days when few are written, and a search never matches inside a home folder kept outside the homes folder.
-
-Photos: adding phone folders by themselves no longer puts back a folder Kib was told to forget, tries again after a failed add, and a folder taken off Kib's list starts again in both Photos and Videos.
-
-Photos: two imports into the same folder at once (iCloud, Takeout) no longer overwrite or remove each other's photos.
-
-Uploads: the older phone inbox now counts against the person's space and, like whole-file uploads, keeps 1 GB of the pool free; unfinished send-me-files uploads stay out of folder downloads.
-
-People in photos now says plainly that photos in kids' private folders are left out, instead of "kids' photos".
-
-When Files can't change the rights of some items, the message now says which and how many in your language instead of a generic error.
-
-Folder sizes in Files no longer count uploads that are still arriving or were left unfinished.
-
-Send-me-files links and files shared from a phone now accept files larger than 16 MiB, up to the link's own limit.
-
-A send-me-files link can no longer be made on a folder Kiboto can't write into, and a file sent to such a folder is refused with a plain message instead of a server error.
-
-Activity's counts by person and by address no longer include file changes older than the log keeps.
-
-Files deleted over the network in shared folders on a storage pool now show in the Files Recycle Bin, and deleting in Files puts them in the share's own bin.
-
-A photo import that fails no longer leaves its never-made destination on the list of folders Photos reads.
-
-Kiboto OS: after Make permanent, passwords changed and passkeys or tokens removed before the restart are carried into the new main system too, not only those changed before the click.
-
-Replication: when the other machine can't be reached or its identity changed, listing copies and bringing one back now say so, instead of "That copy is not on the replica".
-
-Kiboto OS: when the root service is stopped, actions such as starting once from a kept system copy now say "the root service is not running" instead of a bare server error.
-
-Videos: the menu on a film or show card is nearly solid, so the posters behind it no longer show through its items.
-
-Video player: after moving along the timeline, a converted video no longer plays a second and then jumps back.
-
-Video player: two captions on screen at once sit one above the other instead of drawn over each other.
-
-Deleting a person whose private folder is still in use ends their file-sharing sessions and tries again; if it is still busy, the folder is set aside under a name nobody has, so a new person with the same name always starts with an empty folder.
-
-On btrfs pools, quotas are turned on only once a folder gets a size limit, as the lighter simple quotas where the system supports them; a new private folder without a limit no longer slows the whole pool.
-
-Apps moved off the system disk always go to the apps' pool, so their backups and the copies kept before updates cover them; the move card says so.
-
-Force eject of a busy pool now works: Kiboto lists the programs holding files on it, and after you agree stops Kiboto's own services cleanly and closes the others (ended after 10 seconds) before ejecting; the system and Kiboto itself are never stopped.
-
-SFTP accounts can upload into their own folder again, and an upload the folder refuses over SFTP or WebDAV now ends in an error instead of looking finished.
-
-On Kiboto OS an administrator sees the pool that holds people's private folders again over SFTP and WebDAV, with its shared folders and without other people's private folders.
-
-WebDAV from home keeps working while an account is locked by wrong passwords from outside, and no longer extends that lock to home.
-
-A mapped drive that keeps reconnecting while its account is switched off (for example outside sign-in hours) no longer counts as wrong passwords and can't lock the account or block the computer.
-
-Security: after turning on two-step sign-in or adding a first passkey, a mapped drive that keeps trying the old password no longer locks the person out or blocks their computer's address for everyone; those tries still show in the sign-in history.
-
-"Last sign-in" after signing in shows the newest sign-in even if the clock was set back since.
-
-Activity's search no longer shows file rows from a home folder kept outside the homes root.
-
-A photo import that brought no photo home no longer adds its folder to Photos.
-
-People: deleting someone whose computer was still connected to a shared folder now removes their account on the machine too, instead of reporting it as left unfinished.
-
-Storage: a ZFS pool taken in from another system no longer leaves empty folders on the system disk, and erasing it removes its folder.
-
-Check the signature no longer says "Signature does not match" for a signed image that also carries a large attestation: parts too large to read are skipped, and a signature that could not be read is said as such.
-
-Starting an app from the Apps list now says why Docker refused (a port in use and by which app, or a missing folder) and offers Change the port or Make the folder, as the details window does.
-
-Starting a virtual machine right after Force off no longer fails with a server error: Kiboto waits for the last run to finish stopping, and says so in plain words if it takes too long.
-
-The install dialog names the image a passed signature check was for, instead of showing empty brackets.
-
-When an app cannot start because its port is taken, Kiboto names the app that holds it even if that app started only moments before.
-
-Drive Health on a Kiboto OS machine in a VM shows the history, timeline and copy-to-spare state of its virtio disks, and names them "Virtio block device" instead of a vendor number.
-
-Making a folder inside a locked or read-only folder now says so in plain words instead of reporting a server error.
-
-Earlier versions and the private folder's days show when each snapshot was taken, newest first.
-
-Earlier versions: a folder holding group-sharing folders comes back whole; a file Kiboto can't read is named instead of an error.
-
-A test of restoring set-group-id folders no longer fails when the suite runs as root.
-
-Updates: going back to an earlier kept version no longer fails with "the earlier data could not be put back" when it was the oldest kept data snapshot; that snapshot is now kept while the way back runs.
-
-Opening a folder on a sleeping disk no longer wakes the disk while checking whether it is asleep.
-
-Saying no to waking a sleeping disk in File Explorer now really leaves it asleep.
-
-Opening File Explorer no longer wakes a sleeping disk that holds one of your favorite folders.
-
-Folder sizes in File Explorer no longer wake a sleeping disk to say that it is asleep.
-
-File Explorer's "disk is asleep" and "couldn't be opened" messages are a warning banner across the file area, readable on a phone too.
-
-Duplicate files left the Start menu: its search, old pins, Storage's Find duplicates and Kib open File Explorer's Free up space, which covers every folder you may open instead of only Kib's indexed ones.
-
-An app whose folder on the storage is gone is no longer started on a new empty folder: Start says the folder is missing and offers to make it, and the app's details say why it did not start.
-
-On phones the Jobs panel opens as a sheet from the bottom, as tall as its list, instead of a full page.
-
-When an app could not be started and Kiboto offers the fix (change the port, make the folder), the message is shown as an error.
-
-Turning a virtual machine off with Force off no longer leaves it listed among the system's failed services.
-
-Drive Health on a virtual machine's disks: the model reads "Virtual disk", no self-test is offered on a disk that has none, and the line about the oldest drive only shows with a number of years.
-
-Photo settings opens as a solid panel inside the Photos window instead of a see-through sheet over all of it.
-
-A storage pool made after Kiboto started no longer shows as Not found with a critical alert while it is mounted and in use.
-
-Drive Health no longer shows a self-test list or an automatic-test schedule for a virtual machine's disk, which cannot run self-tests.
-
-Drive Health shows a virtual disk's own serial number and says it is a virtual disk instead of USB flash media.
-
-Performance → Apps by use shows each app's share of the whole processor (Docker counts per core), so the bars and the busy sentence match the processor figure; an app's row adds about how many cores it uses.
-
-Performance → Over time: the row of last values wraps instead of scrolling sideways, and says "Last reading at" its time.
-
-Search finds Performance's History tab by its name (it said "Event Log"), and a reload with History open no longer flashes the System page first.
-
-Performance's history chart uses the light theme's colours (its legend was white on a light page) and follows a switch between light and dark; on a phone, app and job names wrap instead of being cut off.
-
-Automatic drive self-tests no longer start when Kiboto cannot tell whether a drive is asleep: the drive is skipped and the reason is noted, so a sleeping drive is never woken for a test.
-
-A drive running a self-test is asked how far it is once every 10 seconds instead of twice.
-
-A drive whose maker rates it for a lower temperature than usual now counts as too hot at that rating on the Overview and in its basic health, as it already did in Drive Health, the alerts and the fan control.
-
-On a phone, the tab strip of Settings' General pages stays in view while the page scrolls.
-
-Activity names a changed picture, a removed kid's picture and a changed name or e-mail address in words.
-
-Photos: people you hide in Photo settings now really leave your People; "Show hidden people" shows them again, each with a Show again button.
-
-An error message with a fix button (such as Make the folder) has a red heading like other errors, and on a phone its text uses the full width with the button underneath.
-
-Storage no longer says a pool was imported when taking it in by its label failed; it shows why the pool could not be mounted.
-
-A photo you delete or move to the Recycle Bin leaves Photos, look-alikes and Kib's search at once, instead of showing until its folder is read again.
-
-Snapshot now works in the same minute as a scheduled snapshot (it failed with a read-only error); the second one gets the seconds in its name.
-
-A btrfs, ext4 or XFS pool taken in by its label now records its drives by their lasting id instead of names like /dev/sdb that can change at a restart; pools taken in earlier are updated once at start.
-
-The feature list on kiboto.net and GitHub says what each edition can really do: about 30 entries marked Being checked or Partly are Yes, with a note saying where each was tried, and the ones that stay say why.
-
-The feature list no longer says Companion on plain Linux shows open SMB sessions, or that a machine's desktop file and remote desktop work in the standard Companion setup.
-
-The app image weakness scan could not start its scanner on Kiboto OS or download its database; Kiboto now lets exactly its own locked-down scanner through.
-
-Kiboto OS install image: "Install Kiboto with an encrypted system disk" now always encrypts the system disk; before, pressing Enter at Debian's partitioning menu chose its unencrypted default.
-
-Kiboto OS install image: answering No at "Write the changes to disks?" now goes back to the overview of the disk (to undo or choose another disk) instead of asking the same question again.
-
-Kiboto OS install image: the encrypted entry's key in the start menu is L; E opened GRUB's entry editor instead.
-
-Kiboto OS: when the first setup stops, the reason on the screen is no longer cut off in the middle of a word.
-
-Virtual machines: a machine with the desktop app (SPICE) turned on starts again; before, every start failed.
-
-Calendar: a repeating event from a subscribed calendar (Google, school, holidays) now shows on every day it repeats, not only the first.
-
-Calendar: events from a subscribed calendar in another time zone now show at the right local time.
-
-Calendar: the exported .ics file keeps titles and notes with commas, semicolons or line breaks intact, and carries the time zone, so other calendar apps import it correctly.
-
-Virtual machines: on ZFS, a machines' folder that already existed as a plain folder no longer keeps machines from datasets of their own and from scheduled backups: an empty one becomes a dataset by itself, and one with machines in it is moved into a dataset on a confirmed press in a machine's Backups tab, its old folder kept.
-
-Kiboto OS: after settings are restored from the copy on the pools, the restore, each person's next sign-in and the Shared folders page say that shared folders from other computers work again once that person signs in on the web (or, with two-step sign-in, makes a new shared folders password).
-
-The "Can't reach Kiboto" banner and the sign-in screen's single sign-on and passkey buttons are styled from the first page load, not only after App Center was opened.
-
-An install's progress stays visible on its card and page after its window was closed, and the install window shows the app's name instead of its id in capitals.
-
-Family members and auditors are no longer shown App Center buttons the server refuses; accounts that may only look at apps see no install or update buttons.
-
-Kiboto OS install image: starting an entry with its key no longer shows "null src bitmap" over the menu (the highlight bar now has every piece GRUB reads, on the install menu and on the installed machine's boot menu), and the menu's footer names the entries' keys.
-
-Files: an administrator set up with the machine gets their own folder the first time they open My files, instead of a message that it is not there and a greyed-out New folder.
-
-Phone: the All apps search says it searches apps, which is what it does.
+- Kiboto's sign-in cookie alone no longer does anything. Every change, read and download, every
+  picture, film and live stream, and every terminal or console connection also needs a key that only
+  Kiboto's own page holds; pictures, films and download links carry it as a signature in their
+  address. An app on another port of the same address that receives the cookie can no longer act as
+  the person. Pages signed in before the update keep working until their session ends.
+- Companion: the install files and Unraid templates no longer give Kiboto's own container the Docker
+  socket. A second small container, kiboto-docker, holds it, lets Kiboto make only the Docker calls
+  it needs and keeps its own log of containers made with host access. Kiboto's update takes
+  kiboto-docker to the same version and says at start when the two differ, and kiboto-docker and the
+  fan watchdog can no longer be stopped, removed, edited or updated from the list of apps. Installs
+  made before keep working until they are moved (see the installation guide).
+- The Docker proxy reads app settings the way Docker does, whatever their letter case, refuses a
+  request that names a setting twice and checks folder-binding volumes before they are made; a
+  container whose real settings were never allowed is not started.
+- Apps: a terminal or command into an app with host powers (Docker socket, privileged, host
+  processes) asks for an administrator's password, and app managers who are not administrators need
+  one to give an app another person's private folder, the virtual machines' disks or a whole pool. A
+  Git commit that gives an app devices, ports, extra rights, another user, other networks or a new
+  container name waits for you even with "Apply by itself" on, and the notice says what it changes.
+  A Compose file can no longer set the labels Compose and Kiboto keep for themselves, and an app's
+  Web UI links lead only to a page on this NAS. On Kiboto OS a container whose name looks like a
+  real host name is no longer written into the system's hosts file.
+- Catalog: Check the signature verifies an app image's Sigstore signature for the exact digest
+  against the maker the catalog names (Home Assistant, Seerr), and the "Signed image" badge shows
+  only after it passed. A signed image that also carries a large attestation no longer reads as a
+  mismatch, and the install dialog names the image the check was for.
+- A locked desktop, a required password change and a two-step set-up still due now also hold the
+  WebDAV page, the container terminal and the VM consoles. A terminal, console or remote desktop
+  that is open when the desktop locks or signs out is closed, screen readers and the Tab key no
+  longer reach anything behind the lock screen, and Switch account signs the current person out
+  (before, a reload showed their desktop again).
+- Administrators give their own password to open another person's private folder; it stays open to
+  them for 15 minutes in that browser, and each opening is recorded (who, whose folder, when). Until
+  then Files, search, the folder's snapshots, Photos, People, Kib's search, thumbnails, transfers,
+  Recycle Bin restores, casts and the list of share links keep that folder shut to them. Over SFTP,
+  WebDAV and the WebDAV page, and when signed in through a sign-in proxy (Authelia, Authentik),
+  administrators don't see other people's private folders at all, and TVs over DLNA never get them.
+- A network share or NFS export can no longer be made over the homes folder or inside a person's
+  private folder, which went around the private-folder password; shares made before keep working and
+  show a warning with a fix on the Shares page. Only the real homes folder counts as homes. Zipping,
+  copying, moving or archiving the homes folder or the pool above it asks for each other person's
+  folder first, and the homes folder can't be renamed or deleted in Files.
+- Share, send-me-files and album links never reach another person's private folder, not even an
+  administrator's; links made before stop working, so copy such files to a shared folder to share
+  them. Kids and guests can no longer make links for outsiders; links they made before stop working
+  and stay listed for administrators. A link to a single file stops when its file is replaced by a
+  link to another file. 50 wrong link passwords within an hour lock that link for 15 minutes and
+  tell the person who made it (IPv6 addresses count per /64). Share links and the family portal keep
+  the sharer's age limit, and files sent through a send-me-files link into a person's own folder
+  count against that person's quota and stay out of the household's event log.
+- A console share link stops working when the person who made it is deleted, turned off or may no
+  longer share a screen, and a Watch together session ends when its host becomes a kid or a guest.
+- Guests only read their own private folder: over SMB, in Files and when restoring an earlier
+  version too. SMB now follows what a person's role may do, so a guest can no longer write to shared
+  folders over SMB.
+- Network shares (SMB) follow sign-in hours and "must change password": the person's network account
+  is off outside their hours and until they choose their own password. When a person is turned off
+  or their hours end, their open SMB connections close and their SFTP and WebDAV sign-ins end at
+  once.
+- Wrong passwords tried through WebDAV, SFTP and shared-folder (SMB) drives count toward the same
+  account lockout as the web sign-in, and every way in waits while it holds. Kiboto ships its own
+  rclone, one pinned version checked against its makers' signed checksums, so every wrong SFTP
+  password counts. Wrong passwords that came only from outside your home network no longer lock you
+  out at home; each address keeps its own limit. SFTP and WebDAV refuse an account at once when it
+  is locked, turned off or given another role, SFTP forgets a locked name's sign-in within a few
+  seconds, and a sign-in name that has no account is no longer kept, shown or forwarded: it is
+  recorded as "(no such account)", on the web and over SMB.
+- With a passkey as the second step, the WebDAV page, WebDAV and SFTP no longer accept the account
+  password alone. Adding a first passkey gives the shared folders (SMB) a password of their own,
+  shown once, and ends open drive connections; people who already had a passkey get one once at
+  start and are told. Turning on two-step sign-in ends open network drive connections too, so a
+  drive mapped with the account password moves to the shared folders password. Lost phone or tablet
+  also removes the person's passkeys (ticked by default) and stops their alerts on every device.
+- WebDAV sign-ins are accepted only through Kiboto's own WebDAV front, which counts every wrong
+  password. The WebDAV portal's pages ask for the portal's own sign-in instead of taking Kiboto's
+  cookie, and that sign-in works only from the browser and address it was made on.
+- Signing a person out everywhere, Lost phone or tablet, a new password or removing their passkeys
+  also signs them out of the family portal, and the portal keeps to their sign-in hours. The WebDAV
+  page and the portal say when it is the sign-in hours that keep someone out, and the right passkey
+  at the wrong hour no longer counts as a failed try.
+- SFTP accounts can no longer be given people's private folders, an SFTP account no longer opens the
+  private folder of a person with its name, and SFTP accounts and people can no longer share a name.
+  An SFTP account's folder "homes" means the real homes folder, which SFTP refuses.
+- Trusted reverse proxies are checked against the address that really connected, so Remote access
+  devices count as home for console share links again and proxy single sign-on works behind a proxy
+  that adds X-Forwarded-For. A container bridge address, which every visitor behind a tunnel app
+  shares, is never blocked or locked out; the Cloudflare Tunnel app's visitors are counted one by
+  one. Blocking an address by hand is refused for your own address, the reverse proxy's and the
+  NAS's own.
+- The directory sign-in password, the single sign-on client secret, the alert channels' passwords,
+  tokens and webhook addresses, Immich keys and cloud drive (rclone) sign-ins are stored sealed with
+  the install's key, and settings backups carry the sealed copies; iCloud sessions stay out of
+  settings backups. Settings saved before are sealed at the next start.
+- Removing a person deletes their private-folder snapshots with their files (or renames them with
+  the folder when it is kept) and forgets their cloud sign-ins, Immich key, iCloud session,
+  home-folder limit record, file-server account and Kib folder entries, so a new person with the
+  same name inherits none of it and a restart brings none of it back. A private folder still in use
+  is let go of first and, if still busy, set aside under a name nobody has, and deleting someone
+  whose computer was still connected removes their account on the machine too.
+- API tokens can no longer add, list, remove or test the phones and browsers that get a person's
+  alerts, open another person's private folder, or use the Boot copies page's Make permanent and
+  Bring back. Listing folders and following transfers need a files permission, a one-time ticket
+  made from a token is still treated as a token, and the old API tokens list is shown only to the
+  built-in administrator. The setting that keeps automatic self-tests from waking sleeping drives
+  can no longer be turned off through the API.
+- In a shared folder, Replace current in an item's earlier versions and deleting an item from the
+  Recycle Bin for good now need an administrator; both stay yours in your own private folder.
+  Everyone who may write restores a copy instead, which never overwrites anything, and the list of
+  versions no longer shows them the snapshots' names. Clearing finished transfers clears only your
+  own, and a sleeping Recycle Bin is no longer named to people who can't open its folder.
+- Activity: the new name of a file moved into someone's home folder is no longer shown, and the
+  older security log routes mask home folders too. My activity shows a row's stored fields (route,
+  method, internal ids) only to administrators, under Technical details. Storage admins see only
+  file changes in shared folders, not sign-ins, devices or addresses; an existing Storage admin role
+  is changed once when Kiboto updates. Syslog lines can't be split by a value.
+- Age limits: Kib's search and chat no longer show videos above a person's limit, transcripts
+  included. People with a limit can't copy, move, rename or zip a video their limit refuses, nor
+  open, extract, download, copy or rename an archive or disc image named like one, and the refusal
+  says why. A kid's or guest's subtitle download is no longer added to the household's list.
+- DLNA: the media server never shows or plays anything in a person's private folder, whatever folder
+  is picked, and no longer answers app containers, virtual machines or the machine itself. Videos in
+  private folders are never looked up on TMDb.
+- Virtual machines: an extra disk, disc image or shared folder attached to a machine needs the
+  person's own access to it, as in Files, and a USB device given to a machine is no longer left open
+  to virtual machines after that machine stops or the device is taken from it.
+- The live system stats no longer list every app's name, picture and ports for people who may not
+  see the apps (Family members, storage and backup Viewers); they keep the counts. The people route
+  no longer lets a person change their own name or e-mail address without the checks My account
+  makes.
+- Single sign-on (OIDC and LDAP) settings can be saved only by an administrator, and they can no
+  longer give a role that can do more than the person saving them.
+- Family calendar: phones are set up only with the office suite's encrypted address in your private
+  network (Tailscale). Before, the iPhone profile and the Android code sent the Kiboto name and
+  password unencrypted over the home network; without an encrypted address the card explains how to
+  get one.
+- Photos: a new kid account given the name of an allowed kid is no longer allowed in People, and
+  faces read from an account that became a kid are forgotten.
+- Push alerts: a browser that already receives another person's alerts can no longer be moved to a
+  different account. A cloud drive's settings can no longer change the kind of drive it is, and a
+  person's own drive is mounted only if it is a kind Kiboto offers.
+- Files: Create archive stores a link as a link instead of reading through it, and extracting a tar
+  refuses a link that points out of its own folder. Emptying a Recycle Bin no longer follows a
+  folder replaced by a link while it is emptied, earlier versions never serve a link kept inside a
+  snapshot, and moving apps to a pool never writes through a link in the app's folder.
+- Files: making or unpacking an archive from an encrypted folder into a cloud folder that doesn't
+  encrypt asks first, as copying does, and resuming or undoing a transfer stopped by a restart is
+  refused when the person lost access in the meantime.
+- Kiboto OS: the root service keeps its own record of where homes, app data and virtual machines
+  live, and no longer trusts the web process's files or the accounts database for them. It acts only
+  on pools the system has mounted inside the storage folder that match by id, and only on folders
+  and files it opened and checked itself, never through a link put in their place later: pool
+  operations, iSCSI disks, settings copies, tiering, snapshots and their restores, merged folders,
+  going back, NFS exports, kept copies, shared folders and their limits, private folders, the
+  machines' folder, cloud drive caches, replication and folder conversion. Drives of a mounted pool
+  are never opened or offered for erasing, ejecting unmounts only what Kiboto opened, and long
+  operations can no longer take all of the root service's capacity. It refuses to hand files to
+  system accounts, the file server can no longer act as root, the admin sign-in account or a system
+  account, and the file server's accounts and secrets live in a folder only root can open. The
+  secret key is read only from a small plain file, so a link, FIFO or endless file in its place no
+  longer hangs the root service or apt.
+- Kiboto OS: SSH keys, an app's full control and the machine's cards and IOMMU settings check your
+  two-step code against the root service's own copy. A new recovery key, a replaced data key,
+  settings brought back from a pool and deleting an administrator need your own password, checked by
+  the root service, and the machine's screen and a notification say when the recovery key changed.
+  Console reset keeps its own record of the one-time password it made.
+- Kiboto OS: Kiboto's web service sees the system read-only except its own folders, has a temporary
+  folder of its own and uses only the network kinds it needs, and the root service refuses gaining
+  rights and system calls nothing uses. Off-site backups and restores run with the machine's keys,
+  password files, service secrets and devices out of their sight.
+- Kiboto OS: an update or going back no longer gives Samba's password databases or root's older
+  audit logs to Kiboto's own user, and the root service gives them back at its start, so the file
+  server starts again after an update.
+- Kiboto OS: the lowest version an update installs is now 2.1.4. Installing a version older than the
+  one running, going back to a kept release older than 2.1.4, or starting or making permanent a copy
+  of the system from before it asks for an administrator's password, checked by the root service.
+- Kiboto OS: making an older copy of the system the main one keeps today's keys, passwords, second
+  sign-in steps and file-share passwords, and passkeys removed or tokens revoked since stay removed,
+  also for changes made between the click and the restart. It signs everyone out, and the
+  confirmation lists which accounts go back to that day. Make permanent is confirmed by the server
+  and recorded in the security log, and the previous system is kept until the owner deletes it.
+- Replication: a copy is brought back from another machine only once an administrator has confirmed
+  that machine with their password; Kiboto then remembers its identity (SSH host key). A copy
+  brought back no longer takes the mount point, sharing or set-user-ID rights its stream carries,
+  and one that would open outside its pool is refused.
+- Every storage pool is mounted without set-user-ID files or device nodes, so a file on a share or
+  written by an app can't be used to gain root or reach the drives. A ZFS pool taken in from another
+  system mounts inside its own folder, never over the system's folders; Kiboto lists any of its
+  folders that would mount elsewhere and moves them only after you agree. Taking in a pool by its
+  name refuses a filesystem of the system disk, such as a boot partition with that name.
+- Snapshot compliance and governance locks are kept in a record only root can change and stay with
+  their snapshot when it or its pool is renamed, so a locked snapshot can no longer be deleted by
+  removing or moving its lock file, and deleting a snapshot never reads a lock file through a link.
+  A pool can't be erased while any snapshot on it holds a compliance lock (the refusal names each
+  snapshot and its date), and governance-locked snapshots are named in the erase dialog.
+- Machine key: replacing the machine's data key or making a new recovery key changes all of its
+  files together, so a power cut or a full system disk can no longer leave a recovery key that opens
+  nothing. Unlocking a pool tied to Secure Boot (PCR 7) with "Remember" keeps that lock and no
+  longer lets the machine's recovery key open the pool.
+- Kiboto OS no longer takes a public network as home for the firewall by itself. An administrator is
+  asked which network is home at the end of setup, at sign-in or when coming back to a kept session,
+  and a machine that recorded one before shows a warning on the Security page until the owner
+  chooses.
+- Kiboto OS install image: until setup has finished, root's install password signs in over SSH only
+  from the home network and the machine's own global IPv6 network; a key or the machine's own screen
+  works from anywhere.
+- Updated cryptography to 51.0.1, uvicorn to 0.55.0 and fastapi to 0.165.2.
 
 #### New
 
-Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.
-
-Photos: settings of your own and for the household on the server, a Folders view of only the folders Photos reads, and a Photos / Videos / both choice for each of Kib's folders.
-
-Kib reads HEIF and AVIF photos; RAW beyond DNG and JPEG XL when an administrator turns them on.
-
-Album links: a new link ends after 30 days unless its maker picks 7 days or never.
-
-Photos: a gear opens Photo settings, with For me (how Photos opens and sorts, People, memories, the map, phone uploads, album links) and, for administrators, Household (folders, kinds of photo, Immich, new folders, Scan now).
-
-Settings → My account and Kib's folder list lead to Photo settings.
-
-Photos: a Timeline | Folders switch. Folders shows the folders Photos reads as a tree with breadcrumbs, says when Kib is still reading a folder, and shows a sleeping drive's small copies without waking it. The choice is kept for each person.
-
-"This wasn't me" in My activity lists your passkeys, access tokens and shared folders password, each with a link to remove or change it; failed sign-ins now show there too.
-
-On Kiboto OS, virtual machines, installer images and apps put on the system disk before there was a pool can be moved to a pool from the pool list: each machine gets its own subvolume or dataset, each file keeps its rights and is compared before the old copy is deleted, an app's own Compose file follows its folder, and a move cut off by a restart is finished or rolled back at the next start.
-
-Kiboto OS: when the drive key stored on the machine does not open its pool at a start, the start says so plainly, and Kiboto adds it to the activity log and sends a notification: that pool opens with its recovery key.
-
-Kiboto OS: the list of copies of the system says private folders are not part of a copy, and "Make permanent" names the private folders that move into it.
-
-Kiboto OS: a copy of the system that still holds people's private folders offers "Bring these private folders back": they move into the running system without rolling it back, only into an empty place.
-
-Start menu and the phone's All apps: Docker apps the household installed carry a small "Docker app" chip after their name, so they are told apart from Kiboto's own apps.
-
-Virtual machines: "Clone, linked copy" now works on Kiboto OS for machines in a dataset or subvolume of their own. The storage makes the copy (a ZFS clone or a btrfs snapshot), it is ready at once, and on ZFS the original can't be deleted while a linked copy uses it.
-
-Apps: an app Docker refused to start says why: a port already used (and by which app) or a folder that is not there, with the fix beside it.
-
-Apps: Connect writes the address and API key into Prowlarr (Sonarr, Radarr, Lidarr, Readarr) and SABnzbd into their download clients, after showing exactly what goes where; a partner that is not installed gets Install in the app's menu.
-
-Video player: night mode in the sound menu makes loud scenes quieter and voices clearer. It is kept with your account, and works both on videos the NAS converts and on files your browser plays as they are, without converting them.
-
-Videos: "Save for offline" on a film's page makes a smaller 720p copy on the NAS in the background, which you then download to your phone. It is off until an administrator gives these copies room in Video settings; copies never wake a sleeping drive, and they go when the film changes or is deleted.
-
-Links I shared moved out of the Start menu into File Explorer, where its side panel lists your links under Shared by me; Start's search still finds it by its old name and opens it there, and old pins and desktop shortcuts of it open it there too.
-
-The Jobs panel (the ⇅ button in the top bar) now shows your copies, moves, uploads and deletes in one list with every other background job, with pause, resume, cancel and undo, under two tabs, Now and Finished; administrators also choose between their own jobs and everyone's.
-
-A folder's earlier versions can be restored too, as a whole copy beside it or, for administrators and in your own private folder, in its place; a restore counts against your storage limit and leaves the pool's last gigabyte free.
-
-Start menu: pick Regular or Compact under Settings → Appearance → Dock; the choice follows your account.
-
-File Explorer's Free up space finds files kept more than once, of every kind and in every folder you may open, when you ask; keep one copy of each set and move the others to the Recycle Bin.
-
-Photos has a Photos that look the same view: keep one photo of each look-alike set and move the others to the Recycle Bin.
-
-Drive Health's self-test list opens the full report of each test Kiboto ran, and the printed or PDF health report includes those reports.
-
-Drive Health's "Compare all drives" table has a 30-day trend column that says whether each drive got better, stayed the same or got worse.
-
-A drive alert that says to replace a drive has a button that opens Drive Health on that drive with its replacement guide.
-
-The replacement guide's last step notices the new drive once it is in and shows its model, serial number, size and Drive Health verdict, read once and never from a sleeping drive.
-
-Each person can have a picture: an upload, one of their own photos in Kiboto or a ready-made drawing, kept small on the system disk without the camera's location data (API first; My account follows).
-
-People change their own display name, and adults their e-mail address with their current password; kids change their name only, guests nothing (API first; My account follows).
-
-A person's picture shows wherever their initial showed: the top bar, the user menu, Start, People and their own lock screen; without one, their initial in the colour they picked.
-
-My account opens with a profile card; Edit profile changes the display name, the e-mail address (adults, with the current password), the picture (an upload or a photo cut to a circle, a ready-made picture, or none) and the colour of the initial.
-
-A person's page in People shows their picture, and an administrator can remove a kid's picture there.
-
-Apps: deleting several apps at once can also delete their unnamed storage, with the same tick (off by default) as deleting one app; the question says how many apps lose it.
-
-Calendar reminders now really notify you: choose "Remind me" on a note, task or event and it reaches your phones and browsers (and your own alert e-mail or ntfy, if you set one), opening Calendar on that day. A reminder missed while Kiboto was off is sent late or shown as missed.
-
-Photos has a new sidebar: the Library (the timeline) on top and, under Collections, Memories, People, Places, Things, the Map, Albums, Shared albums, Look-alikes, Folders and Favourites, each with a count where Photos has one and shown only when you can use it. On a phone three tabs at the bottom take its place: Library, Collections and Search.
-
-A row of Memories over Photos' Library: On this day in earlier years and your recent trips, with covers from Kib's small copies so no drive wakes. Turn it off with Show Memories in the view options.
-
-Select photos in Photos (the Select button, a circle on a photo or a day, Shift for a range, a long press on a phone) to add them to a shared album, mark them as favourites, make a share link, download them or move them to the Recycle Bin.
-
-Photos says what Kib is doing: how many files it has read so far, or how many folders wait for their drive to wake. An empty library says who adds folders.
-
-Videos: Films and TV shows have a toolbar with sort (including age rating), a Filter menu for genres and decades, how many are shown and Compact tiles, kept for each person. Home videos come by month like photos, each called by the day it was taken.
-
-Every app in App Center's catalog has its own page: what it does, what it can reach on this machine in plain sentences, where it comes from, its version, and the Docker details folded under "For experts".
-
-Adults who may not install apps can ask for one in My apps, with a note. Administrators and app managers are told, see the requests at the top of App Center's Installed tab and on the app's page, and approve or decline; the person who asked is told either way. Kids and guests cannot ask.
-
-App Center has its own Settings page: your own choices (Docker details, list or cards, kept with your account) above the household's default for new versions, the time of the daily check, registry sign-ins, the 7-day way back, the apps' data folder and, for administrators, who can open each app.
-
-An app's name in App Center opens its own Settings: Update automatically, who can open it, Git, start order, pin, folder, notes and its configuration.
-
-Files opens at a Home page with pinned folders, recent files, folders shared with you and your storage places with their free space; it never wakes a sleeping drive.
-
-Files' search has Person and Label filters, and "Inside files" replaces the Names menu in the search box.
-
-Files says when a folder is still opening, and an empty folder offers Upload and New folder where you may add files.
-
-Settings › You holds your own things: My account, Appearance, Language and time, and My notifications. Children and guests see only You.
-
-Settings opens on an Overview with your account, four tiles of what needs a look (updates, drive health, last backup, alerts), every group with a line about it, and the settings people changed lately.
-
-Search in Settings and in the Start menu finds the cards drawn by code (pool scrub, the light bar, invitations, Kids' rules, Backup cards, Kib's folders), the settings of apps such as App Center, Photos, Videos and Drive Health (opened in the app) and the old names of pages, each with the way to it.
-
-Virtual machines: a settings page in the app (the gear) where an administrator turns Remote desktop and console share links on or off, stops live links and checks hardware virtualization again.
-
-Settings › Apps lists every app that has its own settings, with a short status and a button that opens them. Home Assistant is set up there too.
-
-Kib's settings › Household › More settings: where Kib runs, when it frees memory, the language of photo descriptions, the chat and search servers, and other settings that had no place on screen before.
-
-The UPS page shows the card for sharing the UPS with your other computers (NUT server), and Notifications has a switch for Unraid's own notifications on Unraid.
-
-#### Changed
-
-Activity's Right now shows with Advanced off too; only the load, each device's figures and the chart's zoom stay behind Advanced.
-
-Before sign-in, a browser in German, Chinese, French or Spanish loads only the sign-in screen's words of its language; the rest follows after sign-in, so the first load stays within the size budget English has.
-
-Two-way sync names the two copies of a file changed on both sides name.path1 and name.path2 (was name..path1 and name..path2).
-
-Start's compact view (one A to Z list without Pinned, groups or Recent) now goes to guests, children and everyone with an administrator role (including storage, app and backup operators), whatever the number of apps; adults and Auditors keep Pinned and groups, even with only a few apps.
-
-File Explorer's Transfers button now opens the Jobs panel on your own copies and uploads, and a copy that takes a while makes the ⇅ button in the top bar pulse instead of opening a Transfers window by itself.
-
-Transfers left the Start menu: your copies and uploads are in the Jobs panel (the ⇅ button in the top bar). Start's search still finds Transfers by name and opens the panel, and old pins and desktop shortcuts of it open it there too.
-
-On a phone the Jobs panel opens as a sheet from the bottom of the screen, as tall as its list, instead of taking the whole screen; Back closes it.
-
-Previous versions in File Explorer's right-click menu is now Earlier versions, and it is there for folders too; its panel shows Restore a copy and Replace current only where you may use them, and says why one is missing.
-
-Earlier versions left the Start menu: right-click a file or folder in File Explorer and choose Earlier versions. Start's search still finds it by name (or by previous versions or snapshot) and opens File Explorer at your private folder with its earlier versions; old pins and desktop shortcuts of it open it there too.
-
-On a phone an item's ··· menu in File Explorer has Earlier versions, and the versions panel and your private folder's list of earlier versions open as sheets from the bottom with buttons big enough to tap; Back closes them.
-
-Start menu: administrators start with Pinned and groups again; only guests and children start compact.
-
-Settings → Performance opens on Right now, its first tab; History is the second tab, and links to History still open it.
-
-Apps by use names App Center apps by their App Center name, shows the image beside a container that only has Docker's made-up name, and opens an app's details from its row.
-
-Performance → Right now: the load says how many cores share it and is coloured by the load per core; new tiles show the network now and the hottest temperature (processor or drive, and which), and Kib's graphics processor or NPU when it has one.
-
-Performance → Over time opens on Processor and memory, with the processor's temperature on its own °C axis; the "All" chart, which mixed °C and % on one axis, is gone (its lines are in Processor and memory and in Drives).
-
-Performance → Right now reads top to bottom: what the server is doing, then the jobs running, then the apps by use, then the chart.
-
-The browser tests' setup keeps its downloaded system packages fresh and gives up on a stalled package mirror after 10 seconds, so one slow mirror no longer holds a CI run for 18 minutes.
-
-Performance's Load tile, which now says how many cores share the load, shows for everyone instead of only with Advanced on.
-
-The readings above Performance's Over time chart show only the group the chart is on, instead of every reading at once.
-
-Performance no longer repeats "Right now" as a section title under its own tab.
-
-Performance's Over time chart opens on the group each person chose last, on any device.
-
-The website's edition list shows each feature as one short line with what each edition can do; a feature's details open when its name is clicked or tapped.
-
-The front screen shows each drive with the same words and score as Drive Health (Healthy, Keep an eye on it, Replace soon, Replace now) instead of FAIL, WARN or OK.
-
-A guest account can no longer change the colour of its initial.
-
-My account is one page in four groups (Profile, Sign-in and security, My activity and data, Connected services) with an index that stays in view; the password is a row whose form opens in place, and Sign out is in the profile card.
-
-Photos: Folders remembers the folder you were in and opens there again, on any device; a folder that is gone or no longer yours opens the top instead.
-
-Calendar is now an app in its own window, opened from Start, the dock, the desktop calendar widget and the phone's Calendar tile, with a month and a week view, the day's items and editor side by side, and outside calendars behind a gear. It is no longer a page in Settings; old links open the app.
-
-Photos: the Timeline keeps each photo's shape in even rows (or square tiles, a switch in its view options kept for each person), with short day headings, the month at the top while scrolling and a Years · Months · Days zoom (buttons, Ctrl or Cmd with the wheel, a pinch, + and -). A date scrubber on the right edge (a grab tab on a phone) jumps to any month, also from the keyboard. Months load as you scroll instead of behind Show more, and the arrow keys move between photos.
-
-Videos: Home opens with a banner for the video you were watching (Resume and Show details) and a line about the library (folders, videos, sleeping drives, what is being read). Up next shows one card per show, new episodes come grouped by show, and every tile has its title and a line such as the minutes left. Rows scroll sideways on their own and work with the arrow keys, and Remove from Up next can be undone.
-
-Videos: a film's or episode's page shows its backdrop behind the title, one line of facts (year, length, age rating, genres) and one main button (Resume or Play) with at most two more; everything else (Mark watched, family lists, Show in File Explorer, Download, subtitles online, the offline copy) is in the ⋯ menu, and the file's details are in a section you open.
-
-Videos: a show's page has its backdrop behind the header and episode rows with each episode's own picture, length, progress and a watched tick. Turn on Hide spoilers (in Video settings or above the episodes) to blur the pictures and hide the plots of episodes you have not watched yet.
-
-Photos' small pictures in Kib's index are now 512 px and upright, so the Timeline's rows are sharp and reach their full height; portraits taken with the phone turned no longer lie on their side or show the wrong shape. Photos read before this get theirs made again in the background, a few at a time while the NAS is idle and only from drives that are already awake; Photo settings shows how many are left.
-
-Virtual machines: Restart now restarts the system inside cleanly; Force restart (the reset button) is offered if it does not come back within two minutes.
-
-Virtual machines: names may contain spaces, and new machines use the private network unless they need the home network (Home Assistant OS).
-
-Virtual machines: each machine has its own page (overview with live graphs, snapshots, backups, devices and settings); the list shows one main button per machine and a short menu.
-
-Virtual machines: one way to make a machine, also from the ISO library's Boot, with Small, Medium and Large sizes and More options for firmware, the security chip, screen, disk type, a driver disc and extra memory.
-
-Start: an app hidden because Show advanced tools is off (such as Virtual machines) is still found by search, which says how to turn it on.
-
-App Center has three tabs, Discover, Installed and Settings, each with its own address, so a link or the Back button lands on the right one.
-
-Discover shows the search on top, the categories in a list at the side and a row of apps per category; choosing a category or typing keeps your place, and each card has one button (Install, Open or Update).
-
-Catalog cards carry no badges any more: one line says Kiboto checked its apps, and only community apps are marked "Not checked".
-
-Drive health opens on a home page: one sentence about every drive, the bays as they sit in the box with each drive's verdict word, the temperature now and what changed lately. Drives are named by their bay instead of sdb or nvme0n1.
-
-Drive health: "Replace soon" is a filled amber pill, "Keep an eye on it" an amber outline and red is kept for failing or too hot; a sleeping drive with a known problem keeps its problem, with a moon and the time of its last reading.
-
-Drive health: the title bar has labelled "Check awake drives" and "Save a report" buttons with the time of the last check, errors offer Try again, and the window follows the see-through chosen in Appearance.
-
-Drive health: a drive's page reads as a short story: its bay and verdict, the signs that matter in plain words with last week's value, the temperature with stretches it was asleep marked "not read", its checks, and the technical details folded.
-
-Drive health: a quick or full check on a sleeping drive says in place that it wakes the drive before anything happens, and a sleeping drive's details are no longer shown in English placeholders.
-
-Drive health: "Replace this drive" appears only for a drive that should be replaced and walks through seven steps, including checking the pool's other drives; "Check a new drive" appears only for a drive not in use yet.
-
-Drive health shows buttons only to people allowed to use them, and a drive's activity now and an NVMe drive's wear moved from Settings › Storage › Disks into its technical details.
-
-Drive health has its own Settings for the whole household: never waking a sleeping drive (always on), the automatic checks, Home or Careful, copying to a spare, drive alerts, the monthly report and the temperature limits per kind of drive.
-
-Settings › Notifications: drive alerts, the monthly drive report and the drive warning level moved to Drive health's Settings, with a button that opens them; a drive's page no longer repeats these household settings.
-
-Virtual machines: the ISO library also lists exports and other disk images so they can be deleted, and a machine without a disc says it starts from its disk.
-
-Files: the window follows Appearance's see-through like every other window, and its folder icons, rename box and AI search button take the theme's colours in light themes too.
-
-File Explorer is now called Files everywhere it is shown, in all five languages; searching for "File Explorer" still finds it.
-
-Files' side panel is grouped into Home, Pinned, Views and Storage, with the Recycle Bin last, and the path at the top names the place, such as "My files".
-
-The folder Files last showed and its open tabs now follow you to every browser you sign in to.
-
-Files' search shows where it looks (this folder or everywhere); searching everywhere uses the index only, so no drive wakes.
-
-Settings' sidebar is in twelve groups (You, People, Storage, Shared folders, Backup, Apps, Network, Away from home, Security, Notifications, Hardware & power, System); each page has its own address and Back returns to the page before.
-
-Settings has no Show advanced tools switch any more: every page, desktop icon, command and Start entry shows for whoever may open it, and only the person's rights decide.
-
-Settings: Virtual machines now links to the app's own settings instead of repeating its list.
-
-Virtual machines: a machine's settings are in sections with a side nav, Network near the top, and say it plainly first with the technical term second.
-
-Virtual machines: the screen's toolbar keeps Keyboard shortcuts, Paste text, Power and Full screen in sight and the rest under a More button; it wraps on phones.
-
-Files: a click selects and a double click opens; while something is selected a selection bar with the main actions takes the toolbar's place, the right-click menu, the selection bar's ⋯ and the phone's sheet show the same short list with More for rare actions, and a status bar under the list counts the items and what is selected.
-
-Files: one details panel took the place of the Inspector, the Preview pane and Properties: a preview, the facts, who can open it (Read & write, Read only or No access per person), its links and earlier versions; the Linux permissions are under "For experts" for administrators only.
-
-Files: the transfers running now are in the status bar with Pause and Cancel; a drag moves within one place and copies to another (Shift moves, Alt copies, the folder says which); copies, moves and uploads ask the same question when a name is taken, with Existing and New side by side and "Do the same for the other N".
-
-Files: Delete moves to the Recycle Bin at once with Undo; each item in the bin says how many days it has left; Empty all leaves bins on sleeping drives as they are and says so; the Recycle Bin opens in Files and is no longer an app of its own in Start; every kind of file has its own icon, dates read as Today or 3 Dec, the icon view has a size slider, and folders have no ".." row.
-
-Settings › Storage has three pages, Drives and pools, Drive care and Cloud drives. Drive care holds drive sleep, the monthly pool check, moving old files to slower drives and the recovery key.
-
-Settings › System has pages of its own on Kiboto OS: Date and time, Start from before an update, Services, Diagnostics, and Restart or shut down. SSH is on Security, Wake-on-LAN and the virtual machine bridge are on Network, and the system disk is on About.
-
-Redfish and SNMP are under Network › Monitoring tools; Security's Connections page is called Keys and company sign-in. Old links still open the right page.
-
-Kib's settings are behind the gear in Kib's window: For me shows what you can do with Kib, Household holds Kib's settings for everyone.
-
-The virtual machine host details (processor threads, faster networking, network bridges) are in the Virtual Machines app's settings; Settings no longer has a page for them.
-
-The NAS's time zone is set under Settings › System › Date and time. Changing your own clock no longer changes the server's.
-
-The household wallpaper and the Start pins for each role are under Settings › People › Everyone's desktop, apart from your own look in Appearance.
-
-Your own TMDb and OpenSubtitles keys are in the Videos app's settings, under For you.
-
-Wake-on-LAN is set only on its card on the Network page; the port dialog shows its state and opens the card. Saving a port no longer turns Wake-on-LAN off.
-
-Tailscale's options (reach things at home, use your home internet) are in Away from home, under Tailscale's details.
-
-Household rules show the two-step rule and the Kib rules for kids with a button to where each is changed, instead of a second copy.
-
-Activity: how long sign-ins and changes are kept (90 days, 1 year, 2 years or until deleted) and how long file changes and system events are kept (30, 90 or 180 days) can now be chosen.
-
-Activity: changes that had no description of their own now read as a plain sentence instead of the part of Kiboto they touched.
-
-Activity: you can choose to get an e-mail too when your account signs in on a new device.
-
-Activity: My activity and Household are now lists grouped by day, with a plain sentence and an icon per entry, repeats merged, When and Type filters you can see and clear, and "Show older".
-
-My activity: a "Needs a look" box for a sign-in from a new device or repeated wrong passwords, the devices signed in now with Sign out, and who else can see your activity.
-
-Activity: kids get a plain list without devices or places, with a summary of their week on top.
-
-Activity: Household shows the week in numbers, people as faces to filter by, and saves exactly what is shown as CSV or JSON; system events show only when you choose them.
-
-Activity has its own Settings: when it opens, how times show, what is recorded, recording per shared folder, who sees it, how long it is kept, alerts and the syslog copy.
-
-Activity now lives only in its own app: Settings → Security, My account and History lead there instead of showing a copy.
-
-Files: Share opens one sheet with the people at home who can open the item and a link for anyone else (who can use it, what they can do, when it stops, a password, more options folded); a new link stops after 7 days unless chosen otherwise, and administrators set the household's link rules and the one Recycle Bin rule (30 days, at most 10 % of a drive) for every drive.
-
-Files: the links page shows each link as Valid, Expired or Broken (and why it is broken), with a filter by them and Stop on every link; a link to a sleeping drive is not checked.
-
-Files: a gear in the toolbar opens Files' own Settings: for me (start page, one or double click, reopen tabs, view, hidden files, pictures of files, ask before the bin, one answer for taken names) above the household's bin rule, link rules, text search and upload limits for administrators; pictures of files never wake a sleeping drive.
-
-Files on a phone: Home's Pinned folders scroll sideways in one row with an arrow at the edge, Recent says what was done with each file and when, and selecting shows a two-line bar at the bottom with 44 px buttons labelled under their icons.
-
-The Front screen app is in Start only on machines with a front display Kiboto can drive. Elsewhere search still finds it and says there is none.
-
-Settings cards that could not load stay on the page and offer Try again; a card your account may not use says so calmly instead of disappearing.
-
-Turning off the check for known weaknesses in app images asks first.
-
-Settings pages show a line under their name with how that part stands, and pages whose switches save at once say so.
-
-On a phone, Back from a Settings page opened from the list of all settings returns to the list. The Settings tab has an All settings tile.
-
-Settings › Apps › Files opens Files' own Settings.
-
-#### Fixed
-
-After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".
-
-After a whole-box restore, people with a second sign-in step can sign in at once: Kiboto and its root service now use the restored install's secret key right after the restore, not only after another restart. Backup passwords kept with the restored settings open again at the same time.
-
-A shared link with a download limit counts one download per visit, not one per piece a video player asks for, so playing a shared video no longer uses up the link.
-
-A single file over 20 GB can be uploaded in File Explorer; the 20 GB limit applies to unfinished uploads side by side.
-
-Using a saved theme file and the eight Appearance resets ask first and say what changes.
-
-Links to #/activity open the Activity app instead of Performance.
-
-Activity says how long entries are really kept, following the security log's retention setting, and My activity names every role that can read it, Storage admins included.
-
-Photos: closing the window right after scrolling the timeline no longer leaves an error behind.
-
-Virtual machines: the list says when it cannot be read and offers Try again, and accounts that may only look no longer see buttons that are refused.
-
-Virtual machines: machine names may contain spaces in every form, and the ISO library names this NAS's real installer folder instead of a fixed Unraid path.
-
-Virtual machines: on phones a shutting-down machine's Turn off now button is no longer hidden.
-
-After a whole-box restore on Kiboto OS, the restored administrators can do root work again (setting SSH keys, allowing an app full control) with their own password and code: the root service takes them from the restored settings. It does so only when an administrator it already knows allowed the restore, so bringing back settings from an uploaded backup or an off-site backup now asks for your own password on Kiboto OS.
-
-On Kiboto OS, settings copies to the pools and off-site no longer fail for good on a fresh install with "Permission denied": the root service could leave the ransomware guard's settings file as its own, which Kiboto could not read. The file is given back at the next start, and a settings copy that cannot read a file now says which one.
-
-On Kiboto OS, a settings restore on a fresh install no longer stops half way at the next start with "Permission denied": it now goes in whole or not at all, and one that could not be applied says why on the Backup card and in the activity log, and is tried again at the next start.
-
-On Kiboto OS, adding SSH keys for the SSH admin account no longer fails with "is a person's" on a new machine.
-
-On Kiboto OS, settings from an off-site backup can be brought back on a new machine: they carry the data key of the machine they come from, and Kiboto asks for that machine's recovery key.
-
-Restoring settings found on the drives with a wrong password no longer leaves a copy of today's settings behind, and a second try at once no longer fails.
-
-On Kiboto OS, settings from an off-site backup now come back on a new machine: the restore no longer stops with "file is not a database", and Kiboto no longer fails to start afterwards because of the old search index, which is now built again.
-
-A settings restore that could not be applied is now shown in the activity log after the restart.
-
-Settings backups no longer contain the machine's own logs, so a restore no longer replaces the root service's audit log with another machine's.
-
-Starting a second settings restore while one is under way or waiting for a restart is now refused with a message, instead of mixing the two.
-
-Settings backups no longer contain a set-aside search index or the marks a restore leaves for the next start, so restoring one on another machine no longer drops its search index.
-
-Virtual machines: a machine with a SATA disk and a driver disc (Windows 11 setup) starts again.
-
-Virtual machines: copies and imports accept names with spaces, and a refused value is said in one plain sentence.
-
-Virtual machines: accounts that may only look no longer see Restore, Delete, Download or host buttons they would be refused.
-
-Drive health no longer offers the new-drive check to people who may only look; the check itself and its results stay visible to them.
-
-Drive health shows every size in decimal units, matching the drive's own capacity.
-
-Drive health on a phone: the refresh and report buttons sit in a bar under the title instead of overhanging it, and the window's tiny close button is gone (Back closes it).
-
-Virtual machines: Force restart no longer starts a stopped machine past the memory check; it is offered and accepted only for a running machine.
-
-Virtual machines: the copy and restore dialogs say the name rule in words, and the ISO library deletes exports and cloud images as disk images, with their empty exports folder.
-
-Virtual machines: opening the screen of a machine that had stopped no longer starts it past the memory check; Start does that.
-
-Virtual machines: the screen no longer shows a made-up resolution, display adapter and frame rate.
-
-Virtual machines: a Remote desktop window restored after a reload has its styles.
-
-Virtual machines: dialogs take their colours from the theme, so they read well in light themes.
-
-Virtual machines: opening the screen of a machine that is not running says so instead of retrying a broken connection.
-
-Virtual machines: deleting a machine whose last run failed no longer leaves a failed system unit behind.
-
-Virtual machines: buttons and status badges in the machine dialogs read well in light themes.
-
-Virtual machines: on phones the screen's More panel no longer runs off the left edge.
-
-Virtual machines: the screen's Keyboard shortcuts menu closes on Escape.
-
-The account card on Settings' Overview shows your picture, name and role with proper buttons, instead of an empty box with grey buttons.
-
-The virtual machine host page spells virtualization the US way and explains plainly what it shows.
-
-The auto-lock time you choose on the lock screen is now saved for everyone, not only administrators, and follows you to your other browsers.
-
-My activity: "Sign out that device" signs out only the sign-in it is about, not every other device of the same kind.
-
-Activity names the device that was signed out ("Sam signed out Safari on iPhone").
-
-Activity for Storage admins: the week shows only files changed, the who-sees line reads correctly, and a file's place is named as Files names it.
-
-Activity says how long entries are kept in the same words in My activity and Household.
-
-Activity on phones: every choice and switch is easy to tap, one Back button, and the tab bar no longer lights Home while Activity is open.
-
-Files: selecting an item no longer moves the rows down (the selection bar now lies over the toolbar), so a double-click opens the row under the pointer; the item count leaves out the ".." row, and sidebar views no longer say "Copy here" when nothing can be dropped there.
-
-Files: a folder that can't be opened keeps saying so (it could show "This folder is empty" with Upload), with its own name in the path and title; the Recycle Bin says where items were in place names, and a search of everywhere that finds nothing says only indexed files are searched, with Search this folder and a way to the index setting.
-
-Files: a copy or move that finished with failed items stays in the tray as "Finished: N items failed" with Details and Hide, each reason in plain words without system paths, and a cancelled copy says how many files were already copied and where.
-
-Files: on a phone, rows and buttons are 44 px for a finger, the toolbar keeps one row (More offers Forward, Refresh and Files settings), View has its own icon, the + button hides while selecting, and Details fits between the top bar and the tabs.
-
-Viewers and storage admins no longer get switches they cannot use on Power and Drive care: the night and heat switch-off and drive sleep are shown switched off.
-
-Diagnostics for support in System › About is shown to administrators only, who are the only ones it works for.
-
-In a narrow window, the strip of Settings page names shows an arrow when more names are hidden to the side.
+- Files: File Explorer is rebuilt and called Files everywhere (searching for "File Explorer" still
+  finds it). It opens at a Home page with pinned folders, recent files, folders shared with you and
+  your storage places with their free space, without waking a sleeping drive; the side panel is
+  grouped into Home, Pinned, Views and Storage, and the folder and tabs you had open follow you to
+  every browser. A click selects and a double click opens, a selection bar and one short action menu
+  replace the old toolbar and menus, and a status bar counts the items and shows the transfers
+  running now with Pause and Cancel. One details panel replaces the Inspector, the Preview pane and
+  Properties: a preview, the facts, who can open the item (Read & write, Read only or No access per
+  person), its links and earlier versions, with the Linux permissions under "For experts" for
+  administrators. A drag moves within one place and copies to another, copies and uploads ask one
+  question when a name is taken, and a copy with failed items stays in view with each reason in
+  plain words. Delete moves to the Recycle Bin at once with Undo, each item says how many days it
+  has left, and the bin opens in Files. Share opens one sheet with the people at home who can open
+  the item and a link for anyone else; a new link stops after 7 days unless chosen otherwise, and
+  the links page marks each link Valid, Expired or Broken. Search shows where it looks, has Person
+  and Label filters and "Inside files", and searching everywhere uses the index so no drive wakes.
+  Files has its own Settings (yours above the household's: one Recycle Bin rule of 30 days and at
+  most 10 % of a drive, link rules, text search and upload limits). Its side panel lists your share
+  links under Shared by me, an empty folder offers Upload and New folder where you may add files,
+  and on a phone rows and buttons are 44 px with a selection bar at the bottom.
+- Settings is rebuilt: the sidebar has twelve groups (You, People, Storage, Shared folders, Backup,
+  Apps, Network, Away from home, Security, Notifications, Hardware & power, System), each page has
+  its own address and Back returns to the page before. It opens on an Overview with your account,
+  four tiles of what needs a look (updates, drive health, last backup, alerts), every group with a
+  line about it and the settings changed lately; children and guests see only You. "Search settings"
+  now works: a field at the top of the sidebar (Ctrl+F or Cmd+F inside Settings) finds any page, tab
+  or single setting by name as you type, also by words such as 2FA, SMB, fan or DHCP, and apps' own
+  settings and old page names too. The Show advanced tools switch is gone: every page, icon, command
+  and Start entry shows for whoever may open it. Storage has three pages (Drives and pools, Drive
+  care, Cloud drives), System gets its own pages on Kiboto OS (Date and time, Start from before an
+  update, Services, Diagnostics, Restart or shut down), Redfish and SNMP are under Network,
+  Monitoring tools, and Security's Connections page is called Keys and company sign-in; old links
+  still open the right page. Household and personal settings each have their place: the NAS's time
+  zone is under System, Date and time (changing your own clock no longer changes the server's), and
+  the household wallpaper and Start pins for each role are under People, Everyone's desktop. The
+  Apps group lists every app that has its own settings. Settings that had no place on screen get
+  one, such as the UPS card for sharing the UPS with other computers (NUT server) and a switch for
+  Unraid's own notifications on Unraid. Cards that could not load offer Try again, and a card your
+  account may not use says so calmly.
+- App Center is rebuilt with three tabs, Discover, Installed and Settings, each with its own
+  address. Discover has the search on top, categories at the side and a row of apps per category,
+  with one button per card (Install, Open or Update); cards carry no badges, only community apps are
+  marked "Not checked". Every app in the catalog has its own page: what it does, what it can reach
+  on this machine in plain sentences, where it comes from, its version, and the Docker details under
+  "For experts". Installed says in one line how many apps run and stop and has one main button
+  (Check for updates, or Update all). App Center's own Settings hold your choices and the
+  household's (new versions, the daily check's time, registry sign-ins, the 7-day way back, the
+  apps' data folder and who can open each app), and an app's name opens its own Settings. Adults who
+  may not install apps can ask for one with a note; administrators and app managers are told and
+  approve or decline, and the person who asked is told either way. An install's progress stays on
+  its card after its window is closed.
+- Virtual machines are rebuilt. Each machine has its own page (overview with live graphs, snapshots,
+  backups, devices and settings), and the list shows one main button per machine and a short menu.
+  There is one way to make a machine, also from the ISO library's Boot, with Small, Medium and Large
+  sizes and More options for firmware, the security chip, screen, disk type, a driver disc and extra
+  memory. Names may contain spaces, and new machines use the private network unless they need the
+  home network (Home Assistant OS). Restart restarts the system inside cleanly, with Force restart
+  offered if it does not come back within two minutes. A machine's settings are in sections, in
+  plain words first; the screen's toolbar keeps Keyboard shortcuts, Paste text, Power and Full
+  screen in sight and shows the real screen size. A settings page in the app lets an administrator
+  turn Remote desktop and console share links on or off, stop live links and check hardware
+  virtualization again, and holds the host details that were in Settings. "Clone, linked copy" now
+  works on Kiboto OS for machines in a dataset or subvolume of their own, made at once by the
+  storage. The ISO library also lists exports and other disk images so they can be deleted, and the
+  Manage snapshots button inside a machine's settings is gone: snapshots are on the machine's page.
+- Drive health is rebuilt. It opens on a home page with one sentence about every drive, the bays as
+  they sit in the box with each drive's verdict word, the temperature now and what changed lately,
+  and drives are named by their bay instead of sdb or nvme0n1. A drive's page reads as a short
+  story, with the technical details folded; a check on a sleeping drive says first that it wakes the
+  drive. "Replace this drive" walks through seven steps, including checking the pool's other drives,
+  and its last step notices the new drive and shows its model, serial number, size and verdict; a
+  drive alert that says to replace a drive opens this guide on that drive. The self-test list opens
+  each test's full report, the PDF health report includes them, and "Compare all drives" has a
+  30-day trend column. Drive health has its own Settings for the household (never waking a sleeping
+  drive, always on; the automatic checks, Home or Careful; copying to a spare; drive alerts, the
+  monthly report and the temperature limits per kind of drive), moved from Notifications. The front
+  screen uses the same words (Healthy, Keep an eye on it, Replace soon, Replace now).
+- Activity is rebuilt and lives only in its own app; Settings, Security, My account and History lead
+  there. My activity and Household are lists grouped by day with a plain sentence per entry, repeats
+  merged and When and Type filters. My activity has a "Needs a look" box for a sign-in from a new
+  device or repeated wrong passwords, the devices signed in now with Sign out, who else can see your
+  activity, and "This wasn't me", which lists your passkeys, access tokens and shared folders
+  password with a way to remove or change each. Kids get a plain list without devices or places,
+  with a summary of their week. Household shows the week in numbers and people to filter by, and
+  saves exactly what is shown as CSV or JSON. Activity's own Settings choose how long sign-ins and
+  changes are kept (90 days, 1 year, 2 years or until deleted) and file changes and system events
+  (30, 90 or 180 days), what is recorded and who sees it, and you can get an e-mail when your
+  account signs in on a new device. Failed sign-ins show in My activity, and Activity names the
+  device that was signed out.
+- Photos is rebuilt. A sidebar has the Library on top and, under Collections, Memories, People,
+  Places, Things, the Map, Albums, Shared albums, Look-alikes, Folders and Favourites; on a phone
+  three tabs take its place. The Timeline keeps each photo's shape in even rows (or square tiles),
+  with a Years, Months and Days zoom, a date scrubber on the right edge, and months that load as you
+  scroll. A row of Memories shows On this day and recent trips. Select photos to add them to a
+  shared album, mark them as favourites, share, download or move them to the Recycle Bin, and Photos
+  that look the same keeps one of each set. A Timeline or Folders switch replaces typing a folder
+  path: Folders is a tree of only the folders Photos reads, and it opens where you left it on any
+  device. A gear opens Photo settings: For me (how Photos opens and sorts, People and the people you
+  hide, memories, the map, phone uploads, album links) and, for administrators, Household (folders,
+  kinds of photo, Immich, new folders, Scan now); each of Kib's folders can show in Photos, Videos
+  or both. Kib reads HEIF and AVIF photos, and RAW beyond DNG and JPEG XL when an administrator
+  turns them on. Kib's small pictures are now 512 px and upright, and older ones are made again in
+  the background only from drives already awake. A new album link ends after 30 days unless its
+  maker picks 7 days or never.
+- Videos is rebuilt. Home opens with a banner for the video you were watching and one Up next card
+  per show, and every tile has its title and a line such as the minutes left. A film's or episode's
+  page shows its backdrop, one line of facts and one main button, with the rest in the ⋯ menu; a
+  show's page has episode rows with their own picture, length, progress and a watched tick, and Hide
+  spoilers blurs episodes you have not watched yet. Films and TV shows have a toolbar with sort,
+  genre and decade filters and Compact tiles, and home videos come by month. The Library button is
+  now Settings: one Video settings page for folders, online details and artwork, age limits and
+  family lists, sharing at home and privacy, with each person's own part (their TMDb and
+  OpenSubtitles keys, their playback and subtitle choices). Night mode in the player's sound menu
+  makes loud scenes quieter and voices clearer. "Save for offline" makes a smaller 720p copy on the
+  NAS to download to a phone; it is off until an administrator gives these copies room, and copies
+  never wake a sleeping drive. Continue watching moves out of the Files sidebar into Videos.
+- My account opens with a profile card and is one page in four groups (Profile, Sign-in and
+  security, My activity and data, Connected services). Each person can have a picture (an upload,
+  one of their own photos cut to a circle, or a ready-made drawing), kept small without the camera's
+  location data, and it shows wherever their initial showed, on their own lock screen too; the
+  sign-in page shows no pictures. People change their own display name, and adults their e-mail
+  address with their current password; kids change their name only, and guests nothing. An
+  administrator can remove a kid's picture on their page in People.
+- Calendar is an app in its own window, opened from Start, the dock, the desktop calendar widget and
+  the phone's Calendar tile, with a month and a week view and outside calendars behind a gear; it is
+  no longer a page in Settings, and old links open the app. Reminders now notify you: choose "Remind
+  me" on a note, task or event and it reaches your phones and browsers (and your alert e-mail or
+  ntfy, if set), and one missed while Kiboto was off is sent late or shown as missed.
+- The Jobs panel (the ⇅ button in the top bar) shows your copies, moves, uploads and deletes in one
+  list with every other background job, with pause, resume, cancel and undo, under Now and Finished;
+  administrators choose between their own jobs and everyone's, and each job has a plain name. Files'
+  Transfers button opens it, a long copy makes the button pulse instead of opening a window, and on
+  a phone it opens as a sheet from the bottom.
+- Files' Free up space finds files kept more than once, of every kind and in every folder you may
+  open, and moves the extra copies to the Recycle Bin, never the last one. It replaces Duplicate
+  files, which covered only Kib's indexed folders.
+- Previous versions in Files' right-click menu is now Earlier versions, for folders too, and on a
+  phone it is in an item's ··· menu. Anyone who may write where an item is can restore a copy beside
+  it, and administrators and you in your own private folder can also replace it; a restore counts
+  against your storage limit and leaves the pool's last gigabyte free. Versions are dated by when
+  each snapshot was taken, newest first.
+- Kiboto OS: virtual machines, installer images and apps wait for a storage pool ("Make a storage
+  pool first") instead of filling the system disk, and what was put there before can be moved to a
+  pool from the pool list. Each machine gets its own subvolume or dataset, each file keeps its
+  rights and is compared before the old copy is deleted, apps go to the apps' pool so their backups
+  cover them, and a move cut off by a restart is finished or rolled back at the next start. VM
+  backups and app archives go to a pool too, and a backup that does not fit says how many GB are
+  missing.
+- Kiboto OS: no private folder is made on the system disk. A person added before the first storage
+  pool gets their folder when that pool is made, and People says so until then; a folder made there
+  earlier stays, with a warning, and is not shown over SFTP, WebDAV or the WebDAV page. The list of
+  copies of the system says private folders are not part of a copy, Make permanent moves them into
+  the new main system, and a copy that still holds people's folders offers "Bring these private
+  folders back" without rolling anything back.
+- Kiboto OS: the drive keys sealed to the machine live in one place that every copy of the system
+  mounts, so starting a copy from before an update still opens the pools after a key was rotated,
+  renewed or replaced. When a stored key does not open its pool, or that place does not mount, the
+  start says so plainly, Kiboto logs it and sends a notification, and the pool opens with its
+  recovery key.
+- Apps: Connect writes the address and API key into Prowlarr (Sonarr, Radarr, Lidarr, Readarr) and
+  SABnzbd into their download clients, after showing exactly what goes where. An app Docker refused
+  to start says why (a port already used, and by which app, or a missing folder) with Change the
+  port or Make the folder beside it, also from the Apps list, and an app whose folder is gone is not
+  started on a new empty one. Deleting several apps at once can also delete their unnamed storage,
+  with the same tick (off by default) as for one app.
+- Kib's settings are behind the gear in Kib's window: For me shows what you can do with Kib, and
+  Household holds Kib's settings for everyone, with More settings for where Kib runs, when it frees
+  memory, the language of photo descriptions and the chat and search servers.
 
 #### Changes
 
-App Center's Installed tab says how many apps run and stop in one line, has one main button (Check for updates, or Update all) and a ⋯ menu; Clean up and the Docker networks show only with the Docker details. Each app is one Tab stop, with the arrow keys inside.
+- Start: pick Regular or Compact under Settings, Appearance, Dock; the choice follows your account,
+  and only guests and children start compact. Household Docker apps carry a small "Docker app" chip.
+  Transfers, Earlier versions, Links I shared, Duplicate files and the Recycle Bin left the Start
+  list for the Jobs panel and Files, and the Front screen app is listed only on machines with a
+  front display; search still finds each by its old name and opens it where it lives now, and old
+  pins and desktop shortcuts follow. The Front screen icon on the desktop is gone; the app opens
+  from Start or search.
+- Performance opens on Right now, with History as its second tab. Right now reads top to bottom
+  (what the server is doing, the jobs running, apps by use, the chart); the Load tile shows for
+  everyone and says how many cores share it, and new tiles show the network and the hottest
+  temperature (processor or drive, and which), and Kib's graphics processor or NPU when it has one.
+  Apps by use shows each app's share of the whole processor and its App Center name. Over time opens
+  on the group each person chose last, Processor and memory at first, with temperature on its own
+  axis; the mixed "All" chart is gone. The history chart follows the light and dark themes, and
+  search finds the History tab by its name.
+- On a PC that isn't a Zettlab board, Kiboto only reads the fans until you turn fan control on in
+  the fan window and choose which fans cool the drives; the others are never written, and each fan
+  gets the board's own settings back when Kiboto stops driving it.
+- Settings asks before changes that reach other people or the internet: a new role (saying what it
+  can do, with a red button for administrator, storage admin and backup manager), turning an account
+  off, revoking an invite, deleting from quarantine, turning on single sign-on or directory sign-in,
+  a token that can do everything, taking an app off the internet and offering your home internet to
+  your devices. Turning on HTTPS at home says that it accepts the Let's Encrypt Subscriber
+  Agreement, using a saved theme file or one of the eight Appearance resets asks first and says what
+  changes, and turning off the check for known weaknesses in app images asks first.
+- Apps: an update of one app in a Compose project of several unrelated apps copies only that app
+  (and what it depends on) first, the copy before an update and app backups are written about twice
+  as fast, an update shows how far its copy is ("1.2 of 6.5 GB"), and cleaning up unused Docker
+  images removes four at a time. Containers and networks Kiboto installs carry only Kiboto's own
+  label names; an app installed before gets them at its next update or change.
+- Before sign-in, a browser in German, Chinese, French or Spanish loads only the sign-in screen's
+  words of its language; the rest follows after sign-in, so the first load stays small.
+- Two-way sync names the two copies of a file changed on both sides name.path1 and name.path2 (was
+  name..path1 and name..path2).
+- On btrfs pools, quotas are turned on only once a folder gets a size limit, as the lighter simple
+  quotas where the system supports them, so a new private folder without a limit no longer slows the
+  whole pool.
+- On Kiboto OS an SFTP account with no folders gets its own folder on the pool that holds people's
+  private folders, not on the system disk, and a folder on the system disk can't be an SFTP folder.
+- A role change that only gives someone more access reloads the file server's settings instead of
+  restarting it, so nobody's network share connection drops; a change that takes access away still
+  restarts it.
+- Desktop: icons side by side are as far apart as icons above and below each other (icons placed
+  before move onto the wider grid once), a placed icon is never pushed off its spot, and icons can
+  be moved by touch (hold, then drag) and with the keyboard. Virtual machine consoles, remote
+  desktops and windows still loading stay open after the page is refreshed, and minimised windows
+  come back minimised.
+- The stacked-view button shows only on tablets and touch screens, where it loads the stacked layout
+  before switching; on a wide screen with a mouse it left the screen blank. A phone turned sideways
+  keeps the phone layout.
+- Videos: converted copies kept in the background are limited to one per person and four at once, so
+  one reader can no longer keep the NAS busy for days.
+- Virtual machines on ZFS: a machines' folder that already existed as a plain folder no longer keeps
+  machines from datasets of their own and from scheduled backups; an empty one becomes a dataset by
+  itself, and one with machines in it is moved into a dataset when you confirm in a machine's
+  Backups tab, its old folder kept.
+- The feature list on kiboto.net and GitHub says what each edition can really do, as one short line
+  per feature with its details a click away, and no longer leaves out administrators when it says
+  who can open private folders.
 
-Files: the sidebar no longer has a Continue watching group; it is in Videos. Thumbnails still show how far into a video you got.
+#### Fixes
 
-#### Removed
-
-Virtual machines: the Manage snapshots button inside a machine's settings, which opened a second dialog; snapshots are on the machine's page.
-
-The Front screen icon on the desktop. The app opens from Start or search; a desktop layout that had the icon drops it.
+- Virtual machines: a machine's TPM state is part of its backups and comes back with a restore, so
+  Windows no longer asks for its BitLocker recovery key. On Kiboto OS, cloning a machine with a TPM,
+  the backup plan's test start and a restore from a plan copy no longer fail with a permission
+  error, files a machine writes into a shared folder can be changed by the household over the
+  network, and processor cores chosen for a machine are kept and used.
+- Virtual machines start reliably: a machine with the SPICE desktop app turned on, or with a SATA
+  disk beside the driver disc (Windows 11 setup), now starts; a machine made with a raw disk gets a
+  real raw disk, and one whose disk file is in another format is refused with a clear reason.
+  Starting with the NAS makes the same checks as Start (devices in use, free memory) and the other
+  machines still start. Start right after Force off waits for the last run instead of failing, Force
+  off and deleting a machine no longer leave a failed system unit, Force restart is only for a
+  running machine, and opening the screen of a stopped machine says it is not running instead of
+  starting it past the checks.
+- Virtual machines: saving Settings soon after the page opened no longer removes the machine's USB
+  and PCI devices, shared folders and extra disks, and no longer changes its place in the start
+  order (0 to 999). A disk can be made bigger while its machine runs, a machine can't be deleted
+  while it is being restored, backed up or copied, a clone or restore as new no longer takes over
+  the original's notes or removes its kept folder, a machine whose folder can't be made is no longer
+  left in the list, and the USB network adapter the NAS's own connection runs through can't be given
+  to a machine. Shared folders show 9p, the way the NAS shares them, "Why it stopped" shows the
+  reason and the log's last lines one per line, and the ISO library names this NAS's real installer
+  folder instead of a fixed Unraid path.
+- Virtual machines: accounts that may only look no longer see buttons they would be refused, the
+  list says when it cannot be read and offers Try again, the screen no longer shows a made-up
+  resolution, display adapter and frame rate, dialogs and badges read well in light themes, and a
+  shutting-down machine's Turn off now button shows on phones.
+- Encrypted pools: a dead drive of an encrypted mirror is not replaced while a new recovery key
+  waits to be confirmed, a key change waits while a drive is rebuilt, and the machine's recovery key
+  can replace a dead drive too. A mirror with one drive that refuses the key opens without it, a
+  pool's copy of the machine's recovery key is renewed after a key change, creating an encrypted
+  pool no longer hides its recovery key behind an error page, and the pools step at start no longer
+  reports success when automatic unlock failed.
+- Drives: a drive under the new-drive check can't be made a pool, added to one or rebuilt onto, and
+  the delete-and-erase dialog no longer lists the shared folders of another pool whose name begins
+  the same way.
+- Tiering: on Kiboto OS it moves files when thousands are due in one night, one file too big for the
+  slower drives is skipped instead of stopping the run, a stopped run no longer leaves a half copy
+  that blocks the file, and a file changed or opened while its copy was checked is not removed.
+  Nightly tiering and the off-site check and restore drill wait while their drives sleep.
+- Snapshots: "Snapshot now" on the private folders keeps their saved daily snapshots instead of
+  deleting about three weeks of them, says how many it took, and says why when none could be taken.
+  A full pool prunes old snapshots before it tries a new one, lowering how many to keep prunes at
+  once, and a snapshot taken in the same minute as a scheduled one gets the seconds in its name. A
+  snapshot asked of one pool is no longer taken of another pool's folder with the same name, a
+  locked or unmounted pool is refused, and a pool whose top ZFS dataset does not mount no longer
+  gets snapshots or lock files on the system disk.
+- Snapshots: a folder shared with neither SMB nor NFS, or made as a ZFS dataset, is snapshotted on
+  its own pool, and Run now keeps its result; deleting a shared folder removes its schedule. On
+  Kiboto OS, Windows Previous Versions finds the snapshots of shared and private folders, and
+  browsing, restoring and rolling back work for folders on a second pool. Previous versions on btrfs
+  find a file's snapshots on any pool and open much faster, a ZFS snapshot can be deleted by the
+  name ZFS shows, a plain folder on a btrfs pool says it must be made snapshot-ready first, and
+  making a share snapshot-ready works on ZFS. People who can't open Backup are told to ask an
+  administrator when a file has no earlier versions.
+- Backups and restores: on Kiboto OS app backups no longer fail on a file only the app can read, and
+  restores keep each file's owner and permissions. An off-site restore is refused into a folder on
+  the system disk, on a pool that is not connected or that does not exist, works into a folder whose
+  name has a space, and can't run while a backup prunes the same repository. Restoring an app backup
+  given its own name brings the app back under the app's name, going back to an earlier kept version
+  no longer fails on the oldest kept data snapshot, an off-site backup whose result file can't be
+  written stops before it reads anything, and replication says when the other machine can't be
+  reached or its identity changed.
+- Whole-box and settings restores on Kiboto OS: after a restore onto a fresh install, virtual
+  machines start again, people with a second sign-in step can sign in at once, backup passwords open
+  again, and the restored administrators can do root work with their own password. A settings
+  restore goes in whole or not at all, says why when it could not be applied and tries again at the
+  next start, and a second restore can't start while one is waiting. Settings from an off-site
+  backup come back on a new machine (Kiboto asks for the old machine's recovery key), settings
+  copies no longer fail with "Permission denied" on a fresh install, and settings backups no longer
+  carry the machine's own logs or search index leftovers. After a restore, shared folders from other
+  computers work again once each person signs in on the web.
+- Kiboto OS updates: an update waits for Debian's package work to finish (and the other way round),
+  so the copy kept before it never holds half-installed packages; an update is refused in plain
+  words when the system disk is almost full, and a copy of the system can be deleted to free space.
+  Going back, also with `kiboto revert`, runs that version's own code, so a broken new version can
+  still be reverted, and "Install the tested versions" is not offered while started from a copy of
+  the system.
+- Kiboto OS install image: a disk that still carries parts of a RAID array or volume group is no
+  longer taken apart without asking, "Install Kiboto with an encrypted system disk" always encrypts
+  and asks before it writes, its menu key is L, and No at "Write the changes to disks?" goes back to
+  the disk overview. Installing on a Debian set up with Debian's own installer no longer stops at
+  ZFS, a restart during the first start's package step no longer leaves setup stuck, Debian's daily
+  security-fix job no longer fails during the install, the reason a stopped first setup gives is no
+  longer cut off, an offline folder without Debian's packages waits for the network, and the boot
+  menus no longer show "null src bitmap". Uninstalling restores Debian's own boot menu entry and
+  removes Kiboto's boot theme, console banner and firewall rules.
+- Kiboto OS boot copies: a power cut during the start that makes a copy the main system no longer
+  leaves it half done, the boot menu then lists every copy, a copy whose record is damaged is kept
+  and shows "date not known" instead of being removed first, and Make permanent and "Start from this
+  copy once" use the usual go-ahead button, keeping red for Delete.
+- Storage: deleting or ejecting a pool, also on Kiboto OS, checks for programs that still have files
+  open on it and names them, for example "sleep (14428)"; an erase that stops before any drive is
+  erased mounts the pool again, and force eject now works: after you agree it stops Kiboto's own
+  services cleanly and closes the others before ejecting. Erasing a pool no longer leaves people's
+  private folders, the apps' data or the virtual machines recorded on it, and a new pool gets the
+  private folders. A ZFS pool taken in has its empty folder made unwritable while it is locked or
+  away and right after a lock, so apps don't start fresh on the system disk under it, and taking it
+  in no longer leaves empty folders behind. A pool taken in by its label records its drives by their
+  lasting id and says why when it can't be mounted, a missing ZFS pool is said in words, network
+  shares of an erased pool leave Samba's settings, and an ordinary system disk is no longer called
+  an eMMC.
+- Kiboto OS: changes to shared folders are saved when the file server's settings folder was made by
+  the system, a change to the file server's settings takes effect at once, deleting a person while
+  the root service is not answering is refused before anything changes, a stopped root service is
+  said plainly, and adding SSH keys for the SSH admin account works on a new machine. A link in
+  place of the homes folder makes deleting, adding or limiting a person stop with the link named,
+  and no more warning at start says the service files were not checked.
+- Sign-in and accounts: a password with a space at its end works, the sign-in screen says what to do
+  about a forgotten password, and a person asked to choose their own password gets the dialog again
+  after a reload. After Switch account or Sign out the form no longer shows who left,
+  `kiboto reset-admin` really signs the administrator out everywhere, "Last sign-in" shows the
+  newest one after a clock change, and a person with a role that does not exist is refused. Sign out
+  and the password form work on a phone, an invite link's form is styled and a dead link is said
+  first, and kids and guests no longer open Settings on a "Permission denied" box. The auto-lock
+  time is kept with each person's account and follows them; before, only an administrator's choice
+  was saved, as the household's. The default-password warning no longer shows during first-run setup
+  and closes in every language once the password is replaced.
+- Words in your language: every error the server sends, sign-in, passkey, people and invite errors,
+  a too-short password, refusals in Videos and Files and failures across the page read in the
+  person's language. Share-link, send-files, invite, phone sign-in and WebDAV portal pages use the
+  visitor's language (else the link maker's) and explain every refusal, messages to one person are
+  written in their own language, test alerts are translated, German texts all use Sie, and a refusal
+  because something is busy is no longer worded as a name clash.
+- Desktop and Start: live folders, transfer progress and container logs recover after the screen
+  locks, without a reload. Start opens while the Settings window is open, a right-click on a Start
+  item opens only its menu, and a dock button chosen with the keyboard keeps focus. Ctrl+K and other
+  keys typed into Remote desktop go to the remote machine, and T or D no longer open the Hardware
+  page. Pinning an app before the pins loaded no longer removes the default pins, windows left past
+  the browser's edge come back, Enter confirms the admin password dialog, an icon dropped under
+  Getting started moves to a free spot, error messages show in front of dialogs, and the offline
+  banner and sign-in buttons are styled from the first load.
+- Colours: Kib chat messages and unread alerts read well in light themes, and buttons, borders,
+  focus outlines, tints and shadows that used an undefined or fixed colour follow the chosen theme.
+- Files: a private folder made on first opening, or through WebDAV, gets its own owner, quota and
+  snapshots, and a WebDAV or SFTP sign-in whose home folder is missing is refused instead of making
+  a plain one. A shared folder's Recycle Bin and restored folders belong to the folder's people,
+  files deleted over the network show in the Recycle Bin, and the Permissions dialog no longer says
+  a refused change worked. Folder sizes leave out uploads still arriving, making a folder in a
+  read-only place says so plainly, HEAD requests get a file's size and type, downloads named in
+  Chinese, Polish or with emoji work, WebDAV no longer gzips answers for clients that did not ask,
+  batch rename shows why a name check failed, and an upload SFTP or WebDAV refuses ends in an error
+  instead of looking finished.
+- Sleeping disks stay asleep: merged folders and open encrypted folders no longer wake them for
+  thumbnails, Kib's index or Photos, and searching everywhere, the Recycle Bin, favourite folders,
+  folder sizes and the asleep check no longer wake them. Saying no to waking a disk leaves it
+  asleep, the message is a banner across the file area, and in a virtual machine a disk that can't
+  sleep is not offered a wake-up.
+- Uploads: an upload to a full disk or past your space says which and what to do, a large upload is
+  refused up front when the pool lacks room for it twice plus 1 GB, and a single file over 20 GB can
+  be uploaded. The older phone inbox counts against your space, send-me-files links and phone
+  sharing take files over 16 MiB, a send-me-files link can't be made on a folder Kiboto can't write
+  into, a long upload pauses while the desktop is locked, and sharing from a phone into a locked
+  Kiboto asks to unlock instead of losing the files. A share link with a download limit counts one
+  download per visit, so playing a shared video no longer uses it up.
+- Photos: Takeout and iCloud imports on Kiboto OS no longer count every photo as failed, photos keep
+  the date they were taken, iCloud no longer downloads the whole library on each run, and two
+  imports into one folder no longer overwrite each other. Turning a photo dated in the future works
+  on Kiboto OS, a sidecar copied with its photo gets the folder's owner, people whose photos are
+  gone no longer fill the People limit, a deleted photo leaves Photos and Kib's search at once, and
+  People in photos says plainly that photos in kids' private folders are left out.
+- Videos: subtitles show one line at a time, two captions on screen sit one above the other, and a
+  film the NAS converts goes on from the frame you were at after a hiccup. Closing the player during
+  a conversion frees its slot, stopping a cast or a Watch together session stops its conversion,
+  Automatic quality follows you to other devices, and a very long video name no longer keeps the
+  server busy. A kid's phone clips count as home videos, a year alone in a name no longer makes a
+  clip a film, a film's subtitles and details stay hidden with it under an age limit (also from Ask
+  Kib), the ⋯ menu on a card is nearly solid, and tapping a video on a phone no longer flashes a
+  blue box.
+- Apps: the copy made before an update also keeps a database the app reaches by its name only (such
+  as DB_HOST=db), so "Go back with data" puts it back; Docker cleanup keeps the old versions "Go
+  back" needs. Removing an app without a copy removes its own folder, a terminal closed while Kiboto
+  was locked opens again, and a refused terminal into an app with host powers says why. Activity
+  shows the address an administrator's password came from and records a wrong one under the person
+  who typed it.
+- Drive Health: a stopped NVMe self-test no longer raises a failure alert or marks a healthy drive
+  "Replace now", automatic self-tests skip a drive whose sleep state can't be read, and a running
+  test is read every 10 seconds instead of twice. A drive rated for a lower temperature counts as
+  too hot at that rating on the Overview too, every size is in decimal units, read-only people are
+  no longer offered the new-drive check, and virtio disks in a virtual machine show their details
+  and history as "Virtual disk" without self-tests.
+- Activity: links to #/activity open the Activity app instead of Performance, the keep times shown
+  are the real ones, My activity names every role that can read it, file changes are no longer kept
+  past 90 days or counted after that, a search never matches inside home folders, every kind of
+  security entry is described in words, and the syslog card says why sending failed.
+- Calendar: next January's events show in December and December's in January, repeating events from
+  a subscribed calendar show on every day they repeat at the right local time, and the exported .ics
+  keeps commas, semicolons and line breaks and carries the time zone.
+- Settings: the app-crash alert switch and the monthly drive report save, a refused save puts the
+  switches back, saving a network port no longer turns Wake-on-LAN off, picking a folder in a dialog
+  no longer changes the card copy destination, only people who manage shares are told which shares
+  open private folders, the Create pool button shows on a machine with no pool, and the update
+  controls in About and Diagnostics for support show only to administrators. Viewers and storage
+  admins see switches they can't use turned off, family members and auditors no longer see App
+  Center buttons the server refuses, and on a phone the strip of page tabs stays in view and shows
+  an arrow when names are hidden.
+- The fan watchdog is in the Linux install file, and Kiboto no longer announces disk fans at full
+  speed when it can only read the fans. The app image weakness scan now starts its scanner and
+  downloads its database on Kiboto OS, App Center logos no longer go missing at random, kids and
+  guests can download the certificate to trust the NAS, renewing the UPS server password asks first,
+  the offline cache stays small, a cloud drive that could not be mounted leaves no empty folder, and
+  GET /api/roles lists the roles.
+- Accessibility: the file label picker keeps keyboard focus inside and returns it, the Activity tabs
+  work with the arrow keys, the stacked-view button tells screen readers its state, the console
+  share page names its screen, path bar buttons are at least 24 px wide, and scrolls follow the
+  reduced-motion setting.
 
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
