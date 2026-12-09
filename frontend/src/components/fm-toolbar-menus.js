@@ -7,8 +7,9 @@
 import { t } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
 
+/** View: sliders, so it does not look like Folders' three lines next to it on a phone */
 const VIEW_SVG =
-  '<svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>';
+  '<svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>';
 const NEW_SVG =
   '<svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path><line x1="12" y1="11" x2="12" y2="17"></line><line x1="9" y1="14" x2="15" y2="14"></line></svg>';
 const MORE_SVG =
@@ -35,6 +36,10 @@ export function menuItems(kind) {
     ];
   }
   return [
+    // a phone has no room for these in its toolbar: More holds them while the toolbar hides them
+    { sel: '.fm-fwd-btn', role: 'menuitem', label: t('fm.forward', 'Forward'), spare: true },
+    { sel: '.fm-refresh-btn', role: 'menuitem', label: t('fm.refresh', 'Refresh'), spare: true },
+    { sel: '.fm-settings-btn', role: 'menuitem', label: t('fmcfg.title', 'Files settings'), spare: true },
     { sel: '.fm-new-tab-btn', role: 'menuitem', label: t('fmtab.new_tab', 'New tab (Ctrl+Alt+T)') },
     { sel: '.fm-new-win-btn', role: 'menuitem', label: t('fm.m_new_window', 'New window') },
     { sel: '.fm-organize-btn', role: 'menuitem', label: t('fm.m_organize', 'Tidy films and series') },
@@ -44,6 +49,11 @@ export function menuItems(kind) {
 
 function shown(el) {
   return !!el && !el.hidden && el.style.display !== 'none' && !el.disabled;
+}
+
+/** A toolbar button the toolbar itself hides (a phone's narrow toolbar): More offers it instead. */
+function sparedHere(el) {
+  return typeof getComputedStyle === 'function' && getComputedStyle(el).display === 'none';
 }
 
 function isOn(el) {
@@ -61,7 +71,7 @@ export function installToolbarMenus(windowEl, hiddenCount = null) {
   const anchor = bar?.querySelector('.fm-new-folder-btn');
   if (!bar || !anchor || bar.querySelector('.fm-menu-btn')) return null;
   for (const it of [...menuItems('new'), ...menuItems('view'), ...menuItems('more')]) {
-    bar.querySelector(it.sel)?.classList.add('fm-moved');
+    if (!it.spare) bar.querySelector(it.sel)?.classList.add('fm-moved');
   }
   // a group whose buttons all moved would leave its empty frame behind
   for (const g of bar.querySelectorAll('.fm-view-mode-group, .fm-aux-tool-group')) {
@@ -106,7 +116,7 @@ export function openMenu(bar, btn, kind, hiddenCount = null) {
   menu.setAttribute('aria-label', btn.getAttribute('aria-label') || '');
   for (const it of menuItems(kind)) {
     const orig = /** @type {HTMLElement | null} */ (bar.querySelector(it.sel));
-    if (!shown(orig)) continue;
+    if (!shown(orig) || (it.spare && !sparedHere(orig))) continue;
     const item = document.createElement('button');
     item.type = 'button';
     item.className = 'fm-menu-item';

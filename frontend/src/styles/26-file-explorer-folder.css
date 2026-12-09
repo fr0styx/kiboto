@@ -274,3 +274,31 @@ body.mobile-mode .fm-selection-bar .fm-sel-label, body.phone-shell .fm-selection
 .fm-tray-errors li { display: flex; flex-direction: column; gap: 2px; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
 .fm-tray-errors strong { color: var(--kb-text-strong); overflow-wrap: anywhere; }
 .fm-tray-err-where { color: var(--muted); }
+
+/* Touch: 44 px targets in a folder (the Files trial measured toolbar buttons 38 wide, the crumbs'
+   › 24, the row checkbox 22 and the row's ··· 40). A row is 44 px high (file-manager.js rowPitch). */
+@media (pointer: coarse) {
+  .file-manager-window:not(.fm-cards):not(.fm-mode-compact) .fm-list .fm-row { height: 44px; }
+  nav.fm-path-breadcrumbs .fm-crumb-sep { min-width: 44px; min-height: 36px; }
+  .fm-row .fm-col-check { align-self: stretch; }
+  .file-manager-window.fm-cards .fm-row .fm-col-check { width: 44px; min-width: 44px; max-width: 44px; }
+  .file-manager-window .fm-row .fm-col-more button.fm-act-btn { min-width: 44px; min-height: 44px; }
+  /* a narrow window: one row of 44 px buttons (Folders, Back, Up, Quick locations, Upload, New, View,
+     More); Forward, Refresh and Files settings give their place ("···" sat alone on a second row),
+     and More offers them instead (fm-toolbar-menus.js) */
+  @container fmwin (max-width: 760px) {
+    .fm-toolbar > .fm-tool-btn, .fm-toolbar .fm-nav-btn-group > .fm-tool-btn { min-width: 44px; }
+    .fm-toolbar .fm-fwd-btn, .fm-toolbar > .fm-refresh-btn, .fm-toolbar > .fm-settings-btn { display: none; }
+  }
+}
+/* a phone selecting: the + button lay over the selection bar */
+body.mobile-mode .fm-selecting .fm-mobile-fab, body.phone-shell .fm-selecting .fm-mobile-fab { visibility: hidden; }
+/* a phone's dialogs in Files (Details, a clash): between the top bar and the tabs, so the Back pill
+   and the tabs cover none of it; a document's first page a third as tall as it was */
+body.phone-shell .fm-collision-layer {
+  top: var(--phone-top-h, calc(56px + env(safe-area-inset-top, 0px)));
+  bottom: calc(61px + env(safe-area-inset-bottom, 0px)); padding: 8px;
+}
+body.phone-shell .fm-collision-dialog { max-height: 100%; }
+body.mobile-mode .fm-det-picture iframe, body.phone-shell .fm-det-picture iframe { height: 160px; }
+body.mobile-mode .fm-det-picture img, body.phone-shell .fm-det-picture img { max-height: 160px; }

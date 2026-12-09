@@ -90,7 +90,7 @@ import { emptyFolderBox, loadingSoon } from './fm-states.js';
 import { FM_HOME } from './fm-places.js';
 import { forgetUndo, lastUndo, rememberUndo, undoLast } from './fm-undo.js';
 
-import { isCompact } from '../device.js';
+import { isCompact, isTouch } from '../device.js';
 import { installToolbarMenus } from './fm-toolbar-menus.js';
 import { columnKey, columnsFit, columnsSelectionChanged, renderColumns } from './fm-columns.js';
 import {
@@ -142,6 +142,7 @@ import '../styles/files-lazy.css'; // the explorer's own sheet loads with this c
 const ROW_HEIGHT = 42;
 const COMPACT_ROW_HEIGHT = 28;
 const CARD_ROW_HEIGHT = 64; // a row as a card on a phone
+const TOUCH_ROW_HEIGHT = 44; // a finger's row (26-file-explorer-folder.css draws it at this height)
 const BUFFER = 5;
 const BOUNDS_KEY = 'kiboto_fm_bounds'; // the first window's place before every window kept its own
 const PAGE = 1000;
@@ -1946,7 +1947,8 @@ export class FileManagerWindow {
   /** The row height of the list as it is drawn now. */
   rowPitch() {
     if (this.viewMode === 'compact') return COMPACT_ROW_HEIGHT;
-    return this.windowEl?.classList.contains('fm-cards') ? CARD_ROW_HEIGHT : ROW_HEIGHT;
+    if (this.windowEl?.classList.contains('fm-cards')) return CARD_ROW_HEIGHT;
+    return isTouch() ? TOUCH_ROW_HEIGHT : ROW_HEIGHT;
   }
 
   scrollIndexIntoView(idx) {

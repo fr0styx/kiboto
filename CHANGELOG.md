@@ -1384,6 +1384,8 @@ Files: a folder that can't be opened keeps saying so (it could show "This folder
 
 Files: a copy or move that finished with failed items stays in the tray as "Finished: N items failed" with Details and Hide, each reason in plain words without system paths, and a cancelled copy says how many files were already copied and where.
 
+Files: on a phone, rows and buttons are 44 px for a finger, the toolbar keeps one row (More offers Forward, Refresh and Files settings), View has its own icon, the + button hides while selecting, and Details fits between the top bar and the tabs.
+
 #### Changes
 
 App Center's Installed tab says how many apps run and stop in one line, has one main button (Check for updates, or Update all) and a ⋯ menu; Clean up and the Docker networks show only with the Docker details. Each app is one Tab stop, with the arrow keys inside.
