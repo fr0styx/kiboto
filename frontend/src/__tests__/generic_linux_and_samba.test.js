@@ -97,44 +97,12 @@ describe('Sprint 5: Generic Linux Active Provisioner & Samba Engine (Frontend)',
       return Promise.resolve({});
     });
 
-    btnCreatePool.setAttribute('data-advanced-only', '');
     await fetchAndRenderStorageTopology(container);
 
     expect(btnCreatePool.style.display).toBe('inline-flex');
-    // no pool yet: creating one is the first thing to do, not an advanced tool (#71)
-    expect(btnCreatePool.hasAttribute('data-advanced-only')).toBe(false);
+    expect(btnCreatePool.hidden).toBe(false); // no switch hides it, with or without a pool (setui-a)
 
     btnCreatePool.remove();
-  });
-
-  it('Create pool shows with no pool even when Advanced hid it before (OS10-UI-10)', async () => {
-    const { applyAdvancedEverywhere, setServerAdvanced } = await import('../advanced.js');
-    const btn = document.createElement('button');
-    btn.id = 'btn-create-storage-pool';
-    btn.setAttribute('data-advanced-only', '');
-    document.body.appendChild(btn);
-    let pools = [];
-    vi.spyOn(api, 'get').mockImplementation((url) =>
-      Promise.resolve(
-        url === '/api/storage/pools' ? { pools } : { capabilities: { can_create_pools: true, can_manage_shares: true } }
-      )
-    );
-    try {
-      setServerAdvanced(false); // Advanced off; a Settings page loaded first and hid it
-      expect(btn.hidden).toBe(true);
-      await fetchAndRenderStorageTopology(container);
-      expect(btn.hidden).toBe(false);
-      expect(btn.hasAttribute('data-advanced-off')).toBe(false);
-      pools = [{ id: 'p', name: 'Den', members: [] }]; // a pool now: an advanced tool again
-      await fetchAndRenderStorageTopology(container);
-      expect(btn.hidden).toBe(true);
-      setServerAdvanced(true);
-      expect(btn.hidden).toBe(false);
-    } finally {
-      setServerAdvanced(true); // as the other tests expect it
-      applyAdvancedEverywhere(true);
-      btn.remove();
-    }
   });
 
   it('renders network shares with delete action in active mode and binds delete event', async () => {

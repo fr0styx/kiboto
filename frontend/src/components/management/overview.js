@@ -1,92 +1,15 @@
 /**
- * Mission Control's Overview leads with what needs attention (UX-1), and an Advanced switch
- * keeps virtual machines, network, hardware, power and activity out of the everyday list (UX-2).
+ * Mission Control's Overview leads with what needs attention (UX-1). Nothing in Settings hides behind
+ * a switch any more (setui-a): "Show advanced tools" and its sidebar group are gone.
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { formatBytes } from '../../format.js';
 import { t } from '../../i18n.js';
-import { escapeHtml } from '../../utils.js';
 import { ROUTES } from '../../router.js';
-import { ADVANCED_SECTIONS, advancedOn, saveAdvanced, isAdvancedSection } from '../../advanced.js';
-import { KibotoEventBus } from '../../event-bus.js';
 import { announceChange } from '../../a11y.js';
 import { currentUser } from '../../route-access.js';
-import { ADVANCED_OFF, leavePage, mark, tidyHeadings } from '../../hide-marks.js';
-import { showToast } from '../../toast.js';
 import { setListShown, statusBoxHtml, statusSaid, statusState } from './status-box.js';
-
-export { ADVANCED_SECTIONS, advancedOn };
-
-/** The switch in Mission Control: saved to the person's account (UX-23). */
-export async function setAdvanced(on) {
-  applyAdvanced(on);
-  if (!on) leaveAdvancedPage();
-  const saved = await saveAdvanced(on, api);
-  // a failed save was silent, so the choice came back at the next sign-in
-  if (saved === false)
-    showToast(
-      t('mgmt.advanced_not_saved', 'That choice could not be saved to your account. It holds in this browser for now.'),
-      'error'
-    );
-  return saved;
-}
-
-/** Switching Advanced off while on one of its pages goes back to the Overview: the page stayed
- *  open with nothing highlighted in the sidebar. */
-export function leaveAdvancedPage(root = document) {
-  return leavePage(ADVANCED_OFF, root);
-}
-
-KibotoEventBus.on?.('advanced:changed', (d) => applyAdvanced(d?.on));
-
-/** Shows or hides the advanced places in the sidebar and on the Overview. */
-export function applyAdvanced(on = advancedOn(), root = document) {
-  // the sidebar's Advanced group is always there (X1): the switch no longer hides a page from it
-  root.querySelectorAll('.mgmt-app-card').forEach((el) => {
-    // one reason among others: it wrote `hidden` itself and so showed what the person's rights hide
-    const s = el.dataset.mgmtTarget;
-    if (ADVANCED_SECTIONS.includes(s)) mark(el, ADVANCED_OFF, !on && isAdvancedSection(s));
-  });
-  tidyHeadings(root);
-  const sw = root.getElementById ? root.getElementById('mgmt-advanced-switch') : null;
-  if (sw) sw.checked = on;
-}
-
-/**
- * "Show advanced tools" sits at the foot of the sidebar and is clear like it; only while sidebar entries
- * are under it (the sidebar scrolls and is not at its end) does it take the window's tint (.foot-over).
- * @param {HTMLElement} side the scrolling sidebar
- * @param {Element} nav its entries, whose height changes when a group folds
- */
-export function watchSidebarFoot(side, nav) {
-  const update = () => side.classList.toggle('foot-over', side.scrollHeight - side.scrollTop - side.clientHeight > 2);
-  side.addEventListener('scroll', update, { passive: true });
-  if (typeof ResizeObserver === 'function') new ResizeObserver(update).observe(nav);
-  update();
-}
-
-export function installAdvancedSwitch(root = document) {
-  const nav = root.querySelector('.mgmt-sidebar-nav');
-  if (!nav || root.getElementById('mgmt-advanced-switch')) return applyAdvanced();
-  const row = document.createElement('label');
-  row.className = 'mgmt-advanced-row';
-  // the texts carry their keys, so a change of language reaches them; the icon is what a narrow
-  // sidebar shows, where the switch was a bare checkbox with no name (SET-12)
-  row.title = t('mgmt.advanced_desc', 'On the desktop, dock and phone, and expert details in windows');
-  row.setAttribute('data-i18n-title', 'mgmt.advanced_desc');
-  row.innerHTML = `<input type="checkbox" id="mgmt-advanced-switch" role="switch">
-    <svg class="mgmt-sidebar-svg mgmt-advanced-icon" aria-hidden="true"><use href="#i-sliders"/></svg>
-    <span><strong data-i18n="mgmt.advanced">${escapeHtml(t('mgmt.advanced', 'Show advanced tools'))}</strong>
-    <small data-i18n="mgmt.advanced_desc">${escapeHtml(t('mgmt.advanced_desc', 'On the desktop, dock and phone, and expert details in windows'))}</small></span>`;
-  nav.appendChild(row);
-  const side = nav.closest('.mgmt-sidebar');
-  if (side instanceof HTMLElement) watchSidebarFoot(side, nav);
-  row
-    .querySelector('input')
-    .addEventListener('change', (e) => setAdvanced(/** @type {HTMLInputElement} */ (e.target).checked));
-  applyAdvanced();
-}
 
 const MESSAGES = {
   drive_failing: () =>
@@ -289,37 +212,4 @@ export async function renderStatusSummary(root = document) {
     .catch(() => {});
   announceChange('status-summary', statusSentence(summary, protection)); // UX-28: only when it changes
   return summary;
-}
-
-const GROUP_PREF = 'kiboto_sidebar_advanced_open';
-
-/** Opens or folds the sidebar's Advanced group (X1); this browser remembers it. */
-export function setAdvancedGroup(open, root = document) {
-  const toggle = root.getElementById ? root.getElementById('mgmt-advanced-group') : null;
-  const nav = root.querySelector('.mgmt-sidebar-nav');
-  if (!toggle || !nav) return;
-  toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-  nav.classList.toggle('advanced-folded', !open);
-  try {
-    localStorage.setItem(GROUP_PREF, open ? '1' : '0');
-  } catch {
-    /* private window: it opens again next time */
-  }
-}
-
-/** Folded until someone opens it: the sidebar then fits the default window (SET-17 measured 941 px open). */
-function groupOpen() {
-  try {
-    return localStorage.getItem(GROUP_PREF) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function installSidebarGroups(root = document) {
-  const toggle = root.getElementById ? root.getElementById('mgmt-advanced-group') : null;
-  if (!toggle || toggle.dataset.bound) return;
-  toggle.dataset.bound = '1';
-  toggle.addEventListener('click', () => setAdvancedGroup(toggle.getAttribute('aria-expanded') !== 'true', root));
-  setAdvancedGroup(groupOpen(), root);
 }

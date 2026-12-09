@@ -23,7 +23,6 @@ import { api } from '../api.js';
 // the status box is drawn by the Overview's own code, loaded when a box is drawn: it was part of
 // every first page load, on a desktop too (SET-12)
 const overview = () => import('./management/overview.js');
-import { advancedOn, isAdvancedRoute } from '../advanced.js';
 import { announceChange } from '../a11y.js';
 import { hideUnusable } from '../route-access.js';
 import { formatFixed } from '../format.js';
@@ -120,7 +119,7 @@ export function launcherHtml() {
   return `${health}${statusHtml()}<div class="phone-widgets" id="phone-widgets"></div><section class="phone-settings" aria-labelledby="phone-settings-title">${title}${search}<nav class="phone-launcher-grid" data-i18n-aria-label="mgmt.sidebar_system" aria-label="${escapeHtml(t('mgmt.sidebar_system', 'Settings'))}">${TILES()
     .map(
       ([route, name, icon, key]) =>
-        `<button type="button" class="phone-tile" data-phone-open="${route}"${isAdvancedRoute(route) && !advancedOn() ? ' hidden data-advanced-off' : ''}><svg class="ic" aria-hidden="true"><use href="${icon}"/></svg><span data-i18n="${key}">${escapeHtml(name)}</span></button>`
+        `<button type="button" class="phone-tile" data-phone-open="${route}"><svg class="ic" aria-hidden="true"><use href="${icon}"/></svg><span data-i18n="${key}">${escapeHtml(name)}</span></button>`
     )
     .join('')}</nav></section>`;
 }

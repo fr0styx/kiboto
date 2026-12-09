@@ -244,31 +244,6 @@
   cursor: default;
 }
 
-/* SET-17 (X1): the Advanced group, always there, folds and opens */
-.mgmt-sidebar-group-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.mgmt-group-chevron {
-  width: 10px;
-  height: 10px;
-  transition: transform 0.15s ease;
-}
-.mgmt-sidebar-group-toggle[aria-expanded="false"] .mgmt-group-chevron {
-  transform: rotate(-90deg);
-}
-.mgmt-sidebar-nav.advanced-folded [data-group="advanced"] {
-  display: none;
-}
-
 /* SET-17: 13 entries and four headings fit the default window (586 px of sidebar) */
 @media (min-width: 769px) {
   .mgmt-sidebar-nav {
@@ -285,13 +260,6 @@
     margin-top: 2px;
     line-height: 1.25;
     letter-spacing: 0;
-  }
-  .mgmt-sidebar .mgmt-advanced-row {
-    align-items: center;
-    line-height: 1.25;
-  }
-  .mgmt-sidebar .mgmt-advanced-row small {
-    display: none;
   }
 }
 
@@ -552,8 +520,6 @@
 .bay-health-tag.is-verdict.is-ok { color: var(--ok, #3bf58b); }
 .bay-health-tag.is-verdict.is-warn { color: var(--kb-text-warn); }
 .bay-health-tag.is-verdict.is-bad { color: var(--crit, #f0553b); }
-/* parts that follow the Advanced switch (SET-22: the bay set-up, Create pool) */
-.kb-advanced-off [data-advanced-only] { display: none !important; }
 /* a bay filled in by guess (SET-22, Storage decision 4 a) */
 .bay-guess-note { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); font-weight: 600; font-style: italic; }
 .net-link { color: var(--kb-text-accent); font-weight: 600; }

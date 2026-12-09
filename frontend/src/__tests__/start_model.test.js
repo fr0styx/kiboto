@@ -49,11 +49,10 @@ const ROLES = {
   auditor: ['system:view', 'hardware:read', 'logs:read', 'audit:read', 'storage:read'],
 };
 const person = (role, ai = { chat: false }) => ({ id: `u-${role}`, role_id: role, scopes: ROLES[role], ai });
-const gates = (user, { advanced = false, lcd = false } = {}) => ({
+const gates = (user, { lcd = false } = {}) => ({
   user,
   canOpen,
   hasScope,
-  advancedOn: () => advanced,
   hasLcd: () => lcd,
 });
 const ids = (user, o) => visibleApps(APPS, gates(user, o)).map((a) => a.id);
@@ -150,12 +149,13 @@ describe('who sees what', () => {
     expect(ids(person('kid'))).not.toContain('kib');
     expect(ids(person('kid', { chat: true }))).toContain('kib');
   });
-  it('Advanced places and the front screen only when they apply', () => {
+  it('App Center and Virtual machines for whoever may open them (no Advanced switch: setui-a); the front screen with one', () => {
     const owner = person('superadmin', { chat: true });
-    expect(ids(owner)).not.toContain('containers');
-    expect(ids(owner, { advanced: true })).toContain('containers');
-    expect(ids(owner, { advanced: true })).not.toContain('console');
-    expect(ids(owner, { advanced: true, lcd: true })).toContain('console');
+    expect(ids(owner)).toContain('containers');
+    expect(ids(owner)).toContain('vm');
+    expect(ids(person('kid'))).not.toContain('containers');
+    expect(ids(owner)).not.toContain('console');
+    expect(ids(owner, { lcd: true })).toContain('console');
     expect(ids(owner)).not.toContain('myapps'); // listed one by one instead
     expect(ids(owner)).not.toContain('notif');
   });
@@ -167,7 +167,7 @@ describe('who sees what', () => {
   it('each role’s pins are apps it may open (shown pins are filtered again)', () => {
     for (const [role, pins] of Object.entries(DEFAULT_PINS)) {
       const user = person(role, { chat: true });
-      const visible = new Set(ids(user, { advanced: true }));
+      const visible = new Set(ids(user));
       const shown = pinsFor(role, visible);
       expect(shown.length, role).toBeGreaterThan(0);
       expect(

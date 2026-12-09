@@ -177,14 +177,14 @@ describe('every launcher maps to one registry entry', () => {
     for (const a of APPS.filter((x) => x.kind === 'app')) expect(KNOWN_APPS, a.id).toHaveProperty([a.id]);
   });
 
-  it('the desktop icons: each static icon is one entry, with the same route and the same Advanced gate', () => {
+  it('the desktop icons: each static icon is one entry, with the same route (no Advanced gate: setui-a)', () => {
     expect(DESKTOP_ICONS.length).toBeGreaterThanOrEqual(9);
     for (const { id, attrs } of DESKTOP_ICONS) {
       const owners = APPS.filter((a) => a.desktopIconId === id);
       expect(owners.length, id).toBe(1);
       const route = /data-route="([^"]+)"/.exec(attrs)?.[1];
       if (route) expect(owners[0].route, id).toBe(route);
-      if (/data-advanced-only|data-advanced-section/.test(attrs)) expect(owners[0].advanced, id).toBe(true);
+      expect(attrs, id).not.toMatch(/data-advanced-/);
       const app = /data-app="([^"]+)"/.exec(attrs)?.[1];
       if (app) expect(owners[0].id, id).toBe(app);
     }

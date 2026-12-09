@@ -211,7 +211,7 @@ body.phone-shell #mgmt-pane-ai-chat #btn-ai-chat-clear { padding: 0; width: 44px
 #setup-wizard-modal .setup-desc { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.5; margin-bottom: 10px; }
 #setup-wizard-modal .setup-input { width: 100%; font-size: var(--kb-fs-xs); padding: 8px 10px; background: var(--kb-shade-30); border: 1px solid var(--kb-line-15); border-radius: 6px; color: var(--fg); }
 
-/* UX-1, UX-2: the Overview's status line and the Advanced switch */
+/* UX-1: the Overview's status line */
 .mgmt-status-summary { grid-column: 1 / -1; }
 .ov-status { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-radius: 10px; border: 1px solid var(--track); background: var(--card); font-size: 13px; }
 .ov-status span { color: var(--muted); }
@@ -220,13 +220,6 @@ body.phone-shell #mgmt-pane-ai-chat #btn-ai-chat-clear { padding: 0; width: 44px
 .ov-status ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .ov-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 8px; background: var(--card-hi); border-left: 3px solid var(--warn); }
 .ov-item.ov-crit { border-left-color: var(--crit); }
-/* SET-12: the switch sticks to the bottom of the sidebar. It sat at the end of the list, below
-   the fold once it was on. */
-.mgmt-advanced-row { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; padding: 10px 8px 8px; border-top: 1px solid var(--track); cursor: pointer; font-size: var(--kb-fs-xs); color: var(--fg); position: sticky; bottom: -12px; z-index: 1; background: transparent; transition: background-color 0.18s ease; }
-.mgmt-advanced-row:has(input:focus-visible) { outline: 2px solid var(--ok2); outline-offset: -2px; }
-.mgmt-advanced-icon { display: none; flex-shrink: 0; }
-.mgmt-advanced-row:has(input:checked) .mgmt-advanced-icon { color: var(--ok2); }
-.mgmt-advanced-row small { display: block; color: var(--muted); font-size: var(--kb-fs-xs); line-height: 1.35; margin-top: 2px; }
 .mgmt-sidebar-item[hidden], .mgmt-app-card[hidden] { display: none; }
 .notif-center-when { font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 2px; }
 .metrics-reading-note { flex-basis: 100%; font-size: var(--kb-fs-xs); color: var(--muted); }

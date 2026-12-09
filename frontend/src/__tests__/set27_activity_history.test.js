@@ -1,8 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import markup from '../windows/management-window.html?raw';
 import { SUBPANE_MAP } from '../components/management.js';
-import { ADVANCED_ROUTES, ADVANCED_SECTIONS } from '../advanced.js';
-import { applyAdvanced } from '../components/management/overview.js';
 
 const doc = () => new DOMParser().parseFromString(markup, 'text/html');
 
@@ -42,21 +40,15 @@ describe('Performance opens on Right now; History is its second tab (SET-27 Acti
     expect(SUBPANE_MAP['mgmt-pane-events']).toEqual({ section: 'mgmt-sec-activity', pane: 'mgmt-pane-events' });
     expect(SUBPANE_MAP['mgmt-sec-events']).toEqual({ section: 'mgmt-sec-activity', pane: 'mgmt-pane-events' });
     expect(SUBPANE_MAP['mgmt-pane-metrics'].pane).toBe('mgmt-pane-metrics');
-    expect(ADVANCED_ROUTES).not.toContain('activity');
-    expect(ADVANCED_SECTIONS).not.toContain('mgmt-sec-activity');
   });
 
-  it('Right now stays with Advanced off; only its expert details go', () => {
+  it('Right now and its details show for everyone who may open it: nothing follows a switch (setui-a)', () => {
     const d = doc();
     document.body.innerHTML = d.getElementById('mgmt-sec-activity')?.outerHTML || '';
-    applyAdvanced(false);
     expect(/** @type {HTMLElement} */ (document.getElementById('mgmt-tab-now')).hidden).toBe(false);
-    for (const id of ['metrics-device-summary-strip', 'metrics-reset-zoom-btn']) {
-      expect(document.getElementById(id)?.hasAttribute('data-advanced-only')).toBe(true);
-    }
-    expect(document.querySelector('.act-zoom-hint')?.hasAttribute('data-advanced-only')).toBe(true);
-    expect(document.getElementById('right-now')?.hasAttribute('data-advanced-only')).toBe(false);
-    expect(document.getElementById('metricsChart')?.closest('[data-advanced-only]')).toBeNull();
+    for (const id of ['metrics-device-summary-strip', 'metrics-reset-zoom-btn', 'right-now'])
+      expect(document.getElementById(id)?.hasAttribute('data-advanced-only'), id).toBe(false);
+    expect(document.querySelector('[data-advanced-only]')).toBeNull();
   });
 
   it('Over time opens on Processor and memory with no "All", and its row of values wraps', () => {

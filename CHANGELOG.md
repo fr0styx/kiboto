@@ -1204,6 +1204,8 @@ Files' search shows where it looks (this folder or everywhere); searching everyw
 
 Settings' sidebar is in twelve groups (You, People, Storage, Shared folders, Backup, Apps, Network, Away from home, Security, Notifications, Hardware & power, System); each page has its own address and Back returns to the page before.
 
+Settings has no Show advanced tools switch any more: every page, desktop icon, command and Start entry shows for whoever may open it, and only the person's rights decide.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".

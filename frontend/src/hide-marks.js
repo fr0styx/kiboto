@@ -1,12 +1,10 @@
-// Why something is hidden (SET-12).
-// Two things hide places in Settings: the person's rights, and the Advanced switch. Each wrote the
-// `hidden` attribute itself, on the same elements, so switching Advanced on showed a family member
-// the pages their rights had hidden. An element is now hidden while any reason says so.
+// Why something is hidden (SET-12): the person's rights, or a sidebar group with nothing left in it.
+// Each reason is kept apart, so clearing one never shows what another hides; an element is hidden
+// while any reason says so. (The Advanced switch, a third reason, is gone: setui-a.)
 
 export const NO_ACCESS = 'data-no-access';
-export const ADVANCED_OFF = 'data-advanced-off';
 export const EMPTY_GROUP = 'data-empty-group';
-const REASONS = [NO_ACCESS, ADVANCED_OFF, EMPTY_GROUP];
+const REASONS = [NO_ACCESS, EMPTY_GROUP];
 
 /**
  * Sets or clears one reason on an element and hides it while any reason is left. Something that

@@ -5,16 +5,13 @@
  */
 import { places, entries, mounts } from 'virtual:settings-index';
 import { getLanguage, t } from '../../i18n.js';
-import { advancedOn } from '../../advanced.js';
 import { canOpen, currentUser } from '../../route-access.js';
 import { isAdministrator } from '../../admin-only.js';
-import { announceA11y } from '../../a11y.js';
 import { fold, tier } from '../search-match.js';
 import { PAGES, TABS, words } from '../spotlight-pages.js';
 import { DRAWN, SYNONYMS } from './settings-extra.js';
 
 const ADMIN = 1;
-const ADVANCED = 2;
 const HIDDEN_TAB = 4; // a tab shown only where the machine has the part (fans, a light bar, a front screen)
 const RANK = { p: 0, t: 1, g: 2, s: 3 };
 
@@ -107,7 +104,7 @@ function liveTab(pane, doc) {
 
 /**
  * Whether this person may find an entry: their rights (the page's place, administrators' cards), and
- * a tab this machine does not show. Advanced does not hide an entry: needsAdvanced() marks it.
+ * a tab this machine does not show.
  * @param {SettingsEntry} item
  */
 export function mayFind(item, user = currentUser(), doc = document) {
@@ -115,14 +112,10 @@ export function mayFind(item, user = currentUser(), doc = document) {
   if (item.flags & ADMIN && !isAdministrator(user)) return false;
   if (item.flags & HIDDEN_TAB) {
     const tab = /** @type {HTMLElement | null} */ (liveTab(item.pane, doc));
-    if (tab && tab.hidden && !tab.hasAttribute('data-advanced-off')) return false;
+    if (tab && tab.hidden) return false;
   }
   return true;
 }
-
-/** Whether an entry shows only with "Show advanced tools", which is off for this person now. */
-export const needsAdvanced = (/** @type {SettingsEntry} */ item, on = advancedOn()) =>
-  !on && Boolean(item.flags & ADVANCED);
 
 /** Whether the words are one of the entry's synonyms as a whole ("ip" is the Network page): such a
  *  match ranks with the name itself, before a setting that only has the word in its name. */
@@ -227,37 +220,12 @@ export function highlight(el, ms = 2600) {
   return row;
 }
 
-/** Two frames: after a window that just opened has put the focus on its own first control
- *  (window-focus.js focuses a restored window in the next frame). */
-const afterOpen = () =>
-  new Promise((done) => {
-    const frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
-    frame(() => frame(() => done(undefined)));
-  });
-
-/** An entry that shows only with Advanced: Settings opens at the switch, which is highlighted, and
- *  the person is told why (the switch is their own choice; a search does not overrule it). Start's
- *  search uses it too (start-model.js). The focus moves once the window has opened, which may first
- *  load it: before, the window's own focus came after and won (VM trial, 9 Dec). */
-export async function pointToAdvanced(doc = document) {
-  await /** @type {any} */ (window).openManagementWindow?.();
-  await afterOpen();
-  const row = /** @type {HTMLElement | null} */ (doc.querySelector('.mgmt-advanced-row'));
-  const msg = t('sset.adv_hint', 'Turn on “Show advanced tools” at the foot of the sidebar to see this.');
-  announceA11y(msg);
-  if (!row) return null;
-  const hit = highlight(row);
-  /** @type {HTMLElement | null} */ (row.querySelector('input'))?.focus({ preventScroll: true });
-  return hit;
-}
-
 /**
  * Opens a result: its page and tab (a lazy page loads first), then scrolls to it and highlights it.
  * @param {SettingsEntry} item
  * @returns {Promise<Element | null>} the highlighted row, if there is one
  */
 export async function openSettingsResult(item, doc = document) {
-  if (needsAdvanced(item)) return pointToAdvanced(doc);
   const w = /** @type {any} */ (window);
   w.openManagementWindow?.(item.section, item.pane === item.section ? null : item.pane);
   const el = await waitForAnchor(item, doc);

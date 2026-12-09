@@ -566,7 +566,6 @@ export function initSetupWizard() {
       if (restoreAfter || drivesAfter) {
         if (!passwordCommitted) await commitWizardPassword();
         localStorage.setItem('kiboto_wizard_completed', '1');
-        if (committedFromDefault) localStorage.setItem('kiboto_advanced', '0');
         closeWizard(false);
         showToast(
           t('setup.success_toast', 'Setup completed! Your new administrator password is now active.'),
@@ -650,8 +649,6 @@ export function initSetupWizard() {
         }
 
         localStorage.setItem('kiboto_wizard_completed', '1');
-        // a new owner starts with the everyday places; Advanced is one switch away (UX-2)
-        if (firstRun) localStorage.setItem('kiboto_advanced', '0');
         if (state.stats?.security) {
           state.stats.security.is_default_password = false;
         }

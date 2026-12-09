@@ -57,7 +57,6 @@ DESKTOP_KEYS = frozenset(
         # folds and cards the person opened, closed or arranged
         "kiboto_collapsed_cards",
         "kiboto_ups_policy_collapsed",
-        "kiboto_sidebar_advanced_open",
         "kiboto_ai_sidebar_collapsed",
         "kiboto_ai_filters_open",
         "kiboto_remote_apps_open",

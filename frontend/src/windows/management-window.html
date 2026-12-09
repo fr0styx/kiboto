@@ -1191,7 +1191,7 @@
                   <div class="act-time-head">
                     <h3 class="account-h" id="act-time-title" data-i18n="act.over_time">Over time</h3>
                     <div class="act-time-tools">
-                      <button type="button" id="metrics-reset-zoom-btn" class="btn-pill-toggle is-small" hidden data-advanced-only title="Reset Zoom View" data-i18n-title="ui.reset_zoom_view" data-i18n="mgmt.reset_zoom">Reset zoom</button>
+                      <button type="button" id="metrics-reset-zoom-btn" class="btn-pill-toggle is-small" hidden title="Reset Zoom View" data-i18n-title="ui.reset_zoom_view" data-i18n="mgmt.reset_zoom">Reset zoom</button>
                       <select id="metrics-range-select" aria-label="Time range" data-i18n-aria-label="metrics.range_label" class="tz-select-input act-range">
                         <option value="1h" data-i18n="mgmt.range_1h">Last hour</option>
                         <option value="6h" data-i18n="mgmt.range_6h">Last 6 hours</option>
@@ -1207,13 +1207,13 @@
                     <button type="button" class="metrics-device-btn" data-metric-group="network"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg> <span data-i18n="mgmt.network_bandwidth">Network</span></button>
                     <button type="button" class="metrics-device-btn" data-metric-group="fans"><svg class="ic" aria-hidden="true"><use href="#i-fan"/></svg> <span data-i18n="mgmt.cooling_fans">Fans</span></button>
                   </div>
-                  <div id="metrics-device-summary-strip" class="metrics-device-summary-strip" data-advanced-only role="region" aria-label="Devices" data-i18n-aria-label="metrics.devices_label">
+                  <div id="metrics-device-summary-strip" class="metrics-device-summary-strip" role="region" aria-label="Devices" data-i18n-aria-label="metrics.devices_label">
                     <!-- Live per-device indicators dynamically populated -->
                   </div>
                   <div class="act-chart">
                     <canvas id="metricsChart"></canvas>
                   </div>
-                  <p class="act-zoom-hint" data-advanced-only><span data-i18n="mgmt.zoom_hint">Drag to pan • Ctrl + scroll to zoom</span></p>
+                  <p class="act-zoom-hint"><span data-i18n="mgmt.zoom_hint">Drag to pan • Ctrl + scroll to zoom</span></p>
                 </section>
               </div>
             </div>
@@ -2146,7 +2146,7 @@
                   <div class="mgmt-card-intro-desc" data-i18n="mgmt.topo_desc">How your drives are combined and how full they are.</div>
                 </div>
                 <div style="display: flex; align-items: center; gap: 8px;">
-                  <button class="btn-pill-toggle is-primary" id="btn-create-storage-pool" data-advanced-only title="Create New Storage Pool" data-i18n-title="ui.create_new_storage_pool" style="display: none;"><span aria-hidden="true">+</span> <span data-i18n="mw.create_pool">Create pool</span></button>
+                  <button class="btn-pill-toggle is-primary" id="btn-create-storage-pool" title="Create New Storage Pool" data-i18n-title="ui.create_new_storage_pool" style="display: none;"><span aria-hidden="true">+</span> <span data-i18n="mw.create_pool">Create pool</span></button>
                   <button class="btn-pill-toggle" id="btn-refresh-topo" title="Refresh Topology" data-i18n-title="ui.refresh_topology"><span aria-hidden="true">🔄</span> <span data-i18n="mgmt.refresh">Refresh</span></button>
                 </div>
               </div>

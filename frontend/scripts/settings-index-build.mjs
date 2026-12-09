@@ -204,8 +204,7 @@ export function extractSettingsIndex(html) {
       panes: (attr(el, 'data-tab-panes') || attr(el, 'data-tab-target') || '').split(/\s+/).filter(Boolean),
       words: words(el),
       route: attr(el, 'data-route') || '',
-      flags:
-        (has(el, 'data-admin-only') ? 1 : 0) | (has(el, 'data-advanced-tab') ? 2 : 0) | (has(el, 'hidden') ? 4 : 0),
+      flags: (has(el, 'data-admin-only') ? 1 : 0) | (has(el, 'hidden') ? 4 : 0),
     }));
   const general = pages.find((p) => p.route === 'general');
   const pageOf = (section, pane) =>
@@ -247,9 +246,7 @@ export function extractSettingsIndex(html) {
   const add = (kind, w, at, el, d) => {
     if (at < 0 || seen.has(`${at}|${w[0]}`)) return;
     seen.add(`${at}|${w[0]}`);
-    const flags =
-      (el && (has(el, 'data-admin-only') || up(el, (p) => has(p, 'data-admin-only'))) ? 1 : 0) |
-      (el && (has(el, 'data-advanced-only') || up(el, (p) => has(p, 'data-advanced-only'))) ? 2 : 0);
+    const flags = el && (has(el, 'data-admin-only') || up(el, (p) => has(p, 'data-admin-only'))) ? 1 : 0;
     const anchor = !el
       ? ''
       : attr(el, 'id')

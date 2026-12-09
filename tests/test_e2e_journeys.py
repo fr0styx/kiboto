@@ -812,13 +812,16 @@ def test_hidden_controls_stay_hidden_on_a_phone():
 
 
 # SET-12: Settings' own navigation, measured at the widths where it broke
-SWITCH_IN_REACH = """() => {
-  const side = document.querySelector('#management-window .mgmt-sidebar').getBoundingClientRect();
-  const row = document.querySelector('.mgmt-advanced-row').getBoundingClientRect();
-  const icon = document.querySelector('.mgmt-advanced-icon');
+LAST_IN_REACH = """() => {
+  const sideEl = document.querySelector('#management-window .mgmt-sidebar');
+  // every group button carries data-settings-group; only the groups of several pages have .mgmt-sidebar-group
+  const groups = Array.from(document.querySelectorAll('#management-window .mgmt-sidebar-item[data-settings-group]:not([hidden])'));
+  const last = groups[groups.length - 1];
+  last.scrollIntoView({ block: 'nearest' });
+  const side = sideEl.getBoundingClientRect();
+  const row = last.getBoundingClientRect();
   return { inside: row.top >= side.top - 1 && row.bottom <= side.bottom + 1 && row.left >= side.left - 1 && row.right <= side.right + 1,
-           width: Math.round(row.width), height: Math.round(row.height), icon: getComputedStyle(icon).display !== 'none',
-           entries: document.querySelectorAll('#management-window .mgmt-sidebar-item:not([hidden])').length };
+           width: Math.round(row.width), height: Math.round(row.height), groups: groups.length };
 }"""
 STRIP = """() => {
   const nav = document.querySelector('#management-window .mgmt-sidebar-nav');
@@ -830,13 +833,9 @@ SETTINGS_OPEN = """() => { const o = document.getElementById('management-modal-o
   return !!o && o.classList.contains('open') && getComputedStyle(o).display !== 'none'; }"""
 
 
-def _open_settings(page, advanced=True):
+def _open_settings(page):
     page.evaluate("() => window.openManagementWindow()")
-    page.wait_for_selector("#mgmt-advanced-switch", state="attached", timeout=8000)
-    page.evaluate(
-        "(on) => { const s = document.getElementById('mgmt-advanced-switch'); if (s.checked !== on) s.click(); }",
-        advanced,
-    )
+    page.wait_for_selector('#management-window [data-settings-group="system"]', state="attached", timeout=8000)
     page.wait_for_timeout(500)
 
 
@@ -845,24 +844,23 @@ def test_settings_navigation_at_every_width():
 
     with sync_playwright() as p:
         browser = _browser(p)
-        # a desktop: with Advanced on, the switch itself had scrolled out of the sidebar
+        # a desktop: the last group (System) is in reach inside the sidebar (setui-a: no Advanced switch)
         page = browser.new_context(viewport={"width": 1440, "height": 760}).new_page()
         _sign_in(page)
         _close_wizard(page)
         _open_settings(page)
-        wide = page.evaluate(SWITCH_IN_REACH)
-        assert wide["inside"] and wide["entries"] >= 12, f"the Advanced switch is out of reach on a desktop: {wide}"
-        assert not wide["icon"], "the full sidebar shows the switch with its name, not the icon"
+        wide = page.evaluate(LAST_IN_REACH)
+        assert wide["inside"] and wide["groups"] >= 12, f"the last Settings group is out of reach on a desktop: {wide}"
         page.context.close()
 
-        # the icon rail: the switch was a bare 13 px checkbox
+        # the icon rail: each group stays a button of its own
         page = browser.new_context(viewport={"width": 900, "height": 760}).new_page()
         _sign_in(page)
         _close_wizard(page)
         _open_settings(page)
-        rail = page.evaluate(SWITCH_IN_REACH)
-        assert rail["inside"] and rail["icon"] and rail["width"] >= 40 and rail["height"] >= 40, (
-            f"on the icon rail the Advanced switch is not a button of its own: {rail}"
+        rail = page.evaluate(LAST_IN_REACH)
+        assert rail["inside"] and rail["width"] >= 40 and rail["height"] >= 40, (
+            f"on the icon rail the last Settings group is not a button of its own: {rail}"
         )
         page.context.close()
 

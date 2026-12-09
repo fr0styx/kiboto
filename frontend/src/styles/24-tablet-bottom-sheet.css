@@ -35,15 +35,13 @@
     display: none !important;
   }
 
-  /* The rail shows icons only. Section names are hidden; badges and the Advanced caption stay
-     for screen readers (as in a narrow desktop window, 60-mgmt-window.css). */
+  /* The rail shows icons only. Section names are hidden; badges stay for screen readers (as in a
+     narrow desktop window, 60-mgmt-window.css). */
   #management-modal-overlay .mgmt-sidebar-category {
     display: none;
   }
 
-  #management-modal-overlay .mgmt-sidebar-badge,
-  #management-modal-overlay .mgmt-advanced-row > input,
-  #management-modal-overlay .mgmt-advanced-row > span {
+  #management-modal-overlay .mgmt-sidebar-badge {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -53,23 +51,6 @@
     clip: rect(0 0 0 0);
     white-space: nowrap;
     border: 0;
-  }
-
-  /* on the rail the switch is an icon like the entries above it (it was a bare checkbox) */
-  #management-modal-overlay .mgmt-advanced-row {
-    justify-content: center;
-    align-items: center;
-    width: 48px;
-    height: 44px;
-    margin: 8px 0 0;
-    padding: 0;
-    border-radius: 6px;
-  }
-  #management-modal-overlay .mgmt-advanced-row:has(input:checked) {
-    background: var(--kb-glaze-5);
-  }
-  #management-modal-overlay .mgmt-advanced-icon {
-    display: block;
   }
 
   #management-modal-overlay .mgmt-sidebar-svg {

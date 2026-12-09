@@ -13,29 +13,18 @@ const SIDEBAR = `
     <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-network"></button>
   </nav>`;
 
-describe('Overview and Advanced (UX-1, UX-2)', () => {
+describe('Overview (UX-1; the Advanced switch of UX-2 is gone)', () => {
   beforeEach(() => {
     document.body.innerHTML = SIDEBAR;
     localStorage.clear();
     vi.clearAllMocks();
   });
 
-  it('keeps every place for existing setups; switched off it hides advanced cards, never a sidebar page', () => {
-    ov.installAdvancedSwitch();
-    const sw = document.getElementById('mgmt-advanced-switch');
-    expect(sw.checked).toBe(true);
-    expect(document.querySelector('[data-mgmt-target="mgmt-sec-vms"].mgmt-sidebar-item').hidden).toBe(false);
-    sw.checked = false;
-    sw.dispatchEvent(new Event('change'));
-    expect(localStorage.getItem('kiboto_advanced')).toBe('0');
-    // X1 (SET-18): the sidebar's Advanced group stays; the switch hides tools and Overview cards, not pages
-    expect(document.querySelector('.mgmt-sidebar-item[data-mgmt-target="mgmt-sec-vms"]').hidden).toBe(false);
-    expect(document.querySelector('.mgmt-sidebar-item[data-mgmt-target="mgmt-sec-network"]').hidden).toBe(false);
-    expect(document.querySelector('.mgmt-app-card[data-mgmt-target="mgmt-sec-vms"]').hidden).toBe(true);
-    expect(document.querySelector('.mgmt-sidebar-item[data-mgmt-target="mgmt-sec-storage"]').hidden).toBe(false);
-    ov.installAdvancedSwitch(); // a second call only re-applies
-    expect(document.querySelectorAll('#mgmt-advanced-switch').length).toBe(1);
-    expect(ov.advancedOn()).toBe(false);
+  it('has no Advanced switch any more: every place shows for whoever may open it (setui-a)', () => {
+    expect(ov.installAdvancedSwitch).toBeUndefined();
+    expect(ov.advancedOn).toBeUndefined();
+    expect(document.getElementById('mgmt-advanced-switch')).toBeNull();
+    expect(document.querySelector('.mgmt-app-card[data-mgmt-target="mgmt-sec-vms"]').hidden).toBe(false);
   });
 
   it('says everything is fine, or lists what needs attention with a way to it', async () => {

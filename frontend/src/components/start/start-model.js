@@ -6,7 +6,6 @@
  */
 import { KibotoEventBus } from '../../event-bus.js';
 import { english, getLanguage, t } from '../../i18n.js';
-import { html } from '../../html.js';
 
 export const PINS_STORE = 'kiboto_start_pinned_v1'; // gitleaks:allow (a storage key name)
 export const VIEW_STORE = 'kiboto_start_view_v1'; // gitleaks:allow (a storage key name)
@@ -130,14 +129,13 @@ export function defaultPins(roleId, visibleIds = null) {
  * still checks the person's rights on the server.
  * @param {any} entry an app of the registry
  * @param {{user: any, canOpen: (route: string, user: any) => boolean, hasScope: (scopes: string[], need: string) => boolean,
- *          advancedOn: () => boolean, hasLcd: () => boolean}} ctx
+ *          hasLcd: () => boolean}} ctx
  */
 export function mayList(entry, ctx) {
   const user = ctx.user;
   if (!entry || entry.listed === false || !user) return false;
   if (entry.route && !ctx.canOpen(entry.route, user)) return false;
   if (entry.scopes && !entry.scopes.some((/** @type {string} */ s) => ctx.hasScope(user.scopes || [], s))) return false;
-  if (entry.advanced && !ctx.advancedOn()) return false;
   if (entry.needs === 'lcd' && !ctx.hasLcd()) return false;
   if (entry.id === 'kib' && !user.ai?.chat) return false; // Kib only when the household's AI switch lets this role ask
   return true;
@@ -222,42 +220,6 @@ export function closedAliasItems(aliases, views, apps, openKeys, say) {
   });
 }
 
-/** Opens Settings at the "Show advanced tools" switch, highlighted and focused, and says so: the
- *  same as Settings' own search does (settings-index.js, loaded when it is needed). */
-export const pointToAdvancedSwitch = () =>
-  import('../settings-search/settings-index.js').then((m) => m.pointToAdvanced());
-
-/**
- * The apps the person may open but has hidden by keeping Advanced off (Virtual machines, Network,
- * Hardware: off for new accounts, so an owner on a fresh install found no Virtual machines). Search
- * still finds them, says how to turn Advanced on and opens that switch; nothing here changes who
- * has Advanced or what it hides (VM redesign, audit problem 18).
- * @param {any[]} apps
- * @param {any} ctx as mayList's
- * @param {() => any} [point]
- */
-export function advancedOffItems(apps, ctx, point = pointToAdvancedSwitch) {
-  if (ctx.advancedOn()) return [];
-  const all = { ...ctx, advancedOn: () => true };
-  const text = t('stm.adv_off', 'Turn on “Show advanced tools” in Settings to use it');
-  return (apps || [])
-    .filter((/** @type {any} */ a) => a.advanced && mayList(a, all))
-    .map((/** @type {any} */ e) => ({
-      key: `adv-${e.id}`,
-      kind: 'advanced',
-      name: e.title(),
-      keys: e.keywords || [],
-      alt: englishName(e),
-      icon: e.icon,
-      group: e.group,
-      listed: false, // found by search only, never pinned
-      extraHtml: () => html`<span class="kb-start-line">${text}</span>`,
-      label: () => `${e.title()}, ${text}`,
-      open: () => point(),
-      menu: (/** @type {any} */ ui) => [{ label: t('dock.open_app', 'Open'), onClick: ui.activate }], // no pin: nothing to pin yet
-    }));
-}
-
 /* ---------- the person's pins and view (kept with their account: account-desktop-prefs.js) ---------- */
 
 function store() {
@@ -279,7 +241,7 @@ export function storedPins() {
 }
 
 /** The pins to show: the person's own, else their role's. Unknown and forbidden ids stay stored
- *  (an app may be shared again, or Advanced turned on) but are not shown. */
+ *  (an app may be shared again) but are not shown. */
 export function pinsFor(roleId, visibleIds) {
   const ids = storedPins() ?? defaultPins(roleId, visibleIds);
   const seen = new Set();
@@ -307,7 +269,7 @@ export function setPinned(id, pinned, roleId, visibleIds = null) {
 
 /**
  * Moves a pinned app to place `to` among the pins shown (0 is the first). Pins that are stored but not
- * shown (an app no longer shared, Advanced off) keep their places. Returns the place it ends up in,
+ * shown (an app no longer shared) keep their places. Returns the place it ends up in,
  * or -1 when it is not shown in Pinned.
  * @param {string} id
  * @param {number} to

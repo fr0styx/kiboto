@@ -10,7 +10,6 @@ import { escapeHtml } from '../utils.js';
 import { KibotoEventBus } from '../event-bus.js';
 
 import { t } from '../i18n.js';
-import { advancedOn, isAdvancedSection } from '../advanced.js';
 import { canOpen, currentUser } from '../route-access.js';
 import { NO_ACCESS, mark } from '../hide-marks.js';
 import { PITCH_X, PITCH_Y, ORIGIN_X, ORIGIN_Y, GRID_MARK, stampGrid } from './dock/icon-grid.js';
@@ -315,10 +314,6 @@ export function createShortcutElement(shortcut) {
     // its page; hideUnusable() marks it again when the account is known (data-route)
     el.dataset.route = current.route;
     mark(el, NO_ACCESS, !canOpen(current.route, currentUser()));
-  }
-  if (shortcut.targetSection) {
-    el.dataset.advancedSection = shortcut.targetSection; // hidden while Advanced is off (UX-23)
-    if (isAdvancedSection(shortcut.targetSection) && !advancedOn()) el.style.display = 'none';
   }
 
   const iconInner = shortcut.svg

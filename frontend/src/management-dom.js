@@ -3,7 +3,6 @@
 import { applyTranslations } from './i18n.js';
 import { KibotoEventBus } from './event-bus.js';
 import { ensureDrawerDom } from './drawer-dom.js';
-import { applyAdvancedEverywhere } from './advanced.js';
 
 const SECTION_LOADERS = {
   'mgmt-sec-ai': () => import('virtual:mgmt-section/mgmt-sec-ai'),
@@ -88,7 +87,6 @@ export function ensureManagementSection(sectionId) {
         }
         const el = document.getElementById(sectionId);
         applyTranslations(el || document);
-        if (el) applyAdvancedEverywhere();
         drainSectionWaiters(sectionId);
         KibotoEventBus.emit('dom:management-section-ready', { id: sectionId, el });
       })

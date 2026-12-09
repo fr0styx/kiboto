@@ -92,10 +92,3 @@
   margin: 6px 0 8px;
 }
 
-/* Desktop calmness when Advanced mode is off (Batch 2.2b) */
-html.kb-advanced-off [data-advanced-only]:not(.is-alert),
-html.kb-advanced-off .suite-pill[data-advanced-only]:not(.is-alert),
-html.kb-advanced-off .suite-toolkit-btn[data-advanced-only]:not(.is-alert),
-html.kb-advanced-off .chassis-desktop-icon[data-advanced-only]:not(.is-alert) {
-  display: none;
-}

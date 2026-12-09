@@ -3,7 +3,6 @@
  * menu. Split from users.js (PERF-9) so signing in doesn't load the Users pane's code.
  */
 import { apiFetch, setSessionUserProvider } from '../api.js';
-import { setServerAdvanced } from '../advanced.js';
 import { followAccountDesktop } from '../account-desktop-prefs.js';
 import { setLanguage, t, textsComplete } from '../i18n.js';
 import { formatRole } from './role-names.js';
@@ -16,7 +15,6 @@ export function setCurrentUser(user) {
   _currentUser = user;
   // their dock, widgets and the rest, before anything reads them for this person
   if (followAccountDesktop(user).includes('kiboto_language')) followLanguage();
-  setServerAdvanced(user?.advanced); // UX-23: Advanced is the person's own setting
   updateUserInterfaceElements();
   if (user) {
     KibotoEventBus.emit('session:user', user); // their own clock follows their account

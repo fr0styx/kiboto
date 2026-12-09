@@ -1735,8 +1735,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
 
 /* Only while the page is scrolled does the strip take the window's tint, so text passing under it does
    not show through the tabs (management.js sets .subnav-over on the scrolling pane). */
-.subnav-over .mgmt-sticky-subnav,
-.foot-over .mgmt-advanced-row {
+.subnav-over .mgmt-sticky-subnav {
   background: rgba(var(--win-tint, 14, 27, 29), var(--glass-opacity, 0.72));
 }
 

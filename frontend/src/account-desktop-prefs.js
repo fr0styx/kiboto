@@ -49,7 +49,6 @@ export const DESKTOP_KEYS = [
   'kiboto_custom_desktop_shortcuts_v1',
   'kiboto_collapsed_cards',
   'kiboto_ups_policy_collapsed',
-  'kiboto_sidebar_advanced_open',
   'kiboto_ai_sidebar_collapsed',
   'kiboto_ai_filters_open',
   'kiboto_remote_apps_open',

@@ -66,7 +66,7 @@ function seenBy(role, e) {
   if (e.kind === 'household' || e.kind === 'vm') return 'maybe';
   if (e.kind !== 'app' && e.kind !== 'view') return false;
   const user = { id: '', role_id: role.id, scopes: role.scopes || [], ai: { chat: role.kib !== false } };
-  const gate = { user, canOpen: _ctx.canOpen, hasScope: _ctx.hasScope, advancedOn: () => true, hasLcd: _ctx.hasLcd };
+  const gate = { user, canOpen: _ctx.canOpen, hasScope: _ctx.hasScope, hasLcd: _ctx.hasLcd };
   // a view: the view's gate and its app's, as Start's search checks them
   return mayList(e.entry, gate) && (!e.home || mayList(e.home, gate));
 }

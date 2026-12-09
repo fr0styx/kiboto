@@ -1,8 +1,7 @@
-/** SET-18 (X1, X2): the sidebar as approved, its Advanced group, and the links to its names. */
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+/** SET-18 (X1, X2): the sidebar as approved (regrouped by setui-a, no Advanced group), and the links to its names. */
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { installSidebarGroups, setAdvancedGroup } from '../components/management/overview.js';
 import { ROUTES, routeFromHash } from '../router.js';
 import { canOpen } from '../route-access.js';
 
@@ -35,37 +34,6 @@ describe('the sidebar (SET-18; regrouped by setui-a)', () => {
     expect(nav()).not.toContain('mgmt.cat_'); // no headings and no Advanced group any more
     expect(nav()).not.toContain('data-group="advanced"');
   });
-  describe('the Advanced group', () => {
-    beforeEach(() => {
-      localStorage.clear();
-      document.body.innerHTML = `<nav class="mgmt-sidebar-nav"><button id="mgmt-advanced-group" aria-expanded="true"></button>
-        <button class="mgmt-sidebar-item" data-group="advanced"></button></nav>`;
-    });
-
-    it('starts folded, opens and folds with a click, and this browser remembers it', () => {
-      installSidebarGroups();
-      const toggle = document.getElementById('mgmt-advanced-group');
-      const n = document.querySelector('.mgmt-sidebar-nav');
-      expect(toggle.getAttribute('aria-expanded')).toBe('false');
-      expect(n.classList.contains('advanced-folded')).toBe(true);
-      toggle.click();
-      expect(toggle.getAttribute('aria-expanded')).toBe('true');
-      expect(localStorage.getItem('kiboto_sidebar_advanced_open')).toBe('1');
-      installSidebarGroups(); // a second call binds nothing twice
-      toggle.click();
-      expect(n.classList.contains('advanced-folded')).toBe(true);
-    });
-
-    it('opens as left last time, and does nothing without its markup', () => {
-      localStorage.setItem('kiboto_sidebar_advanced_open', '1');
-      installSidebarGroups();
-      expect(document.getElementById('mgmt-advanced-group').getAttribute('aria-expanded')).toBe('true');
-      document.body.innerHTML = '';
-      expect(() => setAdvancedGroup(true)).not.toThrow();
-      expect(() => installSidebarGroups()).not.toThrow();
-    });
-  });
-
   it('links to the new names open their places; the old ones still do', () => {
     const open = vi.fn();
     window.openManagementSection = open;

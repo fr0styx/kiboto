@@ -12,7 +12,6 @@ import { t } from '../../i18n.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { APPS, APP_GROUPS, APP_VIEWS, VIEW_ALIASES, appById, canonicalAppId } from '../../app-registry.js';
 import { canOpen, currentUser, hasScope } from '../../route-access.js';
-import { advancedOn } from '../../advanced.js';
 import { state } from '../../state.js';
 import { SYSTEM_SHORTCUTS, addDesktopShortcut, getCustomShortcuts } from '../desktop-shortcuts.js';
 import { showToast } from '../../toast.js';
@@ -123,7 +122,6 @@ function context() {
     user: currentUser,
     canOpen,
     hasScope,
-    advancedOn,
     hasLcd: () => {
       const s = /** @type {any} */ (state).latestStats || {};
       return Boolean(s.peripherals?.fb_active || s.hardware?.has_lcd);

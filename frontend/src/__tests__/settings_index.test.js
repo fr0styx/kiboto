@@ -7,13 +7,11 @@ import wallpaperSection from 'virtual:mgmt-section/mgmt-sec-wallpaper';
 import en from '../locales/en.js';
 import { setLanguage, loadLanguage } from '../i18n.js';
 import { KibotoEventBus } from '../event-bus.js';
-import { setServerAdvanced } from '../advanced.js';
 import { DRAWN, AROUND, SYNONYMS } from '../components/settings-search/settings-extra.js';
 import {
   settingsEntries,
   searchSettings,
   mayFind,
-  needsAdvanced,
   openSettingsResult,
   anchorOf,
   rowOf,
@@ -34,7 +32,6 @@ const names = (q, user) => find(q, user).map((i) => i.name);
 
 beforeEach(() => {
   KibotoEventBus.emit('session:user', ADMIN);
-  setServerAdvanced(true);
 });
 
 describe('the index (built from the markup)', () => {
@@ -87,7 +84,7 @@ describe('the index (built from the markup)', () => {
     expect(extractSettingsIndex('<p>no window</p>').entries).toEqual([]);
   });
 
-  it('knows where each setting lives: page, tab, the anchor, admin and Advanced marks', () => {
+  it('knows where each setting lives: page, tab, the anchor and admin marks', () => {
     const all = settingsEntries();
     const autohide = all.find((i) => i.anchor === '#dock-autohide-toggle');
     expect(autohide).toMatchObject({
@@ -97,8 +94,7 @@ describe('the index (built from the markup)', () => {
     });
     expect(autohide.sub).toMatch(/slides away/);
     const pool = all.find((i) => i.anchor === '#btn-create-storage-pool');
-    expect(needsAdvanced(pool, false)).toBe(true);
-    expect(needsAdvanced(pool, true)).toBe(false);
+    expect(pool.flags & 2).toBe(0); // no Advanced mark any more (setui-a)
     expect(all.find((i) => i.anchor === '#firewall-card')).toMatchObject({
       name: 'Firewall',
       pane: 'mgmt-pane-security',
@@ -175,18 +171,15 @@ describe('what each person may find', () => {
     expect(names('quiet')).not.toContain('Quieter at night');
   });
 
-  it('lists an Advanced setting while the switch is off, marked, and points to the switch', async () => {
-    setServerAdvanced(false);
-    document.body.innerHTML = `<label class="mgmt-advanced-row"><input type="checkbox" id="mgmt-advanced-switch"></label>`;
+  it('opens Create pool like any other setting: no switch stands in the way (setui-a)', async () => {
     const open = vi.fn();
     window.openManagementWindow = open;
     const pool = find('create pool')[0];
+    document.body.innerHTML = `<div id="${pool.pane}"><button id="btn-create-storage-pool">Create pool</button></div>`;
     expect(pool.anchor).toBe('#btn-create-storage-pool');
     const row = await openSettingsResult(pool);
-    expect(open).toHaveBeenCalledWith();
-    expect(row.classList.contains('sset-hit')).toBe(true);
-    expect(document.activeElement.id).toBe('mgmt-advanced-switch');
-    expect(document.getElementById('a11y-live-announcer')).not.toBeNull();
+    expect(open).toHaveBeenCalledWith(pool.section, pool.pane === pool.section ? null : pool.pane);
+    expect(row).not.toBeNull();
   });
 });
 

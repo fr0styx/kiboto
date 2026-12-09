@@ -9,7 +9,7 @@ import { html } from '../../html.js';
 import { imeSafe } from '../search-match.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { openStart } from '../start/start-button.js';
-import { mayFind, needsAdvanced, openSettingsResult, searchSettings, settingsEntries } from './settings-index.js';
+import { mayFind, openSettingsResult, searchSettings, settingsEntries } from './settings-index.js';
 import '../../styles/settings-search-lazy.css';
 
 const MAX = 40;
@@ -72,7 +72,7 @@ export function attachSettingsSearch(input, host, hooks = {}) {
         html`<li role="option" id="${base}-opt-${i}" class="sset-row" aria-selected="false" data-i="${i}">
           <span class="sset-name">${r.name}</span>${r.path ? html`<span class="sset-path">${r.path}</span>` : ''}${
             r.sub ? html`<span class="sset-desc">${r.sub}</span>` : ''
-          }${needsAdvanced(r) ? html`<span class="sset-note">${t('sset.adv_note', 'Shown with “Show advanced tools”')}</span>` : ''}</li>`
+          }</li>`
     )}`;
     empty.hidden = results.length > 0;
     if (!results.length)

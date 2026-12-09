@@ -9,7 +9,6 @@ import { t } from '../../i18n.js';
 import { formatTime } from '../../format.js';
 import { KNOWN_APPS, canPin, showDockItemContextMenu, toggleFmWindowSwitcher } from './apps.js';
 import { canonicalAppId } from '../../app-registry.js';
-import { ADVANCED_DOCK_APPS, advancedOn } from '../../advanced.js';
 import { _dockPosition } from './dock-settings.js';
 import {
   DOCK_PINNED_KEY,
@@ -1004,10 +1003,7 @@ export const DockManager = {
     const fmRunning = fmWindows.length > 0;
 
     const runningIds = Object.keys(this.windows).filter((id) => !this.windows[id].closed);
-    // a pinned advanced app stays out of the dock while Advanced is off, unless it is open (UX-23)
-    const displayedIds = pinned.filter(
-      (id) => advancedOn() || !ADVANCED_DOCK_APPS.includes(id) || runningIds.includes(id)
-    );
+    const displayedIds = [...pinned]; // nothing pinned hides behind a switch (setui-a)
 
     // If any FM window is running and 'fm' isn't already in displayedIds, add 'fm'
     if (fmRunning && !displayedIds.includes('fm')) {

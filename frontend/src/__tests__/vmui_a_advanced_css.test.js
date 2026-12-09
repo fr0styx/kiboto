@@ -1,59 +1,22 @@
-/** VM redesign (vmui-a): an owner with Advanced off still finds Virtual machines through Start's
- *  search, which says how to turn Advanced on (who has it is unchanged); and the first-load sheet
- *  drops the old card buttons' rules, which no code draws any more. */
-import { describe, it, expect, vi, afterEach } from 'vitest';
+/** VM redesign (vmui-a): Virtual machines in Start (the Advanced switch that hid it is gone: setui-a);
+ *  and the first-load sheet drops the old card buttons' rules, which no code draws any more. */
+import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const { APPS } = await import('../app-registry.js');
 const { canOpen, hasScope } = await import('../route-access.js');
-const { advancedOffItems, pointToAdvancedSwitch } = await import('../components/start/start-model.js');
+const { visibleApps } = await import('../components/start/start-model.js');
 
 const OWNER = { id: 'u1', role_id: 'admin', scopes: ['*'], ai: {} };
 const KID = { id: 'u3', role_id: 'kid', scopes: ['shares:read'], ai: {} };
-const ctx = (user, on) => ({ user, canOpen, hasScope, advancedOn: () => on, hasLcd: () => false });
+const ctx = (user) => ({ user, canOpen, hasScope, hasLcd: () => false });
 
-describe('Advanced off: Start still points to the hidden places', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    document.body.innerHTML = '';
-    delete (/** @type {any} */ (window).openManagementWindow);
-  });
-
-  it('finds Virtual machines by search only, says how to turn Advanced on, and opens that switch', () => {
-    const point = vi.fn();
-    const found = advancedOffItems(APPS, ctx(OWNER, false), point);
-    const vm = found.find((i) => i.key === 'adv-vm');
-    expect(vm).toBeTruthy();
-    expect(vm.listed).toBe(false); // never in Pinned or All apps
-    expect(vm.keys).toContain('virtual machine');
-    expect(vm.label()).toContain('Turn on “Show advanced tools” in Settings to use it');
-    expect(String(vm.extraHtml())).toContain('Show advanced tools');
-    vm.open();
-    expect(point).toHaveBeenCalledTimes(1);
-    const menu = vm.menu({ activate: point });
-    expect(menu).toHaveLength(1); // Open only: nothing to pin while it is hidden
-  });
-
-  it('adds nothing with Advanced on, nor for a person the place is closed to', () => {
-    expect(advancedOffItems(APPS, ctx(OWNER, true))).toEqual([]);
-    expect(advancedOffItems(APPS, ctx(KID, false)).map((i) => i.key)).not.toContain('adv-vm');
-  });
-
-  it('opens Settings at the switch, and the focus stays there after the window takes its own (VM trial)', async () => {
-    document.body.innerHTML =
-      '<div id="mgmt"><button id="min">_</button><div class="mgmt-advanced-row"><input type="checkbox" id="adv"></div></div>';
-    // the window loads first, then focuses its own first control in the next frame (window-focus.js)
-    const open = vi.fn(async () => {
-      await Promise.resolve();
-      requestAnimationFrame(() => document.getElementById('min')?.focus());
-    });
-    /** @type {any} */ (window).openManagementWindow = open;
-    const hit = await pointToAdvancedSwitch();
-    await new Promise((r) => setTimeout(r, 60)); // every frame the window asked for has run
-    expect(open).toHaveBeenCalled();
-    expect(document.activeElement?.id).toBe('adv');
-    expect(hit?.classList.contains('sset-hit')).toBe(true); // highlighted like Settings' own search does
+describe('Virtual machines in Start for whoever may open them (no Advanced switch: setui-a)', () => {
+  it('an owner finds Virtual machines listed like any app; a kid does not', () => {
+    expect(visibleApps(APPS, ctx(OWNER)).map((a) => a.id)).toContain('vm');
+    expect(visibleApps(APPS, ctx(KID)).map((a) => a.id)).not.toContain('vm');
+    expect(APPS.some((a) => 'advanced' in a)).toBe(false); // no entry waits for a switch
   });
 });
 

@@ -9,9 +9,7 @@ import { forgetWindows, isMine, ownerName } from '../components/dock/whose-windo
 import { OPEN_WINDOWS_KEY, restoreOpenWindowsState } from '../components/dock/window-state.js';
 import { DockManager } from '../components/dock/dock-manager.js';
 import { initSpotlight, spotlightMatches, registerSpotlightItem, relabelSpotlight } from '../components/spotlight.js';
-import { applyAdvancedEverywhere, setServerAdvanced } from '../advanced.js';
-import { NO_ACCESS, ADVANCED_OFF, leavePage, mark } from '../hide-marks.js';
-import { installAdvancedSwitch, leaveAdvancedPage } from '../components/management/overview.js';
+import { NO_ACCESS, leavePage, mark } from '../hide-marks.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 40));
 
@@ -138,13 +136,13 @@ describe('the sidebar entry of the open page', () => {
     expect(mayNotOpen('mgmt-sec-system', 'mgmt-pane-users')).toBe(false);
   });
 
-  it('switching Advanced off on one of its pages goes back to the Overview', () => {
+  it('losing the right to the open page goes back to the Overview', () => {
     highlightEntry('mgmt-sec-network', null);
     const overview = vi.fn();
     document.getElementById('e-overview').addEventListener('click', overview);
-    expect(leaveAdvancedPage()).toBe(false);
-    mark(document.getElementById('e-network'), ADVANCED_OFF, true);
-    expect(leaveAdvancedPage()).toBe(true);
+    expect(leavePage(NO_ACCESS)).toBe(false);
+    mark(document.getElementById('e-network'), NO_ACCESS, true);
+    expect(leavePage(NO_ACCESS)).toBe(true);
     expect(overview).toHaveBeenCalledTimes(1);
   });
 });
@@ -222,41 +220,23 @@ describe('a change of language reaches what is built once', () => {
     await setLanguage('en');
   });
 
-  it('the phone tiles, the tabs and the Advanced switch carry the key of their text', async () => {
-    document.body.innerHTML = `<div id="l">${launcherHtml()}</div><div id="t">${tabsHtml()}</div><nav class="mgmt-sidebar-nav"></nav>`;
-    installAdvancedSwitch();
+  it('the phone tiles and the tabs carry the key of their text', async () => {
+    document.body.innerHTML = `<div id="l">${launcherHtml()}</div><div id="t">${tabsHtml()}</div>`;
     const tile = document.querySelector('[data-phone-open="users"] span');
-    const caption = document.querySelector('.mgmt-advanced-row strong');
     expect(tile.textContent).toBe('People'); // the sidebar's name (SET-18, X2)
-    expect(document.querySelector('.mgmt-advanced-row .mgmt-advanced-icon')).toBeTruthy(); // what a narrow sidebar shows
     await setLanguage('de');
     expect(tile.textContent).toBe('Personen');
-    expect(caption.textContent).toBe('Erweiterte Werkzeuge');
-    expect(document.querySelector('.mgmt-advanced-row').title).toBe(
-      'Auf dem Schreibtisch, im Dock und auf dem Telefon sowie Expertendetails in Fenstern'
-    );
     expect(document.querySelector('[data-phone-tab="home"] span').getAttribute('data-i18n')).toBe('phone.home');
     document
       .querySelectorAll('#l [data-i18n], #t [data-i18n]')
       .forEach((el) => expect(el.textContent).not.toBe(el.getAttribute('data-i18n')));
   });
 
-  it('a tile that Advanced hid at first comes back when it is switched on', () => {
-    setServerAdvanced(false);
+  it('every phone tile shows from the start (no Advanced switch: setui-a); the VM icon follows the rights', () => {
     document.body.innerHTML = launcherHtml();
-    const vms = document.querySelector('[data-phone-open="vms"]');
-    expect(vms.hidden).toBe(true);
-    setServerAdvanced(true);
-    expect(vms.hidden).toBe(false);
-  });
-
-  it('the Virtual Machines desktop icon follows the switch and the rights', () => {
-    document.body.innerHTML = '<div id="vm-desktop-icon" data-route="vms" data-advanced-section="mgmt-sec-vms"></div>';
-    const icon = document.getElementById('vm-desktop-icon');
-    applyAdvancedEverywhere(false);
-    expect(icon.hidden).toBe(true); // it was never hidden
-    applyAdvancedEverywhere(true);
-    expect(icon.hidden).toBe(false);
+    expect(/** @type {HTMLElement} */ (document.querySelector('[data-phone-open="vms"]')).hidden).toBe(false);
+    document.body.innerHTML = '<div id="vm-desktop-icon" data-route="vms"></div>';
+    const icon = /** @type {HTMLElement} */ (document.getElementById('vm-desktop-icon'));
     KibotoEventBus.emit('session:user', { username: 'kim', scopes: ['files:read'] });
     expect(icon.hidden).toBe(true);
     KibotoEventBus.emit('session:user', null);

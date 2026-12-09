@@ -11,7 +11,6 @@ import { showToast, showConfirmToast } from '../toast.js';
 
 import { getLanguage, t } from '../i18n.js';
 import { KibotoEventBus } from '../event-bus.js';
-import { ADVANCED_SPOTLIGHT, advancedOn } from '../advanced.js';
 import { canOpen, canRun, currentUser } from '../route-access.js';
 import { appById } from '../app-registry.js';
 import { openStart, setSearchIndex, toggleStart } from './start/start-button.js';
@@ -108,7 +107,7 @@ async function loadMatcher() {
 }
 
 // Spotlight's apps, in this order. Their data comes from the app registry; the ids they had stay, so
-// the rights and Advanced tables keyed by them (route-access.js, advanced.js) keep working.
+// the rights tables keyed by them (route-access.js) keep working.
 const SPOTLIGHT_APPS = [
   'management',
   'fm',
@@ -324,9 +323,8 @@ export function openSpotlight(initialQuery = '') {
   openStart({ query: initialQuery, opener: document.activeElement });
 }
 
-/** Whether this person may see an entry (UX-23, NUX-5): Advanced, the command's rights, the page's. */
+/** Whether this person may see an entry (UX-23, NUX-5): the command's rights and the page's. */
 function allowed(item) {
-  if (ADVANCED_SPOTLIGHT.includes(item.id) && !advancedOn()) return false;
   if (!canRun(item.id, currentUser())) return false;
   return !item.route || canOpen(item.route, currentUser());
 }

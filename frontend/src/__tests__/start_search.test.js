@@ -192,11 +192,10 @@ describe('only what Spotlight shows this person', () => {
     expect(rowsOf('Settings')).not.toContain('Away from home'); // a page the child cannot open
   });
 
-  it('Advanced off hides the Advanced-only commands, as in Spotlight', async () => {
-    localStorage.setItem('kiboto_advanced', '0');
+  it('the commands that were Advanced-only are found by whoever may run them (setui-a)', async () => {
     await openAs(OWNER);
     type('locate');
-    expect(rowsOf('Actions').some((n) => n.startsWith('Find a drive'))).toBe(false);
+    expect(rowsOf('Actions').some((n) => n.startsWith('Find a drive'))).toBe(true);
   });
 
   it('a typed command shows its entry first; Enter runs it; a child gets nothing for it', async () => {

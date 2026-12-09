@@ -14,7 +14,7 @@ describe('settings tab strip and window glass', () => {
     const rest = s.slice(s.indexOf('.mgmt-sticky-subnav {'), s.indexOf('}', s.indexOf('.mgmt-sticky-subnav {')));
     expect(rest).toMatch(/background: transparent/);
     expect(s).toMatch(
-      /\.subnav-over \.mgmt-sticky-subnav,\s*\.foot-over \.mgmt-advanced-row \{\s*background: rgba\(var\(--win-tint[^)]*\), var\(--glass-opacity/
+      /\.subnav-over \.mgmt-sticky-subnav \{\s*background: rgba\(var\(--win-tint[^)]*\), var\(--glass-opacity/
     );
   });
 
@@ -30,7 +30,7 @@ describe('settings tab strip and window glass', () => {
   it('stays solid with Solid (eco) and reduced transparency', () => {
     const s = css('03-performance-a11y.css');
     expect(s).toMatch(
-      /\[data-performance-mode="eco"\] \.subnav-over \.mgmt-sticky-subnav,\s*\[data-performance-mode="eco"\] \.foot-over \.mgmt-advanced-row \{\s*background: rgb\(var\(--win-tint/
+      /\[data-performance-mode="eco"\] \.subnav-over \.mgmt-sticky-subnav \{\s*background: rgb\(var\(--win-tint/
     );
     expect(s).toMatch(/prefers-reduced-transparency: reduce\) \{\s*\.subnav-over \.mgmt-sticky-subnav/);
   });
@@ -56,28 +56,10 @@ describe('settings tab strip and window glass', () => {
   });
 });
 
-describe('"Show advanced tools" and the Hardware panel follow the window glass', () => {
-  it('the sidebar foot is clear and takes the tint only while entries are under it', async () => {
-    expect(css('56-phone.css')).toMatch(/\.mgmt-advanced-row \{[^}]*background: transparent;/);
-    expect(css('25-mobile-ergonomics.css')).toMatch(
-      /\.foot-over \.mgmt-advanced-row \{\s*background: rgba\(var\(--win-tint/
-    );
-    const { watchSidebarFoot } = await import('../components/management/overview.js');
-    const side = document.createElement('div');
-    const nav = document.createElement('nav');
-    side.append(nav);
-    const size = { scrollHeight: 900, clientHeight: 500 };
-    Object.defineProperty(side, 'scrollHeight', { get: () => size.scrollHeight });
-    Object.defineProperty(side, 'clientHeight', { get: () => size.clientHeight });
-    watchSidebarFoot(side, nav);
-    expect(side.classList.contains('foot-over')).toBe(true); // entries run under the foot
-    side.scrollTop = 400;
-    side.dispatchEvent(new Event('scroll'));
-    expect(side.classList.contains('foot-over')).toBe(false); // at the end: nothing under it
-    size.scrollHeight = 480;
-    side.scrollTop = 0;
-    side.dispatchEvent(new Event('scroll'));
-    expect(side.classList.contains('foot-over')).toBe(false); // everything fits
+describe('the Hardware panel follows the window glass ("Show advanced tools" is gone: setui-a)', () => {
+  it('no sheet styles the old switch', () => {
+    for (const f of ['56-phone.css', '25-mobile-ergonomics.css', '03-performance-a11y.css'])
+      expect(css(f)).not.toContain('mgmt-advanced-row');
   });
 
   it('the Hardware panel has the windows’ glass, a dimming layer in dark themes, and is solid when asked', () => {

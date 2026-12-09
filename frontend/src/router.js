@@ -87,7 +87,7 @@ for (const [name, id] of Object.entries({
   notifications: 'pane-notifications',
   security: 'pane-security',
   general: 'pane-about',
-  connections: 'pane-connections', // its own Advanced page (SET-23, decision 8)
+  connections: 'pane-connections', // its own page of Security (SET-23, decision 8)
 }))
   ROUTES[name] = () => section(`mgmt-${id}`);
 // Calendar, its own app (D2), at a day when a link names one (a reminder's notification)

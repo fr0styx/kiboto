@@ -137,7 +137,7 @@ export function handleSecurityAdvisorClick(checkId) {
     }
 
     case 'stale_api_tokens': {
-      // the tokens live on Connections, which opens even when Advanced is off (SET-23)
+      // the tokens live on Connections, its own page (SET-23)
       if (typeof window.openManagementWindow === 'function') {
         window.openManagementWindow('mgmt-sec-system-group', 'mgmt-pane-connections');
       }

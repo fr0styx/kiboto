@@ -66,7 +66,7 @@ const VIEW = {
   title: () => 'Quokka corner',
   keywords: ['marsupial'],
 };
-// a view inside an app shown only with Advanced on
+// a view inside App Center, for whoever may open App Center
 const ADV_VIEW = { id: 'zz-adv', app: 'containers', view: 'catalog', route: 'apps', title: () => 'Quokka catalog' };
 
 const $ = (s) => /** @type {HTMLElement} */ (document.querySelector(s));
@@ -106,21 +106,18 @@ afterEach(() => {
 });
 
 describe('the model: which views a person finds', () => {
-  const gate = (user, advanced = true) => ({
+  const gate = (user) => ({
     user,
     canOpen,
     hasScope,
-    advancedOn: () => advanced,
     hasLcd: () => false,
   });
-  const keys = (user, advanced = true) =>
-    model.viewItems([VIEW, ADV_VIEW], APPS, gate(user, advanced), () => {}).map((i) => i.key);
+  const keys = (user) => model.viewItems([VIEW, ADV_VIEW], APPS, gate(user), () => {}).map((i) => i.key);
 
   it("a view is found only by people who may open it and its app (the app's own gate)", () => {
     expect(keys(OWNER)).toEqual(['zz-view', 'zz-adv']);
     expect(keys(ADULT)).toEqual(['zz-view']); // App Center needs containers:read
     expect(keys(KID)).toEqual([]); // kids make no links (route-access.js ROUTE_ROLES_OUT)
-    expect(keys(OWNER, false)).toEqual(['zz-view']); // App Center is an Advanced app
     expect(model.viewItems([{ ...VIEW, app: 'nothing' }], APPS, gate(OWNER), () => {})).toEqual([]);
     expect(model.viewItems(undefined, APPS, gate(OWNER), () => {})).toEqual([]);
   });
@@ -204,7 +201,6 @@ describe("the phone's All apps", () => {
     user: () => user,
     canOpen,
     hasScope,
-    advancedOn: () => true,
     hasLcd: () => false,
     open: (id, view) => seen.push({ id, view }),
     pinDock: vi.fn(),

@@ -145,7 +145,7 @@ describe('first-run wizard', () => {
     const cfg = api.post.mock.calls.find((c) => c[0] === '/api/notifications/config')[1];
     expect(cfg).toMatchObject({ enabled: true, apprise_urls: ['mailto://a', 'ntfy://alerts'] });
     expect(state.stats.security.is_default_password).toBe(false);
-    expect(localStorage.getItem('kiboto_advanced')).toBe('0');
+    expect(localStorage.getItem('kiboto_advanced')).toBeNull(); // no Advanced switch to start off (setui-a)
     expect(byId('sec-default-pwd-warning').style.display).toBe('none');
     expect(byId('setup-wizard-modal').classList.contains('open')).toBe(false);
     delete window.openGettingStarted;

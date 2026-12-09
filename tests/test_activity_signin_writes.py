@@ -22,12 +22,12 @@ SIGN_IN_WRITES = [
     ("POST", "/api/auth/passkey/login/options", {}, ["passkeys.js"]),
     ("POST", "/api/auth/passkey/login", {"ticket": "x", "credential": {}}, ["passkeys.js"]),
     ("POST", "/api/auth/unlock", {"password": "admin"}, ["components/auth.js"]),
-    # the look, Advanced, what was seen, the desktop's own settings: each follows the account
+    # the look, what was seen, the desktop's own settings: each follows the account
     (
         "PUT",
         "/api/auth/me/preferences",
-        {"events_seen": 1, "advanced": False},
-        ["look.js", "advanced.js", "components/events.js", "account-desktop-prefs.js"],
+        {"events_seen": 1},
+        ["look.js", "components/events.js", "account-desktop-prefs.js"],
     ),
     ("POST", "/api/system/identity/detected-timezone", {"timezone": "Asia/Tokyo"}, ["time-zone-prefs.js"]),
 ]

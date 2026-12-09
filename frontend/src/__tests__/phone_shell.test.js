@@ -101,11 +101,11 @@ describe('phone mode: pages, tabs and status (UX-13)', () => {
 });
 
 describe('every Settings page within two taps on a phone (Overview 7a)', () => {
-  it('has tiles for Appearance, Calendar and Hardware, and Hardware follows Advanced', async () => {
-    const { TILES } = await import('../components/phone-shell.js');
+  it('has tiles for Appearance, Calendar and Hardware; no tile hides behind Advanced (setui-a)', async () => {
+    const { TILES, launcherHtml } = await import('../components/phone-shell.js');
     const routes = TILES().map(([route]) => route);
     for (const r of ['appearance', 'calendar', 'hardware']) expect(routes).toContain(r);
-    const { ADVANCED_ROUTES } = await import('../advanced.js');
-    expect(ADVANCED_ROUTES).toContain('hardware');
+    expect(launcherHtml()).not.toContain('data-advanced-off');
+    expect(launcherHtml()).toContain('data-phone-open="hardware"');
   });
 });

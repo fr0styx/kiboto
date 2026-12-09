@@ -68,7 +68,7 @@ export function initDraggableDesktopIcons() {
     { id: 'videos-desktop-icon', ...slot(1, 1) },
   ];
 
-  // An icon the person can't open (their role, or Advanced off) is hidden (hide-marks.js): it takes no
+  // An icon the person can't open (their role) is hidden (hide-marks.js): it takes no
   // place, so the icons they can open close up instead of leaving gaps. includeHidden: every icon,
   // for what must also hold once a hidden one shows again (dragging).
   const isShown = (el) => el.style.display !== 'none' && !el.classList.contains('hidden') && !el.hidden;
@@ -894,8 +894,8 @@ export function initDraggableDesktopIcons() {
   // Bind draggable to all existing desktop icons (a hidden one too: it may show later)
   getAllIconElements(true).forEach(({ el, id }) => makeIconDraggable(el, id));
 
-  // an icon hidden or shown again (the account's rights arrive after the first layout, Advanced is
-  // switched): the others close up or make room once, at the next frame
+  // an icon hidden or shown again (the account's rights arrive after the first layout):
+  // the others close up or make room once, at the next frame
   let relayout = 0;
   const iconsBox = document.getElementById('desktop-icons-container');
   if (iconsBox && typeof MutationObserver === 'function') {

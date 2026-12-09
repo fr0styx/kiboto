@@ -45,7 +45,6 @@ import {
   setRecentOn,
   viewItems,
   visibleApps,
-  advancedOffItems,
   writeView,
   englishName,
 } from './start-model.js';
@@ -133,7 +132,7 @@ export function mayOpen() {
 /* ---------- entries ---------- */
 
 function gateCtx(user) {
-  return { user, canOpen: _ctx.canOpen, hasScope: _ctx.hasScope, advancedOn: _ctx.advancedOn, hasLcd: _ctx.hasLcd };
+  return { user, canOpen: _ctx.canOpen, hasScope: _ctx.hasScope, hasLcd: _ctx.hasLcd };
 }
 
 /** Everything this person may open from Start, as entries of one shape. */
@@ -151,8 +150,7 @@ function collect(user) {
     open: () => _ctx.open(e.id),
   }));
   const views = viewItems(_ctx.views, _ctx.apps, gateCtx(user), _ctx.open); // found by search only
-  const off = advancedOffItems(_ctx.apps, gateCtx(user)); // hidden by Advanced: search says how to turn it on
-  return own.concat(views, off, ..._sources.map((src) => src.items({ user, ctx: _ctx }) || []));
+  return own.concat(views, ..._sources.map((src) => src.items({ user, ctx: _ctx }) || []));
 }
 
 const itemByKey = (key) => _items.find((i) => i.key === key) || _closed.find((i) => i.key === key) || null;

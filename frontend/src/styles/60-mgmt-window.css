@@ -51,15 +51,14 @@
     .mgmt-sidebar-item { justify-content: center; padding: 8px 0; }
     .mgmt-sidebar-category { display: none; }
     .mgmt-sidebar-text,
-    .mgmt-sidebar-badge,
-    .mgmt-advanced-row > input,
-    .mgmt-advanced-row > span {
+    .mgmt-sidebar-badge {
       position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
       overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
     }
-    .mgmt-advanced-row { justify-content: center; align-items: center; height: 40px; margin: 8px 0 0; padding: 0; border-radius: 6px; bottom: -10px; }
-    .mgmt-advanced-row:has(input:checked) { background: var(--kb-glaze-5); }
-    .mgmt-advanced-icon { display: block; }
+    /* a group's pages have no icon: each is a dot under the group's icon, its name kept for screen readers */
+    .mgmt-sidebar-nav .mgmt-sidebar-page { padding-left: 0; }
+    .mgmt-sidebar-nav .mgmt-sidebar-page::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.45; }
+    .mgmt-sidebar-nav .mgmt-sidebar-page.active::after { opacity: 1; }
     /* the search field is its magnifier; while it is used the sidebar takes its full width again */
     .mgmt-sidebar-search { justify-content: center; padding: 0; border-color: transparent; background: transparent; }
     .mgmt-sidebar-search .mgmt-search-input { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0; }
@@ -290,3 +289,12 @@
 .mgmt-home-row-name { color: var(--kb-text-strong); font-weight: 600; }
 .mgmt-home-row-line { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); overflow-wrap: anywhere; }
 .mgmt-home-ini { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); background: var(--kb-line-10); }
+/* the tablet's rail shows the same dots; a phone's strip of names puts a group's pages in the row after it */
+@media (min-width: 769px) and (max-width: 1024px) {
+  #management-modal-overlay .mgmt-sidebar-page::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.45; }
+  #management-modal-overlay .mgmt-sidebar-page.active::after { opacity: 1; }
+}
+@media (max-width: 768px) {
+  #management-modal-overlay .mgmt-sidebar-pages { display: contents; }
+  #management-modal-overlay .mgmt-sidebar-cluster { display: none; }
+}

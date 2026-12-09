@@ -15,8 +15,7 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .subnav-over .mgmt-sticky-subnav,
-  .foot-over .mgmt-advanced-row {
+  .subnav-over .mgmt-sticky-subnav {
     background: rgb(var(--win-tint, 18, 31, 33)) !important;
   }
 }
@@ -46,8 +45,7 @@
 /* Solid: the strips are as solid as the window around them, scrolled or not (a page opened already
    scrolled, from a widget, showed the text under the tabs) */
 [data-performance-mode="eco"] .mgmt-sticky-subnav,
-[data-performance-mode="eco"] .subnav-over .mgmt-sticky-subnav,
-[data-performance-mode="eco"] .foot-over .mgmt-advanced-row {
+[data-performance-mode="eco"] .subnav-over .mgmt-sticky-subnav {
   background: rgb(var(--win-tint, 18, 31, 33)) !important;
 }
 

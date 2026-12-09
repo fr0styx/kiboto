@@ -2,7 +2,6 @@
  *  empty state, and where it lives (the Settings window, the phone's Settings list). */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { KibotoEventBus } from '../event-bus.js';
-import { setServerAdvanced } from '../advanced.js';
 
 vi.mock('../components/start/start-button.js', () => ({ openStart: vi.fn() }));
 const { openStart } = await import('../components/start/start-button.js');
@@ -11,7 +10,6 @@ const { attachSettingsSearch, mountWindowSearch, mountPhoneSearch } =
 
 beforeEach(() => {
   KibotoEventBus.emit('session:user', { username: 'ana', scopes: ['*'] });
-  setServerAdvanced(true);
 });
 
 describe('the field', () => {

@@ -32,7 +32,6 @@ export const APP_GROUPS = ['files', 'installed', 'vms', 'tools', 'storage', 'sys
  * @property {string[]} [keywords] more words that find it (English; translated words live with the pages)
  * @property {string} [route] router.js ROUTES key: how a tool or place opens, and route-access.js's gate
  * @property {string[]} [scopes] any of these opens it, for an entry without a route
- * @property {boolean} [advanced] hidden while the person's Advanced switch is off
  * @property {'lcd'|'hardware'} [needs] hidden without that hardware
  * @property {string} [windowId] the dock id of its window, for running marks
  * @property {string[]} [childWindows] dock ids of other windows that belong to it (not apps of their own)
@@ -114,7 +113,6 @@ export const APPS = [
       'immich',
     ],
     route: 'apps',
-    advanced: true,
     windowId: 'containers',
     childWindows: ['container-inspector', 'app-deploy'],
     desktopIconId: 'containers-desktop-icon',
@@ -146,7 +144,6 @@ export const APPS = [
     group: 'vms',
     keywords: ['vm', 'windows', 'linux', 'virtual machine'],
     route: 'vms',
-    advanced: true,
     windowId: 'vm',
     desktopIconId: 'vm-desktop-icon',
     childWindows: ['vm-console', 'vm-rdp', 'vm-iso-manager'],
@@ -187,7 +184,6 @@ export const APPS = [
     group: 'storage',
     keywords: ['drive', 'disk', 'smart', 's.m.a.r.t', 'health', 'temperature', 'self-test', 'sectors', 'replace'],
     route: 'drives',
-    advanced: true,
     windowId: 'drive-health',
     desktopIconId: 'dh-desktop-icon',
   },
@@ -262,7 +258,6 @@ export const APPS = [
     icon: '#i-screen',
     group: 'system',
     keywords: ['lcd', 'display', 'screen', 'twin', 'front'],
-    advanced: true,
     needs: 'lcd',
     windowId: 'console',
     desktopIconId: 'chassis-desktop-icon',

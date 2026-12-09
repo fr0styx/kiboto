@@ -88,7 +88,7 @@ import {
   fetchAndRenderSystemSnapshots,
   loadBackupPane,
 } from './management/backup.js';
-import { installAdvancedSwitch, installSidebarGroups, renderStatusSummary } from './management/overview.js';
+import { renderStatusSummary } from './management/overview.js';
 import { installHealthSignal } from './management/health-signal.js';
 import {
   _aiSelectedColor,
@@ -1546,8 +1546,6 @@ export function initManagement() {
 
   wireSettingsNav(); // the groups of several pages open their first; a group with no page left hides
   wireSettingsSearch(win); // "Search settings" (SET-20): its code loads when the field is first used
-  installAdvancedSwitch(); // "Show advanced tools": expert details and tools; it hides no page (X1)
-  installSidebarGroups();
   installHealthSignal(); // the anonymous weekly report (on by default, opt-out), last on General (SET-23)
 
   // Hub cards click listener

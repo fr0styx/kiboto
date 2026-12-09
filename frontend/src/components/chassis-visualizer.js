@@ -6,8 +6,6 @@ import { locateSaid } from './locate-text.js';
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { KibotoEventBus } from '../event-bus.js';
-import { advancedOn } from '../advanced.js';
-import { ADVANCED_OFF, mark } from '../hide-marks.js';
 import { announceA11y } from '../a11y.js';
 import { showToast, showConfirmToast, showDangerConfirm, showPromptToast } from '../toast.js';
 import '../state.js';
@@ -414,7 +412,7 @@ export function renderChassisTwin(container, disks = [], options = {}) {
           <div class="chassis-screw-head"></div>
           <div class="chassis-brand-mark">${escapeHtml(chassisModel)}</div>
           <div class="chassis-top-actions">
-            <button class="chassis-config-btn" id="chassis-open-slots-btn" data-advanced-only title="${t('ui.configure_chassis_bays_profile', 'Configure chassis bays & profile')}" data-i18n-title="ui.configure_chassis_bays_profile">
+            <button class="chassis-config-btn" id="chassis-open-slots-btn" title="${t('ui.configure_chassis_bays_profile', 'Configure chassis bays & profile')}" data-i18n-title="ui.configure_chassis_bays_profile">
               <svg viewBox="0 0 24 24" width="12" height="12"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z" fill="currentColor"/><path fill-rule="evenodd" d="M1.323 11.447C2.811 6.976 7.028 3.75 12.001 3.75c4.97 0 9.185 3.223 10.675 7.69.12.362.12.752 0 1.113-1.487 4.471-5.705 7.697-10.677 7.697-4.97 0-9.186-3.223-10.675-7.69a1.762 1.762 0 010-1.113zM17.25 12a5.25 5.25 0 11-10.5 0 5.25 5.25 0 0110.5 0z" clip-rule="evenodd" fill="currentColor"/></svg>
               <span>${t('chassis.slots_mapping', 'Which drive is in which bay')}</span>
             </button>
@@ -1271,12 +1269,6 @@ export async function fetchAndRenderStorageTopology(container) {
     const btnCreatePool = document.getElementById('btn-create-storage-pool');
     if (btnCreatePool) {
       btnCreatePool.style.display = canCreatePools ? 'inline-flex' : 'none';
-      // with no pool yet it is the first thing to do, not an advanced tool (#71)
-      const advancedOnly = Array.isArray(data?.pools) && data.pools.length > 0;
-      btnCreatePool.toggleAttribute('data-advanced-only', advancedOnly);
-      // the Advanced switch may have hidden it already (a Settings page loaded first): that mark follows too,
-      // or the button stays hidden with no pool, even with Advanced on (OS10-UI-10)
-      mark(btnCreatePool, ADVANCED_OFF, advancedOnly && !advancedOn());
       btnCreatePool.onclick = () => openCreateStoragePoolModal(() => fetchAndRenderStorageTopology(container));
     }
 

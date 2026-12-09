@@ -141,7 +141,7 @@ function html(st) {
       <legend>${escapeHtml(t('fw.outside', 'Reachable from outside your home'))}</legend>${rows}
     </fieldset>
     <p class="fw-note" id="fw-home-note">${escapeHtml(t('fw.home_note', 'Your home network is: private addresses, Tailscale, and the IPv6 network this NAS is on.'))}</p>
-    <details class="fw-rules" data-advanced-only><summary>${escapeHtml(t('fw.show_rules', 'Show the rules'))}</summary><pre translate="no">${escapeHtml(st.rules || '')}</pre></details>
+    <details class="fw-rules"><summary>${escapeHtml(t('fw.show_rules', 'Show the rules'))}</summary><pre translate="no">${escapeHtml(st.rules || '')}</pre></details>
     <div class="fw-error" id="fw-error" role="alert" hidden></div>`;
 }
 

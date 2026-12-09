@@ -1,66 +1,37 @@
+// The desktop's technical icons and top-bar readings (r572) were hidden behind "Show advanced tools".
+// The switch is gone (setui-a): each now follows the person's rights, as the route it opens checks.
 import fs from 'node:fs';
-import { describe, it, expect, beforeEach } from 'vitest';
-import { applyAdvancedEverywhere } from '../advanced.js';
+import { describe, it, expect } from 'vitest';
+import { hideUnusable } from '../route-access.js';
 
-describe('Batch 2.2b (r572): Default consumer desktop calmness', () => {
-  beforeEach(() => {
-    document.documentElement.classList.remove('kb-advanced-off');
-    document.body.innerHTML = `
-      <div id="topbar-ai-accel-pill" class="suite-pill" data-advanced-only></div>
-      <div id="unraid-array-pill" class="suite-pill is-alert" data-advanced-only></div>
-      <button id="hw-drawer-btn" data-advanced-only hidden></button>
-      <div id="management-desktop-icon"></div>
-      <div id="fm-desktop-icon"></div>
-      <div id="containers-desktop-icon" data-advanced-only></div>
-      <div id="dh-desktop-icon" data-advanced-only></div>
-      <div id="chassis-desktop-icon" data-advanced-only></div>
-    `;
+const html = fs.readFileSync('frontend/index.html', 'utf8');
+const tag = (id) => html.match(new RegExp(`<[^>]*id="${id}"[^>]*>`))?.[0] || '';
+
+describe('the desktop with no Advanced switch (setui-a)', () => {
+  it('no icon or pill carries the old Advanced marks', () => {
+    expect(html).not.toContain('data-advanced-only');
+    expect(html).not.toContain('data-advanced-section');
   });
 
-  it('marks technical desktop icons and topbar telemetry pills with data-advanced-only in index.html', () => {
-    const html = fs.readFileSync('frontend/index.html', 'utf8');
-    for (const id of [
-      'unraid-array-pill',
-      'unraid-parity-pill',
-      'unraid-mover-pill',
-      'topbar-ai-accel-pill',
-      'containers-desktop-icon',
-      'dh-desktop-icon',
-      'chassis-desktop-icon',
-    ]) {
-      const m = html.match(new RegExp(`<[^>]*id="${id}"[^>]*>`));
-      expect(m?.[0] || '').toContain('data-advanced-only');
-    }
+  it('App Center, Drive health, VMs and the AI pill follow the rights of their place', () => {
+    const want = {
+      'containers-desktop-icon': 'apps',
+      'dh-desktop-icon': 'drives',
+      'topbar-ai-accel-pill': 'ai',
+      'vm-desktop-icon': 'vms',
+    };
+    for (const [id, route] of Object.entries(want)) expect(tag(id), id).toContain(`data-route="${route}"`);
+    expect(tag('hw-drawer-btn')).not.toContain('data-advanced-only');
   });
 
-  it('keeps the Hardware button out of the Advanced-only set', () => {
-    const html = fs.readFileSync('frontend/index.html', 'utf8');
-    const m = html.match(/<[^>]*id="hw-drawer-btn"[^>]*>/);
-    expect(m?.[0] || '').not.toContain('data-advanced-only');
-  });
-
-  it('hides non-alert advanced desktop items when Advanced is off and keeps alerts + consumer essentials visible', () => {
-    applyAdvancedEverywhere(false);
-    expect(document.documentElement.classList.contains('kb-advanced-off')).toBe(true);
-    expect(document.getElementById('containers-desktop-icon').hidden).toBe(true);
-    expect(document.getElementById('dh-desktop-icon').hidden).toBe(true);
-    expect(document.getElementById('chassis-desktop-icon').hidden).toBe(true);
-    expect(document.getElementById('topbar-ai-accel-pill').hidden).toBe(true);
-    // Alerting pill stays visible even in consumer mode
-    expect(document.getElementById('unraid-array-pill').hidden).toBe(false);
-    // Core consumer icons stay visible
-    expect(document.getElementById('management-desktop-icon').hidden).toBe(false);
-    expect(document.getElementById('fm-desktop-icon').hidden).toBe(false);
-    // Hardware drawer hidden by hardware detection stays untouched
-    expect(document.getElementById('hw-drawer-btn').hidden).toBe(true);
-
-    applyAdvancedEverywhere(true);
-    expect(document.documentElement.classList.contains('kb-advanced-off')).toBe(false);
-    expect(document.getElementById('containers-desktop-icon').hidden).toBe(false);
-    expect(document.getElementById('dh-desktop-icon').hidden).toBe(false);
-    expect(document.getElementById('chassis-desktop-icon').hidden).toBe(false);
-    expect(document.getElementById('topbar-ai-accel-pill').hidden).toBe(false);
-    // Still hidden because it was hidden before Advanced mode toggled
-    expect(document.getElementById('hw-drawer-btn').hidden).toBe(true);
+  it('a kid sees none of them; the owner sees all', () => {
+    document.body.innerHTML = `<div id="containers-desktop-icon" data-route="apps"></div>
+      <div id="dh-desktop-icon" data-route="drives"></div>
+      <div id="topbar-ai-accel-pill" data-route="ai"></div><div id="fm-desktop-icon"></div>`;
+    hideUnusable(document, { username: 'den', role_id: 'kid', scopes: ['shares:read', 'shares:user_write'] });
+    const shown = () => [...document.querySelectorAll('div')].filter((d) => !d.hidden).map((d) => d.id);
+    expect(shown()).toEqual(['fm-desktop-icon']);
+    hideUnusable(document, { username: 'sam', role_id: 'superadmin', scopes: ['*'] });
+    expect(shown().length).toBe(4);
   });
 });
