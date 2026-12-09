@@ -1909,25 +1909,11 @@ export function initManagement() {
       showToast(t('toast.disks_inventory_refreshed', 'Disks inventory refreshed.'), 'info');
     });
   }
-  const diskIoBtn = document.getElementById('btn-disk-io-live');
-  if (diskIoBtn) {
-    diskIoBtn.addEventListener('click', async () => {
-      const { openDiskIoDialog } = await import('./disk-io-dialog.js');
-      openDiskIoDialog();
-    });
-  }
   const blockTopoBtn = document.getElementById('btn-block-topology');
   if (blockTopoBtn) {
     blockTopoBtn.addEventListener('click', async () => {
       const { openBlockTopologyDialog } = await import('./block-topology-dialog.js');
       openBlockTopologyDialog();
-    });
-  }
-  const nvmeBtn = document.getElementById('btn-nvme-health');
-  if (nvmeBtn) {
-    nvmeBtn.addEventListener('click', async () => {
-      const { openNvmeHealthDialog } = await import('./nvme-health-dialog.js');
-      openNvmeHealthDialog();
     });
   }
   const bqueBtn = document.getElementById('btn-block-queues');

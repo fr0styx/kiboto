@@ -72,6 +72,22 @@ button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi);
 .dh-change-who { font-weight: 700; }
 .dh-backups { margin-top: var(--kb-space-4); }
 
+/* A drive's page: the signs that matter, the inline wake confirmation, "not read" chart stretches */
+.dh-signs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.dh-sign { display: grid; grid-template-columns: minmax(0, 1fr) 4em minmax(6em, auto); gap: var(--kb-space-2); align-items: baseline; padding: 6px 10px; border-radius: var(--kb-radius-sm); background: var(--card); font-size: var(--kb-fs-sm); }
+.dh-sign.is-watch { border-left: 3px solid var(--warn); }
+.dh-sign-name { display: flex; flex-direction: column; }
+.dh-sign-note, .dh-sign-was { font-size: var(--kb-fs-xs); color: var(--kb-text-soft, var(--muted)); }
+.dh-sign-value { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dh-sign.is-watch .dh-sign-value { color: var(--kb-text-warn, var(--warn)); }
+.dh-wake-confirm { margin-top: var(--kb-space-2); padding: 10px 12px; border-radius: var(--kb-radius); border: 1px solid var(--warn); background: var(--card); }
+.dh-wake-confirm p { margin: 0 0 var(--kb-space-2); }
+.dh-tc-gap rect { fill: var(--track); opacity: 0.35; }
+.dh-hooks { display: flex; flex-wrap: wrap; gap: var(--kb-space-2); margin: var(--kb-space-2) 0; }
+.dh-hooks:not(:has(button:not([hidden]))) { display: none; }
+.dh-wear h5, .dh-io h5 { margin: var(--kb-space-3) 0 4px; font-size: var(--kb-fs-sm); }
+.dh-report-row { margin-top: var(--kb-space-3); }
+
 /* Phone: the title bar's buttons keep only their icon (the words stay for screen readers), the
    last check moves above the list, and every target is at least 44 px */
 :root body.phone-shell .drive-health-window .dh-checked { display: none; }
@@ -84,3 +100,5 @@ button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi);
 :root body.phone-shell .drive-health-window .dh-tiles { grid-template-columns: minmax(0, 1fr); }
 :root body.phone-shell .drive-health-window .dh-tile { min-height: 0; }
 :root body.phone-shell .drive-health-window .dh-change { grid-template-columns: minmax(0, 1fr); }
+:root body.phone-shell .drive-health-window .dh-sign { grid-template-columns: minmax(0, 1fr) auto; }
+:root body.phone-shell .drive-health-window .dh-sign-was { grid-column: 1 / -1; }

@@ -137,6 +137,44 @@ function linePath(points, map, step) {
   return d;
 }
 
+/** The points cut into runs wherever two readings are more than `gap` seconds apart (0: one run). */
+export function splitRuns(points, gap = 0) {
+  const runs = [];
+  for (const p of points) {
+    const run = runs[runs.length - 1];
+    if (run && (!gap || p[0] - run[run.length - 1][0] <= gap)) run.push(p);
+    else runs.push([p]);
+  }
+  return runs;
+}
+
+/** A shaded band, "not read", for each stretch without readings (a sleeping drive, the machine off),
+ *  also from the last reading to now. */
+function gapBands(svg, runs, map, now, gap) {
+  const spans = [];
+  for (let i = 1; i < runs.length; i++) spans.push([runs[i - 1][runs[i - 1].length - 1][0], runs[i][0][0]]);
+  const last = runs[runs.length - 1];
+  if (gap && last && now - last[last.length - 1][0] > gap) spans.push([last[last.length - 1][0], now]);
+  for (const [a, b] of spans) {
+    const x1 = r1(map.x(a));
+    const x2 = r1(map.x(b));
+    if (x2 - x1 < 2) continue;
+    const g = svgEl('g', { class: 'dh-tc-gap', 'aria-hidden': 'true' });
+    g.append(svgEl('rect', { x: x1, y: LAYOUT.top, width: r1(x2 - x1), height: map.h }));
+    if (x2 - x1 > 56) {
+      const label = svgEl('text', {
+        x: r1((x1 + x2) / 2),
+        y: LAYOUT.top + 14,
+        'text-anchor': 'middle',
+        class: 'dh-tc-tick',
+      });
+      label.textContent = t('dhh.not_read', 'not read');
+      g.append(label);
+    }
+    svg.append(g);
+  }
+}
+
 function axes(svg, map, ticks, xticks, fmt) {
   const grid = svgEl('g', { class: 'dh-tc-grid', 'aria-hidden': 'true' });
   for (const v of ticks) {
@@ -288,6 +326,7 @@ export function timeChart(points, opts = {}) {
     className = '',
     width = 600,
     height = 180,
+    gap = 0,
   } = opts;
   const fig = document.createElement('figure');
   fig.className = `dh-tchart ${className}`.trim();
@@ -320,10 +359,12 @@ export function timeChart(points, opts = {}) {
   });
   axes(svg, map, range.ticks, dayTicks(from, now, width < 420 ? 4 : 7), fmt);
   limitLines(svg, map, limits, range.lo, range.hi, fmt);
-  if (pts.length === 1) {
-    svg.append(svgEl('circle', { cx: r1(map.x(pts[0][0])), cy: r1(map.y(pts[0][1])), r: 3, class: 'dh-chart-dot' }));
-  } else {
-    svg.append(svgEl('path', { d: linePath(pts, map, step), class: 'dh-chart-line', fill: 'none' }));
+  const runs = splitRuns(pts, gap);
+  if (gap) gapBands(svg, runs, map, now, gap);
+  for (const run of runs) {
+    if (run.length === 1)
+      svg.append(svgEl('circle', { cx: r1(map.x(run[0][0])), cy: r1(map.y(run[0][1])), r: 3, class: 'dh-chart-dot' }));
+    else svg.append(svgEl('path', { d: linePath(run, map, step), class: 'dh-chart-line', fill: 'none' }));
   }
   const readout = document.createElement('p');
   readout.className = 'dh-tc-readout';

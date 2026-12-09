@@ -148,7 +148,8 @@ export function historyBody(h, opts = {}) {
       max: Math.round(h.temp.max),
       avg: h.temp.avg,
     });
-    box.append(timeChart(h.temp.points, { title, unit: '°C', days, limits, width, className: 'is-temp' }));
+    // a stretch of two hours without a reading shows as "not read": a sleeping drive is not read
+    box.append(timeChart(h.temp.points, { title, unit: '°C', days, limits, width, className: 'is-temp', gap: 7200 }));
   }
   counterCharts(box, h, days, width);
   lifeCharts(box, attrs, days, width);
@@ -164,7 +165,8 @@ export const rangeSwitchHtml = (days) =>
 
 /**
  * Draws the History section into `host` and redraws it on the range switch. `ctx`: dev, serial,
- * limits, first (the 30-day answer already read, a promise), isCurrent().
+ * limits, first (the 30-day answer already read, a promise), firstAttrs (the 30-day stored values
+ * already read, a promise), isCurrent().
  */
 export function mountHistory(host, ctx) {
   if (!host) return;
@@ -176,6 +178,7 @@ export function mountHistory(host, ctx) {
     return cache.get(days);
   };
   const attrsCache = new Map();
+  if (ctx.firstAttrs) attrsCache.set(30, ctx.firstAttrs); // the page read them already
   const readAttrs = (days) => {
     if (!ctx.serial) return Promise.resolve(null);
     if (!attrsCache.has(days))

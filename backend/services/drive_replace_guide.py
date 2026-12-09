@@ -76,6 +76,22 @@ def pool_of(dev: str, pools: list[Any]) -> Any | None:
     return None
 
 
+def others(name: str, pool: Any | None) -> list[dict[str, Any]]:
+    """The pool's other drives with their last verdict and bay ("check the others" before a swap):
+    only records, a sleeping drive is not read."""
+    if pool is None:
+        return []
+    members = {str(getattr(m, "device", "")).removeprefix("/dev/") for m in getattr(pool, "members", None) or []}
+    verdicts = Z_STATE.smart.snapshot("verdicts")
+    out = []
+    for d in drive_check.drives():
+        dev = d["dev"]
+        if dev == name or not members & set(drive_check.parts(dev)):
+            continue
+        out.append({"dev": dev, "verdict": (verdicts.get(dev) or {}).get("verdict", "unknown"), "bay": bay_of(dev)})
+    return out
+
+
 def bay_of(dev: str) -> dict[str, Any] | None:
     """The bay (or M.2 slot) the drive is in, as the bay picture shows it; None when unknown."""
     from backend.hardware.chassis import ChassisEngine
@@ -169,6 +185,7 @@ def build(dev: str) -> dict[str, Any]:
         "pool": pool_row(pool) if pool is not None else None,
         "replaceable": can_replace,
         "redundancy": redundancy(pool),
+        "others": others(name, pool),
         "spares": spares,
         "used_drives": used,
         "progress": progress,

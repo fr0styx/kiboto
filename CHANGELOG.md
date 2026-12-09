@@ -1162,6 +1162,14 @@ Drive health: "Replace soon" is a filled amber pill, "Keep an eye on it" an ambe
 
 Drive health: the title bar has labelled "Check awake drives" and "Save a report" buttons with the time of the last check, errors offer Try again, and the window follows the see-through chosen in Appearance.
 
+Drive health: a drive's page reads as a short story: its bay and verdict, the signs that matter in plain words with last week's value, the temperature with stretches it was asleep marked "not read", its checks, and the technical details folded.
+
+Drive health: a quick or full check on a sleeping drive says in place that it wakes the drive before anything happens, and a sleeping drive's details are no longer shown in English placeholders.
+
+Drive health: "Replace this drive" appears only for a drive that should be replaced and walks through seven steps, including checking the pool's other drives; "Check a new drive" appears only for a drive not in use yet.
+
+Drive health shows buttons only to people allowed to use them, and a drive's activity now and an NVMe drive's wear moved from Settings › Storage › Disks into its technical details.
+
 #### Fixed
 
 After a whole-box restore onto a fresh Kiboto OS install, virtual machines start again: the root service now takes the restored places of the homes, apps and machines folders (only folders on a pool that is mounted), right after the restore and at each start. A machine whose folder cannot be found gets a start error that says so instead of "process exited immediately".

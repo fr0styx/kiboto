@@ -231,7 +231,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Samples /proc/diskstats for real-time per-drive read/write MB/s, IOPS, % busy, and in-flight queue depth without ever waking sleeping hard drives."
+          "note": "Samples /proc/diskstats for each drive's read and write MB/s and how busy it is, shown under a drive's Technical details in Drive Health, without ever waking sleeping hard drives."
         },
         {
           "id": "drive_health_page",
@@ -239,7 +239,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "A drive's page says the verdict in one sentence, what to do and its score; charts with dates, units and the warm and too-hot limits over 7, 30 or 90 days, each with its values as a table; what changed; Kiboto's and the drive's own self-tests in one list, where each test Kiboto ran opens its full report; every reading explained in plain words; every drive side by side with its 30-day trend (better, same or worse) and a map of the bays; a report to print or save as a PDF, with each test's report. On a phone the list and a drive's page are two views."
+          "note": "A drive's page reads as a short story: its bay and kind, the verdict in one sentence, what to do and its score; the signs that matter (SMART 5, 187, 188, 197, 198, 199 or the NVMe health log) in plain words with last week's value, saying \"no warning signs\" and never more; its quick and full checks, where a sleeping drive first says in place that the check wakes it; \"Light up\" its bay; the replace guide only for a drive whose verdict says so, as seven steps (back up, check the pool's other drives, size rules, light up the bay, swap, pick the new drive, rebuild), and the new-drive check only for a drive not in use; the technical details folded. Charts with dates, stretches without a reading (a sleeping drive) shaded \"not read\", units and the warm and too-hot limits over 7, 30 or 90 days, each with its values as a table; what changed; Kiboto's and the drive's own self-tests in one list, where each test Kiboto ran opens its full report; every reading explained in plain words; every drive side by side with its 30-day trend (better, same or worse) and a map of the bays; a report to print or save as a PDF, with each test's report. On a phone the list and a drive's page are two views."
         },
         {
           "name": "Drive Health: trend warnings, Careful checks, SAS and NVMe error logs",
@@ -262,7 +262,7 @@
           "beside": "view",
           "linux": "view",
           "os": "yes",
-          "note": "Reads NVMe sysfs controller details (firmware, PCIe speed/width) and NVMe SMART health logs (percentage used, available spare, media errors, total bytes read/written) without waking SATA/SAS HDDs. Tried on a virtual machine, not yet on real hardware."
+          "note": "Reads NVMe sysfs controller details (firmware, PCIe speed/width) and NVMe SMART health logs (percentage used, available spare, media errors, total bytes read/written) without waking SATA/SAS HDDs; shown as the wear under an NVMe drive's Technical details in Drive Health. Tried on a virtual machine, not yet on real hardware."
         },
         {
           "id": "block_queues",

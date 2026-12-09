@@ -140,7 +140,7 @@ describe('Drive Health', () => {
     expect(api.get).toHaveBeenCalledWith('/api/disk_detail?dev=sdc');
   });
 
-  it('reads the history at once for About, and draws the History list only when it is opened', async () => {
+  it('reads the history once for About and the open temperature and history section', async () => {
     routeGet();
     const plain = api.get.getMockImplementation();
     api.get.mockImplementation(async (url, opts) => {
@@ -154,12 +154,9 @@ describe('Drive Health', () => {
     const win = document.getElementById('drive-health-window');
     expect(api.get).toHaveBeenCalledWith('/api/drives/history?dev=sdc&days=30');
     expect(win.querySelector('#dh-about').textContent).toContain('3.6 years left');
+    // the temperature and history are part of the page's story: open, drawn from the same read
     const details = win.querySelector('#dh-history');
-    expect(details.querySelector('.dh-history-host').textContent).toContain('Loading');
-    details.open = true;
-    details.dispatchEvent(new Event('toggle'));
-    await flush();
-    await flush();
+    expect(details.open).toBe(true);
     expect(details.querySelector('.dh-history-body').textContent).toContain('No readings stored yet');
     expect(api.get.mock.calls.filter(([u]) => u.startsWith('/api/drives/history'))).toHaveLength(1);
   });
@@ -168,10 +165,28 @@ describe('Drive Health', () => {
     routeGet({ detail: { model: 'Sleepy Disk', is_standby: true, metrics: {}, raw: '' } });
     await dh.openDriveHealth('/dev/sdb');
     const cancelled = Object.assign(new Error('Cancelled'), { error: 'cancelled' });
-    api.post.mockRejectedValueOnce(cancelled);
+    // a check on a sleeping drive asks first, in place: "This wakes the drive"
     document.querySelector('[data-dh-test="short"]').click();
     await new Promise((r) => setTimeout(r, 0));
+    const box = document.querySelector('#dh-wake-confirm');
+    expect(box.hidden).toBe(false);
+    expect(box.textContent).toContain('This wakes the drive');
+    expect(api.post).not.toHaveBeenCalled();
+    box.querySelector('[data-dh-wake-no]').click();
+    expect(box.hidden).toBe(true);
+    expect(api.post).not.toHaveBeenCalled();
     expect(showToast).not.toHaveBeenCalled(); // no error for choosing not to wake it
+    // "Wake and check" sends the server's confirmation with the request, no second question
+    api.post.mockResolvedValueOnce({ status: 'started' });
+    document.querySelector('[data-dh-test="long"]').click();
+    box.querySelector('[data-dh-wake-go]').click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(api.post).toHaveBeenCalledWith(
+      '/api/disk/smart_test',
+      { dev: 'sdb', test_type: 'long' },
+      { confirmed: true }
+    );
+    showToast.mockClear();
     api.get.mockImplementation(async (url) => {
       if (url.includes('wake=true')) throw cancelled;
       if (url.startsWith('/api/disk/smart_tests')) return { active_test: null, history: [] };

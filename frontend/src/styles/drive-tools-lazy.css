@@ -20,6 +20,17 @@
 .bi-cert.is-return .dc-verdict { color: var(--crit); }
 .bi-reasons { margin: 4px 0; padding-left: 20px; }
 .rg-step { margin: 0 0 12px; }
+.rg-stepper { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.rg-stepper-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: var(--kb-radius-sm);
+  border: 1px solid var(--track); background: transparent; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); cursor: pointer;
+}
+.rg-stepper-btn:hover, .rg-stepper-btn:focus-visible { background: var(--card-hi); }
+.rg-stepper-btn[aria-current="step"] { border-color: var(--kb-text-accent); font-weight: 700; }
+.rg-stepper-n { font-variant-numeric: tabular-nums; color: var(--muted); }
+.rg-others, .rg-rules { margin: 4px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.rg-nav { justify-content: space-between; }
+:root body.phone-shell .rg-stepper-btn { min-height: 44px; }
 .rg-step h3 { margin: 0 0 4px; font-size: var(--kb-fs-sm); }
 .rg-step p { margin: 4px 0; line-height: 1.5; }
 .rg-spares { margin: 4px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }

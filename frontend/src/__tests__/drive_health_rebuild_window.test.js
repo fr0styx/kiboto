@@ -120,8 +120,13 @@ describe('Drive Health window, rebuilt', () => {
     expect(hook('replace').hidden).toBe(true);
     window.openDriveCheck = vi.fn();
     window.openDriveReplace = vi.fn();
+    // shown only where they apply: "Replace" for a drive whose verdict says so, the check for a new drive
     dh.syncHooks(document.getElementById('dh-detail'));
+    expect(hook('check').hidden).toBe(true);
+    expect(hook('replace').hidden).toBe(true);
+    dh.syncHooks(document.getElementById('dh-detail'), { check: true, replace: true });
     expect(hook('check').hidden).toBe(false);
+    expect(hook('replace').hidden).toBe(false);
     hook('check').click();
     hook('replace').click();
     expect(window.openDriveCheck).toHaveBeenCalledWith('sdb');

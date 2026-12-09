@@ -49,13 +49,16 @@ import {
   householdSentence,
   kindWord,
   lastChecked,
+  may,
   pillHtml,
+  RIGHTS,
   reasonWords,
   setRoleText,
   shownSerial,
   tempHtml,
 } from './drive-health-home.js';
 import { readBays } from './drive-health-bays.js';
+import { ioSectionHtml, mountIo, mountWear, signRows, signsHtml, wearHtml } from './drive-health-signs.js';
 import { reasonText } from './drive-health-summary.js';
 export { shownSerial };
 setRoleText(roleWord);
@@ -130,13 +133,14 @@ export function overallHtml(data, bays = _bays) {
   return `<p class="dh-overall ${drives.length ? householdClass(drives) : ''}">${escapeHtml(householdSentence(drives, bays))}</p>`;
 }
 
-// What a finding's button does, by the kind of advice it gives
+// What a finding's button does, by the kind of advice it gives (a test only for whoever may run one)
 function findingButton(f) {
   if (
     ['unreadable_sectors', 'reallocated_growing', 'reallocated_stable', 'reallocated_many', 'no_recent_test'].includes(
       f.code
     )
   ) {
+    if (!may(RIGHTS.test)) return '';
     return `<button type="button" class="btn-pill-toggle is-small" data-dh-test="long">${escapeHtml(t('dh.run_long', 'Run a long test'))}</button>`;
   }
   if (f.kind === 'cooling') {
@@ -157,10 +161,14 @@ export const serialOf = (drive, detail) =>
 
 /** "I know about this" on a finding to watch or plan for, or what was acknowledged and its undo. */
 function ackHtml(f, canAck) {
+  const mayAck = canAck && may(RIGHTS.notes);
   if (f.acknowledged) {
-    return `<div class="dh-ack">${escapeHtml(t('dh.acked', 'You acknowledged this on {date}; it counts again if it changes.', { date: when(f.acknowledged.at) }))} <button type="button" class="btn-pill-toggle is-small" data-dh-unack="${escapeHtml(f.code)}">${escapeHtml(t('dh.unack', 'Count it again'))}</button></div>`;
+    const undo = mayAck
+      ? ` <button type="button" class="btn-pill-toggle is-small" data-dh-unack="${escapeHtml(f.code)}">${escapeHtml(t('dh.unack', 'Count it again'))}</button>`
+      : '';
+    return `<div class="dh-ack">${escapeHtml(t('dh.acked', 'You acknowledged this on {date}; it counts again if it changes.', { date: when(f.acknowledged.at) }))}${undo}</div>`;
   }
-  if (!canAck || !['watch', 'soon'].includes(f.severity)) return '';
+  if (!mayAck || !['watch', 'soon'].includes(f.severity)) return '';
   return ` <button type="button" class="btn-pill-toggle is-small" data-dh-ack="${escapeHtml(f.code)}" title="${escapeHtml(t('dh.ack_hint', 'Stop counting this until it changes: the drive reads Healthy and no alert is sent for it'))}" data-i18n-title="dh.ack_hint">${escapeHtml(t('dh.ack', 'I know about this'))}</button>`;
 }
 
@@ -172,13 +180,16 @@ export function findingHtml(f, canAck = false) {
   </li>`;
 }
 
-/** The raw readings table (model, serial, the counters), kept under the cards. */
+/** The raw readings table (model, serial, the counters), kept under the cards. A sleeping drive's
+ *  reading carries the hardware layer's English placeholders ("SATA HDD (Standby)", "Hidden while
+ *  in standby", a STANDBY block): they are left out, and one sentence in the reader's language says why. */
 function rawReadingsHtml(detail) {
+  const asleep = Boolean(detail?.is_standby);
   const m = (detail && detail.metrics) || {};
   const rows = [
-    [t('dh.r_model', 'Model'), shownSerial(detail?.model)],
-    [t('dh.r_serial', 'Serial number'), shownSerial(detail?.serial)],
-    [t('dh.r_hours', 'Hours powered on'), shownSerial(detail?.power_on_hours)],
+    [t('dh.r_model', 'Model'), asleep ? '' : shownSerial(detail?.model)],
+    [t('dh.r_serial', 'Serial number'), asleep ? '' : shownSerial(detail?.serial)],
+    [t('dh.r_hours', 'Hours powered on'), asleep ? '' : shownSerial(detail?.power_on_hours)],
     [t('dh.r_temp', 'Temperature'), detail?.temp != null ? `${detail.temp} °C` : null],
     [t('dh.r_realloc', 'Replaced sectors'), m.realloc],
     [t('dh.r_pending', 'Sectors waiting to be replaced'), m.pending],
@@ -192,7 +203,11 @@ function rawReadingsHtml(detail) {
   const table = rows
     .map(([k, v]) => `<tr><th scope="row">${escapeHtml(k)}</th><td>${escapeHtml(String(v))}</td></tr>`)
     .join('');
-  return `<table class="dh-readings">${table}</table>${detail?.raw ? `<pre class="dh-raw" data-no-icons>${escapeHtml(detail.raw)}</pre>` : ''}`;
+  const note = asleep
+    ? `<p class="dh-hint">${escapeHtml(t('dhh.raw_asleep', 'The drive is asleep: its own numbers are read again the next time it is awake.'))}</p>`
+    : '';
+  const raw = !asleep && detail?.raw ? `<pre class="dh-raw" data-no-icons>${escapeHtml(detail.raw)}</pre>` : '';
+  return `${note}<table class="dh-readings">${table}</table>${raw}`;
 }
 
 const isNvme = (drive, detail) =>
@@ -207,10 +222,21 @@ function cardsFor(drive, detail, health, attrs) {
   });
 }
 
-function readingsHtml(drive, detail, health) {
-  const cards = readingCardsHtml(cardsFor(drive, detail, health, null));
-  return `<div id="dh-cards">${cards}</div>
-    <details class="dh-raw-wrap"><summary>${escapeHtml(t('dhp.raw_table', 'The numbers'))}</summary>${rawReadingsHtml(detail)}</details>`;
+/** "Technical details": every reading in words, the raw table, every value, the error log, the
+ *  activity now and an NVMe drive's wear. */
+function technicalHtml(drive, detail, health) {
+  const cards = detail ? readingCardsHtml(cardsFor(drive, detail, health, null)) : '';
+  const loading = `<p class="dh-hint">${escapeHtml(t('dh.loading', 'Loading…'))}</p>`;
+  return `<details class="dh-section dh-more" id="dh-readings-details">
+      <summary>${escapeHtml(t('dhh.technical', 'Technical details'))}</summary>
+      ${detail ? `<div id="dh-cards">${cards}</div>` : loading}
+      <details class="dh-raw-wrap"><summary>${escapeHtml(t('dhp.raw_table', 'The numbers'))}</summary>${detail ? rawReadingsHtml(detail) : ''}</details>
+      <h4 class="dh-values-title">${escapeHtml(t('dh.v_title', 'Every value'))}</h4>
+      <div id="dh-values">${loading}</div>
+      ${errorLogHtml(health && health.nvme_error_log)}
+      ${isNvme(drive, detail) ? `<section class="dh-wear" id="dh-wear">${wearHtml(detail && detail.nvme_endurance)}</section>` : ''}
+      ${ioSectionHtml()}
+    </details>`;
 }
 
 /** The test-running line, or ''. */
@@ -226,6 +252,7 @@ function progressHtml(active) {
   return `<div class="dh-progress">${escapeHtml(kind)}${left}</div>`;
 }
 
+/** A sleeping drive: since when its readings are, and "Read now" for whoever may wake it. */
 function sleepNoteHtml(health, asleep) {
   if (!asleep) return '';
   const text = health.reading_ts
@@ -233,63 +260,93 @@ function sleepNoteHtml(health, asleep) {
         when: when(health.reading_ts),
       })
     : t('dh.asleep_never', 'This drive is asleep and has not been read yet; it was not woken.');
-  return `<div class="dh-note">${escapeHtml(text)} <button type="button" class="btn-pill-toggle is-small" data-dh-wake>${escapeHtml(t('dh.read_now', 'Read now (wakes it)'))}</button></div>`;
+  const wake = may(RIGHTS.wake)
+    ? ` <button type="button" class="btn-pill-toggle is-small" data-dh-wake>${escapeHtml(t('dh.read_now', 'Read now (wakes it)'))}</button>`
+    : '';
+  return `<div class="dh-note">${escapeHtml(text)}${wake}</div>`;
 }
 
 /**
- * The slot for the new-drive check and the replace flow (drive-check.js, drive-replace.js): each
- * button shows once its window.openDriveCheck / window.openDriveReplace is there (syncHooks).
+ * The page's actions under its head: light up the bay, and the new-drive check and the replace guide
+ * (drive-burn-in.js, drive-replace-guide.js), each shown only where it applies: "Replace this drive"
+ * for a drive whose verdict says so, "Check this new drive" for a drive that is not in use yet
+ * (mountDriveCheck says so), and each only once its window.openDriveCheck / openDriveReplace is there
+ * (syncHooks) and for whoever may use it.
  */
-const hooksHtml = () =>
-  `<div class="dh-hooks" id="dh-hooks">
+function actionsHtml(drive, bays = _bays) {
+  const bay = bays.get(drive.dev)?.label;
+  const light = may(RIGHTS.locate)
+    ? `<button type="button" class="btn-pill-toggle is-small" data-dh-find>${escapeHtml(bay ? t('dhh.light_bay', 'Light up {bay}', { bay }) : t('dhh.light', 'Light up this drive'))}</button>`
+    : '';
+  return `<div class="dh-hooks" id="dh-hooks">
+    ${light}
     <button type="button" class="btn-pill-toggle is-small" data-dh-hook="check" hidden>${escapeHtml(t('dhp.hook_check', 'Check a new drive'))}</button>
     <button type="button" class="btn-pill-toggle is-small" data-dh-hook="replace" hidden>${escapeHtml(t('dhp.hook_replace', 'Replace this drive'))}</button>
   </div>`;
+}
 
-/** Shows the hook buttons whose flow is loaded. */
-export function syncHooks(root) {
+/** Shows the hook buttons whose flow is loaded and that apply: `when` says which apply. */
+export function syncHooks(root, when = { check: false, replace: false }) {
   const win = /** @type {any} */ (window);
   const fns = { check: win.openDriveCheck, replace: win.openDriveReplace };
+  const allowed = may(RIGHTS.admin);
   root?.querySelectorAll('[data-dh-hook]').forEach((b) => {
-    /** @type {HTMLElement} */ (b).hidden =
-      typeof fns[/** @type {HTMLElement} */ (b).dataset.dhHook || ''] !== 'function';
+    const kind = /** @type {HTMLElement} */ (b).dataset.dhHook || '';
+    /** @type {HTMLElement} */ (b).hidden = !(allowed && when[kind] && typeof fns[kind] === 'function');
   });
 }
 
+/** Whether the replace guide applies: the verdict says the drive should go. */
+const needsReplacing = (health) => ['soon', 'now'].includes(health && health.verdict);
+
+/** "Checks": a quick and a full self-test for whoever may run one, the confirmation a sleeping drive
+ *  needs before it is woken, and the drive's tests so far. */
 function testsSectionHtml(tests, detail, active, noTests = false) {
   const rows = mergeTests(tests && tests.history, detail && detail.self_test_log);
   // a virtual machine's disk runs no self-tests: no buttons that could only fail
   const hint = noTests
     ? t('dh.tests_none', "A virtual machine's disk has no self-tests of its own: there is nothing to run here.")
     : t(
-        'dh.tests_hint',
-        'A short test takes about two minutes; a long one reads the whole drive and can take hours. The drive stays usable meanwhile.'
+        'dhh.checks_hint',
+        'A quick check takes about two minutes, a full one reads the whole drive and takes hours. Files stay usable, a bit slower.'
       );
-  const run = noTests
-    ? ''
-    : `<button type="button" class="btn-pill-toggle" data-dh-test="short"${active ? ' disabled' : ''}>${escapeHtml(t('dh.run_short', 'Run a short test'))}</button>
-        <button type="button" class="btn-pill-toggle" data-dh-test="long"${active ? ' disabled' : ''}>${escapeHtml(t('dh.run_long', 'Run a long test'))}</button>`;
-  return `<section class="dh-section">
-      <h4>${escapeHtml(t('dh.self_tests', 'Self-tests'))}</h4>
+  const run =
+    noTests || !may(RIGHTS.test)
+      ? ''
+      : `<button type="button" class="btn-pill-toggle" data-dh-test="short"${active ? ' disabled' : ''}>${escapeHtml(t('dhh.quick', 'Quick check'))}</button>
+        <button type="button" class="btn-pill-toggle" data-dh-test="long"${active ? ' disabled' : ''}>${escapeHtml(t('dhh.full', 'Full check'))}</button>`;
+  return `<section class="dh-section" id="dh-checks">
+      <h4>${escapeHtml(t('dhh.checks', 'Checks'))}</h4>
       <p class="dh-hint">${escapeHtml(hint)}</p>
       ${progressHtml(active)}
-      <div class="dh-test-buttons">
-        ${run}
-        <button type="button" class="btn-pill-toggle" data-dh-find>${escapeHtml(t('dh.find', 'Find this drive'))}</button>
-      </div>
+      ${run ? `<div class="dh-test-buttons">${run}</div><div class="dh-wake-confirm" id="dh-wake-confirm" hidden></div>` : ''}
       ${noTests ? '' : `<ul class="dh-tests" id="dh-tests">${testRowsHtml(rows)}</ul>${testsMoreHtml(rows)}`}
     </section>`;
 }
 
-function headHtml(drive, health) {
+/** The inline "This wakes the drive" before a check on a sleeping drive. */
+export function wakeConfirmHtml(name, kind) {
+  return `<p><strong>${escapeHtml(t('dhh.wakes', 'This wakes the drive'))}</strong> ${escapeHtml(t('dhh.wakes_why', '{name} is asleep. It spins up (about 10 seconds) and stays awake until the check ends and its sleep timer runs out.', { name }))}</p>
+    <div class="dh-test-buttons">
+      <button type="button" class="btn-pill-toggle" data-dh-wake-no>${escapeHtml(t('dhh.not_now', 'Not now'))}</button>
+      <button type="button" class="btn-pill-toggle is-primary" data-dh-wake-go="${escapeHtml(kind)}">${escapeHtml(t('dhh.wake_check', 'Wake and check'))}</button>
+    </div>`;
+}
+
+/** The head: back (phone), "Bay 2 · 8 TB hard drive", the model and role, the verdict word. */
+function headHtml(drive, health, asleep) {
+  const name = driveName(drive, _bays);
+  const kind = kindWord(drive);
+  const sub = [shownSerial(drive.model) !== name ? shownSerial(drive.model) : '', roleWord(drive.role)].filter(Boolean);
   return `<button type="button" class="dh-back" data-dh-back>${escapeHtml(t('dhp.back', 'All drives'))}</button>
     <div class="dh-head">
       <div>
-        <h3 class="dh-title" id="dh-detail-title" tabindex="-1">${escapeHtml(shownSerial(drive.model) || drive.dev)}</h3>
-        <div class="dh-sub">${escapeHtml([drive.dev, roleWord(drive.role), shownSerial(drive.serial)].filter(Boolean).join(' · '))}</div>
+        <h3 class="dh-title" id="dh-detail-title" tabindex="-1">${escapeHtml([name, kind].filter(Boolean).join(' · '))}</h3>
+        <div class="dh-sub">${escapeHtml(sub.join(' · '))}</div>
       </div>
-      <span class="dh-pill ${verdictClass(health.verdict)}">${escapeHtml(labelText(health))}</span>
-    </div>`;
+      ${pillHtml({ ...drive, ...health, asleep })}
+    </div>
+    ${actionsHtml(drive)}`;
 }
 
 function claimHtml(health, notes) {
@@ -297,20 +354,23 @@ function claimHtml(health, notes) {
   return `<div class="dh-note">${escapeHtml(t('dh.claim', 'It is still under warranty until {date}: the maker may replace it. Save a full report for the claim.', { date: notes.warranty_until }))} <button type="button" class="btn-pill-toggle is-small" data-dh-report="drive">${escapeHtml(t('dh.export', 'Save a report'))}</button> <button type="button" class="btn-pill-toggle is-small" data-dh-print>${escapeHtml(t('dhp.print', 'Print or save as PDF'))}</button></div>`;
 }
 
+/** "What we found": shown only when something was found (the summary says the rest). */
 function findingsSectionHtml(health, serial) {
   const findings = (health.findings || []).filter((f) => f.severity !== 'ok' || f.kind === 'test');
   const info = (health.findings || []).filter((f) => f.severity === 'ok' && f.kind !== 'test');
+  if (!findings.length && !info.length) return '';
   return `<section class="dh-section">
       <h4>${escapeHtml(t('dh.verdict', 'What we found'))}</h4>
-      ${
-        findings.length
-          ? `<ul class="dh-findings">${findings.map((f) => findingHtml(f, Boolean(serial))).join('')}</ul>`
-          : `<p class="dh-allgood">${escapeHtml(t('dh.all_good', 'No sign of trouble. Nothing to do.'))}</p>`
-      }
+      ${findings.length ? `<ul class="dh-findings">${findings.map((f) => findingHtml(f, Boolean(serial))).join('')}</ul>` : ''}
       ${info.length ? `<ul class="dh-findings is-info">${info.map((f) => findingHtml(f, Boolean(serial))).join('')}</ul>` : ''}
     </section>`;
 }
 
+/**
+ * A drive's page as a short story: who it is and its verdict with the reason and what to do; the
+ * signs that matter; its temperature over time (asleep stretches "not read"); its checks; what
+ * changed; then the technical details and "About this drive" folded.
+ */
 export function detailHtml(drive, detail, tests) {
   if (!drive) return `<p class="dh-empty">${escapeHtml(t('dh.pick', 'Choose a drive.'))}</p>`;
   const health = (detail && detail.drive_health) || drive;
@@ -320,30 +380,27 @@ export function detailHtml(drive, detail, tests) {
   const notes = _notes[serial] || null;
   const noTests = Boolean(health?.no_self_test || drive.no_self_test); // a virtual disk: nothing to run
   return `
-    ${headHtml(drive, health)}
+    ${headHtml(drive, health, asleep)}
     ${summaryCardHtml(health, notes)}
-    ${hooksHtml()}
     <div class="dh-spare" id="dh-spare" hidden></div>
     ${sleepNoteHtml(health, asleep)}${claimHtml(health, notes)}
+    <section class="dh-section" id="dh-signs"><p class="dh-hint">${escapeHtml(t('dh.loading', 'Loading…'))}</p></section>
     ${findingsSectionHtml(health, serial)}
-    ${timelineSectionHtml()}
+    <details class="dh-section dh-more" id="dh-history" open>
+      <summary>${escapeHtml(t('dhh.temp_history', 'Temperature and history'))}</summary>
+      <div class="dh-history-host"><p class="dh-hint">${escapeHtml(t('dh.loading', 'Loading…'))}</p></div>
+    </details>
     ${testsSectionHtml(tests, detail, active, noTests)}
     <section class="dh-section" id="dh-newcheck" hidden></section>
     ${noTests ? '' : '<div class="dh-schedule" id="dh-schedule"></div>\n    <div id="dh-schedule-edit"></div>'}
     <div id="dh-digest" hidden></div>
     <div id="dh-strict" hidden></div>
     <div id="dh-spare-auto" hidden></div>
-    <section class="dh-section" id="dh-about">${aboutSectionHtml((health && health.identity) || {}, null, serial)}</section>
-    <details class="dh-section dh-more" id="dh-history">
-      <summary>${escapeHtml(t('dhp.history', 'History'))}</summary>
-      <div class="dh-history-host"><p class="dh-hint">${escapeHtml(t('dh.loading', 'Loading…'))}</p></div>
-    </details>
-    ${errorLogHtml(health && health.nvme_error_log)}
-    <details class="dh-section dh-more" id="dh-readings-details">
-      <summary>${escapeHtml(t('dh.all_readings', 'All readings'))}</summary>
-      ${detail ? readingsHtml(drive, detail, health) : `<p class="dh-hint">${escapeHtml(t('dh.loading', 'Loading…'))}</p>`}
-      <h4 class="dh-values-title">${escapeHtml(t('dh.v_title', 'Every value'))}</h4>
-      <div id="dh-values"><p class="dh-hint">${escapeHtml(t('dh.loading', 'Loading…'))}</p></div>
+    ${timelineSectionHtml()}
+    ${technicalHtml(drive, detail, health)}
+    <details class="dh-section dh-more" id="dh-about-fold">
+      <summary>${escapeHtml(t('dh.about', 'About this drive'))}</summary>
+      <div id="dh-about">${aboutSectionHtml((health && health.identity) || {}, null, serial)}</div>
     </details>
     <div class="dh-test-buttons dh-report-row">
       <button type="button" class="btn-pill-toggle is-small" data-dh-print>${escapeHtml(t('dhp.print', 'Print or save as PDF'))}</button>
@@ -533,11 +590,12 @@ async function loadDetail(dev, wake = false) {
     setStatus(dev, statusText(drive || { dev }, health, (tests && tests.active_test) || null));
     loadExtras(dev, (detail && detail.drive_health && detail.drive_health.identity) || {});
     // the check for a drive that is not in use yet (shown only for such a drive, or one with a result)
+    const replace = needsReplacing(health);
+    syncHooks(pane, { check: false, replace });
     import('./drive-check.js')
       .then((m) => m.mountDriveCheck(pane.querySelector('#dh-newcheck'), dev))
-      .catch(() => {})
-      .finally(() => syncHooks(pane));
-    syncHooks(pane);
+      .then((shown) => syncHooks(pane, { check: Boolean(shown), replace }))
+      .catch(() => {});
     // "Copy to the spare now" for a failing drive with an empty one in the machine (ADR 0018)
     import('./drive-health-spare.js')
       .then((m) => m.mountSpare(pane.querySelector('#dh-spare'), dev, health))
@@ -575,15 +633,33 @@ export function selectDrive(dev) {
   return done;
 }
 
-async function runTest(kind) {
+/** Starts a quick or full check. A sleeping drive first shows "This wakes the drive" in place;
+ *  "Wake and check" sends the server's confirmation with the request (no second question). */
+async function runTest(kind, confirmed = false) {
   const dev = _selected;
   if (!dev) return;
+  const drive = _drives.find((d) => d.dev === dev) || { dev };
+  const asleep = _current?.drive?.dev === dev && _current.detail ? Boolean(_current.detail.is_standby) : drive.asleep;
+  const box = /** @type {HTMLElement | null} */ (_win?.querySelector('#dh-wake-confirm'));
+  if (asleep && !confirmed && box) {
+    box.innerHTML = wakeConfirmHtml(driveName(drive, _bays), kind);
+    box.hidden = false;
+    /** @type {HTMLElement | null} */ (box.querySelector('[data-dh-wake-no]'))?.focus();
+    return;
+  }
+  if (box) box.hidden = true;
+  const name = driveName(drive, _bays);
   try {
-    await api.post('/api/disk/smart_test', { dev, test_type: kind });
+    const body = { dev, test_type: kind };
+    await (confirmed
+      ? api.post('/api/disk/smart_test', body, { confirmed: true })
+      : api.post('/api/disk/smart_test', body));
     showToast(
       kind === 'long'
-        ? t('dh.long_started', 'Long test started on {dev}. You can close this window; it keeps running.', { dev })
-        : t('dh.short_started', 'Short test started on {dev}.', { dev }),
+        ? t('dh.long_started', 'Long test started on {dev}. You can close this window; it keeps running.', {
+            dev: name,
+          })
+        : t('dh.short_started', 'Short test started on {dev}.', { dev: name }),
       'success'
     );
     loadDetail(dev);
@@ -637,6 +713,10 @@ function onWindowClick(e) {
   if (card) return void selectDrive(card.dataset.dhDev);
   const test = /** @type {HTMLElement | null} */ (target.closest('[data-dh-test]'));
   if (test) return void runTest(test.dataset.dhTest);
+  const go = /** @type {HTMLElement | null} */ (target.closest('[data-dh-wake-go]'));
+  if (go) return void runTest(go.dataset.dhWakeGo, true);
+  if (target.closest('[data-dh-wake-no]')) return void hideWakeConfirm();
+  if (target.closest('[data-dh-io]')) return void mountIo(_win?.querySelector('#dh-io'), _selected);
   const hook = /** @type {HTMLElement | null} */ (target.closest('[data-dh-hook]'));
   if (hook) return void (hook.dataset.dhHook === 'check' ? win.openDriveCheck : win.openDriveReplace)?.(_selected);
   if (target.closest('[data-dh-back]')) return void showDetailView(false);
@@ -728,6 +808,13 @@ export async function openDriveHealth(dev = null) {
   _listTimer = setInterval(() => {
     if (shouldPoll(_win, document)) loadDrives();
   }, LIST_POLL_MS);
+}
+
+/** Closes "This wakes the drive" without waking it, focus back on the check buttons. */
+function hideWakeConfirm() {
+  const box = /** @type {HTMLElement | null} */ (_win?.querySelector('#dh-wake-confirm'));
+  if (box) box.hidden = true;
+  /** @type {HTMLElement | null} */ (_win?.querySelector('#dh-checks [data-dh-test]'))?.focus();
 }
 
 /** "Check awake drives": reads every awake drive again (refresh=1 probes first, never wakes one),
@@ -841,10 +928,11 @@ export function aboutHtml(id, life, notes = null) {
 
 export function aboutSectionHtml(id, life, serial = '') {
   const notes = serial ? _notes[serial] || null : null;
-  const edit = serial
-    ? `<button type="button" class="btn-pill-toggle is-small dh-notes-edit" data-dh-notes>${escapeHtml(notes ? t('dh.n_edit', 'Edit purchase and warranty') : t('dh.n_add', 'Add purchase and warranty'))}</button>`
-    : '';
-  return `<h4>${escapeHtml(t('dh.about', 'About this drive'))}</h4>${aboutHtml(id, life, notes)}${edit}`;
+  const edit =
+    serial && may(RIGHTS.notes)
+      ? `<button type="button" class="btn-pill-toggle is-small dh-notes-edit" data-dh-notes>${escapeHtml(notes ? t('dh.n_edit', 'Edit purchase and warranty') : t('dh.n_add', 'Add purchase and warranty'))}</button>`
+      : '';
+  return `${aboutHtml(id, life, notes)}${edit}`;
 }
 
 /** The report dialog, with what is on screen now. */
@@ -1043,19 +1131,32 @@ function onFirstOpen(el, fn) {
 async function loadExtras(dev, id) {
   const pane = _win?.querySelector('#dh-detail');
   if (!pane) return;
-  const isCurrent = () => _selected === dev && pane.isConnected;
+  const isCurrent = () => _selected === dev && _view === 'drive' && pane.isConnected;
   // by serial (it follows the drive to another bay), else by device name
   mountTimeline(pane.querySelector('#dh-timeline'), _current?.serial || dev, isCurrent).then((events) => {
     if (_current && isCurrent()) _current.timeline = events;
   });
+  // the stored values, read once: the signs that matter, the history's wear and "Every value"
+  const serial = _current?.serial || '';
+  const attrsRead = serial
+    ? api
+        .get(`/api/drives/attributes?serial=${encodeURIComponent(serial)}&days=30`)
+        .then((d) => (d && d.attributes) || null)
+        .catch(() => null)
+    : Promise.resolve(null);
+  attrsRead.then((attrs) => {
+    if (!isCurrent()) return;
+    if (_current && attrs) _current.attrs = attrs;
+    renderSigns(attrs);
+  });
   try {
     await loadSchedule(pane);
-    // The history is read right away: "About this drive" (age, wear, years left) and the warranty
-    // report need it. Only drawing the charts waits until that section is opened.
+    // The history is read right away: "About this drive" (age, wear, years left), the warranty
+    // report and the temperature chart need it.
     const historyRead = api.get(`/api/drives/history?dev=${encodeURIComponent(dev)}&days=30`);
     historyRead
       .then((data) => {
-        if (_selected !== dev) return;
+        if (!isCurrent()) return;
         const about = pane.querySelector('#dh-about');
         if (_current && _current.drive?.dev === dev)
           Object.assign(_current, { history: data.history, life: data.life, identity: id });
@@ -1067,29 +1168,46 @@ async function loadExtras(dev, id) {
     onFirstOpen(pane.querySelector('#dh-history'), () =>
       mountHistory(pane.querySelector('#dh-history .dh-history-host'), {
         dev,
-        serial: _current?.serial || '',
-        limits: tempLimits(health, _notes[_current?.serial || ''], isNvme(drive, _current?.detail)),
+        serial,
+        limits: tempLimits(health, _notes[serial], isNvme(drive, _current?.detail)),
         first: historyRead,
+        firstAttrs: attrsRead,
         isCurrent,
       })
     );
-    onFirstOpen(pane.querySelector('#dh-readings-details'), () => loadValues(dev));
+    onFirstOpen(pane.querySelector('#dh-readings-details'), () => {
+      loadValues(dev, attrsRead);
+      mountIo(pane.querySelector('#dh-io'), dev);
+      const wear = pane.querySelector('#dh-wear');
+      if (wear) mountWear(wear, dev, serial, _current?.detail?.nvme_endurance || null);
+    });
   } catch (e) {
     const body = pane.querySelector('#dh-history .dh-history-host');
     if (body) body.textContent = t('dh.history_failed', 'Could not load the history.');
   }
 }
 
-/** "Every value" of the chosen drive and its reading cards, from the stored readings. */
-async function loadValues(dev) {
+/** "The signs that matter" from the stored values (or, before any, the last reading's metrics). */
+function renderSigns(attrs) {
+  const host = _win?.querySelector('#dh-signs');
+  if (!host || !_current) return;
+  const { drive, detail } = _current;
+  const values = latestValues(attrs || {}, (detail && detail.metrics) || {}, null);
+  host.innerHTML = String(signsHtml(signRows(values, attrs, isNvme(drive, detail))));
+}
+
+/** "Every value" of the chosen drive and its reading cards, from the stored values (read once). */
+async function loadValues(dev, attrsRead = null) {
   const host = _win?.querySelector('#dh-values');
   const serial = _current?.serial;
   if (!host) return;
   if (!serial) return void host.replaceChildren(valuesTable({}));
   try {
-    const data = await api.get(`/api/drives/attributes?serial=${encodeURIComponent(serial)}&days=30`);
+    const attrs =
+      (attrsRead && (await attrsRead)) ||
+      ((await api.get(`/api/drives/attributes?serial=${encodeURIComponent(serial)}&days=30`)) || {}).attributes ||
+      {};
     if (_selected !== dev) return;
-    const attrs = (data && data.attributes) || {};
     host.replaceChildren(valuesTable(attrs));
     if (_current) _current.attrs = attrs;
     const cards = _win?.querySelector('#dh-cards');

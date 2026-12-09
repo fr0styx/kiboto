@@ -1,6 +1,6 @@
 /**
- * Drive Health: "Replace this drive", step by step, for a drive whose verdict says it should go (or
- * whenever someone asks). Which bay it is in (and its light), which pool it belongs to and what the
+ * Drive Health: "Replace this drive", one step at a time (back up, check the others, size rules,
+ * light up the bay, swap, pick the new drive, rebuild), for a drive whose verdict says it should go. Which bay it is in (and its light), which pool it belongs to and what the
  * pool's copies mean for the files right now, whether an empty drive is there to take its place,
  * then the steps for this kind of storage, and how to tell it worked. The steps are the ones Kiboto
  * already has: the pool's own "Replace a drive" where Kiboto runs the pools (drive-replace.js), the
@@ -181,50 +181,161 @@ function afterHtml(guide, arrived) {
     ${found.length ? html`<ul class="rg-arrived" aria-live="polite">${found}</ul>` : html`<p class="dh-hint" aria-live="polite">${t('rg.watching', 'Waiting for the new drive…')}</p>`}`;
 }
 
-/** The guide's body for an answer of GET /api/drives/{dev}/replace-guide; `arrived`: the new
- *  drives found since it opened (GET /api/drives/arrivals). */
-export function bodyHtml(guide, arrived = null) {
+/** The pool's other drives and their last verdict: a second weak drive changes the plan. */
+function othersHtml(guide) {
+  const others = guide.others || [];
+  if (!guide.pool)
+    return html`<p>${t('rg.others_none', 'This drive is in no pool: no other drive depends on it.')}</p>`;
+  if (!others.length) return html`<p>${t('rg.others_unknown', 'The pool’s other drives are not known yet.')}</p>`;
+  const weak = others.filter((o) => ['watch', 'soon', 'now'].includes(o.verdict));
+  return html`<ul class="rg-others">
+      ${others.map(
+        (o) =>
+          html`<li><span translate="no">${placeSaid(o.bay) || o.dev}</span>: ${t(`dh.label.${o.verdict}`, verdictWord(o.verdict))}</li>`
+      )}
+    </ul>
+    <p>
+      ${
+        weak.length
+          ? t(
+              'rg.others_weak',
+              'Another drive of this pool shows warning signs too. Make sure your backup is current before you change anything, and replace the weaker drive first.'
+            )
+          : t('rg.others_fine', 'The pool’s other drives show no warning signs in their last reading.')
+      }
+    </p>`;
+}
+
+const verdictWord = (v) =>
+  ({ ok: 'Healthy', watch: 'Keep an eye on it', soon: 'Replace soon', now: 'Replace now', unknown: 'Unknown' })[v] ||
+  'Unknown';
+
+/** What size and kind the new drive must be. */
+function sizeRulesHtml(guide) {
+  return html`<ul class="rg-rules">
+    <li>${t('rg.size_min', 'At least as large as this one: {size} or more.', { size: sizeOf(guide.size_bytes) })}</li>
+    <li>${t('rg.size_kind', 'A drive made for a NAS: for a hard drive, CMR, not SMR.')}</li>
+    <li>
+      ${t('rg.size_bigger', 'A bigger drive works; the extra room is used only once every drive of the pool is that big.')}
+    </li>
+  </ul>`;
+}
+
+/** Where the drive sits and its light. */
+function bayStepHtml(guide) {
   const place = placeSaid(guide.bay);
-  const urgent = urgencySaid(guide.verdict);
-  return html`${urgent ? html`<p class="bi-warn" role="note">${urgent}</p>` : ''}
-    <section class="rg-step">
-      <h3>${t('rg.h_which', '1. Which drive')}</h3>
-      <p>
-        <span translate="no">${[guide.model, guide.serial].filter(Boolean).join(' · ') || guide.dev}</span>,
-        ${sizeOf(guide.size_bytes)}${place ? html`, ${place}` : ''}
-      </p>
-      ${
-        place
-          ? ''
-          : html`<p class="dh-hint">${t('rg.no_bay', 'Kiboto does not know its bay. Set it in “Which drive is in which bay”, or match the serial number on its label.')}</p>`
-      }
-      ${guide.system ? html`<p class="bi-warn">${t('rg.system', 'This is the system’s own drive. Replacing it means installing Kiboto again; your settings copy brings the rest back.')}</p>` : ''}
-      <div class="drive-guide-actions">
-        <button type="button" class="btn-pill-toggle" data-rg-locate>${t('rg.locate', 'Light its bay')}</button>
-      </div>
-    </section>
-    <section class="rg-step">
-      <h3>${t('rg.h_pool', '2. Your files')}</h3>
-      ${guide.pool ? html`<p translate="no">${guide.pool.name}</p>` : ''}
+  return html`<p>
+      <span translate="no">${[guide.model, guide.serial].filter(Boolean).join(' · ') || guide.dev}</span>,
+      ${sizeOf(guide.size_bytes)}${place ? html`, ${place}` : ''}
+    </p>
+    ${
+      place
+        ? ''
+        : html`<p class="dh-hint">${t('rg.no_bay', 'Kiboto does not know its bay. Set it in “Which drive is in which bay”, or match the serial number on its label.')}</p>`
+    }
+    <div class="drive-guide-actions">
+      <button type="button" class="btn-pill-toggle" data-rg-locate>${t('rg.locate', 'Light its bay')}</button>
+    </div>`;
+}
+
+/** Putting the new drive in: next to the old one where there is room. */
+function swapHtml(guide) {
+  if (!guide.pool || !guide.replaceable) return stepsHtml(guide);
+  return html`${copyHtml(guide)}<p>
+      ${t(
+        'rg.swap',
+        'Put the new drive in a free bay and keep the old one in until the rebuild has finished. With no free bay, shut the server down, swap the drives and start it again.'
+      )}
+    </p>`;
+}
+
+/** The steps, in order: [key, title, body]. */
+const STEPS = (guide, arrived) => [
+  [
+    'backup',
+    t('rg.s_backup', 'Back up'),
+    html`${guide.pool ? html`<p translate="no">${guide.pool.name}</p>` : ''}
       <p>${redundancySaid(guide)}</p>
-    </section>
-    <section class="rg-step">
-      <h3>${t('rg.h_spare', '3. The new drive')}</h3>
-      ${spareHtml(guide)}
-      ${
-        guide.used_drives
-          ? html`<p class="dh-hint">${t('rg.used', '{n, plural, one {# drive holds something that nothing uses: Replace a drive can erase it first.} other {# drives hold something that nothing uses: Replace a drive can erase one first.}}', { n: guide.used_drives })}</p>`
-          : ''
-      }
-    </section>
-    <section class="rg-step">
-      <h3>${t('rg.h_steps', '4. Replace it')}</h3>
-      ${stepsHtml(guide)}
-    </section>
-    <section class="rg-step">
-      <h3>${t('rg.h_after', '5. Check that it worked')}</h3>
-      ${afterHtml(guide, arrived)}
-    </section>`;
+      ${guide.system ? html`<p class="bi-warn">${t('rg.system', 'This is the system’s own drive. Replacing it means installing Kiboto again; your settings copy brings the rest back.')}</p>` : ''}`,
+  ],
+  ['others', t('rg.s_others', 'Check the others'), othersHtml(guide)],
+  ['size', t('rg.s_size', 'Size rules'), sizeRulesHtml(guide)],
+  ['bay', t('rg.s_bay', 'Light up the bay'), bayStepHtml(guide)],
+  ['swap', t('rg.s_swap', 'Swap'), swapHtml(guide)],
+  [
+    'pick',
+    t('rg.s_pick', 'Pick the new drive'),
+    html`${spareHtml(guide)}
+    ${
+      guide.used_drives
+        ? html`<p class="dh-hint">${t('rg.used', '{n, plural, one {# drive holds something that nothing uses: Replace a drive can erase it first.} other {# drives hold something that nothing uses: Replace a drive can erase one first.}}', { n: guide.used_drives })}</p>`
+        : ''
+    }`,
+  ],
+  [
+    'rebuild',
+    t('rg.s_rebuild', 'Rebuild'),
+    html`${guide.pool && guide.replaceable ? stepsHtml(guide) : ''}${afterHtml(guide, arrived)}`,
+  ],
+];
+
+/** The step a guide opens on: the rebuild while one runs, else the first. */
+export function firstStep(guide) {
+  const copying = guide?.copy_offer?.copy?.state === 'running';
+  return guide && (copying || progressText(guide.progress)) ? 6 : 0;
+}
+
+/**
+ * The guide's body for an answer of GET /api/drives/{dev}/replace-guide, as a stepper: the steps
+ * named in a row, one step shown, Back and Next. `arrived`: the new drives found since it opened
+ * (GET /api/drives/arrivals); `step`: the step shown (0-6).
+ */
+export function bodyHtml(guide, arrived = null, step = firstStep(guide)) {
+  const urgent = urgencySaid(guide.verdict);
+  const steps = STEPS(guide, arrived);
+  const at = Math.max(0, Math.min(steps.length - 1, step));
+  return html`${urgent ? html`<p class="bi-warn" role="note">${urgent}</p>` : ''}
+    <ol class="rg-stepper">
+      ${steps.map(
+        ([, title], i) =>
+          html`<li>
+            <button type="button" class="rg-stepper-btn" data-rg-step="${i}" aria-current="${i === at ? 'step' : 'false'}">
+              <span class="rg-stepper-n">${i + 1}</span> ${title}
+            </button>
+          </li>`
+      )}
+    </ol>
+    ${steps.map(
+      ([key, title, body], i) =>
+        html`<section class="rg-step" data-rg-key="${key}" aria-labelledby="rg-h-${key}" ${i === at ? '' : 'hidden'}>
+          <h3 id="rg-h-${key}" tabindex="-1">
+            ${t('rg.step_of', 'Step {n} of {all}: {title}', { n: i + 1, all: steps.length, title })}
+          </h3>
+          ${body}
+        </section>`
+    )}
+    <div class="drive-guide-actions rg-nav">
+      <button
+        type="button"
+        class="btn-pill-toggle"
+        data-rg-step="${at - 1}"
+        title="${t('rg.back_hint', 'The step before')}"
+        data-i18n-title="rg.back_hint"
+        ${at === 0 ? 'disabled' : ''}
+      >
+        ${t('rg.back', 'Back')}
+      </button>
+      <button
+        type="button"
+        class="btn-pill-toggle is-primary"
+        data-rg-step="${at + 1}"
+        title="${t('rg.next_hint', 'The next step')}"
+        data-i18n-title="rg.next_hint"
+        ${at === steps.length - 1 ? 'disabled' : ''}
+      >
+        ${t('rg.next', 'Next')}
+      </button>
+    </div>`;
 }
 
 async function locate(dev, button) {
@@ -247,6 +358,8 @@ export async function openReplaceGuide(dev) {
   let since = null;
   /** @type {any[]} */
   let arrived = [];
+  /** @type {number | null} */
+  let step = null; // the step shown; null until the guide is read (then the rebuild while one runs)
   const close = () => {
     if (timer) clearTimeout(timer);
     if (watch) clearTimeout(watch);
@@ -255,7 +368,7 @@ export async function openReplaceGuide(dev) {
   };
   const draw = (error = '') => {
     dlg.innerHTML = html`<h2 id="rg-title" class="drive-guide-title">${t('rg.title', 'Replace this drive')}</h2>
-      ${guide ? bodyHtml(guide, arrived) : ''}
+      ${guide ? bodyHtml(guide, arrived, step ?? firstStep(guide)) : ''}
       <p class="fw-error" id="rg-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
       <div class="drive-guide-actions">
         <button type="button" class="btn-pill-toggle" data-rg-close>${t('dg.close', 'Close')}</button>
@@ -297,6 +410,13 @@ export async function openReplaceGuide(dev) {
   dlg.addEventListener('click', async (e) => {
     const target = /** @type {HTMLElement} */ (e.target);
     if (target.closest('[data-rg-close]')) return close();
+    const to = target.closest('[data-rg-step]')?.getAttribute('data-rg-step');
+    if (to != null && guide) {
+      step = Number(to);
+      draw();
+      /** @type {HTMLElement | null} */ (dlg.querySelector('.rg-step:not([hidden]) h3'))?.focus();
+      return undefined;
+    }
     const button = /** @type {HTMLElement | null} */ (target.closest('button'));
     if (target.closest('[data-rg-locate]')) return locate(dev, button);
     const spare = target.closest('[data-rg-check]')?.getAttribute('data-rg-check');

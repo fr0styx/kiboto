@@ -68,7 +68,7 @@ def machine(tmp_path, monkeypatch):
     monkeypatch.setattr(
         wp, "identities", lambda: {"sda": {"serial": "S-A", "model": "Old"}, "sde": {"serial": "S-E", "model": "New"}}
     )
-    monkeypatch.setattr(Z_STATE.smart, "verdicts", {"sda": {"verdict": "soon"}})
+    monkeypatch.setattr(Z_STATE.smart, "verdicts", {"sda": {"verdict": "soon"}, "sdb": {"verdict": "watch"}})
     pool = StoragePool(
         id="tank",
         name="tank",
@@ -161,3 +161,13 @@ def test_the_api(machine, client, auth_headers):
     assert got.status_code == 200 and got.json()["redundancy"]["key"] == "one_left"
     assert client.get("/api/drives/sdz/replace-guide", headers=auth_headers).status_code == 404
     assert client.get("/api/drives/..%2Fx/replace-guide", headers=auth_headers).status_code in (404, 422)
+
+
+def test_the_guide_names_the_pools_other_drives_and_their_last_verdict(machine):
+    """ "Check the others" before a swap: from the records, a sleeping drive is not read."""
+    guide = rg.build("sda")
+    assert guide["others"] == [
+        {"dev": "sdb", "verdict": "watch", "bay": None},
+        {"dev": "sdc", "verdict": "unknown", "bay": None},
+    ]
+    assert rg.build("sdd")["others"] == []
