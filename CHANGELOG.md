@@ -994,6 +994,10 @@ Family members and auditors are no longer shown App Center buttons the server re
 
 Kiboto OS install image: starting an entry with its key no longer shows "null src bitmap" over the menu (the highlight bar now has every piece GRUB reads, on the install menu and on the installed machine's boot menu), and the menu's footer names the entries' keys.
 
+Files: an administrator set up with the machine gets their own folder the first time they open My files, instead of a message that it is not there and a greyed-out New folder.
+
+Phone: the All apps search says it searches apps, which is what it does.
+
 #### New
 
 Video settings: a Playback and subtitles section for each person (subtitle size, background and position, the quality the NAS converts to, keeping surround sound), the same choices as the player's menus, kept with the person's account.

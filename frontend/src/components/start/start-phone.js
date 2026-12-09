@@ -347,9 +347,9 @@ function ensurePage(launcher) {
       <div class="phone-all-tools"></div>
     </div>
     <div class="phone-all-find">
-      <label class="sr-only" for="phone-all-q">${t('stm.search', 'Search apps')}</label>
+      <label class="sr-only" for="phone-all-q">${t('stm.search_apps', 'Search apps')}</label>
       <svg class="ic phone-all-find-ico" aria-hidden="true"><use href="#i-search" /></svg>
-      <input id="phone-all-q" class="phone-all-q" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" placeholder="${t('stm.search', 'Search apps')}" />
+      <input id="phone-all-q" class="phone-all-q" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" placeholder="${t('stm.search_apps', 'Search apps')}" />
     </div>
     <div class="phone-all-results" hidden></div>
     <div class="phone-all-home"></div>

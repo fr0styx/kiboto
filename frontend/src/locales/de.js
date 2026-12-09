@@ -13471,6 +13471,7 @@ export default {
   "actapp.sp_sub": "Ihre Anmeldungen und Änderungen; Administratoren und Betrachter sehen die des ganzen Haushalts, die Speicherverwaltung die Dateiänderungen in freigegebenen Ordnern",
   "stm.button": "Start",
   "stm.search": "Apps, Einstellungen und Dateien suchen",
+  "stm.search_apps": "Apps suchen",
   "stm.results_label": "Ergebnisse",
   "stm.pinned": "Angeheftet",
   "stm.pinned_none": "Heften Sie Apps über ihr Menü hier an: Rechtsklick auf eine App oder Umschalt+F10.",

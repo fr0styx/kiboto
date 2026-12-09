@@ -13471,6 +13471,7 @@ export default {
   "actapp.sp_sub": "Tus inicios de sesión y cambios; los administradores y los observadores ven los de todo el hogar, la gestión de almacenamiento los cambios de archivos en carpetas compartidas",
   "stm.button": "Inicio",
   "stm.search": "Buscar apps, ajustes y archivos",
+  "stm.search_apps": "Buscar apps",
   "stm.results_label": "Resultados",
   "stm.pinned": "Ancladas",
   "stm.pinned_none": "Ancla apps aquí desde su menú: haz clic derecho en una app o pulsa Mayús+F10.",

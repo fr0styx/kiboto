@@ -206,6 +206,14 @@ describe('before the account is known', () => {
   });
 });
 
+describe('the All apps search', () => {
+  it('promises apps only, since it searches the app list (not settings or files)', async () => {
+    await show();
+    expect($('#phone-all-q').placeholder).toBe('Search apps');
+    expect($('label[for="phone-all-q"]').textContent).toBe('Search apps');
+  });
+});
+
 describe('the tab bar', () => {
   it('German fits: Settings is "System" on its tab, the registry gives the short name', async () => {
     await setLanguage('de');

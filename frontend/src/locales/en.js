@@ -13471,6 +13471,7 @@ export default {
   "actapp.sp_sub": "Your sign-ins and changes; administrators and Viewers see everyone’s, Storage admins the file changes in shared folders",
   "stm.button": "Start",
   "stm.search": "Search apps, settings and files",
+  "stm.search_apps": "Search apps",
   "stm.results_label": "Results",
   "stm.pinned": "Pinned",
   "stm.pinned_none": "Pin apps here from their menu: right-click an app, or press Shift+F10.",

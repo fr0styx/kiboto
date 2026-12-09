@@ -567,6 +567,7 @@ async def browse(
         from backend.confirmations import confirm_or_raise
 
         confirm_or_raise(request, principal, "folder.wake", path)
+    await asyncio.to_thread(own_home_made, path, principal)
     await asyncio.to_thread(check_user_path_access, path, principal, allow_list=True)
     view = (sort, order, hidden, fresh == "1")
     result = await asyncio.to_thread(cached_listing, path, dirs_only == "1", principal, view)
@@ -621,6 +622,27 @@ def _home_place(principal: AuthenticatedPrincipal | None) -> dict[str, Any] | No
     if not any(home.startswith(os.path.normpath(str(r)).rstrip("/") + "/") for r in ALLOWED_BROWSE_ROOTS):
         return None
     return {"name": os.path.basename(home), "path": home}
+
+
+def own_home_made(path: str, principal: AuthenticatedPrincipal | None) -> None:
+    """A person opening their own folder ("My files") that is not there yet gets it made, as every home
+    is (its own dataset or subvolume, owner and quota). An administrator set up with the machine is made
+    by no person creation and no first pool, so their My files opened on "not there any more" with New
+    folder greyed out. Only the person's own folder, only when it is missing; never another's."""
+    place = _home_place(principal)
+    if not place or not principal or os.path.normpath(str(path or "")) != place["path"]:
+        return
+    from backend.services import user_spaces
+
+    if os.path.lexists(place["path"]) or os.path.normpath(user_spaces.home_of(principal.username)) != place["path"]:
+        return
+    from backend.users_db import get_user_by_username
+
+    try:
+        person = get_user_by_username(principal.username) or {}
+        user_spaces.ensure_home(principal.username, int(person.get("storage_quota_bytes") or 0))
+    except (OSError, RuntimeError) as e:  # HomeWaits (no pool yet) is an OSError; RuntimeError: the door refused
+        logger.warning("[BROWSE] the own folder of %r could not be made: %s", principal.username, e)
 
 
 def _with_space(place: dict[str, Any]) -> dict[str, Any]:

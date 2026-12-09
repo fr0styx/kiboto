@@ -13471,6 +13471,7 @@ export default {
   "actapp.sp_sub": "你的登录和更改；管理员和只读用户能看到全家的记录，存储管理员能看到共享文件夹中的文件更改",
   "stm.button": "开始",
   "stm.search": "搜索应用、设置和文件",
+  "stm.search_apps": "搜索应用",
   "stm.results_label": "结果",
   "stm.pinned": "已固定",
   "stm.pinned_none": "从应用的菜单把它固定到这里：右键点击应用，或按 Shift+F10。",

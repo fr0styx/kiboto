@@ -13471,6 +13471,7 @@ export default {
   "actapp.sp_sub": "Vos connexions et modifications ; les administrateurs et les lecteurs voient celles de tout le foyer, la gestion du stockage les modifications de fichiers dans les dossiers partagés",
   "stm.button": "Démarrer",
   "stm.search": "Rechercher des applications, réglages et fichiers",
+  "stm.search_apps": "Rechercher des applications",
   "stm.results_label": "Résultats",
   "stm.pinned": "Épinglées",
   "stm.pinned_none": "Épinglez des applications ici depuis leur menu : clic droit sur une application, ou Maj+F10.",
