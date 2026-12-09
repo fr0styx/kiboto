@@ -272,6 +272,14 @@ class RansomwareGuard:
         return st
 
     def _save(self) -> None:
+        """The guard's file is the web process's: the root service only reads it (it builds the file
+        servers' settings with the freeze in them). Saved there at a fresh install's first start, it was
+        root's, the web process could no longer read it, and every settings copy failed."""
+        from backend import door
+
+        if door.inside():
+            logger.debug("[RansomwareGuard] The root service never writes the guard's file")
+            return
         try:
             atomic_write_json(self.state_file, self.state, indent=1)
         except OSError:
@@ -667,7 +675,12 @@ def frozen_on_disk(state_file: str = "") -> bool:
 
 
 def writes_frozen() -> bool:
-    """True while the guard has frozen writes on every share (M4, SEC-6)."""
+    """True while the guard has frozen writes on every share (M4, SEC-6). In the root service read
+    from the file each time (frozen_on_disk): the web process's guard writes it."""
+    from backend import door
+
+    if door.inside():
+        return frozen_on_disk()
     try:
         return get_guard().frozen
     except Exception:

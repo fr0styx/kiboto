@@ -1182,6 +1182,8 @@ Virtual machines: on phones a shutting-down machine's Turn off now button is no 
 
 After a whole-box restore on Kiboto OS, the restored administrators can do root work again (setting SSH keys, allowing an app full control) with their own password and code: the root service takes them from the restored settings. It does so only when an administrator it already knows allowed the restore, so bringing back settings from an uploaded backup or an off-site backup now asks for your own password on Kiboto OS.
 
+On Kiboto OS, settings copies to the pools and off-site no longer fail for good on a fresh install with "Permission denied": the root service could leave the ransomware guard's settings file as its own, which Kiboto could not read. The file is given back at the next start, and a settings copy that cannot read a file now says which one.
+
 ## v2.1.3 (2026-12-05)
 ### 🔒 A Start menu for everyone, Photos and Videos apps, and one record of who did what
 

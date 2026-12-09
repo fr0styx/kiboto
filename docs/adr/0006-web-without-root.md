@@ -205,6 +205,12 @@ where root acts (December 2026):
   door's next start after the restore was applied, uses up. The web process's word that a restore
   was applied is never enough: a web process that had been taken over could otherwise write
   administrators of its own (December 2026, `services/restore_permit.py`).
+- **The data folder stays the web process's.** What the door writes there with fsutil's atomic
+  writes is handed to the web user (its logs and Samba's private folder stay root's), the door reads
+  the ransomware guard's file and never writes it, and a plain root-owned file directly in the data
+  folder goes back to the web user at the door's start (never through a link or a second name). A
+  guard state the door saved at a fresh install's first start was root's, and every settings copy
+  failed on it (December 2026).
 
 ## Risks
 

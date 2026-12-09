@@ -705,13 +705,15 @@ class SambaEngine:
 
             glob += "\n" + SIDECAR_GLOBAL
         conf_lines = [glob]
+        from backend import door
         from backend.services import ip_block
-        from backend.services.ransomware_guard import get_guard
+        from backend.services.ransomware_guard import frozen_on_disk, get_guard
 
         blocked = [b["ip"] for b in ip_block.list_blocks()]
         if blocked:
             conf_lines.append(f"   hosts deny = {' '.join(blocked)}")  # M5
-        frozen = get_guard().frozen  # M4: every share read-only while frozen
+        # M4: every share read-only while frozen; the root service reads the guard's file, never writes it
+        frozen = frozen_on_disk() if door.inside() else get_guard().frozen
         conf_lines.append("")
 
         # Private folders (Batch 6): each signed-in person sees only their own as a share named after them.

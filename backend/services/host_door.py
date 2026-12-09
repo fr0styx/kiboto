@@ -2283,6 +2283,19 @@ def settle_at_start() -> list[str]:
     return done
 
 
+def data_files_to_web_user() -> bool:
+    """What the door writes in the data folder (fsutil's atomic writes) is the web process's from now
+    on, when the web process runs as its own user: a file root made there (the ransomware guard's
+    state at a fresh install's first start) could no longer be read by it. True when set."""
+    from backend import fsutil
+    from backend.services import web_user
+
+    if not web_user.is_on():
+        return False
+    fsutil.NEW_FILE_OWNER = web_user.data_file_owner
+    return True
+
+
 def roots_own_at_start() -> list[str]:
     """Samba's private folder (root's, 0700, or smbd does not start) and root's logs, given back to
     root before the door serves: updates before this handed them to the web user (web_user.keep_roots_own)."""
@@ -2367,6 +2380,7 @@ def main() -> int:
         web_user.ensure_elevation_marker()  # machines updated in place from before 2.1.2 too
     except (OSError, ImportError):
         logger.debug("[Door] ptrace_scope setup skipped", exc_info=True)
+    data_files_to_web_user()
     roots_own_at_start()
     _admin_verifiers_at_start()
     _places_at_start()

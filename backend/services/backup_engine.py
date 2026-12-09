@@ -269,11 +269,11 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
                         continue
                     except Exception as e:
                         logger.debug(f"[BACKUP] Snapshot of {rel_path} fell back to a copy: {e}")
-                z.write(file_path, rel_path)
+                _add_file(z, file_path, rel_path)
                 files.append(rel_path)
         room = max(0, MAX_MEMBER_COUNT - len(files) - 1)  # the manifest is one more member
         for file_path, rel_path in wallpapers[:room]:
-            z.write(file_path, rel_path)
+            _add_file(z, file_path, rel_path)
             files.append(rel_path)
         own_wallpapers.left_out += max(0, len(wallpapers) - room)
         manifest = {
@@ -297,6 +297,27 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
     out.write(encrypt_backup(data, passphrase))
     out.seek(0)
     return out
+
+
+class UnreadableSetting(OSError):
+    """A file of the data folder the settings copy could not read: never left out quietly (a restore
+    would lose that setting without a word), and named, so the next case says which one."""
+
+
+def _add_file(z: "zipfile.ZipFile", file_path: str, rel_path: str) -> None:
+    try:
+        z.write(file_path, rel_path)
+    except OSError as e:
+        why = e.strerror or type(e).__name__
+        try:
+            st = os.lstat(file_path)
+            if hasattr(os, "geteuid") and st.st_uid != os.geteuid():
+                why += f"; it belongs to user {st.st_uid}, and Kiboto runs as user {os.geteuid()}"
+        except OSError:
+            logger.debug("[BACKUP] %r is gone", rel_path)
+        raise UnreadableSetting(
+            e.errno, f"The settings copy could not read {rel_path} in the data folder ({why})"
+        ) from e
 
 
 def _seal_rclone() -> bool:

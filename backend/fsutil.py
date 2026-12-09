@@ -13,7 +13,7 @@ import stat
 import tempfile
 import threading
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from backend import legacy_names
@@ -55,6 +55,24 @@ def _fsync_dir(directory: str) -> None:
         os.close(dfd)
 
 
+# Who a file this process writes belongs to: (uid, gid), or None to keep it the writer's. The host door
+# sets it at its start (web_user.data_file_owner): a file root writes in Kiboto's data folder is the
+# web process's, which could otherwise no longer read it (ADR 0006). None everywhere else.
+NEW_FILE_OWNER: Callable[[str], tuple[int, int] | None] | None = None
+
+
+def _hand_over(tmp_path: str, path: str) -> None:
+    """The new temporary file given to the owner NEW_FILE_OWNER names for `path`, before it takes the
+    name. A file that can't be handed over stays the writer's (said in the log)."""
+    owner = NEW_FILE_OWNER(path) if NEW_FILE_OWNER else None
+    if not owner:
+        return
+    try:
+        os.chown(tmp_path, *owner)
+    except OSError as e:
+        logger.warning("fsutil: %r stays its writer's: %s", path, e)  # %r: no forged log lines
+
+
 def atomic_write_json(path: str, data: Any, indent: int | None = None) -> None:
     """Write JSON to `path` atomically (temp file + fsync + os.replace).
 
@@ -78,6 +96,7 @@ def atomic_write_json(path: str, data: Any, indent: int | None = None) -> None:
             json.dump(data, f, indent=indent)
             f.flush()
             os.fsync(f.fileno())
+        _hand_over(tmp_path, path)
         os.replace(tmp_path, path)
         _fsync_dir(directory)  # the rename itself survives a power cut (NARC-7)
         now = time.time()
@@ -134,6 +153,7 @@ def atomic_write_text(path: str, text: str, mode: int = 0o644) -> None:
             f.flush()
             os.fsync(f.fileno())
         os.chmod(tmp_path, mode)
+        _hand_over(tmp_path, path)
         os.replace(tmp_path, path)
     except BaseException:
         if os.path.exists(tmp_path):

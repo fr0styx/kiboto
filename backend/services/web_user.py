@@ -131,6 +131,23 @@ def _web_uid() -> int | None:
         return None
 
 
+def data_file_owner(path: str, data_dir: str = "") -> tuple[int, int] | None:
+    """The web user's (uid, gid) for a file root writes in Kiboto's data folder (fsutil.NEW_FILE_OWNER,
+    set in the host door): the web process owns that folder and reads what is in it. None for a file
+    outside it, for root's own there (its logs, Samba's private folder), and where there is no web user."""
+    from backend import config
+
+    data = os.path.realpath(data_dir or config.DATA_DIR)
+    folder = os.path.realpath(os.path.dirname(os.path.abspath(path)))  # the file itself may not be there yet
+    if folder != data and not folder.startswith(data + os.sep):
+        return None
+    rel = os.path.relpath(os.path.join(folder, os.path.basename(path)), data).split(os.sep)
+    if (len(rel) == 1 and is_roots_log(rel[0])) or tuple(rel[:2]) == SAMBA_PRIVATE:
+        return None
+    uid = _web_uid()
+    return None if uid is None else (uid, _web_gid())
+
+
 def keep_roots_own(data_dir: str) -> list[str]:
     """What root keeps in the data folder goes back to root, at every start of the door and after the
     first hand-over: Samba's private folder (password databases, machine secrets) and its msg.sock,
@@ -143,11 +160,38 @@ def keep_roots_own(data_dir: str) -> list[str]:
     except OSError:
         return []
     try:
-        done = _samba_folder_to_web(top) + _samba_private_to_root(top) + _logs_to_root(top)
+        done = _samba_folder_to_web(top) + _samba_private_to_root(top) + _logs_to_root(top) + _data_files_to_web(top)
     finally:
         os.close(top)
     if done:
         logger.warning("[WebUser] Owners put right: %s", ", ".join(done[:10]))
+    return done
+
+
+def _data_files_to_web(top: int) -> list[str]:
+    """The plain files directly in the data folder that root made (the ransomware guard's state, saved
+    by the host door at a fresh install's first start) go back to the web user: it could no longer
+    read them, and every settings copy, which reads the whole data folder, failed. Never a link, a
+    pipe or a file with a second name; root's logs stay root's. Only while the web process runs as
+    its own user (as root, Kiboto writes its files as root itself)."""
+    uid = _web_uid()
+    if uid is None or not is_on():
+        return []
+    done = []
+    for name in sorted(n for n in os.listdir(top) if not is_roots_log(n)):
+        try:
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=top)
+        except OSError:
+            continue  # a link (O_NOFOLLOW), or gone
+        try:
+            st = os.fstat(fd)
+            if stat.S_ISREG(st.st_mode) and st.st_nlink == 1 and st.st_uid == 0:
+                os.fchown(fd, uid, _web_gid())
+                done.append(name)
+        except OSError as e:
+            logger.warning("[WebUser] %s stays as it is: %s", name, e)
+        finally:
+            os.close(fd)
     return done
 
 
