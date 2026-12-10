@@ -171,9 +171,7 @@ def test_a_tag_also_tries_an_update_and_revert_through_the_root_service():
     assert "KIBOTO_ACCEPT_MAIN_BUILDS=1" in step and "UPDATE_SIGNATURES=off" in step  # a test machine only
     with open(WORKFLOW, encoding="utf-8") as f:
         wf = f.read()
-    assert "KB_OS_UPDATE: ${{ (inputs.update || (!inputs.fast && !inputs.from_last_release)) && '1' || '0' }}" in wf
-    with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
-        assert yaml.safe_load(f)["jobs"]["os-install"]["with"]["update"] == "${{ github.ref != 'refs/heads/main' }}"
+    assert "KB_OS_UPDATE: ${{ (inputs.fast || inputs.from_last_release) && '0' || '1' }}" in wf
 
 
 def test_revert_waits_until_the_update_helper_has_let_go():

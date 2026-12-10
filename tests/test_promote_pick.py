@@ -20,7 +20,7 @@ def _iso(days_ago):
 
 def _pick(tmp_path, releases, want="", skip="false", hold="", event="", today=""):
     with open(WF, encoding="utf-8") as f:
-        steps = yaml.safe_load(f)["jobs"]["promote"]["steps"]
+        steps = yaml.safe_load(f)["jobs"]["pick"]["steps"]
     script = next(s for s in steps if s.get("id") == "pick")["run"].replace("${{ github.repository }}", "o/r")
     tmp_path.mkdir(exist_ok=True)
     bindir = tmp_path / "bin"
@@ -101,5 +101,5 @@ def test_the_workflow_has_no_soak_and_no_train():
     with open(WF, encoding="utf-8") as f:
         wf = yaml.safe_load(f)
     assert wf["env"]["SOAK_DAYS"] == "0"
-    script = next(s for s in wf["jobs"]["promote"]["steps"] if s.get("id") == "pick")["run"]
+    script = next(s for s in wf["jobs"]["pick"]["steps"] if s.get("id") == "pick")["run"]
     assert "train_day" not in script and "TRAIN_TODAY" not in script

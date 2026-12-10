@@ -186,12 +186,14 @@ jobs:
       - name: Run Pytest Shard with Coverage
         env:
           COVERAGE_CORE: sysmon
-          COVERAGE_FILE: .coverage.shard-${{ matrix.shard }}
+          COVERAGE_FILE: cov-shards/shard-${{ matrix.shard }}.coverage
           KIBOTO_OWN_RCLONE_IN_CI: "1"
+          KIBOTO_PYTEST_SHARD: ${{ matrix.shard }}/4
+          PYTHONPATH: .
         run: |
           set -o pipefail
-          mapfile -t shard_files < <(python scripts/pytest_shard.py ${{ matrix.shard }}/4)
-          if ! pytest -n 4 --dist loadgroup --cov=backend --cov=app --cov-report= -q -rfEs "${shard_files[@]}" 2>&1 | tee /tmp/kb-unit.log; then
+          mkdir -p cov-shards
+          if ! pytest -p scripts.pytest_shard -n 4 --dist loadgroup --cov=backend --cov=app --cov-report= -q -rfEs 2>&1 | tee /tmp/kb-unit.log; then
             body=$( (grep -E '^(FAILED|ERROR)|^E  ' /tmp/kb-unit.log | tail -n 40) | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
             echo "::error title=Unit tests (${{ matrix.shard }}/4)::$body"
             exit 1
@@ -201,7 +203,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-shard-${{ matrix.shard }}
-          path: .coverage.shard-${{ matrix.shard }}
+          path: cov-shards/shard-${{ matrix.shard }}.coverage
           if-no-files-found: error
           retention-days: 1
 
@@ -248,15 +250,15 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: coverage-shard-*
-          path: .
+          path: cov-shards
           merge-multiple: true
 
       - name: Combine coverage and enforce floor
         # OPS-16: coverage may not drop below the floor (raise it as coverage grows); the generated
         # response models are left out (pyproject [tool.coverage.run], NARC-4)
         run: |
-          test "$(ls .coverage.shard-* | wc -l)" -eq 4
-          coverage combine .coverage.shard-*
+          test "$(ls cov-shards/shard-*.coverage | wc -l)" -eq 4
+          coverage combine cov-shards/shard-*.coverage
           coverage xml
           if ! coverage report --fail-under=81 --skip-covered; then
             echo "::error title=Unit tests::Coverage fell below 81% floor"
@@ -337,11 +339,12 @@ jobs:
         env:
           TESTING: "1"
           KIBOTO_NEEDS_GPGV: "1"  # the rclone signature test may not skip here
+          KIBOTO_PYTEST_SHARD: ${{ matrix.shard }}/2
+          PYTHONPATH: .
         run: |
           set -o pipefail
           VENV="$HOME/.cache/kb-deb13-venv"
-          mapfile -t shard_files < <("$VENV/bin/python" scripts/pytest_shard.py ${{ matrix.shard }}/2)
-          if ! "$VENV/bin/python" -m pytest -n 4 --dist loadgroup -p no:cacheprovider -q -rfE -o addopts= --deselect tests/test_rag_eval_baseline.py::test_search_stays_fast "${shard_files[@]}" 2>&1 | tee /tmp/kb-unit-debian.log; then
+          if ! "$VENV/bin/python" -m pytest -p scripts.pytest_shard -n 4 --dist loadgroup -p no:cacheprovider -q -rfE -o addopts= --deselect tests/test_rag_eval_baseline.py::test_search_stays_fast 2>&1 | tee /tmp/kb-unit-debian.log; then
             body=$( (grep -E '^(FAILED|ERROR)|^E  ' /tmp/kb-unit-debian.log | tail -n 40) | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
             echo "::error title=Unit tests on Debian 13's Python (${{ matrix.shard }}/2)::$body"
             exit 1
@@ -1316,11 +1319,9 @@ jobs:
     uses: ./.github/workflows/os-install.yml
     with:
       early: true
-      # Start from a prepared disk when one matches this exact install.sh + Debian image (any change
-      # to install.sh misses cache and runs a fresh install from scratch). Version tags also run the
-      # update-and-revert trial (update: true), and promote.yml runs a full from-scratch ISO install.
-      fast: true
-      update: ${{ github.ref != 'refs/heads/main' }}
+      # main: start from a disk with ZFS already built, when one fits this install.sh; a version tag
+      # always installs from a fresh Debian (and so does any run after install.sh changed)
+      fast: ${{ github.ref == 'refs/heads/main' }}
 
   # Refreshes the prepared Debian 13 disk cache on main without blocking publish/deploy on a cache miss
   # (on a cache hit this exits in ~8 s).

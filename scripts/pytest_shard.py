@@ -9,9 +9,11 @@ Files sharing a ``pytest.mark.xdist_group("...")`` marker are kept in the
 same shard so ``pytest-xdist --dist loadgroup`` parses shared fixtures (such
 as ``tests/source_trees.py``) only once instead of once per shard.
 
-Usage:
+Can be used either as a CLI or directly as a pytest plugin (avoiding O(N^2)
+collection overhead from passing hundreds of explicit file arguments):
+
+    KIBOTO_PYTEST_SHARD=2/4 pytest -p scripts.pytest_shard -n 4 ...
     python scripts/pytest_shard.py 2/4
-    python scripts/pytest_shard.py 2 4
 """
 
 from __future__ import annotations
@@ -25,6 +27,9 @@ ROOT = Path(__file__).resolve().parent.parent
 TESTS_DIR = ROOT / "tests"
 _XDIST_GROUP_RE = re.compile(r'xdist_group\(\s*["\']([^"\']+)["\']\s*\)')
 _TEST_DEF_RE = re.compile(r"^\s*(?:async\s+)?def\s+test_", re.M)
+
+# Cached set of absolute POSIX paths allowed for the active KIBOTO_PYTEST_SHARD.
+_ALLOWED_PATHS: frozenset[str] | None = None
 
 
 def parse_shard(spec: str) -> tuple[int, int]:
@@ -102,6 +107,33 @@ def plan_shards(files: list[str], count: int, root: Path = ROOT) -> list[list[st
     for shard in shards:
         shard.sort()
     return shards
+
+
+def _allowed_for_env() -> frozenset[str] | None:
+    global _ALLOWED_PATHS
+    spec = os.environ.get("KIBOTO_PYTEST_SHARD", "").strip()
+    if not spec:
+        return None
+    if _ALLOWED_PATHS is None:
+        index, count = parse_shard(spec)
+        files = list_unit_test_files()
+        chosen = plan_shards(files, count)[index - 1]
+        _ALLOWED_PATHS = frozenset((ROOT / rel).resolve().as_posix() for rel in chosen)
+    return _ALLOWED_PATHS
+
+
+def pytest_ignore_collect(collection_path: Path, config: object) -> bool | None:
+    """Skip test files outside the active ``KIBOTO_PYTEST_SHARD`` in O(1)."""
+    allowed = _allowed_for_env()
+    if allowed is None:
+        return None
+    p = Path(str(collection_path))
+    if p.is_dir():
+        return None
+    name = p.name
+    if name.startswith("test_") and name.endswith(".py"):
+        return p.resolve().as_posix() not in allowed
+    return None
 
 
 def main(argv: list[str] | None = None) -> int:

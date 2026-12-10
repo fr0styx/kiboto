@@ -44,11 +44,6 @@ on:
         required: false
         type: boolean
         default: false
-      update:
-        description: "Also try an update to the same build and Revert through the root service (release tags)"
-        required: false
-        type: boolean
-        default: false
       prepare_only:
         description: "Only build and cache the prepared Debian 13 disk if missing, without running the install check"
         required: false
@@ -165,8 +160,8 @@ jobs:
         env:
           IMAGE_REF: ${{ steps.build.outputs.image }}
           KB_OS_PREPARED: ${{ steps.prepared.outputs.cache-hit == 'true' && format('{0}/prepared.qcow2', github.workspace) || '' }}
-          # a version tag (inputs.update) and a non-fast manual run also try an update and Revert
-          KB_OS_UPDATE: ${{ (inputs.update || (!inputs.fast && !inputs.from_last_release)) && '1' || '0' }}
+          # a version tag and a run by hand also try an update and Revert; main stays fast
+          KB_OS_UPDATE: ${{ (inputs.fast || inputs.from_last_release) && '0' || '1' }}
           KB_OS_FROM: ${{ steps.from.outputs.image }}
           KB_OS_SECURE_BOOT: ${{ inputs.secure_boot && '1' || '0' }}
           # early: QEMU from the last published main build; the build to install is waited for once
