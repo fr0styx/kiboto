@@ -1093,9 +1093,6 @@ class AuthenticatedPrincipal:
     def has_any_scope(self, *scopes: str) -> bool:
         return any(self.has_scope(s) for s in scopes)
 
-    def has_all_scopes(self, *scopes: str) -> bool:
-        return all(self.has_scope(s) for s in scopes)
-
     def __repr__(self) -> str:
         return f"<AuthenticatedPrincipal username={self.username} role={self.role_id} scopes={self.scopes}>"
 

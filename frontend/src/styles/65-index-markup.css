@@ -67,7 +67,6 @@
 #notif-mark-read { background:none; border:none; color:var(--lt-ink-brand, var(--brand)); cursor:pointer; font-size:var(--kb-fs-xs); font-weight:600; padding:2px 4px; }
 #notif-filter-bar .ixnfb-button1 { padding:2px 10px; font-size:var(--kb-fs-xs); font-weight:700; border-radius:12px; border:1px solid transparent; background:transparent; color:var(--crit); cursor:pointer; }
 #notif-filter-bar .ixnfb-button2 { padding:2px 10px; font-size:var(--kb-fs-xs); font-weight:700; border-radius:12px; border:1px solid transparent; background:transparent; color:var(--warn); cursor:pointer; }
-#notif-filter-bar .ixnfb-button3 { padding:2px 10px; font-size:var(--kb-fs-xs); font-weight:700; border-radius:12px; border:1px solid transparent; background:transparent; color:var(--lt-t-93c5fdff, #93c5fd); cursor:pointer; }
 #modal-remote-title .ixmrt-svg1 { width: 16px; height: 16px; color: var(--lt-ink-brand, var(--brand)); }
 #cloud-remote-window #new-remote-form .ixnrf-div1 { padding-top: 4px; } /* over .remote-form-section:not(:first-child) */
 #new-remote-auto-mount { width: 16px; height: 16px; accent-color: var(--ok2, #22c55e); }

@@ -164,13 +164,6 @@
   border-style: dashed;
 }
 
-.chassis-bay-slot.empty .bay-icon {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  opacity: 0.5;
-}
-
 .chassis-bay-slot.strobe-active {
   animation: locateStrobe 0.45s ease-in-out infinite alternate !important;
 }
@@ -332,7 +325,6 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-
 /* M.2 Motherboard Twin */
 .m2-motherboard-twin {
   margin-top: 14px;
@@ -406,97 +398,11 @@
 }
 
 /* S.M.A.R.T. Velocity Sparkline */
-.smart-sparkline-svg {
-  width: 100%;
-  height: 48px;
-  overflow: visible;
-}
 
 /* Storage Topology Tree */
 .storage-topology-tree {
   width: 100%;
   padding: 10px;
   box-sizing: border-box;
-}
-
-.topo-root-node {
-  background: rgba(18, 24, 34, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 10px;
-  padding: 12px;
-}
-
-.topo-root-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--kb-fs-xs);
-  font-weight: 800;
-  color: #fff;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  padding-bottom: 8px;
-  margin-bottom: 10px;
-}
-
-.topo-root-badge {
-  margin-left: auto;
-  font-size: var(--kb-fs-xs);
-  font-weight: 700;
-  background: rgba(59, 245, 139, 0.15);
-  border: 1px solid rgba(59, 245, 139, 0.4);
-  color: var(--ok, #3bf58b);
-  padding: 2px 6px;
-  border-radius: 4px;
-}
-
-.topo-branches {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.topo-branch-label {
-  font-size: var(--kb-fs-xs);
-  font-weight: 700;
-  color: var(--muted, #78838f);
-  margin-bottom: 6px;
-}
-
-.topo-disk-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.topo-disk-pill {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
-  padding: 4px 8px;
-  font-size: var(--kb-fs-xs);
-  font-weight: 600;
-}
-
-.topo-disk-pill.role-parity {
-  border-color: rgba(245, 183, 49, 0.5);
-  background: rgba(245, 183, 49, 0.08);
-}
-
-.topo-disk-pill.role-parity .topo-role {
-  color: var(--warn, #f5b731);
-  font-weight: 800;
-}
-
-.topo-disk-pill.role-cache {
-  border-color: rgba(192, 132, 252, 0.5);
-  background: rgba(192, 132, 252, 0.08);
-}
-
-.topo-disk-pill.role-cache .topo-role {
-  color: #c084fc;
-  font-weight: 800;
 }
 

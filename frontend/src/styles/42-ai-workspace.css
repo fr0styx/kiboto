@@ -47,16 +47,6 @@
   box-sizing: border-box !important;
 }
 
-#mgmt-pane-ai-chat .ai-chat-card-container {
-  flex: 1 !important;
-  height: 100% !important;
-  min-height: 0 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 10px !important;
-  box-sizing: border-box !important;
-}
-
 #mgmt-pane-ai-chat .ai-chat-header-row {
   flex-shrink: 0 !important;
 }
@@ -112,7 +102,6 @@
 .ai-rag-initial-placeholder {
   animation: fadeIn 0.25s ease;
 }
-
 
 /* Sentences the sources do not back up (AI-1) */
 .ai-unsupported { font-size: var(--kb-fs-xs, 12px); color: var(--muted); }

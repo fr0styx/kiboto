@@ -342,12 +342,3 @@ def write_seed(path: str, files: dict[str, bytes], run=None) -> str:
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
     return path
-
-
-def seed_digest(files: dict[str, bytes]) -> str:
-    """A short fingerprint of what the seed says, kept with the machine (never the password)."""
-    h = hashlib.sha256()
-    for name in sorted(files):
-        if name != "user-data":
-            h.update(files[name])
-    return base64.urlsafe_b64encode(h.digest()[:9]).decode()

@@ -871,13 +871,6 @@ export function saveDesktopThemeToServer(_theme, _customAccent) {
   return saveLookToAccount(loadLook());
 }
 
-export async function saveThemeToServer(theme, customAccent, textClarity) {
-  saveDesktopThemeToServer(theme, customAccent);
-  if (textClarity !== undefined && textClarity !== null) {
-    saveLcdThemeToServer(theme, customAccent, textClarity);
-  }
-}
-
 const THEME_NAMES = { lagoon: 'Lagoon', fjord: 'Fjord', moss: 'Moss', heather: 'Heather', canyon: 'Canyon' };
 const MODE_NAMES = { dark: 'Dark', light: 'Light', auto: 'Auto', sun: 'By sunset' };
 

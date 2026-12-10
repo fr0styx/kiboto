@@ -1205,13 +1205,6 @@ async def websocket_docker_terminal(websocket: WebSocket, container_id: str):
     await stream_container_terminal(websocket, container_id, shell=shell)
 
 
-class DockerContainerDeleteRequest(BaseModel):
-    force: bool = False
-    remove_volumes: bool = False
-    remove_image: bool = False
-    archive_data: bool = True
-
-
 @router.delete(
     "/docker/containers/{container_id}",
     dependencies=[

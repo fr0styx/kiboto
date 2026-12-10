@@ -546,7 +546,6 @@
 .away-section { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; }
 /* slow mode: no hardware virtualization (VMs decision 4 a) */
 .vm-slow-note { margin-top: 3px; font-size: var(--kb-fs-xs); font-weight: 600; color: var(--kb-text-warn); }
-.vm-slow-fix { margin-top: 6px; font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.45; }
 /* drive replacement guide (audit A11) */
 .bay-guide-btn { min-height: 32px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--kb-line-12); background: transparent; color: var(--kb-text-accent); font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; }
 .bay-guide-btn:hover, .bay-guide-btn:focus-visible { border-color: var(--kb-text-accent); }
@@ -1280,7 +1279,6 @@ dialog.drive-guide::backdrop {
   .pw-live .ups-flow-card { width: 100%; box-sizing: border-box; }
   #ups-cockpit-config-section { grid-template-columns: minmax(0, 1fr) !important; }
 }
-
 
 /* Settings window: one design language for the plain elements the pages draw themselves (fields,
    checkboxes, fieldsets, links that act as buttons), so no page falls back to the browser's look */

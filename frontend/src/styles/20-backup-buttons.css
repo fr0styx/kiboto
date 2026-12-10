@@ -474,20 +474,6 @@
   color: var(--muted);
 }
 
-.btn-docker-inspect {
-  background: var(--lt-b-33cdb81a, rgba(51, 205, 184, 0.1));
-  border: 1px solid var(--lt-r-33cdb84c, rgba(51, 205, 184, 0.3));
-  color: var(--lt-ink-brand, var(--accent-cyan, #33cdb8));
-  transition: 0.15s ease;
-  transition-property: background, border-color, color, box-shadow, opacity, transform;
-}
-
-.btn-docker-inspect:hover {
-  background: var(--lt-b-33cdb840, rgba(51, 205, 184, 0.25));
-  box-shadow: 0 0 10px rgba(var(--c-primary-rgb), 0.35);
-  color: var(--kb-text-strong);
-}
-
 .btn-docker-name-link {
   transition: color 0.15s ease, text-shadow 0.15s ease;
 }
@@ -552,7 +538,6 @@
   color: var(--kb-text-strong);
   font-weight: 700;
 }
-
 
 /* Hub Grid View */
 .management-hub-grid {
@@ -736,20 +721,6 @@
   margin-top: 4px;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 @media (max-width: 600px) {
   .management-hub-grid {
     grid-template-columns: minmax(0, 1fr); /* never wider than the screen (German Overview, 17 Nov) */
@@ -758,7 +729,6 @@
     display: none !important;
   }
 }
-
 
 /* Sharing-protocol pills: live state (UX-4) */
 .proto-pill { font-size: var(--kb-fs-xs); border: 1px solid var(--kb-line-12); color: var(--muted); background: transparent; }

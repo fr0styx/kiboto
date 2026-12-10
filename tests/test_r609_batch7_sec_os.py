@@ -227,18 +227,13 @@ def test_luks_current_key_wiring_offline_bundle_and_ovmf_vars_snapshot(tmp_path,
 
 
 def test_batch7_diffcov_helpers_dirfd_copy_sandbox_users_and_payload_validation(tmp_path, monkeypatch):
-    # 1) _copy_into_dirfd + _unlink_in_dirfd cover files, subdirectories, and symlinks
-    src_dir = tmp_path / "src"
-    (src_dir / "nested").mkdir(parents=True)
-    (src_dir / "nested" / "f.txt").write_text("data", encoding="utf-8")
-    os.symlink("f.txt", src_dir / "nested" / "ln")
+    # 1) _unlink_in_dirfd removes nested directories and symlinks safely
     dst_dir = tmp_path / "dst"
-    dst_dir.mkdir()
+    (dst_dir / "nested").mkdir(parents=True)
+    (dst_dir / "nested" / "f.txt").write_text("data", encoding="utf-8")
+    os.symlink("f.txt", dst_dir / "nested" / "ln")
     dst_fd = os.open(dst_dir, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        afr._copy_into_dirfd(str(src_dir / "nested"), dst_fd, "nested")
-        assert (dst_dir / "nested" / "f.txt").read_text(encoding="utf-8") == "data"
-        assert os.path.islink(dst_dir / "nested" / "ln")
         afr._unlink_in_dirfd(dst_fd, "nested")
         assert not (dst_dir / "nested").exists()
     finally:

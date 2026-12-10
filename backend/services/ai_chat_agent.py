@@ -260,67 +260,6 @@ AVAILABLE_NAS_TOOLS: list[dict[str, Any]] = [
 # ============================================================================
 
 
-class GetSystemTelemetryArgs(BaseModel):
-    pass
-
-
-class GetDisksArgs(BaseModel):
-    pass
-
-
-class GetFanThermalStatusArgs(BaseModel):
-    pass
-
-
-class SetFanProfileArgs(BaseModel):
-    profile: str = Field(description="Target acoustic fan profile: auto, quiet, balanced, performance, or full")
-    zero_rpm_enabled: bool | None = Field(
-        default=None, description="Whether Zero-RPM standby mode is allowed for HDD fans"
-    )
-
-
-class ListDockerContainersArgs(BaseModel):
-    limit: int = Field(default=40, ge=1, le=100, description="Max containers to return")
-
-
-class ControlDockerContainerArgs(BaseModel):
-    container: str = Field(description="Container name or ID to control")
-    action: str = Field(default="restart", description="Action to execute: start, stop, or restart")
-
-
-class SearchNasKnowledgeArgs(BaseModel):
-    query: str = Field(description="Search terms or natural language question")
-    folder_path: str | None = Field(
-        default=None, description="Optional folder path to restrict search or aggregate all context"
-    )
-    mode: str | None = Field(
-        default="targeted", description="targeted (relevant chunks) or comprehensive (full folder aggregation)"
-    )
-
-
-class TriggerAiSyncArgs(BaseModel):
-    action: str = Field(default="start", description="Action: start, pause, resume, or stop")
-
-
-class BrowseInternetArgs(BaseModel):
-    query: str = Field(description="Search query to verify on Wikipedia or the public web")
-    max_results: int = Field(default=5, ge=1, le=10, description="Max web sources to return")
-
-
-class CalculateArgs(BaseModel):
-    expression: str = Field(
-        description="Mathematical expression, arithmetic problem, percentage, or unit conversion formula to calculate (e.g. '67 + 20', '15% of 80', '16 TB to TiB')"
-    )
-
-
-class GetStorageStatusArgs(BaseModel):
-    pass
-
-
-class GetNetworkStatusArgs(BaseModel):
-    pass
-
-
 OPENAI_TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "type": "function",

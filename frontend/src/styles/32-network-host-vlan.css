@@ -25,52 +25,6 @@
   }
 }
 
-.canary-countdown-wrap {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  margin: 6px 0;
-}
-
-.canary-timer-circle {
-  width: 110px;
-  height: 110px;
-  border-radius: 50%;
-  border: 3px solid rgba(245, 158, 11, 0.4);
-  box-shadow: 0 0 25px rgba(245, 158, 11, 0.25), inset 0 0 15px rgba(245, 158, 11, 0.15);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  background: var(--kb-shade-40);
-  transition: border-color 0.3s ease, box-shadow 0.3s ease;
-}
-
-.canary-timer-circle.danger {
-  border-color: rgba(239, 68, 68, 0.8);
-  box-shadow: 0 0 25px rgba(239, 68, 68, 0.4), inset 0 0 15px rgba(239, 68, 68, 0.2);
-}
-
-.canary-digits {
-  font-size: 34px;
-  font-weight: 800;
-  font-family: var(--font-mono);
-  line-height: 1;
-  color: var(--kb-text-warn);
-}
-
-.canary-timer-circle.danger .canary-digits {
-  color: var(--kb-text-crit);
-}
-
-.canary-unit {
-  font-size: var(--kb-fs-xs);
-  font-weight: 800;
-  letter-spacing: 1px;
-  color: var(--muted);
-  margin-top: 4px;
-}
-
 .net-proto-btn {
   min-width: 0;
   white-space: normal; /* a long word in another language wraps instead of being cut on a phone */

@@ -684,7 +684,6 @@
   border-top: 1px solid var(--kb-line-6);
 }
 
-
 /* Micro screw corner icons removed per user request */
 .chassis-screws,
 .chassis-screw-head {
@@ -692,8 +691,5 @@
   visibility: hidden !important;
   opacity: 0 !important;
   pointer-events: none !important;
-}
-.chassis-screws::after {
-  display: none !important;
 }
 

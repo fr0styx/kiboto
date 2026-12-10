@@ -485,6 +485,3 @@ export function confirmTextFor(info = {}) {
     options: { destructive, okText: t(`confirm.${k}.title`, title), allowHtml: false },
   };
 }
-
-export const CONFIRM_ACTIONS = ACTIONS;
-export const confirmKey = key;

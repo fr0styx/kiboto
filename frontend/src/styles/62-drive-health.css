@@ -16,7 +16,6 @@
 .dh-card-meta, .dh-sub, .dh-when, .dh-hint { color: var(--muted); font-size: var(--kb-fs-xs, 12px); }
 .dh-card-summary { font-size: 13px; }
 .dh-asleep { margin-left: 6px; padding: 0 6px; border-radius: 6px; background: var(--track); font-size: var(--kb-fs-xs); }
-.dh-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: var(--muted); }
 .dh-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; border: 1.5px solid transparent; font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; background: var(--track); color: var(--kb-text); }
 /* the word always beside the colour: Healthy green, Keep an eye on it an amber outline, Replace soon filled
    amber (both amber on purpose, SET-09), red only for failing or too hot, Asleep grey, Can't read dashed */
@@ -62,7 +61,6 @@
 }
 
 /* Drive Health revamp: the fleet line, the outlook notes, the schedule and the history charts */
-.dh-fleet-line { margin: 0 0 var(--kb-space-2); font-size: var(--kb-fs-xs); color: var(--muted); }
 .dh-schedule { margin: var(--kb-space-1) 0 var(--kb-space-2); font-size: var(--kb-fs-xs); color: var(--muted); }
 .dh-schedule:empty { display: none; }
 .dh-life { margin: var(--kb-space-1) 0 0; font-size: var(--kb-fs-sm); }
@@ -97,7 +95,6 @@
 .dh-notes-edit { margin-top: 8px; }
 .dh-ack { margin-top: 6px; font-size: var(--kb-fs-xs, 12px); color: var(--muted); }
 .dh-finding .btn-pill-toggle[data-dh-ack] { margin-left: 8px; }
-.dh-compare-open { margin-top: 8px; }
 .dh-compare-table th, .dh-compare-table td { padding: 6px 8px; border-bottom: 1px solid var(--track); vertical-align: middle; }
 .dh-compare-table thead th { white-space: nowrap; }
 .dh-sort { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -122,7 +119,6 @@ th[aria-sort] .dh-sort { text-decoration: underline; text-underline-offset: 3px;
 
 /* Drive Health rebuild: the head card (sentence, what to do, score, risk, model, forecast, warranty) */
 .dh-card-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.dh-card-score { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
 .dh-back { display: none; }
 .dh-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--kb-space-3); align-items: start; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--track); }
 .dh-sentence { margin: 0; font-size: var(--kb-fs-lg, 16px); font-weight: 700; }

@@ -156,16 +156,6 @@ def _exif_segment(data: bytes | bytearray) -> tuple[int, int] | None:
     return None
 
 
-def jpeg_orientation(data: bytes | bytearray) -> int:
-    seg = _exif_segment(data)
-    if seg is None:
-        return 1
-    try:
-        return tiff_orientation(data, seg[0] + 10)[0]
-    except (ValueError, struct.error):
-        return 1
-
-
 def _new_exif(value: int) -> bytes:
     tiff = b"MM\0\x2a\0\0\0\x08" + struct.pack(">H", 1) + struct.pack(">HHIH", _ORIENTATION, 3, 1, value) + b"\0\0"
     body = b"Exif\0\0" + tiff + b"\0\0\0\0"

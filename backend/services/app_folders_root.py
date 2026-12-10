@@ -126,82 +126,8 @@ def _safe_nonroot_ids(uid: int, gid: int) -> tuple[int, int]:
     return safe_uid, safe_gid
 
 
-def _copy_into_dirfd(src_path: str, dir_fd: int, name: str) -> None:
-    """Cross-filesystem fallback that writes `src_path` into `dir_fd/name` using O_NOFOLLOW + fchown."""
-    st = os.lstat(src_path)
-    uid, gid = _safe_nonroot_ids(st.st_uid, st.st_gid)
-    mode = st.st_mode & 0o777
-    if stat.S_ISLNK(st.st_mode):
-        os.symlink(os.readlink(src_path), name, dir_fd=dir_fd)
-        with contextlib.suppress(OSError):
-            os.chown(name, uid, gid, dir_fd=dir_fd, follow_symlinks=False)
-        return
-    if stat.S_ISDIR(st.st_mode):
-        os.mkdir(name, mode=0o700, dir_fd=dir_fd)
-        child_fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0), dir_fd=dir_fd)
-        try:
-            for sub in os.listdir(src_path):
-                _copy_into_dirfd(os.path.join(src_path, sub), child_fd, sub)
-            os.fchmod(child_fd, mode)
-            with contextlib.suppress(PermissionError):
-                os.fchown(child_fd, uid, gid)
-        finally:
-            os.close(child_fd)
-        return
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    dst_fd = os.open(name, flags, mode, dir_fd=dir_fd)
-    try:
-        with open(src_path, "rb") as src_f, os.fdopen(dst_fd, "wb") as dst_f:
-            dst_fd = -1
-            shutil.copyfileobj(src_f, dst_f)
-            dst_f.flush()
-            os.fchmod(dst_f.fileno(), mode)
-            with contextlib.suppress(PermissionError):
-                os.fchown(dst_f.fileno(), uid, gid)
-    finally:
-        if dst_fd >= 0:
-            os.close(dst_fd)
-
-
 STAGE_PREFIX = ".kiboto-restore-"
 ASIDE_PREFIX = ".kiboto-replaced-"
-
-
-def _place_into_dirfd(src_path: str, dir_fd: int, name: str) -> None:
-    """Moves `src_path` into `dir_fd/name`. An entry already there is first renamed aside and only
-    removed once the new one is in place; if the move fails it is put back. Across filesystems the
-    new entry is copied under a temporary name first, so a failed copy never costs the old one."""
-    aside = ""
-    try:
-        os.lstat(name, dir_fd=dir_fd)
-        aside = ASIDE_PREFIX + secrets.token_hex(8)
-        os.rename(name, aside, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
-    except FileNotFoundError:
-        aside = ""
-    placed = False
-    try:
-        try:
-            os.rename(src_path, name, dst_dir_fd=dir_fd)
-        except OSError as exc:
-            if exc.errno != errno.EXDEV:
-                raise
-            tmp = STAGE_PREFIX + "copy-" + secrets.token_hex(8)
-            copied = False
-            try:
-                _copy_into_dirfd(src_path, dir_fd, tmp)
-                copied = True
-            finally:
-                if not copied:
-                    with contextlib.suppress(OSError):
-                        _unlink_in_dirfd(dir_fd, tmp)
-            os.rename(tmp, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
-        placed = True
-    finally:
-        if aside and not placed:
-            with contextlib.suppress(OSError):
-                os.rename(aside, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
-    if aside:
-        _unlink_in_dirfd(dir_fd, aside)
 
 
 KEPT_INFIX = ".before-restore-"

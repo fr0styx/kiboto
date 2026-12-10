@@ -96,10 +96,6 @@ export function chooseDay(/** @type {Photo[]} */ items) {
   mark(items, !all);
 }
 
-/** Whether every one of these photos is ticked (a day's circle shows it). */
-export const allChosen = (/** @type {Photo[]} */ items) =>
-  Boolean(SEL.chosen && items.length && items.every((p) => SEL.chosen?.has(p.path)));
-
 const act = (
   /** @type {string} */ id,
   /** @type {string} */ ic,

@@ -42,8 +42,6 @@
   box-shadow: 0 0 8px rgba(37, 194, 160, 0.5);
 }
 
-
-
 .lcd-viewport {
   position: relative;
   width: 100%;
@@ -590,10 +588,6 @@
   cursor: grabbing;
 }
 
-
-
-
-
 .docker-table-top-scroll-inner,
 .docker-table-sticky-scroll-inner {
   height: 1px;
@@ -640,13 +634,6 @@
 }
 .copy-history-table th.sortable-th:hover .docker-sort-indicator {
   opacity: 0.75;
-}
-.copy-history-table th.sortable-th.active-sort {
-  color: var(--lt-ink-brand, var(--accent-cyan, #38bdf8));
-}
-.copy-history-table th.sortable-th.active-sort .docker-sort-indicator {
-  opacity: 1;
-  color: var(--lt-ink-brand, var(--accent-cyan, #38bdf8));
 }
 .copy-history-table td {
   padding: 8px 10px;

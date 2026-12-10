@@ -4122,9 +4122,6 @@ export class FileManagerWindow {
   }
 }
 
-/** The window class under the name the next phase builds on (tabs and split view put panes in it). */
-export const ExplorerWindow = FileManagerWindow;
-
 const ICONS = {
   folder:
     '<svg class="fm-ico fm-ico-folder" viewBox="0 0 24 24" width="18" stroke="currentColor" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>',

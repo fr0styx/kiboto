@@ -43,7 +43,6 @@ body.theme-light:not(.lcd-direct) {
   --lt-b-0a1113ff: #f9fafb;
   --lt-b-0a1314f2: rgba(249, 250, 251, 0.96);
   --lt-b-0a1314ff: #f9fafb;
-  --lt-b-0a1719ff: #f8fafa;
   --lt-b-0b1415ff: #f9fafa;
   --lt-b-0b1416ff: #f8fafa;
   --lt-b-0b1517d9: rgba(248, 250, 250, 0.96);
@@ -54,7 +53,6 @@ body.theme-light:not(.lcd-direct) {
   --lt-b-0c1517ff: #f8f9fa;
   --lt-b-0c1618ff: #f8f9fa;
   --lt-b-0c1a1dff: #f6f9f9;
-  --lt-b-0c1c1fff: #f6f9f9;
   --lt-b-0d0d0dff: #fafafa;
   --lt-b-0d141eff: #f6f7f9;
   --lt-b-0d1617d9: rgba(248, 249, 250, 0.96);
@@ -106,10 +104,8 @@ body.theme-light:not(.lcd-direct) {
   --lt-b-132326b2: rgba(243, 246, 247, 0.96);
   --lt-b-141e2eff: #f1f3f6;
   --lt-b-142326ff: #f3f6f6;
-  --lt-b-14292dff: #f1f5f6;
   --lt-b-151e1ff5: rgba(245, 247, 247, 0.96);
   --lt-b-152123d9: rgba(244, 246, 246, 0.96);
-  --lt-b-152123ff: #f4f6f6;
   --lt-b-152427ff: #f3f6f6;
   --lt-b-152629bf: rgba(242, 245, 246, 0.96);
   --lt-b-15272bff: #f2f5f6;
@@ -130,7 +126,6 @@ body.theme-light:not(.lcd-direct) {
   --lt-b-1d363bff: #edf1f2;
   --lt-b-1f3337ff: #eef1f2;
   --lt-b-20373bff: #edf1f1;
-  --lt-b-213337ff: #eef1f2;
   --lt-b-251c14ff: #f7f5f4;
   --lt-b-253c40ff: #ebeff0;
   --lt-b-274045ff: #e9eeef;
@@ -138,7 +133,6 @@ body.theme-light:not(.lcd-direct) {
   --lt-b-29454aff: #e8edee;
   --lt-b-2a4247ff: #e9edee;
   --lt-b-2a4449ff: #e8edee;
-  --lt-b-33464aff: #e7eaeb;
   --lt-b-3bf58b1f: rgba(14, 28, 30, 0.06);
   --lt-b-3bf58b26: rgba(14, 28, 30, 0.06);
   --lt-b-4e6064ff: #e6eaeb;
@@ -160,8 +154,6 @@ body.theme-light:not(.lcd-direct) {
   --lt-r-0d1617ff: rgba(14, 28, 30, 0.16);
   --lt-r-0e1b1dff: rgba(14, 28, 30, 0.16);
   --lt-r-0f1c1ef0: rgba(14, 28, 30, 0.16);
-  --lt-r-111d1fff: rgba(14, 28, 30, 0.16);
-  --lt-r-152123ff: rgba(14, 28, 30, 0.16);
   --lt-r-3bf58b40: rgba(14, 28, 30, 0.28);
   --lt-r-3bf58b4c: rgba(14, 28, 30, 0.28);
   --lt-r-fef08a59: rgba(14, 28, 30, 0.28);
@@ -299,7 +291,6 @@ body.theme-light:not(.lcd-direct) #mini-lcd-canvas {
   --lt-b-0a1113ff: initial;
   --lt-b-0a1314f2: initial;
   --lt-b-0a1314ff: initial;
-  --lt-b-0a1719ff: initial;
   --lt-b-0b1415ff: initial;
   --lt-b-0b1416ff: initial;
   --lt-b-0b1517d9: initial;
@@ -310,7 +301,6 @@ body.theme-light:not(.lcd-direct) #mini-lcd-canvas {
   --lt-b-0c1517ff: initial;
   --lt-b-0c1618ff: initial;
   --lt-b-0c1a1dff: initial;
-  --lt-b-0c1c1fff: initial;
   --lt-b-0d0d0dff: initial;
   --lt-b-0d141eff: initial;
   --lt-b-0d1617d9: initial;
@@ -362,10 +352,8 @@ body.theme-light:not(.lcd-direct) #mini-lcd-canvas {
   --lt-b-132326b2: initial;
   --lt-b-141e2eff: initial;
   --lt-b-142326ff: initial;
-  --lt-b-14292dff: initial;
   --lt-b-151e1ff5: initial;
   --lt-b-152123d9: initial;
-  --lt-b-152123ff: initial;
   --lt-b-152427ff: initial;
   --lt-b-152629bf: initial;
   --lt-b-15272bff: initial;
@@ -386,7 +374,6 @@ body.theme-light:not(.lcd-direct) #mini-lcd-canvas {
   --lt-b-1d363bff: initial;
   --lt-b-1f3337ff: initial;
   --lt-b-20373bff: initial;
-  --lt-b-213337ff: initial;
   --lt-b-251c14ff: initial;
   --lt-b-253c40ff: initial;
   --lt-b-274045ff: initial;
@@ -394,7 +381,6 @@ body.theme-light:not(.lcd-direct) #mini-lcd-canvas {
   --lt-b-29454aff: initial;
   --lt-b-2a4247ff: initial;
   --lt-b-2a4449ff: initial;
-  --lt-b-33464aff: initial;
   --lt-b-3bf58b1f: initial;
   --lt-b-3bf58b26: initial;
   --lt-b-4e6064ff: initial;
@@ -416,8 +402,6 @@ body.theme-light:not(.lcd-direct) #mini-lcd-canvas {
   --lt-r-0d1617ff: initial;
   --lt-r-0e1b1dff: initial;
   --lt-r-0f1c1ef0: initial;
-  --lt-r-111d1fff: initial;
-  --lt-r-152123ff: initial;
   --lt-r-3bf58b40: initial;
   --lt-r-3bf58b4c: initial;
   --lt-r-fef08a59: initial;

@@ -4,10 +4,8 @@
 /* Kids' rules in the Users pane (NUX-18) */
 .kids-table { width: 100%; margin-top: var(--kb-space-2); }
 .kids-actions { text-align: right; white-space: nowrap; }
-.kids-sub { margin: var(--kb-space-3) 0 var(--kb-space-1); font-size: var(--kb-fs-sm); }
 .kids-ai-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-space-3); padding: var(--kb-space-1) 0; }
 .kids-ai-role { min-width: 6em; font-weight: 600; }
-.kids-more { margin: var(--kb-space-3) 0 0; }
 
 /* The Backups pane: classes instead of inline styles (NUX-15), same look */
 .bk-section { margin-bottom: 24px; padding: 16px; background: var(--kb-glaze-3); border-radius: 8px; border: 1px solid var(--kb-line-8); }
@@ -108,16 +106,12 @@
 #mgmt-pane-glass .gls-xs-bold-muted { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); letter-spacing: 0.5px; }
 #mgmt-pane-glass .gls-size { width: 100%; cursor: pointer; }
 #mgmt-pane-glass .gls-row-xs-muted { display: flex; justify-content: space-between; font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 3px; }
-#mgmt-pane-glass .gls-fs135-bold-strong-2 { font-size: 13.5px; font-weight: 700; color: var(--kb-text-strong); margin-bottom: 12px; }
-#mgmt-pane-glass .gls-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 #mgmt-pane-glass .gls-xs-bold-muted-2 { display: block; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); margin-bottom: 6px; letter-spacing: 0.5px; }
 #mgmt-pane-glass .gls-row-3 { display: flex; gap: 6px; }
 #mgmt-pane-glass .gls-grow { flex: 1; }
 #mgmt-pane-glass .gls-size-2 { position: relative; display: inline-block; width: 38px; height: 20px; cursor: pointer; }
 #mgmt-pane-glass .gls-size-3 { opacity: 0; width: 0; height: 0; }
 #mgmt-pane-glass .gls-xs-muted-2 { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.4; }
-#mgmt-pane-glass .gls-row-4 { display: flex; justify-content: space-between; align-items: center; }
-#mgmt-pane-glass .gls-row-fs135-bold-strong { font-size: 13.5px; font-weight: 700; color: var(--kb-text-strong); display: flex; align-items: center; gap: 6px; }
 
 /* The mgmt-pane-screensaver pane: classes instead of inline styles (NUX-15), same look */
 #mgmt-pane-screensaver .scr-col { display: flex; flex-direction: column; gap: 16px; }
@@ -134,7 +128,6 @@
 #mgmt-pane-screensaver .scr-xs-bold-muted-2 { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); letter-spacing: 0.5px; margin-bottom: 10px; }
 #mgmt-pane-screensaver .scr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 #mgmt-pane-screensaver .scr-row-3 { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-#mgmt-pane-screensaver .scr-fs16 { font-size: 16px; }
 #mgmt-pane-screensaver .scr-xs-bold-strong { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); }
 #mgmt-pane-screensaver .scr-xs-muted-2 { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.4; }
 #mgmt-pane-screensaver .scr-row-4 { display: flex; justify-content: space-between; align-items: center; }
@@ -207,8 +200,6 @@
 #mgmt-sec-ups .ups-xs-muted-box-3 { margin-top: 4px; padding-top: 10px; border-top: 1px dashed var(--kb-line-6); font-size: var(--kb-fs-xs); color: var(--muted); opacity: 0.85; }
 #mgmt-sec-ups .ups-x-4 { margin-top: 24px; }
 #mgmt-sec-ups .ups-fs13-semi { font-weight: 600; font-size: 13px; color: var(--text); }
-#mgmt-sec-ups .ups-x-5 { max-height: 220px; overflow-y: auto; }
-#mgmt-sec-ups .ups-muted { text-align: center; color: var(--muted); padding: 16px; }
 
 /* The mgmt-pane-dock pane: classes instead of inline styles (NUX-15), same look */
 #mgmt-pane-dock .dck-col { display: flex; flex-direction: column; gap: 16px; }
@@ -246,8 +237,6 @@
 #mgmt-pane-unraid .unr-row { display: flex; justify-content: space-between; align-items: center; }
 #mgmt-pane-unraid .unr-col { display: flex; flex-direction: column; gap: 14px; }
 #mgmt-pane-unraid .unr-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); margin-bottom: 6px; letter-spacing: 0.5px; }
-#mgmt-pane-unraid .unr-muted { color: var(--muted); }
-#mgmt-pane-unraid .unr-ok { color: var(--ok2); }
 #mgmt-pane-unraid .unr-row-2 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 #mgmt-pane-unraid .unr-xs-bold-muted-2 { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); letter-spacing: 0.5px; }
 #mgmt-pane-unraid .unr-x { margin-top: 14px; }
@@ -300,7 +289,6 @@
 #network-port-config-overlay .pcfg-xs-muted-2 { font-size: var(--kb-fs-xs); color: var(--muted); }
 #network-port-config-overlay .pcfg-row-box { display: flex; justify-content: space-between; align-items: center; background: var(--kb-shade-25); border: 1px solid var(--kb-line-8); border-radius: 6px; padding: 10px 12px; }
 #network-port-config-overlay .pcfg-xs-semi { font-size: var(--kb-fs-xs); font-weight: 600; color: var(--kb-text-bright); }
-#network-port-config-overlay .pcfg-x-2 { margin: 0; }
 #network-port-config-overlay .pcfg-fs14 { font-size: 14px; flex-shrink: 0; }
 #network-port-config-overlay .pcfg-grid-xs-box { background: var(--kb-shade-30); border: 1px solid var(--kb-line-6); border-radius: 6px; padding: 10px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: var(--kb-fs-xs); }
 #network-port-config-overlay .pcfg-row-3 { display: flex; align-items: center; justify-content: space-between; grid-column: span 2; }
@@ -340,14 +328,6 @@
 #network-host-config-overlay .hcfg-row-box { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--kb-line-8); }
 
 /* The network-canary-overlay dialog: classes instead of inline styles (NUX-15), same look */
-#network-canary-overlay .can-row-warn { display: flex; align-items: center; gap: 8px; color: var(--kb-text-warn); }
-#network-canary-overlay .can-col { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 16px; padding: 24px 20px; }
-#network-canary-overlay .can-fs13 { font-size: 13px; color: var(--kb-text); line-height: 1.5; }
-#network-canary-overlay .can-xs-box { width: 100%; box-sizing: border-box; background: var(--kb-shade-40); border: 1px solid var(--kb-line-8); border-radius: 8px; padding: 12px; font-size: var(--kb-fs-xs); }
-#network-canary-overlay .can-xs-muted { color: var(--muted); font-size: var(--kb-fs-xs); margin-bottom: 4px; }
-#network-canary-overlay .can-xs-semi { color: var(--kb-text-crit); font-weight: 600; font-size: var(--kb-fs-xs); }
-#network-canary-overlay .can-row { display: flex; gap: 12px; width: 100%; justify-content: center; margin-top: 6px; }
-#network-canary-overlay .can-grow { flex: 1.2; }
 
 /* The network-bond-config-overlay dialog: classes instead of inline styles (NUX-15), same look */
 #network-bond-config-overlay .bond-x { cursor: default; }
@@ -436,10 +416,7 @@
 #modal-create-network-share .nshare-xs-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
 #modal-create-network-share .nshare-row-xs-bold-muted { display: flex; justify-content: space-between; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 4px; }
 #modal-create-network-share .nshare-x-2 { font-weight: 400; opacity: 0.6; }
-#modal-create-network-share .nshare-col-box { display: flex; flex-direction: column; gap: 6px; background: var(--kb-shade-20); border: 1px solid var(--kb-line-8); border-radius: 6px; padding: 10px 12px; }
-#modal-create-network-share .nshare-row-2 { display: flex; justify-content: space-between; align-items: center; }
 #modal-create-network-share .nshare-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); }
-#modal-create-network-share .nshare-col-2 { max-height: 140px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
 #modal-create-network-share .nshare-col-box-2 { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--kb-line-6); padding-top: 12px; }
 #modal-create-network-share .nshare-row-xs-strong { display: flex; align-items: center; gap: 8px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong); cursor: pointer; }
 #modal-create-network-share .nshare-size { width: 16px; height: 16px; accent-color: var(--ok2); }
@@ -454,16 +431,6 @@
 #modal-create-network-share .nshare-row-box { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--kb-line-8); }
 
 /* The modal-btrfs-snapshots dialog: classes instead of inline styles (NUX-15), same look */
-#modal-btrfs-snapshots .bsnap-x { cursor: move; }
-#modal-btrfs-snapshots .bsnap-row { display: flex; align-items: center; gap: 8px; }
-#modal-btrfs-snapshots .bsnap-fs15 { font-size: 15px; }
-#modal-btrfs-snapshots .bsnap-col { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
-#modal-btrfs-snapshots .bsnap-box { background: var(--kb-shade-25); border: 1px solid var(--kb-line-8); border-radius: 8px; padding: 14px; }
-#modal-btrfs-snapshots .bsnap-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 8px; }
-#modal-btrfs-snapshots .bsnap-row-2 { display: flex; gap: 8px; flex-wrap: wrap; }
-#modal-btrfs-snapshots .bsnap-xs-strong-box-grow { flex: 1; min-width: 200px; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 7px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }
-#modal-btrfs-snapshots .bsnap-xs-bold-muted-2 { font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 8px; }
-#modal-btrfs-snapshots .bsnap-box-2 { max-height: 240px; overflow-y: auto; background: var(--kb-shade-25); border: 1px solid var(--kb-line-8); border-radius: 8px; }
 
 /* The modal-create-backup-job dialog: classes instead of inline styles (NUX-15), same look */
 #modal-create-backup-job .bjob-x { cursor: move; }
@@ -561,7 +528,6 @@
 /* The mgmt-pane-network pane: classes instead of inline styles (NUX-15), same look */
 #mgmt-pane-network .net-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 #mgmt-pane-network .net-row-2 { display: flex; gap: 8px; align-items: center; }
-#mgmt-pane-network .net-row-3 { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; align-items: flex-start; }
 #mgmt-pane-network .net-x { margin-top: 24px; }
 #mgmt-pane-network .net-x-2 { text-align: right; }
 #mgmt-pane-network .net-muted { text-align: center; color: var(--muted); padding: 16px; }
@@ -579,14 +545,7 @@
 #mgmt-pane-network-ports .nport-muted { text-align: center; color: var(--muted); padding: 24px; }
 
 /* The mgmt-pane-vms-list pane: classes instead of inline styles (NUX-15), same look */
-#mgmt-pane-vms-list .vml-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 #mgmt-pane-vms-list .vml-row-2 { display: flex; gap: 6px; align-items: center; }
-#mgmt-pane-vms-list .vml-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 14px; }
-#mgmt-pane-vms-list .vml-grid-2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-#mgmt-pane-vms-list .vml-muted-box { text-align: center; padding: 40px 20px; color: var(--muted); background: var(--kb-glaze-2); border: 1px dashed var(--kb-line-8); border-radius: 8px; }
-#mgmt-pane-vms-list .vml-fs32 { font-size: 32px; margin-bottom: 8px; }
-#mgmt-pane-vms-list .vml-semi-strong { font-weight: 600; color: var(--kb-text-strong); margin-bottom: 4px; }
-#mgmt-pane-vms-list .vml-xs { font-size: var(--kb-fs-xs); margin-bottom: 14px; }
 
 /* Replication (Backup -> More since SET-22 Storage 3): classes instead of inline styles (NUX-15), same look */
 #bk-replication .srep-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -602,7 +561,6 @@
 #mgmt-pane-storage-shares .sshr-row-2 { display: flex; align-items: center; gap: 8px; }
 #mgmt-pane-storage-shares .sshr-row-box { margin: 0 16px 12px 16px; padding: 10px 14px; background: var(--kb-glaze-3); border: 1px solid var(--kb-line-8); border-radius: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 #mgmt-pane-storage-shares .sshr-row-3 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-#mgmt-pane-storage-shares .sshr-box { background: transparent; border-color: var(--kb-line-15); color: var(--text, var(--kb-text)); }
 
 /* The mgmt-pane-users pane: classes instead of inline styles (NUX-15), same look */
 :is(#mgmt-pane-users, #mgmt-pane-account) .usr-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
@@ -782,25 +740,6 @@
 
 /* Mission Control status cards (management.js): classes instead of inline styles (NUX-15), same look */
 #management-modal-overlay .mgx-muted-box { color: var(--muted); border-color: var(--kb-line-10); }
-#management-modal-overlay .mgx-box { background: var(--kb-glaze-3); border: 1px solid var(--kb-line-6); border-radius: 8px; padding: 10px 14px; }
-#management-modal-overlay .mgx-xs-bold-muted { font-size: var(--kb-fs-xs); color: var(--muted); font-weight: 700; }
-#management-modal-overlay .mgx-fs13-bold-strong { font-size: 13px; font-weight: 700; color: var(--kb-text-strong); margin-top: 4px; }
-#management-modal-overlay .mgx-row { display: flex; justify-content: space-between; align-items: center; }
-#management-modal-overlay .mgx-row-2 { display: flex; align-items: center; gap: 8px; }
-#management-modal-overlay .mgx-fs18 { font-size: 18px; }
-#management-modal-overlay .mgx-fs13-bold-strong-2 { font-weight: 700; font-size: 13px; color: var(--kb-text-strong); }
-#management-modal-overlay .mgx-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); }
-#management-modal-overlay .mgx-row-box { display: flex; gap: 6px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--kb-line-5); }
-#management-modal-overlay .mgx-grow { flex: 1; }
-#management-modal-overlay .mgx-ok-grow { flex: 1; color: var(--ok2); }
-#management-modal-overlay .mgx-brand-grow { flex: 1; color: var(--lt-ink-brand, var(--accent-cyan)); }
-#management-modal-overlay .mgx-col-box { background: var(--kb-glaze-3); border: 1px solid var(--kb-line-8); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-#management-modal-overlay .mgx-xs-muted-2 { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.5; }
-#management-modal-overlay .mgx-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-top: 6px; }
-#management-modal-overlay .mgx-box-2 { background: var(--kb-shade-20); padding: 8px 12px; border-radius: 6px; }
-#management-modal-overlay .mgx-fs14-bold-strong { font-size: 14px; font-weight: 700; color: var(--kb-text-strong); margin-top: 2px; }
-#management-modal-overlay .mgx-fs14-bold-ok { font-size: 14px; font-weight: 700; color: var(--ok2); margin-top: 2px; }
-#management-modal-overlay .mgx-fs14-bold-brand { font-size: 14px; font-weight: 700; color: var(--lt-ink-brand, var(--accent-cyan)); margin-top: 2px; }
 
 /* SET-09: a pool found on other drives, and a page part that could not be read */
 .external-pools-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 12px 16px; border-radius: 8px; border: 1px solid var(--kb-line-10); background: var(--kb-glaze-3); }
@@ -808,7 +747,6 @@
 .cv-look-for-pools { margin: 14px 0 0; text-align: center; }
 
 /* Hardware 3: where the Host tab's facts went, and the array's facts under Pools */
-.hw-facts-links { display: flex; flex-wrap: wrap; gap: var(--kb-space-2); }
 .storage-facts { padding-top: 0; }
 .storage-facts-h { margin: 0 0 var(--kb-space-2); font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); }
 
