@@ -65,54 +65,9 @@
 :is(#modal-vm-edit, #modal-qemu-error) .vme-xs-crit-box { background: none; border: none; color: var(--kb-text-crit); cursor: pointer; padding: 2px 6px; font-size: var(--kb-fs-xs); }
 
 /* Create VM: classes instead of inline styles (NUX-15), same look */
-#modal-vm-create .vmc-col { max-width: 580px; width: 92%; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; }
-#modal-vm-create .vmc-row { cursor: move; user-select: none; display: flex; justify-content: space-between; align-items: center; }
-#modal-vm-create .vmc-row-2 { display: flex; align-items: center; gap: 8px; }
-#modal-vm-create .vmc-row-3 { display: flex; gap: 6px; align-items: center; }
-#modal-vm-create .vmc-col-2 { flex: 1; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 14px; padding: 18px 22px; }
-#modal-vm-create .vmc-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); margin-bottom: 6px; }
-#modal-vm-create .vmc-xs-strong-box { width: 100%; padding: 8px 10px; border-radius: 6px; background: var(--kb-shade-30); border: 1px solid var(--kb-line-12); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); box-sizing: border-box; }
-#modal-vm-create .vmc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-#modal-vm-create .vmc-row-xs-strong { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong); cursor: pointer; }
-#modal-vm-create .vmc-box { background: var(--kb-glaze-2); border: 1px solid var(--kb-line-6); border-radius: 8px; padding: 12px; }
-#modal-vm-create .vmc-row-4 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-#modal-vm-create .vmc-xs-bold-strong { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); }
-#modal-vm-create .vmc-xs-bold-accent { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-accent); }
-#modal-vm-create .vmc-row-xs-muted { display: flex; justify-content: space-between; font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 4px; }
-#modal-vm-create .vmc-row-box { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--kb-line-5); display: flex; justify-content: space-between; align-items: center; }
-#modal-vm-create .vmc-row-xs-muted-2 { font-size: var(--kb-fs-xs); color: var(--muted); cursor: pointer; display: flex; align-items: center; gap: 6px; }
-#modal-vm-create .vmc-row-5 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-#modal-vm-create .vmc-xs-bold-muted-2 { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); }
-#modal-vm-create .vmc-xs-accent-box { background: none; border: none; color: var(--kb-text-accent); font-size: var(--kb-fs-xs); cursor: pointer; padding: 0; }
-#modal-vm-create .vmc-x { margin-bottom: 8px; }
-#modal-vm-create .vmc-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); }
-#modal-vm-create .vmc-row-bold { display: flex; align-items: center; gap: 6px; font-weight: 700; }
-#modal-vm-create .vmc-row-xs-strong-2 { font-size: var(--kb-fs-xs); color: var(--kb-text-strong); cursor: pointer; display: flex; align-items: center; gap: 6px; }
-#modal-vm-create .vmc-x-2 { flex-direction: column; gap: 6px; }
-#modal-vm-create .vmc-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 /* on a phone one field per row: in two columns the choices were cut off and a hint ran to nine lines */
 @media (max-width: 600px) {
-  #modal-vm-create :is(.vmc-grid, .vmc-grid-2) { grid-template-columns: minmax(0, 1fr); }
 }
-#modal-vm-create .vmc-xs-muted-2 { display: block; font-size: var(--kb-fs-xs); color: var(--muted); margin-bottom: 4px; }
-#modal-vm-create .vmc-row-xs-strong-3 { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong); cursor: pointer; }
-#modal-vm-create .vmc-box-2 { background: var(--kb-glaze-2); border: 1px solid var(--kb-line-6); border-radius: 8px; padding: 12px; flex-shrink: 0; }
-#modal-vm-create .vmc-row-6 { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; gap: 10px; }
-#modal-vm-create .vmc-x-3 { flex-shrink: 0; }
-#modal-vm-create .vmc-xs-strong-box-2 { width: 74px; flex-shrink: 0; padding: 5px 8px; border-radius: 4px; background: var(--kb-shade-40); border: 1px solid var(--kb-line-10); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); }
-#modal-vm-create .vmc-xs-strong-box-3 { padding: 5px 8px; border-radius: 4px; background: var(--kb-shade-40); border: 1px solid var(--kb-line-10); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); }
-#modal-vm-create .vmc-x-4 { flex-direction: column; gap: 6px; margin-top: 6px; }
-#modal-vm-create .vmc-row-box-2 { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--kb-line-8); background: var(--kb-shade-20); }
-#modal-vm-create .vmc-xs-strong-box-grow { flex: 2; padding: 6px 8px; border-radius: 4px; background: var(--kb-shade-30); border: 1px solid var(--kb-line-10); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); }
-#modal-vm-create .vmc-xs-strong-box-grow-2 { flex: 1.2; padding: 6px 8px; border-radius: 4px; background: var(--kb-shade-30); border: 1px solid var(--kb-line-10); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); }
-#modal-vm-create .vmc-crit-box { background: none; border: none; color: var(--kb-text-crit); cursor: pointer; padding: 2px 6px; }
-#modal-vm-create .vmc-xs-strong-box-4 { width: 80px; padding: 6px 8px; border-radius: 4px; background: var(--kb-shade-30); border: 1px solid var(--kb-line-10); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); }
-#modal-vm-create .vmc-xs-muted-box-center { font-size: var(--kb-fs-xs); color: var(--muted); padding: 8px 10px; text-align: center; background: var(--kb-shade-20); border-radius: 4px; }
-#modal-vm-create .vmc-row-7 { display: flex; align-items: center; gap: 8px; overflow: hidden; }
-#modal-vm-create .vmc-fs14 { font-size: 14px; }
-#modal-vm-create .vmc-size { min-width: 0; }
-#modal-vm-create .vmc-xs-bold-strong-2 { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
-#modal-vm-create .vmc-xs-crit-box { background: none; border: none; color: var(--kb-text-crit); cursor: pointer; padding: 2px 6px; font-size: var(--kb-fs-xs); }
 
 /* Connect and KVM check: classes instead of inline styles (NUX-15), same look */
 :is(#modal-vm-connect, #modal-kvm-diagnose) .vmk-col { max-width: 640px; width: 92%; max-height: 88vh; display: flex; flex-direction: column; }
@@ -181,8 +136,6 @@
 #modal-vm-snapshots .vmsn-muted { padding: 8px 12px; color: var(--muted); }
 #modal-vm-snapshots .vmsn-row-7 { display: flex; gap: 6px; justify-content: flex-end; }
 #modal-vm-snapshots .vmsn-xs-crit-center { color: var(--crit); text-align: center; padding: 24px; font-size: var(--kb-fs-xs); }
-#modal-vm-snapshots .vmsn-fs24 { font-size: 24px; opacity: 0.6; }
-#modal-vm-snapshots .vmsn-xs-muted-mono { font-size: var(--kb-fs-xs); color: var(--muted); font-family: var(--font-mono); }
 
 /* ISO library: classes instead of inline styles (NUX-15), same look */
 #modal-iso-manager .vmi-x { cursor: move; }

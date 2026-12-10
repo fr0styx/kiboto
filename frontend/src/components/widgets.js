@@ -2550,9 +2550,6 @@ export function initWidgets() {
    Timezone & Clock Modal Logic
    ========================================================================= */
 
-// The zones come from the browser, named in the person's language (NUX-22)
-export const TIMEZONES_CATALOG = zoneCatalog();
-
 /** The one time-zone control (UX-25): the person's own clock, kept on their account so every
  *  device shows it. The server's zone and the front screen's clock are the NAS's, set once under
  *  System › Date and time (setui-b): an administrator's own clock no longer moves them. */

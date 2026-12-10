@@ -89,10 +89,6 @@ let _pending = false;
  * @type {{items: (a: any) => any[], refresh: (a: any) => Promise<boolean>}[]}
  */
 const _sources = [householdSource, vmSource];
-export function addSource(source) {
-  _sources.push(source);
-}
-
 export function isOpen() {
   return Boolean(_panel && _panel.classList.contains('open'));
 }

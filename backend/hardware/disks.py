@@ -1372,11 +1372,6 @@ def cached_smart_detail(dev_name: str, max_age: float) -> dict | None:
     return None
 
 
-def smart_detail_age(dev_name: str) -> float | None:
-    hit = _DETAIL_CACHE.get(dev_name)
-    return time.time() - hit[0] if hit else None
-
-
 def forget_smart_detail(dev_name: str) -> None:
     _DETAIL_CACHE.pop(dev_name.removeprefix("/dev/").removeprefix("/host/dev/"), None)
 

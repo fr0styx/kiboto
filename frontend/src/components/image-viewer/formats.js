@@ -25,8 +25,6 @@ export const extOf = (name) => {
 };
 
 /** @param {string} name */
-export const isRaw = (name) => RAW_EXTS.includes(extOf(name));
-/** @param {string} name */
 export const needsConversion = (name) => CONVERTED_EXTS.includes(extOf(name));
 /** @param {string} name */
 export const isPicture = (name) => _imageExts.has(extOf(name));

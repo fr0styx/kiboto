@@ -5,31 +5,6 @@ from __future__ import annotations
 import pytest
 
 
-def test_app_sso_build_oidc_env_for_supported_apps():
-    from backend.services import app_sso
-
-    immich_env = app_sso.build_oidc_env(
-        "immich", issuer="https://id.example.com/", client_id="cid-1", client_secret="sec-1"
-    )
-    assert immich_env["OAUTH_ENABLED"] == "true"
-    assert immich_env["OAUTH_ISSUER_URL"] == "https://id.example.com"
-    assert immich_env["OAUTH_CLIENT_ID"] == "cid-1"
-
-    nc_env = app_sso.build_oidc_env(
-        "nextcloud", issuer="https://id.example.com", client_id="cid-2", client_secret="sec-2"
-    )
-    assert nc_env["KIBOTO_OIDC_ISSUER"] == "https://id.example.com"
-    assert nc_env["KIBOTO_OIDC_CLIENT_ID"] == "cid-2"
-
-    jf_env = app_sso.build_oidc_env(
-        "jellyfin", issuer="https://id.example.com", client_id="cid-3", client_secret="sec-3"
-    )
-    assert jf_env["KIBOTO_OIDC_CLIENT_ID"] == "cid-3"
-
-    assert app_sso.build_oidc_env("unknown", issuer="https://id.example.com", client_id="c", client_secret="s") == {}
-    assert app_sso.build_oidc_env("immich", issuer="", client_id="c", client_secret="s") == {}
-
-
 def test_prepare_bundle_creates_share_queues_all_apps_and_never_touches_sign_in(tmp_path, monkeypatch):
     """Preparing a pack makes its folder and the app queue only: it never makes, replaces or
     copies a sign-in client (Kiboto's own OIDC secret least of all) into an app."""

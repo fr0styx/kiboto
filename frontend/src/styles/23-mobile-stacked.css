@@ -637,10 +637,6 @@
     box-shadow: none !important;
   }
 
-  #console-window .chassis-screws {
-    display: none !important;
-  }
-
   #console-window .chassis-panel-header {
     position: absolute !important;
     top: 6px !important;
@@ -1017,10 +1013,6 @@
     display: flex !important;
     flex-direction: column !important;
     box-sizing: border-box !important;
-  }
-
-  #management-modal-overlay #management-window .chassis-screws {
-    display: none !important;
   }
 
   #management-modal-overlay .management-window-header {
@@ -1436,25 +1428,6 @@
   .docker-actions-cell .btn-docker-backup,
   .docker-actions-cell .btn-docker-delete {
     display: none !important;
-  }
-
-  .btn-docker-more-sheet {
-    display: inline-flex !important;
-    min-height: 44px !important;
-    min-width: 44px !important;
-    align-items: center !important;
-    justify-content: center !important;
-    touch-action: manipulation !important;
-    font-size: 14px !important;
-    font-weight: 700 !important;
-    background: var(--kb-glaze-8) !important;
-    color: var(--kb-text) !important;
-    border: 1px solid var(--kb-line-20) !important;
-    border-radius: 6px !important;
-  }
-  .btn-docker-more-sheet:active {
-    background: var(--lt-b-ffffff33, rgba(255, 255, 255, 0.2)) !important;
-    transform: scale(0.95) !important;
   }
 
   .cw-docker-filter-pills,

@@ -100,15 +100,6 @@ class SFTPUser(BaseModel):
     enabled: bool = True
 
 
-class SFTPConfig(BaseModel):
-    enabled: bool = False
-    port: int = Field(2222, ge=1024, le=65535)
-    allow_password_auth: bool = True
-    allow_pubkey_auth: bool = True
-    banner: str = "Welcome to Kiboto Secure SFTP Storage"
-    chroot_enabled: bool = True
-
-
 class SFTPStatus(BaseModel):
     running: bool
     mode: str  # "native_sidecar", "host_sshd", "subprocess", "disabled", "configured"

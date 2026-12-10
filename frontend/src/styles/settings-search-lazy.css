@@ -72,9 +72,6 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.sset-note {
-  font-style: italic;
-}
 .sset-empty {
   display: flex;
   flex-direction: column;

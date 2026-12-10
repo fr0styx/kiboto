@@ -5035,32 +5035,3 @@ export async function refreshVisionStatus() {
     el.textContent = '';
   }
 }
-
-/** After Tailscale Serve is on: the address to open on a phone, with a QR code (M2). */
-export async function showServeLink(url, funnel = false) {
-  let qr = '';
-  try {
-    const { default: QRCode } = await import('qrcode');
-    qr = await QRCode.toDataURL(url, { margin: 1, width: 180 });
-  } catch (e) {
-    console.warn('QR code unavailable', e);
-  }
-  const how = funnel
-    ? t(
-        'ts.serve_how_funnel',
-        'Funnel is on: this address works from any browser on the internet, so keep strong passwords and 2FA.'
-      )
-    : t(
-        'ts.serve_how',
-        'On your phone, install the Tailscale app and sign in to the same tailnet. Then open this address, on Wi-Fi or mobile data. Add it to your home screen to use Kiboto like an app.'
-      );
-  showConfirmToast(
-    t('ts.serve_ready', 'Kiboto is reachable through Tailscale'),
-    `${qr ? `<img src="${qr}" alt="${escapeHtml(t('ts.serve_qr_alt', 'QR code for {url}', { url }))}" width="180" height="180" style="display:block;margin:0 auto 10px;border-radius:8px;background:#fff;">` : ''}<a class="aik-bold-accent" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(url)}</a><br><br>${escapeHtml(how)}`,
-    () => {
-      copyText(url).catch(() => {});
-    },
-    null,
-    { confirmText: t('ts.serve_copy', 'Copy address'), cancelText: t('common.close', 'Close'), allowHtml: true }
-  );
-}

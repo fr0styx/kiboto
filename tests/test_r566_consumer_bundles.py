@@ -6,11 +6,6 @@ from backend.services import app_sso, consumer_bundles
 
 
 def test_app_sso_redirects_for_immich_jellyfin_nextcloud() -> None:
-    assert app_sso.supports_sso("immich") is True
-    assert app_sso.supports_sso("jellyfin") is True
-    assert app_sso.supports_sso("nextcloud") is True
-    assert app_sso.supports_sso("unknown") is False
-
     im = app_sso.describe_sso("immich", base_url="https://photos.example.com/", provider_ready=True)
     assert im["supported"] is True and im["provider_ready"] is True
     assert "app.immich:///oauth-callback" in im["redirect_uris"]

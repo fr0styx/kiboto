@@ -722,10 +722,6 @@ body.mobile-mode #desktop-widgets-container .cal-glance-bar {
     box-shadow: none !important;
   }
 
-  body.mobile-mode #console-window .chassis-screws {
-    display: none !important;
-  }
-
   body.mobile-mode #console-window .chassis-panel-header {
     position: absolute !important;
     top: 6px !important;
@@ -1108,10 +1104,6 @@ body.mobile-mode #desktop-widgets-container .cal-glance-bar {
     box-sizing: border-box !important;
   }
 
-  body.mobile-mode #management-modal-overlay #management-window .chassis-screws {
-    display: none !important;
-  }
-
   body.mobile-mode #management-modal-overlay .management-window-header {
     padding: 0 12px !important;
     height: 42px !important;
@@ -1435,10 +1427,6 @@ body.mobile-mode .slide-drawer::-webkit-scrollbar-thumb:active {
   background: rgba(37, 194, 160, 0.9) !important;
 }
 
-
-
-
-
 /* Mobile Stacked Responsive Cards for Tables (body.mobile-mode) */
 body.mobile-mode .docker-table thead,
 body.mobile-mode #mgmt-pane-docker table thead,
@@ -1518,25 +1506,6 @@ body.mobile-mode .docker-actions-cell .btn-docker-update-single,
 body.mobile-mode .docker-actions-cell .btn-docker-backup,
 body.mobile-mode .docker-actions-cell .btn-docker-delete {
   display: none !important;
-}
-
-body.mobile-mode .btn-docker-more-sheet {
-  display: inline-flex !important;
-  min-height: 44px !important;
-  min-width: 44px !important;
-  align-items: center !important;
-  justify-content: center !important;
-  touch-action: manipulation !important;
-  font-size: 14px !important;
-  font-weight: 700 !important;
-  background: var(--kb-glaze-8) !important;
-  color: var(--kb-text) !important;
-  border: 1px solid var(--kb-line-20) !important;
-  border-radius: 6px !important;
-}
-body.mobile-mode .btn-docker-more-sheet:active {
-  background: var(--lt-b-ffffff33, rgba(255, 255, 255, 0.2)) !important;
-  transform: scale(0.95) !important;
 }
 
 body.mobile-mode .cw-docker-filter-pills,
@@ -1624,8 +1593,6 @@ body.mobile-mode .mgmt-inner-tab:not([style*="display: none"], [style*="display:
 body.mobile-mode .btn-webui-badge:not([style*="display: none"], [style*="display:none"]) {
   display: inline-flex !important;
 }
-
-
 
 /* =========================================================================
    MOBILE BOTTOM SHEET COMPONENT (Mobile Modal Replacement)

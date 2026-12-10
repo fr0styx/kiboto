@@ -394,17 +394,6 @@
   box-sizing: border-box;
 }
 
-.mini-screen-scaler {
-  width: 640px;
-  height: 172px;
-  transform: scale(0.40625);
-  transform-origin: 0 0;
-  position: absolute;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-}
-
 /* NUX-15: the previews' own styles (the alert colour and the progress width stay inline) */
 .dock-desktop-home-card .dkp-e18 { font-size: 18px; line-height: 1; }
 .dock-preview-action-chip.dkp-chip-gap { margin-top: 4px; }
