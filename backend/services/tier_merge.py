@@ -65,6 +65,7 @@ class MergeError(RuntimeError):
     def __init__(self, key: str, message: str):
         super().__init__(message)
         self.key = key
+        self.reason = message
 
 
 # --- what is kept: backend/merged_folders.py reads the list, for snapshots and pools too -------------
@@ -759,7 +760,7 @@ def add_here(name: str, path: str, slow_mount: str, slow_pool: str) -> dict[str,
     try:
         return add(name, real, slow, slow_pool, where=DOOR_DIR)
     except MergeError as e:
-        return {"error": e.key, "message": str(e)}
+        return {"error": e.key, "message": e.reason}
 
 
 def _pool_of(path: str, tops: list[str]) -> str:

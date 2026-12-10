@@ -35,6 +35,7 @@ class GrowError(ValueError):
     def __init__(self, key: str, message: str):
         super().__init__(message)
         self.key = key
+        self.reason = message
 
 
 # --- what is running ------------------------------------------------------------------------------

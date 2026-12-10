@@ -2067,7 +2067,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         try:
             return pool_grow.start(self.resolve_pool(pool_id), way, to, [str(d) for d in drives], self._run_cmd)
         except pool_grow.GrowError as e:
-            return {"started": False, "why": e.key, "message": str(e)}
+            return {"started": False, "why": e.key, "message": e.reason}
 
     def erase_plan(self, pool_id: str) -> dict[str, Any]:
         """The drives a pool's own tool lists, each confirmed by its on-disk label (S29). Through the
@@ -2378,9 +2378,9 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             }
         else:
             self._run_cmd(["btrfs", "device", "scan"])
-            pool_root = os.path.realpath(self._pool_path)
+            pool_root = os.path.normpath(os.path.realpath(self._pool_path))
             if target_mount:
-                mnt = os.path.realpath(target_mount)
+                mnt = os.path.normpath(os.path.realpath(target_mount))
                 if not mnt.startswith(pool_root.rstrip(os.sep) + os.sep):
                     raise ValueError("Pool mount folder must be inside the storage folder.")
             else:

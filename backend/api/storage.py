@@ -1243,6 +1243,8 @@ def allow_pool_changes(pool_id: PoolId, req: PoolAllowChangesRequest = PoolAllow
                 folder=done.get("folder"),
                 outside=done.get("outside") or [],
             )
+        if isinstance(done, dict):
+            return {"status": str(done.get("status") or ""), "pool_id": str(done.get("pool_id") or pool_id)}
         return done
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
@@ -1294,6 +1296,9 @@ def import_storage_pool(req: StoragePoolImportRequest) -> dict[str, Any]:
 
         moved_in.fit_if_pending(also=offsite_backup.refit_paths)  # settings from another install wait for it
         _samba_follows_pools()
+        if isinstance(done, dict):
+            keys = ("status", "pool_id", "fs_type", "mountpoint", "read_only", "encrypted", "locked", "message")
+            return {k: done[k] for k in keys if k in done}
         return done
     except ApiError:
         raise

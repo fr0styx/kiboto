@@ -165,3 +165,22 @@ def test_import_pool_and_key_rotation_and_mark_of_confine_paths(tmp_path):
     p = pool_key_rotation.pending_path(str(tmp_path), "tank")
     assert Path(p).parent == tmp_path.resolve()
     assert system_disk_move.mark_of(str(tmp_path / "vms")) == str(tmp_path / "vms.kiboto-move.json")
+
+
+def test_grow_and_merge_errors_use_reason_attribute(tmp_path, monkeypatch):
+    from backend.hardware.pal import pool_grow
+    from backend.services import tier_merge
+
+    g_err = pool_grow.GrowError("too_small", "Drive is smaller than the pool.")
+    assert g_err.reason == "Drive is smaller than the pool."
+    adapter = generic_linux.GenericLinuxStorageAdapter(pool_path=str(tmp_path))
+    monkeypatch.setattr(adapter, "resolve_pool", lambda _p: object())
+    monkeypatch.setattr(pool_grow, "start", lambda *_a, **_k: (_ for _ in ()).throw(g_err))
+    assert adapter._grow_pool_here("tank", "add", "mirror", ["/dev/sdz"]) == {
+        "started": False,
+        "why": "too_small",
+        "message": "Drive is smaller than the pool.",
+    }
+
+    m_err = tier_merge.MergeError("exists", "Already merged.")
+    assert m_err.reason == "Already merged."
