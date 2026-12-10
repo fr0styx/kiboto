@@ -1255,6 +1255,7 @@
       "tx_rate": "<rate>"
      }
     },
+    "link_speed_mbps": "<rate>",
     "rx": "0 B/s",
     "rx_bytes": 123456789,
     "rx_bytes_sec": 0.0,

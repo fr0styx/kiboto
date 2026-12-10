@@ -2,6 +2,12 @@
 
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
+## Unreleased
+
+#### Fixes
+
+Desktop: the Network dial widget shows the real speed of the network port (10G on a 10 Gbit/s link, a bond counted once) instead of always 1G, and measures its percentage against it.
+
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private
 

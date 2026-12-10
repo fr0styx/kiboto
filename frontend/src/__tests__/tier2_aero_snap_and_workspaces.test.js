@@ -324,7 +324,7 @@ describe('Tier 2: Aero Snap 2.0, Single Desktop Invariant, Spotlight Actions & M
         net: {
           rx_rate: 10485760, // 10 MB/s
           tx_rate: 5242880, // 5 MB/s
-          speed: 2500, // 2.5 Gbps
+          link_speed_mbps: 10000, // 10 Gbps
         },
         ups: {
           battery_charge: 98,
@@ -350,6 +350,16 @@ describe('Tier 2: Aero Snap 2.0, Single Desktop Invariant, Spotlight Actions & M
       expect(pct.textContent).not.toBe('0%');
       const rx = document.getElementById('w-net-dial-rx');
       expect(rx.textContent).toContain('MB/s');
+      // the badge names the port's real speed, not a 1G guess
+      const badge = document.getElementById('w-net-dial-speed');
+      expect(badge.textContent).toBe('10G');
+      KibotoEventBus.emit('stats:updated', { net: { rx_rate: 0, tx_rate: 0, link_speed_mbps: 100 } });
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(badge.textContent).toBe('100M');
+      // a card that does not say its speed shows a dash, never a made-up 1G
+      KibotoEventBus.emit('stats:updated', { net: { rx_rate: 0, tx_rate: 0, link_speed_mbps: null } });
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(badge.textContent).toBe('—');
 
       // Check UPS Gauge
       const upsBat = document.getElementById('w-ups-battery');

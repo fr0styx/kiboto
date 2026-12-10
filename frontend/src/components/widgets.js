@@ -2261,12 +2261,16 @@ export function initWidgets() {
     if (stats.net) {
       const rxRate = stats.net.rx_rate || 0;
       const txRate = stats.net.tx_rate || 0;
-      const linkSpeedMbps = stats.net.speed || 1000;
+      // the negotiated speed of the ports the traffic is counted on; unknown (a virtual card that
+      // does not say) shows a dash and the dial measures against 1 Gbit/s
+      const knownSpeed = Number(stats.net.link_speed_mbps) || 0;
+      const linkSpeedMbps = knownSpeed || 1000;
       if (netDialSpeed) {
-        netDialSpeed.textContent =
-          linkSpeedMbps >= 1000
-            ? `${formatNumber(linkSpeedMbps / 1000, { maximumFractionDigits: 1 })}G`
-            : `${linkSpeedMbps}M`;
+        netDialSpeed.textContent = !knownSpeed
+          ? '—'
+          : knownSpeed >= 1000
+            ? `${formatNumber(knownSpeed / 1000, { maximumFractionDigits: 1 })}G`
+            : `${knownSpeed}M`;
       }
       if (netDialRx) netDialRx.textContent = formatSpeed(rxRate);
       if (netDialTx) netDialTx.textContent = formatSpeed(txRate);

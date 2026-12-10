@@ -568,3 +568,49 @@ def test_ipv6_addresses_are_read_without_running_a_program(tmp_path):
         assert common._ipv6_addresses("enp1s0") == []
     with patch("backend.hardware.net.common._find_proc_net_path", return_value=str(tmp_path / "gone")):
         assert common._ipv6_addresses("enp1s0") == []
+
+
+def _sys_iface(root, name, state="up", speed=None, **extra):
+    d = root / name
+    d.mkdir(parents=True)
+    (d / "operstate").write_text(state + "\n")
+    if speed is not None:
+        (d / "speed").write_text(f"{speed}\n")
+    for rel, text in extra.items():
+        (d / rel).parent.mkdir(parents=True, exist_ok=True)
+        (d / rel).write_text(text)
+    return d
+
+
+def test_the_dial_gets_the_real_link_speed_of_the_ports_it_counts(tmp_path, monkeypatch):
+    """A 10 Gbit/s port in a bond showed as 1G: the rates carried no speed and the widget guessed."""
+    import dataclasses
+
+    from backend.hardware.net import topology
+    from backend.state import Z_STATE
+
+    net = tmp_path / "sys" / "class" / "net"
+    _sys_iface(net, "eth0", state="down")  # unplugged: its speed is not counted
+    _sys_iface(net, "eth1", speed=10000)  # a port of bond0: counted through the bond, not twice
+    _sys_iface(net, "bond0", speed=10000, **{"bonding/slaves": "eth1\n"})
+    br0 = _sys_iface(net, "br0", speed=-1)  # a bridge has no speed of its own
+    (br0 / "brif").mkdir()
+    (br0 / "brif" / "bond0").write_text("")
+    monkeypatch.setattr(common, "HOST_SYS", str(tmp_path / "sys"))
+    monkeypatch.setattr(Z_STATE, "prev_net_ifaces", None)
+
+    dev = tmp_path / "dev"
+    row = "    0    0    0    0     0          0         0  2000    0    0    0    0     0       0          0\n"
+    dev.write_text(
+        "Inter-| Receive\n face |bytes\n" + "".join(f"{n}: 1000 {row}" for n in ("eth0", "eth1", "bond0", "br0"))
+    )
+    with patch("backend.hardware.net.common._find_proc_net_path", return_value=str(dev)):
+        res = topology.read_network_rates()
+        assert res["iface"] == "combined" and res["link_speed_mbps"] == 10000
+
+        monkeypatch.setattr(topology, "SETTINGS", dataclasses.replace(topology.SETTINGS, host_net_iface="br0"))
+        res = topology.read_network_rates()
+        assert res["iface"] == "br0" and res["link_speed_mbps"] == 10000  # its fastest connected port
+
+        monkeypatch.setattr(topology, "SETTINGS", dataclasses.replace(topology.SETTINGS, host_net_iface="eth0"))
+        assert topology.read_network_rates()["link_speed_mbps"] is None  # down: unknown, never a guess

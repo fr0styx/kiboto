@@ -367,6 +367,23 @@ def get_network_topology() -> dict[str, Any]:
     }
 
 
+def _link_speed_mbps(name: str, depth: int = 0) -> int:
+    """The negotiated link speed of an interface in Mbit/s, 0 when it is down or the driver does not
+    say. A bond reports its own (the sum of its active ports in 802.3ad); a bridge has none, so its
+    fastest connected port counts."""
+    iface_dir = os.path.join(common.HOST_SYS, "class/net", os.path.basename(name))
+    if common._read_file(os.path.join(iface_dir, "operstate"), "").lower() != "up":
+        return 0
+    raw = common._read_file(os.path.join(iface_dir, "speed"), "")
+    if raw.isdigit() and int(raw) > 0:
+        return int(raw)
+    ports_dir = os.path.join(iface_dir, "brif")
+    if depth < 2 and os.path.isdir(ports_dir):
+        with contextlib.suppress(OSError):
+            return max((_link_speed_mbps(p, depth + 1) for p in os.listdir(ports_dir)), default=0)
+    return 0
+
+
 def read_network_rates():
     now = time.time()
     dev_path = common._find_proc_net_path("dev")
@@ -402,6 +419,7 @@ def read_network_rates():
     total_physical_tx_rate = 0.0
     total_physical_rx_bytes = 0
     total_physical_tx_bytes = 0
+    counted_ifaces: list[str] = []
 
     bond_slaves = set()
     for b in [i for i in ifaces if i.startswith("bond")]:
@@ -446,6 +464,7 @@ def read_network_rates():
             total_physical_tx_rate += tx_rate
             total_physical_rx_bytes += cur_rx
             total_physical_tx_bytes += cur_tx
+            counted_ifaces.append(iface_name)
 
     Z_STATE.prev_net_ifaces = prev_ifaces
 
@@ -457,12 +476,15 @@ def read_network_rates():
         combined_rx_bytes = target["rx_bytes"]
         combined_tx_bytes = target["tx_bytes"]
         chosen_iface = env_iface
+        link_speed_mbps = _link_speed_mbps(env_iface)
     else:
         combined_rx_rate = total_physical_rx_rate
         combined_tx_rate = total_physical_tx_rate
         combined_rx_bytes = total_physical_rx_bytes
         combined_tx_bytes = total_physical_tx_bytes
         chosen_iface = "combined"
+        # the traffic above is the sum of these ports, so the line it can fill is their sum too
+        link_speed_mbps = sum(_link_speed_mbps(i) for i in counted_ifaces)
 
     Z_STATE.prev_net = {
         "time": now,
@@ -481,6 +503,7 @@ def read_network_rates():
         "rx_bytes_sec": round(combined_rx_rate, 1),
         "tx_bytes_sec": round(combined_tx_rate, 1),
         "iface": chosen_iface,
+        "link_speed_mbps": link_speed_mbps or None,
         "interfaces": interfaces_info,
     }
 
