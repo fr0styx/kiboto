@@ -44,6 +44,16 @@ on:
         required: false
         type: boolean
         default: false
+      update:
+        description: "Also try an update to the same build and Revert through the root service (release tags)"
+        required: false
+        type: boolean
+        default: false
+      prepare_only:
+        description: "Only build and cache the prepared Debian 13 disk if missing, without running the install check"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -53,7 +63,7 @@ env:
 
 jobs:
   install:
-    name: ${{ inputs.from_last_release && 'Kiboto OS updates from the last release' || inputs.secure_boot && 'Kiboto OS with Secure Boot' || 'Kiboto OS installs and runs' }}
+    name: ${{ inputs.prepare_only && 'Prepare Debian 13 disk cache' || inputs.from_last_release && 'Kiboto OS updates from the last release' || inputs.secure_boot && 'Kiboto OS with Secure Boot' || 'Kiboto OS installs and runs' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
     permissions:
@@ -119,9 +129,12 @@ jobs:
           THIS="${GITHUB_REF_NAME#v}"
           tag=$(git ls-remote --tags --refs "https://github.com/${{ github.repository }}" 'v*' \
             | sed 's#.*refs/tags/v##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | grep -vxF "$THIS" \
-            | sort -t. -k1,1n -k2,2n -k3,3n | while read -r v; do
-                docker buildx imagetools inspect "ghcr.io/fr0styx/kiboto:$v" >/dev/null 2>&1 && echo "$v"
-              done | tail -1)
+            | sort -r -t. -k1,1n -k2,2n -k3,3n | while read -r v; do
+                if docker buildx imagetools inspect "ghcr.io/fr0styx/kiboto:$v" >/dev/null 2>&1; then
+                  echo "$v"
+                  break
+                fi
+              done)
           [ -n "$tag" ] || { echo "::error title=No earlier release::no published release image to update from"; exit 1; }
           digest=$(docker buildx imagetools inspect "ghcr.io/fr0styx/kiboto:$tag" | awk '/^Digest:/ {print $2; exit}')
           case "$digest" in sha256:*) ;; *) echo "::error::no digest for $tag"; exit 1 ;; esac
@@ -148,11 +161,12 @@ jobs:
           key: ${{ steps.key.outputs.key }}
 
       - name: Install Kiboto OS in a fresh Debian 13 and check it
+        if: "!inputs.prepare_only"
         env:
           IMAGE_REF: ${{ steps.build.outputs.image }}
           KB_OS_PREPARED: ${{ steps.prepared.outputs.cache-hit == 'true' && format('{0}/prepared.qcow2', github.workspace) || '' }}
-          # a version tag and a run by hand also try an update and Revert; main stays fast
-          KB_OS_UPDATE: ${{ (inputs.fast || inputs.from_last_release) && '0' || '1' }}
+          # a version tag (inputs.update) and a non-fast manual run also try an update and Revert
+          KB_OS_UPDATE: ${{ (inputs.update || (!inputs.fast && !inputs.from_last_release)) && '1' || '0' }}
           KB_OS_FROM: ${{ steps.from.outputs.image }}
           KB_OS_SECURE_BOOT: ${{ inputs.secure_boot && '1' || '0' }}
           # early: QEMU from the last published main build; the build to install is waited for once
@@ -163,7 +177,7 @@ jobs:
         run: sh scripts/os_install_check.sh "$IMAGE_REF"
 
       - name: Prepare a disk for the next runs
-        if: inputs.fast && !inputs.from_last_release && !inputs.secure_boot && steps.prepared.outputs.cache-hit != 'true'
+        if: inputs.prepare_only && steps.prepared.outputs.cache-hit != 'true'
         env:
           IMAGE_REF: ${{ steps.build.outputs.image }}
           KB_OS_PREPARE: ${{ github.workspace }}/prepared.qcow2
@@ -173,7 +187,7 @@ jobs:
         run: sh scripts/os_install_check.sh "$IMAGE_REF"
 
       - name: Keep the prepared disk
-        if: inputs.fast && !inputs.from_last_release && !inputs.secure_boot && steps.prepared.outputs.cache-hit != 'true'
+        if: inputs.prepare_only && steps.prepared.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: prepared.qcow2

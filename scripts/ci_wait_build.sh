@@ -47,5 +47,5 @@ while :; do
     echo "no image from \"$JOB\" after $LIMIT minutes" >&2
     exit 1
   fi
-  sleep 5
+  sleep 2
 done

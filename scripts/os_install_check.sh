@@ -60,7 +60,9 @@ DEBIAN_IMAGE=debian-13-generic-amd64.qcow2
 made=""
 if [ -n "${KB_OS_DIR:-}" ]; then WORK=$KB_OS_DIR; mkdir -p "$WORK"; else WORK=$(mktemp -d); made=1; fi
 KEY=$WORK/id_ed25519
-SSH="ssh -i $KEY -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=8 -o ServerAliveInterval=15 root@127.0.0.1"
+SSH_CTL=$WORK/ssh.sock
+SSH="ssh -i $KEY -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ControlMaster=auto -o ControlPath=$SSH_CTL -o ControlPersist=120 root@127.0.0.1"
+ssh_close() { ssh -O exit -o ControlPath="$SSH_CTL" root@127.0.0.1 >/dev/null 2>&1 || true; }
 failed=0
 
 say() { printf '%s\n' "$*"; }
@@ -133,7 +135,7 @@ DATA_DRIVES=""
 if [ -n "${KB_OS_FROM:-}" ]; then  # empty 2 GB drives: two for the pool the update must keep, one for a new pool after
   for n in 1 2 3; do
     truncate -s 2G "$WORK/data$n.raw"
-    DATA_DRIVES="$DATA_DRIVES -drive file=/vm/data$n.raw,if=none,id=data$n,format=raw -device virtio-blk-pci,drive=data$n,serial=KBUPGRADE$n"
+    DATA_DRIVES="$DATA_DRIVES -drive file=/vm/data$n.raw,if=none,id=data$n,format=raw,cache=unsafe -device virtio-blk-pci,drive=data$n,serial=KBUPGRADE$n"
   done
 fi
 docker rm -f "$NAME" >/dev/null 2>&1 || true
@@ -149,7 +151,7 @@ docker run -d --name "$NAME" --no-healthcheck --network host --device /dev/kvm \
       -serial file:/vm/console.log -monitor unix:/vm/monitor.sock,server,nowait $SECURE \
       -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/$CODE \
       -drive if=pflash,format=raw,file=/vm/vars.fd \
-      -drive file=/vm/os.qcow2,if=none,id=os,format=qcow2 -device virtio-blk-pci,drive=os,serial=KBCHECKOS,bootindex=0 \
+      -drive file=/vm/os.qcow2,if=none,id=os,format=qcow2,cache=unsafe -device virtio-blk-pci,drive=os,serial=KBCHECKOS,bootindex=0 \
       -netdev user,id=n0,hostfwd=tcp:127.0.0.1:$PORT-:22 -device virtio-net-pci,netdev=n0,addr=0x9 \
       -smbios 'type=1,serial=ds=nocloud;s=http://10.0.2.2:$SEED_PORT/' -device virtio-rng-pci $DATA_DRIVES" >/dev/null
 
@@ -157,14 +159,14 @@ wait_ssh() {  # wait_ssh <minutes>: until the machine answers
   i=0
   until $SSH true 2>/dev/null; do
     i=$((i + 1))
-    if [ "$i" -gt $(( $1 * 12 )) ]; then
+    if [ "$i" -gt $(( $1 * 30 )) ]; then
       say "no SSH after $1 minutes. The machine's screen said last:"
       docker exec "$NAME" tail -c 1500 /vm/console.log 2>/dev/null | tr -d '\033' | tail -12
       docker logs "$NAME" 2>&1 | tail -5
       return 1
     fi
     docker inspect "$NAME" --format '{{.State.Running}}' 2>/dev/null | grep -q true || { say "the virtual machine stopped:"; docker logs "$NAME" 2>&1 | tail -8; return 1; }
-    sleep 5
+    sleep 2
   done
 }
 wait_ssh 6
@@ -199,9 +201,10 @@ rm -f /root/install.sh /root/install-functions.sh
 sync
 PREP
   $SSH "systemctl poweroff" 2>/dev/null || true
+  ssh_close
   i=0
   while docker inspect "$NAME" --format '{{.State.Running}}' 2>/dev/null | grep -q true; do
-    i=$((i + 1)); [ "$i" -gt 60 ] && { say "the machine did not shut down"; exit 1; }; sleep 3
+    i=$((i + 1)); [ "$i" -gt 180 ] && { say "the machine did not shut down"; exit 1; }; sleep 1
   done
   out_dir=$(cd "$(dirname "$KB_OS_PREPARE")" && pwd); out_name=$(basename "$KB_OS_PREPARE")
   docker run --rm -v "$WORK":/vm -v "$BASE":/base.qcow2:ro -v "$out_dir":/out --entrypoint qemu-img "$VM_IMAGE" \
@@ -334,16 +337,16 @@ if [ -n "${KB_OS_FROM:-}" ]; then
   fi
   i=0
   until $SSH "curl -fs -m 5 -o /dev/null http://127.0.0.1:8082/api/health" 2>/dev/null; do
-    i=$((i + 1)); [ "$i" -gt 36 ] && break; sleep 5
+    i=$((i + 1)); [ "$i" -gt 180 ] && break; sleep 1
   done
   before=$($SSH "readlink /opt/kiboto/current")
   $SSH "docker pull -q '$IMAGE' >/dev/null" || say "  the build could not be downloaded"
   update_start \
     || say "  the root service refused or failed the update"
-  sleep 10
+  sleep 3
   i=0
   until $SSH "curl -fs -m 5 -o /dev/null http://127.0.0.1:8082/api/health" 2>/dev/null; do
-    i=$((i + 1)); [ "$i" -gt 36 ] && break; sleep 5
+    i=$((i + 1)); [ "$i" -gt 180 ] && break; sleep 1
   done
   check "the update switched to a new release folder" "test \"\$(readlink /opt/kiboto/current)\" != '$before'"
   look
@@ -391,11 +394,16 @@ if [ "${SB_WAITING:-0}" = 1 ]; then
 else
   $SSH "systemctl reboot" 2>/dev/null || true
 fi
-sleep 20
+ssh_close
+for _w in 1 2 3 4 5 6 7 8 9 10; do
+  ssh -i "$KEY" -p "$PORT" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=2 root@127.0.0.1 true 2>/dev/null || break
+  sleep 1
+done
+sleep 2
 wait_ssh 6
 i=0
 until $SSH "curl -fs -m 5 -o /dev/null http://127.0.0.1:8082/api/health" 2>/dev/null; do
-  i=$((i + 1)); [ "$i" -gt 36 ] && break; sleep 5
+  i=$((i + 1)); [ "$i" -gt 180 ] && break; sleep 1
 done
 look
 if [ "${KB_OS_SECURE_BOOT:-0}" = 1 ]; then
@@ -410,7 +418,7 @@ fi
 healthy() {
   i=0
   until $SSH "curl -fs -m 5 -o /dev/null http://127.0.0.1:8082/api/health" 2>/dev/null; do
-    i=$((i + 1)); [ "$i" -gt 36 ] && return 1; sleep 5
+    i=$((i + 1)); [ "$i" -gt 180 ] && return 1; sleep 1
   done
 }
 # the update helper's whole run is over: it holds the update lock past Kiboto's first answer (it
@@ -419,7 +427,7 @@ healthy() {
 update_done() {
   i=0
   until $SSH "test ! -e /opt/kiboto/switching.json && flock -n /opt/kiboto/update.lock true" 2>/dev/null; do
-    i=$((i + 1)); [ "$i" -gt 60 ] && return 1; sleep 3
+    i=$((i + 1)); [ "$i" -gt 180 ] && return 1; sleep 1
   done
 }
 # a command of Kiboto's own, as its web process would ask the root service
@@ -435,14 +443,14 @@ if [ "${KB_OS_UPDATE:-0}" = 1 ]; then
   $SSH "docker pull -q '$IMAGE' >/dev/null" || say "  the build could not be downloaded again"
   update_start \
     || say "  the root service refused or failed the update"
-  sleep 10
+  sleep 3
   healthy || say "  Kiboto did not answer after the update"
   update_done || say "  the update was still running after 3 minutes"
   check "the update switched to a new release folder" "test \"\$(readlink /opt/kiboto/current)\" != '$before'"
   look
   as_kiboto 'from backend import door; from backend.services import native_update as nu; v = nu.versions_to_go_back_to("/var/lib/kiboto"); door.call("update.back", snapshot_id=v[0]["id"], user_id="", password="", timeout=600)' \
     || say "  the root service refused or failed Revert"
-  sleep 10
+  sleep 3
   healthy || say "  Kiboto did not answer after Revert"
   update_done || say "  Revert was still running after 3 minutes"
   check "Revert went back to the release folder from before" "test \"\$(readlink /opt/kiboto/current)\" = '$before'"
