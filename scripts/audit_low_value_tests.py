@@ -88,7 +88,7 @@ PROTECTED_EXACT: frozenset[str] = frozenset(
 SECURITY_PROTECTED_RE = re.compile(
     r"(?:"
     r"sec\d+|dec7sec|au10sec|au10door|au10_|doorfix|_door\b|door\d+|b3_|e5_|"
-    r"codeql|host_door|elevation|auth|csrf|xss|page_key|lockout|portal_cookie|"
+    r"codeql|host_door|elevation|auth|rbac|csrf|xss|page_key|lockout|portal_cookie|"
     r"smb_shut_out|admin_private|private_folder|spindown|standby|fan_control|"
     r"fan_watchdog|zero_rpm|thermal|hardware_budgets|machine_guard|luks|"
     r"pool_encryption|encrypted_folder|ssh_admin|smb_accounts|samba_trusted|"
