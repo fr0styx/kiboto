@@ -89,11 +89,10 @@ def test_a_prepared_disk_belongs_to_one_installer_one_check_and_one_debian():
     check = steps["Install Kiboto OS in a fresh Debian 13 and check it"]
     assert "cache-hit == 'true'" in check["env"]["KB_OS_PREPARED"]
     for name in ("Prepare a disk for the next runs", "Keep the prepared disk"):
-        # an update run installs an earlier release with its own installer: it makes no disk for today's
-        assert (
-            steps[name]["if"]
-            == "inputs.fast && !inputs.from_last_release && !inputs.secure_boot && steps.prepared.outputs.cache-hit != 'true'"
-        )
+        # prepared disk refresh runs in its own non-blocking prepare_only job on main
+        assert steps[name]["if"] == "inputs.prepare_only && steps.prepared.outputs.cache-hit != 'true'"
+    prep_job = _wf("ci.yml")["jobs"]["os-prepare-disk"]
+    assert prep_job["with"]["prepare_only"] is True and prep_job["with"]["fast"] is True
     assert steps["Keep the prepared disk"]["with"]["key"] == "${{ steps.key.outputs.key }}"
 
 
