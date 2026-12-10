@@ -87,12 +87,27 @@ PROTECTED_EXACT: frozenset[str] = frozenset(
 # Security, isolation, privilege-boundary, and hardware-safety tests kept intact.
 SECURITY_PROTECTED_RE = re.compile(
     r"(?:"
-    r"sec\d+|dec7sec|au10sec|au10door|doorfix|b3_|e5_|codeql|host_door|"
-    r"elevation|auth|csrf|xss|page_key|lockout|portal_cookie|smb_shut_out|"
-    r"admin_private|private_folder|spindown|standby|fan_control|machine_guard|"
-    r"luks|pool_encryption|ssh_admin|smb_accounts|firewall|ransomware|"
-    r"audit_log|downgrade|release_floor|signature|cosign|ratchet|openapi|"
-    r"import_cycle|security|test_no_[a-z]{2}_names"
+    r"sec\d+|dec7sec|au10sec|au10door|au10_|doorfix|_door\b|door\d+|b3_|e5_|"
+    r"codeql|host_door|elevation|auth|csrf|xss|page_key|lockout|portal_cookie|"
+    r"smb_shut_out|admin_private|private_folder|spindown|standby|fan_control|"
+    r"fan_watchdog|zero_rpm|thermal|hardware_budgets|machine_guard|luks|"
+    r"pool_encryption|encrypted_folder|ssh_admin|smb_accounts|samba_trusted|"
+    r"firewall|ransomware|audit_log|downgrade|release_floor|signature|cosign|"
+    r"ratchet|openapi|import_cycle|security|secret_key|stack_secrets|totp|"
+    r"no_follow|link_swap|link_hardening|never_through_a_link|safe_reads|"
+    r"guard_owner|rclone|offsite_backup|config_backup_v2|test_no_[a-z]{2}_names"
+    r")"
+)
+
+# Content-based guard: tests exercising symlink/FIFO/TOCTOU attacks, root host-door
+# boundaries, hardware thermal failsafes, secrets/crypto, or real restic/rclone tools
+# are protected even when happy-path tests already execute the same lines.
+SECURITY_CONTENT_RE = re.compile(
+    r"(?:"
+    r"os\.mkfifo|follow_symlinks\s*=\s*False|O_NOFOLLOW|FAN_FAILSAFE|"
+    r"fan_watchdog|KIBOTO_OWN_RCLONE_IN_CI|shutil\.which\([\x27\"]restic[\x27\"]\)|"
+    r"\bhost_door\b|\bdoor_places\b|secret\.key|\bresolve_within\b|"
+    r"\bsqlcipher\b|\bgocryptfs\b"
     r")"
 )
 
@@ -324,6 +339,9 @@ def _analyze_python_file(
     elif SECURITY_PROTECTED_RE.search(rel):
         rec.protected = True
         rec.protected_reason = "security_or_safety_invariant"
+    elif SECURITY_CONTENT_RE.search(src):
+        rec.protected = True
+        rec.protected_reason = "security_or_safety_content"
 
     imports: set[str] = set()
     try:
