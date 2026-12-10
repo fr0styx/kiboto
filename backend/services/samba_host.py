@@ -243,6 +243,34 @@ def _private_of(path: str) -> str:
     return ""
 
 
+SMBD_PID_FILE = "/run/samba/smbd.pid"
+
+
+def _smbd_wrong_passdb(want_dir: str, pid_file: str = SMBD_PID_FILE, proc_root: str = "/proc") -> bool:
+    """True when the running smbd holds a passdb.tdb open outside `want_dir` (for example Debian's
+    stock /var/lib/samba/private/passdb.tdb after smb.conf switched to Kiboto's config): a reload
+    never reopens passdb, so smbd must restart."""
+    want = os.path.join(os.path.normpath(want_dir), "passdb.tdb")
+    try:
+        with open(pid_file, encoding="utf-8") as f:
+            raw = f.read(32).strip()
+        if not raw.isdigit():
+            return False
+        fd_dir = os.path.join(proc_root, str(int(raw)), "fd")
+        names = os.listdir(fd_dir)
+    except OSError:
+        return False
+    for name in names:
+        try:
+            target = os.readlink(os.path.join(fd_dir, name))
+        except OSError:
+            continue
+        if (target.endswith("/passdb.tdb") or target.endswith("/passdb.tdb (deleted)")) and target != want:
+            logger.warning("[Samba] smbd still holds %s open instead of %s; restarting", target, want)
+            return True
+    return False
+
+
 def write_trusted(conf: str, trusted: str, lines: list[str]) -> bool:
     """Root's checked copy of the settings (samba_trusted.write). True when the private folder it
     names changed: smbd keeps the list of accounts it opened (its passdb) until it starts again, and
@@ -269,8 +297,9 @@ def point_samba_here(conf: str, etc_conf: str = ETC_CONF, door_ok: bool = True, 
     trusted = os.path.join(os.path.dirname(etc_conf), os.path.basename(samba_trusted.TRUSTED_CONF))
     if etc_conf == ETC_CONF:
         ensure_log_dir()
-    if write_trusted(conf, trusted, global_lines(os.path.dirname(conf))) and running(do):
-        _restart(_runner(do))
+    need_restart = write_trusted(conf, trusted, global_lines(os.path.dirname(conf)))
+    if etc_conf == ETC_CONF and not need_restart and _smbd_wrong_passdb(private_dir(os.path.dirname(conf))):
+        need_restart = True
     want = POINTER.format(conf=trusted)
     try:
         with open(etc_conf, encoding="utf-8") as f:
@@ -278,6 +307,8 @@ def point_samba_here(conf: str, etc_conf: str = ETC_CONF, door_ok: bool = True, 
     except FileNotFoundError:
         have = None
     if have == want:
+        if need_restart and running(do):
+            _restart(_runner(do))
         return False
     os.makedirs(os.path.dirname(etc_conf), exist_ok=True)
     kept = etc_conf + ".debian"
@@ -285,6 +316,8 @@ def point_samba_here(conf: str, etc_conf: str = ETC_CONF, door_ok: bool = True, 
         os.replace(etc_conf, kept)
     with open(etc_conf, "w", encoding="utf-8") as f:
         f.write(want)
+    if (need_restart or etc_conf == ETC_CONF) and running(do):
+        _restart(_runner(do))
     return True
 
 
@@ -424,7 +457,9 @@ def reload(changed: dict[str, Any] | None, numbers: dict[str, int], do: Run | No
         samba_dir = os.path.join(DATA_DIR, "samba")  # samba_engine.SAMBA_DIR, which imports this module
         ensure_log_dir()
         conf = os.path.join(samba_dir, "smb.conf")
-        if write_trusted(conf, samba_trusted.TRUSTED_CONF, global_lines(samba_dir)):
+        if write_trusted(conf, samba_trusted.TRUSTED_CONF, global_lines(samba_dir)) or _smbd_wrong_passdb(
+            private_dir(samba_dir)
+        ):
             changed = None  # a reload keeps the old list of accounts open: the server starts again
     do = _runner(do)
     ensure_accounts(numbers, do)

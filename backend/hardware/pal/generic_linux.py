@@ -2378,11 +2378,14 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             }
         else:
             self._run_cmd(["btrfs", "device", "scan"])
-            pool_root = os.path.normpath(os.path.realpath(self._pool_path))
+            pool_root = os.path.realpath(self._pool_path)
             if target_mount:
-                mnt = os.path.normpath(os.path.realpath(target_mount))
-                if not mnt.startswith(pool_root.rstrip(os.sep) + os.sep):
+                cand = os.path.realpath(target_mount)
+                if not cand.startswith(pool_root.rstrip(os.sep) + os.sep):
                     raise ValueError("Pool mount folder must be inside the storage folder.")
+                mnt = pool_root
+                for part in os.path.relpath(cand, pool_root).split(os.sep):
+                    mnt = child_path(mnt, part)
             else:
                 mnt = child_path(pool_root, pool_id)
             # made for this take-in: here, or a moment ago by the host door (door_mount_target)

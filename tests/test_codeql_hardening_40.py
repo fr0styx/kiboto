@@ -184,3 +184,22 @@ def test_grow_and_merge_errors_use_reason_attribute(tmp_path, monkeypatch):
 
     m_err = tier_merge.MergeError("exists", "Already merged.")
     assert m_err.reason == "Already merged."
+
+
+def test_smbd_wrong_passdb_detects_stale_stock_passdb(tmp_path):
+    from backend.services import samba_host
+
+    pid_file = tmp_path / "smbd.pid"
+    assert samba_host._smbd_wrong_passdb("/var/lib/kiboto-samba/private", str(pid_file), str(tmp_path)) is False
+    pid_file.write_text("not-a-pid\n")
+    assert samba_host._smbd_wrong_passdb("/var/lib/kiboto-samba/private", str(pid_file), str(tmp_path)) is False
+
+    pid_file.write_text("4242\n")
+    fd_dir = tmp_path / "4242" / "fd"
+    fd_dir.mkdir(parents=True)
+    os.symlink("/var/lib/kiboto-samba/private/passdb.tdb", fd_dir / "25")
+    assert samba_host._smbd_wrong_passdb("/var/lib/kiboto-samba/private", str(pid_file), str(tmp_path)) is False
+
+    os.unlink(fd_dir / "25")
+    os.symlink("/var/lib/samba/private/passdb.tdb", fd_dir / "25")
+    assert samba_host._smbd_wrong_passdb("/var/lib/kiboto-samba/private", str(pid_file), str(tmp_path)) is True
