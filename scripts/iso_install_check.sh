@@ -28,7 +28,7 @@ NAME=kb-iso-check-$PORT
 made=""
 if [ -n "${KB_ISO_DIR:-}" ]; then WORK=$KB_ISO_DIR; mkdir -p "$WORK"; else WORK=$(mktemp -d); made=1; fi
 KEY=$WORK/id_ed25519
-SSH_CTL=$WORK/ssh.sock
+SSH_CTL=/tmp/kb-iso-ssh-$PORT.sock
 SSH="ssh -i $KEY -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ControlMaster=auto -o ControlPath=$SSH_CTL -o ControlPersist=120 root@127.0.0.1"
 ssh_close() { ssh -O exit -o ControlPath="$SSH_CTL" root@127.0.0.1 >/dev/null 2>&1 || true; }
 failed=0
@@ -39,6 +39,7 @@ stage() { printf '\n== %s (%s s)\n' "$*" "$(( $(date +%s) - T0 ))"; }
 hide() { sed 's/[A-Z0-9]\{4\}-[A-Z0-9]\{4\}-[A-Z0-9]\{4\}/(code not shown)/g'; }
 end() {
   rc=$?
+  ssh_close
   if [ "${KB_ISO_KEEP:-0}" = 1 ] && [ "$rc" = 0 ]; then
     say "left running: $SSH"
   else
@@ -179,13 +180,18 @@ check "systemd-networkd manages the network port" "iface=\$(ip -4 route show def
 # The network moved from ifupdown to networkd at the first start; the next start is the first one
 # on networkd alone. A broken .network or .link file cut every install-image machine off there.
 stage "The same after a restart"
+boot_before=$($SSH "cat /proc/sys/kernel/random/boot_id" 2>/dev/null || true)
 $SSH "systemctl reboot" >/dev/null 2>&1 || true
 ssh_close
-for _w in 1 2 3 4 5 6 7 8 9 10; do
-  ssh -i "$KEY" -p "$PORT" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=2 root@127.0.0.1 true 2>/dev/null || break
-  sleep 1
-done
-sleep 2
+if [ -n "$boot_before" ]; then
+  _w=0
+  until boot_now=$($SSH "cat /proc/sys/kernel/random/boot_id" 2>/dev/null) && [ -n "$boot_now" ] && [ "$boot_now" != "$boot_before" ]; do
+    ssh_close
+    _w=$((_w + 1))
+    [ "$_w" -gt 180 ] && break
+    sleep 2
+  done
+fi
 i=0
 until $SSH "curl -fs -m 5 http://127.0.0.1:8082/api/health" 2>/dev/null | grep -q '"status": *"ok"'; do
   i=$((i + 1))

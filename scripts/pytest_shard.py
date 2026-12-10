@@ -46,11 +46,10 @@ def parse_shard(spec: str) -> tuple[int, int]:
 def list_unit_test_files(tests_dir: Path = TESTS_DIR, root: Path = ROOT) -> list[str]:
     """Return sorted repo-relative paths for all non-E2E ``tests/test_*.py`` files."""
     files = []
-    for entry in sorted(tests_dir.iterdir()):
+    for entry in sorted(tests_dir.rglob("test_*.py")):
         if not entry.is_file():
             continue
-        name = entry.name
-        if name.startswith("test_") and name.endswith(".py") and not name.startswith("test_e2e_"):
+        if not entry.name.startswith("test_e2e_"):
             files.append(entry.relative_to(root).as_posix())
     return files
 

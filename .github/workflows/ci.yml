@@ -53,12 +53,6 @@ jobs:
           path: ~/.cache/kb-venv
           key: py-venv-${{ runner.os }}-${{ steps.py.outputs.python-version }}-${{ hashFiles('requirements.lock', 'requirements-dev.lock') }}
 
-      - name: Restore Pyright cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/pyright-python
-          key: pyright-24.11.1-${{ runner.os }}-${{ hashFiles('requirements-dev.lock') }}
-
       - name: Install dependencies
         env:
           VENV_HIT: ${{ steps.venv.outputs.cache-hit }}
@@ -262,7 +256,7 @@ jobs:
           coverage xml &
           p_xml=$!
           rc=0
-          coverage report --fail-under=81 --skip-covered || rc=$?
+          coverage report --fail-under=81 --skip-covered --precision=2 || rc=$?
           wait "$p_xml"
           if [ "$rc" != 0 ]; then
             echo "::error title=Unit tests::Coverage fell below 81% floor"

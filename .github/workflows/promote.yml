@@ -247,7 +247,7 @@ jobs:
   promote:
     name: Verify signatures, retag & mark latest
     needs: [pick, verify-iso, verify-upgrade]
-    if: always() && needs.pick.outputs.go == 'true' && needs.verify-iso.result == 'success' && (needs.verify-upgrade.result == 'success' || needs.verify-upgrade.result == 'skipped')
+    if: always() && needs.pick.result == 'success' && needs.pick.outputs.go == 'true' && needs.verify-iso.result == 'success' && (needs.verify-upgrade.result == 'success' || needs.verify-upgrade.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -271,6 +271,7 @@ jobs:
           MINOR: ${{ needs.pick.outputs.minor }}
         run: |
           set -euo pipefail
+          # Phase 1: inspect and verify every cosign signature in parallel before moving any tag
           pids=""
           i=0
           for image in "$IMAGE" "$OLD_IMAGE"; do
@@ -280,20 +281,34 @@ jobs:
                 src="$image:${VERSION}${suffix}"
                 # a release from before the rebrand exists under the old name only
                 if ! digest=$(docker buildx imagetools inspect "$src" --format '{{json .Manifest}}' | jq -r .digest); then
-                  echo "- $src: not published under this name, skipped" > "/tmp/promote-$i.md"; exit 0
+                  echo "- $src: not published under this name, skipped" > "/tmp/promote-$i.md"
+                  : > "/tmp/promote-$i.target"
+                  exit 0
                 fi
                 # Stable takes only the signature made for this very version tag: one made for the
                 # default branch, or for another version, does not make an image a release
                 cosign verify "$image@$digest" \
                   --certificate-identity-regexp "^https://github\\.com/fr0styx/kiboto/\\.github/workflows/ci\\.yml@refs/tags/v${VERSION//./\\.}\$" \
                   --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
-                docker buildx imagetools create \
-                  -t "$image:latest${suffix}" -t "$image:stable${suffix}" -t "$image:${MINOR}${suffix}" \
-                  "$image@$digest"
-                echo "- $image:latest${suffix}, :stable${suffix}, :${MINOR}${suffix} -> $digest (signature verified)" > "/tmp/promote-$i.md"
+                printf '%s\t%s\t%s\n' "$image" "$suffix" "$digest" > "/tmp/promote-$i.target"
               ) &
               pids="$pids $!"
             done
+          done
+          for pid in $pids; do wait "$pid"; done
+          # Phase 2: all signatures verified; retag every variant in parallel
+          pids=""
+          for f in /tmp/promote-*.target; do
+            [ -s "$f" ] || continue
+            idx=${f#/tmp/promote-}; idx=${idx%.target}
+            IFS="$(printf '\t')" read -r image suffix digest < "$f"
+            (
+              docker buildx imagetools create \
+                -t "$image:latest${suffix}" -t "$image:stable${suffix}" -t "$image:${MINOR}${suffix}" \
+                "$image@$digest"
+              echo "- $image:latest${suffix}, :stable${suffix}, :${MINOR}${suffix} -> $digest (signature verified)" > "/tmp/promote-$idx.md"
+            ) &
+            pids="$pids $!"
           done
           for pid in $pids; do wait "$pid"; done
           cat /tmp/promote-*.md >> "$GITHUB_STEP_SUMMARY"
