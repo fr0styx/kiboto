@@ -274,6 +274,40 @@ describe('the dialog', () => {
     await vi.waitFor(() => expect(document.getElementById('myac-error').textContent).toMatch(/20 MB/));
   });
 
+  it('rejects unsafe image URLs and SVG uploads, and revokes blob URLs on close', async () => {
+    expect(cropper.safeImageSrc('blob:http://localhost/abc')).toBe('blob:http://localhost/abc');
+    expect(cropper.safeImageSrc('/api/fs/preview/image?path=a')).toBe('/api/fs/preview/image?path=a');
+    expect(cropper.safeImageSrc('javascript:alert(1)')).toBe('');
+    expect(cropper.safeImageSrc('//evil.example/a.png')).toBe('');
+    expect(cropper.safeImageSrc('data:image/svg+xml,<svg/>')).toBe('');
+    expect(cropper.safeImageSrc(null)).toBe('');
+
+    const box = document.createElement('div');
+    await expect(cropper.openCropper(box, 'javascript:alert(1)', null)).resolves.toBeNull();
+
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:http://localhost/new-1');
+    try {
+      const open = dialog.openProfileDialog(ADULT);
+      const input = document.getElementById('myac-file');
+      const svg = new File(['<svg/>'], 'x.svg', { type: 'image/svg+xml' });
+      Object.defineProperty(input, 'files', { value: [svg], configurable: true });
+      input.dispatchEvent(new Event('change'));
+      await vi.waitFor(() => expect(document.getElementById('myac-error').textContent).toMatch(/picture/));
+
+      const jpg = new File(['abc'], 'me.jpg', { type: 'image/jpeg' });
+      Object.defineProperty(input, 'files', { value: [jpg], configurable: true });
+      input.dispatchEvent(new Event('change'));
+      await vi.waitFor(() => expect(create).toHaveBeenCalledWith(jpg));
+      document.getElementById('myac-cancel').click();
+      await open;
+      expect(revoke).toHaveBeenCalledWith('blob:http://localhost/new-1');
+    } finally {
+      create.mockRestore();
+      revoke.mockRestore();
+    }
+  });
+
   it('names the reasons it knows', () => {
     expect(dialog.problemText({ body: { error: 'bad_email' } })).toMatch(/e-mail/);
     expect(dialog.problemText({ error: 'not_a_picture' })).toMatch(/picture/);

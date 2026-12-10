@@ -822,7 +822,7 @@ class SambaEngine:
         self._changed = _both(self._changed, now) if getattr(self, "_pending", False) else now
         self._pending = True
         try:
-            atomic_write_text(SAMBA_CONF_FILE, full_conf)  # Samba never reads half a file (REL-22)
+            atomic_write_text(SAMBA_CONF_FILE, full_conf, mode=0o644)  # Samba never reads half a file (REL-22)
             logger.info("[SambaEngine] Generated and saved smb.conf with %s shares", len(self._shares))
         except Exception as e:
             logger.error(f"[SambaEngine] Failed writing smb.conf: {e}")

@@ -520,7 +520,7 @@ For developers, homelab maintainers, and air-gapped homelabs building custom ima
 
 2. **Build the Container Image**:
    The multi-stage `Dockerfile` handles everything automatically:
-   - **Stage 1 (`frontend-builder`)**: Uses `node:26.14.0-alpine` (the version in `.nvmrc`) to compile and bundle the web desktop via Vite into minified offline assets.
+   - **Stage 1 (`frontend-builder`)**: Uses `node:26.15.0-alpine` (the version in `.nvmrc`) to compile and bundle the web desktop via Vite into minified offline assets.
    - **Stage 1b (`rclone-fetch`)**: Fetches the rclone version pinned in `packaging/rclone/pin.env` from rclone's own releases and checks it: the release's checksums must carry a good signature of rclone's release key (`packaging/rclone/signing-key.asc`, checked with `gpgv`), and the download must match the hash pinned here. Kiboto uses this rclone, kept at `packaging/bin/rclone`, not Debian's.
    - **Stage 2 (the runtime)**: Prepares Debian 13 (`debian:13-slim`) with Debian's own Python 3.13 in a virtual environment at `/opt/kiboto/venv` (the Python Kiboto OS runs), Linux system utilities (`smartmontools`, `nvme-cli`, `ovmf`, `qemu-system-x86`, `fuse3`), installs pip requirements, and overlays the built desktop assets.
 

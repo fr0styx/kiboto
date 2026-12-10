@@ -32,8 +32,10 @@ Run = Callable[..., tuple[int, str, str]]
 
 
 def pending_path(key_dir: str, pool_id: str) -> str:
+    from backend.fsutil import child_path
+
     pool_rules.pool_id(pool_id)
-    return os.path.join(os.path.realpath(str(key_dir)), f"{pool_id}.rotation.json")
+    return child_path(os.path.realpath(str(key_dir)), f"{pool_id}.rotation.json")
 
 
 def read(key_dir: str, pool_id: str) -> dict[str, Any] | None:

@@ -88,7 +88,7 @@ def set_host_name(name: str, do: Run | None = None, hosts: str = HOSTS) -> bool:
             before = f.read()
         after = hosts_with_name(before, name)
         if after != before:
-            atomic_write_text(hosts, after)
+            atomic_write_text(hosts, after, mode=0o644)
     except OSError as e:
         logger.warning("[Machine] %s could not be updated for the name %s: %s", hosts, name, e)
     logger.info("[Machine] This machine is now called %s", name)

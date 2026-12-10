@@ -2,8 +2,8 @@
 # Stage 1: Build modern offline-first frontend assets
 # =========================================================================
 # Base images are pinned by digest (OPS-19); Dependabot proposes updates.
-# Node.js 26.14.0 (26.12.1 was the October 2026 security release, Brotli decoder CVE-2026-111497). Keep in step with .nvmrc.
-FROM --platform=$BUILDPLATFORM node:26.14.0-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS frontend-builder
+# Node.js 26.15.0 (26.12.1 was the October 2026 security release, Brotli decoder CVE-2026-111497). Keep in step with .nvmrc.
+FROM --platform=$BUILDPLATFORM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS frontend-builder
 
 WORKDIR /build
 
@@ -187,7 +187,7 @@ ARG DEV_BUILD=0
 # Replace it inside the same RUN layer via bind-mount so no vulnerable copy stays in a lower layer,
 # and uninstall playwright completely on VARIANT=core (no Chromium/LCD renderer).
 RUN --mount=type=cache,target=/root/.cache/pip \
-    --mount=type=bind,from=node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389,source=/usr/local/bin/node,target=/tmp/patched-node \
+    --mount=type=bind,from=node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818,source=/usr/local/bin/node,target=/tmp/patched-node \
     pip install --no-compile --require-hashes -r requirements.lock \
     && if [ "$VARIANT" = "core" ] && [ "$DEV_BUILD" != "1" ]; then \
          pip uninstall -y playwright; \

@@ -103,7 +103,11 @@ def vm_socket_dir(vm_id: str) -> str:
     except OSError as e:
         # console and monitor then fail for QEMU in its own unit (kiboto-vm cannot reach the web
         # user's /tmp): said, not hidden
-        logger.warning("[VM-%s] sockets go to /tmp: %s could not be made (%s)", vm_id, path, e)
+        from backend.logging_config import one_line
+
+        logger.warning(
+            "[VM-%s] sockets go to /tmp: %s could not be made (%s)", one_line(vm_id), one_line(path), one_line(e)
+        )
         return "/tmp"
 
 
@@ -117,13 +121,17 @@ def drop_socket_dir(vm_id: str) -> bool:
     if not _ID.fullmatch(str(vm_id or "")):
         return False
     gone = True
+    from backend.fsutil import child_path
+    from backend.logging_config import one_line
+
     for base in (VM_RUN_DIR, _tmp_base()):
         try:
-            os.rmdir(os.path.join(base, vm_id))
-        except FileNotFoundError:
+            target = child_path(os.path.realpath(base), vm_id)
+            os.rmdir(target)
+        except (FileNotFoundError, ValueError):
             continue
         except OSError as e:  # a socket QEMU left, or not ours to remove: it stays
-            logger.debug("[VM-%s] its socket folder in %s stays: %s", vm_id, base, e)
+            logger.debug("[VM-%s] its socket folder in %s stays: %s", one_line(vm_id), base, one_line(e))
             gone = False
     return gone
 
@@ -521,7 +529,9 @@ def forget(vm_id: str) -> None:
     try:
         door.call("vm.forget_unit", vm_id=vm_id)
     except (OSError, ValueError, RuntimeError) as e:  # door.DoorError is a RuntimeError
-        logger.warning("[VM-%s] its failed unit could not be cleared: %s", vm_id, e)
+        from backend.logging_config import one_line
+
+        logger.warning("[VM-%s] its failed unit could not be cleared: %s", one_line(vm_id), one_line(e))
 
 
 def main_pid(vm_id: str, tpm: bool = False, run: Run | None = None) -> int:

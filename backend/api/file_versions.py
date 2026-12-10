@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from backend.api.files.common import record_activity
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.errors import ApiError
-from backend.fsutil import resolve_within
+from backend.fsutil import child_path, resolve_within
 from backend.services import file_versions
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access, files_admin
 
@@ -40,10 +40,14 @@ def _inside(path: str) -> str:
     raw = str(path or "").strip()
     if not raw or "\x00" in raw:
         raise HTTPException(status_code=400, detail="Invalid path")
-    parent = resolve_within(os.path.dirname(os.path.normpath(raw)), ALLOWED_BROWSE_ROOTS)
+    norm = os.path.normpath(raw)
+    parent = resolve_within(os.path.dirname(norm), ALLOWED_BROWSE_ROOTS)
     if parent is None:
         raise HTTPException(status_code=403, detail="Path is outside allowed folders.")
-    return os.path.join(parent, os.path.basename(os.path.normpath(raw)))
+    try:
+        return child_path(parent, os.path.basename(norm))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid path") from None
 
 
 def _own_folder(target: str, principal: AuthenticatedPrincipal) -> bool:

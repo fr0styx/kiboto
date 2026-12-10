@@ -134,7 +134,7 @@ def _write_pin(iface: str) -> bool:
     if not mac or have == want:
         return False
     os.makedirs(DIR, exist_ok=True)
-    atomic_write_text(link_for(iface), want)
+    atomic_write_text(link_for(iface), want, mode=0o644)
     logger.info("[Network] %s keeps its name in any slot (%s)", iface, link_for(iface))
     return True
 
@@ -179,7 +179,7 @@ def ensure_fallback(do: Run | None = None) -> bool:
     except OSError:  # not there yet
         logger.debug("[Network] %s is missing; writing it", FALLBACK)
     os.makedirs(DIR, exist_ok=True)
-    atomic_write_text(FALLBACK, FALLBACK_TEXT)
+    atomic_write_text(FALLBACK, FALLBACK_TEXT, mode=0o644)
     do(["networkctl", "reload"])
     logger.info("[Network] Wired ports without settings get an address by DHCP (%s)", FALLBACK)
     return True
@@ -556,7 +556,7 @@ def _write_files(files: dict[str, str | None], ifaces: list[str], do: Run) -> No
                 os.remove(path)
         else:
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            atomic_write_text(path, text)
+            atomic_write_text(path, text, mode=0o644)
     for link in filter(None, gone_links):
         do(["ip", "link", "delete", link])
     _reload(ifaces, do)
@@ -788,7 +788,9 @@ def _let_qemu_use(bridge: str) -> None:
     if f"allow {bridge}" in text.split("\n"):
         return
     os.makedirs(os.path.dirname(QEMU_BRIDGES), exist_ok=True)
-    atomic_write_text(QEMU_BRIDGES, text + ("" if not text or text.endswith("\n") else "\n") + f"allow {bridge}\n")
+    atomic_write_text(
+        QEMU_BRIDGES, text + ("" if not text or text.endswith("\n") else "\n") + f"allow {bridge}\n", mode=0o644
+    )
 
 
 def start_bridge_trial(
@@ -863,7 +865,7 @@ def set_wake_on_lan(port: str, on: bool, do: Run | None = None) -> dict[str, Any
         raise ValueError(f"The hardware address of {port} could not be read.")
     wol = "magic" if on else "off"
     os.makedirs(DIR, exist_ok=True)
-    atomic_write_text(link_for(port), pin_text(port, mac, wol))
+    atomic_write_text(link_for(port), pin_text(port, mac, wol), mode=0o644)
     code, said = do(["ethtool", "-s", port, "wol", "g" if on else "d"])
     if code != 0:
         logger.warning("[Network] Wake-on-LAN for %s is kept for the next start; ethtool said: %s", port, said.strip())

@@ -70,7 +70,8 @@ def _hand_over(tmp_path: str, path: str) -> None:
     try:
         os.chown(tmp_path, *owner)
     except OSError as e:
-        logger.warning("fsutil: %r stays its writer's: %s", path, e)  # %r: no forged log lines
+        safe_path = str(path).replace("\r", "\\r").replace("\n", "\\n")
+        logger.warning("fsutil: %r stays its writer's: %s", safe_path, e)
 
 
 def make_dirs(path: str, mode: int = 0o777) -> None:
@@ -157,7 +158,7 @@ def json_locked(path_of):
     return deco
 
 
-def atomic_write_text(path: str, text: str, mode: int = 0o644) -> None:
+def atomic_write_text(path: str, text: str, mode: int = 0o600) -> None:
     """Write text to `path` atomically (temp file + fsync + os.replace): a crash mid-write leaves
     the old file or the new one, never half of it (REL-22)."""
     directory = os.path.dirname(os.path.abspath(path)) or "."

@@ -79,14 +79,16 @@ def test_smb_conf_is_written_in_one_step(tmp_path, monkeypatch):
 
     target = tmp_path / "smb.conf"
     atomic_write_text(str(target), "[global]\n")
-    assert target.read_text() == "[global]\n" and oct(target.stat().st_mode & 0o777) == "0o644"
+    assert target.read_text() == "[global]\n" and oct(target.stat().st_mode & 0o777) == "0o600"
     monkeypatch.setattr(samba_engine, "SAMBA_CONF_FILE", str(target))
     monkeypatch.setattr(samba_engine, "validate_share", lambda share: None)
     engine = samba_engine.SambaEngine.__new__(samba_engine.SambaEngine)
     engine._shares = {"a": SambaShareConfig(name="a", path=str(tmp_path))}
     written = []
     real = samba_engine.atomic_write_text
-    monkeypatch.setattr(samba_engine, "atomic_write_text", lambda p, t: written.append(p) or real(p, t))
+    monkeypatch.setattr(
+        samba_engine, "atomic_write_text", lambda p, t, *a, **kw: written.append(p) or real(p, t, *a, **kw)
+    )
     engine.generate_and_save_conf()
     assert written == [str(target)] and "[a]" in target.read_text()
     assert not [n for n in os.listdir(tmp_path) if n.startswith(".tmp-")]

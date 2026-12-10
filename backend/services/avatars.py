@@ -96,10 +96,15 @@ def _path(user_id: str, suffix: str) -> str | None:
     the folder is a link (nothing is ever written through one)."""
     if not isinstance(user_id, str) or not _ID_OK.match(user_id):
         return None
+    from backend.fsutil import child_path
+
     base = folder()
     if os.path.islink(base):
         return None
-    return os.path.join(base, f"{user_id}{suffix}")
+    try:
+        return child_path(os.path.realpath(base), f"{user_id}{suffix}")
+    except ValueError:
+        return None
 
 
 def _files(user_id: str) -> list[str]:

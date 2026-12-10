@@ -139,17 +139,17 @@ def test_fetch_checks_the_signature_and_both_hashes():
     assert "sha256sum -c" in script and "BEGIN PGP SIGNED MESSAGE" in script
 
 
-SUMS = ROOT / "tests" / "fixtures" / "rclone" / "SHA256SUMS-v1.76.0"
+SUMS = ROOT / "tests" / "fixtures" / "rclone" / "SHA256SUMS-v1.76.1"
 
 
 def test_the_kept_checksums_list_the_pinned_hashes():
     """The makers' signed SHA256SUMS of the pinned release, kept as it was downloaded."""
     pin = _pin()
-    assert pin["RCLONE_VERSION"] == "v1.76.0", "raise the kept SHA256SUMS with the pin"
+    assert pin["RCLONE_VERSION"] == "v1.76.1", "raise the kept SHA256SUMS with the pin"
     text = SUMS.read_text(encoding="utf-8")
     signed = text.split("-----BEGIN PGP SIGNATURE-----")[0]
     for arch in ("AMD64", "ARM64"):
-        line = f"{pin['RCLONE_SHA256_' + arch]}  rclone-v1.76.0-linux-{arch.lower()}.zip"
+        line = f"{pin['RCLONE_SHA256_' + arch]}  rclone-v1.76.1-linux-{arch.lower()}.zip"
         assert line in signed.splitlines()
 
 

@@ -208,7 +208,10 @@ def mark_of(dst: str) -> str:
     "changed": [...], "seen": {...}}, the files the move changed on purpose (a disk's backing-file
     name, a Compose file's folders) and the size and time each had at the source when it was
     copied. Removed with the source."""
-    return dst + MARK
+    from backend.fsutil import child_path
+
+    clean = os.path.normpath(dst)
+    return child_path(os.path.dirname(clean), os.path.basename(clean) + MARK)
 
 
 def _note(dst: str, done: bool, changed: list[str] | None = None, src: str = "") -> None:

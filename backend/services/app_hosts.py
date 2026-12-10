@@ -131,7 +131,7 @@ def _sync_here(hosts: str = HOSTS) -> bool:
     if want == have:
         return False
     try:
-        atomic_write_text(hosts, want)
+        atomic_write_text(hosts, want, mode=0o644)
         os.chmod(hosts, 0o644)
     except OSError as e:
         logger.warning("[Apps] The apps' names could not be written to %s: %s", hosts, e)

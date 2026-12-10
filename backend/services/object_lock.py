@@ -75,6 +75,10 @@ PRESETS: dict[str, dict[str, Any]] = {
 class LockCheckError(Exception):
     """The bucket's lock could not be read; the message says why."""
 
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
 
 def presets() -> list[dict[str, Any]]:
     return [{"id": k, **v} for k, v in PRESETS.items()]
@@ -108,8 +112,8 @@ def remote_settings(remote: str, path: str = RCLONE_CONFIG_FILE) -> dict[str, st
     cp = configparser.RawConfigParser()
     try:
         cp.read(path, encoding="utf-8")
-    except (OSError, configparser.Error) as e:
-        raise LockCheckError(f"The cloud drive settings can't be read: {e}") from None
+    except (OSError, configparser.Error):
+        raise LockCheckError("The cloud drive settings can't be read.") from None
     if not cp.has_section(remote):
         raise LockCheckError(f"There is no cloud drive called {remote}.")
     return dict(cp.items(remote))

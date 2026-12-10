@@ -216,6 +216,11 @@ export function openProfileDialog(user) {
     error.textContent = text;
     error.hidden = !text;
   };
+  let objectUrl = '';
+  const releaseObjectUrl = () => {
+    if (objectUrl && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(objectUrl);
+    objectUrl = '';
+  };
   const crop = async (src, next) => {
     choice?.cropper?.destroy?.();
     panel.hidden = false;
@@ -224,12 +229,15 @@ export function openProfileDialog(user) {
     choice = { ...next, cropper };
   };
   $('[data-pick="upload"]').addEventListener('click', () => $('#myac-file').click());
-  $('#myac-file').addEventListener('change', async () => {
-    const file = $('#myac-file').files?.[0];
+  $('#myac-file').addEventListener('change', async (ev) => {
+    const file = ev.currentTarget?.files?.[0];
     if (!file) return;
     if (file.size > MAX_UPLOAD) return say(problemText({ error: 'too_large' }));
+    if (file.type === 'image/svg+xml') return say(problemText({ error: 'not_a_picture' }));
     say('');
-    await crop(URL.createObjectURL(file), { kind: 'upload', file });
+    releaseObjectUrl();
+    objectUrl = URL.createObjectURL(file);
+    await crop(objectUrl, { kind: 'upload', file });
   });
   $('[data-pick="photos"]').addEventListener('click', () => {
     panel.hidden = false;
@@ -260,16 +268,17 @@ export function openProfileDialog(user) {
   email?.addEventListener('input', () => {
     $('#myac-pwd-row').hidden = email.value.trim() === (user.email || '');
   });
-  return run(dlg, user, () => choice, say);
+  return run(dlg, user, () => choice, say, releaseObjectUrl);
 }
 
 /** Save and Cancel; the promise the caller waits on. */
-function run(dlg, user, getChoice, say) {
+function run(dlg, user, getChoice, say, onClose = null) {
   const $ = (sel) => /** @type {any} */ (dlg.querySelector(sel));
   let partly = false; // a step saved before a later one was refused: the card is drawn again anyway
   return new Promise((resolve) => {
     const close = (saved) => {
       getChoice()?.cropper?.destroy?.();
+      onClose?.();
       if (dlg.open && typeof dlg.close === 'function') dlg.close();
       dlg.remove();
       resolve(saved || partly);

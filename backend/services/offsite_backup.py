@@ -1111,7 +1111,7 @@ def check_lock(repo_id: str) -> dict[str, Any]:
     try:
         result = object_lock.check(repo["location"])
     except object_lock.LockCheckError as e:
-        result = {"ok": False, "error": str(e)}
+        result = {"ok": False, "error": e.reason}
     result["at"] = time.time()
     _update(repo_id, lock_check=result)
     return result

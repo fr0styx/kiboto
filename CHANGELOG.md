@@ -6,7 +6,9 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 #### Fixes
 
-Desktop: the Network dial widget shows the real speed of the network port (10G on a 10 Gbit/s link, a bond counted once) instead of always 1G, and measures its percentage against it.
+- Desktop: the Network dial widget shows the real speed of the network port (10G on a 10 Gbit/s link, a bond counted once) instead of always 1G, and measures its percentage against it.
+- Security: hardened path confinement across avatars, file versions, pool imports, snapshot metadata, key rotation notes, and VM subvolumes; defaulted `atomic_write_text()` to owner-only (`0600`); sanitized log values; stopped returning raw exception messages from notification/storage/off-site endpoints; and tightened lazy Management section dispatch and avatar preview URL validation.
+- Dependencies: updated bundled rclone to `v1.76.1` (Go 1.27.5 & `pkg/sftp` security fixes) and pinned Node.js to `26.15.0`.
 
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private

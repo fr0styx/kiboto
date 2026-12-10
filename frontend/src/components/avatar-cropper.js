@@ -100,23 +100,39 @@ export function openCropper(box, src, preview = null) {
   zoomRow.append(zoomText, slider);
   box.append(stage, zoomRow);
 
+  const safeSrc = safeImageSrc(src);
+  if (!safeSrc) {
+    box.innerHTML = '';
+    return Promise.resolve(null);
+  }
   return new Promise((resolve) => {
     img.onerror = () => {
       box.innerHTML = '';
       resolve(null);
     };
-    img.onload = () => resolve(wire(stage, img, slider, miniOf(preview, src)));
-    img.src = src;
+    img.onload = () => resolve(wire(stage, img, slider, miniOf(preview, safeSrc)));
+    img.setAttribute('src', safeSrc);
   });
+}
+
+/** Accepts only local blob URLs or same-origin relative paths for preview images. */
+export function safeImageSrc(src) {
+  if (typeof src !== 'string') return '';
+  const trimmed = src.trim();
+  if (!trimmed || /[\s"'<>]/.test(trimmed)) return '';
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  if (/^blob:[^\s"'<>]+$/i.test(trimmed)) return trimmed;
+  return '';
 }
 
 /** The small copy in the preview circle (null without one). */
 function miniOf(preview, src) {
-  if (!preview) return null;
+  const safeSrc = safeImageSrc(src);
+  if (!preview || !safeSrc) return null;
   const mini = document.createElement('img');
   mini.className = 'avc-img';
   mini.alt = '';
-  mini.src = src;
+  mini.setAttribute('src', safeSrc);
   const frame = document.createElement('span');
   frame.className = 'avc-mini';
   frame.appendChild(mini);

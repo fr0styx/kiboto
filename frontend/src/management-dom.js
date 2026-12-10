@@ -4,15 +4,15 @@ import { applyTranslations } from './i18n.js';
 import { KibotoEventBus } from './event-bus.js';
 import { ensureDrawerDom } from './drawer-dom.js';
 
-const SECTION_LOADERS = {
-  'mgmt-sec-ai': () => import('virtual:mgmt-section/mgmt-sec-ai'),
-  'mgmt-sec-wallpaper': () => import('virtual:mgmt-section/mgmt-sec-wallpaper'),
-  'mgmt-sec-ups': () => import('virtual:mgmt-section/mgmt-sec-ups'),
-  'mgmt-sec-network': () => import('virtual:mgmt-section/mgmt-sec-network'),
-  'mgmt-sec-away': () => import('virtual:mgmt-section/mgmt-sec-away'),
-  'mgmt-sec-activity': () => import('virtual:mgmt-section/mgmt-sec-activity'),
-  'mgmt-sec-system': () => import('virtual:mgmt-section/mgmt-sec-system'),
-};
+const SECTION_LOADERS = new Map([
+  ['mgmt-sec-ai', () => import('virtual:mgmt-section/mgmt-sec-ai')],
+  ['mgmt-sec-wallpaper', () => import('virtual:mgmt-section/mgmt-sec-wallpaper')],
+  ['mgmt-sec-ups', () => import('virtual:mgmt-section/mgmt-sec-ups')],
+  ['mgmt-sec-network', () => import('virtual:mgmt-section/mgmt-sec-network')],
+  ['mgmt-sec-away', () => import('virtual:mgmt-section/mgmt-sec-away')],
+  ['mgmt-sec-activity', () => import('virtual:mgmt-section/mgmt-sec-activity')],
+  ['mgmt-sec-system', () => import('virtual:mgmt-section/mgmt-sec-system')],
+]);
 
 const waiters = [];
 /** @type {Record<string, Array<() => void>>} */
@@ -26,7 +26,7 @@ export function isManagementDomReady() {
 }
 
 export function isLazyManagementSection(sectionId) {
-  return Boolean(sectionId && Object.prototype.hasOwnProperty.call(SECTION_LOADERS, sectionId));
+  return Boolean(sectionId && SECTION_LOADERS.has(sectionId));
 }
 
 export function isManagementSectionReady(sectionId) {
@@ -43,7 +43,7 @@ function drainSectionWaiters(sectionId) {
     try {
       fn();
     } catch (err) {
-      console.error(`Mission Control section setup failed (${sectionId}):`, err);
+      console.error('Mission Control section setup failed (%s):', sectionId, err);
     }
   }
 }
@@ -69,7 +69,8 @@ export function onManagementDom(fn, sectionId = '') {
 
 /** Hydrates a lazy Management section chunk once and runs its deferred initializers. */
 export function ensureManagementSection(sectionId) {
-  if (!sectionId || !isLazyManagementSection(sectionId)) return ensureManagementDom();
+  const loadSection = typeof sectionId === 'string' ? SECTION_LOADERS.get(sectionId) : null;
+  if (!sectionId || typeof loadSection !== 'function') return ensureManagementDom();
   if (isManagementSectionReady(sectionId)) {
     drainSectionWaiters(sectionId);
     return Promise.resolve();
@@ -77,7 +78,7 @@ export function ensureManagementSection(sectionId) {
   if (!sectionPending[sectionId]) {
     sectionPending[sectionId] = Promise.all([
       ensureManagementDom(),
-      isManagementSectionReady(sectionId) ? Promise.resolve(null) : SECTION_LOADERS[sectionId](),
+      isManagementSectionReady(sectionId) ? Promise.resolve(null) : loadSection(),
     ])
       .then(([, mod]) => {
         const markup = mod?.default;

@@ -85,9 +85,10 @@ def delete_at(dir_fd: int, name: str, where: str) -> bool:
     """Deletes the subvolume `name` in the folder held by `dir_fd` (`where` is that folder's path, for
     messages and systems without /proc). False when `name` is not a subvolume's top or the delete
     failed; OSError when it is a link or no folder."""
-    fd = os.open(name, _DIR, dir_fd=dir_fd)
+    safe_name = fsutil.single_name(name)
+    fd = os.open(safe_name, _DIR, dir_fd=dir_fd)
     try:
-        sid = subvolume_id(fd, os.path.join(where, name))
+        sid = subvolume_id(fd, os.path.join(where, safe_name))
     finally:
         os.close(fd)
     return bool(sid) and delete_by_id(dir_fd, sid, where)

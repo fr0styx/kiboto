@@ -680,8 +680,13 @@ def drop_here(name: str) -> bool:
     machine = _is_vm_id(name)
     if not machine and not RESTORED.fullmatch(name or ""):
         raise PlaceRefused("Only a machine's own dataset or a copy brought back is removed.")
-    top = root()
-    path = os.path.join(top, name)
+    from backend.fsutil import child_path
+
+    top = os.path.realpath(root())
+    try:
+        path = child_path(top, name)
+    except ValueError:
+        raise PlaceRefused("That is not in the machines' folder.") from None
     if os.path.dirname(os.path.realpath(path)) != top:
         raise PlaceRefused("That is not in the machines' folder.")
     now = kind(path)
@@ -710,7 +715,7 @@ def drop_here(name: str) -> bool:
 
     dfd = door_places.held(top, also=(os.path.join(DATA_DIR, "vms"),))
     try:  # by its id, from the machines' folder held open: never through a link put in its place
-        if not held_subvolume.delete_at(dfd, name, top):
+        if not held_subvolume.delete_at(dfd, os.path.basename(path), top):
             raise PlaceRefused("That is not a dataset or subvolume of its own.")
     finally:
         os.close(dfd)

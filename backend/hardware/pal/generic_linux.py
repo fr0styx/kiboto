@@ -1984,7 +1984,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         try:
             return drive_replace.erase(path, confirm, self._run_cmd)
         except drive_replace.ReplaceError as e:
-            return {"erased": False, "why": e.key, "message": str(e)}
+            return {"erased": False, "why": e.key, "message": e.reason}
 
     def spare_plan(self, pool_id: str) -> dict[str, Any]:
         """What copying a failing drive to a spare needs of this pool (ADR 0018). Through the host
@@ -2011,7 +2011,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         try:
             return spare_copy.start(self.resolve_pool(pool_id), failing, spare, self._run_cmd)
         except drive_replace.ReplaceError as e:
-            return {"started": False, "why": e.key, "message": str(e)}
+            return {"started": False, "why": e.key, "message": e.reason}
 
     def finish_spare_copy(self, pool_id: str, failing: str, spare: str, old: str = "", new: str = "") -> dict[str, Any]:
         """After a copy to a spare ended: the spare joined, the old drive out (an mdadm array's
@@ -2039,7 +2039,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         try:
             return drive_replace.start(pool, old, new, self._run_cmd, key=key)
         except drive_replace.ReplaceError as e:
-            return {"started": False, "why": e.key, "message": str(e)}
+            return {"started": False, "why": e.key, "message": e.reason}
 
     def grow_plan(self, pool_id: str) -> dict[str, Any]:
         """What "Add a drive" offers for this pool. Through the host door where it runs: reading a
@@ -2378,7 +2378,13 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             }
         else:
             self._run_cmd(["btrfs", "device", "scan"])
-            mnt = target_mount or os.path.join(self._pool_path, pool_id)
+            pool_root = os.path.realpath(self._pool_path)
+            if target_mount:
+                mnt = os.path.realpath(target_mount)
+                if not mnt.startswith(pool_root.rstrip(os.sep) + os.sep):
+                    raise ValueError("Pool mount folder must be inside the storage folder.")
+            else:
+                mnt = child_path(pool_root, pool_id)
             # made for this take-in: here, or a moment ago by the host door (door_mount_target)
             made = not os.path.isdir(mnt) or (pool_rules.made_for_take_in(mnt) and pool_registry.unclaimed_folder(mnt))
             os.makedirs(mnt, exist_ok=True)
@@ -2734,7 +2740,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 hold, _, herr = self._run_cmd(["zfs", "hold", ZFS_HOLD_TAG, full])
                 if hold:
                     logger.warning("[PAL] %s: no hold (%s); the lock is Kiboto's own only", full, herr)
-            dest_path = os.path.join(src_path, ".zfs", "snapshot", zfs_snapshot_part(snapshot_name))
+            dest_path = child_path(os.path.join(src_path, ".zfs", "snapshot"), zfs_snapshot_part(snapshot_name))
             readonly = True
         elif fs_of(src_path) == "zfs":
             code, out, err = (
@@ -2775,7 +2781,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 "created_at": now,
                 "retention_until": retention_until,
             }
-            meta_path = os.path.join(snaps_dir, f".{snapshot_name}.worm.json")
+            meta_path = child_path(snaps_dir, f".{snapshot_name}.worm.json")
             try:
                 atomic_write_json(meta_path, worm_meta, indent=2)
             except Exception as e:

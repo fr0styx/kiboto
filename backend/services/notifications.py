@@ -751,8 +751,11 @@ def test_single_channel(channel: str, channel_cfg: dict[str, Any], lang: str = "
         else:
             error_msg = f"Unknown notification channel '{channel}'."
     except Exception as e:
+        from backend.logging_config import one_line
+
+        logger.warning("[Notifications] Test channel %s failed: %s", one_line(channel), one_line(e))
         success = False
-        error_msg = str(e)
+        error_msg = f"Failed to send test alert via {channel}."
 
     t1 = time.perf_counter()
     latency_ms = round((t1 - t0) * 1000)
