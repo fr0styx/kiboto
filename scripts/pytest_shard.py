@@ -62,13 +62,19 @@ def _file_weight_and_group(path: Path) -> tuple[int, str | None]:
     except OSError:
         return 1000, None
     weight = len(text)
-    weight += len(_TEST_DEF_RE.findall(text)) * 500
+    weight += len(_TEST_DEF_RE.findall(text)) * 600
     if "restic" in text or "rclone" in text:
-        weight += 40000
+        weight += 65000
+    if "source_trees" in text or "ast.parse" in text or "rglob(" in text or "os.walk(" in text:
+        weight += 45000
+    if "tracemalloc" in text or "fdatasync" in text or "themes.py" in text or "openapi(" in text:
+        weight += 55000
     if "TestClient" in text or "auth_headers" in text or "(client" in text or ", client" in text:
-        weight += 8000
-    if "subprocess" in text:
-        weight += 6000
+        weight += 12000
+    if "subprocess" in text or "uvicorn" in text or "websocket" in text:
+        weight += 18000
+    if "time.sleep(" in text or "asyncio.sleep(" in text:
+        weight += 15000
     m = _XDIST_GROUP_RE.search(text)
     return max(weight, 500), (m.group(1) if m else None)
 

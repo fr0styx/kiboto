@@ -259,8 +259,12 @@ jobs:
         run: |
           test "$(ls cov-shards/shard-*.coverage | wc -l)" -eq 4
           coverage combine cov-shards/shard-*.coverage
-          coverage xml
-          if ! coverage report --fail-under=81 --skip-covered; then
+          coverage xml &
+          p_xml=$!
+          rc=0
+          coverage report --fail-under=81 --skip-covered || rc=$?
+          wait "$p_xml"
+          if [ "$rc" != 0 ]; then
             echo "::error title=Unit tests::Coverage fell below 81% floor"
             exit 1
           fi
