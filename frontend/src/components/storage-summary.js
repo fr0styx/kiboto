@@ -8,6 +8,7 @@ import { t } from '../i18n.js';
 import { formatTime } from '../format.js';
 import { ROUTES } from '../router.js';
 import { itemText } from './management/overview.js';
+import { driveCounts } from './management/status-box.js';
 
 const STORAGE_ID = /^(drive|pool|storage):/;
 const STORAGE_CHECKS = ['drives', 'pools', 'storage'];
@@ -38,10 +39,12 @@ export function watchedDrives(chassis) {
   return out;
 }
 
-/** [sentence, tone]: what needs a look, that a check could not run, that drives are watched, or
- *  that all is fine. "All drives are fine" never stands beside a drive marked "Keep an eye on it". */
+/** [sentence, tone]: what needs a look, which drives couldn't be read, that a check could not run,
+ *  that drives are watched, or that all is fine. "All drives are fine" never stands beside a drive
+ *  marked "Keep an eye on it", and a drive Kiboto couldn't read is neither fine nor "needs a look":
+ *  the same verdict the Overview counts (driveCounts, drivewords-1). */
 export function storageSentence(summary, watched = []) {
-  const items = storageItems(summary);
+  const items = storageItems(summary).filter((i) => i.kind !== 'drive_unreadable');
   if (items.length) {
     const tone = items.some((i) => i.level === 'critical') ? 'bad' : 'warn';
     return [
@@ -51,6 +54,13 @@ export function storageSentence(summary, watched = []) {
         { n: items.length }
       ),
       tone,
+    ];
+  }
+  const unread = driveCounts(summary)?.unread || 0;
+  if (unread) {
+    return [
+      t('storage.sum_unread', "Drives Kiboto couldn't read: {n}. It can't say how they are.", { n: unread }),
+      'warn',
     ];
   }
   if ((summary?.unchecked || []).some((c) => STORAGE_CHECKS.includes(c))) {

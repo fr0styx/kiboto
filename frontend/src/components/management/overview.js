@@ -16,6 +16,11 @@ const MESSAGES = {
     t('overview.drive_failing', 'Drive {subject} is failing. Copy what is on it elsewhere and replace it.'),
   drive_warning: () => t('overview.drive_warning', 'Drive {subject} shows early warning signs.'),
   drive_attention: () => t('overview.drive_attention', 'Drive {subject} needs attention: {detail}.'),
+  drive_unreadable: () =>
+    t(
+      'overview.drive_unreadable',
+      "Kiboto can't read drive {subject}, so it can't say how it is. Check its cable and power."
+    ),
   storage_full: () => t('overview.storage_full', 'Storage is {subject} full.'),
   pool_degraded: () =>
     t('overview.pool_degraded', 'Storage pool {subject} is degraded: your data has less protection.'),

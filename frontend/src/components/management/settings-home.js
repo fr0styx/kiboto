@@ -13,6 +13,7 @@ import { t } from '../../i18n.js';
 import { canOpen, currentUser, hasScope } from '../../route-access.js';
 import { state } from '../../state.js';
 import { formatRole, paintAvatar } from '../session.js';
+import { driveCounts, drivesLook, drivesUnread } from './status-box.js';
 
 const WEEK_S = 7 * 24 * 3600;
 
@@ -156,23 +157,32 @@ export function updatesTile(watch) {
   };
 }
 
-/** Storage health: the drives the status box names, beside the drives the readings list. */
+/** Storage health: the status box's verdict on the drives (driveCounts), beside the drives the
+ *  readings list. A drive Kiboto couldn't read is said as such, never "healthy" (drivewords-1). */
 export function drivesTile(summary, stats = state.lastStats, user = currentUser()) {
-  if (!summary || !Array.isArray(summary.items)) return { shown: false };
-  const bad = summary.items.filter((i) => String(i.kind || '').startsWith('drive_')).length;
+  const counts = driveCounts(summary);
+  if (!counts) return { shown: false };
   const disks = Array.isArray(stats?.disks) ? stats.disks.length : 0;
   const drives = canOpen('drives', user);
   const act = drives ? () => KibotoEventBus.emit('modal:smart:open', null) : () => openPage('storage');
-  if (bad)
+  const actText = drives ? t('setx.t_drives_act', 'Open Drive health') : t('mgmt.sidebar_storage', 'Storage');
+  if (counts.look)
     return {
       shown: true,
       warn: true,
-      big: t('ov.tile_drives_bad', '{count, plural, one {# drive needs a look} other {# drives need a look}}', {
-        count: bad,
-      }),
+      big: drivesLook(counts.look),
       note: t('setx.t_drives_note', 'Drive health says which one and what to do.'),
       act,
-      actText: drives ? t('setx.t_drives_act', 'Open Drive health') : t('mgmt.sidebar_storage', 'Storage'),
+      actText,
+    };
+  if (counts.unread)
+    return {
+      shown: true,
+      warn: true,
+      big: drivesUnread(counts.unread),
+      note: t('setx.t_drives_unread_note', "Kiboto can't say how they are. Check their cables and power."),
+      act,
+      actText,
     };
   return {
     shown: true,
@@ -183,7 +193,7 @@ export function drivesTile(summary, stats = state.lastStats, user = currentUser(
       : t('setx.t_drives_fine', 'No drive needs a look'),
     note: '',
     act,
-    actText: drives ? t('setx.t_drives_act', 'Open Drive health') : t('mgmt.sidebar_storage', 'Storage'),
+    actText,
   };
 }
 

@@ -11,37 +11,38 @@ import { t } from '../../i18n.js';
 import { state } from '../../state.js';
 import { coolingLine } from '../hw-status.js';
 import { drawRows, renderHome } from './settings-home.js';
+import { driveCounts, drivesLook, drivesUnread } from './status-box.js';
 
 const HEALTHY = new Set(['', 'ok', 'passed', 'healthy', 'good', 'standby']);
 const STOPPED = new Set(['exited', 'dead']);
 
-let _driveIssues = null; // drives the status box warns about (its Drive Health verdicts); null until it answered
+/** @type {{ look: number, unread: number } | null} */
+let _driveIssues = null; // the status box's verdict on the drives (driveCounts); null until it answered
 
-/** Drives the status answer names (failing, warning or needing attention). */
+/** The server's verdict on the drives: how many need a look and how many couldn't be read. */
 export function driveIssues(summary) {
-  if (!summary || !Array.isArray(summary.items)) return null;
-  return summary.items.filter((i) => String(i.kind || '').startsWith('drive_')).length;
+  return driveCounts(summary);
 }
 
-/** "1.2 TB of 4 TB used · 3 drives, all healthy", or what needs a look. Health is claimed only
- *  once the status box has answered, so the tile never says "healthy" beside a warning row. */
+/** "1.2 TB of 4 TB used · 3 drives, all healthy", what needs a look, or what couldn't be read. The
+ *  words come from the status answer only, so this line, the Overview's list and the Storage page
+ *  say the same (drivewords-1); "healthy" is claimed only when the answer is in and no live
+ *  reading disagrees. */
 export function storageLine(stats, issues = _driveIssues) {
   const used = stats?.storage?.used
     ? t('ov.tile_used', '{used} of {total} used', { used: stats.storage.used, total: stats.storage.total })
     : '';
   const disks = Array.isArray(stats?.disks) ? stats.disks : [];
-  const bad = Math.max(issues || 0, disks.filter((d) => !HEALTHY.has(String(d.health || '').toLowerCase())).length);
-  let health = '';
-  if (bad)
-    health = t('ov.tile_drives_bad', '{count, plural, one {# drive needs a look} other {# drives need a look}}', {
-      count: bad,
-    });
-  else if (disks.length && issues === 0)
-    health = t('ov.tile_drives_ok', '{count, plural, one {# drive, healthy} other {# drives, all healthy}}', {
-      count: disks.length,
-    });
-  else if (disks.length)
-    health = t('ov.tile_drives', '{count, plural, one {# drive} other {# drives}}', { count: disks.length });
+  const calm = disks.every((d) => HEALTHY.has(String(d.health || '').toLowerCase()));
+  const said = [issues?.look ? drivesLook(issues.look) : '', issues?.unread ? drivesUnread(issues.unread) : ''];
+  let health = said.filter(Boolean).join(' · ');
+  if (!health && disks.length)
+    health =
+      issues && calm
+        ? t('ov.tile_drives_ok', '{count, plural, one {# drive, healthy} other {# drives, all healthy}}', {
+            count: disks.length,
+          })
+        : t('ov.tile_drives', '{count, plural, one {# drive} other {# drives}}', { count: disks.length });
   return [used, health].filter(Boolean).join(' · ');
 }
 

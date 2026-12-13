@@ -12,6 +12,27 @@ import { hasScope } from '../../route-access.js';
 
 export const LEVELS = ['checking', 'unknown', 'fine', 'look', 'problem'];
 
+/**
+ * The server's one verdict on the drives, as every page counts it (drivewords-1): how many need a
+ * look (failing, early warning signs, needs attention) and how many Kiboto couldn't read (no
+ * device answer: neither "needs a look" nor "fine"). null until the status answer is in.
+ * @param {{ items?: Array<{ kind?: string }> } | null | undefined} summary
+ * @returns {{ look: number, unread: number } | null}
+ */
+export function driveCounts(summary) {
+  if (!summary || !Array.isArray(summary.items)) return null;
+  const drives = summary.items.filter((i) => String(i.kind || '').startsWith('drive_'));
+  const unread = drives.filter((i) => i.kind === 'drive_unreadable').length;
+  return { look: drives.length - unread, unread };
+}
+
+/** "2 drives need a look". */
+export const drivesLook = (count) =>
+  t('ov.tile_drives_bad', '{count, plural, one {# drive needs a look} other {# drives need a look}}', { count });
+/** "Drives Kiboto couldn't read: 2": it can't say how they are, so neither "fine" nor "needs a look".
+ *  No plural form: the English boot table has no room for another one. */
+export const drivesUnread = (count) => t('ov.tile_drives_unread', "Drives Kiboto couldn't read: {count}", { count });
+
 // Whether the list of things to look at is shown: closed until the heading is clicked (a problem
 // opens it), and kept as the person left it while the page reads the status again.
 let shown = /** @type {boolean | null} */ (null);

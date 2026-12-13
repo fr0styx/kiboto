@@ -43,14 +43,16 @@ describe('the Overview (SET-20, Overview 5)', () => {
 
   it('says what storage, apps and backup hold, in words', () => {
     const two = { storage: { used: '1.2 TB', total: '4 TB' }, disks: [{ health: 'OK' }, { health: 'standby' }] };
-    expect(tiles.storageLine(two, 0)).toBe('1.2 TB of 4 TB used · 2 drives, all healthy');
+    const none = { look: 0, unread: 0 };
+    expect(tiles.storageLine(two, none)).toBe('1.2 TB of 4 TB used · 2 drives, all healthy');
     expect(tiles.storageLine(two, null)).toBe('1.2 TB of 4 TB used · 2 drives'); // no verdict yet: no "healthy"
-    expect(tiles.storageLine(two, 1)).toBe('1.2 TB of 4 TB used · 1 drive needs a look'); // the status box's warning wins
-    expect(tiles.storageLine({ disks: [{ health: 'FAILING' }] }, 0)).toBe('1 drive needs a look');
+    expect(tiles.storageLine(two, { look: 1, unread: 0 })).toBe('1.2 TB of 4 TB used · 1 drive needs a look'); // the status box's warning wins
+    // the server's verdict decides the words (drivewords-1); a live reading that disagrees only drops "healthy"
+    expect(tiles.storageLine({ disks: [{ health: 'FAILING' }] }, none)).toBe('1 drive');
     expect(tiles.storageLine({}, null)).toBe('');
     expect(
       tiles.driveIssues({ items: [{ kind: 'drive_warning' }, { kind: 'drive_attention' }, { kind: 'ups' }] })
-    ).toBe(2);
+    ).toEqual({ look: 2, unread: 0 });
     expect(tiles.driveIssues(null)).toBeNull();
     expect(
       tiles.appsLine({

@@ -14,6 +14,8 @@ App Center: the list of categories no longer stays empty when the catalog finish
 
 Files: the Name column no longer shrinks to nothing when the details panel is open in a small window; other columns give way first.
 
+Settings: a drive Kiboto can't read is now called that on the Overview, the Storage page and the drive bays, instead of "needs a look" in one place and "fine" or "Healthy" in another.
+
 #### Changed
 
 App Center: Discover, Installed, Updates and Settings are now a sidebar, with the categories and their counts under Discover and "Add your own app" at its foot; on a phone App Center has its own bar at the bottom.

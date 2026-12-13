@@ -23,8 +23,11 @@ VERDICT_MAX_AGE = 7200  # the poller refreshes verdicts every 30 minutes
 
 
 def _drives() -> list[dict[str, Any]]:
+    """One verdict per drive for every page (Overview, its Storage tile, the Storage page): failing,
+    early warning signs, needs attention, or "couldn't read" (drive_unreadable)."""
     import time
 
+    from backend.hardware.disks import unreadable_drives
     from backend.state import Z_STATE
 
     out = []
@@ -53,8 +56,17 @@ def _drives() -> list[dict[str, Any]]:
                 "open": "drives",
             }
         )
+    named = {i["subject"] for i in out}
+    unread = unreadable_drives()
+    # a drive smartctl couldn't open: nothing was read, so neither "early warning signs" (its
+    # stored "warn") nor fine (an "ok" verdict judged from an empty answer); a failing verdict
+    # from an earlier read still speaks first
+    for dev in sorted(unread - named):
+        out.append(
+            {"id": f"drive:{dev}", "level": "warning", "kind": "drive_unreadable", "subject": dev, "open": "drives"}
+        )
     for dev, (_, health) in sorted(Z_STATE.smart.snapshot("cached_data").items()):
-        if dev in verdicts:
+        if dev in verdicts or dev in unread:
             continue
         if health in ("crit", "warn"):
             out.append(

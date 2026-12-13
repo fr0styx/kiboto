@@ -343,6 +343,9 @@ def _fresh_hardware_state():
     Z_STATE.critical_alert_at = 0.0
     Z_STATE.thermal_watchdog_engaged = False
     Z_STATE.cached_smart_data.clear()
+    from backend.hardware import disks
+
+    disks._UNREACHABLE.clear()  # a drive one test's smartctl couldn't open is "couldn't read" on every page
     Z_STATE.cached_chassis_model = None
     Z_STATE.drive_verdicts.clear()
     # a drive's predicted-failure risk one test's SMART poll left ("high" for sda) turned the next

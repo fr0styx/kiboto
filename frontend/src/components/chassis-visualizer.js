@@ -124,8 +124,10 @@ export function verdictWord(d) {
   return { word: t(`dh.label.${d.verdict_label_key}`, fallback), look };
 }
 
-export function healthWord(health, standby = false) {
+export function healthWord(health, standby = false, readable = true) {
   if (standby) return t('chassis.asleep', 'Asleep');
+  // the server marks a drive that didn't answer (drivewords-1): its stored "warn" is not a finding
+  if (!readable) return t('chassis.h_unread', "Can't read");
   const h = String(health || '').toLowerCase();
   if (!h || ['ok', 'passed', 'healthy', 'good'].includes(h)) return t('chassis.h_healthy', 'Healthy');
   if (['failed', 'failing', 'critical', 'bad'].includes(h)) return t('chassis.h_failing', 'Failing');
@@ -359,7 +361,7 @@ export function renderChassisTwin(container, disks = [], options = {}) {
               const v = verdictWord(d); // Drive Health's stored verdict, read from memory (SET-22)
               return v
                 ? `<span class="bay-health-tag is-verdict is-${v.look}">${escapeHtml(v.word)}</span>`
-                : `<span class="bay-health-tag ${thermal.cls}">${escapeHtml(healthWord(d.health, isStandby))}</span>`;
+                : `<span class="bay-health-tag ${thermal.cls}">${escapeHtml(healthWord(d.health, isStandby, d.readable !== false))}</span>`;
             })()}
             ${d.verdict === 'now' || d.verdict === 'soon' ? `<button type="button" class="bay-guide-btn" data-guide="replace" data-bay="${slotNum}">${escapeHtml(t('dg.title_replace', 'Replace this drive'))}</button>` : ''}
           </div>

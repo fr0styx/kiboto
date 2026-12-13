@@ -41,20 +41,35 @@ def verdict_of(dev: str, verdicts: dict[str, Any], now: float) -> dict[str, str]
     return {"verdict": verdict, "verdict_label_key": key}
 
 
+def _judge(disk: dict[str, Any], dev: str, verdicts: dict[str, Any], now: float, unread: set[str]) -> None:
+    """Adds the drive's stored verdict. A drive Kiboto couldn't read is marked readable: false and
+    keeps only a failing verdict, so its bay says "Can't read" (drivewords-1): not "Healthy" from
+    a verdict judged on an empty answer, not "Needs a look" from its stored "warn"."""
+    said = verdict_of(dev, verdicts, now)
+    if dev in unread:
+        disk["readable"] = False
+        if said.get("verdict") not in ("now", "soon"):
+            return
+    disk.update(said)
+
+
 def with_verdicts(status: dict[str, Any]) -> dict[str, Any]:
     """The bay picture's drives, each with its stored verdict (SET-22 Storage 3)."""
+    from backend.hardware.disks import unreadable_drives
+
     verdicts = Z_STATE.smart.snapshot("verdicts")
+    unread = unreadable_drives()
     now = time.time()
     for bay in status.get("bays") or []:
         disk = bay.get("disk") if isinstance(bay, dict) else None
         if isinstance(disk, dict) and disk.get("dev"):
-            disk.update(verdict_of(disk["dev"], verdicts, now))
+            _judge(disk, disk["dev"], verdicts, now, unread)
     for slot in status.get("nvme_slots") or []:
         nv = slot.get("disk") if isinstance(slot, dict) else None
         if isinstance(nv, dict):
             dev = nv.get("dev") or nv.get("name")
             if dev:
-                nv.update(verdict_of(dev, verdicts, now))
+                _judge(nv, dev, verdicts, now, unread)
     return status
 
 

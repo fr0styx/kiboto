@@ -252,6 +252,13 @@ def _note_unreachable(dev_name: str, out: str) -> None:
         logger.warning("[SMART] %s unreachable: %s", dev_name, out.strip()[:200])
 
 
+def unreadable_drives() -> set[str]:
+    """The drives smartctl couldn't open or that didn't identify themselves at their last read:
+    Kiboto can't say how they are. Their stored health is "warn" for the fans and the front panel;
+    the pages say "couldn't read" for them, never "needs a look" or "fine" (drivewords-1)."""
+    return set(_UNREACHABLE)
+
+
 def _opt_int(val: Any, fallback: int | None = None) -> int | None:
     """Parses `val` as an int, returning `fallback` when missing or non-numeric."""
     if val is None:
@@ -1573,11 +1580,15 @@ def fetch_disk_smart_detail(dev_name: str, wake_if_standby: bool = False):
         cmd_j.extend(["-n", "standby"])
     cmd_j.append(dev)
 
+    reach = "active"  # "unreachable" when smartctl couldn't open the drive (as poll_disk_smart reads it)
+    out_j = ""
     try:
         rj = smart_read.run(cmd_j[1:], timeout=25)
+        out_j = ((rj.stdout or "") + " " + (rj.stderr or "")).upper()
+        if not is_nvme:
+            reach = smartctl_power(rj.returncode, out_j)
         if sleeps and not wake_if_standby:
-            out_sb = ((rj.stdout or "") + " " + (rj.stderr or "")).upper()
-            if is_standby_out(rj.returncode, out_sb):
+            if is_standby_out(rj.returncode, out_j):
                 return _standby_smart_detail(dev_name, cached_temp)
         if rj.stdout and rj.stdout.strip().startswith("{"):
             doc = json.loads(rj.stdout)
@@ -1630,9 +1641,17 @@ def fetch_disk_smart_detail(dev_name: str, wake_if_standby: bool = False):
         fb = _sysfs_removable_fallback(dev_name)
         if fb:
             model, serial, power_hours, health_verdict, raw_text = fb
+            reach = "active"  # flash media has no SMART to read: not a drive that stopped answering
+    if reach == "unreachable" and virtual_disk(clean_name, HOST_SYS):
+        reach = "active"  # a virtual machine's disk: no SMART, as poll_disk_smart treats it
 
     temp, smart_health, metrics = _parse_smart(doc if doc else raw_text, is_nvme)
-    if temp is not None or smart_health != "standby":
+    if reach == "unreachable":
+        # nothing was read: smartctl's empty answer parses as "ok", which made a drive Kiboto
+        # couldn't open "healthy" until the next poll called it a warning again (drivewords-1)
+        _note_unreachable(dev_name, out_j)
+    elif temp is not None or smart_health != "standby":
+        _UNREACHABLE.discard(dev_name)
         Z_STATE.smart.set_reading(dev_name, temp, smart_health if smart_health != "standby" else "ok")
         Z_STATE.smart.set_scanned(dev_name, time.time())
         Z_STATE.smart.set_time(dev_name, time.time())
