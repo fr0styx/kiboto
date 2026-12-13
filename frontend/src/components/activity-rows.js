@@ -415,6 +415,21 @@ export function timeText(ts, friendly = false, now = Date.now()) {
   return t('actv.h_ago', '{n} h ago', { n: Math.floor(secs / 3600) });
 }
 
+const NEW_DEVICE = 'auth.login.new_device';
+
+/** A sign-in and the new-device entry the same sign-in wrote (same person, device and address,
+ *  seconds apart; a merged row counts from its oldest): the list shows them as one row. */
+function signinTwins(a, b) {
+  const kinds = [a.kind, b.kind].sort().join(' ');
+  return (
+    kinds === `${NEW_DEVICE} auth.login.success` &&
+    a.person === b.person &&
+    a.device === b.device &&
+    a.address === b.address &&
+    Math.abs(Number(a.oldest ?? a.ts) - Number(b.ts)) <= 10
+  );
+}
+
 /** Repeats merged: one entry for the same thing by the same person from the same device in a row
  *  (six sign-ins from one laptop; 23 photos added to one folder), carrying how many it stands for
  *  and the keys it holds. */
@@ -422,6 +437,16 @@ export function mergeRepeats(items) {
   const out = [];
   for (const row of items || []) {
     const last = out[out.length - 1];
+    if (last && !last.twinned && signinTwins(last, row)) {
+      // one sign-in from a new device is two log entries: the row that says "new device" stands for both
+      const one = { count: 1, names: [], twinned: true };
+      if (row.kind !== NEW_DEVICE) Object.assign(last, { twinned: true, keys: [...last.keys, row.key] });
+      else if (last.count > 1) {
+        last.count -= 1;
+        out.push({ ...row, ...one, keys: [/** @type {string} */ (last.keys.pop()), row.key] });
+      } else out[out.length - 1] = { ...row, ...one, keys: [...last.keys, row.key] };
+      continue;
+    }
     const same =
       last &&
       last.source === row.source &&
@@ -436,6 +461,7 @@ export function mergeRepeats(items) {
     if (same) {
       last.count = (last.count || 1) + 1;
       last.keys.push(row.key);
+      last.oldest = row.ts;
       if (row.source === 'file') last.names.push(row.fields?.path || '');
     } else
       out.push({ ...row, count: 1, keys: [row.key], names: row.source === 'file' ? [row.fields?.path || ''] : [] });

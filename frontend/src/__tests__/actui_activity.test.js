@@ -35,6 +35,7 @@ import {
 import {
   attentionItems,
   devicesHtml,
+  groupNewDevices,
   mineKeptText,
   kidWeekHtml,
   isKid,
@@ -119,6 +120,39 @@ describe('rows in plain words', () => {
     expect(merged).toHaveLength(2);
     expect(merged[0].count).toBe(2);
     expect(merged[0].keys).toEqual(['s:1', 's:2']);
+  });
+
+  it('a sign-in from a new device is one row, the one that says so', () => {
+    const ok = {
+      key: 's:5',
+      source: 'security',
+      kind: 'auth.login.success',
+      person: 'jo',
+      device: 'Firefox on Android',
+      address: '192.0.2.4',
+      ts: NOW,
+    };
+    const fresh = { ...ok, key: 's:4', kind: 'auth.login.new_device', ts: NOW - 1 };
+    const one = mergeRepeats([ok, fresh]);
+    expect(one).toHaveLength(1);
+    expect(one[0]).toMatchObject({ kind: 'auth.login.new_device', count: 1, keys: ['s:5', 's:4'] });
+    // the other order too; a later sign-in from the same phone stays a row of its own
+    const later = { ...ok, key: 's:6', ts: NOW + 60 };
+    const rows = mergeRepeats([later, fresh, { ...ok, key: 's:3', ts: NOW - 2 }]);
+    expect(rows.map((r) => [r.kind, r.count])).toEqual([
+      ['auth.login.success', 1],
+      ['auth.login.new_device', 1],
+    ]);
+    expect(rows[1].keys).toEqual(['s:4', 's:3']);
+    // three sign-ins merged, the oldest of them the new device's own: two plus the new-device row
+    const merged = mergeRepeats([{ ...ok, key: 'a', ts: NOW + 100 }, { ...ok, key: 'b', ts: NOW + 50 }, ok, fresh]);
+    expect(merged.map((r) => [r.kind, r.count, r.keys])).toEqual([
+      ['auth.login.success', 2, ['a', 'b']],
+      ['auth.login.new_device', 1, ['s:5', 's:4']],
+    ]);
+    // another person, another device or minutes apart: not the same sign-in
+    expect(mergeRepeats([{ ...ok, person: 'den' }, fresh])).toHaveLength(2);
+    expect(mergeRepeats([ok, { ...fresh, ts: NOW - 600 }])).toHaveLength(2);
   });
 
   it('draws day headings once and a merged row shows how many', () => {
@@ -343,6 +377,54 @@ describe('My activity', () => {
     expect(asks).not.toHaveBeenCalled();
   });
 
+  it('two or more new devices make one card; "These were me" remembers every one of them', async () => {
+    const one = attentionItems({ new_devices: [{ key: 's:1', ts: NOW, device: 'Firefox on Linux' }] });
+    expect(groupNewDevices(one)).toBe(one);
+    const four = attentionItems({
+      new_devices: [
+        { key: 's:1', ts: NOW, device: 'Safari on Mac' },
+        { key: 's:2', ts: NOW, device: 'Firefox on Linux' },
+        { key: 's:3', ts: NOW, device: 'Firefox on Android' },
+        { key: 's:4', ts: NOW, device: 'Chrome on Windows' },
+      ],
+      wrong_passwords: { key: 'w:9', count: 2, ts: NOW },
+    });
+    const grouped = groupNewDevices(four);
+    expect(grouped.map((i) => i.kind)).toEqual(['device', 'wrong']);
+    expect(grouped[0].key).toBe('s:1 s:2 s:3 s:4');
+    expect(grouped[0].title).toBe("You signed in on 4 devices this NAS hasn't seen before");
+    expect(grouped[0].sub).toMatch(/, .*, .* and 1 more$/);
+
+    /** @type {any} */ (globalThis).kibotoUser = { ...VIEWER, preferences: {} };
+    silence();
+    const put = vi.spyOn(api, 'put').mockResolvedValue({});
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      const u = String(url);
+      if (u === '/api/activity/mine/attention')
+        return {
+          new_devices: [
+            { key: 's:1', ts: NOW, device: 'Safari on Mac' },
+            { key: 's:2', ts: NOW, device: 'Firefox on Android' },
+          ],
+        };
+      if (u === '/api/auth/sessions') return { sessions: [] };
+      return { items: [], next: null, readers: [], retention: { signins: 365, files: 90 } };
+    });
+    const host = document.createElement('div');
+    document.body.append(host);
+    await renderMyActivity(host);
+    await vi.waitFor(() => expect(host.querySelectorAll('.actlog-look-item')).toHaveLength(1));
+    expect(host.querySelector('.actlog-look-item [data-ok]')?.textContent).toBe('These were me');
+    expect(host.querySelector('.actlog-look-item')?.classList.contains('is-group')).toBe(true);
+    /** @type {HTMLElement} */ (host.querySelector('[data-ok="s:1 s:2"]')).click();
+    await vi.waitFor(() =>
+      expect(put).toHaveBeenCalledWith('/api/auth/me/preferences', {
+        activity: expect.objectContaining({ ok: ['s:1', 's:2'] }),
+      })
+    );
+    expect(host.querySelector('.actlog-look')).toBeNull();
+  });
+
   it('"Sign out that device" ends the one session that sign-in made, never others of the same kind', async () => {
     /** @type {any} */ (globalThis).kibotoUser = { ...VIEWER, preferences: {} };
     const asks = silence();
@@ -368,7 +450,9 @@ describe('My activity', () => {
     const host = document.createElement('div');
     document.body.append(host);
     await renderMyActivity(host);
-    await vi.waitFor(() => expect(host.querySelectorAll('.actlog-look-item')).toHaveLength(2));
+    // two new devices make one card, a line each (the same make twice, told apart by their sign-in)
+    await vi.waitFor(() => expect(host.querySelectorAll('.actlog-look-item')).toHaveLength(1));
+    expect(host.querySelectorAll('.actlog-look-rows li[data-look]')).toHaveLength(2);
     const buttons = host.querySelectorAll('[data-signout-session]');
     expect(buttons).toHaveLength(1); // the one already signed out offers a new password instead
     /** @type {HTMLElement} */ (buttons[0]).click();
@@ -376,6 +460,7 @@ describe('My activity', () => {
     expect(del).toHaveBeenCalledWith('/api/auth/sessions/bbbb2222bbbb2222');
     expect(asks).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(host.querySelector('[data-look="s:7"]')).toBeNull());
+    expect(host.querySelector('[data-look="s:8"]')).not.toBeNull(); // the other line and its card stay
     expect(await signOutSession('aaaa1111aaaa1111', 'Safari on iPhone')).toBe(true);
     expect(del).toHaveBeenLastCalledWith('/api/auth/sessions/aaaa1111aaaa1111');
     host.remove();

@@ -136,6 +136,10 @@
 .actlog-look-text b { font-size: var(--kb-fs-title); color: var(--kb-text); }
 .actlog-look-text span { font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
 .actlog-look-text .actlog-look-h { font-size: var(--kb-fs-xs); font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; color: var(--warn); }
+.actlog-look-rows { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 0; padding: 0; list-style: none; }
+.actlog-look-rows li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.actlog-look-item.is-group .actlog-look-ic { align-self: flex-start; }
+.actlog-link.is-danger { color: var(--crit); }
 
 /* the side cards: signed in now, who else sees it, This week, what the list covers */
 .actlog-mine-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: stretch; }
@@ -314,6 +318,7 @@
   .actlog-look-item .actlog-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
   .actlog-look-item .actlog-actions .actlog-btn { justify-content: center; }
   .actlog-look-item { flex-wrap: wrap; }
+  .actlog-look-item.is-group .actlog-actions { grid-template-columns: minmax(0, 1fr); }
   .actapp-body { padding: 0 12px 16px; }
 }
 

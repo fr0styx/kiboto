@@ -10,6 +10,8 @@ export default {
   "actlog.loss_record": "{count, plural, one {# change wasn't} other {# changes weren't}} recorded: more came at once than could be written, or the database couldn't be written.",
   "actlog.loss_record_full": "{count, plural, one {The oldest change was} other {The # oldest changes were}} deleted early: the change record was full.",
   "actlog.loss_syslog": "{count, plural, one {# entry didn't} other {# entries didn't}} reach the syslog server: it was away for too long.",
+  "actv.look_devices": "{n, plural, one {You signed in on # device this NAS hasn't seen before} other {You signed in on # devices this NAS hasn't seen before}}",
+  "actv.look_devices_more": "{names} and {n, plural, one {# more} other {# more}}",
   "actv.look_wrong": "{n, plural, one {# wrong password for your account} other {# wrong passwords for your account}}",
   "actv.n_devices": "{n, plural, one {# device} other {# devices}}",
   "actv.sees_files": "{n, plural, one {{people} ({role}) sees only your file changes in shared folders.} other {{people} ({role}) see only your file changes in shared folders.}}",

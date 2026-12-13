@@ -8,7 +8,8 @@ import { api } from '../api.js';
 import * as i18n from '../i18n.js';
 import * as toast from '../toast.js';
 import { withDoer } from '../components/activity-rows.js';
-import { filterSumHtml, renderMyActivity } from '../components/my-activity.js';
+import { signinSentence } from '../components/history-signins.js';
+import { filterSumHtml, readersText, renderMyActivity } from '../components/my-activity.js';
 import { keepHtml, renderActivitySettingsPage, whoSeesHtml } from '../components/activity-settings.js';
 
 const ADMIN = { scopes: ['*'], role_id: 'superadmin', preferences: {} };
@@ -53,6 +54,24 @@ describe('who did it', () => {
     await i18n.setLanguage('de', { remember: false });
     expect(withDoer('Umbenannt', { mine: true })).toBe('Umbenannt');
     expect(withDoer('Umbenannt', { name: 'Jo' })).toBe('Jo: Umbenannt');
+  });
+});
+
+describe('who else can see it, as the board says it', () => {
+  it('administrators first, and never the reader, by username or display name', () => {
+    /** @type {any} */ (globalThis).kibotoUser = { username: 'admin', display_name: 'Sam' };
+    const text = readersText([
+      { id: 'auditor', name: 'Auditor', people: ['Vic'] },
+      { id: 'storage_admin', name: 'StorageAdmin', files_only: true, people: ['Alex'] },
+      { id: 'superadmin', name: 'SuperAdmin', people: ['Den', 'Sam'] },
+    ]);
+    expect(text).toMatch(/^Den \(.+\) can see all of it\. Vic \(.+\) can see all of it\. Alex \(.+\) sees only/);
+    expect(text).not.toContain('Sam');
+  });
+
+  it('the account store a new install sets up is Kiboto’s doing, in words', () => {
+    const said = signinSentence({ event_type: 'auth.migration.completed', actor_username: 'You' });
+    expect(said).toBe('Kiboto set up the accounts');
   });
 });
 

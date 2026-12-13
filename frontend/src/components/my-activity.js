@@ -95,10 +95,14 @@ export function readersText(readers) {
  *  (Administrator) can see all of it. Alex (Storage admin) sees only your file changes in shared
  *  folders." The person themselves is left out; a role with nobody in it is not named. */
 function namedReadersText(readers) {
-  const me = String(/** @type {any} */ (globalThis).kibotoUser?.username || '').toLowerCase();
+  // the list names people by their display name where they have one
+  const user = /** @type {any} */ (globalThis).kibotoUser || {};
+  const me = [user.username, user.display_name].filter(Boolean).map((n) => String(n).toLowerCase());
   const out = [];
-  for (const r of readers) {
-    const people = (r.people || []).filter((n) => String(n).toLowerCase() !== me);
+  // administrators first, as Activity's Settings lists them; file-changes-only readers last
+  const rank = (/** @type {any} */ r) => (r.id === 'superadmin' ? 0 : r.files_only ? 2 : 1);
+  for (const r of [...readers].sort((a, b) => rank(a) - rank(b))) {
+    const people = (r.people || []).filter((n) => !me.includes(String(n).toLowerCase()));
     if (!people.length) continue;
     const params = { people: people.join(', '), role: roleName(r).toLocaleLowerCase(), n: people.length };
     out.push(
@@ -296,6 +300,7 @@ export function attentionItems(att, ok = [], { plain = false } = {}) {
         kind: 'device',
         icon: dev.icon,
         device: plain ? '' : d.device,
+        name: plain ? '' : [dev.name, dev.app].filter(Boolean).join(' · '),
         // the session that sign-in made, while it is signed in ('' once it is not)
         session: plain ? '' : String(d.session || ''),
         title:
@@ -321,25 +326,67 @@ export function attentionItems(att, ok = [], { plain = false } = {}) {
   return out;
 }
 
+/** Two or more new devices make one card: a card each squeezed the second column on a desktop and
+ * filled a phone's first screen. Each device stays amber, with its own Sign out, under Signed in now. */
+export function groupNewDevices(items) {
+  const devs = items.filter((i) => i.kind === 'device');
+  if (devs.length < 2) return items;
+  const names = devs.map((d) => d.name).filter(Boolean);
+  const shown = names.slice(0, 3).join(', ');
+  const more = names.length - 3;
+  const group = {
+    key: devs.map((d) => d.key).join(' '),
+    kind: 'device',
+    group: true,
+    icon: devs[0].icon,
+    title: t(
+      'actv.look_devices',
+      "{n, plural, one {You signed in on # device this NAS hasn't seen before} other {You signed in on # devices this NAS hasn't seen before}}",
+      { n: devs.length }
+    ),
+    sub:
+      more > 0
+        ? t('actv.look_devices_more', '{names} and {n, plural, one {# more} other {# more}}', { names: shown, n: more })
+        : shown,
+    // each device keeps its own line and the Sign out that ends exactly that sign-in
+    rows: devs,
+  };
+  return [group, ...items.filter((i) => i.kind !== 'device')];
+}
+
 /** Needs a look, as cards above the list: a new device in amber, wrong passwords beside it. */
-function lookHtml(items) {
+function lookHtml(all) {
+  const items = groupNewDevices(all);
   if (!items.length) return '';
   return html`<section class="actlog-look" aria-label="${t('actv.needs_look', 'Needs a look')}" data-i18n-aria-label="actv.needs_look">
     ${items.map(
-      (i) => html`<div class="actlog-look-item is-${i.kind}" data-look="${i.key}">
+      (i) => html`<div class="actlog-look-item is-${i.kind}${i.group ? ' is-group' : ''}" data-look="${i.key}">
         <span class="actlog-look-ic" aria-hidden="true">${svgIcon(i.icon)}</span>
         <div class="actlog-look-text">
           ${i.kind === 'device' ? html`<span class="actlog-look-h">${t('actv.needs_look', 'Needs a look')}</span>` : ''}
-          <b>${i.title}</b><span>${i.sub}</span>
+          <b>${i.title}</b>${
+            i.rows
+              ? html`<ul class="actlog-look-rows">${i.rows.map(
+                  (r) =>
+                    html`<li data-look="${r.key}"><span>${r.sub}</span>${
+                      r.session
+                        ? html`<button type="button" class="actlog-link is-danger" data-signout-session="${r.session}" data-device="${r.device}">${t('actv.sign_out', 'Sign out')}</button>`
+                        : ''
+                    }</li>`
+                )}</ul>`
+              : html`<span>${i.sub}</span>`
+          }
         </div>
         <div class="actlog-actions">
-          <button type="button" class="actlog-btn" data-ok="${i.key}">${i.kind === 'device' ? t('actv.was_me', 'This was me') : t('actv.that_was_me', 'That was me')}</button>
+          <button type="button" class="actlog-btn" data-ok="${i.key}">${i.group ? t('actv.were_me', 'These were me') : i.kind === 'device' ? t('actv.was_me', 'This was me') : t('actv.that_was_me', 'That was me')}</button>
           ${
-            i.kind === 'device' && i.session
-              ? html`<button type="button" class="actlog-btn is-danger" data-signout-session="${i.session}" data-device="${i.device}">${t('actv.sign_out_device', 'Sign out that device')}</button>`
-              : i.kind === 'device'
-                ? ''
-                : html`<button type="button" class="actlog-btn" data-go="password">${t('actv.change_pw', 'Change password')}</button>`
+            i.group
+              ? ''
+              : i.kind === 'device' && i.session
+                ? html`<button type="button" class="actlog-btn is-danger" data-signout-session="${i.session}" data-device="${i.device}">${t('actv.sign_out_device', 'Sign out that device')}</button>`
+                : i.kind === 'device'
+                  ? ''
+                  : html`<button type="button" class="actlog-btn" data-go="password">${t('actv.change_pw', 'Change password')}</button>`
           }
         </div>
       </div>`
@@ -789,7 +836,9 @@ async function onMineClick(el, { f, load, loadSide, state, before, host, openSet
   }
   const ok = /** @type {HTMLElement | null} */ (el.closest('[data-ok]'))?.dataset.ok;
   if (ok) {
-    const keep = [ok, ...myPrefs().ok.filter((k) => k !== ok)].slice(0, 40);
+    // one key, or the keys of every device in a grouped card
+    const keys = ok.split(' ').filter(Boolean);
+    const keep = [...keys, ...myPrefs().ok.filter((k) => !keys.includes(k))].slice(0, 40);
     el.closest('.actlog-look-item')?.remove();
     if (!host.querySelector('.actlog-look-item')) host.querySelector('.actlog-look')?.remove();
     return saveMyPrefs({ ok: keep }).catch(() => {});
@@ -799,7 +848,9 @@ async function onMineClick(el, { f, load, loadSide, state, before, host, openSet
   const that = /** @type {HTMLElement | null} */ (el.closest('[data-signout-session]'));
   if (that) {
     const done = () => {
-      that.closest('.actlog-look-item')?.remove();
+      const card = that.closest('.actlog-look-item');
+      that.closest('li[data-look], .actlog-look-item')?.remove();
+      if (card && card.querySelector('.actlog-look-rows') && !card.querySelector('li[data-look]')) card.remove();
       loadSide();
     };
     return signOutSession(that.dataset.signoutSession || '', that.dataset.device || '', done).catch(failed);

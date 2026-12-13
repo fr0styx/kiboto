@@ -40,6 +40,8 @@ Activity: the devices signed in now are listed one per device, each with its own
 
 Activity on phones: the filters fold behind one Filter button, with the chosen ones shown as chips.
 
+Activity: when several new devices sign in to your account, one Needs a look card lists them, each with its own Sign out.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -53,6 +55,8 @@ Kiboto no longer uses the orjson library, which has open memory-safety advisorie
 #### Fixed
 
 Activity: "Signed in now" no longer lists devices whose session has ended because it went unused for too long.
+
+Activity: a sign-in from a new device shows as one row, and "Who else can see this" no longer names you and lists administrators first.
 
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private
