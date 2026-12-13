@@ -15,9 +15,10 @@ vi.mock('../components/dock.js', () => ({
   }),
 }));
 vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
+vi.mock('../components/jobs-app.js', () => ({ openJobsApp: vi.fn() }));
 
 import { api } from '../api.js';
-import { applyWindowSnap, restoreWindowSnap } from '../components/dock.js';
+import { openJobsApp } from '../components/jobs-app.js';
 import {
   initJobsCentre,
   openJobsCentre,
@@ -96,45 +97,52 @@ describe('Jobs centre', () => {
     expect(win.style.display).toBe('flex');
   });
 
-  it('minimizes to the dock, comes back from the top-bar button and closes from the dock', () => {
-    const windows = {};
-    window.DockManager = {
-      windows,
-      register: vi.fn((id, el) => {
-        windows[id] = { el, minimized: false };
-        el.style.display = 'flex';
-      }),
-      minimize: vi.fn((id) => {
-        windows[id].minimized = true;
-        windows[id].el.style.setProperty('display', 'none', 'important');
-      }),
-      unregister: vi.fn((id) => {
-        delete windows[id];
-      }),
-    };
+  it('is the quick view: no dock entry of its own, and Open Jobs opens the Jobs app', async () => {
+    const register = vi.fn();
+    window.DockManager = { windows: {}, register, minimize: vi.fn(), unregister: vi.fn() };
     try {
       openJobsCentre();
       const win = document.getElementById('jobs-centre-window');
-      document.getElementById('jobs-centre-min').click();
-      expect(window.DockManager.minimize).toHaveBeenCalledWith('jobs');
-      expect(win.style.display).toBe('none');
-      openJobsCentre();
-      expect(win.style.display).toBe('flex');
-      windows.jobs.onClose(); // the dock's Close
-      expect(window.DockManager.unregister).toHaveBeenCalledWith('jobs');
-      expect(win.hidden).toBe(true);
+      expect(register).not.toHaveBeenCalled(); // the app is the one in the dock (jobs-app.js)
+      expect(document.getElementById('jobs-centre-min')).toBeNull();
+      expect(document.getElementById('jobs-centre-max')).toBeNull();
+      document.getElementById('jobs-open-app').click();
+      await vi.waitFor(() => expect(openJobsApp).toHaveBeenCalled());
+      expect(win.hidden).toBe(true); // the panel steps aside for the app
     } finally {
       delete window.DockManager;
     }
   });
 
-  it('maximizes and restores', () => {
-    openJobsCentre();
-    const win = document.getElementById('jobs-centre-window');
-    document.getElementById('jobs-centre-max').click();
-    expect(applyWindowSnap).toHaveBeenCalledWith(win, 'maximize', 'jobs');
-    document.getElementById('jobs-centre-max').click();
-    expect(restoreWindowSnap).toHaveBeenCalledWith(win, 'jobs');
+  it('puts a job that failed today first in Now, an older failure stays under Finished', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 13, 15, 0));
+    try {
+      const today = new Date(2026, 11, 13, 2, 14).getTime() / 1000;
+      api.get.mockResolvedValue({
+        active: DATA.active,
+        history: [
+          {
+            id: 'backup:b1:1',
+            kind: 'backup',
+            title: 'Backup: photos',
+            status: 'error',
+            error: 'USB drive gone',
+            finished_at: today,
+          },
+          DATA.history[0],
+        ],
+      });
+      openJobsCentre();
+      await vi.waitFor(() => expect(document.querySelectorAll('#jobs-active-list .jobs-row').length).toBe(3));
+      const first = document.querySelector('#jobs-active-list .jobs-row');
+      expect(first.classList.contains('is-error')).toBe(true);
+      expect(first.textContent).toContain('USB drive gone');
+      expect(first.querySelector('[role="progressbar"]')).toBeNull();
+      expect(document.getElementById('jobs-active-list').textContent).not.toContain('remote unreachable');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

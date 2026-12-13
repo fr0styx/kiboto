@@ -62,7 +62,7 @@ export const ROUTES = {
   // Duplicate files is File Explorer's Free up space now (app-registry.js VIEW_ALIASES)
   duplicates: () => KibotoEventBus.emit('app:open', { id: 'duplicates' }),
   'apps/map': () => tool(import('./components/container-network-map.js'), (m) => m.openNetworkMap()),
-  jobs: () => /** @type {any} */ (window).openJobsCentre?.(),
+  jobs: () => /** @type {any} */ (window).openJobsCentre?.({ app: true }), // the Jobs app (jobs-app.js)
 };
 
 /** Opens a tool once its module has loaded; a module that fails to load is logged, not thrown. */

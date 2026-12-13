@@ -4793,6 +4793,27 @@
     "title": "ComesBackAnswer",
     "type": "object"
    },
+   "ComingUp": {
+    "properties": {
+     "can_change": {
+      "title": "Can Change",
+      "type": "boolean"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ScheduledJob"
+      },
+      "title": "Items",
+      "type": "array"
+     }
+    },
+    "required": [
+     "items",
+     "can_change"
+    ],
+    "title": "ComingUp",
+    "type": "object"
+   },
    "ConfigBackupRequest": {
     "properties": {
      "passphrase": {
@@ -38077,6 +38098,11 @@
       "title": "Can Cancel",
       "type": "boolean"
      },
+     "can_start_now": {
+      "default": false,
+      "title": "Can Start Now",
+      "type": "boolean"
+     },
      "detail": {
       "default": "",
       "title": "Detail",
@@ -38103,6 +38129,17 @@
        }
       ],
       "title": "Error"
+     },
+     "error_id": {
+      "default": "",
+      "title": "Error Id",
+      "type": "string"
+     },
+     "error_params": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Error Params",
+      "type": "object"
      },
      "finished_at": {
       "anyOf": [
@@ -38174,6 +38211,11 @@
       "default": {},
       "title": "Title Params",
       "type": "object"
+     },
+     "wait": {
+      "default": "",
+      "title": "Wait",
+      "type": "string"
      }
     },
     "required": [
@@ -38183,6 +38225,24 @@
      "status"
     ],
     "title": "JobOut",
+    "type": "object"
+   },
+   "JobStarted": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "id"
+    ],
+    "title": "JobStarted",
     "type": "object"
    },
    "JobsCleared": {
@@ -64944,6 +65004,77 @@
      }
     },
     "title": "ScanSettings",
+    "type": "object"
+   },
+   "ScheduledJob": {
+    "properties": {
+     "app": {
+      "default": "",
+      "title": "App",
+      "type": "string"
+     },
+     "at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "At"
+     },
+     "every": {
+      "default": "",
+      "title": "Every",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "note": {
+      "default": "",
+      "title": "Note",
+      "type": "string"
+     },
+     "note_id": {
+      "default": "",
+      "title": "Note Id",
+      "type": "string"
+     },
+     "note_params": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Note Params",
+      "type": "object"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "title_id": {
+      "default": "",
+      "title": "Title Id",
+      "type": "string"
+     },
+     "title_params": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Title Params",
+      "type": "object"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "title"
+    ],
+    "title": "ScheduledJob",
     "type": "object"
    },
    "ScreenConfigRequest": {
@@ -101310,6 +101441,34 @@
     ]
    }
   },
+  "/api/v1/jobs/coming-up": {
+   "get": {
+    "description": "The household's scheduled work with its next run: backups, snapshots, drive tests, the storage\ncheck and Kib's reading. Everyone signed in sees it; only administrators may change it.",
+    "operationId": "jobs_coming_up_api_v1_jobs_coming_up_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ComingUp"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Jobs Coming Up",
+    "tags": [
+     "Jobs"
+    ]
+   }
+  },
   "/api/v1/jobs/history/clear": {
    "post": {
     "description": "Clears your finished jobs from the Recent list; administrators clear everyone's.",
@@ -101377,6 +101536,96 @@
      }
     },
     "summary": "Cancel Job",
+    "tags": [
+     "Jobs"
+    ]
+   }
+  },
+  "/api/v1/jobs/{job_id}/dismiss": {
+   "post": {
+    "description": "Removes one finished job (a failed one after a look) from your list; administrators any.",
+    "operationId": "dismiss_job_api_v1_jobs__job_id__dismiss_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JobsCleared"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Dismiss Job",
+    "tags": [
+     "Jobs"
+    ]
+   }
+  },
+  "/api/v1/jobs/{job_id}/start-now": {
+   "post": {
+    "description": "Starts a run that waits for sleeping drives at once: its drives wake for it. The page asks\nfirst. Only for those who may run it from its own app (a backup: backup managers).",
+    "operationId": "start_job_now_api_v1_jobs__job_id__start_now_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JobStarted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Start Job Now",
     "tags": [
      "Jobs"
     ]

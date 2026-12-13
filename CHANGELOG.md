@@ -92,6 +92,8 @@ Files: a "Who can open" column and chip ("Only you" in your own folder; administ
 
 Files: share several selected items at once: each gets its own link with the same choices.
 
+Jobs is an app of its own: what needs you (why it stopped and what to do), what runs, what waits and why, what finished today, and Coming up, the jobs that run on a schedule. A job waiting for sleeping drives can be started now after a question; the ⇅ panel stays as the quick view with Open Jobs.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
@@ -109,6 +111,8 @@ Files: in a long path the folder you are in keeps its name; the folders above it
 A window opened from Start, File Explorer among them, keeps keyboard focus when it finishes drawing, instead of losing it to the page.
 
 App Center Settings: with Show Docker details on, the Docker networks group shows as a group again instead of code.
+
+Jobs: a backup's last run, finished or failed, now shows in the Jobs history.
 
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private

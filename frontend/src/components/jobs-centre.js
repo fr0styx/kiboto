@@ -1,23 +1,24 @@
 /**
- * Jobs centre (Batch 4), the top bar's ⇅ panel: everything running and recently finished, from
- * /api/jobs, with progress and cancel. A top-bar button shows how many jobs are running.
+ * Jobs centre (Batch 4), the top bar's ⇅ panel: the quick view of everything running and recently
+ * finished, from /api/jobs, with progress and cancel. A top-bar button shows how many jobs are
+ * running. Its "Open Jobs" link opens the Jobs app (jobs-app.js, jobscv-a), which adds what waits,
+ * what comes up on a schedule and today's finished jobs; Start, the dock and #/jobs open the app.
  *
  * Copies, moves, uploads and deletes (transfer-center.js, loaded when the panel opens) are rows of
- * the same list, with the Transfers panel's pause, resume, undo and dismiss: Now and Finished, and
- * for administrators, who see everyone's jobs, Mine and Everyone.
+ * the same list, with the Transfers panel's pause, resume, undo and dismiss: Now (a job that failed
+ * today first) and Finished, and for administrators, who see everyone's jobs, Mine and Everyone.
  */
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { formatBytes, formatDateTime, formatNumber } from '../format.js';
 import { t } from '../i18n.js';
-import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from './dock.js';
+import { bringToFront, makeDraggable } from './dock.js';
 import { showToast } from '../toast.js';
 import { announceChange } from '../a11y.js';
 import { KibotoEventBus } from '../event-bus.js';
 
 const BADGE_POLL_MS = 15000;
 const OPEN_POLL_MS = 2000;
-const DOCK_ID = 'jobs';
 let _badgeTimer = null;
 let _openTimer = null;
 let _win = null;
@@ -86,6 +87,25 @@ const STATUS = {
   interrupted: ['transfers.interrupted', 'Stopped by a restart'],
 };
 const label = (map, key) => (map[key] ? t(map[key][0], map[key][1]) : key);
+
+/** A job's kind in the reader's words ("Backup"), or the kind itself when it has no name. */
+export const kindLabel = (/** @type {string} */ kind) => label(KIND, kind);
+
+/** Local midnight before `now` (ms), in seconds as the server counts. */
+export function dayStart(now = Date.now()) {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime() / 1000;
+}
+
+/** Jobs that need a look: a transfer a restart stopped, and a job that failed today. */
+export function needsYou(merged, now = Date.now()) {
+  const since = dayStart(now);
+  return [
+    ...merged.now.filter((j) => j.status === 'interrupted'),
+    ...merged.finished.filter((j) => j.status === 'error' && (j.finished_at || 0) >= since),
+  ];
+}
 
 /**
  * A detail's values as the reader reads them: each `x_bytes` becomes `x` in their number format
@@ -196,7 +216,8 @@ export function renderJobs(data, root = document) {
   const running = merged.now.filter((j) => RUNNING.has(j.status)).length;
   const everyone = seesEveryone();
   const mine = everyone && _scope === 'mine';
-  const active = mine ? onlyMine(merged.now) : merged.now;
+  const failed = needsYou(merged).filter((j) => j.status === 'error'); // a failure today leads Now
+  const active = [...failed, ...merged.now].filter((j) => !mine || onlyMine([j]).length);
   const history = (mine ? onlyMine(merged.finished) : merged.finished).slice(0, 30);
   const find = (/** @type {string} */ id) =>
     root.getElementById ? root.getElementById(id) : root.querySelector(`#${id}`);
@@ -208,7 +229,7 @@ export function renderJobs(data, root = document) {
   if (nowN) nowN.textContent = active.length ? String(active.length) : '';
   if (run) {
     run.innerHTML = active.length
-      ? active.map((j) => jobRowHtml(j, true)).join('')
+      ? active.map((j) => jobRowHtml(j, j.status !== 'error')).join('')
       : `<li class="jobs-empty">${escapeHtml(t('jobs.none_running', 'Nothing is running. Copies, imports, backups and AI indexing show up here.'))}</li>`;
   }
   const clear = /** @type {HTMLButtonElement | null} */ (
@@ -263,8 +284,14 @@ function showChoice() {
   renderJobs(null);
 }
 
+/** This browser's transfers as job rows (empty until they are loaded). */
+export const transfersNow = () => (_xfer ? _xfer.asJobs() : []);
+
+/** A transfer's own button (pause, resume, undo, dismiss, cancel) pressed in the panel or the app. */
+export const transferAction = (/** @type {Event} */ e) => _xfer?.onAction(e);
+
 /** Loads the transfers and connects them to the server's live list, whatever opened the panel. */
-function loadTransfers() {
+export function loadTransfers() {
   return import('./transfer-center.js')
     .then((m) => {
       _xfer = m.transferCenter;
@@ -330,8 +357,6 @@ function ensureWindow() {
       <div class="os-window-header">
         <div class="os-window-title" id="jobs-centre-title">${escapeHtml(t('jobs.title', 'Jobs'))}</div>
         <div class="os-window-controls">
-          <button class="win-btn min-btn" id="jobs-centre-min" title="${escapeHtml(t('window.minimize', 'Minimize'))}" data-i18n-title="window.minimize" aria-label="${escapeHtml(t('window.minimize', 'Minimize'))}" data-i18n-aria-label="window.minimize"></button>
-          <button class="win-btn max-btn" id="jobs-centre-max" title="${escapeHtml(t('ui.maximize', 'Maximize'))}" data-i18n-title="ui.maximize" aria-label="${escapeHtml(t('ui.maximize', 'Maximize'))}" data-i18n-aria-label="ui.maximize"></button>
           <button class="win-btn close-btn" id="jobs-centre-close" title="${escapeHtml(t('window.close', 'Close'))}" data-i18n-title="window.close" aria-label="${escapeHtml(t('window.close', 'Close'))}" data-i18n-aria-label="window.close"></button>
         </div>
       </div>
@@ -345,6 +370,7 @@ function ensureWindow() {
             <button type="button" class="jobs-seg-btn" data-jobs-scope="mine">${escapeHtml(t('jobs.mine', 'Mine'))}</button>
             <button type="button" class="jobs-seg-btn" data-jobs-scope="everyone">${escapeHtml(t('jobs.everyone', 'Everyone'))}</button>
           </div>
+          <button type="button" class="jobs-open-app" id="jobs-open-app">${escapeHtml(t('jobs.open_app', 'Open Jobs ›'))}</button>
         </div>
         <div role="tabpanel" id="jobs-now" aria-labelledby="jobs-tab-now">
           <ul id="jobs-active-list" class="jobs-list"></ul>
@@ -366,8 +392,7 @@ function ensureWindow() {
       fn();
     });
   on('#jobs-centre-close', closeJobsCentre);
-  on('#jobs-centre-min', minimizeJobsCentre);
-  on('#jobs-centre-max', toggleMaximizeJobsCentre);
+  on('#jobs-open-app', () => openJobsCentre({ app: true }));
   on('#jobs-history-clear', clearJobHistory);
   _win.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
     // the arrow keys move between Now and Finished (a tab list)
@@ -419,31 +444,25 @@ function isShown() {
   return Boolean(_win && !_win.hidden && _win.style.display !== 'none' && !_win.classList.contains('window-minimized'));
 }
 
-function dock() {
-  return typeof window !== 'undefined' ? window.DockManager : null;
-}
-
 /**
  * Opens the panel; `tab` (now, finished) and `scope` (mine, everyone) pick what it shows first.
- * @param {{tab?: string, scope?: string}} [opts]
+ * With `app` it opens the Jobs app instead (Start, the dock, #/jobs and the panel's own link),
+ * loaded the first time; the panel closes, the app holds everything it shows.
+ * @param {{tab?: string, scope?: string, app?: boolean}} [opts]
  */
 export function openJobsCentre(opts = {}) {
+  if (opts.app) {
+    if (isShown()) closeJobsCentre();
+    return import('./jobs-app.js')
+      .then((m) => m.openJobsApp())
+      .catch((err) => console.error('Could not open Jobs:', err));
+  }
   if (opts.tab === 'now' || opts.tab === 'finished') _tab = opts.tab;
   if (opts.scope === 'mine' || opts.scope === 'everyone') _scope = opts.scope;
   const win = ensureWindow();
   win.hidden = false;
   win.classList.remove('window-minimized');
   win.style.removeProperty('display');
-  const dm = dock();
-  if (dm) {
-    try {
-      // also brings it back when it was minimized to the dock
-      dm.register(DOCK_ID, win, '#i-chip', t('jobs.title', 'Jobs'));
-      if (dm.windows?.[DOCK_ID]) dm.windows[DOCK_ID].onClose = closeJobsCentre; // closing from the dock
-    } catch (e) {
-      /* optional */
-    }
-  }
   win.style.display = 'flex';
   try {
     bringToFront(win);
@@ -455,7 +474,6 @@ export function openJobsCentre(opts = {}) {
   loadTransfers();
   KibotoEventBus.emit('jobs:shown', true);
   clearInterval(_openTimer);
-  // a minimized window keeps its place in the dock but stops asking for updates
   _openTimer = setInterval(() => {
     if (isShown()) refreshJobs();
   }, OPEN_POLL_MS);
@@ -467,34 +485,9 @@ export function closeJobsCentre() {
     _win.classList.remove('open', 'active-window');
     _win.style.setProperty('display', 'none', 'important');
   }
-  const dm = dock();
-  if (dm?.windows?.[DOCK_ID]) {
-    try {
-      dm.unregister(DOCK_ID);
-    } catch (e) {
-      /* optional */
-    }
-  }
   clearInterval(_openTimer);
   _openTimer = null;
   KibotoEventBus.emit('jobs:shown', false);
-}
-
-/** Parks the window in the dock; its dock icon or the top-bar button brings it back. */
-export function minimizeJobsCentre() {
-  const dm = dock();
-  if (!_win || !dm?.windows?.[DOCK_ID]) {
-    closeJobsCentre();
-    return;
-  }
-  dm.minimize(DOCK_ID);
-  KibotoEventBus.emit('jobs:shown', false);
-}
-
-export function toggleMaximizeJobsCentre() {
-  if (!_win) return;
-  if (_win.dataset.snapped === 'maximize') restoreWindowSnap(_win, DOCK_ID);
-  else applyWindowSnap(_win, 'maximize', DOCK_ID);
 }
 
 export function initJobsCentre() {

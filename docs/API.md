@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1282 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1285 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -627,8 +627,11 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/jobs` | signed in | Your running jobs and recent history; administrators see everyone's and system jobs |
+| `GET` | `/api/v1/jobs/coming-up` | signed in | The household's scheduled work with its next run: backups, snapshots, drive tests, the storage check and Kib's reading |
 | `POST` | `/api/v1/jobs/history/clear` | signed in | Clears your finished jobs from the Recent list; administrators clear everyone's |
 | `POST` | `/api/v1/jobs/{job_id}/cancel` | signed in | Cancel Job |
+| `POST` | `/api/v1/jobs/{job_id}/dismiss` | signed in | Removes one finished job (a failed one after a look) from your list; administrators any |
+| `POST` | `/api/v1/jobs/{job_id}/start-now` | signed in | Starts a run that waits for sleeping drives at once: its drives wake for it |
 
 ### LDAP
 

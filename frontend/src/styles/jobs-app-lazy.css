@@ -1,0 +1,167 @@
+/* Jobs (jobs-app.js, jobscv-a): the app's window, Now / Coming up / Finished. Loads with the app, never with
+   the page. Tokens only: the window follows Appearance's glass, its cards sit on it. */
+
+/* the kinds' tints: teal for copies and backups, slate blue for uploads, amber for Kib's reading */
+.jobsapp-run, .jobsapp-need { --job-tint: var(--brand); }
+.jobsapp-run.is-blue { --job-tint: color-mix(in srgb, var(--c-info-text) 55%, var(--c-neutral)); }
+.jobsapp-run.is-kib { --job-tint: var(--c-accent); }
+.jobsapp-need.is-crit { --job-tint: var(--crit); }
+.jobsapp-need.is-warn { --job-tint: var(--warn); }
+
+.jobs-app-window { width: 1280px; max-width: calc(100vw - 32px); height: 820px; max-height: calc(100vh - 120px); min-width: 320px; min-height: 300px; display: none; flex-direction: column; overflow: hidden; }
+.jobsapp-title-ic { width: 14px; height: 14px; }
+.jobsapp-svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the title line: "Jobs", what it holds, Mine / Everyone's (administrators), Clear finished */
+.jobsapp-top { display: flex; align-items: center; gap: 14px; padding: 14px 20px 12px; flex-shrink: 0; }
+.jobsapp-h1 { margin: 0; font-size: var(--kb-fs-display); font-weight: 800; color: var(--kb-text-strong); }
+.jobsapp-line { flex: 1 1 auto; min-width: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+.jobsapp-pill { display: inline-flex; align-items: center; min-height: 24px; padding: 0 9px; border-radius: 12px; background: color-mix(in srgb, var(--brand) 14%, transparent); color: var(--lt-ink-brand, var(--brand)); font-size: var(--kb-fs-sm); font-weight: 700; white-space: nowrap; }
+.jobsapp-tools { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.jobsapp-scope { display: flex; padding: 3px; border-radius: 10px; background: var(--kb-glaze-5); }
+.jobsapp-seg { min-height: 30px; min-width: 24px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); font-weight: 600; cursor: pointer; }
+.jobsapp-seg[aria-checked="true"] { background: var(--kb-glaze-12); font-weight: 700; color: var(--kb-text-strong); }
+.jobsapp-more, .jobsapp-tabs, .jobsapp-foot, .jobsapp-pill { display: none; }
+.jobsapp-top [hidden], .jobsapp-pane[hidden] { display: none; }
+
+/* buttons of the board: outlined, 34 px; the first answer filled in the brand colour; text links */
+.jobsapp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; min-width: 24px; min-height: 34px; padding: 0 14px; border: 1px solid var(--kb-line-18); border-radius: var(--kb-radius, 10px); background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; white-space: nowrap; cursor: pointer; }
+.jobsapp-btn:hover, .jobsapp-btn:focus-visible { border-color: var(--brand); }
+.jobsapp-btn.is-primary { border-color: transparent; background: var(--brand); color: var(--accent-contrast-fg); }
+.jobsapp-btn-ic { display: none; }
+.jobsapp-link { min-height: 28px; min-width: 24px; padding: 0 2px; border: 0; background: none; color: var(--lt-ink-brand, var(--brand)); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; white-space: nowrap; cursor: pointer; }
+.jobsapp-btn:focus-visible, .jobsapp-link:focus-visible, .jobsapp-seg:focus-visible, .jobsapp-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* the page: the jobs on the left, Coming up on the right */
+.jobsapp-body { flex: 1 1 auto; min-height: 0; display: flex; gap: 18px; padding: 0 20px 16px; overflow: auto; }
+.jobsapp-main { flex: 1 1 auto; min-width: 0; display: none; flex-direction: column; gap: 12px; }
+.jobsapp-side { width: 340px; flex-shrink: 0; display: flex; flex-direction: column; gap: 12px; }
+.jobs-app-window[data-view="now"] [data-pane="now"], .jobs-app-window[data-view="coming"] [data-pane="now"], .jobs-app-window[data-view="finished"] [data-pane="finished"] { display: flex; }
+.jobsapp-card { display: flex; flex-direction: column; padding: 12px 16px 6px; border: 1px solid var(--kb-line-8); border-radius: 14px; background: var(--kb-surface, var(--kb-glaze-6)); }
+.jobsapp-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.jobsapp-card-head h2 { margin: 0; font-size: var(--kb-fs-lg); font-weight: 700; color: var(--kb-text-strong); }
+.jobsapp-count { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; background: var(--kb-glaze-8); font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-soft); }
+.jobsapp-note { margin-left: auto; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+.jobsapp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.jobsapp-sub { min-width: 0; font-size: var(--kb-fs-sm); line-height: 1.35; color: var(--kb-text-muted); overflow: hidden; text-overflow: ellipsis; }
+.jobsapp-time { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--kb-fs-sm); color: var(--kb-text-muted); white-space: nowrap; }
+.jobsapp-empty { padding: 8px 0; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+.jobsapp-dot { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: color-mix(in srgb, var(--job-tint) 14%, transparent); color: var(--job-tint); }
+.jobsapp-dot.is-muted { background: var(--kb-glaze-8); color: var(--kb-text-muted); }
+.jobsapp-dot .jobsapp-svg { width: 17px; height: 17px; }
+
+/* Needs you: a card each, its colour by how bad, Why and What to do, and its two answers */
+.jobsapp-needs { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+.jobsapp-need { position: relative; display: flex; gap: 14px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--job-tint) 38%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--job-tint) 7%, var(--kb-surface, transparent)); }
+.jobsapp-need .jobsapp-dot { width: 38px; height: 38px; }
+.jobsapp-need-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.jobsapp-need-text p { margin: 0; font-size: var(--kb-fs-sm); line-height: 1.4; color: var(--kb-text-soft); }
+.jobsapp-need-text b { color: var(--kb-text-strong); }
+.jobsapp-tag { font-size: var(--kb-fs-xs); font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; color: var(--job-tint); }
+.jobsapp-need-title { margin: 0; font-size: var(--kb-fs-lg); font-weight: 700; color: var(--kb-text-strong); }
+.jobsapp-need-acts { display: flex; flex-direction: column; gap: 6px; width: 150px; flex-shrink: 0; margin-right: 18px; }
+.jobsapp-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 24px; height: 24px; min-width: 24px; flex-shrink: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--kb-text-muted); cursor: pointer; }
+.jobsapp-x:hover, .jobsapp-x:focus-visible { background: var(--kb-glaze-8); color: var(--kb-text-strong); }
+.jobsapp-x .jobsapp-svg { width: 14px; height: 14px; }
+
+/* Running now: the sentence and its percent, the bar, what it is at · time left · who */
+.jobsapp-run { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid var(--kb-line-8); }
+.jobsapp-run-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.jobsapp-run-head { display: flex; align-items: baseline; gap: 10px; }
+.jobsapp-run-title { flex: 1 1 auto; min-width: 0; font-weight: 700; color: var(--kb-text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jobsapp-pct { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--kb-fs-sm); font-weight: 600; color: var(--job-tint); }
+.jobsapp-bar { height: 6px; border-radius: 3px; background: var(--kb-glaze-8); overflow: hidden; }
+.jobsapp-fill { display: block; height: 100%; border-radius: 3px; background: var(--job-tint); }
+.jobsapp-fill.is-unknown { animation: jobsapp-slide 1.4s ease-in-out infinite alternate; }
+@keyframes jobsapp-slide { from { margin-left: 0; } to { margin-left: 60%; } }
+.jobsapp-run .jobsapp-sub { white-space: nowrap; }
+.jobsapp-acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.jobsapp-run .jobsapp-btn { min-width: 76px; }
+
+/* Waiting: what and why, Start now (asks first), Cancel */
+.jobsapp-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; min-height: 50px; border-top: 1px solid var(--kb-line-8); }
+.jobsapp-wait-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.jobsapp-wait-title { font-weight: 600; color: var(--kb-text-strong); }
+.jobsapp-ask { flex: 1 0 calc(100% - 48px); box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px 48px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius: 12px; }
+.jobsapp-ask p { flex: 1 1 260px; margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+
+/* Finished today and the whole finished list: a tick, the sentence, a note and the time */
+.jobsapp-today { display: flex; flex-direction: column; padding: 0 4px; }
+.jobsapp-today .jobsapp-card-head h2 { font-size: var(--kb-fs); color: var(--kb-text-muted); }
+.jobsapp-today .jobsapp-link { margin-left: auto; }
+.jobsapp-done { display: flex; align-items: center; gap: 10px; min-height: 32px; border-top: 1px solid var(--kb-line-8); }
+.jobsapp-done-ic { width: 15px; height: 15px; color: var(--kb-text-muted); }
+.jobsapp-done.is-done .jobsapp-done-ic { color: var(--ok); }
+.jobsapp-done.is-error .jobsapp-done-ic { color: var(--crit); }
+.jobsapp-done-title { flex: 1 1 auto; min-width: 0; color: var(--kb-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jobsapp-done .jobsapp-sub { flex: 0 1 auto; max-width: 40%; white-space: nowrap; }
+.jobsapp-fin-head { margin: 0 0 8px; }
+.jobsapp-fin-head .is-back { margin-right: 8px; }
+
+/* Coming up: the day and time, the job and its rhythm, the app that holds it (administrators) */
+.jobsapp-coming { padding: 12px 14px; gap: 2px; }
+.jobsapp-coming .jobsapp-note { margin-left: 0; }
+.jobsapp-cu { display: flex; gap: 12px; padding: 8px 0; border-top: 1px solid var(--kb-line-8); }
+.jobsapp-cu-when { width: 62px; flex-shrink: 0; display: flex; flex-direction: column; }
+.jobsapp-cu-day { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-soft); }
+.jobsapp-cu-when .jobsapp-time { color: var(--kb-text); }
+.jobsapp-cu-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.jobsapp-cu-title { font-size: var(--kb-fs); font-weight: 600; line-height: 1.3; color: var(--kb-text-strong); }
+.jobsapp-cu .jobsapp-link { align-self: center; flex-shrink: 0; }
+.jobsapp-know { flex-direction: row; gap: 10px; padding: 12px 14px; color: var(--kb-text-muted); }
+.jobsapp-know p { margin: 0; font-size: var(--kb-fs-sm); line-height: 1.4; color: var(--kb-text-soft); }
+
+@media (prefers-reduced-motion: reduce) { .jobsapp-fill.is-unknown { animation: none; } }
+
+/* a phone (and a narrow window): Now / Coming up / Finished as tabs, one part at a time, 44 px targets,
+   round Pause and Cancel, the next scheduled job at the foot */
+@media (max-width: 768px) {
+  body.phone-shell .jobs-app-window > .os-window-header { display: none; }
+  .jobsapp-top { flex-wrap: wrap; gap: 8px; padding: 14px 16px 6px; }
+  .jobsapp-line { display: none; }
+  .jobsapp-pill { display: inline-flex; }
+  .jobsapp-more { display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; padding: 0; border: 0; border-radius: 50%; background: var(--kb-glaze-5); color: var(--kb-text); cursor: pointer; }
+  .jobsapp-more .jobsapp-svg { width: 22px; height: 22px; stroke-width: 3; }
+  .jobsapp-tools { display: none; flex: 1 0 100%; flex-wrap: wrap; }
+  .jobs-app-window.is-more .jobsapp-tools { display: flex; }
+  .jobsapp-tabs { display: flex; flex-shrink: 0; margin: 0 16px 10px; padding: 3px; border-radius: 12px; background: var(--kb-glaze-5); }
+  .jobsapp-tab { flex: 1 1 0; min-height: 38px; border: 0; border-radius: 9px; background: none; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs); font-weight: 600; cursor: pointer; }
+  .jobsapp-tab[aria-selected="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); font-weight: 700; }
+  .jobsapp-body { flex-direction: column; gap: 10px; padding: 0 16px 12px; }
+  .jobsapp-side { display: none; width: auto; }
+  .jobs-app-window[data-view="coming"] [data-pane="now"] { display: none; }
+  .jobs-app-window[data-view="coming"] [data-pane="coming"] { display: flex; }
+  .jobsapp-main { gap: 10px; }
+  .jobsapp-today, .jobsapp-know, .jobsapp-note { display: none; }
+  .jobsapp-coming .jobsapp-note { display: inline; }
+  .jobsapp-card { padding: 0; border: 0; background: none; }
+  .jobsapp-card-head h2 { font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+  .jobsapp-count { display: none; }
+  .jobsapp-need { flex-wrap: wrap; gap: 10px; padding: 12px; }
+  .jobsapp-need .jobsapp-dot { width: 36px; height: 36px; }
+  .jobsapp-need-text { flex: 1 1 0; }
+  .jobsapp-need-text p:nth-of-type(2) { display: none; }
+  .jobsapp-need-acts { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
+  .jobsapp-need-acts { margin-right: 0; }
+  .jobsapp-need-text { padding-right: 30px; }
+  .jobsapp-x { top: 2px; right: 2px; width: 44px; height: 44px; }
+  .jobsapp-btn { min-height: 44px; border-radius: 12px; font-size: var(--kb-fs); }
+  .jobsapp-link, .jobsapp-seg { min-height: 44px; }
+  .jobsapp-run { flex-wrap: wrap; gap: 8px 10px; margin-bottom: 10px; padding: 12px; border: 1px solid var(--kb-line-8); border-radius: 14px; background: var(--kb-surface, var(--kb-glaze-6)); }
+  .jobsapp-run-main { display: contents; }
+  .jobsapp-run-head { flex: 1 1 0; min-width: 0; }
+  .jobsapp-run-title { white-space: normal; line-height: 1.3; }
+  .jobsapp-bar { flex: 1 0 100%; order: 2; }
+  .jobsapp-run .jobsapp-sub { order: 3; flex: 1 1 0; white-space: normal; }
+  .jobsapp-run .jobsapp-acts { order: 4; }
+  .jobsapp-run .jobsapp-btn { width: 44px; min-width: 44px; height: 44px; padding: 0; border-radius: 50%; }
+  .jobsapp-run .jobsapp-btn-ic { display: inline-flex; }
+  .jobsapp-run .jobsapp-btn-ic .jobsapp-svg { width: 16px; height: 16px; stroke-width: 2.4; }
+  .jobsapp-run .jobsapp-btn-tx { display: none; }
+  .jobsapp-wait { min-height: 56px; border-top: 0; border-bottom: 1px solid var(--kb-line-8); }
+  .jobsapp-ask { flex-basis: 100%; margin-left: 0; }
+  .jobsapp-cu .jobsapp-link { min-height: 44px; }
+  .jobsapp-foot { display: block; flex-shrink: 0; padding: 10px 16px 18px; border-top: 1px solid var(--kb-line-8); font-size: var(--kb-fs-sm); line-height: 1.35; color: var(--kb-text-muted); }
+  .jobsapp-foot:empty { display: none; }
+  .jobsapp-foot .jobsapp-link { min-height: 24px; padding: 0; }
+}

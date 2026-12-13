@@ -49,6 +49,10 @@ class Job:
     # and for the error, when the source words it in the messages ("x could not be updated: ...")
     error_id: str = ""
     error_params: dict[str, Any] = field(default_factory=dict)
+    # why a waiting job waits (jobscv-a): "drive_asleep", or a pass's PAUSED_WHY key ("busy", ...)
+    wait: str = ""
+    # "Start now (wakes it)": a job held for sleeping drives that may be started at once (jobs_waits)
+    can_start_now: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -176,6 +180,30 @@ class JobManager:
             except OSError:
                 logger.debug("[Jobs] could not save the job history", exc_info=True)
         return len(gone)
+
+    def dismiss(self, job_id: str, owner: str | None = None, everyone: bool = False) -> bool:
+        """Removes one finished job from the history (Jobs' Needs you card after a look); only the
+        person's own unless `everyone`. Running jobs are never touched."""
+        with self._lock:
+            self._load_history()
+            hit = next(
+                (
+                    j
+                    for j in self._history
+                    if j.get("id") == job_id and (everyone or (owner and j.get("owner") == owner))
+                ),
+                None,
+            )
+            if hit is None:
+                return False
+            self._history = [j for j in self._history if j is not hit]
+            self._cleared.add(job_id)
+            try:
+                atomic_write_json(HISTORY_FILE, self._history)
+                atomic_write_json(CLEARED_FILE, sorted(self._cleared)[-CLEARED_KEEP:])
+            except OSError:
+                logger.debug("[Jobs] could not save the job history", exc_info=True)
+        return True
 
     # --- history -------------------------------------------------------------------------
     def _remember(self, job: dict[str, Any]) -> None:
@@ -341,21 +369,37 @@ def _cloud_syncs() -> list[Job]:
     return out
 
 
-def _backups() -> list[Job]:
+_BACKUP_ENDED = {"success": "done", "error": "error", "interrupted": "error"}
+BACKUP_RECENT_S = 2 * 86400  # a backup run that ended within this long is offered to the history
+
+
+def _backups(now: float | None = None) -> list[Job]:
+    """A backup job running now, and its last run when it ended lately (jobscv-a: a failed one showed
+    nowhere in Jobs). Each ended run has an id of its own, so the next run is remembered too."""
     from backend.services.backup_engine import get_backup_jobs
 
-    return [
-        Job(
-            id=f"backup:{j['id']}",
-            kind="backup",
-            title=f"Backup: {j.get('name')}",
-            title_id="jobs.t.backup",
-            title_params={"name": j.get("name") or ""},
-            status="running",
+    now = time.time() if now is None else now
+    out = []
+    for j in get_backup_jobs():
+        name = j.get("name") or ""
+        status = "running" if j.get("last_status") == "running" else _BACKUP_ENDED.get(str(j.get("last_status")))
+        ended = float(j.get("last_run_at") or 0)
+        if status is None or (status != "running" and now - ended > BACKUP_RECENT_S):
+            continue
+        out.append(
+            Job(
+                id=f"backup:{j['id']}" if status == "running" else f"backup:{j['id']}:{int(ended)}",
+                kind="backup",
+                title=f"Backup: {name}",
+                title_id="jobs.t.backup",
+                title_params={"name": name},
+                status=status,
+                started_at=j.get("last_started_at"),
+                finished_at=None if status == "running" else ended,
+                error=j.get("last_error") if status == "error" else None,
+            )
         )
-        for j in get_backup_jobs()
-        if j.get("last_status") == "running"
-    ]
+    return out
 
 
 # prefix -> (list jobs, cancel by id or None)
@@ -444,10 +488,10 @@ class PassReport:
             if now - self._progress_at >= PROGRESS_EVERY_S:
                 self._progress, self._progress_at = progress(), now
             detail, percent = self._progress
-            job_manager.update(self.job_id, status="running", detail=detail, percent=percent)
+            job_manager.update(self.job_id, status="running", detail=detail, percent=percent, wait="")
         elif state in PAUSED_WHY:
             if self.job_id is not None:
-                job_manager.update(self.job_id, status="paused", detail=PAUSED_WHY[state])
+                job_manager.update(self.job_id, status="paused", detail=PAUSED_WHY[state], wait=state)
         elif self.job_id is not None:
             detail = progress()[0]
             if state in STOPPED_WHY:

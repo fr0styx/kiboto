@@ -23,6 +23,7 @@ WRAPPERS = {
     ("backend/services/vm_clone.py", "_job"),
     ("backend/services/vm_backup_plans.py", "_start"),
     ("backend/services/snapshot_service.py", "_in_a_job"),
+    ("backend/services/jobs_waits.py", "waiting"),  # its _TITLES map; checked by test_jobs_waits_kinds below
 }
 # Calls of those helpers: name -> (module the name is defined in or imported from, kind position).
 CALLERS = {
@@ -130,3 +131,9 @@ def test_every_label_is_in_all_five_languages():
     for lang in LOCALES:
         have = locale_keys(lang)
         assert not sorted(keys - have), f"{lang}: {sorted(keys - have)}"
+
+
+def test_jobs_waits_kinds():
+    from backend.services import jobs_waits
+
+    assert {k for k, _t, _w in jobs_waits._TITLES.values()} <= set(kind_map())

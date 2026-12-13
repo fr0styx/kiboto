@@ -233,9 +233,9 @@ export const KNOWN_APPS = {
         .then((m) => m.openCalendarApp(opts || {}))
         .catch((err) => console.error('Could not open Calendar:', err)),
   }),
-  // the Jobs window (top bar); first load, so its global is there
+  // the Jobs app (jobs-app.js, loaded on first use) through the ⇅ panel's first-load global
   jobs: registered('jobs', {
-    launch: () => /** @type {any} */ (window).openJobsCentre?.(),
+    launch: () => /** @type {any} */ (window).openJobsCentre?.({ app: true }),
   }),
   kib: registered('kib', {
     launch: () => {

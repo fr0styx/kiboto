@@ -95,6 +95,8 @@
 .jobs-seg-btn:is([aria-selected="true"], [aria-pressed="true"]) { background: var(--kb-glaze-10); color: var(--fg); }
 .jobs-seg-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .jobs-seg-n:empty { display: none; }
+/* the quick view's way into the Jobs app (jobs-app.js), with what waits and what comes up */
+.jobs-open-app { margin-left: auto; min-height: 30px; padding: 0 6px; border: 0; background: none; color: var(--lt-ink-brand, var(--brand)); font-size: 13px; font-weight: 700; cursor: pointer; }
 .jobs-seg-n { margin-left: 2px; color: var(--lt-ink-brand, var(--brand)); font-variant-numeric: tabular-nums; }
 .jobs-heading-row:has(.jobs-clear[hidden]) { display: none; }
 .jobs-heading-row { justify-content: flex-end; margin-bottom: 8px; }
@@ -134,6 +136,7 @@ body.mobile-mode .jobs-centre-window .jobs-body { padding: 12px 12px 16px; }
 /* fingers: the switches and a transfer's buttons are big enough to tap */
 @media (pointer: coarse) {
   .jobs-seg-btn, .jobs-act, .jobs-cancel, .jobs-clear { min-height: 40px; }
+  .jobs-open-app { min-height: 40px; }
   .jobs-clear { padding: 0 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .jobs-bar-fill.is-indeterminate { animation: none; } }

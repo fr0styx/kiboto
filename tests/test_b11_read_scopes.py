@@ -36,6 +36,7 @@ ANY_SIGNED_IN = {
     "/api/v1/push/vapid-public-key": "the key their phone subscribes with",
     "/api/v1/immich": "their own Immich link",
     "/api/v1/jobs": "their own jobs",
+    "/api/v1/jobs/coming-up": "the household's schedule, the same for everyone (only admins get Change links)",
     "/api/v1/calendar/events": "their own and shared calendars",
     "/api/v1/calendar/export": "their own calendars",
     "/api/v1/calendar/feeds": "their own calendar feeds",

@@ -63,6 +63,12 @@ def waiting(key: str) -> bool:
         return key in _WAITING
 
 
+def waiting_keys() -> list[str]:
+    """Every run held back for sleeping drives and still owed (Jobs lists them as waiting)."""
+    with _LOCK:
+        return sorted(_WAITING)
+
+
 def done_waiting(key: str) -> None:
     with _LOCK:
         _WAITING.discard(key)

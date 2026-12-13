@@ -114,6 +114,9 @@ export async function collectEnLate(rootDir = ROOT, boot = null) {
     // an Activity row's sentence (actlog.l.<key>): the row carries the server's same English as the
     // fallback (activity-rows.js entrySentence; change_labels.py keeps both in step), so English needs no copy
     if (k.startsWith('actlog.l.')) continue;
+    // Jobs' waiting runs and Coming up (jobs.w.*, jobs.cu.*): the server sends the same English beside each key
+    // (jobs_waits.py, jobs_schedule.py; tests/test_jobscv_jobs.py keeps both in step), so English needs no copy
+    if (k.startsWith('jobs.w.') || k.startsWith('jobs.cu.')) continue;
     late[k] = en[k];
   }
   return late;
