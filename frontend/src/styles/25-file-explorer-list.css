@@ -641,7 +641,7 @@ body.mobile-mode .fm-versions-actions .btn-pill-toggle, body.phone-shell .fm-ver
 }
 
 /* ---- filesui-a: the Home page ---- */
-.fm-main-pane.fm-at-home > :not(.fm-home) {
+.fm-main-pane.fm-at-home:not(.fm-home-found) > :not(.fm-home) {
   display: none;
 }
 

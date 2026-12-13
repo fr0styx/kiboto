@@ -214,7 +214,7 @@ describe('in a window', () => {
     win.selectAllBtn.click();
     expect(win.selectedPaths.size).toBe(3);
     expect(win.selectAllBtn.hidden).toBe(true);
-    expect(win.bulkLabelBtn.hidden).toBe(true); // a label is for one item
+    expect(win.bulkLabelBtn.hidden).toBe(false); // one label on each of several (filescv-a)
     win.clearSelBtn.click();
     expect(win.windowEl.classList.contains('fm-selecting')).toBe(false);
     expect(win.selectionBar.style.display).toBe('none');

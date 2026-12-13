@@ -98,10 +98,10 @@ describe('the cleaner list', () => {
     expect(rows.map((r) => r.getAttribute('aria-rowindex'))).toEqual(rows.map((_, i) => String(i + 1)));
   });
 
-  it('has no note under the list; "Show hidden items" in View says how many there are', () => {
+  it('has no note under the list; "Show hidden items" in the folder menu says how many there are', () => {
     expect(fm.windowEl.querySelector('.fm-hidden-note')).toBeNull();
     expect(fm.hiddenCount).toBe(1);
-    fm.windowEl.querySelector('.fm-menu-view').click();
+    fm.windowEl.querySelector('.fm-menu-folder').click();
     const items = [...fm.windowEl.querySelectorAll('.fm-menu-item')].map((i) => i.textContent.replace('✓', ''));
     expect(items).toContain('Show hidden items (1)');
   });
@@ -112,7 +112,7 @@ describe('the cleaner list', () => {
     api.get.mockResolvedValue({ current: '/mnt/user', roots: ['/mnt/user'], dirs: visible, hidden_count: 4 });
     await fm.loadPath('/mnt/user');
     expect(fm.hiddenCount).toBe(4); // the server's count, not what reached the page
-    fm.windowEl.querySelector('.fm-menu-view').click();
+    fm.windowEl.querySelector('.fm-menu-folder').click();
     const items = [...fm.windowEl.querySelectorAll('.fm-menu-item')].map((i) => i.textContent.replace('✓', ''));
     expect(items).toContain('Show hidden items (4)');
     api.get.mockClear();

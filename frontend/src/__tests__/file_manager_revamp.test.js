@@ -124,7 +124,7 @@ describe('File Explorer Revamp - SOTA Architecture & Advanced Features', () => {
 
     const mtimeCol = win.querySelector('.fm-header-row .fm-col-mtime');
     expect(mtimeCol).not.toBeNull();
-    expect(mtimeCol.textContent).toContain('Modified');
+    expect(mtimeCol.textContent).toContain('Changed');
   });
 
   it('toggles the details panel and shows the selected file', async () => {
@@ -287,7 +287,7 @@ describe('File Explorer Revamp - SOTA Architecture & Advanced Features', () => {
     expect(loadSpy).toHaveBeenCalledWith('/mnt/remotes/onedrive-personal');
   });
 
-  it('renders all types of cloud remotes with provider icons and connected disk pools', async () => {
+  it('renders all types of cloud remotes and connected disk pools with line pictures', async () => {
     const inst = getActiveFmInstance();
     const tree = inst.sidebarTree;
     tree.remotes = [
@@ -316,26 +316,20 @@ describe('File Explorer Revamp - SOTA Architecture & Advanced Features', () => {
 
     const gdriveItem = tree.container.querySelector('.fm-tree-sub-item[data-path="/mnt/remotes/my-gdrive"]');
     expect(gdriveItem).not.toBeNull();
-    expect(gdriveItem.querySelector('.fm-tree-icon').textContent).toBe('📁');
-
-    const s3Item = tree.container.querySelector('.fm-tree-sub-item[data-path="/mnt/remotes/backup-s3"]');
-    expect(s3Item).not.toBeNull();
-    expect(s3Item.querySelector('.fm-tree-icon').textContent).toBe('🪣');
-
-    const dropboxItem = tree.container.querySelector('.fm-tree-sub-item[data-path="/mnt/remotes/photos-dropbox"]');
-    expect(dropboxItem).not.toBeNull();
-    expect(dropboxItem.querySelector('.fm-tree-icon').textContent).toBe('📦');
-
-    const nextcloudItem = tree.container.querySelector('.fm-tree-sub-item[data-path="/mnt/remotes/nextcloud-docs"]');
-    expect(nextcloudItem).not.toBeNull();
-    expect(nextcloudItem.querySelector('.fm-tree-icon').textContent).toBe('🌐');
-
+    // filescv-a: the board draws every place with one line picture, a cloud for a cloud folder, a stick for a USB disk
+    const pic = (item) => item.querySelector('.fm-tree-icon svg path')?.getAttribute('d');
+    const cloud = pic(gdriveItem);
+    expect(cloud).toBeTruthy();
+    for (const p of ['backup-s3', 'photos-dropbox', 'nextcloud-docs']) {
+      const item = tree.container.querySelector(`.fm-tree-sub-item[data-path="/mnt/remotes/${p}"]`);
+      expect(item).not.toBeNull();
+      expect(pic(item)).toBe(cloud);
+    }
     const nvmeItem = tree.container.querySelector('.fm-tree-item[data-path="/mnt/disks/External-NVMe"]');
-    expect(nvmeItem).not.toBeNull();
-    expect(nvmeItem.querySelector('.fm-tree-icon').textContent).toBe('⚡');
-
     const diskItem = tree.container.querySelector('.fm-tree-item[data-path="/mnt/disks/USB-Archive"]');
+    expect(nvmeItem).not.toBeNull();
     expect(diskItem).not.toBeNull();
-    expect(diskItem.querySelector('.fm-tree-icon').textContent).toBe('💽');
+    expect(pic(diskItem)).not.toBe(pic(nvmeItem)); // a USB disk looks like one
+    expect(nvmeItem.textContent + diskItem.textContent).not.toMatch(/[⚡💽]/u);
   });
 });

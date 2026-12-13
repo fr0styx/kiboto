@@ -1,8 +1,10 @@
 /**
- * Files' own Settings (filesui-c), behind the gear in Files' toolbar and Settings › Apps › Files.
- * For me: the person's own choices, kept with their account and applied at once. Household, for
- * administrators only (others don't see it): the one Recycle Bin rule, what new links start with,
- * which folders text search reads, and the upload limits. Changes save at once.
+ * Files' own Settings (filesui-c; filescv-a: the board FilesSettings), behind the gear in Files'
+ * header and Settings › Apps › Files: a page over the whole window with ‹ Settings, a For me /
+ * Household switch, Keyboard shortcuts, Find a setting and a grid of cards with segmented controls,
+ * radio cards, pickers and switches. For me: the person's own choices, kept with their account and
+ * applied at once. Household, for administrators only (others don't see it): the one bin rule, what
+ * new links start with, which folders text search reads, and the upload limits. Changes save at once.
  */
 import { api } from '../api.js';
 import { showToast } from '../toast.js';
@@ -13,16 +15,39 @@ import { openShareLinksSettings } from './fm-helpers.js';
 
 const ID = 'fm-settings-modal';
 
-function opt(value, label, chosen) {
-  return html`<option value="${value}"${raw(String(value) === String(chosen) ? ' selected' : '')}>${label}</option>`;
+/**
+ * The controls of the board FilesSettings, none of them a browser's own: a segmented control, radio
+ * cards and a picker (a button with its list). Each keeps its value in a hidden input that carries
+ * `data-cfg`, so a choice is one "change" on that input, as before.
+ */
+function hidden(key, chosen) {
+  return html`<input type="hidden" data-cfg="${key}" value="${String(chosen)}" />`;
+}
+
+function seg(key, chosen, options, label) {
+  return html`<div class="fm-seg" role="radiogroup" aria-label="${label}" data-ctl="${key}">${hidden(key, chosen)}${options.map(
+    ([v, l]) =>
+      html`<button type="button" role="radio" class="fm-seg-btn" data-v="${v}" aria-checked="${String(String(v) === String(chosen))}">${l}</button>`
+  )}</div>`;
+}
+
+function cards(key, chosen, options, label) {
+  return html`<div class="fm-rcards" role="radiogroup" aria-label="${label}" data-ctl="${key}">${hidden(key, chosen)}${options.map(
+    ([v, l, note]) =>
+      html`<button type="button" role="radio" class="fm-rcard" data-v="${v}" aria-checked="${String(String(v) === String(chosen))}"><span class="fm-rcard-dot" aria-hidden="true"></span><span class="fm-cfg-what"><span class="fm-cfg-label">${l}</span>${note ? html`<span class="fm-cfg-note">${note}</span>` : ''}</span></button>`
+  )}</div>`;
 }
 
 function select(key, chosen, options, label) {
-  return html`<select class="fm-cfg-select" data-cfg="${key}" aria-label="${label}">${options.map(([v, l]) => opt(v, l, chosen))}</select>`;
+  const shown = options.find(([v]) => String(v) === String(chosen))?.[1] ?? String(chosen);
+  return html`<div class="fm-pick" data-ctl="${key}">${hidden(key, chosen)}<button type="button" class="fm-pick-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="${label}"><span class="fm-pick-val">${shown}</span><svg viewBox="0 0 24 24" width="13" height="13" stroke="currentColor" stroke-width="2.5" fill="none" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button><div class="fm-pick-menu" role="listbox" hidden>${options.map(
+    ([v, l]) =>
+      html`<button type="button" role="option" class="fm-pick-opt" data-v="${v}" aria-selected="${String(String(v) === String(chosen))}">${l}</button>`
+  )}</div></div>`;
 }
 
 function check(key, on, label) {
-  return html`<input type="checkbox" class="fm-cfg-switch" data-cfg="${key}" aria-label="${label}"${raw(on ? ' checked' : '')} />`;
+  return html`<input type="checkbox" class="fm-switch-input" role="switch" data-cfg="${key}" aria-label="${label}"${raw(on ? ' checked' : '')} />`;
 }
 
 function row(label, control, note = '') {
@@ -31,22 +56,80 @@ function row(label, control, note = '') {
   }</div>${control}</div>`;
 }
 
-function group(title, rows) {
-  return html`<section class="fm-cfg-group"><h4 class="fm-cfg-title">${title}</h4>${rows}</section>`;
+/** A card of the grid; a whole-width control (radio cards) goes in as it is. */
+function group(title, rows, head = '') {
+  return html`<section class="fm-cfg-group fm-cfg-card"><div class="fm-cfg-card-head"><h4 class="fm-cfg-title">${title}</h4>${head}</div>${rows}</section>`;
 }
 
-/** The For me part, from the person's saved choices and the window's view. */
+function note(text) {
+  return html`<p class="fm-cfg-note fm-cfg-foot">${text}</p>`;
+}
+
+/** Shows a control's new value (the hidden input changed) on its buttons. */
+function showValue(ctl, value) {
+  ctl.querySelectorAll('[data-v]').forEach((b) => {
+    const on = b.getAttribute('data-v') === String(value);
+    b.setAttribute(b.getAttribute('role') === 'option' ? 'aria-selected' : 'aria-checked', String(on));
+    if (on && b.classList.contains('fm-pick-opt')) {
+      const val = ctl.querySelector('.fm-pick-val');
+      if (val) val.textContent = b.textContent;
+    }
+  });
+}
+
+/** Clicks on the controls: open a picker, choose a value (the hidden input then says "change"). */
+function wireControls(box) {
+  const closePicks = (except = null) =>
+    box.querySelectorAll('.fm-pick-menu:not([hidden])').forEach((m) => {
+      if (m === except) return;
+      m.hidden = true;
+      m.parentElement?.querySelector('.fm-pick-btn')?.setAttribute('aria-expanded', 'false');
+    });
+  box.addEventListener('click', (e) => {
+    const el = /** @type {HTMLElement} */ (e.target);
+    const btn = /** @type {HTMLElement | null} */ (el.closest('.fm-pick-btn'));
+    if (btn) {
+      const menu = /** @type {HTMLElement} */ (btn.nextElementSibling);
+      closePicks(menu);
+      menu.hidden = !menu.hidden;
+      btn.setAttribute('aria-expanded', String(!menu.hidden));
+      if (!menu.hidden) /** @type {HTMLElement | null} */ (menu.querySelector('[aria-selected="true"]'))?.focus();
+      return;
+    }
+    const opt = /** @type {HTMLElement | null} */ (el.closest('[data-v]'));
+    const ctl = /** @type {HTMLElement | null} */ (opt?.closest('[data-ctl]'));
+    if (!opt || !ctl) return closePicks();
+    const input = /** @type {HTMLInputElement} */ (ctl.querySelector('input[data-cfg]'));
+    const value = String(opt.getAttribute('data-v'));
+    closePicks();
+    if (input.value === value) return;
+    input.value = value;
+    showValue(ctl, value);
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    /** @type {HTMLElement | null} */ (ctl.querySelector('.fm-pick-btn'))?.focus();
+  });
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && box.querySelector('.fm-pick-menu:not([hidden])')) {
+      e.stopPropagation();
+      closePicks();
+    }
+  });
+}
+
+/** The For me part (four cards), from the person's saved choices and the window's view. */
 export function forMeHtml(view, c) {
   const L = {
     start: t('fmcfg.start', 'Start in'),
     open: t('fmcfg.open', 'Open with'),
     tabs: t('fmcfg.tabs', 'Reopen my tabs'),
     view: t('fmcfg.view', 'View'),
+    spacing: t('fmcfg.spacing', 'Spacing'),
     hidden: t('fmcfg.hidden', 'Show hidden files'),
     thumbs: t('fmcfg.thumbs', 'Pictures of files'),
     bin: t('fmcfg.ask_bin', 'Ask before moving to the bin'),
     clash: t('fmcfg.clash', 'When a name is taken'),
   };
+  const shape = view.view === 'compact' ? 'list' : view.view;
   return html`
     ${group(t('fmcfg.opening', 'Opening'), [
       row(
@@ -61,56 +144,63 @@ export function forMeHtml(view, c) {
           L.start
         )
       ),
-      row(
-        L.open,
-        select(
-          'one_click',
-          c.one_click ? 'one' : 'two',
+      cards(
+        'one_click',
+        c.one_click ? 'one' : 'two',
+        [
           [
-            ['two', t('fmcfg.double', 'Double click')],
-            ['one', t('fmcfg.single', 'One click')],
+            'two',
+            t('fmcfg.double_opens', 'Double-click opens'),
+            t('fmcfg.double_note', 'One click selects. Like Windows and Mac.'),
           ],
-          L.open
-        ),
-        t('fmcfg.touch', 'On a touch screen a tap always opens.')
+          ['one', t('fmcfg.one_opens', 'One click opens'), t('fmcfg.one_note', 'Tick boxes select.')],
+        ],
+        L.open
       ),
-      row(
-        L.tabs,
-        check('reopen_tabs', c.reopen_tabs, L.tabs),
-        t('fmcfg.tabs_note', 'After a reload, each window comes back with its tabs.')
-      ),
+      note(t('fmcfg.touch', 'On a touch screen a tap always opens.')),
+      row(L.tabs, check('reopen_tabs', c.reopen_tabs, L.tabs)),
     ])}
     ${group(t('fmcfg.look', 'Look'), [
       row(
         L.view,
-        select(
+        seg(
           'view',
-          view.view,
+          shape,
           [
-            ['list', t('fm.view_list', 'List view')],
-            ['compact', t('fm.view_compact', 'Compact view')],
-            ['icon', t('fm.view_icon', 'Icon view')],
-            ['column', t('fmcol.view', 'Column view')],
+            ['list', t('fmcfg.v_list', 'List')],
+            ['icon', t('fmcfg.v_icons', 'Icons')],
+            ['column', t('fmcfg.v_columns', 'Columns')],
           ],
           L.view
         )
       ),
-      row(L.hidden, check('hidden', view.hidden, L.hidden)),
       row(
-        L.thumbs,
-        select(
-          'thumbs',
-          c.thumbs,
+        L.spacing,
+        seg(
+          'spacing',
+          view.view === 'compact' ? 'compact' : 'roomy',
           [
-            ['awake', t('fmcfg.thumbs_awake', 'When the drive is awake')],
-            ['never', t('fmcfg.thumbs_never', 'Never')],
+            ['roomy', t('fmcfg.roomy', 'Roomy')],
+            ['compact', t('fmcfg.compact', 'Compact')],
           ],
-          L.thumbs
-        ),
-        t(
-          'fmcfg.thumbs_note',
-          'A drive that sleeps is never woken for a picture; its files show an icon until it is awake.'
+          L.spacing
         )
+      ),
+      row(L.hidden, check('hidden', view.hidden, L.hidden), t('fmcfg.hidden_note', 'Shown faded')),
+    ])}
+    ${group(t('fmcfg.thumbs', 'Pictures of files'), [
+      cards(
+        'thumbs',
+        c.thumbs,
+        [
+          [
+            'awake',
+            t('fmcfg.thumbs_awake', 'When the drive is awake'),
+            t('fmcfg.thumbs_awake_note', 'Others fill in later. Never wakes a drive.'),
+          ],
+          ['never', t('fmcfg.thumbs_never', 'Never'), ''],
+        ],
+        L.thumbs
       ),
     ])}
     ${group(t('fmcfg.safety', 'Safety'), [
@@ -132,6 +222,9 @@ export function forMeHtml(view, c) {
           L.clash
         )
       ),
+      note(
+        t('fmcfg.drag_note', 'Dragging moves on the same drive and copies to another. Hold Shift to move, Alt to copy.')
+      ),
     ])}`;
 }
 
@@ -143,12 +236,13 @@ export function householdHtml(s, index) {
     share: t('fmcfg.share', 'Use at most'),
     linkDays: t('fmcfg.link_days', 'New links stop after'),
     noEnd: t('fmcfg.no_end', 'Allow links with no end'),
-    pw: t('fmcfg.always_pw', 'A password on every new link anyone makes'),
+    pw: t('fmcfg.always_pw2', 'Always ask for a password'),
     upload: t('fmcfg.upload_links', 'Upload links take up to'),
     homes: t('fmcfg.homes', 'Read everyone’s own files too'),
   };
   const search = index
     ? [
+        note(t('fmcfg.search_note', 'Lets search find words inside documents and PDFs, not only names.')),
         row(
           t('fmcfg.covered', 'Text search'),
           html`<span class="fm-cfg-val">${index.covered ? t('fmcfg.on', 'On') : t('fmcfg.off', 'Off')}</span>`,
@@ -163,9 +257,9 @@ export function householdHtml(s, index) {
           : '',
       ]
     : [row(t('fmcfg.search_off', 'Text search is not set up'), '')];
+  const linkAway = html`<p class="fm-cfg-note fm-cfg-foot">${t('fmcfg.away', 'Links from away from home')}: <strong>${s.links_away ? t('fmcfg.on', 'On') : t('fmcfg.off', 'Off')}</strong> · <button type="button" class="fm-cfg-link" data-cfg-go="away">${t('fmcfg.away_go', 'Settings › Away from home ›')}</button></p>`;
   return html`
-    <p class="fm-cfg-note">${t('fmcfg.household_note', 'Applies to everyone. Only administrators can change these; others don’t see this part.')}</p>
-    ${group(t('fmcfg.bin', 'Recycle Bin'), [
+    ${group(t('fmside.bin', 'Bin'), [
       row(
         L.keep,
         select(
@@ -184,7 +278,12 @@ export function householdHtml(s, index) {
           L.share
         )
       ),
-      html`<p class="fm-cfg-note">${t('fmcfg.bin_note', 'Only administrators delete for good. Everyone else can put their own things back. Old items go only while their drive is already awake.')}</p>`,
+      note(
+        t(
+          'fmcfg.bin_note',
+          'Only administrators delete for good. Everyone else can put their own things back. Old items go only while their drive is already awake.'
+        )
+      ),
     ])}
     ${group(t('fmcfg.links', 'Links'), [
       row(
@@ -211,10 +310,7 @@ export function householdHtml(s, index) {
           L.upload
         )
       ),
-      row(
-        t('fmcfg.away', 'Links from away from home'),
-        html`<button type="button" class="btn-pill-toggle is-small is-ghost" data-cfg-go="away">${s.links_away ? t('fmcfg.on', 'On') : t('fmcfg.off', 'Off')} · ${t('fmcfg.away_go', 'Settings › Away from home ›')}</button>`
-      ),
+      linkAway,
     ])}
     ${group(t('fmcfg.search', 'Search inside files'), search)}
     ${group(t('fmcfg.uploads', 'Uploads'), [
@@ -223,14 +319,28 @@ export function householdHtml(s, index) {
         t('fmcfg.unfinished', 'Keep unfinished uploads'),
         html`<span class="fm-cfg-val">${days(s.uploads.unfinished_days)}</span>`
       ),
-    ])}
-    <button type="button" class="btn-pill-toggle is-small is-ghost" data-cfg-go="shares">${t('fmcfg.shares_go', 'Who can open each shared folder: Settings › Shared folders ›')}</button>`;
+      note(t('fmcfg.uploads_note', 'People see the limit before they start, not after.')),
+      html`<button type="button" class="fm-cfg-link fm-cfg-foot" data-cfg-go="shares">${t('fmcfg.shares_go', 'Who can open each shared folder: Settings › Shared folders ›')}</button>`,
+    ])}`;
 }
 
 /** A For me choice: saved with the account and applied to the open windows. */
 function applyMine(fm, key, value) {
   const view = fm?.filesView?.() || startingView();
-  if (key === 'view') return fm?.setViewMode ? fm.setViewMode(value) : saveFilesView({ ...view, view: value });
+  if (key === 'view' || key === 'spacing') {
+    // List with Compact spacing is the compact list; Roomy is the list
+    const box = document.getElementById(ID);
+    const spacing =
+      key === 'spacing'
+        ? value
+        : /** @type {HTMLInputElement | null} */ (box?.querySelector('[data-cfg="spacing"]'))?.value;
+    const shape =
+      key === 'view'
+        ? value
+        : /** @type {HTMLInputElement | null} */ (box?.querySelector('[data-cfg="view"]'))?.value || 'list';
+    const mode = shape === 'list' && spacing === 'compact' ? 'compact' : shape;
+    return fm?.setViewMode ? fm.setViewMode(mode) : saveFilesView({ ...view, view: mode });
+  }
   if (key === 'hidden') {
     if (fm?.toggleHidden && Boolean(fm.showHidden) !== value) return fm.toggleHidden();
     return saveFilesView({ ...view, hidden: value });
@@ -260,6 +370,7 @@ function wire(box, fm, close) {
     const value = input.type === 'checkbox' ? input.checked : input.value;
     const numbers = ['bin.keep_days', 'bin.max_percent', 'links.default_days', 'links.upload_mb'];
     const household = choice.includes('.') || choice.startsWith('index_');
+    showValue(/** @type {HTMLElement} */ (input.closest('[data-ctl]') || input), value);
     if (household) applyHousehold(choice, numbers.includes(choice) ? Number(value) : value, input);
     else applyMine(fm, choice, value);
   });
@@ -272,7 +383,7 @@ function wire(box, fm, close) {
   });
 }
 
-/** Fills the Household tab; it stays hidden for someone who may not change it. */
+/** Fills the Household part; it stays hidden for someone who may not change it. */
 async function fillHousehold(modal) {
   const tab = /** @type {HTMLElement} */ (modal.querySelector('[data-cfg-tab="household"]'));
   const pane = /** @type {HTMLElement} */ (modal.querySelector('#fm-cfg-household'));
@@ -284,22 +395,66 @@ async function fillHousehold(modal) {
   }
   if (!s?.can_change || !modal.isConnected) return;
   const index = await api.get('/api/fs/content-index').catch(() => null);
-  pane.innerHTML = householdHtml(s, index);
+  pane.innerHTML = html`<div class="fm-cfg-part-head"><h3 class="fm-cfg-part">${t('fmcfg.household', 'Household')}</h3><span class="fm-cfg-note">${t('fmcfg.household_note', 'Applies to everyone. Only administrators can change these; others don’t see this part.')}</span></div><div class="fm-cfg-grid">${householdHtml(s, index)}</div>`;
+  pane.hidden = false;
   tab.hidden = false;
 }
 
+/** For me or Household: the switch marks one and brings its part into view. */
 function showTab(modal, which) {
   modal.querySelectorAll('[data-cfg-tab]').forEach((b) => {
     const on = b.getAttribute('data-cfg-tab') === which;
-    b.classList.toggle('active', on);
-    b.setAttribute('aria-selected', String(on));
+    b.setAttribute('aria-checked', String(on));
   });
-  /** @type {HTMLElement} */ (modal.querySelector('#fm-cfg-mine')).hidden = which !== 'mine';
-  /** @type {HTMLElement} */ (modal.querySelector('#fm-cfg-household')).hidden = which !== 'household';
+  const part = /** @type {HTMLElement | null} */ (
+    modal.querySelector(which === 'household' ? '#fm-cfg-household' : '#fm-cfg-mine')
+  );
+  part?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+}
+
+/** "Find a setting": only the settings whose words match stay in sight. */
+function find(modal, words) {
+  const q = words.trim().toLowerCase();
+  let any = false;
+  modal.querySelectorAll('.fm-cfg-card').forEach((card) => {
+    const title = card.querySelector('.fm-cfg-title')?.textContent?.toLowerCase() || '';
+    const whole = !q || title.includes(q);
+    let shown = 0;
+    card.querySelectorAll('.fm-cfg-row, .fm-rcards, .fm-cfg-foot').forEach((r) => {
+      const hit = whole || (r.textContent || '').toLowerCase().includes(q);
+      /** @type {HTMLElement} */ (r).hidden = !hit;
+      if (hit) shown++;
+    });
+    /** @type {HTMLElement} */ (card).hidden = !shown;
+    any = any || shown > 0;
+  });
+  /** @type {HTMLElement} */ (modal.querySelector('#fm-cfg-none')).hidden = any;
+}
+
+/** Files' keys, as the window answers them. */
+const KEYS = [
+  ['/', 'fmkeys.search', 'Search'],
+  ['Enter', 'fmkeys.open', 'Open'],
+  ['F2', 'fmkeys.rename', 'Rename'],
+  ['Delete', 'fmkeys.bin', 'Move to the bin'],
+  ['Ctrl A', 'fmkeys.all', 'Select all'],
+  ['Ctrl C · Ctrl X · Ctrl V', 'fmkeys.copy', 'Copy, cut and paste'],
+  ['Ctrl D', 'fmkeys.duplicate', 'Make a copy here'],
+  ['Ctrl Z', 'fmkeys.undo', 'Undo the last move, rename or delete'],
+  ['Alt ← · Alt →', 'fmkeys.back', 'Back and forward'],
+  ['Esc', 'fmkeys.clear', 'Clear the selection'],
+];
+
+function keysHtml() {
+  return html`<div class="fm-cfg-keys" id="fm-cfg-keys" hidden><dl class="fm-cfg-keylist">${KEYS.map(
+    ([k, key, fb]) => html`<dt><kbd class="fm-search-key">${k}</kbd></dt><dd>${t(key, fb)}</dd>`
+  )}</dl></div>`;
 }
 
 /**
- * Opens Files' Settings over the window `fm` (the active one when not given).
+ * Opens Files' Settings as a page over the window `fm` (the active one when not given; with no
+ * window, over the screen): ‹ Settings, For me / Household, Keyboard shortcuts, Find a setting, and
+ * the cards of both parts.
  * @param {any} [fm]
  * @param {'mine' | 'household'} [tab]
  */
@@ -309,35 +464,38 @@ export function openFilesSettings(fm = null, tab = 'mine') {
   const back = /** @type {HTMLElement | null} */ (document.activeElement);
   const modal = document.createElement('div');
   modal.id = ID;
-  modal.className = 'smart-modal-backdrop open fm-cfg-layer';
-  const title = t('fmcfg.title', 'Files settings');
+  const host = win?.windowEl?.isConnected ? win.windowEl.querySelector('.fm-content') || win.windowEl : null;
+  modal.className = host ? 'fm-cfg-page' : 'fm-cfg-page fm-cfg-layer';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-labelledby', 'fm-cfg-title');
   modal.innerHTML = html`
-    <div class="smart-modal-window fm-cfg-window" role="dialog" aria-modal="true" aria-labelledby="fm-cfg-title">
-      <div class="smart-modal-header">
-        <span class="smart-modal-title" id="fm-cfg-title">${title}</span>
-        <div class="os-window-controls">
-          <button type="button" class="win-btn close-btn" id="fm-cfg-close" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn"></button>
-        </div>
+    <div class="fm-cfg-head">
+      <button type="button" class="fm-cfg-back" id="fm-cfg-close" aria-label="${t('fmcfg.back', 'Back to the files')}" data-i18n-aria-label="fmcfg.back"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button>
+      <h2 class="fm-cfg-heading" id="fm-cfg-title">${t('fmcfg.settings', 'Settings')}</h2>
+      <div class="fm-seg fm-cfg-switch-parts" role="radiogroup" aria-label="${t('fmcfg.parts', 'Part')}" data-i18n-aria-label="fmcfg.parts">
+        <button type="button" role="radio" class="fm-seg-btn" data-cfg-tab="mine" aria-checked="true">${t('fmcfg.mine', 'For me')}</button>
+        <button type="button" role="radio" class="fm-seg-btn" data-cfg-tab="household" aria-checked="false" hidden>${t('fmcfg.household', 'Household')}</button>
       </div>
-      <div class="fm-cfg-tabs" role="tablist">
-        <button type="button" role="tab" class="btn-pill-toggle is-small active" data-cfg-tab="mine" aria-selected="true">${t('fmcfg.mine', 'For me')}</button>
-        <button type="button" role="tab" class="btn-pill-toggle is-small" data-cfg-tab="household" aria-selected="false" hidden>${t('fmcfg.household', 'Household')}</button>
-        <span class="fm-cfg-note">${t('fmcfg.saves', 'Changes save at once')}</span>
-      </div>
-      <div class="smart-modal-body fm-cfg-body">
-        <div id="fm-cfg-mine">${forMeHtml(win?.filesView?.() || startingView(), filesChoices())}</div>
-        <div id="fm-cfg-household" hidden></div>
-      </div>
+      <span class="fm-cfg-saved"><svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2.5" fill="none" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>${t('fmcfg.saves', 'Changes save at once')}</span>
+      <span class="fm-head-gap"></span>
+      <button type="button" class="fm-word-btn fm-cfg-keys-btn" id="fm-cfg-keys-btn" aria-expanded="false" aria-controls="fm-cfg-keys">? ${t('fmcfg.keys', 'Keyboard shortcuts')}</button>
+      <label class="fm-search-wrap fm-cfg-find"><svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input type="search" id="fm-cfg-find" class="fm-search-input" placeholder="${t('fmcfg.find', 'Find a setting')}" data-i18n-placeholder="fmcfg.find" aria-label="${t('fmcfg.find', 'Find a setting')}" data-i18n-aria-label="fmcfg.find" /></label>
+    </div>
+    ${keysHtml()}
+    <div class="fm-cfg-body">
+      <div id="fm-cfg-mine"><div class="fm-cfg-part-head"><h3 class="fm-cfg-part">${t('fmcfg.mine', 'For me')}</h3><span class="fm-cfg-note">${t('fmcfg.mine_note', 'Only your account. Follows you to every device you sign in on.')}</span></div>
+        <div class="fm-cfg-grid">${forMeHtml(win?.filesView?.() || startingView(), filesChoices())}</div></div>
+      <div id="fm-cfg-household" hidden></div>
+      <p class="fm-cfg-note" id="fm-cfg-none" hidden>${t('fmcfg.none', 'No setting has those words.')}</p>
     </div>`;
-  document.body.appendChild(modal);
+  (host || document.body).appendChild(modal);
   const close = () => {
     modal.remove();
     if (back?.isConnected) back.focus();
   };
   modal.querySelector('#fm-cfg-close').addEventListener('click', close);
-  modal.addEventListener('click', (e) => e.target === modal && close());
   modal.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && !e.defaultPrevented) {
       e.stopPropagation();
       close();
     }
@@ -347,6 +505,16 @@ export function openFilesSettings(fm = null, tab = 'mine') {
     .forEach((b) =>
       b.addEventListener('click', () => showTab(modal, /** @type {any} */ (b.getAttribute('data-cfg-tab'))))
     );
+  const keysBtn = /** @type {HTMLElement} */ (modal.querySelector('#fm-cfg-keys-btn'));
+  keysBtn.addEventListener('click', () => {
+    const keys = /** @type {HTMLElement} */ (modal.querySelector('#fm-cfg-keys'));
+    keys.hidden = !keys.hidden;
+    keysBtn.setAttribute('aria-expanded', String(!keys.hidden));
+  });
+  modal
+    .querySelector('#fm-cfg-find')
+    .addEventListener('input', (e) => find(modal, /** @type {HTMLInputElement} */ (e.target).value));
+  wireControls(modal);
   wire(modal, win, close);
   const ready = fillHousehold(modal).then(() => tab === 'household' && showTab(modal, 'household'));
   /** @type {HTMLElement} */ (modal.querySelector('#fm-cfg-close')).focus();

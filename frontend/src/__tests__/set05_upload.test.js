@@ -264,7 +264,7 @@ describe('uploads into the File Explorer (SET-05)', () => {
     expect(page).not.toContain('_uploadFileChunked');
     expect(page.match(/await uploadAll\(/g)).toHaveLength(2);
     const template = readFileSync(resolve(__dirname, '..', 'components/fm-window-template.js'), 'utf8');
-    expect(template.match(/toolBtn\('fm-upload-btn'/g)).toHaveLength(1); // one template for every window
+    expect(template.match(/wordBtn\('fm-upload-btn'/g)).toHaveLength(1); // one template for every window
     expect(page).toContain(
       "this.uploadBtn?.addEventListener('click', () => /** @type {HTMLElement | null} */ (this.uploadInput)?.click());"
     );

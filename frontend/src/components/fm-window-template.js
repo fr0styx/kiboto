@@ -49,6 +49,8 @@ const SVG = {
     '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"></path><circle cx="7" cy="7" r="1.5"></circle></svg>',
   dots: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>',
   move: '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path><polyline points="12 11 15 14 12 17"></polyline><line x1="8" y1="14" x2="15" y2="14"></line></svg>',
+  panel:
+    '<svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="15" y1="4" x2="15" y2="20"></line></svg>',
   split:
     '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="12" y1="4" x2="12" y2="20"></line></svg>',
   plus: '<svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>',
@@ -70,23 +72,27 @@ function toolBtn(cls, id, key, fallback, icon, extra = '') {
 }
 
 function selectionBar(p) {
-  const btn = (name, cls, icon, key, fallback, hidden = false) => {
+  // `short`: the word under the icon in a phone's bottom bar (the board FilesPhone), where there is less room
+  const btn = (name, cls, icon, key, fallback, hidden = false, short = null) => {
     const label = t(key, fallback);
-    return html`<button type="button" id="${p}${name}" class="fm-sel-btn ${cls}" title="${label}" aria-label="${label}"${raw(hidden ? ' hidden' : '')}>${raw(icon)}<span class="fm-sel-label">${label}</span></button>`;
+    const word = short ? html`<span class="fm-sel-short" aria-hidden="true">${t(short[0], short[1])}</span>` : '';
+    return html`<button type="button" id="${p}${name}" class="fm-sel-btn ${cls}" title="${label}" aria-label="${label}"${raw(hidden ? ' hidden' : '')}>${raw(icon)}<span class="fm-sel-label">${label}</span>${word}</button>`;
   };
   const clear = t('fm.clear_selection', 'Clear selection (Esc)');
   return html`<div id="${p}selection-bar" class="fm-selection-bar" role="toolbar" aria-label="${t('fm.selection_actions', 'Selection actions')}" data-i18n-aria-label="fm.selection_actions" data-start-hidden>
       <button type="button" id="${p}clear-sel-btn" class="fm-sel-btn fm-sel-clear fm-clear-sel-btn" title="${clear}" data-i18n-title="fm.clear_selection" aria-label="${clear}" data-i18n-aria-label="fm.clear_selection">${raw(SVG.clear)}</button>
       <span id="${p}selected-count" class="fm-selected-count" aria-live="polite"></span>
       <span class="fm-sel-divider" aria-hidden="true"></span>
-      ${btn('bulk-restore-btn', 'fm-bulk-restore-btn', SVG.restore, 'fm.restore', 'Restore', true)}
-      ${btn('bulk-share-btn', 'fm-bulk-share-btn', SVG.share, 'fmmenu.share', 'Share…')}
-      ${btn('bulk-zip-btn', 'fm-bulk-zip-btn', SVG.download, 'fm.download', 'Download')}
-      ${btn('bulk-move-btn', 'fm-bulk-move-btn', SVG.move, 'fm.move_to', 'Move to…')}
-      ${btn('bulk-copy-btn', 'fm-bulk-copy-btn', SVG.copy, 'fmmenu.copy_to', 'Copy to…')}
-      ${btn('bulk-label-btn', 'fm-bulk-label-btn', SVG.label, 'fmsel.label', 'Label')}
-      ${btn('bulk-delete-btn', 'fm-sel-danger fm-bulk-delete-btn', SVG.trash, 'fmmenu.to_bin', 'Move to bin')}
-      ${btn('bulk-more-btn', 'fm-bulk-more-btn fm-sel-more', SVG.dots, 'fm.m_more', 'More')}
+      <div class="fm-sel-acts">
+        ${btn('bulk-restore-btn', 'fm-bulk-restore-btn', SVG.restore, 'fm.restore', 'Restore', true)}
+        ${btn('bulk-share-btn', 'fm-bulk-share-btn', SVG.share, 'fmmenu.share', 'Share…', false, ['fmsel.short_share', 'Share'])}
+        ${btn('bulk-zip-btn', 'fm-bulk-zip-btn', SVG.download, 'fm.download', 'Download')}
+        ${btn('bulk-move-btn', 'fm-bulk-move-btn', SVG.move, 'fm.move_to', 'Move to…', false, ['fmsel.short_move', 'Move'])}
+        ${btn('bulk-copy-btn', 'fm-bulk-copy-btn', SVG.copy, 'fmmenu.copy_to', 'Copy to…')}
+        ${btn('bulk-label-btn', 'fm-bulk-label-btn', SVG.label, 'fmsel.label', 'Label')}
+        ${btn('bulk-delete-btn', 'fm-sel-danger fm-bulk-delete-btn', SVG.trash, 'fmmenu.to_bin', 'Move to bin', false, ['fmside.bin', 'Bin'])}
+        ${btn('bulk-more-btn', 'fm-bulk-more-btn fm-sel-more', SVG.dots, 'fm.m_more', 'More')}
+      </div>
       <button type="button" id="${p}sel-all-btn" class="fm-sel-btn fm-sel-all-btn"></button>
     </div>`;
 }
@@ -102,15 +108,15 @@ function statusBar(p) {
     </div>`;
 }
 
-/** The search's filter chips (fm-search-panel.js fills them); shown while a search is on. */
-function filterBar(p) {
-  return html`<div id="${p}search-filters" class="fm-search-filters" role="group" aria-label="${t('fmsrch.filters', 'Search filters')}" data-i18n-aria-label="fmsrch.filters" hidden></div>`;
+/** The search's filter chips (fm-search-panel.js fills them). In the second pane they show while a
+ *  search is on; in the window's own row under the header they are always there (filescv-a). */
+function filterBar(p, always = false) {
+  return html`<div id="${p}search-filters" class="fm-search-filters${always ? ' fm-find-row' : ''}" role="group" aria-label="${t('fmsrch.filters', 'Search filters')}" data-i18n-aria-label="fmsrch.filters"${raw(always ? ' data-always' : ' hidden')}></div>`;
 }
 
-/** The list part of a pane: the filters, the column heads and the rows. The selection bar is in
- *  the toolbar (it lies over it): above the column heads it pushed the rows down as it appeared. */
-function listPart(p) {
-  return html`${filterBar(p)}
+/** The list part of a pane: the column heads and the rows (the second pane's filters too). */
+function listPart(p, side = false) {
+  return html`${side ? filterBar(p) : ''}
             ${headerRow(p)}
             <div id="${p}viewport" class="fm-viewport" data-scrollable="true" tabindex="0">
               <div id="${p}spacer" class="fm-spacer"></div>
@@ -126,53 +132,79 @@ function headerRow(p) {
       <div class="fm-col fm-col-check"><input type="checkbox" id="${p}select-all-checkbox" class="fm-checkbox fm-select-all-checkbox" title="${t('ui.select_all', 'Select all')}" data-i18n-title="ui.select_all" aria-label="${t('ui.select_all', 'Select all')}" data-i18n-aria-label="ui.select_all" /></div>
       ${col('fm-col-name', 'name', 'fm.col_name', 'Name')}
       ${col('fm-col-type', 'type', 'fm.col_type', 'Type')}
+      <div class="fm-col fm-col-who"><span class="fm-col-label" data-i18n="fmw.col_who">${t('fmw.col_who', 'Who can open')}</span></div>
       ${col('fm-col-size', 'size', 'fm.col_size', 'Size')}
-      ${col('fm-col-mtime', 'mtime', 'fm.col_mtime', 'Modified')}
+      ${col('fm-col-mtime', 'mtime', 'fm.col_mtime', 'Changed')}
       <div class="fm-col fm-col-more" aria-hidden="true"></div>
     </div>`;
 }
 
+/** A labelled button with words on it (New, Upload), not only an icon. */
+function wordBtn(cls, id, key, fallback, icon, extra = '', shown = [key, fallback]) {
+  const label = t(key, fallback);
+  return html`<button type="button" id="${id}" class="fm-tool-btn fm-word-btn ${cls}" aria-label="${label}" data-i18n-aria-label="${key}"${raw(extra)}>${raw(icon)}<span class="fm-word" data-i18n="${shown[0]}">${t(shown[0], shown[1])}</span></button>`;
+}
+
+/**
+ * The header (filescv-a, the boards FilesHome and FilesFolder): Back and Forward, the place's name
+ * or its path with the folder's own menu (▾), who can open it, one wide search with its "/" key,
+ * New ▾, Upload, the details panel and the gear. Go up, Refresh, the views, hidden files, split
+ * view, a new tab or window and AI search are in the folder's menu (fm-toolbar-menus.js); their
+ * buttons stay in the page, out of sight, for their handlers and keys.
+ */
 function toolbar(p, viewMode, showHidden, side = false) {
   const on = (yes) => (yes ? ' active' : '');
   const folders = t('fm.folders', 'Folders');
-  return html`<div class="fm-toolbar">
-      <div class="fm-nav-btn-group fmx-row">
+  // the second pane keeps the older compact look; the window's own header is styled as the board (27-…css)
+  const x = (cls) => (side ? ` ${cls}` : '');
+  return html`<div class="fm-toolbar fm-head">
+      <div class="fm-nav-btn-group${x('fmx-row')}">
         <button type="button" class="fm-tool-btn fm-sidebar-toggle" title="${folders}" aria-label="${folders}" aria-expanded="false">${raw(SVG.menu)}</button>
         ${toolBtn('fm-back-btn', `${p}back-btn`, 'fm.back', 'Back', SVG.back, ' disabled')}
         ${toolBtn('fm-fwd-btn', `${p}fwd-btn`, 'fm.forward', 'Forward', SVG.fwd, ' disabled')}
-        ${toolBtn('fm-up-btn', `${p}up-btn`, 'fm.go_up', 'Go up', SVG.up)}
+        ${toolBtn('fm-up-btn fm-moved', `${p}up-btn`, 'fm.go_up', 'Go up', SVG.up)}
         ${toolBtn('fm-locations-btn', `${p}locations-btn`, 'fm.quick_locations', 'Quick locations', '<span aria-hidden="true">📍</span>', ' aria-haspopup="menu" aria-expanded="false"')}
       </div>
-      <div class="fm-path-container fmx-row-2">
-        <input type="text" id="${p}path-input" class="fm-path-input fmx-size" aria-label="${t('fm.path_input_label', 'Folder path')}" data-i18n-aria-label="fm.path_input_label" spellcheck="false" list="${p}path-list" />
-        <nav id="${p}path-breadcrumbs" class="fm-path-breadcrumbs fmx-row-6" aria-label="${t('fmw.crumbs_label', 'Where this folder is')}" data-i18n-aria-label="fmw.crumbs_label"></nav>
+      <div class="fm-path-container${x('fmx-row-2')}">
+        <input type="text" id="${p}path-input" class="fm-path-input${x('fmx-size')}" aria-label="${t('fm.path_input_label', 'Folder path')}" data-i18n-aria-label="fm.path_input_label" spellcheck="false" list="${p}path-list" />
+        <nav id="${p}path-breadcrumbs" class="fm-path-breadcrumbs${x('fmx-row-6')}" aria-label="${t('fmw.crumbs_label', 'Where this folder is')}" data-i18n-aria-label="fmw.crumbs_label"></nav>
         <datalist id="${p}path-list" class="fm-path-list"></datalist>
       </div>
-      ${toolBtn('fm-refresh-btn', `${p}refresh-btn`, 'fm.refresh', 'Refresh', SVG.refresh)}
-      <div class="fm-search-wrap fmx-row-3">
-        <input type="text" class="fm-search-input fmx-xs-box" placeholder="${t('fm.search_placeholder', 'Search…')}" aria-label="${t('fmw.search_label', 'Search in this folder')}" data-i18n-aria-label="fmw.search_label" />
-        ${raw(SVG.search)}
-        <button type="button" class="fm-tool-btn fm-ai-search-toggle fmx-xs-box-2" title="${t('ui.toggle_kib_semantic_visual_rag', 'Turn AI search on or off (it never wakes sleeping drives)')}" data-i18n-title="ui.toggle_kib_semantic_visual_rag" aria-label="${t('ui.ai_semantic_search', 'AI semantic search')}" data-i18n-aria-label="ui.ai_semantic_search">✨ AI</button>
-      </div>
-      ${toolBtn('fm-upload-btn', `${p}upload-btn`, 'fm.sheet_upload', 'Upload files', SVG.upload)}
-      ${toolBtn('fm-new-folder-btn', `${p}new-folder-btn`, 'fm.new_folder', 'New folder', SVG.newFolder)}
+      <span class="fm-who-chip" hidden></span>
+      ${toolBtn('fm-refresh-btn fm-moved', `${p}refresh-btn`, 'fm.refresh', 'Refresh', SVG.refresh)}
+      <label class="fm-search-wrap${x('fmx-row-3')}">
+        ${raw(side ? SVG.search : SVG.search.replace(' class="fmx-muted"', ''))}
+        <input type="text" class="fm-search-input${x('fmx-xs-box')}" placeholder="${t('fm.search_placeholder', 'Search…')}" aria-label="${t('fmw.search_label', 'Search in this folder')}" data-i18n-aria-label="fmw.search_label" />
+        <kbd class="fm-search-key" title="${t('fmw.search_key', 'Press / to search')}" data-i18n-title="fmw.search_key">/</kbd>
+        <button type="button" class="fm-tool-btn fm-ai-search-toggle fm-moved fmx-xs-box-2" title="${t('ui.toggle_kib_semantic_visual_rag', 'Turn AI search on or off (it never wakes sleeping drives)')}" data-i18n-title="ui.toggle_kib_semantic_visual_rag" aria-label="${t('ui.ai_semantic_search', 'AI semantic search')}" data-i18n-aria-label="ui.ai_semantic_search">✨ AI</button>
+      </label>
+      <span class="fm-head-gap" aria-hidden="true"></span>
+      ${toolBtn('fm-new-folder-btn fm-moved', `${p}new-folder-btn`, 'fm.new_folder', 'New folder', SVG.newFolder)}
       ${toolBtn('fm-new-file-btn fm-moved', `${p}new-file-btn`, 'fmren.new_file', 'New text file', SVG.plus)}
       ${toolBtn('fm-new-tab-btn fm-moved', `${p}new-tab-btn`, 'fmtab.new_tab', 'New tab (Ctrl+Alt+T)', SVG.plus)}
       <button type="button" class="fm-tool-btn fm-tabs-phone" hidden></button>
-      ${toolBtn('fm-new-win-btn', `${p}new-window-btn`, 'fm.new_window', 'New window (Ctrl+Alt+N)', SVG.newWindow)}
-      ${toolBtn('fm-organize-btn', `${p}organize-btn`, 'fm.organize_media', 'Organize media', SVG.organize)}
-      <div class="fm-view-mode-group">
+      ${toolBtn('fm-new-win-btn fm-moved', `${p}new-window-btn`, 'fm.new_window', 'New window (Ctrl+Alt+N)', SVG.newWindow)}
+      ${toolBtn('fm-organize-btn fm-moved', `${p}organize-btn`, 'fm.organize_media', 'Organize media', SVG.organize)}
+      ${wordBtn('fm-upload-btn', `${p}upload-btn`, 'fm.sheet_upload', 'Upload files', SVG.upload, '', ['fmstate.upload', 'Upload'])}
+      <div class="fm-view-mode-group fm-moved">
         ${toolBtn(`fm-btn-view-list${on(viewMode === 'list')}`, `${p}btn-view-list`, 'fm.view_list', 'List view', SVG.list)}
         ${toolBtn(`fm-btn-view-compact${on(viewMode === 'compact')}`, `${p}btn-view-compact`, 'fm.view_compact', 'Compact view', SVG.compact)}
         ${toolBtn(`fm-btn-view-icon${on(viewMode === 'icon')}`, `${p}btn-view-icon`, 'fm.view_icon', 'Icon view', SVG.icons)}
         ${toolBtn(`fm-btn-view-column${on(viewMode === 'column')}`, `${p}btn-view-column`, 'fmcol.view', 'Column view', SVG.columns)}
         ${toolBtn(`fm-btn-hidden${on(showHidden)}`, `${p}btn-hidden`, 'fm.show_hidden', 'Show hidden items', SVG.eye, ` aria-pressed="${showHidden ? 'true' : 'false'}"`)}
         ${toolBtn('fm-split-btn', `${p}split-btn`, 'fmtab.split', 'Split view (F3)', SVG.split, ' aria-pressed="false"')}
-        ${toolBtn('fm-details-btn', `${p}details-btn`, 'fmdet.panel', 'Details panel', SVG.info, ' aria-pressed="false"')}
       </div>
+      ${side ? '' : toolBtn('fm-details-btn', `${p}details-btn`, 'fmdet.panel', 'Details panel', SVG.panel, ' aria-pressed="false"')}
       ${side ? toolBtn('fm-close-side-btn', `${p}close-side-btn`, 'fmtab.close_side', 'Close this pane (F3)', SVG.clear) : toolBtn('fm-settings-btn', `${p}settings-btn`, 'fmcfg.title', 'Files settings', SVG.gear)}
-      ${selectionBar(p)}
+      ${side ? selectionBar(p) : ''}
     </div>`;
+}
+
+/** The row under the header (filescv-a): the filter chips, and in their place, at the same height,
+ *  the selection bar while something is selected. The row is always there, so selecting moves no
+ *  file in the list (owner, 9 Dec). */
+function subBar(p) {
+  return html`<div class="fm-subbar">${filterBar(p, true)}${selectionBar(p)}</div>`;
 }
 
 /**
@@ -199,16 +231,21 @@ export function fmWindowHtml({ id, prefix, viewMode = 'list', showHidden = false
         </div>
       </div>
       <div class="fm-tabs" role="toolbar" aria-label="${t('fmtab.tabs', 'Tabs')}" data-i18n-aria-label="fmtab.tabs" hidden></div>
-      ${toolbar(p, viewMode, showHidden)}
       <div class="fm-content fmx-col">
-        <div class="fm-3pane-layout fmx-row-5">
+        <div class="fm-body">
           <div class="fm-sidebar-tree"><div class="fm-tree-scroll"></div></div>
-          <div class="fm-main-pane fmx-col-2">
-            ${listPart(p)}
+          <div class="fm-main-col">
+            ${toolbar(p, viewMode, showHidden)}
+            ${subBar(p)}
+            <div class="fm-3pane-layout fmx-row-5">
+              <div class="fm-main-pane fmx-col-2">
+                ${listPart(p)}
+              </div>
+              <aside class="fm-details-pane" aria-label="${t('fmdet.panel', 'Details panel')}" data-i18n-aria-label="fmdet.panel" hidden></aside>
+            </div>
+            ${statusBar(p)}
           </div>
-          <aside class="fm-details-pane" aria-label="${t('fmdet.panel', 'Details panel')}" data-i18n-aria-label="fmdet.panel" hidden></aside>
         </div>
-        ${statusBar(p)}
         <input type="file" class="fm-file-upload-input" multiple hidden />
         <button type="button" class="fm-mobile-fab" title="${t('ui.quick_actions', 'Quick actions')}" data-i18n-title="ui.quick_actions" aria-label="${t('ui.quick_actions', 'Quick actions')}" data-i18n-aria-label="ui.quick_actions">+</button>
       </div>
@@ -244,7 +281,7 @@ export function fmSideHtml({ id, prefix, viewMode = 'list', showHidden = false }
       <div class="fm-content fmx-col">
         <div class="fm-3pane-layout fmx-row-5">
           <div class="fm-main-pane fmx-col-2">
-            ${listPart(p)}
+            ${listPart(p, true)}
           </div>
         </div>
         <input type="file" class="fm-file-upload-input" multiple hidden />

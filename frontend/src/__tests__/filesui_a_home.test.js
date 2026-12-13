@@ -121,24 +121,24 @@ describe('Home', () => {
     expect(storage.textContent).toContain('My files');
     expect(storage.textContent).toContain('2 TB free');
     const cache = [...storage.querySelectorAll('.fm-home-tile')].find((b) => b.textContent?.includes('cache'));
-    expect(cache?.textContent).toContain('512 GB free');
-    expect(cache?.querySelector('.fm-place-asleep')).not.toBeNull();
+    expect(cache?.textContent).toContain('512 GB free of 1 TB · opens in a few seconds');
+    expect(cache?.querySelector('.fm-store-state.is-asleep')?.textContent).toBe('Asleep'); // filescv-a: the card's state
     expect(home.querySelector('.fm-home-shared')?.textContent).toContain('Holiday photos');
     expect(win.breadcrumbs.textContent).toBe('Home');
     expect(win.getTitle()).toBe('Files');
   });
 
-  it('offers no upload or new folder: there is no folder to put them in', async () => {
+  it('offers no new folder (there is no folder to put it in); Upload puts files into My files (filescv-a)', async () => {
     const win = await openHome();
-    for (const btn of [win.uploadBtn, win.newFolderBtn].filter(Boolean)) {
-      expect(btn.disabled).toBe(true);
-      expect(btn.title).toBe('Open a folder to add files there');
-    }
+    expect(win.newFolderBtn.disabled).toBe(true);
+    expect(win.newFolderBtn.title).toBe('Open a folder to add files there');
+    await until(() => !win.uploadBtn.disabled);
+    expect(win.uploadBtn.title).toBe('Upload into My files');
   });
 
   it('opens a place by its name, and Back returns to Home', async () => {
     const win = await openHome();
-    const mine = [...win.viewport.closest('.fm-main-pane').querySelectorAll('.fm-home-tile')].find((b) =>
+    const mine = [...win.viewport.closest('.fm-main-pane').querySelectorAll('.fm-store-card')].find((b) =>
       b.textContent.includes('My files')
     );
     mine.click();
@@ -162,7 +162,7 @@ describe('Home', () => {
 });
 
 describe('the sidebar', () => {
-  it('is in named groups, Home first and the Recycle Bin last; no place a role cannot open', async () => {
+  it('is in named groups, Home first and the Bin last; no place a role cannot open', async () => {
     const win = await openHome();
     const tree = /** @type {HTMLElement} */ (win.windowEl.querySelector('.fm-tree-scroll'));
     await until(() => tree.querySelector('.fm-tree-storage'));
@@ -173,7 +173,7 @@ describe('the sidebar', () => {
     expect(tree.querySelector('[data-fm-home]')?.classList.contains('active')).toBe(true);
     expect(tree.querySelector('.fm-tree-home')?.textContent).toContain('My files');
     const groups = tree.querySelectorAll('.fm-tree-group');
-    expect(groups[groups.length - 1].textContent).toContain('Recycle Bin');
+    expect(groups[groups.length - 1].textContent).toContain('Bin');
     expect(tree.querySelector('.fm-tree-views [data-photos-app]')).not.toBeNull();
     expect(tree.querySelector('[data-path="/mnt/user/appdata"]')).toBeNull(); // not a files administrator
     const cache = /** @type {HTMLElement} */ (tree.querySelector('[data-path="/mnt/cache"]'));

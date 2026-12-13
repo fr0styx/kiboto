@@ -5,7 +5,7 @@ import { api } from '../api.js';
 // jsdom has no layout: give the path bar a width and make each piece take 60px
 function fakeExplorer(path, width) {
   const box = document.createElement('div');
-  Object.defineProperty(box, 'clientWidth', { get: () => width });
+  Object.defineProperty(box, 'clientWidth', { get: () => box._width ?? width });
   Object.defineProperty(box, 'scrollWidth', { get: () => box.children.length * 60 });
   document.body.appendChild(box);
   const pathInput = document.createElement('input');
@@ -43,6 +43,23 @@ describe('File Explorer path bar', () => {
     expect(last.getAttribute('aria-current')).toBe('location');
     fm.breadcrumbs.children[3].click(); // "user"
     expect(fm.loadPath).toHaveBeenCalledWith('/mnt/user');
+  });
+
+  it('shortens the folder name only when the folded path still does not fit, and lets it go again when it does', () => {
+    const fm = fakeExplorer(deep, 4 * 60);
+    render(fm);
+    expect(texts(fm)).toEqual(['/', 'mnt', '›', 'user', '›', '…', '›', '(500) Days of Summer (2009)']);
+    expect(fm.breadcrumbs.classList.contains('is-squeezed')).toBe(true);
+    fm.breadcrumbs._width = 2000; // the window grows
+    fm._fitBreadcrumbs();
+    expect(fm.breadcrumbs.classList.contains('is-squeezed')).toBe(false);
+    expect(fm.breadcrumbs.querySelector('.fm-breadcrumb-ellipsis')).toBeNull();
+  });
+
+  it('does not shorten the folder name when folding is enough', () => {
+    const fm = fakeExplorer(deep, 8 * 60);
+    render(fm);
+    expect(fm.breadcrumbs.classList.contains('is-squeezed')).toBe(false);
   });
 
   it('folds only as many middle folders as needed, keeping the place under /mnt and the last', () => {

@@ -18920,6 +18920,20 @@
      "array": {
       "$ref": "#/components/schemas/FsRootsResponseArray"
      },
+     "household": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/FsRootsResponseHouseholdItem"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Household"
+     },
      "pools": {
       "items": {
        "$ref": "#/components/schemas/FsRootsResponsePoolsItem"
@@ -19010,6 +19024,69 @@
      }
     },
     "title": "FsRootsResponseArray",
+    "type": "object"
+   },
+   "FsRootsResponseHouseholdItem": {
+    "additionalProperties": true,
+    "properties": {
+     "asleep": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Asleep"
+     },
+     "level": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Level"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Path"
+     },
+     "space": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Space"
+     }
+    },
+    "title": "FsRootsResponseHouseholdItem",
     "type": "object"
    },
    "FsRootsResponsePoolsItem": {

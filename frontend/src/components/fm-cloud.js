@@ -9,6 +9,7 @@
  * nobody else sees. Deletes in a cloud folder say where they go, and a copy out of an encrypted
  * folder into a cloud that doesn't encrypt asks first.
  */
+import { sideIcon } from './fm-icons.js';
 import { t } from '../i18n.js';
 import { escapeHtml, trapFocus } from '../utils.js';
 import { html, raw } from '../html.js';
@@ -17,19 +18,6 @@ import { showToast } from '../toast.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { currentUser, hasScope } from '../route-access.js';
 
-const ICONS = {
-  drive: '📁',
-  onedrive: '☁️',
-  dropbox: '📦',
-  box: '📦',
-  s3: '🪣',
-  b2: '🪣',
-  webdav: '🌐',
-  sftp: '🔒',
-  smb: '🖥️',
-  nfs: '🖥️',
-  crypt: '🔐',
-};
 const OAUTH = ['drive', 'onedrive', 'dropbox', 'box'];
 const SERVICES = [
   ['drive', 'Google Drive'],
@@ -66,8 +54,8 @@ export function cloudItemHtml(r, here, isAdmin = false) {
       : '';
   // the row is not itself a button, so the share button beside the name is not inside one
   return `
-    <div class="fm-tree-item fm-tree-sub-item fm-fav-item fmh-x-2 ${active ? 'active' : ''}${r.state === 'unreachable' ? ' is-missing' : ''}" data-path="${escapeHtml(r.path)}" data-cloud-name="${escapeHtml(r.name)}" data-cloud-owner="${escapeHtml(r.owner || '')}" data-cloud-state="${escapeHtml(r.state || 'connected')}" title="${escapeHtml(title)}">
-      <span class="fm-tree-icon" aria-hidden="true">${ICONS[r.type] || '☁️'}</span>
+    <div class="fm-tree-item fm-tree-sub-item fm-fav-item ${active ? 'active' : ''}${r.state === 'unreachable' ? ' is-missing' : ''}" data-path="${escapeHtml(r.path)}" data-cloud-name="${escapeHtml(r.name)}" data-cloud-owner="${escapeHtml(r.owner || '')}" data-cloud-state="${escapeHtml(r.state || 'connected')}" title="${escapeHtml(title)}">
+      <span class="fm-tree-icon" aria-hidden="true">${sideIcon('cloud')}</span>
       <span class="fm-tree-label" role="button" tabindex="0"${active ? ' aria-current="true"' : ''}>${escapeHtml(r.name)}</span>
       ${share}
     </div>`;
@@ -77,8 +65,8 @@ export function cloudItemHtml(r, here, isAdmin = false) {
 export function cloudItemsHtml(remotes, here, isAdmin = false) {
   const rows = (remotes || []).map((r) => cloudItemHtml(r, here, isAdmin)).join('');
   return `${rows}
-    <div class="fm-tree-item fm-tree-sub-item fmh-x-2" data-cloud-connect role="button" tabindex="0">
-      <span class="fm-tree-icon" aria-hidden="true">➕</span>
+    <div class="fm-tree-item fm-tree-sub-item" data-cloud-connect role="button" tabindex="0">
+      <span class="fm-tree-icon" aria-hidden="true">${sideIcon('plus')}</span>
       <span class="fm-tree-label">${escapeHtml(t('cloudf.connect', 'Add a cloud account or computer'))}</span>
     </div>`;
 }

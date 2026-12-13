@@ -32,7 +32,7 @@ function explorer(path = '/mnt/user/family', id = 'file-manager-window-2') {
   const windowEl = document.createElement('div');
   windowEl.id = id;
   windowEl.innerHTML =
-    '<div class="fm-toolbar"><button class="fm-new-folder-btn"></button></div><div class="fm-header-row"><span class="col-mtime"></span></div>';
+    '<div class="fm-toolbar"><div class="fm-path-container"></div><button class="fm-new-folder-btn"></button><button class="fm-upload-btn"></button></div><div class="fm-header-row"><span class="col-mtime"></span></div>';
   document.body.append(windowEl);
   return {
     windowEl,
@@ -143,7 +143,7 @@ describe('live folders', () => {
     expect(/** @type {any} */ (fm)._live).toBeUndefined();
   });
 
-  it('the View menu has the switch, with the Unraid note and the reason it is not followed', async () => {
+  it('the folder menu has the switch, with the Unraid note and the reason it is not followed', async () => {
     post.mockResolvedValue({ live: true, note: 'unraid_mover' });
     const fm = explorer();
     const btn = /** @type {HTMLElement} */ (installLiveToggle(fm));
@@ -153,7 +153,7 @@ describe('live folders', () => {
     await followFolder(fm);
     expect(btn.dataset.note).toContain('mover');
     const menus = /** @type {any} */ (installToolbarMenus(fm.windowEl));
-    menus.view.click();
+    menus.folder.click();
     const item = [...fm.windowEl.querySelectorAll('.fm-menu-item')].find((i) => i.textContent?.includes('Live'));
     expect(item?.getAttribute('aria-checked')).toBe('true');
     expect(item?.querySelector('.fm-menu-note')?.textContent).toContain('mover');

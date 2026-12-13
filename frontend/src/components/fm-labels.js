@@ -164,10 +164,25 @@ function dialog(id, titleText) {
   return { host, body, shut };
 }
 
-/** "Label…" on a file or folder: choose a colour (or none), and name the colour if you like. */
+/**
+ * "Label…" on a file or folder, or on several: choose a colour (or none), and name the colour if you like.
+ * @param {any} item one item ({ path, name }) or a list of them
+ */
 export function openLabelPicker(item) {
-  const current = labelOf(item.path);
-  const { host, body, shut } = dialog('fm-label-picker', t('fm.label_title', 'Label for {name}', { name: item.name }));
+  // several items at once (filescv-a): the same label goes on each
+  const items = Array.isArray(item) ? item : [item];
+  const marks = [...new Set(items.map((it) => labelOf(it.path) || ''))];
+  const current = marks.length === 1 ? marks[0] || null : null;
+  const title =
+    items.length === 1
+      ? t('fm.label_title', 'Label for {name}', { name: items[0].name })
+      : t('fm.label_title_n', 'Label for {n, plural, one {# item} other {# items}}', { n: items.length });
+  const { host, body, shut } = dialog('fm-label-picker', title);
+  const setAll = async (colour) => {
+    let ok = true;
+    for (const it of items) ok = (await setLabel(it.path, colour)) && ok;
+    return ok;
+  };
   const choices = el('div', { className: 'fm-label-choices' });
   choices.setAttribute('role', 'group');
   choices.setAttribute('aria-label', t('fm.label_choose', 'Choose a colour'));
@@ -203,18 +218,18 @@ export function openLabelPicker(item) {
     type: 'button',
     className: 'btn-pill-toggle',
     textContent: t('fm.label_none', 'No label'),
-    hidden: !current,
+    hidden: !marks.some(Boolean),
   });
   save.addEventListener('click', async () => {
     if (!chosen) return shut();
     const wanted = name.value.trim();
     const had = (_state && _state.names && _state.names[chosen]) || '';
     if (!nameRow.hidden && wanted !== had) await nameLabel(chosen, wanted);
-    if (await setLabel(item.path, chosen)) shut();
+    if (await setAll(chosen)) shut();
     return undefined;
   });
   none.addEventListener('click', async () => {
-    if (await setLabel(item.path, null)) shut();
+    if (await setAll(null)) shut();
   });
   body.append(choices, nameRow, el('div', { className: 'fm-label-actions' }, save, none));
   (buttons.find((b) => b.dataset.colour === current) || buttons[0]).focus();

@@ -310,9 +310,12 @@ export function renderCrumbs(fm, path = fm.currentPath) {
     });
   };
   const fit = () => {
+    box.classList.remove('is-squeezed');
     draw(0);
     if (!box.clientWidth) return; // not laid out yet: the resize observer fits it later
     for (let hidden = 1; hidden <= parts.length - 1 - keep && box.scrollWidth > box.clientWidth; hidden++) draw(hidden);
+    // folded as far as it goes and still too long: the folder's own name shortens, so nothing runs under the ▾ beside it
+    box.classList.toggle('is-squeezed', box.scrollWidth > box.clientWidth);
   };
   fm._fitBreadcrumbs = fit;
   fit();

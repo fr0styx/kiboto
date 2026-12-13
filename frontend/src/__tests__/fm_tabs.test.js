@@ -354,10 +354,10 @@ describe('split view', () => {
     expect(side.windowEl.classList.contains('fm-split-side')).toBe(true);
     expect(side.windowEl.classList.contains('file-manager-window')).toBe(false);
     expect(win.windowEl.classList.contains('fm-split')).toBe(true);
-    expect(side.windowEl.querySelector(':scope > .fm-toolbar .fm-close-side-btn')).toBeTruthy();
+    expect(side.windowEl.querySelector('.fm-toolbar .fm-close-side-btn')).toBeTruthy();
     expect(side.windowEl.querySelector('.fm-details-btn, .fm-details-pane, .fm-split-btn, .fm-new-win-btn')).toBeNull(); // the window's own
     expect(side.details).toBeNull();
-    expect(win.windowEl.querySelector(':scope > .fm-toolbar .fm-split-btn').getAttribute('aria-pressed')).toBe('true');
+    expect(win.windowEl.querySelector('.fm-toolbar .fm-split-btn').getAttribute('aria-pressed')).toBe('true');
     const ids = [...document.querySelectorAll('[id]')].map((el) => el.id);
     expect(ids.length).toBe(new Set(ids).size); // no id twice
     await side.loadPath('/mnt/user/a/sub');

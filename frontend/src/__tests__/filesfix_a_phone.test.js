@@ -60,15 +60,13 @@ describe('Files on a phone (filesfix-a)', () => {
     vi.clearAllMocks();
   });
 
-  it('View has its own icon, not the three lines of Folders beside it', async () => {
+  it('the folder menu has its own mark (▾), not the three lines of Folders beside it (filescv-a)', async () => {
     const win = /** @type {any} */ (openNewFileManagerWindow('/mnt/user/a'));
-    await until(() => win.windowEl?.querySelector('.fm-view-menu-btn, [aria-label="View"]'));
-    const view = /** @type {HTMLElement} */ (win.windowEl.querySelector('.fm-toolbar [aria-label="View"]'));
-    /** the lines of an icon: "h" across, "v" up and down */
-    const strokes = (el) =>
-      [...el.querySelectorAll('svg line')].map((l) => (l.getAttribute('x1') === l.getAttribute('x2') ? 'v' : 'h'));
+    await until(() => win.windowEl?.querySelector('.fm-folder-menu-btn'));
+    const menu = /** @type {HTMLElement} */ (win.windowEl.querySelector('.fm-toolbar .fm-folder-menu-btn'));
     expect(win.windowEl.querySelector('.fm-sidebar-toggle path')?.getAttribute('d')).toBe('M3 6h18M3 12h18M3 18h18');
-    expect(strokes(view)).toContain('v'); // sliders, not a second set of three lines
+    expect(menu.querySelector('path')?.getAttribute('d')).toBe('M6 9l6 6 6-6'); // a chevron
+    expect(menu.getAttribute('aria-haspopup')).toBe('menu');
   });
 
   it('a finger’s row is 44 px high, in the list and in its scrolling', async () => {
@@ -88,25 +86,27 @@ describe('Files on a phone (filesfix-a)', () => {
     expect(CSS).toMatch(/\.fm-cards \.fm-row \.fm-col-check \{ width: 44px;/);
   });
 
-  it('a narrow toolbar keeps one row; More offers Refresh and Files settings it gave up', () => {
-    document.body.innerHTML = `<style>.fm-refresh-btn, .fm-settings-btn { display: none; }</style>
-      <div id="w"><div class="fm-toolbar"><button class="fm-fwd-btn" disabled></button>
-      <button class="fm-refresh-btn"></button><button class="fm-new-folder-btn"></button>
+  it('a narrow header keeps one row; the folder menu offers Files settings it gave up', () => {
+    document.body.innerHTML = `<style>.fm-settings-btn { display: none; }</style>
+      <div id="w"><div class="fm-toolbar"><button class="fm-fwd-btn" disabled></button><div class="fm-path-container"></div>
+      <button class="fm-refresh-btn"></button><button class="fm-new-folder-btn"></button><button class="fm-upload-btn"></button>
       <button class="fm-settings-btn"></button></div></div>`;
     const w = /** @type {HTMLElement} */ (document.getElementById('w'));
-    const { more } = /** @type {any} */ (installToolbarMenus(w));
+    const { folder } = /** @type {any} */ (installToolbarMenus(w));
     const bar = /** @type {HTMLElement} */ (w.querySelector('.fm-toolbar'));
-    const menu = /** @type {HTMLElement} */ (openMenu(bar, more, 'more'));
+    const menu = /** @type {HTMLElement} */ (openMenu(bar, folder, 'folder'));
     const items = [...menu.querySelectorAll('.fm-menu-item')].map((i) => i.textContent?.trim());
     expect(items).toContain('Refresh');
     expect(items).toContain('Files settings');
     expect(items).not.toContain('Forward'); // nothing to go forward to
-    expect(w.querySelector('.fm-refresh-btn')?.classList.contains('fm-moved')).toBe(false);
-    // where the toolbar shows them, More does not repeat them
+    expect(w.querySelector('.fm-settings-btn')?.classList.contains('fm-moved')).toBe(false);
+    // where the header shows the gear, the menu does not repeat it
     document.querySelector('style')?.remove();
-    expect(openMenu(bar, more, 'more')).toBeNull(); // the second press closes it
-    const again = /** @type {HTMLElement} */ (openMenu(bar, more, 'more'));
-    expect([...again.querySelectorAll('.fm-menu-item')].map((i) => i.textContent?.trim())).not.toContain('Refresh');
+    expect(openMenu(bar, folder, 'folder')).toBeNull(); // the second press closes it
+    const again = /** @type {HTMLElement} */ (openMenu(bar, folder, 'folder'));
+    expect([...again.querySelectorAll('.fm-menu-item')].map((i) => i.textContent?.trim())).not.toContain(
+      'Files settings'
+    );
     expect(CSS).toMatch(
       /@container fmwin \(max-width: 760px\) \{[^}]*\{ min-width: 44px; \}\s*\.fm-toolbar \.fm-fwd-btn, \.fm-toolbar > \.fm-refresh-btn, \.fm-toolbar > \.fm-settings-btn \{ display: none; \}/
     );

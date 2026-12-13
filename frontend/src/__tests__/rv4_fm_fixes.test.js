@@ -302,15 +302,15 @@ describe('UI-20: dialogs keep the keyboard', () => {
     const again = bar.querySelector('select[data-filter="type"]');
     expect(again).not.toBe(kind); // drawn anew
     expect(document.activeElement).toBe(again);
-    const everywhere = /** @type {HTMLElement} */ (bar.querySelector('[data-scope="everywhere"]'));
-    everywhere.focus();
-    everywhere.click();
-    expect(document.activeElement).toBe(bar.querySelector('[data-scope="everywhere"]'));
+    const photos = /** @type {HTMLElement} */ (bar.querySelector('[data-kind="photo"]'));
+    photos.focus();
+    photos.click();
+    expect(document.activeElement).toBe(bar.querySelector('[data-kind="photo"]'));
     // "Clear filters" hides itself: the focus goes to the first chip
     const clear = /** @type {HTMLElement} */ (bar.querySelector('.fm-chip-clear'));
     clear.focus();
     clear.click();
-    expect(document.activeElement).toBe(bar.querySelector('[data-scope="here"]'));
+    expect(document.activeElement).toBe(bar.querySelector('[data-kind="photo"]'));
   });
 });
 

@@ -397,18 +397,20 @@ def test_rename_sort_and_the_menu_on_empty_space(journey_folder):
         assert os.path.exists(new) and not os.path.exists(old), "F2 did not rename the file"
         page.wait_for_selector(".file-manager-window >> text=renamed by F2.txt", timeout=6000)
 
-        # sort by Modified, newest first; the folder was written last, the renamed file is the oldest
+        # sort by Changed, newest first; the folder was written last, the renamed file is the oldest
         # (through the menu on empty space: the first window is too narrow to show that column)
         for act in ("sort-mtime", "sort-desc"):
             page.mouse.click(box["x"] + box["width"] - 40, box["y"] + box["height"] - 30, button="right")
             page.click(f"#fm-context-menu [data-act={act}]")
         names = "() => [...[...document.querySelectorAll('.file-manager-window')].pop().querySelectorAll('.fm-row')].map((r) => r.dataset.path.split('/').pop())"
         assert page.evaluate(names)[-1] == "renamed by F2.txt"
-        page.locator(".file-manager-window .fm-refresh-btn").last.click()
+        # Refresh is in the folder's own menu (▾ beside its name, filescv-a)
+        page.locator(".file-manager-window .fm-folder-menu-btn").last.click()
+        page.locator(".file-manager-window .fm-menu-item[data-for='.fm-refresh-btn']").last.click()
         page.wait_for_timeout(1200)
         assert page.evaluate(names)[-1] == "renamed by F2.txt", "the sort was lost at the refresh"
         head = "(c) => { const el = [...document.querySelectorAll('.file-manager-window .fm-header-row .fm-col-' + c)].pop(); return [el.getAttribute('aria-label'), el.textContent.trim()]; }"
-        assert page.evaluate(head, "mtime") == ["Modified (Descending)", "Modified ▼"], (
+        assert page.evaluate(head, "mtime") == ["Changed (Descending)", "Changed ▼"], (
             "the arrow left the column that sorts"
         )
         assert page.evaluate(head, "name") == ["Name", "Name"]

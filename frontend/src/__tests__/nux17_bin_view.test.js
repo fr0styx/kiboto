@@ -32,7 +32,7 @@ describe('Recycle Bin view (NUX-17)', () => {
     expect(fm.colMtime.textContent.trim()).toBe('Deleted');
     expect(fm.colMtime.querySelector('span')).not.toBeNull(); // the sort icon stays
     binColumns(fm, false);
-    expect(fm.colMtime.textContent.trim()).toBe('Modified');
+    expect(fm.colMtime.textContent.trim()).toBe('Changed');
   });
 
   it('shows how long items stay and asks for a typed word to empty everything', () => {

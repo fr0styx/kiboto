@@ -413,7 +413,7 @@ export function renderTabs(win) {
   }
   el.classList.toggle('fm-has-tabs', many && !phone);
   el.classList.toggle('fm-split', Boolean(host.splitSide));
-  const splitBtn = el.querySelector(':scope > .fm-toolbar .fm-split-btn');
+  const splitBtn = el.querySelector('.fm-toolbar .fm-split-btn');
   splitBtn?.classList.toggle('active', Boolean(host.splitSide));
   splitBtn?.setAttribute('aria-pressed', host.splitSide ? 'true' : 'false');
 }
@@ -439,7 +439,7 @@ export function openTabSheet(win) {
 export function bindTabButtons(win, signal = undefined) {
   const el = win.windowEl;
   if (!el || win.host) return;
-  const on = (sel, fn) => el.querySelector(`:scope > .fm-toolbar ${sel}`)?.addEventListener('click', fn, { signal });
+  const on = (sel, fn) => el.querySelector(`.fm-toolbar ${sel}`)?.addEventListener('click', fn, { signal });
   on('.fm-new-tab-btn', () => newTab(win));
   on('.fm-split-btn', () => toggleSplit(win));
   on('.fm-tabs-phone', () => openTabSheet(win));

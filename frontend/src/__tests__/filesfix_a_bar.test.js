@@ -25,6 +25,7 @@ vi.mock('../toast.js', () => ({
 }));
 
 const CSS = readFileSync(path.join(process.cwd(), 'frontend/src/styles/26-file-explorer-folder.css'), 'utf8');
+const BOARD = readFileSync(path.join(process.cwd(), 'frontend/src/styles/27-file-explorer-board.css'), 'utf8');
 
 const listing = (where) => ({
   current: where,
@@ -90,17 +91,27 @@ describe('a Files window while selecting (filesfix-a)', () => {
     return out;
   };
 
-  it('a selection changes nothing above the rows: the bar lies over the toolbar', async () => {
+  it('a selection changes nothing above the rows: the bar takes the chips’ place in its own row (filescv-a)', async () => {
     const win = await open();
     const before = aboveRows(win);
+    const row0 = /** @type {HTMLElement} */ (win.selectionBar.parentElement);
+    const header = /** @type {HTMLElement} */ (win.windowEl.querySelector('.fm-toolbar'));
     click(row(win, 'a.txt'));
     expect(win.selectionBar.style.display).toBe('flex');
     expect(aboveRows(win)).toEqual(before); // the rows stay where the pointer is
-    expect(win.selectionBar.parentElement.classList.contains('fm-toolbar')).toBe(true);
-    // over the toolbar, at its height, and no toolbar button leaves its place (display: none)
-    expect(CSS).toMatch(/\.fm-selection-bar \{[^}]*position: absolute; inset: 0;/);
-    expect(CSS).not.toMatch(/\.fm-selecting > \.fm-toolbar[^{]*\{[^}]*display: none/);
-    expect(CSS).toMatch(/\.fm-selecting > \.fm-toolbar > :not\(\.fm-selection-bar\) \{ visibility: hidden; \}/);
+    // the bar is in the row under the header, with the chips, not in the header: the header stays
+    expect(row0.classList.contains('fm-subbar')).toBe(true);
+    expect(row0.previousElementSibling).toBe(header);
+    expect(row0.classList.contains('is-selecting')).toBe(true);
+    expect(/** @type {HTMLElement} */ (row0.querySelector('.fm-find-row')).hidden).toBe(false); // it keeps its place
+    expect(header.contains(win.selectionBar)).toBe(false);
+    // the row has a fixed height; the bar lies over the chips, which only turn invisible
+    expect(BOARD).toMatch(/\.fm-subbar \{ position: relative; flex: 0 0 48px; height: 48px;/);
+    expect(BOARD).toMatch(/\.fm-subbar > \.fm-selection-bar \{\s*position: absolute; inset: 0;/);
+    expect(BOARD).toMatch(/\.fm-subbar\.is-selecting > \.fm-find-row \{ visibility: hidden; \}/);
+    expect(BOARD).not.toMatch(/is-selecting[^{]*\{[^}]*display: none/);
+    click(row(win, 'a.txt'), { ctrlKey: true });
+    expect(row0.classList.contains('is-selecting')).toBe(false);
     // a phone keeps its bar at the bottom of the screen
     expect(CSS).toMatch(/body\.phone-shell \.fm-selection-bar \{\s*position: fixed; top: auto;/);
   });

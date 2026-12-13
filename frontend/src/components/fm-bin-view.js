@@ -27,7 +27,7 @@ export function binColumns(fm, inBin) {
     setLabel(fm.colMtime, 'fm.col_deleted', 'Deleted');
   } else {
     setLabel(fm.colType, 'fm.col_type', 'Type');
-    setLabel(fm.colMtime, 'fm.col_mtime', 'Modified');
+    setLabel(fm.colMtime, 'fm.col_mtime', 'Changed');
   }
 }
 

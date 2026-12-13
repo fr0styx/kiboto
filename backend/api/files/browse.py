@@ -672,7 +672,42 @@ def for_person(res: dict[str, Any], principal: AuthenticatedPrincipal | None) ->
         from backend.services import share_access
 
         res["shared"] = share_access.shared_with(principal.username)
+    res["household"] = [_with_space(sh) for sh in _household(principal, admin)]
     return res
+
+
+def _household(principal: AuthenticatedPrincipal | None, admin: bool) -> list[dict[str, Any]]:
+    """The shared folders this person may open, each with their level (filescv-a: Files' sidebar lists
+    them by name under Storage). From the settings and the known shares only, as "Who can open"
+    reads them: no disk is looked at; the free space comes from the caller's non-waking reading."""
+    if not principal or not principal.username:
+        return []
+    from backend.services import share_access
+
+    try:
+        shares = share_access.known_shares()
+        if admin:
+            levels = {sh["name"]: "write" for sh in shares}
+        else:
+            from backend.users_db import get_user_by_username
+
+            user = get_user_by_username(principal.username) or {"username": principal.username}
+            levels = share_access.levels_for_person(user, shares, share_access.load_config())
+    except (OSError, ValueError) as e:
+        logger.warning("[FS_ROOTS] the shared folders could not be read: %s", e)
+        return []
+    homes = os.path.normpath(places.homes_root())
+    out = []
+    for sh in shares:
+        level = levels.get(sh["name"], "none")
+        path = os.path.normpath(str(sh.get("path") or ""))
+        # everyone's own folders are not a household folder, and a share outside Files' folders can't be opened
+        # by the words only: resolving a shared folder's path reads it, and on Unraid that wakes its disk
+        inside = any(path.startswith(os.path.normpath(str(r)).rstrip("/") + "/") for r in ALLOWED_BROWSE_ROOTS)
+        if level not in ("read", "write") or path == homes or not inside:
+            continue
+        out.append({"name": sh["name"], "path": path, "level": level})
+    return sorted(out, key=lambda x: x["name"].lower())
 
 
 @router.get("/fs/roots", dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))])

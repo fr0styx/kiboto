@@ -42,11 +42,37 @@ Activity on phones: the filters fold behind one Filter button, with the chosen o
 
 Activity: when several new devices sign in to your account, one Needs a look card lists them, each with its own Sign out.
 
+Files: a new header as the approved design: the folder's name with its own menu, who can open it, one wide search (press /), New, Upload, the details panel and the gear. Go up, Refresh and the views are in the folder's menu.
+
+Files: the search chips (Photos, Videos, Documents, Changed, Size, Person) sit in a row under the header, and the selection bar takes their place while something is selected, so nothing in the list moves.
+
+Files: a search from Home looks everywhere and shows its results right there; Upload on Home puts files into My files; a label can go on several items at once.
+
+Files: Home as the approved design: pinned folders as tiles saying where each is and who can open it (drag a folder onto Pinned to pin it, Edit to remove), recent files as picture cards (pictures only from drives that are awake), and a Storage column with a card per place: awake or asleep, and how full it was at the last reading.
+
+Files: the sidebar lists each shared folder you may open by its name under Storage, with line pictures instead of emoji, and counts the folders shared with you.
+
+Files: the details of several selected items show their pictures stacked, what they are, their size together, when they changed, where they are, who can open them with plain rights, and their links with Share… for all of them.
+
+Files: the share sheet is a large dialog inside the Files window. It lists who at home can open the item with plain rights, says when a folder is your own and stays private, and keeps the link's choices in sight after the link is made. The link is copied only when you press Copy link.
+
+Files: Files' Settings is a full page in the window with For me and Household side by side as cards, Find a setting, a list of keyboard shortcuts, and switches, choice buttons and pickers instead of plain form controls.
+
+Files on a phone: Home starts with the search and tiles for Photos, Videos, Documents and Downloads, and Recent is a list of rows.
+
+Files on a phone: while selecting, the count and Select all sit at the top and Share, Download, Move, Bin and More sit in one row at the bottom; ticks are round, at the end of each row.
+
+Files: in a shared folder, "Who can open" shows you as "You", first in the list.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
 
 Activity: Download mine saves your own activity as CSV or JSON (not for children's accounts).
+
+Files: a "Who can open" column and chip ("Only you" in your own folder; administrators see who can open each shared folder). The details panel now sits beside the list instead of over it.
+
+Files: share several selected items at once: each gets its own link with the same choices.
 
 #### Security
 
@@ -57,6 +83,10 @@ Kiboto no longer uses the orjson library, which has open memory-safety advisorie
 Activity: "Signed in now" no longer lists devices whose session has ended because it went unused for too long.
 
 Activity: a sign-in from a new device shows as one row, and "Who else can see this" no longer names you and lists administrators first.
+
+Files: a link you make in the share sheet now shows in the details panel at once, instead of after choosing another item.
+
+Files: in a long path the folder you are in keeps its name; the folders above it shrink first.
 
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private

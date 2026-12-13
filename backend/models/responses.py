@@ -1969,10 +1969,19 @@ class FsRootsResponseSystemItem(_Doc):
     path: str | None = None
 
 
+class FsRootsResponseHouseholdItem(_Doc):
+    asleep: bool | None = None
+    level: str | None = None
+    name: str | None = None
+    path: str | None = None
+    space: dict[str, Any] | None = None
+
+
 class FsRootsResponse(_Doc):
     """GET /fs/roots"""
 
     array: FsRootsResponseArray
+    household: list[FsRootsResponseHouseholdItem] | None = None
     pools: list[FsRootsResponsePoolsItem]
     remotes: list[FsRootsResponseRemotesItem]
     roots: list[str]

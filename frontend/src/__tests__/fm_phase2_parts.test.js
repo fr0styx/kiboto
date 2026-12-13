@@ -135,14 +135,16 @@ describe('search filters', () => {
     const kind = /** @type {HTMLSelectElement} */ (bar.querySelector('select[data-filter="type"]'));
     expect(kind.id).toBe('fm-filter-type');
     expect(bar.querySelector('label[for="fm-filter-type"]')).toBeTruthy();
-    kind.value = 'video';
+    kind.value = 'audio'; // Photos, Videos and Documents are chips of their own (filescv-a)
     kind.dispatchEvent(new Event('change'));
-    expect(win.pane.filters.type).toBe('video');
-    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'video' }));
+    expect(win.pane.filters.type).toBe('audio');
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'audio' }));
     expect(bar.querySelector('.fm-chip.is-on')).toBeTruthy();
-    /** @type {HTMLElement} */ (bar.querySelector('[data-scope="everywhere"]')).click();
+    const scope = /** @type {HTMLSelectElement} */ (bar.querySelector('select[data-filter="scope"]'));
+    scope.value = 'everywhere';
+    scope.dispatchEvent(new Event('change'));
     expect(win.pane.filters.scope).toBe('everywhere');
-    expect(bar.querySelector('[data-scope="everywhere"]').getAttribute('aria-pressed')).toBe('true');
+    expect(bar.querySelector('.fm-chip-scope-pick')?.classList.contains('is-on')).toBe(true);
     expect(showFilterBar(win)).toBe(true); // a filter keeps it shown
     const clear = /** @type {HTMLElement} */ (bar.querySelector('.fm-chip-clear'));
     expect(clear.hidden).toBe(false);

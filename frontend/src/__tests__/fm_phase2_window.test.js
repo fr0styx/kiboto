@@ -134,7 +134,7 @@ describe('search as you type, with filters', () => {
   it('Kib’s search by meaning stays a choice: it waits for Enter', async () => {
     const win = await open();
     win.aiSearchToggle.click();
-    expect(win.filterBar.hidden).toBe(true);
+    expect(win.filterBar.classList.contains('is-active')).toBe(false); // the chips are for names, not meaning
     win.searchInput.value = 'red car';
     win.liveSearch(0);
     win.searchInput.value = '?red car';
@@ -146,20 +146,22 @@ describe('search as you type, with filters', () => {
 
   it('shows the chips while searching; a filter alone searches, and Clear takes it away', async () => {
     const win = await open();
-    win.searchInput.dispatchEvent(new Event('focus'));
+    // the row of chips is always there on a computer (it holds the selection bar's place); it is
+    // active while searching
     expect(win.filterBar.hidden).toBe(false);
-    const kind = win.filterBar.querySelector('select[data-filter="type"]');
-    kind.value = 'photo';
-    kind.dispatchEvent(new Event('change'));
+    expect(win.filterBar.classList.contains('is-active')).toBe(false);
+    win.searchInput.dispatchEvent(new Event('focus'));
+    expect(win.filterBar.classList.contains('is-active')).toBe(true);
+    win.filterBar.querySelector('[data-kind="photo"]').click();
     await until(() => searchCalls().length);
     expect(searchCalls()[0]).toContain('type=photo');
     await until(() => win.list.textContent.includes('Nothing matches these filters.'));
     win.searchInput.dispatchEvent(new Event('blur'));
     await flush();
-    expect(win.filterBar.hidden).toBe(false); // a filter is on
+    expect(win.filterBar.classList.contains('is-active')).toBe(true); // a filter is on
     win.list.querySelector('.fm-no-match button').click();
     expect(win.pane.filters.type).toBe('');
-    expect(win.filterBar.hidden).toBe(true);
+    expect(win.filterBar.classList.contains('is-active')).toBe(false);
     expect(win.fileList.length).toBe(3);
     // everywhere, with words
     win.filterBar.hidden = false;
@@ -236,11 +238,11 @@ describe('Recent', () => {
 describe('New text file, Details, Rename several', () => {
   it('New holds New folder and New text file; the file is made where the person is', async () => {
     const win = await open();
-    const newBtn = win.windowEl.querySelector(':scope > .fm-toolbar .fm-menu-btn');
+    const newBtn = win.windowEl.querySelector('.fm-toolbar .fm-menu-new');
     expect(newBtn.getAttribute('aria-label')).toBe('New');
     newBtn.click();
     const items = [...win.windowEl.querySelectorAll('.fm-menu-item')].map((i) => i.textContent);
-    expect(items).toEqual(['New folder', 'New text file']);
+    expect(items).toEqual(['New folder', 'New text file', 'New tab', 'New window']);
     vi.mocked(api.post).mockResolvedValueOnce({ path: '/mnt/user/a/n.txt', name: 'n.txt', dirs: ['/mnt/user/a'] });
     const heard = vi.fn();
     KibotoEventBus.on('fm:refresh', heard);
@@ -417,12 +419,12 @@ describe('the menus', () => {
 });
 
 describe('the details panel', () => {
-  it('is off by default, turns on in View, follows the selection, and is remembered', async () => {
+  it('is off by default, turns on with its header button, follows the selection, and is remembered', async () => {
     const win = await open();
     const pane = win.windowEl.querySelector('.fm-details-pane');
     expect(pane.hidden).toBe(true);
     expect(win.windowEl.querySelector('.fm-inspector-pane, .fm-preview-pane, .fm-btn-inspector-toggle')).toBeNull();
-    win.windowEl.querySelector(':scope > .fm-toolbar .fm-details-btn').click();
+    win.windowEl.querySelector('.fm-toolbar .fm-details-btn').click();
     expect(pane.hidden).toBe(false);
     expect(localStorage.getItem('kiboto_fm_preview')).toBe('1');
     win.selectedPaths.add('/mnt/user/a/a.txt');
@@ -464,7 +466,7 @@ describe("Files' Settings in the window (filesui-c)", () => {
     const win = await open();
     win.setViewMode('icon');
     await until(() => win.list.querySelector('.fm-thumb-img'));
-    win.windowEl.querySelector(':scope > .fm-toolbar .fm-settings-btn').click();
+    win.windowEl.querySelector('.fm-toolbar .fm-settings-btn').click();
     await until(() => document.querySelector('#fm-settings-modal [data-cfg="thumbs"]'));
     const thumbs = document.querySelector('#fm-settings-modal [data-cfg="thumbs"]');
     thumbs.value = 'never';

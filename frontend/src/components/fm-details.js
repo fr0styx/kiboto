@@ -15,12 +15,14 @@ import { copyTextToClipboard } from '../utils.js';
 import { showToast } from '../toast.js';
 import { formatBytes } from './fm-helpers.js';
 import { kindWord } from './file-kind.js';
-import { previewUrl, thumbKind } from './viewer-kit.js';
+import { previewUrl, thumbKind, thumbUrl } from './viewer-kit.js';
+import { kindIcon, kindOf, relativeDate } from './fm-kinds.js';
 import { canMakeLinks, currentUser } from './fm-view-prefs.js';
-import { getPlaces, placeOf } from './fm-places.js';
+import { asleepAt, getPlaces, placeOf } from './fm-places.js';
 import { hasVersions } from './fm-actions.js';
 import { canPlayHere, describeMedia, mediaInfoUrl } from './media-support.js';
 import { openFmDialog } from './fm-dialog.js';
+import { KibotoEventBus } from '../event-bus.js';
 
 const STORE = 'kiboto_fm_preview'; // the Preview pane's choice carries over (gitleaks:allow, a storage name)
 const WAIT_MS = 120;
@@ -102,26 +104,32 @@ export function levelWord(level) {
 }
 
 /**
- * The rows of "Who can open this": each person (administrators as they really can) and each
- * group, those who may change it first.
+ * The rows of "Who can open this": the person reading it first, as "You" (the board FilesFolder),
+ * then each person (administrators as they really can) and each group, those who may change it first.
  * @param {any[]} people from /storage/share-access/who
  * @param {Record<string, string>} [groups] a share's groups and their level
- * @returns {Array<{ name: string, level: string }>}
+ * @param {string} [me] the reader's user name
+ * @returns {Array<{ name: string, level: string, face?: string, me?: boolean }>}
  */
-export function whoRows(people, groups = {}) {
+export function whoRows(people, groups = {}, me = '') {
   const rank = { write: 0, read: 1, none: 2 };
+  const self = String(me || '').toLowerCase();
   const rows = (people || []).map((p) => {
     const name = String(p.name || p.username || '');
-    return p.admin
-      ? { name: t('fmdet.admin', '{name} (administrator)', { name }), level: 'write' }
-      : { name, level: ['write', 'read'].includes(p.level) ? p.level : 'none' };
+    const level = p.admin ? 'write' : ['write', 'read'].includes(p.level) ? p.level : 'none';
+    if (self && String(p.username || '').toLowerCase() === self)
+      return { name: t('fmdet.you', 'You'), level, face: name, me: true };
+    return p.admin ? { name: t('fmdet.admin', '{name} (administrator)', { name }), level } : { name, level };
   });
   for (const [name, level] of Object.entries(groups || {}))
     rows.push({
       name: t('fmdet.group', 'Group {name}', { name }),
       level: level === 'write' || level === 'read' ? level : 'none',
     });
-  return rows.sort((a, b) => rank[a.level] - rank[b.level] || a.name.localeCompare(b.name));
+  return rows.sort(
+    (a, b) =>
+      Number(Boolean(b.me)) - Number(Boolean(a.me)) || rank[a.level] - rank[b.level] || a.name.localeCompare(b.name)
+  );
 }
 
 /** The modes and owner in words: who may read, change, open. */
@@ -229,6 +237,30 @@ function previewPart(item, alive) {
   return pic;
 }
 
+/** Several items: up to three of their pictures stacked, each a little turned (a picture only from an awake drive). */
+function stackPart(items) {
+  const stack = el('div', 'fm-det-stack');
+  items.slice(0, 3).forEach((item, i) => {
+    const card = el('span', `fm-det-stack-card is-${i}`);
+    if (thumbKind(item.name) && !item.is_dir && !asleepAt(item.path)) {
+      const img = /** @type {HTMLImageElement} */ (el('img'));
+      img.alt = '';
+      img.decoding = 'async';
+      img.src = thumbUrl(item.path, item.mtime);
+      img.addEventListener('error', () => img.replaceWith(kindTile(item)));
+      card.append(img);
+    } else card.append(kindTile(item));
+    stack.prepend(card);
+  });
+  return stack;
+}
+
+function kindTile(item) {
+  const span = el('span', 'fm-det-stack-kind');
+  span.innerHTML = kindIcon(kindOf(item), 28); // a fixed picture built in fm-kinds.js
+  return span;
+}
+
 /** Asks for a folder's size until it is counted (or the panel moved on); fills `out`. */
 async function folderSize(path, out, alive, tries = PENDING_TRIES) {
   let answer;
@@ -266,21 +298,7 @@ function factsPart(target, ctx) {
   const list = el('dl', 'fm-det-facts');
   box.append(list);
   if (target.kind === 'many') {
-    const files = target.items.filter((f) => !f.is_dir);
-    const bytes = files.reduce((n, f) => n + (Number(f.size) || 0), 0);
-    fact(
-      list,
-      t('fmdet.what', 'What'),
-      t(
-        'fmdet.mix',
-        '{files, plural, one {# file} other {# files}} and {dirs, plural, one {# folder} other {# folders}}',
-        {
-          files: files.length,
-          dirs: target.items.length - files.length,
-        }
-      )
-    );
-    fact(list, t('fmprop.size', 'Size'), formatBytes(bytes));
+    manyFacts(list, target.items, ctx);
     return box;
   }
   const item = target.item;
@@ -317,6 +335,58 @@ function factsPart(target, ctx) {
   return box;
 }
 
+/** "2 photos and 1 video": the kinds of several items, the most first. */
+export function kindsWords(items) {
+  const counts = new Map();
+  for (const f of items) {
+    const k = f.is_dir
+      ? 'folder'
+      : (thumbKind(f.name) === 'image' && 'photo') || (thumbKind(f.name) === 'video' && 'video') || 'file';
+    counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  const say = {
+    photo: (n) => t('fmdet.n_photos', '{n, plural, one {# photo} other {# photos}}', { n }),
+    video: (n) => t('fmdet.n_videos', '{n, plural, one {# video} other {# videos}}', { n }),
+    folder: (n) => t('fmdet.n_folders', '{n, plural, one {# folder} other {# folders}}', { n }),
+    file: (n) => t('fmdet.n_files', '{n, plural, one {# file} other {# files}}', { n }),
+  };
+  const parts = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => say[k](n));
+  if (parts.length < 2) return parts[0] || '';
+  return t('fmdet.and', '{a} and {b}', { a: parts.slice(0, -1).join(', '), b: parts[parts.length - 1] });
+}
+
+/** Several items: what they are, their size together, when they changed, and where they are. */
+function manyFacts(list, items, ctx) {
+  fact(list, t('fmdet.what', 'What'), kindsWords(items));
+  const files = items.filter((f) => !f.is_dir);
+  const bytes = files.reduce((n, f) => n + (Number(f.size) || 0), 0);
+  const size = formatBytes(bytes);
+  fact(
+    list,
+    t('fmprop.size', 'Size'),
+    files.length === items.length ? t('fmdet.together', '{size} together', { size }) : size
+  );
+  const times = items.map((f) => Number(f.mtime) || 0).filter(Boolean);
+  if (times.length) {
+    const [a, b] = [Math.min(...times), Math.max(...times)].map((x) => relativeDate(x));
+    fact(list, t('fmprop.changed', 'Changed'), a === b ? a : t('fmdet.range', '{from} to {to}', { from: a, to: b }));
+  }
+  const dirs = [...new Set(items.map((f) => parentOf(f.path)))];
+  if (dirs.length === 1) fact(list, t('fmdet.where_short', 'Where'), whereWords(dirs[0]));
+  else if (ctx.side?.currentPath)
+    fact(
+      list,
+      t('fmdet.where_short', 'Where'),
+      t('fmdet.several_folders', '{n, plural, one {In # folder} other {In # folders}}', { n: dirs.length })
+    );
+}
+
+/** A folder in place names ("My files › Holidays"). */
+function whereWords(dir) {
+  const place = placeOf(dir);
+  return place ? `${place.name}${dir.slice(place.path.length).replace(/\//g, ' › ')}` : dir;
+}
+
 /** A video's duration, size and codecs, and whether this browser plays it as it is. */
 function mediaFacts(item, list, alive) {
   api
@@ -330,14 +400,55 @@ function mediaFacts(item, list, alive) {
     });
 }
 
-function whoList(rows) {
+/** What a person may do there, in plain words (the board FilesFolder): change and delete, only look, or not see it. */
+export function plainLevel(level, many = false) {
+  if (level === 'write') return t('fmdet.can_change', 'Can change and delete');
+  if (level === 'read') return t('fmdet.can_look', 'Can only look');
+  return many ? t('fmdet.cant_see_these', 'Can’t see these') : t('fmdet.cant_see', 'Can’t see it');
+}
+
+function whoList(rows, many = false) {
   const ul = el('ul', 'fm-det-who');
   for (const r of rows) {
     const li = el('li', `fm-det-who-row is-${r.level}`);
-    li.append(el('span', 'fm-det-who-name', r.name), el('span', 'fm-det-who-level', levelWord(r.level)));
+    const face = el(
+      'span',
+      `fm-det-avatar${r.everyone ? ' is-everyone' : ''}`,
+      r.everyone
+        ? '…'
+        : String(r.face || r.name)
+            .slice(0, 1)
+            .toUpperCase()
+    );
+    face.setAttribute('aria-hidden', 'true');
+    const words = el('span', 'fm-det-who-words');
+    words.append(el('span', 'fm-det-who-name', r.name), el('span', 'fm-det-who-level', plainLevel(r.level, many)));
+    li.append(face, words);
     ul.append(li);
   }
   return ul;
+}
+
+/** The person's own name, for the face on their "You" row. */
+function myName() {
+  const u = currentUser();
+  return String(u?.display_name || u?.name || u?.username || u?.user?.username || '');
+}
+
+/** The reader's user name, to say "You" on their own row. */
+function myUsername() {
+  const u = currentUser();
+  return String(u?.username || u?.user?.username || '');
+}
+
+/** "Change who can open <folder> ›": Settings › Shared folders, where an administrator decides it. */
+function changeWhoLink(name) {
+  const b = el('button', 'fm-det-link-btn', t('fmdet.change_who', 'Change who can open {name} ›', { name }));
+  /** @type {HTMLButtonElement} */ (b).type = 'button';
+  b.addEventListener('click', () =>
+    /** @type {any} */ (window).openManagementWindow?.('mgmt-sec-shares', 'mgmt-pane-storage-shares')
+  );
+  return b;
 }
 
 /** Who can open it: everyone named for administrators, the person's own access for the rest. */
@@ -345,18 +456,27 @@ export async function whoPart(target, ctx) {
   const box = section(
     target.kind === 'many' ? t('fmdet.who_these', 'Who can open these') : t('fmdet.who', 'Who can open this')
   );
-  const path = target.kind === 'many' ? ctx.side?.currentPath || '' : target.item.path;
+  const many = target.kind === 'many';
+  const path = many ? ctx.side?.currentPath || '' : target.item.path;
   const home = getPlaces()?.home?.path;
   if (home && (path === home || path.startsWith(`${home}/`))) {
     box.append(
-      whoList([{ name: t('fmdet.you', 'You'), level: 'write' }]),
+      whoList(
+        [
+          { name: t('fmdet.you', 'You'), level: 'write', face: myName() },
+          { name: t('fmdet.everyone_else', 'Everyone else at home'), level: 'none', everyone: true },
+        ],
+        many
+      ),
       el('p', 'fm-det-muted', t('fmdet.only_you', 'Only you, in your own folder (administrators can reach it too).'))
     );
     return box;
   }
   if (!isAdmin()) {
     box.append(
-      whoList([{ name: t('fmdet.you', 'You'), level: ctx.side?.canWrite === false ? 'read' : 'write' }]),
+      whoList([
+        { name: t('fmdet.you', 'You'), level: ctx.side?.canWrite === false ? 'read' : 'write', face: myName() },
+      ]),
       el('p', 'fm-det-muted', t('fmprop.ask_admin', 'An administrator can see who else can open it.'))
     );
     return box;
@@ -380,7 +500,8 @@ export async function whoPart(target, ctx) {
     const people = (who?.shares || []).find((s) => s.name === share.name)?.people || [];
     box.append(
       el('p', 'fm-det-muted', t('fmprop.in_share', 'In the shared folder {name}.', { name: share.name })),
-      whoList(whoRows(people, share.groups))
+      whoList(whoRows(people, share.groups, myUsername()), many),
+      changeWhoLink(share.name)
     );
     if (who?.host)
       box.append(el('p', 'fm-det-muted', t('fmdet.host', 'Over the network, {host} decides.', { host: who.host })));
@@ -395,11 +516,15 @@ export async function whoPart(target, ctx) {
 /** The links made for it, or "No link yet" with Share… where the person may make one. */
 async function linksPart(item, ctx) {
   const box = section(t('fmdet.links', 'Links'));
-  const share = () => ctx.onShare?.(item);
+  const items = Array.isArray(item) ? item : [item];
+  const paths = new Set(items.map((i) => i.path));
+  const share = () => ctx.onShare?.(Array.isArray(item) ? items : item);
+  const none =
+    items.length > 1 ? t('fmdet.no_link_these', 'No link for these yet.') : t('fmdet.no_link', 'No link for this yet.');
   try {
     const all = await api.get('/api/fs/share-links');
     if (!ctx.alive()) return box;
-    const mine = (Array.isArray(all) ? all : all?.links || []).filter((l) => l.path === item.path);
+    const mine = (Array.isArray(all) ? all : all?.links || []).filter((l) => paths.has(l.path));
     if (mine.length) {
       const { linkState } = await import('./shared-links.js');
       const ul = el('ul', 'fm-det-links');
@@ -412,9 +537,9 @@ async function linksPart(item, ctx) {
           )
         );
       box.append(ul);
-    } else box.append(el('p', 'fm-det-muted', t('fmdet.no_link', 'No link for this yet.')));
+    } else box.append(el('p', 'fm-det-muted', none));
   } catch {
-    box.append(el('p', 'fm-det-muted', t('fmdet.no_link', 'No link for this yet.')));
+    box.append(el('p', 'fm-det-muted', none));
   }
   if (ctx.onShare && ctx.side?.canWrite !== false) box.append(smallButton(t('fmmenu.share', 'Share…'), share));
   return box;
@@ -502,15 +627,14 @@ export function fillDetails(box, side, target, opts = {}) {
   };
   const head = el('div', 'fm-det-head');
   if (target.kind === 'many') {
-    head.append(el('span', 'fm-det-icon', '🗂'));
+    head.classList.add('is-many');
     head.append(
       el(
         'div',
         'fm-det-name',
-        t('fmprev.many', '{n, plural, one {# item selected} other {# items selected}}', {
-          n: target.items?.length || 0,
-        })
-      )
+        t('fmdet.n_items', '{n, plural, one {# item} other {# items}}', { n: target.items?.length || 0 })
+      ),
+      stackPart(target.items || [])
     );
   } else {
     head.append(previewPart(target.item, ctx.alive), el('div', 'fm-det-name', target.item.name));
@@ -523,8 +647,9 @@ export function fillDetails(box, side, target, opts = {}) {
     if (canMakeLinks()) later.push(linksPart(target.item, ctx)); // kids and guests make no links
     later.push(versionsPart(target.item, ctx));
   } else if (target.kind === 'many') {
+    if (canMakeLinks()) later.push(linksPart(target.items || [], ctx));
     const v = section(t('fmdet.versions', 'Earlier versions'));
-    v.append(el('p', 'fm-det-muted', t('fmdet.versions_many', 'Choose a single item to see its earlier versions.')));
+    v.append(el('p', 'fm-det-muted', t('fmdet.versions_pick_one', 'Open one item to see its earlier copies.')));
     later.push(Promise.resolve(v));
   }
   // each part takes its place in order as it is ready; a part that is late never moves another
@@ -555,6 +680,14 @@ export class DetailsPanel {
     close.title = t('fmdet.close', 'Close the details');
     close.setAttribute('aria-label', close.title);
     el.replaceChildren(close, this.body);
+    // a link made or stopped in the share sheet shows here at once (it waited for another selection)
+    const onLinks = () => {
+      if (!this.el.isConnected) return KibotoEventBus.off('fm:links', onLinks);
+      this._shown = '';
+      if (this.on) this.draw(this.win);
+      return null;
+    };
+    KibotoEventBus.on('fm:links', onLinks);
   }
 
   /** Turns the panel on or off (`on` left out: the other way); the View menu's entry follows. */
@@ -562,7 +695,7 @@ export class DetailsPanel {
     this.on = on === null ? !this.on : Boolean(on);
     this.el.hidden = !this.on;
     remember(this.on);
-    const btn = this.win.windowEl?.querySelector(':scope > .fm-toolbar .fm-details-btn');
+    const btn = this.win.windowEl?.querySelector('.fm-toolbar .fm-details-btn');
     btn?.classList.toggle('active', this.on);
     btn?.setAttribute('aria-pressed', this.on ? 'true' : 'false');
     this._shown = '';

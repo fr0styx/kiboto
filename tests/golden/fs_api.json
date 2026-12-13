@@ -1627,6 +1627,15 @@
      "path": "<pool>/homes/admin",
      "space": null
     },
+    "household": [
+     {
+      "asleep": false,
+      "level": "write",
+      "name": "storage",
+      "path": "<pool>/shares",
+      "space": null
+     }
+    ],
     "pools": [],
     "remotes": [],
     "roots": [

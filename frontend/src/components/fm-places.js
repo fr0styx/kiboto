@@ -70,6 +70,16 @@ export function placeOf(path) {
   return namedPlaces().find((n) => p === n.path || p.startsWith(`${n.path}/`)) || null;
 }
 
+/**
+ * Whether the drive `path` is on sleeps, as the server last said without waking it: a household
+ * folder's own mark first (it may sit on a pool of its own), else the named place's.
+ */
+export function asleepAt(path) {
+  const p = String(path || '');
+  const own = (roots?.household || []).find((h) => p === h.path || p.startsWith(`${h.path}/`));
+  return Boolean(own ? own.asleep : placeOf(p)?.place?.asleep);
+}
+
 /** "1.2 TB free" from a place's last reading, or '' when it was never read. */
 export function freeText(place) {
   const s = place?.space;

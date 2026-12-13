@@ -171,7 +171,7 @@ describe('the details of an item', () => {
     fillDetails(box, side, detailsTarget(side), { onShowFolder: shown, onShare: vi.fn(), onVersions: versions });
     expect(box.querySelector('.fm-det-name').textContent).toBe('report.pdf');
     expect(box.textContent).toContain('120.56 KB (123,456 bytes)');
-    await until(() => box.textContent.includes('Read only') && box.textContent.includes('Never ends'));
+    await until(() => box.textContent.includes('Can only look') && box.textContent.includes('Never ends'));
     expect(box.textContent).toContain('An administrator can see who else can open it.');
     expect(box.querySelector('.fm-det-experts')).toBeNull(); // the Linux permissions are for administrators
     expect(vi.mocked(api.get).mock.calls.some(([u]) => String(u).startsWith('/api/storage/share-access'))).toBe(false);
@@ -226,8 +226,10 @@ describe('the details of an item', () => {
     await until(
       () => box.textContent.includes('1 KB · 2 items') && box.textContent.includes('In the shared folder media.')
     );
-    const who = [...box.querySelectorAll('.fm-det-who-row')].map((r) => r.textContent);
-    expect(who).toEqual(['AlexRead & write', 'Group familyRead only']);
+    const who = [...box.querySelectorAll('.fm-det-who-row .fm-det-who-words')].map((r) => r.textContent);
+    expect(who).toEqual(['AlexCan change and delete', 'Group familyCan only look']); // filescv-a: plain rights
+    expect(box.querySelector('.fm-det-who-row .fm-det-avatar')?.textContent).toBe('A');
+    expect(box.querySelector('.fm-det-link-btn')?.textContent).toBe('Change who can open media ›');
     expect(box.querySelector('.fm-det-sha-btn')).toBeNull(); // no checksum for a folder
     const experts = /** @type {HTMLDetailsElement} */ (box.querySelector('.fm-det-experts'));
     expect(experts.open).toBe(false); // folded until asked
@@ -268,10 +270,10 @@ describe('the details of an item', () => {
       files.map((f) => f.path)
     );
     fillDetails(box, side, detailsTarget(side));
-    expect(box.querySelector('.fm-det-name').textContent).toBe('3 items selected');
+    expect(box.querySelector('.fm-det-name').textContent).toBe('3 items');
     expect(box.textContent).toContain('2 files and 1 folder');
     expect(box.textContent).toContain('2 KB');
-    await until(() => box.textContent.includes('Choose a single item to see its earlier versions.'));
+    await until(() => box.textContent.includes('Open one item to see its earlier copies.'));
     fillDetails(box, side, detailsTarget(side, true));
     expect(box.querySelector('.fm-det-name').textContent).toBe('docs');
     expect(box.textContent).toContain('3 items');

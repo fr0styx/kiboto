@@ -85,10 +85,11 @@ import { folderSize, forgetFolderSizes, wantFolderSizes } from './fm-folder-size
 import { cloudDeleteText } from './fm-cloud.js';
 import { closeCrumbMenu, folderLabel, renderCrumbs, wherePath } from './fm-breadcrumbs.js';
 import { noMatchBox } from './fm-no-match.js';
-import { leaveHome, showHome } from './fm-home.js';
+import { leaveHome, redrawHome, showHome } from './fm-home.js';
 import { emptyFolderBox, loadingSoon } from './fm-states.js';
-import { FM_HOME } from './fm-places.js';
+import { FM_HOME, getPlaces } from './fm-places.js';
 import { forgetUndo, lastUndo, rememberUndo, undoLast } from './fm-undo.js';
+import { onlyYou, whoShort } from './fm-who.js';
 
 import { isCompact, isTouch } from '../device.js';
 import { installToolbarMenus } from './fm-toolbar-menus.js';
@@ -144,6 +145,12 @@ const COMPACT_ROW_HEIGHT = 28;
 const CARD_ROW_HEIGHT = 64; // a row as a card on a phone
 const TOUCH_ROW_HEIGHT = 44; // a finger's row (26-file-explorer-folder.css draws it at this height)
 const BUFFER = 5;
+/** The chip's two pictures: people, or a lock where only the person opens it */
+const WHO_SVG = {
+  people:
+    '<svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" aria-hidden="true"><path d="M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1 M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M22 19v-1a4 4 0 0 0-3-3.9 M16 4.1a3 3 0 0 1 0 5.8"></path></svg>',
+  lock: '<svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" aria-hidden="true"><path d="M6 11h12v10H6z M8 11V7a4 4 0 0 1 8 0v4"></path></svg>',
+};
 const BOUNDS_KEY = 'kiboto_fm_bounds'; // the first window's place before every window kept its own
 const PAGE = 1000;
 const SEARCH_PAGE = 200;
@@ -515,6 +522,7 @@ export class FileManagerWindow {
     this.statusBar = q('.fm-statusbar');
     this.selectAllCheckbox = q('.fm-select-all-checkbox');
     this.titleFolderSpan = q('.fm-title-folder');
+    this.whoChip = q('.fm-who-chip');
     this.backBtn = q('.fm-back-btn');
     // a phone's or tablet's Back goes back a folder before it leaves Files (UX-37)
     this.windowEl.pageBack = () => {
@@ -645,6 +653,13 @@ export class FileManagerWindow {
     if (!host) makeDraggable(this.windowEl, this.windowEl.querySelector('.os-window-header'), this.dockId);
     if (!host) installTray(this, this._life.signal); // the transfers running now, in the status bar
     if (!host) installSizeSlider(this, this._life.signal); // the icon view's size
+    // who can open a shared folder is read once for administrators: the chip and the column follow
+    const onWho = () => {
+      this.renderWho();
+      redrawHome(this); // a pinned folder says who can open it
+    };
+    KibotoEventBus.on('fm:who', onWho);
+    this._life.signal.addEventListener('abort', () => KibotoEventBus.off('fm:who', onWho));
 
     const activate = (e) => {
       // a press in the second pane of split view is that pane's (it marks itself)
@@ -800,7 +815,8 @@ export class FileManagerWindow {
       this.uploadInput.addEventListener('change', async (e) => {
         const files = /** @type {HTMLInputElement} */ (e.target).files;
         if (files && files.length > 0) {
-          await this.uploadFiles(files);
+          // on Home, Upload puts the files into My files (filescv-a): Home has no folder of its own
+          await this.uploadFiles(files, this.atHome ? getPlaces()?.home?.path || null : null);
           this.uploadInput.value = '';
         }
       });
@@ -846,9 +862,8 @@ export class FileManagerWindow {
         this.aiSearchToggle.classList.toggle('active', this.aiSearchMode);
         this.aiSearchToggle.setAttribute('aria-pressed', String(this.aiSearchMode));
         if (this.searchInput) {
-          this.searchInput.placeholder = this.aiSearchMode
-            ? t('ai.fm_placeholder', 'Ask AI (recipe, red car…)')
-            : t('fm.search_placeholder', 'Search…');
+          if (this.aiSearchMode) this.searchInput.placeholder = t('ai.fm_placeholder', 'Ask AI (recipe, red car…)');
+          else this.renderWho(); // the box says where it looks again
           if (this.searchInput.value.trim()) {
             this.executeBackendSearch(this.searchInput.value);
           }
@@ -1277,18 +1292,18 @@ export class FileManagerWindow {
     this.bulkMoveBtn?.addEventListener('click', () => this.sendSelectedTo('move'));
     this.bulkCopyBtn?.addEventListener('click', () => this.sendSelectedTo('copy'));
 
-    // Share link (one item)
+    // Share: one item, or several (a link each, with the same choices; filescv-a)
     this.bulkShareBtn?.addEventListener('click', () => {
-      const [p] = Array.from(this.selectedPaths);
-      if (p) openShareLinkModal(p, p.split('/').pop(), this.bulkShareBtn);
+      const paths = Array.from(this.selectedPaths);
+      if (paths.length === 1) openShareLinkModal(paths[0], paths[0].split('/').pop(), this.bulkShareBtn);
+      else if (paths.length) openShareLinkModal(paths, null, this.bulkShareBtn);
     });
 
     // Download: one file as it is, anything else in one zip
     this.bulkZipBtn?.addEventListener('click', () => this.downloadSelected());
     this.bulkLabelBtn?.addEventListener('click', () => {
-      const [p] = Array.from(this.selectedPaths);
-      const file = this.fileList.find((f) => f.path === p);
-      if (file) openLabelPicker(file);
+      const files = this.fileList.filter((f) => this.selectedPaths.has(f.path));
+      if (files.length) openLabelPicker(files.length === 1 ? files[0] : files);
     });
     // ⋯: the same menu as a right-click on what is selected
     this.bulkMoreBtn?.addEventListener('click', (e) => {
@@ -1348,7 +1363,7 @@ export class FileManagerWindow {
     this.searchInput?.addEventListener('focus', () => showFilterBar(this, true), life);
     this.searchInput?.addEventListener('blur', () => setTimeout(() => showFilterBar(this), 0), life);
     this.filterBar?.addEventListener('focusout', () => setTimeout(() => showFilterBar(this), 0), life);
-    const tool = (sel) => this.windowEl.querySelector(`:scope > .fm-toolbar ${sel}`);
+    const tool = (sel) => this.windowEl.querySelector(`.fm-toolbar ${sel}`);
     tool('.fm-new-file-btn')?.addEventListener('click', () => this.newTextFile(), life);
     tool('.fm-details-btn')?.addEventListener('click', () => (host || this).details?.toggle(), life);
     // Files' own Settings (filesui-c), loaded when first opened
@@ -1623,6 +1638,13 @@ export class FileManagerWindow {
   // ---- FM phase 2: Recent, Properties, New text file, Rename several ----
 
   /** The Recent place: the person's own recent files in this pane, until another folder opens. */
+  /** "Shared with me" in the sidebar: Home, at its list of the folders opened to the person. */
+  async showSharedWithMe() {
+    const box = await (this.atHome ? redrawHome(this) : this.loadPath(FM_HOME).then(() => redrawHome(this)));
+    box?.querySelector('.fm-home-shared')?.scrollIntoView?.({ block: 'start' });
+    return box;
+  }
+
   async showRecent() {
     for (const ctl of [this.searchAbortController]) ctl?.abort();
     this.searchAbortController = new AbortController();
@@ -1709,7 +1731,16 @@ export class FileManagerWindow {
     };
     return {
       onShowFolder: (item) => side.showInFolder({ path: item.path }),
-      onShare: side.mayWrite?.() === false ? undefined : (item) => run('share', item),
+      onShare:
+        side.mayWrite?.() === false
+          ? undefined
+          : (item) =>
+              Array.isArray(item)
+                ? openShareLinkModal(
+                    item.map((i) => i.path),
+                    null
+                  )
+                : run('share', item),
       onVersions: (item) => run('versions', item),
     };
   }
@@ -1818,7 +1849,7 @@ export class FileManagerWindow {
           '/api/media/search',
           {
             query: cleanQ,
-            path_prefix: this.currentPath && this.currentPath !== '/' ? this.currentPath : null,
+            path_prefix: this.currentPath && this.currentPath !== '/' && !this.atHome ? this.currentPath : null,
             limit: 50,
           },
           { signal: this.searchAbortController.signal }
@@ -2090,6 +2121,7 @@ export class FileManagerWindow {
     if (!this.selectionBar || !this.selectedCount) return;
     const count = this.selectedPaths.size;
     this.frame()?.classList.toggle('fm-selecting', count > 0);
+    this.selectionBar.parentElement?.classList.toggle('is-selecting', count > 0); // its row keeps its height
     if (count === 0) {
       this.selectionBar.style.display = 'none';
       return;
@@ -2105,15 +2137,17 @@ export class FileManagerWindow {
     this.bulkZipBtn?.toggleAttribute('hidden', inBin);
     this.bulkMoveBtn?.toggleAttribute('hidden', inBin || readOnly);
     this.bulkCopyBtn?.toggleAttribute('hidden', inBin);
-    this.bulkLabelBtn?.toggleAttribute('hidden', inBin || count !== 1);
+    this.bulkLabelBtn?.toggleAttribute('hidden', inBin); // one label on each of several too (filescv-a)
     this.bulkDeleteBtn?.toggleAttribute('hidden', readOnly);
     this.bulkMoreBtn?.toggleAttribute('hidden', inBin);
     // a share link is for one item, where the person may write (the server asks for that); kids and guests make none
-    if (this.bulkShareBtn) this.bulkShareBtn.hidden = inBin || count !== 1 || readOnly || !canMakeLinks();
+    if (this.bulkShareBtn) this.bulkShareBtn.hidden = inBin || count < 1 || readOnly || !canMakeLinks();
     if (this.bulkDeleteBtn) {
       const del = inBin ? t('fm.delete_for_good', 'Delete for good') : t('fmmenu.to_bin', 'Move to bin');
       const word = this.bulkDeleteBtn.querySelector('.fm-sel-label');
       if (word) word.textContent = del;
+      const short = this.bulkDeleteBtn.querySelector('.fm-sel-short');
+      if (short) short.textContent = inBin ? del : t('fmside.bin', 'Bin');
       this.bulkDeleteBtn.title = del;
       this.bulkDeleteBtn.setAttribute('aria-label', del);
     }
@@ -2164,7 +2198,37 @@ export class FileManagerWindow {
     (this.host || this).details?.show(this);
   }
 
+  /** Who can open the folder in view, in a few words (filescv-a): the chip beside its name and the
+   *  list's column; nothing on Home, in the Recycle Bin, or where this page may not know. */
+  renderWho() {
+    const words = this.atHome || this._inBin ? '' : whoShort(this.currentPath);
+    const chip = /** @type {HTMLElement | null} */ (this.whoChip);
+    if (chip) {
+      chip.hidden = !words;
+      chip.classList.toggle('is-private', Boolean(words) && onlyYou(this.currentPath));
+      chip.innerHTML = words
+        ? html`${raw(chip.classList.contains('is-private') ? WHO_SVG.lock : WHO_SVG.people)}<span>${words}</span>`
+        : '';
+      chip.title = words
+        ? t('fmw.who_title', 'Who can open {name}: {who}', { name: folderLabel(this.currentPath), who: words })
+        : '';
+    }
+    this.windowEl?.classList.toggle('fm-has-who', Boolean(words));
+    // the search box says where it looks (the boards): everywhere from Home, else this folder
+    if (this.searchInput && !this.aiSearchMode) {
+      this.searchInput.placeholder = this.atHome
+        ? t('fmw.search_all', 'Search your files and shared folders')
+        : t('fmw.search_in', 'Search in {name}', { name: folderLabel(this.currentPath) });
+      this.searchInput.setAttribute('aria-label', this.searchInput.placeholder);
+    }
+    if (words !== this._who) {
+      this._who = words;
+      if (this.list?.dataset.mode === 'rows') this.renderViewport();
+    }
+  }
+
   renderBreadcrumbs() {
+    this.renderWho?.(); // the chip and the search box follow the folder
     renderCrumbs(this); // buttons with a › between them; each › opens the folders inside (fm-breadcrumbs.js)
     if (!this._crumbObserver && this.breadcrumbs && typeof ResizeObserver !== 'undefined') {
       let lastWidth = 0;
@@ -2592,6 +2656,12 @@ export class FileManagerWindow {
   renderViewport() {
     if (!this.viewport || !this.list) return;
     this.windowEl?.classList.toggle('fm-cards', isPhoneCards(this.windowEl));
+    // a search or the Recycle Bin says where each item is, in place of who can open it (filescv-a)
+    this.windowEl?.classList.toggle('fm-where-col', Boolean(this.isSearching || this._inBin));
+    // a search from Home shows its results in Home's place (two letters or a chip: the server's answer)
+    this.viewport
+      .closest('.fm-main-pane')
+      ?.classList.toggle('fm-home-found', Boolean(this.atHome && this.isSearching && this._serverSearch));
     if (this._stuck) {
       this.windowEl?.classList.remove('fm-mcols-on');
       this._stuck(); // a folder that failed or sleeps keeps saying so
@@ -2820,6 +2890,7 @@ export class FileManagerWindow {
       compact ? 1 : 0,
       file._found ? 1 : 0,
       file.found_by || '',
+      this._who || '',
     ].join('|');
     if (row.dataset.key !== key) {
       row.dataset.key = key;
@@ -2890,6 +2961,7 @@ export class FileManagerWindow {
       <div class="fm-col fm-col-check">${up ? '' : html`<input type="checkbox" class="fm-checkbox fm-row-checkbox" data-path="${file.path}" aria-label="${t('fmw.select_named', 'Select {name}', { name: file.name })}" title="${t('ui.select_item', 'Select item')}" data-i18n-title="ui.select_item" />`}</div>
       <div class="fm-col fm-col-name">${leading} <span class="fm-name-stack"><span class="fm-name-text">${file.name}</span>${goes}${raw(snippetCell(file))}<span class="fm-row-sub">${sub}</span></span></div>
       <div class="fm-col fm-col-type" title="${kindTitle}">${kind}</div>
+      <div class="fm-col fm-col-who">${up || file._found ? '' : this._who || ''}</div>
       <div class="fm-col fm-col-size"${raw(size?.title ? ` title="${escapeHtml(size.title)}"` : '')}>${sizeText}</div>
       <div class="fm-col fm-col-mtime" title="${mtimeTitle}">${mtimeStr}</div>
       <div class="fm-col fm-col-more">${up ? '' : this.moreButton(file)}</div>`;
@@ -3045,8 +3117,9 @@ export class FileManagerWindow {
       return;
     }
 
-    // Ctrl+F / Cmd+F -> Focus in-window search input
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !e.shiftKey && !e.altKey) {
+    // "/" (the key the search box shows) or Ctrl+F / Cmd+F -> the search box
+    const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
+    if (slash || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !e.shiftKey && !e.altKey)) {
       e.preventDefault();
       e.stopPropagation();
       if (this.searchInput) {
@@ -4172,7 +4245,7 @@ class SplitSide extends FileManagerWindow {
     if (contentEl) contentEl.style.position = 'relative';
     // the window's own: its details panel, transfers, other windows, split view and the preview pane
     this.windowEl
-      ?.querySelectorAll(':scope > .fm-toolbar :is(.fm-new-win-btn, .fm-organize-btn, .fm-split-btn, .fm-details-btn)')
+      ?.querySelectorAll('.fm-toolbar :is(.fm-new-win-btn, .fm-organize-btn, .fm-split-btn, .fm-details-btn)')
       .forEach((el) => el.remove());
   }
 

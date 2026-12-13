@@ -85,14 +85,47 @@ async function openAt(path) {
 }
 
 describe('one search', () => {
-  it('says where it looks, and Everywhere says it asks the index only', async () => {
+  it('says where it looks, and Everywhere says it asks the index only (filescv-a: one "In:" chip)', async () => {
     const win = await openAt('/mnt/user/a');
+    const onChange = vi.fn();
+    const bar = renderFilterBar(win, onChange);
+    const scope = /** @type {HTMLSelectElement} */ (bar.querySelector('select[data-filter="scope"]'));
+    expect([...scope.options].map((o) => o.textContent)).toEqual(['In: a', 'In: Everywhere']);
+    expect(scope.value).toBe('here');
+    expect(scope.closest('.fm-chip')?.getAttribute('title')).toBe(
+      'Only indexed files are searched, so no drive wakes.'
+    );
+    scope.value = 'everywhere';
+    scope.dispatchEvent(new Event('change'));
+    expect(win.pane.filters.scope).toBe('everywhere');
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ scope: 'everywhere' }));
+    expect(win.filterBar.querySelector('.fm-chip-scope-pick')?.classList.contains('is-on')).toBe(true);
+  });
+
+  it('Photos, Videos and Documents are chips of their own; a second press stops (filescv-a)', async () => {
+    const win = await openAt('/mnt/user/a');
+    const onChange = vi.fn();
+    const bar = renderFilterBar(win, onChange);
+    const kinds = [...bar.querySelectorAll('[data-kind]')];
+    expect(kinds.map((k) => k.textContent)).toEqual(['Photos', 'Videos', 'Documents']);
+    /** @type {HTMLElement} */ (kinds[1]).click();
+    expect(win.pane.filters.type).toBe('video');
+    expect(win.filterBar.querySelector('[data-kind="video"]')?.getAttribute('aria-pressed')).toBe('true');
+    /** @type {HTMLElement} */ (win.filterBar.querySelector('[data-kind="video"]')).click();
+    expect(win.pane.filters.type).toBe('');
+    // the other kinds stay one choice away
+    const more = [...win.filterBar.querySelectorAll('select[data-filter="type"] option')].map((o) => o.textContent);
+    expect(more[0]).toBe('More kinds');
+    expect(more).not.toContain('Videos');
+  });
+
+  it('on Home it looks everywhere: no folder to look in', async () => {
+    const win = await openAt('/mnt/user/a');
+    win.atHome = true;
     const bar = renderFilterBar(win, vi.fn());
-    const scope = /** @type {HTMLElement} */ (bar.querySelector('[role="group"]'));
-    expect(scope.querySelector('.fm-chip-lead')?.textContent).toBe('In:');
-    expect(scope.textContent).not.toContain('index only');
-    /** @type {HTMLElement} */ (bar.querySelector('[data-scope="everywhere"]')).click();
-    expect(win.filterBar.textContent).toContain('Only indexed files are searched, so no drive wakes.');
+    const scope = /** @type {HTMLSelectElement} */ (bar.querySelector('select[data-filter="scope"]'));
+    expect([...scope.options].map((o) => o.textContent)).toEqual(['In: Everywhere']);
+    win.atHome = false;
   });
 
   it('has Person and Label chips; Label only once a label is in use', async () => {
@@ -100,7 +133,7 @@ describe('one search', () => {
     const bar = renderFilterBar(win, vi.fn());
     expect(bar.querySelector('select[data-filter="person"]')).not.toBeNull();
     expect([...bar.querySelectorAll('select[data-filter="person"] option')].map((o) => o.textContent)).toEqual([
-      'Anyone',
+      'Person',
       'Mine',
       'Others’',
     ]);
@@ -134,10 +167,10 @@ describe('one search', () => {
     const onChange = vi.fn();
     const bar = renderFilterBar(win, onChange);
     const row = /** @type {HTMLElement} */ (bar.querySelector('.fm-chip-inside'));
-    expect(row.textContent).toBe('Inside files: offTurn on');
+    expect(row.textContent).toBe('Inside files: off · Turn on');
     /** @type {HTMLElement} */ (row.querySelector('button')).click();
     expect(onChange).toHaveBeenCalled();
-    expect(win.filterBar.querySelector('.fm-chip-inside')?.textContent).toBe('Inside files: onTurn off');
+    expect(win.filterBar.querySelector('.fm-chip-inside')?.textContent).toBe('Inside files: on · Turn off');
     expect(localStorage.getItem('kiboto_fm_match')).toBe('content');
   });
 
