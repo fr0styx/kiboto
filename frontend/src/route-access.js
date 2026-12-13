@@ -13,6 +13,7 @@ export const ROUTE_SCOPES = {
   // App Center's other tabs and an app's page (appui-a): those who may see the apps
   'apps/installed': ['containers:read', 'containers:manage'],
   'apps/settings': ['containers:read', 'containers:manage'],
+  'apps/updates': ['containers:read', 'containers:manage'],
   'apps/app': ['containers:read', 'containers:manage'],
   'apps/map': ['containers:read', 'containers:manage'],
   // Free up space (File Explorer's view since D3): the duplicate search's rule (backend/api/duplicate_files.py)

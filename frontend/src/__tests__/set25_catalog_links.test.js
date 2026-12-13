@@ -50,7 +50,7 @@ describe('the catalog opens in the Apps window (SET-25, Apps finding 14)', () =>
     cm.initContainersManager();
     cm.openContainersManager({ view: 'catalog', search: 'plex' });
     expect(/** @type {HTMLInputElement} */ (document.getElementById('aps-search')).value).toBe('plex');
-    expect(document.getElementById('aps-tab-discover')?.getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('.aps-side [data-aps-tab="discover"]')?.getAttribute('aria-current')).toBe('page');
     document.body.innerHTML = '';
     expect(cm.presetCwCatalogSearch('x')).toBe(false);
   });

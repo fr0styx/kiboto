@@ -133,7 +133,7 @@ describe('Installed', () => {
     expect(menu.querySelectorAll('[role="separator"]').length).toBeGreaterThan(0);
     expect(more.getAttribute('aria-expanded')).toBe('true');
     /** @type {HTMLElement} */ (menu.querySelector('[data-key="settings"]')).click();
-    expect($('#aps-tab-settings').getAttribute('aria-selected')).toBe('true');
+    expect($('.aps-side [data-aps-tab="settings"]').getAttribute('aria-current')).toBe('page');
   });
 
   it('the bulk bar is translated and stays in the household view (Pause and Resume only with the details)', () => {
@@ -223,7 +223,7 @@ describe("App Center's Settings", () => {
     expect(saveAppsView('table')).toBe(true);
     // Back goes to Installed
     /** @type {HTMLElement} */ ($('[data-aps-back]')).click();
-    expect($('#aps-tab-installed').getAttribute('aria-selected')).toBe('true');
+    expect($('.aps-side [data-aps-tab="installed"]').getAttribute('aria-current')).toBe('page');
   });
 
   it("shows the household's stored values; the way back as text; the data folder read-only", async () => {

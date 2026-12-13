@@ -17,17 +17,20 @@ import {
   goTab,
   openAppPage,
   openPageId,
+  phoneBarHtml,
   refreshPage,
   renderCategories,
   renderResults,
+  setNavCounts,
   setSearch,
   setStoreData,
   setStoreHandlers,
   showDiscover,
   showTab,
+  sideHtml,
   stepBack,
-  tabsHtml,
 } from './apps-store.js';
+import { renderUpdates, updatesHtml } from './apps-updates.js';
 import { escapeHtml, reconcileKeyedTable } from '../utils.js';
 import { emptyStateHtml } from './empty-state.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -192,7 +195,7 @@ export function initContainersManager() {
   // Inject Window DOM if not already present
   if (!document.getElementById('containers-manager-window')) {
     const html = `
-      <div id="containers-manager-window" class="os-window containers-manager-window" style="display: none; width: 1040px; height: 660px; min-width: 680px; min-height: 440px;">
+      <div id="containers-manager-window" class="os-window containers-manager-window" data-own-tabs="1" style="display: none; width: 1040px; height: 660px; min-width: 680px; min-height: 440px;">
         <div class="os-window-header">
           <div class="os-window-title">
             <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
@@ -205,8 +208,10 @@ export function initContainersManager() {
           </div>
         </div>
 
-        ${tabsHtml()}
-        <div id="aps-installed" class="aps-panel aps-installed" role="tabpanel" aria-labelledby="aps-tab-installed">
+        <div class="aps-shell">
+        ${sideHtml()}
+        <div class="aps-stage">
+        <div id="aps-installed" class="aps-panel aps-installed" role="region" aria-label="${t('aps.tab_installed', 'Installed')}" data-i18n-aria-label="aps.tab_installed">
         <div id="aps-asks" class="aps-asks" role="region" aria-label="${t('aask.title', 'Requests for apps')}" data-i18n-aria-label="aask.title" hidden></div>
         <!-- Telemetry & Action Strip Header -->
         <div class="containers-telemetry-header">
@@ -306,8 +311,12 @@ export function initContainersManager() {
         </div>
         <div id="aps-appset" class="aps-appset" hidden></div>
         </div>
-        <div id="aps-discover" class="aps-panel aps-discover" role="tabpanel" aria-labelledby="aps-tab-discover" hidden>${discoverHtml()}</div>
-        <div id="aps-settings" class="aps-panel aps-settings" role="tabpanel" aria-labelledby="aps-tab-settings" hidden>${settingsHtml()}</div>
+        <div id="aps-updates" class="aps-panel aps-updates" role="region" aria-label="${t('mgmt.docker_filter_updates', 'Updates')}" data-i18n-aria-label="mgmt.docker_filter_updates" hidden>${updatesHtml()}</div>
+        <div id="aps-discover" class="aps-panel aps-discover" role="region" aria-label="${t('aps.tab_discover', 'Discover')}" data-i18n-aria-label="aps.tab_discover" hidden>${discoverHtml()}</div>
+        <div id="aps-settings" class="aps-panel aps-settings" role="region" aria-label="${t('aps.tab_settings', 'Settings')}" data-i18n-aria-label="aps.tab_settings" hidden>${settingsHtml()}</div>
+        </div>
+        </div>
+        ${phoneBarHtml()}
       </div>
     `;
     document.body.insertAdjacentHTML('beforeend', html);
@@ -381,56 +390,10 @@ export function initContainersManager() {
   // Quick Action Buttons
 
   const btnCheckUpdates = /** @type {HTMLButtonElement} */ (document.getElementById('btn-cw-check-updates'));
-  if (btnCheckUpdates) {
-    btnCheckUpdates.onclick = async () => {
-      btnCheckUpdates.disabled = true;
-      const orig = btnCheckUpdates.innerHTML;
-      btnCheckUpdates.innerHTML =
-        '<span aria-hidden="true">⏳</span> <span>' + escapeHtml(t('cw.checking', 'Checking…')) + '</span>';
-      try {
-        const res = await api.post('/api/docker/updates/check');
-        _cwUpdatesCache = res;
-        const count = res.updates_available_count || 0;
-        updateCwUpdatesUI(count);
-        showToast(...checkSaid(res)); // "up to date" only when every check answered (SET-14)
-        await loadContainersData();
-      } catch (err) {
-        showToast(t('toast.update_check_failed', 'Update check failed: {error}', { error: err.message }), 'error');
-      } finally {
-        btnCheckUpdates.disabled = false;
-        btnCheckUpdates.innerHTML = orig;
-      }
-    };
-  }
-
+  if (btnCheckUpdates) btnCheckUpdates.onclick = () => checkUpdatesNow(btnCheckUpdates);
   const btnUpdateAll = /** @type {HTMLButtonElement} */ (document.getElementById('btn-cw-update-all'));
-  if (btnUpdateAll) {
-    btnUpdateAll.onclick = () => {
-      showConfirmToast(
-        t('cw.update_all_title', 'Update all containers?'),
-        t(
-          'apv.update_all_msg',
-          'Each app with a new version is backed up first, then updated one after the other. An app that does not come up again goes back to the version before by itself. It shows in Jobs.'
-        ),
-        async () => {
-          btnUpdateAll.disabled = true;
-          showToast(t('toast.batch_container_update_initiated', 'Batch container update initiated…'), 'info');
-          try {
-            const done = await api.post('/api/docker/updates/apply-all');
-            await updateAllFollowed(done);
-            await Promise.all([refreshCwUpdatesStatus(), loadContainersData()]);
-            renderContainersWindowTable(_cwContainersList);
-          } catch (err) {
-            showToast(t('toast.batch_update_failed', 'Batch update failed: {error}', { error: err.message }), 'error');
-          } finally {
-            btnUpdateAll.disabled = false;
-          }
-        },
-        null,
-        { okText: `↑ ${t('cw.update_all', 'Update all')}`, cancelText: t('common.cancel', 'Cancel'), isUpdate: true }
-      );
-    };
-  }
+  if (btnUpdateAll) btnUpdateAll.onclick = () => confirmUpdateAll(btnUpdateAll);
+  document.getElementById('aps-updates')?.addEventListener('click', onUpdatesClick);
 
   installAppsFamily(containersWindow);
 
@@ -677,6 +640,7 @@ export function _resetCwAutoRefreshForTesting() {
 const VIEW_TABS = {
   catalog: 'discover',
   installed: 'installed',
+  updates: 'updates',
   family: 'installed',
   settings: 'settings',
   app: 'discover',
@@ -756,6 +720,81 @@ export function openContainersManager(opts = {}) {
   if (opts.view === 'catalog' && opts.search) presetCwCatalogSearch(opts.search); // the HTTPS guide (SET-25)
 }
 
+/** Looks for new versions now (Installed's "Check for updates", Updates' "Check now"). */
+async function checkUpdatesNow(btn) {
+  btn.disabled = true;
+  const orig = btn.innerHTML;
+  btn.innerHTML = '<span aria-hidden="true">⏳</span> <span>' + escapeHtml(t('cw.checking', 'Checking…')) + '</span>';
+  try {
+    const res = await api.post('/api/docker/updates/check');
+    _cwUpdatesCache = res;
+    const count = res.updates_available_count || 0;
+    updateCwUpdatesUI(count);
+    showToast(...checkSaid(res)); // "up to date" only when every check answered (SET-14)
+    await loadContainersData();
+  } catch (err) {
+    showToast(t('toast.update_check_failed', 'Update check failed: {error}', { error: err.message }), 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = orig;
+  }
+}
+
+/** Updates every app with a new version, after asking (Installed's and Updates' "Update all"). */
+function confirmUpdateAll(btn) {
+  showConfirmToast(
+    t('cw.update_all_title', 'Update all containers?'),
+    t(
+      'apv.update_all_msg',
+      'Each app with a new version is backed up first, then updated one after the other. An app that does not come up again goes back to the version before by itself. It shows in Jobs.'
+    ),
+    async () => {
+      btn.disabled = true;
+      showToast(t('toast.batch_container_update_initiated', 'Batch container update initiated…'), 'info');
+      try {
+        const done = await api.post('/api/docker/updates/apply-all');
+        await updateAllFollowed(done);
+        await Promise.all([refreshCwUpdatesStatus(), loadContainersData()]);
+        renderContainersWindowTable(_cwContainersList);
+      } catch (err) {
+        showToast(t('toast.batch_update_failed', 'Batch update failed: {error}', { error: err.message }), 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    },
+    null,
+    { okText: `↑ ${t('cw.update_all', 'Update all')}`, cancelText: t('common.cancel', 'Cancel'), isUpdate: true }
+  );
+}
+
+/** The apps Updates lists: the counted apps with a new version. */
+function cwUpdateRows() {
+  return cwCountedList()
+    .map(withCatalogLogo)
+    .filter((c) => Boolean(cwUpdateInfo(c)?.has_update));
+}
+
+/** Draws Updates (its own place, appcv-a). */
+function renderCwUpdates() {
+  renderUpdates(/** @type {HTMLElement} */ (document.getElementById('aps-updates')), cwUpdateRows(), {
+    canManage: canManageApps(),
+    checkedAt: Number(_cwUpdatesCache?.checked_at) || 0,
+    info: cwUpdateInfo,
+  });
+}
+
+/** Updates' buttons: Check now, Update all and each app's Update. */
+function onUpdatesClick(e) {
+  const btn = e.target instanceof Element ? /** @type {HTMLButtonElement | null} */ (e.target.closest('button')) : null;
+  if (!btn) return;
+  if (btn.hasAttribute('data-upd-check')) return checkUpdatesNow(btn);
+  if (btn.hasAttribute('data-upd-all')) return confirmUpdateAll(btn);
+  const row = cwUpdateRows().find((c) => c.id === btn.dataset.updOne);
+  if (!row) return;
+  if (isAppRow(row)) return onAppRowAct(row, 'update-single', btn);
+  return cwContainerAct('update-single', row.id, row.name, btn);
+}
+
 /** A tab came into view: Discover loads the catalog the first time, Settings reads its switches. */
 function onTabShown(tab) {
   if (tab === 'discover') {
@@ -763,6 +802,7 @@ function onTabShown(tab) {
     else storeSync();
   }
   if (tab === 'settings') renderCwSettings();
+  if (tab === 'updates') renderCwUpdates();
   if (tab !== 'installed')
     document.getElementById('cw-docker-table-sticky-scroll')?.style.setProperty('display', 'none');
   else containersWindow?.querySelector('.cw-docker-table-wrap')?._syncScrollbarsController?.update();
@@ -972,6 +1012,10 @@ function storeSync() {
     canManage: canManageApps(),
   });
   if (!containersWindow) return;
+  // the categories too, when they are not drawn yet: the catalog may arrive on this path only (the
+  // sidebar's column stayed empty)
+  if (_cwCatalogApps.length && !containersWindow.querySelector('#aps-cats .aps-cat'))
+    renderCategories(containersWindow);
   renderResults(containersWindow);
   refreshPage(containersWindow);
 }
@@ -1045,6 +1089,8 @@ export function renderContainersWindowTable(containersList = null) {
   );
   if (lookPill) lookPill.hidden = counts.look === 0 && _cwFilter !== 'look';
   updateCwUpdatesUI(counts.updates);
+  setNavCounts(containersWindow, { installed: totalCount, updates: counts.updates });
+  if (currentTab() === 'updates') renderCwUpdates();
   renderAppsSummary(); // the counts are said once, from the same list
 
   if (totalCount === 0) {

@@ -1,10 +1,12 @@
 /**
- * App Center's tabs and its Discover page (appui-a). Discover · Installed · Settings are real tabs:
- * each has its own address (#/apps/catalog, #/apps/installed, #/apps/settings) that goes through the
- * router, so Back steps through them. Discover has the search on top, the categories in a list at
- * the side (a row that scrolls sideways on a phone), the bundles, a row per category, and an app's
- * page (#/apps/app/<id>) that Back leaves at the same place in the same list. Choosing a category
- * or typing keeps the keyboard where it is: the list is drawn again, never the search or the chips.
+ * App Center's places and its Discover page (appui-a, laid out as its boards in appcv-a). A sidebar
+ * leads to Discover · Installed · Updates, the catalog's categories (with their counts), "Add your
+ * own app" and Settings; on a phone App Center has its own bar at the bottom and the categories are a
+ * row of chips. Each place has its own address (#/apps/catalog, #/apps/installed, #/apps/updates,
+ * #/apps/settings) that goes through the router, so Back steps through them. Discover opens with
+ * the Featured card, Start here and a row per category (apps-home.js); an app's page
+ * (#/apps/app/<id>) leaves Back at the same place in the same list. Choosing a category or typing
+ * keeps the keyboard where it is: the list is drawn again, never the search or the categories.
  */
 import { html } from '../html.js';
 import { t } from '../i18n.js';
@@ -14,21 +16,37 @@ import {
   appPageUrl,
   catalogCardHtml,
   categoryCounts,
-  categoryIcon,
   categoryLabel,
   categoryOf,
+  fillPills,
   filterCatalog,
   installedIndex,
   isChecked,
 } from './catalog-view.js';
+import { catSvg, iconSvg } from './apps-icons.js';
+import {
+  FEATURED,
+  START_HERE,
+  categoryRowHtml,
+  featuredHtml,
+  featuredIndex,
+  picksOf,
+  shortLabel,
+  startHereHtml,
+} from './apps-home.js';
 import { appPageHtml } from './apps-page.js';
 import { installOf } from './app-installs.js';
 import { emptyStateHtml } from './empty-state.js';
 import '../styles/apps-store-lazy.css'; // the tabs, Discover and the app page (tokens only)
 
-export const TABS = ['discover', 'installed', 'settings'];
-/** Each tab's address: the router opens it (router.js), so a link or Back lands on the same tab. */
-export const TAB_HASH = { discover: '#/apps/catalog', installed: '#/apps/installed', settings: '#/apps/settings' };
+export const TABS = ['discover', 'installed', 'updates', 'settings'];
+/** Each place's address: the router opens it (router.js), so a link or Back lands on the same place. */
+export const TAB_HASH = {
+  discover: '#/apps/catalog',
+  installed: '#/apps/installed',
+  updates: '#/apps/updates',
+  settings: '#/apps/settings',
+};
 /** Rows per category on Discover's first page; "See all" shows the rest. */
 export const ROW_APPS = 6;
 const SEARCH_MS = 150;
@@ -41,36 +59,74 @@ let _listScroll = 0;
 /** @type {Array<{ tab: string, page: string }>} the steps a phone's Back takes back */
 let _trail = [];
 let _pageFromList = false; // the open page put itself on the history over the list: Back takes it off
+let _featured = -1; // the Featured pick the person chose with its dots; -1: the week's
 /** @type {{ apps: any[], containers: any[], updates: any, canManage: boolean, asks: any[] }} */
 let _data = { apps: [], containers: [], updates: null, canManage: false, asks: [] };
 /** @type {Record<string, (...args: any[]) => unknown>} */
 let _on = {};
 
-/** The tab bar: three tabs, the chosen one marked (aria-selected) and the only one in the Tab order. */
-export function tabsHtml() {
-  const tab = (id, label) =>
-    html`<button type="button" role="tab" class="aps-tab" id="aps-tab-${id}" data-aps-tab="${id}" aria-controls="aps-${id}" aria-selected="false" tabindex="-1"><span class="aps-tab-label">${label}</span></button>`;
-  return html`<div class="aps-tabs" role="tablist" aria-label="${t('apv.title', 'App Center')}" data-i18n-aria-label="apv.title">
-    ${tab('discover', t('aps.tab_discover', 'Discover'))}${tab('installed', t('aps.tab_installed', 'Installed'))}${tab('settings', t('aps.tab_settings', 'Settings'))}
-  </div>`;
+/** One place in the sidebar or the phone's bar: its icon, its name and (Installed, Updates) a count. */
+function navHtml(id, label, count = '') {
+  return html`<button type="button" class="aps-nav" data-aps-tab="${id}" aria-controls="aps-${id}"><span class="aps-nav-ic">${iconSvg(id)}</span><span class="aps-nav-label">${label}</span>${count}</button>`;
 }
 
-/** Discover's frame, drawn once: the search, "Add your own app", the categories and the list. */
+/** The sidebar: Discover · Installed · Updates, the categories (Discover) or the person's folders
+ *  (Installed), and at the foot "Add your own app" and Settings. Counts are filled in later. */
+export function sideHtml() {
+  return html`<nav class="aps-side" id="aps-side" aria-label="${t('apv.title', 'App Center')}" data-i18n-aria-label="apv.title">
+    <div class="aps-side-places">
+      ${navHtml('discover', t('aps.tab_discover', 'Discover'))}
+      ${navHtml('installed', t('aps.tab_installed', 'Installed'), html`<span class="aps-nav-n" id="aps-n-installed"></span>`)}
+      ${navHtml('updates', t('mgmt.docker_filter_updates', 'Updates'), html`<span class="aps-nav-badge" id="aps-n-updates" hidden></span>`)}
+    </div>
+    <div class="aps-side-cats">
+      <h3 class="aps-side-h" id="aps-cats-h">${t('aps.categories', 'Categories')}</h3>
+      <div class="aps-cats" id="aps-cats" role="group" aria-labelledby="aps-cats-h"></div>
+    </div>
+    <div class="aps-side-folders" id="aps-side-folders"></div>
+    <div class="aps-side-foot">
+      <button type="button" id="btn-cw-own-app" class="aps-nav aps-own-btn" data-aps-manage title="${t('aps.own_note', 'For an app that is not here: from a Compose file, a link or a docker run line.')}" data-i18n-title="aps.own_note"><span class="aps-nav-ic">${iconSvg('own')}</span><span class="aps-nav-label">${t('own.title', 'Add your own app')}</span></button>
+      ${navHtml('settings', t('aps.tab_settings', 'Settings'))}
+    </div>
+  </nav>`;
+}
+
+/** App Center's own bar at the bottom of a phone: Discover · Installed · Updates · Settings. */
+export function phoneBarHtml() {
+  return html`<nav class="aps-phonebar" id="aps-phonebar" aria-label="${t('apv.title', 'App Center')}" data-i18n-aria-label="apv.title">
+    ${navHtml('discover', t('aps.tab_discover', 'Discover'))}
+    ${navHtml('installed', t('aps.tab_installed', 'Installed'))}
+    ${navHtml('updates', t('mgmt.docker_filter_updates', 'Updates'), html`<span class="aps-nav-badge" data-aps-n-updates hidden></span>`)}
+    ${navHtml('settings', t('aps.tab_settings', 'Settings'))}
+  </nav>`;
+}
+
+/** The search's words: how many apps it looks through, once the catalog is read. */
+export function searchWords(count, short = phoneBack()) {
+  if (short)
+    return count
+      ? t('acv.search_short', 'Search {count, plural, one {# app} other {# apps}}', { count })
+      : t('apps.search', 'Search apps');
+  return count
+    ? t('acv.search_n', 'Search {count, plural, one {# app} other {# apps}}, like “photos” or “recipes”', { count })
+    : t('aps.search', 'Search apps, like “photos” or “recipes”');
+}
+
+/** Discover's frame, drawn once: on a phone its title and "+", the search with the line about
+ *  checks beside it, the categories as chips (a phone), and the list. */
 export function discoverHtml() {
   return html`<div class="aps-head">
+      <div class="aps-ph-title"><h2 class="aps-ph-h">${t('aps.tab_discover', 'Discover')}</h2>
+        <button type="button" class="aps-ph-add" data-aps-own data-aps-manage aria-label="${t('own.title', 'Add your own app')}" data-i18n-aria-label="own.title">${iconSvg('plus')}</button></div>
       <label class="aps-search-wrap">
-        <svg class="aps-search-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
-        <input type="search" id="aps-search" class="aps-search" autocomplete="off" placeholder="${t('aps.search', 'Search apps, like “photos” or “recipes”')}" aria-label="${t('apps.search', 'Search apps')}" data-i18n-aria-label="apps.search">
+        ${iconSvg('search', 'aps-search-ic')}
+        <input type="search" id="aps-search" class="aps-search" autocomplete="off" placeholder="${searchWords(0)}" aria-label="${t('apps.search', 'Search apps')}" data-i18n-aria-label="apps.search">
       </label>
-      <div class="aps-own" data-aps-manage>
-        <button type="button" id="btn-cw-own-app" class="btn-pill-toggle aps-own-btn" aria-describedby="aps-own-note"><span aria-hidden="true">+</span> <span class="aps-own-label">${t('own.title', 'Add your own app')}</span></button>
-        <span id="aps-own-note" class="aps-own-note">${t('aps.own_note', 'For an app that is not here: from a Compose file, a link or a docker run line.')}</span>
-      </div>
+      <p class="aps-checked" id="aps-checked"></p>
     </div>
+    <div class="aps-chips" id="aps-chips" role="group" aria-label="${t('aps.categories', 'Categories')}" data-i18n-aria-label="aps.categories"></div>
     <div class="aps-main" id="aps-main">
-      <nav class="aps-cats" id="aps-cats" aria-label="${t('aps.categories', 'Categories')}" data-i18n-aria-label="aps.categories"></nav>
       <div class="aps-body" id="aps-body" data-scrollable="true">
-        <p class="aps-checked" id="aps-checked"></p>
         <div id="cw-catalog-bundles-strip" class="kb-bundles-strip" hidden></div>
         <div class="aps-results" id="aps-results"><p class="aps-loading">${t('cw.loading_catalog', 'Loading the app catalog…')}</p></div>
       </div>
@@ -83,20 +139,19 @@ export function currentTab() {
   return _tab;
 }
 
-/** Shows a tab: its panel, the tab marked as chosen and reachable with Tab. Nothing else changes. */
+/** Shows a place: its panel, and the place marked as the current one in the sidebar and the
+ *  phone's bar. Nothing else changes. */
 export function showTab(win, tab) {
   if (!win || !TABS.includes(tab)) return false;
   _tab = tab;
   win.dataset.apsTab = tab;
+  for (const btn of win.querySelectorAll('[data-aps-tab]')) {
+    if (/** @type {HTMLElement} */ (btn).dataset.apsTab === tab) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+  }
   for (const id of TABS) {
-    const btn = win.querySelector(`#aps-tab-${id}`);
     const panel = win.querySelector(`#aps-${id}`);
-    const on = id === tab;
-    if (btn) {
-      btn.setAttribute('aria-selected', String(on));
-      btn.tabIndex = on ? 0 : -1;
-    }
-    if (panel) panel.hidden = !on;
+    if (panel) panel.hidden = id !== tab;
   }
   if (tab === 'discover' && !_pageId) showList(win);
   return true;
@@ -153,26 +208,48 @@ export function stepBack(win) {
   return true;
 }
 
-/** Wires the tab bar: a click or Enter chooses a tab; the arrow keys, Home and End move between tabs. */
+/** Wires the sidebar and the phone's bar: a place, a category (which opens Discover on it), and
+ *  "Add your own app". */
 export function bindTabs(win) {
-  const bar = win && win.querySelector('.aps-tabs');
-  if (!bar || bar._apsBound) return;
-  bar._apsBound = true;
-  bar.addEventListener('click', (e) => {
-    const btn = e.target instanceof Element ? e.target.closest('[data-aps-tab]') : null;
-    if (btn) goTab(win, /** @type {HTMLElement} */ (btn).dataset.apsTab || 'discover');
+  if (!win || win._apsNavBound) return;
+  win._apsNavBound = true;
+  win.addEventListener('click', (e) => {
+    const el = e.target instanceof Element ? e.target : null;
+    if (!el || !el.closest('.aps-side, .aps-phonebar')) return;
+    const btn = /** @type {HTMLElement | null} */ (el.closest('.aps-nav[data-aps-tab]'));
+    if (btn) return goPlace(win, btn.dataset.apsTab || 'discover');
+    const cat = /** @type {HTMLElement | null} */ (el.closest('.aps-cat'));
+    if (cat) {
+      if (_tab !== 'discover' || _pageId) goTab(win, 'discover');
+      return chooseCategory(win, cat.dataset.cat || 'all');
+    }
+    if (el.closest('#btn-cw-own-app')) _on.ownApp?.();
   });
-  bar.addEventListener('keydown', (e) => {
-    const keys = { ArrowRight: 1, ArrowLeft: -1, Home: -99, End: 99 };
-    if (!(e.key in keys)) return;
-    e.preventDefault();
-    const i = TABS.indexOf(_tab);
-    const step = keys[e.key];
-    const next =
-      TABS[Math.abs(step) === 99 ? (step < 0 ? 0 : TABS.length - 1) : (i + step + TABS.length) % TABS.length];
-    goTab(win, next);
-    /** @type {HTMLElement | null} */ (win.querySelector(`#aps-tab-${next}`))?.focus();
-  });
+}
+
+/** A place chosen in the sidebar: Discover again from anywhere is its first page. */
+function goPlace(win, tab) {
+  if (tab === 'discover' && (_cat !== 'all' || _query) && _tab === 'discover' && !_pageId) {
+    _cat = 'all';
+    markCategory(win);
+    return setSearch(win, '');
+  }
+  goTab(win, tab);
+}
+
+/** The counts beside Installed and on Updates (sidebar and phone's bar); an empty Updates has none. */
+export function setNavCounts(win, { installed = null, updates = 0 } = {}) {
+  const n = win && win.querySelector('#aps-n-installed');
+  if (n) n.textContent = installed == null ? '' : String(installed);
+  for (const badge of win ? win.querySelectorAll('#aps-n-updates, [data-aps-n-updates]') : []) {
+    badge.textContent = updates ? String(updates) : '';
+    /** @type {HTMLElement} */ (badge).hidden = !updates;
+  }
+  for (const btn of win ? win.querySelectorAll('[data-aps-tab="updates"]') : [])
+    btn.setAttribute(
+      'aria-label',
+      updates ? t('acv.updates_n', 'Updates: {count}', { count: updates }) : t('mgmt.docker_filter_updates', 'Updates')
+    );
 }
 
 /** The catalog and what is installed, for the cards; `canManage`: the person may install. */
@@ -205,40 +282,64 @@ export function actionOf(app, installedOf = installedIndex(_data.containers)) {
   return { action: _data.canManage ? 'install' : '', box: null };
 }
 
-/** The category list with counts: drawn again only when the catalog changes, never on a choice. */
+/** The categories with their counts, in the sidebar and as a phone's chips ("For you" first): drawn
+ *  again only when the catalog changes, never on a choice. */
 export function renderCategories(win) {
   const nav = win && win.querySelector('#aps-cats');
-  if (!nav) return;
+  const chips = win && win.querySelector('#aps-chips');
+  if (!nav && !chips) return;
   const counts = categoryCounts(_data.apps);
-  if (_cat !== 'all' && !counts[_cat]) _cat = 'all';
-  const item = (id, label, n, icon) =>
-    html`<button type="button" class="aps-cat" data-cat="${id}" aria-pressed="${String(id === _cat)}"><span class="aps-cat-ic" aria-hidden="true">${icon}</span><span class="aps-cat-label">${label}</span><span class="aps-cat-count">${n}</span></button>`;
-  nav.innerHTML = String(
-    html`${item('all', t('catalog.cat_all', 'All apps'), (_data.apps || []).length, '')}${CATALOG_CATEGORIES.filter(
-      ([id]) => counts[id]
-    ).map(([id]) => item(id, categoryLabel(id), counts[id], categoryIcon(id)))}`
-  );
-  watchSideScroll(nav); // a phone: the list is a row that scrolls sideways, with the arrow where more is
+  if (_cat !== 'all' && _cat !== '*' && !counts[_cat]) _cat = 'all';
+  const cats = CATALOG_CATEGORIES.filter(([id]) => counts[id]);
+  const item = (id, n) =>
+    html`<button type="button" class="aps-cat" data-cat="${id}" aria-pressed="${String(id === _cat)}"><span class="aps-cat-ic">${catSvg(id)}</span><span class="aps-cat-label">${shortLabel(id)}</span><span class="aps-cat-count">${n}</span></button>`;
+  if (nav) nav.innerHTML = String(html`${cats.map(([id]) => item(id, counts[id]))}`);
+  const chip = (id, label) =>
+    html`<button type="button" class="aps-chip" data-cat="${id}" aria-pressed="${String(id === _cat)}">${label}</button>`;
+  if (chips) {
+    chips.innerHTML = String(
+      html`${chip('all', t('acv.for_you', 'For you'))}${cats.map(([id]) => chip(id, shortLabel(id)))}`
+    );
+    watchSideScroll(chips); // a phone: the chips scroll sideways, with the arrow where more is
+  }
+  const search = /** @type {HTMLInputElement | null} */ (win.querySelector('#aps-search'));
+  if (search) search.placeholder = searchWords((_data.apps || []).length);
 }
 
 /** Marks the chosen category in the list without drawing it again (the focus stays on it). */
 function markCategory(win) {
-  for (const btn of win.querySelectorAll('#aps-cats .aps-cat'))
+  for (const btn of win.querySelectorAll('#aps-cats .aps-cat, #aps-chips .aps-chip'))
     btn.setAttribute('aria-pressed', String(/** @type {HTMLElement} */ (btn).dataset.cat === _cat));
 }
 
-/** The line about checks above the list: true of every app shown, or of Kiboto's own ones. */
+/** The line about checks beside the search: true of every app shown, or of Kiboto's own ones. */
 function checkedLine(win) {
   const line = win.querySelector('#aps-checked');
   if (!line) return;
   const community = (_data.apps || []).some((a) => isChecked(a) === false);
-  line.textContent = community
-    ? t('aps.checked_some', 'Kiboto checks every app in its own catalog. The others are marked “Not checked”.')
-    : t('aps.checked_all', 'Every app here is checked by Kiboto');
+  line.innerHTML = String(
+    html`${iconSvg('shield', 'aps-checked-ic')}<span>${
+      community
+        ? t('aps.checked_some', 'Kiboto checks every app in its own catalog. The others are marked “Not checked”.')
+        : t('aps.checked_all', 'Every app here is checked by Kiboto')
+    }</span>`
+  );
 }
 
-/** Discover's list: a row per category (6 apps and "See all"), or every app of the chosen category
- *  or search. Only #aps-results is drawn again. */
+/** The first page: Featured, Start here, then a row per category. */
+function homeHtml(apps, card, act) {
+  const picks = picksOf(FEATURED, apps);
+  /** @type {Array<[string, any[]]>} */
+  const rows = CATALOG_CATEGORIES.map(
+    ([id]) => /** @type {[string, any[]]} */ ([id, apps.filter((a) => categoryOf(a) === id)])
+  ).filter(([, list]) => list.length);
+  return html`${featuredHtml(picks, featuredIndex(picks.length, _featured), act)}${startHereHtml(picksOf(START_HERE, apps), act)}<div class="aps-bundles-slot" id="aps-bundles-slot"></div>${rows.map(
+    ([id, list]) => categoryRowHtml(id, list, ROW_APPS, card, act)
+  )}`;
+}
+
+/** Discover's list: the first page, or every app of the chosen category or search ("*": every app).
+ *  Only #aps-results is drawn again. */
 export function renderResults(win) {
   const box = win && win.querySelector('#aps-results');
   if (!box) return;
@@ -246,25 +347,18 @@ export function renderResults(win) {
   const bundles = /** @type {HTMLElement | null} */ (win.querySelector('#cw-catalog-bundles-strip'));
   if (bundles && bundles.dataset.hasBundles === '1') bundles.hidden = Boolean(_query || _cat !== 'all');
   const installedOf = installedIndex(_data.containers);
-  const card = (app) => catalogCardHtml(app, actionOf(app, installedOf));
+  const act = (app) => actionOf(app, installedOf);
+  const card = (app) => catalogCardHtml(app, act(app));
   const apps = _data.apps || [];
   if (!_query && _cat === 'all') {
-    /** @type {Array<[string, any[]]>} */
-    const rows = CATALOG_CATEGORIES.map(
-      ([id]) => /** @type {[string, any[]]} */ ([id, apps.filter((a) => categoryOf(a) === id)])
-    ).filter(([, list]) => list.length);
-    box.innerHTML = String(
-      html`${rows.map(
-        ([id, list]) => html`<section class="aps-row" aria-labelledby="aps-row-${id}">
-          <div class="aps-row-head"><h3 class="aps-row-title" id="aps-row-${id}">${categoryLabel(id)}</h3>
-          ${list.length > ROW_APPS ? html`<button type="button" class="aps-see-all" data-cat="${id}">${t('aps.see_all', 'See all {count}', { count: list.length })}</button>` : ''}</div>
-          <div class="aps-grid">${list.slice(0, ROW_APPS).map((a) => card(a))}</div>
-        </section>`
-      )}`
-    );
+    if (bundles && box.contains(bundles)) box.before(bundles); // kept: drawing the list again would drop it
+    box.innerHTML = String(homeHtml(apps, card, act));
+    fillPills(box);
+    if (bundles) box.querySelector('#aps-bundles-slot')?.append(bundles); // the starter packs after Start here
     return;
   }
-  const found = filterCatalog(apps, _cat, _query);
+  if (bundles && box.contains(bundles)) box.before(bundles);
+  const found = filterCatalog(apps, _cat === '*' ? 'all' : _cat, _query);
   if (!found.length) {
     box.innerHTML = emptyStateHtml({
       title: t('catalog.none_match', 'No apps match'),
@@ -273,11 +367,17 @@ export function renderResults(win) {
     });
     return;
   }
-  const title = _cat !== 'all' ? categoryLabel(_cat) : t('aps.results', 'Search results');
+  const title =
+    _cat === '*'
+      ? t('catalog.cat_all', 'All apps')
+      : _cat !== 'all'
+        ? categoryLabel(_cat)
+        : t('aps.results', 'Search results');
   box.innerHTML = String(
     html`<h3 class="aps-results-title">${title} <span class="aps-results-count">${found.length}</span></h3>
     <div class="aps-grid">${found.map((a) => card(a))}</div>`
   );
+  fillPills(box);
 }
 
 /** Chooses a category: the list's mark moves and the apps are drawn again; the focus stays put. */
@@ -299,17 +399,22 @@ export function setSearch(win, query) {
   renderResults(win);
 }
 
+/** The search and the chips above the list: shown with the list, not over an app's page. */
+function listChrome(win, on) {
+  for (const el of win.querySelectorAll('#aps-discover .aps-head, #aps-discover .aps-chips'))
+    /** @type {HTMLElement} */ (el).hidden = !on;
+}
+
 /** The list again, where it was left: its scroll and the card the person came from. */
 function showList(win) {
   const page = /** @type {HTMLElement | null} */ (win.querySelector('#aps-page-wrap'));
   const main = /** @type {HTMLElement | null} */ (win.querySelector('#aps-main'));
-  const head = /** @type {HTMLElement | null} */ (win.querySelector('#aps-discover .aps-head'));
   if (!page || !main || page.hidden) return;
   const from = page.querySelector('.aps-page')?.getAttribute('data-app-id') || '';
   page.hidden = true;
   page.replaceChildren();
   main.hidden = false;
-  if (head) head.hidden = false;
+  listChrome(win, true);
   renderResults(win); // an install started on the page shows on its card
   const body = win.querySelector('#aps-body');
   if (body) body.scrollTop = _listScroll;
@@ -364,8 +469,7 @@ export function openAppPage(win, id, { push = true } = {}) {
   showTab(win, 'discover');
   refreshPage(win);
   main.hidden = true;
-  const head = /** @type {HTMLElement | null} */ (win.querySelector('#aps-discover .aps-head'));
-  if (head) head.hidden = true;
+  listChrome(win, false);
   wrap.hidden = false;
   wrap.scrollTop = 0;
   /** @type {HTMLElement | null} */ (wrap.querySelector('#aps-page-title'))?.focus({ preventScroll: true });
@@ -401,21 +505,29 @@ export function showDiscover(win) {
 function onDiscoverClick(win, e) {
   const el = e.target instanceof Element ? e.target : null;
   if (!el) return;
-  const cat = /** @type {HTMLElement | null} */ (el.closest('.aps-cat'));
-  if (cat) return chooseCategory(win, cat.dataset.cat || 'all');
   const all = /** @type {HTMLElement | null} */ (el.closest('.aps-see-all'));
   if (all) {
     chooseCategory(win, all.dataset.cat || 'all');
     /** @type {HTMLElement | null} */ (win.querySelector(`#aps-cats .aps-cat[data-cat="${all.dataset.cat}"]`))?.focus();
     return;
   }
+  const chip = /** @type {HTMLElement | null} */ (el.closest('.aps-chip'));
+  if (chip) return chooseCategory(win, chip.dataset.cat || 'all');
+  const dot = /** @type {HTMLElement | null} */ (el.closest('.aps-ft-dot'));
+  if (dot) {
+    _featured = Number(dot.dataset.ft) || 0;
+    renderResults(win);
+    /** @type {HTMLElement | null} */ (win.querySelector(`.aps-ft-dot[data-ft="${_featured}"]`))?.focus();
+    return;
+  }
+  if (el.closest('[data-aps-own]')) return _on.ownApp?.();
   if (el.closest('#cw-catalog-clear-filters')) {
     _cat = 'all';
     markCategory(win);
     return setSearch(win, '');
   }
   if (el.closest('.aps-back')) return closeAppPage(win);
-  const link = /** @type {HTMLElement | null} */ (el.closest('.aps-card-link'));
+  const link = /** @type {HTMLElement | null} */ (el.closest('.aps-card-link, .aps-ft-more'));
   if (link) {
     e.preventDefault();
     return openAppPage(win, link.dataset.appId || '');
@@ -444,7 +556,6 @@ export function bindDiscover(win) {
     clearTimeout(timer);
     timer = setTimeout(() => renderResults(win), SEARCH_MS);
   });
-  root.querySelector('#btn-cw-own-app')?.addEventListener('click', () => _on.ownApp?.());
 }
 
 /** Forgets the page's choices (tests). */
@@ -456,6 +567,7 @@ export function _resetStoreForTesting() {
   _listScroll = 0;
   _trail = [];
   _pageFromList = false;
+  _featured = -1;
   _data = { apps: [], containers: [], updates: null, canManage: false, asks: [] };
   _on = {};
 }

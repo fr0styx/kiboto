@@ -391,6 +391,8 @@ function sync() {
   // only real changes: rewriting the same value would wake the observer again
   if (back && back.hidden !== !page) back.hidden = !page;
   document.body.classList.toggle('phone-page-open', Boolean(page));
+  // a page with a bar of its own at the bottom (App Center: data-own-tabs) stands in for the tabs
+  document.body.classList.toggle('phone-own-tabs', Boolean(page && page.dataset.ownTabs));
   adoptWidgets(true); // the widget layer may be drawn after the shell
   if (page) awaitingPage = 0;
   const opening = !page && Date.now() < awaitingPage;

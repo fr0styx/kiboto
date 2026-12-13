@@ -46,9 +46,9 @@ body.phone-shell .file-manager-window { background-color: var(--bg); backdrop-fi
 :root body.phone-shell .smart-modal-window:not(#copy-toast),
 :root body.phone-shell #folder-browser-modal .smart-modal-window,
 :root body.phone-shell #setup-wizard-modal .smart-modal-window {
-  bottom: calc(61px + env(safe-area-inset-bottom, 0px)) !important;
+  bottom: var(--phone-page-bottom, calc(61px + env(safe-area-inset-bottom, 0px))) !important;
   height: auto !important;
-  max-height: calc(100dvh - 109px - env(safe-area-inset-bottom, 0px)) !important;
+  max-height: var(--phone-page-max, calc(100dvh - 109px - env(safe-area-inset-bottom, 0px))) !important;
 }
 /* Add a person too: its backdrop lay over the tabs at their own z-index, so no tab could be tapped
    (a tab tapped over a dialog closes it and opens the tab, phone-shell.js) */

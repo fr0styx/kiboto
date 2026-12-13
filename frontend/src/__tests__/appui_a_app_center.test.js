@@ -1,5 +1,6 @@
 /**
- * appui-a: App Center's tabs (Discover · Installed · Settings, each with its address), Discover (search,
+ * appui-a: App Center's places (Discover · Installed · Updates · Settings, each with its address; a sidebar
+ * since appcv-a), Discover (search,
  * categories beside the apps, the focus kept on what was chosen), the cards' one button, the app's page
  * (what it can reach in sentences, "For experts" folded), an install's progress after its dialog was
  * closed, and what a read-only account is shown.
@@ -96,40 +97,43 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('the tabs', () => {
-  it('are a tablist; choosing one marks it, shows its panel and sets its address; arrows move along', () => {
+const side = (id) => $(`.aps-side .aps-nav[data-aps-tab="${id}"]`);
+
+describe('the places (a sidebar, appcv-a)', () => {
+  it('are the sidebar; choosing one marks it as current, shows its panel and sets its address', () => {
     cm.initContainersManager();
     cm.openContainersManager();
-    const bar = $('.aps-tabs');
-    expect(bar.getAttribute('role')).toBe('tablist');
-    const tab = (id) => $(`#aps-tab-${id}`);
+    expect($('.aps-tabs')).toBeNull(); // no tabs on top any more
+    expect([...document.querySelectorAll('.aps-side .aps-nav[data-aps-tab]')].map((b) => b.dataset.apsTab)).toEqual([
+      'discover',
+      'installed',
+      'updates',
+      'settings',
+    ]);
     // the first opening shows Installed, as before (the maintenance header is Installed's alone)
-    expect(tab('installed').getAttribute('aria-selected')).toBe('true');
-    expect(tab('installed').tabIndex).toBe(0);
-    expect(tab('discover').tabIndex).toBe(-1);
+    expect(side('installed').getAttribute('aria-current')).toBe('page');
+    expect(side('discover').hasAttribute('aria-current')).toBe(false);
     expect($('#aps-installed .containers-telemetry-header')).not.toBeNull();
     expect($('#aps-discover .containers-telemetry-header')).toBeNull();
-    tab('discover').click();
+    side('discover').click();
     expect(window.location.hash).toBe('#/apps/catalog');
-    expect(tab('discover').getAttribute('aria-selected')).toBe('true');
+    expect(side('discover').getAttribute('aria-current')).toBe('page');
+    expect($('#aps-phonebar [data-aps-tab="discover"]').getAttribute('aria-current')).toBe('page'); // the phone's bar too
     expect($('#aps-discover').hidden).toBe(false);
     expect($('#aps-installed').hidden).toBe(true);
-    tab('discover').focus();
-    tab('discover').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    expect(document.activeElement).toBe(tab('installed'));
-    expect(window.location.hash).toBe('#/apps/installed');
-    tab('installed').dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-    expect(tab('settings').getAttribute('aria-selected')).toBe('true');
+    side('updates').click();
+    expect(window.location.hash).toBe('#/apps/updates');
+    expect($('#aps-updates').hidden).toBe(false);
+    expect($('#aps-updates .aps-upd-h')?.textContent).toBe('Updates');
+    side('settings').click();
+    expect(currentTabOf()).toBe('settings');
     expect(window.location.hash).toBe('#/apps/settings');
-    tab('settings').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
-    expect(currentTabOf()).toBe('discover');
-    tab('discover').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); // not a move
-    expect(currentTabOf()).toBe('discover');
   });
 
   it('go through the router: each address opens its tab, so Back lands on the tab before', () => {
     expect(routeFromHash('#/apps/installed')).toBe('apps/installed');
     expect(routeFromHash('#/apps/settings')).toBe('apps/settings');
+    expect(routeFromHash('#/apps/updates')).toBe('apps/updates');
     expect(routeFromHash('#/apps/app/jellyfin')).toBe('apps/app');
     expect(argFromHash('#/apps/app/jellyfin')).toBe('jellyfin');
     expect(routeFromHash('#/apps/app')).toBeNull(); // a page needs its app
@@ -139,11 +143,13 @@ describe('the tabs', () => {
     expect(dayFromHash('#/calendar/2026-12-24')).toBe('2026-12-24');
     cm.initContainersManager();
     cm.openContainersManager();
-    $('#aps-tab-settings').click();
+    side('settings').click();
     // the browser's Back: the address before comes back and the router opens it
     expect(openRoute('#/apps/installed')).toBe(true);
     expect(currentTabOf()).toBe('installed');
     expect($('#aps-installed').hidden).toBe(false);
+    expect(openRoute('#/apps/updates')).toBe(true);
+    expect($('#aps-updates').hidden).toBe(false);
     expect(openRoute('#/apps/settings')).toBe(true);
     expect($('#aps-settings').hidden).toBe(false);
     // the window opened later again shows the tab chosen last
@@ -155,7 +161,7 @@ describe('the tabs', () => {
     document.body.classList.add('phone-shell');
     try {
       await openDiscover();
-      $('#aps-tab-settings').click();
+      $('#aps-phonebar [data-aps-tab="settings"]').click(); // App Center's own bar at the bottom
       expect(window.location.hash).toBe('#/apps/settings'); // replaced, not added: the shell owns Back
       const page = /** @type {any} */ (win());
       expect(page.pageBack()).toBe(true);
@@ -170,7 +176,7 @@ describe('the tabs', () => {
   it('every new place is for those who may see apps', () => {
     const reader = { scopes: ['containers:read'] };
     const member = { scopes: ['shares:read', 'system:view'] };
-    for (const r of ['apps/installed', 'apps/settings', 'apps/app']) {
+    for (const r of ['apps/installed', 'apps/updates', 'apps/settings', 'apps/app']) {
       expect(canOpen(r, reader)).toBe(true);
       expect(canOpen(r, member)).toBe(false);
     }
@@ -187,7 +193,6 @@ describe('Discover', () => {
       b.querySelector('.aps-cat-count')?.textContent,
     ]);
     expect(cats).toEqual([
-      ['all', '4'],
       ['media', '2'],
       ['automation', '1'],
       ['other', '1'],
@@ -197,7 +202,8 @@ describe('Discover', () => {
     media.click();
     expect(document.activeElement).toBe(media); // the same button: the row was not drawn again
     expect(media.getAttribute('aria-pressed')).toBe('true');
-    expect($('#aps-cats .aps-cat[data-cat="all"]').getAttribute('aria-pressed')).toBe('false');
+    expect($('#aps-chips .aps-chip[data-cat="media"]').getAttribute('aria-pressed')).toBe('true'); // a phone's chip too
+    expect($('#aps-chips .aps-chip[data-cat="all"]').getAttribute('aria-pressed')).toBe('false');
     const names = () => [...document.querySelectorAll('#aps-results .aps-card-link')].map((a) => a.textContent);
     expect(names()).toEqual(['Jellyfin', 'Plex']);
   });
@@ -220,7 +226,7 @@ describe('Discover', () => {
     await vi.waitFor(() => expect($('#cw-catalog-clear-filters')).not.toBeNull());
     $('#cw-catalog-clear-filters').click();
     expect(input.value).toBe('');
-    expect(document.querySelectorAll('#aps-results .aps-row').length).toBe(3); // a row per category
+    expect(document.querySelectorAll('#aps-results .aps-row:not(.aps-start)').length).toBe(3); // a row per category
   });
 
   it('the first page is a row per category, six apps each and "See all" for the rest', async () => {
@@ -229,7 +235,7 @@ describe('Discover', () => {
       ...Array.from({ length: 7 }, (_, i) => ({ id: `m${i}`, name: `Media ${i}`, category: 'media', image: `m/${i}` })),
     ];
     await openDiscover();
-    const row = $('#aps-results .aps-row');
+    const row = $('#aps-results .aps-row[aria-labelledby="aps-row-media"]');
     expect(row.querySelectorAll('.aps-card')).toHaveLength(store.ROW_APPS);
     const all = /** @type {HTMLElement} */ (row.querySelector('.aps-see-all'));
     expect(all.textContent).toBe('See all 9');
@@ -295,7 +301,7 @@ describe("an app's page", () => {
     expect(document.activeElement).toBe($('#aps-page-title'));
     expect(page.querySelector('.aps-hero-name')?.textContent).toBe('Jellyfin');
     expect(page.querySelector('.aps-hero-meta')?.textContent).toBe('Media & streaming · Checked by Kiboto');
-    expect(page.querySelectorAll('.aps-hero-act .is-primary')).toHaveLength(1);
+    expect(page.querySelectorAll('.aps-hero-act .aps-act')).toHaveLength(1);
     expect([...page.querySelectorAll('h3')].map((h) => h.textContent)).toEqual([
       'About',
       'What it can reach',
@@ -471,7 +477,8 @@ describe('roles', () => {
     await openDiscover();
     expect(win().classList.contains('cw-readonly')).toBe(true);
     expect(document.querySelectorAll('#aps-results .btn-deploy-app')).toHaveLength(0);
-    expect(document.querySelector('#aps-discover [data-aps-manage] #btn-cw-own-app')).not.toBeNull(); // hidden by CSS
+    expect(document.querySelector('.aps-side #btn-cw-own-app[data-aps-manage]')).not.toBeNull(); // hidden by CSS
+    expect(document.querySelector('#aps-discover .aps-ph-add[data-aps-manage]')).not.toBeNull();
     $('#aps-results .aps-card-link[data-app-id="jellyfin"]').click();
     const page = $('#aps-page-wrap');
     expect(page.querySelector('.btn-deploy-app')).toBeNull();
@@ -498,17 +505,19 @@ describe('roles', () => {
 });
 
 describe('the phone', () => {
-  it('tabs fill the width with 44 px targets; categories are one row that scrolls sideways', () => {
+  it('App Center has its own bar at the bottom with 44 px targets; categories are chips that scroll sideways', () => {
     const css = fs.readFileSync(path.resolve(__dirname, '../styles/apps-store-lazy.css'), 'utf8');
     const phone = css.slice(css.indexOf('@media (max-width: 600px)'));
-    expect(phone).toMatch(/\.aps-tab \{ flex: 1 1 0; min-height: 44px;/);
-    expect(phone).toMatch(/\.aps-cats \{[^}]*flex-direction: row;[^}]*overflow-x: auto;/);
-    expect(phone).toMatch(/\.aps-cat \{[^}]*min-height: 44px;/);
-    expect(phone).toMatch(/\.aps-act \{ min-height: 44px; \}/);
-    expect(phone).toMatch(/\.aps-own-label, \.aps-own-note \{ position: absolute;/); // only search + categories
-    // on a desktop the categories are a list at the side: no sideways scrollbar
+    expect(phone).toMatch(/\.aps-side \{ display: none; \}/);
+    expect(phone).toMatch(/\.aps-phonebar \{ display: grid;[^}]*grid-template-columns: repeat\(4, 1fr\);/);
+    expect(phone).toMatch(/\.aps-chips \{[^}]*overflow-x: auto;/);
+    expect(phone).toMatch(/\.aps-chip \{[^}]*min-height: 44px;/);
+    expect(phone).toMatch(/\.aps-pill \{ min-height: 44px;/); // every card's button
+    expect(css).toMatch(/body\.phone-own-tabs \.phone-tabs \{ display: none; \}/); // the shell's own bar steps aside
+    // on a desktop the categories are a list in the sidebar; the chips are a phone's
     const desk = css.slice(0, css.indexOf('@media (max-width: 600px)'));
     expect(desk).toMatch(/\.aps-cats \{ display: flex; flex-direction: column;/);
+    expect(desk).toMatch(/\.aps-chips \{ display: none; \}/);
     expect(desk).not.toMatch(/!important|#[0-9a-f]{3,8}\b/i);
   });
 });

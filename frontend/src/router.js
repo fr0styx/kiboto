@@ -1,5 +1,5 @@
 /**
- * Deep links (UX-4): #/apps, #/apps/catalog (App Center's tabs: also #/apps/installed, #/apps/settings and an
+ * Deep links (UX-4): #/apps, #/apps/catalog (App Center's places: also #/apps/installed, #/apps/updates, #/apps/settings and an
  * app's page #/apps/app/<id>), #/files, #/photos, #/videos, #/storage, #/shares, #/backup,
  * #/users, #/network, #/power, #/ai, #/vms, #/settings open the one place that does that job; the sidebar's
  * names since SET-18 too: #/people, #/folders, #/kib, #/away, #/notifications, #/security, #/general;
@@ -14,6 +14,7 @@ export const ROUTES = {
   apps: () => window.openContainersManager?.(),
   'apps/catalog': () => window.openContainersManager?.({ view: 'catalog' }),
   'apps/installed': () => window.openContainersManager?.({ view: 'installed' }),
+  'apps/updates': () => window.openContainersManager?.({ view: 'updates' }),
   'apps/settings': () => window.openContainersManager?.({ view: 'settings' }),
   'apps/app': (id) => window.openContainersManager?.({ view: 'app', id }),
   files: () => window.openFileManager?.(),

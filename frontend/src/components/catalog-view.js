@@ -5,6 +5,7 @@
 import { t } from '../i18n.js';
 import { signedUrl } from '../signed-url.js';
 import { html } from '../html.js';
+import { catSvg } from './apps-icons.js';
 
 /** Categories in display order: [id, translation key, English label, emoji] */
 export const CATALOG_CATEGORIES = [
@@ -113,11 +114,12 @@ export function logoSrc(url) {
   return /^https?:\/\//i.test(url || '') ? `/api/docker/catalog/logo?url=${encodeURIComponent(url)}` : url || '';
 }
 
-/** The app's logo, or its category's sign when it has none (or the logo does not load). */
+/** The app's logo, or its category's sign when it has none (or the logo does not load). The sign
+ *  sits on the tile's colours (apps-store-lazy.css .aps-tile[data-cat]). */
 export function appLogoHtml(app) {
-  const icon = categoryIcon(app && app.category);
+  const icon = catSvg(categoryOf(app), 'aps-logo-ic');
   return app && app.logo
-    ? html`<img src="${signedUrl(logoSrc(app.logo))}" alt="" loading="lazy" data-img-fallback="hide-show-next:inline" /><span class="aps-logo-sign aps-logo-spare">${icon}</span>`
+    ? html`<img src="${signedUrl(logoSrc(app.logo))}" alt="" loading="lazy" data-img-fallback="hide-show-next:flex" /><span class="aps-logo-sign aps-logo-spare">${icon}</span>`
     : html`<span class="aps-logo-sign">${icon}</span>`;
 }
 
@@ -140,20 +142,28 @@ export function notCheckedHtml(app) {
 }
 
 /** The card's one button for what the app is to this machine: Install, Open, Update, or the install
- *  under way; none for someone who can't install. */
-export function cardActionHtml(app, { action = 'install', openUrl = '', pct = 0 } = {}) {
+ *  under way with its progress filling the pill; none for someone who can't install. Soft pills, as
+ *  the board: Install in the accent's colour, Open plain, Update amber. `big`: the Featured card's. */
+export function cardActionHtml(app, { action = 'install', openUrl = '', pct = 0, big = false } = {}) {
   const name = app.name || app.id;
+  const size = big ? ' is-big' : '';
   if (action === 'open' && openUrl)
-    return html`<a class="btn-pill-toggle aps-act catalog-open" href="${openUrl}" target="_blank" rel="noopener noreferrer" aria-label="${t('apps.open_name', 'Open {name}', { name })}">${t('apps.open', 'Open')}</a>`;
+    return html`<a class="aps-pill aps-act catalog-open${size}" href="${openUrl}" target="_blank" rel="noopener noreferrer" aria-label="${t('apps.open_name', 'Open {name}', { name })}">${t('apps.open', 'Open')}</a>`;
   if (action === 'open' || action === 'show')
-    return html`<button type="button" class="btn-pill-toggle aps-act aps-act-show" data-appid="${app.id}" aria-label="${t('aps.open_installed', 'Open {name} in Installed', { name })}" title="${t('aps.open_installed_hint', 'It is stopped or has no web page: see it in Installed')}" data-i18n-title="aps.open_installed_hint">${t('apps.open', 'Open')}</button>`;
+    return html`<button type="button" class="aps-pill aps-act aps-act-show${size}" data-appid="${app.id}" aria-label="${t('aps.open_installed', 'Open {name} in Installed', { name })}" title="${t('aps.open_installed_hint', 'It is stopped or has no web page: see it in Installed')}" data-i18n-title="aps.open_installed_hint">${t('apps.open', 'Open')}</button>`;
   if (action === 'update')
-    return html`<button type="button" class="btn-pill-toggle aps-act aps-act-update" data-appid="${app.id}" aria-label="${t('aps.update_named', 'Update {name}', { name })}">${t('dkt.update_badge', 'Update')}</button>`;
+    return html`<button type="button" class="aps-pill aps-act aps-act-update${size}" data-appid="${app.id}" aria-label="${t('aps.update_named', 'Update {name}', { name })}">${t('dkt.update_badge', 'Update')}</button>`;
   if (action === 'installing')
-    return html`<button type="button" class="btn-pill-toggle aps-act aps-act-installing" data-appid="${app.id}" aria-label="${t('aps.installing_named', 'Installing {name}: {pct}%. Show its progress', { name, pct })}">${t('aps.installing', 'Installing… {pct}%', { pct })}</button>`;
+    return html`<button type="button" class="aps-pill aps-act aps-act-installing${size}" data-appid="${app.id}" data-pct="${String(pct)}" aria-label="${t('aps.installing_named', 'Installing {name}: {pct}%. Show its progress', { name, pct })}"><span class="aps-pill-fill" aria-hidden="true"></span><span class="aps-pill-words">${t('aps.installing', 'Installing… {pct}%', { pct })}</span></button>`;
   if (action === 'install')
-    return html`<button type="button" class="btn-pill-toggle is-primary aps-act btn-deploy-app" data-appid="${app.id}" aria-label="${t('aps.install_named', 'Install {name}', { name })}">${t('catalog.install', 'Install')}</button>`;
+    return html`<button type="button" class="aps-pill aps-act aps-act-install btn-deploy-app${size}" data-appid="${app.id}" aria-label="${t('aps.install_named', 'Install {name}', { name })}">${t('catalog.install', 'Install')}</button>`;
   return '';
+}
+
+/** Fills each install pill to its percent (a custom property: the page carries no inline styles). */
+export function fillPills(root) {
+  for (const el of /** @type {NodeListOf<HTMLElement>} */ (root ? root.querySelectorAll('[data-pct]') : []))
+    el.style.setProperty('--aps-pct', `${Math.max(0, Math.min(100, Number(el.dataset.pct) || 0))}%`);
 }
 
 /** One app card: logo, name, one line about it, the "Not checked" mark where it applies and one
@@ -162,7 +172,7 @@ export function cardActionHtml(app, { action = 'install', openUrl = '', pct = 0 
 export function catalogCardHtml(app, opts = {}) {
   return html`
     <article class="catalog-app-card aps-card${opts.action === 'open' || opts.action === 'show' || opts.action === 'update' ? ' is-installed' : ''}" data-app-id="${app.id}">
-      <span class="aps-card-logo" aria-hidden="true">${appLogoHtml(app)}</span>
+      <span class="aps-card-logo aps-tile" data-cat="${categoryOf(app)}" aria-hidden="true">${appLogoHtml(app)}</span>
       <div class="aps-card-text">
         <a class="aps-card-link" href="#/apps/app/${encodeURIComponent(app.id || '')}" data-app-id="${app.id}">${app.name || app.id}</a>
         <p class="aps-card-tag">${app.description || ''}</p>

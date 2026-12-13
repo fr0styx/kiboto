@@ -127,7 +127,8 @@ describe('the Apps window: a simple view, and Docker details per person (SET-25 
       'utf8'
     );
     const head = src.slice(src.indexOf('<div class="aps-head">'));
-    expect(head.indexOf('id="aps-search"')).toBeLessThan(head.indexOf('id="aps-cats"'));
+    expect(head.indexOf('id="aps-search"')).toBeGreaterThan(-1);
+    expect(head.indexOf('id="aps-search"')).toBeLessThan(head.indexOf('id="aps-chips"')); // a phone: search, then chips
   });
 
   it("a stack's apps sit together and say which stack they are in", async () => {

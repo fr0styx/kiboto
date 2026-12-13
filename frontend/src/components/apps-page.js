@@ -214,7 +214,7 @@ export function appPageHtml(app, state = {}) {
   return html`<div class="aps-page" data-app-id="${app.id}">
     <button type="button" class="aps-back"><span aria-hidden="true">‹</span> ${state.backLabel || t('aps.back', 'Back')}</button>
     <header class="aps-hero">
-      <span class="aps-hero-logo" aria-hidden="true">${appLogoHtml(app)}</span>
+      <span class="aps-hero-logo aps-tile" data-cat="${categoryOf(app)}" aria-hidden="true">${appLogoHtml(app)}</span>
       <div class="aps-hero-text">
         <h2 class="aps-hero-name" id="aps-page-title" tabindex="-1">${app.name || app.id}</h2>
         <p class="aps-hero-meta">${metaText(app)}</p>

@@ -10,6 +10,18 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 - Security: hardened path confinement across avatars, file versions, pool imports, snapshot metadata, key rotation notes, and VM subvolumes; defaulted `atomic_write_text()` to owner-only (`0600`); sanitized log values; stopped returning raw exception messages from notification/storage/off-site endpoints; and tightened lazy Management section dispatch and avatar preview URL validation.
 - Dependencies: updated bundled rclone to `v1.76.1` (Go 1.27.5 & `pkg/sftp` security fixes) and pinned Node.js to `26.15.0`.
 
+App Center: the list of categories no longer stays empty when the catalog finished loading before Discover was opened.
+
+#### Changed
+
+App Center: Discover, Installed, Updates and Settings are now a sidebar, with the categories and their counts under Discover and "Add your own app" at its foot; on a phone App Center has its own bar at the bottom.
+
+App Center: Discover opens on a Featured app of the week, a few picks to start with, and a row per category, with soft buttons and the number of apps in the search.
+
+#### New
+
+App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
+
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private
 

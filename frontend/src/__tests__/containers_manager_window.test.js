@@ -279,18 +279,19 @@ describe('Dedicated Containers Window & Desktop Icon Suite', () => {
     expect(win.style.display).toBe('flex');
   });
 
-  it('Discover, Installed and Settings are tabs: the catalog toggle is gone and the header is Installed’s (appui-a)', () => {
+  it('Discover, Installed, Updates and Settings are places in the sidebar: the catalog toggle is gone and the header is Installed’s (appcv-a)', () => {
     initContainersManager();
     expect(document.getElementById('btn-cw-catalog')).toBeNull();
     expect(document.getElementById('cw-docker-catalog-wrap')).toBeNull();
     const installed = document.getElementById('aps-installed');
     expect(installed.querySelector('.containers-telemetry-header')).not.toBeNull();
     expect(installed.querySelector('.cw-docker-table-wrap')).not.toBeNull();
-    document.getElementById('aps-tab-discover').click();
+    const place = (id) => /** @type {HTMLElement} */ (document.querySelector(`.aps-side [data-aps-tab="${id}"]`));
+    place('discover').click();
     expect(installed.hidden).toBe(true);
     expect(document.getElementById('aps-discover').hidden).toBe(false);
-    expect(document.getElementById('aps-tab-discover').getAttribute('aria-selected')).toBe('true');
-    document.getElementById('aps-tab-installed').click();
+    expect(place('discover').getAttribute('aria-current')).toBe('page');
+    place('installed').click();
     expect(installed.hidden).toBe(false);
     expect(document.getElementById('aps-discover').hidden).toBe(true);
   });
