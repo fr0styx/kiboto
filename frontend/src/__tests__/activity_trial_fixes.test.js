@@ -93,9 +93,12 @@ describe('a device in the reader’s language', () => {
     expect(li.querySelector('.actlog-facts').textContent).toContain('Firefox unter Windows');
     expect(li.querySelector('.actlog-json').textContent).toContain('"device": "Firefox on Windows"'); // as stored
     expect(whoLine({ ...row, device: '' })).toBe('alex · 192.0.2.4');
-    expect(entryRow({ ...row, device: '' }, { actions: false }).querySelector('.actlog-facts').textContent).toContain(
-      '—'
-    );
+    expect(
+      entryRow({ ...row, device: '', address: '' }, { actions: false }).querySelector('.actlog-facts').textContent
+    ).toContain('—');
+    // the facts say where in words; the address itself is only under an administrator's Technical details
+    expect(li.querySelector('.actlog-facts').textContent).not.toContain('192.0.2.4');
+    expect(li.querySelector('.actlog-json').textContent).toContain('192.0.2.4');
     expect(
       signinSentence({
         event_type: 'auth.login.new_device',
@@ -223,9 +226,9 @@ describe('My activity', () => {
     expect(js).toContain(en['actv.mine_what']); // the fallback is the English text
   });
 
-  it('its intro and the "This wasn’t me" text keep a space from what follows; tags keep their spelling', () => {
+  it('its line keeps a space from the tools after it; tags keep their spelling', () => {
     const css = fs.readFileSync(path.resolve(SRC, 'styles/activity-lazy.css'), 'utf8');
-    expect(css).toMatch(/\.actlog--mine > \.kb-sub, \.actlog-notme > \.kb-sub \{ margin: 0 0 10px; \}/);
+    expect(css).toMatch(/\.actapp-line \{ margin-right: auto;/);
     expect(css).toMatch(/\.actlog \.kb-tag--plain \{ text-transform: none; \}/);
     expect(en['actlog.cat.signins']).toBe('Sign-ins');
   });

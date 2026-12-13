@@ -10,10 +10,12 @@
  */
 import { t } from '../i18n.js';
 import { html } from '../html.js';
+import { setClockPrefs } from '../format.js';
 import { wireTablist } from './tab-a11y.js';
 import { makeDraggable, bringToFront } from './dock.js';
 import { maySeeActivity, renderActivityLog } from './activity-log.js';
 import { myPrefs, renderMyActivity, roleName } from './my-activity.js';
+import { svgIcon } from './activity-rows.js';
 import '../styles/activity-lazy.css';
 
 export const WIN_ID = 'activity-window';
@@ -72,12 +74,17 @@ function ensureWindow() {
         <div class="os-window-controls">${ctl('min', 'min-btn', 'window.minimize', 'Minimize')}${ctl('close', 'close-btn', 'diagnostics.close_btn', 'Close')}</div>
       </div>
       <div class="actapp-bar">
+        <button type="button" class="actapp-back" data-actw="back" hidden aria-label="${t('actv.back', 'Back')}" data-i18n-aria-label="actv.back">${svgIcon('back')}</button>
+        <span class="actapp-ptitle" aria-hidden="true">${title()}</span>
+        <span class="actapp-heading" data-actapp-heading hidden>${t('actv.settings', 'Settings')}</span>
         <nav class="actapp-tabs" role="tablist" aria-label="${t('actapp.views', 'Whose activity')}" data-i18n-aria-label="actapp.views">
           <button type="button" class="actapp-tab" role="tab" data-actapp-view="mine" data-tab-target="actapp-pane-mine" aria-selected="false">${t('account.my_activity', 'My activity')}</button>
           <button type="button" class="actapp-tab" role="tab" data-actapp-view="all" data-tab-target="actapp-pane-all" aria-selected="false">${t('actv.household', 'Household')}</button>
         </nav>
-        <button type="button" class="btn-pill-toggle actapp-back" data-actw="back" hidden>${t('actv.back', 'Back')}</button>
-        <button type="button" class="btn-pill-toggle actapp-gear" data-actw="settings" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg> ${t('actv.settings', 'Settings')}</button>
+        <div class="actapp-tools" data-actapp-tools="mine" hidden></div>
+        <div class="actapp-tools" data-actapp-tools="all" hidden></div>
+        <div class="actapp-tools" data-actapp-tools="settings" hidden></div>
+        <button type="button" class="actapp-gear" data-actw="settings" aria-pressed="false" aria-label="${t('actv.settings_of', 'Activity settings')}" data-i18n-aria-label="actv.settings_of" title="${t('actv.settings_of', 'Activity settings')}" data-i18n-title="actv.settings_of">${svgIcon('gear')}</button>
       </div>
       <div class="actapp-body">
         <section class="actapp-view" id="actapp-pane-mine" data-actapp-pane="mine" role="tabpanel" hidden>
@@ -120,6 +127,19 @@ function ensureWindow() {
   return win;
 }
 
+/** The person's clock (12 or 24 hours, their zone) from their account, before anything is drawn:
+ *  the first times had come out in the browser's style and changed after a reload. */
+export function settleClock(user = /** @type {any} */ (globalThis).kibotoUser) {
+  const p = (user && (user.preferences || user.user?.preferences)) || null;
+  if (!p) return false;
+  const zone = !p.timezone || p.timezone === 'auto' ? '' : p.timezone;
+  setClockPrefs(zone, p.clock_format || '');
+  return true;
+}
+
+/** Whether the phone's own page bar is showing (it has its own ‹ Back). */
+const onPhone = () => document.body.classList.contains('phone-shell');
+
 /** Shows one view (or Settings), drawing it the first time; returns the view shown. */
 export function showView(win, asked) {
   const views = viewsFor();
@@ -127,8 +147,14 @@ export function showView(win, asked) {
   if (view !== 'settings') win.dataset.last = view;
   win.dataset.view = view;
   const tabs = /** @type {HTMLElement} */ (win.querySelector('.actapp-tabs'));
-  tabs.hidden = views.length < 2 || view === 'settings'; // someone who sees only their own needs no tabs
-  /** @type {HTMLElement} */ (win.querySelector('[data-actw="back"]')).hidden = view !== 'settings';
+  tabs.hidden = view === 'settings';
+  tabs.classList.toggle('is-single', views.length < 2); // someone who sees only their own: one heading
+  // one Back on a phone: its page bar has one already (the sheet's rule lost to the button's own display)
+  /** @type {HTMLElement} */ (win.querySelector('[data-actw="back"]')).hidden = view !== 'settings' || onPhone();
+  /** @type {HTMLElement} */ (win.querySelector('[data-actapp-heading]')).hidden = view !== 'settings';
+  win.querySelectorAll('[data-actapp-tools]').forEach((el) => {
+    /** @type {HTMLElement} */ (el).hidden = /** @type {HTMLElement} */ (el).dataset.actappTools !== view;
+  });
   const gear = /** @type {HTMLElement} */ (win.querySelector('[data-actw="settings"]'));
   gear.hidden = view === 'settings';
   gear.setAttribute('aria-pressed', view === 'settings' ? 'true' : 'false');
@@ -145,12 +171,21 @@ export function showView(win, asked) {
   const mount = /** @type {HTMLElement} */ (win.querySelector(`[data-actapp-mount="${view}"]`));
   if (!mount.dataset.drawn) {
     mount.dataset.drawn = '1';
+    settleClock();
     const friendly = myPrefs().times !== 'exact';
+    const tools = /** @type {HTMLElement | null} */ (win.querySelector(`[data-actapp-tools="${view}"]`));
+    const openSettings = () => showView(win, 'settings');
     if (view === 'all')
-      renderActivityLog(mount, { friendly, roleName, ...(/** @type {any} */ (win)._actFilters || {}) });
+      renderActivityLog(mount, {
+        friendly,
+        roleName,
+        tools,
+        openSettings,
+        ...(/** @type {any} */ (win)._actFilters || {}),
+      });
     else if (view === 'settings')
-      import('./activity-settings.js').then((m) => m.renderActivitySettingsPage(mount)).catch(() => {});
-    else renderMyActivity(mount, { before: openAccount });
+      import('./activity-settings.js').then((m) => m.renderActivitySettingsPage(mount, { tools })).catch(() => {});
+    else renderMyActivity(mount, { before: openAccount, tools, openSettings });
   }
   return view;
 }

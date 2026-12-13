@@ -34,6 +34,12 @@ App Center: registry sign-ins are one row under Advanced that opens their form, 
 
 Activity: installing or removing an app, adding or removing a shared folder or a person, and making a share link now say which one ("Installed Jellyfin"), and a share link says when it ends. Only names are kept, never paths, and nothing from home folders.
 
+Activity: a new look for My activity, Household and Activity settings. Each entry says who did it, with an icon per kind and a line saying the device, the place and what started it; addresses are only in an administrator's technical details.
+
+Activity: the devices signed in now are listed one per device, each with its own Sign out.
+
+Activity on phones: the filters fold behind one Filter button, with the chosen ones shown as chips.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

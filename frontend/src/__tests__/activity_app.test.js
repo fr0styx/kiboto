@@ -88,7 +88,8 @@ describe('the Activity window', () => {
   it('a family member sees only their own, even when the household is asked for', async () => {
     /** @type {any} */ (globalThis).kibotoUser = MEMBER;
     openActivityApp({ view: 'all' });
-    expect(/** @type {HTMLElement} */ (win().querySelector('.actapp-tabs')).hidden).toBe(true);
+    // one heading, My activity, and no Household tab
+    expect(/** @type {HTMLElement} */ (win().querySelector('.actapp-tabs')).classList.contains('is-single')).toBe(true);
     expect(tab('all').hidden).toBe(true);
     expect(pane('all').hidden).toBe(true);
     expect(pane('mine').hidden).toBe(false);
@@ -155,8 +156,13 @@ describe('the Activity window', () => {
     expect(document.getElementById(WIN_ID)).toBeNull();
   });
 
-  it('"This wasn\'t me" opens My account first, where the password fields are', async () => {
+  it('Change password (Needs a look) opens My account first, where the password fields are', async () => {
     /** @type {any} */ (globalThis).kibotoUser = MEMBER;
+    vi.spyOn(api, 'get').mockImplementation(async (url) =>
+      String(url).startsWith('/api/activity/mine/attention')
+        ? { new_devices: [], wrong_passwords: { key: 'w:1', count: 3, ts: 1_800_000_000, address: '10.0.0.2' } }
+        : { items: [], next: null, sessions: [] }
+    );
     const order = [];
     /** @type {any} */ (window).openManagementSection = vi.fn(async (id) => {
       order.push(id);

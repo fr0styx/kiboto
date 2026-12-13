@@ -62,7 +62,11 @@ describe('My activity opened again and again', () => {
     document.body.innerHTML = '<button id="btn-revoke-all-sessions"></button><div id="m"></div>';
     const revoke = vi.fn();
     document.getElementById('btn-revoke-all-sessions')?.addEventListener('click', revoke);
-    const get = vi.spyOn(api, 'get').mockResolvedValue({ items: [], next: null });
+    const two = [
+      { session_id_hash: 'a'.repeat(64), user_agent: 'Firefox/1 (X11; Linux)', is_current: true },
+      { session_id_hash: 'b'.repeat(64), user_agent: 'Safari/1 (iPhone)', last_active_at: 1 },
+    ];
+    const get = vi.spyOn(api, 'get').mockResolvedValue({ items: [], next: null, sessions: two });
     const del = vi.spyOn(api, 'delete').mockResolvedValue({});
     const asks = vi.spyOn(toast, 'showDangerConfirm').mockImplementation((_t, _m, ok) => {
       ok();
@@ -76,7 +80,13 @@ describe('My activity opened again and again', () => {
     /** @type {HTMLElement} */ (host.querySelector('[data-cat="signins"]')).click();
     await vi.waitFor(() => expect(lists()).toHaveLength(1));
     expect(String(lists()[0][0])).toContain('category=signins');
-    /** @type {HTMLElement} */ (host.querySelector('.actlog-notme [data-signout-others]')).click();
+    const others = await vi.waitFor(() => {
+      const b = host.querySelector('.actlog-devices [data-signout-others]');
+      if (!b) throw new Error('no devices yet');
+      return /** @type {HTMLElement} */ (b);
+    });
+    expect(host.querySelectorAll('[data-signout-others]')).toHaveLength(1);
+    others.click();
     await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1));
     expect(asks).toHaveBeenCalledTimes(1);
     expect(del).toHaveBeenCalledWith('/api/auth/sessions');

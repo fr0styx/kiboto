@@ -69,6 +69,12 @@ const signin = {
   details: { reason: 'password' },
 };
 
+/** Picks an option of a drop-down as a person does (the change event bubbles to the view). */
+function choose(select, value) {
+  select.value = value;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
 describe('activity rows', () => {
   it('names categories, triggers, results and areas', () => {
     expect(categoryLabel('storage')).toBe('Storage');
@@ -85,16 +91,24 @@ describe('activity rows', () => {
   });
 
   it('writes each store as a sentence', () => {
-    expect(entrySentence(change).text).toBe('Added a shared folder');
-    expect(entrySentence({ ...change, kind: '', area: 'network' }).text).toBe('Changed network settings');
-    expect(entrySentence({ ...change, kind: '', area: 'other' }).text).toBe('Changed something');
+    // the doer in front: "You …" in My activity, the person's name in the household's list
+    expect(entrySentence(change, { mine: true }).text).toBe('You added a shared folder');
+    expect(entrySentence(change).text).toBe('mira added a shared folder');
+    expect(entrySentence({ ...change, kind: '', area: 'network' }, { mine: true }).text).toBe(
+      'You changed network settings'
+    );
+    expect(entrySentence({ ...change, kind: '', area: 'other' }, { mine: true }).text).toBe('You changed something');
+    // "system settings" is the area's word: the sentence does not say "settings" twice
+    expect(entrySentence({ ...change, kind: '', area: 'system' }, { mine: true }).text).toBe(
+      'You changed a system setting'
+    );
     expect(entrySentence(signin).text).toContain('tomas');
     const file = entrySentence({
       source: 'file',
       kind: 'rename',
       fields: { path: '/Family/a.txt', target: '/Family/b.txt' },
     });
-    expect(file.text).toBe('Renamed: a.txt');
+    expect(file.text).toBe('Renamed a.txt');
     expect(file.more).toBe('to b.txt');
     expect(entrySentence({ source: 'file', kind: 'delete', fields: { detail: 'via SMB' } }).more).toBe('via SMB');
     const ev = entrySentence({
@@ -137,7 +151,8 @@ describe('activity rows', () => {
     expect(details.hidden).toBe(false);
     expect(line.getAttribute('aria-expanded')).toBe('true');
     expect(li.querySelector('[data-act="block"]')).not.toBeNull();
-    expect(li.querySelector('.kb-tag--crit')?.textContent).toBe('Failed');
+    expect(li.querySelector('.kb-tag--crit')).toBeNull(); // a wrong password says so itself, in amber
+    expect(li.querySelector('.actlog-ic.is-warn')).not.toBeNull();
     expect(li.querySelector('.actlog-json')?.textContent).toContain('"reason": "password"');
     line.click();
     expect(details.hidden).toBe(true);
@@ -208,22 +223,21 @@ describe('Activity screen', () => {
     const view = await renderActivityLog(host, { now: () => NOW });
     expect(host.querySelectorAll('.actlog-row')).toHaveLength(2);
     await vi.waitFor(() => expect(host.querySelector('.actlog-week')?.textContent).toContain('wrong passwords'));
-    await vi.waitFor(() =>
-      expect(host.querySelector('[data-actlog-seen]')?.textContent).toContain('file changes only')
-    );
+    await vi.waitFor(() => expect(host.querySelector('[data-actlog-seen]')?.textContent).toContain('files only'));
     expect(host.querySelector('[data-actlog-kept]')?.textContent).toContain('a year'); // 365 days, in the words My activity uses too
     // older page
     const older = /** @type {HTMLButtonElement} */ (host.querySelector('.actlog-older'));
     expect(older.hidden).toBe(false);
     older.click();
     await vi.waitFor(() => expect(host.querySelectorAll('.actlog-row')).toHaveLength(3));
-    // a face from the Who chip, then Everyone again
-    const face = await vi.waitFor(() => {
-      const b = host.querySelector('[data-who="mira"]');
-      if (!b) throw new Error('no faces yet');
-      return /** @type {HTMLElement} */ (b);
+    // a person from the Who list, then Everyone again
+    const who = await vi.waitFor(() => {
+      const b = host.querySelector('[data-who-select]');
+      if (!b) throw new Error('no people yet');
+      return /** @type {HTMLSelectElement} */ (b);
     });
-    face.click();
+    expect(host.querySelector('.actlog-faces')?.textContent).toBe('M');
+    choose(who, 'mira');
     await vi.waitFor(() => expect(String(get.mock.calls.at(-1)?.[0] || '')).toBeTruthy());
     expect(get.mock.calls.some(([u]) => String(u).includes('person=mira'))).toBe(true);
     expect(view?.filters.person).toBe('mira');
@@ -240,10 +254,10 @@ describe('Activity screen', () => {
     await vi.waitFor(() =>
       expect(post).toHaveBeenCalledWith('/api/security/ip-blocks', expect.objectContaining({ ip: '198.51.100.7' }))
     );
-    // the When and Type chips
-    /** @type {HTMLElement} */ (host.querySelector('[data-when="month"]')).click();
+    // the When list and the Kind chips
+    choose(/** @type {HTMLSelectElement} */ (host.querySelector('[data-when-select]')), 'month');
     await vi.waitFor(() =>
-      expect(host.querySelector('[data-when="month"]')?.getAttribute('aria-pressed')).toBe('true')
+      expect(/** @type {HTMLSelectElement} */ (host.querySelector('[data-when-select]')).value).toBe('month')
     );
     expect(get.mock.calls.some(([u]) => String(u).includes(`since=${NOW - SPANS.month}`))).toBe(true);
     /** @type {HTMLElement} */ (host.querySelector('[data-cat="system"]')).click();
@@ -278,7 +292,9 @@ describe('Activity screen', () => {
     expect(host.querySelector('.actlog-state.is-empty')?.textContent).toContain('Nothing today.');
     expect(get.mock.calls.some(([u]) => String(u).includes('category=files'))).toBe(true);
     /** @type {HTMLElement} */ (host.querySelector('[data-state-act]')).click(); // look further back
-    await vi.waitFor(() => expect(host.querySelector('[data-when="week"]')?.getAttribute('aria-pressed')).toBe('true'));
+    await vi.waitFor(() =>
+      expect(/** @type {HTMLSelectElement} */ (host.querySelector('[data-when-select]')).value).toBe('week')
+    );
     answer = () => Promise.reject(new Error('offline'));
     await renderActivityLog(host, { now: () => NOW });
     expect(host.querySelector('.actlog-state.is-error')?.textContent).toContain('offline');
@@ -343,19 +359,28 @@ describe('My activity', () => {
     expect(/** @type {HTMLElement} */ (host.querySelector('.actlog-clear')).hidden).toBe(false);
     /** @type {HTMLElement} */ (host.querySelector('[data-cat="files"]')).click();
     await vi.waitFor(() => expect(host.querySelector('.actlog-state.is-error')?.textContent).toContain('offline'));
-    expect(CHIPS).toHaveLength(6);
+    expect(CHIPS.map(([v]) => v)).toEqual(['', 'signins', 'files', 'sharing', 'settings', 'apps', 'kib']);
     expect(await renderMyActivity(null)).toBeNull();
   });
 
-  it('"This wasn\'t me" leads to a new password; the go-buttons find My account', async () => {
+  it('Change password (wrong passwords) leads to a new password; the go-buttons find My account', async () => {
     document.body.innerHTML =
       '<input id="sec-cur-pwd"><input id="sec-new-pwd"><button id="btn-revoke-all-sessions"></button><div id="users-pane-sessions"></div><div id="m"></div>';
     const revoke = vi.fn();
     document.getElementById('btn-revoke-all-sessions')?.addEventListener('click', revoke);
-    vi.spyOn(api, 'get').mockResolvedValue({ items: [], next: null });
+    vi.spyOn(api, 'get').mockImplementation(async (url) =>
+      String(url).startsWith('/api/activity/mine/attention')
+        ? { new_devices: [], wrong_passwords: { key: 'w:1', count: 3, ts: NOW, address: '10.0.0.2' } }
+        : { items: [], next: null }
+    );
     const host = /** @type {HTMLElement} */ (document.getElementById('m'));
     await renderMyActivity(host);
-    /** @type {HTMLElement} */ (host.querySelector('[data-go="password"]')).click();
+    const go = await vi.waitFor(() => {
+      const b = host.querySelector('[data-go="password"]');
+      if (!b) throw new Error('no card yet');
+      return /** @type {HTMLElement} */ (b);
+    });
+    go.click();
     await vi.waitFor(() => expect(document.activeElement?.id).toBe('sec-cur-pwd'));
     expect(signOutOthers(document)).toBe(true);
     expect(revoke).toHaveBeenCalledTimes(1);

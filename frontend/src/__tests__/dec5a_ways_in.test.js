@@ -44,10 +44,16 @@ describe('"This wasn\'t me" lists what else signs in as the person', () => {
     const ways = () => get.mock.calls.filter(([u]) => String(u) === '/api/auth/me/ways-in');
     expect(ways()).toHaveLength(0); // nothing extra until the list is opened
     get.mockClear();
-    const box = /** @type {HTMLDetailsElement} */ (document.querySelector('.actlog-ways-box'));
-    get.mockResolvedValueOnce({ passkeys: [], tokens: [], smb: 'account' });
-    box.open = true;
-    box.dispatchEvent(new Event('toggle'));
+    expect(document.querySelector('.actlog-ways-box')).toBeNull();
+    get.mockResolvedValue({ passkeys: [], tokens: [], smb: 'account' });
+    // the devices card's link opens the list
+    document.querySelector('.actlog-mine-side')?.insertAdjacentHTML('afterbegin', '<button data-ways>x</button>');
+    /** @type {HTMLElement} */ (document.querySelector('[data-ways]')).click();
+    const box = await vi.waitFor(() => {
+      const b = document.querySelector('.actlog-ways-box');
+      if (!b) throw new Error('not open yet');
+      return /** @type {HTMLElement} */ (b);
+    });
     await vi.waitFor(() => expect(box.querySelectorAll('.actlog-way').length).toBe(1));
     expect(String(get.mock.calls[0][0])).toBe('/api/auth/me/ways-in');
     const bare = document.createElement('details');

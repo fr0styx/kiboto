@@ -106,7 +106,7 @@ describe('how long entries are kept', () => {
     document.body.append(host);
     vi.spyOn(api, 'get').mockResolvedValue({ items: [], next: null, retention: { signins: 0, files: 90, events: 90 } });
     await renderActivityLog(host);
-    expect(host.querySelector('[data-actlog-seen]')?.textContent).toBe('');
+    expect(/** @type {HTMLElement} */ (host.querySelector('[data-actlog-seen]')).hidden).toBe(true);
     expect(host.querySelector('[data-actlog-kept]')?.textContent).toContain('until they are deleted');
     vi.mocked(api.get).mockResolvedValue({ items: [], next: null, files_only: true });
     await renderActivityLog(host);

@@ -9,7 +9,7 @@ import * as toast from '../toast.js';
 import {
   atHome,
   placeWord,
-  iconOf,
+  lookOf,
   timeText,
   mergeRepeats,
   subLine,
@@ -89,14 +89,21 @@ describe('rows in plain words', () => {
     expect(placeWord('198.51.100.7')).toBe('from outside the home');
     const row = { person: 'sam', device: 'Mozilla/5.0 (X11; Linux x86_64) Firefox/120.0', address: '198.51.100.7' };
     expect(subLine(row, { mine: true })).not.toContain('198.51.100.7');
-    expect(subLine(row, { admin: true })).toContain('198.51.100.7');
+    // no row shows the address itself, an administrator's neither: it is under Technical details
+    expect(subLine(row, { admin: true })).not.toContain('198.51.100.7');
     expect(subLine(row, { mine: true, plain: true })).toBe('');
-    expect(subLine({ ...row, trigger: 'schedule', count: 3 })).toContain('Times: 3');
+    // a repeat shows once, as the count beside the time
+    expect(subLine({ ...row, trigger: 'schedule', count: 3 })).not.toContain('3');
   });
 
   it('gives each kind an icon, folders and names from paths, and friendly times today', () => {
-    expect(iconOf({ category: 'signins' })).toBe('i-key');
-    expect(iconOf({ source: 'file', category: 'files' })).toBeTruthy();
+    expect(lookOf({ category: 'signins' })).toEqual({ tint: 'signin', icon: 'signin' });
+    expect(lookOf({ source: 'file', category: 'files' }).tint).toBe('file');
+    expect(lookOf({ category: 'signins', kind: 'auth.login.new_device', device: 'Firefox on Android' })).toEqual({
+      tint: 'warn',
+      icon: 'phone',
+    });
+    expect(lookOf({ category: 'settings', result: 'refused' }).tint).toBe('crit');
     expect(folderOf('/Family/Photos/a.jpg')).toBe('Family › Photos');
     expect(nameOf('/Family/Photos/a.jpg')).toBe('a.jpg');
     expect(nameOf('')).toBe('');
@@ -142,7 +149,7 @@ describe('rows in plain words', () => {
       ts: NOW,
     };
     const li = entryRow(row, { mine: true, actions: false });
-    expect(li.querySelector('.actlog-what')?.textContent).toBe('Changed something');
+    expect(li.querySelector('.actlog-what')?.textContent).toBe('You changed something');
     expect(li.textContent).not.toContain('/api/x');
     expect(li.textContent).not.toContain('abc');
   });
@@ -174,8 +181,17 @@ describe('Household: who reads it, the week, the kinds', () => {
       ],
       names
     );
-    expect(line).toContain('Administrator');
-    expect(line).toContain('Storage admin: file changes only');
+    expect(line).toBe('Seen by admins; storage admins: files only');
+    expect(
+      seenByText(
+        [
+          { id: 'auditor', name: 'Viewer' },
+          { id: 'superadmin', name: 'Administrator' },
+          { id: 'family_helpers', name: 'Helpers' },
+        ],
+        names
+      )
+    ).toBe('Seen by admins, Viewers and Helpers');
     expect(seenByText([], names)).toBe('');
   });
 
@@ -224,7 +240,7 @@ describe('My activity', () => {
     const items = attentionItems(att);
     expect(items.map((i) => i.kind)).toEqual(['device', 'wrong']);
     expect(items[0].sub).toContain('from outside the home');
-    expect(items[1].title).toBe('Wrong passwords for your account: 4');
+    expect(items[1].title).toBe('4 wrong passwords for your account');
     expect(items[1].sub).toContain('at home');
     expect(attentionItems(att, ['s:1', 'w:2'])).toEqual([]);
     const plain = attentionItems(att, [], { plain: true });

@@ -16,10 +16,12 @@ const row = {
 };
 
 describe('Activity: an administrator password for an app change', () => {
-  it('is a sentence, not the event name, and shows the address', () => {
+  it('is a sentence, not the event name; an administrator finds the address under Technical details', () => {
     expect(entrySentence(row).text).toBe("sam gave an administrator's password for an app change");
     const li = entryRow(row, { admin: true });
     expect(li.querySelector('.actlog-what')?.textContent).not.toContain('docker.admin_password_for');
-    expect(li.querySelector('.actlog-sub')?.textContent).toContain('192.0.2.7');
+    expect(li.querySelector('.actlog-sub')?.textContent).toContain('from outside the home');
+    expect(li.querySelector('.actlog-sub')?.textContent).not.toContain('192.0.2.7');
+    expect(li.querySelector('.actlog-json')?.textContent).toContain('192.0.2.7');
   });
 });

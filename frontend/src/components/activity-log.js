@@ -12,15 +12,16 @@ import { formatDate } from '../format.js';
 import { html } from '../html.js';
 import { showToast, showDangerConfirm } from '../toast.js';
 import {
-  CATEGORIES,
-  WHEN,
   chipRow,
   drawDays,
+  faceLook,
   isAdmin,
+  keepWords,
   keptText,
   loadPlaces,
   pressChip,
   stateHtml,
+  svgIcon,
 } from './activity-rows.js';
 import { KibotoEventBus } from '../event-bus.js';
 
@@ -98,13 +99,27 @@ export function rangeLabel(f, now = Date.now() / 1000) {
 /** Who reads the household's activity, in one line: "Seen by administrators and Viewers; Storage
  *  admins: file changes only" (from GET /api/activity/options `readers`). */
 export function seenByText(readers, names) {
-  const all = (readers || []).filter((r) => !r.files_only).map((r) => names(r));
-  const files = (readers || []).filter((r) => r.files_only).map((r) => names(r));
+  // Kiboto's own roles by their people ("admins", "Viewers"); a role the household made, by its name
+  const many = {
+    superadmin: ['actv.many.superadmin', 'admins'],
+    auditor: ['actv.many.auditor', 'Viewers'],
+    storage_admin: ['actv.many.storage_admin', 'storage admins'],
+  };
+  const word = (r) => (many[r.id] ? t(many[r.id][0], many[r.id][1]) : names(r));
+  const list = (words) =>
+    words.length < 2
+      ? words.join('')
+      : t('actv.list_and', '{first} and {last}', { first: words.slice(0, -1).join(', '), last: words.at(-1) });
+  // the household's admins first, as people read it
+  const order = (r) => (r.id === 'superadmin' ? 0 : 1);
+  const all = (readers || [])
+    .filter((r) => !r.files_only)
+    .sort((a, b) => order(a) - order(b))
+    .map(word);
+  const files = (readers || []).filter((r) => r.files_only).map(word);
   if (!all.length && !files.length) return '';
-  const first = t('actv.seen_by', 'Seen by {roles}', { roles: all.join(', ') });
-  return files.length
-    ? `${first}; ${t('actv.seen_files', '{roles}: file changes only', { roles: files.join(', ') })}`
-    : first;
+  const first = t('actv.seen_by', 'Seen by {roles}', { roles: list(all) });
+  return files.length ? `${first}; ${t('actv.seen_files_only', '{roles}: files only', { roles: list(files) })}` : first;
 }
 
 /** The "This week" card's figures, in words (GET /api/activity/summary `counts`). */
@@ -123,27 +138,70 @@ export function weekFigures(c, filesOnly = false) {
 }
 
 export function weekCardHtml(counts, title = t('actv.this_week', 'This week'), filesOnly = false) {
-  const figures = weekFigures(counts, filesOnly).filter(([n], i) => i < 3 || n);
+  const figures = weekFigures(counts, filesOnly);
   if (!figures.length) return '';
   return html`<section class="actlog-week" aria-label="${title}"><h3 class="actlog-h">${title}</h3><ul>${figures.map(
     ([n, word, look]) => html`<li class="${look ? `is-${look}` : ''}"><b>${n || 0}</b> <span>${word}</span></li>`
   )}</ul></section>`;
 }
 
-/** The Kind chips: everything, each category; System only in the household view. */
+/** The Kind chips: everything, each kind (Settings includes Storage); System only in the household view. */
 export function kindChips(withSystem) {
-  const words = {
-    signins: ['actlog.cat.signins', 'Sign-ins'],
-    settings: ['actlog.cat.settings', 'Settings'],
-    files: ['actlog.cat.files', 'Files'],
-    apps: ['actlog.cat.apps', 'Apps'],
-    storage: ['actlog.cat.storage', 'Storage'],
-    system: ['actlog.cat.system', 'System'],
-  };
   return [
     ['', 'actlog.cat.any', 'Everything'],
-    ...CATEGORIES.filter((c) => withSystem || c !== 'system').map((c) => [c, ...words[c]]),
+    ['signins', 'actlog.cat.signins', 'Sign-ins'],
+    ['files', 'actlog.cat.files', 'Files'],
+    ['sharing', 'actlog.cat.sharing', 'Sharing'],
+    ['settings', 'actlog.cat.settings', 'Settings'],
+    ['apps', 'actlog.cat.apps', 'Apps'],
+    ['kib', 'actlog.cat.kib', 'Kib'],
+    ...(withSystem ? [['system', 'actlog.cat.system', 'System']] : []),
   ];
+}
+
+// the household's When: the chips' spans and the longer ones, in one drop-down
+const WHEN_ALL = [
+  ['day', 'actv.when_day', 'Today'],
+  ['week', 'actv.when_week', '7 days'],
+  ['month', 'actv.when_month', '30 days'],
+  ['quarter', 'actv.when_quarter', '90 days'],
+  ['year', 'actv.when_year', 'A year'],
+  ['all', 'actv.when_all', 'Everything kept'],
+];
+
+/** "What this list covers": what is recorded, in the household's own settings. */
+export function coversHtml({ shares = null, retention = null, filesOnly = false } = {}) {
+  const lines = [];
+  if (!filesOnly)
+    lines.push(['shield', t('actv.covers_all', 'Sign-ins, settings, apps and sharing for everyone in the household.')]);
+  if (shares) {
+    const on = shares.filter((r) => r.on && !r.private).map((r) => r.name);
+    const all = shares.filter((r) => !r.private).length;
+    lines.push([
+      'file',
+      on.length
+        ? t('actv.covers_files', 'File changes in {n} of {all} shared folders: {names}.', {
+            n: on.length,
+            all,
+            names: on.join(', '),
+          })
+        : t('actv.covers_no_files', 'No shared folder records file changes yet.'),
+    ]);
+  }
+  lines.push(['lock', t('actv.covers_homes', 'Home folders are never recorded.')]);
+  if (retention)
+    lines.push([
+      'clock',
+      t('actv.covers_kept', 'Kept {signins}; file changes and system events {files}.', {
+        signins: retention.signins ? keepWords(retention.signins) : t('actv.until_deleted', 'until deleted'),
+        files: keepWords(retention.files || 90),
+      }),
+    ]);
+  return html`<section class="actlog-covers" aria-labelledby="actlog-covers-h">
+    <h3 class="actlog-h" id="actlog-covers-h">${t('actv.covers', 'What this list covers')}</h3>
+    <ul>${lines.map(([icon, words]) => html`<li>${svgIcon(icon)}<span>${words}</span></li>`)}</ul>
+    <button type="button" class="actlog-link" data-recorded>${t('actv.change_in_settings', 'Change in Activity settings')} ›</button>
+  </section>`;
 }
 
 /** "Person: sam ×" marks for the filters that are on beyond the chips (person, address, search). */
@@ -160,25 +218,46 @@ function marksHtml(f) {
     .join('');
 }
 
-const FACE_LOOKS = ['teal', 'violet', 'amber', 'blue', 'coral', 'green'];
-
-/** The Who chip's faces: the people with the most entries (GET /api/activity/groups?by=person). */
-function facesHtml(groups, chosen) {
-  const people = (groups || []).filter((g) => g.key).slice(0, 8);
+/** The Who drop-down with the faces of the people with the most entries
+ *  (GET /api/activity/groups?by=person). */
+function whoHtml(groups, chosen) {
+  const people = (groups || []).filter((g) => g.key).slice(0, 12);
   if (!people.length) return '';
-  return html`<div class="actlog-chips actlog-who" role="group" aria-label="${t('actv.who', 'Who')}" data-i18n-aria-label="actv.who">
-    <button type="button" class="actlog-chip${chosen ? '' : ' active'}" data-who="" aria-pressed="${chosen ? 'false' : 'true'}">${t('actv.who_all', 'Everyone')}</button>
-    ${people.map(
-      (g, i) =>
-        html`<button type="button" class="actlog-chip actlog-face-chip${g.key === chosen ? ' active' : ''}" data-who="${g.key}" aria-pressed="${g.key === chosen ? 'true' : 'false'}"><span class="actlog-face is-${FACE_LOOKS[i % FACE_LOOKS.length]}" aria-hidden="true">${String(g.key).slice(0, 1).toUpperCase()}</span>${g.key}</button>`
-    )}
-  </div>`;
+  return html`<label class="actlog-select${chosen ? ' active' : ''}">
+    <span class="actlog-faces" aria-hidden="true">${people.slice(0, 3).map(
+      (g) =>
+        html`<span class="actlog-face is-${faceLook(g.key)}">${String(g.name || g.key)
+          .slice(0, 1)
+          .toUpperCase()}</span>`
+    )}</span>
+    <span class="actlog-select-l">${t('actv.who', 'Who')}:</span>
+    <select data-who-select aria-label="${t('actv.who', 'Who')}" data-i18n-aria-label="actv.who">
+      <option value="">${t('actv.who_all', 'Everyone')}</option>
+      ${people.map((g) => html`<option value="${g.key}"${g.key === chosen ? ' selected' : ''}>${g.name || g.key}</option>`)}
+    </select>
+  </label>`;
+}
+
+/** The people with entries under the filters, each with how many: Group by person. */
+function byPersonHtml(groups) {
+  const people = (groups || []).filter((g) => g.key);
+  if (!people.length) return stateHtml('empty', t('actv.none_match', 'Nothing matches these filters.'));
+  return html`<ul class="actlog-people">${people.map(
+    (g) => html`<li><button type="button" class="actlog-line" data-person-pick="${g.key}">
+      <span class="actlog-av is-${faceLook(g.key)}" aria-hidden="true">${String(g.name || g.key)
+        .slice(0, 1)
+        .toUpperCase()}</span>
+      <span class="actlog-main"><span class="actlog-what">${g.name || g.key}</span></span>
+      <span class="actlog-count">${g.count}</span>
+    </button></li>`
+  )}</ul>`;
 }
 
 /**
  * Draws the Household view into `host`.
  * @param {HTMLElement | null} host
- * @param {{ category?: string, span?: string, person?: string, friendly?: boolean, now?: () => number, roleName?: (r: any) => string }} [opts]
+ * @param {{ category?: string, span?: string, person?: string, friendly?: boolean, now?: () => number, roleName?: (r: any) => string, tools?: HTMLElement | null, openSettings?: () => void }} [opts]
+ *   `tools` is where who sees it, the search box and Download go (the window's bar).
  */
 export async function renderActivityLog(host = document.getElementById('activity-log-mount'), opts = {}) {
   if (!host) return null;
@@ -194,61 +273,78 @@ export async function renderActivityLog(host = document.getElementById('activity
   const DEFAULTS = { span: 'week', category: '', person: '', address: '', q: '' };
   const admin = isAdmin();
   const all = mayReadAll();
-  const rowOpts = { admin, full: all, friendly: Boolean(opts.friendly) };
+  const rowOpts = { admin, full: all, friendly: Boolean(opts.friendly), faces: true };
+  const tools = opts.tools || null;
+  const toolsHtml = html`<span class="actapp-pill" data-actlog-seen hidden>${svgIcon('shield')}<span></span></span>
+    <label class="actlog-search">${svgIcon('search')}<input type="search" class="actlog-q" placeholder="${t('actv.search', 'Search')}" aria-label="${t('actlog.search', 'Search the activity')}" data-i18n-aria-label="actlog.search"></label>
+    <details class="actlog-dl">
+      <summary class="actlog-btn">${svgIcon('download')}<span data-dl-label>${t('actv.download', 'Download these')}</span>${svgIcon('down', 'actlog-svg actlog-chev')}</summary>
+      <div class="actlog-dl-menu">
+        <button type="button" class="actlog-btn" data-save="csv">${t('actlog.export_csv', 'Save as CSV')}</button>
+        <button type="button" class="actlog-btn" data-save="json">${t('actlog.export_json', 'Save as JSON')}</button>
+      </div>
+    </details>`;
+  if (tools) tools.innerHTML = toolsHtml;
   host.hidden = false;
   host.classList.add('actlog', 'actlog--household');
   host.innerHTML = html`
-    <div class="actlog-top">
-      <p class="kb-sub actlog-seen" data-actlog-seen></p>
-      <details class="actlog-dl">
-        <summary class="btn-pill-toggle">${t('actv.download', 'Download these')}</summary>
-        <div class="actlog-dl-menu">
-          <button type="button" class="btn-pill-toggle" data-save="csv">${t('actlog.export_csv', 'Save as CSV')}</button>
-          <button type="button" class="btn-pill-toggle" data-save="json">${t('actlog.export_json', 'Save as JSON')}</button>
-        </div>
-      </details>
-    </div>
-    <div class="actlog-week-mount"></div>
+    ${tools ? '' : html`<div class="actlog-tools">${toolsHtml}</div>`}
     <div class="actlog-filters">
-      ${chipRow('when', t('actv.when', 'When'), WHEN, f.span)}
-      ${all ? chipRow('cat', t('actv.kind', 'Type'), kindChips(true), f.category, true) : ''}
+      <label class="actlog-select" data-when-box>
+        <span class="actlog-select-l">${t('actv.when', 'When')}:</span>
+        <select data-when-select aria-label="${t('actv.when', 'When')}" data-i18n-aria-label="actv.when">
+          ${WHEN_ALL.map(([v, key, en]) => html`<option value="${v}"${v === f.span ? ' selected' : ''}>${t(key, en)}</option>`)}
+        </select>
+      </label>
       <div class="actlog-who-mount"></div>
-      <div class="actlog-search-row">
-        <input type="search" class="tz-select-input actlog-q" placeholder="${t('actlog.search', 'Search the activity')}" aria-label="${t('actlog.search', 'Search the activity')}" data-i18n-aria-label="actlog.search">
-        <span class="actlog-marks"></span>
-        <button type="button" class="btn-pill-toggle actlog-clear" hidden>${t('actv.clear', 'Clear')}</button>
-      </div>
+      ${all ? html`<span class="actlog-fsep" aria-hidden="true"></span>${chipRow('cat', t('actv.kind', 'Type'), kindChips(true), f.category, true)}` : ''}
+      <span class="actlog-marks"></span>
+      <button type="button" class="actlog-link actlog-clear" hidden>${t('actv.clear', 'Clear')}</button>
+      <button type="button" class="actlog-link actlog-group" aria-pressed="false">${t('actv.group_person', 'Group by person')}</button>
     </div>
-    <div class="actlog-state-mount"></div>
-    <ol class="actlog-list" aria-label="${t('actv.household', 'Household')}" data-i18n-aria-label="actv.household"></ol>
-    <button type="button" class="btn-pill-toggle actlog-older" hidden>${t('actv.older', 'Show older')}</button>
-    <p class="kb-sub actlog-kept" data-actlog-kept></p>`;
+    <div class="actlog-mine-grid">
+      <div class="actlog-mine-main actlog-card">
+        <div class="actlog-state-mount"></div>
+        <ol class="actlog-list" aria-label="${t('actv.household', 'Household')}" data-i18n-aria-label="actv.household"></ol>
+        <div class="actlog-people-mount" hidden></div>
+        <div class="actlog-foot">
+          ${svgIcon('clock')}
+          <p class="actlog-kept" data-actlog-kept></p>
+          <button type="button" class="actlog-btn actlog-older" hidden>${t('actv.older', 'Show older')}</button>
+        </div>
+      </div>
+      <aside class="actlog-mine-side">
+        <div class="actlog-week-mount"></div>
+        <div class="actlog-covers-mount"></div>
+      </aside>
+    </div>`;
   const $ = (sel) => /** @type {HTMLElement} */ (host.querySelector(sel));
+  const inTools = (sel) => /** @type {HTMLElement} */ ((tools || host).querySelector(sel));
   const list = $('.actlog-list');
   const state = $('.actlog-state-mount');
   const older = /** @type {HTMLButtonElement} */ ($('.actlog-older'));
-  const q = /** @type {HTMLInputElement} */ ($('.actlog-q'));
+  const q = /** @type {HTMLInputElement} */ (inTools('.actlog-q'));
+  const people = $('.actlog-people-mount');
   const rowsByKey = new Map();
   let cursor = null;
   let ticket = 0;
+  let grouped = false;
+  let lastGroups = [];
+  const covers = { shares: null, retention: null, filesOnly: false };
+  const drawCovers = () => ($('.actlog-covers-mount').innerHTML = coversHtml(covers));
 
   function drawFilters() {
-    pressChip(host, 'when', f.span);
     pressChip(host, 'cat', f.category);
-    pressChip(host, 'who', f.person);
+    const when = /** @type {HTMLSelectElement} */ ($('[data-when-select]'));
+    when.value = f.span;
+    $('[data-when-box]').classList.toggle('active', f.span !== 'week');
+    const who = /** @type {HTMLSelectElement | null} */ (host.querySelector('[data-who-select]'));
+    if (who) who.value = f.person;
     $('.actlog-marks').innerHTML = marksHtml({
       ...f,
-      person: host.querySelector(`[data-who="${CSS.escape(f.person)}"]`) ? '' : f.person,
+      person: who && [...who.options].some((o) => o.value === f.person) ? '' : f.person,
     });
     $('.actlog-clear').hidden = Object.entries(DEFAULTS).every(([k, v]) => f[k] === v);
-    host
-      .querySelectorAll('[data-chips]')
-      .forEach((row) =>
-        row.classList.toggle(
-          'is-on',
-          Boolean(row.querySelector('.active:not([data-when="week"]):not([data-cat=""]):not([data-who=""])'))
-        )
-      );
   }
 
   async function loadWho() {
@@ -256,7 +352,15 @@ export async function renderActivityLog(host = document.getElementById('activity
       const p = activityParams({ ...f, person: '' }, now());
       p.set('by', 'person');
       const res = await api.get(`/api/activity/groups?${p}`);
-      $('.actlog-who-mount').innerHTML = facesHtml(res.groups, f.person);
+      lastGroups = (res.groups || []).map((g) => ({ ...g, name: res.names?.[g.key] || g.key }));
+      $('.actlog-who-mount').innerHTML = whoHtml(lastGroups, f.person);
+      const total = lastGroups
+        .filter((g) => !f.person || g.key === f.person)
+        .reduce((n, g) => n + (Number(g.count) || 0), 0);
+      inTools('[data-dl-label]').textContent = total
+        ? t('actv.download_n', 'Download these {n}', { n: total })
+        : t('actv.download', 'Download these');
+      if (grouped) people.innerHTML = byPersonHtml(lastGroups);
       drawFilters();
     } catch {
       $('.actlog-who-mount').innerHTML = '';
@@ -266,10 +370,29 @@ export async function renderActivityLog(host = document.getElementById('activity
   async function loadWeek() {
     try {
       const res = await api.get('/api/activity/summary');
-      $('.actlog-week-mount').innerHTML = weekCardHtml(res.counts, undefined, Boolean(res.files_only));
+      covers.filesOnly = Boolean(res.files_only);
+      $('.actlog-week-mount').innerHTML = weekCardHtml(res.counts, undefined, covers.filesOnly);
     } catch {
       $('.actlog-week-mount').innerHTML = '';
     }
+    covers.shares = await api
+      .get('/api/storage/shares')
+      .then((r) =>
+        Promise.all(
+          ((r && r.shares) || [])
+            .map((x) => x.name)
+            .filter(Boolean)
+            .map((n) =>
+              api
+                .get(`/api/storage/shares/${encodeURIComponent(n)}/activity`)
+                .then((st) => ({ ...st, name: n }))
+                .catch(() => null)
+            )
+        )
+      )
+      .then((rows) => rows.filter(Boolean))
+      .catch(() => null);
+    drawCovers();
   }
 
   async function load(append = false) {
@@ -287,18 +410,23 @@ export async function renderActivityLog(host = document.getElementById('activity
       const [res] = await Promise.all([api.get(`/api/activity?${p}`), loadPlaces()]); // places: Files' names
       if (mine !== ticket) return;
       if (res.files_only)
-        $('[data-actlog-seen]').textContent = t(
-          'actv.files_only_me',
-          'You see file changes in shared folders only: no sign-ins, devices or addresses.'
+        seen(
+          t('actv.files_only_me', 'You see file changes in shared folders only: no sign-ins, devices or addresses.')
         );
       const kept = keptText(res.retention);
       if (kept) host.querySelectorAll('[data-actlog-kept]').forEach((k) => (k.textContent = kept));
+      if (res.retention && !covers.retention) {
+        covers.retention = res.retention;
+        drawCovers();
+      }
       if (!append) {
         list.replaceChildren();
         list.dataset.day = '';
         rowsByKey.clear();
       }
       for (const row of res.items || []) rowsByKey.set(row.key, row);
+      // the household's names for its people ("Sam", not "sam"); filters keep the sign-in name
+      for (const item of res.items || []) if (res.names?.[item.person]) item.name = res.names[item.person];
       drawDays(list, res.items || [], rowOpts);
       cursor = res.next || null;
       older.hidden = !cursor;
@@ -332,19 +460,50 @@ export async function renderActivityLog(host = document.getElementById('activity
     }
   }
 
+  function seen(words) {
+    const pill = inTools('[data-actlog-seen]');
+    /** @type {HTMLElement} */ (pill.lastElementChild).textContent = words;
+    pill.hidden = !words;
+  }
+
   function setFilter(changes) {
     Object.assign(f, changes);
     load(false);
-    if ('span' in changes || 'category' in changes || 'q' in changes) loadWho();
+    loadWho();
   }
 
-  host.onclick = (ev) => {
+  host.onchange = (ev) => {
+    const el = /** @type {HTMLSelectElement} */ (ev.target);
+    if (el.matches('[data-when-select]')) setFilter({ span: el.value, end: 0 });
+    else if (el.matches('[data-who-select]')) setFilter({ person: el.value });
+  };
+
+  const onClick = (ev) => {
     const el = /** @type {HTMLElement} */ (ev.target);
-    const chip = /** @type {HTMLElement | null} */ (el.closest('[data-when],[data-cat],[data-who]'));
+    const chip = /** @type {HTMLElement | null} */ (el.closest('[data-cat]'));
     if (chip) {
-      if (chip.dataset.when !== undefined) setFilter({ span: chip.dataset.when, end: 0 });
-      else if (chip.dataset.cat !== undefined) setFilter({ category: chip.dataset.cat });
-      else setFilter({ person: chip.dataset.who || '' });
+      setFilter({ category: chip.dataset.cat || '' });
+      return;
+    }
+    if (el.closest('.actlog-group')) {
+      grouped = !grouped;
+      $('.actlog-group').setAttribute('aria-pressed', grouped ? 'true' : 'false');
+      list.hidden = grouped;
+      people.hidden = !grouped;
+      if (grouped) people.innerHTML = byPersonHtml(lastGroups);
+      return;
+    }
+    const pickPerson = /** @type {HTMLElement | null} */ (el.closest('[data-person-pick]'))?.dataset.personPick;
+    if (pickPerson) {
+      grouped = false;
+      $('.actlog-group').setAttribute('aria-pressed', 'false');
+      list.hidden = false;
+      people.hidden = true;
+      setFilter({ person: pickPerson });
+      return;
+    }
+    if (el.closest('[data-recorded]')) {
+      opts.openSettings?.();
       return;
     }
     const unmark = /** @type {HTMLElement | null} */ (el.closest('[data-unmark]'))?.dataset.unmark;
@@ -371,6 +530,8 @@ export async function renderActivityLog(host = document.getElementById('activity
     const act = /** @type {HTMLElement | null} */ (el.closest('[data-act]'));
     if (act) onAction(act);
   };
+  host.onclick = onClick;
+  if (tools) tools.onclick = onClick;
 
   function onAction(b) {
     const row = rowsByKey.get(/** @type {HTMLElement} */ (b.closest('.actlog-row'))?.dataset.key || '');
@@ -411,7 +572,7 @@ export async function renderActivityLog(host = document.getElementById('activity
     const p = activityParams(f, now());
     p.set('format', format);
     const day = new Date(now() * 1000).toISOString().slice(0, 10);
-    /** @type {HTMLDetailsElement} */ ($('.actlog-dl')).open = false;
+    /** @type {HTMLDetailsElement} */ (inTools('.actlog-dl')).open = false;
     try {
       await api.downloadBlob(`/api/activity/export?${p}`, `kiboto-activity-${day}.${format}`, {
         onHeaders: (headers) => {
@@ -445,7 +606,7 @@ export async function renderActivityLog(host = document.getElementById('activity
     .get('/api/activity/options')
     .then((o) => {
       const line = seenByText(o.readers, opts.roleName || ((r) => r.name));
-      if (line && all) $('[data-actlog-seen]').textContent = line;
+      if (line && all) seen(line);
     })
     .catch(() => {});
   loadWeek();
@@ -468,8 +629,8 @@ function emptyText(f) {
   );
 }
 
-/** The next wider When: Today → 7 days → 30 days → a year → everything kept. */
+/** The next wider When: Today → 7 days → 30 days → 90 days → a year → everything kept. */
 export function wider(span) {
-  const order = WHEN.map(([v]) => v);
+  const order = WHEN_ALL.map(([v]) => v);
   return order[Math.min(order.indexOf(span) + 1, order.length - 1)] || 'all';
 }

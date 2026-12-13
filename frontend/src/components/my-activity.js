@@ -4,16 +4,18 @@
  * (/api/activity/mine), so nobody sees anyone else's entries. "Needs a look" puts sign-ins from a
  * new device and repeated wrong passwords on top ("This was me", "Sign out that device"); the
  * devices signed in now sit beside the list; "Who else can see this" says it truly. A kid gets a
- * plain list without devices or addresses, with this week's counts on top. "This wasn't me" leads
- * to a new password and signing out every other device, and lists what else signs in as the person.
+ * plain list without devices or addresses, with this week's counts on top. "Sign out everywhere
+ * else" ends every other device's sessions, and "What else signs in as you" lists the person's
+ * app tokens and keys. On a phone the filters fold behind one Filter button, with chips.
  */
 import { api } from '../api.js';
 import { t } from '../i18n.js';
-import { formatDateTime } from '../format.js';
+import { formatDate, formatDateTime, formatTime } from '../format.js';
 import { html } from '../html.js';
 import { showToast, showDangerConfirm } from '../toast.js';
 import { deviceName } from '../device-name.js';
 import {
+  SPAN_SECS,
   WHEN,
   chipRow,
   drawDays,
@@ -23,18 +25,19 @@ import {
   placeWord,
   pressChip,
   stateHtml,
-  timeText,
+  svgIcon,
 } from './activity-rows.js';
 
+// the Kind chips of My activity (Settings includes Storage; the server reads it so)
 export const CHIPS = [
   ['', 'actlog.cat.any', 'Everything'],
   ['signins', 'actlog.cat.signins', 'Sign-ins'],
-  ['settings', 'actlog.cat.settings', 'Settings'],
   ['files', 'actlog.cat.files', 'Files'],
+  ['sharing', 'actlog.cat.sharing', 'Sharing'],
+  ['settings', 'actlog.cat.settings', 'Settings'],
   ['apps', 'actlog.cat.apps', 'Apps'],
-  ['storage', 'actlog.cat.storage', 'Storage'],
+  ['kib', 'actlog.cat.kib', 'Kib'],
 ];
-const SPAN_SECS = { day: 86400, week: 7 * 86400, month: 30 * 86400, year: 365 * 86400, all: 0 };
 
 // Kiboto's own roles by their names in the role list; a household's own role keeps the name it was given
 const ROLE_NAMES = {
@@ -66,10 +69,11 @@ const capitalized = (s) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
  * Who else sees a person's entries, as the server lists the roles (GET /api/activity/mine
  * `readers`): all of them (audit:read), or only file changes in shared folders (`files_only`,
  * Storage admins, 9 Dec answers). The words had named administrators and Viewers only.
- * @param {{ id: string, name: string, files_only?: boolean }[] | undefined} readers
+ * @param {{ id: string, name: string, files_only?: boolean, people?: string[] }[] | undefined} readers
  */
 export function readersText(readers) {
   if (!readers?.length) return '';
+  if (readers.some((r) => Array.isArray(r.people))) return namedReadersText(readers);
   const all = readers.filter((r) => !r.files_only).map(roleName);
   const files = readers.filter((r) => r.files_only).map(peopleOf);
   const out = [];
@@ -83,6 +87,31 @@ export function readersText(readers) {
         roles: capitalized(files.join(', ')),
       })
     );
+  out.push(t('actv.mine_nobody', 'Nobody can change or delete it, you included.'));
+  return out.join(' ');
+}
+
+/** The same with the people of each role (GET /api/activity/mine `readers[].people`): "Den
+ *  (Administrator) can see all of it. Alex (Storage admin) sees only your file changes in shared
+ *  folders." The person themselves is left out; a role with nobody in it is not named. */
+function namedReadersText(readers) {
+  const me = String(/** @type {any} */ (globalThis).kibotoUser?.username || '').toLowerCase();
+  const out = [];
+  for (const r of readers) {
+    const people = (r.people || []).filter((n) => String(n).toLowerCase() !== me);
+    if (!people.length) continue;
+    const params = { people: people.join(', '), role: roleName(r).toLocaleLowerCase(), n: people.length };
+    out.push(
+      r.files_only
+        ? t(
+            'actv.sees_files',
+            '{n, plural, one {{people} ({role}) sees only your file changes in shared folders.} other {{people} ({role}) see only your file changes in shared folders.}}',
+            params
+          )
+        : t('actv.sees_all', '{people} ({role}) can see all of it.', params)
+    );
+  }
+  if (!out.length) out.push(t('actv.sees_nobody', 'Nobody else can see it.'));
   out.push(t('actv.mine_nobody', 'Nobody can change or delete it, you included.'));
   return out.join(' ');
 }
@@ -217,6 +246,39 @@ export function isKid(user = /** @type {any} */ (globalThis).kibotoUser) {
   return String(user?.role_id || user?.user?.role_id || '') === 'kid';
 }
 
+/** A device in words, from what the server stores ("Firefox on Android") or a User-Agent line:
+ *  its kind ("Android phone", "iPhone", "Windows computer", "TV"), the browser or app, an icon. */
+export function deviceParts(text) {
+  const raw = String(text || '');
+  const said = / on /.test(raw) ? raw : deviceName(raw);
+  const at = said.lastIndexOf(' on ');
+  const system = at > 0 ? said.slice(at + 4) : said;
+  const app = at > 0 ? said.slice(0, at) : '';
+  if (/SmartTV|SMART-TV|Tizen|Web0S|WebOS|BRAVIA|AFT[A-Z]|\bTV\b/i.test(raw))
+    return { name: t('actdev.tv', 'TV'), app: app || t('actdev.app', 'An app'), icon: 'tv', kind: 'tv' };
+  const kinds = {
+    Android: ['actdev.android', 'Android phone', 'phone'],
+    iPhone: ['actdev.iphone', 'iPhone', 'phone'],
+    iPad: ['actdev.ipad', 'iPad', 'phone'],
+    Windows: ['actdev.windows', 'Windows computer', 'laptop'],
+    Mac: ['actdev.mac', 'Mac', 'laptop'],
+    ChromeOS: ['actdev.chromeos', 'Chromebook', 'laptop'],
+    Linux: ['actdev.linux', 'Linux computer', 'laptop'],
+  };
+  const k = kinds[system];
+  if (!k) return { name: said || t('actv.unknown_device', 'A device'), app: '', icon: 'laptop', kind: 'computer' };
+  return { name: t(k[0], k[1]), app, icon: k[2], kind: k[2] === 'phone' ? 'phone' : 'computer' };
+}
+
+/** "today 07:42", "yesterday 18:30", or the date and time. */
+function whenText(ts, now = Date.now()) {
+  const d = new Date(ts * 1000).toDateString();
+  if (d === new Date(now).toDateString()) return t('actv.today_at', 'today {time}', { time: formatTime(ts) });
+  if (d === new Date(now - 86400000).toDateString())
+    return t('actv.yesterday_at', 'yesterday {time}', { time: formatTime(ts) });
+  return formatDateTime(ts);
+}
+
 /** "Needs a look": the attention items not marked "This was me" (GET /api/activity/mine/attention). */
 export function attentionItems(att, ok = [], { plain = false } = {}) {
   const out = [];
@@ -227,40 +289,57 @@ export function attentionItems(att, ok = [], { plain = false } = {}) {
         ? t('actv.outside', 'from outside the home')
         : t('actv.at_home', 'at home');
   for (const d of att?.new_devices || [])
-    if (!ok.includes(d.key))
+    if (!ok.includes(d.key)) {
+      const dev = deviceParts(d.device);
       out.push({
         key: d.key,
         kind: 'device',
+        icon: dev.icon,
         device: plain ? '' : d.device,
         // the session that sign-in made, while it is signed in ('' once it is not)
         session: plain ? '' : String(d.session || ''),
-        title: t('actv.look_device', "You signed in on a device this NAS hadn't seen before"),
-        sub: [plain ? '' : d.device, timeText(d.ts), place(d)].filter(Boolean).join(' · '),
+        title:
+          dev.kind === 'phone'
+            ? t('actv.look_phone', "You signed in on a phone this NAS hasn't seen before")
+            : t('actv.look_device', "You signed in on a device this NAS hasn't seen before"),
+        sub: [plain ? '' : dev.name, plain ? '' : dev.app, whenText(d.ts), place(d)].filter(Boolean).join(' · '),
       });
+    }
   const w = att?.wrong_passwords;
   if (w && !ok.includes(w.key))
     out.push({
       key: w.key,
       kind: 'wrong',
-      title: t('actv.look_wrong', 'Wrong passwords for your account: {n}', { n: w.count }),
-      sub: [formatDateTime(w.ts), plain ? '' : w.device, place(w)].filter(Boolean).join(' · '),
+      icon: 'lock',
+      title: t(
+        'actv.look_wrong',
+        '{n, plural, one {# wrong password for your account} other {# wrong passwords for your account}}',
+        { n: w.count }
+      ),
+      sub: [whenText(w.ts), plain ? '' : deviceParts(w.device).name, place(w)].filter(Boolean).join(' · '),
     });
   return out;
 }
 
+/** Needs a look, as cards above the list: a new device in amber, wrong passwords beside it. */
 function lookHtml(items) {
   if (!items.length) return '';
-  return html`<section class="actlog-look" aria-labelledby="actlog-look-h">
-    <h3 class="actlog-h" id="actlog-look-h">${t('actv.needs_look', 'Needs a look')}</h3>
+  return html`<section class="actlog-look" aria-label="${t('actv.needs_look', 'Needs a look')}" data-i18n-aria-label="actv.needs_look">
     ${items.map(
-      (i) => html`<div class="actlog-look-item" data-look="${i.key}">
-        <div class="actlog-look-text"><b>${i.title}</b><span>${i.sub}</span></div>
+      (i) => html`<div class="actlog-look-item is-${i.kind}" data-look="${i.key}">
+        <span class="actlog-look-ic" aria-hidden="true">${svgIcon(i.icon)}</span>
+        <div class="actlog-look-text">
+          ${i.kind === 'device' ? html`<span class="actlog-look-h">${t('actv.needs_look', 'Needs a look')}</span>` : ''}
+          <b>${i.title}</b><span>${i.sub}</span>
+        </div>
         <div class="actlog-actions">
-          <button type="button" class="btn-pill-toggle" data-ok="${i.key}">${t('actv.was_me', 'This was me')}</button>
+          <button type="button" class="actlog-btn" data-ok="${i.key}">${i.kind === 'device' ? t('actv.was_me', 'This was me') : t('actv.that_was_me', 'That was me')}</button>
           ${
             i.kind === 'device' && i.session
-              ? html`<button type="button" class="btn-pill-toggle is-danger" data-signout-session="${i.session}" data-device="${i.device}">${t('actv.sign_out_device', 'Sign out that device')}</button>`
-              : html`<button type="button" class="btn-pill-toggle" data-go="password">${t('actv.change_pw', 'Change password')}</button>`
+              ? html`<button type="button" class="actlog-btn is-danger" data-signout-session="${i.session}" data-device="${i.device}">${t('actv.sign_out_device', 'Sign out that device')}</button>`
+              : i.kind === 'device'
+                ? ''
+                : html`<button type="button" class="actlog-btn" data-go="password">${t('actv.change_pw', 'Change password')}</button>`
           }
         </div>
       </div>`
@@ -268,83 +347,193 @@ function lookHtml(items) {
   </section>`;
 }
 
-/** The devices signed in now (GET /api/auth/sessions), each with Sign out; this one says so. */
-export function devicesHtml(sessions) {
-  const list = sessions || [];
-  if (!list.length) return '';
+/** "now", "today", "yesterday", "3 days ago": when a device was last used. */
+function usedText(ts, now = Date.now()) {
+  if (!ts) return '';
+  const secs = now / 1000 - ts;
+  if (secs < 600) return t('actv.used_now', 'now');
+  const day = new Date(ts * 1000).toDateString();
+  if (day === new Date(now).toDateString()) return t('actv.used_today', 'today');
+  if (day === new Date(now - 86400000).toDateString()) return t('actv.used_yesterday', 'yesterday');
+  return t('actv.used_days', '{n, plural, one {# day ago} other {# days ago}}', {
+    n: Math.max(2, Math.round(secs / 86400)),
+  });
+}
+
+/** The sessions of one account grouped by device (the same browser or app on the same system):
+ *  newest first, each with every session it holds, so Sign out ends all of them. */
+export function deviceGroups(sessions) {
+  const groups = new Map();
+  for (const s of sessions || []) {
+    const key = String(s.user_agent || '');
+    const g = groups.get(key) || { ua: key, sessions: [], last: 0, ip: '', current: false };
+    g.sessions.push(s.session_id_hash);
+    if ((s.last_active_at || 0) >= g.last) {
+      g.last = s.last_active_at || 0;
+      g.ip = s.ip_address || '';
+    }
+    g.current ||= Boolean(s.is_current);
+    groups.set(key, g);
+  }
+  return [...groups.values()].sort((a, b) => Number(b.current) - Number(a.current) || b.last - a.last);
+}
+
+/** The devices signed in now (GET /api/auth/sessions), one row per device with Sign out; this one
+ *  says so, and one first seen today is amber ("new today"). */
+export function devicesHtml(sessions, fresh = []) {
+  const groups = deviceGroups(sessions);
+  if (!groups.length) return '';
   return html`<section class="actlog-devices" aria-labelledby="actlog-dev-h">
-    <h3 class="actlog-h" id="actlog-dev-h">${t('actv.signed_in_now', 'Signed in now')} <span class="actlog-n">${list.length}</span></h3>
-    <ul>${list.map(
-      (s) => html`<li class="actlog-device">
-        <span class="actlog-device-t"><b>${deviceName(s.user_agent) || t('actv.unknown_device', 'A device')}</b>
-        <span>${[s.ip_address ? placeWord(s.ip_address) : '', s.last_active_at ? formatDateTime(s.last_active_at) : ''].filter(Boolean).join(' · ')}</span></span>
+    <h3 class="actlog-h" id="actlog-dev-h">${t('actv.signed_in_now', 'Signed in now')} <span class="actlog-n">${t('actv.n_devices', '{n, plural, one {# device} other {# devices}}', { n: groups.length })}</span></h3>
+    <ul>${groups.map((g) => {
+      const dev = deviceParts(g.ua);
+      const isNew = !g.current && g.sessions.some((id) => fresh.includes(id));
+      const name = g.current
+        ? { phone: t('actdev.this_phone', 'This phone'), tv: t('actdev.this_tv', 'This TV') }[dev.kind] ||
+          t('actdev.this_computer', 'This computer')
+        : dev.name;
+      const sub = [
+        dev.app,
+        isNew ? t('actv.new_today', 'new today') : '',
+        g.ip ? placeWord(g.ip) : '',
+        g.current ? t('actv.used_now', 'now') : isNew ? '' : usedText(g.last), // new today says when enough
+      ].filter(Boolean);
+      return html`<li class="actlog-device${g.current ? ' is-current' : ''}${isNew ? ' is-new' : ''}">
+        <span class="actlog-device-ic" aria-hidden="true">${svgIcon(dev.icon)}</span>
+        <span class="actlog-device-t"><b>${name}</b><span>${sub.join(' · ')}</span></span>
         ${
-          s.is_current
+          g.current
             ? html`<span class="actlog-this">${t('actv.this_one', 'This one')}</span>`
-            : html`<button type="button" class="btn-pill-toggle" data-signout="${s.session_id_hash}">${t('actv.sign_out', 'Sign out')}</button>`
+            : html`<button type="button" class="actlog-link" data-signout="${g.sessions.join(' ')}" data-device="${dev.name}">${t('actv.sign_out', 'Sign out')}</button>`
         }
-      </li>`
-    )}</ul>
-    ${list.length > 1 ? html`<button type="button" class="btn-pill-toggle is-danger" data-signout-others>${t('users.sign_out_others', 'Sign out everywhere else')}</button>` : ''}
-    <p class="kb-sub">${t('actv.places_note', 'At home or outside is read from the network address.')}</p>
+      </li>`;
+    })}</ul>
+    ${groups.length > 1 ? html`<button type="button" class="actlog-btn is-wide" data-signout-others>${t('users.sign_out_others', 'Sign out everywhere else')}</button>` : ''}
+    <p class="actlog-note">${t('actv.places_note', 'Places are a rough guess from the network address and can be far off on phones.')}</p>
+    <button type="button" class="actlog-link is-small" data-ways>${t('actlog.ways_title', 'What else signs in as you')} ›</button>
   </section>`;
 }
 
 /** The words under the list: how long entries are kept, and that the home folder never is. */
 export const mineKeptText = (r) => keptText(r || {}, true);
 
+/** The top of My activity beside the tabs: its line, the search box and Download mine (adults). */
+export function mineToolsHtml(kid) {
+  return html`<button type="button" class="actapp-ibtn" data-search-open aria-label="${t('actv.search_mine', 'Search my activity')}" data-i18n-aria-label="actv.search_mine">${svgIcon('search')}</button>
+    <button type="button" class="actapp-ibtn" data-filter-open aria-expanded="false" aria-label="${t('actv.filters', 'Filters')}" data-i18n-aria-label="actv.filters">${svgIcon('filter')}</button>
+    <span class="actapp-line">${kid ? t('actv.kid_what', 'What you did with your account.') : t('actv.mine_what', 'Everything done with your account, on any device')}</span>
+    <label class="actlog-search">${svgIcon('search')}<input type="search" class="actlog-q" placeholder="${t('actv.search_mine', 'Search my activity')}" aria-label="${t('actv.search_mine', 'Search my activity')}" data-i18n-aria-label="actv.search_mine"></label>
+    ${kid ? '' : html`<button type="button" class="actlog-btn" data-download-mine>${svgIcon('download')}<span>${t('actv.download_mine', 'Download mine')}</span></button>`}`;
+}
+
+/** On a phone the filters fold behind one Filter button; what is chosen shows beside it as
+ *  chips, each with a × that puts it back. */
+export function filterSumHtml(f) {
+  const word = (rows, v) => {
+    const row = rows.find((r) => r[0] === v);
+    return row ? t(row[1], row[2]) : '';
+  };
+  const chip = (what, label, undo) =>
+    html`<span class="actlog-fchip">${label}${undo ? html`<button type="button" class="actlog-fx" data-unset="${what}" aria-label="${t('actv.unset', 'Remove {what}', { what: label })}">×</button>` : ''}</span>`;
+  return html`${chip('when', word(WHEN, f.span) || word(WHEN, 'week'), f.span !== 'week')}${f.category ? chip('cat', word(CHIPS, f.category), true) : ''}`;
+}
+
+/** The picked dates' form under the When chips (Pick dates…). */
+function pickHtml() {
+  return html`<form class="actlog-pick" hidden>
+    <label>${t('actv.from', 'From')} <input type="date" name="from" required></label>
+    <label>${t('actv.to', 'To')} <input type="date" name="to" required></label>
+    <button type="submit" class="actlog-btn">${t('actv.show', 'Show')}</button>
+  </form>`;
+}
+
 /**
  * @param {HTMLElement | null} host
- * @param {{ before?: () => Promise<unknown> }} [opts] `before` runs ahead of the buttons that lead to
- *   Settings → My account (a new password, passkeys): the Activity app opens it with it.
+ * @param {{ before?: () => Promise<unknown>, tools?: HTMLElement | null, openSettings?: () => void }} [opts]
+ *   `before` runs ahead of the buttons that lead to Settings → My account (a new password,
+ *   passkeys): the Activity app opens it with it. `tools` is where the search box and Download mine
+ *   go (the window's bar); without one they sit on top of the list. `openSettings` opens What is recorded.
  */
 export async function renderMyActivity(host = document.getElementById('my-activity-mount'), opts = {}) {
   if (!host) return null;
   const kid = isKid();
-  const f = { span: 'week', category: '' };
+  /** @type {{ span: string, category: string, q: string, since?: number, until?: number }} */
+  const f = { span: 'week', category: '', q: '' };
   let cursor = null;
   let ticket = 0;
   host.classList.add('actlog', 'actlog--mine');
   host.classList.toggle('is-kid', kid);
+  const tools = opts.tools || null;
+  if (tools) tools.innerHTML = mineToolsHtml(kid);
   host.innerHTML = html`
-    <p class="kb-sub">${kid ? t('actv.kid_what', 'What you did with your account.') : t('actv.mine_what', 'Everything done with your account, on any device.')}</p>
+    ${tools ? '' : html`<div class="actlog-tools">${mineToolsHtml(kid)}</div>`}
     <div class="actlog-week-mount"></div>
     <div class="actlog-look-mount"></div>
+    <div class="actlog-fphone">
+      <button type="button" class="actlog-btn" data-filter-open aria-expanded="false">${svgIcon('filter')}<span>${t('actv.filter', 'Filters')}</span></button>
+      <span class="actlog-fsum" data-actlog-fsum></span>
+    </div>
+    <div class="actlog-filters">
+      <span class="actlog-flabel">${t('actv.when', 'When')}</span>
+      ${chipRow('when', t('actv.when', 'When'), WHEN, f.span)}
+      <span class="actlog-fsep" aria-hidden="true"></span>
+      <span class="actlog-flabel">${t('actv.kind', 'Type')}</span>
+      ${chipRow('cat', t('actv.kind', 'Type'), CHIPS, f.category, true)}
+      <button type="button" class="actlog-link actlog-clear" hidden>${t('actv.clear', 'Clear')}</button>
+    </div>
+    ${pickHtml()}
     <div class="actlog-mine-grid">
-      <div class="actlog-mine-main">
-        <div class="actlog-filters">
-          ${chipRow('when', t('actv.when', 'When'), WHEN, f.span)}
-          ${chipRow('cat', t('actv.kind', 'Type'), CHIPS, f.category, true)}
-          <button type="button" class="btn-pill-toggle actlog-clear" hidden>${t('actv.clear', 'Clear')}</button>
-        </div>
+      <div class="actlog-mine-main actlog-card">
         <div class="actlog-state-mount"></div>
         <ol class="actlog-list" data-i18n-aria-label="account.my_activity" aria-label="${t('account.my_activity', 'My activity')}"></ol>
-        <button type="button" class="btn-pill-toggle actlog-older" hidden>${t('actv.older', 'Show older')}</button>
-        <p class="kb-sub actlog-kept" data-actlog-kept></p>
+        <div class="actlog-foot">
+          ${svgIcon('clock')}
+          <p class="actlog-kept" data-actlog-kept></p>
+          <button type="button" class="actlog-btn actlog-older" hidden>${t('actv.older', 'Show older')}</button>
+          <button type="button" class="actlog-link actlog-foot-who" data-who-jump>${t('actv.who_can_see', 'Who can see this')}</button>
+        </div>
       </div>
       <aside class="actlog-mine-side">
         <div class="actlog-devices-mount"></div>
         <section class="actlog-who-sees" aria-labelledby="actlog-who-h">
-          <h3 class="actlog-h" id="actlog-who-h">${t('actv.who_sees', 'Who else can see this')}</h3>
-          <p class="kb-sub" data-actlog-readers></p>
+          ${svgIcon('shield', 'actlog-svg actlog-who-ic')}
+          <div>
+            <h3 class="actlog-h" id="actlog-who-h">${t('actv.who_sees', 'Who else can see this')}</h3>
+            <p class="actlog-note" data-actlog-readers></p>
+            <button type="button" class="actlog-link" data-recorded>${t('actv.what_recorded', 'What is recorded')} ›</button>
+          </div>
         </section>
+        <div class="actlog-ways-mount"></div>
       </aside>
-    </div>
-    ${kid ? '' : notMeHtml()}`;
+    </div>`;
   const $ = (sel) => /** @type {HTMLElement} */ (host.querySelector(sel));
   const list = $('.actlog-list');
   const state = $('.actlog-state-mount');
   const older = /** @type {HTMLButtonElement} */ ($('.actlog-older'));
+  const pick = /** @type {HTMLFormElement} */ ($('.actlog-pick'));
+  const searchIn = /** @type {HTMLInputElement | null} */ ((tools || host).querySelector('.actlog-q'));
   const rowOpts = { mine: true, actions: false, admin: isAdmin(), plain: kid, friendly: myPrefs().times !== 'exact' };
 
-  async function load(append = false) {
-    pressChip(host, 'when', f.span);
-    pressChip(host, 'cat', f.category);
-    $('.actlog-clear').hidden = f.span === 'week' && !f.category;
-    const mine = ++ticket;
-    const p = new URLSearchParams({ limit: '50' });
+  function params() {
+    const p = new URLSearchParams();
     if (f.category) p.set('category', f.category);
-    if (SPAN_SECS[f.span]) p.set('since', String(Math.floor(Date.now() / 1000 - SPAN_SECS[f.span])));
+    if (f.q) p.set('q', f.q);
+    if (f.span === 'pick') {
+      if (f.since) p.set('since', String(f.since));
+      if (f.until) p.set('until', String(f.until));
+    } else if (SPAN_SECS[f.span]) p.set('since', String(Math.floor(Date.now() / 1000 - SPAN_SECS[f.span])));
+    return p;
+  }
+
+  async function load(append = false) {
+    pressChip(host, 'when', ['day', 'week', 'month', 'pick'].includes(f.span) ? f.span : '');
+    pressChip(host, 'cat', f.category);
+    $('.actlog-clear').hidden = f.span === 'week' && !f.category && !f.q;
+    $('[data-actlog-fsum]').innerHTML = filterSumHtml(f);
+    pick.hidden = f.span !== 'pick' || Boolean(f.since);
+    const mine = ++ticket;
+    const p = params();
+    p.set('limit', '50');
     if (append && cursor) p.set('cursor', cursor);
     if (!append) {
       list.setAttribute('aria-busy', 'true');
@@ -366,29 +555,35 @@ export async function renderMyActivity(host = document.getElementById('my-activi
     if (mine !== ticket) return;
     list.removeAttribute('aria-busy');
     $('[data-actlog-readers]').textContent = readersText(res.readers);
-    $('[data-actlog-kept]').textContent = mineKeptText(res.retention);
+    $('[data-actlog-kept]').textContent = [
+      mineKeptText(res.retention),
+      res.oldest ? t('actv.oldest', 'Oldest entry: {date}.', { date: formatDate(res.oldest * 1000) }) : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
     if (!append) {
       list.replaceChildren();
       list.dataset.day = '';
     }
     drawDays(list, res.items || [], rowOpts);
     cursor = res.next || null;
-    older.hidden = !cursor;
+    older.hidden = !cursor && (f.span === 'all' || f.span === 'pick');
     state.innerHTML =
       !append && !(res.items || []).length
         ? stateHtml(
             'empty',
-            f.span === 'all' && !f.category
+            f.span === 'all' && !f.category && !f.q
               ? t('actlog.mine_none', 'Nothing recorded for you yet.')
               : t('actv.mine_none_here', 'Nothing here for you in this time.'),
-            f.span === 'all' ? '' : t('actv.further', 'Look further back')
+            f.span === 'all' || f.span === 'pick' ? '' : t('actv.further', 'Look further back')
           )
         : '';
   }
 
   async function loadSide() {
+    let att = null;
     try {
-      const att = await api.get('/api/activity/mine/attention');
+      att = await api.get('/api/activity/mine/attention');
       $('.actlog-look-mount').innerHTML = lookHtml(attentionItems(att, myPrefs().ok, { plain: kid }));
     } catch {
       $('.actlog-look-mount').innerHTML = '';
@@ -400,19 +595,43 @@ export async function renderMyActivity(host = document.getElementById('my-activi
         .catch(() => {});
       return;
     }
+    const today = new Date().toDateString();
+    const fresh = (att?.new_devices || [])
+      .filter((d) => new Date(d.ts * 1000).toDateString() === today)
+      .map((d) => String(d.session || ''))
+      .filter(Boolean);
     try {
-      $('.actlog-devices-mount').innerHTML = devicesHtml((await api.get('/api/auth/sessions')).sessions);
+      $('.actlog-devices-mount').innerHTML = devicesHtml((await api.get('/api/auth/sessions')).sessions, fresh);
     } catch {
       $('.actlog-devices-mount').innerHTML = '';
     }
   }
 
-  host.onclick = (ev) =>
-    onMineClick(/** @type {HTMLElement} */ (ev.target), { f, load, loadSide, state, before: opts.before });
-  older.addEventListener('click', () => load(true));
-  const ways = /** @type {HTMLDetailsElement | null} */ (host.querySelector('.actlog-ways-box'));
-  ways?.addEventListener('toggle', () => {
-    if (ways.open && !ways.dataset.loaded) loadWaysIn(ways);
+  const ctx = { f, load, loadSide, state, before: opts.before, host, openSettings: opts.openSettings, params };
+  host.onclick = (ev) => onMineClick(/** @type {HTMLElement} */ (ev.target), ctx);
+  if (tools) tools.onclick = (ev) => onMineClick(/** @type {HTMLElement} */ (ev.target), ctx);
+  older.addEventListener('click', () => {
+    if (cursor) return load(true);
+    f.span = f.span === 'day' ? 'week' : f.span === 'week' ? 'month' : 'all';
+    return load(false);
+  });
+  pick.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const day = (name) => /** @type {HTMLInputElement} */ (pick.elements.namedItem(name)).valueAsDate;
+    const from = day('from');
+    const to = day('to');
+    if (!from || !to) return;
+    f.since = Math.floor(from.getTime() / 1000);
+    f.until = Math.floor(to.getTime() / 1000) + 86400; // the whole last day
+    load(false);
+  });
+  let timer = null;
+  searchIn?.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      f.q = searchIn.value.trim();
+      load(false);
+    }, 300);
   });
   loadSide();
   await load(false);
@@ -432,20 +651,14 @@ export function kidWeekHtml(c) {
   </ul></section>`;
 }
 
-function notMeHtml() {
-  return html`<div class="actlog-notme kb-box">
-      <div class="actlog-notme-title">${t('actlog.not_me', "This wasn't me")}</div>
-      <p class="kb-sub">${t('actlog.not_me_desc', "If you see a sign-in or a change you don't recognise, choose a new password, then sign out every other device.")}</p>
-      <div class="actlog-actions">
-        <button type="button" class="btn-pill-toggle" data-go="password">${t('actlog.new_password', 'Choose a new password')}</button>
-        <button type="button" class="btn-pill-toggle is-danger" data-signout-others>${t('users.sign_out_others', 'Sign out everywhere else')}</button>
-      </div>
-      <details class="actlog-ways-box">
-        <summary>${t('actlog.ways_title', 'What else signs in as you')}</summary>
-        <p class="kb-sub actlog-ways-msg">${t('actlog.ways_intro', 'These also sign in as you. Remove or change any you did not set up:')}</p>
-        <ul class="actlog-ways"></ul>
-      </details>
-    </div>`;
+/** "What else signs in as you", opened from the devices card: passkeys, tokens, the shared
+ *  folders password, each with its way to remove or change it. */
+function waysBoxHtml() {
+  return html`<section class="actlog-ways-box" aria-labelledby="actlog-ways-h">
+    <h3 class="actlog-h" id="actlog-ways-h">${t('actlog.ways_title', 'What else signs in as you')}</h3>
+    <p class="actlog-note actlog-ways-msg">${t('actlog.ways_intro', 'These also sign in as you. Remove or change any you did not set up:')}</p>
+    <ul class="actlog-ways"></ul>
+  </section>`;
 }
 
 /** Signs out the one session a sign-in made, after asking: never another session of the same kind
@@ -488,27 +701,97 @@ export function signOutEverywhereElse(after = () => {}) {
   );
 }
 
+/** Saves the person's own entries as a file (Download mine; adults only, the server checks). */
+async function downloadMine(p) {
+  p.set('format', 'csv');
+  const day = new Date().toISOString().slice(0, 10);
+  try {
+    await api.downloadBlob(`/api/activity/mine/export?${p}`, `kiboto-my-activity-${day}.csv`);
+  } catch (err) {
+    showToast(t('actlog.export_failed', "Couldn't save the activity: {error}", { error: err?.message || '' }), 'error');
+  }
+}
+
+/** Signs out every session of one device, one after the other; resolves whether all went. */
+export async function signOutDevice(ids) {
+  let ok = true;
+  for (const id of ids) {
+    try {
+      await api.delete(`/api/auth/sessions/${encodeURIComponent(id)}`);
+    } catch {
+      ok = false;
+    }
+  }
+  return ok;
+}
+
 /** One click in My activity: a chip, Clear, Try again, a Needs a look answer, a sign-out, a go-button. */
-async function onMineClick(el, { f, load, loadSide, state, before }) {
+async function onMineClick(el, { f, load, loadSide, state, before, host, openSettings, params }) {
   const chip = /** @type {HTMLElement | null} */ (el.closest('[data-when],[data-cat]'));
   if (chip) {
-    if (chip.dataset.when !== undefined) f.span = chip.dataset.when;
-    else f.category = chip.dataset.cat || '';
+    if (chip.dataset.when !== undefined) {
+      f.span = chip.dataset.when || 'week';
+      delete f.since;
+      delete f.until;
+    } else f.category = chip.dataset.cat || '';
     return load(false);
   }
+  const unset = /** @type {HTMLElement | null} */ (el.closest('[data-unset]'));
+  if (unset) {
+    if (unset.dataset.unset === 'when') {
+      f.span = 'week';
+      delete f.since;
+      delete f.until;
+    } else f.category = '';
+    return load(false);
+  }
+  if (el.closest('[data-filter-open]')) {
+    const box = /** @type {HTMLElement} */ (host.querySelector('.actlog-filters'));
+    const open = box.classList.toggle('is-open');
+    host.ownerDocument
+      .querySelectorAll('[data-filter-open]')
+      .forEach((b) => b.setAttribute('aria-expanded', open ? 'true' : 'false'));
+    return;
+  }
+  const lens = /** @type {HTMLElement | null} */ (el.closest('[data-search-open]'));
+  if (lens) {
+    const bar = /** @type {HTMLElement} */ (lens.parentElement);
+    bar.classList.toggle('is-searching');
+    /** @type {HTMLInputElement | null} */ (bar.querySelector('.actlog-q'))?.focus();
+    return;
+  }
   if (el.closest('.actlog-clear')) {
-    Object.assign(f, { span: 'week', category: '' });
+    Object.assign(f, { span: 'week', category: '', q: '' });
+    const q = /** @type {HTMLInputElement | null} */ (host.ownerDocument.querySelector('.actlog-q'));
+    if (q) q.value = '';
     return load(false);
   }
   if (el.closest('[data-state-act]')) {
-    if (state.querySelector('.is-empty'))
-      f.span = WHEN[Math.min(WHEN.findIndex(([v]) => v === f.span) + 1, WHEN.length - 1)][0];
+    if (state.querySelector('.is-empty')) f.span = f.span === 'day' ? 'week' : f.span === 'week' ? 'month' : 'all';
     return load(false);
+  }
+  if (el.closest('[data-download-mine]')) return downloadMine(params());
+  if (el.closest('[data-recorded]')) return openSettings?.();
+  if (el.closest('[data-who-jump]')) {
+    const card = /** @type {HTMLElement | null} */ (host.querySelector('.actlog-who-sees'));
+    card?.scrollIntoView?.({ block: 'center' });
+    card?.querySelector('button')?.focus();
+    return;
+  }
+  if (el.closest('[data-ways]')) {
+    const mount = /** @type {HTMLElement} */ (host.querySelector('.actlog-ways-mount'));
+    if (mount.firstElementChild) {
+      mount.replaceChildren();
+      return;
+    }
+    mount.innerHTML = waysBoxHtml();
+    return loadWaysIn(/** @type {HTMLElement} */ (mount.firstElementChild));
   }
   const ok = /** @type {HTMLElement | null} */ (el.closest('[data-ok]'))?.dataset.ok;
   if (ok) {
     const keep = [ok, ...myPrefs().ok.filter((k) => k !== ok)].slice(0, 40);
     el.closest('.actlog-look-item')?.remove();
+    if (!host.querySelector('.actlog-look-item')) host.querySelector('.actlog-look')?.remove();
     return saveMyPrefs({ ok: keep }).catch(() => {});
   }
   const failed = () =>
@@ -521,9 +804,13 @@ async function onMineClick(el, { f, load, loadSide, state, before }) {
     };
     return signOutSession(that.dataset.signoutSession || '', that.dataset.device || '', done).catch(failed);
   }
-  const one = /** @type {HTMLElement | null} */ (el.closest('[data-signout]'))?.dataset.signout;
+  const one = /** @type {HTMLElement | null} */ (el.closest('[data-signout]'));
   if (one) {
-    await api.delete(`/api/auth/sessions/${encodeURIComponent(one)}`).catch(failed);
+    const ids = String(one.dataset.signout || '')
+      .split(' ')
+      .filter(Boolean);
+    if (!(await signOutDevice(ids))) failed();
+    else showToast(t('actv.signed_out', '{device} is signed out', { device: one.dataset.device || '' }), 'success');
     return loadSide();
   }
   if (el.closest('[data-signout-others]')) return signOutEverywhereElse(loadSide);
@@ -542,7 +829,7 @@ export function renderMyActivityLink(host = document.getElementById('my-activity
   return host;
 }
 
-/** Fills "What else signs in as you" once, when it is first opened. */
+/** Fills "What else signs in as you" once, when it is first shown. */
 export async function loadWaysIn(box) {
   box.dataset.loaded = '1';
   const ul = /** @type {HTMLElement} */ (box.querySelector('.actlog-ways'));
