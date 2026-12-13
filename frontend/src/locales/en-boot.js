@@ -10,6 +10,8 @@ export default {
   "actlog.loss_record": "{count, plural, one {# change wasn't} other {# changes weren't}} recorded: more came at once than could be written, or the database couldn't be written.",
   "actlog.loss_record_full": "{count, plural, one {The oldest change was} other {The # oldest changes were}} deleted early: the change record was full.",
   "actlog.loss_syslog": "{count, plural, one {# entry didn't} other {# entries didn't}} reach the syslog server: it was away for too long.",
+  "acv.b_parts": "Installs {count, plural, one {# more part} other {# more parts}} with it",
+  "acv.f_cat_n": "{count, plural, one {# app} other {# apps}} in it",
   "acv.search_n": "Search {count, plural, one {# app} other {# apps}}, like “photos” or “recipes”",
   "acv.search_short": "Search {count, plural, one {# app} other {# apps}}",
   "acv.upd_count": "{count, plural, one {# app has} other {# apps have}} a new version.",

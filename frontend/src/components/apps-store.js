@@ -30,6 +30,7 @@ import {
   categoryRowHtml,
   featuredHtml,
   featuredIndex,
+  blurbOf,
   picksOf,
   shortLabel,
   startHereHtml,
@@ -424,6 +425,16 @@ function showList(win) {
   link?.focus({ preventScroll: true });
 }
 
+/** The installed app that already answers on this app's port here, by name ('' when it is free). */
+export function portUserOf(app, self = null) {
+  const port = Number(app && app.default_port) || 0;
+  if (!port) return '';
+  const user = (_data.containers || []).find(
+    (c) => c !== self && (c.ports || []).some((p) => Number(p && (p.public_port ?? p.PublicPort)) === port)
+  );
+  return user ? String(user.name || '') : '';
+}
+
 /** The app's page open now, or ''. */
 export function openPageId() {
   return _pageId;
@@ -436,18 +447,33 @@ export function refreshPage(win) {
   const app = (_data.apps || []).find((a) => a.id === _pageId);
   if (!wrap || !app) return;
   const state = actionOf(app);
-  const back =
-    _query || _cat !== 'all'
-      ? t('aps.back_to', 'Back to {place}', {
-          place: _cat !== 'all' ? categoryLabel(_cat) : t('aps.results', 'Search results'),
-        })
-      : t('aps.back_discover', 'Back to Discover');
+  const place = _query && _cat === 'all' ? t('aps.results', 'Search results') : '';
+  const backName =
+    place ||
+    (_cat === '*'
+      ? t('catalog.cat_all', 'All apps')
+      : _cat !== 'all'
+        ? shortLabel(_cat)
+        : t('aps.tab_discover', 'Discover'));
+  const back = t('aps.back_to', 'Back to {place}', {
+    place:
+      place ||
+      (_cat === '*'
+        ? t('catalog.cat_all', 'All apps')
+        : _cat !== 'all'
+          ? categoryLabel(_cat)
+          : t('aps.tab_discover', 'Discover')),
+  });
   wrap.innerHTML = String(
     appPageHtml(app, {
       ...state,
       canManage: _data.canManage,
       installed: Boolean(state.box),
       backLabel: back,
+      backName,
+      blurb: blurbOf(app.id),
+      portUser: portUserOf(app, state.box),
+      catCount: (_data.apps || []).filter((a) => categoryOf(a) === categoryOf(app)).length,
       asks: (_data.asks || []).filter((r) => r.app_id === app.id),
     })
   );

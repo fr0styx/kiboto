@@ -305,12 +305,14 @@ describe("an app's page", () => {
     expect([...page.querySelectorAll('h3')].map((h) => h.textContent)).toEqual([
       'About',
       'What it can reach',
-      'Where it comes from',
+      'Before you install',
+      'Links',
     ]);
     expect(page.textContent).toContain('That is normal for a media app.');
     expect(/** @type {HTMLDetailsElement} */ (page.querySelector('details.aps-experts')).open).toBe(false);
     expect(page.querySelector('.aps-experts')?.textContent).toContain('lscr.io/linuxserver/jellyfin:10.10.3');
-    expect(page.querySelector('.aps-back')?.textContent).toContain('Back to Media & streaming');
+    expect(page.querySelector('.aps-back')?.textContent).toBe('Media'); // "‹ Media", as the board
+    expect(page.querySelector('.aps-back')?.getAttribute('aria-label')).toBe('Back to Media & streaming');
     // its page through the router as well (a link from elsewhere): the same page, not drawn again
     const title = $('#aps-page-title');
     openRoute('#/apps/app/jellyfin');

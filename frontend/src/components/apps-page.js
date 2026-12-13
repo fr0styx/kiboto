@@ -1,16 +1,20 @@
 /**
- * An app's page in App Center (appui-a): big logo, name, one line about it and one main button;
- * what the app can reach on this machine in plain sentences, read from the catalog entry (its
- * folders, devices, network and the powers the server lists in `trust`); where it comes from; the
- * version; and the Docker details folded under "For experts". Ordinary media folders are said to be
- * normal: they are what a media app is for.
+ * An app's page in App Center (appui-a; as its board since appcv-a): "‹ <place>", big logo, name,
+ * one line about it and one main button with the version under it; a strip of facts (how safe, the
+ * version, its web page, the category); what the app can reach on this machine as a card of plain
+ * sentences, read from the catalog entry (its folders, devices, network and the powers the server
+ * lists in `trust`); what to know before installing (where its data goes, whether its port is free
+ * here); its links; and the Docker details folded under "Technical details". Ordinary media folders
+ * are said to be normal: they are what a media app is for. Every fact is the catalog's or this
+ * machine's own; the catalog has no screenshots, sizes or release notes, so the page has none.
  */
 import { html } from '../html.js';
 import { t } from '../i18n.js';
 import { appLogoHtml, cardActionHtml, categoryLabel, categoryOf, isChecked } from './catalog-view.js';
 import { asksHtml } from './apps-requests.js';
+import { iconSvg } from './apps-icons.js';
 
-/** @typedef {{ text: string, tone: 'ok' | 'note' | 'care' }} ReachLine */
+/** @typedef {{ text: string, tone: 'ok' | 'note' | 'care', icon?: string }} ReachLine */
 
 /** [host side, container side] of each folder an entry (or one of its parts) asks for. */
 export function foldersOf(entry) {
@@ -74,6 +78,7 @@ export function reachLines(app) {
     const inside = folders.find(([host]) => host === vol)?.[1];
     lines.push({
       tone: 'note',
+      icon: 'folder',
       text:
         media && inside === media
           ? t(
@@ -89,36 +94,60 @@ export function reachLines(app) {
     });
   }
   if (folders.some(([host]) => !host.startsWith('/') && !(host in shared)))
-    lines.push({ tone: 'note', text: t('aps.r_own', 'Keeps its settings and data in a folder of its own.') });
+    lines.push({
+      tone: 'note',
+      icon: 'folder',
+      text: t('aps.r_own', 'Keeps its settings and data in a folder of its own.'),
+    });
   for (const [host] of outside)
-    lines.push({ tone: 'care', text: t('aps.r_path', 'Reads and writes {path} on this machine.', { path: host }) });
+    lines.push({
+      tone: 'care',
+      icon: 'folder',
+      text: t('aps.r_path', 'Reads and writes {path} on this machine.', { path: host }),
+    });
   if (privs.has('host_paths') && !outside.length)
-    lines.push({ tone: 'care', text: t('aps.r_paths', 'Reads or writes folders of this machine outside its own.') });
-  for (const path of new Set(devicesOf(app))) lines.push({ tone: 'note', text: deviceText(path) });
+    lines.push({
+      tone: 'care',
+      icon: 'folder',
+      text: t('aps.r_paths', 'Reads or writes folders of this machine outside its own.'),
+    });
+  for (const path of new Set(devicesOf(app))) lines.push({ tone: 'note', icon: 'chip', text: deviceText(path) });
   if (app && (app.host_network || privs.has('host_network')))
     lines.push({
       tone: 'care',
+      icon: 'globe',
       text: t('aps.r_host_net', "Uses this machine's network directly, so TVs and other devices at home can find it."),
     });
   else if (app && app.no_port)
     lines.push({
       tone: 'note',
+      icon: 'globe',
       text: t('aps.r_no_port', 'Has no web page and opens no port: it connects out by itself.'),
     });
   else if (app && app.default_port)
     lines.push({
       tone: 'note',
+      icon: 'plug',
       text: t('aps.r_port', 'Opens on port {port} on your home network.', { port: String(app.default_port) }),
     });
-  lines.push({ tone: 'note', text: t('aps.r_internet', 'Can reach the internet, as every app can.') });
+  lines.push({ tone: 'note', icon: 'globe', text: t('aps.r_internet', 'Can reach the internet, as every app can.') });
   for (const [key, [k, english]] of Object.entries(PRIVILEGE_LINES))
-    if (privs.has(key)) lines.push({ tone: 'care', text: t(k, english) });
+    if (privs.has(key)) lines.push({ tone: 'care', icon: 'warn', text: t(k, english) });
   if (!outside.length && !privs.has('docker_socket') && !privs.has('privileged') && !privs.has('host_paths'))
     lines.push({
       tone: 'ok',
+      icon: 'check',
       text: t('aps.r_nothing_else', 'Can’t see your other folders, other apps or Kiboto itself.'),
     });
   return lines;
+}
+
+/** The line under the main button: the version the catalog installs. */
+export function versionLine(app) {
+  const tag = String((app && app.trust && app.trust.catalog_version) || '').split('@')[0];
+  return !tag || tag === 'latest'
+    ? t('acv.ver_newest', 'Always the newest version')
+    : t('acv.ver_n', 'Version {version}', { version: tag });
 }
 
 /** The version the catalog installs, in words ("10.11.2"; "the newest" for a moving tag). */
@@ -176,7 +205,7 @@ function expertsHtml(app) {
     [t('aps.x_parts', 'Parts'), parts.join(', ')],
   ].filter(([, v]) => v);
   return html`<details class="aps-experts">
-    <summary>${t('aps.experts', 'For experts')}<span class="aps-experts-hint">${t('aps.experts_hint', 'image, ports and folders')}</span></summary>
+    <summary>${iconSvg('chevron', 'aps-experts-ic')}${t('acv.tech', 'Technical details')}<span class="aps-experts-hint">${t('aps.experts_hint', 'image, ports and folders')}</span></summary>
     <dl class="aps-facts">${rows.map(([k, v]) => html`<dt>${k}</dt><dd><code>${v}</code></dd>`)}</dl>
   </details>`;
 }
@@ -191,36 +220,147 @@ export function signatureFact(app) {
 }
 
 /** What an app's page says under its name: the category and whether Kiboto checked it. */
-function metaText(app) {
+function metaHtml(app) {
   const checked = isChecked(app);
   const source =
     checked === true
-      ? t('aps.checked', 'Checked by Kiboto')
+      ? html`<span class="aps-hero-checked">${iconSvg('shield', 'aps-hero-shield')}${t('aps.checked', 'Checked by Kiboto')}</span>`
       : checked === false
         ? t('aps.not_checked_long', 'Not checked: made by other people')
         : '';
-  return [categoryLabel(categoryOf(app)), source].filter(Boolean).join(' · ');
+  return source ? html`${categoryLabel(categoryOf(app))} · ${source}` : html`${categoryLabel(categoryOf(app))}`;
+}
+
+/** How safe the app is, from what it can reach: [level words, the line under them, tone]. */
+export function safetyOf(app, lines = reachLines(app)) {
+  if (isChecked(app) === false)
+    return [t('acv.safe_unchecked', 'Not checked'), t('acv.safe_unchecked_sub', 'Made by other people'), 'care'];
+  if (lines.some((l) => l.tone === 'care'))
+    return [t('acv.safe_care', 'Take care'), t('acv.safe_care_sub', 'Reaches more than its own folder'), 'care'];
+  const shares = Object.keys((app && app.share_folders) || {}).length;
+  return [
+    t('acv.safe_low', 'Low risk'),
+    shares ? t('acv.safe_low_shares', 'Only the folders you choose') : t('acv.safe_low_own', 'Its own folder only'),
+    'ok',
+  ];
+}
+
+/** Its web page in a few words, and whether its port is free on this machine: [value, line under, tone]. */
+export function portFact(app, portUser = '') {
+  if (app && (app.host_network || (app.trust?.privileges || []).some((p) => p && p.key === 'host_network')))
+    return [t('acv.port_host', 'The NAS’s own network'), t('acv.port_host_sub', 'Devices at home can find it'), ''];
+  if (!app || app.no_port || !app.default_port)
+    return [t('acv.port_none', 'No web page'), t('acv.port_none_sub', 'It works by itself'), ''];
+  return [
+    t('acv.port_n', 'Port {port}', { port: String(app.default_port) }),
+    portUser
+      ? t('acv.port_used', 'Used by {name}: Kiboto offers another', { name: portUser })
+      : t('acv.port_free', 'Free on this NAS'),
+    portUser ? 'care' : 'ok',
+  ];
+}
+
+/** The strip of facts under the name: how safe, the version, its web page, the category. */
+function factsHtml(app, state) {
+  const [safe, safeSub, safeTone] = safetyOf(app);
+  const [port, portSub, portTone] = portFact(app, state.portUser || '');
+  const n = Number(state.catCount) || 0;
+  const cells = [
+    [t('acv.f_safety', 'Safety'), safe, safeSub, safeTone],
+    [t('acv.f_version', 'Version'), versionOf(app), t('acv.f_version_sub', 'What Kiboto installs'), ''],
+    [t('acv.f_web', 'Web page'), port, portSub, portTone],
+    [
+      t('acv.f_category', 'Category'),
+      categoryLabel(categoryOf(app)),
+      n ? t('acv.f_cat_n', '{count, plural, one {# app} other {# apps}} in it', { count: n }) : '',
+      '',
+    ],
+  ];
+  return html`<dl class="aps-strip">${cells.map(
+    ([k, v, sub, tone]) =>
+      html`<div class="aps-strip-cell"><dt>${k}</dt><dd><span class="aps-strip-v" data-tone="${tone}">${v}</span>${sub ? html`<span class="aps-strip-sub">${sub}</span>` : ''}</dd></div>`
+  )}</dl>`;
+}
+
+/** What it can reach, as a card: how safe at the top, then each line with its sign. */
+function reachHtml(app) {
+  const lines = reachLines(app);
+  const [safe, safeSub, tone] = safetyOf(app, lines);
+  return html`<section class="aps-sec aps-reach-card" aria-labelledby="aps-reach-h">
+    <h3 id="aps-reach-h">${t('aps.reach', 'What it can reach')}</h3>
+    <div class="aps-reach-sum" data-tone="${tone}">${iconSvg(tone === 'ok' ? 'shield' : 'warn', 'aps-reach-sum-ic')}<span><strong>${safe}</strong><span>${safeSub}</span></span></div>
+    <ul class="aps-reach">${lines.map((l) => html`<li class="aps-reach-line" data-tone="${l.tone}">${iconSvg(l.icon || 'check', 'aps-reach-ic')}<span>${l.text}</span></li>`)}</ul>
+  </section>`;
+}
+
+/** Before you install: where its data goes, its port here, and its parts. Only what is known. */
+function beforeHtml(app, state) {
+  const items = [];
+  const shares = Object.values(app.share_folders || {});
+  if (shares.length)
+    items.push([
+      t('acv.b_shares', 'Keeps its {label} in a shared folder you choose', { label: shares.join(', ') }),
+      t('acv.b_shares_sub', 'Its settings stay in a folder of its own'),
+      'ok',
+    ]);
+  else if (foldersOf(app).length)
+    items.push([
+      t('acv.b_own', 'Keeps its data in a folder of its own'),
+      t('acv.b_own_sub', 'In App Center’s app data place, set in its Settings'),
+      'ok',
+    ]);
+  const [port, portSub, portTone] = portFact(app, state.portUser || '');
+  if (app.default_port && portTone)
+    items.push([
+      t('acv.b_port', 'Opens on port {port} at home', { port: String(app.default_port) }),
+      portSub,
+      portTone,
+    ]);
+  else items.push([port, portSub, 'ok']);
+  const parts = Object.keys(app.stack_services || {});
+  if (parts.length)
+    items.push([
+      t('acv.b_parts', 'Installs {count, plural, one {# more part} other {# more parts}} with it', {
+        count: parts.length,
+      }),
+      parts.join(', '),
+      'ok',
+    ]);
+  return html`<section class="aps-sec" aria-labelledby="aps-before-h">
+    <h3 id="aps-before-h">${t('acv.before', 'Before you install')}</h3>
+    <ul class="aps-before">${items.map(
+      ([text, sub, tone]) =>
+        html`<li class="aps-before-item" data-tone="${tone}">${iconSvg(tone === 'care' ? 'warn' : 'check', 'aps-before-ic')}<span><span class="aps-before-t">${text}</span>${sub ? html`<span class="aps-before-sub">${sub}</span>` : ''}</span></li>`
+    )}</ul>
+  </section>`;
 }
 
 /**
  * The page of one app.
  * @param {any} app the catalog entry
- * @param {{ action?: string, openUrl?: string, pct?: number, canManage?: boolean, installed?: boolean, backLabel?: string, asks?: Array<any> }} state
+ * @param {{ action?: string, openUrl?: string, pct?: number, canManage?: boolean, installed?: boolean, backLabel?: string, backName?: string, asks?: Array<any>, blurb?: string, portUser?: string, catCount?: number }} state
  */
 export function appPageHtml(app, state = {}) {
   const parts = Object.keys(app.stack_services || {});
   const removable = state.canManage && (app.source_id === 'sideload' || app.source_id === 'community');
   const links = linksOf(app);
+  const sig = signatureFact(app);
+  const source =
+    app.source_name && app.source_name !== 'Built-in'
+      ? t('acv.from_named', 'From {name}', { name: app.source_name })
+      : t('acv.from_kiboto', 'From Kiboto’s own catalog');
   return html`<div class="aps-page" data-app-id="${app.id}">
-    <button type="button" class="aps-back"><span aria-hidden="true">‹</span> ${state.backLabel || t('aps.back', 'Back')}</button>
+    <button type="button" class="aps-back" aria-label="${state.backLabel || t('aps.back', 'Back')}">${iconSvg('back', 'aps-back-ic')}${state.backName || state.backLabel || t('aps.back', 'Back')}</button>
     <header class="aps-hero">
       <span class="aps-hero-logo aps-tile" data-cat="${categoryOf(app)}" aria-hidden="true">${appLogoHtml(app)}</span>
       <div class="aps-hero-text">
         <h2 class="aps-hero-name" id="aps-page-title" tabindex="-1">${app.name || app.id}</h2>
-        <p class="aps-hero-meta">${metaText(app)}</p>
+        ${state.blurb ? html`<p class="aps-hero-line">${state.blurb}</p>` : ''}
+        <p class="aps-hero-meta">${metaHtml(app)}</p>
       </div>
       <div class="aps-hero-act">
-        ${cardActionHtml(app, /** @type {any} */ (state))}
+        <div class="aps-hero-main">${cardActionHtml(app, /** @type {any} */ ({ ...state, big: true }))}</div>
+        <span class="aps-hero-ver">${versionLine(app)}</span>
         ${
           state.canManage && state.installed
             ? html`<button type="button" class="aps-link-btn aps-again btn-deploy-app" data-appid="${app.id}">${t('aps.install_again', 'Install another copy')}</button>`
@@ -234,35 +374,34 @@ export function appPageHtml(app, state = {}) {
         : html`<p class="aps-note">${t('aps.ask_admin', 'Only an administrator or an app manager can install apps.')}</p>`
     }
     ${state.canManage && state.asks?.length ? html`<div class="aps-asks">${asksHtml(state.asks)}</div>` : ''}
+    ${factsHtml(app, state)}
     <div class="aps-page-cols">
-      <section class="aps-sec" aria-labelledby="aps-about-h">
-        <h3 id="aps-about-h">${t('aps.about', 'About')}</h3>
-        <p class="aps-about">${app.description || ''}</p>
-        ${
-          parts.length
-            ? html`<p class="aps-about">${t('aps.parts', 'It installs these parts, which work together: {parts}.', { parts: parts.join(', ') })}</p>`
-            : ''
-        }
-      </section>
-      <section class="aps-sec" aria-labelledby="aps-reach-h">
-        <h3 id="aps-reach-h">${t('aps.reach', 'What it can reach')}</h3>
-        <ul class="aps-reach">${reachLines(app).map((l) => html`<li class="aps-reach-line" data-tone="${l.tone}">${l.text}</li>`)}</ul>
-      </section>
-      <section class="aps-sec" aria-labelledby="aps-from-h">
-        <h3 id="aps-from-h">${t('aps.from', 'Where it comes from')}</h3>
-        <dl class="aps-facts">
-          <dt>${t('aps.version', 'Catalog version')}</dt><dd>${versionOf(app)}</dd>
-          ${signatureFact(app) ? html`<dt>${t('aps.signature', 'Signature')}</dt><dd class="aps-sig" data-sig-state="${app.trust.signature || (app.trust.signed ? 'verified' : '')}">${signatureFact(app)}</dd>` : ''}
-          <dt>${t('aps.source', 'Catalog')}</dt><dd>${app.source_name && app.source_name !== 'Built-in' ? app.source_name : t('aps.source_kiboto', 'Kiboto’s own')}</dd>
-        </dl>
-        ${links.length ? html`<ul class="aps-links">${links.map((l) => html`<li><a href="${l.url}" target="_blank" rel="noopener noreferrer">${l.label}</a></li>`)}</ul>` : ''}
-        ${
-          removable
-            ? html`<button type="button" class="aps-link-btn catalog-remove-link" data-appid="${app.id}">${t('aps.remove', 'Take it out of the catalog')}</button>`
-            : ''
-        }
-      </section>
+      <div class="aps-page-col">
+        <section class="aps-sec" aria-labelledby="aps-about-h">
+          <h3 id="aps-about-h">${t('aps.about', 'About')}</h3>
+          <p class="aps-about">${app.description || ''}</p>
+          ${
+            parts.length
+              ? html`<p class="aps-about">${t('aps.parts', 'It installs these parts, which work together: {parts}.', { parts: parts.join(', ') })}</p>`
+              : ''
+          }
+        </section>
+        ${expertsHtml(app)}
+      </div>
+      ${reachHtml(app)}
+      <div class="aps-page-col">
+        ${beforeHtml(app, state)}
+        <section class="aps-sec" aria-labelledby="aps-links-h">
+          <h3 id="aps-links-h">${t('acv.links', 'Links')}</h3>
+          ${links.length ? html`<ul class="aps-links">${links.map((l) => html`<li><a class="aps-link-pill" href="${l.url}" target="_blank" rel="noopener noreferrer">${l.label}${iconSvg('link', 'aps-link-ic')}</a></li>`)}</ul>` : ''}
+          <p class="aps-from">${source}${sig ? html` · <span class="aps-sig" data-sig-state="${app.trust.signature || (app.trust.signed ? 'verified' : '')}">${sig}</span>` : ''}</p>
+          ${
+            removable
+              ? html`<button type="button" class="aps-link-btn catalog-remove-link" data-appid="${app.id}">${t('aps.remove', 'Take it out of the catalog')}</button>`
+              : ''
+          }
+        </section>
+      </div>
     </div>
-    ${expertsHtml(app)}
   </div>`;
 }

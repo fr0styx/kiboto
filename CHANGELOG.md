@@ -18,6 +18,8 @@ App Center: Discover, Installed, Updates and Settings are now a sidebar, with th
 
 App Center: Discover opens on a Featured app of the week, a few picks to start with, and a row per category, with soft buttons and the number of apps in the search.
 
+App Center: an app's page uses the whole window beside the sidebar, with a back link to where you came from, a strip of facts (how safe, version, web page, category), what it can reach as a card, what to know before installing (where its data goes, whether its port is free on this NAS), its links and the technical details folded away.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

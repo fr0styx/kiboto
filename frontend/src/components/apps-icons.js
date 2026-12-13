@@ -24,6 +24,10 @@ export const NAV_PATHS = {
   check: 'M5 12l5 5 9-10',
   link: 'M7 17L17 7 M9 7h8v8',
   chevron: 'M9 6l6 6-6 6',
+  chip: 'M7 7h10v10H7z M10 3v4 M14 3v4 M10 17v4 M14 17v4 M3 10h4 M3 14h4 M17 10h4 M17 14h4',
+  globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z M3 12h18 M12 3c3 3.5 3 14.5 0 18 M12 3c-3 3.5-3 14.5 0 18',
+  plug: 'M9 3v5 M15 3v5 M6 8h12v3a6 6 0 0 1-12 0z M12 17v4',
+  parts: 'M4 4h7v7H4z M13 13h7v7h-7z M13 7.5h3.5V11 M11 16.5H7.5V13',
 };
 
 /** Each catalog category's sign (catalog-view.js CATALOG_CATEGORIES). */

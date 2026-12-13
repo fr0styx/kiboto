@@ -14,6 +14,7 @@ const cm = await import('../components/containers-manager.js');
 const store = await import('../components/apps-store.js');
 const home = await import('../components/apps-home.js');
 const upd = await import('../components/apps-updates.js');
+const page = await import('../components/apps-page.js');
 const { cardActionHtml, fillPills } = await import('../components/catalog-view.js');
 const { openRoute } = await import('../router.js');
 
@@ -237,5 +238,83 @@ describe('the phone', () => {
       enablePhoneShell(false);
     }
     expect(store.searchWords(0, false)).toBe('Search apps, like “photos” or “recipes”');
+  });
+});
+
+describe("an app's page as its board", () => {
+  const JF = {
+    id: 'jellyfin',
+    name: 'Jellyfin',
+    category: 'media',
+    description: 'Free media server',
+    image: 'lscr.io/linuxserver/jellyfin:10.10.3',
+    default_port: 8096,
+    volumes: { config: '/config', media: '/media' },
+    share_folders: { media: 'films' },
+    media_library: '/media',
+    trust: { source: 'curated', catalog_version: '10.10.3' },
+  };
+  const draw = (app, state) => {
+    const div = document.createElement('div');
+    div.innerHTML = String(page.appPageHtml(app, { canManage: true, ...state }));
+    return div;
+  };
+
+  it('a strip of facts from the catalog and this machine: safety, version, web page, category', () => {
+    const div = draw(JF, { catCount: 25, blurb: 'Watch your films' });
+    const cells = [...div.querySelectorAll('.aps-strip-cell')].map((c) => [
+      c.querySelector('dt')?.textContent,
+      c.querySelector('.aps-strip-v')?.textContent,
+      c.querySelector('.aps-strip-sub')?.textContent,
+    ]);
+    expect(cells).toEqual([
+      ['Safety', 'Low risk', 'Only the folders you choose'],
+      ['Version', '10.10.3', 'What Kiboto installs'],
+      ['Web page', 'Port 8096', 'Free on this NAS'],
+      ['Category', 'Media & streaming', '25 apps in it'],
+    ]);
+    expect(div.querySelector('.aps-hero-line')?.textContent).toBe('Watch your films');
+    expect(div.querySelector('.aps-hero-ver')?.textContent).toBe('Version 10.10.3');
+    expect(div.querySelector('.aps-hero-main .aps-pill.is-big.btn-deploy-app')).not.toBeNull();
+    expect(div.querySelector('.aps-reach-card .aps-reach-sum strong')?.textContent).toBe('Low risk');
+    expect(div.querySelector('details.aps-experts summary')?.textContent).toContain('Technical details');
+    expect([...div.querySelectorAll('.aps-before-t')].map((e) => e.textContent)).toEqual([
+      'Keeps its films in a shared folder you choose',
+      'Opens on port 8096 at home',
+    ]);
+    expect([...div.querySelectorAll('.aps-link-pill')].map((a) => a.textContent)).toEqual(['Image guide']);
+    expect(div.querySelector('.aps-from')?.textContent).toBe('From Kiboto’s own catalog');
+  });
+
+  it('says when its port is taken here, and what a powerful or unchecked app is', () => {
+    const div = draw(JF, { portUser: 'plex' });
+    expect(div.querySelector('.aps-before-item[data-tone="care"] .aps-before-sub')?.textContent).toBe(
+      'Used by plex: Kiboto offers another'
+    );
+    const tool = {
+      id: 't',
+      name: 'T',
+      image: 'x/t',
+      trust: { source: 'curated', privileges: [{ key: 'privileged' }] },
+    };
+    expect(page.safetyOf(tool)).toEqual(['Take care', 'Reaches more than its own folder', 'care']);
+    expect(page.safetyOf({ ...tool, trust: { source: 'community' } })[0]).toBe('Not checked');
+    expect(page.safetyOf({ id: 'o', volumes: { data: '/data' } })[1]).toBe('Its own folder only');
+    expect(page.portFact({ host_network: true })[0]).toBe('The NAS’s own network');
+    expect(page.portFact({ no_port: true })[0]).toBe('No web page');
+    expect(page.versionLine({ trust: { catalog_version: 'latest' } })).toBe('Always the newest version');
+    const stack = draw({ ...tool, stack_services: { db: {}, cache: {} } }, {});
+    expect(stack.textContent).toContain('Installs 2 more parts with it');
+  });
+
+  it('the port is taken by another installed app, not by its own copy', () => {
+    const plex = { id: 'p1', name: 'plex', ports: [{ public_port: 8096 }] };
+    store.setStoreData({ containers: [plex] });
+    expect(store.portUserOf(JF)).toBe('plex');
+    expect(store.portUserOf(JF, plex)).toBe('');
+    expect(store.portUserOf({ id: 'n' })).toBe('');
+    expect(home.blurbOf('jellyfin')).toBe('Watch your films and shows on every screen in the house.');
+    expect(home.blurbOf('immich')).toContain('photos');
+    expect(home.blurbOf('nope')).toBe('');
   });
 });

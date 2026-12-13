@@ -37,6 +37,12 @@ export const START_HERE = [
   ['paperless-ngx', 'acv.st_paperless', 'Scan a letter once, find it again in seconds.'],
 ];
 
+/** The one line under an app's name on its page: its pick's line, when it is one of the picks. */
+export function blurbOf(id) {
+  const pick = START_HERE.find(([p]) => p === id) || FEATURED.find(([p]) => p === id);
+  return pick ? t(pick[1], pick[2]) : '';
+}
+
 /** The categories drawn as a list of short rows (the board's "Smart home"); the others as cards. */
 export const LIST_CATS = ['automation', 'network', 'monitoring', 'dev', 'utilities'];
 
